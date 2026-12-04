@@ -20,7 +20,7 @@
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Accordion, ActionGroup, AgentAvatar, Alert, AudioPlayer, Autocomplete, Avatar, AvatarGroup,
+  Accordion, ActionGroup, AgentAvatar, Alert, AudioPlayer, Autocomplete, Avatar, AvatarEdit, AvatarGroup,
   Badge, Block, BrandMark, Breadcrumb, Button, CalendarView, CallControl, Card, Carousel, Center, Checkbox,
   CheckboxGroup, CodeBlock, CodeDiff, CodeEditor, CodeSnippet, Collapsible, ColorPicker, summarizeCodeDiff,
   ColorSwatches, CommandPalette, CommandPicker, ConfirmAction, ContextMenu, ConversationIndex, ConversationIndexTarget, CopyButton, DataTable,
@@ -123,14 +123,20 @@ function InputStage({ c, id }: StageProps) {
       <TextField appearance="search" reveal density="comfortable" value={query} onValueChange={setQuery}
         disabled={c.disabled} aria-label="局部搜索" leading={<Icon iconId="search" size={18} />}
         placeholder={c.L('搜索联系人', '按姓名搜索已添加的联系人')} />
-      <TextField framing="inline-edit" characterCount maxLength={30}
-        value={text} onValueChange={setText} disabled={c.disabled} aria-label="原位编辑名称" />
+      <div style={{ height: 28, fontSize: 16, fontWeight: 600 }}>
+        <TextField framing="inline-edit" characterCount maxLength={30}
+          style={{ height: '100%' }}
+          value={text} onValueChange={setText} disabled={c.disabled} aria-label="原位编辑名称" />
+      </div>
     </>;
     case 'TextArea': return <>
       <TextArea value={c.L('周末把薄荷分了三盆。', '长文案条件下换成一段明显更宽的多行占位，检验自适应高度与字数。')}
         onChange={() => undefined} disabled={c.disabled} characterCount maxLength={120} minimumRows={3} aria-label="动态正文" />
-      <TextArea framing="inline-edit" characterCount maxLength={120} minimumRows={2}
-        value={text} onValueChange={setText} disabled={c.disabled} aria-label="原位编辑说明" />
+      <div style={{ height: 64 }}>
+        <TextArea framing="inline-edit" characterCount maxLength={120} minimumRows={2}
+          style={{ height: '100%' }}
+          value={text} onValueChange={setText} disabled={c.disabled} aria-label="原位编辑说明" />
+      </div>
       <FieldFrame appearance="composer">
         <IconButton actionId="el.composer.attach" iconId="folder-open" label="添加附件" emphasis="quiet" availability={c.unavailable} />
         <TextArea value={text} onValueChange={setText} disabled={c.disabled} framing="embedded" density="comfortable"
@@ -173,7 +179,7 @@ function SelectionStage({ c, id }: StageProps) {
   const [checks, setChecks] = useState<string[]>(['mention']);
   const [radio, setRadio] = useState('warm');
   const [on, setOn] = useState(true);
-  const [choice, setChoice] = useState('5m');
+  const [choice, setChoice] = useState<string | undefined>('5m');
   const [seg, setSeg] = useState('all');
   const [toggles, setToggles] = useState<string[]>(['push']);
   const [image, setImage] = useState('cover-a');
@@ -194,10 +200,12 @@ function SelectionStage({ c, id }: StageProps) {
       label={c.L('消息通知', '在联邦连接与本机通道上同时开启提及提醒')} />;
     case 'Select': return <div style={{ width: '100%', minWidth: 0 }}>
       <Field label="表单选择">
-        <Select value={choice} onValueChange={v => setChoice(String(v))} disabled={c.disabled} aria-label="表单自动锁定"
+        <Select value={choice} onValueChange={v => setChoice(typeof v === 'string' ? v : undefined)} disabled={c.disabled}
+          clearable clearLabel="清空选择" placeholder="选择锁定时间" aria-label="表单自动锁定"
           options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: c.L('5 分钟后', '5 分钟后自动锁定并保留当前未保存的配置草稿和任务上下文') }, { value: 'never', label: '永不' }]} />
       </Field>
-      <Select value={choice} onValueChange={v => setChoice(String(v))} disabled={c.disabled} appearance="ghost" aria-label="行内自动锁定"
+      <Select value={choice} onValueChange={v => setChoice(typeof v === 'string' ? v : undefined)} disabled={c.disabled}
+        clearable clearLabel="清空选择" placeholder="选择锁定时间" appearance="ghost" aria-label="行内自动锁定"
         options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: c.L('5 分钟后', '5 分钟后自动锁定并保留草稿') }, { value: 'never', label: '永不' }]} />
     </div>;
     case 'Segmented': return <Segmented value={seg} onValueChange={v => setSeg(String(v))}
@@ -249,7 +257,7 @@ function OverlayStage({ c, id }: StageProps) {
     case 'Dialog': return <>
       <Button actionId="el.dialog" emphasis="primary" availability={c.unavailable} onActivate={() => setDialog(true)}>打开对话框</Button>
       <Dialog open={dialog} title="加入联邦" description="输入对端站公开地址。" onDismiss={() => setDialog(false)}
-        footer={<><Button actionId="el.dialog.cancel" emphasis="quiet" onActivate={() => setDialog(false)}>取消</Button>
+        footer={<><Button actionId="el.dialog.cancel" emphasis="secondary" onActivate={() => setDialog(false)}>取消</Button>
           <Button actionId="el.dialog.ok" emphasis="primary" onActivate={() => setDialog(false)}>建立连接</Button></>}>
         <TextField defaultValue="https://" aria-label="站点地址" /></Dialog></>;
     case 'Drawer': return <>
@@ -626,6 +634,11 @@ const IDENTITY: Record<string, Renderer> = {
   BrandMark: () => <BrandMark brandId="github" size={24} label="GitHub" />,
   /* Identity discipline: own tile carries pine, every other tile is ink. */
   Avatar: () => <><Avatar name="林晚" size={44} background="#2f6a50" /><Avatar name="陈屿" size={32} background="#3d434a" /><Avatar size={40} fallback={<Icon iconId="bot" />} /></>,
+  AvatarEdit: ({condition}) => <AvatarEdit label="更换头像"
+    action={<FilePicker iconOnly iconId="edit" label={condition === 'long' ? '更换当前账号的头像图片' : '更换头像'}
+      accept="image/*" disabled={condition === 'disabled'} onFiles={() => {}} />}>
+    <Avatar name="林晚" size={64} />
+  </AvatarEdit>,
   AvatarGroup: () => <AvatarGroup><Avatar name="周禾" size={32} background="#3d434a" /><Avatar name="苏禾" size={32} background="#3d434a" /><Avatar size={32} fallback="+3" /></AvatarGroup>,
   IdentityCard: c => <IdentityCardStage c={c} />,
   IdentityTrigger: c => <IdentityCardStage c={c} trigger />,

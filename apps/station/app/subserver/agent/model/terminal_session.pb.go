@@ -107,8 +107,13 @@ type TerminalSession struct {
 	// treated as DESKTOP_DEVICE for backward compatibility.
 	ExecutionTarget ExecutionTarget `protobuf:"varint,14,opt,name=execution_target,json=executionTarget,proto3,enum=peers_touch.model.agent.v1.ExecutionTarget" json:"execution_target,omitempty"`
 	SandboxRef      string          `protobuf:"bytes,15,opt,name=sandbox_ref,json=sandboxRef,proto3" json:"sandbox_ref,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Set only by an accepted background-start receipt.
+	ProcessIdentity         *TerminalProcessIdentity    `protobuf:"bytes,16,opt,name=process_identity,json=processIdentity,proto3" json:"process_identity,omitempty"`
+	ProcessObservation      *TerminalProcessObservation `protobuf:"bytes,17,opt,name=process_observation,json=processObservation,proto3" json:"process_observation,omitempty"`
+	NotificationDisposition string                      `protobuf:"bytes,18,opt,name=notification_disposition,json=notificationDisposition,proto3" json:"notification_disposition,omitempty"`
+	NotificationTurnId      string                      `protobuf:"bytes,19,opt,name=notification_turn_id,json=notificationTurnId,proto3" json:"notification_turn_id,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *TerminalSession) Reset() {
@@ -246,6 +251,417 @@ func (x *TerminalSession) GetSandboxRef() string {
 	return ""
 }
 
+func (x *TerminalSession) GetProcessIdentity() *TerminalProcessIdentity {
+	if x != nil {
+		return x.ProcessIdentity
+	}
+	return nil
+}
+
+func (x *TerminalSession) GetProcessObservation() *TerminalProcessObservation {
+	if x != nil {
+		return x.ProcessObservation
+	}
+	return nil
+}
+
+func (x *TerminalSession) GetNotificationDisposition() string {
+	if x != nil {
+		return x.NotificationDisposition
+	}
+	return ""
+}
+
+func (x *TerminalSession) GetNotificationTurnId() string {
+	if x != nil {
+		return x.NotificationTurnId
+	}
+	return ""
+}
+
+// Identity of one execution within the existing terminal resource owner.
+// Neither the locator nor this identity grants execution.
+type TerminalProcessIdentity struct {
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	SessionId               string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ExecutionId             string                 `protobuf:"bytes,2,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
+	ConversationId          string                 `protobuf:"bytes,3,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	TurnId                  string                 `protobuf:"bytes,4,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	AttemptId               string                 `protobuf:"bytes,5,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	ToolCallId              string                 `protobuf:"bytes,6,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	RequestId               string                 `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	DeviceId                string                 `protobuf:"bytes,8,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	CapabilitySessionId     string                 `protobuf:"bytes,9,opt,name=capability_session_id,json=capabilitySessionId,proto3" json:"capability_session_id,omitempty"`
+	CapabilityLeaseRevision uint64                 `protobuf:"varint,10,opt,name=capability_lease_revision,json=capabilityLeaseRevision,proto3" json:"capability_lease_revision,omitempty"`
+	FencingToken            uint64                 `protobuf:"varint,11,opt,name=fencing_token,json=fencingToken,proto3" json:"fencing_token,omitempty"`
+	DispatchSequence        uint64                 `protobuf:"varint,12,opt,name=dispatch_sequence,json=dispatchSequence,proto3" json:"dispatch_sequence,omitempty"`
+	WorkerGeneration        string                 `protobuf:"bytes,13,opt,name=worker_generation,json=workerGeneration,proto3" json:"worker_generation,omitempty"`
+	ResourceRef             string                 `protobuf:"bytes,14,opt,name=resource_ref,json=resourceRef,proto3" json:"resource_ref,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *TerminalProcessIdentity) Reset() {
+	*x = TerminalProcessIdentity{}
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalProcessIdentity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalProcessIdentity) ProtoMessage() {}
+
+func (x *TerminalProcessIdentity) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalProcessIdentity.ProtoReflect.Descriptor instead.
+func (*TerminalProcessIdentity) Descriptor() ([]byte, []int) {
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *TerminalProcessIdentity) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalProcessIdentity) GetExecutionId() string {
+	if x != nil {
+		return x.ExecutionId
+	}
+	return ""
+}
+
+func (x *TerminalProcessIdentity) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *TerminalProcessIdentity) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *TerminalProcessIdentity) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *TerminalProcessIdentity) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
+	}
+	return ""
+}
+
+func (x *TerminalProcessIdentity) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *TerminalProcessIdentity) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *TerminalProcessIdentity) GetCapabilitySessionId() string {
+	if x != nil {
+		return x.CapabilitySessionId
+	}
+	return ""
+}
+
+func (x *TerminalProcessIdentity) GetCapabilityLeaseRevision() uint64 {
+	if x != nil {
+		return x.CapabilityLeaseRevision
+	}
+	return 0
+}
+
+func (x *TerminalProcessIdentity) GetFencingToken() uint64 {
+	if x != nil {
+		return x.FencingToken
+	}
+	return 0
+}
+
+func (x *TerminalProcessIdentity) GetDispatchSequence() uint64 {
+	if x != nil {
+		return x.DispatchSequence
+	}
+	return 0
+}
+
+func (x *TerminalProcessIdentity) GetWorkerGeneration() string {
+	if x != nil {
+		return x.WorkerGeneration
+	}
+	return ""
+}
+
+func (x *TerminalProcessIdentity) GetResourceRef() string {
+	if x != nil {
+		return x.ResourceRef
+	}
+	return ""
+}
+
+// Carried in the original signed capability pull command. A terminal status
+// is an observed process fact, not a replacement for the start ToolResult.
+type TerminalProcessObservation struct {
+	state                  protoimpl.MessageState   `protogen:"open.v1"`
+	Identity               *TerminalProcessIdentity `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
+	Sequence               uint64                   `protobuf:"varint,2,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	Status                 TerminalSessionStatus    `protobuf:"varint,3,opt,name=status,proto3,enum=peers_touch.model.agent.v1.TerminalSessionStatus" json:"status,omitempty"`
+	ExitCode               *int32                   `protobuf:"varint,4,opt,name=exit_code,json=exitCode,proto3,oneof" json:"exit_code,omitempty"`
+	OutputBytes            uint64                   `protobuf:"varint,5,opt,name=output_bytes,json=outputBytes,proto3" json:"output_bytes,omitempty"`
+	ObservedAt             *timestamppb.Timestamp   `protobuf:"bytes,6,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	NotificationSuppressed bool                     `protobuf:"varint,7,opt,name=notification_suppressed,json=notificationSuppressed,proto3" json:"notification_suppressed,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *TerminalProcessObservation) Reset() {
+	*x = TerminalProcessObservation{}
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalProcessObservation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalProcessObservation) ProtoMessage() {}
+
+func (x *TerminalProcessObservation) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalProcessObservation.ProtoReflect.Descriptor instead.
+func (*TerminalProcessObservation) Descriptor() ([]byte, []int) {
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *TerminalProcessObservation) GetIdentity() *TerminalProcessIdentity {
+	if x != nil {
+		return x.Identity
+	}
+	return nil
+}
+
+func (x *TerminalProcessObservation) GetSequence() uint64 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
+}
+
+func (x *TerminalProcessObservation) GetStatus() TerminalSessionStatus {
+	if x != nil {
+		return x.Status
+	}
+	return TerminalSessionStatus_TERMINAL_SESSION_STATUS_UNSPECIFIED
+}
+
+func (x *TerminalProcessObservation) GetExitCode() int32 {
+	if x != nil && x.ExitCode != nil {
+		return *x.ExitCode
+	}
+	return 0
+}
+
+func (x *TerminalProcessObservation) GetOutputBytes() uint64 {
+	if x != nil {
+		return x.OutputBytes
+	}
+	return 0
+}
+
+func (x *TerminalProcessObservation) GetObservedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ObservedAt
+	}
+	return nil
+}
+
+func (x *TerminalProcessObservation) GetNotificationSuppressed() bool {
+	if x != nil {
+		return x.NotificationSuppressed
+	}
+	return false
+}
+
+type TerminalProcessControl struct {
+	state            protoimpl.MessageState   `protogen:"open.v1"`
+	Identity         *TerminalProcessIdentity `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
+	AcceptedSequence uint64                   `protobuf:"varint,2,opt,name=accepted_sequence,json=acceptedSequence,proto3" json:"accepted_sequence,omitempty"`
+	StopRequested    bool                     `protobuf:"varint,3,opt,name=stop_requested,json=stopRequested,proto3" json:"stop_requested,omitempty"`
+	Reason           string                   `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// pending | admitted | suppressed. Pending is retried with bounded backoff.
+	NotificationDisposition string `protobuf:"bytes,5,opt,name=notification_disposition,json=notificationDisposition,proto3" json:"notification_disposition,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *TerminalProcessControl) Reset() {
+	*x = TerminalProcessControl{}
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalProcessControl) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalProcessControl) ProtoMessage() {}
+
+func (x *TerminalProcessControl) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalProcessControl.ProtoReflect.Descriptor instead.
+func (*TerminalProcessControl) Descriptor() ([]byte, []int) {
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *TerminalProcessControl) GetIdentity() *TerminalProcessIdentity {
+	if x != nil {
+		return x.Identity
+	}
+	return nil
+}
+
+func (x *TerminalProcessControl) GetAcceptedSequence() uint64 {
+	if x != nil {
+		return x.AcceptedSequence
+	}
+	return 0
+}
+
+func (x *TerminalProcessControl) GetStopRequested() bool {
+	if x != nil {
+		return x.StopRequested
+	}
+	return false
+}
+
+func (x *TerminalProcessControl) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *TerminalProcessControl) GetNotificationDisposition() string {
+	if x != nil {
+		return x.NotificationDisposition
+	}
+	return ""
+}
+
+// Station-created input for a fresh FIFO Turn. Public ExecuteTurn rejects
+// caller-supplied process_source; admission resolves the owned observation.
+type TerminalProcessSource struct {
+	state                 protoimpl.MessageState      `protogen:"open.v1"`
+	Observation           *TerminalProcessObservation `protobuf:"bytes,1,opt,name=observation,proto3" json:"observation,omitempty"`
+	OriginContextHeadId   string                      `protobuf:"bytes,2,opt,name=origin_context_head_id,json=originContextHeadId,proto3" json:"origin_context_head_id,omitempty"`
+	OriginContextBranchId string                      `protobuf:"bytes,3,opt,name=origin_context_branch_id,json=originContextBranchId,proto3" json:"origin_context_branch_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *TerminalProcessSource) Reset() {
+	*x = TerminalProcessSource{}
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalProcessSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalProcessSource) ProtoMessage() {}
+
+func (x *TerminalProcessSource) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalProcessSource.ProtoReflect.Descriptor instead.
+func (*TerminalProcessSource) Descriptor() ([]byte, []int) {
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *TerminalProcessSource) GetObservation() *TerminalProcessObservation {
+	if x != nil {
+		return x.Observation
+	}
+	return nil
+}
+
+func (x *TerminalProcessSource) GetOriginContextHeadId() string {
+	if x != nil {
+		return x.OriginContextHeadId
+	}
+	return ""
+}
+
+func (x *TerminalProcessSource) GetOriginContextBranchId() string {
+	if x != nil {
+		return x.OriginContextBranchId
+	}
+	return ""
+}
+
 type CreateTerminalSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Worker-generated resource id ("terms-<ULID>"). It is the global identity
@@ -268,7 +684,7 @@ type CreateTerminalSessionRequest struct {
 
 func (x *CreateTerminalSessionRequest) Reset() {
 	*x = CreateTerminalSessionRequest{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[1]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -280,7 +696,7 @@ func (x *CreateTerminalSessionRequest) String() string {
 func (*CreateTerminalSessionRequest) ProtoMessage() {}
 
 func (x *CreateTerminalSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[1]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -293,7 +709,7 @@ func (x *CreateTerminalSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTerminalSessionRequest.ProtoReflect.Descriptor instead.
 func (*CreateTerminalSessionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{1}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreateTerminalSessionRequest) GetSessionId() string {
@@ -375,7 +791,7 @@ type CreateTerminalSessionResponse struct {
 
 func (x *CreateTerminalSessionResponse) Reset() {
 	*x = CreateTerminalSessionResponse{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[2]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -387,7 +803,7 @@ func (x *CreateTerminalSessionResponse) String() string {
 func (*CreateTerminalSessionResponse) ProtoMessage() {}
 
 func (x *CreateTerminalSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[2]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -400,7 +816,7 @@ func (x *CreateTerminalSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTerminalSessionResponse.ProtoReflect.Descriptor instead.
 func (*CreateTerminalSessionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{2}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CreateTerminalSessionResponse) GetSession() *TerminalSession {
@@ -422,7 +838,7 @@ type UpdateTerminalSessionRequest struct {
 
 func (x *UpdateTerminalSessionRequest) Reset() {
 	*x = UpdateTerminalSessionRequest{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[3]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -434,7 +850,7 @@ func (x *UpdateTerminalSessionRequest) String() string {
 func (*UpdateTerminalSessionRequest) ProtoMessage() {}
 
 func (x *UpdateTerminalSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[3]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -447,7 +863,7 @@ func (x *UpdateTerminalSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTerminalSessionRequest.ProtoReflect.Descriptor instead.
 func (*UpdateTerminalSessionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{3}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *UpdateTerminalSessionRequest) GetSessionId() string {
@@ -487,7 +903,7 @@ type UpdateTerminalSessionResponse struct {
 
 func (x *UpdateTerminalSessionResponse) Reset() {
 	*x = UpdateTerminalSessionResponse{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[4]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -499,7 +915,7 @@ func (x *UpdateTerminalSessionResponse) String() string {
 func (*UpdateTerminalSessionResponse) ProtoMessage() {}
 
 func (x *UpdateTerminalSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[4]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -512,7 +928,7 @@ func (x *UpdateTerminalSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTerminalSessionResponse.ProtoReflect.Descriptor instead.
 func (*UpdateTerminalSessionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{4}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UpdateTerminalSessionResponse) GetSession() *TerminalSession {
@@ -531,7 +947,7 @@ type ListTerminalSessionsRequest struct {
 
 func (x *ListTerminalSessionsRequest) Reset() {
 	*x = ListTerminalSessionsRequest{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[5]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -543,7 +959,7 @@ func (x *ListTerminalSessionsRequest) String() string {
 func (*ListTerminalSessionsRequest) ProtoMessage() {}
 
 func (x *ListTerminalSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[5]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -556,7 +972,7 @@ func (x *ListTerminalSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTerminalSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListTerminalSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{5}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListTerminalSessionsRequest) GetConversationId() string {
@@ -575,7 +991,7 @@ type ListTerminalSessionsResponse struct {
 
 func (x *ListTerminalSessionsResponse) Reset() {
 	*x = ListTerminalSessionsResponse{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[6]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -587,7 +1003,7 @@ func (x *ListTerminalSessionsResponse) String() string {
 func (*ListTerminalSessionsResponse) ProtoMessage() {}
 
 func (x *ListTerminalSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[6]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -600,7 +1016,7 @@ func (x *ListTerminalSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTerminalSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListTerminalSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{6}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListTerminalSessionsResponse) GetSessions() []*TerminalSession {
@@ -627,7 +1043,7 @@ type ReconcileTerminalSessionsRequest struct {
 
 func (x *ReconcileTerminalSessionsRequest) Reset() {
 	*x = ReconcileTerminalSessionsRequest{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[7]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -639,7 +1055,7 @@ func (x *ReconcileTerminalSessionsRequest) String() string {
 func (*ReconcileTerminalSessionsRequest) ProtoMessage() {}
 
 func (x *ReconcileTerminalSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[7]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -652,7 +1068,7 @@ func (x *ReconcileTerminalSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileTerminalSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ReconcileTerminalSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{7}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ReconcileTerminalSessionsRequest) GetDeviceId() string {
@@ -692,7 +1108,7 @@ type ReconcileTerminalSessionsResponse struct {
 
 func (x *ReconcileTerminalSessionsResponse) Reset() {
 	*x = ReconcileTerminalSessionsResponse{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[8]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -704,7 +1120,7 @@ func (x *ReconcileTerminalSessionsResponse) String() string {
 func (*ReconcileTerminalSessionsResponse) ProtoMessage() {}
 
 func (x *ReconcileTerminalSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[8]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -717,7 +1133,7 @@ func (x *ReconcileTerminalSessionsResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ReconcileTerminalSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ReconcileTerminalSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{8}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ReconcileTerminalSessionsResponse) GetSessions() []*TerminalSession {
@@ -736,7 +1152,7 @@ type RemoveTerminalSessionRequest struct {
 
 func (x *RemoveTerminalSessionRequest) Reset() {
 	*x = RemoveTerminalSessionRequest{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[9]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -748,7 +1164,7 @@ func (x *RemoveTerminalSessionRequest) String() string {
 func (*RemoveTerminalSessionRequest) ProtoMessage() {}
 
 func (x *RemoveTerminalSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[9]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -761,7 +1177,7 @@ func (x *RemoveTerminalSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveTerminalSessionRequest.ProtoReflect.Descriptor instead.
 func (*RemoveTerminalSessionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{9}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *RemoveTerminalSessionRequest) GetSessionId() string {
@@ -780,7 +1196,7 @@ type RemoveTerminalSessionResponse struct {
 
 func (x *RemoveTerminalSessionResponse) Reset() {
 	*x = RemoveTerminalSessionResponse{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[10]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -792,7 +1208,7 @@ func (x *RemoveTerminalSessionResponse) String() string {
 func (*RemoveTerminalSessionResponse) ProtoMessage() {}
 
 func (x *RemoveTerminalSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[10]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -805,7 +1221,7 @@ func (x *RemoveTerminalSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveTerminalSessionResponse.ProtoReflect.Descriptor instead.
 func (*RemoveTerminalSessionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{10}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RemoveTerminalSessionResponse) GetRemoved() bool {
@@ -825,7 +1241,7 @@ type SandboxPtyWriteRequest struct {
 
 func (x *SandboxPtyWriteRequest) Reset() {
 	*x = SandboxPtyWriteRequest{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[11]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -837,7 +1253,7 @@ func (x *SandboxPtyWriteRequest) String() string {
 func (*SandboxPtyWriteRequest) ProtoMessage() {}
 
 func (x *SandboxPtyWriteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[11]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -850,7 +1266,7 @@ func (x *SandboxPtyWriteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxPtyWriteRequest.ProtoReflect.Descriptor instead.
 func (*SandboxPtyWriteRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{11}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SandboxPtyWriteRequest) GetSessionId() string {
@@ -876,7 +1292,7 @@ type SandboxPtyWriteResponse struct {
 
 func (x *SandboxPtyWriteResponse) Reset() {
 	*x = SandboxPtyWriteResponse{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[12]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -888,7 +1304,7 @@ func (x *SandboxPtyWriteResponse) String() string {
 func (*SandboxPtyWriteResponse) ProtoMessage() {}
 
 func (x *SandboxPtyWriteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[12]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -901,7 +1317,7 @@ func (x *SandboxPtyWriteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxPtyWriteResponse.ProtoReflect.Descriptor instead.
 func (*SandboxPtyWriteResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{12}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SandboxPtyWriteResponse) GetBytesWritten() uint64 {
@@ -922,7 +1338,7 @@ type SandboxPtyReadRequest struct {
 
 func (x *SandboxPtyReadRequest) Reset() {
 	*x = SandboxPtyReadRequest{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[13]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -934,7 +1350,7 @@ func (x *SandboxPtyReadRequest) String() string {
 func (*SandboxPtyReadRequest) ProtoMessage() {}
 
 func (x *SandboxPtyReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[13]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -947,7 +1363,7 @@ func (x *SandboxPtyReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxPtyReadRequest.ProtoReflect.Descriptor instead.
 func (*SandboxPtyReadRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{13}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SandboxPtyReadRequest) GetSessionId() string {
@@ -986,7 +1402,7 @@ type SandboxPtyReadResponse struct {
 
 func (x *SandboxPtyReadResponse) Reset() {
 	*x = SandboxPtyReadResponse{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[14]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -998,7 +1414,7 @@ func (x *SandboxPtyReadResponse) String() string {
 func (*SandboxPtyReadResponse) ProtoMessage() {}
 
 func (x *SandboxPtyReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[14]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1011,7 +1427,7 @@ func (x *SandboxPtyReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxPtyReadResponse.ProtoReflect.Descriptor instead.
 func (*SandboxPtyReadResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{14}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SandboxPtyReadResponse) GetData() []byte {
@@ -1067,7 +1483,7 @@ type SandboxPtyResizeRequest struct {
 
 func (x *SandboxPtyResizeRequest) Reset() {
 	*x = SandboxPtyResizeRequest{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[15]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1079,7 +1495,7 @@ func (x *SandboxPtyResizeRequest) String() string {
 func (*SandboxPtyResizeRequest) ProtoMessage() {}
 
 func (x *SandboxPtyResizeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[15]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1092,7 +1508,7 @@ func (x *SandboxPtyResizeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxPtyResizeRequest.ProtoReflect.Descriptor instead.
 func (*SandboxPtyResizeRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{15}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SandboxPtyResizeRequest) GetSessionId() string {
@@ -1124,7 +1540,7 @@ type SandboxPtyResizeResponse struct {
 
 func (x *SandboxPtyResizeResponse) Reset() {
 	*x = SandboxPtyResizeResponse{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[16]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1136,7 +1552,7 @@ func (x *SandboxPtyResizeResponse) String() string {
 func (*SandboxPtyResizeResponse) ProtoMessage() {}
 
 func (x *SandboxPtyResizeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[16]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1149,7 +1565,7 @@ func (x *SandboxPtyResizeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxPtyResizeResponse.ProtoReflect.Descriptor instead.
 func (*SandboxPtyResizeResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{16}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{20}
 }
 
 type SandboxPtySignalRequest struct {
@@ -1162,7 +1578,7 @@ type SandboxPtySignalRequest struct {
 
 func (x *SandboxPtySignalRequest) Reset() {
 	*x = SandboxPtySignalRequest{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[17]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1174,7 +1590,7 @@ func (x *SandboxPtySignalRequest) String() string {
 func (*SandboxPtySignalRequest) ProtoMessage() {}
 
 func (x *SandboxPtySignalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[17]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1187,7 +1603,7 @@ func (x *SandboxPtySignalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxPtySignalRequest.ProtoReflect.Descriptor instead.
 func (*SandboxPtySignalRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{17}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SandboxPtySignalRequest) GetSessionId() string {
@@ -1212,7 +1628,7 @@ type SandboxPtySignalResponse struct {
 
 func (x *SandboxPtySignalResponse) Reset() {
 	*x = SandboxPtySignalResponse{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[18]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1224,7 +1640,7 @@ func (x *SandboxPtySignalResponse) String() string {
 func (*SandboxPtySignalResponse) ProtoMessage() {}
 
 func (x *SandboxPtySignalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[18]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1237,7 +1653,7 @@ func (x *SandboxPtySignalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SandboxPtySignalResponse.ProtoReflect.Descriptor instead.
 func (*SandboxPtySignalResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{18}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{22}
 }
 
 // ── WE-S6: read-only active-sandbox resolution (terminal placement picker) ──
@@ -1254,7 +1670,7 @@ type ResolveActiveSandboxesRequest struct {
 
 func (x *ResolveActiveSandboxesRequest) Reset() {
 	*x = ResolveActiveSandboxesRequest{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[19]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1266,7 +1682,7 @@ func (x *ResolveActiveSandboxesRequest) String() string {
 func (*ResolveActiveSandboxesRequest) ProtoMessage() {}
 
 func (x *ResolveActiveSandboxesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[19]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1279,7 +1695,7 @@ func (x *ResolveActiveSandboxesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveActiveSandboxesRequest.ProtoReflect.Descriptor instead.
 func (*ResolveActiveSandboxesRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{19}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{23}
 }
 
 // ActiveSandbox is one non-released allocation owned by the actor. `usable`
@@ -1300,7 +1716,7 @@ type ActiveSandbox struct {
 
 func (x *ActiveSandbox) Reset() {
 	*x = ActiveSandbox{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[20]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1312,7 +1728,7 @@ func (x *ActiveSandbox) String() string {
 func (*ActiveSandbox) ProtoMessage() {}
 
 func (x *ActiveSandbox) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[20]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1325,7 +1741,7 @@ func (x *ActiveSandbox) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActiveSandbox.ProtoReflect.Descriptor instead.
 func (*ActiveSandbox) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{20}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ActiveSandbox) GetSandboxRef() string {
@@ -1372,7 +1788,7 @@ type ResolveActiveSandboxesResponse struct {
 
 func (x *ResolveActiveSandboxesResponse) Reset() {
 	*x = ResolveActiveSandboxesResponse{}
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[21]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1384,7 +1800,7 @@ func (x *ResolveActiveSandboxesResponse) String() string {
 func (*ResolveActiveSandboxesResponse) ProtoMessage() {}
 
 func (x *ResolveActiveSandboxesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_terminal_session_proto_msgTypes[21]
+	mi := &file_domain_agent_terminal_session_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1397,7 +1813,7 @@ func (x *ResolveActiveSandboxesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveActiveSandboxesResponse.ProtoReflect.Descriptor instead.
 func (*ResolveActiveSandboxesResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{21}
+	return file_domain_agent_terminal_session_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ResolveActiveSandboxesResponse) GetSandboxes() []*ActiveSandbox {
@@ -1411,7 +1827,7 @@ var File_domain_agent_terminal_session_proto protoreflect.FileDescriptor
 
 const file_domain_agent_terminal_session_proto_rawDesc = "" +
 	"\n" +
-	"#domain/agent/terminal_session.proto\x12\x1apeers_touch.model.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a#domain/agent/execution_target.proto\"\xd7\x04\n" +
+	"#domain/agent/terminal_session.proto\x12\x1apeers_touch.model.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a#domain/agent/execution_target.proto\"\x8d\a\n" +
 	"\x0fTerminalSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12'\n" +
@@ -1431,7 +1847,52 @@ const file_domain_agent_terminal_session_proto_rawDesc = "" +
 	"\bended_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12V\n" +
 	"\x10execution_target\x18\x0e \x01(\x0e2+.peers_touch.model.agent.v1.ExecutionTargetR\x0fexecutionTarget\x12\x1f\n" +
 	"\vsandbox_ref\x18\x0f \x01(\tR\n" +
-	"sandboxRef\"\xe7\x02\n" +
+	"sandboxRef\x12^\n" +
+	"\x10process_identity\x18\x10 \x01(\v23.peers_touch.model.agent.v1.TerminalProcessIdentityR\x0fprocessIdentity\x12g\n" +
+	"\x13process_observation\x18\x11 \x01(\v26.peers_touch.model.agent.v1.TerminalProcessObservationR\x12processObservation\x129\n" +
+	"\x18notification_disposition\x18\x12 \x01(\tR\x17notificationDisposition\x120\n" +
+	"\x14notification_turn_id\x18\x13 \x01(\tR\x12notificationTurnId\"\xac\x04\n" +
+	"\x17TerminalProcessIdentity\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12!\n" +
+	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\x12'\n" +
+	"\x0fconversation_id\x18\x03 \x01(\tR\x0econversationId\x12\x17\n" +
+	"\aturn_id\x18\x04 \x01(\tR\x06turnId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x05 \x01(\tR\tattemptId\x12 \n" +
+	"\ftool_call_id\x18\x06 \x01(\tR\n" +
+	"toolCallId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\a \x01(\tR\trequestId\x12\x1b\n" +
+	"\tdevice_id\x18\b \x01(\tR\bdeviceId\x122\n" +
+	"\x15capability_session_id\x18\t \x01(\tR\x13capabilitySessionId\x12:\n" +
+	"\x19capability_lease_revision\x18\n" +
+	" \x01(\x04R\x17capabilityLeaseRevision\x12#\n" +
+	"\rfencing_token\x18\v \x01(\x04R\ffencingToken\x12+\n" +
+	"\x11dispatch_sequence\x18\f \x01(\x04R\x10dispatchSequence\x12+\n" +
+	"\x11worker_generation\x18\r \x01(\tR\x10workerGeneration\x12!\n" +
+	"\fresource_ref\x18\x0e \x01(\tR\vresourceRef\"\x9d\x03\n" +
+	"\x1aTerminalProcessObservation\x12O\n" +
+	"\bidentity\x18\x01 \x01(\v23.peers_touch.model.agent.v1.TerminalProcessIdentityR\bidentity\x12\x1a\n" +
+	"\bsequence\x18\x02 \x01(\x04R\bsequence\x12I\n" +
+	"\x06status\x18\x03 \x01(\x0e21.peers_touch.model.agent.v1.TerminalSessionStatusR\x06status\x12 \n" +
+	"\texit_code\x18\x04 \x01(\x05H\x00R\bexitCode\x88\x01\x01\x12!\n" +
+	"\foutput_bytes\x18\x05 \x01(\x04R\voutputBytes\x12;\n" +
+	"\vobserved_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"observedAt\x127\n" +
+	"\x17notification_suppressed\x18\a \x01(\bR\x16notificationSuppressedB\f\n" +
+	"\n" +
+	"_exit_code\"\x90\x02\n" +
+	"\x16TerminalProcessControl\x12O\n" +
+	"\bidentity\x18\x01 \x01(\v23.peers_touch.model.agent.v1.TerminalProcessIdentityR\bidentity\x12+\n" +
+	"\x11accepted_sequence\x18\x02 \x01(\x04R\x10acceptedSequence\x12%\n" +
+	"\x0estop_requested\x18\x03 \x01(\bR\rstopRequested\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x129\n" +
+	"\x18notification_disposition\x18\x05 \x01(\tR\x17notificationDisposition\"\xdf\x01\n" +
+	"\x15TerminalProcessSource\x12X\n" +
+	"\vobservation\x18\x01 \x01(\v26.peers_touch.model.agent.v1.TerminalProcessObservationR\vobservation\x123\n" +
+	"\x16origin_context_head_id\x18\x02 \x01(\tR\x13originContextHeadId\x127\n" +
+	"\x18origin_context_branch_id\x18\x03 \x01(\tR\x15originContextBranchId\"\xe7\x02\n" +
 	"\x1cCreateTerminalSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\b \x01(\tR\tsessionId\x12'\n" +
@@ -1533,53 +1994,64 @@ func file_domain_agent_terminal_session_proto_rawDescGZIP() []byte {
 }
 
 var file_domain_agent_terminal_session_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_domain_agent_terminal_session_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_domain_agent_terminal_session_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_domain_agent_terminal_session_proto_goTypes = []any{
 	(TerminalSessionStatus)(0),                // 0: peers_touch.model.agent.v1.TerminalSessionStatus
 	(*TerminalSession)(nil),                   // 1: peers_touch.model.agent.v1.TerminalSession
-	(*CreateTerminalSessionRequest)(nil),      // 2: peers_touch.model.agent.v1.CreateTerminalSessionRequest
-	(*CreateTerminalSessionResponse)(nil),     // 3: peers_touch.model.agent.v1.CreateTerminalSessionResponse
-	(*UpdateTerminalSessionRequest)(nil),      // 4: peers_touch.model.agent.v1.UpdateTerminalSessionRequest
-	(*UpdateTerminalSessionResponse)(nil),     // 5: peers_touch.model.agent.v1.UpdateTerminalSessionResponse
-	(*ListTerminalSessionsRequest)(nil),       // 6: peers_touch.model.agent.v1.ListTerminalSessionsRequest
-	(*ListTerminalSessionsResponse)(nil),      // 7: peers_touch.model.agent.v1.ListTerminalSessionsResponse
-	(*ReconcileTerminalSessionsRequest)(nil),  // 8: peers_touch.model.agent.v1.ReconcileTerminalSessionsRequest
-	(*ReconcileTerminalSessionsResponse)(nil), // 9: peers_touch.model.agent.v1.ReconcileTerminalSessionsResponse
-	(*RemoveTerminalSessionRequest)(nil),      // 10: peers_touch.model.agent.v1.RemoveTerminalSessionRequest
-	(*RemoveTerminalSessionResponse)(nil),     // 11: peers_touch.model.agent.v1.RemoveTerminalSessionResponse
-	(*SandboxPtyWriteRequest)(nil),            // 12: peers_touch.model.agent.v1.SandboxPtyWriteRequest
-	(*SandboxPtyWriteResponse)(nil),           // 13: peers_touch.model.agent.v1.SandboxPtyWriteResponse
-	(*SandboxPtyReadRequest)(nil),             // 14: peers_touch.model.agent.v1.SandboxPtyReadRequest
-	(*SandboxPtyReadResponse)(nil),            // 15: peers_touch.model.agent.v1.SandboxPtyReadResponse
-	(*SandboxPtyResizeRequest)(nil),           // 16: peers_touch.model.agent.v1.SandboxPtyResizeRequest
-	(*SandboxPtyResizeResponse)(nil),          // 17: peers_touch.model.agent.v1.SandboxPtyResizeResponse
-	(*SandboxPtySignalRequest)(nil),           // 18: peers_touch.model.agent.v1.SandboxPtySignalRequest
-	(*SandboxPtySignalResponse)(nil),          // 19: peers_touch.model.agent.v1.SandboxPtySignalResponse
-	(*ResolveActiveSandboxesRequest)(nil),     // 20: peers_touch.model.agent.v1.ResolveActiveSandboxesRequest
-	(*ActiveSandbox)(nil),                     // 21: peers_touch.model.agent.v1.ActiveSandbox
-	(*ResolveActiveSandboxesResponse)(nil),    // 22: peers_touch.model.agent.v1.ResolveActiveSandboxesResponse
-	(*timestamppb.Timestamp)(nil),             // 23: google.protobuf.Timestamp
-	(ExecutionTarget)(0),                      // 24: peers_touch.model.agent.v1.ExecutionTarget
+	(*TerminalProcessIdentity)(nil),           // 2: peers_touch.model.agent.v1.TerminalProcessIdentity
+	(*TerminalProcessObservation)(nil),        // 3: peers_touch.model.agent.v1.TerminalProcessObservation
+	(*TerminalProcessControl)(nil),            // 4: peers_touch.model.agent.v1.TerminalProcessControl
+	(*TerminalProcessSource)(nil),             // 5: peers_touch.model.agent.v1.TerminalProcessSource
+	(*CreateTerminalSessionRequest)(nil),      // 6: peers_touch.model.agent.v1.CreateTerminalSessionRequest
+	(*CreateTerminalSessionResponse)(nil),     // 7: peers_touch.model.agent.v1.CreateTerminalSessionResponse
+	(*UpdateTerminalSessionRequest)(nil),      // 8: peers_touch.model.agent.v1.UpdateTerminalSessionRequest
+	(*UpdateTerminalSessionResponse)(nil),     // 9: peers_touch.model.agent.v1.UpdateTerminalSessionResponse
+	(*ListTerminalSessionsRequest)(nil),       // 10: peers_touch.model.agent.v1.ListTerminalSessionsRequest
+	(*ListTerminalSessionsResponse)(nil),      // 11: peers_touch.model.agent.v1.ListTerminalSessionsResponse
+	(*ReconcileTerminalSessionsRequest)(nil),  // 12: peers_touch.model.agent.v1.ReconcileTerminalSessionsRequest
+	(*ReconcileTerminalSessionsResponse)(nil), // 13: peers_touch.model.agent.v1.ReconcileTerminalSessionsResponse
+	(*RemoveTerminalSessionRequest)(nil),      // 14: peers_touch.model.agent.v1.RemoveTerminalSessionRequest
+	(*RemoveTerminalSessionResponse)(nil),     // 15: peers_touch.model.agent.v1.RemoveTerminalSessionResponse
+	(*SandboxPtyWriteRequest)(nil),            // 16: peers_touch.model.agent.v1.SandboxPtyWriteRequest
+	(*SandboxPtyWriteResponse)(nil),           // 17: peers_touch.model.agent.v1.SandboxPtyWriteResponse
+	(*SandboxPtyReadRequest)(nil),             // 18: peers_touch.model.agent.v1.SandboxPtyReadRequest
+	(*SandboxPtyReadResponse)(nil),            // 19: peers_touch.model.agent.v1.SandboxPtyReadResponse
+	(*SandboxPtyResizeRequest)(nil),           // 20: peers_touch.model.agent.v1.SandboxPtyResizeRequest
+	(*SandboxPtyResizeResponse)(nil),          // 21: peers_touch.model.agent.v1.SandboxPtyResizeResponse
+	(*SandboxPtySignalRequest)(nil),           // 22: peers_touch.model.agent.v1.SandboxPtySignalRequest
+	(*SandboxPtySignalResponse)(nil),          // 23: peers_touch.model.agent.v1.SandboxPtySignalResponse
+	(*ResolveActiveSandboxesRequest)(nil),     // 24: peers_touch.model.agent.v1.ResolveActiveSandboxesRequest
+	(*ActiveSandbox)(nil),                     // 25: peers_touch.model.agent.v1.ActiveSandbox
+	(*ResolveActiveSandboxesResponse)(nil),    // 26: peers_touch.model.agent.v1.ResolveActiveSandboxesResponse
+	(*timestamppb.Timestamp)(nil),             // 27: google.protobuf.Timestamp
+	(ExecutionTarget)(0),                      // 28: peers_touch.model.agent.v1.ExecutionTarget
 }
 var file_domain_agent_terminal_session_proto_depIdxs = []int32{
 	0,  // 0: peers_touch.model.agent.v1.TerminalSession.status:type_name -> peers_touch.model.agent.v1.TerminalSessionStatus
-	23, // 1: peers_touch.model.agent.v1.TerminalSession.created_at:type_name -> google.protobuf.Timestamp
-	23, // 2: peers_touch.model.agent.v1.TerminalSession.ended_at:type_name -> google.protobuf.Timestamp
-	24, // 3: peers_touch.model.agent.v1.TerminalSession.execution_target:type_name -> peers_touch.model.agent.v1.ExecutionTarget
-	24, // 4: peers_touch.model.agent.v1.CreateTerminalSessionRequest.execution_target:type_name -> peers_touch.model.agent.v1.ExecutionTarget
-	1,  // 5: peers_touch.model.agent.v1.CreateTerminalSessionResponse.session:type_name -> peers_touch.model.agent.v1.TerminalSession
-	0,  // 6: peers_touch.model.agent.v1.UpdateTerminalSessionRequest.status:type_name -> peers_touch.model.agent.v1.TerminalSessionStatus
-	1,  // 7: peers_touch.model.agent.v1.UpdateTerminalSessionResponse.session:type_name -> peers_touch.model.agent.v1.TerminalSession
-	1,  // 8: peers_touch.model.agent.v1.ListTerminalSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.TerminalSession
-	24, // 9: peers_touch.model.agent.v1.ReconcileTerminalSessionsRequest.execution_target:type_name -> peers_touch.model.agent.v1.ExecutionTarget
-	1,  // 10: peers_touch.model.agent.v1.ReconcileTerminalSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.TerminalSession
-	0,  // 11: peers_touch.model.agent.v1.SandboxPtyReadResponse.status:type_name -> peers_touch.model.agent.v1.TerminalSessionStatus
-	21, // 12: peers_touch.model.agent.v1.ResolveActiveSandboxesResponse.sandboxes:type_name -> peers_touch.model.agent.v1.ActiveSandbox
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	27, // 1: peers_touch.model.agent.v1.TerminalSession.created_at:type_name -> google.protobuf.Timestamp
+	27, // 2: peers_touch.model.agent.v1.TerminalSession.ended_at:type_name -> google.protobuf.Timestamp
+	28, // 3: peers_touch.model.agent.v1.TerminalSession.execution_target:type_name -> peers_touch.model.agent.v1.ExecutionTarget
+	2,  // 4: peers_touch.model.agent.v1.TerminalSession.process_identity:type_name -> peers_touch.model.agent.v1.TerminalProcessIdentity
+	3,  // 5: peers_touch.model.agent.v1.TerminalSession.process_observation:type_name -> peers_touch.model.agent.v1.TerminalProcessObservation
+	2,  // 6: peers_touch.model.agent.v1.TerminalProcessObservation.identity:type_name -> peers_touch.model.agent.v1.TerminalProcessIdentity
+	0,  // 7: peers_touch.model.agent.v1.TerminalProcessObservation.status:type_name -> peers_touch.model.agent.v1.TerminalSessionStatus
+	27, // 8: peers_touch.model.agent.v1.TerminalProcessObservation.observed_at:type_name -> google.protobuf.Timestamp
+	2,  // 9: peers_touch.model.agent.v1.TerminalProcessControl.identity:type_name -> peers_touch.model.agent.v1.TerminalProcessIdentity
+	3,  // 10: peers_touch.model.agent.v1.TerminalProcessSource.observation:type_name -> peers_touch.model.agent.v1.TerminalProcessObservation
+	28, // 11: peers_touch.model.agent.v1.CreateTerminalSessionRequest.execution_target:type_name -> peers_touch.model.agent.v1.ExecutionTarget
+	1,  // 12: peers_touch.model.agent.v1.CreateTerminalSessionResponse.session:type_name -> peers_touch.model.agent.v1.TerminalSession
+	0,  // 13: peers_touch.model.agent.v1.UpdateTerminalSessionRequest.status:type_name -> peers_touch.model.agent.v1.TerminalSessionStatus
+	1,  // 14: peers_touch.model.agent.v1.UpdateTerminalSessionResponse.session:type_name -> peers_touch.model.agent.v1.TerminalSession
+	1,  // 15: peers_touch.model.agent.v1.ListTerminalSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.TerminalSession
+	28, // 16: peers_touch.model.agent.v1.ReconcileTerminalSessionsRequest.execution_target:type_name -> peers_touch.model.agent.v1.ExecutionTarget
+	1,  // 17: peers_touch.model.agent.v1.ReconcileTerminalSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.TerminalSession
+	0,  // 18: peers_touch.model.agent.v1.SandboxPtyReadResponse.status:type_name -> peers_touch.model.agent.v1.TerminalSessionStatus
+	25, // 19: peers_touch.model.agent.v1.ResolveActiveSandboxesResponse.sandboxes:type_name -> peers_touch.model.agent.v1.ActiveSandbox
+	20, // [20:20] is the sub-list for method output_type
+	20, // [20:20] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_terminal_session_proto_init() }
@@ -1588,13 +2060,14 @@ func file_domain_agent_terminal_session_proto_init() {
 		return
 	}
 	file_domain_agent_execution_target_proto_init()
+	file_domain_agent_terminal_session_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_agent_terminal_session_proto_rawDesc), len(file_domain_agent_terminal_session_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   22,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

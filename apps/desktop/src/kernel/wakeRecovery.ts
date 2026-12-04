@@ -23,6 +23,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 import { api } from '../services/desktop_api';
 import { identityRuntime } from './identityRuntime';
+import { loadingIsReleased } from './loadingSurface';
 import { log } from '../utils/logger';
 
 const DESKTOP_LOCKED_EVENT = 'desktop:locked';
@@ -58,13 +59,11 @@ let installed = false;
 let shellEverPainted = false;
 let watchdogInFlight = false;
 
-/** The shell counts as painted only when React mounted AND removed the
- *  pre-React boot fallback. */
+/** React must mount and its loading owner must release the covering surface. */
 export function shellIsPainted(): boolean {
   const root = document.getElementById('root');
   if (!root || root.childElementCount === 0) return false;
-  if (document.getElementById('pt-boot-fallback')) return false;
-  return true;
+  return loadingIsReleased();
 }
 
 /**
@@ -153,6 +152,7 @@ async function handleLocked(payload: DesktopLockedPayload): Promise<void> {
 export function installWakeRecovery(): () => void {
   if (installed) return () => {};
   installed = true;
+  shellEverPainted = shellIsPainted();
 
   const unlisteners: UnlistenFn[] = [];
   let disposed = false;
@@ -200,7 +200,10 @@ export function installWakeRecovery(): () => void {
   const paintObserver = new MutationObserver(() => {
     if (shellIsPainted()) shellEverPainted = true;
   });
-  paintObserver.observe(document.body, { childList: true, subtree: true });
+  paintObserver.observe(document.body, {
+    childList: true, subtree: true,
+    attributes: true, attributeFilter: ['data-hidden'],
+  });
 
   return () => {
     disposed = true;

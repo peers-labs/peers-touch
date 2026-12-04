@@ -56,7 +56,7 @@ export function LanguageSwitcher({
   }
 
   const panel = (
-    <div className="pt-auth-language-options">
+    <div className="desktop-language-options">
       {languages.map((language) => {
         const isActive = language.code === i18n.language;
         return (
@@ -72,9 +72,9 @@ export function LanguageSwitcher({
               if (!isActive) void changeLanguage(language.code);
             }}
           >
-            <span className="pt-auth-language-option">
+            <span className="desktop-language-option">
               {languageName(language)}
-              <span aria-hidden="true" className="pt-auth-language-check">
+              <span aria-hidden="true" className="desktop-language-check">
                 {isActive && <Icon iconId="check" size={13} />}
               </span>
             </span>

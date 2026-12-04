@@ -285,7 +285,7 @@ func TestTurnModelSelectionQueueRejectsRevokedOrUnprovablePin(t *testing.T) {
 }
 
 func TestTurnModelSelectionRetryHydratesOriginalAttempt(t *testing.T) {
-	for _, scenario := range []string{"original", "foreign-actor", "changed-tuple", "corrupt-snapshot"} {
+	for _, scenario := range []string{"original", "rejected-admission", "foreign-actor", "changed-tuple", "corrupt-snapshot"} {
 		t.Run(scenario, func(t *testing.T) {
 			db := openRuntimeAuthorityDB(t, t.Name())
 			seedRuntimeAuthorityRows(t, db, "turn-1", "attempt-1")
@@ -306,6 +306,17 @@ func TestTurnModelSelectionRetryHydratesOriginalAttempt(t *testing.T) {
 			config.ExistingTurnID = "turn-1"
 			config.Provider, config.Model = "", ""
 			switch scenario {
+			case "rejected-admission":
+				if err := db.Model(&persistence.TurnAttempt{}).Where("id = ?", "attempt-2").
+					Update("status", "failed").Error; err != nil {
+					t.Fatal(err)
+				}
+				config.AttemptID = "attempt-3"
+				if err := db.Create(&persistence.TurnAttempt{
+					ID: "attempt-3", TurnID: "turn-1", AttemptIndex: 3, Status: "running",
+				}).Error; err != nil {
+					t.Fatal(err)
+				}
 			case "foreign-actor":
 				config.ActorID = "ptid:person:foreign"
 			case "changed-tuple":
@@ -317,7 +328,7 @@ func TestTurnModelSelectionRetryHydratesOriginalAttempt(t *testing.T) {
 				}
 			}
 			err := turns.resolveTurnModelSelection(context.Background(), db, config)
-			if scenario != "original" {
+			if scenario != "original" && scenario != "rejected-admission" {
 				if err == nil {
 					t.Fatal("retry accepted foreign or contradictory original authority")
 				}

@@ -174,6 +174,7 @@ const IMPLEMENTED: Array<[CategoryId, string, string]> = [
   ['identity', 'Icon', '语义图标'],
   ['identity', 'BrandMark', '品牌标'],
   ['identity', 'Avatar', '头像'],
+  ['identity', 'AvatarEdit', '头像编辑'],
   ['identity', 'AvatarGroup', '头像组'],
   ['identity', 'IdentityCard', '快捷身份名片'],
   ['identity', 'IdentityTrigger', '身份名片触发器'],

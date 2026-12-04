@@ -1,0 +1,15 @@
+.ptc-settings-scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: auto;
+  background: var(--pt-reading);
+  padding: 18px var(--pt-settings-edge-gutter, 28px) 48px 28px;
+  scrollbar-gutter: stable;
+  container-type: inline-size;
+  container-name: settings-content settings-prototype-content;
+}
+@media (max-width: 900px) {
+  .ptc-settings-scroll { padding: 18px 16px 48px; }
+}

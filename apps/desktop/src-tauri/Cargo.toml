@@ -75,6 +75,9 @@ station-libp2p-http = { path = "../../../packages/station-libp2p-http" }
 x-config-core = { path = "../../../packages/x-config-core" }
 portable-pty = "0.9"
 chromiumoxide = "0.9"
+globset = "0.4"
+regex = "1"
+walkdir = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 dispatch2 = "0.3.1"
@@ -82,13 +85,12 @@ keyring = { version = "3", features = ["apple-native"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFData", "CFDictionary", "CFString", "CFNumber", "CFCGTypes"] }
 objc2-security = { version = "0.3.2", default-features = false, features = ["std", "SecBase", "SecItem"] }
 objc2 = "0.6.4"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["libc", "NSAccessibilityProtocols", "NSApplication", "NSResponder", "NSRunningApplication", "NSWindow", "NSView", "NSControl", "NSButton", "NSLayoutAnchor", "NSLayoutConstraint", "NSPanel", "NSSavePanel", "NSOpenPanel", "NSDockTile", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["libc", "NSAccessibilityProtocols", "NSApplication", "NSResponder", "NSRunningApplication", "NSWindow", "NSView", "NSControl", "NSButton", "NSLayoutAnchor", "NSLayoutConstraint", "NSPanel", "NSSavePanel", "NSOpenPanel", "NSDockTile", "NSWorkspace", "NSImage", "NSImageView", "NSImageCell", "NSCell", "NSBitmapImageRep", "NSImageRep", "NSColor", "objc2-quartz-core", "objc2-core-graphics"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKWebView", "WKSnapshotConfiguration", "objc2-app-kit", "block2"] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "objc2-core-graphics"] }
 objc2-foundation = { version = "0.3.2", features = ["NSString", "NSDictionary", "NSBundle", "NSObject", "NSError", "NSURL", "NSNotification", "NSDistributedNotificationCenter"] }
 objc2-user-notifications = "0.3"
 block2 = "0.6"
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

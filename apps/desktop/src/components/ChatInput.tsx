@@ -9,13 +9,12 @@ import {
   type KeyboardEvent,
   type SetStateAction,
 } from 'react';
-import type { InputRef } from 'antd';
 import { Flexbox } from 'react-layout-kit';
 import { ActionIcon, Tag, toast } from '@lobehub/ui';
-import { Dropdown, Input, theme } from 'antd';
+import { Dropdown, theme } from 'antd';
 import type { MenuProps } from 'antd';
-import { AlertTriangle, ChevronDown, ChevronUp, Clock3, Image as ImageIcon, RefreshCw, Search, ServerCog, Slash } from 'lucide-react';
-import { Alert as PtAlert, Button as PtButton } from '@peers-touch/ui';
+import { AlertTriangle, ChevronDown, ChevronUp, Clock3, Image as ImageIcon, RefreshCw, ServerCog } from 'lucide-react';
+import { Alert as PtAlert, Button as PtButton, TextArea, TextField, useCommandSuggestions, type CommandSuggestion } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { useChatStore, type ChatComposerAttachment } from '../store/chat';
 import { useAgentStore } from '../store/agent';
@@ -57,10 +56,9 @@ import { removeRejectedInlineReferences } from './composer/invalidReferenceRecov
 import { SendControl } from './composer/SendControl';
 import { WorkspaceSelector } from './composer/WorkspaceSelector';
 import { log } from '../utils/logger';
-import type { AgentCapabilityBinding } from '../gen/proto/domain/agent/capability_pb';
+import { CapabilityReadinessState, type AgentCapabilityBinding } from '../gen/proto/domain/agent/capability_pb';
 import { AgentCommandPalette } from './agent/AgentCommandPalette';
 import { createStationAgentTopic } from '../services/openAgentChatSession';
-import { EVENT, eventBus } from '../kernel/events';
 import { CurrentTurnDirectionControl, TurnDirectionTray } from './chat/TurnDirectionControls';
 import { readWorkspaceAttachment } from '../services/agentAttachments';
 import { useSessionStore } from '../store/session';
@@ -128,11 +126,9 @@ function modelMenuKey(model: AvailableModel): string {
 export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: ChatInputProps) {
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState('');
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [creatingTopic, setCreatingTopic] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const commandTriggerRef = useRef<HTMLButtonElement>(null);
-  const searchInputRef = useRef<InputRef>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropTargetRef = useRef<HTMLDivElement>(null);
   const isComposingRef = useRef(false);
@@ -293,10 +289,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     readyAttachments,
   );
 
-  useEffect(() => {
-    setCommandPaletteOpen(false);
-  }, [selectedAgentData?.id]);
-
   // I2 follow-up: consume a pending composer-fill request (fill-not-send), aligning
   // with LobeHub `fillInputMessage`. Populate the draft, focus, then clear the request.
   useEffect(() => {
@@ -415,17 +407,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     setModelDropdownOpen(true);
   }), [consumeComposerModelSelection]);
 
-  const resizeTextarea = useCallback(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 190)}px`;
-  }, []);
-
-  useEffect(() => {
-    resizeTextarea();
-  }, [input, resizeTextarea]);
-
   const toComposerAttachments = useCallback((): ChatComposerAttachment[] =>
     readyAttachments.map((attachment) => ({
       cid: attachment.object_ref,
@@ -469,7 +450,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         acceptDrafts(sessionKey, readyAttachments);
         if (useChatStore.getState().currentSessionKey !== sessionKey || !draftCleared) return;
         clearMentions();
-        if (textareaRef.current) textareaRef.current.style.height = 'auto';
       },
       onRejected: (error) => {
         if (!isAgentAttachmentRejectedError(error)) return;
@@ -491,15 +471,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       nextLength: value.length,
     });
     // #endregion
-    const lineStart = value.lastIndexOf('\n') + 1;
-    if (value.slice(lineStart) === '/') {
-      const next = value.slice(0, -1);
-      setInput(next);
-      setModelDropdownOpen(false);
-      setCommandPaletteOpen(true);
-      mentionScan(next, next.length);
-      return;
-    }
     setInput(value);
     mentionScan(value, event.target.selectionStart ?? value.length);
   }, [mentionScan]);
@@ -520,7 +491,27 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     requestAnimationFrame(() => el?.focus());
   }, []);
 
+  const commandCandidates = useMemo<CommandSuggestion[]>(() => [
+    ...['help', 'tools', 'skills', 'clear'].map(id => ({
+      id, token: id, description: t(`chat.input.commands.command.${id}.description`),
+    })),
+    ...(commandProjectionState === 'ready' ? commandSnapshot?.items ?? [] : [])
+      .filter(item => item.readiness === CapabilityReadinessState.READY)
+      .map(item => ({
+        id: item.capabilityId,
+        token: (item.displayMetadata?.name || item.sourceInstanceId || item.capabilityId)
+          .trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+        description: item.displayMetadata?.description,
+      })).filter(item => item.token),
+  ], [commandProjectionState, commandSnapshot, t]);
+  const commandSuggestions = useCommandSuggestions(input, commandCandidates, command => {
+    if (command.id === 'clear') void clearToStationTopic();
+    else setInput(`/${command.token} `);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  });
+
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (commandSuggestions.onKeyDown(event)) return;
     // Let the mention popup consume navigation keys while it is open.
     if (mentionKeyDown(event)) return;
     if (requestHistory.handleKeyDown(event)) return;
@@ -536,31 +527,12 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       setInput((previous) => `${previous.slice(0, start)}\n${previous.slice(end)}`);
       requestAnimationFrame(() => {
         textarea.setSelectionRange(start + 1, start + 1);
-        textarea.style.height = 'auto';
-        textarea.style.height = `${Math.min(textarea.scrollHeight, 190)}px`;
       });
       return;
     }
     event.preventDefault();
     handleSend();
-  }, [handleSend, mentionKeyDown, requestHistory.handleKeyDown]);
-
-  const toggleCommandPalette = useCallback(() => {
-    setModelDropdownOpen(false);
-    setCommandPaletteOpen((open) => !open);
-  }, []);
-
-  const insertCapabilityToken = useCallback((token: string) => {
-    setInput((previous) => {
-      const needsSpace =
-        previous.length > 0
-        && previous[previous.length - 1] !== ' '
-        && previous[previous.length - 1] !== '\n';
-      return `${previous}${needsSpace ? ' ' : ''}/${token} `;
-    });
-    setCommandPaletteOpen(false);
-    requestAnimationFrame(() => textareaRef.current?.focus());
-  }, []);
+  }, [commandSuggestions.onKeyDown, handleSend, mentionKeyDown, requestHistory.handleKeyDown]);
 
   const clearToStationTopic = useCallback(async () => {
     if (!selectedAgentData || creatingTopic) return;
@@ -579,7 +551,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         error: error instanceof Error ? error.message : String(error),
       });
       toast.error(t('chat.input.commands.clearFailed'));
-      requestAnimationFrame(() => commandTriggerRef.current?.focus());
+      requestAnimationFrame(() => textareaRef.current?.focus());
     } finally {
       setCreatingTopic(false);
     }
@@ -590,13 +562,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     selectedAgentData,
     t,
   ]);
-
-  const openAgentExtensions = useCallback(() => {
-    if (!selectedAgentData) return;
-    useAgentStore.getState().setAgentSurface(selectedAgentData.name, 'profile');
-    eventBus.publish(EVENT.NAVIGATION_REQUESTED, { resource: 'sessions' });
-    setCommandPaletteOpen(false);
-  }, [selectedAgentData]);
 
   const handlePickImages = useCallback(() => {
     fileInputRef.current?.click();
@@ -735,30 +700,28 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const dropdownRender = useCallback((menu: React.ReactNode) => (
     <div
       style={{
-        background: '#ffffff',
+        background: token.colorBgElevated,
         borderRadius: 12,
         boxShadow: '0 8px 24px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)',
         overflow: 'hidden',
         width: 260,
       }}
     >
-      <div style={{ padding: '8px 10px 6px' }}>
-        <Input
+      <div style={{ padding: '10px 12px' }}>
+        <TextField
           ref={searchInputRef}
-          prefix={<Search size={14} color={token.colorTextQuaternary} />}
+          aria-label={t('chat.model.search', 'Search models...')}
           placeholder={t('chat.model.search', 'Search models...')}
           value={modelSearch}
           onChange={(e: ChangeEvent<HTMLInputElement>) => setModelSearch(e.target.value)}
-          variant="borderless"
-          size="small"
+          appearance="search"
+          density="compact"
           autoFocus
-          style={{ fontSize: 13 }}
         />
       </div>
-      <div style={{ height: 1, background: token.colorFillQuaternary, margin: '0 10px' }} />
       {menu}
     </div>
-  ), [modelSearch, t, token.colorFillQuaternary, token.colorTextQuaternary]);
+  ), [modelSearch, t, token.colorBgElevated]);
 
   return (
     <section
@@ -927,14 +890,15 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       <div ref={dropTargetRef} style={{ position: 'relative', width: '100%' }} onDrop={handleDrop}
         onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}>
         {showMentionPopup && <MentionPopup onSelect={handleMentionSelect} />}
-        <textarea
+        <AgentCommandPalette items={commandSuggestions.items} activeIndex={commandSuggestions.activeIndex}
+          label={t('chat.input.commands.title')} onSelect={commandSuggestions.select} />
+        <TextArea
           data-pt-agent-composer-input
           ref={textareaRef}
           value={input}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          onInput={resizeTextarea}
           onCompositionStart={() => {
             isComposingRef.current = true;
           }}
@@ -942,73 +906,16 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
             isComposingRef.current = false;
           }}
           placeholder={customPlaceholder || t('chat.input.placeholder')}
-          rows={2}
-          style={{
-            width: '100%',
-            minHeight: 34,
-            maxHeight: 190,
-            border: 0,
-            outline: 'none',
-            resize: 'none',
-            color: token.colorText,
-            fontSize: 14,
-            lineHeight: 1.5,
-            fontFamily: 'inherit',
-            background: 'transparent',
-            boxSizing: 'border-box',
-            padding: 0,
-          }}
+          framing="embedded"
+          autoGrow
+          minimumRows={2}
+          maximumRows={8}
         />
       </div>
 
       <Flexbox horizontal align="center" gap={8}>
         <Flexbox horizontal align="center" gap={8}>
           <ComposerAddMenu onPickAttachment={handlePickImages} onPickWorkspaceFile={handlePickWorkspaceFile} />
-          <div style={{ position: 'relative' }}>
-            <button
-              ref={commandTriggerRef}
-              data-pt-agent-composer-slash
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={commandPaletteOpen}
-              aria-label={t('chat.input.commands.title')}
-              title={t('chat.input.commands.title')}
-              onClick={toggleCommandPalette}
-              style={{
-                width: 30,
-                height: 30,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: 8,
-                border: 'none',
-                background: 'transparent',
-                color: token.colorTextSecondary,
-                cursor: 'pointer',
-              }}
-              onMouseEnter={(event) => { event.currentTarget.style.background = token.colorFillTertiary; }}
-              onMouseLeave={(event) => { event.currentTarget.style.background = 'transparent'; }}
-            >
-              <Slash size={15} />
-            </button>
-            <AgentCommandPalette
-              agentName={
-                selectedAgentData?.title
-                || selectedAgentData?.name
-                || selectedAgentName
-              }
-              onClear={() => {
-                void clearToStationTopic();
-              }}
-              onClose={() => setCommandPaletteOpen(false)}
-              onInsertCapability={insertCapabilityToken}
-              onOpenExtensions={openAgentExtensions}
-              open={commandPaletteOpen}
-              projectionState={commandProjectionState}
-              snapshot={commandSnapshot}
-              triggerRef={commandTriggerRef}
-            />
-          </div>
           <ActionIcon
             data-pt-agent-composer-attachment-choose
             icon={ImageIcon}
@@ -1039,7 +946,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
             open={modelDropdownOpen}
             onOpenChange={(open) => {
               setModelDropdownOpen(open);
-              if (open) setCommandPaletteOpen(false);
               if (!open) setModelSearch('');
               if (open) setTimeout(() => searchInputRef.current?.focus(), 50);
             }}

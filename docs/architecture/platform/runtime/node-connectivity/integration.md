@@ -169,7 +169,7 @@ storage migration and delivery use their separately authorized owning controls.
 | `interface/tauri_commands/station.rs` | add read-only `station_local_candidates`; existing `station_add` remains the local-candidate activation path |
 | `application/auth/service.rs` | remove the `discovery_seed` origin extension; identity migration reads verified registry routes only |
 | `services/stationCandidates.ts` (new) | sole merge/dedup/order owner over local candidates, registry entries and the X Config projection |
-| `pages/login/StationSwitcher.tsx` | render verified and suggestion sections with distinct states and source labels; activate suggestions through the matching discovery command |
+| `pages/login/useLoginSurface.ts` + `packages/ui/composite/src/auth/AuthSurface.tsx` | adapt verified registry routes to the shared login surface; preview discovery stays separate from explicit addition and activation |
 | `services/stationDefault.ts` | remove the unwired auto-apply functions; keep the explicit-choice marker |
 | `tooling/devctl/desktop.mjs` | export `PEERS_PROFILE_STATION_URL` from the resolved Profile; stop deriving `PEERS_STATION_URL` from the Profile value; pass externally supplied values through |
 | Mobile Rust/runtime | same candidate contract and deprivileged env semantics; sequenced after Desktop |

@@ -422,6 +422,7 @@ make desktop         # 自动确保 Station 可达；首次装依赖、生成 pr
 `~/.peers-touch/dev/workspaces/<workspaceId>/runtime/<profile>/logs/`
 （`desktop-app-tauri.log`、`desktop-app-vite.log`、`desktop-dependencies-install.log`）。
 Desktop 会把当前 profile 的 Station 地址注入 Vite/Tauri，默认自动连上，无需界面手选。
+这些是启动和编译日志；应用运行中的前端、Rust 日志见下面的“查看 Desktop 日志”。
 
 ### A.6 停止与重启
 
@@ -453,6 +454,28 @@ make station && make desktop    # 下次继续
 | 端口被占用 | 用未占用的 `SLOT` 重新 `make profile-init <name> SLOT=n` 和 `make profile <name> SLOT=n` |
 | 想验证整套引导是否仍可从零跑通 | `tooling/scripts/dev-onboarding/accept-onboarding.sh all`（干净 Debian 主机 + 免密 sudo；默认走内网主机和 `hub.byted.org`，外部环境用 `ACCEPT_HOST/ACCEPT_REMOTE/ACCEPT_REGISTRY` 覆盖，先 `authorize`；只验证可装可构建，不跑测试和 GUI，`teardown` 完全回撤） |
 | 想清空本机数据重来 | compose 数据在 Docker volume；删除 volume 是破坏性操作，先用 `make docker-ps` 确认 project 名 |
+
+### 8.1 查看 Desktop 日志
+
+打开 Desktop 左下角**设置 → 高级 → 日志**（Settings → Advanced → Logs），
+查看当前 Profile 的运行日志。
+页面默认每 2 秒读取新行，可按级别、子系统和关键词筛选；“暂停”停止读取，
+“自动跟随”控制是否滚动到最新行。前端日志与 Rust 日志写入同一文件，
+文件按 UTC 日期轮转，名称为 `app.log.YYYY-MM-DD`。
+
+macOS 普通启动的默认目录是
+`~/Library/Application Support/peers-touch/<当前 Profile>/logs/`。
+例如 `corpstable-app` 的当天日志可在终端查看：
+
+```bash
+tail -F "$HOME/Library/Application Support/peers-touch/corpstable-app/logs/app.log.$(date -u +%F)"
+```
+
+`make desktop` 使用隔离存储目录，应用日志位于
+`$PEERS_STORAGE_ROOT/peers-touch/<当前 Profile>/logs/`；
+当前 Profile 通常为 `<开发 Profile>-app`。编译失败查 A.5 的启动日志，
+界面或接口运行异常查本节的应用日志。默认记录 `info` 及以上级别，
+需要调试级别时以 `RUST_LOG=debug make desktop-restart` 重启受管开发客户端。
 
 更深入的排障与只读查库见 [local-dev-environment.md](global/local-dev-environment.md)；改代码的日常循环见后续 L2 开发指南。
 

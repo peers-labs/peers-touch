@@ -21,6 +21,21 @@ def click_text(runner: AgentNativeJourney, selector: str, text: str) -> None:
     )
 
 
+def require_identity_columns(presentation: dict[str, Any]) -> None:
+    require(
+        abs(presentation["titleTextX"] - presentation["descriptionTextX"]) < 2
+        and abs(presentation["titleFrameX"] - presentation["descriptionFrameX"]) < 2
+        and abs(presentation["avatarX"] - presentation["backX"]) < 2,
+        "Profile title and description do not share identity columns",
+    )
+    require(
+        presentation["titleFraming"] == presentation["descriptionFraming"] == "inline-edit"
+        and abs(presentation["titleFrameHeight"] - 38) < 2
+        and abs(presentation["descriptionFrameHeight"] - 64) < 2,
+        "Profile identity controls do not retain their fixed editing slots",
+    )
+
+
 def identity(runner: AgentNativeJourney, agent_id: str) -> dict[str, Any]:
     labels = json.loads((REPO_ROOT / "packages/locales/en/agent.json").read_text())
     description = f"Description {runner.runtime_manifest['runId']}"
@@ -47,8 +62,22 @@ def identity(runner: AgentNativeJourney, agent_id: str) -> dict[str, Any]:
         const description = root.querySelector('textarea[aria-label="' + arguments[0] + '"]');
         const avatar = root.querySelector('button[aria-label="' + arguments[1] + '"]');
         const back = root.querySelector('[data-pt-agent-profile-back]');
+        const textX = element => {
+          const style = getComputedStyle(element);
+          return element.getBoundingClientRect().x
+            + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+        };
+        const titleFrame = title.closest('.pt-field-frame');
+        const descriptionFrame = description.closest('.pt-field-frame');
         return {titleX: title.getBoundingClientRect().x,
                 descriptionX: description.getBoundingClientRect().x,
+                titleTextX: textX(title), descriptionTextX: textX(description),
+                titleFrameX: titleFrame.getBoundingClientRect().x,
+                descriptionFrameX: descriptionFrame.getBoundingClientRect().x,
+                titleFrameHeight: titleFrame.getBoundingClientRect().height,
+                descriptionFrameHeight: descriptionFrame.getBoundingClientRect().height,
+                titleFraming: titleFrame.dataset.framing,
+                descriptionFraming: descriptionFrame.dataset.framing,
                 avatarX: avatar.getBoundingClientRect().x,
                 backX: back.getBoundingClientRect().x,
                 inlineStatus: [...root.querySelectorAll('[role="status"]')]
@@ -56,11 +85,7 @@ def identity(runner: AgentNativeJourney, agent_id: str) -> dict[str, Any]:
         """, labels["agent.profile.identityDescriptionPlaceholder"],
         labels["agent.profile.changeAvatar"],
     )
-    require(
-        abs(presentation["titleX"] - presentation["descriptionX"]) < 2
-        and abs(presentation["avatarX"] - presentation["backX"]) < 2,
-        "Profile title and description do not share identity columns",
-    )
+    require_identity_columns(presentation)
     require(not presentation["inlineStatus"], "Profile exposes inline save status")
     runner.click_visible(
         f'button[aria-label="{labels["agent.profile.changeAvatar"]}"]', "avatar picker",

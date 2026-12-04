@@ -1,7 +1,38 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import type { IconId } from '@peers-touch/ui-assets';
+import { geometry } from '@peers-touch/ui-tokens';
 import { Avatar, type AvatarProps } from './data';
 import { Icon, type IconProps } from './icon';
+
+export interface AvatarEditProps extends HTMLAttributes<HTMLSpanElement> {
+  label: string;
+  action?: ReactNode;
+  placement?: 'inset' | 'corner';
+  busy?: boolean;
+}
+/** Shared disclosure only; consumers retain their image, picker and upload owner. */
+export function AvatarEdit({label,action,placement='inset',busy=false,children,className='',style,onPointerDown,onKeyDown,...props}:AvatarEditProps) {
+  return <span {...props} className={`pt-avatar-edit ${className}`} role="group" aria-label={label}
+    tabIndex={action ? 0 : undefined} data-busy={busy || undefined} data-placement={placement}
+    style={{'--pt-avatar-edit-inset':`${placement === 'corner' ? geometry.avatar.edit.corner : geometry.avatar.edit.inset}px`,...style} as CSSProperties}
+    onKeyDown={event => {
+      onKeyDown?.(event);
+      if (!event.defaultPrevented && event.target === event.currentTarget && ['Enter',' '].includes(event.key)) {
+        const control = event.currentTarget.querySelector<HTMLElement>('button:not(:disabled):not([aria-disabled=true])')
+          ?? event.currentTarget.querySelector<HTMLInputElement>('input[type=file]:not(:disabled)');
+        if (control) { event.preventDefault(); control.click(); }
+      }
+    }}
+    onPointerDown={event => {
+      onPointerDown?.(event);
+      if (!event.defaultPrevented && action && !(event.target as Element).closest('button,input,a')) {
+        event.currentTarget.focus({preventScroll:true});
+      }
+    }}>
+    {children}
+    {action && <span className="pt-avatar-edit-action">{action}</span>}
+  </span>;
+}
 
 export function AgentAvatar({name,...props}:AvatarProps) {
   return <Avatar {...props} name={name} data-identity="agent" fallback={<Icon iconId="bot"/>}/>;

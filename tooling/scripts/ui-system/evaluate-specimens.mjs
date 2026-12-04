@@ -488,21 +488,60 @@ async function checkOracle(page, anchor, oracle) {
         norm(await page.locator(sel).first().boundingBox())));
       const baseline = await snap();
       const offenders = [];
+      const sampledFrames = [];
       for (const step of oracle.steps ?? []) {
-        await page.locator(step).first().click();
-        await page.waitForTimeout(oracle.stepMs ?? 180);
-        const next = await snap();
-        next.forEach((rect, i) => {
+        const captureKey = oracle.sampleFrames ? `__peersGeometry_${crypto.randomBytes(8).toString('hex')}` : null;
+        let frames = [];
+        if (oracle.sampleFrames) {
+          await page.evaluate(({ selectors, key }) => {
+            const state = { active: true, frames: [] };
+            globalThis[key] = state;
+            const read = () => {
+              if (!state.active) return;
+              state.frames.push(selectors.map(selector => {
+                const node = document.querySelector(selector);
+                if (!node) return null;
+                const r = node.getBoundingClientRect();
+                return { x: r.x, y: r.y, width: r.width, height: r.height };
+              }));
+              requestAnimationFrame(read);
+            };
+            read();
+          }, { selectors, key: captureKey });
+        }
+        try {
+          await page.locator(step).first().click();
+        } finally {
+          if (captureKey) {
+            frames = await page.evaluate(async ({ key, duration }) => {
+              const state = globalThis[key], start = performance.now();
+              await new Promise(resolve => {
+                const finish = now => {
+                  if (now - start < duration) requestAnimationFrame(finish);
+                  else resolve();
+                };
+                requestAnimationFrame(finish);
+              });
+              state.active = false;
+              delete globalThis[key];
+              return state.frames;
+            }, { key: captureKey, duration: oracle.stepMs ?? 180 });
+          }
+        }
+        if (!oracle.sampleFrames) await page.waitForTimeout(oracle.stepMs ?? 180);
+        frames.push(await snap());
+        sampledFrames.push({ step, count: frames.length });
+        frames.forEach((next, frame) => next.forEach((rect, i) => {
           const base = baseline[i];
-          if (!rect || !base) { offenders.push(`${selectors[i]}: missing rect`); return; }
+          if (!rect || !base) { offenders.push(`${step} frame ${frame}: ${selectors[i]} missing rect`); return; }
           for (const key of ['x', 'y', 'width', 'height']) {
             if (Math.abs(rect[key] - base[key]) > tol) {
-              offenders.push(`${selectors[i]}.${key} ${base[key]} -> ${rect[key]}`);
+              offenders.push(`${step} frame ${frame}: ${selectors[i]}.${key} ${base[key]} -> ${rect[key]}`);
             }
           }
-        });
+        }));
       }
-      return { pass: offenders.length === 0, baseline, offenders };
+      return { pass: offenders.length === 0, baseline, sampledFrames, offenders };
     }
     case 'placeholderFits': {
       // The field's placeholder must render WITHOUT truncation inside the

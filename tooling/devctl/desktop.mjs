@@ -105,7 +105,7 @@ export async function waitForDesktopVite(
 }
 
 export function desktopFrontendLogState(content) {
-  if (content.includes('React app mounted — dismissing boot fallback')) {
+  if (content.includes('React app mounted — loading lifecycle attached')) {
     return { ready: true };
   }
   const failure = content

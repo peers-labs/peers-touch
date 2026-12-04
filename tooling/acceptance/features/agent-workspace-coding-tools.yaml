@@ -1,0 +1,45 @@
+{
+  "id": "agent-workspace-coding-tools",
+  "status": "active",
+  "product_area": "agent",
+  "owners": [
+    "packages/agent-tool-contracts/catalog.json",
+    "apps/desktop/src-tauri/src/application/tools/",
+    "apps/desktop/src-tauri/src/application/terminal/",
+    "apps/station/app/subserver/agent/service/terminal_process_service.go",
+    "apps/station/app/subserver/agent/service/turn_admission_process.go"
+  ],
+  "truth_sources": [
+    "original approved workspace bytes",
+    "original fenced ToolCall dispatch and receipt",
+    "original TerminalSession execution identity and signed exit observation",
+    "Station FIFO Turn admission and context lineage"
+  ],
+  "visible_surfaces": [
+    {"type": "desktop-native", "selector": "[data-pt-agent-composer]"},
+    {"type": "desktop-native", "selector": "[data-pt-agent-tool-call]"},
+    {"type": "desktop-native", "selector": "[data-pt-agent-ordered-reading-kind=\"text\"]"}
+  ],
+  "required_gates": ["agent-workspace-command-native-e2e"],
+  "acceptance": {
+    "service": [
+      "one authored catalog supplies the model and device definitions without supplying permission",
+      "real model coding uses bounded glob, regex search, original reads, a checked patch and actual build",
+      "unchanged independent tests verify quantity, exact decimal prices and empty input against the resulting file",
+      "background start, read, bounded wait and stop retain one original TerminalSession identity and device receipt lineage",
+      "one verified original exit admits one fresh budget-bounded Turn through the existing FIFO owner"
+    ],
+    "visible": [
+      "the original native tool cards display the admitted calls and actual results",
+      "the final coding answer is shown in the same Topic",
+      "the native reader shows the fresh exit follow-up with the original process output"
+    ]
+  },
+  "negative": [
+    "start or wait timeout must not fabricate successful exit",
+    "stop must suppress notification before physical delivery",
+    "exit notification must not forge a user message, reopen the producing Turn or amend its start result",
+    "coding must not modify the independent build oracle",
+    "a model completion statement or source-only test must not establish Native coding proof"
+  ]
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActionIcon, Tag, toast } from '@lobehub/ui';
-import { Dropdown, Input, Modal, theme } from 'antd';
+import { Dropdown, Modal, theme } from 'antd';
+import { TextField } from '@peers-touch/ui';
 import type { MenuProps } from 'antd';
 import {
   ChevronDown,
@@ -50,6 +51,9 @@ const LOCAL_TOOL_CAPABILITIES = [
   'filesystem.list',
   'filesystem.write',
   'filesystem.edit',
+  'filesystem.glob',
+  'filesystem.search',
+  'filesystem.patch',
   'shell.execute',
   'shell.allowlist',
 ] as const;
@@ -122,17 +126,20 @@ export function WorkspaceSelector({ agentId, agentVersion }: WorkspaceSelectorPr
       : CapabilityApprovalPolicy.MANUAL;
     await Promise.all(
       LOCAL_TOOL_CAPABILITIES.map(async (capabilityId) => {
-        const manifest = manifests.find((m) => m.capabilityId === capabilityId);
         const binding: AgentCapabilityBinding | undefined = bindings.find(
           (b) => b.capabilityId === capabilityId,
         );
-        if (!manifest || !binding || !binding.enabled) return;
+        if (!binding || !binding.enabled) return;
         if (binding.approvalPolicy === policy) return;
+        const manifest = manifests.find(
+          (m) => m.capabilityId === capabilityId && m.version === binding.capabilityVersion,
+        );
+        if (!manifest) return;
         await upsertBinding({
           bindingId: binding.bindingId,
           agentId,
           capabilityId,
-          capabilityVersion: manifest.version,
+          capabilityVersion: binding.capabilityVersion,
           enabled: true,
           approvalPolicy: policy,
           expectedAgentVersion: agentVersion,
@@ -520,14 +527,15 @@ export function WorkspaceSelector({ agentId, agentVersion }: WorkspaceSelectorPr
           >
             {worktreeBase?.label}
           </span>
-          <Input
+          <TextField
             data-pt-agent-workspace-worktree-name
             autoFocus
             value={worktreeName}
             placeholder={t('chat.input.workspace.worktreeNamePlaceholder')}
+            aria-label={t('chat.input.workspace.worktreeNamePlaceholder')}
             maxLength={64}
             onChange={(event) => setWorktreeName(event.target.value)}
-            onPressEnter={() => {
+            onEnter={() => {
               const base = worktreeBase;
               const name = worktreeName.trim();
               setWorktreeBase(null);

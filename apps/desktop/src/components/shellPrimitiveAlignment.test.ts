@@ -64,8 +64,9 @@ describe('shell and shared-chat primitive alignment', () => {
     expect(source).not.toMatch(/from 'antd'/);
     expect(source).not.toContain('message.error');
     expect(source).not.toContain('notification.warning');
-    expect(source).toContain('notifyError');
-    expect(source).toContain('feedbackChannel.notify');
+    expect(source).toContain("from '@peers-touch/ui-composite/auth'");
+    const controller = read('../pages/login/useLoginController.ts');
+    expect(controller).toContain('notifyError');
   });
 
   it('ClientMetaPanel uses peers Tag and pt tokens in settings logs', () => {

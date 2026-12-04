@@ -363,8 +363,8 @@ func (s *AuthorizedCapabilitySet) Tool(toolName string) (AuthorizedCapability, b
 	return AuthorizedCapability{}, false
 }
 
-// Browser bindings authorize the original observe/interact group. A manifest
-// has one source instance, while the registered tools retain separate schemas.
+// One builtin capability binding can authorize several catalog methods.
+// Its primary manifest owns authority; every method retains its own schema.
 func capabilityManifestToolNames(
 	kind model.CapabilitySourceKind,
 	owner model.ToolExecutionOwner,
@@ -372,14 +372,15 @@ func capabilityManifestToolNames(
 ) []string {
 	if kind == model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE &&
 		owner == model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY &&
-		strings.HasPrefix(sourceInstanceID, "browser_") &&
 		capabilityIDForTool(sourceInstanceID) == capabilityID {
-		switch capabilityID {
-		case "browser.observe":
-			return []string{"browser_navigate", "browser_snapshot", "browser_screenshot"}
-		case "browser.interact":
-			return []string{"browser_click", "browser_fill", "browser_submit"}
+		var names []string
+		for name, definition := range builtinContracts {
+			if definition.ExecutionOwner == "desktop-rust" && definition.CapabilityID == capabilityID {
+				names = append(names, name)
+			}
 		}
+		sort.Strings(names)
+		return names
 	}
 	return []string{sourceInstanceID}
 }

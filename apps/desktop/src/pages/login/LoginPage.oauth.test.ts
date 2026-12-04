@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-const source = readFileSync(new URL('./LoginPage.tsx', import.meta.url), 'utf8');
+const source = readFileSync(new URL('./useLoginController.ts', import.meta.url), 'utf8');
 const formViewSource = readFileSync(
-  new URL('./views/LoginFormView.tsx', import.meta.url),
+  new URL('./useLoginSurface.ts', import.meta.url),
   'utf8',
 );
 const globalStyles = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
@@ -30,13 +30,13 @@ describe('LoginPage OAuth lifecycle contract', () => {
 
   it('keeps OAuth recovery focus on retry', () => {
     expect(formViewSource).toContain(
-      "if (['opening', 'waiting'].includes(oauthActionState))",
+      "['opening', 'waiting'].includes(c.authState)",
     );
     expect(formViewSource).toContain(
-      "if (oauthActionState === 'error')",
+      "c.authState === 'error'",
     );
     expect(formViewSource).toContain(
-      "?.querySelector<HTMLElement>('[data-pt-login-oauth-provider]')",
+      '`provider.${c.connectProvider.id}`',
     );
     expect(formViewSource).not.toContain('oauthButtonRefs');
   });

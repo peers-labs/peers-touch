@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file domain/agent/terminal_session.proto.
  */
 export const file_domain_agent_terminal_session: GenFile = /*@__PURE__*/
-  fileDesc("CiNkb21haW4vYWdlbnQvdGVybWluYWxfc2Vzc2lvbi5wcm90bxIacGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEiwQMKD1Rlcm1pbmFsU2Vzc2lvbhISCgpzZXNzaW9uX2lkGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRIPCgd0dXJuX2lkGAMgASgJEhEKCWRldmljZV9pZBgEIAEoCRILCgNjd2QYBSABKAkSDwoHY29tbWFuZBgGIAEoCRIMCgRhcmdzGAcgAygJEgsKA3BpZBgIIAEoDRJBCgZzdGF0dXMYCSABKA4yMS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5UZXJtaW5hbFNlc3Npb25TdGF0dXMSEQoJZXhpdF9jb2RlGAogASgFEhQKDG91dHB1dF9ieXRlcxgLIAEoBBIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASRQoQZXhlY3V0aW9uX3RhcmdldBgOIAEoDjIrLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkV4ZWN1dGlvblRhcmdldBITCgtzYW5kYm94X3JlZhgPIAEoCSKEAgocQ3JlYXRlVGVybWluYWxTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAggASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIPCgd0dXJuX2lkGAIgASgJEhEKCWRldmljZV9pZBgDIAEoCRILCgNjd2QYBCABKAkSDwoHY29tbWFuZBgFIAEoCRIMCgRhcmdzGAYgAygJEgsKA3BpZBgHIAEoDRJFChBleGVjdXRpb25fdGFyZ2V0GAkgASgOMisucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuRXhlY3V0aW9uVGFyZ2V0EhMKC3NhbmRib3hfcmVmGAogASgJIl0KHUNyZWF0ZVRlcm1pbmFsU2Vzc2lvblJlc3BvbnNlEjwKB3Nlc3Npb24YASABKAsyKy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5UZXJtaW5hbFNlc3Npb24ingEKHFVwZGF0ZVRlcm1pbmFsU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRJBCgZzdGF0dXMYAiABKA4yMS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5UZXJtaW5hbFNlc3Npb25TdGF0dXMSEQoJZXhpdF9jb2RlGAMgASgFEhQKDG91dHB1dF9ieXRlcxgEIAEoBCJdCh1VcGRhdGVUZXJtaW5hbFNlc3Npb25SZXNwb25zZRI8CgdzZXNzaW9uGAEgASgLMisucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuVGVybWluYWxTZXNzaW9uIjYKG0xpc3RUZXJtaW5hbFNlc3Npb25zUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkiXQocTGlzdFRlcm1pbmFsU2Vzc2lvbnNSZXNwb25zZRI9CghzZXNzaW9ucxgBIAMoCzIrLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRlcm1pbmFsU2Vzc2lvbiKrAQogUmVjb25jaWxlVGVybWluYWxTZXNzaW9uc1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEhgKEGxpdmVfc2Vzc2lvbl9pZHMYAiADKAkSRQoQZXhlY3V0aW9uX3RhcmdldBgDIAEoDjIrLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkV4ZWN1dGlvblRhcmdldBITCgtzYW5kYm94X3JlZhgEIAEoCSJiCiFSZWNvbmNpbGVUZXJtaW5hbFNlc3Npb25zUmVzcG9uc2USPQoIc2Vzc2lvbnMYASADKAsyKy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5UZXJtaW5hbFNlc3Npb24iMgocUmVtb3ZlVGVybWluYWxTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIjAKHVJlbW92ZVRlcm1pbmFsU2Vzc2lvblJlc3BvbnNlEg8KB3JlbW92ZWQYASABKAgiOgoWU2FuZGJveFB0eVdyaXRlUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBGRhdGEYAiABKAwiMAoXU2FuZGJveFB0eVdyaXRlUmVzcG9uc2USFQoNYnl0ZXNfd3JpdHRlbhgBIAEoBCJOChVTYW5kYm94UHR5UmVhZFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZjdXJzb3IYAiABKAQSEQoJbWF4X2J5dGVzGAMgASgNIroBChZTYW5kYm94UHR5UmVhZFJlc3BvbnNlEgwKBGRhdGEYASABKAwSEwoLbmV4dF9jdXJzb3IYAiABKAQSEQoJdHJ1bmNhdGVkGAMgASgIEkEKBnN0YXR1cxgEIAEoDjIxLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRlcm1pbmFsU2Vzc2lvblN0YXR1cxIRCglleGl0X2NvZGUYBSABKAUSFAoMb3V0cHV0X2J5dGVzGAYgASgEIkkKF1NhbmRib3hQdHlSZXNpemVSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEY29scxgCIAEoDRIMCgRyb3dzGAMgASgNIhoKGFNhbmRib3hQdHlSZXNpemVSZXNwb25zZSI9ChdTYW5kYm94UHR5U2lnbmFsUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBnNpZ25hbBgCIAEoBSIaChhTYW5kYm94UHR5U2lnbmFsUmVzcG9uc2UiHwodUmVzb2x2ZUFjdGl2ZVNhbmRib3hlc1JlcXVlc3QibQoNQWN0aXZlU2FuZGJveBITCgtzYW5kYm94X3JlZhgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCRIWCg53b3Jrc3BhY2Vfcm9vdBgDIAEoCRINCgVzdGF0ZRgEIAEoCRIOCgZ1c2FibGUYBSABKAgiXgoeUmVzb2x2ZUFjdGl2ZVNhbmRib3hlc1Jlc3BvbnNlEjwKCXNhbmRib3hlcxgBIAMoCzIpLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkFjdGl2ZVNhbmRib3gq0gEKFVRlcm1pbmFsU2Vzc2lvblN0YXR1cxInCiNURVJNSU5BTF9TRVNTSU9OX1NUQVRVU19VTlNQRUNJRklFRBAAEiMKH1RFUk1JTkFMX1NFU1NJT05fU1RBVFVTX1JVTk5JTkcQARIiCh5URVJNSU5BTF9TRVNTSU9OX1NUQVRVU19FWElURUQQAhIiCh5URVJNSU5BTF9TRVNTSU9OX1NUQVRVU19LSUxMRUQQAxIjCh9URVJNSU5BTF9TRVNTSU9OX1NUQVRVU19VTktOT1dOEARCS1pJZ2l0aHViLmNvbS9wZWVycy1sYWJzL3BlZXJzLXRvdWNoL3N0YXRpb24vYXBwL3N1YnNlcnZlci9hZ2VudC9tb2RlbDttb2RlbGIGcHJvdG8z", [file_google_protobuf_timestamp, file_domain_agent_execution_target]);
+  fileDesc("CiNkb21haW4vYWdlbnQvdGVybWluYWxfc2Vzc2lvbi5wcm90bxIacGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEipQUKD1Rlcm1pbmFsU2Vzc2lvbhISCgpzZXNzaW9uX2lkGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRIPCgd0dXJuX2lkGAMgASgJEhEKCWRldmljZV9pZBgEIAEoCRILCgNjd2QYBSABKAkSDwoHY29tbWFuZBgGIAEoCRIMCgRhcmdzGAcgAygJEgsKA3BpZBgIIAEoDRJBCgZzdGF0dXMYCSABKA4yMS5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5UZXJtaW5hbFNlc3Npb25TdGF0dXMSEQoJZXhpdF9jb2RlGAogASgFEhQKDG91dHB1dF9ieXRlcxgLIAEoBBIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASRQoQZXhlY3V0aW9uX3RhcmdldBgOIAEoDjIrLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkV4ZWN1dGlvblRhcmdldBITCgtzYW5kYm94X3JlZhgPIAEoCRJNChBwcm9jZXNzX2lkZW50aXR5GBAgASgLMjMucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuVGVybWluYWxQcm9jZXNzSWRlbnRpdHkSUwoTcHJvY2Vzc19vYnNlcnZhdGlvbhgRIAEoCzI2LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRlcm1pbmFsUHJvY2Vzc09ic2VydmF0aW9uEiAKGG5vdGlmaWNhdGlvbl9kaXNwb3NpdGlvbhgSIAEoCRIcChRub3RpZmljYXRpb25fdHVybl9pZBgTIAEoCSLjAgoXVGVybWluYWxQcm9jZXNzSWRlbnRpdHkSEgoKc2Vzc2lvbl9pZBgBIAEoCRIUCgxleGVjdXRpb25faWQYAiABKAkSFwoPY29udmVyc2F0aW9uX2lkGAMgASgJEg8KB3R1cm5faWQYBCABKAkSEgoKYXR0ZW1wdF9pZBgFIAEoCRIUCgx0b29sX2NhbGxfaWQYBiABKAkSEgoKcmVxdWVzdF9pZBgHIAEoCRIRCglkZXZpY2VfaWQYCCABKAkSHQoVY2FwYWJpbGl0eV9zZXNzaW9uX2lkGAkgASgJEiEKGWNhcGFiaWxpdHlfbGVhc2VfcmV2aXNpb24YCiABKAQSFQoNZmVuY2luZ190b2tlbhgLIAEoBBIZChFkaXNwYXRjaF9zZXF1ZW5jZRgMIAEoBBIZChF3b3JrZXJfZ2VuZXJhdGlvbhgNIAEoCRIUCgxyZXNvdXJjZV9yZWYYDiABKAkixgIKGlRlcm1pbmFsUHJvY2Vzc09ic2VydmF0aW9uEkUKCGlkZW50aXR5GAEgASgLMjMucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuVGVybWluYWxQcm9jZXNzSWRlbnRpdHkSEAoIc2VxdWVuY2UYAiABKAQSQQoGc3RhdHVzGAMgASgOMjEucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuVGVybWluYWxTZXNzaW9uU3RhdHVzEhYKCWV4aXRfY29kZRgEIAEoBUgAiAEBEhQKDG91dHB1dF9ieXRlcxgFIAEoBBIvCgtvYnNlcnZlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHwoXbm90aWZpY2F0aW9uX3N1cHByZXNzZWQYByABKAhCDAoKX2V4aXRfY29kZSLEAQoWVGVybWluYWxQcm9jZXNzQ29udHJvbBJFCghpZGVudGl0eRgBIAEoCzIzLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRlcm1pbmFsUHJvY2Vzc0lkZW50aXR5EhkKEWFjY2VwdGVkX3NlcXVlbmNlGAIgASgEEhYKDnN0b3BfcmVxdWVzdGVkGAMgASgIEg4KBnJlYXNvbhgEIAEoCRIgChhub3RpZmljYXRpb25fZGlzcG9zaXRpb24YBSABKAkipgEKFVRlcm1pbmFsUHJvY2Vzc1NvdXJjZRJLCgtvYnNlcnZhdGlvbhgBIAEoCzI2LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRlcm1pbmFsUHJvY2Vzc09ic2VydmF0aW9uEh4KFm9yaWdpbl9jb250ZXh0X2hlYWRfaWQYAiABKAkSIAoYb3JpZ2luX2NvbnRleHRfYnJhbmNoX2lkGAMgASgJIoQCChxDcmVhdGVUZXJtaW5hbFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYCCABKAkSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEg8KB3R1cm5faWQYAiABKAkSEQoJZGV2aWNlX2lkGAMgASgJEgsKA2N3ZBgEIAEoCRIPCgdjb21tYW5kGAUgASgJEgwKBGFyZ3MYBiADKAkSCwoDcGlkGAcgASgNEkUKEGV4ZWN1dGlvbl90YXJnZXQYCSABKA4yKy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5FeGVjdXRpb25UYXJnZXQSEwoLc2FuZGJveF9yZWYYCiABKAkiXQodQ3JlYXRlVGVybWluYWxTZXNzaW9uUmVzcG9uc2USPAoHc2Vzc2lvbhgBIAEoCzIrLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRlcm1pbmFsU2Vzc2lvbiKeAQocVXBkYXRlVGVybWluYWxTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEkEKBnN0YXR1cxgCIAEoDjIxLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRlcm1pbmFsU2Vzc2lvblN0YXR1cxIRCglleGl0X2NvZGUYAyABKAUSFAoMb3V0cHV0X2J5dGVzGAQgASgEIl0KHVVwZGF0ZVRlcm1pbmFsU2Vzc2lvblJlc3BvbnNlEjwKB3Nlc3Npb24YASABKAsyKy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5UZXJtaW5hbFNlc3Npb24iNgobTGlzdFRlcm1pbmFsU2Vzc2lvbnNSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCSJdChxMaXN0VGVybWluYWxTZXNzaW9uc1Jlc3BvbnNlEj0KCHNlc3Npb25zGAEgAygLMisucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuVGVybWluYWxTZXNzaW9uIqsBCiBSZWNvbmNpbGVUZXJtaW5hbFNlc3Npb25zUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkSGAoQbGl2ZV9zZXNzaW9uX2lkcxgCIAMoCRJFChBleGVjdXRpb25fdGFyZ2V0GAMgASgOMisucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuRXhlY3V0aW9uVGFyZ2V0EhMKC3NhbmRib3hfcmVmGAQgASgJImIKIVJlY29uY2lsZVRlcm1pbmFsU2Vzc2lvbnNSZXNwb25zZRI9CghzZXNzaW9ucxgBIAMoCzIrLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRlcm1pbmFsU2Vzc2lvbiIyChxSZW1vdmVUZXJtaW5hbFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiMAodUmVtb3ZlVGVybWluYWxTZXNzaW9uUmVzcG9uc2USDwoHcmVtb3ZlZBgBIAEoCCI6ChZTYW5kYm94UHR5V3JpdGVSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEZGF0YRgCIAEoDCIwChdTYW5kYm94UHR5V3JpdGVSZXNwb25zZRIVCg1ieXRlc193cml0dGVuGAEgASgEIk4KFVNhbmRib3hQdHlSZWFkUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBmN1cnNvchgCIAEoBBIRCgltYXhfYnl0ZXMYAyABKA0iugEKFlNhbmRib3hQdHlSZWFkUmVzcG9uc2USDAoEZGF0YRgBIAEoDBITCgtuZXh0X2N1cnNvchgCIAEoBBIRCgl0cnVuY2F0ZWQYAyABKAgSQQoGc3RhdHVzGAQgASgOMjEucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuVGVybWluYWxTZXNzaW9uU3RhdHVzEhEKCWV4aXRfY29kZRgFIAEoBRIUCgxvdXRwdXRfYnl0ZXMYBiABKAQiSQoXU2FuZGJveFB0eVJlc2l6ZVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRjb2xzGAIgASgNEgwKBHJvd3MYAyABKA0iGgoYU2FuZGJveFB0eVJlc2l6ZVJlc3BvbnNlIj0KF1NhbmRib3hQdHlTaWduYWxSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGc2lnbmFsGAIgASgFIhoKGFNhbmRib3hQdHlTaWduYWxSZXNwb25zZSIfCh1SZXNvbHZlQWN0aXZlU2FuZGJveGVzUmVxdWVzdCJtCg1BY3RpdmVTYW5kYm94EhMKC3NhbmRib3hfcmVmGAEgASgJEhAKCGFnZW50X2lkGAIgASgJEhYKDndvcmtzcGFjZV9yb290GAMgASgJEg0KBXN0YXRlGAQgASgJEg4KBnVzYWJsZRgFIAEoCCJeCh5SZXNvbHZlQWN0aXZlU2FuZGJveGVzUmVzcG9uc2USPAoJc2FuZGJveGVzGAEgAygLMikucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQWN0aXZlU2FuZGJveCrSAQoVVGVybWluYWxTZXNzaW9uU3RhdHVzEicKI1RFUk1JTkFMX1NFU1NJT05fU1RBVFVTX1VOU1BFQ0lGSUVEEAASIwofVEVSTUlOQUxfU0VTU0lPTl9TVEFUVVNfUlVOTklORxABEiIKHlRFUk1JTkFMX1NFU1NJT05fU1RBVFVTX0VYSVRFRBACEiIKHlRFUk1JTkFMX1NFU1NJT05fU1RBVFVTX0tJTExFRBADEiMKH1RFUk1JTkFMX1NFU1NJT05fU1RBVFVTX1VOS05PV04QBEJLWklnaXRodWIuY29tL3BlZXJzLWxhYnMvcGVlcnMtdG91Y2gvc3RhdGlvbi9hcHAvc3Vic2VydmVyL2FnZW50L21vZGVsO21vZGVsYgZwcm90bzM", [file_google_protobuf_timestamp, file_domain_agent_execution_target]);
 
 /**
  * @generated from message peers_touch.model.agent.v1.TerminalSession
@@ -106,6 +106,28 @@ export type TerminalSession = Message<"peers_touch.model.agent.v1.TerminalSessio
    * @generated from field: string sandbox_ref = 15;
    */
   sandboxRef: string;
+
+  /**
+   * Set only by an accepted background-start receipt.
+   *
+   * @generated from field: peers_touch.model.agent.v1.TerminalProcessIdentity process_identity = 16;
+   */
+  processIdentity?: TerminalProcessIdentity | undefined;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.TerminalProcessObservation process_observation = 17;
+   */
+  processObservation?: TerminalProcessObservation | undefined;
+
+  /**
+   * @generated from field: string notification_disposition = 18;
+   */
+  notificationDisposition: string;
+
+  /**
+   * @generated from field: string notification_turn_id = 19;
+   */
+  notificationTurnId: string;
 };
 
 /**
@@ -114,6 +136,210 @@ export type TerminalSession = Message<"peers_touch.model.agent.v1.TerminalSessio
  */
 export const TerminalSessionSchema: GenMessage<TerminalSession> = /*@__PURE__*/
   messageDesc(file_domain_agent_terminal_session, 0);
+
+/**
+ * Identity of one execution within the existing terminal resource owner.
+ * Neither the locator nor this identity grants execution.
+ *
+ * @generated from message peers_touch.model.agent.v1.TerminalProcessIdentity
+ */
+export type TerminalProcessIdentity = Message<"peers_touch.model.agent.v1.TerminalProcessIdentity"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string execution_id = 2;
+   */
+  executionId: string;
+
+  /**
+   * @generated from field: string conversation_id = 3;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string turn_id = 4;
+   */
+  turnId: string;
+
+  /**
+   * @generated from field: string attempt_id = 5;
+   */
+  attemptId: string;
+
+  /**
+   * @generated from field: string tool_call_id = 6;
+   */
+  toolCallId: string;
+
+  /**
+   * @generated from field: string request_id = 7;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: string device_id = 8;
+   */
+  deviceId: string;
+
+  /**
+   * @generated from field: string capability_session_id = 9;
+   */
+  capabilitySessionId: string;
+
+  /**
+   * @generated from field: uint64 capability_lease_revision = 10;
+   */
+  capabilityLeaseRevision: bigint;
+
+  /**
+   * @generated from field: uint64 fencing_token = 11;
+   */
+  fencingToken: bigint;
+
+  /**
+   * @generated from field: uint64 dispatch_sequence = 12;
+   */
+  dispatchSequence: bigint;
+
+  /**
+   * @generated from field: string worker_generation = 13;
+   */
+  workerGeneration: string;
+
+  /**
+   * @generated from field: string resource_ref = 14;
+   */
+  resourceRef: string;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.TerminalProcessIdentity.
+ * Use `create(TerminalProcessIdentitySchema)` to create a new message.
+ */
+export const TerminalProcessIdentitySchema: GenMessage<TerminalProcessIdentity> = /*@__PURE__*/
+  messageDesc(file_domain_agent_terminal_session, 1);
+
+/**
+ * Carried in the original signed capability pull command. A terminal status
+ * is an observed process fact, not a replacement for the start ToolResult.
+ *
+ * @generated from message peers_touch.model.agent.v1.TerminalProcessObservation
+ */
+export type TerminalProcessObservation = Message<"peers_touch.model.agent.v1.TerminalProcessObservation"> & {
+  /**
+   * @generated from field: peers_touch.model.agent.v1.TerminalProcessIdentity identity = 1;
+   */
+  identity?: TerminalProcessIdentity | undefined;
+
+  /**
+   * @generated from field: uint64 sequence = 2;
+   */
+  sequence: bigint;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.TerminalSessionStatus status = 3;
+   */
+  status: TerminalSessionStatus;
+
+  /**
+   * @generated from field: optional int32 exit_code = 4;
+   */
+  exitCode?: number | undefined;
+
+  /**
+   * @generated from field: uint64 output_bytes = 5;
+   */
+  outputBytes: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp observed_at = 6;
+   */
+  observedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: bool notification_suppressed = 7;
+   */
+  notificationSuppressed: boolean;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.TerminalProcessObservation.
+ * Use `create(TerminalProcessObservationSchema)` to create a new message.
+ */
+export const TerminalProcessObservationSchema: GenMessage<TerminalProcessObservation> = /*@__PURE__*/
+  messageDesc(file_domain_agent_terminal_session, 2);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.TerminalProcessControl
+ */
+export type TerminalProcessControl = Message<"peers_touch.model.agent.v1.TerminalProcessControl"> & {
+  /**
+   * @generated from field: peers_touch.model.agent.v1.TerminalProcessIdentity identity = 1;
+   */
+  identity?: TerminalProcessIdentity | undefined;
+
+  /**
+   * @generated from field: uint64 accepted_sequence = 2;
+   */
+  acceptedSequence: bigint;
+
+  /**
+   * @generated from field: bool stop_requested = 3;
+   */
+  stopRequested: boolean;
+
+  /**
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
+
+  /**
+   * pending | admitted | suppressed. Pending is retried with bounded backoff.
+   *
+   * @generated from field: string notification_disposition = 5;
+   */
+  notificationDisposition: string;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.TerminalProcessControl.
+ * Use `create(TerminalProcessControlSchema)` to create a new message.
+ */
+export const TerminalProcessControlSchema: GenMessage<TerminalProcessControl> = /*@__PURE__*/
+  messageDesc(file_domain_agent_terminal_session, 3);
+
+/**
+ * Station-created input for a fresh FIFO Turn. Public ExecuteTurn rejects
+ * caller-supplied process_source; admission resolves the owned observation.
+ *
+ * @generated from message peers_touch.model.agent.v1.TerminalProcessSource
+ */
+export type TerminalProcessSource = Message<"peers_touch.model.agent.v1.TerminalProcessSource"> & {
+  /**
+   * @generated from field: peers_touch.model.agent.v1.TerminalProcessObservation observation = 1;
+   */
+  observation?: TerminalProcessObservation | undefined;
+
+  /**
+   * @generated from field: string origin_context_head_id = 2;
+   */
+  originContextHeadId: string;
+
+  /**
+   * @generated from field: string origin_context_branch_id = 3;
+   */
+  originContextBranchId: string;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.TerminalProcessSource.
+ * Use `create(TerminalProcessSourceSchema)` to create a new message.
+ */
+export const TerminalProcessSourceSchema: GenMessage<TerminalProcessSource> = /*@__PURE__*/
+  messageDesc(file_domain_agent_terminal_session, 4);
 
 /**
  * @generated from message peers_touch.model.agent.v1.CreateTerminalSessionRequest
@@ -181,7 +407,7 @@ export type CreateTerminalSessionRequest = Message<"peers_touch.model.agent.v1.C
  * Use `create(CreateTerminalSessionRequestSchema)` to create a new message.
  */
 export const CreateTerminalSessionRequestSchema: GenMessage<CreateTerminalSessionRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 1);
+  messageDesc(file_domain_agent_terminal_session, 5);
 
 /**
  * @generated from message peers_touch.model.agent.v1.CreateTerminalSessionResponse
@@ -198,7 +424,7 @@ export type CreateTerminalSessionResponse = Message<"peers_touch.model.agent.v1.
  * Use `create(CreateTerminalSessionResponseSchema)` to create a new message.
  */
 export const CreateTerminalSessionResponseSchema: GenMessage<CreateTerminalSessionResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 2);
+  messageDesc(file_domain_agent_terminal_session, 6);
 
 /**
  * @generated from message peers_touch.model.agent.v1.UpdateTerminalSessionRequest
@@ -230,7 +456,7 @@ export type UpdateTerminalSessionRequest = Message<"peers_touch.model.agent.v1.U
  * Use `create(UpdateTerminalSessionRequestSchema)` to create a new message.
  */
 export const UpdateTerminalSessionRequestSchema: GenMessage<UpdateTerminalSessionRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 3);
+  messageDesc(file_domain_agent_terminal_session, 7);
 
 /**
  * @generated from message peers_touch.model.agent.v1.UpdateTerminalSessionResponse
@@ -247,7 +473,7 @@ export type UpdateTerminalSessionResponse = Message<"peers_touch.model.agent.v1.
  * Use `create(UpdateTerminalSessionResponseSchema)` to create a new message.
  */
 export const UpdateTerminalSessionResponseSchema: GenMessage<UpdateTerminalSessionResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 4);
+  messageDesc(file_domain_agent_terminal_session, 8);
 
 /**
  * @generated from message peers_touch.model.agent.v1.ListTerminalSessionsRequest
@@ -264,7 +490,7 @@ export type ListTerminalSessionsRequest = Message<"peers_touch.model.agent.v1.Li
  * Use `create(ListTerminalSessionsRequestSchema)` to create a new message.
  */
 export const ListTerminalSessionsRequestSchema: GenMessage<ListTerminalSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 5);
+  messageDesc(file_domain_agent_terminal_session, 9);
 
 /**
  * @generated from message peers_touch.model.agent.v1.ListTerminalSessionsResponse
@@ -281,7 +507,7 @@ export type ListTerminalSessionsResponse = Message<"peers_touch.model.agent.v1.L
  * Use `create(ListTerminalSessionsResponseSchema)` to create a new message.
  */
 export const ListTerminalSessionsResponseSchema: GenMessage<ListTerminalSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 6);
+  messageDesc(file_domain_agent_terminal_session, 10);
 
 /**
  * @generated from message peers_touch.model.agent.v1.ReconcileTerminalSessionsRequest
@@ -321,7 +547,7 @@ export type ReconcileTerminalSessionsRequest = Message<"peers_touch.model.agent.
  * Use `create(ReconcileTerminalSessionsRequestSchema)` to create a new message.
  */
 export const ReconcileTerminalSessionsRequestSchema: GenMessage<ReconcileTerminalSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 7);
+  messageDesc(file_domain_agent_terminal_session, 11);
 
 /**
  * @generated from message peers_touch.model.agent.v1.ReconcileTerminalSessionsResponse
@@ -338,7 +564,7 @@ export type ReconcileTerminalSessionsResponse = Message<"peers_touch.model.agent
  * Use `create(ReconcileTerminalSessionsResponseSchema)` to create a new message.
  */
 export const ReconcileTerminalSessionsResponseSchema: GenMessage<ReconcileTerminalSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 8);
+  messageDesc(file_domain_agent_terminal_session, 12);
 
 /**
  * @generated from message peers_touch.model.agent.v1.RemoveTerminalSessionRequest
@@ -355,7 +581,7 @@ export type RemoveTerminalSessionRequest = Message<"peers_touch.model.agent.v1.R
  * Use `create(RemoveTerminalSessionRequestSchema)` to create a new message.
  */
 export const RemoveTerminalSessionRequestSchema: GenMessage<RemoveTerminalSessionRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 9);
+  messageDesc(file_domain_agent_terminal_session, 13);
 
 /**
  * @generated from message peers_touch.model.agent.v1.RemoveTerminalSessionResponse
@@ -372,7 +598,7 @@ export type RemoveTerminalSessionResponse = Message<"peers_touch.model.agent.v1.
  * Use `create(RemoveTerminalSessionResponseSchema)` to create a new message.
  */
 export const RemoveTerminalSessionResponseSchema: GenMessage<RemoveTerminalSessionResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 10);
+  messageDesc(file_domain_agent_terminal_session, 14);
 
 /**
  * @generated from message peers_touch.model.agent.v1.SandboxPtyWriteRequest
@@ -394,7 +620,7 @@ export type SandboxPtyWriteRequest = Message<"peers_touch.model.agent.v1.Sandbox
  * Use `create(SandboxPtyWriteRequestSchema)` to create a new message.
  */
 export const SandboxPtyWriteRequestSchema: GenMessage<SandboxPtyWriteRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 11);
+  messageDesc(file_domain_agent_terminal_session, 15);
 
 /**
  * @generated from message peers_touch.model.agent.v1.SandboxPtyWriteResponse
@@ -411,7 +637,7 @@ export type SandboxPtyWriteResponse = Message<"peers_touch.model.agent.v1.Sandbo
  * Use `create(SandboxPtyWriteResponseSchema)` to create a new message.
  */
 export const SandboxPtyWriteResponseSchema: GenMessage<SandboxPtyWriteResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 12);
+  messageDesc(file_domain_agent_terminal_session, 16);
 
 /**
  * @generated from message peers_touch.model.agent.v1.SandboxPtyReadRequest
@@ -438,7 +664,7 @@ export type SandboxPtyReadRequest = Message<"peers_touch.model.agent.v1.SandboxP
  * Use `create(SandboxPtyReadRequestSchema)` to create a new message.
  */
 export const SandboxPtyReadRequestSchema: GenMessage<SandboxPtyReadRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 13);
+  messageDesc(file_domain_agent_terminal_session, 17);
 
 /**
  * @generated from message peers_touch.model.agent.v1.SandboxPtyReadResponse
@@ -482,7 +708,7 @@ export type SandboxPtyReadResponse = Message<"peers_touch.model.agent.v1.Sandbox
  * Use `create(SandboxPtyReadResponseSchema)` to create a new message.
  */
 export const SandboxPtyReadResponseSchema: GenMessage<SandboxPtyReadResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 14);
+  messageDesc(file_domain_agent_terminal_session, 18);
 
 /**
  * @generated from message peers_touch.model.agent.v1.SandboxPtyResizeRequest
@@ -509,7 +735,7 @@ export type SandboxPtyResizeRequest = Message<"peers_touch.model.agent.v1.Sandbo
  * Use `create(SandboxPtyResizeRequestSchema)` to create a new message.
  */
 export const SandboxPtyResizeRequestSchema: GenMessage<SandboxPtyResizeRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 15);
+  messageDesc(file_domain_agent_terminal_session, 19);
 
 /**
  * @generated from message peers_touch.model.agent.v1.SandboxPtyResizeResponse
@@ -522,7 +748,7 @@ export type SandboxPtyResizeResponse = Message<"peers_touch.model.agent.v1.Sandb
  * Use `create(SandboxPtyResizeResponseSchema)` to create a new message.
  */
 export const SandboxPtyResizeResponseSchema: GenMessage<SandboxPtyResizeResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 16);
+  messageDesc(file_domain_agent_terminal_session, 20);
 
 /**
  * @generated from message peers_touch.model.agent.v1.SandboxPtySignalRequest
@@ -544,7 +770,7 @@ export type SandboxPtySignalRequest = Message<"peers_touch.model.agent.v1.Sandbo
  * Use `create(SandboxPtySignalRequestSchema)` to create a new message.
  */
 export const SandboxPtySignalRequestSchema: GenMessage<SandboxPtySignalRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 17);
+  messageDesc(file_domain_agent_terminal_session, 21);
 
 /**
  * @generated from message peers_touch.model.agent.v1.SandboxPtySignalResponse
@@ -557,7 +783,7 @@ export type SandboxPtySignalResponse = Message<"peers_touch.model.agent.v1.Sandb
  * Use `create(SandboxPtySignalResponseSchema)` to create a new message.
  */
 export const SandboxPtySignalResponseSchema: GenMessage<SandboxPtySignalResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 18);
+  messageDesc(file_domain_agent_terminal_session, 22);
 
 /**
  * ── WE-S6: read-only active-sandbox resolution (terminal placement picker) ──
@@ -577,7 +803,7 @@ export type ResolveActiveSandboxesRequest = Message<"peers_touch.model.agent.v1.
  * Use `create(ResolveActiveSandboxesRequestSchema)` to create a new message.
  */
 export const ResolveActiveSandboxesRequestSchema: GenMessage<ResolveActiveSandboxesRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 19);
+  messageDesc(file_domain_agent_terminal_session, 23);
 
 /**
  * ActiveSandbox is one non-released allocation owned by the actor. `usable`
@@ -621,7 +847,7 @@ export type ActiveSandbox = Message<"peers_touch.model.agent.v1.ActiveSandbox"> 
  * Use `create(ActiveSandboxSchema)` to create a new message.
  */
 export const ActiveSandboxSchema: GenMessage<ActiveSandbox> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 20);
+  messageDesc(file_domain_agent_terminal_session, 24);
 
 /**
  * @generated from message peers_touch.model.agent.v1.ResolveActiveSandboxesResponse
@@ -638,7 +864,7 @@ export type ResolveActiveSandboxesResponse = Message<"peers_touch.model.agent.v1
  * Use `create(ResolveActiveSandboxesResponseSchema)` to create a new message.
  */
 export const ResolveActiveSandboxesResponseSchema: GenMessage<ResolveActiveSandboxesResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_terminal_session, 21);
+  messageDesc(file_domain_agent_terminal_session, 25);
 
 /**
  * TW-D5: a device-held persistent terminal session. The process/PTY is owned

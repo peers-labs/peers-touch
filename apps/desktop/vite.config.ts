@@ -2,13 +2,14 @@ import { defineConfig } from 'vitest/config'
 import { searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
 import wasm from 'vite-plugin-wasm'
-import { cpSync, existsSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 import { projectedBuildSourceCommit } from './buildSourceIdentity'
+import { bootSurfaceHtml } from '../../packages/ui/composite/src/auth/bootSurface'
 import { uiSurfaceAuthorityPlugin } from '../../tooling/scripts/review/ui-surface-vite.mjs'
 
 const configDir = path.dirname(fileURLToPath(import.meta.url))
@@ -17,6 +18,7 @@ const lynxClientPath = require.resolve('@lynx-js/web-core/client.prod.js')
 const lynxStaticSourceDir = path.resolve(path.dirname(lynxClientPath), '..')
 const isEvidenceRuntime =
   process.env.PT_DESKTOP_E2E === 'true'
+  || process.env.VITE_ACCEPTANCE_HARNESS === '1'
   || Boolean(process.env.VITE_RUNTIME_EVIDENCE_HARNESS)
 
 // Dev proxy target: the Profile Station channel wins, then an external
@@ -62,11 +64,34 @@ function appletDistPlugin() {
   }
 }
 
+function bootSurfacePlugin() {
+  const marker = '<!-- pt-boot-surface -->'
+  return {
+    name: 'peers-touch-boot-surface',
+    transformIndexHtml: {
+      order: 'pre' as const,
+      handler(html: string) {
+        if (html.split(marker).length !== 2) {
+          throw new Error('Desktop document must contain one shared boot surface marker')
+        }
+        const observation = isEvidenceRuntime
+          ? `<script>${readFileSync(path.resolve(configDir, '../../tooling/acceptance/gates/desktop/startup_observer.js'), 'utf8')}</script>`
+          : ''
+        // The first painted loading frame must already contain the original Logo.
+        // Carry its bytes in the initial document instead of waiting for a module request.
+        const icon = `data:image/png;base64,${readFileSync(path.resolve(configDir, 'src/assets/peers-app-icon.png')).toString('base64')}`
+        return html.replace('href="/src/assets/peers-app-icon.png"', `href="${icon}"`)
+          .replace(marker, bootSurfaceHtml(icon) + observation)
+      },
+    },
+  }
+}
+
 // https://vitejs.dev/config/
 const worktreeInfo = getWorktreeInfo()
 
 export default defineConfig(({ command }) => ({
-  plugins: [uiSurfaceAuthorityPlugin(path.resolve(configDir, '../..')), react(), wasm(), appletDistPlugin()],
+  plugins: [uiSurfaceAuthorityPlugin(path.resolve(configDir, '../..')), bootSurfacePlugin(), react(), wasm(), appletDistPlugin()],
   base: './',
   define: {
     __PT_DEV_WORKTREE__: JSON.stringify(worktreeInfo.worktreeName),

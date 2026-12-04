@@ -132,8 +132,7 @@ describe('native diagnostic observations', () => {
     await delayed();
     const calls = nativeInvoke.mock.calls.filter(([command]) => command === 'profile_update');
     const headers = calls[calls.length - 1][2]?.headers;
-    expect(headers instanceof Headers ? headers.get('x-peers-operation-id')
-      : headers?.['x-peers-operation-id']).not.toBe(original);
+    expect(new Headers(headers).get('x-peers-operation-id')).not.toBe(original);
   });
 
   it('limits outstanding record calls and keeps heartbeat independent from them', () => {

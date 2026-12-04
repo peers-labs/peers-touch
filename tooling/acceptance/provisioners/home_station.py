@@ -69,6 +69,7 @@ from tooling.acceptance.provisioners.preset_actor import (
 
 
 GATE_ROLES = {
+    "desktop-startup-motion-native-e2e": ("alice",),
     "applet-desktop-lifecycle-native-e2e": ("alice",),
     "agent-chat-profile-native": ("alice",),
     "agent-chat-models-native": ("alice",),
@@ -219,6 +220,7 @@ AGENT_V2_CREDENTIAL_REFS = (
 )
 
 CLIENT_ROLES = {
+    "desktop-startup-motion-native-e2e": ("alice",),
     "applet-desktop-lifecycle-native-e2e": ("alice",),
     "desktop-primary-navigation-e2e": ("alice",),
     "desktop-runtime-diagnostics-native-e2e": ("alice",),
@@ -267,6 +269,7 @@ def agent_native_requires_runtime_binding(gate_id: str) -> bool:
         or gate_id == AGENT_CORE_LIFECYCLE_GATE
         or gate_id == "agent-native-turn-e2e"
         or gate_id in {
+            "agent-first-turn-native-e2e",
             "agent-workspace-read-native-e2e",
             "agent-workspace-diff-native-e2e",
             "agent-workspace-command-native-e2e",
@@ -296,7 +299,6 @@ def agent_native_requires_disposable_fixture(gate_id: str) -> bool:
         AGENT_CORE_LIFECYCLE_GATE,
         AGENT_MINIMUM_USABLE_CHAT_GATE,
         MESSAGE_PUBLISHING_GATE,
-        "agent-first-turn-native-e2e",
         "agent-topic-isolation-native-e2e",
     }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   Alert,
   Button,
@@ -38,8 +38,10 @@ import { getModulesWithSettings } from '../modules/registry';
 import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
 import { log } from '../utils/logger';
 import { SettingsContainer, SettingsSection, SettingsRow } from '../components/settings/SettingsLayout';
+import { SettingsScrollPresentation } from '../components/settings/SettingsScrollPresentation';
 import { ChatStorageSettings } from '../components/settings/ChatStorageSettings';
 import { RecoverySettings } from '../components/settings/RecoverySettings';
+import { NetworkSettings } from '../components/settings/NetworkSettings';
 import { usePrefetch } from '../kernel/usePrefetch';
 import {
   markInteractionStarted,
@@ -121,6 +123,14 @@ function useSettingsSections(): SectionDef[] {
 
     const localSections: SectionDef[] = [
       {
+        key: 'network',
+        label: t('settings.group.network'),
+        icon: Globe,
+        order: 45,
+        policy: { cache: 'selected-only' },
+        render: () => <SettingsContainer><NetworkSettings /></SettingsContainer>,
+      },
+      {
         key: 'security',
         label: t('settings.tab.security', { defaultValue: 'Security' }),
         icon: ShieldCheck,
@@ -196,7 +206,7 @@ const SETTINGS_GROUP_ORDER: TabGroupDef[] = [
     key: 'advanced',
     labelKey: 'settings.group.advanced',
     icon: Wrench,
-    sectionKeys: ['storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'help'],
+    sectionKeys: ['network', 'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'help'],
   },
 ];
 
@@ -209,7 +219,7 @@ function useTabGroups(): TabGroupDef[] {
     // Only keep section keys that actually exist in the registry or local definitions
     const knownKeys = new Set([
       ...allSections,
-      'security', 'storage', 'applets', 'general', 'tools', 'help',
+      'security', 'network', 'storage', 'applets', 'general', 'tools', 'help',
     ]);
     return SETTINGS_GROUP_ORDER.map((g) => ({
       key: g.key,
@@ -366,8 +376,7 @@ export function SettingsPage({ activeTab, highlightId, onNavConsumed }: Settings
         </nav>
 
         {/* SectionHost owns Settings section mount/cache policy. */}
-        <div
-          className="sc-settings__scroll"
+        <SettingsScrollPresentation
           data-settings-content
         >
           <SectionHost
@@ -377,7 +386,7 @@ export function SettingsPage({ activeTab, highlightId, onNavConsumed }: Settings
             initialMountedSectionIds={['account']}
             surfacePrefix="settings:section-host"
           />
-        </div>
+        </SettingsScrollPresentation>
       </div>
     </div>
   );
@@ -748,13 +757,12 @@ export function StatisticsTab() {
     <SettingsContainer tier="standard">
       <Flex gap={4}>
         <Flex direction="row" align="center" gap={8}>
-          <span style={{ fontSize: 16, fontWeight: 600 }}
-            dangerouslySetInnerHTML={{
-              __html: t('settings.statistics.daysWithUs', { days: summary.days_with_us })
-                .replace('<highlight>', '<span style="color: var(--pt-primary); font-weight: 700; font-size: 20px">')
-                .replace('</highlight>', '</span>'),
-            }}
-          />
+          <span style={{ fontSize: 16, fontWeight: 600 }}>
+            <Trans ns="settings" i18nKey="settings.statistics.daysWithUs"
+              values={{ days: summary.days_with_us }}
+              components={{ highlight: <span style={{ color: 'var(--pt-primary)', fontWeight: 700, fontSize: 20 }} /> }}
+            />
+          </span>
         </Flex>
         <Text tone="secondary" style={{ fontSize: 12 }}>
           {t('settings.statistics.firstActive', {

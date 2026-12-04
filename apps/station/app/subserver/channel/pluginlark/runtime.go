@@ -23,11 +23,12 @@ import (
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
+	larkauth "github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginlark/auth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
 )
 
 // CredentialFetcher returns in-memory credentials provisioned by the host.
-type CredentialFetcher func(ctx context.Context, bindingID, usage string) (appID, appSecret string, err error)
+type CredentialFetcher func(ctx context.Context, bindingID, usage string) (*model.CredentialResponse, error)
 
 // InboundCaller submits one normalized event to the host and returns its
 // admission decision.
@@ -35,7 +36,7 @@ type InboundCaller func(ctx context.Context, event *model.NormalizedInboundEvent
 
 // StatusReporter forwards observed connection states to the host.
 type StatusReporter func(ctx context.Context, bindingID, state, reason string) error
-type IdentityReporter func(ctx context.Context, bindingID, botOpenID, tenantKey string) error
+type IdentityReporter func(ctx context.Context, bindingID, botOpenID, tenantKey, avatarURL string) error
 type CardActionCaller func(ctx context.Context, action *model.CardActionEvent) (*model.CardActionAck, error)
 
 // Runtime owns the plugin-side binding processes and answers host RPCs.
@@ -45,6 +46,7 @@ type Runtime struct {
 	reportStatus    StatusReporter
 	reportIdentity  IdentityReporter
 	callCardAction  CardActionCaller
+	authentication  *larkauth.Resolver
 
 	mu                      sync.Mutex
 	bindings                map[string]*bindingRuntime
@@ -96,6 +98,7 @@ type bindingConfig struct {
 func NewRuntime(fetch CredentialFetcher, inbound InboundCaller, status StatusReporter) *Runtime {
 	return &Runtime{
 		fetchCredential:         fetch,
+		authentication:          &larkauth.Resolver{},
 		callInbound:             inbound,
 		reportStatus:            status,
 		bindings:                make(map[string]*bindingRuntime),
@@ -103,6 +106,10 @@ func NewRuntime(fetch CredentialFetcher, inbound InboundCaller, status StatusRep
 		uploads:                 make(map[string]*pendingUpload),
 		automationSubscriptions: make(map[string]documentSubscription),
 	}
+}
+
+func (r *Runtime) SetAuthenticationResolver(resolver *larkauth.Resolver) {
+	r.authentication = resolver
 }
 
 func (r *Runtime) SetIdentityReporter(reporter IdentityReporter) {
@@ -125,12 +132,19 @@ func (r *Runtime) StartBinding(ctx context.Context, req *model.BindingStartReque
 	if strings.TrimSpace(req.GetProviderAppId()) == "" {
 		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeInvalidParams, Message: "provider_app_id required"}
 	}
-	fetchedAppID, appSecret, err := r.fetchCredential(ctx, req.GetBindingId(), "ws")
+	credential, err := r.fetchCredential(ctx, req.GetBindingId(), "ws")
 	if err != nil {
 		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "credential unavailable"}
 	}
-	if fetchedAppID != "" && fetchedAppID != req.GetProviderAppId() {
+	if credential == nil || credential.GetAppId() != req.GetProviderAppId() {
 		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "credential app id mismatch"}
+	}
+	auth, _, err := r.authentication.Resolve(ctx, &model.ResolveChannelAuthenticationRequest{
+		AppId: credential.GetAppId(), AppSecret: credential.GetAppSecret(),
+		Authentication: credential.GetAuthentication(), ServiceIdentity: credential.GetServiceIdentity(),
+	})
+	if err != nil {
+		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: err.Error()}
 	}
 	cfg := bindingConfig{
 		bindingID: req.GetBindingId(),
@@ -148,11 +162,7 @@ func (r *Runtime) StartBinding(ctx context.Context, req *model.BindingStartReque
 	}
 
 	bindingCtx, cancel := context.WithCancel(context.Background())
-	options := make([]lark.ClientOptionFunc, 0, 1)
-	if cfg.domain != "" {
-		options = append(options, lark.WithOpenBaseUrl(cfg.domain))
-	}
-	client := lark.NewClient(cfg.appID, appSecret, options...)
+	client := auth.Client(cfg.domain)
 	br := &bindingRuntime{
 		cfg:    cfg,
 		client: client,
@@ -220,12 +230,11 @@ func (r *Runtime) StartBinding(ctx context.Context, req *model.BindingStartReque
 		})
 
 	ws := newWSClient(WSConfig{
-		AppID:     cfg.appID,
-		AppSecret: appSecret,
-		BaseURL:   cfg.domain,
-		OnEvent: func(handlerCtx context.Context, payload []byte) (any, error) {
-			return dispatcher.Do(handlerCtx, payload)
-		},
+		AppID:      cfg.appID,
+		AppSecret:  auth.AppSecret,
+		Provider:   auth.Provider,
+		BaseURL:    cfg.domain,
+		Dispatcher: dispatcher,
 		OnState: func(state ConnectionState, reason string) {
 			if r.reportStatus == nil {
 				return
@@ -992,6 +1001,7 @@ func (r *Runtime) reportBotIdentity(
 		Bot  struct {
 			OpenID    string `json:"open_id"`
 			TenantKey string `json:"tenant_key"`
+			AvatarURL string `json:"avatar_url"`
 		} `json:"bot"`
 	}
 	if json.Unmarshal(response.RawBody, &payload) != nil || payload.Code != 0 {
@@ -1001,7 +1011,7 @@ func (r *Runtime) reportBotIdentity(
 	reporter := r.reportIdentity
 	r.mu.Unlock()
 	if reporter != nil {
-		_ = reporter(context.Background(), bindingID, payload.Bot.OpenID, payload.Bot.TenantKey)
+		_ = reporter(context.Background(), bindingID, payload.Bot.OpenID, payload.Bot.TenantKey, payload.Bot.AvatarURL)
 	}
 }
 

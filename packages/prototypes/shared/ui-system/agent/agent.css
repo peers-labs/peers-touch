@@ -361,6 +361,9 @@
   flex: 1;
   min-width: 0;
   font-size: 13px;
+  height: 28px;
+  line-height: 28px;
+  padding-inline: calc(var(--pt-space-xs) + 1px);
 }
 
 .pa-topic-row__glyph {
@@ -393,14 +396,18 @@
 .pa-topic-row--editing {
   display: flex;
   align-items: center;
-  gap: var(--pt-space-sm);
-  padding: 4px var(--pt-space-sm);
+  gap: var(--pt-space-xs);
+  padding: 5px calc(var(--pt-space-sm) + 1px);
+  line-height: 28px;
 }
 
 .pa-topic-row__rename-frame {
   flex: 1;
   min-width: 0;
+  height: 28px;
 }
+.pa-topic-row--editing { font-size: 13px; }
+.pa-topic-row__menu-slot { flex: none; width: var(--pt-control-compact); }
 
 /* ---- conversation rail ----------------------------------------------- */
 
@@ -762,69 +769,6 @@
   display: block;
   margin: var(--pt-space-sm) 0 var(--pt-space-xs);
   font-size: 11px;
-}
-
-/* ---- browser dock ---------------------------------------------------- */
-
-.pa-wb-browser {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  padding: 0;
-}
-
-.pa-wb-browser__tabs,
-.pa-wb-browser__navbar {
-  flex: 0 0 auto;
-  padding: var(--pt-space-xxs) var(--pt-space-xs);
-  border-bottom: 1px solid var(--pt-border);
-}
-
-.pa-wb-browser__tab-scroll {
-  flex: 1;
-  min-width: 0;
-}
-
-.pa-wb-browser__tab-list {
-  width: 100%;
-}
-
-.pa-wb-browser__tab-wrap {
-  flex: 1 0 84px;
-  min-width: 84px;
-  max-width: 152px;
-}
-
-.pa-wb-browser__tab {
-  flex: 1;
-  min-width: 0;
-}
-
-.pa-wb-browser__tab-label {
-  flex: 1;
-  min-width: 0;
-}
-
-.pa-wb-browser__address {
-  flex: 1;
-  min-width: 0;
-}
-
-.pa-wb-browser__viewport {
-  flex: 1;
-  min-height: 0;
-}
-
-.pa-wb-browser__frame {
-  min-height: 100%;
-  padding: var(--pt-space-lg);
-  text-align: center;
-}
-
-.pa-wb-browser__frame-hint {
-  max-width: 32ch;
 }
 
 /* ---- terminal dock --------------------------------------------------- */
@@ -1499,6 +1443,12 @@
   background: var(--pt-surface);
 }
 
+.pa-conversation-reading {
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+}
+
 .pa-message-list {
   flex: 1;
   min-height: 0;
@@ -1921,6 +1871,7 @@
 }
 
 .pa-composer__input {
+  position: relative;
   min-width: 0;
 }
 

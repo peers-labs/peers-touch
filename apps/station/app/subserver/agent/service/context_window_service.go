@@ -167,7 +167,7 @@ func contextToolResultID(raw json.RawMessage) (string, error) {
 // head. Parentless receipts join only their exact selected original ToolCall.
 // Every current-Turn row is retained, including amendments and directions.
 func contextBranchSelection(
-	rows []contextMessageMetadata, headID, turnID string,
+	rows []contextMessageMetadata, headID, turnID string, sourceTurnIDs ...string,
 ) ([]contextMessageMetadata, string, error) {
 	byID := make(map[string]contextMessageMetadata, len(rows))
 	for _, row := range rows {
@@ -193,8 +193,14 @@ func contextBranchSelection(
 	if err := selectAncestors(headID); err != nil {
 		return nil, "", err
 	}
+	retainedTurns := map[string]bool{turnID: true}
+	for _, id := range sourceTurnIDs {
+		if id != "" {
+			retainedTurns[id] = true
+		}
+	}
 	for _, row := range rows {
-		if revisionStringValue(row.TurnID) == turnID {
+		if retainedTurns[revisionStringValue(row.TurnID)] {
 			selected[row.ID] = true
 		}
 	}
@@ -324,9 +330,7 @@ func resolveContextAnchor(
 	return headID, branchID, nil
 }
 
-// loadTurnContextMessages is the sole execution input reader. The deployment
-// opt-in controls migration; both initial execution and tool continuation use
-// this owner, while history-view APIs retain original-message reads.
+// The deployment opt-in selects durable windows, not the original input anchor.
 func (s *TurnService) contextWindowsForTurn(config *TurnConfig) bool {
 	return s.contextWindowsEnabled && config != nil &&
 		config.RuntimeKind == model.RuntimeKind_RUNTIME_KIND_DIRECT_MODEL
@@ -335,7 +339,7 @@ func (s *TurnService) contextWindowsForTurn(config *TurnConfig) bool {
 func (s *TurnService) loadTurnContextMessages(
 	ctx context.Context, config *TurnConfig,
 ) ([]domain.Message, error) {
-	if !s.contextWindowsForTurn(config) {
+	if config.RuntimeKind != model.RuntimeKind_RUNTIME_KIND_DIRECT_MODEL {
 		messages, err := s.loadMessages(ctx, config.ConversationID)
 		if err == nil && config.ContextBranchHeadID != "" {
 			messages = projectMessageBranch(messages, config.ContextBranchHeadID)
@@ -356,6 +360,13 @@ func (s *TurnService) loadTurnContextMessages(
 			First(&turn).Error; err != nil {
 			return contextWindowError("load original Turn", err)
 		}
+		if len(turn.ProcessSource) > 0 || config.processSource != nil {
+			source, err := loadProcessSourceTx(tx, config, time.Now().UTC())
+			if err != nil {
+				return err
+			}
+			config.processSource = source
+		}
 		rows, err := loadContextMetadata(tx, config.ConversationID)
 		if err != nil {
 			return err
@@ -371,6 +382,39 @@ func (s *TurnService) loadTurnContextMessages(
 			}).Error; err != nil {
 				return err
 			}
+		}
+		if !s.contextWindowsForTurn(config) {
+			var conversation persistence.Conversation
+			if err := tx.Where("id = ? AND agent_id = ? AND actor_ptid = ?",
+				config.ConversationID, config.AgentID, config.ActorID).
+				First(&conversation).Error; err != nil {
+				return contextWindowError("read owned Topic", err)
+			}
+			if conversation.Status == string(domain.ConversationStatusDeleted) {
+				return contextWindowError("deleted Topic cannot supply execution input", nil)
+			}
+			messages, err = loadMessagesWithDB(ctx, tx, config.ConversationID)
+			if err == nil && config.processSource != nil {
+				selected, actualBranch, selectErr := contextBranchSelection(rows, headID, config.TurnID,
+					config.processSource.GetObservation().GetIdentity().GetTurnId())
+				if selectErr != nil || actualBranch != branchID {
+					return contextWindowError("read admitted process branch", selectErr)
+				}
+				ids := make(map[string]bool, len(selected))
+				for _, row := range selected {
+					ids[row.ID] = true
+				}
+				projected := make([]domain.Message, 0, len(selected))
+				for _, message := range messages {
+					if ids[message.MessageID] {
+						projected = append(projected, message)
+					}
+				}
+				messages = projected
+			} else if err == nil && config.ContextBranchHeadID != "" {
+				messages = projectMessageBranch(messages, config.ContextBranchHeadID)
+			}
+			return err
 		}
 		input, messages, err = readContextWindowInput(tx, config, headID, branchID)
 		return err
@@ -398,7 +442,8 @@ func readContextWindowInput(
 	if err != nil {
 		return nil, nil, err
 	}
-	selected, actualBranch, err := contextBranchSelection(rows, headID, config.TurnID)
+	selected, actualBranch, err := contextBranchSelection(rows, headID, config.TurnID,
+		config.processSource.GetObservation().GetIdentity().GetTurnId())
 	if err != nil || actualBranch != branchID {
 		return nil, nil, contextWindowError("read admitted branch", err)
 	}
@@ -657,7 +702,8 @@ func (s *TurnService) commitContextWindow(
 		if err != nil {
 			return err
 		}
-		selected, branchID, err := contextBranchSelection(metadata, input.HeadID, config.TurnID)
+		selected, branchID, err := contextBranchSelection(metadata, input.HeadID, config.TurnID,
+			config.processSource.GetObservation().GetIdentity().GetTurnId())
 		if err != nil || branchID != input.BranchID || !reflect.DeepEqual(selected, input.Metadata) {
 			return contextWindowError("source references changed before publication", err)
 		}

@@ -32,6 +32,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { WindowDragRegion } from '../components/shell/WindowDragRegion';
 import { Flexbox } from 'react-layout-kit';
+import { TextArea, TextField } from '@peers-touch/ui';
 
 import { AgentIconTile } from '../components/agent/AgentIconTile';
 import { AgentRail } from '../components/agent/workbench/AgentRail';
@@ -590,31 +591,21 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
               onClick={onBack}
             />
           </div>
-          <input
-            data-pt-agent-profile-title={agent.id}
-            value={title}
-            aria-label={t('agent.profile.identityTitlePlaceholder')}
-            placeholder={t('agent.profile.identityTitlePlaceholder')}
-            onChange={(event) => {
-              setTitle(event.target.value);
-              setProfileDraft(agent.id, { title: event.target.value });
-            }}
-            onBlur={saveTitle}
-            style={{
-              width: '100%',
-              height: 38,
-              padding: '0 8px',
-              border: 0,
-              outline: 'none',
-              background: 'transparent',
-              color: token.colorText,
-              font: 'inherit',
-              fontSize: 23,
-              fontWeight: 750,
-              letterSpacing: 0,
-              boxSizing: 'border-box',
-            }}
-          />
+          <div style={{ minWidth: 0, height: 38, color: token.colorText, fontSize: 23, fontWeight: 750 }}>
+            <TextField
+              data-pt-agent-profile-title={agent.id}
+              value={title}
+              framing="inline-edit"
+              aria-label={t('agent.profile.identityTitlePlaceholder')}
+              placeholder={t('agent.profile.identityTitlePlaceholder')}
+              onValueChange={(value) => {
+                setTitle(value);
+                setProfileDraft(agent.id, { title: value });
+              }}
+              onBlur={saveTitle}
+              style={{ width: '100%', height: '100%' }}
+            />
+          </div>
         </div></WindowDragRegion>
 
         <div style={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr)', gap: 12, alignItems: 'start', marginTop: 10 }}>
@@ -635,33 +626,22 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
           >
             <AgentIconTile agent={agent} size={64} />
           </button>
-          <textarea
-            value={description}
-            aria-label={t('agent.profile.identityDescriptionPlaceholder')}
-            placeholder={t('agent.profile.identityDescriptionPlaceholder')}
-            onChange={(event) => {
-              setDescription(event.target.value);
-              setProfileDraft(agent.id, { description: event.target.value });
-            }}
-            onBlur={saveDescription}
-            style={{
-              width: '100%',
-              height: 64,
-              minHeight: 64,
-              maxHeight: 96,
-              padding: '9px 10px',
-              resize: 'vertical',
-              border: `1px solid ${token.colorBorderSecondary}`,
-              borderRadius: 8,
-              outline: 'none',
-              background: token.colorBgContainer,
-              color: token.colorTextSecondary,
-              font: 'inherit',
-              fontSize: 13,
-              lineHeight: 1.45,
-              boxSizing: 'border-box',
-            }}
-          />
+          <div style={{ minWidth: 0, height: 64, color: token.colorTextSecondary, fontSize: 13, lineHeight: 1.45 }}>
+            <TextArea
+              data-pt-agent-profile-description={agent.id}
+              value={description}
+              framing="inline-edit"
+              minimumRows={2}
+              aria-label={t('agent.profile.identityDescriptionPlaceholder')}
+              placeholder={t('agent.profile.identityDescriptionPlaceholder')}
+              onValueChange={(value) => {
+                setDescription(value);
+                setProfileDraft(agent.id, { description: value });
+              }}
+              onBlur={saveDescription}
+              style={{ width: '100%', height: '100%' }}
+            />
+          </div>
         </div>
 
         <div

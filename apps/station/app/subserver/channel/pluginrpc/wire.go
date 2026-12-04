@@ -23,7 +23,7 @@ import (
 // ProtocolMin/Max name the contract range this host speaks.
 const (
 	ProtocolMin = 1
-	ProtocolMax = 3
+	ProtocolMax = 4
 )
 
 // MaxFrameBytes bounds a single NDJSON frame on both sides.
@@ -31,16 +31,20 @@ const MaxFrameBytes = 4 * 1024 * 1024
 
 // Host -> plugin methods.
 const (
-	MethodInitialize     = "initialize"
-	MethodHealth         = "health"
-	MethodShutdown       = "shutdown"
-	MethodBindingStart   = "bindingStart"
-	MethodBindingStop    = "bindingStop"
-	MethodDeliver        = "deliver"
-	MethodResourceFetch  = "resourceFetch"
-	MethodResourceUpload = "resourceUpload"
-	MethodAutomationSync = "automationSync"
-	MethodTestEmitEvent  = "test.emitEvent" // testdata hook only, never shipped by production plugins
+	MethodInitialize            = "initialize"
+	MethodHealth                = "health"
+	MethodShutdown              = "shutdown"
+	MethodBindingStart          = "bindingStart"
+	MethodBindingStop           = "bindingStop"
+	MethodDeliver               = "deliver"
+	MethodResourceFetch         = "resourceFetch"
+	MethodResourceUpload        = "resourceUpload"
+	MethodAutomationSync        = "automationSync"
+	MethodResolveAuthentication = "resolveAuthentication"
+	MethodValidateApplication   = "validateApplication"
+	MethodSetupConnectionOpen   = "setupConnectionOpen"
+	MethodSetupConnectionClose  = "setupConnectionClose"
+	MethodTestEmitEvent         = "test.emitEvent" // testdata hook only, never shipped by production plugins
 )
 
 // Plugin -> host methods.

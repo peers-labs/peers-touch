@@ -664,7 +664,7 @@ export function DesktopShell({ pages, initialPage }: DesktopShellProps = {}) {
     : new URLSearchParams(window.location.search).get('state') ?? '';
   const showModernChatReview = modernChatState.startsWith('modern-');
   const showV2ProductReview = modernChatState.startsWith('v2-');
-  const showAuthPrototype = modernChatState.startsWith('auth-oauth-');
+  const showAuthPrototype = modernChatState.startsWith('auth-');
   const showAgentChatReview = modernChatState === 'agent-chat';
   const showTaskWorkbench = modernChatState === 'task-workbench';
   const requestedSurface = typeof window === 'undefined'

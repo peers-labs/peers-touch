@@ -1118,6 +1118,12 @@ candidate keeps current resolver provenance and must pass the ordinary strict
 authority check before dispatch. Historical attempts without a fingerprint
 cannot admit a credential repair.
 
+An attempt rejected before runtime admission retains its terminal error but
+has no runtime snapshot. A subsequent Retry takes model identity and credential
+repair evidence from the newest integrity-checked, runtime-admitted attempt
+of that same owned Turn. An empty rejected attempt cannot become the runtime
+authority or hide a corrupt admitted snapshot.
+
 Bound snapshot reads select the newest integrity-checked attempt that matches
 the current binding. External session reset may use its prior snapshot only
 through the external-runtime owner's committed reset fence. Shared Provider

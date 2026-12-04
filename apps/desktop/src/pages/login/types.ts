@@ -10,9 +10,11 @@ export interface SessionUser {
   avatar?: string;
   avatarLocalPath?: string;
   accountId?: string;
+  actorPtid?: string;
   hasPin?: boolean;
   hasSession?: boolean;
   provider?: string;
+  providerUserId?: string;
 }
 
 export function accountIdentityToSessionUser(account: AccountIdentity): SessionUser {
@@ -22,9 +24,11 @@ export function accountIdentityToSessionUser(account: AccountIdentity): SessionU
     avatar: account.avatar_url || undefined,
     avatarLocalPath: account.avatar_local_path || undefined,
     accountId: account.id,
+    actorPtid: account.actor_ptid,
     hasPin: account.has_pin,
     hasSession: account.has_session,
     provider: account.provider,
+    providerUserId: account.provider_user_id,
   };
 }
 

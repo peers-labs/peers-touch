@@ -3,6 +3,7 @@
   "id": "desktop-shell",
   "description": "Desktop Shell is the managed product domain for native process, window, menu, tray, focus, packaging, and cleanup behavior. Its initial formal proof is the macOS tray residency journey.",
   "capabilities": [
+    "desktop-startup-continuity",
     "acceptance-framework-self-consistency",
     "desktop-runtime-diagnostics",
     "desktop-command-responsiveness",

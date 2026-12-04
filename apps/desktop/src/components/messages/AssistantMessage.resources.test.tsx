@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { create } from '@bufbuild/protobuf';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserArtifactSourceSchema, ToolArtifactRole, ToolArtifactSourceSchema } from '../../gen/proto/domain/agent/agent_pb';
+import { CapabilityManifestSchema, type CapabilityManifest } from '../../gen/proto/domain/agent/capability_pb';
 import type { ChatMessage, ToolCallInfo } from '../../store/chat';
 import type { ChatFileArtifact } from '../../store/chatArtifacts';
 import type { ToolProjectionState } from '../../runtimes/toolRuntime';
@@ -15,6 +16,7 @@ const fixture = vi.hoisted(() => ({
   artifacts: [] as ChatFileArtifact[],
   reading: undefined as TurnReadingRecord | undefined,
   projections: {} as ToolProjectionState,
+  manifests: [] as CapabilityManifest[],
   listeners: new Set<() => void>(),
   operations: {} as Record<string, {
     sessionKey: string; assistantMessageId: string; turnId: string; runState: string;
@@ -63,7 +65,7 @@ vi.mock('../../store/agentTopics', () => ({
   useAgentTopicStore: (select: (state: object) => unknown) => select({ topicsByAgentId: {} }),
 }));
 vi.mock('../../store/agentCapabilities', () => ({
-  useAgentCapabilityStore: (select: (state: object) => unknown) => select({ manifests: [] }),
+  useAgentCapabilityStore: (select: (state: object) => unknown) => select({ manifests: fixture.manifests }),
 }));
 vi.mock('../../store/session', () => ({
   useSessionStore: (select: (state: object) => unknown) => select({
@@ -167,6 +169,7 @@ beforeEach(() => {
     matches: false, addEventListener: () => undefined, removeEventListener: () => undefined,
   }));
   fixture.projections = {};
+  fixture.manifests = [];
   fixture.operations = {};
   fixture.listeners.clear();
   fixture.messages = [];
@@ -178,6 +181,44 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+it.each(['local_process_start', 'local_process_read', 'local_process_wait', 'local_process_stop'])(
+  'renders the actual %s method under the original shared shell manifest',
+  name => {
+    fixture.manifests = [create(CapabilityManifestSchema, {
+      capabilityId: 'shell.allowlist', version: '2', sourceInstanceId: 'local_shell_exec',
+      displayMetadata: { name: 'local_shell_exec' },
+    })];
+    const call: ToolCallInfo = {
+      id: 'call', name, status: 'success', manifestId: 'shell.allowlist', manifestVersion: '2',
+    };
+    fixture.messages = [message('assistant', [call])];
+    fixture.reading = { ...emptyTurnReading('attempt'), phase: 'ready', rows: [
+      { kind: 'tool_call', callId: 'call', toolName: name, sequence: 1, lastSequence: 1 },
+    ] };
+    const container = document.createElement('div');
+    container.innerHTML = render(<AssistantMessage message={fixture.messages[0]} />);
+    expect(container.querySelector('.sc-tool-item__name')?.textContent).toBe(name);
+  },
+);
+
+it('preserves a human-readable custom manifest label for an executed method', () => {
+  fixture.manifests = [create(CapabilityManifestSchema, {
+    capabilityId: 'shell.allowlist', version: '2', sourceInstanceId: 'local_shell_exec',
+    displayMetadata: { name: 'Workspace command' },
+  })];
+  const call: ToolCallInfo = {
+    id: 'call', name: 'local_process_start', status: 'success',
+    manifestId: 'shell.allowlist', manifestVersion: '2',
+  };
+  fixture.messages = [message('assistant', [call])];
+  fixture.reading = { ...emptyTurnReading('attempt'), phase: 'ready', rows: [
+    { kind: 'tool_call', callId: 'call', toolName: call.name, sequence: 1, lastSequence: 1 },
+  ] };
+  const container = document.createElement('div');
+  container.innerHTML = render(<AssistantMessage message={fixture.messages[0]} />);
+  expect(container.querySelector('.sc-tool-item__name')?.textContent).toBe('Workspace command');
+});
 
 describe('original ToolCall resource presentation', () => {
   it.each(['ordered', 'legacy'] as const)(

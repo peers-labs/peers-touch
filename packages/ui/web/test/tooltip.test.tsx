@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+import { act, createRef, type ContextType, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Dialog, Popover, Tooltip } from '../src/overlays';
+import { OverlayContext } from '../src/provider';
+
+describe('Tooltip accessible description', () => {
+  let container: HTMLDivElement;
+  let portal: HTMLDivElement;
+  let root: Root;
+  let host: NonNullable<ContextType<typeof OverlayContext>>;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    portal = document.createElement('div');
+    document.body.append(container, portal);
+    root = createRoot(container);
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      disconnect() {}
+    });
+    host = {
+      element: portal,
+      register: () => () => {},
+      isTop: () => true,
+      restoreFocus: () => {},
+      focusOrigin: () => null,
+    };
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    portal.remove();
+    vi.unstubAllGlobals();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
+
+  function render(content: ReactNode) {
+    act(() => root.render(<OverlayContext.Provider value={host}>{content}</OverlayContext.Provider>));
+  }
+
+  it('cycles modal focus through visible controls and skips inert or covered content', () => {
+    const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(
+      [new DOMRect(0, 0, 30, 30)] as unknown as DOMRectList,
+    );
+    try {
+      render(<Dialog open title="Modal" onDismiss={vi.fn()}>
+        <div style={{ visibility: 'hidden' }}><button>Covered</button></div>
+        <div inert><button>Inert</button></div>
+        <button>First</button><button>Last</button>
+      </Dialog>);
+      const close = portal.querySelector<HTMLButtonElement>('[data-action-id="dialog.close"]')!;
+      const first = [...portal.querySelectorAll('button')].find(button => button.textContent === 'First')!;
+      const last = [...portal.querySelectorAll('button')].find(button => button.textContent === 'Last')!;
+      act(() => close.focus());
+      const press = (shiftKey = false) => act(() => document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true }),
+      ));
+      press();
+      expect(document.activeElement).toBe(first);
+      press();
+      expect(document.activeElement).toBe(last);
+      press();
+      expect(document.activeElement).toBe(close);
+      press(true);
+      expect(document.activeElement).toBe(last);
+    } finally {
+      rects.mockRestore();
+    }
+  });
+
+  it('associates the visible tooltip with the focused control and preserves its original description', () => {
+    const ref = createRef<HTMLButtonElement>();
+    const onClick = vi.fn();
+    render(
+      <Tooltip label="Find within this federation">
+        <button ref={ref} aria-describedby="scope-help" onClick={onClick}>Federation</button>
+      </Tooltip>,
+    );
+    const button = container.querySelector('button')!;
+    expect(ref.current).toBe(button);
+    expect(button.getAttribute('aria-describedby')).toBe('scope-help');
+    act(() => button.focus());
+    const tooltip = portal.querySelector('[role="tooltip"]')!;
+    expect(tooltip.id).not.toBe('');
+    expect(button.getAttribute('aria-describedby')?.split(' ')).toEqual(['scope-help', tooltip.id]);
+    expect(document.getElementById(tooltip.id)?.textContent).toBe('Find within this federation');
+    act(() => button.click());
+    expect(onClick).toHaveBeenCalledOnce();
+    act(() => button.blur());
+    expect(portal.querySelector('[role="tooltip"]')).toBeNull();
+    expect(button.getAttribute('aria-describedby')).toBe('scope-help');
+  });
+
+  it('keeps controlled tooltips distinct and removes closed references', () => {
+    const view = (open: boolean) => <>
+      <Tooltip label="First help" open={open}><button>First</button></Tooltip>
+      <Tooltip label="Second help" open><button>Second</button></Tooltip>
+    </>;
+    render(view(true));
+    const [first, second] = [...container.querySelectorAll('button')];
+    const firstId = first.getAttribute('aria-describedby')!;
+    const secondId = second.getAttribute('aria-describedby')!;
+    expect(firstId).not.toBe(secondId);
+    expect(document.getElementById(firstId)?.textContent).toBe('First help');
+    expect(document.getElementById(secondId)?.textContent).toBe('Second help');
+    render(view(false));
+    expect(first.hasAttribute('aria-describedby')).toBe(false);
+    expect(document.getElementById(firstId)).toBeNull();
+    expect(second.getAttribute('aria-describedby')).toBe(secondId);
+  });
+
+  it('preserves nested Popover activation and the forwarded Tooltip anchor', () => {
+    const ref = createRef<HTMLSpanElement>();
+    render(
+      <Popover content={<span>Options</span>}>
+        <Tooltip ref={ref} label="Open options"><button>Open</button></Tooltip>
+      </Popover>,
+    );
+    const button = container.querySelector('button')!;
+    expect(ref.current).toBe(button.parentElement);
+    act(() => button.click());
+    expect(portal.querySelector('.pt-popover')?.textContent).toBe('Options');
+  });
+});

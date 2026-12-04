@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/infrastructure/persistence"
+	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/secret"
 	"github.com/peers-labs/peers-touch/station/frame/core/facility/appdir"
 	"gorm.io/gorm"
@@ -535,6 +536,9 @@ func (s *RequesterAuthorizationService) StartAuthorization(
 	}
 	if !strings.EqualFold(binding.ProviderKind, "lark") {
 		return RequesterAuthorizationView{}, fmt.Errorf("%w: binding is not a Lark provider", ErrInvalidBinding)
+	}
+	if normalizedAuthentication(binding.Authentication) == model.ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_CLIENT_ASSERTION {
+		return RequesterAuthorizationView{}, fmt.Errorf("%w: personal Lark authorization is unavailable for Client Assertion connections because the installed managed lark-cli config init requires App Secret; bot messaging remains available", ErrInvalidBinding)
 	}
 	if in.ProviderUserID == "" {
 		in.ProviderUserID = strings.TrimSpace(binding.OwnerProviderUserID)

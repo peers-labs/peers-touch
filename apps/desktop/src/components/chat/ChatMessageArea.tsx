@@ -10,18 +10,16 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Button as PtButton,
   Empty as PtEmpty,
   Icon,
   IconButton as PtIconButton,
   Menu,
   Spin as PtSpin,
-  TextField as PtTextField,
   Tooltip as PtTooltip,
 } from '@peers-touch/ui';
 import {
   Server,
-  Lock, ShieldAlert, Bot, Pencil,
+  Lock, ShieldAlert, Bot,
 } from 'lucide-react';
 import { useSocialChatStore } from '../../store/socialChat';
 import {
@@ -41,7 +39,7 @@ import { api } from '../../services/desktop_api';
 import { log } from '../../utils/logger';
 import { newSendIntentId } from '../../utils/messagingSendIntent';
 import { mapChatError } from '../../services/errorMappings/chatErrorMapping';
-import { errorMessage, presentError } from '../../services/errorPresenter';
+import { errorMessage } from '../../services/errorPresenter';
 import { ChatComposer, type ChatComposerDraft } from './ChatComposer';
 import {
   canRetryOptimistic,
@@ -180,13 +178,6 @@ export function ChatMessageArea({
   const actorStationEntries = useActiveChatFederationSlice(
     (state) => state.actorStationEntries,
   );
-  const groups = useActiveSocialChatSlice((s) => s.groups);
-  const groupMembers = useActiveSocialChatSlice((s) => s.groupMembers);
-  const renameGroupConversation = useActiveSocialChatSlice((s) => s.renameGroupConversation);
-  const [editingGroupName, setEditingGroupName] = useState(false);
-  const [groupNameDraft, setGroupNameDraft] = useState('');
-  const [groupNameSaving, setGroupNameSaving] = useState(false);
-  const [groupNameHovered, setGroupNameHovered] = useState(false);
   // Composer text lives inside <ChatComposer /> (remounted per
   // conversation/edit target via React key); draftsRef only restores
   // the seed text when switching back. No message-list state depends on
@@ -321,54 +312,6 @@ export function ChatMessageArea({
       t('chat.social.contacts.savedMessages'),
       '',
     );
-  const activeGroup = activeTab === 'group' && activeUlid
-    ? groups.find((group) => group.ulid === activeUlid)
-    : undefined;
-  const activeGroupMembers = activeTab === 'group' && activeUlid
-    ? (groupMembers[activeUlid] ?? [])
-    : [];
-  const canRenameGroup = activeTab === 'group'
-    && Boolean(activeUlid)
-    && (
-      (activeGroup?.ownerPtid && activeGroup.ownerPtid === currentUserPtid)
-      || (activeGroupMembers.find((member) => member.ptid === currentUserPtid)?.role ?? 0) >= 2
-    );
-
-  const startGroupRename = () => {
-    setGroupNameDraft(activeConversation?.canonicalName || activeGroup?.name || currentName || '');
-    setEditingGroupName(true);
-  };
-  const cancelGroupRename = () => {
-    setEditingGroupName(false);
-    setGroupNameDraft('');
-  };
-  const saveGroupRename = async () => {
-    const next = groupNameDraft.trim();
-    if (!activeUlid || !next || groupNameSaving) {
-      cancelGroupRename();
-      return;
-    }
-    const canonical = (activeConversation?.canonicalName || activeGroup?.name || currentName).trim();
-    if (next === canonical) {
-      cancelGroupRename();
-      return;
-    }
-    setGroupNameSaving(true);
-    try {
-      await renameGroupConversation(activeUlid, next);
-      setEditingGroupName(false);
-      setGroupNameDraft('');
-    } catch (error) {
-      log.error('chat', 'header group rename failed', { groupUlid: activeUlid, error });
-      presentError(error, {
-        mapper: mapChatError,
-        context: { operation: 'conversationAction' },
-      });
-    } finally {
-      setGroupNameSaving(false);
-    }
-  };
-
   const authorityStationId = activeConversation?.authorityStationId?.trim() || '';
   const authorityStationName = resolveFederationStationName({
     actorPtid: activeConversation?.peerPtid,
@@ -501,7 +444,7 @@ export function ChatMessageArea({
     tailPinnedRef.current = true;
   }, [scrollToMessageTail]);
 
-  // Reset ephemeral reply / delete / rename UI when the active conversation
+  // Reset ephemeral reply / delete UI when the active conversation
   // changes. The guarded render-phase update is React's documented "adjusting
   // state when a prop changes" pattern: it commits before paint without the
   // cascading render a synchronous effect update would cause.
@@ -514,9 +457,6 @@ export function ChatMessageArea({
     setComposerError(null);
     setDeleteTarget(null);
     setDeletingMessage(false);
-    setEditingGroupName(false);
-    setGroupNameDraft('');
-    setGroupNameHovered(false);
   }
 
   useEffect(() => {
@@ -1330,45 +1270,7 @@ export function ChatMessageArea({
         {drawerBack}
         <div className="sc-chat-head-id">
           <div className="sc-chat-head-name">
-            {activeTab === 'group' && editingGroupName ? (
-              <PtTextField
-                autoFocus
-                value={groupNameDraft}
-                disabled={groupNameSaving}
-                aria-label={t('chat.social.detail.groupName')}
-                onValueChange={setGroupNameDraft}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') void saveGroupRename();
-                  if (event.key === 'Escape') cancelGroupRename();
-                }}
-                onBlur={() => void saveGroupRename()}
-                className="sc-chat-head__rename"
-                data-chat-group-name-editor
-              />
-            ) : (
-              <div
-                className="sc-chat-head__title"
-                onMouseEnter={() => setGroupNameHovered(true)}
-                onMouseLeave={() => setGroupNameHovered(false)}
-              >
-                <strong>{currentName}</strong>
-                {canRenameGroup && (
-                  <PtTooltip label={t('chat.social.detail.editGroupName')}>
-                    <PtButton
-                      actionId="chat-rename-group"
-                      className="sc-chat-head__rename-btn"
-                      data-chat-group-rename
-                      emphasis="quiet"
-                      density="compact"
-                      leading={<Pencil size={12} />}
-                      aria-label={t('chat.social.detail.editGroupName')}
-                      onActivate={startGroupRename}
-                      data-hovered={groupNameHovered || undefined}
-                    />
-                  </PtTooltip>
-                )}
-              </div>
-            )}
+            <strong className="sc-chat-head__title">{currentName}</strong>
             {!isAutomatedConversation && !isSelfDirect && peerOnlineIndicator}
             {isAutomatedConversation ? (
               <PtTooltip label={t('chat.automation.stationManagedTip', {

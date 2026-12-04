@@ -1,18 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
-import { ActionIcon } from '@lobehub/ui';
 import { theme } from 'antd';
+import { IconButton, TextField, Tooltip } from '@peers-touch/ui';
 import {
   AlertTriangle,
-  ChevronDown,
-  ChevronUp,
   Compass,
   RefreshCw,
-  Search,
-  X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Flexbox } from 'react-layout-kit';
-import { ConversationIndex } from '@peers-touch/ui';
+import { RequestIndex } from '../components/chat/RequestIndex';
 
 import { ChatInput } from '../components/ChatInput';
 import { MessageList, type MessageListHandle } from '../components/MessageList';
@@ -43,7 +39,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
   const [searchQuery, setSearchQuery] = useState('');
   const [searchIndex, setSearchIndex] = useState(0);
   const [searchSessionKey, setSearchSessionKey] = useState(currentSessionKey);
-  const searchTriggerRef = useRef<HTMLDivElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageNavigationRef = useRef<MessageListHandle>(null);
@@ -169,19 +165,17 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             style={{
               width: narrow ? 'min(300px, 72%)' : 'min(360px, 58%)',
               minWidth: narrow ? 180 : 220,
-              height: 34,
-              padding: '0 4px 0 9px',
               display: 'flex',
               alignItems: 'center',
-              gap: 6,
-              border: `1px solid ${token.colorBorder}`,
-              borderRadius: 8,
-              boxSizing: 'border-box',
             }}
           >
-            <Search size={13} color={token.colorTextQuaternary} />
-            <input
+            <TextField
               ref={searchInputRef}
+              autoFocus
+              appearance="search"
+              density="compact"
+              reveal
+              style={{ flex: 1, minWidth: 0 }}
               value={searchQuery}
               aria-label={t('agent.chat.search.placeholder')}
               placeholder={t('agent.chat.search.placeholder')}
@@ -190,6 +184,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
                 setSearchIndex(0);
               }}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
                 if (event.key === 'Escape') {
                   event.stopPropagation();
                   closeSearch();
@@ -198,17 +193,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
                   moveSearch(event.shiftKey ? -1 : 1);
                 }
               }}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                border: 0,
-                outline: 'none',
-                background: 'transparent',
-                color: token.colorText,
-                font: 'inherit',
-                fontSize: 12,
-              }}
-            />
+              trailing={<div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <span
               role="status"
               aria-label={t('agent.chat.search.results')}
@@ -224,42 +209,35 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
                 ? '0 / 0'
                 : `${visibleSearchIndex + 1} / ${searchResults.length}`}
             </span>
-            <ActionIcon
-              icon={ChevronUp}
-              size={{ blockSize: 24, size: 13 }}
-              disabled={searchResults.length === 0}
-              title={t('agent.chat.search.previous')}
-              aria-label={t('agent.chat.search.previous')}
-              onClick={() => moveSearch(-1)}
-            />
-            <ActionIcon
-              icon={ChevronDown}
-              size={{ blockSize: 24, size: 13 }}
-              disabled={searchResults.length === 0}
-              title={t('agent.chat.search.next')}
-              aria-label={t('agent.chat.search.next')}
-              onClick={() => moveSearch(1)}
-            />
-            <ActionIcon
-              icon={X}
-              size={{ blockSize: 24, size: 13 }}
-              title={t('agent.chat.search.close')}
-              aria-label={t('agent.chat.search.close')}
-              onClick={closeSearch}
-            />
+            <Tooltip label={t('agent.chat.search.previous')}>
+              <IconButton actionId="agent.search.previous" iconId="chevron-up"
+                iconSize={13} density="compact" emphasis="quiet"
+                availability={searchResults.length ? undefined : { kind: 'disabled', reason: t('agent.chat.search.results') }}
+                label={t('agent.chat.search.previous')} onActivate={() => moveSearch(-1)} />
+            </Tooltip>
+            <Tooltip label={t('agent.chat.search.next')}>
+              <IconButton actionId="agent.search.next" iconId="chevron-down"
+                iconSize={13} density="compact" emphasis="quiet"
+                availability={searchResults.length ? undefined : { kind: 'disabled', reason: t('agent.chat.search.results') }}
+                label={t('agent.chat.search.next')} onActivate={() => moveSearch(1)} />
+            </Tooltip>
+            <Tooltip label={t('agent.chat.search.close')}>
+              <IconButton actionId="agent.search.close" iconId="close"
+                iconSize={13} density="compact" emphasis="quiet"
+                label={t('agent.chat.search.close')} onActivate={closeSearch} />
+            </Tooltip>
+            </div>} />
           </div></WindowDragRegion>
         ) : (
-          <ActionIcon
+          <Tooltip label={t('agent.chat.search.open')}><IconButton
             ref={searchTriggerRef}
-            icon={Search}
-            size={{ blockSize: 32, size: 15 }}
-            title={t('agent.chat.search.open')}
-            aria-label={t('agent.chat.search.open')}
-            onClick={() => {
+            actionId="agent.search.open" iconId="search" iconSize={15}
+            density="compact" emphasis="quiet" label={t('agent.chat.search.open')}
+            onActivate={() => {
               setSearchOpen(true);
               requestAnimationFrame(() => searchInputRef.current?.focus());
             }}
-          />
+          /></Tooltip>
         )}
       </header></WindowDragRegion>
 
@@ -267,7 +245,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
       {conversationIndex.length > 0 && <div
         style={{ width: 40, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
-        <ConversationIndex key={currentSessionKey}
+        <RequestIndex key={currentSessionKey}
           items={conversationIndex} activeId={readingMessageId}
           label={t('agent.chat.navigation.label')}
           listLabel={t('agent.chat.navigation.list')}
