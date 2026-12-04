@@ -167,20 +167,57 @@ def macos_console_resource() -> str:
     ).hexdigest()[:16]
 
 
+def native_console_lease_path(resource: str) -> Path:
+    return Path("/tmp/peers-touch-console-leases") / f"{resource}.lock"
+
+
 class NativeConsoleLease(ProfileLease):
     """One machine console, held by its existing Runtime Cell until cleanup."""
 
     def __init__(self, owner: str, expires_at: float) -> None:
         super().__init__(macos_console_resource(), owner)
         # Profile/worktree overrides cannot split the physical input console.
-        self.path = Path("/tmp/peers-touch-console-leases") / f"{self.resource}.lock"
+        self.path = native_console_lease_path(self.resource)
         self.expires_at = expires_at
         self.reference: dict = {}
+        self._actors: dict[str, dict] = {}
+        self._cleanup_state = "ACTIVE"
+
+    def _persist(self) -> None:
+        if self._handle is None:
+            raise RuntimeError("Native console cleanup no longer owns its lock")
+        encoded = json.dumps({
+            "reference": self.reference, "state": self._cleanup_state, "actors": self._actors,
+        }, sort_keys=True)
+        self._handle.seek(0)
+        self._handle.write(encoded)
+        self._handle.truncate()
+        self._handle.flush()
+        os.fsync(self._handle.fileno())
 
     def acquire(self) -> None:
         if self._handle is not None:
             return
-        super().acquire()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.touch(exist_ok=True)
+        handle = self.path.open("r+", encoding="utf-8")
+        if not _try_file_lock(handle):
+            handle.seek(0)
+            existing = handle.read()
+            handle.close()
+            raise ProfileLeaseUnavailable(self.resource, existing)
+        handle.seek(0)
+        existing = handle.read()
+        if existing:
+            try:
+                prior = json.loads(existing)
+            except ValueError:
+                prior = {}
+            if not isinstance(prior, dict) or prior.get("state") != "CLEANED" or prior.get("actors") != {}:
+                _unlock_file(handle)
+                handle.close()
+                raise ProfileLeaseUnavailable(self.resource, "native cleanup unconfirmed")
+        self._handle = handle
         import secrets
         stat = os.fstat(self._handle.fileno())
         self.reference = {
@@ -188,11 +225,49 @@ class NativeConsoleLease(ProfileLease):
             "leaseId": secrets.token_hex(16), "expiresAt": self.expires_at,
             "device": stat.st_dev, "inode": stat.st_ino,
         }
-        self._handle.seek(0)
-        json.dump(self.reference, self._handle, sort_keys=True)
-        self._handle.truncate()
-        self._handle.flush()
-        os.fsync(self._handle.fileno())
+        self._cleanup_state = "ACTIVE"
+        self._actors = {}
+        self._persist()
+
+    def begin_actor(self) -> str:
+        """Persist the launch obligation before spawning the original child."""
+        import secrets
+        actor = secrets.token_hex(16)
+        self._actors[actor] = {"pid": None}
+        self._persist()
+        return actor
+
+    def bind_actor(self, actor: str, process_id: int) -> None:
+        if self._actors.get(actor) != {"pid": None} or type(process_id) is not int or process_id <= 0:
+            raise RuntimeError("Native console original launch identity changed")
+        self._actors[actor] = {"pid": process_id}
+        self._persist()
+
+    def finish_actor(self, actor: str, process: object | None) -> None:
+        original = self._actors.get(actor)
+        if original is None:
+            raise RuntimeError("Native console original launch is missing")
+        if process is None:
+            if original["pid"] is not None:
+                raise RuntimeError("Native console actor exit is unconfirmed")
+        elif getattr(process, "pid", None) != original["pid"] or type(process.poll()) is not int:
+            raise RuntimeError("Native console original child exit is unconfirmed")
+        del self._actors[actor]
+        self._persist()
+
+    def quarantine(self) -> None:
+        self._cleanup_state = "CLEANUP_FAILED"
+        self._persist()
+
+    def release(self) -> None:
+        if self._handle is None:
+            return
+        if self._actors:
+            self.quarantine()
+            raise RuntimeError("Native console still owns an unconfirmed original child")
+        self._cleanup_state = "CLEANED"
+        self._persist()
+        super().release()
 
 
 def verify_native_console_lease(reference: object) -> None:
@@ -200,13 +275,16 @@ def verify_native_console_lease(reference: object) -> None:
     import fcntl
     if not isinstance(reference, dict) or reference.get("resource") != macos_console_resource():
         raise RuntimeError("Native console lease resource is missing or foreign")
-    path = Path("/tmp/peers-touch-console-leases") / f"{reference['resource']}.lock"
+    path = native_console_lease_path(reference["resource"])
     try:
         with path.open("r+", encoding="utf-8") as handle:
             stat = os.fstat(handle.fileno())
             if (stat.st_dev, stat.st_ino) != (reference.get("device"), reference.get("inode")):
                 raise RuntimeError("Native console lease inode changed")
-            if json.load(handle) != reference or reference.get("expiresAt", 0) <= time.time():
+            record = json.load(handle)
+            if record.get("state") == "CLEANED":
+                raise RuntimeError("Native console lease is no longer held")
+            if record.get("reference") != reference or record.get("state") != "ACTIVE" or reference.get("expiresAt", 0) <= time.time():
                 raise RuntimeError("Native console lease is changed or expired")
             if type(reference.get("pid")) is not int or reference["pid"] <= 0:
                 raise RuntimeError("Native console lease holder is invalid")

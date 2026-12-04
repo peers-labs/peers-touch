@@ -12,6 +12,7 @@ from selenium.webdriver.remote.webelement import WebElement
 
 from tooling.acceptance.core import AppLaunchMetadata, AppLauncher
 from tooling.acceptance.drivers.tauri import (
+    LocalTauriLauncher,
     MakeDesktopLauncher,
     TauriDriver,
     TauriSession,
@@ -38,6 +39,27 @@ class TauriSmokePortTests(unittest.TestCase):
 
 
 class TauriSessionLifecycleTests(unittest.TestCase):
+    def test_local_kill_timeout_keeps_original_process_and_storage_for_retry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = Path(tmp) / "actor-storage"
+            storage.mkdir()
+            launcher = LocalTauriLauncher(app_binary="/synthetic/app", storage_root=str(storage))
+            launcher._owns_storage_root = True
+            child = Mock(pid=2345)
+            child.poll.return_value = None
+            child.wait.side_effect = subprocess.TimeoutExpired("synthetic", 3)
+            launcher._process = child
+            with self.assertRaisesRegex(Exception, "original process exit unconfirmed"):
+                launcher.stop()
+            self.assertIs(launcher._process, child)
+            self.assertEqual(launcher.metadata.process_id, 2345)
+            self.assertTrue(storage.is_dir())
+            child.poll.return_value = -9
+            child.wait.side_effect = None
+            launcher.stop()
+            self.assertIsNone(launcher._process)
+            self.assertFalse(storage.exists())
+
     def test_session_final_stop_releases_preserved_state_and_keeps_launch_pid(self) -> None:
         for preserve in (False, True):
             with self.subTest(preserve=preserve), tempfile.TemporaryDirectory() as tmp:

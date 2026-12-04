@@ -97,3 +97,10 @@ it('removes the application wrapper on settlement or missing target', () => {
   render({ presentation: 'floating', application: '' });
   expect(container.querySelector('[data-action-id="computer.expand"]')).toBeNull();
 });
+
+it('offers Open only when the native owner has an attached window', () => {
+  render({ presentation: 'task', state: 'ready', application: '', canOpen: false });
+  expect(container.querySelector('[data-action-id="computer.open"]')).toBeNull();
+  render({ presentation: 'task', state: 'paused', canOpen: true });
+  expect(container.querySelector('[data-action-id="computer.open"]')).not.toBeNull();
+});

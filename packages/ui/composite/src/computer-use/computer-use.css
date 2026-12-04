@@ -17,9 +17,11 @@
 }
 .pt-overlay.ptc-computer-menu[data-density=compact] { width: 224px; }
 .ptc-computer-menu__content {
-  max-height: calc(100vh - 72px);
+  max-height: max(0px, calc(100vh - 64px));
   overflow: auto;
 }
+.ptc-computer-control[data-native-viewport=true] { position: fixed; top: 0; left: 0; }
+.ptc-computer-control[data-native-viewport=true][data-menu-above=true] { top: auto; bottom: 0; }
 .ptc-computer-menu__context,
 .ptc-computer-menu__status,
 .ptc-computer-menu__actions {

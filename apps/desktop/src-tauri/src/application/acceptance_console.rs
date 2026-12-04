@@ -45,7 +45,7 @@ pub(crate) fn require_live_console() -> Result<(), String> {
         .map_err(|error| error.to_string())?.as_secs_f64();
     let pid = reference["pid"].as_i64().and_then(|value| i32::try_from(value).ok())
         .filter(|pid| *pid > 0).ok_or("native console holder is invalid")?;
-    if stored != reference
+    if stored["reference"] != reference || stored["state"].as_str() != Some("ACTIVE")
         || reference["device"].as_u64() != Some(metadata.dev())
         || reference["inode"].as_u64() != Some(metadata.ino())
         || reference["expiresAt"].as_f64().is_none_or(|expiry| expiry <= now)

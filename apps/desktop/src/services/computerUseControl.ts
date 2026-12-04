@@ -15,6 +15,7 @@ export interface ComputerUseSnapshot {
   error?: string;
   retirementReason?: string;
   actionOutcomeUnknown: boolean;
+  wrapperAvailable?: boolean;
 }
 
 interface ControlUpdate {
@@ -30,7 +31,7 @@ interface Status {
   presentation?: Presentation | null;
 }
 
-interface Presentation { revision: number; expanded: boolean; intent?: number | null }
+interface Presentation { revision: number; expanded: boolean; intent?: number | null; menu_above?: boolean }
 
 function sameNativeScope(first?: ComputerUseSnapshot, second?: ComputerUseSnapshot): boolean {
   return Boolean(first && second
@@ -64,6 +65,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [menuAbove, setMenuAbove] = useState(false);
   const resizeQueue = useRef(Promise.resolve());
   const presentation = useRef<Presentation | null>(null);
   const presentationIntent = useRef(0);
@@ -92,6 +94,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
     setLoading(true);
     setPending(false);
     setExpanded(false);
+    setMenuAbove(false);
     presentation.current = null;
     localPresentationIntents.current.clear();
     presentationIntent.current += 1;
@@ -104,6 +107,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
       if (!value.expanded && (value.intent == null
         || !localPresentationIntents.current.has(value.intent))) presentationIntent.current += 1;
       setExpanded(value.expanded);
+      setMenuAbove(Boolean(value.menu_above));
     };
     const matches = (snapshot: ComputerUseSnapshot) => sessionRef
       ? snapshot.sessionRef === sessionRef
@@ -202,7 +206,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
   };
   const ref = projection?.local.sessionRef || sessionRef;
   return {
-    projection, reason, pending, loading, expanded,
+    projection, reason, pending, loading, expanded, menuAbove,
     setExpanded: (value: boolean) => {
       if (!value) setExpanded(false);
       const intent = ++presentationIntent.current;
@@ -225,7 +229,10 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
         if (generation.current !== mountedGeneration || !presentation.current
           || result.revision < presentation.current.revision) return;
         presentation.current = result;
-        if (current()) setExpanded(result.expanded);
+        if (current()) {
+          setMenuAbove(Boolean(result.menu_above));
+          setExpanded(result.expanded);
+        }
       }).catch(error => {
         if (current()) {
           setExpanded(false);

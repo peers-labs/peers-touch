@@ -143,6 +143,14 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
         session.stop.assert_called_once()
 
     def setUp(self) -> None:
+        self.console_root = tempfile.TemporaryDirectory()
+        self.console_path_patch = patch(
+            "tooling.acceptance.core.lease.native_console_lease_path",
+            side_effect=lambda resource: Path(self.console_root.name) / f"{resource}.lock",
+        )
+        self.console_path_patch.start()
+        self.addCleanup(self.console_root.cleanup)
+        self.addCleanup(self.console_path_patch.stop)
         self.contract_path = (
             REPO_ROOT
             / "tooling"
@@ -1576,6 +1584,43 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(RuntimeError, "probe failed"):
                     lifecycle.ready("synthetic-gate")
+            self.assertFalse(lifecycle.state_path.exists())
+
+    def test_failed_qualifier_cleanup_preserves_owner_and_refuses_fresh_stop(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            lifecycle = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+            lease = Mock(reference={"resource": "synthetic-console", "owner": "fixture"})
+            session = Mock(process_id=2345)
+
+            def failure(*_args):
+                lifecycle._qualifier_session = session
+                lifecycle._qualifier_cleanup_failed = True
+                raise DriverError("original qualifier exit unconfirmed")
+
+            module = "tooling.acceptance.provisioners.native_desktop_macos."
+            with patch.dict(os.environ, {
+                "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
+                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "shared-user-session",
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "synthetic:operator",
+            }, clear=True), patch(module + "sys.platform", "darwin"), patch(
+                module + "NativeConsoleLease", return_value=lease,
+            ), patch.object(lifecycle, "_source_identity"), patch.object(
+                lifecycle, "_host_identity", return_value=(Mock(), Mock(), Mock()),
+            ), patch.object(lifecycle, "_qualified_native_adapter", side_effect=failure):
+                with self.assertRaisesRegex(DriverError, "original qualifier"):
+                    lifecycle.ready("synthetic-gate")
+            lease.release.assert_not_called()
+            lease.quarantine.assert_called_once_with()
+            self.assertIs(lifecycle._qualifier_session, session)
+            self.assertEqual(lifecycle.status()["state"], RuntimeCellState.CLEANUP_FAILED.value)
+            fresh = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+            with self.assertRaisesRegex(Exception, "owner is unavailable"):
+                fresh.stop()
+            self.assertTrue(lifecycle.state_path.exists())
+            lifecycle.stop()
+            session.stop.assert_called_once_with()
+            lease.release.assert_called_once_with()
             self.assertFalse(lifecycle.state_path.exists())
 
     def test_padded_exclusive_mode_acquires_shared_ownership_before_qualification(self) -> None:

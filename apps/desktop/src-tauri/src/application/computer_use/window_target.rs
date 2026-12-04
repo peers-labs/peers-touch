@@ -13,7 +13,7 @@ pub(super) fn place(
     target: &NativeWindow,
     expanded: bool,
     hidden: bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     use dispatch2::DispatchQueue;
     use objc2::{MainThreadMarker, rc::autoreleasepool};
     use objc2_app_kit::{NSScreen, NSWindow, NSWindowOrderingMode};
@@ -54,13 +54,13 @@ pub(super) fn place(
     let apply = move || autoreleasepool(|_| {
         // Resolve the live handle on the main queue so terminal destruction
         // cannot invalidate a pointer captured by the tracking worker.
-        let Some(window) = app.get_webview_window(&label) else { return };
-        let Ok(native) = window.ns_window() else { return };
+        let Some(window) = app.get_webview_window(&label) else { return false };
+        let Ok(native) = window.ns_window() else { return false };
         // Tauri owns an NSWindow; do not reinterpret its class as NSPanel.
         let native = unsafe { &*(native as *const NSWindow) };
         if !visible || hidden {
             native.orderOut(None);
-            return;
+            return false;
         }
         // CGWindow bounds and Cocoa frames are logical points, independent of
         // Retina scale. Both use the main display as the global origin.
@@ -80,7 +80,7 @@ pub(super) fn place(
         }).or_else(|| screens.iter().next());
         let Some(screen) = screen else {
             native.orderOut(None);
-            return;
+            return false;
         };
         let visible_frame = screen.visibleFrame();
         let width = if expanded { EXPANDED.0 } else { COLLAPSED.0 };
@@ -92,26 +92,40 @@ pub(super) fn place(
         let top = top.max(visible_frame.origin.y + COLLAPSED.1).min(
             visible_frame.origin.y + visible_frame.size.height,
         );
-        let height = control_height(expanded, top, visible_frame.origin.y);
-        let frame = NSRect::new(NSPoint::new(x, top - height), NSSize::new(width, height));
+        let (bottom, height, menu_above) = control_frame(
+            expanded, top, visible_frame.origin.y,
+            visible_frame.origin.y + visible_frame.size.height,
+        );
+        let frame = NSRect::new(NSPoint::new(x, bottom), NSSize::new(width, height));
         if native.frame() != frame {
             native.setFrame_display(frame, true);
         }
         // Target-relative stacking respects other applications. Neither show
         // nor the tracking loop makes this application/key window active.
         native.orderWindow_relativeTo(NSWindowOrderingMode::Above, isize::try_from(id).unwrap());
+        menu_above
     });
-    if MainThreadMarker::new().is_some() {
-        apply();
+    let above = if MainThreadMarker::new().is_some() {
+        apply()
     } else {
-        DispatchQueue::main().exec_sync(apply);
-    }
-    Ok(())
+        let mut above = false;
+        DispatchQueue::main().exec_sync(|| { above = apply(); });
+        above
+    };
+    Ok(above)
 }
 
-fn control_height(expanded: bool, top: f64, screen_bottom: f64) -> f64 {
-    if expanded { EXPANDED.1.min((top - screen_bottom).max(COLLAPSED.1)) }
-    else { COLLAPSED.1 }
+/// The trigger retains its screen position when the menu changes direction.
+fn control_frame(expanded: bool, button_top: f64, screen_bottom: f64, screen_top: f64) -> (f64, f64, bool) {
+    if !expanded {
+        return (button_top - COLLAPSED.1, COLLAPSED.1, false);
+    }
+    let below = (button_top - screen_bottom).max(COLLAPSED.1);
+    let above = (screen_top - button_top + COLLAPSED.1).max(COLLAPSED.1);
+    let menu_above = below < EXPANDED.1 && above > below;
+    let height = EXPANDED.1.min(if menu_above { above } else { below });
+    let bottom = if menu_above { button_top - COLLAPSED.1 } else { button_top - height };
+    (bottom, height, menu_above)
 }
 
 /// Prefer the space above the target. At a screen's top edge, use its title
@@ -134,14 +148,14 @@ fn anchor(
 #[cfg(not(target_os = "macos"))]
 pub(super) fn place(
     window: &WebviewWindow, _target: &NativeWindow, _expanded: bool, _hidden: bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let _ = window.hide();
     Err("COMPUTER_WINDOW_ATTACHMENT_UNAVAILABLE".into())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{anchor, control_height};
+    use super::{anchor, control_frame};
 
     #[test]
     fn attached_anchor_preserves_traffic_lights_and_negative_display_coordinates() {
@@ -153,8 +167,12 @@ mod tests {
 
     #[test]
     fn menu_uses_only_visible_space_without_moving_the_button() {
-        assert_eq!(control_height(true, 220.0, 100.0), 120.0);
-        assert_eq!(control_height(true, 800.0, 100.0), 340.0);
-        assert_eq!(control_height(false, 220.0, 100.0), 40.0);
+        assert_eq!(control_frame(true, 220.0, 100.0, 1000.0), (180.0, 340.0, true));
+        assert_eq!(control_frame(true, 800.0, 100.0, 1000.0), (460.0, 340.0, false));
+        assert_eq!(control_frame(false, 220.0, 100.0, 1000.0), (180.0, 40.0, false));
+        for height in [40.0, 60.0, 72.0, 80.0] {
+            let (bottom, actual_height, _) = control_frame(true, height, 0.0, height);
+            assert!(bottom >= 0.0 && bottom + actual_height <= height);
+        }
     }
 }

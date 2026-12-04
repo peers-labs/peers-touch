@@ -167,6 +167,8 @@ class NativeDesktopMacOSProvisioner:
         self._input_identity: dict[str, Any] = {}
         self._previous_console_ref: str | None = None
         self._local_input_identity: LocalNativeInputIdentity | None = None
+        self._qualifier_session: TauriSession | None = None
+        self._qualifier_cleanup_failed = False
 
     def ready(
         self,
@@ -295,7 +297,19 @@ class NativeDesktopMacOSProvisioner:
                 }
             )
             return manifest
-        except BaseException:
+        except BaseException as error:
+            if self._qualifier_cleanup_failed:
+                if self._console_lease is not None:
+                    self._console_lease.quarantine()
+                self._write_state({
+                    "cellId": self.contract.cell_id, "runId": run_id,
+                    "state": RuntimeCellState.CLEANUP_FAILED.value,
+                    "consoleLeaseRef": self._input_identity.get("console_lease_ref"),
+                    "qualifierPid": self._qualifier_session.process_id if self._qualifier_session else None,
+                    "error": str(error),
+                })
+                self._restore_console_environment()
+                raise
             if self._console_lease is not None:
                 self._console_lease.release()
                 self._console_lease = None
@@ -325,6 +339,12 @@ class NativeDesktopMacOSProvisioner:
 
     def stop(self) -> dict[str, Any]:
         previous = self.status()
+        if previous.get("state") == RuntimeCellState.CLEANUP_FAILED.value:
+            if self._qualifier_session is None:
+                raise ProvisioningError("Original native qualifier cleanup owner is unavailable; cleanup remains quarantined")
+            self._qualifier_session.stop()
+            self._qualifier_session = None
+            self._qualifier_cleanup_failed = False
         if self._console_lease is not None:
             self._console_lease.release()
             self._console_lease = None
@@ -478,8 +498,10 @@ class NativeDesktopMacOSProvisioner:
                 "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": identity.operator_authorization_ref,
                 "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": identity.console_lease_json,
             },
+            **({"console_lease": self._console_lease} if self._console_lease is not None else {}),
         )
         session = TauriSession(launcher)
+        self._qualifier_session = session
         adapter = MacOSNativeDesktopAdapter(input_mode, input_identity=identity)
         screenshot_root = Path(
             tempfile.mkdtemp(prefix="pt-macos-cell-probe-")
@@ -518,10 +540,13 @@ class NativeDesktopMacOSProvisioner:
                 )
                 log_path = session.log_path
                 process_id = session.process_id
-                cleanup_errors = session.stop()
                 session_stopped = True
-                if cleanup_errors:
-                    raise ProvisioningError("Native qualifier cleanup failed")
+                try:
+                    session.stop()
+                    self._qualifier_session = None
+                except BaseException:
+                    self._qualifier_cleanup_failed = True
+                    raise
                 non_interference = operator.sample(
                     "owned-stop", target_process_id=process_id,
                 )
@@ -654,16 +679,23 @@ class NativeDesktopMacOSProvisioner:
             primary = sys.exc_info()
             try:
                 if not session_stopped:
-                    session.stop()
+                    session_stopped = True
+                    try:
+                        session.stop()
+                        self._qualifier_session = None
+                    except BaseException:
+                        self._qualifier_cleanup_failed = True
+                        raise
             finally:
                 try:
                     if operator is not None:
                         operator.__exit__(*primary)
                 finally:
-                    shutil.rmtree(screenshot_root, ignore_errors=True)
+                    if not self._qualifier_cleanup_failed:
+                        shutil.rmtree(screenshot_root, ignore_errors=True)
                     if log_path is None:
                         log_path = launcher.log_path
-                    if log_path is not None:
+                    if log_path is not None and not self._qualifier_cleanup_failed:
                         log_path.unlink(missing_ok=True)
 
     @classmethod

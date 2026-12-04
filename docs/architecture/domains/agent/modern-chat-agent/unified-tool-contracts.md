@@ -114,7 +114,11 @@ Placement preserves native title controls and application content.
 Expansion and dismissal share the native window's presentation revision.
 Queued changes from an earlier revision cannot reopen a dismissed menu or
 activate another task's window. The button keeps its anchor when expanded;
-the menu uses the remaining visible screen height and scrolls internally.
+the menu expands upward when the space below is insufficient, uses the
+remaining visible screen height and scrolls internally. Task Open is available
+only when the native owner has an attached window. Terminal retirement retains
+the attachment and borrowed identity until native destruction is acknowledged;
+failed destruction keeps cleanup ownership.
 The macOS adapter supplies native attachment. Windows and Linux retain the
 same supported native tools with controls in the original task until their
 attachment adapters are equipped.

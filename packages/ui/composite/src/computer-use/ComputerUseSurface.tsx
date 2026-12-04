@@ -49,6 +49,9 @@ export interface ComputerUseSurfaceProps {
   onReturn: () => void;
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
+  menuAbove?: boolean;
+  nativeViewport?: boolean;
+  canOpen?: boolean;
 }
 
 /** One presentation owner; hosts supply native projections or labelled samples. */
@@ -56,6 +59,7 @@ export function ComputerUseSurface({
   labels, state, hasSession, application, windowTitle, reason, stationConfirmed,
   actionOutcomeUnknown, taskSettled = false, pending = false, presentation = 'floating', visible = true,
   onPause, onResume, onStop, onHide, onOpen, onReturn, expanded: controlledExpanded, onExpandedChange,
+  menuAbove = false, nativeViewport = false, canOpen = false,
 }: ComputerUseSurfaceProps) {
   const returnRef = useRef<HTMLButtonElement>(null);
   const [localExpanded, setExpanded] = useState(false);
@@ -100,8 +104,8 @@ export function ComputerUseSurface({
 
   if (presentation === 'task') {
     return <div className="ptc-computer-task" data-entity="computer-use" data-state={state}>
-      <Button actionId="computer.open" label={labels.open} density="compact"
-        emphasis="quiet" onActivate={onOpen} />
+      {canOpen && <Button actionId="computer.open" label={labels.open} density="compact"
+        emphasis="quiet" onActivate={onOpen} />}
       {actions}
       <Text className="ptc-computer-task__status" tone={unavailable || retry ? 'warning' : 'secondary'}
         role="status">{labels.states[displayState]}</Text>
@@ -122,8 +126,8 @@ export function ComputerUseSurface({
     : (reason || '');
 
   return <section className="ptc-computer-control" data-entity="computer-use" data-state={state}
-    aria-label={labels.title}>
-    <Popover label={labels.title} density="compact" placement="bottom"
+    data-native-viewport={nativeViewport} data-menu-above={menuAbove} aria-label={labels.title}>
+    <Popover label={labels.title} density="compact" placement={menuAbove ? 'top' : 'bottom'}
       className="ptc-computer-menu" open={expanded} onOpenChange={open => {
         setExpanded(open);
         onExpandedChange?.(open);

@@ -32,6 +32,9 @@ def _status(runner: AgentNativeJourney) -> dict:
 
 
 def _control_window(runner: AgentNativeJourney, main: str, *, active: bool = False) -> str | None:
+    if runner.runtime_binding.native_adapter.platform != "macos":
+        runner.driver.switch_to.window(main)
+        return main if runner.visible_element_state(CONTROL) else None
     for handle in runner.driver.window_handles:
         if handle == main:
             continue
@@ -45,19 +48,60 @@ def _control_window(runner: AgentNativeJourney, main: str, *, active: bool = Fal
 
 
 def _expand_control(runner: AgentNativeJourney) -> None:
+    if runner.runtime_binding.native_adapter.platform != "macos":
+        return
     if not runner.visible_element_state(MENU):
         runner.click_visible(EXPAND, "open the target window Computer Use menu")
         runner.wait_visible_element(MENU, "target-attached Computer Use menu")
 
 def _wrapper_destroyed(runner: AgentNativeJourney, facts: dict) -> bool:
-    if not facts.get("wrapperHandle") or facts["wrapperHandle"] in runner.driver.window_handles:
-        return False
-    if runner.runtime_binding.native_adapter.platform == "macos":
-        return bool(facts.get("wrapperWindowId")) and not native_window_exists(
-            runner.tauri_driver.process_id, facts["wrapperWindowId"],
-        )
-    return True
+    require(bool(facts.get("wrapperHandle")) and bool(facts.get("wrapperWindowId")),
+            "Native wrapper lifetime identity is missing")
+    handles = list(runner.driver.window_handles)
+    native_exists = native_window_exists(runner.tauri_driver.process_id, facts["wrapperWindowId"])
+    observation = {
+        "wrapperHandle": facts["wrapperHandle"], "wrapperWindowId": facts["wrapperWindowId"],
+        "processId": runner.tauri_driver.process_id, "windowHandles": handles,
+        "webdriverHandlePresent": facts["wrapperHandle"] in handles, "nativeWindowExists": native_exists,
+    }
+    facts.setdefault("wrapperLifetime", []).append(observation)
+    return not observation["webdriverHandlePresent"] and not native_exists
 
+
+def _wrapper_anchor(target: dict) -> dict:
+    visible = target["screen"]["visibleFrame"]
+    above = target["y"] - 40 >= visible["y"]
+    x = target["x"] + (0 if above else 80)
+    y = target["y"] - 40 if above else target["y"] + 4
+    if not above and target["width"] < 244:
+        y = visible["y"]
+    return {
+        "x": min(max(x, visible["x"]), visible["x"] + visible["width"] - 244),
+        "y": min(max(y, visible["y"]), visible["y"] + visible["height"] - 40),
+    }
+
+def _wrapper_follows(runner: AgentNativeJourney, facts: dict, previous: dict) -> bool:
+    target = process_document_window(facts["editorPid"])
+    if target is None or all(target[key] == previous[key] for key in ("x", "y")):
+        return False
+    anchor = _wrapper_anchor(target)
+    rect = runner.driver.get_window_rect()
+    return abs(rect["x"] - anchor["x"]) <= 2 and abs(rect["y"] - anchor["y"]) <= 2
+
+
+def _native_session_retired(runner: AgentNativeJourney, facts: dict) -> bool:
+    target = facts["nativeSession"]
+    updates = runner.driver.execute_script("return window.__ptComputerLifetime?.updates || [];")
+    scope = ("sessionRef", "conversationId", "turnId", "attemptId")
+    local = [row["local"] for row in updates if isinstance(row.get("local"), dict)
+             and all(row["local"].get(key) == target[key] for key in scope)]
+    sessions = _status(runner)["sessions"]
+    matching = [row for row in sessions if row.get("turnId") == target["turnId"]]
+    confirmed = bool(local and local[-1]["state"] == "stopped" and not local[-1].get("error"))
+    facts.setdefault("nativeSessionLifetime", []).append({
+        "target": target, "matchingSessions": matching, "updates": local, "confirmed": confirmed,
+    })
+    return not matching and confirmed
 
 def _wrapper_geometry(runner: AgentNativeJourney, facts: dict, *, expanded: bool) -> None:
     """Read actual native frames and pixels; renderer state cannot prove attachment."""
@@ -66,20 +110,49 @@ def _wrapper_geometry(runner: AgentNativeJourney, facts: dict, *, expanded: bool
     target = process_document_window(facts["editorPid"])
     require(target is not None, "The exact editor window disappeared")
     rect = runner.driver.get_window_rect()
-    viewport = runner.driver.execute_script("return {width: innerWidth, height: innerHeight};")
+    viewport = runner.driver.execute_script("""
+const box = selector => {
+  const element = document.querySelector(selector);
+  if (!element?.getClientRects().length) return null;
+  const {x, y, width, height} = element.getBoundingClientRect();
+  return {x, y, width, height};
+};
+return {width: innerWidth, height: innerHeight, button: box(arguments[0]), menu: box(arguments[1])};
+""", EXPAND, MENU)
     require(viewport["width"] <= (244 if expanded else 164)
             and viewport["height"] <= (340 if expanded else 40),
             "The native wrapper retained a standalone card-sized input area")
     # Tauri's screen-space rect and CGWindow readback must agree at the target,
     # including the title-bar fallback when the editor reaches the screen top.
-    top_edge = target["y"] < 64
-    expected_x = target["x"] + (80 if top_edge else 0)
-    expected_y = target["y"] + (4 if top_edge else -40)
-    require(abs(rect["x"] - expected_x) <= 2 and abs(rect["y"] - expected_y) <= 2,
+    anchor = _wrapper_anchor(target)
+    require(abs(rect["x"] - anchor["x"]) <= 2 and (expanded or abs(rect["y"] - anchor["y"]) <= 2),
             f"Computer Use is detached from its target: target={target}, control={rect}")
-    facts.setdefault("wrapperFrames", []).append({
+    visible = target["screen"]["visibleFrame"]
+    require(rect["x"] >= visible["x"] - 2 and rect["y"] >= visible["y"] - 2
+            and rect["x"] + rect["width"] <= visible["x"] + visible["width"] + 2
+            and rect["y"] + rect["height"] <= visible["y"] + visible["height"] + 2,
+            "Native wrapper extends outside its selected screen")
+    frames = facts.setdefault("wrapperFrames", [])
+    baseline = next((row for row in reversed(frames) if not row["expanded"]
+                     and row["target"] == target), None)
+    require(viewport["button"] is not None, "Native wrapper trigger is missing")
+    button = {**viewport["button"], "x": rect["x"] + viewport["button"]["x"],
+              "y": rect["y"] + viewport["button"]["y"]}
+    frame = {
         "target": target, "control": rect, "viewport": viewport, "expanded": expanded,
-    })
+        "button": button,
+    }
+    frames.append(frame)
+    if expanded:
+        menu = viewport["menu"]
+        require(menu is not None, "Native wrapper menu is missing")
+        require(baseline is not None and all(abs(button[key] - baseline["button"][key]) <= 2
+                for key in ("x", "y", "width", "height")), "Native menu moved its button anchor")
+        require(menu["y"] + menu["height"] <= viewport["button"]["y"] + 2
+                or menu["y"] >= viewport["button"]["y"] + viewport["button"]["height"] - 2,
+                "Expanded native menu covers its trigger")
+        require(menu["y"] >= -2 and menu["y"] + menu["height"] <= viewport["height"] + 2,
+                "Native wrapper clips its menu")
 
 
 def _exercise_target_geometry(runner: AgentNativeJourney, facts: dict) -> None:
@@ -106,8 +179,7 @@ end tell
         x, y = baseline["x"] + 28, baseline["y"] + 32
         change(f"set position of targetWindow to {{{x}, {y}}}\n"
                f"set size of targetWindow to {{{baseline['width'] + 40}, {baseline['height'] + 24}}}")
-        wait_until(lambda: abs(runner.driver.get_window_rect()["x"] - x) < 2
-                   and abs(runner.driver.get_window_rect()["y"] - (y - 40)) < 2,
+        wait_until(lambda: _wrapper_follows(runner, facts, baseline),
                    "wrapper follows the moved and resized target", timeout=3)
         _wrapper_geometry(runner, facts, expanded=False)
         runner.screenshots["computer-target-moved"] = runner.driver.get_screenshot_as_png()
@@ -123,18 +195,23 @@ end tell
         wait_until(lambda: control_id in adapter.window_ids(
             process_id=runner.tauri_driver.process_id, title="Computer Use"),
             "restoring the target restores the same wrapper", timeout=3)
-        bottom_y = baseline["display"]["height"] - 160
+        visible = baseline["screen"]["visibleFrame"]
+        bottom_y = visible["y"] + visible["height"] - 160
+        moved = process_document_window(facts["editorPid"])
+        require(moved is not None, "Restored target native frame is unavailable")
         change(f"set position of targetWindow to {{{baseline['x']}, {bottom_y}}}")
-        wait_until(lambda: abs(runner.driver.get_window_rect()["y"] - (bottom_y - 40)) < 2,
+        wait_until(lambda: _wrapper_follows(runner, facts, moved),
                    "wrapper follows the target at the screen bottom", timeout=3)
+        _wrapper_geometry(runner, facts, expanded=False)
         _expand_control(runner)
+        _wrapper_geometry(runner, facts, expanded=True)
         rect = runner.driver.get_window_rect()
-        require(rect["y"] + rect["height"] <= baseline["display"]["height"],
+        require(rect["y"] + rect["height"] <= visible["y"] + visible["height"],
                 "Expanded wrapper extends below the screen")
         trigger = runner.driver.find_element("css selector", EXPAND)
         menu = runner.driver.find_element("css selector", MENU)
         require(runner.driver.execute_script(
-            "return arguments[1].getBoundingClientRect().top >= arguments[0].getBoundingClientRect().bottom;",
+            "return arguments[1].getBoundingClientRect().bottom <= arguments[0].getBoundingClientRect().top;",
             trigger, menu,
         ), "The expanded menu covers its own trigger")
         _screen(runner, "computer-target-bottom-menu-screen")
@@ -336,6 +413,32 @@ def _control_cycle(runner: AgentNativeJourney, main: str, facts: dict, snapshot:
         require(not focus.error and focus.frontmost and focus.focused_window,
                 "Automatic native control presentation stole editor focus")
         facts["automaticFocus"] = focus.to_dict()
+        facts["nativeSession"] = session
+        if runner.runtime_binding.native_adapter.platform != "macos":
+            runner.click_visible('[data-action-id="computer.pause"]', "pause original task native actions")
+            runner.wait_visible_element(f'{CONTROL}[data-state="paused"]', "native pause acknowledged")
+            facts["pause"] = _status(runner)
+            _hold_paused(runner, main, operation, facts)
+            listening = runner.driver.execute_async_script("""
+const done = arguments[arguments.length - 1];
+const listen = window.__TAURI__?.event?.listen;
+if (!listen) { done(false); return; }
+const observation = {updates: [], unlisten: null};
+window.__ptComputerLifetime = observation;
+listen('computer-use:status', event => observation.updates.push(event.payload)).then(
+  unlisten => { observation.unlisten = unlisten; done(true); }, () => done(false));
+""")
+            require(listening is True, "Native retirement observer is unavailable")
+            facts["lifetimeObserver"] = True
+            runner.click_visible('[data-action-id="computer.resume"]', "resume same task native actions")
+            runner.wait_visible_element(f'{CONTROL}[data-state="ready"], {CONTROL}[data-state="running"]',
+                                        "native actions resumed")
+            resumed = _native_session(runner, operation)
+            require(all(resumed[key] == session[key] for key in (
+                "sessionRef", "conversationId", "turnId", "attemptId",
+            )), "Task Resume changed the native session")
+            facts["finished"] = True
+            return
         facts["wrapperHandle"] = control
         if runner.runtime_binding.native_adapter.platform == "macos":
             ids = runner.runtime_binding.native_adapter.window_ids(
@@ -614,6 +717,7 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
     windows = wait_until(lambda: adapter.window_ids(title=name), "native editor window", timeout=20)
     require(len(windows) == 1, "The document's native editor window is ambiguous")
     editor = windows[0]
+    controls: dict = {}
     try:
         require(adapter.copy_window_text(editor).decode() == seed, "The real editor does not display fixture bytes")
         _screen(runner, "computer-native-editor-before")
@@ -651,7 +755,7 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
             "Use one tool call at a time. Do not use shell, files or browser tools. "
             "Finish by stating the exact saved text."
         )
-        controls: dict = {
+        controls = {
             "editorPid": focus.actual_frontmost_pid,
             "editorTitle": name,
             "requestPromptSha256": hashlib.sha256(prompt.encode()).hexdigest(),
@@ -685,16 +789,33 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
             runner.dom_evidence["computerControl"] = controls
             runner.assertions.extend([
                 {"id": "computer-live-model-native-edit-save", "status": "pass"},
-                {"id": "computer-native-pause-hide-reopen-resume", "status": "pass"},
                 {"id": "computer-native-pause-blocks-new-admission", "status": "pass"},
-                {"id": "computer-native-focus-and-keyboard-control", "status": "pass"},
             ])
-            wait_until(lambda: _wrapper_destroyed(runner, controls),
-                       "settled task releases its attached control", timeout=15)
-            controls["wrapperDestroyed"] = True
-            runner.assertions.append({"id": "computer-target-wrapper-lifetime", "status": "pass"})
+            if adapter.platform == "macos":
+                runner.assertions.extend([
+                    {"id": "computer-native-pause-hide-reopen-resume", "status": "pass"},
+                    {"id": "computer-native-focus-and-keyboard-control", "status": "pass"},
+                ])
+                wait_until(lambda: _wrapper_destroyed(runner, controls),
+                           "settled task releases its attached control", timeout=15)
+                controls["wrapperDestroyed"] = True
+                runner.assertions.append({"id": "computer-target-wrapper-lifetime", "status": "pass"})
+            else:
+                wait_until(lambda: _native_session_retired(runner, controls),
+                           "settled task releases its original native session", timeout=15)
+                runner.assertions.extend([
+                    {"id": "computer-native-task-pause-resume", "status": "pass"},
+                    {"id": "computer-task-native-session-lifetime", "status": "pass"},
+                ])
             runner.step("stop_same_native_station_turn", lambda: _stop_turn(runner, main, name))
     finally:
         runner.driver.switch_to.window(main)
+        if controls.get("lifetimeObserver"):
+            controls["retirementUpdates"] = runner.driver.execute_async_script("""
+const done = arguments[arguments.length - 1];
+const observation = window.__ptComputerLifetime;
+delete window.__ptComputerLifetime;
+Promise.resolve(observation?.unlisten?.()).then(() => done(observation?.updates || []));
+""")
         if editor in adapter.window_ids(title=name):
             adapter.close_window(editor)

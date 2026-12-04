@@ -7,6 +7,7 @@ import { computerUseLabels } from './labels';
 export function ComputerUsePrototypeScene() {
   const params = new URLSearchParams(window.location.search);
   const actionUnavailable = params.get('scenario') === 'action-unavailable';
+  const bottomEdge = params.get('edge') === 'bottom';
   const [locale, setLocale] = useState<'zh-CN' | 'en'>(params.get('locale') === 'en' ? 'en' : 'zh-CN');
   const [theme, setTheme] = useState<'light' | 'dark'>(params.get('theme') === 'dark' ? 'dark' : 'light');
   const [state, setState] = useState<ComputerUseState>(actionUnavailable ? 'unavailable' : 'running');
@@ -28,6 +29,8 @@ export function ComputerUsePrototypeScene() {
     stationConfirmed: confirmed, actionOutcomeUnknown: state === 'stop_unconfirmed',
     taskSettled: settled, expanded, onExpandedChange: setExpanded,
     application,
+    canOpen: Boolean(application) && !settled,
+    menuAbove: bottomEdge,
     windowTitle: longTitle ? 'Computer-use task — A long document title with its original unsaved content preserved' : 'Draft',
     reason: state === 'unavailable' ? actionUnavailable ? (locale === 'en'
       ? 'Background input was refused. The task is still active; observe again or stop it.'
@@ -94,12 +97,12 @@ export function ComputerUsePrototypeScene() {
             placeholder={locale === 'en' ? 'Your draft stays here while using the controls' : '操作控制窗时，草稿始终保留在这里'} />
         </section>
         <div aria-label="Application workspace" style={{
-          flex: '2 1 400px', minWidth: 0, minHeight: 440, padding: '56px 12px 12px',
+          flex: '2 1 400px', minWidth: 0, minHeight: bottomEdge ? 760 : 440, padding: '56px 12px 12px',
           boxSizing: 'border-box', background: 'var(--pt-surface)', borderRadius: 'var(--pt-radius-lg)',
         }}>
           <section data-target-window aria-label={application} style={{
             position: 'relative', width: narrow ? 'min(340px, 100%)' : '100%',
-            marginTop: moved ? 56 : 0, marginLeft: moved ? 12 : 0,
+            marginTop: (bottomEdge ? 320 : 0) + (moved ? 56 : 0), marginLeft: moved ? 12 : 0,
             maxWidth: moved ? 'calc(100% - 12px)' : '100%',
             visibility: targetVisible ? 'visible' : 'hidden',
             background: 'var(--pt-raised)', borderRadius: 'var(--pt-radius-lg)',

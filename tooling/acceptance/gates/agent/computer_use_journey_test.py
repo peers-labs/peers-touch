@@ -16,6 +16,28 @@ from tooling.acceptance.drivers.native.base import (
 
 
 class NativeWrapperLifetimeTests(unittest.TestCase):
+    def test_lifetime_records_both_operands_when_renderer_handle_remains(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_destroyed
+        runner = Mock()
+        runner.driver.window_handles = ["main", "control"]
+        runner.tauri_driver.process_id = 42
+        facts = {"wrapperHandle": "control", "wrapperWindowId": "31"}
+        with patch("tooling.acceptance.gates.agent.computer_use_journey.native_window_exists",
+                   return_value=False) as probe:
+            self.assertFalse(_wrapper_destroyed(runner, facts))
+        probe.assert_called_once_with(42, "31")
+        self.assertTrue(facts["wrapperLifetime"][0]["webdriverHandlePresent"])
+        self.assertFalse(facts["wrapperLifetime"][0]["nativeWindowExists"])
+
+    def test_selected_visible_monitor_clamps_right_edge_and_keeps_title_controls_clear(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_anchor
+        target = {"x": 1550, "y": 200, "width": 600,
+                  "screen": {"visibleFrame": {"x": 0, "y": 30, "width": 1600, "height": 870}}}
+        self.assertEqual(_wrapper_anchor(target), {"x": 1356, "y": 160})
+        target.update(x=-1400, y=-500)
+        target["screen"]["visibleFrame"] = {"x": -1600, "y": -500, "width": 1600, "height": 900}
+        self.assertEqual(_wrapper_anchor(target), {"x": -1320, "y": -496})
+
     def test_hidden_renderer_cannot_supply_native_destruction_proof(self):
         from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_destroyed
         runner = Mock()
@@ -504,6 +526,7 @@ class NativeStopRetirementTests(unittest.TestCase):
             with self.subTest(state=state):
                 runner = SimpleNamespace(
                     station_readback={}, assertions=[], set_input_value=Mock(),
+                    runtime_binding=SimpleNamespace(native_adapter=SimpleNamespace(platform="macos")),
                     click_visible=Mock(), visible_element_state=Mock(return_value={"visible": True}),
                     runtime_snapshot=Mock(side_effect=[
                         {"operation": {"turnId": "previous"}},

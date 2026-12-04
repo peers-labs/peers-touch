@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from tooling.acceptance.core.errors import BlockedError
 from tooling.acceptance.core.lease import (
@@ -37,6 +37,55 @@ class DummyProvisioner(EnvironmentProvisioner):
 
 
 class ProfileLeaseTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.console_root = tempfile.TemporaryDirectory()
+        self.console_path_patch = patch(
+            "tooling.acceptance.core.lease.native_console_lease_path",
+            side_effect=lambda resource: Path(self.console_root.name) / f"{resource}.lock",
+        )
+        self.console_path_patch.start()
+        self.addCleanup(self.console_root.cleanup)
+        self.addCleanup(self.console_path_patch.stop)
+
+    def test_native_cleanup_failure_retains_lock_and_original_child(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease, verify_native_console_lease
+        lease = NativeConsoleLease("synthetic-cleanup", time.time() + 30)
+        lease.acquire()
+        actor = lease.begin_actor()
+        child = Mock(pid=1234)
+        child.poll.return_value = None
+        lease.bind_actor(actor, child.pid)
+        with self.assertRaisesRegex(RuntimeError, "unconfirmed original child"):
+            lease.release()
+        self.assertIsNotNone(lease._handle)
+        with self.assertRaises(ProfileLeaseUnavailable):
+            NativeConsoleLease("second", time.time() + 30).acquire()
+        with self.assertRaises(RuntimeError):
+            verify_native_console_lease(lease.reference)
+        child.poll.return_value = 0
+        lease.finish_actor(actor, child)
+        lease.release()
+        with NativeConsoleLease("second", time.time() + 30):
+            pass
+
+    def test_parent_exit_keeps_unfinished_console_fenced_without_os_lock(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        child_script = (
+            "import sys,time; from pathlib import Path; "
+            "from tooling.acceptance.core.lease import NativeConsoleLease; "
+            "lease=NativeConsoleLease('synthetic-parent',time.time()+30); "
+            "lease.path=Path(sys.argv[1]); lease.acquire(); lease.begin_actor()"
+        )
+        candidate = NativeConsoleLease("next", time.time() + 30)
+        subprocess.run(
+            [sys.executable, "-c", child_script, str(candidate.path)],
+            cwd=REPO_ROOT, check=True, capture_output=True, timeout=10,
+        )
+        with self.assertRaisesRegex(ProfileLeaseUnavailable, "cleanup unconfirmed"):
+            candidate.acquire()
+
     def test_native_console_requires_live_exact_ownership_and_expiry(self) -> None:
         import time
         from tooling.acceptance.core.lease import NativeConsoleLease, verify_native_console_lease

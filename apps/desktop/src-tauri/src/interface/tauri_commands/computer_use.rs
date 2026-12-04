@@ -29,6 +29,8 @@ pub fn agent_computer_use_status(
     match computer_use::snapshots(&ptid) {
         Ok(sessions) => {
             let error = computer_use::readiness().err();
+            let sessions: Vec<_> = sessions.iter().map(|snapshot|
+                computer_use::window::project_snapshot(window.app_handle(), snapshot)).collect();
             AppResult::success(StubPayload {
                 command: "agent_computer_use_status".into(),
                 status: serde_json::json!({

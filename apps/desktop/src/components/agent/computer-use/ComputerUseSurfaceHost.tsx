@@ -38,6 +38,8 @@ export function ComputerUseSurfaceHost({
     stationConfirmed={control.projection?.station?.confirmed}
     actionOutcomeUnknown={snapshot?.actionOutcomeUnknown}
     taskSettled={control.projection?.taskSettled}
+    canOpen={Boolean(snapshot?.wrapperAvailable)}
+    nativeViewport={presentation === 'floating'} menuAbove={control.menuAbove}
     onPause={control.pause} onResume={control.resume} onStop={control.stop}
     onOpen={control.open} onHide={control.hide}
     expanded={presentation === 'floating' ? control.expanded : undefined}

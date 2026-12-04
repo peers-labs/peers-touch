@@ -152,10 +152,15 @@ impl ComputerUseBridge {
             Err(_) => return,
         };
         for session in removed {
-            if let Ok(snapshot) = session.stop("turn_settled") {
-                if let Some(app) = &self.app {
-                    window::publish_terminal(app, &self.actor_ptid, &snapshot);
+            match session.stop("turn_settled") {
+                Ok(snapshot) => {
+                    tracing::info!(%turn_id, session_ref = %snapshot.session_ref,
+                        "computer session settled");
+                    if let Some(app) = &self.app {
+                        window::publish_terminal(app, &self.actor_ptid, &snapshot);
+                    }
                 }
+                Err(error) => tracing::error!(%turn_id, %error, "computer session settlement failed"),
             }
         }
     }

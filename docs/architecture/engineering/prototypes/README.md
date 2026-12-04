@@ -560,9 +560,9 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:computer-use-wrapper",
-        "request": "增量源码审阅：原型结束后按生产同一 visible 条件移除任务入口，草稿不变。快速关闭的回执携带本地操作标识，较晚的显式打开使用最新原生版本；外部关闭继续取消旧打开。沿用已实测的按钮/菜单布局，本次交互修复尚待新的单测及原生验证，底部展开修复仍在继续。",
+        "request": "增量修复审阅：按钮屏幕锚点保持固定，底部空间不足时原生窗口向上扩展并投影菜单方向；原型与生产仍共用同一公共界面。未装备窗口时原任务隐藏 Open，暂停和停止保留。原生窗口显式透明底色、系统色系不再填充透明画布。结束时保留原生销毁所有权及身份直到回执，并记录请求和销毁结果。当前只准入修复和验证；新方向截图及真实销毁结果待本轮原生验证。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-        "sourceDigest": "6500860a59c013dbba41bfa1b1439ff1942fdc2b5f4fd38ef525eacfb98d2c8a",
+        "sourceDigest": "cc8c6f706e5a2598660eac117c0c0240dff2714e3d7d98e5104e11b54465a428",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -570,19 +570,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
-          "sourceDigest": "74ba1c35cdc8335f455e9617f8cf0b226b477401e27d0d87f36b25f0c5fb1090",
-          "judgment": "增量源码审阅：原型结束后按生产同一 visible 条件移除任务入口，草稿不变。快速关闭的回执携带本地操作标识，较晚的显式打开使用最新原生版本；外部关闭继续取消旧打开。沿用已实测的按钮/菜单布局，本次交互修复尚待新的单测及原生验证，底部展开修复仍在继续。"
+          "sourceDigest": "7954b8c8ca0f004e298fa698f02b5bd82b3439affb85a6d2f72b10afab29deb8",
+          "judgment": "增量修复审阅：按钮屏幕锚点保持固定，底部空间不足时原生窗口向上扩展并投影菜单方向；原型与生产仍共用同一公共界面。未装备窗口时原任务隐藏 Open，暂停和停止保留。原生窗口显式透明底色、系统色系不再填充透明画布。结束时保留原生销毁所有权及身份直到回执，并记录请求和销毁结果。当前只准入修复和验证；新方向截图及真实销毁结果待本轮原生验证。"
         }
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 57,
+        "revision": 65,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
-          "sourceDigest": "6500860a59c013dbba41bfa1b1439ff1942fdc2b5f4fd38ef525eacfb98d2c8a",
+          "sourceDigest": "cc8c6f706e5a2598660eac117c0c0240dff2714e3d7d98e5104e11b54465a428",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-          "target": "增量源码审阅：原型结束后按生产同一 visible 条件移除任务入口，草稿不变。快速关闭的回执携带本地操作标识，较晚的显式打开使用最新原生版本；外部关闭继续取消旧打开。沿用已实测的按钮/菜单布局，本次交互修复尚待新的单测及原生验证，底部展开修复仍在继续。"
+          "target": "增量修复审阅：按钮屏幕锚点保持固定，底部空间不足时原生窗口向上扩展并投影菜单方向；原型与生产仍共用同一公共界面。未装备窗口时原任务隐藏 Open，暂停和停止保留。原生窗口显式透明底色、系统色系不再填充透明画布。结束时保留原生销毁所有权及身份直到回执，并记录请求和销毁结果。当前只准入修复和验证；新方向截图及真实销毁结果待本轮原生验证。"
         }
       }
     },

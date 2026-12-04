@@ -27,7 +27,7 @@ function snapshot(overrides: Partial<ComputerUseSnapshot> = {}): ComputerUseSnap
   return {
     sessionRef: 'computer_first', conversationId: 'topic', turnId: 'turn-first', attemptId: 'attempt-first',
     state: 'ready', appName: 'Editor', windowTitle: 'Original document',
-    lastAdmittedToolCallId: 'call-first', actionOutcomeUnknown: false, ...overrides,
+    lastAdmittedToolCallId: 'call-first', actionOutcomeUnknown: false, wrapperAvailable: true, ...overrides,
   };
 }
 function reply(value: object) {
@@ -87,7 +87,7 @@ describe('original native control projection', () => {
       let close!: (value: object) => void;
       native.invoke.mockReturnValueOnce(new Promise(resolve => { close = resolve; }));
       await act(async () => control.setExpanded(false));
-      const closeIntent = native.invoke.mock.calls.at(-1)![1].input.intent;
+      const closeIntent = native.invoke.mock.calls[native.invoke.mock.calls.length - 1][1].input.intent;
       await act(async () => control.setExpanded(true));
       native.invoke.mockImplementation(async (_name, args) => {
         expect(args.input.expected_revision).toBe(2);

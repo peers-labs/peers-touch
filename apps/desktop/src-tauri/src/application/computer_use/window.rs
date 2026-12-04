@@ -17,6 +17,8 @@ struct Attachment {
     hidden: bool,
     revision: u64,
     intent: Option<u64>,
+    menu_above: bool,
+    retiring: bool,
 }
 
 #[derive(Clone, Copy, serde::Serialize)]
@@ -24,6 +26,7 @@ pub(crate) struct Presentation {
     revision: u64,
     expanded: bool,
     intent: Option<u64>,
+    menu_above: bool,
 }
 
 fn on_main<T: Send + 'static>(
@@ -58,6 +61,20 @@ pub(super) fn exists(app: &tauri::AppHandle, session_ref: &str) -> bool {
     label(session_ref)
         .ok()
         .is_some_and(|label| app.get_webview_window(&label).is_some())
+}
+
+pub(crate) fn project_snapshot(app: &tauri::AppHandle, snapshot: &ComputerUseSnapshot) -> serde_json::Value {
+    let mut value = serde_json::json!(snapshot);
+    value["wrapperAvailable"] = serde_json::json!(wrapper_available(app, &snapshot.session_ref));
+    value
+}
+
+fn wrapper_available(app: &tauri::AppHandle, session_ref: &str) -> bool {
+    cfg!(target_os = "macos") && exists(app, session_ref)
+        && label(session_ref).ok().is_some_and(|label| {
+            attachments().lock().ok().and_then(|registry| registry.get(&label).cloned())
+                .is_some_and(|attachment| attachment.lock().is_ok_and(|value| !value.retiring))
+        })
 }
 
 fn source_session(
@@ -178,6 +195,7 @@ fn attach_on_main(
             .resizable(false)
             .decorations(false)
             .transparent(true)
+            .background_color(tauri::window::Color(0, 0, 0, 0))
             .shadow(false)
             .skip_taskbar(true)
             .focused(false)
@@ -207,6 +225,8 @@ fn attach_on_main(
             } else if matches!(event, tauri::WindowEvent::Focused(false)) {
                 let _ = set_expanded(&event_app, &event_actor, &hidden.as_ref().window(), false, None, None);
             } else if matches!(event, tauri::WindowEvent::Destroyed) {
+                tracing::info!(label = %hidden.label(), desktop_pid = std::process::id(),
+                    "computer wrapper destruction acknowledged");
                 if let Ok(mut attachments) = attachments().lock() {
                     attachments.remove(hidden.label());
                 }
@@ -221,6 +241,9 @@ fn attach_on_main(
         let mut registry = attachments().lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
         if let Some(attachment) = registry.get(&label) {
             let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+            if value.retiring {
+                return Err("COMPUTER_CONTROL_WINDOW_RETIRING".into());
+            }
             if value.target.window_id != target.window_id || value.target.pid != target.pid {
                 value.expanded = false;
                 value.revision += 1;
@@ -231,6 +254,7 @@ fn attach_on_main(
         } else {
             let value = Arc::new(Mutex::new(Attachment {
                 target: target.clone(), expanded: false, hidden: false, revision: 0, intent: None,
+                menu_above: false, retiring: false,
             }));
             registry.insert(label.clone(), value.clone());
             (value, true)
@@ -250,6 +274,7 @@ fn attach_on_main(
             loop {
                 std::thread::sleep(Duration::from_millis(120));
                 let Some(attachment) = weak.upgrade() else { break };
+                if attachment.lock().map_or(true, |value| value.retiring) { break; }
                 let Some(window) = tracking_app.get_webview_window(&label) else { break };
                 let _ = refresh(&window, &attachment);
             }
@@ -269,18 +294,33 @@ fn refresh(window: &tauri::WebviewWindow, attachment: &Arc<Mutex<Attachment>>) -
     on_main(move || {
         let (target, expanded, hidden) = {
             let value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
-            (value.target.clone(), value.expanded, value.hidden)
+            (value.target.clone(), value.expanded, value.hidden || value.retiring)
         };
         // AppKit ordering can deliver a focus event immediately. That event
         // re-enters this owner, so no registry/state lock may cross placement.
-        window_target::place(&window, &target, expanded, hidden)
+        let menu_above = window_target::place(&window, &target, expanded, hidden)?;
+        let changed = {
+            let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+            if value.menu_above == menu_above { false } else {
+                value.menu_above = menu_above;
+                value.revision += 1;
+                true
+            }
+        };
+        if changed {
+            if let Some(value) = presentation(&window.as_ref().window()) {
+                publish_presentation(&window, value);
+            }
+        }
+        Ok(())
     })
 }
 
 pub(crate) fn presentation(window: &tauri::Window) -> Option<Presentation> {
     let registry = attachments().lock().ok()?;
     let value = registry.get(window.label())?.lock().ok()?;
-    Some(Presentation { revision: value.revision, expanded: value.expanded, intent: value.intent })
+    Some(Presentation { revision: value.revision, expanded: value.expanded, intent: value.intent,
+        menu_above: value.menu_above })
 }
 
 fn publish_presentation(window: &tauri::WebviewWindow, value: Presentation) {
@@ -312,8 +352,10 @@ pub(crate) fn set_expanded(
         let effective;
         {
             let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+            if value.retiring { return Err("COMPUTER_CONTROL_WINDOW_RETIRING".into()); }
             if expected_revision.is_some_and(|revision| revision != value.revision) {
-                let current = Presentation { revision: value.revision, expanded: value.expanded, intent: value.intent };
+                let current = Presentation { revision: value.revision, expanded: value.expanded, intent: value.intent,
+                    menu_above: value.menu_above };
                 drop(value);
                 publish_presentation(&window, current);
                 return Ok(current);
@@ -351,6 +393,7 @@ pub(crate) fn reopen(
         return on_main(move || {
             {
                 let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+                if value.retiring { return Err("COMPUTER_CONTROL_WINDOW_RETIRING".into()); }
                 value.hidden = false;
                 value.expanded = false;
                 value.revision += 1;
@@ -427,7 +470,13 @@ pub(crate) fn return_to_task(
     Ok(())
 }
 
-pub(crate) fn publish(app: &tauri::AppHandle, actor_ptid: &str, value: serde_json::Value) {
+pub(crate) fn publish(app: &tauri::AppHandle, actor_ptid: &str, mut value: serde_json::Value) {
+    if let Some(local) = value.get_mut("local") {
+        if let Some(session_ref) = local.get("sessionRef").and_then(|value| value.as_str()) {
+            let available = wrapper_available(app, session_ref);
+            local["wrapperAvailable"] = serde_json::json!(available);
+        }
+    }
     let state = app.state::<Arc<AppState>>();
     for binding in state
         .sessions
@@ -454,14 +503,25 @@ pub(super) fn publish_terminal(
 
 pub(super) fn release(app: &tauri::AppHandle, session_ref: &str) {
     if let Ok(label) = label(session_ref) {
-        if let Ok(mut attachments) = attachments().lock() {
-            attachments.remove(&label);
+        let attachment = attachments().lock().ok().and_then(|registry| registry.get(&label).cloned());
+        if let Some(attachment) = attachment {
+            if let Ok(mut value) = attachment.lock() {
+                value.retiring = true;
+                value.hidden = true;
+                tracing::info!(%label, target_pid = value.target.pid, target_window = value.target.window_id,
+                    desktop_pid = std::process::id(), "computer wrapper retirement requested");
+            }
         }
         if let Some(window) = app.get_webview_window(&label) {
-            let _ = window.destroy();
-        }
-        if let Some(state) = app.try_state::<Arc<AppState>>() {
-            state.sessions.unbind(&label);
+            // Keep the exact attachment and borrowed identity until Destroyed.
+            // Enqueue success is not native destruction; failure keeps recovery ownership.
+            match window.destroy() {
+                Ok(()) => tracing::info!(%label, "computer wrapper destruction enqueued"),
+                Err(error) => tracing::error!(%label, %error, "computer wrapper destruction request failed"),
+            }
+        } else {
+            if let Ok(mut registry) = attachments().lock() { registry.remove(&label); }
+            if let Some(state) = app.try_state::<Arc<AppState>>() { state.sessions.unbind(&label); }
         }
     }
 }

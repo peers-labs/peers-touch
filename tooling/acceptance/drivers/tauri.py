@@ -315,6 +315,7 @@ class LocalTauriLauncher(AppLauncher):
         storage_root: str | None = None,
         environment: Mapping[str, str] | None = None,
         log_path: str | Path | None = None,
+        console_lease: Any | None = None,
     ) -> None:
         self.app_binary = app_binary or find_app_binary()
         self.port = port
@@ -326,6 +327,8 @@ class LocalTauriLauncher(AppLauncher):
         self.environment = dict(environment or {})
         self._owns_storage_root = storage_root is None
         self._process: subprocess.Popen[bytes] | None = None
+        self._console_lease = console_lease
+        self._console_actor: str | None = None
         self._log_file: Any | None = None
         self.log_path = (
             Path(log_path).expanduser()
@@ -364,12 +367,22 @@ class LocalTauriLauncher(AppLauncher):
         else:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
             self._log_file = self.log_path.open("wb")
-        self._process = subprocess.Popen(
-            [self.app_binary],
-            env=env,
-            stdout=self._log_file,
-            stderr=subprocess.STDOUT,
-        )
+        if self._console_lease is not None:
+            self._console_actor = self._console_lease.begin_actor()
+        try:
+            self._process = subprocess.Popen(
+                [self.app_binary],
+                env=env,
+                stdout=self._log_file,
+                stderr=subprocess.STDOUT,
+            )
+        except BaseException:
+            if self._console_actor is not None:
+                self._console_lease.finish_actor(self._console_actor, None)
+                self._console_actor = None
+            raise
+        if self._console_actor is not None:
+            self._console_lease.bind_actor(self._console_actor, self._process.pid)
         time.sleep(1.0)
         if self._process.poll() is not None:
             self._log_file.flush()
@@ -394,8 +407,14 @@ class LocalTauriLauncher(AppLauncher):
                         self._process.wait(timeout=3)
             except Exception as error:
                 cleanup_errors.append(f"process: {error}")
-            finally:
-                self._process = None
+            if self._process.poll() is None:
+                if self._console_lease is not None:
+                    self._console_lease.quarantine()
+                raise DriverError("local Tauri original process exit unconfirmed: " + "; ".join(cleanup_errors))
+            if self._console_actor is not None:
+                self._console_lease.finish_actor(self._console_actor, self._process)
+                self._console_actor = None
+            self._process = None
         if self._log_file is not None:
             try:
                 self._log_file.close()
@@ -907,6 +926,7 @@ class TauriSession(DomDriver):
     def start(self) -> WebDriver:
         if self._driver is not None:
             return self.driver
+        self._launcher_started = True
         metadata = self.launcher.start()
         self._launched_process_id = metadata.process_id
         self._launcher_started = True

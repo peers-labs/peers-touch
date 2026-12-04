@@ -38,6 +38,10 @@ declare global {
 // ── Platform Setup (synchronous, before any async work) ──
 
 const computerUseWindow = new URLSearchParams(window.location.search).get('surface') === 'computer-use';
+if (computerUseWindow) {
+  document.documentElement.style.background = 'transparent';
+  document.body.style.background = 'transparent';
+}
 if (!computerUseWindow) {
   purgeRetiredStorage();
   initializeDesktopHostPolicy();
@@ -171,7 +175,7 @@ async function bootstrap() {
             }}
           >
             <UIProvider theme="system" className={computerUseWindow ? '' : 'ds-theme'}
-              style={computerUseWindow ? { background: 'transparent', minHeight: 0 } : undefined}
+              style={computerUseWindow ? { background: 'transparent', minHeight: 0, colorScheme: 'normal' } : undefined}
               feedback={feedbackChannel}>
               <BootstrapCommit standalone={computerUseWindow || Boolean(shareMatch)}>
                 {computerUseWindow ? <ComputerUseWindowEntry />

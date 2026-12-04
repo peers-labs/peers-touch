@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -121,13 +122,16 @@ def native_document_windows() -> tuple[dict, ...]:
 
 def native_window_exists(process_id: int, window_id: str) -> bool:
     """All WindowServer objects, including hidden/minimized windows."""
-    if type(process_id) is not int or process_id <= 0 or not window_id.isdigit():
+    if (type(process_id) is not int or process_id <= 0 or not isinstance(window_id, str)
+            or not window_id.isascii() or not window_id.isdigit() or int(window_id) <= 0):
         raise DriverError("Native window ownership is invalid")
     value = run_native_document_probe(r"""
 import Quartz
 import sys
 import json
 rows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, Quartz.kCGNullWindowID)
+if rows is None:
+    raise RuntimeError("Native window lifetime observation is unavailable")
 print(json.dumps(any(int(row.get(Quartz.kCGWindowOwnerPID, -1)) == int(sys.argv[1])
     and int(row.get(Quartz.kCGWindowNumber, -1)) == int(sys.argv[2]) for row in rows)))
 """, str(process_id), window_id)
@@ -190,6 +194,7 @@ def process_document_window(pid: int) -> dict | None:
     probe = r"""
 import json
 import sys
+import AppKit
 import Quartz
 
 windows = Quartz.CGWindowListCopyWindowInfo(
@@ -219,6 +224,30 @@ if candidates:
         "x": float(display.origin.x), "y": float(display.origin.y),
         "width": float(display.size.width), "height": float(display.size.height),
     }
+    desktop_top = float(display.size.height)
+    target = candidates[0]
+    center_x = target["x"] + target["width"] / 2
+    center_y = desktop_top - target["y"] - target["height"] / 2
+    screens = list(AppKit.NSScreen.screens())
+    def contains(screen):
+        frame = screen.frame()
+        return (frame.origin.x <= center_x < frame.origin.x + frame.size.width
+                and frame.origin.y <= center_y < frame.origin.y + frame.size.height)
+    screen = next((screen for screen in screens if contains(screen)),
+                  screens[0] if screens else None)
+    if screen is None:
+        raise SystemExit("Native document screen observation is unavailable")
+    def screen_rect(frame):
+        return {
+            "x": float(frame.origin.x),
+            "y": desktop_top - float(frame.origin.y + frame.size.height),
+            "width": float(frame.size.width), "height": float(frame.size.height),
+        }
+    target["screen"] = {
+        "id": int(screen.deviceDescription()["NSScreenNumber"]),
+        "frame": screen_rect(screen.frame()),
+        "visibleFrame": screen_rect(screen.visibleFrame()),
+    }
 print(json.dumps(candidates[0] if candidates else None))
 """
     completed = subprocess.run(
@@ -230,6 +259,17 @@ print(json.dumps(candidates[0] if candidates else None))
     value = json.loads(completed.stdout)
     if value is not None and (not isinstance(value, dict) or value.get("processId") != pid):
         raise GateError("Native document window inspection returned an invalid identity")
+    if value is not None:
+        screen = value.get("screen")
+        if not isinstance(screen, dict) or type(screen.get("id")) is not int or screen["id"] <= 0:
+            raise GateError("Native document screen inspection returned an invalid identity")
+        for key in ("frame", "visibleFrame"):
+            frame = screen.get(key)
+            if not isinstance(frame, dict) or any(
+                type(frame.get(field)) not in (int, float) or not math.isfinite(frame[field])
+                for field in ("x", "y", "width", "height")
+            ) or frame["width"] <= 0 or frame["height"] <= 0:
+                raise GateError("Native document screen inspection returned an invalid frame")
     return value
 
 

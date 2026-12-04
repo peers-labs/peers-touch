@@ -3,6 +3,7 @@ import { ComputerUseSurface, type ComputerUseSurfaceProps } from '@peers-touch/u
 export function ComputerUsePrototypeSurface({
   labels, state, hasSession, application, windowTitle, reason, stationConfirmed, actionOutcomeUnknown,
   taskSettled, pending, presentation, visible, onPause, onResume, onStop, onHide, onOpen, onReturn, expanded, onExpandedChange,
+  menuAbove, nativeViewport, canOpen,
 }: ComputerUseSurfaceProps) {
   return <ComputerUseSurface
     labels={labels} state={state} hasSession={hasSession} application={application} windowTitle={windowTitle}
@@ -10,5 +11,6 @@ export function ComputerUsePrototypeSurface({
     taskSettled={taskSettled} pending={pending} presentation={presentation} visible={visible}
     onPause={onPause} onResume={onResume} onStop={onStop}
     onHide={onHide} onOpen={onOpen} onReturn={onReturn} expanded={expanded} onExpandedChange={onExpandedChange}
+    menuAbove={menuAbove} nativeViewport={nativeViewport} canOpen={canOpen}
   />;
 }

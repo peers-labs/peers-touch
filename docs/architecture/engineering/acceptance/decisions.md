@@ -1968,6 +1968,12 @@ focus or HID delivery.
   `shared-user-session` identity, hold the console lease, and report only
   `FUNCTIONAL_CHECK`; this exception cannot supply formal isolated proof.
   Missing authorization or Acceptance policy fails before input.
+  The console's existing lock record retains each qualifier launch obligation
+  and its original child until exit is confirmed. Failed cleanup keeps the
+  held lease and Cell `CLEANUP_FAILED` state. An unfinished record continues
+  to fence acquisition after its holder exits; a free flock or expired lease
+  cannot establish cleanup. Retry uses the retained original child, and a
+  fresh process cannot erase unresolved cleanup or signal a numeric PID.
 - Remote runtime cells may retain exclusive native input because their
   graphical session is owned by the cell lease.
 - Semantic evidence may prove the product Journey and receiver-visible result.
