@@ -49,6 +49,114 @@ Results return through the same boundary. Model is shared contract substrate,
 not a runtime node. Browser leases, resource generation, secret redaction,
 receipt fencing and current authority checks remain mandatory.
 
+## Native application observation and input
+
+UT-D05: Computer Use is a Desktop capability under the original device
+executor. Station owns the model request, ToolCall admission, approval,
+cancellation and continuation. Desktop owns OS permission checks and the
+native runtime. It uses the MIT Cua Driver SDK and its directly supervised
+private worker; it does not add a model loop, task database, MCP server or
+reconnectable daemon.
+
+The shared builtin directory declares `computer.observe` and
+`computer.interact` at catalog version `2`. Station and Desktop consume that
+version; the original generic client-lease manifests at version `1` and their
+bindings remain immutable. Discovery requires the pinned driver executable and a
+usable desktop session. OS grants and an enabled, exact-version Agent binding
+are required before execution; discovery alone grants no access.
+Application/window discovery, accessibility observations, screenshots and
+input apply to native applications across macOS, Windows and Linux. Platform
+refusals remain explicit; a failed background action cannot silently become
+foreground input.
+
+Click, scroll and keyboard tools expose Cua's per-call `delivery_mode`.
+Omission selects `background`; `foreground` is an explicit caller choice
+after a refusal or observed lack of effect. It uses the original native
+system-input route and may briefly activate the exact target window.
+Keyboard modifiers cannot be assumed to work through Windows posted
+messages. Unknown outcomes remain unreplayed, and changing delivery mode
+does not change the task's window, session, permission or receipt identity.
+
+Native Desktop builds prepare the official pinned worker through
+`tooling/scripts/computer-use/prepare-driver.py` before compiling the Desktop
+bundle on each platform. The Windows build passes its declared Python
+interpreter to that same owner. The Computer Use Gate selects Linux or Windows
+explicitly; results remain bound to the selected native platform and current
+source. An available worker or a successful build does not establish native
+editing, image delivery or control-window proof.
+
+One Cua session belongs to the original actor, device, capability session,
+conversation, Turn and attempt. Desktop supplies its immutable session identity
+and standard permission ceiling; the model cannot set either. Window
+references are issued from real discovery within that session. Cua validates
+snapshot-bound element and capture references. References from another task
+or a retired runtime must fail before input. The model must observe again
+after a stale-reference refusal.
+
+Each admitted call returns original application/window facts and Cua's
+action evidence through `ClientCapabilityReceipt`. Screenshots are retained
+through `ExecutionControl` as original `ToolArtifactSource` output, then
+uploaded through the existing artifact transport before Station continues.
+The bounded receipt keeps its proto-defined typed contents under
+`output.contents`, alongside the native observation in the original Tool
+result. The model receives actual image blocks after the matching ToolCall receipts.
+A filename, image description or metadata-only response cannot replace those
+bytes.
+
+The Computer Use floating control is a projection of the same task and local
+resource. Pause stops admission of the next native action, leaving the
+in-flight atomic action's outcome intact. Resume releases that wait without
+extending the signed execution deadline. Stop uses the original Turn
+cancellation and closes the task's Cua runtime; closing the floating control
+does not stop a task. Task completion, cancellation, lease revocation and
+worker shutdown release the owned sessions. Cua owns child shutdown and
+reaping. An interrupted call with unknown completion retains that uncertainty
+in the original receipt and is never automatically replayed.
+The stop response reports local worker retirement and the matching Station
+cancellation acknowledgement separately. A missing response remains unconfirmed.
+Control projections merge only facts from the same native session, Turn and
+attempt. A later task in the same conversation replaces the earlier projection,
+including its completion and cancellation acknowledgement. A recoverable Tool
+refusal does not retire that session: the control retains Stop while the native
+session exists and the original task has not settled. Missing native resources
+remain distinct from an unavailable last action.
+The retired native resource fences further input until the original Turn
+settles or its resource TTL expires; a failed cancellation cannot recreate it.
+
+The bounded control journey uses the original conversation and Turn throughout:
+
+* Running → Pause requested → Paused → Resume → Ready. “Pausing” remains
+  visible until the atomic action returns; an existing action is not undone.
+* Running → Hide control → Original task → Reopen control. Hiding keeps the
+  native worker and original task alive; reopening does not create another Turn.
+* Running → Stop requested → Local worker stopped + Station acknowledged.
+  Local retirement and Station acknowledgement have separate visible states.
+* Stop requested → Acknowledgement missing → Retry cancellation → Matching
+  acknowledgement. The original task, application facts and unknown action
+  outcome remain visible; retry never replays OS input.
+* No usable native session → Specific permission/runtime reason → Return to
+  the original task. A missing worker is not presented as a working connection.
+
+The floating layer has a compact, fixed footprint, current application/title,
+one status track and a shared action rail. Pause/resume have text labels; Stop
+is a text danger action; Hide has a named close control. Long application
+titles may truncate, while status and action names remain readable. The
+control does not render another Agent page or boot another capability worker.
+Automatic appearance does not activate the window or change the target
+application's focus. An explicit user open may activate controls, with the
+same pause/stop actions available by keyboard from the original task.
+The control inherits the canonical Peers UI primitives, resolved theme and
+reduced-motion policy. Its source-bound prototype admission proves only this
+control experience; native focus, input, cancellation and artifact delivery
+remain product-runtime assertions.
+
+The implementation contribution is complete only when a real Station model
+chooses native tools, Desktop observes and changes a real application, the
+next model request consumes the original observation, and the task's controls
+and cleanup are verified. Source checks, prototype review and native runtime
+evidence are recorded separately. Other Agent journeys are outside this
+change's verification scope.
+
 ## Bounded file operations
 
 Reads expose one-based line offsets, line numbers, truncation and a next

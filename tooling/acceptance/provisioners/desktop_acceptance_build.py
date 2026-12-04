@@ -176,6 +176,11 @@ class DesktopAcceptanceBuild:
         self.environment["PATH"] = os.pathsep.join(
             dict.fromkeys((str(Path(interpreter).parent), *exported["path"].split(os.pathsep)))
         )
+        self.observation["stage"] = "computer-use-worker"
+        self._run((
+            "node", "tooling/scripts/computer-use/prepare-driver.mjs",
+            "--profile", "dev",
+        ), stage="computer-use-worker")
         tools = {}
         native_installations = {}
         if platform.system() == "Darwin":
@@ -253,6 +258,7 @@ class DesktopAcceptanceBuild:
             self.root / "node_modules/.modules.yaml",
             self.root / "node_modules/.pnpm/lock.yaml",
         }
+        paths.update((self.root / ".local/tools/cua-driver").glob("*"))
         for directory in (self.root, self.root / "apps/desktop", self.root / "apps/desktop/src-tauri"):
             paths.update(directory.glob(".env*"))
             paths.update((directory / ".cargo").glob("config*"))

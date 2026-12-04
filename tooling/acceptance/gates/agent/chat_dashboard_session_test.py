@@ -195,5 +195,94 @@ class PersonalProviderPolicyTests(unittest.TestCase):
         self.assertTrue(policy["personal_providers_enabled"])
 
 
+class ModelGrantReuseTests(unittest.TestCase):
+    def session(self):
+        session = ChatDashboardSession(SimpleNamespace(actor_ptid="suite-actor"))
+        provider = {
+            "enabled": True,
+            "models": [{"id": name, "enabled": True} for name in ("model", "other-model")],
+        }
+        access = {
+            "provider_id": "provider", "revision": "7",
+            "grants": [{
+                "actor_ptid": "original-actor", "all_actors": False,
+                "model_id": "model", "all_models": False,
+            }],
+        }
+
+        def api(action, payload):
+            if action == "provider/get":
+                return {"provider": deepcopy(provider)}
+            if action == "credential/status":
+                return {"status": {"configured": True}}
+            if action == "access/get":
+                return {"access": deepcopy(access)}
+            self.assertEqual(action, "access/set")
+            self.assertEqual(payload["revision"], access["revision"])
+            access["grants"] = deepcopy(payload["grants"])
+            access["revision"] = str(int(access["revision"]) + 1)
+            return {}
+
+        session.api = Mock(side_effect=api)
+        return session, access
+
+    def test_repeated_actor_model_grant_reuses_one_mutation_and_one_restore_owner(self):
+        session, access = self.session()
+        original = deepcopy(access)
+        session.grant_existing_model("provider", "model")
+        fixture = session.model_access_fixtures["provider"]
+        # Server ordering is not a change to the original access authority.
+        access["grants"].reverse()
+        session.grant_existing_model("provider", "model")
+        self.assertIs(session.model_access_fixtures["provider"], fixture)
+        self.assertEqual(access["revision"], "8")
+        self.assertEqual(sum(call.args[0] == "access/set"
+                             for call in session.api.call_args_list), 1)
+        session.restore_model_access()
+        self.assertEqual(access["grants"], original["grants"])
+        self.assertEqual(access["revision"], "9")
+        self.assertEqual(session.model_access_fixtures, {})
+
+    def test_foreign_revision_grant_actor_or_model_refuses_reuse_without_mutation(self):
+        for change in ("revision", "grants", "actor", "model"):
+            with self.subTest(change=change):
+                session, access = self.session()
+                session.grant_existing_model("provider", "model")
+                fixture = session.model_access_fixtures["provider"]
+                if change == "revision":
+                    access["revision"] = "9"
+                elif change == "grants":
+                    access["grants"] = access["grants"][:1]
+                elif change == "actor":
+                    session.runner.actor_ptid = "other-actor"
+                requested = "other-model" if change == "model" else "model"
+                with self.assertRaisesRegex(Exception, "grant reuse refused"):
+                    session.grant_existing_model("provider", requested)
+                self.assertIs(session.model_access_fixtures["provider"], fixture)
+                self.assertEqual(sum(call.args[0] == "access/set"
+                                     for call in session.api.call_args_list), 1)
+
+    def test_lost_grant_acknowledgement_reuses_observed_mutation_and_restores_it(self):
+        session, access = self.session()
+        original = deepcopy(access)
+        original_api = session.api.side_effect
+
+        def lost_response(action, payload):
+            result = original_api(action, payload)
+            if action == "access/set":
+                raise RuntimeError("lost acknowledgement")
+            return result
+
+        session.api.side_effect = lost_response
+        with self.assertRaisesRegex(RuntimeError, "lost acknowledgement"):
+            session.grant_existing_model("provider", "model")
+        session.api.side_effect = original_api
+        session.grant_existing_model("provider", "model")
+        self.assertEqual(access["revision"], "8")
+        session.restore_model_access()
+        self.assertEqual(access["grants"], original["grants"])
+        self.assertEqual(session.model_access_fixtures, {})
+
+
 if __name__ == "__main__":
     unittest.main()

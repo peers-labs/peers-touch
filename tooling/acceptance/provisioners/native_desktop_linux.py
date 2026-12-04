@@ -307,6 +307,7 @@ class LinuxCellProfile:
     runtime_root: str = _DEFAULT_RUNTIME_ROOT
     cache_root: str = _DEFAULT_CACHE_ROOT
     cache_retention_days: int = 14
+    identity: str = ""
 
     @classmethod
     def load(
@@ -412,11 +413,14 @@ class LinuxCellProfile:
                 14,
                 path,
             ),
+            identity=values.get("PT_ACCEPTANCE_CELL_IDENTITY", contract.cell_id),
         )
         profile.validate()
         return profile
 
     def validate(self) -> None:
+        if self.identity and not _ENDPOINT_ID.fullmatch(self.identity):
+            raise ProvisioningError("Linux runtime-cell identity is invalid")
         if not _IMAGE_REF.fullmatch(self.image_ref):
             raise ProvisioningError("Linux runtime-cell image reference is invalid")
         if not _IMAGE_REF.fullmatch(self.base_image_ref) or "@sha256:" not in (
@@ -679,7 +683,7 @@ class NativeDesktopLinuxProvisioner:
             seconds=self.contract.lease_ttl_seconds
         )
         expires_epoch = int(expires_at.timestamp())
-        container_name = f"pt-acceptance-{self.contract.cell_id}"
+        container_name = f"pt-acceptance-{self.profile.identity or self.contract.cell_id}"
         build_container_name = f"{container_name}-build"
         remote_acquired = False
         remote_source: Path | None = None
@@ -2493,16 +2497,24 @@ sys.stdout.write(json.dumps(result))
             "--store-dir /workspace/cache/pnpm/store; "
         )
         if artifact_kind == "acceptance-binary":
+            tauri_config = json.dumps({
+                "identifier": f"com.peers.touch.acceptance.{self.profile.identity or self.contract.cell_id}",
+                "app": {"withGlobalTauri": True},
+            }, separators=(",", ":"))
             command = (
                 common
                 +
             "bash model/build.sh --typescript-only; "
             "VITE_ACCEPTANCE_HARNESS=1 pnpm --dir apps/desktop run build; "
+            "node tooling/scripts/computer-use/prepare-driver.mjs --profile dev; "
             "cd apps/desktop/src-tauri; "
-            "TAURI_CONFIG='{\"app\":{\"withGlobalTauri\":true}}' "
+            f"TAURI_CONFIG='{tauri_config}' "
             "cargo build --locked --features acceptance-webdriver; "
             "cp /workspace/cache/cargo/target/debug/peers-touch-desktop "
             "/workspace/run/bin/peers-touch-desktop; "
+            "mkdir -p /workspace/run/lib/peers-touch-desktop; "
+            "cp -a /workspace/source/.local/tools/cua-driver "
+            "/workspace/run/lib/peers-touch-desktop/cua-driver; "
             "chmod 0755 /workspace/run/bin/peers-touch-desktop; "
             "sha256sum /workspace/run/bin/peers-touch-desktop"
             )

@@ -527,7 +527,11 @@ impl<'a> FencedExecutor<'a> {
             Err(error_code) => terminal_receipt(
                 envelope,
                 side_effect_receipt_id,
-                ClientCapabilityReceiptStatus::Failed,
+                if error_code == crate::application::computer_use::SIDE_EFFECT_UNKNOWN {
+                    ClientCapabilityReceiptStatus::ReconciledUnknown
+                } else {
+                    ClientCapabilityReceiptStatus::Failed
+                },
                 Vec::new(),
                 &error_code,
                 terminal_at_ms,

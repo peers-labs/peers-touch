@@ -439,8 +439,23 @@
         "agent-browser-screenshot-scope-native-development", "agent-browser-dock-input-native-development",
         "agent-skill-zip-scope-native-development", "agent-context-compaction-native-development",
         "agent-delete-scope-native-development", "agent-window-close-restore-native-development",
-        "agent-workspace-stop-native-e2e"
+        "agent-workspace-stop-native-e2e", "agent-computer-use-native-e2e"
       ]
+    },
+    {
+      "id": "agent-computer-use",
+      "features": ["agent-computer-use"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/application/computer_use/**",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/computer_use.rs",
+        "apps/desktop/src/components/agent/computer-use/**",
+        "apps/desktop/src/services/computerUseControl.ts",
+        "packages/ui/composite/src/computer-use/**",
+        "tooling/scripts/computer-use/**",
+        "tooling/acceptance/features/agent-computer-use.yaml",
+        "tooling/acceptance/gates/agent/computer_use_journey.py"
+      ]},
+      "require": ["agent-computer-use-native-e2e"]
     },
     {
       "id": "oauth2-client-vercel-publication",

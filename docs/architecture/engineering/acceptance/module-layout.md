@@ -236,7 +236,8 @@ tooling/acceptance/
 | `drivers/native/macos.py` | AppKit/CoreGraphics/Accessibility adapter；原 operator scope 入口、共享新 AX reads 与 exact-PID chooser owner；Home 仅匹配 sidebar AXStaticText；panel presence 与选择共用 AX finder；global input 只允许 explicit exclusive mode |
 | `drivers/native/macos_operator.py` | 原 macOS Driver 的 scope 子进程、CFEqual 比较/引用释放、两次 fresh reads、固定 deadline、私有有界管道协议与 reap；不缓存 native state、不授权操作、不产生产品资格 |
 | `drivers/native/macos_ax.py` | 共享 AX deadline/status/optional absence 与 one-shot mutation；operator 属性消费原一秒预算，失败值始终释放 |
-| `drivers/native/runtime.py` | 从同一 prepared Cell 消费 current-source chooser 资格及实际 lease deadline；不根据平台名或 flag 推断 capability |
+| `drivers/native/macos_documents.py` | 真实 CG 窗口 ID 与 PID 校验、唯一 AX 窗口/文本区读取和一次关闭；复用共享 AX 初始化及预算，读取不改变焦点或剪贴板；打开文件与关闭窗口由 adapter 保留独占输入门禁 |
+| `drivers/native/runtime.py` | 从同一 prepared Cell 消费 current-source chooser 资格及实际 lease deadline；macOS 文件创建与读取复用 `native_actor_files` 的 actor 边界，核对写入摘要及读取字节；不根据平台名或 flag 推断 capability |
 | `provisioners/native_desktop_macos.py` | parent 装备当前 binary 并执行真实 chooser qualification，持有一次 scope 到 owned stop 后关闭，投影 descriptor；不重复实现 sampling |
 | `gates/chat/native_file_picker.py` | 共用可见 trigger/native-panel selection；从 staging 到选择结束持有并关闭 scope，异常同样释放；保留原业务/接收端 oracle，不提供 capability 或恢复 focus |
 | `drivers/native/linux_x11.py` | X11 XTest/EWMH adapter；原文本剪贴板 owner、原始 PNG MIME bytes、原进程 actor 文件边界与独占落点校验 |

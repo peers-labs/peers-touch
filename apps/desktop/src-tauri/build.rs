@@ -17,6 +17,10 @@ const AGENT_V2_PROTO_FILES: &[&str] = &[
 
 fn main() {
     emit_source_commit();
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        // Cua's Swift bridges resolve their concurrency runtime from the OS.
+        println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
+    }
     peers_distribution_emit_env();
     sync_playwright_capability();
     tauri_build::build();

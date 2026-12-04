@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:3210",
-    "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build"
+    "beforeDevCommand": "node ../../tooling/scripts/computer-use/prepare-driver.mjs --profile dev && pnpm dev",
+    "beforeBuildCommand": "node ../../tooling/scripts/computer-use/prepare-driver.mjs --profile release && pnpm build"
   },
   "app": {
     "windows": [
@@ -65,7 +65,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../../../packages/locales/": "i18n/"
+      "../../../packages/locales/": "i18n/",
+      "../../../.local/tools/cua-driver/": "cua-driver/"
     }
   }
 }

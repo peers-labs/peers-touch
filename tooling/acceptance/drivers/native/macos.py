@@ -32,6 +32,10 @@ from tooling.acceptance.drivers.native.macos_operator_probe import (
     OPERATOR_FOCUS_STABILITY_TIMEOUT_SECONDS,
     control_fields,
 )
+from tooling.acceptance.drivers.native.macos_documents import (
+    native_document_windows,
+    native_window_document,
+)
 
 
 _CG_IMAGE_ALPHA_NONE = frozenset((0, 5, 6))
@@ -1375,6 +1379,43 @@ class MacOSNativeDesktopAdapter(NativeDesktopAdapter):
     @property
     def platform(self) -> str:
         return "macos"
+
+    def window_ids(self, *, process_id: int | None = None, title: str = "") -> tuple[str, ...]:
+        if process_id is not None:
+            process_id = self._validated_process_id(process_id)
+        elif not title:
+            raise DriverError("Native window enumeration requires an owner or title")
+        return tuple(row["id"] for row in native_document_windows() if (
+            (process_id is None or row["pid"] == process_id)
+            and (not title or title in row["title"])
+        ))
+
+    def copy_window_text(self, window_id: str) -> bytes:
+        # AX reads preserve exact document bytes without focus or clipboard changes.
+        return native_window_document(_NATIVE_AX_SUPPORT, window_id, "read")["text"].encode("utf-8")
+
+    def close_window(self, window_id: str) -> None:
+        self.require_exclusive_input("close macOS native document window")
+        native_window_document(_NATIVE_AX_SUPPORT, window_id, "close")
+
+    def open_file_to_process(self, process_id: int, path: str) -> None:
+        self.require_exclusive_input("open macOS native file")
+        process_id = self._validated_process_id(process_id)
+        if not self.window_ids(process_id=process_id):
+            raise DriverError("Native file open requires a visible actor process")
+        selected = Path(path)
+        if (
+            not selected.is_absolute() or ".." in selected.parts or not selected.is_file()
+            or any(item.is_symlink() for item in (selected, *selected.parents))
+        ):
+            raise DriverError("Native file open requires an absolute regular file")
+        try:
+            subprocess.run(
+                ("/usr/bin/open", "--", str(selected)),
+                capture_output=True, text=True, check=True, timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise DriverError("macOS native file open failed") from error
 
     @staticmethod
     def _native_observation(

@@ -1,0 +1,280 @@
+"""Reject substituted or foreign native-action evidence in the original Journey."""
+from copy import deepcopy
+from types import SimpleNamespace
+import threading
+import unittest
+from unittest.mock import Mock, patch
+
+from tooling.acceptance.gates.agent.computer_use_journey import (
+    _editor_focus_before_control, _stop_turn, _verify_images, _verify_native_actions, _verify_stop,
+)
+from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
+from tooling.acceptance.drivers.native.base import (
+    NativeWindowBounds, NativeWindowSnapshot, NativeWindowStack,
+)
+
+
+class NativeActionLineageTests(unittest.TestCase):
+    def setUp(self):
+        self.runner = SimpleNamespace(actor_ptid="ptid:actor", station_readback={}, assertions=[])
+        self.device = {"ptid": "ptid:actor", "device_id": "device", "session_id": "cap-session"}
+        methods = [
+            "computer_list_windows", "computer_observe", "computer_click",
+            "computer_hotkey", "computer_type_text", "computer_hotkey", "computer_observe",
+        ]
+        self.calls = [{
+            "toolCallId": f"call-{index}", "toolName": method, "attemptId": "attempt",
+            "targetDeviceId": "device", "capabilitySessionId": "cap-session",
+            "executionOwner": 2, "status": 7, "executionAttemptCount": 1,
+            "sideEffectReceiptId": f"receipt-{index}", "terminalReceiptPayloadHash": "hash",
+        } for index, method in enumerate(methods)]
+        self.turn = {"turnId": "turn", "conversationId": "topic", "readback": {
+            "diagnostics": {"replay": {
+                "turnId": "turn", "conversationId": "topic",
+                "attempts": [{"attemptId": "attempt", "turnId": "turn"}], "toolCalls": self.calls,
+            }},
+        }}
+        self.controls = {"pause": {"sessions": [{
+            "turnId": "turn", "conversationId": "topic", "attemptId": "attempt",
+            "lastAdmittedToolCallId": "call-1", "sessionRef": "computer_original",
+        }]}}
+
+    def verify(self):
+        _verify_native_actions(self.runner, self.turn, self.device, self.controls)
+
+    def test_keeps_original_native_action_receipts(self):
+        self.verify()
+        self.assertEqual(self.runner.station_readback["computerActions"]["calls"], self.calls)
+        self.assertEqual(self.runner.assertions[0]["status"], "pass")
+
+    def test_rejects_foreign_missing_failed_or_reexecuted_action(self):
+        valid = deepcopy(self.calls[2])
+        changes = {
+            "attemptId": "other", "targetDeviceId": "other", "capabilitySessionId": "other",
+            "executionOwner": 1, "status": 8, "executionAttemptCount": 2,
+            "sideEffectReceiptId": "", "terminalReceiptPayloadHash": "",
+            "toolCallId": "call-0",
+        }
+        for field, value in changes.items():
+            with self.subTest(field=field):
+                self.calls[2] = {**valid, field: value}
+                with self.assertRaises(JourneyError):
+                    self.verify()
+        self.calls[2] = {**valid, "sideEffectReceiptId": "receipt-0"}
+        with self.assertRaises(JourneyError):
+            self.verify()
+
+    def test_rejects_shell_file_browser_and_missing_native_edit(self):
+        for method in ["local_shell_exec", "file_write", "browser_click", "computer_observe"]:
+            with self.subTest(method=method):
+                self.calls[4]["toolName"] = method
+                with self.assertRaises(JourneyError):
+                    self.verify()
+
+    def test_rejects_foreign_actor_turn_and_control_admission(self):
+        self.device["ptid"] = "ptid:other"
+        with self.assertRaises(JourneyError):
+            self.verify()
+        self.device["ptid"] = "ptid:actor"
+        self.turn["readback"]["diagnostics"]["replay"]["attempts"][0]["turnId"] = "other"
+        with self.assertRaises(JourneyError):
+            self.verify()
+        self.turn["readback"]["diagnostics"]["replay"]["attempts"][0]["turnId"] = "turn"
+        self.controls["pause"]["sessions"][0]["lastAdmittedToolCallId"] = "foreign"
+        with self.assertRaises(JourneyError):
+            self.verify()
+
+
+class NativeFocusBaselineTests(unittest.TestCase):
+    def setUp(self):
+        self.gate = threading.Event()
+        self.request = {
+            "liveUpstream": True, "stream": True, "followUpRequest": False,
+            "hasToolResult": False, "lastUserContentSha256": "original-prompt",
+            "requestBodySha256": "original-wire", "model": "live",
+        }
+        self.focus = SimpleNamespace(
+            error=None, frontmost=True, focused_window="editor",
+            to_dict=lambda: {"frontmost": True, "focusedWindow": "editor"},
+        )
+        self.adapter = Mock()
+        self.adapter.focused_control.return_value = self.focus
+        self.adapter.content_origin.return_value = (85, 78)
+        self.editor_window = NativeWindowSnapshot(
+            index=0, owner_pid=42, owner_name="editor", window_name="document",
+            layer=0, alpha=1, bounds=NativeWindowBounds(85, 78, 1186, 617),
+        )
+        self.stack = NativeWindowStack(windows=(self.editor_window,))
+        self.adapter.window_stack_at_point.return_value = self.stack
+        self.runner = SimpleNamespace(
+            minimum_provider_fixture=SimpleNamespace(
+                server=SimpleNamespace(response_gate=self.gate),
+                snapshot=lambda: [
+                    {**self.request, "lastUserContentSha256": "foreign-prompt"},
+                    self.request,
+                ],
+            ),
+            runtime_binding=SimpleNamespace(native_adapter=self.adapter),
+        )
+        self.facts = {"editorPid": 42, "requestPromptSha256": "original-prompt"}
+
+    def test_matching_original_request_releases_only_after_real_editor_baseline(self):
+        def before_release(*_args):
+            self.assertFalse(self.gate.is_set())
+            return {"sessions": []}
+
+        self.adapter.activate_process.side_effect = before_release
+        with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                   side_effect=before_release), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+            return_value=None,
+        ):
+            _editor_focus_before_control(self.runner, "main", self.facts)
+            _editor_focus_before_control(self.runner, "main", self.facts)
+        self.adapter.activate_process.assert_called_once_with(42)
+        self.adapter.focused_control.assert_called_once_with(42)
+        self.assertEqual(self.facts["initialRequest"], {
+            "model": "live", "lastUserContentSha256": "original-prompt",
+            "requestBodySha256": "original-wire",
+        })
+        self.assertTrue(self.gate.is_set())
+
+    def test_existing_native_resource_refuses_focus_restoration_and_request_release(self):
+        with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                   return_value={"sessions": [{"turnId": "existing"}]}):
+            with self.assertRaisesRegex(JourneyError, "before the editor focus baseline"):
+                _editor_focus_before_control(self.runner, "main", self.facts)
+        self.adapter.activate_process.assert_not_called()
+        self.assertFalse(self.gate.is_set())
+
+    def test_failed_editor_focus_does_not_release_the_live_request(self):
+        self.focus.frontmost = False
+        with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                   return_value={"sessions": []}), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+            return_value=None,
+        ):
+            with self.assertRaisesRegex(JourneyError, "not focused before"):
+                _editor_focus_before_control(self.runner, "main", self.facts)
+        self.assertNotIn("editorBaseline", self.facts)
+        self.assertFalse(self.gate.is_set())
+
+    def test_focused_editor_covered_by_another_window_does_not_release_request(self):
+        covering = NativeWindowSnapshot(
+            index=0, owner_pid=99, owner_name="Desktop", window_name="Peers",
+            layer=0, alpha=1, bounds=self.editor_window.bounds,
+        )
+        self.adapter.window_stack_at_point.side_effect = [
+            self.stack, NativeWindowStack(windows=(covering, self.editor_window)),
+        ]
+        with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                   return_value={"sessions": []}), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+            return_value=None,
+        ):
+            with self.assertRaisesRegex(JourneyError, "covered"):
+                _editor_focus_before_control(self.runner, "main", self.facts)
+        self.assertNotIn("editorBaseline", self.facts)
+        self.assertFalse(self.gate.is_set())
+
+    def test_unreadable_native_window_stack_does_not_release_request(self):
+        self.adapter.window_stack_at_point.return_value = NativeWindowStack(error="OS read failed")
+        with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                   return_value={"sessions": []}), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+            return_value=None,
+        ):
+            with self.assertRaisesRegex(JourneyError, "window bounds"):
+                _editor_focus_before_control(self.runner, "main", self.facts)
+        self.assertFalse(self.gate.is_set())
+
+
+class NativeImageTerminalFailureTests(unittest.TestCase):
+    def test_failed_turn_retains_original_requests_without_claiming_image_delivery(self):
+        requests = [{"liveUpstream": True, "imageInputs": [{"sha256": "original"}]}]
+        runner = SimpleNamespace(station_readback={}, assertions=[], harness=Mock())
+        turn = {"state": "failed", "readback": {"diagnostics": {"replay": {
+            "terminalReason": "max_identical_tool_calls_exhausted",
+        }}}}
+        with self.assertRaisesRegex(JourneyError, "max_identical_tool_calls_exhausted"):
+            _verify_images(runner, turn, requests)
+        self.assertIs(runner.station_readback["computerImages"]["providerRequests"], requests)
+        self.assertEqual(runner.station_readback["computerImages"]["originals"], [])
+        self.assertEqual(runner.assertions, [])
+        runner.harness.assert_not_called()
+
+
+class NativeStopRetirementTests(unittest.TestCase):
+    def setUp(self):
+        self.target = {
+            "sessionRef": "computer_stop", "conversationId": "topic",
+            "turnId": "new", "attemptId": "attempt", "state": "running",
+        }
+        self.terminal = {"operation": {
+            "turnId": "new", "conversationId": "topic", "runState": "cancelled",
+        }}
+        self.runner = SimpleNamespace(station_readback={}, assertions=[])
+
+    def test_confirmed_local_retirement_survives_registry_removal_after_settlement(self):
+        local = {**self.target, "state": "stopped"}
+        _verify_stop(self.runner, self.target, self.terminal, {"sessions": []}, [{"local": local}])
+        self.assertEqual(self.runner.assertions[0]["status"], "pass")
+
+    def test_station_cancellation_cannot_replace_matching_local_retirement(self):
+        local = {**self.target, "state": "stopped"}
+        invalid = [[], [{"local": {**local, "state": "stop_unconfirmed", "error": "shutdown failed"}}],
+                   [{"local": {**local, "state": "unavailable"}}],
+                   [{"local": local}, {"local": self.target}]]
+        invalid += [[{"local": {**local, field: "foreign"}}]
+                    for field in ("sessionRef", "conversationId", "turnId", "attemptId")]
+        for updates in invalid:
+            with self.subTest(updates=updates), self.assertRaises(JourneyError):
+                _verify_stop(self.runner, self.target, self.terminal, {"sessions": []}, updates)
+        self.assertEqual(self.runner.assertions, [])
+
+    def test_confirmed_local_stop_requires_the_same_cancelled_station_turn(self):
+        for field, value in (("turnId", "foreign"), ("conversationId", "foreign"),
+                             ("runState", "completed")):
+            with self.subTest(field=field), self.assertRaises(JourneyError):
+                _verify_stop(self.runner, self.target, {
+                    "operation": {**self.terminal["operation"], field: value},
+                }, {"sessions": []}, [{"local": {**self.target, "state": "stopped"}}])
+
+    def test_original_stop_journey_rejects_unconfirmed_result_and_releases_observer(self):
+        for state in ("stopped", "stop_unconfirmed", "unavailable"):
+            with self.subTest(state=state):
+                runner = SimpleNamespace(
+                    station_readback={}, assertions=[], set_input_value=Mock(),
+                    click_visible=Mock(), visible_element_state=Mock(return_value={"visible": True}),
+                    runtime_snapshot=Mock(side_effect=[
+                        {"operation": {"turnId": "previous"}},
+                        {"operation": self.terminal["operation"]}, self.terminal,
+                    ]),
+                    driver=Mock(current_window_handle="control"), screenshots={},
+                )
+                runner.driver.execute_async_script.side_effect = [
+                    True, [{"local": {**self.target, "state": state}}],
+                ]
+                with patch("tooling.acceptance.gates.agent.computer_use_journey.wait_until",
+                           side_effect=lambda predicate, *_args, **_kw: predicate()), patch(
+                    "tooling.acceptance.gates.agent.computer_use_journey._control_window",
+                    return_value="control",
+                ), patch("tooling.acceptance.gates.agent.computer_use_journey._native_session",
+                         return_value=self.target), patch(
+                    "tooling.acceptance.gates.agent.computer_use_journey._status",
+                    return_value={"sessions": []},
+                ):
+                    if state == "stopped":
+                        _stop_turn(runner, "main", "editor")
+                        self.assertEqual(runner.assertions[0]["status"], "pass")
+                    else:
+                        with self.assertRaisesRegex(JourneyError, "retirement is not confirmed"):
+                            _stop_turn(runner, "main", "editor")
+                        self.assertEqual(runner.assertions, [])
+                self.assertEqual(runner.driver.execute_async_script.call_count, 2)
+                self.assertIn("unlisten", runner.driver.execute_async_script.call_args.args[0])
+                self.assertEqual(runner.driver.switch_to.window.call_args.args, ("main",))
+
+
+if __name__ == "__main__":
+    unittest.main()

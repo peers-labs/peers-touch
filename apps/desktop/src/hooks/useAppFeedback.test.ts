@@ -68,3 +68,39 @@ it('fences same-actor session replacement, Station change, logout and unmounted 
   captureScopedFeedback(channel, () => false).error('unmounted');
   expect(publish).not.toHaveBeenCalled();
 });
+
+it('keeps a dismissed error suppressed until recovery and clears occurrences across sessions', () => {
+  const channel = createFeedbackChannel();
+  const events: unknown[] = [];
+  channel.notices.subscribe(event => events.push(event));
+  const dispose = bindFeedbackSession(channel);
+  const feedback = captureScopedFeedback(channel, () => true);
+  const options = { id: 'read', category: 'function' as const, duration: 0, dedupeKey: 'offline' };
+  feedback.warning('read unavailable', options);
+  expect(events[0]).toMatchObject({ id: 'read', category: 'function', duration: 0 });
+  channel.dismissNotice('read');
+  feedback.warning('same background retry', options);
+  expect(events).toHaveLength(2);
+  feedback.resolve('read');
+  feedback.warning('new failure after recovery', options);
+  expect(events).toHaveLength(4);
+  channel.dismissNotice('read');
+  session.sessionEpoch++;
+  for (const listener of listeners) listener(session);
+  feedback.resolve('read');
+  feedback.warning('late previous session', options);
+  expect(events).toHaveLength(5);
+  captureScopedFeedback(channel, () => true).warning('current session', options);
+  expect(events).toHaveLength(6);
+  dispose();
+});
+
+it('clears a startup notice that was published before the session binding mounted', () => {
+  const channel = createFeedbackChannel();
+  channel.notify({ id: 'startup', message: 'read failure', duration: 0 });
+  const dispose = bindFeedbackSession(channel);
+  session.sessionEpoch++;
+  for (const listener of listeners) listener(session);
+  expect(channel.notices.getSnapshot()).toHaveLength(0);
+  dispose();
+});

@@ -14,6 +14,7 @@ from __future__ import annotations
 import ctypes
 import ctypes.wintypes
 import json
+import os
 import struct
 import time
 import urllib.request
@@ -73,6 +74,7 @@ _SWP_NOSIZE = 0x0001
 _MK_LBUTTON = 0x0001
 _BM_CLICK = 0x00F5
 _WM_SETTEXT = 0x000C
+_WM_CLOSE = 0x0010
 _IDOK = 1
 
 # Virtual key codes
@@ -302,6 +304,13 @@ _user32.SendMessageW.argtypes = [
     ctypes.wintypes.LPARAM,
 ]
 _user32.SendMessageW.restype = ctypes.c_ssize_t
+_user32.PostMessageW.argtypes = [
+    ctypes.wintypes.HWND,
+    ctypes.wintypes.UINT,
+    ctypes.wintypes.WPARAM,
+    ctypes.wintypes.LPARAM,
+]
+_user32.PostMessageW.restype = ctypes.wintypes.BOOL
 _user32.EnumDisplaySettingsW.argtypes = [
     ctypes.wintypes.LPCWSTR,
     ctypes.wintypes.DWORD,
@@ -534,6 +543,68 @@ class Win32NativeDesktopAdapter(NativeDesktopAdapter):
             for hwnd in self._enum_windows()
             if self._window_process_id(hwnd) == process_id
         ]
+
+    def window_ids(self, *, process_id: int | None = None, title: str = "") -> tuple[str, ...]:
+        self.require_exclusive_input("observe Windows native windows")
+        if process_id is not None:
+            process_id = _validated_process_id(process_id)
+        elif not title:
+            raise DriverError("Native window enumeration requires an owner or title")
+        return tuple(str(hwnd) for hwnd in self._enum_windows() if (
+            (process_id is None or self._window_process_id(hwnd) == process_id)
+            and (not title or title in self._window_text(hwnd))
+        ))
+
+    def _checked_window_id(self, window_id: str) -> int:
+        try:
+            value = int(window_id, 16 if window_id.startswith("0x") else 10)
+        except (AttributeError, TypeError, ValueError) as error:
+            raise DriverError("Native window id is invalid") from error
+        if value <= 0 or value not in self._enum_windows():
+            raise DriverError("Native window is absent from the bound desktop")
+        return value
+
+    def copy_window_text(self, window_id: str) -> bytes:
+        self.require_exclusive_input("copy Windows native document text")
+        hwnd = self._checked_window_id(window_id)
+        self._activate_window(hwnd, self._window_process_id(hwnd))
+        previous = self.read_clipboard()
+        try:
+            self.write_clipboard(b"")
+            self.post_key(NativeKey.A, modifiers=(NativeModifier.PRIMARY,))
+            self.post_key(NativeKey.C, modifiers=(NativeModifier.PRIMARY,))
+            deadline = time.monotonic() + 2
+            content = b""
+            while time.monotonic() < deadline:
+                content = self.read_clipboard()
+                if content:
+                    break
+                time.sleep(0.02)
+            self.post_key(NativeKey.HOME)
+            return content.replace(b"\r\n", b"\n")
+        finally:
+            self.write_clipboard(previous)
+
+    def close_window(self, window_id: str) -> None:
+        self.require_exclusive_input("close Windows native window")
+        hwnd = self._checked_window_id(window_id)
+        if not _user32.PostMessageW(hwnd, _WM_CLOSE, 0, 0):
+            raise DriverError("Win32 Native could not close the selected window")
+
+    def open_file_to_process(self, process_id: int, path: str) -> None:
+        self.require_exclusive_input("open Windows native file")
+        process_id = _validated_process_id(process_id)
+        if not self._find_windows_by_pid(process_id):
+            raise DriverError("Native file open requires a visible actor process")
+        selected = Path(path)
+        if (
+            not selected.is_absolute() or ".." in selected.parts
+            or not selected.is_file()
+            or any(item.is_symlink() or item.is_junction()
+                   for item in (selected, *selected.parents))
+        ):
+            raise DriverError("Native file open requires an absolute regular file")
+        os.startfile(str(selected), "open")
 
     def _file_chooser_window(
         self,

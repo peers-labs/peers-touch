@@ -157,7 +157,7 @@ class NativeAgentThinkingSetupTests(unittest.TestCase):
         ])
 
     def test_live_workspace_journeys_prepare_supplied_provider_after_reset(self):
-        for journey in ("workspace-read", "workspace-diff", "workspace-command"):
+        for journey in ("workspace-read", "workspace-diff", "workspace-command", "computer-use"):
             with self.subTest(journey=journey):
                 runner = self.runner(journey)
                 runner.provider_key = "fixture-live-credential"
@@ -166,6 +166,30 @@ class NativeAgentThinkingSetupTests(unittest.TestCase):
                 self.assertEqual(runner.harness.call_args_list, [
                     mock.call("waitForIdleSessionRuntimes", timeout=120),
                 ])
+
+    def test_computer_use_reuses_navigation_provider_before_native_worker_check(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import run_computer_use
+        from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
+
+        runner = self.runner("computer-use")
+        runner.provider_key = "fixture-live-credential"
+        runner.login = mock.Mock()
+        runner.step = lambda name, operation: operation()
+        original_harness = runner.harness
+
+        def harness(method, arguments=None, **kwargs):
+            if method == "getFoundationCapabilitySessions":
+                return {"selectedStationSession": {
+                    "ptid": runner.actor_ptid, "device_id": "device", "session_id": "session",
+                }}
+            return original_harness(method, arguments, **kwargs)
+
+        runner.harness = mock.Mock(side_effect=harness)
+        runner.invoke_readback_command = mock.Mock(return_value={"available": False})
+        with self.assertRaisesRegex(JourneyError, "native worker or OS session is unavailable"):
+            run_computer_use(runner)
+        runner.configure_provider.assert_called_once_with()
+        runner.invoke_readback_command.assert_called_once_with("agent_computer_use_status", {})
 
     def test_optional_key_preserves_existing_model_and_other_fixture_owners(self):
         for journey, key in (
@@ -270,6 +294,15 @@ class NativeAgentCanonicalStationTests(unittest.TestCase):
 
 
 class NativeLiveProviderSetupTests(unittest.TestCase):
+    def test_computer_use_receives_the_original_native_runtime_binding(self):
+        from tooling.acceptance.provisioners.home_station import agent_native_requires_runtime_binding
+        from tooling.acceptance.gates.agent.native_agent_runner import (
+            GATE_BY_JOURNEY, DIRECT_DEVELOPMENT_JOURNEYS, RETAINED_DEVICE_JOURNEYS,
+        )
+        self.assertTrue(agent_native_requires_runtime_binding(GATE_BY_JOURNEY["computer-use"]))
+        self.assertIn("computer-use", DIRECT_DEVELOPMENT_JOURNEYS)
+        self.assertIn("computer-use", RETAINED_DEVICE_JOURNEYS)
+
     def runner(self, journey="workspace-diff"):
         from tooling.acceptance.gates.agent.native_agent_runner import AgentNativeJourney
 
@@ -285,7 +318,7 @@ class NativeLiveProviderSetupTests(unittest.TestCase):
         return runner
 
     def test_live_workspace_setup_uses_restoring_dashboard_owner(self):
-        for journey in ("first-turn", "workspace-read", "workspace-diff", "workspace-command", "workspace-artifact"):
+        for journey in ("first-turn", "workspace-read", "workspace-diff", "workspace-command", "workspace-artifact", "computer-use"):
             with self.subTest(journey=journey):
                 runner = self.runner(journey)
                 with mock.patch(
