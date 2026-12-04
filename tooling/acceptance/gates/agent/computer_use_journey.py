@@ -177,32 +177,25 @@ def _exercise_target_geometry(runner: AgentNativeJourney, facts: dict) -> None:
     require(len(controls) == 1, "The target wrapper has no unique native window")
     control_id = controls[0]
 
-    def change(commands: str):
-        run_document_script(f"""
-tell application "System Events"
-  set targetProcess to first application process whose unix id is {facts["editorPid"]}
-  set targetWindow to first window of targetProcess whose name is {json.dumps(facts["editorTitle"])}
-  {commands}
-end tell
-""")
+    def change(**values):
+        adapter.change_document_window(facts["editorPid"], facts["editorTitle"], **values)
 
     try:
         x, y = baseline["x"] + 28, baseline["y"] + 32
-        change(f"set position of targetWindow to {{{x}, {y}}}\n"
-               f"set size of targetWindow to {{{baseline['width'] + 40}, {baseline['height'] + 24}}}")
+        change(position=(x, y), size=(baseline["width"] + 40, baseline["height"] + 24))
         wait_until(lambda: _wrapper_follows(runner, facts, baseline),
                    "wrapper follows the moved and resized target", timeout=3)
         _wrapper_geometry(runner, facts, expanded=False)
         runner.screenshots["computer-target-moved"] = runner.driver.get_screenshot_as_png()
         _screen(runner, "computer-target-moved-screen")
-        change('set value of attribute "AXMinimized" of targetWindow to true')
+        change(minimized=True)
         wait_until(lambda: control_id not in adapter.window_ids(
             process_id=runner.tauri_driver.process_id, title="Computer Use"),
             "minimizing the target hides its native wrapper", timeout=3)
         facts["targetMinimizedHidesWrapper"] = True
         require(native_window_exists(runner.tauri_driver.process_id, control_id),
                 "Minimizing prematurely destroyed the task wrapper")
-        change('set value of attribute "AXMinimized" of targetWindow to false')
+        change(minimized=False)
         wait_until(lambda: control_id in adapter.window_ids(
             process_id=runner.tauri_driver.process_id, title="Computer Use"),
             "restoring the target restores the same wrapper", timeout=3)
@@ -210,7 +203,7 @@ end tell
         bottom_y = visible["y"] + visible["height"] - 160
         moved = process_document_window(facts["editorPid"])
         require(moved is not None, "Restored target native frame is unavailable")
-        change(f"set position of targetWindow to {{{baseline['x']}, {bottom_y}}}")
+        change(position=(baseline["x"], bottom_y))
         wait_until(lambda: _wrapper_follows(runner, facts, moved),
                    "wrapper follows the target at the screen bottom", timeout=3)
         _wrapper_geometry(runner, facts, expanded=False)
@@ -228,9 +221,8 @@ end tell
         _screen(runner, "computer-target-bottom-menu-screen")
         runner.click_visible(EXPAND, "collapse bottom-edge menu")
     finally:
-        change('set value of attribute "AXMinimized" of targetWindow to false\n'
-               f"set position of targetWindow to {{{baseline['x']}, {baseline['y']}}}\n"
-               f"set size of targetWindow to {{{baseline['width']}, {baseline['height']}}}")
+        change(minimized=False, position=(baseline["x"], baseline["y"]),
+               size=(baseline["width"], baseline["height"]))
 
 
 def _native_session(runner: AgentNativeJourney, operation: dict) -> dict:

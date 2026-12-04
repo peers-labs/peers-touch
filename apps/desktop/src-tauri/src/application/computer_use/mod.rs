@@ -95,13 +95,12 @@ impl ComputerUseBridge {
         if !host::permissions_granted() {
             return Err("COMPUTER_OS_PERMISSION_REQUIRED".into());
         }
+        self.retire_sessions(|session| session.is_expired(), "resource_expired", false);
         let session = {
             let mut sessions = self
                 .sessions
                 .lock()
                 .map_err(|_| "COMPUTER_SESSION_LOCK_FAILED")?;
-            // TTL is a native resource limit, never a second task lifecycle.
-            sessions.retain(|_, session| !session.is_expired());
             if sessions
                 .values()
                 .any(|session| session.retires_turn(&request.turn_id))
@@ -125,7 +124,8 @@ impl ComputerUseBridge {
             request, arguments, control.clone(), &NATIVE_INPUT, record_start,
             &mut |snapshot, target| {
                 if let Some(app) = &self.app {
-                    window::attach(app, &self.actor_ptid, snapshot, target, control.clone())?;
+                    window::attach(app, &self.actor_ptid, snapshot, target, control.clone(),
+                        session.retirement_guard())?;
                     let mut windows = self.control_windows.lock()
                         .map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
                     windows.retain(|session_ref| window::exists(app, session_ref));
@@ -137,30 +137,46 @@ impl ComputerUseBridge {
     }
 
     pub(crate) fn end_turn(&self, turn_id: &str) {
-        let removed = match self.sessions.lock() {
-            Ok(mut sessions) => {
-                let scopes: Vec<_> = sessions
-                    .keys()
-                    .filter(|scope| scope.turn_id == turn_id)
-                    .cloned()
-                    .collect();
-                scopes
-                    .into_iter()
-                    .filter_map(|scope| sessions.remove(&scope))
-                    .collect::<Vec<_>>()
-            }
+        self.retire_sessions(|session| session.scope_turn_matches(turn_id), "turn_settled", true);
+    }
+
+    fn retire_sessions(
+        &self,
+        select: impl Fn(&session::ComputerSession) -> bool,
+        reason: &str,
+        task_settled: bool,
+    ) {
+        // Keep the original admission fence while shutdown runs outside the
+        // registry lock. Failed shutdown remains owned and can be retried.
+        let retiring = match self.sessions.lock() {
+            Ok(sessions) => sessions.iter()
+                .filter(|(_, session)| select(session))
+                .map(|(scope, session)| (scope.clone(), session.clone()))
+                .collect::<Vec<_>>(),
             Err(_) => return,
         };
-        for session in removed {
-            match session.stop("turn_settled") {
+        for (scope, session) in retiring {
+            match session.stop(reason) {
                 Ok(snapshot) => {
-                    tracing::info!(%turn_id, session_ref = %snapshot.session_ref,
-                        "computer session settled");
+                    tracing::info!(%reason, session_ref = %snapshot.session_ref, state = %snapshot.state,
+                        "computer session retirement observed");
                     if let Some(app) = &self.app {
-                        window::publish_terminal(app, &self.actor_ptid, &snapshot);
+                        if task_settled {
+                            window::publish_terminal(app, &self.actor_ptid, &snapshot);
+                        } else {
+                            window::release(app, &snapshot.session_ref);
+                            window::publish(app, &self.actor_ptid, serde_json::json!({ "local": snapshot }));
+                        }
+                    }
+                    if snapshot.state == "stopped" {
+                        if let Ok(mut sessions) = self.sessions.lock() {
+                            if sessions.get(&scope).is_some_and(|owner| Arc::ptr_eq(owner, &session)) {
+                                sessions.remove(&scope);
+                            }
+                        }
                     }
                 }
-                Err(error) => tracing::error!(%turn_id, %error, "computer session settlement failed"),
+                Err(error) => tracing::error!(%reason, %error, "computer session retirement failed"),
             }
         }
     }
@@ -175,13 +191,7 @@ impl ComputerUseBridge {
     }
 
     pub(crate) fn shutdown(&self) {
-        let sessions = match self.sessions.lock() {
-            Ok(mut sessions) => std::mem::take(&mut *sessions),
-            Err(_) => return,
-        };
-        for session in sessions.into_values() {
-            let _ = session.stop("worker_shutdown");
-        }
+        self.retire_sessions(|_| true, "worker_shutdown", false);
         if let Some(app) = &self.app {
             if let Ok(mut windows) = self.control_windows.lock() {
                 for session_ref in windows.drain() {

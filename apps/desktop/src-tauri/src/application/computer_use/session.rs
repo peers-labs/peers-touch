@@ -51,7 +51,7 @@ pub(super) struct ComputerSession {
     driver: Arc<CuaDriver>,
     session: Arc<CuaDriverSession>,
     paused: AtomicBool,
-    stopping: AtomicBool,
+    stopping: Arc<AtomicBool>,
     started: Instant,
     last_use: Mutex<Instant>,
     snapshot: Mutex<ComputerUseSnapshot>,
@@ -112,7 +112,7 @@ impl ComputerSession {
             driver,
             session,
             paused: AtomicBool::new(false),
-            stopping: AtomicBool::new(false),
+            stopping: Arc::new(AtomicBool::new(false)),
             started: Instant::now(),
             last_use: Mutex::new(Instant::now()),
             windows: Mutex::new(tools::WindowReferences::default()),
@@ -142,7 +142,15 @@ impl ComputerSession {
     }
 
     pub(super) fn retires_turn(&self, turn_id: &str) -> bool {
-        self.scope.turn_id == turn_id && self.stopping.load(Ordering::Acquire)
+        self.scope_turn_matches(turn_id) && self.stopping.load(Ordering::Acquire)
+    }
+
+    pub(super) fn scope_turn_matches(&self, turn_id: &str) -> bool {
+        self.scope.turn_id == turn_id
+    }
+
+    pub(super) fn retirement_guard(&self) -> Arc<AtomicBool> {
+        self.stopping.clone()
     }
 
     pub(super) fn set_paused(&self, paused: bool) -> Result<(), String> {
@@ -281,7 +289,9 @@ impl ComputerSession {
         // wrapper, and native presentation finishes before sending its action.
         if let Some(window) = window.as_ref() {
             if let Err(error) = attach(&self.snapshot()?, window) {
-                self.set_state("unavailable", Some(error.clone()));
+                if !self.stopping.load(Ordering::Acquire) {
+                    self.set_state("unavailable", Some(error.clone()));
+                }
                 return Err(error);
             }
         }

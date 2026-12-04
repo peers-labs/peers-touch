@@ -86,6 +86,11 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                                     adapter.post_key(NativeKey.ENTER)
                                 with self.assertRaises(RuntimeError):
                                     adapter.post_mouse((MouseAction.MOVE,), (10, 20))
+                                with patch.object(adapter, "_run_osascript") as script:
+                                    with self.assertRaises(RuntimeError):
+                                        adapter.change_document_window(42, "isolated document",
+                                                                       minimized=False, position=(10, 20))
+                                    script.assert_not_called()
                                 events.assert_not_called()
                     finally:
                         lease.release()
@@ -97,6 +102,19 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
         return MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
             mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
         ))
+
+    def test_document_geometry_is_bound_to_exact_pid_and_unique_title(self) -> None:
+        adapter = self.isolated_adapter()
+        with patch.object(adapter, "_run_osascript") as script:
+            adapter.change_document_window(42, 'draft "one"', position=(10, 20),
+                                           size=(600, 400), minimized=False)
+        body = script.call_args.args[0]
+        self.assertIn("unix id is 42", body)
+        self.assertIn('whose name is "draft \\"one\\""', body)
+        self.assertIn("(count of matchingWindows) is not 1", body)
+        self.assertIn('attribute "AXMinimized"', body)
+        self.assertIn("set position", body)
+        self.assertNotIn("activate", body)
 
     def test_text_only_probe_keeps_operator_and_cleanup_without_chooser(self) -> None:
         identity = CellNonInterferenceIdentity(

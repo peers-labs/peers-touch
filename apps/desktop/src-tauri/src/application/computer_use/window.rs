@@ -4,6 +4,7 @@ use crate::application::tools::shell_process::ExecutionControl;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -19,6 +20,7 @@ struct Attachment {
     intent: Option<u64>,
     menu_above: bool,
     retiring: bool,
+    retirement_retrying: bool,
 }
 
 #[derive(Clone, Copy, serde::Serialize)]
@@ -100,6 +102,7 @@ pub(super) fn attach(
     snapshot: &ComputerUseSnapshot,
     target: &NativeWindow,
     control: Arc<ExecutionControl>,
+    stopping: Arc<AtomicBool>,
 ) -> Result<(), String> {
     // Window tools remain supported where a native attachment adapter has
     // not yet been equipped. Their controls stay in the original task.
@@ -111,10 +114,11 @@ pub(super) fn attach(
     let snapshot = snapshot.clone();
     let target = target.clone();
     let queued_control = control.clone();
+    let queued_stopping = stopping.clone();
     let action = move || {
-        check_placement_control(&queued_control)?;
+        check_placement_control(&queued_control, &queued_stopping)?;
         let result = attach_on_main(&app, &actor_ptid, &snapshot, &target);
-        if let Err(error) = check_placement_control(&queued_control) {
+        if let Err(error) = check_placement_control(&queued_control, &queued_stopping) {
             release(&app, &snapshot.session_ref);
             return Err(error);
         }
@@ -126,13 +130,13 @@ pub(super) fn attach(
         dispatch2::DispatchQueue::main().exec_async(move || { let _ = send.send(action()); });
         // Shutdown can join this execution while AppKit is still on ExitRequested.
         // Cancellation releases the wait, and the queued action refuses late UI.
-        return wait_placement_result(&receive, &control);
+        return wait_placement_result(&receive, &control, &stopping);
     }
     action()
 }
 
-fn check_placement_control(control: &ExecutionControl) -> Result<(), String> {
-    if control.cancelled.load(std::sync::atomic::Ordering::Acquire) {
+fn check_placement_control(control: &ExecutionControl, stopping: &AtomicBool) -> Result<(), String> {
+    if stopping.load(Ordering::Acquire) || control.cancelled.load(Ordering::Acquire) {
         return Err("CLIENT_CAPABILITY_EXECUTION_STOPPED".into());
     }
     control.remaining_execution_budget().map(|_| ())
@@ -141,9 +145,10 @@ fn check_placement_control(control: &ExecutionControl) -> Result<(), String> {
 fn wait_placement_result(
     receive: &std::sync::mpsc::Receiver<Result<(), String>>,
     control: &ExecutionControl,
+    stopping: &AtomicBool,
 ) -> Result<(), String> {
     loop {
-        check_placement_control(control)?;
+        check_placement_control(control, stopping)?;
         match receive.recv_timeout(control.remaining_execution_budget()?.min(Duration::from_millis(25))) {
             Ok(result) => return result,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
@@ -254,7 +259,7 @@ fn attach_on_main(
         } else {
             let value = Arc::new(Mutex::new(Attachment {
                 target: target.clone(), expanded: false, hidden: false, revision: 0, intent: None,
-                menu_above: false, retiring: false,
+                menu_above: false, retiring: false, retirement_retrying: false,
             }));
             registry.insert(label.clone(), value.clone());
             (value, true)
@@ -504,12 +509,14 @@ pub(super) fn publish_terminal(
 pub(super) fn release(app: &tauri::AppHandle, session_ref: &str) {
     if let Ok(label) = label(session_ref) {
         let attachment = attachments().lock().ok().and_then(|registry| registry.get(&label).cloned());
-        if let Some(attachment) = attachment {
+        if let Some(attachment) = &attachment {
             if let Ok(mut value) = attachment.lock() {
                 value.retiring = true;
                 value.hidden = true;
                 tracing::info!(%label, target_pid = value.target.pid, target_window = value.target.window_id,
                     desktop_pid = std::process::id(), "computer wrapper retirement requested");
+                if value.retirement_retrying { return; }
+                value.retirement_retrying = true;
             }
         }
         if let Some(window) = app.get_webview_window(&label) {
@@ -517,7 +524,28 @@ pub(super) fn release(app: &tauri::AppHandle, session_ref: &str) {
             // Enqueue success is not native destruction; failure keeps recovery ownership.
             match window.destroy() {
                 Ok(()) => tracing::info!(%label, "computer wrapper destruction enqueued"),
-                Err(error) => tracing::error!(%label, %error, "computer wrapper destruction request failed"),
+                Err(error) => {
+                    tracing::error!(%label, %error, "computer wrapper destruction request failed");
+                    let retry_attachment = attachment.clone();
+                    let retry_label = label.clone();
+                    let retry = std::thread::Builder::new().name("computer-use-retire".into()).spawn(move || {
+                        let result = retry_destruction(|| window.destroy().map_err(|error| error.to_string()));
+                        if let Err(error) = result {
+                            tracing::error!(label = %retry_label, %error, "computer wrapper destruction retries exhausted");
+                            if let Some(owner) = retry_attachment {
+                                if let Ok(mut value) = owner.lock() { value.retirement_retrying = false; }
+                            }
+                        } else {
+                            tracing::info!(label = %retry_label, "computer wrapper destruction retry enqueued");
+                        }
+                    });
+                    if let Err(error) = retry {
+                        tracing::error!(%label, %error, "computer wrapper destruction retry could not start");
+                        if let Some(owner) = attachment {
+                            if let Ok(mut value) = owner.lock() { value.retirement_retrying = false; }
+                        }
+                    }
+                }
             }
         } else {
             if let Ok(mut registry) = attachments().lock() { registry.remove(&label); }
@@ -526,10 +554,19 @@ pub(super) fn release(app: &tauri::AppHandle, session_ref: &str) {
     }
 }
 
+fn retry_destruction(mut destroy: impl FnMut() -> Result<(), String>) -> Result<(), String> {
+    let mut result = Ok(());
+    for delay in [100, 200, 400] {
+        std::thread::sleep(Duration::from_millis(delay));
+        result = destroy();
+        if result.is_ok() { break; }
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::Ordering;
 
     #[test]
     fn cancelled_placement_wait_does_not_need_appkit_to_reply() {
@@ -537,7 +574,7 @@ mod tests {
         let control = ExecutionControl::default();
         control.bind_execution_deadline(1_000, 0).unwrap();
         control.cancelled.store(true, Ordering::Release);
-        assert_eq!(wait_placement_result(&receive, &control).unwrap_err(),
+        assert_eq!(wait_placement_result(&receive, &control, &AtomicBool::new(false)).unwrap_err(),
             "CLIENT_CAPABILITY_EXECUTION_STOPPED");
     }
 
@@ -547,7 +584,36 @@ mod tests {
         send.send(Ok(())).unwrap();
         let control = ExecutionControl::default();
         control.bind_execution_deadline(0, 0).unwrap();
-        assert_eq!(wait_placement_result(&receive, &control).unwrap_err(),
+        assert_eq!(wait_placement_result(&receive, &control, &AtomicBool::new(false)).unwrap_err(),
             "CLIENT_CAPABILITY_EXECUTION_DEADLINE_EXPIRED");
+    }
+
+    #[test]
+    fn settled_session_refuses_queued_placement_even_with_a_live_execution() {
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        send.send(Ok(())).unwrap();
+        let control = ExecutionControl::default();
+        control.bind_execution_deadline(1_000, 0).unwrap();
+        let stopping = Arc::new(AtomicBool::new(false));
+        let queued = stopping.clone();
+        stopping.store(true, Ordering::Release);
+        assert_eq!(wait_placement_result(&receive, &control, &queued).unwrap_err(),
+            "CLIENT_CAPABILITY_EXECUTION_STOPPED");
+    }
+
+    #[test]
+    fn destruction_retry_stops_on_success_and_bounds_permanent_failure() {
+        let mut attempts = 0;
+        retry_destruction(|| {
+            attempts += 1;
+            if attempts == 2 { Ok(()) } else { Err("queue unavailable".into()) }
+        }).unwrap();
+        assert_eq!(attempts, 2);
+        attempts = 0;
+        assert_eq!(retry_destruction(|| {
+            attempts += 1;
+            Err("queue unavailable".into())
+        }).unwrap_err(), "queue unavailable");
+        assert_eq!(attempts, 3);
     }
 }

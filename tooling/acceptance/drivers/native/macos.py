@@ -1571,11 +1571,52 @@ class MacOSNativeDesktopAdapter(NativeDesktopAdapter):
         process_id: int,
         point: tuple[float, float],
     ) -> None:
+        self.require_exclusive_input("position macOS main window")
         process_id = self._validated_process_id(process_id)
         x, y = (float(value) for value in point)
         if not all(math.isfinite(value) for value in (x, y)):
             raise DriverError("macOS main-window position is invalid")
         self._accessibility(process_id, "position", json.dumps((x, y)))
+
+    def change_document_window(
+        self,
+        process_id: int,
+        title: str,
+        *,
+        position: tuple[float, float] | None = None,
+        size: tuple[float, float] | None = None,
+        minimized: bool | None = None,
+    ) -> None:
+        self.require_exclusive_input("change macOS document window")
+        process_id = self._validated_process_id(process_id)
+        if not isinstance(title, str) or not title:
+            raise DriverError("macOS document window title is required")
+        commands = []
+        for name, value in (("position", position), ("size", size)):
+            if value is None:
+                continue
+            if len(value) != 2 or not all(math.isfinite(float(part)) for part in value):
+                raise DriverError(f"macOS document window {name} is invalid")
+            if name == "size" and any(float(part) <= 0 for part in value):
+                raise DriverError("macOS document window size is invalid")
+            commands.append(f"set {name} of targetWindow to {{{float(value[0])}, {float(value[1])}}}")
+        if minimized is not None:
+            if type(minimized) is not bool:
+                raise DriverError("macOS document window minimized state is invalid")
+            commands.insert(0, 'set value of attribute "AXMinimized" of targetWindow to '
+                            + ("true" if minimized else "false"))
+        if not commands:
+            raise DriverError("macOS document window change is empty")
+        script = f"""
+tell application "System Events"
+  set targetProcess to first application process whose unix id is {process_id}
+  set matchingWindows to windows of targetProcess whose name is {json.dumps(title)}
+  if (count of matchingWindows) is not 1 then error "document window identity is ambiguous"
+  set targetWindow to item 1 of matchingWindows
+  {chr(10).join(commands)}
+end tell
+"""
+        self._run_osascript(script, "document-window change")
 
     def status_item_snapshot(
         self,
