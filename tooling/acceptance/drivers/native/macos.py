@@ -1616,7 +1616,18 @@ tell application "System Events"
   {chr(10).join(commands)}
 end tell
 """
-        self._run_osascript(script, "document-window change")
+        try:
+            completed = subprocess.run(
+                ("osascript", "-e", script), capture_output=True, text=True,
+                check=False, timeout=10,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise DriverError("macOS document-window change timed out") from error
+        if completed.returncode:
+            raise DriverError(
+                "macOS document-window change failed: "
+                f"{completed.stderr.strip() or completed.stdout.strip()}"
+            )
 
     def status_item_snapshot(
         self,

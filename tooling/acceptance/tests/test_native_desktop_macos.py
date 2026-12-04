@@ -86,7 +86,7 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                                     adapter.post_key(NativeKey.ENTER)
                                 with self.assertRaises(RuntimeError):
                                     adapter.post_mouse((MouseAction.MOVE,), (10, 20))
-                                with patch.object(adapter, "_run_osascript") as script:
+                                with patch("tooling.acceptance.drivers.native.macos.subprocess.run") as script:
                                     with self.assertRaises(RuntimeError):
                                         adapter.change_document_window(42, "isolated document",
                                                                        minimized=False, position=(10, 20))
@@ -105,16 +105,28 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
 
     def test_document_geometry_is_bound_to_exact_pid_and_unique_title(self) -> None:
         adapter = self.isolated_adapter()
-        with patch.object(adapter, "_run_osascript") as script:
+        with patch("tooling.acceptance.drivers.native.macos.subprocess.run",
+                   return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as script:
             adapter.change_document_window(42, 'draft "one"', position=(10, 20),
                                            size=(600, 400), minimized=False)
-        body = script.call_args.args[0]
+        body = script.call_args.args[0][2]
+        self.assertEqual(script.call_args.kwargs["timeout"], 10)
         self.assertIn("unix id is 42", body)
         self.assertIn('whose name is "draft \\"one\\""', body)
         self.assertIn("(count of matchingWindows) is not 1", body)
         self.assertIn('attribute "AXMinimized"', body)
         self.assertIn("set position", body)
         self.assertNotIn("activate", body)
+
+    def test_document_change_timeout_is_bounded_and_not_replayed(self) -> None:
+        adapter = self.isolated_adapter()
+        with patch("tooling.acceptance.drivers.native.macos.subprocess.run",
+                   side_effect=subprocess.TimeoutExpired("osascript", 10)) as script:
+            with self.assertRaisesRegex(DriverError, "document-window change timed out"):
+                adapter.change_document_window(42, "isolated document", minimized=False,
+                                               position=(10, 20), size=(600, 400))
+        self.assertEqual(script.call_count, 1)
+        self.assertEqual(script.call_args.kwargs["timeout"], 10)
 
     def test_text_only_probe_keeps_operator_and_cleanup_without_chooser(self) -> None:
         identity = CellNonInterferenceIdentity(
