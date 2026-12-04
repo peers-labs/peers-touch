@@ -2413,7 +2413,12 @@ class AcceptanceRunTest(unittest.TestCase):
                 ),
             )
         )
-        _, resolved = provisioner._resolve_credentials()
+        with mock.patch.object(
+            provisioner,
+            "_resolve_active_profile",
+            return_value=("synthetic", Path("/unused"), 0, {}),
+        ):
+            _, resolved = provisioner._resolve_credentials()
 
         with mock.patch.object(
             CredentialRef,
