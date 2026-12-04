@@ -1,4 +1,6 @@
-import { forwardRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { geometry } from '@peers-touch/ui-tokens';
+import './scrollarea.css';
 
 export interface FlexProps extends HTMLAttributes<HTMLDivElement> {
   direction?: 'row' | 'column'; align?: CSSProperties['alignItems']; justify?: CSSProperties['justifyContent'];
@@ -37,9 +39,72 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card({ headin
 export function Divider({ className = '', ...props }: HTMLAttributes<HTMLHRElement>) {
   return <hr {...props} className={`pt-divider ${className}`} />;
 }
-export interface ScrollAreaProps extends HTMLAttributes<HTMLDivElement> { maxHeight?: number | string }
-export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function ScrollArea({ maxHeight, style, ...props }, ref) {
-  return <div {...props} ref={ref} style={{ overflow: 'auto', minHeight: 0, maxHeight, ...style }} />;
+export interface ScrollAreaProps extends HTMLAttributes<HTMLDivElement> {
+  maxHeight?: number | string;
+  /** Keep native scrolling; reveal the quiet scrollbar only while scrolling. */
+  scrollbarVisibility?: 'native' | 'activity';
+}
+export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function ScrollArea({
+  maxHeight, scrollbarVisibility = 'native', style, className = '', tabIndex,
+  onScroll, onWheel, onKeyDown, onPointerDown, onPointerMove, onTouchMove, ...props
+}, ref) {
+  const viewport = useRef<HTMLDivElement | null>(null);
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userScrollUntil = useRef(0);
+  const attachViewport = useCallback((node: HTMLDivElement | null) => {
+    viewport.current = node;
+    if (node) node.dataset.scrollbarActive = 'false';
+  }, []);
+  useImperativeHandle(ref, () => viewport.current!, []);
+  const markUserScroll = () => {
+    userScrollUntil.current = Date.now() + geometry.scrollbar.idleDelay;
+  };
+  const markScrollbarDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const node = event.currentTarget;
+    const bounds = node.getBoundingClientRect();
+    if ((node.scrollHeight > node.clientHeight && event.clientX >= bounds.right - geometry.scrollbar.gutter)
+      || (node.scrollWidth > node.clientWidth && event.clientY >= bounds.bottom - geometry.scrollbar.gutter)) {
+      markUserScroll();
+    }
+  };
+  const reveal = (node: HTMLDivElement) => {
+    if (scrollbarVisibility !== 'activity' || Date.now() > userScrollUntil.current) return;
+    userScrollUntil.current = Date.now() + geometry.scrollbar.idleDelay;
+    // The primitive owns this paint attribute; business renders cannot delay idle chrome.
+    node.dataset.scrollbarActive = 'true';
+    if (idleTimer.current !== null) clearTimeout(idleTimer.current);
+    idleTimer.current = setTimeout(() => {
+      idleTimer.current = null;
+      node.dataset.scrollbarActive = 'false';
+    }, geometry.scrollbar.idleDelay);
+  };
+  useLayoutEffect(() => {
+    if (viewport.current) viewport.current.dataset.scrollbarActive = 'false';
+    userScrollUntil.current = 0;
+    return () => {
+      if (idleTimer.current !== null) clearTimeout(idleTimer.current);
+      idleTimer.current = null;
+    };
+  }, [scrollbarVisibility]);
+  return <div {...props} ref={attachViewport} className={`pt-scrollarea ${className}`}
+    data-scrollbar-visibility={scrollbarVisibility}
+    tabIndex={tabIndex ?? (scrollbarVisibility === 'activity' ? 0 : undefined)}
+    onWheel={event => { markUserScroll(); onWheel?.(event); }}
+    onKeyDown={event => {
+      if (event.target === event.currentTarget
+        && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) {
+        markUserScroll();
+      }
+      onKeyDown?.(event);
+    }}
+    onPointerDown={event => { markScrollbarDrag(event); onPointerDown?.(event); }}
+    onPointerMove={event => {
+      if (event.buttons) markScrollbarDrag(event);
+      onPointerMove?.(event);
+    }}
+    onTouchMove={event => { markUserScroll(); onTouchMove?.(event); }}
+    onScroll={event => { reveal(event.currentTarget); onScroll?.(event); }}
+    style={{ overflow: 'auto', minHeight: 0, maxHeight, ...style }} />;
 });
 export interface LayoutProps { header?: ReactNode; sidebar?: ReactNode; children: ReactNode; footer?: ReactNode; style?: CSSProperties }
 export function Layout({ header, sidebar, children, footer, style }: LayoutProps) {

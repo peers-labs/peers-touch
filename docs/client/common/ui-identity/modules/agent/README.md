@@ -10,7 +10,48 @@ next-review: 2027-06-03
 
 ## Product Identity
 
-工具调用属于回答的连续内容。单工具使用一个可展开的记录，多工具才显示汇总入口；汇总、各工具标题和结果保持同一阅读起边，不叠画卡片边框。成功与运行状态使用中性文字和小图标，危险及需要处理的状态保留语义色。诊断入口沿同一轴，标题使用统一行高；不要重复增加上下 margin 或给每层详情再套一块有色底板。
+用户消息、回答和工具结果中的 HTTP/HTTPS 链接都交给同一工作板定位入口，
+在当前 Topic 的右侧 Browser 打开。消息正文使用公共 Markdown；
+链接动作不另建窗口或独立浏览器状态。
+
+会话正文使用公共 `ScrollArea` 的操作显示模式：内容未溢出时不出现滚动条；
+只有用户实际滚动时显示细滚动条，停止滚动 600ms 后隐藏。鼠标经过、移动、聚焦与自动定位不唤出滚动条。
+隐藏只影响绘制，保留原滚动容器、消息定位和内容宽度。输入区上方不画横向分隔线。
+
+资源默认用于下一轮发送。空输入不常驻“用于当前输入”；在资源选择器中选择用途，
+已有资源或编辑待执行/运行中轮次时才在输入区显示用途。运行空间仍由初始化固定。
+
+模型选择使用公共 `ComposerModelPicker`，原型与 Desktop 仅提供各自的模型目录和
+选择动作。列表按 Provider 分组，模型名单行展示；“跟随账号默认”与具体模型分别
+选择。菜单按内容决定高度，达到上限才滚动，不为少量模型预留空白；宽度随名称
+增长到视口上限，正常桌面宽度须完整显示 `Doubao Seed 2.1 Pro (Ark endpoint)`。
+达到视口上限的长名明确省略并可查看完整名称。原型目录使用示例，真实客户端使用
+账号已启用的 Provider/model，不从原型复制配置。
+
+回答默认展示最终输出。同一轮的前序助手片段不留下独立标题或操作栏；
+过程文字、思考与诊断、工具调用、命令、结果和参考来源保留在同一个
+`>` Turn 记录入口中，默认折叠。折叠入口是一个 disclosure：chevron 与
+工作时长（如“工作 5 分 2 秒”）共用同一语义动作，不再另显可见的
+“Turn record”文字，记录名仅保留为无障碍名；时长未知时只显示 chevron。
+记录与输出之间以松绿 `#2f6a50` 的 1px 结构分界线隔开，折叠和展开态都显示，
+二者保持同一阅读起边。消息下方不再提供独立 Memory 按钮；来源详情中的记忆记录仍保留。
+等待回答或授权的工具决定、错误与恢复动作保持可达，折叠不改变执行或权限状态。
+消息操作栏只在消息 hover 或键盘焦点进入时显示，显隐不挤压正文或移动后续消息。
+普通复制只复制最终输出；导出仍保留整轮过程和结果的原始顺序。
+工具记录不叠画卡片边框。成功与运行状态使用中性文字和小图标，危险及需要处理的
+状态保留语义色。诊断入口沿同一轴，标题使用统一行高。
+
+一条助手消息按五块组织：Turn 折叠区（时长 + chevron）、松绿分隔线、
+产出内容区、产出物区、消息工具区。产出物区列真实 TurnArtifact，
+以及回答明确提到、原工具回执已读取或列出的文件；不从正文猜测文件路径。
+文件名本身是带资源目标的 href（松绿文字 + 外链箭头，单一打开控件），
+产出物经原 portal 打开，已有文件经原工具位置动作打开右侧文件板；
+正文中出现的文件名只有在匹配本轮真实凭证时
+才渲染为 href 链接，没有凭证的纯文本保持纯文本，不伪造产物或打开动作。
+
+文件调用从执行中到完成保持同一个标题节点，实际回执到达时显示改动行数动画，
+历史回执静态显示。标题与展开箭头分开；只有一个已应用文件时标题打开右侧文件板，
+未取得路径或有多个文件时展开详情。标题与箭头共同遵守审批锁定及原因提示。
 
 普通澄清记录的标题使用“回答问题”，正文先显示原问题、选项、其他回答和提交。
 期限与失败原因保持可见；来源、执行方、审批策略、决策标识和就绪快照放在
@@ -56,20 +97,35 @@ Desktop Shell
 - Closed desktop panels may retain a compact rail only when it contains meaningful navigation.
 - Left navigation panels remain layout columns and yield to the conversation's
   400px reading floor: Topic rail 238→48, then Agent roster 230→48. Below the
-  ultra-narrow breakpoint both move to transient drawers. Workbench size never
-  enters this budget and opening/resizing it never changes left-rail choices.
-- The right Workbench is an anchored overlay over the complete conversation
-  region, including its header and composer. Its left boundary is the shared
-  `ResizablePanel.resizeEdge=start` handle: dragging left grows the overlay,
-  dragging right shrinks it. Default width is 420px, ordinary minimum 260px,
-  maximum is the current conversation width, with no fixed 560px cap. It may
-  fully cover the conversation but never cover the Agent or Topic rails.
-  The conversation retains exactly the same width, message wrapping, scroll,
-  draft and execution state underneath. Full coverage makes only the underlying
-  conversation inert; reducing or folding the overlay restores its interaction.
-  No dimming backdrop or modal is introduced, and the left-edge handle and
-  upper-right Fold remain reachable at full width. Container changes temporarily
-  clamp the visible size while retaining the user's preferred width.
+  ultra-narrow breakpoint both move to transient drawers. Opening Workbench
+  reserves its 260px floor and card insets in this budget; folding restores
+  preferred left-rail choices without discarding their state.
+- `WorkbenchLayout` owns the conversation and right work area as separate
+  rounded cards. Both have an 8px outer inset, identical top/bottom edges and
+  one 8px gap; File, Browser, Terminal and other tools use this same frame.
+  With at least 804px available they sit side by side, reserving 520px for
+  the reading card (including navigation, content insets and the floating
+  tool lane) and 260px for tools. Smaller containers use a full-width overlay
+  with the same insets and corners. The shared `ResizablePanel.resizeEdge=start`
+  handle grows left and shrinks right; default width is 420px. The current
+  container bounds visible width while retaining the preferred split width.
+  The overlay fills the work area instead of leaving a cropped strip of
+  conversation visible; folding returns to the unchanged conversation.
+  Draft, execution, selection and scroll state survive opening, switching and
+  folding. Only a fully covered narrow conversation becomes inert; the left
+  rails remain accessible. No dimming backdrop or modal is introduced.
+  Prototype Dock data belongs to `useWorkbench` in the Agent module, so File
+  tree choices, Browser tabs/history and Terminal drafts survive folded-view
+  unmount. Native Dock data retains its existing stores and workers.
+- File rows and tool headings stay on one line. Names and paths consume the
+  flexible space and ellipsize with their full accessible label retained;
+  counts, location state and actions keep their intrinsic width. Produced
+  files use compact borderless rows, with location/change metadata on the
+  right. Read previews scroll horizontally inside the code body, preserving
+  the toolbar and copy action. Message content does not reserve a second
+  toolbar lane or a second avatar indent. Inline disclosures reserve their
+  leading indicator footprint (`14px + space.xs`) inside the clipping body,
+  so both the arrow and the title remain visible native hit targets.
 - Collapsed rails keep only the shared toggle and meaningful rail navigation; no backdrop or drawer overlay is used.
 - The Agent roster is module-owned and remains mounted beside both chat and Profile editing. Selecting, creating, editing, searching, or deleting an Agent must not remove the roster.
 - Expanded and collapsed roster states share the same creation header, search slot, group spacing, row heights, and scroll container. Every Agent avatar keeps the same vertical center; the `+` creation entry remains visible in both states.
@@ -127,9 +183,13 @@ Desktop Shell
   refresh cancels interrupted simulated turns and pauses pending inputs instead
   of replaying them. Production persistence and execution remain unproven.
 - Workbench tools stay reachable through the floating rail even at ultra-narrow
-  widths. The rail starts at the reading surface's top inset without a header,
+  widths. The rail is one raised rounded card, inset 16px from the top and right
+  edges, with 4px inner padding and gaps, compact 28px controls, the shared large
+  corner radius and soft shadow. The reading body reserves its actual width
+  and edge spacing; the card must not sit flush against the frame or cover text.
+  The rail starts at the reading surface's top inset without a header,
   and Search is its first item. It keeps that anchor across widths and after folding the workbench.
-  Opening one reveals the bounded overlay directly; it does not
+  Opening one reveals the bounded right work area directly; it does not
   collapse navigation or shrink the conversation.
 - Every actionable element is verified as a causal chain: trigger → emitted menu/dialog/state → decision or mutation → return/focus/draft consequence. Rendering an affordance alone is not completion evidence.
 - Production pending-input editing uses Station's original queue entry, not
@@ -150,14 +210,18 @@ Desktop Shell
   and never borrows the unsent draft. Pause retains requests; Stop cancels only
   the current turn and pauses later requests. Each request retains its own
   attachments, workspace, permissions, model and capability selection.
-- The composer puts writing above its controls. Its inside bottom-left owns
-  Add, Access and the selected plugin set; bottom-right owns the model list and
-  Stop while running (Send when idle). The Add picker progressively reveals
-  Upload, Workspace files, My artifacts, Commands, Plugins, Skills, Lark
-  documents and Lark contacts. Configuration stays in Settings/Profile;
-  the picker selects context and bound capabilities for the current task.
-  Unconnected sources explain their prerequisite without claiming a real
-  result. Narrow layouts wrap the footer inside the composer.
+- Composer resource redesign candidate: writing stays above the action baseline.
+  Bottom-left owns `+` and Access; bottom-right owns model and Stop/Send.
+  `+` opens one compact entry per plugin family. General owns file/directory
+  selection, upload, recent context and binding; third-party families own their
+  contributed actions. The menu does not classify by MCP/HTTP/CLI transport.
+  Selected files, directories and capabilities appear once as compact removable
+  chips above writing, with an explicit target when editing another Turn.
+  Configuration and credentials remain in their original Settings/Profile flow.
+  Returning from that flow preserves the target, text, resources and focus.
+  Access contains only approval policy. Execution space is selected once at
+  Conversation creation and later shown read-only; resources never change it.
+  Narrow layouts wrap controls inside the composer without a repeated header.
 - Structured user input and tool approval remain in the conversation reading
   path. A decision produces a terminal card, a system receipt, and Agent
   continuation; cancellation must not be presented as success.
@@ -175,7 +239,9 @@ Desktop Shell
   chevron rotates to signal state. Narrow containers keep the live line at
   one row height rather than wrapping into a tall block.
 - Conversation navigation groups submitted requests into one compact vertical
-  track beside the reading column. Dots remain close together; a short history
+  track beside the reading column. At rest, only the dots are visible: the track
+  has no capsule border or filled shell. Its hit target keeps the same footprint.
+  Dots remain close together; a short history
   does not stretch them across the available height. Hovering or focusing that
   same track opens the request list, and selecting a row locates its original
   message. Escape closes the list; a navigation key reopens it while focus
@@ -270,11 +336,12 @@ Desktop Shell
   `role=tree/treeitem`, `aria-level` and arrow-key navigation. Directory
   change counts and file git status are trailing badges; the Changes tab uses
   the same start-aligned row track. Root, Tree/Changes selector and Refresh
-  share one compact toolbar. At a Workbench width of at least 620px, the
-  preview stays left and the 260px explorer stays right; selecting a file never
-  replaces the directory. Below that width the explorer opens first, file
-  selection shows the preview and Back returns to the same explorer.
-  The narrow preview replaces the explorer toolbar with its path/Back row;
+  share one compact toolbar. Selecting a file, or activating a completed file
+  change in the conversation, opens that exact file in the right File tool.
+  A compact filename/Back row sits above the full-width code reader with line
+  numbers; the explorer does not consume reader width. Diff and source reference
+  controls remain reachable below the content. Back returns to the same explorer.
+  The preview replaces the explorer toolbar with its path/Back row;
   Tree/Changes controls reappear when returning to the directory.
   Per-workspace selection, expansion and Tree/Changes mode are owned by
   Workbench and survive width changes, tool switches and folding; heavy
@@ -409,7 +476,7 @@ The Agent surface consumes the north-star glass material roles (`--pt-glass-*`),
 
 - **Paper floor**: the shell paints `--pt-surface` over the neutral canvas; it never adds its own blur.
 - **Chrome zones** (roster rail, conversation top bar, open workbench): `--pt-glass-surface-alt` plus `backdrop-filter: blur(--pt-glass-blur)`, with no separating hairline against neighboring chrome.
-- **Content cards** (assistant message bubble, composer, floating workbench rail): `--pt-glass-surface` + blur + `--pt-glass-border` hairline + `--pt-glass-shadow` (top inner light plus soft outer lift). Focused/hovered cards keep the top light and exchange the outer shadow for `--pt-shadow-soft`. Pending queue rows are explicitly excluded: they stay borderless list rows inside the composer card.
+- **Content cards** (assistant message bubble, composer): `--pt-glass-surface` + blur + `--pt-glass-border` hairline + `--pt-glass-shadow` (top inner light plus soft outer lift). Focused/hovered cards keep the top light and exchange the outer shadow for `--pt-shadow-soft`. The floating workbench rail uses `--pt-shadow-soft` at rest so its lift remains visible on the reading paper. Pending queue rows are explicitly excluded: they stay borderless list rows inside the composer card.
 - **Nested wells** (attachments, clarification card, extension rows, metrics, memory/branch/provider/cron cards): `--pt-glass-tile` fill with the glass hairline; wells do not stack a second backdrop blur.
 - **Pending queue rows**: the queue is a borderless, fill-less list inside the composer card, never a stack of boxes. Rows carry no border, fill, blur or shadow at rest; hover paints only a quiet `--pt-subtle` wash with `--pt-radius-md`. Row actions (edit / pause-start / delete) are always-visible uniform 16px line icons on one shared baseline with relaxed spacing, not hover-revealed controls.
 - **Raised layers** (library Popover/Menu/Dialog/Drawer): the primitive owns frosted glass via `.pt-overlay` consuming `--pt-raised`/`--pt-glass-*`; page panels inside it stay transparent and only set padding and corner radius.
@@ -424,7 +491,7 @@ Each Agent surface must verify:
 | State | Required behavior |
 | --- | --- |
 | Default desktop | Parallel rails remain readable without excess gutters |
-| Narrow container | Left rails remain addressable; Workbench opens as a bounded overlay without changing the conversation width |
+| Narrow container | Left rails remain addressable; Workbench uses the same inset frame as a bounded overlay |
 | Panel open | Shared leading-edge resize and trailing Fold; covers up to the full conversation; no backdrop or navigation overlap |
 | Empty | Explains the surface and next available action |
 | Awaiting human | Blocking stage, evidence, impact, recommendation, and recoverable choices remain in one reading path |

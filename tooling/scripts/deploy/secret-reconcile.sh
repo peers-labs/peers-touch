@@ -76,7 +76,7 @@ fi
 #   REQUIRED__<KEY>=1
 #   CLASS__<KEY>=external-shared|host-generated
 required_keys=()
-class_file="$(mktemp -t peers-secret-class)"
+class_file="$(mktemp "${TMPDIR:-/tmp}/peers-secret-class.XXXXXX")"
 while IFS= read -r raw; do
   line="${raw%%#*}"; line="${line//[[:space:]]/}"
   [[ -z "$line" ]] && continue
@@ -115,7 +115,7 @@ done
 log "preflight ok: ${#ship_keys[@]} external-shared key(s) present"
 
 # ── build the upsert body locally (never echoed) ───────────────────────────
-body_file="$(mktemp -t peers-secret-body)"
+body_file="$(mktemp "${TMPDIR:-/tmp}/peers-secret-body.XXXXXX")"
 trap 'rm -f "$body_file" "$class_file"' EXIT
 # Meta line consumed by the container entrypoint: the space-separated list of
 # key NAMES that must be non-empty at startup (names only, not a secret).

@@ -394,6 +394,26 @@
       ]
     },
     {
+      "id": "desktop-native-transcript-policy",
+      "features": ["agent-chat-production", "desktop-chat-surface"],
+      "when": {"paths": [
+        "packages/ui/web/src/layout.tsx",
+        "packages/ui/web/src/scrollarea.css",
+        "packages/ui/web/src/turn-transcript.tsx",
+        "packages/ui/web/src/turn-transcript.css",
+        "apps/desktop/src/components/chat/ChatMessageArea.tsx",
+        "apps/desktop/src/components/messages/MessageActionBar.tsx",
+        "apps/desktop/src/components/messages/TurnAttribution.tsx",
+        "apps/desktop/src/components/messages/TurnPresentation.tsx",
+        "apps/desktop/src/components/messages/turnDuration*",
+        "apps/desktop/src/components/messages/turnFileReferences*",
+        "apps/desktop/src/ui/chat.css",
+        "tooling/acceptance/gates/chat/native_transcript_policy.py",
+        "tooling/acceptance/gates/agent/clarification_restore_journey.py"
+      ]},
+      "require": ["agent-workspace-order-native-e2e"]
+    },
+    {
       "id": "agent-chat-production-bounded-contract",
       "features": ["agent-chat-production"],
       "when": {"paths": [
@@ -1308,6 +1328,9 @@
           "apps/desktop/src/components/chat/message/chatMessage*",
           "apps/desktop/src/components/chat/message/messageAction*",
           "apps/desktop/src/components/chat/message/messageReaction*",
+          "apps/desktop/src/components/messages/MessageActionBar.tsx",
+          "apps/desktop/src/components/messages/TurnPresentation.tsx",
+          "apps/desktop/src/components/messages/UserMessage.tsx",
           "apps/desktop/src/pages/SocialChatPage*",
           "apps/desktop/src/runtimes/chat*",
           "apps/desktop/src/services/*chat*",

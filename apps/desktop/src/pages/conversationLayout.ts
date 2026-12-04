@@ -10,6 +10,8 @@
 export const CONVERSATION_CONTENT_WIDTH = 'calc(100% - 16px)';
 export const CONVERSATION_CONTENT_WIDTH_NARROW = 'calc(100% - 16px)';
 export const CONVERSATION_DOCK_WIDTH = 'calc(100% - 12px)';
+// 38px floating card + 16px frame inset + 10px clearance from reading content.
+export const CONVERSATION_TOOL_LANE_WIDTH = 64;
 
 export function conversationContentWidth(narrow: boolean | undefined): string {
   return narrow ? CONVERSATION_CONTENT_WIDTH_NARROW : CONVERSATION_CONTENT_WIDTH;

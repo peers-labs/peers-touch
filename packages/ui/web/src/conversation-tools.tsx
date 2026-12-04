@@ -84,11 +84,11 @@ export function ConversationTools({
           : query.trim() && <div className="pt-conversation-search-empty">{emptyLabel}</div>}
       </div>}>
       <IconButton actionId="conversation.search" iconId="search" iconSize={16}
-        label={searchLabel} emphasis="quiet" data-pt-agent-search-trigger
+        label={searchLabel} emphasis="quiet" density="compact" data-pt-agent-search-trigger
         data-pt-workbench-rail-item="search" data-pt-wb-rail-item="search" />
     </Popover>
     {tools.map(tool => <IconButton key={tool.id} actionId={`wb.rail.${tool.id}`}
-      iconId={tool.iconId} iconSize={16} label={tool.label} emphasis="quiet"
+      iconId={tool.iconId} iconSize={16} label={tool.label} emphasis="quiet" density="compact"
       data-pt-workbench-rail-item={tool.id} data-pt-wb-rail-item={tool.id}
       onActivate={() => onOpenTool(tool.id)} />)}
   </nav>;

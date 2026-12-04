@@ -15,6 +15,7 @@ import {
   Icon,
   IconButton as PtIconButton,
   Menu,
+  ScrollArea,
   Spin as PtSpin,
   TextField as PtTextField,
   Tooltip as PtTooltip,
@@ -1490,8 +1491,9 @@ export function ChatMessageArea({
         </div>
       </header></WindowDragRegion>
 
-      <div
+      <ScrollArea
         className="chat-message-scroll sc-conversation__stream"
+        scrollbarVisibility="activity"
         ref={scrollContainerRef}
         onScroll={handleScroll}
       >
@@ -1556,7 +1558,7 @@ export function ChatMessageArea({
           className="sc-conversation__bottom-sentinel"
           data-chat-message-bottom-sentinel
         />
-      </div>
+      </ScrollArea>
 
       {isAutomatedConversation ? (
         <div

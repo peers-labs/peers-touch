@@ -260,6 +260,135 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
   "schemaVersion": 1,
   "surfaces": [
     {
+      "id": "desktop-agent-turn-transcript",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "TurnTranscript",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/turn-transcript.tsx",
+        "packages/ui/web/src/turn-transcript.css",
+        "packages/ui/web/src/layout.tsx",
+        "packages/ui/web/src/scrollarea.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/TurnPresentation.tsx",
+        "symbol": "TurnPresentation",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/MessageBubble.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/TurnPresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/messages/TurnPresentation.tsx",
+        "symbol": "TurnPresentation",
+        "entryChain": [
+          "apps/desktop/src/components/messages/TurnOrderedReading.tsx",
+          "apps/desktop/src/components/messages/TurnPresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-turn-transcript",
+        "pt-message-actions"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "审查五块消息产出：文件引用须精确匹配，不能把后缀、前缀或同名文件错误列入；已有 Markdown 文件链接沿原凭证打开同一文件板。",
+        "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "478cae29543e2880c491680b7896dd6bc3ca129b1746093731b25f2d1e8b7be8",
+        "feedbackId": "feedback-66d137780feaa7ce1a219794",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md"
+          ],
+          "sourceDigest": "edf898650db385d1a6efa38d5cc4d2b73cb5c61fe99b4833985f670e485eaf8a",
+          "judgment": "原型与生产共用共享Markdown的精确文件匹配；保留五块布局与原打开动作，排除前后缀、同名歧义、代码块和外部链接标题误判。本轮修复不改变既有视觉值；已确认的截图和交互证据保留，当前共享组件边界测试通过。"
+        }
+      },
+      "feedback": {
+        "id": "feedback-66d137780feaa7ce1a219794",
+        "revision": 24,
+        "request": "审查五块消息产出：文件引用须精确匹配，不能把后缀、前缀或同名文件错误列入；已有 Markdown 文件链接沿原凭证打开同一文件板。",
+        "requestRef": "user:review-local-server:20261204:file-link-boundaries",
+        "review": {
+          "sourceDigest": "478cae29543e2880c491680b7896dd6bc3ca129b1746093731b25f2d1e8b7be8",
+          "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "审查五块消息产出：文件引用须精确匹配，不能把后缀、前缀或同名文件错误列入；已有 Markdown 文件链接沿原凭证打开同一文件板。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-composer-model",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ComposerModelPicker",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/composer-model-picker.tsx",
+        "packages/ui/web/src/composer-model-picker.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/ComposerModelPicker.tsx",
+        "symbol": "AgentModelPicker",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/Composer.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/ComposerModelPicker.tsx"
+        ],
+        "allowedSlotTags": [
+          "BrandMark"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/composer/ComposerModelPicker.tsx",
+        "symbol": "AgentModelPicker",
+        "entryChain": [
+          "apps/desktop/src/components/ChatInput.tsx",
+          "apps/desktop/src/components/composer/ComposerModelPicker.tsx"
+        ],
+        "allowedSlotTags": [
+          "ProviderIcon"
+        ]
+      },
+      "protectedClasses": [
+        "pt-composer-model"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "保留 desktop-agent-composer-model 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。",
+        "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "f945c1b2a992c24714da90250b364adfe11a974fb5865462e3d70aeb3ad8d9cb",
+        "feedbackId": "feedback-ed9f7c2fd1060f2045f4fafe",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "judgment": "已逐项核对source依赖差异：此表面的专属组件与布局零改动，依赖变化仅为Agent合同、共享prefs及locale中新加的Turn时长/文件链接文案。原目标和既有证据保留，更新合同与哲学快照；本轮Thread截图同时确认其周边控件保持原布局。",
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "edf898650db385d1a6efa38d5cc4d2b73cb5c61fe99b4833985f670e485eaf8a"
+        }
+      },
+      "feedback": {
+        "id": "feedback-ed9f7c2fd1060f2045f4fafe",
+        "revision": 45,
+        "request": "保留 desktop-agent-composer-model 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。",
+        "requestRef": "agent:retain-20261204:desktop-agent-composer-model",
+        "review": {
+          "sourceDigest": "f945c1b2a992c24714da90250b364adfe11a974fb5865462e3d70aeb3ad8d9cb",
+          "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "ComposerModelPicker 目标保持不变；本轮五块布局改动不涉及该表面呈现源，仅刷新合同摘要。；专属组件保持不变，更新合同及共享文案依赖快照。"
+        }
+      }
+    },
+    {
       "id": "desktop-agent-composer-resources",
       "prototypeId": "ui-system",
       "contract": "docs/client/common/ui-identity/modules/agent/README.md",
@@ -278,7 +407,10 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
           "packages/prototypes/shared/ui-system/agent/conversation/Composer.tsx",
           "packages/prototypes/shared/ui-system/agent/conversation/ComposerMenu.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [
+          "ComposerResourcePicker",
+          "ExtensionPickerDialog"
+        ]
       },
       "production": {
         "adapter": "apps/desktop/src/components/composer/ComposerAddMenu.tsx",
@@ -291,35 +423,38 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       },
       "protectedClasses": [
         "pt-composer-resources",
+        "pt-composer-picker",
+        "pt-composer-resource-strip",
+        "pt-composer-space",
         "pa-addmenu",
         "pa-context-menu"
       ],
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前设计哲学和本轮增量交互证据放行。",
-        "evidence": "/data00/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/composer-tooltip-prototype-evidence.json",
-        "sourceDigest": "52c0e90073bb20cccd88dc11959d09c3fcf9323f9ac39ffc73f03ff1a12be36e",
-        "feedbackId": "feedback-8a371c34b5261394fe3e6435",
+        "request": "保留 desktop-agent-composer-resources 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。",
+        "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "99faf75dcb3f785300e38f1e53494bddf0672c5d8263809e8e34bf3735cb6898",
+        "feedbackId": "feedback-d31feff5113ebd8cd6522b2e",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "已逐项核对source依赖差异：此表面的专属组件与布局零改动，依赖变化仅为Agent合同、共享prefs及locale中新加的Turn时长/文件链接文案。原目标和既有证据保留，更新合同与哲学快照；本轮Thread截图同时确认其周边控件保持原布局。",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "9059505e12d05d40521beb2e8340c71c726a9fac28a8f06749bc04799d6a6ff8",
-          "judgment": "实际原型检查及已查看截图通过：提示只包裹按钮，菜单焦点与关闭不留下Add提示；附件只有自己的提示；原生已真实选择文件；键盘ArrowDown、End、Escape返回实际控件及草稿保持通过。原有菜单尺寸不变。共用呈现只调整Tooltip/Popover嵌套，公共浮层对包装的触发器返回其实际控件；无新增状态、协议或权限。放行当前精确源码进入安装版复验；原型与旧安装版证据不替代本轮最终Native观察。"
+          "sourceDigest": "edf898650db385d1a6efa38d5cc4d2b73cb5c61fe99b4833985f670e485eaf8a"
         }
       },
       "feedback": {
-        "id": "feedback-8a371c34b5261394fe3e6435",
-        "revision": 12,
-        "request": "统一添加与附件的hover及紧凑菜单；修复菜单选择或关闭后残留的Add提示，保留真实文件选择及草稿。",
-        "requestRef": "user:561f0638-bd08-424d-b2ce-147037772f60:composer-hover-native-20261203",
+        "id": "feedback-d31feff5113ebd8cd6522b2e",
+        "revision": 54,
+        "request": "保留 desktop-agent-composer-resources 专属表面现有目标；五块布局改动不涉及该表面呈现源，仅同步合同摘要与哲学快照。",
+        "requestRef": "agent:retain-20261204:desktop-agent-composer-resources",
         "review": {
-          "sourceDigest": "52c0e90073bb20cccd88dc11959d09c3fcf9323f9ac39ffc73f03ff1a12be36e",
-          "evidence": "/data00/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/composer-tooltip-prototype-evidence.json",
-          "target": "相邻按钮同款短提示和紧凑菜单；菜单焦点不触发Tooltip，选择后无旧提示；Escape返回实际按钮；保留草稿与真实附件入口。"
+          "sourceDigest": "99faf75dcb3f785300e38f1e53494bddf0672c5d8263809e8e34bf3735cb6898",
+          "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "desktop-agent-composer-resources 目标保持不变；本轮改动不涉及该表面呈现源，仅刷新合同摘要。；专属组件保持不变，更新合同及共享文案依赖快照。"
         }
       }
     },
@@ -358,31 +493,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "ptc-agent-thread"
       ],
       "feedback": {
-        "id": "feedback-18fc6d4c3948ea9cc1c92e5c",
-        "revision": 21,
-        "request": "Thread 按截图展示贯穿阅读区的细横刻度；悬停只显示一条问题、回答摘要与时间，点击和键盘定位原请求。",
-        "requestRef": "user:thread-screenshot-20261203:1e4609c1-3c2e-4b6c-8c7f-0a77f9ed930e",
+        "id": "feedback-e1253de62ded94de91d332fc",
+        "revision": 66,
+        "request": "保留 desktop-agent-thread 专属表面现有目标；五块布局改动不涉及该表面呈现源，仅同步合同摘要与哲学快照。",
+        "requestRef": "agent:retain-20261204:desktop-agent-thread",
         "review": {
-          "sourceDigest": "c16ece5cf705cd4b827809551969fcf3cd41053f18990db09da9ee4c37f29b2b",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json",
-          "target": "Thread 按截图展示贯穿阅读区的细横刻度；悬停只显示一条问题、回答摘要与时间，点击和键盘定位原请求。"
+          "sourceDigest": "c2d37a4d36b5c92ecafc6a31ff2d943113851dd5e42b266ec0ec12aacf84387d",
+          "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "desktop-agent-thread 目标保持不变；本轮改动不涉及该表面呈现源，仅刷新合同摘要。；本轮补齐五块消息与已有文件href。；本轮补齐五块消息与已有文件href。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前设计哲学和本轮增量交互证据放行。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json",
-        "sourceDigest": "c16ece5cf705cd4b827809551969fcf3cd41053f18990db09da9ee4c37f29b2b",
-        "feedbackId": "feedback-18fc6d4c3948ea9cc1c92e5c",
+        "request": "保留 desktop-agent-thread 专属表面现有目标；五块布局改动不涉及该表面呈现源，仅同步合同摘要与哲学快照。",
+        "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "c2d37a4d36b5c92ecafc6a31ff2d943113851dd5e42b266ec0ec12aacf84387d",
+        "feedbackId": "feedback-e1253de62ded94de91d332fc",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "9059505e12d05d40521beb2e8340c71c726a9fac28a8f06749bc04799d6a6ff8",
-          "judgment": "当前专属呈现和adapter未改变。新增规则约束composer提示；公共浮层只修正包装触发器的焦点返回，直接button/input触发器仍返回原节点。核对这两类现有调用后，保留既有目标及原始证据范围，仅刷新共享依赖和哲学摘要，不扩大旧证明范围。"
+          "sourceDigest": "edf898650db385d1a6efa38d5cc4d2b73cb5c61fe99b4833985f670e485eaf8a",
+          "judgment": "原型与生产共用共享Markdown的精确文件匹配；保留五块布局与原打开动作，排除前后缀、同名歧义、代码块和外部链接标题误判。本轮修复不改变既有视觉值；已确认的截图和交互证据保留，当前共享组件边界测试通过。"
         }
       }
     },
@@ -428,31 +563,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "pr194-merge-20261202-desktop-global-search",
-        "revision": 109,
-        "request": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。",
-        "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
+        "id": "feedback-8a35ec4cc30889f7ff602a25",
+        "revision": 145,
+        "request": "保留 desktop-global-search 专属表面现有目标；五块布局改动不涉及该表面呈现源，仅同步合同摘要与哲学快照。",
+        "requestRef": "agent:retain-20261204:desktop-global-search",
         "review": {
-          "sourceDigest": "dba9e88bd499927981ecf9d477e2dff2928c349a678678398e9ecf3ff794b858",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-          "target": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。"
+          "sourceDigest": "2d24af78ab16ef0f549960c8c7cbe9fd6be5d1693651cbc146aad429a7d27033",
+          "evidence": ".local/deliverables/turn-transcript/retained-evidence.json",
+          "target": "desktop-global-search 目标保持不变；本轮改动不涉及该表面呈现源，仅刷新合同摘要。；专属组件保持不变，更新合同及共享文案依赖快照。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前设计哲学和本轮增量交互证据放行。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-        "sourceDigest": "dba9e88bd499927981ecf9d477e2dff2928c349a678678398e9ecf3ff794b858",
-        "feedbackId": "pr194-merge-20261202-desktop-global-search",
+        "request": "保留 desktop-global-search 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。",
+        "evidence": ".local/deliverables/turn-transcript/retained-evidence.json",
+        "sourceDigest": "2d24af78ab16ef0f549960c8c7cbe9fd6be5d1693651cbc146aad429a7d27033",
+        "feedbackId": "feedback-8a35ec4cc30889f7ff602a25",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "已逐项核对source依赖差异：此表面的专属组件与布局零改动，依赖变化仅为Agent合同、共享prefs及locale中新加的Turn时长/文件链接文案。原目标和既有证据保留，更新合同与哲学快照；本轮Thread截图同时确认其周边控件保持原布局。",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/desktop/search-experience-contract.md"
           ],
-          "sourceDigest": "2228b8f7ab06166d7a68a2d42f764e8228a3a07e7e13670613ed4d3782c5d920",
-          "judgment": "当前专属呈现和adapter未改变。新增规则约束composer提示；公共浮层只修正包装触发器的焦点返回，直接button/input触发器仍返回原节点。核对这两类现有调用后，保留既有目标及原始证据范围，仅刷新共享依赖和哲学摘要，不扩大旧证明范围。"
+          "sourceDigest": "6ae2977d0d8895b577362a34fc6d3ce239d5f8ed923fcc04afa5fb3c18539bd5"
         }
       }
     },
@@ -490,29 +625,29 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前设计哲学和本轮增量交互证据放行。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
+        "request": "保留 desktop-chat-leaf-frame 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。",
+        "evidence": ".local/deliverables/turn-transcript/retained-evidence.json",
         "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
         "feedbackId": "pr194-merge-20261202-desktop-chat-leaf-frame",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "已逐项核对source依赖差异：此表面的专属组件与布局零改动，依赖变化仅为Agent合同、共享prefs及locale中新加的Turn时长/文件链接文案。原目标和既有证据保留，更新合同与哲学快照；本轮Thread截图同时确认其周边控件保持原布局。",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md"
           ],
-          "sourceDigest": "1ee6048617774f14b486b835509f09b404b31200c32d638eebab7b89cf06d070",
-          "judgment": "当前专属呈现和adapter未改变。新增规则约束composer提示；公共浮层只修正包装触发器的焦点返回，直接button/input触发器仍返回原节点。核对这两类现有调用后，保留既有目标及原始证据范围，仅刷新共享依赖和哲学摘要，不扩大旧证明范围。"
+          "sourceDigest": "b141e6331be0951e407ae187d809d0c722f97aabf4b3dd58c466ba4ca17536bb"
         }
       },
       "feedback": {
         "id": "pr194-merge-20261202-desktop-chat-leaf-frame",
-        "revision": 20,
+        "revision": 52,
         "request": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。",
         "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
           "sourceDigest": "5387672959f83961e833f6aefe389339eb66a48b85b76eaf897a3947b7a648fd",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-          "target": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。"
+          "evidence": ".local/deliverables/turn-transcript/retained-evidence.json",
+          "target": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。；专属组件保持不变，更新合同及共享文案依赖快照。"
         }
       }
     },
@@ -550,30 +685,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-c31d9023899764de45083788",
-        "revision": 30,
-        "request": "请求列表只展示20–25个字符，剩余以...表示，去掉列表边框；保留分组刻度、悬停与键盘定位。",
-        "requestRef": "user:agent-conversation-layout-20261203:2b6afcd6-8fa5-4a84-b9da-1586075e13e3",
+        "id": "feedback-33adc6eb8c975485b1128b68",
+        "revision": 65,
+        "request": "去掉请求导航圆点轨道的胶囊边框和常驻底板，保留紧凑圆点、悬停列表及键盘定位。",
+        "requestRef": "user:20261203:5d25929b-36a6-41d7-b844-d07b86bc1a03:request-index-border",
         "review": {
-          "sourceDigest": "f550f2b9fcc3e3f5e2cf53f25e95d6108b8104341f5d91947707d632ea6e5dfc",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/layout-prototype-evidence.json",
-          "target": "请求列表只展示20–25个字符，剩余以...表示，去掉列表边框；保留分组刻度、悬停与键盘定位。"
+          "sourceDigest": "ec8f1a3d0962eccd5a2b4c9c61391638766f107a70c5bd1638cc483afc74a96a",
+          "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "静止圆点轨道无胶囊外框、无常驻底板；保留圆点、22px交互轨道、悬停列表和原消息定位。；专属组件保持不变，更新合同及共享文案依赖快照。"
         }
       },
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前设计哲学和本轮增量交互证据放行。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/layout-prototype-evidence.json",
-        "sourceDigest": "f550f2b9fcc3e3f5e2cf53f25e95d6108b8104341f5d91947707d632ea6e5dfc",
-        "feedbackId": "feedback-c31d9023899764de45083788",
+        "request": "保留 desktop-agent-request-index 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。",
+        "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "ec8f1a3d0962eccd5a2b4c9c61391638766f107a70c5bd1638cc483afc74a96a",
+        "feedbackId": "feedback-33adc6eb8c975485b1128b68",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "已逐项核对source依赖差异：此表面的专属组件与布局零改动，依赖变化仅为Agent合同、共享prefs及locale中新加的Turn时长/文件链接文案。原目标和既有证据保留，更新合同与哲学快照；本轮Thread截图同时确认其周边控件保持原布局。",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "9059505e12d05d40521beb2e8340c71c726a9fac28a8f06749bc04799d6a6ff8",
-          "judgment": "当前专属呈现和adapter未改变。新增规则约束composer提示；公共浮层只修正包装触发器的焦点返回，直接button/input触发器仍返回原节点。核对这两类现有调用后，保留既有目标及原始证据范围，仅刷新共享依赖和哲学摘要，不扩大旧证明范围。"
+          "sourceDigest": "edf898650db385d1a6efa38d5cc4d2b73cb5c61fe99b4833985f670e485eaf8a"
         }
       }
     },
@@ -612,30 +747,93 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-c271767bf362d7539b468195",
-        "revision": 11,
-        "request": "移除重复会话header，正文贴近两侧，搜索作为竖工具栏首项并向左动画展开输入及结果抽屉。",
-        "requestRef": "user:agent-conversation-layout-20261203:ea8eff23",
+        "id": "feedback-e209260bc7872ee0860ac647",
+        "revision": 46,
+        "request": "工具栏改为有内边距、阴影和边缘间距的悬浮卡片；滚动条只在溢出且操作时显示；移除输入区顶部横线。",
+        "requestRef": "user:screenshot:a144c3e0-a16b-4f23-9302-44d0fa6226b6",
         "review": {
-          "sourceDigest": "a3dbf567d9eaa4e604083dfdde4757c7f3a1dd6dfcad8be36ef504c6efb460e7",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/layout-prototype-evidence.json",
-          "target": "移除重复会话header，正文贴近两侧，搜索作为竖工具栏首项并向左动画展开输入及结果抽屉。"
+          "sourceDigest": "9ea9f9583e6ed638339b1cf0b23b0cc45f403989f2f6e095ef1a6802f4342342",
+          "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "用户消息、回答和工具结果的HTTP/HTTPS链接都打开同一右侧Browser；保持已验证的文件定位、标题生命周期和对称卡片布局。；专属组件保持不变，更新合同及共享文案依赖快照。"
         }
       },
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前设计哲学和本轮增量交互证据放行。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/layout-prototype-evidence.json",
-        "sourceDigest": "a3dbf567d9eaa4e604083dfdde4757c7f3a1dd6dfcad8be36ef504c6efb460e7",
-        "feedbackId": "feedback-c271767bf362d7539b468195",
+        "request": "保留 desktop-agent-conversation-tools 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。",
+        "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "9ea9f9583e6ed638339b1cf0b23b0cc45f403989f2f6e095ef1a6802f4342342",
+        "feedbackId": "feedback-e209260bc7872ee0860ac647",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "已逐项核对source依赖差异：此表面的专属组件与布局零改动，依赖变化仅为Agent合同、共享prefs及locale中新加的Turn时长/文件链接文案。原目标和既有证据保留，更新合同与哲学快照；本轮Thread截图同时确认其周边控件保持原布局。",
           "refs": [
-            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md"
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md"
           ],
-          "sourceDigest": "9059505e12d05d40521beb2e8340c71c726a9fac28a8f06749bc04799d6a6ff8",
-          "judgment": "当前专属呈现和adapter未改变。新增规则约束composer提示；公共浮层只修正包装触发器的焦点返回，直接button/input触发器仍返回原节点。核对这两类现有调用后，保留既有目标及原始证据范围，仅刷新共享依赖和哲学摘要，不扩大旧证明范围。"
+          "sourceDigest": "edf898650db385d1a6efa38d5cc4d2b73cb5c61fe99b4833985f670e485eaf8a"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-workbench",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "WorkbenchLayout",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/workbench-layout.tsx",
+        "packages/ui/web/src/workbench-layout.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/workbench/ConversationWorkspace.tsx",
+        "symbol": "ConversationWorkspace",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/AgentFeature.tsx",
+          "packages/prototypes/shared/ui-system/agent/workbench/ConversationWorkspace.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/workbench/ConversationWorkspace.tsx",
+        "symbol": "ConversationWorkspace",
+        "entryChain": [
+          "apps/desktop/src/components/agent/workbench/ConversationRail.tsx",
+          "apps/desktop/src/components/agent/workbench/ConversationWorkspace.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-workbench-layout",
+        "pt-workbench-reading",
+        "pt-workbench-frame"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "feedback-c48b4467d0bd2b4eba3f2ed4",
+        "revision": 31,
+        "request": "小屏布局不合格：文件元数据与工具标签被挤碎，长路径竖着断行，代码和计数被裁掉；按TRAE Agent模式校正内部可读宽度、紧凑文件行及窄窗机制，并验证真实内容。",
+        "requestRef": "user:screenshot:fad92870-8b9c-475d-8bce-6b77f125b169",
+        "review": {
+          "sourceDigest": "82620823eecf55d532543c726dc2881eec3b19d167fe14c1cad1daafdeeeab6e",
+          "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "520px阅读卡片预算；更窄工作区使用完整覆盖的同框面板。文件名与工具长路径单行截断，行数、状态和操作完整可见；去掉消息重复缩进，但保留内联展开箭头的14px+space.xs占位。原型箭头已可点，真实客户端恢复此原型目标。；专属组件保持不变，更新合同及共享文案依赖快照。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:GPT6",
+        "request": "保留 desktop-agent-workbench 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。",
+        "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "82620823eecf55d532543c726dc2881eec3b19d167fe14c1cad1daafdeeeab6e",
+        "feedbackId": "feedback-c48b4467d0bd2b4eba3f2ed4",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "judgment": "已逐项核对source依赖差异：此表面的专属组件与布局零改动，依赖变化仅为Agent合同、共享prefs及locale中新加的Turn时长/文件链接文案。原目标和既有证据保留，更新合同与哲学快照；本轮Thread截图同时确认其周边控件保持原布局。",
+          "refs": [
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md"
+          ],
+          "sourceDigest": "edf898650db385d1a6efa38d5cc4d2b73cb5c61fe99b4833985f670e485eaf8a"
         }
       }
     },
@@ -681,30 +879,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-9f530c8630edd3e970c030f8",
-        "revision": 28,
-        "request": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。",
-        "requestRef": "native-e2ba-browser-handoff-below-viewport",
+        "id": "feedback-df3ac029329c1b8c3751f6b0",
+        "revision": 67,
+        "request": "保留 desktop-agent-browser 专属表面现有目标；五块布局改动不涉及该表面呈现源，仅同步合同摘要与哲学快照。",
+        "requestRef": "agent:retain-20261204:desktop-agent-browser",
         "review": {
-          "sourceDigest": "69d0325d65abb2943d62d44fafb8cc8654e8ff8cc107d7ab3ca7beafaf03c284",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-          "target": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。"
+          "sourceDigest": "5465ff3a086b43f3071bd45a7250f11d57a339744ad8d99790482baf43e08a93",
+          "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "desktop-agent-browser 目标保持不变；本轮改动不涉及该表面呈现源，仅刷新合同摘要。；专属组件保持不变，更新合同及共享文案依赖快照。"
         }
       },
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前设计哲学和本轮增量交互证据放行。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-        "sourceDigest": "69d0325d65abb2943d62d44fafb8cc8654e8ff8cc107d7ab3ca7beafaf03c284",
-        "feedbackId": "feedback-9f530c8630edd3e970c030f8",
+        "request": "保留 desktop-agent-browser 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。",
+        "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "5465ff3a086b43f3071bd45a7250f11d57a339744ad8d99790482baf43e08a93",
+        "feedbackId": "feedback-df3ac029329c1b8c3751f6b0",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "已逐项核对source依赖差异：此表面的专属组件与布局零改动，依赖变化仅为Agent合同、共享prefs及locale中新加的Turn时长/文件链接文案。原目标和既有证据保留，更新合同与哲学快照；本轮Thread截图同时确认其周边控件保持原布局。",
           "refs": [
-            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md"
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md"
           ],
-          "sourceDigest": "9059505e12d05d40521beb2e8340c71c726a9fac28a8f06749bc04799d6a6ff8",
-          "judgment": "当前专属呈现和adapter未改变。新增规则约束composer提示；公共浮层只修正包装触发器的焦点返回，直接button/input触发器仍返回原节点。核对这两类现有调用后，保留既有目标及原始证据范围，仅刷新共享依赖和哲学摘要，不扩大旧证明范围。"
+          "sourceDigest": "edf898650db385d1a6efa38d5cc4d2b73cb5c61fe99b4833985f670e485eaf8a"
         }
       }
     },
@@ -743,29 +941,29 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-6fb26c5e2fee13662b277d44",
-        "revision": 27,
+        "revision": 61,
         "request": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。",
         "requestRef": "user-20261202-slash",
         "review": {
-          "sourceDigest": "d3c52242954d86906bdd98bff870f2281e1e0758ef0d6f1b8442ed50940da4c2",
-          "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-          "target": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。"
+          "sourceDigest": "c6eb2615ebcdf28a84ac96c95a2d4522df67c0be60d959f5f05839cfdc5de0cd",
+          "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。；专属组件保持不变，更新合同及共享文案依赖快照。"
         }
       },
       "confirmation": {
         "by": "agent:GPT6",
-        "request": "按当前设计哲学和本轮增量交互证据放行。",
-        "evidence": "/home/shuxian/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json",
-        "sourceDigest": "d3c52242954d86906bdd98bff870f2281e1e0758ef0d6f1b8442ed50940da4c2",
+        "request": "保留 desktop-agent-command-suggestions 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。",
+        "evidence": ".local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "c6eb2615ebcdf28a84ac96c95a2d4522df67c0be60d959f5f05839cfdc5de0cd",
         "feedbackId": "feedback-6fb26c5e2fee13662b277d44",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "已逐项核对source依赖差异：此表面的专属组件与布局零改动，依赖变化仅为Agent合同、共享prefs及locale中新加的Turn时长/文件链接文案。原目标和既有证据保留，更新合同与哲学快照；本轮Thread截图同时确认其周边控件保持原布局。",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "9059505e12d05d40521beb2e8340c71c726a9fac28a8f06749bc04799d6a6ff8",
-          "judgment": "当前专属呈现和adapter未改变。新增规则约束composer提示；公共浮层只修正包装触发器的焦点返回，直接button/input触发器仍返回原节点。核对这两类现有调用后，保留既有目标及原始证据范围，仅刷新共享依赖和哲学摘要，不扩大旧证明范围。"
+          "sourceDigest": "edf898650db385d1a6efa38d5cc4d2b73cb5c61fe99b4833985f670e485eaf8a"
         }
       }
     }

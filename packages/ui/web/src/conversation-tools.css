@@ -1,4 +1,4 @@
-.pt-conversation-tools{position:absolute;top:var(--pt-space-sm);right:var(--pt-space-xs);z-index:20;display:flex;flex-direction:column;align-items:center;gap:2px}
+.pt-conversation-tools{position:absolute;top:var(--pt-space-md);right:var(--pt-space-md);z-index:20;display:flex;flex-direction:column;align-items:center;gap:var(--pt-space-xxs);padding:var(--pt-space-xxs);border:1px solid var(--pt-glass-border,var(--pt-border));border-radius:var(--pt-radius-lg);background:var(--pt-glass-surface,var(--pt-raised));box-shadow:var(--pt-shadow-soft);-webkit-backdrop-filter:blur(var(--pt-glass-blur,0));backdrop-filter:blur(var(--pt-glass-blur,0))}
 .pt-overlay.pt-conversation-search-drawer{width:min(340px,calc(100vw - 64px));min-width:0;padding:var(--pt-space-sm);box-sizing:border-box;transform-origin:right top;animation:pt-conversation-search-in var(--pt-motion-surface) var(--pt-motion-out) both}
 .pt-conversation-search-input{display:flex;align-items:center;gap:var(--pt-space-xxs)}
 .pt-conversation-search-input>.pt-field-frame{flex:1;min-width:0}

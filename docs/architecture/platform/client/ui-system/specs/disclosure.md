@@ -120,6 +120,8 @@ UI Owner管Disclosure；内容owner管状态。人员映射：OWNER_UNASSIGNED�
 - content=passive/interactive；默认 passive，interactive有焦点与draft政策。
 - `density="compact"` 用于密集详情行；`motion="height"` 显式启用局部高度过渡，其他调用保持即时显隐。
 - `appearance="inline"` 用于正文中的详情：标签和展开内容共用阅读起边，指示图标外悬一个图标槽。不增加面板填充、描边或额外内容缩进。
+- 提供 `onTitleActivate` 时，标题打开所指对象，旁边的箭头单独展开详情。
+  两者是相邻按钮；箭头通过标题获得可读名称，不形成嵌套按钮。
 
 禁止：关键错误默认藏、hover才展开、收起取消任务、无label chevron。
 

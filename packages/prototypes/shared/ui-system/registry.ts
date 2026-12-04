@@ -160,6 +160,7 @@ const IMPLEMENTED: Array<[CategoryId, string, string]> = [
   ['layout', 'Layout', '应用布局'],
   ['layout', 'Header', '头部容器'],
   ['layout', 'ResizablePanel', '可缩放面板'],
+  ['layout', 'WorkbenchLayout', '阅读区与右侧工作板'],
   ['layout', 'OverflowToolbar', '溢出工具条'],
   ['layout', 'OverflowHint', '溢出渐隐'],
   ['layout', 'SurfaceFade', '表面渐隐'],

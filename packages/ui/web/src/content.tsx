@@ -18,11 +18,12 @@ export function sanitizeDocument(html: string): string {
 }
 export interface CodeBlockProps extends HTMLAttributes<HTMLDivElement> {
   code: string; language?: string; label?: string; copyLabel?: string; copiedLabel?: string; lineNumbers?: boolean; actions?: ReactNode;
+  appearance?: 'editor';
 }
 interface CodeToken { content: string; color?: string }
 interface HighlightedCode { source: string; language: string; palette: string; tokens: CodeToken[][] }
 export function CodeBlock({ code, language = 'text', label, actions, copyLabel = 'Copy code', copiedLabel = 'Copied',
-  lineNumbers, className = '', ...props }: CodeBlockProps) {
+  lineNumbers, appearance, className = '', ...props }: CodeBlockProps) {
   const theme = useUITokens(), [highlighted, setHighlighted] = useState<HighlightedCode | null>(null);
   const palette = theme.color === getUITokens('dark').color ? 'github-dark' : 'github-light';
   useEffect(() => {
@@ -49,8 +50,8 @@ export function CodeBlock({ code, language = 'text', label, actions, copyLabel =
     }
     return rendered === content ? tokens : [{content}];
   }), [sourceLines, highlighted, code, language, palette]);
-  return <div {...props} className={`pt-code ${className}`}>
-    <div className="pt-code-toolbar"><span>{label ?? language}</span>
+  return <div {...props} className={`pt-code ${className}`} data-appearance={appearance}>
+    <div className="pt-code-toolbar"><span>{appearance === 'editor' ? '' : label ?? language}</span>
       <ActionGroup label="Code actions"><CopyButton actionId="code.copy" label={copyLabel} copiedLabel={copiedLabel} text={code} emphasis="quiet" density="compact" />{actions}</ActionGroup></div>
     <pre aria-label={label}><code>{lines.map((line, i) => <span className="pt-code-line" key={i}>{lineNumbers && <span className="pt-line-number" aria-hidden="true">{i+1}</span>}
         {line.map((token,j) => <span key={j} style={{color:token.color}}>{token.content}</span>)}{i < sourceLines.length-1 ? '\n' : ''}</span>)}</code></pre>

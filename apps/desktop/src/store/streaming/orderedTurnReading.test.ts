@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentTurnSourceDelivery } from '../../services/desktop_api';
 import {
-  consumeTurnReading, emptyTurnReading, orderedReadingText, reconcileTurnReading,
+  consumeTurnReading, emptyTurnReading, orderedReadingText, reconcileTurnReading, splitTurnReading,
 } from './orderedTurnReading';
 
 function event(sequence: number, eventType: string, data: Record<string, unknown> = {}, attemptId = 'a1'): AgentTurnSourceDelivery {
@@ -47,6 +47,20 @@ describe('Station ordered reading projection', () => {
   it('detects a missing non-reader event even when the last sequence matches', () => {
     const incomplete = deliveries.filter((item) => item.sequence !== 8);
     expect(reconcileTurnReading(emptyTurnReading(), incomplete, snapshot(8, 16, 9)).phase).toBe('unavailable');
+  });
+
+  it('folds intermediate text and tools without losing them or repeating the final answer', () => {
+    const record = reconcileTurnReading(emptyTurnReading(), deliveries, snapshot(8, 16, 9));
+    const original = JSON.stringify(record.rows);
+    const { process, answer } = splitTurnReading(record.rows);
+    expect(answer).toMatchObject({ kind: 'text', text: 'Final.', sequence: 15 });
+    expect(process.map(row => row.sequence)).toEqual([9, 10, 11, 13, 14]);
+    expect(process[2]).toMatchObject({ kind: 'text', text: 'Between tools.' });
+    expect(JSON.stringify(record.rows)).toBe(original);
+    const pending = splitTurnReading(record.rows.slice(0, -1));
+    expect(pending.answer).toBeUndefined();
+    expect(pending.process).toHaveLength(5);
+    expect(splitTurnReading([])).toEqual({ process: [], answer: undefined });
   });
 
   it('deduplicates exact rows and rejects a contradictory sequence', () => {

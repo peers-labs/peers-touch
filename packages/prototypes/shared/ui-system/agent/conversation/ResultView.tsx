@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   Alert, Button, CodeDiff, CopyButton, Dialog, Flex, Icon, IconButton, ListRow, ListSection,
-  Menu, Text, summarizeCodeDiff,
+  Link, Menu, MessageActions, Text, summarizeCodeDiff,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
 import { resultFileChanges, type ResultFileChange } from './result-state';
@@ -66,21 +66,22 @@ export function ResultView({ message, onRetry, onFork, onFeedback, onFollowUp }:
           {expanded && files.map(file => {
             const name = file.path.split('/').pop()!;
             return <ListRow key={file.path} wrap="never" data-pt-result-file={file.path}
-              label={<Button actionId={actionId(`file.${file.path}`)} emphasis="quiet" contentAlign="start"
-                fullWidth density="compact" title={file.path} onActivate={() => setReview([file])}>
+              label={<Link href={`computer:///${file.path.split('/').map(encodeURIComponent).join('/')}`}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, width: '100%' }}
+                title={file.path} onClick={event => { event.preventDefault(); setReview([file]); }}>
                 <Text tone={file.kind === 'added' ? 'success' : file.kind === 'deleted' ? 'danger' : 'warning'}>
                   <Icon iconId={file.kind === 'added' ? 'file-plus-corner' : 'file-diff'} size={16} />
                 </Text>
                 <Text truncate className="pa-result__filename">{name}</Text>
                 <Text tone="muted" truncate className="pa-result__path">{file.path}</Text>
-              </Button>}
+              </Link>}
               control={stats(file)} />;
           })}
           {totals.partial && <Text tone="muted" className="pa-result__note">{t('agent.result.partialCounts')}</Text>}
         </ListSection>
       )}
       {message.status !== 'streaming' && (
-        <Flex direction="row" align="center" gap={4} className="pa-result-actions"
+        <MessageActions className="pa-result-actions"
           role="group" aria-label={t('agent.result.actions')} data-pt-agent-result-actions={message.id}>
           {message.content && <CopyButton actionId={actionId('copy')} text={message.content}
             iconOnly copiedLabel={t('agent.result.copied')} aria-label={t('agent.result.copy')} title={t('agent.result.copy')}
@@ -105,7 +106,7 @@ export function ResultView({ message, onRetry, onFork, onFeedback, onFollowUp }:
               emphasis="quiet" density="compact" />
           </Menu>
           {message.feedback && <Text tone="muted" role="status">{t('agent.result.feedbackSaved')}</Text>}
-        </Flex>
+        </MessageActions>
       )}
       {copyFailed && <Alert tone="warning" title={t('agent.result.copyFailed')} />}
       {!!message.followUps?.length && onFollowUp && <Flex direction="row" gap={8} className="pa-msg__followups">

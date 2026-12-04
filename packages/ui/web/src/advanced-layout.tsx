@@ -22,8 +22,9 @@ export interface ResizablePanelProps extends HTMLAttributes<HTMLDivElement> {
   resizeEdge?: 'start' | 'end';
   /** App-owned class for the inner body wrapper (layout). */
   bodyClassName?: string;
+  resizeHandleProps?: HTMLAttributes<HTMLDivElement>;
 }
-export function ResizablePanel({size:supplied,defaultSize=320,onSizeChange:onChange,minimum=180,maximum=600,axis='horizontal',resizeEdge='end',label,children,style,open=true,bodyClassName='',...props}:ResizablePanelProps) {
+export function ResizablePanel({size:supplied,defaultSize=320,onSizeChange:onChange,minimum=180,maximum=600,axis='horizontal',resizeEdge='end',label,children,style,open=true,bodyClassName='',resizeHandleProps,...props}:ResizablePanelProps) {
   const [local,setLocal]=useState(defaultSize),size=supplied??local;
   const onSizeChange=(next:number)=>{setLocal(next);onChange?.(next);};
   const dragging=useRef<{id:number;position:number;size:number}|null>(null), root=useRef<HTMLDivElement>(null), id=useId();
@@ -33,12 +34,13 @@ export function ResizablePanel({size:supplied,defaultSize=320,onSizeChange:onCha
   return <div {...props} ref={root} className={`pt-resizable ${props.className??''}`}
     hidden={!open} style={{...(axis==='horizontal'?{width:clamp(size),height:'100%'}:{height:clamp(size),width:'100%'}),...style}}>
     <div id={id} className={`pt-resizable-body ${bodyClassName}`}>{children}</div>
-    <div role="separator" tabIndex={0} aria-label={label} aria-controls={id} aria-orientation={axis==='horizontal'?'vertical':'horizontal'}
+    <div {...resizeHandleProps} role="separator" tabIndex={0} aria-label={label} aria-controls={id} aria-orientation={axis==='horizontal'?'vertical':'horizontal'}
       aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={clamp(size)} className="pt-resize-handle" data-axis={axis} data-edge={resizeEdge}
       onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);dragging.current={id:e.pointerId,position:axis==='horizontal'?e.clientX:e.clientY,size:clamp(size)};}}
       onPointerMove={e=>{const active=dragging.current;if(active?.id!==e.pointerId)return;onSizeChange(clamp(active.size+((axis==='horizontal'?e.clientX:e.clientY)-active.position)*direction));}}
       onPointerUp={e=>{if(dragging.current?.id===e.pointerId){dragging.current=null;e.currentTarget.releasePointerCapture(e.pointerId);}}}
       onPointerCancel={()=>{dragging.current=null;}} onLostPointerCapture={()=>{dragging.current=null;}}
+      onDoubleClick={()=>onSizeChange(clamp(defaultSize))}
       onKeyDown={e=>{
         const backwards=axis==='horizontal'?'ArrowLeft':'ArrowUp', forwards=axis==='horizontal'?'ArrowRight':'ArrowDown';
         if(![backwards,forwards,'Home','End'].includes(e.key))return;e.preventDefault();e.stopPropagation();
