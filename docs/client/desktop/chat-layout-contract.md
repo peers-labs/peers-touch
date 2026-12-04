@@ -138,6 +138,9 @@ Desktop may use virtualized message lists, but virtualization must preserve the 
 - Loading older messages MUST preserve the visible anchor.
 - A newly mounted Topic starts following its tail. Unmeasured row estimates MUST not detach that state; an actual reader scroll or explicit message navigation takes over.
 - New message auto-scroll only applies when the user is at bottom.
+- Chat and Agent use activity-only scrollbar paint. Empty content, pointer hover,
+  focus and programmatic tail following never reveal a thumb. Actual reader
+  scrolling reveals it briefly, and its disappearance does not change content width.
 - Hover bars and context menus MUST remain anchored to the rendered message while virtualization updates.
 - If the selected message unmounts due to virtualization, any attached floating action surface MUST close or re-anchor safely.
 - The last message bottom edge MUST stay above `ComposerRect` with `chat.scroll.bottomClearance`.
@@ -153,7 +156,7 @@ Desktop composer requirements:
 - Conversation and thread scroll hosts consume the shell's quiet scrollbar
   grammar: a 4px painted neutral thumb inside a transparent lane. They must
   not define a white thumb or standard properties that override the WebKit
-  inset styling.
+  inset styling. Chat and Agent reveal that paint only during actual reader scrolling.
 - Reply/edit context rows are reserved above the input.
 - Keyboard shortcuts MUST not steal focus from message text selection.
 - Send, attach, emoji, mention, and voice/file affordances must be keyboard reachable when present.

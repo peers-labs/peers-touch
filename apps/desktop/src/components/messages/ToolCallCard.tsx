@@ -38,7 +38,8 @@ import { WorkspaceToolReadCard } from './WorkspaceToolReadCard';
 import { isWorkspaceSearch, readWorkspaceToolPresentation, workspaceToolSummary } from '../../services/toolWorkspacePresentation';
 import { parseDelegationResults } from '../../store/chat';
 import { usePortalStore } from '../../store/portal';
-import { readToolFileChanges } from '../../services/toolFileChanges';
+import { readToolFileChanges, readToolFileLocations } from '../../services/toolFileChanges';
+import { openAgentBrowserLocation, openToolFileLocation } from '../../services/workbenchLocations';
 
 // LobeHub/antd Tag color values mapped to north-star status tones.
 type ToolTagTone = 'neutral' | 'success' | 'error' | 'warning' | 'processing';
@@ -222,9 +223,13 @@ function WebFetchToolCard({ tool }: { tool: ToolCallInfo }) {
         <a
           className="sc-tool-link"
           href={displayUrl}
-          target="_blank"
           rel="noreferrer"
-          onClick={(event) => event.stopPropagation()}
+          onClick={event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault(); event.stopPropagation();
+            void openAgentBrowserLocation(displayUrl);
+          }}
+          data-pt-tool-open-url={displayUrl}
         >
           {displayUrl}
         </a>
@@ -576,6 +581,7 @@ export function ToolCallItem({
   const workspacePresentation = readWorkspaceToolPresentation(tool);
   const workspaceSummary = workspaceToolSummary(tool);
   const fileChanges = readToolFileChanges(tool);
+  const fileLocations = readToolFileLocations(tool);
   const live = useRef(false);
   if (motionActive) live.current = true;
   const running = motionActive && tool.pending && (tool.status === 'pending' || tool.status === 'approved');
@@ -700,6 +706,10 @@ export function ToolCallItem({
       open={visibleExpanded}
       onOpenChange={setExpanded}
       triggerProps={triggerProps}
+      onTitleActivate={fileChanges ? () => {
+        if (fileLocations.length === 1) void openToolFileLocation(tool.id, fileLocations[0]);
+        else setExpanded(!visibleExpanded);
+      } : undefined}
       data-pt-agent-tool-call={tool.id}
       data-pt-agent-tool-turn={turnId}
       data-pt-agent-tool-message={messageId}
@@ -748,6 +758,12 @@ export function ToolCallItem({
       </span>}
     >
         <div className="sc-tool-item__body">
+          {fileLocations.length > 1 && <div className="sc-tool-stack">
+            {fileLocations.map(path => <Button key={path} actionId={`tool.workspace.open.${tool.id}.${path}`}
+              emphasis="quiet" density="compact" contentAlign="start" fullWidth
+              label={path} data-pt-tool-open-location={path}
+              onActivate={() => { void openToolFileLocation(tool.id, path); }} />)}
+          </div>}
           {tool.name === 'ask_user' && <ClarificationQuestion key={tool.id} tool={tool} />}
           {(tool.name === 'todo_write' || tool.name === 'todo_update') && (
             <TodoToolCard key={tool.id} tool={tool} />

@@ -48,7 +48,10 @@ reader. `chatRuntime` owns the bounded Topic/Turn/Attempt reading cache inside
 the Station/actor/Session-epoch scope. Live delivery, recovery, historical
 reopening and gap repair share its reducer and the original replay owner.
 Boundary counts validate all durable events, including invisible progress.
-Rendering and copying never replace the stream with a flattened final answer.
+Rendering retains the original event stream in the folded Turn record and
+shows its final answer by default. Copy writes only that final answer; export
+retains the entire Turn in original event order. Neither action rewrites the
+Station event ledger or the reading cache.
 Final-answer identity and execution status remain Station facts; tool details,
 approval and artifact versions retain their existing owners.
 
@@ -221,6 +224,98 @@ permissions and returns results without owning the turn. Missing capabilities
 degrade or reject before execution.
 
 ## 7. Canonical Turn Lifecycle
+
+### 7.0 Execution space and Turn resources — review candidate
+
+The execution space is selected while creating a Conversation. The user chooses
+an existing workspace, an isolated worktree, a task directory or a provided
+sandbox. The existing runtime/workspace owner validates and binds the choice
+once. The binding fixes the execution owner and space identity; later
+Turns cannot replace that space. Session ID, epoch and private runtime home
+remain mutable under the original reset/fencing lifecycle. The Conversation exposes a compact read-only space
+summary. A different execution space requires a new Conversation. Reset may
+recover the same space and never acts as an implicit space switch.
+
+The selected execution space is the executor's working directory. The original
+runtime manager resolves the Conversation binding and passes that directory
+explicitly; its private session home stores only session state and credentials.
+Reset deletes only manager-owned session data, increments the session epoch and
+reopens in the same execution space. It never removes a selected project,
+worktree or resource directory. Provisioned sandbox/task-space cleanup belongs
+to the original space owner at Conversation teardown, independently of session
+reset. The actor/device default locator is only a creation suggestion.
+
+Resource directories are independent inputs. A user may add, remove or replace
+them without changing the execution binding or approval policy. The device
+resource owner is extended to hold a stable opaque input reference independently
+of its existing short-lived execution grants. It registers multiple selected
+directories under actor/device scope, retaining canonical identity and selected
+read extent locally. Choosing a resource is not write or shell authorization.
+Directories remain references, not recursive uploads. Station resolves the
+requested references during the original context assembly and attributes
+included, omitted or unavailable resources to the corresponding Turn.
+
+The stable reference owns user intent; a fresh read ticket owns current access.
+The original resource owner renews a ticket only for the same actor, source
+device, canonical directory identity and bounded read extent. Expiry or worker
+teardown retires tickets, not the saved selection. Independent revocation,
+missing/redirected roots and unavailable devices reject new reads explicitly.
+Station asks the original device/connector owner for bounded content through its
+registered resource-read capability and records the actual snapshot in the
+ContextLedger. No path string or stale ticket is treated as restored authority.
+
+| Target | Resource change | Original owner |
+|---|---|---|
+| Unsent draft | Add, remove or replace before Send | Composer draft |
+| Pending Turn | Edit the same queue entry with revision/idempotency checks | Turn Admission Service |
+| Pre-dispatch Direct Turn | Amend only while the original admission fence allows it | Turn Admission Service |
+| Direct Turn at `running_tool` / `settled` | Submit a typed resource direction against exact attempt/batch/iteration; show accepted-pending until the original continuation consumes it | Turn direction and continuation |
+| External, already-consumed, blocked or unknown-effect boundary | Show the specific unavailability; retain target/resources and offer explicit queue/follow-up | Original runtime readiness and admission |
+| Finished Turn | Open a new branch or follow-up seeded from that Turn; keep the original history and attribution intact | Message revision/branch |
+
+The target is always explicit. Selecting another Turn never moves resources
+from the current draft. Promotion and context assembly validate the committed
+resource revision, current read authority and original execution binding.
+Missing directories, disconnected devices or revoked scopes preserve the input
+and name the affected resource with a retry/reselect action. A late result cannot
+attach to a different draft, Turn or resource revision.
+
+Pending queue changes extend the original text-edit command to typed resource
+references; they do not cancel and resubmit the Turn. Execution-space grants
+remain immutable. Resource read scopes are validated independently rather than
+being folded into the execution grant equality test. `ClientResourceRef` remains
+the capability dispatch/grant envelope and is not reused as user input.
+The original equality check continues to fence all captured execution grants;
+new resource inputs use their separate read tickets. No broad relaxation of
+captured grant comparison is permitted. Resource-only directions require an
+explicit extension of the original typed direction payload and application
+snapshot; plain-text directions do not provide this feature by themselves.
+Withdrawal keeps the original selected resources readable. A boundary closes
+without applying a direction leaves it unapplied, never silently retargeted.
+
+### 7.0A Composer plugin families — review candidate
+
+The `+` menu consumes small presentation contributions from the installed
+capability inventory. Its first level contains one entry per plugin family.
+The built-in **General** family offers file/directory selection, attachment
+upload, recent context and plugin binding. Skills and third-party families
+contribute their own actions. Lark documents and contacts belong to the Lark
+family; HTTP, stdio and MCP are runtime adapters, not user-facing families.
+
+Each contribution declares a stable family ID, localized label, icon and
+ordered actions. An action either selects a resource, selects an already bound
+capability or opens the original install/authorization/binding flow. Readiness,
+installation, credentials and Agent binding retain their existing owners.
+Pending, denied and disconnected states return to the same target and preserve
+the draft. Composer selection never marks an unbound plugin as ready.
+
+Discovery uses upstream metadata through the existing signed catalog flow.
+Curated third-party descriptors live under
+`packages/agent-catalog/third-party/<publisher>/<package>/`; this is metadata
+source for the original publisher snapshot, not a second runtime registry or
+installation store. Only a version-pinned, integrity-checked supported package
+may be offered for installation. Family presentation cannot authorize tools,
+expand account scope or execute imported upstream code.
 
 ```text
 SUBMITTED -> QUEUED | ADMITTED -> CONTEXT_BUILDING -> RUNNING

@@ -3,6 +3,8 @@ kind: pitfall
 title: UA-default scrollbars paint thick admin chrome inside the quiet frame
 status: active
 owns:
+  - packages/ui/web/src/scrollarea.css
+  - packages/ui/web/src/layout.tsx
   - packages/prototypes/shared/ui-system/design-directions.css
   - packages/prototypes/shared/ui-system/chat/chat.css
   - packages/prototypes/portal/src/App.tsx
@@ -88,6 +90,32 @@ the feature swaps to single pane and the detail sheet goes full-bleed below
 560px. A previous `min-width: 640px` floor was removed: it clipped the
 self bubbles, avatars and status text at the frame edge under extreme
 squeeze instead of reflowing.
+
+Agent and IM conversations use the shared `ScrollArea scrollbarVisibility="activity"`.
+Its idle thumb is transparent; scrolling following wheel, keyboard, touch or
+scrollbar dragging reveals it. Hover, pointer motion, focus and programmatic
+message anchoring alone never do,
+then the owned 600ms timer hides only paint. `overflow:auto` suppresses bars for
+short content. The original forwarded viewport and native scroll events remain
+the owner of offset and message anchors. Never toggle scrollbar width/display
+or replace the scrolling element to hide it: that moves the reading track.
+The shared token retains the 10px lane and 3px thumb inset in both hosts.
+Verify real wheel movement, idle paint, unchanged content width/offset, short
+content and timer cleanup. C16 rejects an idle painted thumb or competing
+standard properties that override the WebKit skin.
+
+The original Linux U07 long-message Journey also exposed delayed idle paint:
+the 600ms callback fired and cleared its timer, but React's `setActive(false)`
+remained queued for over 15 seconds. No later scroll occurred and the viewport
+remained connected. The primitive therefore owns `data-scrollbar-active`
+through its viewport ref and timer, independently of business render commits.
+React does not render that paint attribute; neither the page nor the observer
+writes it. Mode changes reset intent and paint, and mode changes or unmount
+clear the timer. Preserve forwarded refs and the native viewport across
+message rerenders. Do not force unrelated pending React work to commit just
+to hide a scrollbar. The regression test suspends a business transition and
+checks idle paint before any React flush; the original Native Journey still
+proves actual scrolling, visible pixels and cleanup.
 
 ## What guards against regression
 

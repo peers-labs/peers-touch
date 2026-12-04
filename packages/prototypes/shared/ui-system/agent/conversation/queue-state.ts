@@ -1,8 +1,11 @@
 import type { ComposerDraft, ConversationSession } from './composer-state';
 
-export const activeDraft = (session: ConversationSession) => session.queueEdit?.draft ?? session.draft;
+export const activeDraft = (session: ConversationSession) => session.directionEdit?.draft ?? session.queueEdit?.draft ?? session.draft;
 
 export function changeActiveDraft(session: ConversationSession, patch: Partial<ComposerDraft>): ConversationSession {
+  if (session.directionEdit) return { ...session, directionEdit: {
+    ...session.directionEdit, draft: { ...session.directionEdit.draft, ...patch },
+  } };
   return session.queueEdit
     ? { ...session, queueEdit: { ...session.queueEdit, draft: { ...session.queueEdit.draft, ...patch } } }
     : { ...session, draft: { ...session.draft, ...patch } };
@@ -10,7 +13,7 @@ export function changeActiveDraft(session: ConversationSession, patch: Partial<C
 
 export function beginQueueEdit(session: ConversationSession, id: string): ConversationSession {
   const item = session.queue.find(request => request.id === id);
-  if (!item || session.queueEdit) return session;
+  if (!item || session.queueEdit || session.directionEdit) return session;
   return { ...session, paused: true, queueEdit: {
     id, draft: structuredClone(item.draft), wasPaused: session.paused,
   } };
@@ -67,6 +70,6 @@ export function admitQueued(
         timestamp: labels.timestamp, model: request.draft.modelId, content: '', thinkingDone: false,
         thinking: labels.thinking(request.draft) },
     ],
-    running: { id: assistantId, draft: structuredClone(request.draft) },
+    running: { id: assistantId, draft: structuredClone(request.draft), boundary: 'settled' },
   };
 }

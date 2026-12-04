@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resultFileChanges, requestForResult } from './result-state';
+import { resultAnswerText, resultFileChanges, resultTurnExport, requestForResult } from './result-state';
 import { createWorkspace, forkTopic, restoreWorkspace, sessionKey } from './workspace-state';
 import type { ConversationMessage, ToolCallView } from './types';
 
@@ -59,7 +59,10 @@ describe('result ownership', () => {
     session.draft.text = 'keep draft';
     session.queue = [{ id: 'keep', draft: structuredClone(session.draft) }];
     const next = restoreWorkspace(JSON.stringify(state)).sessions[key];
-    expect(next.messages[1].tools).toHaveLength(3);
+    expect(next.messages[1].tools?.filter(tool => tool.kind === 'file-write')).toHaveLength(3);
+    expect(next.messages[1].tools?.map(tool => tool.id)).toEqual([
+      'short-result-read', 'short-result-report', 'short-result-design', 'short-result-data',
+    ]);
     expect(next.draft.text).toBe('keep draft');
     expect(next.queue[0].id).toBe('keep');
     session.messages = [session.messages[0], { ...legacy, content: 'my edited result', feedback: 'up' }];
@@ -67,4 +70,66 @@ describe('result ownership', () => {
     expect(retained).toMatchObject({ content: 'my edited result', feedback: 'up' });
     expect(retained.tools).toBeUndefined();
   });
+});
+
+const message: ConversationMessage = {
+  id: 'answer', turnId: 'turn', role: 'assistant', status: 'cancelled', timestamp: 'now',
+  content: 'stale flattened content',
+  parts: [
+    { id: 'thought', kind: 'thought', text: 'reasoning marker', done: true },
+    { id: 'progress', kind: 'text', phase: 'progress', text: 'progress marker' },
+    { id: 'first', kind: 'tool', tool: {
+      id: 'first', kind: 'file-write', title: 'first write', path: 'same.md', status: 'completed',
+      diffBefore: '', diffAfter: '```markdown\nfirst version\n```', exitCode: 0,
+    } },
+    { id: 'second', kind: 'tool', tool: {
+      id: 'second', kind: 'file-write', title: 'second write', path: 'same.md', status: 'cancelled',
+      diffBefore: 'first version', diffAfter: 'partial version', readContent: '',
+      errorText: 'stopped marker', stderrTruncated: true,
+      lines: [{ id: 'line', stream: 'stderr', text: 'partial stderr marker' }],
+    } },
+    { id: 'notice', kind: 'notice', text: 'notice marker', tone: 'warning' },
+    { id: 'source', kind: 'references', entries: [
+      { id: 'source', kind: 'tool', label: 'source marker', state: 'included' },
+    ] },
+    { id: 'final', kind: 'text', phase: 'answer', text: 'final answer marker' },
+  ],
+};
+
+it('copies only recorded answer bytes even with missing or different flattened content', () => {
+  expect(resultAnswerText(message)).toBe('final answer marker');
+  expect(resultAnswerText({ ...message, content: undefined })).toBe('final answer marker');
+  expect(resultAnswerText({ ...message, parts: [] })).toBe('');
+});
+
+it('exports recorded order, repeated writes and partial receipts without duplicating the answer', () => {
+  const output = resultTurnExport(message);
+  let cursor = -1;
+  for (const marker of ['reasoning marker', 'progress marker', 'first write', 'second write',
+    'notice marker', 'source marker', 'final answer marker']) {
+    const next = output.indexOf(marker, cursor + 1);
+    expect(next).toBeGreaterThan(cursor);
+    cursor = next;
+  }
+  expect(output).not.toContain('stale flattened content');
+  expect(output.match(/final answer marker/g)).toHaveLength(1);
+  expect(output.match(/"path": "same.md"/g)).toHaveLength(2);
+  expect(output).toContain('"exitCode": 0');
+  expect(output).toContain('"readContent": ""');
+  expect(output).toContain('partial stderr marker');
+  expect(output).toContain('"stderrTruncated": true');
+  expect(output).toContain('stopped marker');
+  expect(output).toContain('````json');
+});
+
+it('retains flat prototype facts while explicitly declining to invent event order', () => {
+  const flat = { ...message, parts: undefined, thinking: 'flat thought', tools: [
+    { id: 'read', kind: 'file-read' as const, title: 'empty read', status: 'completed' as const, readContent: '' },
+  ] };
+  expect(resultAnswerText(flat)).toBe('stale flattened content');
+  const output = resultTurnExport(flat);
+  expect(output).toContain('no recorded event order');
+  expect(output).toContain('flat thought');
+  expect(output).toContain('"readContent": ""');
+  expect(output).toContain('stale flattened content');
 });

@@ -329,7 +329,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   };
   const prefs = usePrefs();
   const [providers, setProviders] = useState(INITIAL_PROVIDERS);
-  const [defaultModel, setDefaultModel] = useState(modelKey('openai', 'gpt-5.4'));
+  const [defaultModel, setDefaultModel] = useState(modelKey('ark', 'doubao-seed-2.1-pro'));
   const aiCatalog = { providers, defaultModel };
   const t = makeTranslate(prefs.locale);
   const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() =>

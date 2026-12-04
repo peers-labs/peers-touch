@@ -73,6 +73,19 @@ pub(crate) fn apply(
 }
 
 #[cfg(not(target_os = "macos"))]
+pub(crate) fn target_frame_size(
+    geometry: WindowGeometry,
+    inner: tauri::PhysicalSize<u32>,
+    outer: tauri::PhysicalSize<u32>,
+    scale: f64,
+) -> tauri::LogicalSize<f64> {
+    tauri::LogicalSize::new(
+        geometry.width() + f64::from(outer.width.saturating_sub(inner.width)) / scale,
+        geometry.height() + f64::from(outer.height.saturating_sub(inner.height)) / scale,
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn read(
     window: &Window<tauri::Wry>,
     geometry: WindowGeometry,
@@ -85,6 +98,7 @@ pub(crate) fn read(
     let inner = window.inner_size().map_err(|error| error.to_string())?;
     let outer = window.outer_size().map_err(|error| error.to_string())?;
     let size = outer.to_logical::<f64>(scale);
+    let target = target_frame_size(geometry, inner, outer, scale);
     let frame = Frame {
         x: position.x,
         y: position.y,
@@ -95,8 +109,8 @@ pub(crate) fn read(
         frame,
         Frame::around(
             frame.center(),
-            geometry.width() + f64::from(outer.width.saturating_sub(inner.width)) / scale,
-            geometry.height() + f64::from(outer.height.saturating_sub(inner.height)) / scale,
+            target.width,
+            target.height,
         ),
     ))
 }

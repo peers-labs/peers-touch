@@ -38,7 +38,7 @@ import {
   RichTextEditor, ScrollArea, SearchField, SecretValue, SectionNav, Segmented, Select, Sheet,
   ShortcutField, ShortcutHint, SideNav, Skeleton, SlashCommandMenu, Slider, Spin, SplitButton,
   Statistic, Steps, SurfaceFade, Switch, Tabs, Tag, Text, TextArea, TextField, TimeField, Toggle,
-  ToggleGroup, Tooltip, Tree, TreeSelect, VideoPlayer, ViewErrorBoundary, VirtualList,
+  ToggleGroup, Tooltip, Tree, TreeSelect, VideoPlayer, ViewErrorBoundary, VirtualList, WorkbenchLayout,
   createFeedbackChannel, geometry, useFormController,
 } from '@peers-touch/ui';
 import type { Availability, ResourceView } from '@peers-touch/ui';
@@ -433,7 +433,12 @@ function LayoutStage({ id }: { id: string }) {
         <Card appearance="plain" heading="组内内容"><Text>共享父级表面，不增加一层边框。</Text></Card>
       </Flex></Card>;
     case 'Divider': return <Divider />;
-    case 'ScrollArea': return <ScrollArea maxHeight={84}><Flex gap={6}>{Array.from({ length: 5 }, (_, i) => <Box key={i}>滚动行 {i + 1}</Box>)}</Flex></ScrollArea>;
+    case 'ScrollArea': return <Flex gap={8}>
+      <ScrollArea maxHeight={84} scrollbarVisibility="activity" aria-label="溢出内容，操作时显示滚动条">
+        <Flex gap={6}>{Array.from({ length: 5 }, (_, i) => <Box key={i}>滚动行 {i + 1}</Box>)}</Flex>
+      </ScrollArea>
+      <ScrollArea maxHeight={84} scrollbarVisibility="activity" aria-label="短内容，无滚动条"><Box>只有一行</Box></ScrollArea>
+    </Flex>;
     case 'Layout':
     case 'Header': return <div style={{ height: 168 }}><Layout header={<Box tone="primary">头部</Box>} sidebar={<Box>侧栏</Box>}>
       <div style={{ height: '100%', display: 'grid', placeItems: 'center' }}><Box>主区</Box></div></Layout></div>;
@@ -457,9 +462,26 @@ function LayoutStage({ id }: { id: string }) {
     default: return null;
   }
 }
+function WorkbenchLayoutStage({ c }: { c: Ctx }) {
+  const [width, setWidth] = useState(260);
+  return <div style={{ display: 'flex', width: '100%', height: 220 }}>
+    <WorkbenchLayout preferredWidth={width} panel={geometry => (
+      <ResizablePanel size={geometry.size} minimum={geometry.minimum} maximum={geometry.maximum}
+        defaultSize={260} resizeEdge="start" label="调整工作板宽度" onSizeChange={setWidth}>
+        <Text>{c.L('文件工作板', '文件工作板 · 保持完整名称和一致的上下边界')}</Text>
+        <Button actionId="el.workbench.open" label="打开文件" availability={c.unavailable} />
+      </ResizablePanel>
+    )}>
+      <Text>{c.L('会话阅读区', '会话阅读区 · 窄容器覆盖，宽容器保留独立阅读空间')}</Text>
+    </WorkbenchLayout>
+  </div>;
+}
 const LAYOUT_IDS = ['Flex', 'Center', 'Grid', 'Block', 'Card', 'Divider', 'ScrollArea', 'Layout', 'Header',
   'ResizablePanel', 'OverflowToolbar', 'OverflowHint', 'SurfaceFade'];
-const LAYOUT: Record<string, Renderer> = Object.fromEntries(LAYOUT_IDS.map(id => [id, () => <LayoutStage id={id} />]));
+const LAYOUT: Record<string, Renderer> = {
+  ...Object.fromEntries(LAYOUT_IDS.map(id => [id, () => <LayoutStage id={id} />])),
+  WorkbenchLayout: c => <WorkbenchLayoutStage c={c} />,
+};
 
 /* ── content ──────────────────────────────────────────────────────────── */
 function ContentStage({ id, c }: { id: string; c: Ctx }) {
@@ -807,7 +829,7 @@ const WIDE = new Set<string>([
   'VirtualList', 'Pagination', 'Descriptions', 'Statistic', 'Tabs', 'Accordion', 'Collapsible',
   'Breadcrumb', 'Steps', 'SideNav', 'SectionNav', 'PageHeader', 'Grid', 'Block', 'Card', 'Divider',
   'ConversationIndex',
-  'ScrollArea', 'Layout', 'Header', 'ResizablePanel', 'ResizableNavigationRail', 'OverflowHint',
+  'ScrollArea', 'Layout', 'Header', 'ResizablePanel', 'WorkbenchLayout', 'ResizableNavigationRail', 'OverflowHint',
   'SurfaceFade', 'Paragraph', 'ListSection', 'ListRow', 'Image', 'ImageViewer', 'HtmlPreview',
   'ImageGrid', 'Lightbox', 'IdentityCard',
   'MomentCard', 'MomentAuthor', 'MomentTrustMeta', 'MomentReactionBar',

@@ -37,10 +37,10 @@ export function WorkspaceToolReadCard({ tool, presentation }: {
     data-pt-tool-read-bytes={presentation.kind === 'read' ? presentation.bytesRead : undefined}
     data-pt-tool-read-truncated={presentation.kind === 'read' ? String(presentation.truncated) : undefined}
     data-pt-tool-read-missing={presentation.kind === 'read' ? String(presentation.missing) : undefined}>
-    <div className="sc-tool-row sc-tool-subcard__head">
+    <div className="sc-tool-row sc-tool-subcard__head sc-tool-location-head">
       {presentation.kind === 'read' ? <FileText size={13} /> : <Folder size={13} />}
-      <span>{t(`chat.message.toolCall.workspace.${presentation.kind}`)}</span>
-      <code className="sc-tool-code" title={presentation.path}>{presentation.path}</code>
+      <span className="sc-tool-location-head__label">{t(`chat.message.toolCall.workspace.${presentation.kind}`)}</span>
+      <code className="sc-tool-code sc-tool-location-head__path" title={presentation.path}>{presentation.path}</code>
       {(presentation.kind !== 'read' || !presentation.missing)
         && action(presentation.path, presentation.kind === 'read' ? 'file' : 'directory',
           t('chat.message.toolCall.workspace.openCurrent'))}

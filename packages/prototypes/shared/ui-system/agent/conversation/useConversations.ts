@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { makeTranslate, usePrefs } from '../../prefs';
 import { resolveModel, type AiCatalog } from '../../ai-catalog';
-import { draftId, emptyDraft, type ComposerDraft, type ConversationSession } from './composer-state';
+import { carryDraftResources, draftId, emptyDraft, returnDirectionToDraft, submitResourceDirection, type ComposerDraft, type ConversationSession } from './composer-state';
 import { activeDraft, admitQueued, beginQueueEdit, changeActiveDraft, finishQueueEdit, reorderQueue } from './queue-state';
 import { extensionsForAgent } from '../profile/profile-data';
 import { requestForResult } from './result-state';
 import { OUTPUT_EXAMPLES, OUTPUT_EXAMPLE_TITLE } from './output-examples';
 import type { AttachmentView } from './types';
+import { WORKSPACE_CHOICES } from './composer-data';
 import {
   CONVERSATION_STORAGE_KEY, createTopic, discardTopics, forkTopic, relatedTopics,
-  restoreWorkspace, selectTopic, sessionKey,
+  restoreWorkspace, selectTopic, sessionKey, bindExecutionSpace,
 } from './workspace-state';
 
 /** Topics, selection, drafts and timers have one atomic workspace owner. */
@@ -94,15 +95,18 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
           if (current?.running?.id !== running.id) return previous;
           return { ...previous, [sessionKey]: {
             ...current, running: null,
+            directions: current.directions?.map(direction => direction.status === 'pending'
+              && direction.turnId === running.id ? { ...direction, status: 'unapplied' } : direction),
             messages: current.messages.map(message => message.id === running.id
               ? { ...message, status: 'completed', thinkingDone: true,
                 content: t('agent.reply.prototypeAck', {
-                  workspace: running.draft.workspaceId, model: running.draft.modelId,
+                  workspace: WORKSPACE_CHOICES.find(choice => choice.id === current.executionSpaceId)?.label ?? '',
+                  model: running.draft.modelId,
                 }) }
               : message),
           } };
         });
-      }, 4000);
+      }, 20000);
       timers.current.set(sessionKey, { id: running.id, timer });
     }
   }, [sessions, prefs.locale]);
@@ -110,6 +114,20 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
   useEffect(() => () => {
     for (const handle of timers.current.values()) window.clearTimeout(handle.timer);
   }, []);
+
+  // Prototype-only continuation: show accepted-pending before the usable boundary applies it.
+  useEffect(() => {
+    if (!Object.values(sessions).some(item => item.running?.boundary === 'settled'
+      && item.directions?.some(direction => direction.turnId === item.running?.id && direction.status === 'pending'))) return;
+    const timer = window.setTimeout(() => setSessions(previous => Object.fromEntries(
+      Object.entries(previous).map(([id, item]) => [id, { ...item,
+        directions: item.directions?.map(direction => direction.status === 'pending'
+          && direction.turnId === item.running?.id && item.running.boundary === 'settled'
+          ? { ...direction, status: 'applied' as const } : direction),
+      }]),
+    )), 1200);
+    return () => window.clearTimeout(timer);
+  }, [sessions]);
 
   const update = (change: (current: ConversationSession) => ConversationSession) => {
     setSessions(previous => {
@@ -122,8 +140,10 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
     update(current => changeActiveDraft(current, patch));
   const send = () => {
     update(current => {
+      if (!current.executionSpaceId) return current;
       const selection = resolveModel(catalog, activeDraft(current).modelId);
       if (selection.unavailable) return current;
+      if (current.directionEdit) return submitResourceDirection(current);
       if (current.queueEdit) return finishQueueEdit({ ...current,
         queueEdit: { ...current.queueEdit, draft: { ...current.queueEdit.draft, modelId: selection.id } },
       }, true);
@@ -134,12 +154,14 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
       });
       return {
         ...current, queue: [...current.queue, { id: draftId(), draft }],
-        draft: { ...current.draft, text: '', attachments: [] },
+        draft: { ...current.draft, text: '', attachments: [], resources: [] },
       };
     });
   };
   const stop = () => update(current => ({
     ...current, running: null, paused: true,
+    directions: current.directions?.map(direction => direction.status === 'pending'
+      ? { ...direction, status: 'unapplied' } : direction),
     queueEdit: current.queueEdit ? { ...current.queueEdit, wasPaused: true } : undefined,
     messages: current.messages.map(message => message.id === current.running?.id
       ? { ...message, status: 'cancelled', thinkingDone: true,
@@ -161,6 +183,64 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
     session, draft: session ? activeDraft(session) : undefined,
     topicId, storageUnavailable, composerRef, changeDraft, send, stop, answerClarification,
     topics: workspace.topics,
+    bindSpace: (id: string) => update(current => bindExecutionSpace(current, id)),
+    resourceTargets: [
+      { id: 'draft', label: prefs.locale === 'zh-CN' ? '下一轮' : 'Next turn' },
+      ...session?.queue.map((item, i) => ({ id: `queue:${item.id}`,
+        label: `${prefs.locale === 'zh-CN' ? '待执行' : 'Queued'} ${i + 1} · ${item.draft.text.slice(0, 20)}` })) ?? [],
+      ...(session?.running ? [{ id: `running:${session.running.id}`,
+        label: prefs.locale === 'zh-CN' ? '当前执行 · 追加资源' : 'Running · Add direction' }] : []),
+      ...session?.messages.filter(message => message.role === 'user').map(message => ({
+        id: `history:${message.id}`, label: `${prefs.locale === 'zh-CN' ? '从此轮次新建分支' : 'Branch from turn'} · ${message.content?.slice(0, 20) ?? ''}`,
+      })) ?? [],
+    ],
+    resourceTarget: session?.directionEdit ? `running:${session.directionEdit.turnId}`
+      : session?.queueEdit ? `queue:${session.queueEdit.id}` : 'draft',
+    selectResourceTarget: (id: string) => {
+      if (id === (session?.directionEdit ? `running:${session.directionEdit.turnId}`
+        : session?.queueEdit ? `queue:${session.queueEdit.id}` : 'draft')) return;
+      if (id.startsWith('history:') && topicId) {
+        setWorkspace(previous => {
+          const next = forkTopic(previous, agentId, topicId, id.slice(8));
+          if (next === previous) return previous;
+          const nextKey = sessionKey(agentId, next.selectedByAgent[agentId]!);
+          const original = previous.sessions[key];
+          if (original) next.sessions[nextKey].draft = carryDraftResources(next.sessions[nextKey].draft, activeDraft(original));
+          return next;
+        });
+      } else update(current => {
+        if (current.queueEdit) return current;
+        if (id === 'draft' && current.directionEdit) return returnDirectionToDraft(current);
+        const carried = activeDraft(current);
+        const clean = { ...current, directionEdit: undefined };
+        if (id === 'draft') return clean;
+        if (id.startsWith('queue:')) {
+          const edited = beginQueueEdit(clean, id.slice(6));
+          return edited.queueEdit ? { ...edited, queueEdit: { ...edited.queueEdit,
+            draft: carryDraftResources(edited.queueEdit.draft, carried) } } : current;
+        }
+        if (id === `running:${clean.running?.id}` && clean.running) return { ...clean,
+          directionEdit: { turnId: clean.running.id, draft: carryDraftResources(emptyDraft(extensionIds), carried) } };
+        return current;
+      });
+      window.requestAnimationFrame(() => composerRef.current?.focus());
+    },
+    cancelDirection: () => update(returnDirectionToDraft),
+    withdrawDirection: (id: string) => update(current => ({ ...current,
+      directions: current.directions?.map(direction => direction.id === id && direction.status === 'pending'
+        ? { ...direction, status: 'withdrawn' } : direction),
+    })),
+    reuseDirection: (id: string) => update(current => {
+      const direction = current.directions?.find(item => item.id === id);
+      if (!direction) return current;
+      return { ...current, draft: { ...current.draft,
+        text: [current.draft.text, direction.text].filter(Boolean).join('\n'),
+        resources: [...current.draft.resources, ...direction.resources.filter(resource =>
+          !current.draft.resources.some(existing => existing.id === resource.id))],
+        attachments: [...current.draft.attachments, ...(direction.attachments ?? []).filter(item =>
+          !current.draft.attachments.some(existing => existing.id === item.id))],
+      } };
+    }),
     openOutputExamples: () => setWorkspace(previous => {
       const id = `topic-output-examples-${agentId}`;
       if (previous.topics.some(topic => topic.id === id)) return selectTopic(previous, agentId, id);

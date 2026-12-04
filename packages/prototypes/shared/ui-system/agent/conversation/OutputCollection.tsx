@@ -71,14 +71,14 @@ export function OutputCollection({ outputs, title = '本轮产出' }: {
       title={`${title} · ${items.length}`}>
       {items.map(item => <ListRow key={item.id} wrap="never" data-pt-output={item.id}
         label={<Button actionId={`output.open.${item.id}`} emphasis="quiet" density="compact"
-          contentAlign="start" fullWidth onActivate={() => setSelected(item.id)}>
+          contentAlign="start" fullWidth title={`${item.name} · ${item.mime} · ${item.sizeLabel}`}
+          onActivate={() => setSelected(item.id)}>
           {item.presentation === 'image' && item.resource.state === 'available'
             ? <Image resource={item.resource} width={52} height={36} alt={item.name}
               fallback={<FileTypeGlyph filename={item.name} mimeType={item.mime} size={18} />} />
             : <FileTypeGlyph filename={item.name} mimeType={item.mime} size={18} />}
           <Text truncate>{item.name}</Text>
         </Button>}
-        description={`${item.mime} · ${item.sizeLabel}`}
         control={<Text tone={item.resource.state === 'available' ? 'muted' : 'warning'}>
           {item.resource.state === 'available'
             ? item.presentation === 'audio' ? '播放音频'

@@ -520,6 +520,7 @@ class ProfileResolutionTests(unittest.TestCase):
                     "workspaceId": "0" * 16,
                 },
                 "profile": {
+                    "profile": "two",
                     "profileFile": str(profile),
                     "sourceState": "tracked-clean",
                 },
@@ -583,6 +584,7 @@ class ProfileResolutionTests(unittest.TestCase):
                     "workspaceId": "0" * 16,
                 },
                 "profile": {
+                    "profile": "two",
                     "profileFile": str(profile),
                     "sourceState": "tracked-clean",
                 },
@@ -639,6 +641,7 @@ class ProfileResolutionTests(unittest.TestCase):
                     "workspaceId": "0" * 16,
                 },
                 "profile": {
+                    "profile": "two",
                     "profileFile": str(profile),
                     "sourceState": "tracked-clean",
                 },
@@ -693,6 +696,7 @@ class ProfileResolutionTests(unittest.TestCase):
                     "workspaceId": "0" * 16,
                 },
                 "profile": {
+                    "profile": "two",
                     "profileFile": str(profile),
                     "sourceState": "tracked-clean",
                 },

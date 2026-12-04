@@ -125,14 +125,15 @@ describe('Desktop window chrome composition', () => {
 
   it('covers both workbench header states and never enrolls tabs, resizer or launcher', () => {
     useWorkbenchTabsStore.setState({ panelOpen: true, tabs: [], active: null });
-    fixture('workbench-launcher', <UIProvider><WorkbenchPanel /></UIProvider>, ['.wb-shell-header', '.wb-shell-header > span'],
-      ['[data-pt-workbench-fold]', '[data-pt-workbench-resize]', '.wb-shell-launcher']);
+    const geometry = { size:420, minimum:260, maximum:600, fullyCovering:false, split:true };
+    fixture('workbench-launcher', <UIProvider><WorkbenchPanel geometry={geometry} /></UIProvider>, ['.wb-shell-header', '.wb-shell-header > span'],
+      ['[data-pt-workbench-fold]', '[role="separator"]', '.wb-shell-launcher']);
     useWorkbenchTabsStore.setState({ panelOpen: true, tabs: ['file', 'terminal'], active: 'file' });
-    const html = fixture('workbench-tabs', <UIProvider><WorkbenchPanel /></UIProvider>, ['.wb-shell-header'],
+    const html = fixture('workbench-tabs', <UIProvider><WorkbenchPanel geometry={geometry} /></UIProvider>, ['.wb-shell-header'],
       ['[data-pt-workbench-tab="file"]', '[data-pt-workbench-tab="file"] svg',
-        '[data-pt-workbench-close="terminal"]', '[data-pt-workbench-fold]', '[data-pt-workbench-resize]']);
+        '[data-pt-workbench-close="terminal"]', '[data-pt-workbench-fold]', '[role="separator"]']);
     expect(html).toContain('class="wb-shell-tabs" data-tauri-drag-region="false"');
-    expect(html).toContain('data-pt-workbench-resize="true"');
+    expect(html).toContain('aria-orientation="vertical"');
     useWorkbenchTabsStore.getState().closeAll();
   });
 
