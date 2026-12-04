@@ -160,6 +160,8 @@ export interface ConversationMessage {
   /** Only recorded order is shown as a timeline; legacy flat messages keep their old view. */
   parts?: TurnPartView[];
   outputs?: OutputView[];
+  /** Total turn working time in milliseconds; the turn header shows it as duration. */
+  turnDurationMs?: number;
 }
 
 export type TurnPartView =

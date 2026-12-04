@@ -157,6 +157,31 @@ class NativeReadCardOracleTests(unittest.TestCase):
         facts = journey._native_tool_readback(runner, result, "single", self.require)
         self.assertIn("read", facts)
 
+    def test_folded_success_is_read_by_native_disclosure_and_restores_fold(self):
+        runner, result = self.readback_fixture(single=True)
+        runner.driver.execute_script.side_effect = [True, None, {"name": journey.READ_TOOL}]
+        facts = journey._native_tool_readback(runner, result, "folded", self.require)
+        self.assertIn("read", facts)
+        actions = [call.args[1] for call in runner.click_visible.call_args_list]
+        self.assertEqual(actions, [
+            "expand folded process record", "restore folded folded process record",
+        ])
+
+    def test_folded_failure_remains_a_failure_without_automatic_disclosure(self):
+        runner, result = self.readback_fixture(failed=True)
+        runner.driver.execute_script.return_value = True
+        with self.assertRaisesRegex(ValueError, "record hid its reason"):
+            journey._native_tool_readback(runner, result, "failure", self.require)
+        runner.click_visible.assert_not_called()
+
+    def test_failed_inner_read_restores_only_the_success_record_it_opened(self):
+        runner, result = self.readback_fixture(single=True)
+        runner.driver.execute_script.side_effect = [True, None, {"name": "wrong-tool"}]
+        with self.assertRaisesRegex(ValueError, "matching read tool"):
+            journey._native_tool_readback(runner, result, "readback", self.require)
+        self.assertEqual(runner.click_visible.call_args_list[-1].args[1],
+                         "restore readback folded process record")
+
     def test_closed_failure_cannot_be_proven_by_automatically_opening_it(self):
         for kwargs in [{"group_open": False}, {"item_open": False}, {"single": True, "item_open": False}]:
             runner, result = self.readback_fixture(failed=True, **kwargs)

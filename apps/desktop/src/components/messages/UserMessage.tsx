@@ -3,7 +3,7 @@ import { Button, Tag, TextArea } from '@peers-touch/ui';
 import type { ChatMessage } from '../../store/chat';
 import { useChatStore } from '../../store/chat';
 import { UserSquareAvatar } from '../common/UserSquareAvatar';
-import { LazyMarkdown as Markdown } from '../LazyMarkdown';
+import { AgentMarkdown as Markdown } from './AgentMarkdown';
 import { MessageActionBar } from '../messages';
 import { ForwardMessageModal } from './ForwardMessageModal';
 import { MessageAttachments } from './MessageAttachments';
@@ -219,9 +219,6 @@ export function UserMessage({ message }: UserMessageProps) {
           }}
           style={{
             alignSelf: 'flex-end',
-            opacity: hovered ? 1 : 0,
-            pointerEvents: hovered ? 'auto' : 'none',
-            transition: 'opacity 0.2s',
           }}
         />
       )}

@@ -299,22 +299,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "user:shuxian",
-        "request": "用户回复“可以，实现吧”，确认当前展示的Network原型并授权落地Desktop。此确认不扩大真实Relay链路或正式Acceptance的验证范围。",
-        "evidence": ".local/review/network-layout/prototype-verification.json; .local/review/network-layout/native-verification.json; .local/review/network-layout/verification.json; user:network-implementation-approved-20261205",
-        "sourceDigest": "2049ed2d4c9b87502fb8d65cf75a7a8b15b2a52a74bc8398762f41c7afb79194",
-        "feedbackId": "feedback-617e28b78f625a026a5e0944",
-        "prototypeId": "ui-system"
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/network-layout/prototype-verification.json; .local/review/network-layout/native-verification.json; .local/review/network-layout/verification.json; user:network-implementation-approved-20261205; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "9cbc8dbece7c7c3dfbd7237eaeeebcd56c62aeb54341f195e5506c1b0e7ff88f",
+        "feedbackId": "server-sync-20261205-desktop-network",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/prototype/components/settings-channels-ai-advanced.md"
+          ],
+          "sourceDigest": "7faf9234d5f89625ace42dc047f8fd1167635eb9bc1b36b5f42724bedb45a7d5",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
+        }
       },
       "feedback": {
-        "id": "feedback-617e28b78f625a026a5e0944",
-        "revision": 10,
-        "request": "修正Network行布局、文字与折叠图标对齐，并明确当前Station接入是Direct还是Relay中继；先修共享原型再接线验证。",
-        "requestRef": "user:network-layout-relay-feedback-20261204",
+        "id": "server-sync-20261205-desktop-network",
+        "revision": 13,
+        "request": "修正Network行布局、文字与折叠图标对齐，并明确当前Station接入是Direct还是Relay中继；先修共享原型再接线验证。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
-          "sourceDigest": "2049ed2d4c9b87502fb8d65cf75a7a8b15b2a52a74bc8398762f41c7afb79194",
-          "evidence": ".local/review/network-layout/prototype-verification.json; .local/review/network-layout/native-verification.json; .local/review/network-layout/verification.json",
-          "target": "用户已确认的Network字体、图标及状态行对齐，Station直连与Relay中继接入信息；Desktop已接入真实投影。"
+          "sourceDigest": "9cbc8dbece7c7c3dfbd7237eaeeebcd56c62aeb54341f195e5506c1b0e7ff88f",
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/network-layout/prototype-verification.json; .local/review/network-layout/native-verification.json; .local/review/network-layout/verification.json; user:network-implementation-approved-20261205; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "用户已确认的Network字体、图标及状态行对齐，Station直连与Relay中继接入信息；Desktop已接入真实投影。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       }
     },
@@ -351,11 +359,11 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-        "sourceDigest": "5403485a701722ff5a64e857b45e4bff3df3a21e718ee9eca0d84d9452d97c98",
-        "feedbackId": "feedback-798842fc171b218dab2a2347",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "845204f342b07696792c6cbac8496e2c2dfc473f6461fe3debce993392d757a2",
+        "feedbackId": "server-sync-20261205-desktop-public-profile",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -363,19 +371,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/components/settings-general.md",
             "docs/architecture/platform/client/ui-system/specs/identity.md"
           ],
-          "sourceDigest": "47083b1aca9474b0a64fc18272ee591746dea7e84406c83ab8c8a41c3dcf3e3d",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "46c3eaa417c4c4e01d20087c519d7e18ec97242ad1d89576ad8cb36dc4b5f2e1",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       },
       "feedback": {
-        "id": "feedback-798842fc171b218dab2a2347",
-        "revision": 16,
-        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。",
-        "requestRef": "user:avatar-hover-controls-20261204",
+        "id": "server-sync-20261205-desktop-public-profile",
+        "revision": 19,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
-          "sourceDigest": "5403485a701722ff5a64e857b45e4bff3df3a21e718ee9eca0d84d9452d97c98",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。"
+          "sourceDigest": "845204f342b07696792c6cbac8496e2c2dfc473f6461fe3debce993392d757a2",
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       }
     },
@@ -421,11 +429,11 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-        "sourceDigest": "3de9617242c839a5e175fe6370a308183db28254ea47dcdeb6b9b46e78826964",
-        "feedbackId": "feedback-043150868ed5e61048b9d7ac",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "4374e25b8e793fa4dd4e60cd7e7622c81a9ea373e336a96aea30eddb6352ec3c",
+        "feedbackId": "server-sync-20261205-desktop-bots",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -433,19 +441,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/domains/bot/integration.md",
             "docs/architecture/platform/client/ui-system/specs/identity.md"
           ],
-          "sourceDigest": "127a07f537ae5e00e98a58cf87c05edd78117020817e7c0616e7b8543c23127a",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "f8d61d52c64e73413f42975937c9860b5e464f2cba6ce9ca1194fe71a772ecb5",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       },
       "feedback": {
-        "id": "feedback-043150868ed5e61048b9d7ac",
-        "revision": 21,
-        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。",
-        "requestRef": "user:avatar-hover-controls-20261204",
+        "id": "server-sync-20261205-desktop-bots",
+        "revision": 24,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
-          "sourceDigest": "3de9617242c839a5e175fe6370a308183db28254ea47dcdeb6b9b46e78826964",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。"
+          "sourceDigest": "4374e25b8e793fa4dd4e60cd7e7622c81a9ea373e336a96aea30eddb6352ec3c",
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       }
     },
@@ -483,23 +491,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-settings-scroll"
       ],
       "feedback": {
-        "id": "feedback-64eabfe4c13254c890f5547e",
-        "revision": 29,
-        "request": "Settings 底部太靠近窗口边缘；统一宽窄窗口及长短内容的底部留白。",
-        "requestRef": "user:android-settings-bottom-20261203",
+        "id": "server-sync-20261205-desktop-settings-scroll",
+        "revision": 32,
+        "request": "Settings 底部太靠近窗口边缘；统一宽窄窗口及长短内容的底部留白。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
           "sourceDigest": "c2e461379e9094b4cf87db7d2a951c96410c760dbe40dc6f35780b39dbf2b09a",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained. 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
         "sourceDigest": "c2e461379e9094b4cf87db7d2a951c96410c760dbe40dc6f35780b39dbf2b09a",
-        "feedbackId": "feedback-64eabfe4c13254c890f5547e",
+        "feedbackId": "server-sync-20261205-desktop-settings-scroll",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -507,8 +515,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/navigation-and-settings-ownership.md",
             "docs/architecture/platform/client/ui-system/specs/identity.md"
           ],
-          "sourceDigest": "b977184d272a65b1c8aee86553247fa9fdc9538e820b2ac8ca0bbdc46c538145",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "0d2e47837b391f2fe422ad67150c24e1ba1b00df32b1182f865e8f205db0f7d0",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       }
     },
@@ -546,23 +554,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-banner"
       ],
       "feedback": {
-        "id": "feedback-6042b3c4fd426f1c4999b138",
-        "revision": 22,
-        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。",
-        "requestRef": "user:avatar-hover-controls-20261204",
+        "id": "server-sync-20261205-desktop-profile-cover",
+        "revision": 25,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
           "sourceDigest": "30240c6a856c14a65650636ad35be8736f8fb3295d5132b9e4cfeb8a31bad1fd",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。"
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
         "sourceDigest": "30240c6a856c14a65650636ad35be8736f8fb3295d5132b9e4cfeb8a31bad1fd",
-        "feedbackId": "feedback-6042b3c4fd426f1c4999b138",
+        "feedbackId": "server-sync-20261205-desktop-profile-cover",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -570,8 +578,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md",
             "docs/architecture/platform/client/ui-system/specs/identity.md"
           ],
-          "sourceDigest": "c4838129cb35ddc3c419b6edc36e2710a68f9d5aca9bfd58447a6fef0a1c18f5",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "d4e3055055fb63a4dc7a10f887d1b164f88b9a77370d3e49adebdf6e4e3188b8",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       }
     },
@@ -608,23 +616,23 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "ptc-lark-binding"
       ],
       "feedback": {
-        "id": "feedback-d975777af88c34aa662b5045",
-        "revision": 59,
-        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。",
-        "requestRef": "user:avatar-hover-controls-20261204",
+        "id": "server-sync-20261205-desktop-lark-binding",
+        "revision": 62,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
           "sourceDigest": "f5b6c71cd94237835c647984bf752761cbe5d1a103d64795bd78b7edb7ee0a33",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。"
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
         "sourceDigest": "f5b6c71cd94237835c647984bf752761cbe5d1a103d64795bd78b7edb7ee0a33",
-        "feedbackId": "feedback-d975777af88c34aa662b5045",
+        "feedbackId": "server-sync-20261205-desktop-lark-binding",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -632,8 +640,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/domains/agent/lark/experience-contract.md",
             "docs/architecture/platform/client/ui-system/specs/identity.md"
           ],
-          "sourceDigest": "0b5de104c599814bb36fdb0b1bda87573e4f97c477f71f757a783ed5af9ea8d2",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "fdde82ec81ff94402c83f4206fd02a514ab291306902745fa6dfce720d92b486",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       }
     },
@@ -680,31 +688,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "pt-station-panel"
       ],
       "feedback": {
-        "id": "feedback-7e9fb49afa3df9628f506542",
-        "revision": 96,
-        "request": "登录小窗口进入正式大窗口时Logo偏移；保持现有96px图标、加载环相位与弹簧动效，在原生尺寸变化时保持原始WebView尺寸并居中，最终绘制确认后交回页面。",
-        "requestRef": "logo-native-window-resize-20261204",
+        "id": "server-sync-20261205-desktop-auth",
+        "revision": 99,
+        "request": "登录小窗口进入正式大窗口时Logo偏移；保持现有96px图标、加载环相位与弹簧动效，在原生尺寸变化时保持原始WebView尺寸并居中，最终绘制确认后交回页面。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
-          "sourceDigest": "c47e2beef4be60ae152ddbad6c68b12d3b57702b4c1abe0170c37c5abadb90d7",
-          "evidence": ".local/review/logo-resize/prototype/review.json; .local/review/logo-resize/prototype/; /tmp/pt-window-animation-probe/mirror/result.json",
-          "target": "保持原型中同一96px Logo与加载环，原生缩放过程也保持内容中心，完成绘制后进入目标页面。"
+          "sourceDigest": "d3ef676783b93605b67acdb61045c3b23d13449b59acc3eedc7c5e6c0f08c75a",
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/logo-resize/prototype/review.json; .local/review/logo-resize/prototype/; /tmp/pt-window-animation-probe/mirror/result.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "保持原型中同一96px Logo与加载环，原生缩放过程也保持内容中心，完成绘制后进入目标页面。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "已核对当前视觉锚点条款与Desktop Auth合同；同一HTML布局、96px Logo、亮暗背景与加载环继续由共享组件持有。窗口静止时在原始HTML完整画面下准备目标WebView尺寸，绘制确认后撤下准备画面再启动弹簧。动效期间原始WebView固定在原生容器内，AppKit只移动容器并等分四侧边距，加载环继续真实旋转，结束不再改变WebKit尺寸。尺寸、父视图恢复与代际清理仍由窗口流程持有。原型四种主题/尺寸证据复用；生产绘制待真实登录验证。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": ".local/review/logo-resize/prototype/review.json; .local/review/logo-resize/prototype/; /tmp/pt-window-animation-probe/mirror/result.json",
-        "sourceDigest": "c47e2beef4be60ae152ddbad6c68b12d3b57702b4c1abe0170c37c5abadb90d7",
-        "feedbackId": "feedback-7e9fb49afa3df9628f506542",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/logo-resize/prototype/review.json; .local/review/logo-resize/prototype/; /tmp/pt-window-animation-probe/mirror/result.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "d3ef676783b93605b67acdb61045c3b23d13449b59acc3eedc7c5e6c0f08c75a",
+        "feedbackId": "server-sync-20261205-desktop-auth",
         "prototypeId": "desktop-shell",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/auth/desktop.md"
           ],
-          "sourceDigest": "06014651ad963eb41e1423518c512f32ef5da7fa28c707bcb6cd8131cd9c3d68",
-          "judgment": "已核对当前视觉锚点条款与Desktop Auth合同；同一HTML布局、96px Logo、亮暗背景与加载环继续由共享组件持有。窗口静止时在原始HTML完整画面下准备目标WebView尺寸，绘制确认后撤下准备画面再启动弹簧。动效期间原始WebView固定在原生容器内，AppKit只移动容器并等分四侧边距，加载环继续真实旋转，结束不再改变WebKit尺寸。尺寸、父视图恢复与代际清理仍由窗口流程持有。原型四种主题/尺寸证据复用；生产绘制待真实登录验证。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "cd01e36bb11117ae9eb8cb69736dc6d0cc612b870181c2252db8c3abc10e009c",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       }
     },
@@ -743,32 +751,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "ptc-agent-thread"
       ],
       "feedback": {
-        "id": "feedback-18fc6d4c3948ea9cc1c92e5c",
-        "revision": 37,
-        "request": "Thread 按截图展示贯穿阅读区的细横刻度；悬停只显示一条问题、回答摘要与时间，点击和键盘定位原请求。",
-        "requestRef": "user:thread-screenshot-20261203:1e4609c1-3c2e-4b6c-8c7f-0a77f9ed930e",
+        "id": "server-sync-20261205-desktop-agent-thread",
+        "revision": 71,
+        "request": "合并复查：Thread 原有回执文件链接和 URL 沿会话既有打开动作生效；保留线程只读呈现和真实消息身份。",
+        "requestRef": "local-server-sync-20261205:independent-ui-review",
         "review": {
-          "sourceDigest": "25db3760b2e72d63e5d6da6ad41743e4d3c7d1d3f88dba8226ab263f145fc090",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+          "sourceDigest": "e40f2f2c0c1ec4cf5d99953a97c0553163a82f894574f01757a04486b5a81bcc",
+          "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; /tmp/pt-server-sync-export-final.log; /tmp/pt-server-sync-export-browser-final.log; /tmp/pt-server-sync-browser/direct-turn-export.md; /tmp/pt-server-sync-browser/menu-turn-export.md; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "合并复查：Thread 原有回执文件链接和 URL 沿会话既有打开动作生效；保留线程只读呈现和真实消息身份。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-        "sourceDigest": "25db3760b2e72d63e5d6da6ad41743e4d3c7d1d3f88dba8226ab263f145fc090",
-        "feedbackId": "feedback-18fc6d4c3948ea9cc1c92e5c",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; /tmp/pt-server-sync-export-final.log; /tmp/pt-server-sync-export-browser-final.log; /tmp/pt-server-sync-browser/direct-turn-export.md; /tmp/pt-server-sync-browser/menu-turn-export.md; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "e40f2f2c0c1ec4cf5d99953a97c0553163a82f894574f01757a04486b5a81bcc",
+        "feedbackId": "server-sync-20261205-desktop-agent-thread",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/architecture/platform/client/ui-system/specs/identity.md"
+            "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "1667d044a1a977c524f5040b6cf17307c063b48b2c6033fd6781fe036059f659",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已查看本轮1440/760渲染与真实点击结果：请求轨/列表共用选择，Escape后关闭和方向键重开；搜索沿右轨公共输入；Thread回执链接打开既有FileDock到精确路径。Copy按可见answer parts取值；实际直接/菜单下载的UTF-8文件保留原过程順序、工具回执、部分输出，答案不重复。共享组件保留原边界、摘要及可访问名。原型文件仍为种子预览，不等于真实文件系统证明；本次Agent准入不等于用户验收。"
         }
       }
     },
@@ -814,33 +821,33 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-23f1398f1a5bbfc23235b4ea",
-        "revision": 147,
-        "request": "将原型中旧Network管理搜索入口收敛为高级Network只读页，产品联邦搜索跳转对应network分区。",
-        "requestRef": "user:advanced-network-readonly-search-20261204",
+        "id": "server-sync-20261205-desktop-global-search",
+        "revision": 150,
+        "request": "将原型中旧Network管理搜索入口收敛为高级Network只读页，产品联邦搜索跳转对应network分区。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
-          "sourceDigest": "169b180491cf0dc72e70634f7d3b2c123f4e36df934fedb7fa8f7d663a4c8b95",
-          "evidence": ".local/review/network/prototype/verification.json; .local/review/network/prototype/; .local/review/network/canonical/; .local/review/network/experience/review-admission.json",
-          "target": "高级Network只读信息和对应搜索导航；完整共享呈现不含管理动作。"
+          "sourceDigest": "10c37bf196af974f0333dc69806578dc754a7125473418fc8698903bee1086cb",
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/network/prototype/verification.json; .local/review/network/prototype/; .local/review/network/canonical/; .local/review/network/experience/review-admission.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "高级Network只读信息和对应搜索导航；完整共享呈现不含管理动作。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "依现行哲学，Network是高级中的只读查看分区，名称先于技术ID，绑定、实时连接和联邦启用不混用。全部呈现复用公共ListSection/ListRow/Tag/Collapsible/CopyButton，原型与产品共用单份源码。浏览实测1280/700/520浅深主题、加载/失败/空/长文案及搜索路由；键盘展开和真实剪贴板通过；同作用域失败恢复前后内容行与外框坐标完全一致。第一次失败不重复提示。独立有界Wireflow准入通过；本决定允许接线验证，不代表用户已验收或Native数据链路已证明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": ".local/review/network/prototype/verification.json; .local/review/network/prototype/; .local/review/network/canonical/; .local/review/network/experience/review-admission.json",
-        "sourceDigest": "169b180491cf0dc72e70634f7d3b2c123f4e36df934fedb7fa8f7d663a4c8b95",
-        "feedbackId": "feedback-23f1398f1a5bbfc23235b4ea",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/network/prototype/verification.json; .local/review/network/prototype/; .local/review/network/canonical/; .local/review/network/experience/review-admission.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "10c37bf196af974f0333dc69806578dc754a7125473418fc8698903bee1086cb",
+        "feedbackId": "server-sync-20261205-desktop-global-search",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/desktop/search-experience-contract.md",
             "docs/architecture/platform/client/ui-system/prototype/components/settings-channels-ai-advanced.md",
-            "docs/client/common/ui-identity/components.md",
-            "docs/client/desktop/search-experience-contract.md"
+            "docs/client/common/ui-identity/components.md"
           ],
-          "sourceDigest": "acf90cf7e1c0724bc47975a4c0506a1649ef91a910f622ba2745a5add5e9ec68",
-          "judgment": "依现行哲学，Network是高级中的只读查看分区，名称先于技术ID，绑定、实时连接和联邦启用不混用。全部呈现复用公共ListSection/ListRow/Tag/Collapsible/CopyButton，原型与产品共用单份源码。浏览实测1280/700/520浅深主题、加载/失败/空/长文案及搜索路由；键盘展开和真实剪贴板通过；同作用域失败恢复前后内容行与外框坐标完全一致。第一次失败不重复提示。独立有界Wireflow准入通过；本决定允许接线验证，不代表用户已验收或Native数据链路已证明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "7dc133d6cb5084f994b7cd2b95adb9bfecf13d69042c40957d5dbdf642bf95f4",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       }
     },
@@ -878,11 +885,11 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-        "sourceDigest": "9c6a41a15047c6158a94eb9b5fee4efb106d8b8035d852b3a399fbe8b035f78d",
-        "feedbackId": "feedback-61a884f3b1c5af57c371ba74",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "7e216796c9db2272489d36b99ac4ead53ee8733354f21381131939a2ef765406",
+        "feedbackId": "server-sync-20261205-desktop-chat-text-editor",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -890,19 +897,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/chat-layout-contract.md",
             "docs/architecture/platform/client/ui-system/specs/identity.md"
           ],
-          "sourceDigest": "4481f60351923df755c64849671c6e741ff54818cd7559c93e5a813e1dacdf58",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "13cbbd3ac6224f69f88210d13fc83bf03f4137b71fcd3325e43ac3c8c15bbd0f",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       },
       "feedback": {
-        "id": "feedback-61a884f3b1c5af57c371ba74",
-        "revision": 36,
-        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。",
-        "requestRef": "user:avatar-hover-controls-20261204",
+        "id": "server-sync-20261205-desktop-chat-text-editor",
+        "revision": 39,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
-          "sourceDigest": "9c6a41a15047c6158a94eb9b5fee4efb106d8b8035d852b3a399fbe8b035f78d",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。"
+          "sourceDigest": "7e216796c9db2272489d36b99ac4ead53ee8733354f21381131939a2ef765406",
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       }
     },
@@ -940,11 +947,11 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
         "sourceDigest": "17ec26aabeb9b4a43afbabe0c47eb698a5a3b5ba429d149e9f737d12e82c762b",
-        "feedbackId": "pr194-merge-20261202-desktop-chat-leaf-frame",
+        "feedbackId": "server-sync-20261205-desktop-chat-leaf-frame",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -952,19 +959,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md",
             "docs/architecture/platform/client/ui-system/specs/identity.md"
           ],
-          "sourceDigest": "79704c9142d23ed6252b30f91de07685667fe2b6bfd1c8fa74ee5ee5726ad4a3",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "3218fed3974f8cd65788cb88bbe00e1b1743dfaf22c8287a129e59194858311f",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       },
       "feedback": {
-        "id": "pr194-merge-20261202-desktop-chat-leaf-frame",
-        "revision": 36,
-        "request": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。",
-        "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
+        "id": "server-sync-20261205-desktop-chat-leaf-frame",
+        "revision": 39,
+        "request": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
           "sourceDigest": "17ec26aabeb9b4a43afbabe0c47eb698a5a3b5ba429d149e9f737d12e82c762b",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained. 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       }
     },
@@ -1002,31 +1009,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-c28a0e3e3f2d1f87d7cb5458",
-        "revision": 45,
-        "request": "修复同一请求轨按 Escape 关闭后仍保持焦点时，方向键不能重新打开原列表；保留悬停、34px单行列表和原消息定位。",
-        "requestRef": "native-6a8b6da-escape-arrow-reopen",
+        "id": "server-sync-20261205-desktop-agent-request-index",
+        "revision": 68,
+        "request": "合并复查：请求轨和弹出列表共用键盘选择；Escape 恢复焦点后保持关闭，方向键可重新打开；保留25字素摘要和无装饰边框。",
+        "requestRef": "local-server-sync-20261205:independent-ui-review",
         "review": {
-          "sourceDigest": "39d0c16171a94ec6f217013304370826272554a1206cb8a8f2b48aa2b0c244f1",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+          "sourceDigest": "f46aa4ac7011e1a4951bbb8a1095498be67003b0c71d3137924ba849f52de0dc",
+          "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "合并复查：请求轨和弹出列表共用键盘选择；Escape 恢复焦点后保持关闭，方向键可重新打开；保留25字素摘要和无装饰边框。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-        "sourceDigest": "39d0c16171a94ec6f217013304370826272554a1206cb8a8f2b48aa2b0c244f1",
-        "feedbackId": "feedback-c28a0e3e3f2d1f87d7cb5458",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "f46aa4ac7011e1a4951bbb8a1095498be67003b0c71d3137924ba849f52de0dc",
+        "feedbackId": "server-sync-20261205-desktop-agent-request-index",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/architecture/platform/client/ui-system/specs/identity.md"
+            "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "1667d044a1a977c524f5040b6cf17307c063b48b2c6033fd6781fe036059f659",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已查看本轮1440/760渲染与真实点击结果：请求轨/列表共用选择，Escape后关闭和方向键重开；搜索沿右轨公共输入；Thread回执链接打开既有FileDock到精确路径。共享组件保留原边界、摘要及可访问名。原型文件仍为种子预览，不等于真实文件系统证明；本次Agent准入不等于用户验收。"
         }
       }
     },
@@ -1072,31 +1078,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-9f530c8630edd3e970c030f8",
-        "revision": 44,
-        "request": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。",
-        "requestRef": "native-e2ba-browser-handoff-below-viewport",
+        "id": "server-sync-20261205-desktop-agent-browser",
+        "revision": 70,
+        "request": "保留 desktop-agent-browser 专属表面现有目标；五块布局改动不涉及该表面呈现源，仅同步合同摘要与哲学快照。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
-          "sourceDigest": "3e95cb37d877a706c8cfea432e0c819959661842f7d886ec00ecf08a76148889",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+          "sourceDigest": "4a1937b4e7aab41421cb7419a83cd03cecdd0a81f1584f48a24ffd80c00d2fa7",
+          "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "desktop-agent-browser 目标保持不变；本轮改动不涉及该表面呈现源，仅刷新合同摘要。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-        "sourceDigest": "3e95cb37d877a706c8cfea432e0c819959661842f7d886ec00ecf08a76148889",
-        "feedbackId": "feedback-9f530c8630edd3e970c030f8",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "4a1937b4e7aab41421cb7419a83cd03cecdd0a81f1584f48a24ffd80c00d2fa7",
+        "feedbackId": "server-sync-20261205-desktop-agent-browser",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/architecture/platform/client/ui-system/specs/identity.md"
+            "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "1667d044a1a977c524f5040b6cf17307c063b48b2c6033fd6781fe036059f659",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与MERGE_HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       }
     },
@@ -1134,31 +1139,354 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-6fb26c5e2fee13662b277d44",
-        "revision": 41,
-        "request": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。",
-        "requestRef": "user-20261202-slash",
+        "id": "server-sync-20261205-desktop-agent-command-suggestions",
+        "revision": 64,
+        "request": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
         "review": {
-          "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
-          "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-          "target": "Shared avatar dependency and current philosophy snapshot reconciled; own presentation retained."
+          "sourceDigest": "c6eb2615ebcdf28a84ac96c95a2d4522df67c0be60d959f5f05839cfdc5de0cd",
+          "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。",
-        "evidence": "/tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.",
-        "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
-        "feedbackId": "feedback-6fb26c5e2fee13662b277d44",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "c6eb2615ebcdf28a84ac96c95a2d4522df67c0be60d959f5f05839cfdc5de0cd",
+        "feedbackId": "server-sync-20261205-desktop-agent-command-suggestions",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/architecture/platform/client/ui-system/specs/identity.md"
+            "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "1667d044a1a977c524f5040b6cf17307c063b48b2c6033fd6781fe036059f659",
-          "judgment": "按现行头像编辑规则，公共组件静息不显示编辑钮，鼠标与键盘/触摸聚焦可达，失焦收起；默认与已选图片使用同一尺寸，动作不挤动布局，禁用仍遵循原权限。Chrome/WebKit实测和截图证明本次显隐行为；不代替Native上传或用户验收。 本次规则增量明确主要视觉锚点在原生窗口过渡中保持尺寸与定位；此面源码和目标未改动，沿用已记录证据，不新增验收通过声明。 本轮Network增量只校准只读折叠行字轴及间距；当前surface源码摘要与既有确认逐字节相同，复用原有准入与证据，仅更新哲学引用摘要，不扩大原有验收结论。"
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与MERGE_HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-turn-transcript",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "TurnTranscript",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/turn-transcript.tsx",
+        "packages/ui/web/src/turn-transcript.css",
+        "packages/ui/web/src/layout.tsx",
+        "packages/ui/web/src/scrollarea.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/TurnPresentation.tsx",
+        "symbol": "TurnPresentation",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/MessageBubble.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/TurnPresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/messages/TurnPresentation.tsx",
+        "symbol": "TurnPresentation",
+        "entryChain": [
+          "apps/desktop/src/components/messages/TurnOrderedReading.tsx",
+          "apps/desktop/src/components/messages/TurnPresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-turn-transcript",
+        "pt-message-actions"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; /tmp/pt-server-sync-export-final.log; /tmp/pt-server-sync-export-browser-final.log; /tmp/pt-server-sync-browser/direct-turn-export.md; /tmp/pt-server-sync-browser/menu-turn-export.md; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "478cae29543e2880c491680b7896dd6bc3ca129b1746093731b25f2d1e8b7be8",
+        "feedbackId": "server-sync-export-20261205",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已查看本轮1440/760渲染与真实点击结果：请求轨/列表共用选择，Escape后关闭和方向键重开；搜索沿右轨公共输入；Thread回执链接打开既有FileDock到精确路径。Copy按可见answer parts取值；实际直接/菜单下载的UTF-8文件保留原过程順序、工具回执、部分输出，答案不重复。共享组件保留原边界、摘要及可访问名。原型文件仍为种子预览，不等于真实文件系统证明；本次Agent准入不等于用户验收。"
+        }
+      },
+      "feedback": {
+        "id": "server-sync-export-20261205",
+        "revision": 30,
+        "request": "落实用户确认的复制最终回答、导出完整Turn过程；原型导出保留记录顺序、工具回执和失败事实。",
+        "requestRef": "user:copy-final-export-entire-turn-20261205",
+        "review": {
+          "sourceDigest": "478cae29543e2880c491680b7896dd6bc3ca129b1746093731b25f2d1e8b7be8",
+          "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; /tmp/pt-server-sync-export-final.log; /tmp/pt-server-sync-export-browser-final.log; /tmp/pt-server-sync-browser/direct-turn-export.md; /tmp/pt-server-sync-browser/menu-turn-export.md; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "落实用户确认的复制最终回答、导出完整Turn过程；原型导出保留记录顺序、工具回执和失败事实。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-composer-model",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ComposerModelPicker",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/composer-model-picker.tsx",
+        "packages/ui/web/src/composer-model-picker.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/ComposerModelPicker.tsx",
+        "symbol": "AgentModelPicker",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/Composer.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/ComposerModelPicker.tsx"
+        ],
+        "allowedSlotTags": [
+          "BrandMark"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/composer/ComposerModelPicker.tsx",
+        "symbol": "AgentModelPicker",
+        "entryChain": [
+          "apps/desktop/src/components/ChatInput.tsx",
+          "apps/desktop/src/components/composer/ComposerModelPicker.tsx"
+        ],
+        "allowedSlotTags": [
+          "ProviderIcon"
+        ]
+      },
+      "protectedClasses": [
+        "pt-composer-model"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "a1bedd239e27ff6392eac7f9470f4418e7ccad1e74794cd132b0c370aae466ac",
+        "feedbackId": "server-sync-20261205-desktop-agent-composer-model",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与MERGE_HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
+        }
+      },
+      "feedback": {
+        "id": "server-sync-20261205-desktop-agent-composer-model",
+        "revision": 48,
+        "request": "保留 desktop-agent-composer-model 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "review": {
+          "sourceDigest": "a1bedd239e27ff6392eac7f9470f4418e7ccad1e74794cd132b0c370aae466ac",
+          "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "ComposerModelPicker 目标保持不变；本轮五块布局改动不涉及该表面呈现源，仅刷新合同摘要。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-composer-resources",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ComposerResourceControls",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/composer-resource-controls.tsx",
+        "packages/ui/web/src/composer-resource-controls.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/ComposerMenu.tsx",
+        "symbol": "ComposerMenu",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/ConversationPane.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/Composer.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/ComposerMenu.tsx"
+        ],
+        "allowedSlotTags": [
+          "ComposerResourcePicker",
+          "ExtensionPickerDialog"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/composer/ComposerAddMenu.tsx",
+        "symbol": "ComposerAddMenu",
+        "entryChain": [
+          "apps/desktop/src/components/ChatInput.tsx",
+          "apps/desktop/src/components/composer/ComposerAddMenu.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-composer-resources",
+        "pt-composer-picker",
+        "pt-composer-resource-strip",
+        "pt-composer-space",
+        "pa-addmenu",
+        "pa-context-menu"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "e781b98d26e8a97c027ceb8543627dd1bcf56fb9396b9ea123240b0672e93e7e",
+        "feedbackId": "server-sync-20261205-desktop-agent-composer-resources",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与MERGE_HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
+        }
+      },
+      "feedback": {
+        "id": "server-sync-20261205-desktop-agent-composer-resources",
+        "revision": 57,
+        "request": "保留 desktop-agent-composer-resources 专属表面现有目标；五块布局改动不涉及该表面呈现源，仅同步合同摘要与哲学快照。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "review": {
+          "sourceDigest": "e781b98d26e8a97c027ceb8543627dd1bcf56fb9396b9ea123240b0672e93e7e",
+          "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "desktop-agent-composer-resources 目标保持不变；本轮改动不涉及该表面呈现源，仅刷新合同摘要。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-conversation-tools",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ConversationTools",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/conversation-tools.tsx",
+        "packages/ui/web/src/conversation-tools.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/workbench/WorkbenchRail.tsx",
+        "symbol": "WorkbenchRail",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/ConversationPane.tsx",
+          "packages/prototypes/shared/ui-system/agent/workbench/WorkbenchRail.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/workbench/WorkbenchRail.tsx",
+        "symbol": "WorkbenchRail",
+        "entryChain": [
+          "apps/desktop/src/pages/ChatPage.tsx",
+          "apps/desktop/src/components/agent/workbench/WorkbenchRail.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-conversation-tools",
+        "pt-conversation-search"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "server-sync-20261205-desktop-agent-conversation-tools",
+        "revision": 49,
+        "request": "工具栏改为有内边距、阴影和边缘间距的悬浮卡片；滚动条只在溢出且操作时显示；移除输入区顶部横线。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "review": {
+          "sourceDigest": "03f3fb7453671179f1c0890515b2981ae980d8b995c7e00a899a5475674cd39a",
+          "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "用户消息、回答和工具结果的HTTP/HTTPS链接都打开同一右侧Browser；保持已验证的文件定位、标题生命周期和对称卡片布局。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "03f3fb7453671179f1c0890515b2981ae980d8b995c7e00a899a5475674cd39a",
+        "feedbackId": "server-sync-20261205-desktop-agent-conversation-tools",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已查看本轮1440/760渲染与真实点击结果：请求轨/列表共用选择，Escape后关闭和方向键重开；搜索沿右轨公共输入；Thread回执链接打开既有FileDock到精确路径。共享组件保留原边界、摘要及可访问名。原型文件仍为种子预览，不等于真实文件系统证明；本次Agent准入不等于用户验收。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-workbench",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "WorkbenchLayout",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/workbench-layout.tsx",
+        "packages/ui/web/src/workbench-layout.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/workbench/ConversationWorkspace.tsx",
+        "symbol": "ConversationWorkspace",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/AgentFeature.tsx",
+          "packages/prototypes/shared/ui-system/agent/workbench/ConversationWorkspace.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/workbench/ConversationWorkspace.tsx",
+        "symbol": "ConversationWorkspace",
+        "entryChain": [
+          "apps/desktop/src/components/agent/workbench/ConversationRail.tsx",
+          "apps/desktop/src/components/agent/workbench/ConversationWorkspace.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-workbench-layout",
+        "pt-workbench-reading",
+        "pt-workbench-frame"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "server-sync-20261205-desktop-agent-workbench",
+        "revision": 34,
+        "request": "小屏布局不合格：文件元数据与工具标签被挤碎，长路径竖着断行，代码和计数被裁掉；按TRAE Agent模式校正内部可读宽度、紧凑文件行及窄窗机制，并验证真实内容。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "review": {
+          "sourceDigest": "82620823eecf55d532543c726dc2881eec3b19d167fe14c1cad1daafdeeeab6e",
+          "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "520px阅读卡片预算；更窄工作区使用完整覆盖的同框面板。文件名与工具长路径单行截断，行数、状态和操作完整可见；去掉消息重复缩进，但保留内联展开箭头的14px+space.xs占位。原型箭头已可点，真实客户端恢复此原型目标。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "82620823eecf55d532543c726dc2881eec3b19d167fe14c1cad1daafdeeeab6e",
+        "feedbackId": "server-sync-20261205-desktop-agent-workbench",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与MERGE_HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       }
     }

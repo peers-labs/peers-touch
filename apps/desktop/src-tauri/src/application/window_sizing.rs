@@ -409,10 +409,47 @@ pub(crate) fn initialize_acceptance_placement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn ready_placement_uses_requested_size_with_previous_auth_frame() {
+        let frame = window_frame::target_frame_size(
+            WindowGeometry::new(DEFAULT_READY_WIDTH, DEFAULT_READY_HEIGHT),
+            tauri::PhysicalSize::new(360, 640),
+            tauri::PhysicalSize::new(360, 660),
+            1.0,
+        );
+        assert_eq!(frame, tauri::LogicalSize::new(1200.0, 820.0));
+        #[cfg(feature = "acceptance-webdriver")]
+        {
+            let placement = AcceptancePlacement {
+                monitor_x: 0.0, monitor_width: 1920.0, slot: 0, count: 1,
+            };
+            assert_eq!(placement.x(frame.width).unwrap(), 360.0);
+            assert!(placement.x(frame.width).unwrap() + frame.width <= 1920.0);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn auth_placement_preserves_scaled_decorations_from_ready_frame() {
+        let frame = window_frame::target_frame_size(
+            WindowGeometry::new(AUTH_WINDOW_WIDTH, AUTH_WINDOW_HEIGHT),
+            tauri::PhysicalSize::new(2400, 1600),
+            tauri::PhysicalSize::new(2416, 1640),
+            2.0,
+        );
+        assert_eq!(frame, tauri::LogicalSize::new(368.0, 660.0));
+    }
+
     #[test]
     fn geometry_validation() {
         assert_eq!(
             parse_geometry(r#"{"width":1280,"height":820}"#),
+            Some(WindowGeometry::new(1280.0, 820.0))
+        );
+        assert_eq!(
+            parse_geometry(r#"{"width":1280.0,"height":820.0}"#),
             Some(WindowGeometry::new(1280.0, 820.0))
         );
         for raw in [
@@ -424,6 +461,28 @@ mod tests {
         ] {
             assert!(parse_geometry(raw).is_none());
         }
+    }
+
+    #[cfg(feature = "acceptance-webdriver")]
+    #[test]
+    fn acceptance_slots_preserve_auth_and_ready_sizes() {
+        let first = AcceptancePlacement { monitor_x: 0.0, monitor_width: 1728.0, slot: 0, count: 2 };
+        let last = AcceptancePlacement { slot: 1, ..first };
+        assert_eq!(first.x(AUTH_WINDOW_WIDTH).unwrap(), 0.0);
+        assert_eq!(last.x(AUTH_WINDOW_WIDTH).unwrap(), 1368.0);
+        assert_eq!(last.x(DEFAULT_READY_WIDTH).unwrap(), 528.0);
+        let single = AcceptancePlacement { count: 1, ..first };
+        assert_eq!(single.x(AUTH_WINDOW_WIDTH).unwrap(), 684.0);
+        assert!(AcceptancePlacement { count: 0, ..first }.x(360.0).is_err());
+        assert!(AcceptancePlacement { slot: 2, ..first }.x(360.0).is_err());
+        assert!(first.x(f64::NAN).is_err());
+        assert!(first.x(1729.0).is_err());
+    }
+
+    #[test]
+    fn surface_constants_are_restorable() {
+        assert!(WindowGeometry::new(AUTH_WINDOW_WIDTH, AUTH_WINDOW_HEIGHT).is_usable());
+        assert!(WindowGeometry::new(DEFAULT_READY_WIDTH, DEFAULT_READY_HEIGHT).is_usable());
     }
     #[test]
     fn motion_and_its_final_events_never_enter_size_memory() {

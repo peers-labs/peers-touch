@@ -12,6 +12,7 @@ import type { AvatarMode } from '../types';
 export type ExtensionKind = 'skill' | 'mcp';
 
 export interface ExtensionRecord {
+  familyId?: string;
   capabilityId: string;
   kind: ExtensionKind;
   name: string;
@@ -21,6 +22,7 @@ export interface ExtensionRecord {
 
 /** A catalog row is an unbound capability the picker can bind. */
 export interface CatalogEntry {
+  familyId?: string;
   capabilityId: string;
   kind: ExtensionKind;
   name: string;

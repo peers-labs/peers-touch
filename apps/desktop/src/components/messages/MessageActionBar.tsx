@@ -1,5 +1,5 @@
 import { type CSSProperties, useMemo } from 'react';
-import { Button, IconButton, Menu } from '@peers-touch/ui';
+import { Button, IconButton, Menu, MessageActions } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { buildMessageActions, type MessageActionContext } from './actions';
 
@@ -16,7 +16,7 @@ export function MessageActionBar({ context, style }: MessageActionBarProps) {
   if (primary.length === 0 && visibleMenu.length === 0) return null;
 
   return (
-    <div className="sc-msg-actions-bar" data-message-actions style={style}>
+    <MessageActions className="sc-msg-actions-bar" data-message-actions style={style}>
       {primary.map((action) => (
         <Button
           key={action.key}
@@ -61,6 +61,6 @@ export function MessageActionBar({ context, style }: MessageActionBarProps) {
           />
         </Menu>
       )}
-    </div>
+    </MessageActions>
   );
 }

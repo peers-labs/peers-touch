@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   epoch: 1, key: 'topic-1', refs: [] as AgentAttachmentRefInput[],
   tools: [] as ToolCallInfo[],
   projections: {} as ToolProjectionState,
+  reconcileMessages: vi.fn(),
   api: {
     agentWorkspaceFsList: vi.fn(), agentWorkspaceFsRead: vi.fn(), agentWorkspaceGitDiff: vi.fn(),
     agentWorkspaceGitChanges: vi.fn(), ossUploadAgentAttachmentBytes: vi.fn(), ossDeleteAgentAttachment: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock('../runtimes/toolRuntime', async importOriginal => {
   const actual = await importOriginal<typeof import('../runtimes/toolRuntime')>();
   return {
     resolveToolCallProjection: actual.resolveToolCallProjection,
-    toolRuntime: { getProjection: (id: string) => state.projections[id] },
+    toolRuntime: { getProjection: (id: string) => state.projections[id], reconcileMessages: state.reconcileMessages },
   };
 });
 import { useWorkspaceFsStore } from './workspaceFs';
@@ -49,6 +50,7 @@ beforeEach(() => {
   state.epoch = 1; state.key = 'topic-1'; state.refs = [];
   state.tools = [];
   state.projections = {};
+  state.reconcileMessages.mockResolvedValue(false);
   state.api.accountGetDeviceId.mockResolvedValue({ device_id: 'this-device' });
   useWorkspaceFsStore.getState().reset();
   state.api.agentWorkspaceFsList.mockResolvedValue({ root: '/granted', rootName: 'granted', entries: [] });
@@ -61,6 +63,16 @@ beforeEach(() => {
 });
 
 describe('tool locations use current workspace authority', () => {
+  it.each(['local_file_write', 'local_file_edit', 'local_file_patch'])(
+    'opens %s changes through the same current native root', async name => {
+      state.tools = [{ id:'changed', name, status:'success', targetDeviceId:'this-device',
+        result:JSON.stringify({ callId:'changed', toolName:name, output: name === 'local_file_patch'
+          ? { files:[{ path:'/granted/a.txt', status:'applied' }] } : { path:'/granted/a.txt' } }) }];
+      await useWorkspaceFsStore.getState().openToolLocation('changed','/granted/a.txt','file');
+      expect(state.api.agentWorkspaceFsRead).toHaveBeenCalledWith('a.txt',{expectedRoot:'/granted'});
+      expect(useWorkspaceFsStore.getState()).toMatchObject({ root:'/granted', loaded:true, opened:{path:'a.txt'} });
+      await expect(useWorkspaceFsStore.getState().openToolLocation('changed','/granted/other.txt','file')).rejects.toThrow('locationUnavailable');
+    });
   function readTool(path = '/granted/a.txt') {
     state.tools = [{ id: 'read', name: 'local_file_read', status: 'success', targetDeviceId: 'this-device',
       result: JSON.stringify({ path, content: 'original', bytesRead: 8, truncated: false }) }];
@@ -79,6 +91,28 @@ describe('tool locations use current workspace authority', () => {
     expect(state.api.agentWorkspaceFsRead).toHaveBeenCalledWith('a.txt', { expectedRoot: '/granted' });
     expect(useWorkspaceFsStore.getState().opened?.content).toBe(snapshot.content);
     expect(useWorkspaceFsStore.getState().opened?.content).not.toBe('old receipt bytes');
+  });
+  it('waits for the original device receipt when a completed file is clicked before diagnostics arrive', async () => {
+    restoredRead();
+    const projection = state.projections.read;
+    state.projections = {};
+    state.tools[0] = { ...state.tools[0], status: 'success', pending: false, result: projection.result };
+    state.reconcileMessages.mockImplementationOnce(async () => {
+      state.projections = { read: projection };
+      return true;
+    });
+    await useWorkspaceFsStore.getState().openToolLocation('read', '/granted/a.txt', 'file');
+    expect(state.reconcileMessages).toHaveBeenCalledOnce();
+    expect(state.api.agentWorkspaceFsRead).toHaveBeenCalledWith('a.txt', { expectedRoot: '/granted' });
+  });
+  it('does not read native files after a Topic changes during device receipt hydration', async () => {
+    restoredRead();
+    state.projections = {};
+    state.reconcileMessages.mockImplementationOnce(async () => { state.key = 'other-topic'; return false; });
+    await expect(useWorkspaceFsStore.getState().openToolLocation('read', '/granted/a.txt', 'file'))
+      .rejects.toThrow('workspaceChanged');
+    expect(state.api.agentWorkspaceFsList).not.toHaveBeenCalled();
+    expect(state.api.agentWorkspaceFsRead).not.toHaveBeenCalled();
   });
   it.each(['missing', 'call', 'turn', 'tool', 'device'] as const)(
     'rejects a %s restored projection before reading native files',
@@ -115,6 +149,29 @@ describe('tool locations use current workspace authority', () => {
     await expect(useWorkspaceFsStore.getState().openToolLocation('read', foreign, 'file')).rejects.toThrow('outsideRoot');
     expect(state.api.agentWorkspaceFsRead).toHaveBeenCalledTimes(1);
   });
+  it.each(['local_file_write', 'local_file_edit', 'local_file_patch'])(
+    'resolves %s opaque receipt paths through the native capability-specific root', async name => {
+      const resource = 'wks-' + 'a'.repeat(64);
+      const path = resource + '/a.txt';
+      state.api.agentWorkspaceFsList.mockResolvedValue({
+        root: '/granted', rootName: 'granted', entries: [], toolPathRoots: { [name]: resource },
+      });
+      state.tools = [{
+        id: 'changed', name, status: 'success', targetDeviceId: 'this-device',
+        result: JSON.stringify({ callId: 'changed', toolName: name, output: name === 'local_file_patch'
+          ? { files: [{ path, status: 'applied' }] } : { path } }),
+      }];
+      await useWorkspaceFsStore.getState().openToolLocation('changed', path, 'file');
+      expect(state.api.agentWorkspaceFsRead).toHaveBeenCalledWith('a.txt', { expectedRoot: '/granted' });
+      state.api.agentWorkspaceFsList.mockResolvedValue({
+        root: '/another-root', rootName: 'another', entries: [],
+        toolPathRoots: { [name]: 'wks-' + 'b'.repeat(64) },
+      });
+      await expect(useWorkspaceFsStore.getState().openToolLocation('changed', path, 'file'))
+        .rejects.toThrow('outsideRoot');
+      expect(state.api.agentWorkspaceFsRead).toHaveBeenCalledTimes(1);
+    },
+  );
   it('rejects another device, an out-of-root result and a substituted location before file reading', async () => {
     readTool();
     state.tools[0].targetDeviceId = 'another-device';

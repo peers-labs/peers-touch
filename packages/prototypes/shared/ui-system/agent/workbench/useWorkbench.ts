@@ -6,36 +6,35 @@
  *  - open with no active tool: the launcher lists every tool;
  *  - open with tabs: the strip and add menu manage the tool set.
  * Closing the last tab returns to the launcher while keeping the panel open;
- * only the fold control hides it. Width is clamped like the store clamp.
+ * only the fold control hides it. Dock data stays in this module owner while
+ * views unmount; the shared layout bounds the preferred width.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
 import { WORKBENCH_PANEL_WIDTH, type WorkbenchToolId } from '../types';
+import type { FileWorkspaceState } from './docks/FileDock';
+import type { TerminalWorkspaceState } from './docks/TerminalDock';
+import { createBrowserSession, navigateBrowser } from './docks/browser-state';
+import type { BrowserSessionState } from './types';
+export { resolveWorkbenchGeometry, type WorkbenchGeometry } from '@peers-touch/ui';
 
 export const DEFAULT_PANEL_WIDTH = WORKBENCH_PANEL_WIDTH;
 export const MIN_PANEL_WIDTH = 260;
-
-export interface WorkbenchGeometry {
-  size: number;
-  minimum: number;
-  maximum: number;
-  fullyCovering: boolean;
-}
-
-/** Preference is retained while the overlay is temporarily bounded by its host. */
-export function resolveWorkbenchGeometry(preferredWidth: number, availableWidth: number): WorkbenchGeometry {
-  const maximum = Math.max(0, availableWidth);
-  const minimum = Math.min(MIN_PANEL_WIDTH, maximum);
-  const size = Math.min(maximum, Math.max(minimum, preferredWidth));
-  return { size, minimum, maximum, fullyCovering: maximum > 0 && size >= maximum };
-}
 
 export interface WorkbenchState {
   panelOpen: boolean;
   panelWidth: number;
   tabs: readonly WorkbenchToolId[];
   active: WorkbenchToolId | null;
+  files: Record<string, FileWorkspaceState>;
+  setFiles: Dispatch<SetStateAction<Record<string, FileWorkspaceState>>>;
+  terminals: Record<string, TerminalWorkspaceState>;
+  setTerminals: Dispatch<SetStateAction<Record<string, TerminalWorkspaceState>>>;
+  browser: BrowserSessionState;
+  setBrowser: Dispatch<SetStateAction<BrowserSessionState>>;
   fileLocation: { path: string; workspaceId: string } | null;
   openFileLocation: (path: string, workspaceId: string) => void;
+  clearFileLocation: () => void;
+  openBrowserLocation: (url: string) => void;
   openPanel: () => void;
   closePanel: () => void;
   setPanelWidth: (width: number) => void;
@@ -49,6 +48,9 @@ export function useWorkbench(): WorkbenchState {
   const [panelWidth, setPanelWidthState] = useState(DEFAULT_PANEL_WIDTH);
   const [tabs, setTabs] = useState<readonly WorkbenchToolId[]>([]);
   const [active, setActiveTool] = useState<WorkbenchToolId | null>(null);
+  const [files, setFiles] = useState<WorkbenchState['files']>({});
+  const [terminals, setTerminals] = useState<WorkbenchState['terminals']>({});
+  const [browser, setBrowser] = useState(createBrowserSession);
   const [fileLocation, setFileLocation] = useState<WorkbenchState['fileLocation']>(null);
 
   const openPanel = useCallback(() => setPanelOpen(true), []);
@@ -78,13 +80,19 @@ export function useWorkbench(): WorkbenchState {
     setFileLocation({ path, workspaceId });
     openTool('file');
   }, [openTool]);
+  const clearFileLocation = useCallback(() => setFileLocation(null), []);
+  const openBrowserLocation = useCallback((url: string) => {
+    setBrowser(previous => navigateBrowser(previous, url));
+    openTool('browser');
+  }, [openTool]);
 
   const setActive = useCallback((tool: WorkbenchToolId) => {
     setActiveTool(current => (tabs.includes(tool) ? tool : current));
   }, [tabs]);
 
   return {
-    panelOpen, panelWidth, tabs, active, fileLocation, openFileLocation,
+    panelOpen, panelWidth, tabs, active, files, setFiles, terminals, setTerminals, browser, setBrowser,
+    fileLocation, openFileLocation, clearFileLocation, openBrowserLocation,
     openPanel, closePanel, setPanelWidth, openTool, closeTool, setActive,
   };
 }

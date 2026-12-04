@@ -47,6 +47,13 @@ describe('TurnArtifactBar ordinary-user artifact entry', () => {
     expect(barSource).toContain('agent.portal.artifact.onDevice');
     expect(barSource).toContain('agent.portal.artifact.stationCopy');
     expect(barSource).toContain('agent.portal.artifact.originalDevice');
-    expect(barSource).toContain("label={t('agent.portal.artifact.open')}");
+    // The file name itself is the single href-style open entry; its title carries the open action name.
+    expect(barSource).toContain("title={t('agent.portal.artifact.open')}");
+  });
+
+  it('exposes one open entry per artifact instead of duplicate controls', () => {
+    expect(barSource).toContain('data-pt-agent-turn-artifact-open={artifact.id}');
+    expect(barSource).toContain('data-pt-agent-turn-artifact-link={artifact.id}');
+    expect(barSource).not.toContain('IconButton');
   });
 });

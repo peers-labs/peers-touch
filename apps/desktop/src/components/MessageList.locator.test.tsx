@@ -169,6 +169,20 @@ afterEach(() => {
   origin.remove();
 });
 describe('original message locator focus', () => {
+  it('keeps search focus through measured and repeated navigation when requested', () => {
+    act(() => navigation.current!.locateMessage('destination', { focus: false }));
+    fixture.rows = [];
+    paint();
+    fixture.rows = [1];
+    fixture.scrolling = false;
+    paint();
+    expect(scroll.scrollTop).toBe(200);
+    expect(scroll.textContent).toContain('Original destination');
+    expect(document.activeElement).toBe(origin);
+    act(() => navigation.current!.locateMessage('destination', { focus: false }));
+    expect(document.activeElement).toBe(origin);
+  });
+
   it('hands focus over after variable-height reconciliation, including a temporary unmount', () => {
     act(() => navigation.current!.locateMessage('destination'));
     fixture.rows = [];

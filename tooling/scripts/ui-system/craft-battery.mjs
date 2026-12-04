@@ -541,11 +541,24 @@ export function craftBatterySource(rootSelector) {
       const thumb = getComputedStyle(el, '::-webkit-scrollbar-thumb');
       const thumbAlpha = colorAlpha(thumb.backgroundColor);
       if (thumbAlpha > 0.4) flag('loud-scrollbar-thumb', describe(el), { thumb: thumb.backgroundColor, alpha: thumbAlpha });
+      if (el.dataset.scrollbarVisibility === 'activity') {
+        if (el.dataset.scrollbarActive !== 'true' && thumbAlpha > 0.01)
+          flag('idle-scrollbar-painted', describe(el), { thumb: thumb.backgroundColor });
+        if (CSS.supports('selector(::-webkit-scrollbar)') && (s.scrollbarWidth !== 'auto' || s.scrollbarColor !== 'auto'))
+          flag('activity-scrollbar-skin-overridden', describe(el), { width: s.scrollbarWidth, color: s.scrollbarColor });
+      }
     };
     root.querySelectorAll('*').forEach(el => {
       if (el.closest('.sk-theme')) quietScrollbarOn(el);
     });
     document.querySelectorAll('.prototype-portal-preview-body').forEach(quietScrollbarOn);
+    root.querySelectorAll('[data-pt-workbench-rail].pt-conversation-tools').forEach(el => {
+      const s = cs(el);
+      if (parseFloat(s.top) !== 16 || parseFloat(s.right) !== 16 || parseFloat(s.paddingTop) !== 4
+        || parseFloat(s.borderRadius) !== parseFloat(s.getPropertyValue('--pt-radius-lg'))
+        || s.boxShadow === 'none' || colorAlpha(s.backgroundColor) === 0)
+        flag('conversation-tools-not-floating', describe(el), { top: s.top, right: s.right, padding: s.padding, radius: s.borderRadius, shadow: s.boxShadow });
+    });
 
     // C17 — A floating layer (menu/popover/tooltip) is portaled OUTSIDE the
     // app frame (.sk-shell), so viewport clamping alone let a menu opened near

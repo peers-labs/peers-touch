@@ -22,13 +22,18 @@ class ChatModelScenariosTest(unittest.TestCase):
 
         self.assertIn('chat.model.search', picker)
         self.assertIn("data-pt-agent-model-picker", picker)
-        self.assertIn("ant-dropdown-open", picker)
+        self.assertIn("data-pt-composer-model-menu", picker)
+        self.assertIn("aria-expanded", picker)
+        self.assertNotIn("ant-dropdown", picker + helper)
         self.assertIn("runner.visible_element_state(search)", picker)
         self.assertIn("runner.click_visible(trigger", picker)
         self.assertIn('"open model Provider tree"', picker)
         self.assertNotIn("span[title]", picker)
         self.assertIn("runner.set_input_value(", helper)
         self.assertIn("runner.click_visible(", helper)
+        self.assertIn("data-pt-agent-model-provider", source)
+        self.assertIn("data-pt-agent-model-id", source)
+        self.assertNotIn("ant-dropdown", source)
         self.assertNotIn("scrollIntoView", helper)
 
     def test_models_setup_uses_bounded_projection_owners(self) -> None:

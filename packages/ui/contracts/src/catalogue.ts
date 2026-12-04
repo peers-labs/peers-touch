@@ -2816,10 +2816,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "owner": "Client Platform / UI System",
     "specRef": "docs/architecture/platform/client/ui-system/specs/layout.md#ui.spec.draggablepanel",
     "exports": [
-      "ResizablePanel"
+      "ResizablePanel",
+      "WorkbenchLayout"
     ],
     "implementationRefs": [
-      "packages/ui/web/src/advanced-layout.tsx"
+      "packages/ui/web/src/advanced-layout.tsx",
+      "packages/ui/web/src/workbench-layout.tsx"
     ],
     "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#draggablepanel",
     "platformSupport": [
@@ -2847,9 +2849,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "resizeEdge=start/end；默认 end；start 从左/上边界向较小坐标扩展。",
       "bounds=owner-min/max；必供，偏好恢复须clamp。"
     ],
-    "geometryAndMotion": "drag0ms；handle命中外扩不遮内容；collapse normal；窗口变小重新clamp。",
+    "geometryAndMotion": "drag0ms；handle命中外扩不遮内容；双击恢复defaultSize；窗口变小重新clamp但保留偏好。WorkbenchLayout保持阅读/工具卡片相同上下边界、8px外边距与间距；按共享几何的阅读与工具下限预算分栏，空间不足时完整覆盖阅读卡片。",
     "extremeData": "父容器0宽、极窄、双侧panel、200%内容、偏好超过新bounds。",
-    "publicContractFields": "axis/resizeEdge/size/minSize/maxSize/collapsed/onResize/onCommitSize/onCollapse"
+    "publicContractFields": "axis/resizeEdge/size/minimum/maximum/defaultSize/onSizeChange/resizeHandleProps；WorkbenchLayout(children/panel/preferredWidth)，geometry由共享布局提供"
   },
   {
     "id": "ui.spec.flex",
@@ -3110,9 +3112,10 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "ScrollArea"
     ],
     "implementationRefs": [
-      "packages/ui/web/src/layout.tsx"
+      "packages/ui/web/src/layout.tsx",
+      "packages/ui/web/src/scrollarea.css"
     ],
-    "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#scrollarea",
+    "specimenRef": "packages/prototypes/shared/ui-system/ElementSamples.tsx#ScrollArea",
     "platformSupport": [
       {
         "renderer": "web",
@@ -3130,16 +3133,17 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "anatomy": "Viewport/Content/Scrollbar/optionalEdgeHints；main与嵌套scroll明确。",
     "statePolicy": "user scroll更新offset；data resize按anchoring政策；loading/error属于children。",
     "invalidCombinations": "无限嵌套scroll、scroll锁不释放、滚动每帧set全局Store、横overflow裁掉不可达。",
-    "lifecycleAndCleanup": "scroll/resize listener释放；持久offset由Page owner；滚动不重启业务任务。",
+    "lifecycleAndCleanup": "scroll/resize listener释放；activity模式在卸载或切换模式时释放600ms空闲计时器；持久offset由Page owner；滚动不重启业务任务。",
     "accessibility": "溢出时可键盘操作且有region label；touch惯性与nested手势；不trap Tab；reader不重复wrapper。",
     "variantAxes": [
       "axis=vertical/horizontal/both；默认 vertical。",
       "ownership=page/local；默认 local。",
+      "scrollbarVisibility=native/activity；默认 native，activity仅在操作时显示。",
       "anchoring=browser/explicit-entity；默认 browser，消息由VirtualList明确。"
     ],
-    "geometryAndMotion": "scrollbar可发现、命中目标；不要全藏bar；手势0ms；padding避免最后一行被footer遮。",
+    "geometryAndMotion": "activity模式用overflow:auto，无溢出不显示；仅真实滚动显示10px透明轨道内4px中性thumb，空闲600ms隐藏绘制，悬停或聚焦不唤出，内容和命中轨道不跳动；手势0ms；padding避免最后一行被footer遮。",
     "extremeData": "无溢出、横code长行、RTL、粘底、缩放和键盘出现。",
-    "publicContractFields": "axis/label/anchorPolicy/scrollPositionPort/edgeHints"
+    "publicContractFields": "axis/label/anchorPolicy/scrollPositionPort/edgeHints/scrollbarVisibility"
   },
   {
     "id": "ui.spec.card",
@@ -3261,11 +3265,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "initial=open/closed；默认 closed，关键任务不得隐藏。",
       "content=passive/interactive；默认 passive，interactive有焦点与draft政策。",
       "motion=默认即时 / height；density=默认标准 / compact。",
-      "appearance=默认标准 / inline；inline 沿正文起边，指示图标挂在起边外侧。"
+      "appearance=默认标准 / inline；inline 沿正文起边，指示图标挂在起边外侧。",
+      "onTitleActivate=未提供/打开主题；提供时标题与展开箭头是相邻按钮，箭头名称引用标题，不嵌套按钮。"
     ],
     "geometryAndMotion": "起边 14px 自有 chevron、shared small gap、左对齐可换行 title；height 用共享 normal/out 转场，开合可中途反向，可变内容保持自然高度；reduced 即时；不整条 message 缩放。",
     "extremeData": "空panel、长日志、嵌套、未保存输入和流式增高。",
-    "publicContractFields": "title/open/defaultOpen/onOpenChange/keepMounted（默认 true）/triggerProps/motion/density/appearance；aria-expanded/controls 与关闭焦点由组件拥有"
+    "publicContractFields": "title/open/defaultOpen/onOpenChange/keepMounted（默认 true）/triggerProps/motion/density/appearance/onTitleActivate；aria-expanded/controls、箭头可读名称与关闭焦点由组件拥有"
   },
   {
     "id": "ui.spec.anchor",
@@ -4314,11 +4319,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "variantAxes": [
       "wrap=no-wrap/wrap；默认 no-wrap可横滚。",
       "lines=hidden/shown；默认 hidden，复制不含行号。",
-      "height=full/collapsible；默认 full，长代码可collapsible。"
+      "height=full/collapsible；默认 full，长代码可collapsible。",
+      "appearance=默认片段/editor；editor直接融入工作区域，不重复文件名或再画代码卡片。"
     ],
     "geometryAndMotion": "mono type scale与line-height；高亮对比按主题；无流式逐tokenfade。",
     "extremeData": "巨大块、未知语言、恶意HTML、tabs空白与长单行。",
-    "publicContractFields": "sourceText/language/wrap/lineNumbers/heightPolicy/copyAction"
+    "publicContractFields": "sourceText/language/wrap/lineNumbers/heightPolicy/copyAction/appearance"
   },
   {
     "id": "ui.spec.snippet",
