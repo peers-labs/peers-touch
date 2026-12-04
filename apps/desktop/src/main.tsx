@@ -170,7 +170,9 @@ async function bootstrap() {
               },
             }}
           >
-            <UIProvider theme="system" className="ds-theme" feedback={feedbackChannel}>
+            <UIProvider theme="system" className={computerUseWindow ? '' : 'ds-theme'}
+              style={computerUseWindow ? { background: 'transparent', minHeight: 0 } : undefined}
+              feedback={feedbackChannel}>
               <BootstrapCommit standalone={computerUseWindow || Boolean(shareMatch)}>
                 {computerUseWindow ? <ComputerUseWindowEntry />
                   : shareMatch ? <SharePage token={shareMatch[1]} /> : <App />}

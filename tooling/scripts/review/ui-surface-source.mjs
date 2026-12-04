@@ -159,7 +159,7 @@ export function surfaceSourceFiles(root, surface) {
         : [];
     if (!/\.[cm]?[jt]sx?$/.test(relative) && !relative.endsWith('.css')) containedFile(root, relative);
     for (const specifier of imports) {
-      const local = relative.endsWith('.css') && !/^(?:[a-z]+:|\/)/i.test(specifier)
+      const local = relative.endsWith('.css') && !/^(?:[a-z]+:|\/|@)/i.test(specifier)
         && !specifier.startsWith('.') ? `./${specifier}` : specifier;
       const dependency = resolveImport(root, relative, local);
       if (dependency) add(dependency);

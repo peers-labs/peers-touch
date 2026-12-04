@@ -549,7 +549,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
           "apps/desktop/src/components/agent/computer-use/ComputerUseSurfaceHost.tsx"
         ],
         "resources": [
-          "apps/desktop/src/services/computerUseControl.ts"
+          "apps/desktop/src/services/computerUseControl.ts",
+          "apps/desktop/src/main.tsx"
         ],
         "allowedSlotTags": []
       },
@@ -560,28 +561,28 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "confirmation": {
         "by": "agent:computer-use-wrapper",
         "request": "已审阅实际渲染及交互。目标窗口左上方紧凑按钮符合现行第3条随对象显示、原任务保留和公共控件要求；允许继续原生验证，不代表用户已验收或首次权限及后台输入已通过。",
-        "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json; preview-collapsed.png, preview-expanded.png, preview-dark-480.png; current native cargo check and desktop TypeScript pass; native Journey still pending",
-        "sourceDigest": "e767d1e828ca0a0a6a9cb2302934f5cf419a4442ce0de03d6f0a685b3d1fd353",
-        "feedbackId": "feedback-930045f9c976f0e014a75351",
+        "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
+        "sourceDigest": "8ee718c0a943e23a3bf4fbab806a0f46208b4deae8eac5749edb348f24cf6a52",
+        "feedbackId": "computer-use-wrapper-review-fixes-20261205",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
-          "sourceDigest": "e0c62d7339a22b94a366f2dc24e530935835fb5bef2f99d78d39788ed720d610",
+          "sourceDigest": "74ba1c35cdc8335f455e9617f8cf0b226b477401e27d0d87f36b25f0c5fb1090",
           "judgment": "已查看收起、展开、窄屏深色截图；公共 Popover/Button 负责控制，目标窗口位置是唯一锚点。原型实测暂停屏障、恢复、移动缩放、隐藏恢复、切换及结束收起，页面无错误。准入只支持生产验证；原生位置和自动焦点仍待当前源码实测，已有首次授权与后台输入缺口不提升为通过。"
         }
       },
       "feedback": {
-        "id": "feedback-930045f9c976f0e014a75351",
-        "revision": 41,
-        "request": "用户拒绝独立置顶的大 Computer Use 卡片：操作哪个 App，就将控制 wrapper 贴附到该 App 左上角，以紧凑 Computer Use 按钮按需展开控制；对齐 TRAE 等成熟 Agent 的使用方式。目标窗口移动、缩放、切换、隐藏及任务结束时，控制必须随对象变化，不遮挡交通灯、标题与正文。保留原任务、暂停/恢复/停止及取消确认语义。此前首次系统授权和后台不干扰输入仍未验通，不能据本次 UI 修改宣称通过。",
-        "requestRef": "user:computer-use-target-app-wrapper-20261205",
+        "id": "computer-use-wrapper-review-fixes-20261205",
+        "revision": 50,
+        "request": "按原贴窗按钮目标修复独立复审发现的展开关闭、菜单边界与透明呈现问题",
+        "requestRef": "review:/tmp/pt-wrapper-review/group/group_2_review.md",
         "review": {
-          "sourceDigest": "e767d1e828ca0a0a6a9cb2302934f5cf419a4442ce0de03d6f0a685b3d1fd353",
-          "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json; preview-collapsed.png, preview-expanded.png, preview-dark-480.png; current native cargo check and desktop TypeScript pass; native Journey still pending",
-          "target": "目标 App 左上角紧凑按钮与公共菜单；原生层绑定精确窗口并跟随位置，终态释放。自动显示不激活，用户点击展开可交互。"
+          "sourceDigest": "8ee718c0a943e23a3bf4fbab806a0f46208b4deae8eac5749edb348f24cf6a52",
+          "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
+          "target": "原型已实测隐藏再打开、目标切换、暂停恢复与窄屏深色。生产实现复用同一目标，加入透明根、原生展开版本与对应窗口事件。当前变更仅修复已准入目标的实现。"
         }
       }
     },
@@ -625,21 +626,21 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-ca042b7cf2d44d79d701345c",
-        "revision": 89,
+        "revision": 93,
         "request": "用户接受固定Logo原型，但浅色Logo白色边界与背景融为一体；增加沿原图轮廓的边界区分度，保持96×96与固定锚点，再落地实际客户端。",
         "requestRef": "desktop-auth-logo-boundary-20261204",
         "review": {
-          "sourceDigest": "4c78219753efaf538bf32787c302cdb91252955d25c3414a516aee1802a16160",
+          "sourceDigest": "6c88d25fc3caecee81666adce12881f5e3d7b8e5f1586e0b0dddfc8d117e314f",
           "evidence": ".local/deliverables/auth-logo-boundary-20261204/prototype-check.json；已查看 before-light.png、after-light.png 与 小窗口-暗色-signin.png，公共边界色沿原图alpha轮廓分隔白色tile与背景；三档窗口亮暗主题的实际切换及滚动保持Logo/footer几何。; /tmp/pt-auth-cua-integration/advisory.txt 独立源代码与规则增量复审；既有交互证据复用，当前原生证明待验。",
-          "target": "增量复审：当前呈现完整摘要与既有确认一致；原规则摘要以HEAD哲学和当前其他引用重算精确一致，变化仅为第3条外部应用控制入口。认证属于原客户端任务，Logo和窗口状态沿原合同；不是外部应用控制入口。复用原有已记录渲染和交互证据；本次不扩大既有证明范围。"
+          "target": "增量核对 main.tsx 的条件分支：认证继续使用原 ds-theme 与默认样式，仅 Computer Use 使用透明根。认证原型、字段、Logo、登录行为与公共控件均未改变，复用已有认证渲染证据；不扩张原认证验证范围。"
         }
       },
       "status": "confirmed",
       "confirmation": {
         "by": "agent:computer-use-wrapper",
-        "request": "增量复审：当前呈现完整摘要与既有确认一致；原规则摘要以HEAD哲学和当前其他引用重算精确一致，变化仅为第3条外部应用控制入口。认证属于原客户端任务，Logo和窗口状态沿原合同；不是外部应用控制入口。复用原有已记录渲染和交互证据；本次不扩大既有证明范围。",
+        "request": "增量核对 main.tsx 的条件分支：认证继续使用原 ds-theme 与默认样式，仅 Computer Use 使用透明根。认证原型、字段、Logo、登录行为与公共控件均未改变，复用已有认证渲染证据；不扩张原认证验证范围。",
         "evidence": ".local/deliverables/auth-logo-boundary-20261204/prototype-check.json；已查看 before-light.png、after-light.png 与 小窗口-暗色-signin.png，公共边界色沿原图alpha轮廓分隔白色tile与背景；三档窗口亮暗主题的实际切换及滚动保持Logo/footer几何。; /tmp/pt-auth-cua-integration/advisory.txt 独立源代码与规则增量复审；既有交互证据复用，当前原生证明待验。",
-        "sourceDigest": "4c78219753efaf538bf32787c302cdb91252955d25c3414a516aee1802a16160",
+        "sourceDigest": "6c88d25fc3caecee81666adce12881f5e3d7b8e5f1586e0b0dddfc8d117e314f",
         "feedbackId": "feedback-ca042b7cf2d44d79d701345c",
         "prototypeId": "desktop-shell",
         "philosophyReview": {
@@ -648,7 +649,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/modules/auth/desktop.md"
           ],
           "sourceDigest": "6dc55e6562360d7c409b0444dd0c1410f38026588479e6b6c8f8ed8eaf580ab8",
-          "judgment": "增量复审：当前呈现完整摘要与既有确认一致；原规则摘要以HEAD哲学和当前其他引用重算精确一致，变化仅为第3条外部应用控制入口。认证属于原客户端任务，Logo和窗口状态沿原合同；不是外部应用控制入口。复用原有已记录渲染和交互证据；本次不扩大既有证明范围。"
+          "judgment": "增量核对 main.tsx 的条件分支：认证继续使用原 ds-theme 与默认样式，仅 Computer Use 使用透明根。认证原型、字段、Logo、登录行为与公共控件均未改变，复用已有认证渲染证据；不扩张原认证验证范围。"
         }
       }
     },

@@ -33,6 +33,7 @@ pub fn agent_computer_use_status(
                 command: "agent_computer_use_status".into(),
                 status: serde_json::json!({
                     "available":error.is_none(), "reason":error, "sessions":sessions,
+                    "presentation":computer_use::window::presentation(&window),
                 })
                 .to_string(),
             })
@@ -116,8 +117,15 @@ pub fn agent_computer_use_expand(
         Ok(ptid) => ptid,
         Err(error) => return AppResult::fail(ErrorCode::Unauthorized, error, None),
     };
-    command_result("agent_computer_use_expand",
-        computer_use::window::set_expanded(window.app_handle(), &ptid, &window, input.expanded))
+    match computer_use::window::set_expanded(
+        window.app_handle(), &ptid, &window, input.expanded, Some(input.expected_revision),
+    ) {
+        Ok(value) => AppResult::success(StubPayload {
+            command: "agent_computer_use_expand".into(),
+            status: serde_json::to_string(&value).unwrap(),
+        }),
+        Err(error) => AppResult::fail(ErrorCode::Conflict, error, None),
+    }
 }
 
 #[tauri::command]

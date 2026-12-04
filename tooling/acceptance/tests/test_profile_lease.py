@@ -37,6 +37,19 @@ class DummyProvisioner(EnvironmentProvisioner):
 
 
 class ProfileLeaseTests(unittest.TestCase):
+    def test_native_console_requires_live_exact_ownership_and_expiry(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease, verify_native_console_lease
+        with NativeConsoleLease("native-console-test", time.time() + 30) as lease:
+            verify_native_console_lease(lease.reference)
+            with self.assertRaises(ProfileLeaseUnavailable):
+                NativeConsoleLease("other-worktree", time.time() + 30).acquire()
+            for field, value in (("owner", "foreign"), ("inode", -1), ("expiresAt", 0)):
+                with self.subTest(field=field), self.assertRaises(RuntimeError):
+                    verify_native_console_lease({**lease.reference, field: value})
+            reference = dict(lease.reference)
+        with self.assertRaisesRegex(RuntimeError, "no longer held"):
+            verify_native_console_lease(reference)
     def test_conflict_reports_current_owner_and_release_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ,

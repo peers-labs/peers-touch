@@ -83,12 +83,16 @@ pub(super) fn place(
             return;
         };
         let visible_frame = screen.visibleFrame();
-        let (width, height) = if expanded { EXPANDED } else { COLLAPSED };
+        let width = if expanded { EXPANDED.0 } else { COLLAPSED.0 };
         let (x, top) = anchor(
             bounds.origin.x, target_top, bounds.size.width,
             visible_frame.origin.x, visible_frame.origin.y + visible_frame.size.height,
-            visible_frame.size.width, width,
+            visible_frame.size.width, EXPANDED.0,
         );
+        let top = top.max(visible_frame.origin.y + COLLAPSED.1).min(
+            visible_frame.origin.y + visible_frame.size.height,
+        );
+        let height = control_height(expanded, top, visible_frame.origin.y);
         let frame = NSRect::new(NSPoint::new(x, top - height), NSSize::new(width, height));
         if native.frame() != frame {
             native.setFrame_display(frame, true);
@@ -103,6 +107,11 @@ pub(super) fn place(
         DispatchQueue::main().exec_sync(apply);
     }
     Ok(())
+}
+
+fn control_height(expanded: bool, top: f64, screen_bottom: f64) -> f64 {
+    if expanded { EXPANDED.1.min((top - screen_bottom).max(COLLAPSED.1)) }
+    else { COLLAPSED.1 }
 }
 
 /// Prefer the space above the target. At a screen's top edge, use its title
@@ -132,7 +141,7 @@ pub(super) fn place(
 
 #[cfg(test)]
 mod tests {
-    use super::anchor;
+    use super::{anchor, control_height};
 
     #[test]
     fn attached_anchor_preserves_traffic_lights_and_negative_display_coordinates() {
@@ -140,5 +149,12 @@ mod tests {
         assert_eq!(anchor(0.0, 1000.0, 600.0, 0.0, 1000.0, 1600.0, 164.0), (80.0, 996.0));
         assert_eq!(anchor(-1400.0, 800.0, 600.0, -1600.0, 1000.0, 1600.0, 244.0), (-1400.0, 840.0));
         assert_eq!(anchor(1550.0, 800.0, 600.0, 0.0, 1000.0, 1600.0, 244.0), (1356.0, 840.0));
+    }
+
+    #[test]
+    fn menu_uses_only_visible_space_without_moving_the_button() {
+        assert_eq!(control_height(true, 220.0, 100.0), 120.0);
+        assert_eq!(control_height(true, 800.0, 100.0), 340.0);
+        assert_eq!(control_height(false, 220.0, 100.0), 40.0);
     }
 }

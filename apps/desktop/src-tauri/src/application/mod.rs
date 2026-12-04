@@ -1,4 +1,6 @@
 pub mod account;
+#[cfg(all(feature = "acceptance-webdriver", target_os = "macos"))]
+pub(crate) mod acceptance_console;
 pub mod admin;
 pub mod agent_event_stream;
 pub mod agent_growth;

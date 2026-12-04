@@ -27,7 +27,10 @@ interface Status {
   available: boolean;
   reason?: string;
   sessions: ComputerUseSnapshot[];
+  presentation?: Presentation | null;
 }
+
+interface Presentation { revision: number; expanded: boolean }
 
 function sameNativeScope(first?: ComputerUseSnapshot, second?: ComputerUseSnapshot): boolean {
   return Boolean(first && second
@@ -62,6 +65,8 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const resizeQueue = useRef(Promise.resolve());
+  const presentation = useRef<Presentation | null>(null);
+  const presentationIntent = useRef(0);
   const generation = useRef(0);
   const publication = useRef(0);
   const selected = useRef<ComputerUseSnapshot | undefined>(undefined);
@@ -86,6 +91,17 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
     setLoading(true);
     setPending(false);
     setExpanded(false);
+    presentation.current = null;
+    presentationIntent.current += 1;
+    const acceptPresentation = (value?: Presentation | null) => {
+      if (disposed || !value || !Number.isSafeInteger(value.revision)
+        || value.revision < (presentation.current?.revision ?? -1)) return;
+      if (value.revision === presentation.current?.revision) return;
+      presentation.current = value;
+      // A native dismissal invalidates queued opens before they reach IPC.
+      if (!value.expanded) presentationIntent.current += 1;
+      setExpanded(value.expanded);
+    };
     const matches = (snapshot: ComputerUseSnapshot) => sessionRef
       ? snapshot.sessionRef === sessionRef
       : snapshot.conversationId === conversationId;
@@ -98,6 +114,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
         if (disposed || observedPublication !== publication.current) return;
         const snapshot = status.sessions.find(matches);
         setReason(status.reason);
+        acceptPresentation(status.presentation);
         setProjection(previous => snapshot ? mergeControlUpdate(previous, { local: snapshot })
           : previous?.local.state === 'stopped' || previous?.local.state === 'stop_unconfirmed'
           ? previous : null);
@@ -116,14 +133,15 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
         setProjection(previous => mergeControlUpdate(previous, event.payload));
       }
     });
-    const collapse = sessionRef ? listen('computer-use:collapsed', () => {
-      if (!disposed) setExpanded(false);
-    }) : undefined;
+    const collapse = sessionRef ? listen<Presentation>('computer-use:presentation', event => {
+      acceptPresentation(event.payload);
+    }, { target: { kind: 'WebviewWindow', label: `computer-use-${sessionRef}` } }) : undefined;
     void reconcile();
     const timer = window.setInterval(() => void reconcile(), 750);
     return () => {
       disposed = true;
       generation.current += 1;
+      presentationIntent.current += 1;
       activeCommand.current = null;
       window.clearInterval(timer);
       void events.then(unlisten => unlisten());
@@ -183,12 +201,27 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
   return {
     projection, reason, pending, loading, expanded,
     setExpanded: (value: boolean) => {
-      setExpanded(value);
+      if (!value) setExpanded(false);
+      const intent = ++presentationIntent.current;
+      const mountedGeneration = generation.current;
+      const current = () => generation.current === mountedGeneration
+        && presentationIntent.current === intent;
       // UI geometry has its own ordered native projection; it never makes
       // pause/stop pending or replaces a newer task publication.
       resizeQueue.current = resizeQueue.current.catch(() => {}).then(async () => {
-        await command('agent_computer_use_expand', { expanded: value });
-      }).catch(error => setReason(error instanceof Error ? error.message : String(error)));
+        if (!current() || !presentation.current) return;
+        const result = await command<Presentation>('agent_computer_use_expand', {
+          expanded: value, expected_revision: presentation.current.revision,
+        });
+        if (!current() || result.revision < presentation.current.revision) return;
+        presentation.current = result;
+        setExpanded(result.expanded);
+      }).catch(error => {
+        if (current()) {
+          setExpanded(false);
+          setReason(error instanceof Error ? error.message : String(error));
+        }
+      });
     },
     pause: () => void execute('agent_computer_use_pause', { session_ref: ref, paused: true }),
     resume: () => void execute('agent_computer_use_pause', { session_ref: ref, paused: false }),

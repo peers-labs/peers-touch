@@ -15,6 +15,21 @@ from tooling.acceptance.drivers.native.base import (
 )
 
 
+class NativeWrapperLifetimeTests(unittest.TestCase):
+    def test_hidden_renderer_cannot_supply_native_destruction_proof(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_destroyed
+        runner = Mock()
+        runner.driver.window_handles = ["main"]
+        runner.runtime_binding.native_adapter.platform = "macos"
+        facts = {"wrapperHandle": "control", "wrapperWindowId": "31"}
+        with patch("tooling.acceptance.gates.agent.computer_use_journey.native_window_exists", return_value=True):
+            self.assertFalse(_wrapper_destroyed(runner, facts))
+        with patch("tooling.acceptance.gates.agent.computer_use_journey.native_window_exists", return_value=False):
+            self.assertTrue(_wrapper_destroyed(runner, facts))
+            runner.driver.window_handles.append("control")
+            self.assertFalse(_wrapper_destroyed(runner, facts))
+
+
 class NativeQueuedKeyboardTests(unittest.TestCase):
     def setUp(self):
         self.actions = ["", "computer.hide", "computer.stop", "",

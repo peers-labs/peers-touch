@@ -270,20 +270,28 @@ class NativeDesktopAdapterInputTest(unittest.TestCase):
                 )
 
     def test_shared_local_binding_records_actual_isolation(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        import time
+        lease = NativeConsoleLease("binding-test", time.time() + 30)
+        lease.acquire()
+        self.addCleanup(lease.release)
         with patch.dict(os.environ, {
             "PT_ACCEPTANCE_NATIVE_DEV": "1",
             "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
             "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
-            "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "shared-user-session",
+            "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": " shared-user-session ",
             "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "user:current-mac-use",
+            "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": json.dumps(lease.reference),
         }, clear=True), patch.object(
             LocalMacOSRuntimeBinding.__bases__[0], "binding_proof_evidence", return_value={},
         ):
             binding = LocalMacOSRuntimeBinding()
             evidence = binding.binding_proof_evidence()["desktopInput"]
             self.assertEqual(evidence["isolation"], "shared-user-session")
-            self.assertEqual(evidence["execution_policy"], "development")
-            self.assertEqual(evidence["operator_authorization"], "user:current-mac-use")
+            self.assertEqual(evidence["executionPolicy"], "development")
+            self.assertEqual(evidence["operatorAuthorizationRef"], "user:current-mac-use")
+            from tooling.acceptance.core.redaction import redact_value
+            self.assertEqual(redact_value(evidence)["operatorAuthorizationRef"], "user:current-mac-use")
 
     def test_drag_mouse_posts_interpolated_drag_events_with_timing(self) -> None:
         adapter = Mock(spec=NativeDesktopAdapter)

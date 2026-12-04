@@ -3064,6 +3064,8 @@ sys.stdout.write(json.dumps(result))
             ),
             native_adapter=CellAdapterIdentity(
                 input_backend="x11-xtest",
+                input_isolated=True,
+                execution_policy=os.environ.get("PT_ACCEPTANCE_EXECUTION_POLICY", "acceptance"),
                 window_backend="x11-ewmh",
                 screenshot_backend="webkitgtk-and-desktop",
                 input_probe=adapter.get("input") is True,

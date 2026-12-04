@@ -2020,6 +2020,8 @@ sys.stdout.write(json.dumps(result))
             ),
             native_adapter=CellAdapterIdentity(
                 input_backend=self.contract.native_adapter.input,
+                input_isolated=True,
+                execution_policy=os.environ.get("PT_ACCEPTANCE_EXECUTION_POLICY", "acceptance"),
                 window_backend=self.contract.native_adapter.window,
                 screenshot_backend=self.contract.native_adapter.screenshot,
                 input_probe=adapter.get("input") is True,

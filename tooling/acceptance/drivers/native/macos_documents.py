@@ -119,6 +119,22 @@ def native_document_windows() -> tuple[dict, ...]:
         raise DriverError("macOS document windows returned an invalid identity")
     return tuple(value)
 
+def native_window_exists(process_id: int, window_id: str) -> bool:
+    """All WindowServer objects, including hidden/minimized windows."""
+    if type(process_id) is not int or process_id <= 0 or not window_id.isdigit():
+        raise DriverError("Native window ownership is invalid")
+    value = run_native_document_probe(r"""
+import Quartz
+import sys
+import json
+rows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, Quartz.kCGNullWindowID)
+print(json.dumps(any(int(row.get(Quartz.kCGWindowOwnerPID, -1)) == int(sys.argv[1])
+    and int(row.get(Quartz.kCGWindowNumber, -1)) == int(sys.argv[2]) for row in rows)))
+""", str(process_id), window_id)
+    if type(value) is not bool:
+        raise DriverError("Native window lifetime observation is invalid")
+    return value
+
 
 def native_window_document(ax_support: str, window_id: str, operation: str) -> dict:
     if operation not in {"read", "close"}:

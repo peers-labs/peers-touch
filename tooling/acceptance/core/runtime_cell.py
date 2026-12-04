@@ -821,6 +821,10 @@ class CellAdapterIdentity:
     point_ownership_probe: bool
     screenshot_probe: bool
     input_mode: str = "exclusive-native-input"
+    input_isolated: bool = True
+    execution_policy: str = "acceptance"
+    operator_authorization_ref: str = ""
+    console_lease_ref: dict | None = None
     semantic_backend: str = ""
     semantic_action_probe: bool = False
     semantic_screenshot_probe: bool = False
@@ -943,6 +947,15 @@ class RuntimeCellManifest:
                 f"runtime cell {self.cell_id}: connected display output is required"
             )
         input_mode = self.native_adapter.input_mode
+        adapter = self.native_adapter
+        if type(adapter.input_isolated) is not bool or adapter.execution_policy not in {"development", "acceptance"}:
+            raise ProvisioningError("Runtime Cell has invalid native input identity")
+        if input_mode == "exclusive-native-input" and not adapter.input_isolated:
+            if (adapter.execution_policy != "development" or not adapter.operator_authorization_ref.strip()
+                    or not isinstance(adapter.console_lease_ref, dict)):
+                raise ProvisioningError("Shared native input requires development authorization and console ownership")
+            if adapter.console_lease_ref.get("owner") != self.run_id:
+                raise ProvisioningError("Native console ownership differs from the original Cell run")
         if input_mode not in _SUPPORTED_DESKTOP_INPUT_MODES:
             raise ProvisioningError(
                 f"runtime cell {self.cell_id}: unsupported Desktop input mode "
@@ -1115,6 +1128,10 @@ class RuntimeCellManifest:
                 },
                 "nativeAdapter": {
                     "inputMode": self.native_adapter.input_mode,
+                    "inputIsolated": self.native_adapter.input_isolated,
+                    "executionPolicy": self.native_adapter.execution_policy,
+                    "operatorAuthorizationRef": self.native_adapter.operator_authorization_ref,
+                    "consoleLeaseRef": self.native_adapter.console_lease_ref,
                     "inputBackend": self.native_adapter.input_backend,
                     "windowBackend": self.native_adapter.window_backend,
                     "screenshotBackend": self.native_adapter.screenshot_backend,

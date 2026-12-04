@@ -986,6 +986,8 @@ class AcceptanceRunTest(unittest.TestCase):
             "gateId": "synthetic-gate",
             "nativeAdapter": {
                 "inputMode": "exclusive-native-input",
+                "inputIsolated": True, "executionPolicy": "acceptance",
+                "operatorAuthorizationRef": "",
             },
             "state": "LEASED",
         }
@@ -1056,6 +1058,8 @@ class AcceptanceRunTest(unittest.TestCase):
                 {
                     "nativeAdapter": {
                         "inputMode": "exclusive-native-input",
+                        "inputIsolated": True, "executionPolicy": "acceptance",
+                        "operatorAuthorizationRef": "",
                     }
                 }
             ),
@@ -1066,6 +1070,9 @@ class AcceptanceRunTest(unittest.TestCase):
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": (
                     "isolated-gui-session"
                 ),
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "",
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": "null",
             },
         )
         self.assertEqual(
@@ -1073,6 +1080,8 @@ class AcceptanceRunTest(unittest.TestCase):
                 {
                     "nativeAdapter": {
                         "inputMode": "semantic-nonintrusive",
+                        "inputIsolated": False, "executionPolicy": "acceptance",
+                        "operatorAuthorizationRef": "",
                     }
                 }
             ),
@@ -1083,12 +1092,33 @@ class AcceptanceRunTest(unittest.TestCase):
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": (
                     "shared-user-session"
                 ),
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "",
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": "null",
             },
         )
-        with self.assertRaisesRegex(RuntimeError, "invalid input mode"):
+        with self.assertRaisesRegex(RuntimeError, "incomplete native input identity"):
             module.runtime_cell_subprocess_environment(
                 {"nativeAdapter": {"inputMode": "unknown"}}
             )
+
+    def test_shared_input_identity_retains_authorization_and_current_console(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        import time
+        module = load_module()
+        with NativeConsoleLease("runner-input-test", time.time() + 30) as lease:
+            manifest = {"nativeAdapter": {
+                "inputMode": "exclusive-native-input", "inputIsolated": False,
+                "executionPolicy": "development", "operatorAuthorizationRef": "user:console-test",
+                "consoleLeaseRef": lease.reference,
+            }}
+            projected = module.runtime_cell_subprocess_environment(manifest, execution_policy="development")
+            self.assertEqual(projected["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"], "shared-user-session")
+            self.assertEqual(projected["PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION"], "user:console-test")
+            with self.assertRaisesRegex(RuntimeError, "differs from the original Runner"):
+                module.runtime_cell_subprocess_environment(manifest, execution_policy="acceptance")
+        with self.assertRaisesRegex(RuntimeError, "no longer held"):
+            module.runtime_cell_subprocess_environment(manifest, execution_policy="development")
 
     def test_main_orders_environment_cell_gate_and_reverse_cleanup(
         self,
@@ -1151,6 +1181,8 @@ class AcceptanceRunTest(unittest.TestCase):
                     "gateId": "synthetic-native-gate",
                     "nativeAdapter": {
                         "inputMode": "exclusive-native-input",
+                        "inputIsolated": True, "executionPolicy": "acceptance",
+                        "operatorAuthorizationRef": "",
                     },
                     "state": "LEASED",
                 },
@@ -1374,6 +1406,8 @@ class AcceptanceRunTest(unittest.TestCase):
                     "gateId": "synthetic-context-gate",
                     "nativeAdapter": {
                         "inputMode": "exclusive-native-input",
+                        "inputIsolated": True, "executionPolicy": "acceptance",
+                        "operatorAuthorizationRef": "",
                     },
                     "state": "LEASED",
                 },
@@ -1851,6 +1885,8 @@ class AcceptanceRunTest(unittest.TestCase):
                     "gateId": "synthetic-context-gate",
                     "nativeAdapter": {
                         "inputMode": "exclusive-native-input",
+                        "inputIsolated": True, "executionPolicy": "acceptance",
+                        "operatorAuthorizationRef": "",
                     },
                     "state": "LEASED",
                 },
@@ -2368,6 +2404,8 @@ class AcceptanceRunTest(unittest.TestCase):
                         "gateId": "synthetic-context-gate",
                         "nativeAdapter": {
                             "inputMode": "exclusive-native-input",
+                            "inputIsolated": True, "executionPolicy": "acceptance",
+                            "operatorAuthorizationRef": "",
                         },
                         "state": "LEASED",
                     },

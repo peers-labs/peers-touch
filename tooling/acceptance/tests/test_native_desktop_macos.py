@@ -5,6 +5,7 @@ import hashlib
 import inspect
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -223,6 +224,9 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             {
                 "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "isolated-gui-session",
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "",
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": "null",
             },
         ), patch(
             "tooling.acceptance.provisioners.native_desktop_macos."
@@ -272,6 +276,9 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                 "PT_ACCEPTANCE_WINDOW_COUNT": "1",
                 "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "isolated-gui-session",
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "",
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": "null",
             },
         )
         adapter.position_main_window.assert_called_once_with(
@@ -548,6 +555,9 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": (
                     "shared-user-session"
                 ),
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "",
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": "null",
             },
         )
         session.semantic_hover.assert_called_once_with(hover)
@@ -1488,7 +1498,10 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             ), patch(
                 "tooling.acceptance.provisioners.native_desktop_macos._file_sha256",
                 return_value=source.binary_sha256,
-            ):
+            ), patch.dict(os.environ, {
+                "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
+                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "isolated-gui-session",
+            }):
                 manifest = lifecycle.ready("synthetic-gate")
 
             self.assertEqual(manifest.state, RuntimeCellState.LEASED)

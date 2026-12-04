@@ -11,7 +11,9 @@ import threading
 import time
 
 from tooling.acceptance.drivers.native import NativeKey, NativeWindowBounds
-from tooling.acceptance.drivers.native.macos_documents import process_document_window, run_document_script
+from tooling.acceptance.drivers.native.macos_documents import (
+    native_window_exists, process_document_window, run_document_script,
+)
 from tooling.acceptance.gates.agent.native_agent_runner import (
     AgentNativeJourney, OpenAIProviderFixture, RemoteProviderBridge, require, wait_until,
 )
@@ -46,6 +48,15 @@ def _expand_control(runner: AgentNativeJourney) -> None:
     if not runner.visible_element_state(MENU):
         runner.click_visible(EXPAND, "open the target window Computer Use menu")
         runner.wait_visible_element(MENU, "target-attached Computer Use menu")
+
+def _wrapper_destroyed(runner: AgentNativeJourney, facts: dict) -> bool:
+    if not facts.get("wrapperHandle") or facts["wrapperHandle"] in runner.driver.window_handles:
+        return False
+    if runner.runtime_binding.native_adapter.platform == "macos":
+        return bool(facts.get("wrapperWindowId")) and not native_window_exists(
+            runner.tauri_driver.process_id, facts["wrapperWindowId"],
+        )
+    return True
 
 
 def _wrapper_geometry(runner: AgentNativeJourney, facts: dict, *, expanded: bool) -> None:
@@ -100,15 +111,34 @@ end tell
                    "wrapper follows the moved and resized target", timeout=3)
         _wrapper_geometry(runner, facts, expanded=False)
         runner.screenshots["computer-target-moved"] = runner.driver.get_screenshot_as_png()
+        _screen(runner, "computer-target-moved-screen")
         change('set value of attribute "AXMinimized" of targetWindow to true')
         wait_until(lambda: control_id not in adapter.window_ids(
             process_id=runner.tauri_driver.process_id, title="Computer Use"),
             "minimizing the target hides its native wrapper", timeout=3)
         facts["targetMinimizedHidesWrapper"] = True
+        require(native_window_exists(runner.tauri_driver.process_id, control_id),
+                "Minimizing prematurely destroyed the task wrapper")
         change('set value of attribute "AXMinimized" of targetWindow to false')
         wait_until(lambda: control_id in adapter.window_ids(
             process_id=runner.tauri_driver.process_id, title="Computer Use"),
             "restoring the target restores the same wrapper", timeout=3)
+        bottom_y = baseline["display"]["height"] - 160
+        change(f"set position of targetWindow to {{{baseline['x']}, {bottom_y}}}")
+        wait_until(lambda: abs(runner.driver.get_window_rect()["y"] - (bottom_y - 40)) < 2,
+                   "wrapper follows the target at the screen bottom", timeout=3)
+        _expand_control(runner)
+        rect = runner.driver.get_window_rect()
+        require(rect["y"] + rect["height"] <= baseline["display"]["height"],
+                "Expanded wrapper extends below the screen")
+        trigger = runner.driver.find_element("css selector", EXPAND)
+        menu = runner.driver.find_element("css selector", MENU)
+        require(runner.driver.execute_script(
+            "return arguments[1].getBoundingClientRect().top >= arguments[0].getBoundingClientRect().bottom;",
+            trigger, menu,
+        ), "The expanded menu covers its own trigger")
+        _screen(runner, "computer-target-bottom-menu-screen")
+        runner.click_visible(EXPAND, "collapse bottom-edge menu")
     finally:
         change('set value of attribute "AXMinimized" of targetWindow to false\n'
                f"set position of targetWindow to {{{baseline['x']}, {baseline['y']}}}\n"
@@ -306,10 +336,19 @@ def _control_cycle(runner: AgentNativeJourney, main: str, facts: dict, snapshot:
         require(not focus.error and focus.frontmost and focus.focused_window,
                 "Automatic native control presentation stole editor focus")
         facts["automaticFocus"] = focus.to_dict()
+        facts["wrapperHandle"] = control
+        if runner.runtime_binding.native_adapter.platform == "macos":
+            ids = runner.runtime_binding.native_adapter.window_ids(
+                process_id=runner.tauri_driver.process_id, title="Computer Use",
+            )
+            require(len(ids) == 1, "The task wrapper native identity is ambiguous")
+            facts["wrapperWindowId"] = ids[0]
         _wrapper_geometry(runner, facts, expanded=False)
         runner.screenshots["computer-target-button"] = runner.driver.get_screenshot_as_png()
+        _screen(runner, "computer-target-button-screen")
         _expand_control(runner)
         _wrapper_geometry(runner, facts, expanded=True)
+        _screen(runner, "computer-target-menu-screen")
         runner.click_visible('[data-action-id="computer.pause"]', "pause native actions")
         runner.wait_visible_element(f'{CONTROL}[data-state="paused"]', "native pause acknowledged")
         facts["pause"] = _status(runner)
@@ -650,8 +689,9 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                 {"id": "computer-native-pause-blocks-new-admission", "status": "pass"},
                 {"id": "computer-native-focus-and-keyboard-control", "status": "pass"},
             ])
-            wait_until(lambda: not _control_window(runner, main),
+            wait_until(lambda: _wrapper_destroyed(runner, controls),
                        "settled task releases its attached control", timeout=15)
+            controls["wrapperDestroyed"] = True
             runner.assertions.append({"id": "computer-target-wrapper-lifetime", "status": "pass"})
             runner.step("stop_same_native_station_turn", lambda: _stop_turn(runner, main, name))
     finally:

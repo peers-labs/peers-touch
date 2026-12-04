@@ -20,6 +20,7 @@ let root: Root;
 let container: HTMLDivElement;
 let sessions: ComputerUseSnapshot[];
 let receiver: (event: { payload: Update }) => void;
+let presentationReceiver: (event: { payload: { revision: number; expanded: boolean } }) => void;
 let control: ReturnType<typeof useComputerUseControl>;
 
 function snapshot(overrides: Partial<ComputerUseSnapshot> = {}): ComputerUseSnapshot {
@@ -32,8 +33,8 @@ function snapshot(overrides: Partial<ComputerUseSnapshot> = {}): ComputerUseSnap
 function reply(value: object) {
   return { ok: true, data: { status: JSON.stringify(value) } };
 }
-function Probe({ conversationId = 'topic' }: { conversationId?: string }) {
-  control = useComputerUseControl(undefined, conversationId);
+function Probe({ conversationId = 'topic', sessionRef }: { conversationId?: string; sessionRef?: string }) {
+  control = useComputerUseControl(sessionRef, conversationId);
   return null;
 }
 async function emit(update: Update) {
@@ -55,7 +56,8 @@ beforeEach(() => {
   }));
   sessions = [snapshot()];
   native.listen.mockImplementation(async (_name, callback) => {
-    receiver = callback;
+    if (_name === 'computer-use:presentation') presentationReceiver = callback;
+    else receiver = callback;
     return vi.fn();
   });
   native.invoke.mockImplementation(async (name, args) => {
@@ -63,7 +65,7 @@ beforeEach(() => {
       const local = sessions.find(row => row.sessionRef === args.input.session_ref)!;
       return reply({ local: { ...local, state: 'stopped' }, station: { confirmed: true } });
     }
-    return reply({ available: true, sessions });
+    return reply({ available: true, sessions, presentation: { revision: 0, expanded: false } });
   });
   container = document.createElement('div');
   document.body.append(container);
@@ -77,6 +79,35 @@ afterEach(async () => {
 });
 
 describe('original native control projection', () => {
+  it('invalidates queued opens when the native owner dismisses the menu', async () => {
+    await act(async () => root.render(<Probe sessionRef="computer_first" />));
+    let settle!: (value: object) => void;
+    native.invoke.mockReturnValueOnce(new Promise(resolve => { settle = resolve; }));
+    await act(async () => control.setExpanded(true));
+    await act(async () => control.setExpanded(true));
+    await act(async () => presentationReceiver({ payload: { revision: 1, expanded: false } }));
+    await act(async () => settle(reply({ revision: 0, expanded: true })));
+    expect(control.expanded).toBe(false);
+    expect(native.invoke.mock.calls.filter(([name]) => name === 'agent_computer_use_expand')).toHaveLength(1);
+    expect(native.listen).toHaveBeenCalledWith('computer-use:presentation', expect.any(Function), {
+      target: { kind: 'WebviewWindow', label: 'computer-use-computer_first' },
+    });
+  });
+
+  it('shows an expanded menu only after native placement succeeds', async () => {
+    await act(async () => root.render(<Probe sessionRef="computer_first" />));
+    let settle!: (value: object) => void;
+    native.invoke.mockReturnValueOnce(new Promise(resolve => { settle = resolve; }));
+    await act(async () => control.setExpanded(true));
+    expect(control.expanded).toBe(false);
+    await act(async () => settle(reply({ revision: 1, expanded: true })));
+    expect(control.expanded).toBe(true);
+    native.invoke.mockRejectedValueOnce(new Error('native placement refused'));
+    await act(async () => control.setExpanded(false));
+    expect(control.expanded).toBe(false);
+    expect(control.reason).toBe('native placement refused');
+  });
+
   it.each(['sessionRef', 'turnId', 'attemptId'] as const)(
     'replaces former completion and cancellation when %s changes in the same Topic', async field => {
       await mount();

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Button, Select, Text, TextArea, UIProvider } from '@peers-touch/ui';
+import { Button, Paragraph, Select, Text, TextArea, UIProvider } from '@peers-touch/ui';
 import type { ComputerUseState } from '@peers-touch/ui-composite/computer-use';
 import { ComputerUsePrototypeSurface } from './ComputerUsePrototypeSurface';
 import { computerUseLabels } from './labels';
@@ -19,13 +19,14 @@ export function ComputerUsePrototypeScene() {
   const [targetVisible, setTargetVisible] = useState(true);
   const [application, setApplication] = useState('TextEdit');
   const [settled, setSettled] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const controls = useRef<HTMLDivElement>(null);
   const labels = computerUseLabels[locale];
   const props = {
     labels, state, hasSession: actionUnavailable || state !== 'unavailable',
     stationConfirmed: confirmed, actionOutcomeUnknown: state === 'stop_unconfirmed',
-    taskSettled: settled,
+    taskSettled: settled, expanded, onExpandedChange: setExpanded,
     application,
     windowTitle: longTitle ? 'Computer-use task — A long document title with its original unsaved content preserved' : 'Draft',
     reason: state === 'unavailable' ? actionUnavailable ? (locale === 'en'
@@ -39,12 +40,14 @@ export function ComputerUsePrototypeScene() {
       setState('stopped');
       setConfirmed(true);
     },
-    onHide: () => setVisible(false),
+    onHide: () => { setExpanded(false); setVisible(false); },
     onOpen: () => {
+      setExpanded(false);
       setVisible(true);
       requestAnimationFrame(() => controls.current?.querySelector<HTMLButtonElement>('[data-action-id="computer.expand"]')?.focus());
     },
     onReturn: () => {
+      setExpanded(false);
       setVisible(false);
       composer.current?.focus();
     },
@@ -76,11 +79,11 @@ export function ComputerUsePrototypeScene() {
         <Button actionId="preview.resize" label={locale === 'en' ? 'Resize window' : '缩放窗口'} density="compact"
           onActivate={() => setNarrow(value => !value)} />
         <Button actionId="preview.target" label={locale === 'en' ? 'Switch application' : '切换应用'} density="compact"
-          onActivate={() => setApplication(value => value === 'TextEdit' ? 'Notes' : 'TextEdit')} />
+          onActivate={() => { setExpanded(false); setApplication(value => value === 'TextEdit' ? 'Notes' : 'TextEdit'); }} />
         <Button actionId="preview.minimize" label={locale === 'en' ? 'Hide / restore target' : '隐藏／恢复目标'} density="compact"
-          onActivate={() => setTargetVisible(value => !value)} />
+          onActivate={() => { setExpanded(false); setTargetVisible(value => !value); }} />
         <Button actionId="preview.settle" label={locale === 'en' ? 'Task finished' : '任务结束'} density="compact"
-          onActivate={() => { setSettled(true); setState('stopped'); }} />
+          onActivate={() => { setExpanded(false); setSettled(true); setState('stopped'); }} />
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, minWidth: 0, flex: 1 }}>
         <section aria-label="Original task" style={{ flex: '1 1 220px', minWidth: 0, maxWidth: 320 }}>
@@ -117,9 +120,9 @@ export function ComputerUsePrototypeScene() {
             </div>
             <div style={{ padding: 16, minHeight: 250 }}>
               <Text strong>{locale === 'en' ? 'A quiet place to write' : '工作备忘'}</Text>
-              <Text as="p" tone="secondary">{locale === 'en'
+              <Paragraph tone="secondary">{locale === 'en'
                 ? 'Your application stays in place. Computer Use controls belong to this window.'
-                : '应用内容保留在原窗口，Computer Use 控制入口始终跟随这个窗口。'}</Text>
+                : '应用内容保留在原窗口，Computer Use 控制入口始终跟随这个窗口。'}</Paragraph>
               <TextArea aria-label="Application document" defaultValue={locale === 'en'
                 ? 'Review the draft and keep the original notes.\n\nThe controls above move with this application.'
                 : '整理今天的工作，保留原有笔记。\n\n左上方的控制按钮跟随当前应用。'} />

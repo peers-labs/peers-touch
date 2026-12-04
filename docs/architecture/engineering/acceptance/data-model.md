@@ -1496,6 +1496,12 @@ exclusive-native-input
   `shared-user-session` 与控制台租约；`bindingProof.desktopInput` 记录模式、
   会话类型、Runner policy 和授权引用。它只能产生开发 `FUNCTIONAL_CHECK`；
   formal Acceptance 不消费此授权例外。
+- Cell 的 `nativeAdapter` 保存 `inputIsolated`、`executionPolicy`、
+  `operatorAuthorizationRef` 与 `consoleLeaseRef`。Runner 和 Binding 原样消费
+  这组身份，不从输入模式推断隔离。授权只保存非密钥引用。
+  本机共享控制台由原 Runtime Cell 在探针启动前取得机器级文件锁，并持有到
+  原生客户端停止和清理结束；Driver 输入与 Desktop 激活前检查同一锁的
+  资源、持有进程、原文件和有效期。丢失或过期后拒绝继续输入。
 - Remote Native Runtime Binding 由 cell GUI-session lease 提供 isolation，并把
   mode 与 isolation 传给目标 Desktop process。
 - Gate report 的 `runtime.desktopInputMode` 记录实际模式。

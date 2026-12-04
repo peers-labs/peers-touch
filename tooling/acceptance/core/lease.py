@@ -159,6 +159,68 @@ class ProfileLease:
             pass
 
 
+def macos_console_resource() -> str:
+    import hashlib
+    import platform
+    return "macos-gui-session-" + hashlib.sha256(
+        f"{platform.node()}:{os.getuid()}".encode(),
+    ).hexdigest()[:16]
+
+
+class NativeConsoleLease(ProfileLease):
+    """One machine console, held by its existing Runtime Cell until cleanup."""
+
+    def __init__(self, owner: str, expires_at: float) -> None:
+        super().__init__(macos_console_resource(), owner)
+        # Profile/worktree overrides cannot split the physical input console.
+        self.path = Path("/tmp/peers-touch-console-leases") / f"{self.resource}.lock"
+        self.expires_at = expires_at
+        self.reference: dict = {}
+
+    def acquire(self) -> None:
+        if self._handle is not None:
+            return
+        super().acquire()
+        import secrets
+        stat = os.fstat(self._handle.fileno())
+        self.reference = {
+            "resource": self.resource, "owner": self.owner, "pid": os.getpid(),
+            "leaseId": secrets.token_hex(16), "expiresAt": self.expires_at,
+            "device": stat.st_dev, "inode": stat.st_ino,
+        }
+        self._handle.seek(0)
+        json.dump(self.reference, self._handle, sort_keys=True)
+        self._handle.truncate()
+        self._handle.flush()
+        os.fsync(self._handle.fileno())
+
+
+def verify_native_console_lease(reference: object) -> None:
+    """Borrow only a matching, live OS lock; metadata alone grants no input."""
+    import fcntl
+    if not isinstance(reference, dict) or reference.get("resource") != macos_console_resource():
+        raise RuntimeError("Native console lease resource is missing or foreign")
+    path = Path("/tmp/peers-touch-console-leases") / f"{reference['resource']}.lock"
+    try:
+        with path.open("r+", encoding="utf-8") as handle:
+            stat = os.fstat(handle.fileno())
+            if (stat.st_dev, stat.st_ino) != (reference.get("device"), reference.get("inode")):
+                raise RuntimeError("Native console lease inode changed")
+            if json.load(handle) != reference or reference.get("expiresAt", 0) <= time.time():
+                raise RuntimeError("Native console lease is changed or expired")
+            if type(reference.get("pid")) is not int or reference["pid"] <= 0:
+                raise RuntimeError("Native console lease holder is invalid")
+            os.kill(reference["pid"], 0)
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            raise RuntimeError("Native console lease is no longer held")
+    except (OSError, ValueError) as error:
+        raise RuntimeError("Native console lease cannot be verified") from error
+
+
 def _remote_git_source_lease_payload(resource: str) -> tuple[str, str]:
     normalized_resource = normalize_lease_resource(resource)
     python_script = "\n".join(

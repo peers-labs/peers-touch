@@ -43,6 +43,7 @@ from tooling.acceptance.core.errors import (
     ProvisioningError,
 )
 from tooling.acceptance.core.evidence_store import source_identity
+from tooling.acceptance.core.lease import NativeConsoleLease
 from tooling.acceptance.drivers.native.base import (
     MouseAction,
     NativeControlSnapshot,
@@ -160,6 +161,9 @@ class NativeDesktopMacOSProvisioner:
             REPO_ROOT / ".local" / "acceptance" / "runtime-cells"
         )
         self.state_path = root / f"{self.contract.cell_id}.json"
+        self._console_lease: NativeConsoleLease | None = None
+        self._input_identity: dict[str, Any] = {}
+        self._previous_console_ref: str | None = None
 
     def ready(
         self,
@@ -207,6 +211,13 @@ class NativeDesktopMacOSProvisioner:
             seconds=self.contract.lease_ttl_seconds
         )
         self._observation_deadline = time.monotonic() + self.contract.lease_ttl_seconds
+        isolation = os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "").strip() or "shared-user-session"
+        self._input_identity = {
+            "input_isolated": isolation == "isolated-gui-session",
+            "execution_policy": local_native_input_authorization()["execution_policy"],
+            "operator_authorization_ref": local_native_input_authorization()["operator_authorization"],
+            "console_lease_ref": None,
+        }
         self._write_state(
             {
                 "cellId": self.contract.cell_id,
@@ -216,9 +227,16 @@ class NativeDesktopMacOSProvisioner:
             }
         )
         try:
+            if os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE") == "exclusive-native-input" and isolation == "shared-user-session":
+                self._console_lease = NativeConsoleLease(run_id, expires_at.timestamp())
+                self._console_lease.acquire()
+                self._input_identity["console_lease_ref"] = self._console_lease.reference
+                self._previous_console_ref = os.environ.get("PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF")
+                os.environ["PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF"] = json.dumps(self._console_lease.reference)
             source = self._source_identity()
             platform_identity, transport, display = self._host_identity()
             adapter, webdriver_port = self._qualified_native_adapter(source, run_id)
+            adapter = replace(adapter, **self._input_identity)
             current = source_identity(self.source_root)
             if (
                 current["commit"] != source.commit
@@ -268,6 +286,10 @@ class NativeDesktopMacOSProvisioner:
             )
             return manifest
         except BaseException:
+            if self._console_lease is not None:
+                self._console_lease.release()
+                self._console_lease = None
+                self._restore_console_environment()
             self.state_path.unlink(missing_ok=True)
             raise
 
@@ -293,6 +315,10 @@ class NativeDesktopMacOSProvisioner:
 
     def stop(self) -> dict[str, Any]:
         previous = self.status()
+        if self._console_lease is not None:
+            self._console_lease.release()
+            self._console_lease = None
+            self._restore_console_environment()
         self.state_path.unlink(missing_ok=True)
         return {
             "cellId": self.contract.cell_id,
@@ -300,6 +326,14 @@ class NativeDesktopMacOSProvisioner:
             "previousState": previous.get("state"),
             "clean": not self.state_path.exists(),
         }
+
+    def _restore_console_environment(self) -> None:
+        key = "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF"
+        if os.environ.get(key) == json.dumps(self._input_identity.get("console_lease_ref")):
+            if self._previous_console_ref is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = self._previous_console_ref
 
     def _source_identity(self) -> CellSourceIdentity:
         source = source_identity(self.source_root)
@@ -427,9 +461,12 @@ class NativeDesktopMacOSProvisioner:
                 "PT_ACCEPTANCE_WINDOW_COUNT": "1",
                 "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": input_mode.value,
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": (
-                    os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "")
+                    os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "").strip()
                     or NativeInputIsolation.SHARED_USER_SESSION.value
                 ),
+                "PT_ACCEPTANCE_EXECUTION_POLICY": local_native_input_authorization()["execution_policy"],
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": local_native_input_authorization()["operator_authorization"],
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": json.dumps(self._input_identity.get("console_lease_ref")),
             },
         )
         session = TauriSession(launcher)

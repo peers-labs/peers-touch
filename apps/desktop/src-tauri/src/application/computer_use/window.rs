@@ -14,6 +14,25 @@ struct Attachment {
     target: NativeWindow,
     expanded: bool,
     hidden: bool,
+    revision: u64,
+}
+
+#[derive(Clone, Copy, serde::Serialize)]
+pub(crate) struct Presentation {
+    revision: u64,
+    expanded: bool,
+}
+
+fn on_main<T: Send + 'static>(
+    action: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    #[cfg(target_os = "macos")]
+    if objc2::MainThreadMarker::new().is_none() {
+        let mut result = None;
+        dispatch2::DispatchQueue::main().exec_sync(|| { result = Some(action()); });
+        return result.expect("main-queue action completed");
+    }
+    action()
 }
 type Attachments = Mutex<HashMap<String, Arc<Mutex<Attachment>>>>;
 static ATTACHMENTS: OnceLock<Attachments> = OnceLock::new();
@@ -61,6 +80,11 @@ pub(super) fn attach(
     snapshot: &ComputerUseSnapshot,
     target: &NativeWindow,
 ) -> Result<(), String> {
+    // Window tools remain supported where a native attachment adapter has
+    // not yet been equipped. Their controls stay in the original task.
+    if !cfg!(target_os = "macos") {
+        return Ok(());
+    }
     let label = label(&snapshot.session_ref)?;
     let source = source_session(app, actor_ptid)?;
     let state = app.state::<Arc<AppState>>();
@@ -123,8 +147,7 @@ pub(super) fn attach(
                     let _ = hide(&hidden.as_ref().window());
                 }
             } else if matches!(event, tauri::WindowEvent::Focused(false)) {
-                let _ = set_expanded(&event_app, &event_actor, &hidden.as_ref().window(), false);
-                let _ = hidden.emit("computer-use:collapsed", ());
+                let _ = set_expanded(&event_app, &event_actor, &hidden.as_ref().window(), false, None);
             } else if matches!(event, tauri::WindowEvent::Destroyed) {
                 if let Ok(mut attachments) = attachments().lock() {
                     attachments.remove(hidden.label());
@@ -140,41 +163,65 @@ pub(super) fn attach(
         let mut registry = attachments().lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
         if let Some(attachment) = registry.get(&label) {
             let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+            if value.target.window_id != target.window_id || value.target.pid != target.pid {
+                value.expanded = false;
+                value.revision += 1;
+            }
             value.target = target.clone();
             (attachment.clone(), false)
         } else {
             let value = Arc::new(Mutex::new(Attachment {
-                target: target.clone(), expanded: false, hidden: false,
+                target: target.clone(), expanded: false, hidden: false, revision: 0,
             }));
             registry.insert(label.clone(), value.clone());
             (value, true)
         }
     };
-    refresh(&window, &attachment)?;
+    if let Err(error) = refresh(&window, &attachment) {
+        release(app, &snapshot.session_ref);
+        return Err(error);
+    }
+    if let Some(value) = presentation(&window.as_ref().window()) {
+        publish_presentation(&window, value);
+    }
     if created {
         let weak = Arc::downgrade(&attachment);
         let tracking_app = app.clone();
-        std::thread::Builder::new().name("computer-use-wrapper".into()).spawn(move || {
+        let tracker = std::thread::Builder::new().name("computer-use-wrapper".into()).spawn(move || {
             loop {
                 std::thread::sleep(Duration::from_millis(120));
                 let Some(attachment) = weak.upgrade() else { break };
                 let Some(window) = tracking_app.get_webview_window(&label) else { break };
                 let _ = refresh(&window, &attachment);
             }
-        }).map_err(|error| error.to_string())?;
+        });
+        if let Err(error) = tracker {
+            release(app, &snapshot.session_ref);
+            return Err(error.to_string());
+        }
     }
     publish(app, actor_ptid, serde_json::json!({ "local": snapshot }));
     Ok(())
 }
 
-fn refresh(window: &tauri::WebviewWindow, attachment: &Mutex<Attachment>) -> Result<(), String> {
-    let (target, expanded, hidden) = {
+fn refresh(window: &tauri::WebviewWindow, attachment: &Arc<Mutex<Attachment>>) -> Result<(), String> {
+    let window = window.clone();
+    let attachment = attachment.clone();
+    on_main(move || {
         let value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
-        (value.target.clone(), value.expanded, value.hidden)
-    };
-    window_target::place(window, &target, expanded, hidden)
+        window_target::place(&window, &value.target, value.expanded, value.hidden)
+    })
 }
 
+pub(crate) fn presentation(window: &tauri::Window) -> Option<Presentation> {
+    let registry = attachments().lock().ok()?;
+    let value = registry.get(window.label())?.lock().ok()?;
+    Some(Presentation { revision: value.revision, expanded: value.expanded })
+}
+
+fn publish_presentation(window: &tauri::WebviewWindow, value: Presentation) {
+    let _ = window.app_handle().emit_to(window.label(), "computer-use:presentation", value);
+}
 fn owned_attachment(
     app: &tauri::AppHandle, actor_ptid: &str, window: &tauri::Window,
 ) -> Result<Arc<Mutex<Attachment>>, String> {
@@ -192,18 +239,40 @@ fn owned_attachment(
 
 pub(crate) fn set_expanded(
     app: &tauri::AppHandle, actor_ptid: &str, window: &tauri::Window, expanded: bool,
-) -> Result<(), String> {
+    expected_revision: Option<u64>,
+) -> Result<Presentation, String> {
     let attachment = owned_attachment(app, actor_ptid, window)?;
-    attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?.expanded = expanded;
     let window = app.get_webview_window(window.label()).ok_or("COMPUTER_CONTROL_WINDOW_REQUIRED")?;
-    window.set_focusable(expanded).map_err(|error| error.to_string())?;
-    refresh(&window, &attachment)?;
-    if expanded {
-        // The operator explicitly opened the menu; automatic attachment does
-        // not enter this path.
-        window.set_focus().map_err(|error| error.to_string())?;
-    }
-    Ok(())
+    on_main(move || {
+        let effective;
+        {
+            let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+            if expected_revision.is_some_and(|revision| revision != value.revision) {
+                let current = Presentation { revision: value.revision, expanded: value.expanded };
+                drop(value);
+                publish_presentation(&window, current);
+                return Ok(current);
+            }
+            value.revision += 1;
+            value.expanded = expanded && !value.hidden;
+            effective = value.expanded;
+        }
+        let result = window.set_focusable(effective).map_err(|error| error.to_string())
+            .and_then(|_| refresh(&window, &attachment))
+            .and_then(|_| if effective { window.set_focus().map_err(|error| error.to_string()) }
+                else { Ok(()) });
+        if result.is_err() {
+            let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+            value.expanded = false;
+            value.revision += 1;
+            drop(value);
+            let _ = window.set_focusable(false);
+            let _ = refresh(&window, &attachment);
+        }
+        let current = presentation(&window.as_ref().window()).ok_or("COMPUTER_WINDOW_TARGET_REQUIRED")?;
+        publish_presentation(&window, current);
+        result.map(|_| current)
+    })
 }
 
 pub(crate) fn reopen(
@@ -213,16 +282,21 @@ pub(crate) fn reopen(
 ) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(&label(session_ref)?) {
         let attachment = owned_attachment(app, actor_ptid, &window.as_ref().window())?;
-        {
-            let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
-            value.hidden = false;
-            value.expanded = false;
-        }
-        window
-            .set_focusable(true)
-            .map_err(|error| error.to_string())?;
-        refresh(&window, &attachment)?;
-        return window.set_focus().map_err(|error| error.to_string());
+        return on_main(move || {
+            {
+                let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+                value.hidden = false;
+                value.expanded = false;
+                value.revision += 1;
+            }
+            window.set_focusable(true).map_err(|error| error.to_string())?;
+            refresh(&window, &attachment)?;
+            window.set_focus().map_err(|error| error.to_string())?;
+            if let Some(value) = presentation(&window.as_ref().window()) {
+                publish_presentation(&window, value);
+            }
+            Ok(())
+        });
     }
     Err("COMPUTER_WINDOW_TARGET_REQUIRED".into())
 }
@@ -231,14 +305,24 @@ pub(crate) fn hide(window: &tauri::Window) -> Result<(), String> {
     if !window.label().starts_with(PREFIX) {
         return Err("COMPUTER_CONTROL_WINDOW_REQUIRED".into());
     }
-    if let Some(attachment) = attachments().lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?
-        .get(window.label()).cloned()
-    {
-        let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
-        value.hidden = true;
-        value.expanded = false;
-    }
-    window.hide().map_err(|error| error.to_string())
+    let window = window.app_handle().get_webview_window(window.label())
+        .ok_or("COMPUTER_CONTROL_WINDOW_REQUIRED")?;
+    on_main(move || {
+        if let Some(attachment) = attachments().lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?
+            .get(window.label()).cloned()
+        {
+            let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+            value.hidden = true;
+            value.expanded = false;
+            value.revision += 1;
+        }
+        window.hide().map_err(|error| error.to_string())?;
+        window.set_focusable(false).map_err(|error| error.to_string())?;
+        if let Some(value) = presentation(&window.as_ref().window()) {
+            publish_presentation(&window, value);
+        }
+        Ok(())
+    })
 }
 
 pub(crate) fn return_to_task(

@@ -127,7 +127,7 @@ export function ComputerUseSurface({
       className="ptc-computer-menu" open={expanded} onOpenChange={open => {
         setExpanded(open);
         onExpandedChange?.(open);
-      }} content={<>
+      }} content={<div className="ptc-computer-menu__content">
         <div className="ptc-computer-menu__context">
           <Text strong truncate title={application}>{application}</Text>
           <Text tone="secondary" truncate title={windowTitle}>{windowTitle}</Text>
@@ -142,7 +142,7 @@ export function ComputerUseSurface({
           <Button actionId="computer.hide" label={labels.hide} density="compact"
             emphasis="quiet" onActivate={onHide} />
         </div>
-      </>}>
+      </div>}>
       <Button actionId="computer.expand" label={labels.title} density="compact"
         emphasis="secondary" leading={<Icon iconId="monitor" size={16} />}
         trailing={<span className="ptc-computer-control__indicator" aria-label={labels.states[displayState]} />}

@@ -111,6 +111,13 @@ wrapper, and task settlement removes it. Discovery and missing permissions
 remain in the original task rather than opening an unbound control card.
 Automatic attachment neither activates the target nor moves the pointer.
 Placement preserves native title controls and application content.
+Expansion and dismissal share the native window's presentation revision.
+Queued changes from an earlier revision cannot reopen a dismissed menu or
+activate another task's window. The button keeps its anchor when expanded;
+the menu uses the remaining visible screen height and scrolls internally.
+The macOS adapter supplies native attachment. Windows and Linux retain the
+same supported native tools with controls in the original task until their
+attachment adapters are equipped.
 
 The control is a projection of the same task and local
 resource. Pause stops admission of the next native action, leaving the

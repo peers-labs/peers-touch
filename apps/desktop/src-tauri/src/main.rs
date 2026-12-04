@@ -88,6 +88,9 @@ fn configure_acceptance_window_level(_window: &tauri::WebviewWindow) -> std::io:
 fn acceptance_yield_activation(target_pid: i32) -> error::AppResult<serde_json::Value> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSApplication, NSRunningApplication};
+    if let Err(reason) = application::acceptance_console::require_live_console() {
+        return error::AppResult::fail(error::ErrorCode::Unauthorized, reason, None);
+    }
 
     let Some(main_thread) = MainThreadMarker::new() else {
         return error::AppResult::fail(
@@ -115,6 +118,9 @@ fn acceptance_yield_activation(target_pid: i32) -> error::AppResult<serde_json::
 fn acceptance_request_activation() -> error::AppResult<serde_json::Value> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSApplication;
+    if let Err(reason) = application::acceptance_console::require_live_console() {
+        return error::AppResult::fail(error::ErrorCode::Unauthorized, reason, None);
+    }
 
     let Some(main_thread) = MainThreadMarker::new() else {
         return error::AppResult::fail(
@@ -132,11 +138,16 @@ fn acceptance_request_activation() -> error::AppResult<serde_json::Value> {
 fn acceptance_input_mode_is_exclusive(
     mode: Option<&str>,
     isolation: Option<&str>,
+    execution_policy: Option<&str>,
+    operator_authorization: Option<&str>,
 ) -> Result<bool, String> {
     match mode.unwrap_or("semantic-nonintrusive") {
         "semantic-nonintrusive" => Ok(false),
         "exclusive-native-input" => {
-            if isolation == Some("isolated-gui-session") {
+            let authorized_development = isolation == Some("shared-user-session")
+                && execution_policy == Some("development")
+                && operator_authorization.is_some_and(|reference| !reference.trim().is_empty());
+            if isolation == Some("isolated-gui-session") || authorized_development {
                 Ok(true)
             } else {
                 Err("exclusive-native-input requires \
@@ -166,6 +177,7 @@ fn configure_acceptance_window(
     })?;
     #[cfg(target_os = "macos")]
     if _exclusive_native_input {
+        application::acceptance_console::require_live_console().map_err(std::io::Error::other)?;
         window.show().map_err(|error| {
             std::io::Error::other(format!("acceptance window show failed: {error}"))
         })?;
@@ -180,9 +192,9 @@ mod acceptance_window_tests {
 
     #[test]
     fn semantic_input_is_the_default() {
-        assert!(!acceptance_input_mode_is_exclusive(None, None).expect("mode should parse"));
+        assert!(!acceptance_input_mode_is_exclusive(None, None, None, None).expect("mode should parse"));
         assert!(
-            !acceptance_input_mode_is_exclusive(Some("semantic-nonintrusive"), None,)
+            !acceptance_input_mode_is_exclusive(Some("semantic-nonintrusive"), None, None, None)
                 .expect("mode should parse")
         );
     }
@@ -192,10 +204,26 @@ mod acceptance_window_tests {
         assert!(acceptance_input_mode_is_exclusive(
             Some("exclusive-native-input"),
             Some("isolated-gui-session"),
+            None,
+            None,
         )
         .expect("mode should parse"));
-        assert!(acceptance_input_mode_is_exclusive(Some("exclusive-native-input"), None,).is_err());
-        assert!(acceptance_input_mode_is_exclusive(Some("legacy"), None).is_err());
+        assert!(acceptance_input_mode_is_exclusive(Some("exclusive-native-input"), None, None, None).is_err());
+        assert!(acceptance_input_mode_is_exclusive(Some("legacy"), None, None, None).is_err());
+    }
+
+    #[test]
+    fn shared_console_grant_cannot_admit_formal_acceptance() {
+        for (policy, authorization, expected) in [
+            (Some("development"), Some("user:current-mac-use"), true),
+            (Some("acceptance"), Some("user:current-mac-use"), false),
+            (Some("development"), None, false),
+            (Some("development"), Some(" "), false),
+        ] {
+            assert_eq!(acceptance_input_mode_is_exclusive(
+                Some("exclusive-native-input"), Some("shared-user-session"), policy, authorization,
+            ).is_ok(), expected);
+        }
     }
 
 }
@@ -210,8 +238,15 @@ fn main() {
         std::env::var("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION")
             .ok()
             .as_deref(),
+        std::env::var("PT_ACCEPTANCE_EXECUTION_POLICY").ok().as_deref(),
+        std::env::var("PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION").ok().as_deref(),
     )
     .expect("invalid acceptance Desktop input policy");
+    #[cfg(all(feature = "acceptance-webdriver", target_os = "macos"))]
+    if exclusive_native_input {
+        application::acceptance_console::require_live_console()
+            .expect("invalid acceptance native console ownership");
+    }
     let ctx = bootstrap::run();
 
     tracing::info!("Launching Tauri application");
@@ -1324,7 +1359,9 @@ fn main() {
             application::tray::restore_main_window(app);
         }
         #[cfg(all(target_os = "macos", feature = "acceptance-webdriver"))]
-        if exclusive_native_input && matches!(event, tauri::RunEvent::Reopen { .. }) {
+        if exclusive_native_input && matches!(event, tauri::RunEvent::Reopen { .. })
+            && application::acceptance_console::require_live_console().is_ok()
+        {
             application::tray::restore_main_window(app);
         }
         if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {

@@ -16,6 +16,10 @@
   min-width: 0;
 }
 .pt-overlay.ptc-computer-menu[data-density=compact] { width: 224px; }
+.ptc-computer-menu__content {
+  max-height: calc(100vh - 72px);
+  overflow: auto;
+}
 .ptc-computer-menu__context,
 .ptc-computer-menu__status,
 .ptc-computer-menu__actions {
@@ -36,7 +40,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--pt-text-secondary);
+  background: var(--pt-secondary);
 }
 .ptc-computer-control[data-state="running"] .ptc-computer-control__indicator {
   background: var(--pt-accent);

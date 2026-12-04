@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
@@ -428,6 +429,17 @@ class NativeDesktopAdapter(ABC):
 
     def require_exclusive_input(self, operation: str) -> None:
         if self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT:
+            if sys.platform == "darwin" and os.environ.get(
+                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "",
+            ).strip() == "shared-user-session":
+                from tooling.acceptance.core.lease import verify_native_console_lease
+                admit_local_native_input_mode(
+                    self.input_mode.value, "shared-user-session",
+                    **local_native_input_authorization(),
+                )
+                verify_native_console_lease(json.loads(
+                    os.environ.get("PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF") or "null",
+                ))
             return
         raise _blocked_input(
             operation,

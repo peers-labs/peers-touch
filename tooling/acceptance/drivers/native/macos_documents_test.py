@@ -55,6 +55,15 @@ class MacOSDocumentContractTests(unittest.TestCase):
             with self.assertRaises(DriverError):
                 self.adapter.window_ids()
 
+    def test_lifetime_readback_includes_hidden_window_objects(self):
+        with mock.patch.object(documents, "run_native_document_probe", return_value=True) as probe:
+            self.assertTrue(documents.native_window_exists(123, "31"))
+            self.assertIn("kCGWindowListOptionAll", probe.call_args.args[0])
+        with mock.patch.object(documents, "run_native_document_probe", return_value=False):
+            self.assertFalse(documents.native_window_exists(123, "31"))
+        with mock.patch.object(documents, "run_native_document_probe", return_value=None):
+            with self.assertRaises(DriverError):
+                documents.native_window_exists(123, "31")
     def test_read_preserves_unicode_and_whitespace_without_input(self):
         adapter = MacOSNativeDesktopAdapter()
         with mock.patch("tooling.acceptance.drivers.native.macos.native_window_document",

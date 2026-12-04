@@ -379,6 +379,12 @@ class NativeDesktopRuntimeBinding(ABC):
             environment["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"] = (
                 self.input_isolation.value
             )
+            authorization = getattr(self, "_input_authorization", None) or local_native_input_authorization()
+            environment["PT_ACCEPTANCE_EXECUTION_POLICY"] = authorization["execution_policy"]
+            environment["PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION"] = authorization["operator_authorization"]
+            environment["PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF"] = json.dumps(
+                getattr(self, "_console_lease_ref", None),
+            )
         relay_trust_service_id = station_service_id
         if station_service_id != "station-via-relay":
             services = self._runtime_manifest.get("services")
@@ -1811,9 +1817,13 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
             )
         )
         self._input_isolation = NativeInputIsolation(
-            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "")
+            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION", "").strip()
             or NativeInputIsolation.SHARED_USER_SESSION.value
         )
+        self._console_lease_ref = json.loads(os.environ.get("PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF") or "null")
+        if self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT and self._input_isolation is NativeInputIsolation.SHARED_USER_SESSION:
+            from tooling.acceptance.core.lease import verify_native_console_lease
+            verify_native_console_lease(self._console_lease_ref)
         self._native_file_staging: tempfile.TemporaryDirectory[str] | None = None
         if not self._use_make:
             self._consume_prepared_binary()
@@ -1835,7 +1845,9 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
         evidence["desktopInput"] = {
             "mode": self.input_mode.value,
             "isolation": self.input_isolation.value,
-            **self._input_authorization,
+            "executionPolicy": self._input_authorization["execution_policy"],
+            "operatorAuthorizationRef": self._input_authorization["operator_authorization"],
+            "consoleLeaseRef": self._console_lease_ref,
         }
         return evidence
 
@@ -1952,6 +1964,10 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
             or lease.get("ownerRunId") != cell["runId"]
             or not isinstance(platform, dict) or platform.get("os") != "macos"
             or not isinstance(adapter, dict) or adapter.get("inputMode") != self.input_mode.value
+            or adapter.get("inputIsolated") is not (self.input_isolation is NativeInputIsolation.ISOLATED_GUI_SESSION)
+            or adapter.get("executionPolicy") != self._input_authorization["execution_policy"]
+            or adapter.get("operatorAuthorizationRef") != self._input_authorization["operator_authorization"]
+            or adapter.get("consoleLeaseRef") != self._console_lease_ref
             or not runtime_source_matches(self._source_snapshot, source)
             or source.get("mode") != "local-worktree"
             or source.get("artifactKind") != "acceptance-binary"

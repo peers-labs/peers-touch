@@ -300,6 +300,16 @@ test('warm CSS import discovery reads changed content and isolates caller mutati
   assert.deepEqual(cssImports(before, relative), ['./a.css']);
 });
 
+test('workspace CSS package imports remain external while local CSS is followed', t => {
+  const f = fixture(t);
+  f.write('packages/ui/example/surface/surface.css',
+    '@import "@peers-touch/client-chat-core/src/attachmentPreview.css"; @import "local.css";');
+  f.write('packages/ui/example/surface/local.css', '.local { color: red; }');
+  f.approveSynthetic();
+  verifySurfaceAuthority(f.root);
+  fs.unlinkSync(path.join(f.root, 'packages/ui/example/surface/local.css'));
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_SOURCE_MISSING/);
+});
 test('warm style facts remain bound to current AST and dedicated host role', t => {
   const f = fixture(t);
   f.surface.production.entryChain[0] = 'apps/desktop/src/entry.tsx';
