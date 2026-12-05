@@ -560,7 +560,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:computer-use-wrapper",
-        "request": "原生第10轮七项真实交互通过，原生窗口关闭后弱引用仍存活。几何恢复的真实租约过期拒绝已转为终止错误并保留原超时，29项原Journey回归通过。第11轮仅在原寿命断言失败后、原Runner清理前调用有十秒上限且不读取对象内容的Apple leaks，定位确切持有者。弱引用增加原生地址观察，不持有窗口，不改变关闭及寿命断言。原型仍共用同一完整界面，准入仅供本轮根因定位，不声称完整关闭通过。",
+        "request": "原生第11轮七项真实交互通过，原生窗口关闭后弱引用仍存活；临时诊断读取了原Runner未使用的日志路径而失败。第12轮改为读取同一TauriSession原启动元数据的实际日志路径并剥离颜色控制码，诊断自身失败不覆盖原寿命错误；Apple leaks仍只在原15秒断言失败后、清理前执行，限时十秒并禁止读取对象内容。几何超时与原租约拒绝的终止逻辑通过29项测试和交叉源码复审。原型不变，准入仅供确切持有者诊断，不声明完整关闭通过。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
         "sourceDigest": "c6af864c3f9c64e18493abe166313b3c0c5dda7643191b137f04003558fcd969",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
@@ -571,18 +571,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
           "sourceDigest": "7954b8c8ca0f004e298fa698f02b5bd82b3439affb85a6d2f72b10afab29deb8",
-          "judgment": "原生第10轮七项真实交互通过，原生窗口关闭后弱引用仍存活。几何恢复的真实租约过期拒绝已转为终止错误并保留原超时，29项原Journey回归通过。第11轮仅在原寿命断言失败后、原Runner清理前调用有十秒上限且不读取对象内容的Apple leaks，定位确切持有者。弱引用增加原生地址观察，不持有窗口，不改变关闭及寿命断言。原型仍共用同一完整界面，准入仅供本轮根因定位，不声称完整关闭通过。"
+          "judgment": "原生第11轮七项真实交互通过，原生窗口关闭后弱引用仍存活；临时诊断读取了原Runner未使用的日志路径而失败。第12轮改为读取同一TauriSession原启动元数据的实际日志路径并剥离颜色控制码，诊断自身失败不覆盖原寿命错误；Apple leaks仍只在原15秒断言失败后、清理前执行，限时十秒并禁止读取对象内容。几何超时与原租约拒绝的终止逻辑通过29项测试和交叉源码复审。原型不变，准入仅供确切持有者诊断，不声明完整关闭通过。"
         }
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 79,
+        "revision": 81,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
           "sourceDigest": "c6af864c3f9c64e18493abe166313b3c0c5dda7643191b137f04003558fcd969",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-          "target": "原生第10轮七项真实交互通过，原生窗口关闭后弱引用仍存活。几何恢复的真实租约过期拒绝已转为终止错误并保留原超时，29项原Journey回归通过。第11轮仅在原寿命断言失败后、原Runner清理前调用有十秒上限且不读取对象内容的Apple leaks，定位确切持有者。弱引用增加原生地址观察，不持有窗口，不改变关闭及寿命断言。原型仍共用同一完整界面，准入仅供本轮根因定位，不声称完整关闭通过。"
+          "target": "原生第11轮七项真实交互通过，原生窗口关闭后弱引用仍存活；临时诊断读取了原Runner未使用的日志路径而失败。第12轮改为读取同一TauriSession原启动元数据的实际日志路径并剥离颜色控制码，诊断自身失败不覆盖原寿命错误；Apple leaks仍只在原15秒断言失败后、清理前执行，限时十秒并禁止读取对象内容。几何超时与原租约拒绝的终止逻辑通过29项测试和交叉源码复审。原型不变，准入仅供确切持有者诊断，不声明完整关闭通过。"
         }
       }
     },

@@ -823,12 +823,16 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                     # failed and before the original Runner releases its process.
                     import re
                     import subprocess
-                    addresses = re.findall(
-                        r'native_address=Some\("(0x[0-9a-f]+)"\)',
-                        runner.desktop_log.read_text(errors="replace"),
-                    )
-                    if addresses:
-                        with (runner.run_root / "native-window-leaks.txt").open("w") as output:
+                    from pathlib import Path
+                    try:
+                        log_path = runner.tauri_driver.log_path
+                        require(log_path is not None and log_path.is_file(),
+                                "Original native runtime log is unavailable for owner diagnosis")
+                        native_log = re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(errors="replace"))
+                        addresses = re.findall(r'native_address=Some\("(0x[0-9a-f]+)"\)', native_log)
+                        require(bool(addresses), "Original native window address was not observed")
+                        diagnostic = Path("/tmp/pt-wrapper-native-owner-12.txt")
+                        with diagnostic.open("w") as output:
                             try:
                                 subprocess.run(
                                     ["/usr/bin/leaks", f"--traceTree={addresses[-1]}", "--noContent",
@@ -837,6 +841,9 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                                 )
                             except subprocess.TimeoutExpired:
                                 output.write("\nNative owner diagnostic reached its ten-second bound.\n")
+                        controls["nativeOwnerDiagnostic"] = str(diagnostic)
+                    except Exception as diagnostic_error:
+                        controls["nativeOwnerDiagnosticError"] = str(diagnostic_error)
                     raise
                 controls["wrapperDestroyed"] = True
                 runner.assertions.append({"id": "computer-target-wrapper-lifetime", "status": "pass"})
