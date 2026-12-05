@@ -581,9 +581,13 @@ def _mirror_cycle(runner: AgentNativeJourney, main: str, facts: dict, operation:
     facts["menuMonitor"] = monitor.to_dict()
     require(monitor.title == "暂无工具运行" and monitor.size[0] > 0 and monitor.size[1] > 0,
             "The native menu bar retained a running tool after acknowledged pause")
+    focus = facts["mirrorFocus"] = {
+        "beforeMenu": adapter.focused_control(facts["editorPid"]).to_dict(),
+    }
     adapter.require_exclusive_input("open the existing native task mirror from the menu bar")
     adapter.press_status_item_menu(runner.tauri_driver.process_id,
         expected_help="电脑操作", menu_item_title="查看镜像")
+    focus["afterMenu"] = adapter.focused_control(facts["editorPid"]).to_dict()
     mirror = wait_until(lambda: _mirror_window(runner), "native menu opens the existing task mirror", timeout=10)
     facts["mirrorHandle"] = mirror
     ids = adapter.window_ids(process_id=runner.tauri_driver.process_id, title="Computer Use Mirror")
@@ -596,8 +600,11 @@ def _mirror_cycle(runner: AgentNativeJourney, main: str, facts: dict, operation:
     facts["mirrorGeometry"] = {"rect": rect, "viewport": viewport}
     require(viewport == {"width": 460, "height": 420},
             f"The native mirror changed its fixed content viewport: {viewport}")
+    focus["afterPixels"] = adapter.focused_control(facts["editorPid"]).to_dict()
     _screen(runner, "computer-three-surfaces-screen")
-    require(adapter.focused_control(facts["editorPid"]).frontmost,
+    current_focus = adapter.focused_control(facts["editorPid"])
+    focus["afterScreen"] = current_focus.to_dict()
+    require(current_focus.frontmost,
             "Opening the native mirror activated the controlling application")
     baseline = process_document_window(facts["editorPid"], window_id=facts["editorWindowId"])
     require(baseline is not None, "The mirror has no exact native target")
