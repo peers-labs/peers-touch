@@ -593,9 +593,9 @@ def _mirror_cycle(runner: AgentNativeJourney, main: str, facts: dict, operation:
                        "the exact native target renders in its mirror", timeout=12)
     rect = runner.driver.get_window_rect()
     viewport = runner.driver.execute_script("return {width: innerWidth, height: innerHeight};")
-    require(viewport == {"width": 460, "height": 420},
-            "The native mirror changed its fixed content viewport")
     facts["mirrorGeometry"] = {"rect": rect, "viewport": viewport}
+    require(viewport == {"width": 460, "height": 420},
+            f"The native mirror changed its fixed content viewport: {viewport}")
     _screen(runner, "computer-three-surfaces-screen")
     require(adapter.focused_control(facts["editorPid"]).frontmost,
             "Opening the native mirror activated the controlling application")
