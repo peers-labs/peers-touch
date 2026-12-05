@@ -271,6 +271,32 @@ class FocusObjectTests(unittest.TestCase):
                 objects.close()
                 self.assertEqual(live, [])
 
+    def test_initial_transition_diagnostic_keeps_only_observed_fields_without_extra_reads(self):
+        for pairs, fields, changed, equal in (
+            ([(None, 21), (None, 31)], {"focusState": "no-value", "role": ""}, [], False),
+            ([(None, 21), (None, 22)], {"focusState": "no-value", "role": "",
+                                      "mainWindow": False}, ["mainWindow"], None),
+            ([(None, 21), (12, 22)], {}, ["focusState", "kind", "platformRole"], None),
+        ):
+            with self.subTest(changed=changed):
+                objects, _, clock, session, live, peaks, equals = self.fixture(
+                    pairs, controls=[{"focusState": "no-value", "role": ""}, fields],
+                )
+                with self.assertRaises(ValueError) as caught:
+                    self.observe(objects, clock, session)
+                observed = _failure(caught.exception)["observed"]
+                self.assertEqual(observed["focusSamplesCompleted"], 2)
+                self.assertEqual(observed["changedIdentityFields"], changed)
+                self.assertEqual(observed["focusStateBefore"], "no-value")
+                self.assertEqual(observed["focusObjectsEqual"], equal)
+                self.assertEqual(len(peaks), 2)
+                self.assertTrue(all(a is not None and b is not None for a, b in equals))
+                self.assertEqual(len(equals), 1 if equal is False else 0)
+                self.assertNotIn("platformRole", observed)
+                self.assertNotIn("references", observed)
+                objects.close()
+                self.assertEqual(live, [])
+
     def test_no_value_must_not_admit_unknown_state_objects_role_or_missing_window(self):
         for refs, fields in (
             ((None, 21), {"focusState": "unknown", "role": ""}),
