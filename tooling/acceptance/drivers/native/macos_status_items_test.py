@@ -3,9 +3,10 @@ from __future__ import annotations
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tooling.acceptance.drivers.native.macos_status_items import status_item
+from tooling.acceptance.drivers.native.macos_ax import AXReadSession
 
 
 class NativeStatusItemTests(unittest.TestCase):
@@ -51,7 +52,9 @@ class NativeStatusItemTests(unittest.TestCase):
             "copied_text": lambda item, name: item.get(name, ""),
             "copied_boolean": lambda item, name, **kwargs: item[name],
             "perform_action": lambda item, action: self.presses.append(item),
-            "reads": SimpleNamespace(read_deadline=time.monotonic() + 1),
+            "reads": SimpleNamespace(
+                read_deadline=time.monotonic() + 1, begin_observation=Mock(),
+            ),
         }
         self.addCleanup(lambda: self.assertTrue(all(count == 0 for count in self.references.values())))
 
@@ -79,6 +82,51 @@ class NativeStatusItemTests(unittest.TestCase):
         self.assertEqual(status_item(self.native, 123, "电脑操作", "查看镜像"), {"pressed": True})
         self.assertEqual(self.presses, [self.item, action])
 
+    def test_acknowledged_slow_press_starts_menu_read_within_original_deadline(self):
+        for elapsed, succeeds in ((1.6, True), (2.6, False)):
+            with self.subTest(elapsed=elapsed):
+                action = self.open_menu()
+                self.presses.clear()
+                with patch("tooling.acceptance.drivers.native.macos_ax.time.monotonic",
+                           return_value=100.0) as clock:
+                    ax = SimpleNamespace(
+                        AXUIElementCreateSystemWide=Mock(return_value=None),
+                        AXUIElementSetMessagingTimeout=Mock(return_value=0),
+                    )
+                    reads = AXReadSession(
+                        ax, SimpleNamespace(CFRelease=Mock()), deadline=102.5,
+                    )
+                    self.native["reads"] = reads
+                    copy = self.native["copy_attribute"]
+
+                    def checked_copy(element, name, **kwargs):
+                        if clock.return_value >= reads.read_deadline:
+                            raise RuntimeError("original read deadline expired")
+                        return copy(element, name, **kwargs)
+
+                    def press(element, _action):
+                        self.presses.append(element)
+                        if element is self.item:
+                            clock.return_value += elapsed
+
+                    self.native["copy_attribute"] = checked_copy
+                    self.native["perform_action"] = press
+                    try:
+                        if succeeds:
+                            self.assertEqual(
+                                status_item(self.native, 123, "电脑操作", "查看镜像"),
+                                {"pressed": True},
+                            )
+                            self.assertEqual(self.presses, [self.item, action])
+                        else:
+                            with self.assertRaisesRegex(RuntimeError, "deadline expired"):
+                                status_item(self.native, 123, "电脑操作", "查看镜像")
+                            self.assertEqual(self.presses, [self.item])
+                        self.assertEqual(reads.deadline, 102.5)
+                        self.assertEqual(reads.read_deadline, 102.5)
+                    finally:
+                        self.native["copy_attribute"] = copy
+
     def test_failed_initial_press_is_never_replayed(self):
         def fail(item, action):
             self.presses.append(item)
@@ -87,6 +135,7 @@ class NativeStatusItemTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "unknown native reply"):
             status_item(self.native, 123, "电脑操作", "查看镜像")
         self.assertEqual(self.presses, [self.item])
+        self.native["reads"].begin_observation.assert_not_called()
 
     def test_disabled_action_is_not_pressed(self):
         action = self.open_menu()

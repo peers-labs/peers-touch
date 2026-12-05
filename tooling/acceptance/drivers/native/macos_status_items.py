@@ -64,6 +64,9 @@ def status_item(native: dict, pid: int, help_text: str, menu_title: str = "") ->
             # Each AXPress is sent once. A failed reply retains its original
             # outcome; it never authorizes another press or a global click.
             native["perform_action"](item, "AXPress")
+            # The acknowledged action may consume the first tree-read phase.
+            # Begin the menu read within the unchanged operation deadline.
+            native["reads"].begin_observation()
         while True:
             menus = _children(native, item)
             retained.extend(menus)

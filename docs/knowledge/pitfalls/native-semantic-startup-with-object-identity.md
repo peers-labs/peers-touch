@@ -242,6 +242,13 @@ identity, unknown replies, disabled actions, read expiry and reference cleanup.
 These regressions remain Driver evidence; the original native Journey must
 separately verify the current tool title, mirror pixels and task controls.
 
+The `bd15d4cff` original Journey resolved the status item but expired its tree
+read phase after the acknowledged opening `AXPress`. The menu read now begins
+a new observation phase within the same operation deadline. Slow successful
+actions may consume the first read budget; failed or unknown actions never
+start another phase or repeat the press. The original total deadline remains
+unchanged, and a menu read after its expiry still fails.
+
 ```bash
 .local/acceptance/python-venv/bin/python3 -m unittest \
   tooling.acceptance.tests.test_macos_operator \
