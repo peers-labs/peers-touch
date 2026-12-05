@@ -1,7 +1,7 @@
 //! Development-only weak observations. Never retain a native window across
 //! samples or change its native lifetime, visibility, content, or ownership.
-use objc2::{rc::{autoreleasepool, Weak}, msg_send};
-use objc2_app_kit::NSWindow;
+use objc2::{rc::{autoreleasepool, Weak}, msg_send, MainThreadMarker};
+use objc2_app_kit::{NSApplication, NSWindow};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -41,6 +41,9 @@ fn sample(label: &str, phase: &str, finished: bool) {
                 has_delegate = native.as_ref().is_some_and(|value| value.delegate().is_some()),
                 has_content_view = native.as_ref().is_some_and(|value| value.contentView().is_some()),
                 visible = native.as_ref().is_some_and(|value| value.isVisible()),
+                current_event_window = ?MainThreadMarker::new().and_then(|main| {
+                    NSApplication::sharedApplication(main).currentEvent().map(|event| event.windowNumber())
+                }),
                 "computer wrapper native weak lifetime"
             );
         }

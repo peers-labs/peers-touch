@@ -560,7 +560,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:computer-use-wrapper",
-        "request": "原生第12轮七项真实交互通过，原15秒寿命断言失败，Apple leaks已采集同一窗口0xbb6edfc00的引用链：包括Wry内容父视图及AppKit通知块。追踪含保守弱引用和残留指针，不把209条路径当作强引用数。第13轮在原retirement中异步进入AppKit主队列，解除第一响应者与内容视图，再调用原Tauri销毁并保留原失败重试和Destroyed身份清理；不等待主线程、不手动release、不改寿命断言。当前cargo check通过，原型不变，准入仅供原Journey验证内容视图释放路径，不声称已关闭通过。",
+        "request": "原生第14轮七项真实交互通过，原15秒寿命断言仍失败。PID66319/window59407/address0xba12abc00的Apple引用追踪显示主线程autorelease pool中的窗口引用；sample确认NSApplication.run停在_DPSNextEvent等待下个原生事件。此前内容视图解除未改善释放，将删除该无效清理。第15轮在原Destroyed回调中使用AppKit公开ApplicationDefined事件唤醒本应用事件循环一次，沿用Tao自己的唤醒方式；不发键鼠、不激活应用、不另建循环、不手动release、不改寿命断言。此项作为追踪支持的待验证修复，不声称已找到全部强持有者或已通过。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
         "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
@@ -571,18 +571,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
           "sourceDigest": "f3f9d8c44e26b57c581e86db0489a991931c51624b1b57277173422abe3fc5ea",
-          "judgment": "原生第12轮七项真实交互通过，原15秒寿命断言失败，Apple leaks已采集同一窗口0xbb6edfc00的引用链：包括Wry内容父视图及AppKit通知块。追踪含保守弱引用和残留指针，不把209条路径当作强引用数。第13轮在原retirement中异步进入AppKit主队列，解除第一响应者与内容视图，再调用原Tauri销毁并保留原失败重试和Destroyed身份清理；不等待主线程、不手动release、不改寿命断言。当前cargo check通过，原型不变，准入仅供原Journey验证内容视图释放路径，不声称已关闭通过。"
+          "judgment": "原生第14轮七项真实交互通过，原15秒寿命断言仍失败。PID66319/window59407/address0xba12abc00的Apple引用追踪显示主线程autorelease pool中的窗口引用；sample确认NSApplication.run停在_DPSNextEvent等待下个原生事件。此前内容视图解除未改善释放，将删除该无效清理。第15轮在原Destroyed回调中使用AppKit公开ApplicationDefined事件唤醒本应用事件循环一次，沿用Tao自己的唤醒方式；不发键鼠、不激活应用、不另建循环、不手动release、不改寿命断言。此项作为追踪支持的待验证修复，不声称已找到全部强持有者或已通过。"
         }
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 83,
+        "revision": 85,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
           "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-          "target": "原生第12轮七项真实交互通过，原15秒寿命断言失败，Apple leaks已采集同一窗口0xbb6edfc00的引用链：包括Wry内容父视图及AppKit通知块。追踪含保守弱引用和残留指针，不把209条路径当作强引用数。第13轮在原retirement中异步进入AppKit主队列，解除第一响应者与内容视图，再调用原Tauri销毁并保留原失败重试和Destroyed身份清理；不等待主线程、不手动release、不改寿命断言。当前cargo check通过，原型不变，准入仅供原Journey验证内容视图释放路径，不声称已关闭通过。"
+          "target": "原生第14轮七项真实交互通过，原15秒寿命断言仍失败。PID66319/window59407/address0xba12abc00的Apple引用追踪显示主线程autorelease pool中的窗口引用；sample确认NSApplication.run停在_DPSNextEvent等待下个原生事件。此前内容视图解除未改善释放，将删除该无效清理。第15轮在原Destroyed回调中使用AppKit公开ApplicationDefined事件唤醒本应用事件循环一次，沿用Tao自己的唤醒方式；不发键鼠、不激活应用、不另建循环、不手动release、不改寿命断言。此项作为追踪支持的待验证修复，不声称已找到全部强持有者或已通过。"
         }
       }
     },

@@ -377,6 +377,8 @@ class NativeDesktopRuntimeBinding(ABC):
             "PT_STATION_URL": station_url,
             "PT_STATION_HEALTH_URL": f"{station_url}/sub-oss/healthz",
         }
+        # Temporary native allocation diagnosis; remove after the focused run.
+        environment["MallocStackLogging"] = "1"
         if self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT:
             environment["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"] = (
                 self.input_isolation.value

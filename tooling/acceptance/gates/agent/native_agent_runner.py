@@ -784,8 +784,6 @@ class AgentNativeJourney:
             ),
             "PT_DESKTOP_E2E": "true",
         }
-        if self.journey == "computer-use" and os.environ.get("PT_ACCEPTANCE_EXECUTION_POLICY") == "development":
-            environment["MallocStackLogging"] = "1"
         if self.journey in DIRECT_DEVELOPMENT_JOURNEYS:
             launcher = MakeDesktopLauncher(
                 worktree=REPO_ROOT,
