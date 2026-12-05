@@ -41,7 +41,7 @@ pub(crate) fn sync(app: &tauri::AppHandle) {
     if *previous == fingerprint { return; }
     *previous = fingerprint;
     drop(previous);
-    tracing::info!(actor_count, entry_count = entries.len(),
+    tracing::debug!(actor_count, entry_count = entries.len(),
         states = ?entries.iter().map(|entry| entry.1.state.as_str()).collect::<Vec<_>>(),
         "computer-use menu projection queued");
     let queued_app = app.clone();
@@ -64,7 +64,7 @@ fn update(app: &tauri::AppHandle, entries: Vec<(String, crate::application::comp
     let targets = TARGETS.get_or_init(|| Mutex::new(HashMap::new()));
     if entries.is_empty() {
         let removed = app.remove_tray_by_id(ID).is_some();
-        tracing::info!(removed, "computer-use menu projection cleared");
+        tracing::debug!(removed, "computer-use menu projection cleared");
         targets.lock().map_err(|_| "COMPUTER_MENU_LOCK_FAILED")?.clear();
         return Ok(());
     }
@@ -105,7 +105,7 @@ fn update(app: &tauri::AppHandle, entries: Vec<(String, crate::application::comp
     if let Some(tray) = app.tray_by_id(ID) {
         tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
         tray.set_title(Some(&title)).map_err(|e| e.to_string())?;
-        tracing::info!(entry_count = entries.len(), %title, rect = ?tray.rect(),
+        tracing::debug!(entry_count = entries.len(), %title, rect = ?tray.rect(),
             "computer-use menu projection updated");
     } else {
         let tray = TrayIconBuilder::with_id(ID).icon(monitor_icon()).icon_as_template(true)
@@ -114,7 +114,7 @@ fn update(app: &tauri::AppHandle, entries: Vec<(String, crate::application::comp
                 let target = TARGETS.get().and_then(|t| t.lock().ok()).and_then(|t| t.get(event.id().as_ref()).cloned());
                 if let Some((actor, session_ref, action)) = target { invoke(app, &actor, &session_ref, action); }
             }).build(app).map_err(|e| e.to_string())?;
-        tracing::info!(entry_count = entries.len(), %title, rect = ?tray.rect(),
+        tracing::debug!(entry_count = entries.len(), %title, rect = ?tray.rect(),
             "computer-use menu projection created");
     }
     Ok(())

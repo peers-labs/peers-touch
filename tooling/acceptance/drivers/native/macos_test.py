@@ -23,6 +23,7 @@ from tooling.acceptance.drivers.native.macos import (
     _ACCESSIBILITY_PROBE,
     _FILE_CHOOSER_SELECTION_PROBE,
     _NATIVE_AX_SUPPORT,
+    _STATUS_ITEM_PROBE,
 )
 
 
@@ -424,20 +425,13 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "Requires the macOS AppleScript compiler")
     def test_unicode_status_and_geometry_scripts_compile_without_native_actions(self) -> None:
         scripts = []
-        with mock.patch.object(
-            self.adapter, "_run_osascript",
-            return_value="AXMenuBarItem\tAXMenuExtra\t暂无工具运行\t电脑操作\t831\t4.5\t62\t24\t",
+        ast.parse(_STATUS_ITEM_PROBE)
+        with mock.patch(
+            "tooling.acceptance.drivers.native.macos.subprocess.run",
+            return_value=mock.Mock(stdout='{"pressed":true}'),
         ) as run:
-            self.adapter.status_item_snapshot(123, expected_help='电脑操作 "目标"')
-            scripts.append(run.call_args.args[0])
-        with (
-            mock.patch.object(self.adapter, "_run_osascript", return_value="") as run,
-            mock.patch.object(self.adapter, "_wait_for_window_count", return_value={}),
-        ):
-            self.adapter.show_main_window_from_status_item(
-                123, expected_help='电脑操作 "目标"', menu_item_title="查看镜像",
-            )
-            scripts.append(run.call_args.args[0])
+            self.adapter._run_status_item(123, '电脑操作 "目标"', "查看镜像")
+        self.assertEqual(run.call_args.args[0][-2:], ('电脑操作 "目标"', "查看镜像"))
         mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
         adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
             mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
@@ -461,11 +455,13 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
     def test_status_item_snapshot_parses_accessibility_contract(self) -> None:
         with mock.patch.object(
             self.adapter,
-            "_run_osascript",
-            return_value=(
-                "AXMenuBarItem\tAXMenuExtra\t\tPeers Touch\t"
-                "831\t4.5\t62\t24\tShow Peers Touch|Quit"
-            ),
+            "_run_status_item",
+            return_value={
+                "role": "AXMenuBarItem", "subrole": "AXMenuExtra",
+                "title": "", "help": "Peers Touch",
+                "position": [831, 4.5], "size": [62, 24],
+                "menuItems": ["Show Peers Touch", "Quit"],
+            },
         ):
             snapshot = self.adapter.status_item_snapshot(
                 123,
@@ -542,8 +538,7 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
         with (
             mock.patch.object(
                 self.adapter,
-                "_run_osascript",
-                return_value="",
+                "press_status_item_menu",
             ) as run,
             mock.patch.object(
                 self.adapter,
@@ -558,13 +553,53 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
             )
 
         self.assertEqual(result["windowCount"], 1)
-        self.assertIn("click targetItem", run.call_args.args[0])
-        self.assertIn("Show Peers Touch", run.call_args.args[0])
+        run.assert_called_once_with(
+            123, expected_help="Peers Touch", menu_item_title="Show Peers Touch",
+        )
         wait.assert_called_once_with(
             123,
             expected_visible=True,
             timeout_seconds=10.0,
         )
+
+    def test_semantic_mode_cannot_press_a_native_menu(self) -> None:
+        with mock.patch.object(self.adapter, "_run_status_item") as run:
+            with self.assertRaises(NativeInputBlocked):
+                self.adapter.press_status_item_menu(
+                    123, expected_help="Peers Touch", menu_item_title="Show Peers Touch",
+                )
+        run.assert_not_called()
+
+    def test_native_menu_failure_is_not_replayed_or_sent_to_applescript(self) -> None:
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
+        with (
+            mock.patch.object(adapter, "_validated_process_id", return_value=123),
+            mock.patch.object(adapter, "_run_status_item", side_effect=DriverError("unknown outcome")) as run,
+            mock.patch.object(adapter, "_run_osascript") as applescript,
+        ):
+            with self.assertRaisesRegex(DriverError, "unknown outcome"):
+                adapter.press_status_item_menu(
+                    123, expected_help="Peers Touch", menu_item_title="Show Peers Touch",
+                )
+        run.assert_called_once()
+        applescript.assert_not_called()
+
+    def test_status_item_rejects_foreign_identity_and_invalid_geometry(self) -> None:
+        value = {
+            "role": "AXMenuBarItem", "subrole": "", "title": "",
+            "help": "Peers Touch", "position": [831, 4.5],
+            "size": [62, 24], "menuItems": [],
+        }
+        for change in ({"help": "another app"}, {"size": [float("nan"), 24]},
+                       {"position": [True, 4.5]}, {"menuItems": None}):
+            with self.subTest(change=change), mock.patch.object(
+                self.adapter, "_run_status_item", return_value={**value, **change},
+            ):
+                with self.assertRaises(DriverError):
+                    self.adapter.status_item_snapshot(123, expected_help="Peers Touch")
 
     def test_hide_uses_native_close_button(self) -> None:
         with (

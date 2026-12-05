@@ -1956,6 +1956,16 @@ focus or HID delivery.
   The shared picker uses the visible trigger and real panel, checks closure
   and fixture identity, and leaves product and receiver oracles with the Gate.
   Qualification is equipment evidence, not product proof.
+  Status-item reads resolve the exact process's current `AXExtrasMenuBar`
+  through the shared AX reader. System Events can retain the earlier menu-bar
+  tree after a task adds another item; that cached tree cannot establish
+  current presence or absence. Selection requires one matching native item,
+  its role, help text and actual geometry. Menu actions re-resolve that item
+  and its enabled menu entry, then send each `AXPress` once within the original
+  bounded operation. Failed reads, ambiguous targets and unknown action replies
+  remain failures; there is no AppleScript or global-click fallback. Read-only
+  inspection does not activate the app. Pressing a native menu requires the
+  existing exclusive-input admission.
 - `exclusive-native-input` is the only mode allowed to use AppKit activation,
   CoreGraphics HID events, native hover/drag, permission sheets, physical-focus
   assertions or a file-panel mechanism without separately qualified

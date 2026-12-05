@@ -827,6 +827,14 @@ except Exception as error:
 print(json.dumps(result))
 """
 
+_STATUS_ITEM_PROBE = _NATIVE_AX_SUPPORT + r"""
+from tooling.acceptance.drivers.native.macos_status_items import status_item
+reads = AXReadSession(
+    application_services, core_foundation, deadline=time.monotonic() + 2.5,
+)
+print(json.dumps(status_item(globals(), int(sys.argv[1]), sys.argv[2], sys.argv[3])))
+"""
+
 _FILE_CHOOSER_SELECTION_PROBE = _NATIVE_AX_SUPPORT + r"""
 process_id = int(sys.argv[1])
 target_path = Path(sys.argv[2]).expanduser().resolve()
@@ -1638,73 +1646,64 @@ end tell
         process_id = self._validated_process_id(process_id)
         if not expected_help or "\t" in expected_help or "\n" in expected_help:
             raise DriverError("macOS status-item help text is invalid")
-        script = f"""
-        tell application "System Events"
-          set targetProcess to first application process whose unix id is {process_id}
-          set targetItem to missing value
-          repeat with targetBar in menu bars of targetProcess
-            repeat with candidateItem in menu bar items of targetBar
-              try
-                if help of candidateItem is {json.dumps(expected_help, ensure_ascii=False)} then
-                  set targetItem to candidateItem
-                  exit repeat
-                end if
-              end try
-            end repeat
-            if targetItem is not missing value then exit repeat
-          end repeat
-          if targetItem is missing value then error "status item not found"
-          set itemTitle to ""
-          try
-            set itemTitle to title of targetItem as text
-          end try
-          set itemPosition to position of targetItem
-          set itemSize to size of targetItem
-          set menuTitles to ""
-          if (count of menus of targetItem) > 0 then
-            repeat with targetMenuItem in menu items of menu 1 of targetItem
-              try
-                set menuTitle to title of targetMenuItem as text
-                if menuTitle is not "" then
-                  if menuTitles is not "" then set menuTitles to menuTitles & "|"
-                  set menuTitles to menuTitles & menuTitle
-                end if
-              end try
-            end repeat
-          end if
-          return (role of targetItem as text) & tab & ¬
-            (subrole of targetItem as text) & tab & itemTitle & tab & ¬
-            (help of targetItem as text) & tab & ¬
-            (item 1 of itemPosition as text) & tab & ¬
-            (item 2 of itemPosition as text) & tab & ¬
-            (item 1 of itemSize as text) & tab & ¬
-            (item 2 of itemSize as text) & tab & menuTitles
-        end tell
-        """
-        output = self._run_osascript(script, "status-item inspection")
-        fields = output.split("\t")
-        if len(fields) != 9:
-            raise DriverError(
-                "macOS status-item inspection returned an invalid shape"
-            )
+        value = self._run_status_item(process_id, expected_help)
         try:
-            position = (float(fields[4]), float(fields[5]))
-            size = (float(fields[6]), float(fields[7]))
-        except ValueError as error:
-            raise DriverError(
-                "macOS status-item geometry is invalid"
-            ) from error
+            if set(value) != {"role", "subrole", "title", "help", "position", "size", "menuItems"}:
+                raise ValueError("invalid status-item fields")
+            if value["role"] != "AXMenuBarItem" or value["help"] != expected_help:
+                raise ValueError("status-item identity changed")
+            if any(not isinstance(value[key], str) for key in ("role", "subrole", "title", "help")):
+                raise ValueError("invalid status-item text")
+            if any(not isinstance(value[key], list) or len(value[key]) != 2
+                   for key in ("position", "size")):
+                raise ValueError("invalid status-item geometry")
+            position, size = tuple(value["position"]), tuple(value["size"])
+            if any(type(number) not in (int, float) or not math.isfinite(number)
+                   for number in (*position, *size)) or any(number < 0 for number in size):
+                raise ValueError("invalid status-item geometry")
+            if not isinstance(value["menuItems"], list) or any(
+                not isinstance(title, str) for title in value["menuItems"]
+            ):
+                raise ValueError("invalid status-item menu")
+        except (ValueError, TypeError, KeyError) as error:
+            raise DriverError("macOS status-item inspection returned an invalid shape") from error
         return MacOSStatusItemSnapshot(
-            role=fields[0],
-            subrole=fields[1],
-            title=fields[2],
-            help=fields[3],
+            role=value["role"],
+            subrole=value["subrole"],
+            title=value["title"],
+            help=value["help"],
             position=position,
             size=size,
-            menu_items=tuple(
-                item for item in fields[8].split("|") if item
-            ),
+            menu_items=tuple(value["menuItems"]),
         )
+
+    @staticmethod
+    def _run_status_item(process_id: int, help_text: str, menu_title: str = "") -> dict:
+        try:
+            completed = subprocess.run(
+                (sys.executable, "-c", _STATUS_ITEM_PROBE, str(process_id), help_text, menu_title),
+                capture_output=True, text=True, check=True, timeout=3,
+            )
+            value = json.loads(completed.stdout)
+            if not isinstance(value, dict):
+                raise ValueError("status-item response is not an object")
+            return value
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            detail = getattr(error, "stderr", "") or ""
+            raise DriverError(
+                f"macOS status-item operation failed: {detail.strip() or type(error).__name__}"
+            ) from error
+
+    def press_status_item_menu(
+        self, process_id: int, *, expected_help: str, menu_item_title: str,
+    ) -> None:
+        self.require_exclusive_input("press macOS status-item menu action")
+        process_id = self._validated_process_id(process_id)
+        for value in (expected_help, menu_item_title):
+            if not value or "\n" in value or "\t" in value:
+                raise DriverError("macOS status-item action text is invalid")
+        if self._run_status_item(process_id, expected_help, menu_item_title) != {"pressed": True}:
+            raise DriverError("macOS status-item action returned an invalid result")
 
     def window_state(self, process_id: int) -> dict[str, object]:
         process_id = self._validated_process_id(process_id)
@@ -1736,31 +1735,9 @@ end tell
         menu_item_title: str,
         timeout_seconds: float = 10.0,
     ) -> dict[str, object]:
-        process_id = self._validated_process_id(process_id)
-        for value in (expected_help, menu_item_title):
-            if not value or "\n" in value:
-                raise DriverError("macOS status-item action text is invalid")
-        script = f"""
-        tell application "System Events"
-          set targetProcess to first application process whose unix id is {process_id}
-          set targetItem to missing value
-          repeat with targetBar in menu bars of targetProcess
-            repeat with candidateItem in menu bar items of targetBar
-              try
-                if help of candidateItem is {json.dumps(expected_help, ensure_ascii=False)} then
-                  set targetItem to candidateItem
-                  exit repeat
-                end if
-              end try
-            end repeat
-            if targetItem is not missing value then exit repeat
-          end repeat
-          if targetItem is missing value then error "status item not found"
-          click targetItem
-          click menu item {json.dumps(menu_item_title, ensure_ascii=False)} of menu 1 of targetItem
-        end tell
-        """
-        self._run_osascript(script, "status-item Show action")
+        self.press_status_item_menu(
+            process_id, expected_help=expected_help, menu_item_title=menu_item_title,
+        )
         return self._wait_for_window_count(
             process_id,
             expected_visible=True,

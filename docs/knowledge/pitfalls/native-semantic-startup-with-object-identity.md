@@ -225,6 +225,23 @@ An early loopback origin cannot satisfy signed discovery.
 
 ## How to detect a recurrence
 
+The original Computer Use run on `f3e582e62` found a stale System Events menu
+tree after the task added its native status item. In the same paused phase and
+exact PID, AppleScript returned only the main tray while a direct
+`AXExtrasMenuBar` read returned `电脑操作` with title `暂无工具运行`. A successful
+tray creation or its internal rectangle cannot substitute for the current OS
+object. The native adapter now resolves that fresh AX tree for both inspection
+and menu actions. It retains one exact item and menu entry, rejects duplicates
+or disabled actions, balances CF references and sends each `AXPress` once.
+The original main-window Show path still checks window visibility and focus;
+a menu action alone does not prove those outcomes.
+
+Run `macos_status_items_test.NativeStatusItemTests` and
+`macos_test.MacOSStatusItemAdapterTests` for replacement-tree reads, ambiguous
+identity, unknown replies, disabled actions, read expiry and reference cleanup.
+These regressions remain Driver evidence; the original native Journey must
+separately verify the current tool title, mirror pixels and task controls.
+
 ```bash
 .local/acceptance/python-venv/bin/python3 -m unittest \
   tooling.acceptance.tests.test_macos_operator \
