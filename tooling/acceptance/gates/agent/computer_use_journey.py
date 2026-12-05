@@ -831,16 +831,36 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                         native_log = re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(errors="replace"))
                         addresses = re.findall(r'native_address=Some\("(0x[0-9a-f]+)"\)', native_log)
                         require(bool(addresses), "Original native window address was not observed")
-                        diagnostic = Path("/tmp/pt-wrapper-native-owner-13.txt")
+                        diagnostic = Path("/tmp/pt-wrapper-native-owner-14.txt")
                         with diagnostic.open("w") as output:
                             try:
                                 subprocess.run(
                                     ["/usr/bin/leaks", f"--traceTree={addresses[-1]}", "--noContent",
-                                     "--nostacks", "--quiet", str(runner.tauri_driver.process_id)],
+                                     "--quiet", str(runner.tauri_driver.process_id)],
                                     stdout=output, stderr=subprocess.STDOUT, timeout=10, check=False,
                                 )
                             except subprocess.TimeoutExpired:
                                 output.write("\nNative owner diagnostic reached its ten-second bound.\n")
+                        raw = diagnostic.read_text(errors="replace")
+                        direct = re.findall(r"^\s+\d+ (0x[0-9a-f]+) \[80\]", raw, re.MULTILINE)
+                        pools = re.findall(r"<@autoreleasepool content (0x[0-9a-f]+)>", raw)
+                        allocation = Path("/tmp/pt-wrapper-native-allocation-14.txt")
+                        with allocation.open("w") as output:
+                            for address in list(dict.fromkeys([*direct[:2], *pools[:2]])):
+                                try:
+                                    subprocess.run(
+                                        ["/usr/bin/malloc_history", str(runner.tauri_driver.process_id),
+                                         "-fullStacks", address],
+                                        stdout=output, stderr=subprocess.STDOUT, timeout=10, check=False,
+                                    )
+                                except subprocess.TimeoutExpired:
+                                    output.write("\nAllocation diagnosis reached its ten-second bound.\n")
+                        stack = Path("/tmp/pt-wrapper-native-stacks-14.txt")
+                        subprocess.run(
+                            ["/usr/bin/sample", str(runner.tauri_driver.process_id), "1", "1",
+                             "-file", str(stack)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False,
+                        )
                         controls["nativeOwnerDiagnostic"] = str(diagnostic)
                     except Exception as diagnostic_error:
                         controls["nativeOwnerDiagnosticError"] = str(diagnostic_error)
