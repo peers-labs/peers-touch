@@ -44,6 +44,91 @@ class NativePermissionResponsibilityTests(unittest.TestCase):
             _record_native_permissions(runner)
 
 
+class NativePermissionRequestTests(unittest.TestCase):
+    def setUp(self):
+        self.runner = Mock()
+        self.identity = {"processId": 42, "responsibleProcessId": 42,
+                         "identifier": "com.peers.touch.desktop.dev2"}
+        self.runner.runtime_binding.native_adapter.platform = "macos"
+        self.runner.tauri_driver.launcher.metadata.application_identity = self.identity
+        self.initial = self.status(False, False)
+        self.runner.journey_evidence = {
+            "computerPermissions": {"application": dict(self.identity),
+                                    "macPermissions": dict(self.initial["macPermissions"])}
+        }
+        self.runner.screenshots = {}
+        self.runner.driver.get_screenshot_as_png.return_value = b"original-native-png"
+        self.runner.visible_element_state.return_value = None
+        self.runner.wait_visible_element.return_value = {"visible": True, "text": "OS grants"}
+
+    def status(self, accessibility, recording):
+        return {"available": accessibility and recording,
+                "reason": None if accessibility and recording else "COMPUTER_OS_PERMISSION_REQUIRED",
+                "sessions": [],
+                "macPermissions": {"accessibility": accessibility, "screenRecording": recording,
+                                   "directCaptureConsent": "not_checked"}}
+
+    def request(self, reads):
+        from tooling.acceptance.gates.agent.computer_use_journey import (
+            _request_original_mac_permissions,
+        )
+        self.runner.invoke_readback_command.side_effect = reads
+        # Observe pending and granted states without waiting for an OS in unit tests.
+        def bounded_wait(predicate, *_args, **_kwargs):
+            for _ in range(3):
+                value = predicate()
+                if value:
+                    return value
+            raise JourneyError("OS grant did not arrive")
+        with patch("tooling.acceptance.gates.agent.computer_use_journey.wait_until",
+                   side_effect=bounded_wait):
+            return _request_original_mac_permissions(self.runner, self.initial)
+
+    def test_real_ui_requests_preserve_denial_then_each_distinct_os_grant(self):
+        granted = self.status(True, True)
+        self.assertIs(self.request([self.initial, self.status(True, False), granted]), granted)
+        self.runner.runtime_binding.native_adapter.require_exclusive_input.assert_called_once()
+        actions = [call.args[0] for call in self.runner.click_visible.call_args_list]
+        self.assertEqual(actions.count('[data-action-id="computer.authorize"]'), 2)
+        evidence = self.runner.journey_evidence["computerPermissions"]
+        self.assertEqual(evidence["macPermissions"], self.initial["macPermissions"])
+        self.assertEqual([row["permission"] for row in evidence["requests"]],
+                         ["accessibility", "screenRecording"])
+        self.assertEqual(evidence["afterGrant"]["application"], self.identity)
+        self.assertEqual(evidence["afterGrant"]["macPermissions"], granted["macPermissions"])
+
+    def test_existing_grants_never_request_or_allocate_another_task(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import (
+            _request_original_mac_permissions,
+        )
+        self.initial = self.status(True, True)
+        self.assertIs(_request_original_mac_permissions(self.runner, self.initial), self.initial)
+        self.runner.click_visible.assert_not_called()
+        self.runner.invoke_readback_command.assert_not_called()
+
+    def test_unchanged_denial_expires_without_replaying_the_ui_action(self):
+        with self.assertRaisesRegex(JourneyError, "OS grant did not arrive"):
+            self.request([self.initial] * 3)
+        actions = [call.args[0] for call in self.runner.click_visible.call_args_list]
+        self.assertEqual(actions.count('[data-action-id="computer.authorize"]'), 1)
+        self.assertNotIn("afterGrant", self.runner.journey_evidence["computerPermissions"])
+
+    def test_changed_application_or_new_task_cannot_supply_a_grant(self):
+        for changed_identity in (True, False):
+            with self.subTest(changed_identity=changed_identity):
+                self.setUp()
+                granted = self.status(True, True)
+                if changed_identity:
+                    self.runner.tauri_driver.launcher.metadata.application_identity = {
+                        **self.identity, "responsibleProcessId": 99,
+                    }
+                else:
+                    granted["sessions"] = [{"sessionRef": "foreign-task"}]
+                with self.assertRaisesRegex(JourneyError, "identity changed|task appeared"):
+                    self.request([granted])
+                self.assertNotIn("afterGrant", self.runner.journey_evidence["computerPermissions"])
+
+
 class NativeMirrorFocusTests(unittest.TestCase):
     def exercise(self, states, *, pixel_error=None):
         from tooling.acceptance.gates.agent.computer_use_journey import _open_native_mirror

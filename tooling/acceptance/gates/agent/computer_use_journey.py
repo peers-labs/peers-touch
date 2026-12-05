@@ -51,6 +51,83 @@ def _record_native_permissions(runner: AgentNativeJourney) -> dict:
     return status
 
 
+def _request_original_mac_permissions(runner: AgentNativeJourney, status: dict) -> dict:
+    """Use the existing authenticated UI and wait for actual own-app OS grants."""
+    if runner.runtime_binding.native_adapter.platform != "macos":
+        return status
+    permissions = status.get("macPermissions")
+    require(isinstance(permissions, dict)
+            and all(type(permissions.get(key)) is bool for key in (
+                "accessibility", "screenRecording",
+            )), "The original application has no qualified macOS permission readback")
+    if all(permissions[key] for key in ("accessibility", "screenRecording")):
+        return status
+    adapter = runner.runtime_binding.native_adapter
+    adapter.require_exclusive_input("request the original application's macOS permissions")
+    require(not status.get("sessions"),
+            "Initial macOS permission setup cannot replace an existing native task")
+    evidence = runner.journey_evidence["computerPermissions"]
+    identity = dict(evidence["application"])
+    requests = evidence["requests"] = []
+    authorize = '[data-action-id="computer.authorize"]'
+    rows = '.ptc-computer-permissions__rows'
+
+    def show_permissions():
+        if not runner.visible_element_state(rows):
+            runner.click_visible('[data-action-id="computer.permissions"]',
+                                 "open the original application permission status")
+        runner.wait_visible_element(rows, "original application permission status")
+
+    for permission in ("accessibility", "screenRecording"):
+        if status["macPermissions"][permission]:
+            continue
+        show_permissions()
+        request = {"permission": permission, "observations": []}
+        requests.append(request)
+        runner.screenshots[f"computer-permission-{permission}-before"] = (
+            runner.driver.get_screenshot_as_png()
+        )
+        # Request each missing OS grant once. The external OS response must
+        # arrive inside this bound; denial cannot replay a possibly issued action.
+        runner.click_visible(authorize, f"request the original {permission} OS grant")
+        request["actionIssued"] = True
+
+        def granted():
+            observed_identity = runner.tauri_driver.launcher.metadata.application_identity
+            require(observed_identity == identity,
+                    "Original application identity changed during macOS permission setup")
+            current = _status(runner)
+            require(not current.get("sessions"),
+                    "A native task appeared during initial macOS permission setup")
+            observed = current.get("macPermissions")
+            require(isinstance(observed, dict)
+                    and all(type(observed.get(key)) is bool for key in (
+                        "accessibility", "screenRecording",
+                    )), "Original macOS permission response became unavailable")
+            observation = {"available": current.get("available"),
+                           "reason": current.get("reason"), "macPermissions": dict(observed)}
+            if not request["observations"] or request["observations"][-1] != observation:
+                request["observations"].append(observation)
+            return current if observed[permission] else None
+
+        status = wait_until(granted, f"the original application's {permission} OS grant",
+                            timeout=180, interval=0.75)
+        request["granted"] = True
+    require(status.get("available"),
+            "The original native worker remains unavailable after macOS grants")
+    show_permissions()
+    wait_until(lambda: not runner.visible_element_state(authorize),
+               "the original permission surface acknowledges both OS grants")
+    evidence["afterGrant"] = {
+        "application": dict(runner.tauri_driver.launcher.metadata.application_identity),
+        "available": status.get("available"), "reason": status.get("reason"),
+        "macPermissions": dict(status["macPermissions"]),
+        "surface": runner.wait_visible_element(rows, "granted original permission surface"),
+    }
+    runner.screenshots["computer-permissions-granted"] = runner.driver.get_screenshot_as_png()
+    return status
+
+
 def _control_window(runner: AgentNativeJourney, main: str, *, active: bool = False) -> str | None:
     if runner.runtime_binding.native_adapter.platform != "macos":
         runner.driver.switch_to.window(main)
@@ -955,6 +1032,8 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
             "Station has no registered native Desktop session for the fixture actor")
     status = runner.step("read_original_application_permission_responsibility",
                          lambda: _record_native_permissions(runner))
+    status = runner.step("request_missing_original_application_os_permissions",
+                         lambda: _request_original_mac_permissions(runner, status))
     require(status.get("available"), "The pinned native worker or OS session is unavailable")
     binding = runner.runtime_binding
     require(binding is not None, "Native editing requires the qualified bound filesystem")
