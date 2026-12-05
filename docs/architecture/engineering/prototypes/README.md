@@ -560,7 +560,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:computer-use-wrapper",
-        "request": "原生第14轮七项真实交互通过，原15秒寿命断言仍失败。PID66319/window59407/address0xba12abc00的Apple引用追踪显示主线程autorelease pool中的窗口引用；sample确认NSApplication.run停在_DPSNextEvent等待下个原生事件。此前内容视图解除未改善释放，将删除该无效清理。第15轮在原Destroyed回调中使用AppKit公开ApplicationDefined事件唤醒本应用事件循环一次，沿用Tao自己的唤醒方式；不发键鼠、不激活应用、不另建循环、不手动release、不改寿命断言。此项作为追踪支持的待验证修复，不声称已找到全部强持有者或已通过。",
+        "request": "第15轮原生七项交互通过，原15秒寿命断言仍失败。唤醒事件无效，删除该操作；第16轮只修正原Journey失败后的有界诊断：选取直接持有目标窗口的autorelease pool与直接块，排除通过其他窗口间接连接的pool。原WebDriver与CGWindow双重释放断言、超时和交互保持不变。现有按钮/菜单渲染与已确认原型一致；诊断不是修复，不声称最终通过。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
         "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
@@ -571,18 +571,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
           "sourceDigest": "f3f9d8c44e26b57c581e86db0489a991931c51624b1b57277173422abe3fc5ea",
-          "judgment": "原生第14轮七项真实交互通过，原15秒寿命断言仍失败。PID66319/window59407/address0xba12abc00的Apple引用追踪显示主线程autorelease pool中的窗口引用；sample确认NSApplication.run停在_DPSNextEvent等待下个原生事件。此前内容视图解除未改善释放，将删除该无效清理。第15轮在原Destroyed回调中使用AppKit公开ApplicationDefined事件唤醒本应用事件循环一次，沿用Tao自己的唤醒方式；不发键鼠、不激活应用、不另建循环、不手动release、不改寿命断言。此项作为追踪支持的待验证修复，不声称已找到全部强持有者或已通过。"
+          "judgment": "第15轮原生七项交互通过，原15秒寿命断言仍失败。唤醒事件无效，删除该操作；第16轮只修正原Journey失败后的有界诊断：选取直接持有目标窗口的autorelease pool与直接块，排除通过其他窗口间接连接的pool。原WebDriver与CGWindow双重释放断言、超时和交互保持不变。现有按钮/菜单渲染与已确认原型一致；诊断不是修复，不声称最终通过。"
         }
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 85,
+        "revision": 87,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
           "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-          "target": "原生第14轮七项真实交互通过，原15秒寿命断言仍失败。PID66319/window59407/address0xba12abc00的Apple引用追踪显示主线程autorelease pool中的窗口引用；sample确认NSApplication.run停在_DPSNextEvent等待下个原生事件。此前内容视图解除未改善释放，将删除该无效清理。第15轮在原Destroyed回调中使用AppKit公开ApplicationDefined事件唤醒本应用事件循环一次，沿用Tao自己的唤醒方式；不发键鼠、不激活应用、不另建循环、不手动release、不改寿命断言。此项作为追踪支持的待验证修复，不声称已找到全部强持有者或已通过。"
+          "target": "第15轮原生七项交互通过，原15秒寿命断言仍失败。唤醒事件无效，删除该操作；第16轮只修正原Journey失败后的有界诊断：选取直接持有目标窗口的autorelease pool与直接块，排除通过其他窗口间接连接的pool。原WebDriver与CGWindow双重释放断言、超时和交互保持不变。现有按钮/菜单渲染与已确认原型一致；诊断不是修复，不声称最终通过。"
         }
       }
     },
