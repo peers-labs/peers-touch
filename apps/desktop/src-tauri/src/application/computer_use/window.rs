@@ -565,6 +565,17 @@ fn request_destruction(
     if let Err(error) = window.as_ref().close() {
         tracing::error!(%label, %error, "computer wrapper webview close failed");
     }
+    #[cfg(target_os = "macos")]
+    match window.ns_window() {
+        Ok(native) => {
+            // Tauri's destroy dispatch runs later, outside this owner's pool.
+            // Close the still-owned native window here; Tauri remains responsible
+            // for dropping it and processing the original Destroyed event.
+            let native = unsafe { &*(native as *const objc2_app_kit::NSWindow) };
+            native.close();
+        }
+        Err(error) => tracing::error!(%label, %error, "computer wrapper native close failed"),
+    }
     // Enqueue success is not native destruction; failure keeps recovery ownership.
     match window.destroy() {
         Ok(()) => tracing::info!(%label, "computer wrapper destruction enqueued"),
