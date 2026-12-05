@@ -87,6 +87,20 @@ describe('Disclosure ownership and receipt recovery', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
+  it('applies receipt locks and their reason to the separate title action', () => {
+    const onTitleActivate = vi.fn();
+    render(<Collapsible title="Review required" onTitleActivate={onTitleActivate}
+      triggerProps={{ 'aria-disabled': true, title: 'Review the original receipt' }}>Details</Collapsible>);
+    const title = container.querySelector<HTMLButtonElement>('.pt-collapsible-title-action')!;
+    expect(title.getAttribute('aria-disabled')).toBe('true');
+    expect(title.title).toBe('Review the original receipt');
+    act(() => title.click());
+    expect(onTitleActivate).not.toHaveBeenCalled();
+    render(<Collapsible title="Ready" onTitleActivate={onTitleActivate}>Details</Collapsible>);
+    act(() => title.click());
+    expect(onTitleActivate).toHaveBeenCalledOnce();
+  });
+
   it('preserves a draft while hidden and restores focus before hiding it', () => {
     const view = (open: boolean) => (
       <Collapsible title="Advanced" open={open}><input aria-label="Draft" defaultValue="keep" /></Collapsible>

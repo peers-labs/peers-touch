@@ -1,135 +1,160 @@
-import { useState } from 'react';
-import { Button, FilePickButton, Flex, Icon, IconButton, Popover, Text } from '@peers-touch/ui';
+import { useState, type ReactNode } from 'react';
+import { ComposerResourceControls, ComposerResourcePicker,
+  type ComposerPluginFamily, type ComposerResourceItem, type ComposerResourceView } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
-import type { ExtensionRecord } from '../profile/types';
-import { SEED_FILE_TREE } from '../workbench/workbench-data';
-import type { FileNode } from '../workbench/types';
-import { SLASH_COMMANDS } from './conversation-data';
+import enChat from '../../../../../locales/en/chat.json';
+import zhChat from '../../../../../locales/zh-CN/chat.json';
+import { EXTENSION_CATALOG } from '../profile/profile-data';
+import { ExtensionPickerDialog } from '../profile/ExtensionPickerDialog';
+import type { CatalogEntry, ExtensionRecord } from '../profile/types';
+import { CONNECTOR_RESOURCES, RESOURCE_ROOTS, RESOURCE_TREES, type ResourceNode, type ResourceReference } from './composer-data';
 import { draftId } from './composer-state';
-import { ChoiceLabel, ChoiceMark } from './ComposerChoice';
 import type { AttachmentView } from './types';
 
-type Category = 'files' | 'artifacts' | 'commands' | 'plugins' | 'skills' | 'documents' | 'contacts';
-const GROUPS: readonly (readonly Category[])[] = [
-  ['files', 'artifacts'], ['commands', 'plugins', 'skills'], ['documents', 'contacts'],
-];
-const ICONS = {
-  files: 'folder', artifacts: 'file-text', commands: 'terminal', plugins: 'puzzle',
-  skills: 'sparkles', documents: 'file-text', contacts: 'users',
-} as const;
-const filesIn = (nodes: readonly FileNode[]): FileNode[] => nodes.flatMap(node =>
-  node.isDir ? filesIn(node.children ?? []) : node.status === 'D' ? [] : [node]);
-const FILES = filesIn(SEED_FILE_TREE);
-
-/** One lazy context picker. Unwired sources explain their prerequisite when opened. */
-export function ComposerMenu({ workspaceId, extensions, selectedIds, artifacts, onAttach, onCommand, onToggleExtension }: {
-  workspaceId: string;
+/** Only sample data and actions live here; shared presentation owns the controls. */
+export function ComposerMenu({ resources, extensions, extensionIds, artifacts, recent, onResourcesChange,
+  onExtensionsChange, onExtensionIdsChange, onAttach, onFilesPicked, onPickRecent, onManageExtensions, targetControl }: {
+  resources: ResourceReference[];
   extensions: readonly ExtensionRecord[];
-  selectedIds: string[];
-  artifacts: AttachmentView[];
+  extensionIds: readonly string[];
+  artifacts: readonly AttachmentView[];
+  recent: readonly ComposerResourceItem[];
+  onResourcesChange: (items: ResourceReference[]) => void;
+  onExtensionsChange: (items: ExtensionRecord[]) => void;
+  onExtensionIdsChange: (ids: string[]) => void;
   onAttach: (attachments: AttachmentView[]) => void;
-  onCommand: (command: string) => void;
-  onToggleExtension: (id: string) => void;
+  onFilesPicked: (files: File[]) => void;
+  onPickRecent: (id: string) => void;
+  onManageExtensions: () => void;
+  targetControl: ReactNode;
 }) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
+  const copy = prefs.locale === 'zh-CN' ? zhChat : enChat;
   const [open, setOpen] = useState(false);
-  const [category, setCategory] = useState<Category | null>(null);
-  const close = () => { setOpen(false); setCategory(null); };
-  const attach = (attachment: AttachmentView) => { onAttach([attachment]); close(); };
-  const skills = extensions.filter(item => item.kind === 'skill');
-  return (
-    <Popover label={t('agent.context.add')} placement="top" open={open}
-      onOpenChange={value => { setOpen(value); if (!value) setCategory(null); }}
-      content={(
-        <div className="pa-context-menu">
-          {category ? (
-            <>
-              <Flex direction="row" align="center" gap={4}>
-                <IconButton actionId="context.back" iconId="arrow-left" density="compact" emphasis="quiet"
-                  label={t('agent.context.back')} onActivate={() => setCategory(null)} />
-                <Text strong>{t(`agent.context.${category}`)}</Text>
-              </Flex>
-              {category === 'files' && (
-                workspaceId === 'workspace-local' ? <>
-                  <Text tone="muted">{t('agent.context.filesHint')}</Text>
-                  {FILES.map(file => (
-                    <Button key={file.path} actionId={`context.file.${file.path}`} emphasis="quiet"
-                      fullWidth contentAlign="start" leading={<Icon iconId="file-text" size={14} />}
-                      onActivate={() => attach({
-                        id: `workspace:${workspaceId}:${file.path}`, name: file.name, kind: 'file',
-                        sizeLabel: t('agent.context.reference'), source: 'workspace', path: file.path,
-                      })}><ChoiceLabel label={file.name} description={file.path} /></Button>
-                  ))}
-                </> : <Text tone="secondary">{t('agent.context.sandboxEmpty')}</Text>
-              )}
-              {category === 'artifacts' && (artifacts.length
-                ? artifacts.map(item => (
-                  <Button key={item.id} actionId={`context.artifact.${item.id}`} emphasis="quiet"
-                    fullWidth contentAlign="start" onActivate={() => attach(item)}>
-                    <ChoiceLabel label={item.name} description={item.path} />
-                  </Button>
-                ))
-                : <Text tone="secondary">{t('agent.context.artifactsEmpty')}</Text>)}
-              {category === 'commands' && SLASH_COMMANDS.map(command => (
-                <Button key={command.id} actionId={`context.command.${command.id}`} emphasis="quiet"
-                  fullWidth contentAlign="start"
-                  onActivate={() => { onCommand(command.label); close(); }}>
-                  <ChoiceLabel label={command.label} description={command.hint} />
-                </Button>
-              ))}
-              {category === 'skills' && (skills.length ? skills.map(item => (
-                <Button key={item.capabilityId} actionId={`context.skill.${item.capabilityId}`}
-                  emphasis="quiet" fullWidth contentAlign="start" aria-label={item.name}
-                  leading={<ChoiceMark selected={selectedIds.includes(item.capabilityId)} />}
-                  availability={item.enabled ? undefined
-                    : { kind: 'disabled', reason: t('agent.context.extensionDisabled') }}
-                  onActivate={() => onToggleExtension(item.capabilityId)}>
-                  <ChoiceLabel label={item.name} />
-                </Button>
-              )) : <Text tone="secondary">{t('agent.context.skillsEmpty')}</Text>)}
-              {category === 'plugins' && <Text tone="secondary">{t('agent.context.pluginsNext')}</Text>}
-              {category === 'documents' && <Text tone="secondary">{t('agent.context.documentsNext')}</Text>}
-              {category === 'contacts' && <Text tone="secondary">{t('agent.context.contactsNext')}</Text>}
-            </>
-          ) : (
-            <>
-              <FilePickButton actionId="composer.attach" fullWidth emphasis="quiet" contentAlign="start"
-                aria-label={t('agent.context.upload')} multiple
-                onFiles={files => {
-                  onAttach(files.map(file => ({
-                    id: draftId(), name: file.name, source: 'upload',
-                    kind: file.type.startsWith('image/') ? 'image' : 'file',
-                    sizeLabel: `${Math.max(1, Math.round(file.size / 1024))} KB`,
-                  })));
-                  close();
-                }}>
-                <Flex direction="row" align="center" gap={8} className="pa-context-menu__entry">
-                  <Icon iconId="paperclip" size={16} /><Text>{t('agent.context.upload')}</Text>
-                </Flex>
-              </FilePickButton>
-              {GROUPS.map((group, index) => (
-                <div key={index} className="pa-context-menu__group">
-                  {group.map(item => (
-                    <Button key={item} actionId={`context.open.${item}`}
-                      emphasis="quiet" fullWidth contentAlign="start" aria-label={t(`agent.context.${item}`)}
-                      onActivate={() => setCategory(item)}>
-                      <Flex direction="row" align="center" gap={8} className="pa-context-menu__entry">
-                        <Icon iconId={ICONS[item]} size={16} />
-                        <Text>{t(`agent.context.${item}`)}</Text>
-                        <span className="pa-composer__footer-spacer" />
-                        <Icon iconId="chevron-right" size={14} />
-                      </Flex>
-                    </Button>
-                  ))}
-                </div>
-              ))}
-            </>
-          )}
-        </div>
-      )}>
-      <IconButton actionId="composer.add" iconId="plus" label={t('agent.context.add')}
-        iconSize={16} emphasis="quiet" density="compact" data-pt-composer-add />
-    </Popover>
-  );
+  const [view, setView] = useState<ComposerResourceView>('root');
+  const [familyId, setFamilyId] = useState('general');
+  const [query, setQuery] = useState('');
+  const [binding, setBinding] = useState<CatalogEntry | 'catalog' | null>(null);
+  const [picker, setPicker] = useState<{ sourceId: string; title: string } | null>(null);
+  const [rootId, setRootId] = useState<string>(RESOURCE_ROOTS[0].id);
+  const [path, setPath] = useState<ResourceNode[]>([]);
+  const [extraRoots, setExtraRoots] = useState<ComposerResourceItem[]>([]);
+  const [selected, setSelected] = useState<ResourceReference[]>([]);
+  const close = () => { setOpen(false); setView('root'); setQuery(''); };
+  const resourceCopy = (key: keyof typeof zhChat) => copy[key];
+  const openPicker = (sourceId: string, title: string) => {
+    close(); setPath([]); setQuery(''); setSelected(structuredClone(resources)); setPicker({ sourceId, title });
+  };
+  const toggleExtension = (id: string) => onExtensionIdsChange(extensionIds.includes(id)
+    ? extensionIds.filter(item => item !== id) : [...extensionIds, id]);
+  const bind = (entry: CatalogEntry) => {
+    onExtensionsChange([...extensions.filter(item => item.capabilityId !== entry.capabilityId), { ...entry, enabled: true }]);
+    if (!extensionIds.includes(entry.capabilityId)) onExtensionIdsChange([...extensionIds, entry.capabilityId]);
+    setBinding(null);
+  };
+  const connectorFamilyMeta: Omit<ComposerPluginFamily, 'actions'>[] = [
+    { id: 'lark', label: resourceCopy('chat.input.resource.lark'), iconId: 'plug' },
+    { id: 'github', label: 'GitHub', iconId: 'github' },
+  ];
+  const connectorFamilies: ComposerPluginFamily[] = connectorFamilyMeta.map(family => {
+    const entry = EXTENSION_CATALOG.find(item => item.familyId === family.id)!;
+    const connected = extensions.some(item => item.capabilityId === entry.capabilityId && item.enabled);
+    const firstLabel = resourceCopy(family.id === 'lark' ? 'chat.input.resource.documents' : 'chat.input.resource.repositories');
+    const secondLabel = resourceCopy(family.id === 'lark' ? 'chat.input.resource.contacts' : 'chat.input.resource.issues');
+    return { ...family,
+      detail: connected ? resourceCopy('chat.input.resource.connected') : resourceCopy('chat.input.resource.notConnected'),
+      actions: [
+        { id: `${family.id}.resources`, label: firstLabel, iconId: 'file' as const,
+          unavailableReason: connected ? undefined : resourceCopy('chat.input.resource.connectionRequired'),
+          onActivate: () => openPicker(family.id, firstLabel) },
+        { id: `${family.id}.secondary`, label: secondLabel, iconId: family.id === 'lark' ? 'users' as const : 'git-branch' as const,
+          unavailableReason: connected ? undefined : resourceCopy('chat.input.resource.connectionRequired'),
+          onActivate: () => openPicker(family.id === 'lark' ? 'lark-contacts' : 'github-issues', secondLabel) },
+        { id: `${family.id}.connect`, label: resourceCopy(connected ? 'chat.input.resource.manage' : 'chat.input.resource.connect'),
+          iconId: 'plug' as const, onActivate: () => { close(); connected ? onManageExtensions() : setBinding(entry); } },
+      ] };
+  });
+  const capabilityFamily = (id: string, label: string, iconId: ComposerPluginFamily['iconId'],
+    entries: readonly ExtensionRecord[]): ComposerPluginFamily => ({
+    id, label, iconId, actions: [
+      ...entries.map(item => ({ id: item.capabilityId, label: item.name, iconId,
+        selected: extensionIds.includes(item.capabilityId), onActivate: () => toggleExtension(item.capabilityId),
+        unavailableReason: item.enabled ? undefined : t('agent.context.extensionDisabled') })),
+      { id: `${id}.bind`, label: resourceCopy('chat.input.resource.bind'), iconId: 'plus',
+        onActivate: () => { close(); setBinding('catalog'); } },
+    ],
+  });
+  const families: ComposerPluginFamily[] = [
+    { id: 'general', label: resourceCopy('chat.input.resource.general'), iconId: 'layers', actions: [
+      { id: 'file-search', label: resourceCopy('chat.input.resource.files'), iconId: 'folder',
+        onActivate: () => openPicker('local', resourceCopy('chat.input.resource.picker')) },
+      { id: 'attachment', label: resourceCopy('chat.input.resource.upload'), iconId: 'paperclip', onActivate: () => {} },
+      { id: 'bind', label: resourceCopy('chat.input.resource.bind'), iconId: 'plug',
+        onActivate: () => { close(); setBinding('catalog'); } },
+      { id: 'artifacts', label: resourceCopy('chat.input.resource.artifacts'), iconId: 'file',
+        onActivate: () => setView('files') },
+      { id: 'recent', label: copy['chat.input.addMenu.recent'], iconId: 'history', onActivate: () => setView('history') },
+    ] },
+    capabilityFamily('skills', resourceCopy('chat.input.resource.skills'), 'book-open', extensions.filter(item => item.kind === 'skill')),
+    ...connectorFamilies,
+    ...(extensions.some(item => item.kind === 'mcp' && !item.familyId) ? [
+      capabilityFamily('plugins', resourceCopy('chat.input.resource.plugins'), 'plug', extensions.filter(item => item.kind === 'mcp' && !item.familyId)),
+    ] : []),
+  ];
+  const roots = [...RESOURCE_ROOTS.map(item => ({ id: item.id, label: item.label, detail: item.detail })), ...extraRoots];
+  const local = picker?.sourceId === 'local';
+  const sourceId = local ? rootId : picker?.sourceId ?? '';
+  const nodes = local ? path.at(-1)?.children ?? RESOURCE_TREES[rootId] ?? [] : CONNECTOR_RESOURCES[sourceId] ?? [];
+  const toReference = (node: ResourceNode): ResourceReference => ({
+    id: `${sourceId}:${node.id}`, sourceId, name: node.name, kind: node.kind,
+    detail: local ? `${roots.find(root => root.id === rootId)?.label}/${node.id}` : `${picker?.title} · ${node.name}`,
+  });
+  const toggle = (reference: ResourceReference) => setSelected(previous => previous.some(item => item.id === reference.id)
+    ? previous.filter(item => item.id !== reference.id) : [...previous, reference]);
+  return <ComposerResourceControls open={open} view={view} families={families} familyId={familyId} onFamilyChange={setFamilyId}
+      showAttachmentButton={false} onFilesPicked={onFilesPicked}
+      onOpenChange={value => value ? setOpen(true) : close()} onViewChange={setView}
+      onPickAttachment={() => {}} fileQuery={query} onFileQueryChange={setQuery} fileState="ready"
+      files={artifacts.filter(item => `${item.name} ${item.path ?? ''}`.includes(query))
+        .map(item => ({ id: item.id, label: item.name, detail: item.path }))}
+      onPickFile={id => { const item = artifacts.find(item => item.id === id); if (item) onAttach([item]); close(); }}
+      recent={recent} onPickRecent={id => { onPickRecent(id); close(); }}
+      labels={{
+        add: copy['chat.input.addMenu.label'], attachment: resourceCopy('chat.input.resource.upload'),
+        files: resourceCopy('chat.input.resource.artifacts'), recent: copy['chat.input.addMenu.recent'],
+        back: copy['chat.input.addMenu.back'], search: copy['chat.input.addMenu.fileSearchPlaceholder'],
+        loading: copy['chat.workbench.file.loading'], unavailable: copy['chat.input.addMenu.fileSearchUnavailable'],
+        filesEmpty: copy['chat.input.addMenu.fileSearchEmpty'], recentEmpty: copy['chat.input.addMenu.recentEmpty'],
+        more: copy['chat.input.addMenu.moreResults'], continue: copy['chat.input.addMenu.continueSearch'],
+      }}
+    picker={picker && <ComposerResourcePicker open onClose={() => setPicker(null)} roots={local ? roots : []} targetControl={targetControl}
+      rootId={rootId} onRootChange={id => { setRootId(id); setPath([]); setQuery(''); }}
+      breadcrumbs={local ? [{ id: '', label: roots.find(root => root.id === rootId)?.label ?? '' },
+        ...path.map(node => ({ id: node.id, label: node.name }))] : []}
+      onNavigate={id => { setPath(id ? path.slice(0, path.findIndex(node => node.id === id) + 1) : []); setQuery(''); }}
+      query={query} onQueryChange={setQuery}
+      items={nodes.filter(node => node.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+        .map(node => ({ id: node.id, label: node.name, kind: node.kind, selected: selected.some(item => item.id === toReference(node).id) }))}
+      onBrowse={id => { const node = nodes.find(node => node.id === id); if (node) setPath([...path, node]); setQuery(''); }}
+      onToggle={id => { const node = nodes.find(node => node.id === id); if (node) toggle(toReference(node)); }}
+      onUseDirectory={local ? () => toggle(path.length ? toReference(path.at(-1)!) : {
+        id: `${rootId}:root`, sourceId: rootId, name: roots.find(root => root.id === rootId)!.label,
+        detail: roots.find(root => root.id === rootId)!.detail ?? '', kind: 'directory',
+      }) : undefined}
+      onAddRoot={local ? value => {
+        const id = `resource-${draftId()}`;
+        setExtraRoots(previous => [...previous, { id, label: value.split('/').filter(Boolean).at(-1) ?? value, detail: value }]);
+        setRootId(id); setPath([]);
+      } : undefined}
+      selectedCount={selected.length} onConfirm={() => { onResourcesChange(selected); setPicker(null); }}
+      labels={{ title: picker.title, roots: resourceCopy('chat.input.resource.roots'),
+        search: resourceCopy('chat.input.resource.search'), empty: resourceCopy('chat.input.resource.empty'),
+        browse: resourceCopy('chat.input.resource.browse'), select: resourceCopy('chat.input.resource.select'),
+        addRoot: resourceCopy('chat.input.resource.addRoot'), rootPath: resourceCopy('chat.input.resource.rootPath'),
+        currentDirectory: resourceCopy('chat.input.resource.currentDirectory'), confirm: resourceCopy('chat.input.resource.selected'),
+        cancel: t('agent.common.cancel'), selectedCount: count => resourceCopy('chat.input.resource.selectedCount').replace('{count}', String(count)) }} />}
+    binding={binding && <ExtensionPickerDialog kind={binding === 'catalog' ? 'mcp' : binding.kind}
+      catalog={binding === 'catalog' ? EXTENSION_CATALOG.filter(item => !extensions.some(ext => ext.capabilityId === item.capabilityId)) : [binding]}
+      onBind={bind} onClose={() => setBinding(null)} />} />;
 }

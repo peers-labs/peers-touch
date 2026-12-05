@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { emptyDraft } from './composer-state';
+import { carryDraftResources, emptyDraft, returnDirectionToDraft, submitResourceDirection } from './composer-state';
 import {
-  createTopic, createWorkspace, discardTopics, forkTopic, relatedTopics, restoreWorkspace, selectTopic, sessionKey,
+  bindExecutionSpace, createTopic, createWorkspace, discardTopics, forkTopic, relatedTopics, restoreWorkspace, selectTopic, sessionKey,
 } from './workspace-state';
 
 const agentId = 'agent-dogfood';
@@ -23,7 +23,8 @@ function fixture() {
           lines: [{ id: 'line', stream: 'stdout', text: 'ok' }] }] },
       { id: 'u2', turnId: 't2', role: 'user', status: 'completed', timestamp: '10:02', content: 'second',
         attachments: [{ id: 'att', name: 'notes.md', kind: 'file', sizeLabel: '1 KB', path: '/notes.md' }],
-        requestDraft: { ...emptyDraft(['sent-skill']), text: 'second', workspaceId: 'sent-workspace',
+        requestDraft: { ...emptyDraft(['sent-skill']), text: 'second',
+          resources: [{ id: 'sent-resource', name: 'docs', kind: 'directory', sourceId: 'resource-docs', detail: 'docs/' }],
           fullAccess: true, modelId: 'sent-model' } },
       { id: 'a2', turnId: 't2', role: 'assistant', status: 'streaming', timestamp: '10:03', content: 'second answer' },
     ],
@@ -38,7 +39,7 @@ describe('independent conversation forks', () => {
     const child = active(next);
     expect(child.messages.map(message => message.content)).toEqual(['first', 'first answer']);
     expect(child.draft).toMatchObject({
-      text: 'second', workspaceId: 'sent-workspace', modelId: 'sent-model', fullAccess: true,
+      text: 'second', resources: [{ name: 'docs' }], modelId: 'sent-model', fullAccess: true,
       extensionIds: ['sent-skill'], attachments: [{ name: 'notes.md', path: '/notes.md' }],
     });
     expect(child.queue).toEqual([]);
@@ -128,5 +129,60 @@ describe('independent conversation forks', () => {
     expect(active(state).draft.extensionIds).toEqual(['skill']);
     expect(restoreWorkspace('{bad').version).toBe(1);
     expect(restoreWorkspace('{"version":0}').topics).toHaveLength(createWorkspace().topics.length);
+  });
+
+  it('binding survives resource edits and cannot be changed after initial confirmation', () => {
+    const state = createTopic(fixture(), agentId, 'New', emptyDraft([]));
+    const initial = active(state);
+    const bound = bindExecutionSpace(initial, 'workspace-sandbox');
+    expect(bound.executionSpaceId).toBe('workspace-sandbox');
+    expect(bindExecutionSpace(bound, 'workspace-local')).toBe(bound);
+    const withResources = { ...bound, draft: { ...bound.draft, resources: [{
+      id: 'docs', kind: 'directory' as const, name: 'docs', detail: 'Documents', sourceId: 'resource-docs',
+    }] } };
+    expect(withResources.executionSpaceId).toBe('workspace-sandbox');
+    expect(bindExecutionSpace(withResources, 'workspace-task')).toBe(withResources);
+  });
+
+  it('retains an unavailable direction and the original unsent draft when returning to a new turn', () => {
+    const state = fixture();
+    const session = state.sessions[key];
+    session.directionEdit = { turnId: 'a2', draft: { ...emptyDraft([]), text: 'additional instruction',
+      resources: [{ id: 'extra', sourceId: 'resource-docs', name: 'spec', detail: 'docs/spec', kind: 'directory' }] } };
+    expect(submitResourceDirection(session)).toBe(session);
+    const moved = returnDirectionToDraft({ ...session, running: null });
+    expect(moved.draft.text).toBe('source unsent draft\nadditional instruction');
+    expect(moved.draft.resources.map(item => item.id)).toEqual(['extra']);
+    expect(moved.queue).toBe(session.queue);
+  });
+
+  it('choosing a target carries resources without rewriting its prompt or removing the original selection', () => {
+    const original = { ...emptyDraft([]), text: 'unsent', resources: [
+      { id: 'spec', name: 'spec', sourceId: 'resource-docs', detail: 'spec.md', kind: 'file' as const },
+    ] };
+    const target = { ...emptyDraft([]), text: 'queued' };
+    const carried = carryDraftResources(target, original);
+    expect(carried.text).toBe('queued');
+    expect(carried.resources).toEqual(original.resources);
+    expect(original.resources).toHaveLength(1);
+    expect(carryDraftResources(carried, original).resources).toHaveLength(1);
+  });
+
+  it('accepts only the exact usable direction target and retains its draft across refresh', () => {
+    const state = fixture();
+    const session = state.sessions[key];
+    session.running!.boundary = 'settled';
+    session.directionEdit = { turnId: 'a2', draft: { ...emptyDraft([]), text: 'read supplied spec' } };
+    const accepted = submitResourceDirection(session);
+    expect(accepted.directions?.[0].status).toBe('pending');
+    expect(accepted.messages).toBe(session.messages);
+    expect(submitResourceDirection({ ...session, running: { ...session.running!, id: 'different' } })).toMatchObject({
+      directionEdit: session.directionEdit,
+    });
+    const restored = restoreWorkspace(JSON.stringify(state)).sessions[key];
+    expect(restored.directionEdit).toEqual(session.directionEdit);
+    expect(restored.running).toBeNull();
+    const old = { ...state, sessions: { ...state.sessions, [key]: accepted } };
+    expect(restoreWorkspace(JSON.stringify(old)).sessions[key].directions?.[0].status).toBe('unapplied');
   });
 });

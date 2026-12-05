@@ -11,7 +11,8 @@ const fixture = (): ConversationSession => ({
   ] },
   queue: ['first', 'second', 'third'].map(id => ({
     id, draft: { ...emptyDraft([`${id}-skill`]), text: id, modelId: `${id}-model`,
-      workspaceId: `${id}-workspace`, fullAccess: true, attachments: [
+      resources: [{ id: `${id}-resource`, name: `${id}-directory`, kind: 'directory',
+        sourceId: 'resource-project', detail: `${id}/` }], fullAccess: true, attachments: [
         { id: `${id}-file`, name: `${id}.md`, kind: 'file', sizeLabel: '1 KB' },
       ] },
   })),
@@ -85,7 +86,7 @@ describe('queue snapshot editing and ordering', () => {
     expect(next.queue.map(item => item.id)).toEqual(['first', 'second', 'third']);
     expect(next.queue[1].draft).toMatchObject({
       text: 'updated', modelId: 'edited-model', fullAccess: false,
-      workspaceId: 'second-workspace', extensionIds: ['second-skill'], attachments: [{ name: 'second.md' }],
+      resources: [{ name: 'second-directory' }], extensionIds: ['second-skill'], attachments: [{ name: 'second.md' }],
     });
     expect(next.draft).toBe(source.draft);
     expect(next.paused).toBe(false);

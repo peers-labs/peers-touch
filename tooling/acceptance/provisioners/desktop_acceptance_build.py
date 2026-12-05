@@ -37,7 +37,16 @@ from tooling.acceptance.input_owners.rust_toolchain import rust_installation
 DEFAULT_BUILD_SECONDS = 600.0
 BUILD_OWNER = "tooling/acceptance/provisioners/desktop_acceptance_build.py"
 BUILD_RESOURCE = "desktop-acceptance-binary"
-TAURI_CONFIG = '{"app":{"withGlobalTauri":true}}'
+# Theme observation uses Tauri's actual per-window appearance. This permission
+# is compiled only into the Acceptance executable, never the product capability.
+TAURI_CONFIG = json.dumps({"app": {
+    "withGlobalTauri": True,
+    "security": {"capabilities": [
+        "default",
+        {"identifier": "native-ui-observation", "windows": ["main"],
+         "permissions": ["core:window:allow-set-theme"]},
+    ]},
+}}, separators=(",", ":"))
 
 
 def file_digest(path: Path) -> str:

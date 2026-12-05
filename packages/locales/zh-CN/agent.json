@@ -801,6 +801,7 @@
   "agent.chat.search.previous": "上一个匹配项",
   "agent.chat.search.next": "下一个匹配项",
   "agent.chat.search.close": "关闭搜索",
+  "agent.chat.search.empty": "没有匹配的消息",
   "agent.chat.navigation.label": "定位会话任务",
   "agent.chat.navigation.list": "会话任务列表",
   "agent.chat.navigation.attachment": "附件任务",

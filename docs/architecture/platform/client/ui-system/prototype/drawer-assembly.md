@@ -1,7 +1,7 @@
 ---
 status: draft
 owner: Client Platform / UI System
-updated: 2026-11-16
+updated: 2026-12-03
 review-cadence: on-change
 related:
   - docs/architecture/platform/client/ui-system/prototype/north-star-frame.md
@@ -224,7 +224,10 @@ reduced motion 立即到位，并保留相同任务和返回语义。
 绘制回程和输入资格分开：被盖住或尚未到位的区域同时inert与aria-hidden，
 只在到位且命中测试确认入口可见后恢复焦点。原入口不存在时回到目录轨头
 或父工具入口。菜单/对话框先消费Esc，再到内叶、主抽屉，最后到Portal全屏。
-内叶回程的占位尚未归零时，目录、分隔线和父任务仍暂停输入。
+内叶运动时，目录、分隔线和父任务暂停输入；宽湾内叶停靠到位后，
+目录 Tab、会话行、分隔线和父任务均恢复输入。占满工作湾的内叶仍暂停
+目录和父任务输入，直到关闭回程归零。是否可操作由共享 assembly 的
+同一姿态判定，宿主不得仅因存在内叶就再次禁用整个目录。
 删除/隐藏当前会话直接撤销该任务的全部导轨与内叶内容，回到可用目录；
 会话删除对话框先由primitive释放inert，再恢复目录焦点。
 无 hover 的设备仍可通过菜单/键盘访问所有动作。

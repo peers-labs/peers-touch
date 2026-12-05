@@ -1,15 +1,16 @@
-import { useRef, useState, type RefObject } from 'react';
-import { Alert, Button, Flex, Icon, IconButton, Menu, Popover, Tag, Text, TextArea, TextField, Toggle, useCommandSuggestions } from '@peers-touch/ui';
+import { useRef, type RefObject } from 'react';
+import { Alert, Button, ComposerExecutionSpace, ComposerResourceStrip, Flex, Icon, IconButton, Menu, Text, TextArea, useCommandSuggestions, type ComposerResourceItem, type IconId } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
-import { chatModels, resolveModel, type AiCatalog } from '../../ai-catalog';
+import { resolveModel, type AiCatalog } from '../../ai-catalog';
 import enChat from '../../../../../locales/en/chat.json';
 import zhChat from '../../../../../locales/zh-CN/chat.json';
 import type { ExtensionRecord } from '../profile/types';
 import { WORKSPACE_CHOICES } from './composer-data';
 import { SLASH_COMMANDS, SAMPLE_ATTACHMENTS } from './conversation-data';
 import { ComposerMenu } from './ComposerMenu';
+import { AgentModelPicker } from './ComposerModelPicker';
 import { ChoiceLabel, ChoiceMark } from './ComposerChoice';
-import type { ComposerDraft } from './composer-state';
+import { draftId, type ComposerDraft } from './composer-state';
 import type { AttachmentView } from './types';
 import { CommandSuggestions } from './CommandSuggestions';
 
@@ -22,7 +23,19 @@ interface ComposerProps {
   editingPosition?: number;
   onCancelEdit?: () => void;
   extensions: readonly ExtensionRecord[];
+  executionSpaceId?: string;
+  onBindSpace: (id: string) => void;
+  resourceTargets: readonly ComposerResourceItem[];
+  resourceTarget: string;
+  onResourceTargetChange: (id: string) => void;
+  directionEditing: boolean;
+  directionUnavailable: boolean;
+  onCancelDirection: () => void;
+  onExtensionsChange: (items: ExtensionRecord[]) => void;
+  onManageExtensions: () => void;
   artifacts: AttachmentView[];
+  recent: readonly ComposerResourceItem[];
+  onPickRecent: (id: string) => void;
   onDraftChange: (patch: Partial<ComposerDraft>) => void;
   onSend: () => void;
   onStop: () => void;
@@ -30,19 +43,17 @@ interface ComposerProps {
 }
 
 /** Content first; all context controls share the inside bottom baseline. */
-export function Composer({ draft, catalog, streaming, paused, editingPosition, onCancelEdit, extensions, artifacts, onDraftChange, onSend, onStop, composerRef }: ComposerProps) {
+export function Composer({ draft, catalog, streaming, paused, editingPosition, onCancelEdit, extensions, artifacts, recent, onPickRecent, onDraftChange, onSend, onStop, composerRef,
+  executionSpaceId, onBindSpace, resourceTargets, resourceTarget, onResourceTargetChange,
+  directionEditing, directionUnavailable, onCancelDirection, onExtensionsChange, onManageExtensions }: ComposerProps) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
-  const [modelQuery, setModelQuery] = useState('');
   const localInputRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = composerRef ?? localInputRef;
   const selection = resolveModel(catalog, draft.modelId);
-  const model = selection.model;
   const copy = prefs.locale === 'zh-CN' ? zhChat : enChat;
   const recovery = selection.unavailable ? copy[`chat.model.unavailable.${selection.unavailable}`] : null;
   const selected = extensions.filter(item => item.enabled && draft.extensionIds.includes(item.capabilityId));
-  const modelChoices = chatModels(catalog.providers)
-    .filter(item => item.usable && `${item.label} ${item.provider}`.toLocaleLowerCase().includes(modelQuery.toLocaleLowerCase()));
   const permissionActions = [
     { id: 'composer.permission.ask',
       label: <ChoiceLabel label={t('agent.composer.permissionAsk')} description={t('agent.composer.askHint')} />,
@@ -52,19 +63,7 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
       label: <ChoiceLabel label={t('agent.composer.fullAccessOn')} description={t('agent.composer.fullHint')} />,
       leading: <ChoiceMark selected={draft.fullAccess} />,
       onActivate: () => onDraftChange({ fullAccess: true }) },
-    { id: 'composer.permission.separator', kind: 'separator' as const, label: '' },
-    ...WORKSPACE_CHOICES.map(choice => ({
-      id: `workspace.choice.${choice.id}`,
-      label: <ChoiceLabel label={t(choice.kind === 'local' ? 'agent.composer.localWorkspace' : 'agent.composer.sandboxWorkspace')}
-        description={choice.kind === 'local' ? choice.label.split(' · ')[1] : 'Station /workspace'} />,
-      leading: <ChoiceMark selected={choice.id === draft.workspaceId} />,
-      onActivate: () => onDraftChange({ workspaceId: choice.id }),
-    })),
   ];
-  const toggleExtension = (id: string) => onDraftChange({
-    extensionIds: draft.extensionIds.includes(id)
-      ? draft.extensionIds.filter(item => item !== id) : [...draft.extensionIds, id],
-  });
   const attach = (items: AttachmentView[]) => {
     onDraftChange({
       attachments: [...draft.attachments, ...items.filter(item =>
@@ -72,17 +71,26 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
     });
     window.requestAnimationFrame(() => inputRef.current?.focus());
   };
-  const submit = () => { if (draft.text.trim() && !selection.unavailable) onSend(); };
+  const hasInput = !!draft.text.trim() || (directionEditing && (!!draft.resources.length || !!draft.attachments.length));
+  const submit = () => { if (hasInput && !selection.unavailable && executionSpaceId && !directionUnavailable) onSend(); };
   const sendAvailability = recovery ? { kind: 'disabled' as const, reason: recovery }
-    : draft.text.trim() ? undefined : { kind: 'disabled' as const, reason: t('agent.composer.empty') };
-  const selectCommand = (command: string) => {
-    onDraftChange({ text: [draft.text, command].filter(Boolean).join('\n') });
-    window.requestAnimationFrame(() => inputRef.current?.focus());
-  };
+    : !executionSpaceId ? { kind: 'disabled' as const, reason: copy['chat.input.resource.spaceInit'] }
+    : directionUnavailable ? { kind: 'disabled' as const, reason: copy['chat.input.resource.directionUnavailable'] }
+    : hasInput ? undefined : { kind: 'disabled' as const, reason: t('agent.composer.empty') };
   const suggestions = useCommandSuggestions(draft.text, SLASH_COMMANDS.map(command => ({
     id: command.id, token: command.label.replace(/^\//, ''), description: command.hint,
   })), command => onDraftChange({ text: `/${command.token} ` }));
-  return (
+  const resourceTargetControl = <Menu label={copy['chat.input.resource.target']} placement="top"
+    actions={resourceTargets.map(target => ({ id: `resource.target.${target.id}`, label: target.label,
+      leading: <ChoiceMark selected={target.id === resourceTarget} />,
+      availability: target.id !== resourceTarget && (editingPosition !== undefined || (directionEditing && hasInput && target.id !== 'draft'))
+        ? { kind: 'disabled' as const, reason: editingPosition !== undefined ? t('agent.queue.editFirst') : copy['chat.input.resource.returnDraft'] } : undefined,
+      onActivate: () => onResourceTargetChange(target.id) }))}>
+    <Button actionId="resource.target" emphasis="quiet" density="compact"
+      label={`${copy['chat.input.resource.target']} ${resourceTargets.find(item => item.id === resourceTarget)?.label ?? copy['chat.input.resource.direction']}`}
+      trailing={<Icon iconId="chevron-down" size={12} />} data-pt-resource-target />
+  </Menu>;
+  return (<>
     <div className="pa-composer" data-pt-agent-composer data-queue-editing={editingPosition !== undefined || undefined}>
       {recovery && <Alert tone="danger" variant="inline" role="status"
         data-pt-agent-model-unavailable={selection.unavailable}
@@ -95,20 +103,21 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
             label={t('agent.common.cancel')} onActivate={onCancelEdit} />
         </Flex>
       )}
-      {draft.attachments.length > 0 && (
-        <div className="pa-composer__attachments">
-          {draft.attachments.map(attachment => (
-            <Tag key={attachment.id} tone="neutral" className="pa-attachment-chip">
-              <Text truncate className="pa-attachment-name">{attachment.name}</Text>
-              <IconButton actionId={`attachment.remove.${attachment.id}`} iconId="close" iconSize={12}
-                label={t('agent.composer.removeAttachment', { name: attachment.name })} emphasis="quiet" density="compact"
-                onActivate={() => onDraftChange({
-                  attachments: draft.attachments.filter(item => item.id !== attachment.id),
-                })} />
-            </Tag>
-          ))}
-        </div>
-      )}
+      <ComposerResourceStrip removeLabel={copy['chat.input.resource.remove']}
+        items={[
+          ...draft.resources.map(item => ({ id: item.id, label: item.name, detail: item.detail,
+            iconId: (item.kind === 'directory' ? 'folder' : item.kind === 'connector' ? 'link' : 'file') as IconId })),
+          ...draft.attachments.map(item => ({ id: `attachment:${item.id}`, label: item.name, detail: item.path ?? item.sizeLabel, iconId: 'paperclip' as const })),
+          ...selected.map(item => ({ id: `extension:${item.capabilityId}`, label: item.name, detail: item.description,
+            iconId: (item.kind === 'skill' ? 'book-open' : 'plug') as IconId })),
+        ]}
+        onRemove={id => id.startsWith('attachment:') ? onDraftChange({ attachments: draft.attachments.filter(item => `attachment:${item.id}` !== id) })
+          : id.startsWith('extension:') ? onDraftChange({ extensionIds: draft.extensionIds.filter(item => `extension:${item}` !== id) })
+          : onDraftChange({ resources: draft.resources.filter(item => item.id !== id) })}
+        targetControl={draft.resources.length || draft.attachments.length || directionEditing || editingPosition !== undefined ? resourceTargetControl : undefined} />
+      {directionUnavailable && <Alert tone="warning" variant="inline" title={copy['chat.input.resource.directionUnavailable']} />}
+      {directionEditing && <Button actionId="resource.direction.return-draft" emphasis="quiet" density="compact"
+        label={copy['chat.input.resource.returnDraft']} onActivate={onCancelDirection} />}
       <div className="pa-composer__input">
         <CommandSuggestions items={suggestions.items} activeIndex={suggestions.activeIndex}
           label={t('agent.composer.slash')} onSelect={suggestions.select} />
@@ -123,9 +132,17 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
       </div>
       <Flex direction="row" align="center" className="pa-composer__footer">
         <Flex direction="row" align="center" gap={2} className="pa-composer__tools">
-          <ComposerMenu workspaceId={draft.workspaceId} extensions={extensions}
-            selectedIds={draft.extensionIds} artifacts={artifacts} onAttach={attach}
-            onCommand={selectCommand} onToggleExtension={toggleExtension} />
+          <ComposerMenu resources={draft.resources} extensions={extensions} extensionIds={draft.extensionIds}
+            targetControl={resourceTargetControl}
+            onResourcesChange={resources => onDraftChange({ resources })}
+            onExtensionsChange={onExtensionsChange} onManageExtensions={onManageExtensions}
+            onExtensionIdsChange={extensionIds => onDraftChange({ extensionIds })}
+            artifacts={artifacts} recent={recent} onAttach={attach} onPickRecent={onPickRecent}
+            onFilesPicked={files => attach(files.map(file => ({
+              id: draftId(), name: file.name, source: 'upload',
+              kind: file.type.startsWith('image/') ? 'image' : 'file',
+              sizeLabel: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+            })))} />
           <Menu label={t('agent.composer.permission')} placement="top" actions={permissionActions}
             className="pa-composer-menu">
             <Button actionId="composer.full-access-chip" emphasis="quiet" density="compact"
@@ -134,59 +151,10 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
               trailing={<Icon iconId="chevron-down" size={12} />}
               data-pt-agent-full-access={draft.fullAccess} />
           </Menu>
-          <Popover label={t('agent.composer.plugins')} placement="top" content={(
-            <div className="pa-pop-panel">
-              <Text strong>{t('agent.composer.plugins')}</Text>
-              <Text tone="secondary">{t('agent.composer.pluginsHint')}</Text>
-              {extensions.length ? extensions.map(item => (
-                <Toggle key={item.capabilityId} actionId={`composer.extension.${item.capabilityId}`}
-                  emphasis="quiet" density="compact" fullWidth contentAlign="start"
-                  className="pa-capability-toggle"
-                  aria-label={item.name}
-                  selected={selected.some(value => value.capabilityId === item.capabilityId)}
-                  leading={<ChoiceMark selected={selected.some(value => value.capabilityId === item.capabilityId)} />}
-                  availability={item.enabled ? undefined
-                    : { kind: 'disabled', reason: t('agent.context.extensionDisabled') }}
-                  onSelectedChange={() => toggleExtension(item.capabilityId)}>
-                  <ChoiceLabel label={item.name} description={item.kind === 'skill' ? 'Skill' : 'MCP'} />
-                </Toggle>
-              )) : <Text tone="secondary">{t('agent.composer.extensionsEmpty')}</Text>}
-            </div>
-          )}>
-            <Button actionId="composer.plugins" emphasis="quiet" density="compact"
-              leading={<Icon iconId="layers" size={14} />}
-              label={t('agent.composer.pluginCount', { count: selected.length })}
-              trailing={<Icon iconId="chevron-down" size={12} />} />
-          </Popover>
         </Flex>
         <span className="pa-composer__footer-spacer" />
         <Flex direction="row" align="center" gap={4} className="pa-composer__actions">
-          <Menu label={t('agent.composer.model')} placement="top" className="pa-composer-menu"
-            onOpenChange={open => { if (!open) setModelQuery(''); }}
-            actions={[{
-              id: 'model.choice.inherit',
-              label: <ChoiceLabel label={t('ai.models.default')} description={resolveModel(catalog, '').model?.label} />,
-              leading: <ChoiceMark selected={!draft.modelId} />,
-              onActivate: () => onDraftChange({ modelId: '' }),
-            }, ...modelChoices.map(item => ({
-              id: `model.choice.${item.id}`,
-              label: <ChoiceLabel label={item.label} description={item.provider} />,
-              leading: <ChoiceMark selected={!!draft.modelId && item.id === draft.modelId} />,
-              onActivate: () => onDraftChange({ modelId: item.id }),
-            }))]}
-            contentFrame={content => (
-              <Flex direction="column" gap={4}>
-                <TextField value={modelQuery} aria-label={t('agent.composer.modelSearch')}
-                  placeholder={t('agent.composer.modelSearch')} appearance="search" density="compact"
-                  onValueChange={setModelQuery} />
-                {content}
-                {!modelChoices.length && <Text tone="muted">{t('agent.composer.modelsEmpty')}</Text>}
-              </Flex>
-            )}>
-            <Button actionId="composer.model" emphasis="quiet" density="compact"
-              label={model?.label ?? t('agent.composer.model')} data-pt-agent-model-picker
-              trailing={<Icon iconId="chevron-down" size={12} />} />
-          </Menu>
+          <AgentModelPicker catalog={catalog} modelId={draft.modelId} onSelect={modelId => onDraftChange({ modelId })} />
           {editingPosition !== undefined && (
             <IconButton actionId="queue.edit.save" iconId="check" iconSize={16} emphasis="primary" appearance="composer"
               label={t('agent.queue.save')} data-pt-queue-save
@@ -195,14 +163,24 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
           {streaming ? (
             <IconButton actionId="agent.stop" iconId="square" iconSize={15} emphasis="primary" appearance="composer"
               label={t('agent.composer.stop')} data-pt-agent-stop onActivate={onStop} />
-          ) : editingPosition === undefined ? (
-            <IconButton actionId="agent.composer-send" iconId="send" iconSize={16} emphasis="primary" appearance="composer"
-              label={t(paused ? 'agent.queue.add' : 'agent.composer.send')} data-pt-agent-composer-send
-              availability={sendAvailability} onActivate={submit} />
           ) : null}
+          {editingPosition === undefined && (
+            <IconButton actionId="agent.composer-send" iconId="send" iconSize={16} emphasis="primary" appearance="composer"
+              label={directionEditing ? copy['chat.input.resource.direction'] : t(paused || streaming ? 'agent.queue.add' : 'agent.composer.send')} data-pt-agent-composer-send
+              availability={sendAvailability} onActivate={submit} />
+          )}
         </Flex>
       </Flex>
     </div>
+    <ComposerExecutionSpace space={WORKSPACE_CHOICES.find(item => item.id === executionSpaceId)
+      ? { id: executionSpaceId!, label: WORKSPACE_CHOICES.find(item => item.id === executionSpaceId)!.label,
+        detail: WORKSPACE_CHOICES.find(item => item.id === executionSpaceId)!.detail } : undefined}
+      choices={WORKSPACE_CHOICES} onConfirm={onBindSpace} labels={{
+        title: copy['chat.input.resource.space'], choose: copy['chat.input.resource.spaceInit'],
+        hint: copy['chat.input.resource.spaceHint'], fixed: copy['chat.input.resource.spaceFixed'],
+        confirm: copy['chat.input.resource.spaceConfirm'],
+      }} />
+    </>
   );
 }
 

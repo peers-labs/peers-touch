@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginlark"
 	channelsvc "github.com/peers-labs/peers-touch/station/app/subserver/channel/service"
 	coreauth "github.com/peers-labs/peers-touch/station/frame/core/auth"
 )
@@ -23,23 +22,12 @@ func (h *BindingHandlers) HandleValidateApp(
 	ctx context.Context,
 	req *model.ValidateChannelAppRequest,
 ) (*model.ValidateChannelAppResponse, error) {
-	credential, identity, err := h.bindings.AuthenticationForInput(ctx, req.GetProviderAppId(), req.GetAppSecret(), req.GetAuthentication())
+	if h.runtime == nil {
+		return &model.ValidateChannelAppResponse{ErrorMessage: "Lark authentication plugin is unavailable"}, nil
+	}
+	response, err := h.runtime.ValidateApplication(ctx, req)
 	if err != nil {
 		return &model.ValidateChannelAppResponse{ErrorMessage: err.Error()}, nil
-	}
-	result := pluginlark.ValidateApplication(ctx, credential, req.GetDomain(), req.GetRegion())
-	response := &model.ValidateChannelAppResponse{
-		Valid: result.Valid, AppName: result.AppName,
-		BotOpenId: result.BotOpenID, TenantKey: result.TenantKey,
-		ConsoleUrl: result.ConsoleURL, ErrorMessage: result.ErrorMessage,
-		ServiceIdentity: identity,
-		Checks:          make([]*model.ChannelCapabilityCheck, 0, len(result.Checks)),
-	}
-	for _, check := range result.Checks {
-		response.Checks = append(response.Checks, &model.ChannelCapabilityCheck{
-			Capability: check.Capability, Status: check.Status,
-			RecoveryAction: check.RecoveryAction,
-		})
 	}
 	return response, nil
 }
@@ -76,19 +64,21 @@ func (h *BindingHandlers) HandleCreate(ctx context.Context, req *model.CreateCha
 		return nil, fmt.Errorf("%w: %s", channelsvc.ErrInvalidBinding, check.ErrorMessage)
 	}
 	view, err := h.bindings.Create(ctx, channelsvc.CreateBindingInput{
-		ActorPTID:      actorPTID(ctx),
-		PluginID:       req.GetPluginId(),
-		ProviderKind:   req.GetProviderKind(),
-		ProviderAppID:  req.GetProviderAppId(),
-		Domain:         req.GetDomain(),
-		AgentID:        req.GetAgentId(),
-		Enabled:        req.GetEnabled(),
-		AppSecret:      req.GetAppSecret(),
-		Authentication: req.GetAuthentication(),
-		Name:           req.GetName(),
-		Description:    req.GetDescription(),
-		Region:         req.GetRegion(),
-		AppMode:        req.GetAppMode(),
+		ActorPTID:       actorPTID(ctx),
+		PluginID:        req.GetPluginId(),
+		ProviderKind:    req.GetProviderKind(),
+		ProviderAppID:   req.GetProviderAppId(),
+		Domain:          req.GetDomain(),
+		AgentID:         req.GetAgentId(),
+		Enabled:         req.GetEnabled(),
+		AppSecret:       req.GetAppSecret(),
+		Authentication:  req.GetAuthentication(),
+		ServiceIdentity: check.GetServiceIdentity(),
+		AvatarURL:       check.GetAvatarUrl(),
+		Name:            req.GetName(),
+		Description:     req.GetDescription(),
+		Region:          req.GetRegion(),
+		AppMode:         req.GetAppMode(),
 	})
 	if err != nil {
 		return nil, err
@@ -171,6 +161,10 @@ func (h *BindingHandlers) HandleUpdate(ctx context.Context, req *model.UpdateCha
 		if !check.Valid {
 			return nil, fmt.Errorf("%w: %s", channelsvc.ErrInvalidBinding, check.ErrorMessage)
 		}
+		identity := check.GetServiceIdentity()
+		in.ServiceIdentity = &identity
+		avatarURL := check.GetAvatarUrl()
+		in.AvatarURL = &avatarURL
 	}
 	view, rotated, err := h.bindings.Update(ctx, actorPTID(ctx), req.GetBindingId(), in)
 	if err != nil {
@@ -297,6 +291,7 @@ func bindingViewToProto(v channelsvc.BindingView) *model.ChannelBindingInfo {
 		ConnectionState:           v.ConnectionState,
 		LastError:                 v.LastError,
 		BotOpenId:                 v.BotOpenID,
+		AvatarUrl:                 v.AvatarURL,
 		TenantKey:                 v.TenantKey,
 		Readiness:                 bindingReadiness(v),
 		RouteCount:                v.RouteCount,

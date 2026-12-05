@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { LarkBindingSurface, type LarkBindingAction, type LarkBindingDraft,
+import { LarkBindingSurface, readLarkBotAvatar, larkBindingCopy, type LarkBindingAction, type LarkBindingDraft,
   type LarkBindingModel, type LarkBindingPhase } from '@peers-touch/ui-composite/channels';
 
 const emptyDraft = (): LarkBindingDraft => ({
-  name: '', platform: 'feishu', appId: '', appSecret: '', authentication: 'app_secret',
+  name: '', platform: 'feishu', appId: '', appSecret: '', authentication: 'app_secret', avatarDataUrl: '',
 });
 const scenarios: LarkBindingPhase[] = ['wait_admin', 'wait_identity', 'reauth_required', 'failed', 'expired', 'cancelled'];
 
@@ -11,7 +11,7 @@ const scenarios: LarkBindingPhase[] = ['wait_admin', 'wait_identity', 'reauth_re
 export function LarkBindingPrototype({ open, locale, binding, onClose, onConnected }: {
   binding?: Pick<LarkBindingDraft, 'name' | 'platform' | 'appId' | 'authentication'>;
   open: boolean; locale: 'zh' | 'en'; onClose: () => void;
-  onConnected: (name: string, platform: 'feishu' | 'lark', appId: string, authentication: LarkBindingDraft['authentication']) => void;
+  onConnected: (name: string, platform: 'feishu' | 'lark', appId: string, authentication: LarkBindingDraft['authentication'], avatarUrl?: string) => void;
 }) {
   const [model, setModel] = useState<LarkBindingModel>(() => ({
     open, purpose: binding ? 'replace' : 'create', mode: binding ? 'existing' : 'managed',
@@ -24,11 +24,13 @@ export function LarkBindingPrototype({ open, locale, binding, onClose, onConnect
     const zh = locale === 'zh';
     switch (action) {
       case 'close': onClose(); break;
-      case 'back': patch({ phase: 'form', entry: 'account', mode: 'managed', account: undefined, applications: undefined,
+      case 'back': patch({ phase: model.account ? 'account_ready' : 'form', entry: 'account', mode: 'managed',
         draft: { ...model.draft, appId: '', appSecret: '' }, error: undefined, validation: undefined }); break;
-      case 'change-account': patch({ phase: 'form', account: undefined, applications: undefined,
+      case 'change-account': patch({ phase: 'wait_scan', entry: 'account', mode: 'managed', account: undefined, applications: undefined,
+        qrValue: `peers-touch://prototype/lark/${encodeURIComponent(model.draft.name)}`,
+        expiresLabel: zh ? '二维码 5 分钟内有效' : 'QR code expires in 5 minutes',
         draft: { ...model.draft, appId: '', appSecret: '' }, error: undefined, validation: undefined }); break;
-      case 'direct': patch({ entry: 'direct', mode: 'existing' }); break;
+      case 'direct': patch({ phase: 'form', entry: 'direct', mode: 'existing' }); break;
       case 'begin':
         patch({ phase: 'wait_scan', qrValue: `peers-touch://prototype/lark/${encodeURIComponent(model.draft.name)}`,
           expiresLabel: zh ? '二维码 5 分钟内有效' : 'QR code expires in 5 minutes' }); break;
@@ -45,13 +47,14 @@ export function LarkBindingPrototype({ open, locale, binding, onClose, onConnect
         patch({ phase: 'provisioning',
           draft: { ...model.draft, authentication: model.assertionEnabled ? 'client_assertion' : 'app_secret' },
           appIdentity: { appId: model.mode === 'existing' ? model.draft.appId : 'cli_preview_app',
+            avatarUrl: model.mode === 'managed' ? model.draft.avatarDataUrl || undefined : undefined,
             name: model.mode === 'existing' ? model.applications?.find(app => app.appId === model.draft.appId)?.name ?? '' : model.draft.name },
           consoleUrl: 'https://open.feishu.cn',
           steps: [{ id: 'identity', label: zh ? '应用身份' : 'App identity', state: 'complete' },
             { id: 'auth', label: zh ? '认证与消息能力' : 'Authentication and messaging', state: 'active' }] }); break;
       case 'connect':
         onConnected(model.appIdentity?.name || model.draft.name || model.draft.appId, model.draft.platform,
-          model.appIdentity?.appId || model.draft.appId, model.draft.authentication);
+          model.appIdentity?.appId || model.draft.appId, model.draft.authentication, model.appIdentity?.avatarUrl);
         onClose(); break;
       case 'retry':
         patch(['expired', 'reauth_required', 'cancelled'].includes(model.phase)
@@ -63,7 +66,8 @@ export function LarkBindingPrototype({ open, locale, binding, onClose, onConnect
         } else if (model.phase === 'phone_confirm') {
           patch({ phase: 'account_loading' });
         } else if (model.phase === 'account_loading') {
-          patch({ phase: 'account_ready', account: { name: zh ? '预览账号' : 'Preview account', tenantName: zh ? '预览企业' : 'Preview enterprise' },
+          patch({ phase: 'account_ready', account: { name: zh ? '预览账号' : 'Preview account', tenantName: zh ? '预览企业' : 'Preview enterprise',
+            avatarUrl: new URLSearchParams(location.search).get('larkAvatar') || undefined },
             applications: new URLSearchParams(location.search).get('larkApps') === 'empty' ? [] : [{ appId: 'cli_existing_preview', name: zh ? '已有助手' : 'Existing assistant' }],
             assertionEnabled: new URLSearchParams(location.search).get('larkPolicy') === 'keyless',
             stationAssertionConfigured: new URLSearchParams(location.search).get('larkService') === 'ready' });
@@ -94,5 +98,15 @@ export function LarkBindingPrototype({ open, locale, binding, onClose, onConnect
         ...(field === 'authentication' ? { appSecret: '' } : {}) },
       validation: undefined, error: undefined })),
     onAction,
+    onAvatarRejected: () => patch({ error: larkBindingCopy[locale].avatarInvalid }),
+    onAvatarFiles: async files => {
+      if (!files[0]) return;
+      patch({ busy: true });
+      try {
+        const avatarDataUrl = await readLarkBotAvatar(files[0]);
+        setModel(current => ({ ...current, error: undefined, draft: { ...current.draft, avatarDataUrl } }));
+      } catch { patch({ error: larkBindingCopy[locale].avatarInvalid }); }
+      finally { patch({ busy: false }); }
+    },
   }} />;
 }

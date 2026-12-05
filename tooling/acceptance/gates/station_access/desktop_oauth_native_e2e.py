@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 import time
 from collections.abc import Mapping
 from datetime import datetime, timezone
@@ -29,6 +30,7 @@ from tooling.acceptance.drivers.native import (
     resolve_native_desktop_runtime,
 )
 from tooling.acceptance.drivers.tauri import TauriSession
+from tooling.acceptance.gates.station_access.desktop_loading_motion import DesktopLoadingMotionCapture
 
 
 GATE_ID = "station-access-desktop-oauth-native-e2e"
@@ -47,6 +49,7 @@ REQUIRED_ASSERTIONS = frozenset(
     {
         "native_login_surface_is_unauthenticated",
         "auth_logo_and_controls_match_layout_contract",
+        "native_loading_logo_stays_centered_during_ready_motion",
         "auth_back_restores_login_from_station_management",
         "github_loopback_starts_before_authentication",
         "google_loopback_starts_before_authentication",
@@ -374,10 +377,36 @@ class DesktopOAuthNativeGate(AcceptanceGate):
                 session,
                 login_start["sessionId"],
             )
-            authenticated_identity = self._complete_oauth_via_product(
-                session,
-                "github",
-            )
+            with tempfile.TemporaryDirectory(prefix="pt-auth-loading-motion-") as directory:
+                pixels = DesktopLoadingMotionCapture(
+                    session.process_id or 0, Path(directory),
+                    reduced_motion=bool(session.execute_script(
+                        "return matchMedia('(prefers-reduced-motion: reduce)').matches",
+                    )),
+                    session=session,
+                )
+                try:
+                    with pixels:
+                        authenticated_identity = self._complete_oauth_via_product(session, "github")
+                        self._wait_for_displayed(session, CHAT_NAV_SELECTOR, timeout=30)
+                        pixels.wait_for_release()
+                finally:
+                    # Preserve failure pixels before TemporaryDirectory cleans up.
+                    for file in sorted(Path(directory).iterdir()):
+                        self.report.add_evidence_file(
+                            f"desktop-auth-{file.stem}", file, destination_dir=self.evidence_dir,
+                        )
+                motion = pixels.verify()
+                self.report.add_evidence_file(
+                    "desktop-auth-native-loading-proof",
+                    Path(directory) / "native-loading-proof.json",
+                    destination_dir=self.evidence_dir,
+                )
+                self.assert_condition(
+                    "native_loading_logo_stays_centered_during_ready_motion",
+                    motion["status"] in ("PASS", "NOT_APPLICABLE"),
+                    json.dumps(motion, sort_keys=True),
+                )
             login_surface_visible = any(
                 element.is_displayed()
                 for element in session.find_elements('[data-ui-surface="auth"]')

@@ -128,7 +128,7 @@ def resolve_machine_profile_environment(
         binding = resolved["binding"]
         profile = resolved["profile"]
         ports = resolved["ports"]
-        profile_name = binding["profile"]
+        profile_name = profile["profile"]
         slot = binding["slot"]
         profile_file = Path(profile["profileFile"]).resolve(strict=True)
     except (
@@ -185,7 +185,7 @@ def resolve_machine_profile_environment(
         raise BlockedError(
             reason=(
                 f"Profile identity mismatch: PT_DEV_PROFILE={declared_profile} "
-                f"but machine binding is {profile_name}"
+                f"but the resolved operation target is {profile_name}"
             ),
             resource=f"profile:identity:{profile_name}",
             diagnostic=ResourceDiagnostic.observed(

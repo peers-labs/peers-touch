@@ -708,7 +708,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "Directory/Model/Form Owner供真实候选和权限；UI管选择投影",
-    "anatomy": "FieldFrame/ValueSummary/Trigger/Listbox/QueryStatus；ValueSummary 占剩余宽度并截断，展开箭头固定在触发器 trailing slot；MultiSelect另有ChipList与Remove。",
+    "anatomy": "FieldFrame/ValueSummary/Trigger/Listbox/QueryStatus；ValueSummary 占剩余宽度并截断，展开箭头固定在触发器 trailing slot；可清空时，独立具名图标位于框内箭头前，菜单不含清空行；选项文字起边一致、勾号占固定末边槽。",
     "statePolicy": "closed→open→querying/options/failed→choose→draft；multi选择不每次关闭；失效已选值保留可读信息并要求修正。",
     "invalidCombinations": "自由文本当合法ID、多选截断无数量、菜单关闭自动保存、加载时清空既有选择。",
     "lifecycleAndCleanup": "query取消、选中按stableID；dataset切换不把旧ID解释为新对象；关闭不清已选draft。",
@@ -720,9 +720,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "clear=allowed/required；默认 required，清空不造未知值。",
       "commit=choose/draft；默认 draft，由Form决定提交。"
     ],
-    "geometryAndMotion": "field 填满字段轨；ghost 保留所在行分配宽度、静止无框、open 起 well；Button 内部 content 槽填满，caption 靠起边、chevron 固定末边，长值省略且 title 可读全文；菜单采用不透明 reading 表面（缺省回退 surface），surface-in 且收在 anchor 裁剪框内。",
+    "geometryAndMotion": "field 填满字段轨；ghost 保留所在行分配宽度、静止无框、open 起 well；Button 内部 content 槽填满，caption 靠起边、chevron 固定末边，长值省略且 title 可读全文；清空图标与箭头垂直居中，禁用不可激活，无值隐藏；菜单继承触发器字体与密度，采用不透明 reading 表面（缺省回退 surface），surface-in 且收在 anchor 裁剪框内。",
     "extremeData": "同名、无项、上万项虚拟、已选不可见、全部选中、长chip与RTL。",
-    "publicContractFields": "valueId/valueIds/options/appearance/queryPort/clearPolicy/selectionMode/onChoose/onRemove"
+    "publicContractFields": "valueId/valueIds/options/appearance/queryPort/clearPolicy/clearable/clearLabel/selectionMode/onChoose/onRemove"
   },
   {
     "id": "ui.spec.searchbar",
@@ -1650,10 +1650,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "specRef": "docs/architecture/platform/client/ui-system/specs/identity.md#ui.spec.avatar",
     "exports": [
       "Avatar",
+      "AvatarEdit",
       "AvatarGroup"
     ],
     "implementationRefs": [
-      "packages/ui/web/src/data.tsx"
+      "packages/ui/web/src/data.tsx",
+      "packages/ui/web/src/identity.tsx"
     ],
     "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#avatar",
     "platformSupport": [
@@ -1670,7 +1672,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "Identity/Presence Owner供事实；Resource Owner管来源；UI管外观",
-    "anatomy": "Image/Fallback/optionalPresence；AvatarGroup有成员槽、总数和完整名单入口。",
+    "anatomy": "Image/Fallback/optionalPresence；AvatarGroup有成员槽、总数和完整名单入口；AvatarEdit组合头像与原上传动作，公共组件负责显隐。",
     "statePolicy": "loading→image/fallback；presence online/offline/unknown来自业务，不凭图片成功判断在线。",
     "invalidCombinations": "圆形真人头像、avatar内发下载请求和解析native路径、online推断、0成员显示“+0”。",
     "lifecycleAndCleanup": "受限display handle交resolver管理；卸载释放；不在Avatar建立remote cache。",
@@ -1680,7 +1682,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "size=inline/list/header/profile；默认 list按角色token。",
       "group=none/overlap/grid；默认 none；overlap必须有总数。"
     ],
-    "geometryAndMotion": "默认圆角由size policy钳制；公共radius接收角色值；导航/目录36px、radius6；group separation ring为结构，不是信任；图到达无尺寸跳变。",
+    "geometryAndMotion": "默认圆角由size policy钳制；公共radius接收角色值；导航/目录36px、radius6；AvatarEdit静息隐藏，hover/focus/active显示，busy保留进度；动作绝对定位，inset6/corner-4，不挤动布局；group separation ring为结构，不是信任；图到达无尺寸跳变。",
     "extremeData": "无名、同名、超长、0成员、超过显示上限、资源过期与恶意图片。",
     "publicContractFields": "entityId/name/resourceView/sizeRole/size/radius/presenceView/groupMembers/maxVisible"
   },
@@ -2814,10 +2816,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "owner": "Client Platform / UI System",
     "specRef": "docs/architecture/platform/client/ui-system/specs/layout.md#ui.spec.draggablepanel",
     "exports": [
-      "ResizablePanel"
+      "ResizablePanel",
+      "WorkbenchLayout"
     ],
     "implementationRefs": [
-      "packages/ui/web/src/advanced-layout.tsx"
+      "packages/ui/web/src/advanced-layout.tsx",
+      "packages/ui/web/src/workbench-layout.tsx"
     ],
     "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#draggablepanel",
     "platformSupport": [
@@ -2845,9 +2849,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "resizeEdge=start/end；默认 end；start 从左/上边界向较小坐标扩展。",
       "bounds=owner-min/max；必供，偏好恢复须clamp。"
     ],
-    "geometryAndMotion": "drag0ms；handle命中外扩不遮内容；collapse normal；窗口变小重新clamp。",
+    "geometryAndMotion": "drag0ms；handle命中外扩不遮内容；双击恢复defaultSize；窗口变小重新clamp但保留偏好。WorkbenchLayout保持阅读/工具卡片相同上下边界、8px外边距与间距；按共享几何的阅读与工具下限预算分栏，空间不足时完整覆盖阅读卡片。",
     "extremeData": "父容器0宽、极窄、双侧panel、200%内容、偏好超过新bounds。",
-    "publicContractFields": "axis/resizeEdge/size/minSize/maxSize/collapsed/onResize/onCommitSize/onCollapse"
+    "publicContractFields": "axis/resizeEdge/size/minimum/maximum/defaultSize/onSizeChange/resizeHandleProps；WorkbenchLayout(children/panel/preferredWidth)，geometry由共享布局提供"
   },
   {
     "id": "ui.spec.flex",
@@ -3108,9 +3112,10 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "ScrollArea"
     ],
     "implementationRefs": [
-      "packages/ui/web/src/layout.tsx"
+      "packages/ui/web/src/layout.tsx",
+      "packages/ui/web/src/scrollarea.css"
     ],
-    "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#scrollarea",
+    "specimenRef": "packages/prototypes/shared/ui-system/ElementSamples.tsx#ScrollArea",
     "platformSupport": [
       {
         "renderer": "web",
@@ -3128,16 +3133,17 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "anatomy": "Viewport/Content/Scrollbar/optionalEdgeHints；main与嵌套scroll明确。",
     "statePolicy": "user scroll更新offset；data resize按anchoring政策；loading/error属于children。",
     "invalidCombinations": "无限嵌套scroll、scroll锁不释放、滚动每帧set全局Store、横overflow裁掉不可达。",
-    "lifecycleAndCleanup": "scroll/resize listener释放；持久offset由Page owner；滚动不重启业务任务。",
+    "lifecycleAndCleanup": "scroll/resize listener释放；activity模式在卸载或切换模式时释放600ms空闲计时器；持久offset由Page owner；滚动不重启业务任务。",
     "accessibility": "溢出时可键盘操作且有region label；touch惯性与nested手势；不trap Tab；reader不重复wrapper。",
     "variantAxes": [
       "axis=vertical/horizontal/both；默认 vertical。",
       "ownership=page/local；默认 local。",
+      "scrollbarVisibility=native/activity；默认 native，activity仅在操作时显示。",
       "anchoring=browser/explicit-entity；默认 browser，消息由VirtualList明确。"
     ],
-    "geometryAndMotion": "scrollbar可发现、命中目标；不要全藏bar；手势0ms；padding避免最后一行被footer遮。",
+    "geometryAndMotion": "activity模式用overflow:auto，无溢出不显示；仅真实滚动显示10px透明轨道内4px中性thumb，空闲600ms隐藏绘制，悬停或聚焦不唤出，内容和命中轨道不跳动；手势0ms；padding避免最后一行被footer遮。",
     "extremeData": "无溢出、横code长行、RTL、粘底、缩放和键盘出现。",
-    "publicContractFields": "axis/label/anchorPolicy/scrollPositionPort/edgeHints"
+    "publicContractFields": "axis/label/anchorPolicy/scrollPositionPort/edgeHints/scrollbarVisibility"
   },
   {
     "id": "ui.spec.card",
@@ -3259,11 +3265,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "initial=open/closed；默认 closed，关键任务不得隐藏。",
       "content=passive/interactive；默认 passive，interactive有焦点与draft政策。",
       "motion=默认即时 / height；density=默认标准 / compact。",
-      "appearance=默认标准 / inline；inline 沿正文起边，指示图标挂在起边外侧。"
+      "appearance=默认标准 / inline；inline 沿正文起边，指示图标挂在起边外侧。",
+      "onTitleActivate=未提供/打开主题；提供时标题与展开箭头是相邻按钮，箭头名称引用标题，不嵌套按钮。"
     ],
     "geometryAndMotion": "起边 14px 自有 chevron、shared small gap、左对齐可换行 title；height 用共享 normal/out 转场，开合可中途反向，可变内容保持自然高度；reduced 即时；不整条 message 缩放。",
     "extremeData": "空panel、长日志、嵌套、未保存输入和流式增高。",
-    "publicContractFields": "title/open/defaultOpen/onOpenChange/keepMounted（默认 true）/triggerProps/motion/density/appearance；aria-expanded/controls 与关闭焦点由组件拥有"
+    "publicContractFields": "title/open/defaultOpen/onOpenChange/keepMounted（默认 true）/triggerProps/motion/density/appearance/onTitleActivate；aria-expanded/controls、箭头可读名称与关闭焦点由组件拥有"
   },
   {
     "id": "ui.spec.anchor",
@@ -3867,7 +3874,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
     "ownerBoundary": "UI Overlay Owner管modal；Domain/Draft Owner管后果和提交",
-    "anatomy": "DialogRoot/Title/Description/Body/Footer/Close；ConfirmDialog说明对象、范围、后果。",
+    "anatomy": "DialogRoot/Title/Description/Body/Footer/Close；ConfirmDialog说明对象、范围、后果。公共工具表面统一18px面板、16px内容、12px标题/10px底部内距；无装饰分隔线；36px/8px控件、次操作中性底色、提交主按钮；颜色随UIProvider令牌。",
     "statePolicy": "closed→open→editing/asking→submitting→confirmed/failed；请求关闭先判断dirty/pending；失败保留上下文。",
     "invalidCombinations": "Enter默认批准权限、无title、遮罩丢dirty、关闭先清实体、scroll锁残留。",
     "lifecycleAndCleanup": "window stack/scroll锁成对释放；close不等于cancel business；draft归Task owner。",
@@ -4312,11 +4319,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "variantAxes": [
       "wrap=no-wrap/wrap；默认 no-wrap可横滚。",
       "lines=hidden/shown；默认 hidden，复制不含行号。",
-      "height=full/collapsible；默认 full，长代码可collapsible。"
+      "height=full/collapsible；默认 full，长代码可collapsible。",
+      "appearance=默认片段/editor；editor直接融入工作区域，不重复文件名或再画代码卡片。"
     ],
     "geometryAndMotion": "mono type scale与line-height；高亮对比按主题；无流式逐tokenfade。",
     "extremeData": "巨大块、未知语言、恶意HTML、tabs空白与长单行。",
-    "publicContractFields": "sourceText/language/wrap/lineNumbers/heightPolicy/copyAction"
+    "publicContractFields": "sourceText/language/wrap/lineNumbers/heightPolicy/copyAction/appearance"
   },
   {
     "id": "ui.spec.snippet",

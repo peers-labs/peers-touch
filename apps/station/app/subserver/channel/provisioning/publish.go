@@ -47,12 +47,15 @@ func (d *developerClient) publish(
 		return 0, "", err
 	}
 	members := []string{userID}
+	visible := map[string]any{"departments": []string{}, "members": members, "groups": []string{}, "isAll": 0}
+	excluded := map[string]any{"departments": []string{}, "members": []string{}, "groups": []string{}, "isAll": 0}
 
 	verList, err := d.postJSON(ctx, "/app_version/list/"+appID, map[string]any{})
 	if err != nil || respCode(verList) != 0 {
 		return 0, userID, fmt.Errorf("list versions failed: %s", respSummary(verList))
 	}
 	newVersion := "0.0.1"
+	previousVersion := ""
 	for _, v := range asMapSlice(respData(verList)["versions"]) {
 		switch int(asFloat(v["versionStatus"])) {
 		case 0:
@@ -60,8 +63,27 @@ func (d *developerClient) publish(
 		case 1:
 			return publishReviewRequired, userID, nil
 		case 2:
-			// A resumed setup that was already published keeps that release.
-			return publishOnline, userID, nil
+			// Setup has just configured permissions and event delivery.
+			// An older online version does not contain those draft changes.
+			if previousVersion == "" {
+				previousVersion = asString(v["appVersion"])
+				newVersion = bumpVersion(previousVersion)
+			}
+		}
+	}
+	if previousVersion != "" {
+		response, err := d.postJSON(ctx, "/visible/online/"+appID, map[string]any{})
+		if err != nil || respCode(response) != 0 {
+			return 0, userID, fmt.Errorf("read published visibility failed: %s", respSummary(response))
+		}
+		data := respData(response)
+		visible, err = releaseVisibility(data["whiteList"])
+		if err != nil {
+			return 0, userID, err
+		}
+		excluded, err = releaseVisibility(data["blackList"])
+		if err != nil {
+			return 0, userID, err
 		}
 	}
 
@@ -70,12 +92,12 @@ func (d *developerClient) publish(
 		"mobileDefaultAbility": "bot",
 		"pcDefaultAbility":     "bot",
 		"changeLog":            "Auto-created by Peers-Touch",
-		"visibleSuggest":       map[string]any{"departments": []string{}, "members": members, "groups": []string{}, "isAll": 0},
+		"visibleSuggest":       visible,
 		"applyReasonConfig":    reviewFreeReasonConfig(),
 		"b2cShareSuggest":      false,
 		"autoPublish":          false,
 		"remark":               "Personal AI assistant bot",
-		"blackVisibleSuggest":  map[string]any{"departments": []string{}, "members": []string{}, "groups": []string{}, "isAll": 0},
+		"blackVisibleSuggest":  excluded,
 	})
 	if err != nil || respCode(versionResp) != 0 {
 		return 0, userID, fmt.Errorf("create version failed: %s", respSummary(versionResp))
@@ -86,8 +108,8 @@ func (d *developerClient) publish(
 	}
 
 	approval, err := d.postJSON(ctx, "/approval_nodes/get/"+appID, map[string]any{
-		"visibleSuggest":      map[string]any{"departments": []string{}, "members": members, "groups": []string{}, "isAll": 0},
-		"blackVisibleSuggest": map[string]any{"departments": []string{}, "members": []string{}, "groups": []string{}, "isAll": 0},
+		"visibleSuggest":      visible,
+		"blackVisibleSuggest": excluded,
 		"b2cShareSuggest":     false, "versionId": versionID, "notCalculateFlow": false,
 	})
 	if err != nil || respCode(approval) != 0 {
@@ -112,6 +134,39 @@ func (d *developerClient) publish(
 		return publishReviewRequired, userID, nil
 	}
 	return publishOnline, userID, nil
+}
+
+// An updated managed release retains both its audience and exclusions.
+// Incomplete metadata blocks publication rather than silently changing access.
+func releaseVisibility(value any) (map[string]any, error) {
+	data, ok := value.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("published visibility is unavailable")
+	}
+	all, ok := data["isAll"].(float64)
+	if !ok || (all != 0 && all != 1) {
+		return nil, fmt.Errorf("published visibility audience is invalid")
+	}
+	scope := map[string]any{"isAll": all}
+	for _, key := range []string{"departments", "members", "groups"} {
+		ids := []string{}
+		values, ok := data[key].([]any)
+		if data[key] != nil && !ok {
+			return nil, fmt.Errorf("published visibility %s is invalid", key)
+		}
+		for _, value := range values {
+			id := asString(value)
+			if item, ok := value.(map[string]any); ok {
+				id = asString(item["id"])
+			}
+			if id == "" {
+				return nil, fmt.Errorf("published visibility %s contains an invalid identity", key)
+			}
+			ids = append(ids, id)
+		}
+		scope[key] = ids
+	}
+	return scope, nil
 }
 
 func (d *developerClient) commitPublish(ctx context.Context, appID, versionID string) error {

@@ -31,22 +31,33 @@ afterEach(() => {
 });
 describe('Profile cover state continuity', () => {
   it('keeps the same frame through empty, optimistic, commit and rollback', () => {
+    const expectPassiveFrame = () => {
+      const imageFrame = container.querySelector('.ptc-profile-cover-frame');
+      expect(imageFrame).not.toBeNull();
+      expect(imageFrame?.hasAttribute('role')).toBe(false);
+      expect(imageFrame?.hasAttribute('tabindex')).toBe(false);
+    };
     render();
+    expectPassiveFrame();
     const frame = container.querySelector('.ptc-profile-cover-frame');
     expect(frame?.querySelector('[data-empty-profile-cover]')).not.toBeNull();
     render({ uploading: true, pendingUrl: '/local.png', progress: .5 });
+    expectPassiveFrame();
     expect(container.querySelector('.ptc-profile-cover-frame')).toBe(frame);
     expect(frame?.querySelector('[data-empty-profile-cover]')).toBeNull();
     expect(frame?.querySelectorAll('img')).toHaveLength(2);
     expect(frame?.querySelector<HTMLImageElement>('img:last-of-type')?.style.clipPath).toBe('inset(50.00% 0 0 0)');
     render({ src: '/committed.png' });
+    expectPassiveFrame();
     expect(container.querySelector('.ptc-profile-cover-frame')).toBe(frame);
     expect(frame?.querySelectorAll('img')).toHaveLength(1);
     render({ src: '/committed.png', uploading: true, pendingUrl: '/retry.png' });
     render({ src: '/committed.png' });
+    expectPassiveFrame();
     expect(frame?.querySelector('img')?.getAttribute('src')).toBe('/committed.png');
     expect(container.querySelector('[role=status]')).toBeNull();
     render();
+    expectPassiveFrame();
     expect(frame?.querySelector('[data-empty-profile-cover]')).not.toBeNull();
   });
   it('invokes the native upload intent once and suppresses editing during upload', () => {

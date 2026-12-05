@@ -15,7 +15,6 @@ import (
 
 	channelhandler "github.com/peers-labs/peers-touch/station/app/subserver/channel/handler"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/infrastructure/persistence"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginpkg"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/provisioning"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/secret"
@@ -98,8 +97,10 @@ func (s *channelSubServer) Init(ctx context.Context, opts ...option.Option) erro
 		strings.TrimSpace(os.Getenv("PT_CHANNEL_LARK_AUTH_ROOT")),
 	)
 	s.provisioning = provisioning.NewManager(provisioning.Config{
-		ResolveAuthentication: s.bindingSvc.AuthenticationForInput,
-		CheckServiceIdentity:  larkauth.CheckStationIdentityConfiguration,
+		ResolveAuthentication: s.runtimeHost.ResolveAuthentication,
+		CheckServiceIdentity:  s.runtimeHost.CheckServiceIdentity,
+		ValidateApplication:   s.runtimeHost.ValidateApplication,
+		OpenSetupConnection:   s.runtimeHost.OpenSetupConnection,
 	})
 	s.provisioningSvc = channelservice.NewProvisioningCoordinator(
 		rds, s.provisioning, s.secretService, s.bindingSvc, s.runtimeHost,

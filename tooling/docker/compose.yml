@@ -63,6 +63,7 @@ services:
         BUILD_LABEL: ${PEERS_TOUCH_BUILD_LABEL:-dev}
         BUILD_TIME: ${PEERS_TOUCH_BUILD_TIME:-unknown}
         SOCIAL_ACCEPTANCE: ${PT_SOCIAL_ACCEPTANCE_BUILD:-0}
+        LARK_PLUGIN_TSP: ${PT_CHANNEL_LARK_TSP_BUILD:-0}
     profiles: [station]
     # Reap orphaned CLI descendants after timeout or process-group teardown.
     init: true
@@ -73,6 +74,15 @@ services:
       # File paths must point inside an existing persistent or secret mount.
       PT_SECRET_KEK: ${PT_SECRET_KEK:-}
       PT_SECRET_KEK_FILE: ${PT_SECRET_KEK_FILE:-}
+      # Optional Lark plugin runtime identity; unused by public Secret builds.
+      PT_CHANNEL_LARK_APP_ID: ${PT_CHANNEL_LARK_APP_ID:-}
+      PT_CHANNEL_LARK_TEST_APP_ID: ${PT_CHANNEL_LARK_TEST_APP_ID:-}
+      PT_CHANNEL_LARK_PSM: ${PT_CHANNEL_LARK_PSM:-}
+      PT_CHANNEL_LARK_TSP_ENV: ${PT_CHANNEL_LARK_TSP_ENV:-}
+      PT_CHANNEL_LARK_TSP_RUNTIME: ${PT_CHANNEL_LARK_TSP_RUNTIME:-}
+      SEC_TOKEN_STRING: ${SEC_TOKEN_STRING:-}
+      SEC_TOKEN_PATH: ${SEC_TOKEN_PATH:-}
+      ZTI_AGENT_SOCKET_PATH: ${ZTI_AGENT_SOCKET_PATH:-}
       PEERS_AUTH_SECRET: ${PEERS_AUTH_SECRET:?PEERS_AUTH_SECRET is required}
       PEERS_OAUTH_BRIDGE_SECRET: ${PEERS_OAUTH_BRIDGE_SECRET:-}
       # Native (Mobile) Station-direct OAuth provider credentials. Empty by
@@ -183,6 +193,7 @@ services:
       # Key paths are projected into /app/data via the paths.docker.yml
       # overlay emitted by entrypoint.sh; peers.yml stays untouched.
       - peers_data:/app/data
+      - ${PT_CHANNEL_LARK_IDENTITY_DIR_MOUNT:-/dev/null}:/app/lark-runtime-identity:ro
       # Host-installed CLI providers (e.g. traecli). Bind-mount the REAL
       # binary (not a ~/.local/bin symlink — bind-mounting a symlink only
       # mounts the link itself) and its auth/config home so CLI providers

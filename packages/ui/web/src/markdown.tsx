@@ -4,10 +4,19 @@ import DOMPurify from 'dompurify';
 import type { ResourceView } from '@peers-touch/ui-contracts';
 import { CodeBlock, DiagramPreview, sanitizeDocument } from './content';
 import { Image } from './media';
+import { Link } from './actions';
 import 'katex/dist/katex.min.css';
 
 export interface DocumentCode { code: string; language: string }
 export interface DocumentImage { source: string; alt: string; title?: string }
+/** A literal token in the text that opens an existing receipt-bound resource. */
+export interface MarkdownMention {
+  /** Exact source text, e.g. a real artifact file name. */
+  token: string;
+  title: string;
+  href: string;
+  onOpen: () => void;
+}
 export interface MarkdownProps extends HTMLAttributes<HTMLDivElement> {
   content: string;
   features?: { math?: boolean; diagrams?: boolean; footnotes?: boolean; alerts?: boolean };
@@ -16,10 +25,56 @@ export interface MarkdownProps extends HTMLAttributes<HTMLDivElement> {
   reasoningLabel?: string;
   codeActions?: (block: DocumentCode) => ReactNode;
   resolveImage?: (image: DocumentImage) => ResourceView | undefined;
+  onOpenLink?: (url: string) => void;
+  /** Turn tokens backed by real receipts; unmatched plain text never becomes a link. */
+  mentions?: readonly MarkdownMention[];
 }
 type Slot = { kind: 'code'; code: string; language: string }
   | { kind: 'reasoning' | 'math'; text: string; display?: boolean }
   | { kind: 'image'; source: string; alt: string; title?: string };
+
+const MENTION_LIMIT = 32;
+const MENTION_TOKEN_LIMIT = 256;
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Ambiguous names stay text; a name cannot choose between different resources. */
+function mentionPattern(mentions: readonly MarkdownMention[] = []) {
+  const candidates = mentions
+    .filter(item => item.token.trim() && item.token.length <= MENTION_TOKEN_LIMIT);
+  const byToken = new Map<string, MarkdownMention>();
+  const ambiguous = new Set<string>();
+  for (const mention of candidates) {
+    if (byToken.has(mention.token) && byToken.get(mention.token)!.href !== mention.href) {
+      ambiguous.add(mention.token);
+    }
+    byToken.set(mention.token, mention);
+  }
+  for (const token of ambiguous) byToken.delete(token);
+  const tokens = [...byToken.keys()].sort((a, b) => b.length - a.length).slice(0, MENTION_LIMIT);
+  const alternation = tokens.map(escapeRegExp).join('|');
+  return {
+    byToken,
+    byHref: new Map(candidates.map(item => [item.href, item])),
+    search: tokens.length ? new RegExp(`(^|[^\\w./\\\\-])(${alternation})(?![\\w./\\\\-])`, 'g') : undefined,
+  };
+}
+
+function mentionLink(href: string, mentions: ReturnType<typeof mentionPattern>) {
+  const exact = mentions.byHref.get(href);
+  if (exact) return exact;
+  // An external URL's label cannot redirect it to a same-named local file.
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) return undefined;
+  try { return mentions.byToken.get(decodeURIComponent(href).replace(/^\.\//, '')); }
+  catch { return undefined; }
+}
+
+function openMention(event: React.MouseEvent, target: MarkdownMention) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault(); event.stopPropagation(); target.onOpen();
+}
 
 function MathContent({ text, display }: { text: string; display?: boolean }) {
   const [rendered, setRendered] = useState<{ text: string; display?: boolean; html: string }>();
@@ -40,7 +95,9 @@ function MathContent({ text, display }: { text: string; display?: boolean }) {
     : <code aria-label="Mathematical expression">{text}</code>;
 }
 
-function compileDocument(content: string, features: MarkdownProps['features'], id: string) {
+function compileDocument(
+  content: string, features: MarkdownProps['features'], id: string,
+) {
   const slots: Slot[] = [], definitions = new Map<string, string>(), references = new Map<string, number>();
   const slot = (value: Slot) => `<pt-slot data-pt-slot="${slots.push(value) - 1}"></pt-slot>`;
   const extensions: (TokenizerExtension & RendererExtension)[] = [{
@@ -119,16 +176,60 @@ function compileDocument(content: string, features: MarkdownProps['features'], i
   return { fragment, slots };
 }
 
+/** Select the same receipt links the document renders, once per resource. */
+export function findMarkdownMentions(content: string, mentions: readonly MarkdownMention[]): MarkdownMention[] {
+  if (!mentions.length || content.length > 1_000_000) return [];
+  const pattern = mentionPattern(mentions);
+  const found = new Map<string, MarkdownMention>();
+  const visit = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (pattern.search) for (const match of (node.textContent ?? '').matchAll(pattern.search)) {
+        const target = pattern.byToken.get(match[2])!;
+        found.set(target.href, target);
+      }
+      return;
+    }
+    if (!(node instanceof Element)) return;
+    const tag = node.tagName.toLowerCase();
+    if (tag === 'a') {
+      const target = mentionLink(node.getAttribute('href') ?? '', pattern);
+      if (target) found.set(target.href, target);
+      return;
+    }
+    if (tag === 'pre' || tag === 'pt-slot'
+      || (tag === 'code' && !pattern.byToken.has(node.textContent ?? ''))) return;
+    for (const child of node.childNodes) visit(child);
+  };
+  for (const node of compileDocument(content, undefined, 'pt-mention').fragment.childNodes) visit(node);
+  return [...found.values()];
+}
+
 export function Markdown({ content, features, streaming, renderReasoning, reasoningLabel = 'Reasoning', codeActions, resolveImage,
-  className = '', ...props }: MarkdownProps) {
+  className = '', onOpenLink, mentions, ...props }: MarkdownProps) {
   const id = `pt-document-${useId().replace(/[^a-z0-9]/gi, '')}`;
   const math = features?.math ?? false, diagrams = features?.diagrams ?? false;
   const footnotes = features?.footnotes ?? false, alerts = features?.alerts ?? false;
   const document = useMemo(() => content.length <= 1_000_000
     ? compileDocument(content, { math, diagrams, footnotes, alerts }, id) : undefined,
   [content, math, diagrams, footnotes, alerts, id]);
-  const render = (node: Node, key: string): ReactNode => {
-    if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+  const mention = useMemo(() => mentionPattern(mentions), [mentions]);
+  const linkText = (text: string, key: string): ReactNode => {
+    if (!mention.search) return text;
+    const parts: ReactNode[] = [];
+    let end = 0;
+    for (const match of text.matchAll(mention.search)) {
+      const start = match.index + match[1].length;
+      const target = mention.byToken.get(match[2])!;
+      parts.push(text.slice(end, start));
+      parts.push(<Link key={`${key}.${start}`} href={target.href} title={target.title}
+        data-pt-mention={target.token} onClick={event => openMention(event, target)}>{target.token}</Link>);
+      end = start + target.token.length;
+    }
+    parts.push(text.slice(end));
+    return parts;
+  };
+  const render = (node: Node, key: string, linkable = true): ReactNode => {
+    if (node.nodeType === Node.TEXT_NODE) return linkable ? linkText(node.textContent ?? '', key) : node.textContent;
     if (!(node instanceof Element)) return null;
     const tag = node.tagName.toLowerCase();
     if (tag === 'pt-slot') {
@@ -152,9 +253,26 @@ export function Markdown({ content, features, streaming, renderReasoning, reason
       else if (attr.name === 'rowspan') attributes.rowSpan = Number(attr.value);
       else if (!['data-pt-slot','checked','disabled'].includes(attr.name)) attributes[attr.name] = attr.value;
     }
-    if (tag === 'a') { attributes.rel = 'noopener noreferrer'; attributes.target = attributes.href?.toString().startsWith('#') ? undefined : '_blank'; }
+    if (tag === 'a') {
+      attributes.rel = 'noopener noreferrer';
+      const href = attributes.href?.toString() ?? '';
+      attributes.target = href.startsWith('#') ? undefined : '_blank';
+      const target = mentionLink(href, mention);
+      if (target) {
+        attributes.href = target.href;
+        attributes.title = target.title;
+        attributes.target = undefined;
+        attributes['data-pt-mention'] = target.token;
+        attributes.onClick = (event: React.MouseEvent) => openMention(event, target);
+      } else if (onOpenLink && /^https?:\/\//i.test(href)) attributes.onClick = (event: React.MouseEvent) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); event.stopPropagation(); onOpenLink(href);
+      };
+    }
     if (tag === 'input') return <input key={key} type="checkbox" disabled checked={node.hasAttribute('checked')} readOnly />;
-    return createElement(tag, attributes, ...[...node.childNodes].map((child, index) => render(child, `${key}.${index}`)));
+    const childLinkable = linkable && tag !== 'a' && tag !== 'pre'
+      && (tag !== 'code' || mention.byToken.has(node.textContent ?? ''));
+    return createElement(tag, attributes, ...[...node.childNodes].map((child, index) => render(child, `${key}.${index}`, childLinkable)));
   };
   return <div {...props} className={`pt-document ${className}`} aria-busy={streaming || undefined}>
     {document ? [...document.fragment.childNodes].map((node, index) => render(node, String(index))) : <pre>{content}</pre>}

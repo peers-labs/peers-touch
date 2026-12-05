@@ -7,9 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginlark"
 )
 
 // botResult is the internal creation result including the secret; only the
@@ -18,6 +16,7 @@ type botResult struct {
 	appID               string
 	appSecret           string
 	appName             string
+	avatarURL           string
 	ownerProviderUserID string
 	online              bool
 	authentication      model.ChannelAppAuthentication
@@ -32,6 +31,7 @@ func (r botResult) summary(openBase string) *BotSummary {
 	return &BotSummary{
 		AppID:               r.appID,
 		AppName:             r.appName,
+		AvatarURL:           r.avatarURL,
 		ConsoleURL:          strings.TrimRight(openBase, "/") + "/app/" + r.appID,
 		OwnerProviderUserID: r.ownerProviderUserID,
 		PublishedOnline:     r.online,
@@ -59,9 +59,6 @@ func createBotWithClient(
 		appDescription = "Personal AI assistant"
 	}
 	establishWS := cfg.wsEstablish
-	if establishWS == nil {
-		establishWS = sdkWSEstablisher(cfg.WSBase)
-	}
 	consoleSleep := cfg.consoleSleep
 	if consoleSleep == nil {
 		consoleSleep = time.Sleep
@@ -74,72 +71,92 @@ func createBotWithClient(
 	}
 
 	appID := cfg.ResumeAppID
+	avatarURL := cfg.AvatarURL
 	var err error
 	if appID == "" {
-		appID, err = dev.createApp(ctx, appName, appDescription)
+		if cfg.AvatarDataURL != "" {
+			avatarURL, err = dev.uploadAvatar(ctx, cfg.AvatarDataURL)
+			if err != nil {
+				return nil, err
+			}
+		}
+		appID, err = dev.createApp(ctx, appName, appDescription, avatarURL)
 		if err != nil {
 			return nil, err
 		}
 	}
-	result := &botResult{appID: appID, appName: appName}
+	result := &botResult{appID: appID, appName: appName, avatarURL: avatarURL}
 	// Persist the application identity before any fallible configuration step.
 	if cfg.OnIdentity != nil {
 		if err := cfg.OnIdentity(result.summary(cfg.OpenBase)); err != nil {
 			return result, err
 		}
 	}
-	mode, err := larkauth.Normalize(cfg.Authentication)
-	if err != nil {
-		return result, err
+	if cfg.ResolveAuthentication == nil {
+		return result, &AuthenticationError{Err: fmt.Errorf("Lark authentication plugin is unavailable")}
+	}
+	request := &model.ResolveChannelAuthenticationRequest{
+		AppId: appID, Authentication: cfg.Authentication, ConfigurationOnly: true,
+		AutoAuthentication: cfg.AutoAuthentication,
 	}
 	if cfg.AutoAuthentication {
-		onlyAssertion, policyErr := dev.assertionOnly(ctx, appID)
+		methods, policyErr := dev.authenticationMethods(ctx, appID)
 		if policyErr != nil {
 			return result, policyErr
 		}
-		mode = larkauth.Secret
-		if onlyAssertion {
-			mode = larkauth.Assertion
-		}
+		request.AppAuthMethods = methods
 	}
+	resolved, err := cfg.ResolveAuthentication(ctx, request)
+	if err != nil {
+		return result, &AuthenticationError{Err: err}
+	}
+	mode := resolved.GetAuthentication()
 	result.authentication = mode
 	if cfg.OnIdentity != nil {
 		if err := cfg.OnIdentity(result.summary(cfg.OpenBase)); err != nil {
 			return result, err
 		}
 	}
-	if mode == larkauth.Secret {
+	if mode == model.ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_APP_SECRET {
 		result.appSecret, err = dev.getAppSecret(ctx, appID)
 		if err != nil {
 			return result, err
 		}
 	}
-	credential := larkauth.Credential{AppID: appID, AppSecret: result.appSecret, Mode: mode}
-	if mode == larkauth.Assertion {
-		if cfg.ResolveAuthentication == nil {
-			return result, &AuthenticationError{Err: fmt.Errorf("Station's Client Assertion provider is unavailable; configure the service identity and App ID / PSM binding")}
-		}
-		resolved, _, authErr := cfg.ResolveAuthentication(ctx, appID, "", mode)
-		if authErr != nil {
-			return result, &AuthenticationError{Err: authErr}
-		}
-		credential = resolved
+	resolved, err = cfg.ResolveAuthentication(ctx, &model.ResolveChannelAuthenticationRequest{
+		AppId: appID, AppSecret: result.appSecret, Authentication: mode,
+	})
+	if err != nil {
+		return result, &AuthenticationError{Err: err}
+	}
+	credential := &model.CredentialResponse{
+		AppId: appID, AppSecret: result.appSecret, Authentication: mode, ServiceIdentity: resolved.GetServiceIdentity(),
+	}
+	if cfg.OpenSetupConnection != nil {
 		dev.establishWS = func(ctx context.Context, _, _ string) (func(), error) {
-			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			cleanup, err := larkauth.EstablishWS(ctx, credential, cfg.WSBase)
+			cleanup, err := cfg.OpenSetupConnection(ctx, credential, cfg.WSBase)
 			if err != nil {
-				cancel()
-				return nil, &AuthenticationError{Err: fmt.Errorf("Client Assertion could not establish a connection; check the App ID / PSM binding, runtime identity and application configuration")}
+				return nil, &AuthenticationError{Err: err}
 			}
-			return func() { cleanup(); cancel() }, nil
+			return cleanup, nil
 		}
 	}
 	if cfg.ExistingApp {
-		check := pluginlark.ValidateApplication(ctx, credential, cfg.WSBase, "")
-		if !check.Valid {
-			return result, fmt.Errorf("existing application needs configuration in its console: %s", check.ErrorMessage)
+		if cfg.ValidateApplication == nil {
+			return result, fmt.Errorf("Lark authentication plugin is unavailable")
+		}
+		check, err := cfg.ValidateApplication(ctx, &model.ValidateChannelAppRequest{
+			ProviderKind: "lark", ProviderAppId: appID, AppSecret: result.appSecret,
+			Authentication: mode, Domain: cfg.WSBase,
+		})
+		if err != nil {
+			return result, err
+		}
+		if !check.GetValid() {
+			return result, fmt.Errorf("existing application needs configuration in its console: %s", check.GetErrorMessage())
 		}
 		result.online = true
+		result.avatarURL = check.GetAvatarUrl()
 		return result, nil
 	}
 	if err := dev.enableBot(ctx, appID); err != nil {

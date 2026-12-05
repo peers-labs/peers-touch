@@ -1,4 +1,7 @@
 {
+  "channels.provisioning.operationFailed": "Couldn't complete this step. Check the Station connection and try again.",
+  "channels.provisioning.continueFailed": "Couldn't prepare the app. Your account and inputs are retained; try again.",
+  "channels.provisioning.bindingMissing": "No connection was returned. Check the app again before connecting.",
   "channels.schema.qrUnavailable": "This code cannot fit here. Widen the window or open the authorization link.",
   "channels.title": "Channels",
   "channels.subtitle": "Connect to messaging platforms as a real bot. Users can chat with your AI agent via Telegram, Lark, or Slack.",
