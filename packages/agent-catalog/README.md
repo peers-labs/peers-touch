@@ -19,3 +19,15 @@ Regenerate or verify the Station projection from the repository root:
 Do not copy the envelope into a client or server source directory. Publisher
 signing happens outside runtime code; Station distributes bytes but is not the
 catalog trust root.
+
+Third-party curation candidate: keep reviewed upstream package descriptors in
+`third-party/<publisher>/<package>/`. Descriptors record the upstream identity,
+pinned version/integrity, supported adapter, family/actions and configuration
+requirements. They feed the same signed catalog envelope and original installer;
+they are not another live catalog or installation database. Do not vendor
+upstream code, credentials or runtime configuration into this directory.
+
+For MCP packages, use the official MCP Registry as a discovery source and
+verify the publisher's original repository before curating an entry. Registry
+metadata does not establish readiness, installation or authorization. Other
+supported package formats keep their original normalized package adapters.

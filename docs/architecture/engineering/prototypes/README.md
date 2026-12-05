@@ -105,6 +105,10 @@ Desktop Shell 与 Station Dashboard 内新增的模型服务生命周期候选�
 
 ## 4. 原型确认门
 
+历史证据中的 `worktree:peers-android/` 表示原采集 worktree 下的相对路径。
+解析时使用该 worktree 的根目录；它不表示文件已复制到当前分支或本次重新执行。
+原父提交、源码摘要、证据文件后缀与未证明范围继续约束对应记录。
+
 ```
 drafting → pending-review → confirmed → landed
                                   │
@@ -267,6 +271,196 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
   "schemaVersion": 1,
   "surfaces": [
     {
+      "id": "desktop-network",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/platform/client/ui-system/prototype/components/settings-channels-ai-advanced.md",
+      "component": "NetworkSurface",
+      "package": "@peers-touch/ui-composite/network",
+      "exportFile": "packages/ui/composite/src/network/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/network/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/NetworkPrototype.tsx",
+        "symbol": "NetworkPrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/SettingsFeature.tsx",
+          "packages/prototypes/shared/ui-system/settings/NetworkPrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/NetworkSettings.tsx",
+        "symbol": "NetworkSettings",
+        "entryChain": [
+          "apps/desktop/src/pages/SettingsPage.tsx",
+          "apps/desktop/src/components/settings/NetworkSettings.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-network"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/network-layout/prototype-verification.json; .local/review/network-layout/native-verification.json; .local/review/network-layout/verification.json; user:network-implementation-approved-20261205; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "9cbc8dbece7c7c3dfbd7237eaeeebcd56c62aeb54341f195e5506c1b0e7ff88f",
+        "feedbackId": "server-sync-20261205-desktop-network",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/prototype/components/settings-channels-ai-advanced.md"
+          ],
+          "sourceDigest": "7faf9234d5f89625ace42dc047f8fd1167635eb9bc1b36b5f42724bedb45a7d5",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
+        }
+      },
+      "feedback": {
+        "id": "server-sync-20261205-desktop-network",
+        "revision": 13,
+        "request": "修正Network行布局、文字与折叠图标对齐，并明确当前Station接入是Direct还是Relay中继；先修共享原型再接线验证。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "review": {
+          "sourceDigest": "9cbc8dbece7c7c3dfbd7237eaeeebcd56c62aeb54341f195e5506c1b0e7ff88f",
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/network-layout/prototype-verification.json; .local/review/network-layout/native-verification.json; .local/review/network-layout/verification.json; user:network-implementation-approved-20261205; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "用户已确认的Network字体、图标及状态行对齐，Station直连与Relay中继接入信息；Desktop已接入真实投影。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      }
+    },
+    {
+      "id": "desktop-public-profile",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/platform/client/ui-system/prototype/components/settings-general.md",
+      "component": "PublicProfileSurface",
+      "package": "@peers-touch/ui-composite/account",
+      "exportFile": "packages/ui/composite/src/account/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/account/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/sections/PublicProfilePrototype.tsx",
+        "symbol": "PublicProfilePrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/sections/AccountSection.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/PublicProfilePrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/PublicProfilePresentation.tsx",
+        "symbol": "PublicProfilePresentation",
+        "entryChain": [
+          "apps/desktop/src/components/settings/AccountTab.tsx",
+          "apps/desktop/src/components/settings/PublicProfilePresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-public-profile"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:pr199-review",
+        "request": "依据现行设计哲学和已核对的目标继续生产验证。",
+        "evidence": "/tmp/pr199-profile-browser/result.json; /tmp/pr199-profile-browser/profile-1360.png; /tmp/pr199-profile-browser/profile-390.png. Current shared prototype: optional labels; AvatarEdit rest/hover/touch/focus/blur and Enter picker; links add/edit/remove. Screenshots opened for review. Native persistence is not re-proven.",
+        "sourceDigest": "a0ccc92a6ebcc7258f52e916e7d63969fd752f5e884e0afc4a877b35dfba6bc2",
+        "feedbackId": "pr199-public-profile-preservation",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/prototype/components/settings-general.md"
+          ],
+          "sourceDigest": "14704f6f1efc3c4454cf8d37e8701416eeeb40b4f878ece02f7008a7ab885805",
+          "judgment": "已查看1360与390宽度的真实原型截图，字段保持同组布局和公共控件边界；地区、时区的可选状态可读。实际增删编辑链接可用且只出现一次链接标题。头像静息隐藏、触摸/悬停/键盘聚焦显示并可打开选图器，失焦收起，边界不变。Links空态段落按现行settings-general合同有意移除；不恢复旧hover:none常显或旧专属样式。仅放行共享呈现和生产翻译接线，未宣称原生自动保存本轮通过。"
+        }
+      },
+      "feedback": {
+        "id": "pr199-public-profile-preservation",
+        "revision": 22,
+        "request": "合并复审：共享公开资料表单恢复地区与时区的可选标记；保持已接受的紧凑字段布局和只显示一次的链接标题，不恢复旧空态段落。",
+        "requestRef": "pr199:bilateral-profile-standards-review",
+        "review": {
+          "sourceDigest": "a0ccc92a6ebcc7258f52e916e7d63969fd752f5e884e0afc4a877b35dfba6bc2",
+          "evidence": "/tmp/pr199-profile-browser/result.json; /tmp/pr199-profile-browser/profile-1360.png; /tmp/pr199-profile-browser/profile-390.png. Current shared prototype: optional labels; AvatarEdit rest/hover/touch/focus/blur and Enter picker; links add/edit/remove. Screenshots opened for review. Native persistence is not re-proven.",
+          "target": "保留紧凑共享公开资料表单，地区与时区显示可选；头像静息隐藏、触摸聚焦显示、失焦收起，链接可增删且不重复空态说明。"
+        }
+      }
+    },
+    {
+      "id": "desktop-bots",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/bot/integration.md",
+      "component": "BotsSurface",
+      "package": "@peers-touch/ui-composite/bots",
+      "exportFile": "packages/ui/composite/src/bots/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/bots/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/sections/BotsPrototype.tsx",
+        "symbol": "BotsPrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/BotsPrototype.tsx"
+        ],
+        "allowedSlotTags": [
+          "AgentAvatar",
+          "FilePickButton",
+          "Icon"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/BotsSettings.tsx",
+        "symbol": "BotsSettings",
+        "entryChain": [
+          "apps/desktop/src/modules/bots.ts",
+          "apps/desktop/src/components/settings/BotsSettings.tsx"
+        ],
+        "allowedSlotTags": [
+          "BotAvatar",
+          "UserSquareAvatar"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-bots",
+        "sc-bots",
+        "sk-bot"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "4374e25b8e793fa4dd4e60cd7e7622c81a9ea373e336a96aea30eddb6352ec3c",
+        "feedbackId": "server-sync-20261205-desktop-bots",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/bot/integration.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md"
+          ],
+          "sourceDigest": "f8d61d52c64e73413f42975937c9860b5e464f2cba6ce9ca1194fe71a772ecb5",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
+        }
+      },
+      "feedback": {
+        "id": "server-sync-20261205-desktop-bots",
+        "revision": 24,
+        "request": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "review": {
+          "sourceDigest": "4374e25b8e793fa4dd4e60cd7e7622c81a9ea373e336a96aea30eddb6352ec3c",
+          "evidence": "Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "头像编辑动作静息隐藏；悬停、点击聚焦或键盘焦点显示，离开后收起；共享 AvatarEdit 负责显隐，原上传动作、身份数据、边界与进度归属保持。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      }
+    },
+    {
       "id": "desktop-settings-scroll",
       "prototypeId": "ui-system",
       "contract": "docs/client/desktop/navigation-and-settings-ownership.md",
@@ -301,20 +495,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-64eabfe4c13254c890f5547e",
-        "revision": 17,
+        "revision": 21,
         "request": "Settings 底部太靠近窗口边缘；统一宽窄窗口及长短内容的底部留白。",
         "requestRef": "user:android-settings-bottom-20261203",
         "review": {
           "sourceDigest": "c2e461379e9094b4cf87db7d2a951c96410c760dbe40dc6f35780b39dbf2b09a",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/settings-bottom-preview/result.json; 1200/760 light/dark actual prototype screenshots opened; account/notifications/privacy/appearance and reentry geometry checked. Long pages end within 1px of 48px; short content retains >=48px. Prototype only.; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
+          "evidence": "worktree:peers-android/.local/development/window-startup/settings-bottom-preview/result.json; 1200/760 light/dark actual prototype screenshots opened; account/notifications/privacy/appearance and reentry geometry checked. Long pages end within 1px of 48px; short content retains >=48px. Prototype only.; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy re-read after master reconciliation; presentation bytes and prior source digest unchanged; historical proof keeps original scope.",
           "target": "Settings共用单一滚动组件；长页面按自然高度滚动，宽窄窗口底部均留48px。短内容不拉伸卡片，切换时外框与侧栏稳定。SectionHost只负责挂载与缓存。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/settings-bottom-preview/result.json; 1200/760 light/dark actual prototype screenshots opened; account/notifications/privacy/appearance and reentry geometry checked. Long pages end within 1px of 48px; short content retains >=48px. Prototype only.; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
+        "by": "agent:pr199-review",
+        "request": "依据现行设计哲学和已核对的目标继续生产验证。",
+        "evidence": "worktree:peers-android/.local/development/window-startup/settings-bottom-preview/result.json; 1200/760 light/dark actual prototype screenshots opened; account/notifications/privacy/appearance and reentry geometry checked. Long pages end within 1px of 48px; short content retains >=48px. Prototype only.; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy re-read after master reconciliation; presentation bytes and prior source digest unchanged; historical proof keeps original scope.",
         "sourceDigest": "c2e461379e9094b4cf87db7d2a951c96410c760dbe40dc6f35780b39dbf2b09a",
         "feedbackId": "feedback-64eabfe4c13254c890f5547e",
         "prototypeId": "ui-system",
@@ -324,8 +518,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/navigation-and-settings-ownership.md",
             "docs/client/common/ui-identity/layout.md"
           ],
-          "sourceDigest": "ee7b1fd3ec835e70f7ea31571c69c68a79095fb031104fef9bf4f047431c1b44",
-          "judgment": "按宪章§2.7与Settings合同，外框固定、内容自然流动；宽窄明暗四组中长页底部47.77–48.08px，短页不拉伸卡片，切换外框坐标相同且无横向溢出。已查看长短页截图。Agent放行只用于接入和Native验证，不代表用户验收。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "1785f87873fad17a8f8fdebc898c2d6d7f3d8dbc63083392874c4642a52a2dd0",
+          "judgment": "按宪章§2.7与Settings合同，外框固定、内容自然流动；宽窄明暗四组中长页底部47.77–48.08px，短页不拉伸卡片，切换外框坐标相同且无横向溢出。已查看长短页截图。Agent放行只用于接入和Native验证，不代表用户验收。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。 本轮复核当前设计哲学：头像触摸点击后显出而非常显；输入及Dialog共用公共组件；锚点、内部滚动和简洁表达与原已评审目标一致。合并仅更新规则引用的内容摘要，专属呈现未变。复用原证据的原来源与范围，不将其当作新原生验收。"
         }
       }
     },
@@ -364,20 +558,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "feedback": {
         "id": "feedback-b5adbd690eb298402faeeda6",
-        "revision": 9,
+        "revision": 13,
         "request": "身份封面顶部边角贴到卡片顶边；未上传虚线与上传完成图片边界不重合。统一空态、上传中、完成态的12px内边距和圆角。",
         "requestRef": "user:android-profile-cover-insets-20261203",
         "review": {
           "sourceDigest": "30240c6a856c14a65650636ad35be8736f8fb3295d5132b9e4cfeb8a31bad1fd",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; actual wide/narrow light/dark empty/uploading/uploaded screenshots opened; four cases measure equal 12px insets and identical media bounds. Prototype evidence only.; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
+          "evidence": "worktree:peers-android/.local/development/window-startup/cover-preview/result.json; actual wide/narrow light/dark empty/uploading/uploaded screenshots opened; four cases measure equal 12px insets and identical media bounds. Prototype evidence only.; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy re-read after master reconciliation; presentation bytes and prior source digest unchanged; historical proof keeps original scope.",
           "target": "封面120px外区内四边均留12px；空态虚线、上传预览、最终图片共用同一圆角与裁切区域。保留头像重叠及内部编辑动作；真实上传、保存和恢复仍由AccountTab与Native Journey验证。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; actual wide/narrow light/dark empty/uploading/uploaded screenshots opened; four cases measure equal 12px insets and identical media bounds. Prototype evidence only.; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
+        "by": "agent:pr199-review",
+        "request": "依据现行设计哲学和已核对的目标继续生产验证。",
+        "evidence": "worktree:peers-android/.local/development/window-startup/cover-preview/result.json; actual wide/narrow light/dark empty/uploading/uploaded screenshots opened; four cases measure equal 12px insets and identical media bounds. Prototype evidence only.; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy re-read after master reconciliation; presentation bytes and prior source digest unchanged; historical proof keeps original scope.",
         "sourceDigest": "30240c6a856c14a65650636ad35be8736f8fb3295d5132b9e4cfeb8a31bad1fd",
         "feedbackId": "feedback-b5adbd690eb298402faeeda6",
         "prototypeId": "ui-system",
@@ -387,8 +581,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md",
             "docs/client/common/ui-identity/layout.md"
           ],
-          "sourceDigest": "bceb8729a75d30d8aab3604ea2fc7957a133ddcf5b23e42904b7938231ad08d6",
-          "judgment": "按宪章§2.7和Settings合同，媒体状态不改变边界；真实渲染四种组合中外区120px，四边12px，三态坐标与尺寸相同。已查看截图，圆角和顶部留白一致，未增加装饰边框；这次Agent放行不代表用户验收或Native上传通过。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "96b569ca7493ced079809d5c528ed83d4c9b81f3cead0fef377be1520848c193",
+          "judgment": "按宪章§2.7和Settings合同，媒体状态不改变边界；真实渲染四种组合中外区120px，四边12px，三态坐标与尺寸相同。已查看截图，圆角和顶部留白一致，未增加装饰边框；这次Agent放行不代表用户验收或Native上传通过。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。 本轮复核当前设计哲学：头像触摸点击后显出而非常显；输入及Dialog共用公共组件；锚点、内部滚动和简洁表达与原已评审目标一致。合并仅更新规则引用的内容摘要，专属呈现未变。复用原证据的原来源与范围，不将其当作新原生验收。"
         }
       }
     },
@@ -425,33 +619,34 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "ptc-lark-binding"
       ],
       "feedback": {
-        "id": "feedback-dde3d80b3635a09d848f86a1",
-        "revision": 37,
-        "request": "用户要求二维码浮层与母弹窗底边对齐，小窗口完整可用；真实扫码仍失败，启动与扫码修复统一落在 peers-android。",
-        "requestRef": "user:android-qr-parent-bottom-20261203",
+        "id": "pr199-provenance-desktop-lark-binding",
+        "revision": 69,
+        "request": "保留扫码辅助卡片与母弹窗共边界、Escape仅收起扫码、键盘重开沿用任务、手机确认后隐藏旧码及账号就绪收起；当前480px固定表单、账号/Bot/品牌身份和共享头像显隐保持。旧320x440原型证据保留其原源码与范围，不证明当前表单尺寸或真实扫码。",
+        "requestRef": "pr199:independent-provenance-correction; original:user:android-qr-parent-bottom-20261203",
         "review": {
-          "sourceDigest": "cc866d8fb67b54cd9ef99a59a088d2a4ef5d7f934fec1d477a8574c69906666c",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-          "target": "母 Dialog 右侧的二维码浮层共底边，四个视口差不超过1px。320×440内二维码完整，无横向溢出；尺寸和滚动保持定位。Escape只关闭扫码展示，键盘重开沿用同一码并恢复按钮焦点；手机确认后旧码隐藏，账号就绪后收起。公共原语分开定位锚点与触发按钮，共享呈现为唯一owner。原表单和同级阶段尺寸合同保留；本轮不重新证明原有无改动应用Tab/认证项，也不将原型推进当作真实扫码、开通、认证或消息投递。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "724888adb8685935785ad7fdf12d731663954df91588fdd1f2e0f9e444a2eb87",
+          "evidence": "Original parent efccd21a7ea27e25a08a46e748c0753b257f7dca; feedback feedback-dde3d80b3635a09d848f86a1; requestRef user:android-qr-parent-bottom-20261203; sourceDigest cc866d8fb67b54cd9ef99a59a088d2a4ef5d7f934fec1d477a8574c69906666c; original evidence (inherited reference, not reopened or rerun here): worktree:peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: worktree:peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。\nCurrent branch dependency evidence and limits: Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; all non-document source inputs byte-identical to HEAD, verified by git diff --exit-code. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.\nBilateral provenance correction: /tmp/pr199-profile-independent.md findings P1. Unavailable original artifacts remain unavailable; no new Native/external integration proof is claimed.",
+          "target": "保留扫码辅助卡片与母弹窗共边界、Escape仅收起扫码、键盘重开沿用任务、手机确认后隐藏旧码及账号就绪收起；当前480px固定表单、账号/Bot/品牌身份和共享头像显隐保持。旧320x440原型证据保留其原源码与范围，不证明当前表单尺寸或真实扫码。\nOriginal accepted target with original limits: 母 Dialog 右侧的二维码浮层共底边，四个视口差不超过1px。320×440内二维码完整，无横向溢出；尺寸和滚动保持定位。Escape只关闭扫码展示，键盘重开沿用同一码并恢复按钮焦点；手机确认后旧码隐藏，账号就绪后收起。公共原语分开定位锚点与触发按钮，共享呈现为唯一owner。原表单和同级阶段尺寸合同保留；本轮不重新证明原有无改动应用Tab/认证项，也不将原型推进当作真实扫码、开通、认证或消息投递。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "sourceDigest": "cc866d8fb67b54cd9ef99a59a088d2a4ef5d7f934fec1d477a8574c69906666c",
-        "feedbackId": "feedback-dde3d80b3635a09d848f86a1",
+        "by": "agent:pr199-review",
+        "request": "保全双边原目标与证据来源，继续已授权的草稿验证。",
+        "evidence": "Original parent efccd21a7ea27e25a08a46e748c0753b257f7dca; feedback feedback-dde3d80b3635a09d848f86a1; requestRef user:android-qr-parent-bottom-20261203; sourceDigest cc866d8fb67b54cd9ef99a59a088d2a4ef5d7f934fec1d477a8574c69906666c; original evidence (inherited reference, not reopened or rerun here): worktree:peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: worktree:peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。\nCurrent branch dependency evidence and limits: Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: /tmp/pt-avatar-browser.json; .local/review/avatar-disclosure/; changed avatar disclosure only; prior evidence retains original source and scope.; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; all non-document source inputs byte-identical to HEAD, verified by git diff --exit-code. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.\nBilateral provenance correction: /tmp/pr199-profile-independent.md findings P1. Unavailable original artifacts remain unavailable; no new Native/external integration proof is claimed.",
+        "sourceDigest": "724888adb8685935785ad7fdf12d731663954df91588fdd1f2e0f9e444a2eb87",
+        "feedbackId": "pr199-provenance-desktop-lark-binding",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/domains/agent/lark/experience-contract.md",
+            "docs/architecture/platform/client/ui-system/specs/identity.md",
             "docs/architecture/platform/client/ui-system/specs/overlay.md",
             "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
           ],
-          "sourceDigest": "98f607c92e492e7137e7eb8890c259532a354ee093dd6f77c16bae7112a0e0b2",
-          "judgment": "母 Dialog 右侧的二维码浮层共底边，四个视口差不超过1px。320×440内二维码完整，无横向溢出；尺寸和滚动保持定位。Escape只关闭扫码展示，键盘重开沿用同一码并恢复按钮焦点；手机确认后旧码隐藏，账号就绪后收起。公共原语分开定位锚点与触发按钮，共享呈现为唯一owner。原表单和同级阶段尺寸合同保留；本轮不重新证明原有无改动应用Tab/认证项，也不将原型推进当作真实扫码、开通、认证或消息投递。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "359b89550125672f8a162e4b333e0222063079b2ef416ee9ac9ace131f76eed1",
+          "judgment": "保留扫码辅助卡片与母弹窗共边界、Escape仅收起扫码、键盘重开沿用任务、手机确认后隐藏旧码及账号就绪收起；当前480px固定表单、账号/Bot/品牌身份和共享头像显隐保持。旧320x440原型证据保留其原源码与范围，不证明当前表单尺寸或真实扫码。 本次只修正总账证据归属，不改变呈现源码或数据动作。当前合同保留公共组件、统一边界和原业务恢复能力；双方原始证据、源码摘要与引用各自标明，不以哈希匹配证明遗漏场景，也不把历史截图写成本次已打开。旧原型阶段尺寸被现行480px固定母面板取代；该旧几何证据不扩大到当前终态。用户未在本轮亲自验收，本次为Agent基于现行哲学的准入；完整Integration仍UNPROVEN。"
         }
       }
     },
@@ -485,7 +680,11 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "resources": [
           "apps/desktop/index.html",
           "apps/desktop/vite.config.ts",
-          "apps/desktop/src/assets/peers-app-icon.png"
+          "apps/desktop/src/assets/peers-app-icon.png",
+          "apps/desktop/src/hooks/useWindowSurface.ts",
+          "apps/desktop/src-tauri/src/application/window_sizing.rs",
+          "apps/desktop/src-tauri/src/application/window_frame.rs",
+          "apps/desktop/src-tauri/src/application/window_presentation.rs"
         ]
       },
       "protectedClasses": [
@@ -494,31 +693,32 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "pt-station-panel"
       ],
       "feedback": {
-        "id": "feedback-216d3db0d7fc391fc2f65942",
-        "revision": 67,
-        "request": "760px原生缩窗复现：已释放的启动遮罩被全局ResizeObserver通知重新唤出。自动启动错误只在既有loadingSurface仍覆盖时呈现；释放后仍记录错误，由现有runtimeDiagnostics负责。显式failLoading仍可显示恢复错误，不过滤错误类型、不更改Logo/动画/尺寸或身份流程。",
-        "requestRef": "quick-edit-native-narrow-boot-overlay-20261203",
+        "id": "feedback-e1c5c96a10dfe87b116c5187",
+        "revision": 102,
+        "request": "启动失败页的空白和边缘无法拖动窗口；恢复启动与失败状态的原生拖动，保留 Reload、Diagnostics 和诊断文本交互。",
+        "requestRef": "user-feedback:boot-window-drag:c55d76f2-49e2-4c4a-afcf-bc7e4f1d2d43",
         "review": {
-          "sourceDigest": "befa4a760f2f8af8b0ccc8dc1fad4e87a2148d5c2932a20193f632e99103b52e",
-          "evidence": "/tmp/pt-quick-edit-formal/8b99621815d8a125/desktop-startup-motion-native-e2e/20261203T163858974313Z-761a80a84b1b87e2194610e71bc14040/reports/desktop-startup-motion-native-e2e.json：12项实际启动与尺寸断言通过；冷启动没有被动观察记录。既有 boot-preview 与 first-logo-document 渲染证据及共享 Auth 呈现源码沿用。该评审只覆盖证据构建接线，不声明正式 Gate 通过。",
-          "target": "保留已确认的 Auth、Logo、PIN 和固定中心启动行为。只让正式 Acceptance 构建与开发证据构建同样在初始 HTML 安装原有被动观察器，以记录真实冷启动画面；不修改动画、业务状态或保存逻辑。"
+          "sourceDigest": "193304ff63154335bc0adac06e99753db104c5368ba7f30cfcff143481d5f73d",
+          "evidence": ".local/review/boot-drag/preview.json；亮暗主题、360x640及320x440加载/失败截图；原始生产HTML及Tauri脚本命中、诊断展开、文本选择和Reload检查通过；真实NSWindow移动尚未验证。",
+          "target": "启动与失败状态的空白和边缘沿既有 Tauri deep region 移动窗口，错误内容区阻止祖先拖动；Logo、几何、按钮和文本选择保持现有呈现。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "共享 Auth、Logo、PIN 与原生尺寸合同未变。实际启动已通过12项身份、连续加载与尺寸断言；正式构建缺少已有开发构建的初始被动观察器，冷启动因无记录而失败。此修复只让既有 VITE_ACCEPTANCE_HARNESS=1 消费同一观察器，不改呈现、动画或业务事实，符合唯一 owner 和真实绘制证据要求。普通生产构建仍不安装观察器，正式 Gate 另行复验。",
-        "evidence": "/tmp/pt-quick-edit-formal/8b99621815d8a125/desktop-startup-motion-native-e2e/20261203T163858974313Z-761a80a84b1b87e2194610e71bc14040/reports/desktop-startup-motion-native-e2e.json：12项实际启动与尺寸断言通过；冷启动没有被动观察记录。既有 boot-preview 与 first-logo-document 渲染证据及共享 Auth 呈现源码沿用。该评审只覆盖证据构建接线，不声明正式 Gate 通过。",
-        "sourceDigest": "befa4a760f2f8af8b0ccc8dc1fad4e87a2148d5c2932a20193f632e99103b52e",
-        "feedbackId": "feedback-216d3db0d7fc391fc2f65942",
+        "by": "agent:boot-drag-review",
+        "request": "共享启动呈现符合现行窗口合同，放行当前源码验证。",
+        "evidence": ".local/review/boot-drag/preview.json；已查看light-360-error.png与dark-320-loading.png。",
+        "sourceDigest": "193304ff63154335bc0adac06e99753db104c5368ba7f30cfcff143481d5f73d",
+        "feedbackId": "feedback-e1c5c96a10dfe87b116c5187",
         "prototypeId": "desktop-shell",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/auth/desktop.md"
+            "docs/client/common/ui-identity/modules/auth/desktop.md",
+            "docs/client/desktop/window-chrome.md"
           ],
-          "sourceDigest": "5445f589e566be478fcf02b6872710427e1e77cb6f8de94ea6e35ab95c22714d",
-          "judgment": "共享 Auth、Logo、PIN 与原生尺寸合同未变。实际启动已通过12项身份、连续加载与尺寸断言；正式构建缺少已有开发构建的初始被动观察器，冷启动因无记录而失败。此修复只让既有 VITE_ACCEPTANCE_HARNESS=1 消费同一观察器，不改呈现、动画或业务事实，符合唯一 owner 和真实绘制证据要求。普通生产构建仍不安装观察器，正式 Gate 另行复验。"
+          "sourceDigest": "3918565e2571ea5ba50f192323f9345e171bbd984dd05a17d23e621b9a4df10a",
+          "judgment": "实际共享HTML在亮暗主题和两种窗口尺寸下保留96px中心Logo及独立加载环，错误内容几何未变。背景四边命中原生拖动命令，诊断展开、真实浏览器鼠标文本选择、Reload仍正常；错误内容显式阻止拖动符合阅读区域合同。仅补原生声明，不复制呈现或安装监听器。Agent放行供生产验证，真实NSWindow移动未证明。"
         }
       }
     },
@@ -557,31 +757,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "ptc-agent-thread"
       ],
       "feedback": {
-        "id": "feedback-18fc6d4c3948ea9cc1c92e5c",
-        "revision": 23,
-        "request": "Thread 按截图展示贯穿阅读区的细横刻度；悬停只显示一条问题、回答摘要与时间，点击和键盘定位原请求。",
-        "requestRef": "user:thread-screenshot-20261203:1e4609c1-3c2e-4b6c-8c7f-0a77f9ed930e",
+        "id": "server-sync-20261205-desktop-agent-thread",
+        "revision": 71,
+        "request": "合并复查：Thread 原有回执文件链接和 URL 沿会话既有打开动作生效；保留线程只读呈现和真实消息身份。",
+        "requestRef": "local-server-sync-20261205:independent-ui-review",
         "review": {
-          "sourceDigest": "ec89d52b76621def1814179d805494689062c60aaee2b5894a4c03fc10249034",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-          "target": "已实际打开宽窗与1000px窄窗截图。细横刻度保留阅读起边，当前项更长更深；悬停只显示单条截断问题、三行以内原回答和来源时间，没有列表按钮或常驻卡片。点击原请求及End/Escape/Home/Enter定位已执行，单一共享组件供Portal与Desktop数据适配。遵守宪章§2.3、§2.6及Agent Thread合同。主会话紧凑列表不变；此次放行不是用户验收，原生Thread、真实会话及Browser复验仍须执行。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "e40f2f2c0c1ec4cf5d99953a97c0553163a82f894574f01757a04486b5a81bcc",
+          "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; /tmp/pt-server-sync-export-final.log; /tmp/pt-server-sync-export-browser-final.log; /tmp/pt-server-sync-browser/direct-turn-export.md; /tmp/pt-server-sync-browser/menu-turn-export.md; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "合并复查：Thread 原有回执文件链接和 URL 沿会话既有打开动作生效；保留线程只读呈现和真实消息身份。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-prototype/evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "sourceDigest": "ec89d52b76621def1814179d805494689062c60aaee2b5894a4c03fc10249034",
-        "feedbackId": "feedback-18fc6d4c3948ea9cc1c92e5c",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; /tmp/pt-server-sync-export-final.log; /tmp/pt-server-sync-export-browser-final.log; /tmp/pt-server-sync-browser/direct-turn-export.md; /tmp/pt-server-sync-browser/menu-turn-export.md; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "e40f2f2c0c1ec4cf5d99953a97c0553163a82f894574f01757a04486b5a81bcc",
+        "feedbackId": "server-sync-20261205-desktop-agent-thread",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "e7739d33d1baf610abb6112ba7aff85740d414766c4b6790c3de4d5072d98921",
-          "judgment": "已实际打开宽窗与1000px窄窗截图。细横刻度保留阅读起边，当前项更长更深；悬停只显示单条截断问题、三行以内原回答和来源时间，没有列表按钮或常驻卡片。点击原请求及End/Escape/Home/Enter定位已执行，单一共享组件供Portal与Desktop数据适配。遵守宪章§2.3、§2.6及Agent Thread合同。主会话紧凑列表不变；此次放行不是用户验收，原生Thread、真实会话及Browser复验仍须执行。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮仅增加身份封面三态共边界规则与原型上传进度的中英文文案；本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已查看本轮1440/760渲染与真实点击结果：请求轨/列表共用选择，Escape后关闭和方向键重开；搜索沿右轨公共输入；Thread回执链接打开既有FileDock到精确路径。Copy按可见answer parts取值；实际直接/菜单下载的UTF-8文件保留原过程順序、工具回执、部分输出，答案不重复。共享组件保留原边界、摘要及可访问名。原型文件仍为种子预览，不等于真实文件系统证明；本次Agent准入不等于用户验收。"
         }
       }
     },
@@ -627,31 +827,33 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "pr194-merge-20261202-desktop-global-search",
-        "revision": 121,
-        "request": "合并后复核共享Search原型；保持现有紧凑结果、键盘选择、关闭及父聊天草稿。",
-        "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
+        "id": "pr199-provenance-desktop-global-search",
+        "revision": 157,
+        "request": "保留紧凑结果、键盘选择、查询分类、无结果具体引导、关闭与父聊天草稿；Network目标保持高级只读页面。原Search证据及QR/封面/Settings滚动/Chat的各自依赖范围分别保留，不将Network或头像证明替代Search业务证明。",
+        "requestRef": "pr199:independent-provenance-correction; original:user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
-          "sourceDigest": "17cf8b4d641d36fb79a07bdabdcdac7559fd2b28547671d2315aa86e0145319d",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Settings scroll dependency: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/settings-bottom-preview/result.json; 1200/760 light/dark actual prototype screenshots opened; account/notifications/privacy/appearance and reentry geometry checked. Long pages end within 1px of 48px; short content retains >=48px. Prototype only.; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-          "target": "当前Portal实际唤起Search并输入项目，已查看搜索无结果状态截图；查询、分类、关闭和具体引导保持，没有常驻操作栏。原内容和右侧元数据规则未改动，本次无结果样本不新增结果行的证明。Thread新增规则不改变Search的原始来源、读取准入和恢复合同，源码及原呈现沿用。此处仅刷新现行哲学绑定，不新增Native或跨机器证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。Search引用的Lark共享依赖已按本轮四视口真实原型重验；Search自身源码和动作未改动。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮只改变Settings原型的滚动依赖；Search共享呈现、数据、动作及定位ref保持原样。刷新依赖绑定并沿用原始Search证据，不重跑或提升无关Native证明。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "c61c383a344acea2709682f8bceceaa1a1fe550f2c885e0a16b56815a57b0a2e",
+          "evidence": "Original parent efccd21a7ea27e25a08a46e748c0753b257f7dca; feedback pr194-merge-20261202-desktop-global-search; requestRef user:resolve-conflicts-and-validate-only-changes-20261202; sourceDigest 17cf8b4d641d36fb79a07bdabdcdac7559fd2b28547671d2315aa86e0145319d; original evidence (inherited reference, not reopened or rerun here): ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; worktree:peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: worktree:peers-android/.local/development/window-startup/cover-preview/result.json; Settings scroll dependency: worktree:peers-android/.local/development/window-startup/settings-bottom-preview/result.json; 1200/760 light/dark actual prototype screenshots opened; account/notifications/privacy/appearance and reentry geometry checked. Long pages end within 1px of 48px; short content retains >=48px. Prototype only.; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。\nCurrent branch dependency evidence and limits: Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/network/prototype/verification.json; .local/review/network/prototype/; .local/review/network/canonical/; .local/review/network/experience/review-admission.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; non-document source inputs byte-identical to HEAD except the reviewed PublicProfile optional-label dependency (/tmp/pr199-profile-browser/result.json), verified by git diff --exit-code with those two explicit exclusions. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.\nBilateral provenance correction: /tmp/pr199-profile-independent.md findings P1. Unavailable original artifacts remain unavailable; no new Native/external integration proof is claimed.",
+          "target": "保留紧凑结果、键盘选择、查询分类、无结果具体引导、关闭与父聊天草稿；Network目标保持高级只读页面。原Search证据及QR/封面/Settings滚动/Chat的各自依赖范围分别保留，不将Network或头像证明替代Search业务证明。\nOriginal accepted target with original limits: 当前Portal实际唤起Search并输入项目，已查看搜索无结果状态截图；查询、分类、关闭和具体引导保持，没有常驻操作栏。原内容和右侧元数据规则未改动，本次无结果样本不新增结果行的证明。Thread新增规则不改变Search的原始来源、读取准入和恢复合同，源码及原呈现沿用。此处仅刷新现行哲学绑定，不新增Native或跨机器证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。Search引用的Lark共享依赖已按本轮四视口真实原型重验；Search自身源码和动作未改动。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮只改变Settings原型的滚动依赖；Search共享呈现、数据、动作及定位ref保持原样。刷新依赖绑定并沿用原始Search证据，不重跑或提升无关Native证明。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Settings scroll dependency: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/settings-bottom-preview/result.json; 1200/760 light/dark actual prototype screenshots opened; account/notifications/privacy/appearance and reentry geometry checked. Long pages end within 1px of 48px; short content retains >=48px. Prototype only.; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "sourceDigest": "17cf8b4d641d36fb79a07bdabdcdac7559fd2b28547671d2315aa86e0145319d",
-        "feedbackId": "pr194-merge-20261202-desktop-global-search",
+        "by": "agent:pr199-review",
+        "request": "保全双边原目标与证据来源，继续已授权的草稿验证。",
+        "evidence": "Original parent efccd21a7ea27e25a08a46e748c0753b257f7dca; feedback pr194-merge-20261202-desktop-global-search; requestRef user:resolve-conflicts-and-validate-only-changes-20261202; sourceDigest 17cf8b4d641d36fb79a07bdabdcdac7559fd2b28547671d2315aa86e0145319d; original evidence (inherited reference, not reopened or rerun here): ~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; worktree:peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: worktree:peers-android/.local/development/window-startup/cover-preview/result.json; Settings scroll dependency: worktree:peers-android/.local/development/window-startup/settings-bottom-preview/result.json; 1200/760 light/dark actual prototype screenshots opened; account/notifications/privacy/appearance and reentry geometry checked. Long pages end within 1px of 48px; short content retains >=48px. Prototype only.; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。\nCurrent branch dependency evidence and limits: Unchanged surface presentation retained from HEAD; prior evidence retains original source/scope: .local/review/network/prototype/verification.json; .local/review/network/prototype/; .local/review/network/canonical/; .local/review/network/experience/review-admission.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; non-document source inputs byte-identical to HEAD except the reviewed PublicProfile optional-label dependency (/tmp/pr199-profile-browser/result.json), verified by git diff --exit-code with those two explicit exclusions. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.\nBilateral provenance correction: /tmp/pr199-profile-independent.md findings P1. Unavailable original artifacts remain unavailable; no new Native/external integration proof is claimed.",
+        "sourceDigest": "c61c383a344acea2709682f8bceceaa1a1fe550f2c885e0a16b56815a57b0a2e",
+        "feedbackId": "pr199-provenance-desktop-global-search",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/desktop/search-experience-contract.md"
+            "docs/client/desktop/search-experience-contract.md",
+            "docs/architecture/platform/client/ui-system/prototype/components/settings-channels-ai-advanced.md",
+            "docs/client/common/ui-identity/components.md"
           ],
-          "sourceDigest": "d7f586682e3a2ba203b6d8e69f22f36ded96c3f237c5a4b0668b9a9ddc94b78e",
-          "judgment": "原Search判断和证据边界保持；本轮仅刷新其Settings原型的实际依赖。共享滚动组件保持原搜索定位ref与data钩子，原型渲染中固定外框不变；不声称本轮重验Search全流程或外部集成。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "7dc133d6cb5084f994b7cd2b95adb9bfecf13d69042c40957d5dbdf642bf95f4",
+          "judgment": "保留紧凑结果、键盘选择、查询分类、无结果具体引导、关闭与父聊天草稿；Network目标保持高级只读页面。原Search证据及QR/封面/Settings滚动/Chat的各自依赖范围分别保留，不将Network或头像证明替代Search业务证明。 本次只修正总账证据归属，不改变呈现源码或数据动作。当前合同保留公共组件、统一边界和原业务恢复能力；双方原始证据、源码摘要与引用各自标明，不以哈希匹配证明遗漏场景，也不把历史截图写成本次已打开。旧原型阶段尺寸被现行480px固定母面板取代；该旧几何证据不扩大到当前终态。用户未在本轮亲自验收，本次为Agent基于现行哲学的准入；完整Integration仍UNPROVEN。"
         }
       }
     },
@@ -689,10 +891,10 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "同类快捷编辑沿用读态文字槽的宽高、字体、对齐，保留图标、动作槽和相邻元数据；长草稿在槽内滚动，统一公共inline-edit圆角焦点；聊天顶部保持只读。",
-        "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/after.json: four fields, 1200/760 light/dark, measured stable root/next-row rectangles, identical text size/weight, long draft, Escape, Enter, IME Enter and outside-click commit. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/topic.json: Topic rename at both widths/themes retains row/text coordinates, Escape, Enter and blur passed. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/profile.json: current public Profile fields retain 38/64px slots and tabs at 1200/760 light/dark. Current compact light group-name, dark description, dark Topic and compact dark Profile screenshots visually reviewed. Production adapters retain existing commands; Native interaction is separate evidence. Legacy Agent Profile is not registered as a complete shared presentation; this admission records the reviewed public primitive repair target and does not claim complete-surface enforcement there.",
-        "sourceDigest": "9c6a41a15047c6158a94eb9b5fee4efb106d8b8035d852b3a399fbe8b035f78d",
+        "by": "agent:pr199-review",
+        "request": "依据现行设计哲学和已核对的目标继续生产验证。",
+        "evidence": "worktree:peers-android/.local/development/window-startup/quick-edit-preview/after.json: four fields, 1200/760 light/dark, measured stable root/next-row rectangles, identical text size/weight, long draft, Escape, Enter, IME Enter and outside-click commit. worktree:peers-android/.local/development/window-startup/quick-edit-preview/topic.json: Topic rename at both widths/themes retains row/text coordinates, Escape, Enter and blur passed. worktree:peers-android/.local/development/window-startup/quick-edit-preview/profile.json: current public Profile fields retain 38/64px slots and tabs at 1200/760 light/dark. Current compact light group-name, dark description, dark Topic and compact dark Profile screenshots visually reviewed. Production adapters retain existing commands; Native interaction is separate evidence. Legacy Agent Profile is not registered as a complete shared presentation; this admission records the reviewed public primitive repair target and does not claim complete-surface enforcement there.; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; non-document source inputs byte-identical to HEAD except the reviewed PublicProfile optional-label dependency (/tmp/pr199-profile-browser/result.json), verified by git diff --exit-code with those two explicit exclusions. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.",
+        "sourceDigest": "7e216796c9db2272489d36b99ac4ead53ee8733354f21381131939a2ef765406",
         "feedbackId": "feedback-95382a9fbe797b0a1a8d59ad",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -701,18 +903,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/desktop/chat-layout-contract.md",
             "docs/client/common/ui-identity/components.md"
           ],
-          "sourceDigest": "5e4aba3147d592c18c6414b674cc14cfcdce17af83098032a9b6fe80aea77754",
-          "judgment": "原型实测两态共用文字槽、相邻内容无位移且字体相同。原生持久化命令及权限留在原宿主，不增加顶部入口；公共字段持有焦点样式，页面不画第二套边框。"
+          "sourceDigest": "edf9877822659e6310954f6fbee63a2419f4da119f76f94d0404f7ba5995e03c",
+          "judgment": "原型实测两态共用文字槽、相邻内容无位移且字体相同。原生持久化命令及权限留在原宿主，不增加顶部入口；公共字段持有焦点样式，页面不画第二套边框。 本轮复核当前设计哲学：头像触摸点击后显出而非常显；输入及Dialog共用公共组件；锚点、内部滚动和简洁表达与原已评审目标一致。合并仅更新规则引用的内容摘要，专属呈现未变。复用原证据的原来源与范围，不将其当作新原生验收。"
         }
       },
       "feedback": {
         "id": "feedback-95382a9fbe797b0a1a8d59ad",
-        "revision": 23,
+        "revision": 27,
         "request": "编辑态挤压下方且风格不符；统一同类快捷编辑的稳定几何、字体与公共焦点效果",
         "requestRef": "user:quick-edit:c42db9a7-97d3-4477-96fd-d9050a227b50",
         "review": {
-          "sourceDigest": "9c6a41a15047c6158a94eb9b5fee4efb106d8b8035d852b3a399fbe8b035f78d",
-          "evidence": "/Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/after.json: four fields, 1200/760 light/dark, measured stable root/next-row rectangles, identical text size/weight, long draft, Escape, Enter, IME Enter and outside-click commit. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/topic.json: Topic rename at both widths/themes retains row/text coordinates, Escape, Enter and blur passed. /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/quick-edit-preview/profile.json: current public Profile fields retain 38/64px slots and tabs at 1200/760 light/dark. Current compact light group-name, dark description, dark Topic and compact dark Profile screenshots visually reviewed. Production adapters retain existing commands; Native interaction is separate evidence. Legacy Agent Profile is not registered as a complete shared presentation; this admission records the reviewed public primitive repair target and does not claim complete-surface enforcement there.",
+          "sourceDigest": "7e216796c9db2272489d36b99ac4ead53ee8733354f21381131939a2ef765406",
+          "evidence": "worktree:peers-android/.local/development/window-startup/quick-edit-preview/after.json: four fields, 1200/760 light/dark, measured stable root/next-row rectangles, identical text size/weight, long draft, Escape, Enter, IME Enter and outside-click commit. worktree:peers-android/.local/development/window-startup/quick-edit-preview/topic.json: Topic rename at both widths/themes retains row/text coordinates, Escape, Enter and blur passed. worktree:peers-android/.local/development/window-startup/quick-edit-preview/profile.json: current public Profile fields retain 38/64px slots and tabs at 1200/760 light/dark. Current compact light group-name, dark description, dark Topic and compact dark Profile screenshots visually reviewed. Production adapters retain existing commands; Native interaction is separate evidence. Legacy Agent Profile is not registered as a complete shared presentation; this admission records the reviewed public primitive repair target and does not claim complete-surface enforcement there.; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; non-document source inputs byte-identical to HEAD except the reviewed PublicProfile optional-label dependency (/tmp/pr199-profile-browser/result.json), verified by git diff --exit-code with those two explicit exclusions. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.",
           "target": "同类快捷编辑沿用读态文字槽的宽高、字体、对齐，保留图标、动作槽和相邻元数据；长草稿在槽内滚动，统一公共inline-edit圆角焦点；聊天顶部保持只读。"
         }
       }
@@ -751,10 +953,10 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "sourceDigest": "a3b1b5d297741e2e1b7041e049f65771b01a8842818536c907a8f91526cbcae4",
+        "by": "agent:pr199-review",
+        "request": "依据现行设计哲学和已核对的目标继续生产验证。",
+        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; worktree:peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: worktree:peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; non-document source inputs byte-identical to HEAD except the reviewed PublicProfile optional-label dependency (/tmp/pr199-profile-browser/result.json), verified by git diff --exit-code with those two explicit exclusions. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.",
+        "sourceDigest": "17ec26aabeb9b4a43afbabe0c47eb698a5a3b5ba429d149e9f737d12e82c762b",
         "feedbackId": "pr194-merge-20261202-desktop-chat-leaf-frame",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -762,18 +964,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/platform/client/ui-system/prototype/drawer-assembly.md"
           ],
-          "sourceDigest": "f45cc2928f7887007a3c4dc62296158b71fcf37a2a0a93cac2a027efd76832a2",
-          "judgment": "当前Portal实际打开消息、选择原聊天并打开详情，已查看1440px和1000px叶面截图。原共享外框沿同一父工作湾分配，保留中性边线和单一内容边界；本次Thread哲学修订仅适用于Agent阅读刻度，不改变Social内叶的分配、焦点及草稿合同。重新放行未改变的叶面，既有跨端功能证明不扩展为本轮新证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "f93ec2f3e16d0c7303777891d2e38ea489e187ef5aa62afd6e7b33324de10eb0",
+          "judgment": "当前Portal实际打开消息、选择原聊天并打开详情，已查看1440px和1000px叶面截图。原共享外框沿同一父工作湾分配，保留中性边线和单一内容边界；本次Thread哲学修订仅适用于Agent阅读刻度，不改变Social内叶的分配、焦点及草稿合同。重新放行未改变的叶面，既有跨端功能证明不扩展为本轮新证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。 本轮复核当前设计哲学：头像触摸点击后显出而非常显；输入及Dialog共用公共组件；锚点、内部滚动和简洁表达与原已评审目标一致。合并仅更新规则引用的内容摘要，专属呈现未变。复用原证据的原来源与范围，不将其当作新原生验收。"
         }
       },
       "feedback": {
         "id": "pr194-merge-20261202-desktop-chat-leaf-frame",
-        "revision": 24,
+        "revision": 28,
         "request": "合并后保留单一共享内叶外框；宽窗停靠时父聊天可输入，窄窗详情与线程收在父工作湾内，回程保留草稿。",
         "requestRef": "user:resolve-conflicts-and-validate-only-changes-20261202",
         "review": {
-          "sourceDigest": "a3b1b5d297741e2e1b7041e049f65771b01a8842818536c907a8f91526cbcae4",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
+          "sourceDigest": "17ec26aabeb9b4a43afbabe0c47eb698a5a3b5ba429d149e9f737d12e82c762b",
+          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; worktree:peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: worktree:peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; non-document source inputs byte-identical to HEAD except the reviewed PublicProfile optional-label dependency (/tmp/pr199-profile-browser/result.json), verified by git diff --exit-code with those two explicit exclusions. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.",
           "target": "当前Portal实际打开消息、选择原聊天并打开详情，已查看1440px和1000px叶面截图。原共享外框沿同一父工作湾分配，保留中性边线和单一内容边界；本次Thread哲学修订仅适用于Agent阅读刻度，不改变Social内叶的分配、焦点及草稿合同。重新放行未改变的叶面，既有跨端功能证明不扩展为本轮新证明。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
         }
       }
@@ -812,30 +1014,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-c28a0e3e3f2d1f87d7cb5458",
-        "revision": 33,
-        "request": "修复同一请求轨按 Escape 关闭后仍保持焦点时，方向键不能重新打开原列表；保留悬停、34px单行列表和原消息定位。",
-        "requestRef": "native-6a8b6da-escape-arrow-reopen",
+        "id": "server-sync-20261205-desktop-agent-request-index",
+        "revision": 68,
+        "request": "合并复查：请求轨和弹出列表共用键盘选择；Escape 恢复焦点后保持关闭，方向键可重新打开；保留25字素摘要和无装饰边框。",
+        "requestRef": "local-server-sync-20261205:independent-ui-review",
         "review": {
-          "sourceDigest": "833f52535d2529609cfe02c1fedb5664b247262acc83288918f0ec5082e13c82",
-          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-          "target": "Only overlays.tsx in this presentation dependency set changes during auth integration. Independent source inspection confirms Popover still supplies no ID, so it uses the original generated-ID registration, positioning, dismissal and focus path; the Tooltip description change is not invoked by RequestIndex. The current Portal verifies 34px single-line list rows, hover, Escape then ArrowDown while still focused, and Enter navigation/close. No separate list button or new navigation owner is introduced. The consumer presentation is unchanged; refresh its complete source binding after integrating the shared file. This review does not renew unrelated Agent runtime acceptance.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。原语overlays.tsx的完整文件摘要变化；RequestIndex未传positionAnchor，默认触发按钮定位、hover/关闭/焦点逻辑不变。当前真实浏览器已复验hover、34px行高、Escape收起、ArrowDown重开和Enter定位。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "f46aa4ac7011e1a4951bbb8a1095498be67003b0c71d3137924ba849f52de0dc",
+          "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "合并复查：请求轨和弹出列表共用键盘选择；Escape 恢复焦点后保持关闭，方向键可重新打开；保留25字素摘要和无装饰边框。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
         }
       },
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "sourceDigest": "833f52535d2529609cfe02c1fedb5664b247262acc83288918f0ec5082e13c82",
-        "feedbackId": "feedback-c28a0e3e3f2d1f87d7cb5458",
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "f46aa4ac7011e1a4951bbb8a1095498be67003b0c71d3137924ba849f52de0dc",
+        "feedbackId": "server-sync-20261205-desktop-agent-request-index",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "e7739d33d1baf610abb6112ba7aff85740d414766c4b6790c3de4d5072d98921",
-          "judgment": "Only overlays.tsx in this presentation dependency set changes during auth integration. Independent source inspection confirms Popover still supplies no ID, so it uses the original generated-ID registration, positioning, dismissal and focus path; the Tooltip description change is not invoked by RequestIndex. The current Portal verifies 34px single-line list rows, hover, Escape then ArrowDown while still focused, and Enter navigation/close. No separate list button or new navigation owner is introduced. The consumer presentation is unchanged; refresh its complete source binding after integrating the shared file. This review does not renew unrelated Agent runtime acceptance.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。原语overlays.tsx的完整文件摘要变化；RequestIndex未传positionAnchor，默认触发按钮定位、hover/关闭/焦点逻辑不变。当前真实浏览器已复验hover、34px行高、Escape收起、ArrowDown重开和Enter定位。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已查看本轮1440/760渲染与真实点击结果：请求轨/列表共用选择，Escape后关闭和方向键重开；搜索沿右轨公共输入；Thread回执链接打开既有FileDock到精确路径。共享组件保留原边界、摘要及可访问名。原型文件仍为种子预览，不等于真实文件系统证明；本次Agent准入不等于用户验收。"
         }
       }
     },
@@ -882,20 +1084,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-9f530c8630edd3e970c030f8",
-        "revision": 32,
+        "revision": 36,
         "request": "原生 Browser 接管卡片已正确渲染但落在视口下方。恢复新会话默认跟随消息尾部，未测量估算不得判定用户已上滚；真实上滚和请求定位继续保持阅读位置。",
         "requestRef": "native-e2ba-browser-handoff-below-viewport",
         "review": {
-          "sourceDigest": "3e95cb37d877a706c8cfea432e0c819959661842f7d886ec00ecf08a76148889",
-          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
+          "sourceDigest": "4a1937b4e7aab41421cb7419a83cd03cecdd0a81f1584f48a24ffd80c00d2fa7",
+          "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; worktree:peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: worktree:peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; non-document source inputs byte-identical to HEAD except the reviewed PublicProfile optional-label dependency (/tmp/pr199-profile-browser/result.json), verified by git diff --exit-code with those two explicit exclusions. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.",
           "target": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
         }
       },
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "sourceDigest": "3e95cb37d877a706c8cfea432e0c819959661842f7d886ec00ecf08a76148889",
+        "by": "agent:pr199-review",
+        "request": "依据现行设计哲学和已核对的目标继续生产验证。",
+        "evidence": "/tmp/pt-auth-agent-shared-prototype/result.json; request-index-wide.png, browser-wide.png and browser-narrow.png opened and inspected. Current Portal real clicks/keys exercise request-list close/reopen/navigation and Browser blank-address, per-tab draft, close/reopen and Escape. This is bounded shared primitive compatibility, not new overall Agent or live-page proof.; worktree:peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: worktree:peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; non-document source inputs byte-identical to HEAD except the reviewed PublicProfile optional-label dependency (/tmp/pr199-profile-browser/result.json), verified by git diff --exit-code with those two explicit exclusions. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.",
+        "sourceDigest": "4a1937b4e7aab41421cb7419a83cd03cecdd0a81f1584f48a24ffd80c00d2fa7",
         "feedbackId": "feedback-9f530c8630edd3e970c030f8",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -903,8 +1105,8 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "e7739d33d1baf610abb6112ba7aff85740d414766c4b6790c3de4d5072d98921",
-          "judgment": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "Only fields.tsx in this presentation dependency set changes during auth integration. BrowserSurface consumes TextField, whose implementation, ref forwarding and input-event semantics are unchanged; the changed PasswordField wrapper is not invoked here. Current Portal clicks/keys verify an empty address, retained per-tab draft, new/closed/reopened tab draft continuity and Escape, with the address still visible at 1000px. The wide/narrow screenshots preserve the inherited two-track Browser anatomy. No real webpage or CDP result is claimed; this refresh covers only shared input compatibility.\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。 本轮复核当前设计哲学：头像触摸点击后显出而非常显；输入及Dialog共用公共组件；锚点、内部滚动和简洁表达与原已评审目标一致。合并仅更新规则引用的内容摘要，专属呈现未变。复用原证据的原来源与范围，不将其当作新原生验收。"
         }
       }
     },
@@ -943,20 +1145,20 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "feedback": {
         "id": "feedback-6fb26c5e2fee13662b277d44",
-        "revision": 29,
+        "revision": 33,
         "request": "删斜杠按钮，单独 / 保留，只展示匹配命令，保持输入焦点。",
         "requestRef": "user-20261202-slash",
         "review": {
-          "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
-          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
+          "sourceDigest": "c6eb2615ebcdf28a84ac96c95a2d4522df67c0be60d959f5f05839cfdc5de0cd",
+          "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; worktree:peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: worktree:peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; non-document source inputs byte-identical to HEAD except the reviewed PublicProfile optional-label dependency (/tmp/pr199-profile-browser/result.json), verified by git diff --exit-code with those two explicit exclusions. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.",
           "target": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
         }
       },
       "confirmation": {
-        "by": "agent:GPT6",
-        "request": "设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: /Users/bytedance/Documents/Projects/peers-touch/peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。",
-        "sourceDigest": "b9a3a28afb4af9fe7d0cea4e3c58cb1c3cf7e92c7abbccf85b6de1086a6cf9d4",
+        "by": "agent:pr199-review",
+        "request": "依据现行设计哲学和已核对的目标继续生产验证。",
+        "evidence": "~/.local/state/peers-touch/git-handoffs/unified-tools-7368b5dc6/thread-current-baseline/prototype-feedback-evidence.json; worktree:peers-android/.local/development/window-startup/qr-preview/result.json; /tmp/pt-android-qr-preview.log; wide light and 320x440 screenshots opened. Five actual Playwright cases exercise clicks, Escape, Enter, resize, wheel, phone confirmation and account-ready closure; prototype only.; cover dependency review: worktree:peers-android/.local/development/window-startup/cover-preview/result.json; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy and merged owning contracts re-read; non-document source inputs byte-identical to HEAD except the reviewed PublicProfile optional-label dependency (/tmp/pr199-profile-browser/result.json), verified by git diff --exit-code with those two explicit exclusions. Source digest rebinds the resolved contract and retained declaration; historical proof keeps original scope.",
+        "sourceDigest": "c6eb2615ebcdf28a84ac96c95a2d4522df67c0be60d959f5f05839cfdc5de0cd",
         "feedbackId": "feedback-6fb26c5e2fee13662b277d44",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -964,8 +1166,332 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "e7739d33d1baf610abb6112ba7aff85740d414766c4b6790c3de4d5072d98921",
-          "judgment": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "当前Portal重新执行单独/、未知命令、匹配前缀保留焦点、主会话34px紧凑列表、Escape后键盘重开、Browser空地址和每页草稿/重开场景。已查看相应截图。Thread刻度的新规则仅约束Agent子线程；原主会话、Composer及Browser的既有目标保持。批准当前同源呈现继续原生验证，不以原型回放替代当前Native证据。\n本轮新增规则仅约束启动Logo、加载画面及其进入目标页/恢复的验证。此消费面的完整源码摘要与原准入相同，不负责启动画面；新增规则不改变其既有职责、交互或呈现。保留原有证据及证明边界，仅更新当前哲学评审，不声称本轮重跑该消费面的原型、原生或外部集成。\n本轮扫码共底边规则仅约束拥有扫码辅助浮层的母弹窗，不改变本消费面的职责或呈现。完整呈现源码摘要未变。沿用原有证据边界，只更新当前规则及依赖绑定，不声称本轮重跑无关Journey或获得外部集成证明。\n本轮增加身份封面三态共边界规则与上传进度中英文文案，将Account封面接入已实测共享呈现并删除其专属sk-banner样式；变化仅在原型Account依赖与规则内，本消费面的共享实现、数据与动作未改。沿用原有呈现证据与证明边界，更新所读规则和局部依赖摘要；不声称重跑其Native或外部集成Journey。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。 本轮复核当前设计哲学：头像触摸点击后显出而非常显；输入及Dialog共用公共组件；锚点、内部滚动和简洁表达与原已评审目标一致。合并仅更新规则引用的内容摘要，专属呈现未变。复用原证据的原来源与范围，不将其当作新原生验收。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-turn-transcript",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "TurnTranscript",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/turn-transcript.tsx",
+        "packages/ui/web/src/turn-transcript.css",
+        "packages/ui/web/src/layout.tsx",
+        "packages/ui/web/src/scrollarea.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/TurnPresentation.tsx",
+        "symbol": "TurnPresentation",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/MessageBubble.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/TurnPresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/messages/TurnPresentation.tsx",
+        "symbol": "TurnPresentation",
+        "entryChain": [
+          "apps/desktop/src/components/messages/TurnOrderedReading.tsx",
+          "apps/desktop/src/components/messages/TurnPresentation.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-turn-transcript",
+        "pt-message-actions"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; /tmp/pt-server-sync-export-final.log; /tmp/pt-server-sync-export-browser-final.log; /tmp/pt-server-sync-browser/direct-turn-export.md; /tmp/pt-server-sync-browser/menu-turn-export.md; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "478cae29543e2880c491680b7896dd6bc3ca129b1746093731b25f2d1e8b7be8",
+        "feedbackId": "server-sync-export-20261205",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已查看本轮1440/760渲染与真实点击结果：请求轨/列表共用选择，Escape后关闭和方向键重开；搜索沿右轨公共输入；Thread回执链接打开既有FileDock到精确路径。Copy按可见answer parts取值；实际直接/菜单下载的UTF-8文件保留原过程順序、工具回执、部分输出，答案不重复。共享组件保留原边界、摘要及可访问名。原型文件仍为种子预览，不等于真实文件系统证明；本次Agent准入不等于用户验收。"
+        }
+      },
+      "feedback": {
+        "id": "server-sync-export-20261205",
+        "revision": 30,
+        "request": "落实用户确认的复制最终回答、导出完整Turn过程；原型导出保留记录顺序、工具回执和失败事实。",
+        "requestRef": "user:copy-final-export-entire-turn-20261205",
+        "review": {
+          "sourceDigest": "478cae29543e2880c491680b7896dd6bc3ca129b1746093731b25f2d1e8b7be8",
+          "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; /tmp/pt-server-sync-export-final.log; /tmp/pt-server-sync-export-browser-final.log; /tmp/pt-server-sync-browser/direct-turn-export.md; /tmp/pt-server-sync-browser/menu-turn-export.md; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "落实用户确认的复制最终回答、导出完整Turn过程；原型导出保留记录顺序、工具回执和失败事实。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-composer-model",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ComposerModelPicker",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/composer-model-picker.tsx",
+        "packages/ui/web/src/composer-model-picker.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/ComposerModelPicker.tsx",
+        "symbol": "AgentModelPicker",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/Composer.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/ComposerModelPicker.tsx"
+        ],
+        "allowedSlotTags": [
+          "BrandMark"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/composer/ComposerModelPicker.tsx",
+        "symbol": "AgentModelPicker",
+        "entryChain": [
+          "apps/desktop/src/components/ChatInput.tsx",
+          "apps/desktop/src/components/composer/ComposerModelPicker.tsx"
+        ],
+        "allowedSlotTags": [
+          "ProviderIcon"
+        ]
+      },
+      "protectedClasses": [
+        "pt-composer-model"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "a1bedd239e27ff6392eac7f9470f4418e7ccad1e74794cd132b0c370aae466ac",
+        "feedbackId": "server-sync-20261205-desktop-agent-composer-model",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与MERGE_HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
+        }
+      },
+      "feedback": {
+        "id": "server-sync-20261205-desktop-agent-composer-model",
+        "revision": 48,
+        "request": "保留 desktop-agent-composer-model 现有目标；其组件零改动，刷新Agent合同及共享文案依赖快照。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "review": {
+          "sourceDigest": "a1bedd239e27ff6392eac7f9470f4418e7ccad1e74794cd132b0c370aae466ac",
+          "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "ComposerModelPicker 目标保持不变；本轮五块布局改动不涉及该表面呈现源，仅刷新合同摘要。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-composer-resources",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ComposerResourceControls",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/composer-resource-controls.tsx",
+        "packages/ui/web/src/composer-resource-controls.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/ComposerMenu.tsx",
+        "symbol": "ComposerMenu",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/ConversationPane.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/Composer.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/ComposerMenu.tsx"
+        ],
+        "allowedSlotTags": [
+          "ComposerResourcePicker",
+          "ExtensionPickerDialog"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/composer/ComposerAddMenu.tsx",
+        "symbol": "ComposerAddMenu",
+        "entryChain": [
+          "apps/desktop/src/components/ChatInput.tsx",
+          "apps/desktop/src/components/composer/ComposerAddMenu.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-composer-resources",
+        "pt-composer-picker",
+        "pt-composer-resource-strip",
+        "pt-composer-space",
+        "pa-addmenu",
+        "pa-context-menu"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "e781b98d26e8a97c027ceb8543627dd1bcf56fb9396b9ea123240b0672e93e7e",
+        "feedbackId": "server-sync-20261205-desktop-agent-composer-resources",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与MERGE_HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
+        }
+      },
+      "feedback": {
+        "id": "server-sync-20261205-desktop-agent-composer-resources",
+        "revision": 57,
+        "request": "保留 desktop-agent-composer-resources 专属表面现有目标；五块布局改动不涉及该表面呈现源，仅同步合同摘要与哲学快照。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "review": {
+          "sourceDigest": "e781b98d26e8a97c027ceb8543627dd1bcf56fb9396b9ea123240b0672e93e7e",
+          "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "desktop-agent-composer-resources 目标保持不变；本轮改动不涉及该表面呈现源，仅刷新合同摘要。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-conversation-tools",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ConversationTools",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/conversation-tools.tsx",
+        "packages/ui/web/src/conversation-tools.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/workbench/WorkbenchRail.tsx",
+        "symbol": "WorkbenchRail",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/ConversationPane.tsx",
+          "packages/prototypes/shared/ui-system/agent/workbench/WorkbenchRail.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/workbench/WorkbenchRail.tsx",
+        "symbol": "WorkbenchRail",
+        "entryChain": [
+          "apps/desktop/src/pages/ChatPage.tsx",
+          "apps/desktop/src/components/agent/workbench/WorkbenchRail.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-conversation-tools",
+        "pt-conversation-search"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "server-sync-20261205-desktop-agent-conversation-tools",
+        "revision": 49,
+        "request": "工具栏改为有内边距、阴影和边缘间距的悬浮卡片；滚动条只在溢出且操作时显示；移除输入区顶部横线。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "review": {
+          "sourceDigest": "03f3fb7453671179f1c0890515b2981ae980d8b995c7e00a899a5475674cd39a",
+          "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+          "target": "用户消息、回答和工具结果的HTTP/HTTPS链接都打开同一右侧Browser；保持已验证的文件定位、标题生命周期和对称卡片布局。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json",
+        "sourceDigest": "03f3fb7453671179f1c0890515b2981ae980d8b995c7e00a899a5475674cd39a",
+        "feedbackId": "server-sync-20261205-desktop-agent-conversation-tools",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已查看本轮1440/760渲染与真实点击结果：请求轨/列表共用选择，Escape后关闭和方向键重开；搜索沿右轨公共输入；Thread回执链接打开既有FileDock到精确路径。共享组件保留原边界、摘要及可访问名。原型文件仍为种子预览，不等于真实文件系统证明；本次Agent准入不等于用户验收。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-workbench",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "WorkbenchLayout",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/workbench-layout.tsx",
+        "packages/ui/web/src/workbench-layout.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/workbench/ConversationWorkspace.tsx",
+        "symbol": "ConversationWorkspace",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/AgentFeature.tsx",
+          "packages/prototypes/shared/ui-system/agent/workbench/ConversationWorkspace.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/workbench/ConversationWorkspace.tsx",
+        "symbol": "ConversationWorkspace",
+        "entryChain": [
+          "apps/desktop/src/components/agent/workbench/ConversationRail.tsx",
+          "apps/desktop/src/components/agent/workbench/ConversationWorkspace.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "pt-workbench-layout",
+        "pt-workbench-reading",
+        "pt-workbench-frame"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "server-sync-20261205-desktop-agent-workbench",
+        "revision": 34,
+        "request": "小屏布局不合格：文件元数据与工具标签被挤碎，长路径竖着断行，代码和计数被裁掉；按TRAE Agent模式校正内部可读宽度、紧凑文件行及窄窗机制，并验证真实内容。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
+        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "review": {
+          "sourceDigest": "82620823eecf55d532543c726dc2881eec3b19d167fe14c1cad1daafdeeeab6e",
+          "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+          "target": "520px阅读卡片预算；更窄工作区使用完整覆盖的同框面板。文件名与工具长路径单行截断，行数、状态和操作完整可见；去掉消息重复缩进，但保留内联展开箭头的14px+space.xs占位。原型箭头已可点，真实客户端恢复此原型目标。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:server-sync",
+        "request": "依据当前设计哲学放行合并后已核对目标。",
+        "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.",
+        "sourceDigest": "82620823eecf55d532543c726dc2881eec3b19d167fe14c1cad1daafdeeeab6e",
+        "feedbackId": "server-sync-20261205-desktop-agent-workbench",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "7fd40b123abf658bea79a2fbe90e82669e89de83b87284670d4f8ae07952411a",
+          "judgment": "已按当前设计哲学复核原目标及单一共享实现。与MERGE_HEAD相比，专属呈现未因本次合并被替换；已有原型证据保留原来源、原范围。共享依赖变化按合并审查核对，未重跑已通过产品场景，未将历史证据改写为当前原生证明。只放行已保全目标的生产加载，不代替用户验收。"
         }
       }
     }

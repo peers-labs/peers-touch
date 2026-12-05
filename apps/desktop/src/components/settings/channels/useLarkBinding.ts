@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   LarkAppMode, LarkBindingAction, LarkBindingDraft, LarkBindingModel,
   LarkBindingPhase, LarkBindingSurfaceProps,
 } from '@peers-touch/ui-composite/channels';
+import { readLarkBotAvatar, larkBindingCopy } from '@peers-touch/ui-composite/channels';
 import { ChannelAppAuthentication } from '../../../gen/proto/domain/channel/channel_pb';
 import { api, type ChannelAppValidation, type ChannelBindingInfo, type ChannelProvisioningSnapshot,
   type ChannelProvisioningStart } from '../../../services/desktop_api';
@@ -35,14 +37,16 @@ const authFor = (draft: LarkBindingDraft) => draft.authentication === 'client_as
   ? ChannelAppAuthentication.CLIENT_ASSERTION : ChannelAppAuthentication.APP_SECRET;
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-/** Transient Dialog session. Station owns the durable job; closing cancels it. */
+/** Dialog drafts are transient; Station owns jobs and encrypted account login. */
 export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfaceProps, 'model' | 'intents'> {
+  const { t, i18n } = useTranslation('channels');
+  const copy = larkBindingCopy[i18n.resolvedLanguage?.startsWith('zh') ? 'zh' : 'en'];
   const [mode, setMode] = useState<LarkAppMode>(host.binding ? 'existing' : 'managed');
   const [entry, setEntry] = useState<'account' | 'direct'>(host.binding ? 'direct' : 'account');
   const [draft, setDraft] = useState<LarkBindingDraft>({
     name: host.binding?.name ?? host.draft?.name ?? '',
     platform: (host.binding?.region ?? host.draft?.region) === 'lark' ? 'lark' : 'feishu',
-    appId: host.binding?.providerAppId ?? '', appSecret: '',
+    appId: host.binding?.providerAppId ?? '', appSecret: '', avatarDataUrl: '',
     authentication: host.binding?.authentication === ChannelAppAuthentication.CLIENT_ASSERTION
       ? 'client_assertion' : 'app_secret',
   });
@@ -73,13 +77,16 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
       polling = true;
       try {
         const next = await channelActions.pollProvisioning(start.sessionId, start.jobId);
-        if (!cancelled && session.current.open) {
+        if (!cancelled && session.current.open && session.current.start === start) {
           setSnapshot(next);
           if (next.account) setAccountSnapshot(next);
+          if (next.region === 'feishu' || next.region === 'lark') {
+            setDraft(current => ({ ...current, platform: next.region as 'feishu' | 'lark' }));
+          }
           setError(next.errorMessage || '');
         }
       } catch (cause) {
-        if (!cancelled && session.current.open) setError(errorText(cause));
+        if (!cancelled && session.current.open && session.current.start === start) setError(errorText(cause));
       } finally { polling = false; }
     };
     void poll();
@@ -101,22 +108,24 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
       if (session.current.open && revision === session.current.revision) setBusy(false);
     }
   };
-  const cancel = async () => {
+  const cancel = async (clearAccount = false) => {
     const active = session.current.start;
     if (active) await channelActions.cancelProvisioning(active.sessionId, active.jobId);
     session.current.start = null;
     setStart(null);
     setSnapshot(null);
-    setAccountSnapshot(null);
+    if (clearAccount) setAccountSnapshot(null);
   };
-  const begin = async (resume: boolean) => {
+  const begin = async (resume: boolean, restoreOnly = false, forceLogin = false) => {
     if (host.binding) return;
+    const revision = session.current.revision;
     const next = await channelActions.startProvisioning({
       appName: draft.name.trim(), appDescription: host.draft.description.trim(),
-      region: draft.platform, authentication: authFor(draft),
+      region: '', authentication: authFor(draft), restoreOnly, forceLogin,
       jobId: resume ? start?.jobId : undefined,
     });
-    if (!session.current.open) {
+    if (!next.sessionId) return;
+    if (!session.current.open || revision !== session.current.revision) {
       await channelActions.cancelProvisioning(next.sessionId, next.jobId);
       return;
     }
@@ -124,13 +133,44 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
     setStart(next);
     setSnapshot(null);
   };
+  useEffect(() => {
+    if (host.binding) return;
+    const revision = session.current.revision;
+    session.current.running = true;
+    setBusy(true);
+    void begin(false, true).catch(cause => {
+      if (session.current.open && revision === session.current.revision) setError(errorText(cause));
+    }).finally(() => {
+      if (session.current.open && revision === session.current.revision) {
+        session.current.running = false;
+        setBusy(false);
+      }
+    });
+    return () => { session.current.revision++; session.current.running = false; };
+  }, []);
   const continueSetup = async () => {
     if (!start || snapshot?.status !== 'account_ready') return;
     const revision = session.current.revision;
-    await channelActions.continueProvisioning({
-      sessionId: start.sessionId, jobId: start.jobId,
-      appId: mode === 'existing' ? draft.appId : '', appName: draft.name.trim(),
-    });
+    try {
+      await channelActions.continueProvisioning({
+        sessionId: start.sessionId, jobId: start.jobId,
+        appId: mode === 'existing' ? draft.appId : '', appName: draft.name.trim(),
+        avatarDataUrl: mode === 'managed' ? draft.avatarDataUrl : '',
+      });
+    } catch (cause) {
+      // The HTTP transport may only supply its operation key. The durable
+      // job retains the actual failure while the account remains signed in.
+      let detail = '';
+      try {
+        const latest = await channelActions.pollProvisioning(start.sessionId, start.jobId);
+        if (session.current.open && revision === session.current.revision) {
+          setSnapshot(latest);
+          if (latest.account) setAccountSnapshot(latest);
+          detail = latest.errorMessage;
+        }
+      } catch { /* Retain the original error when Station is unreachable. */ }
+      throw new Error(detail || errorText(cause));
+    }
     if (session.current.open && revision === session.current.revision) {
       setSnapshot({ ...snapshot, status: 'provisioning', errorMessage: '' });
     }
@@ -141,16 +181,19 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
     const result = await channelActions.validateApp({
       providerKind: 'lark', providerAppId: draft.appId.trim(),
       appSecret: draft.authentication === 'app_secret' ? draft.appSecret : '',
-      authentication: authFor(draft), domain: domainFor(draft.platform), region: draft.platform,
+      authentication: authFor(draft),
+      domain: host.binding ? domainFor(draft.platform) : '', region: host.binding ? draft.platform : '',
     });
     if (session.current.open && revision === session.current.revision) {
       setValidation(result);
+      if (result.valid && result.consoleUrl) setDraft(current => ({ ...current, platform:
+        /larksuite\.com|larkoffice\.com/.test(result.consoleUrl) ? 'lark' : 'feishu' }));
       if (!result.valid) setError(result.errorMessage);
     }
   };
   const connect = async () => {
     let bindingId: string | undefined;
-    if (start) {
+    if (entry === 'account' && start && snapshot?.status === 'ready') {
       const revision = session.current.revision;
       try {
         const result = await channelActions.confirmProvisioning({
@@ -207,19 +250,24 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
         if (action === 'begin') await begin(false);
         else if (action === 'retry') await begin(true);
         else if (action === 'continue') await continueSetup();
-        else if (action === 'check') await check();
+        else if (action === 'check' && entry === 'direct') await check();
         else if (action === 'connect') await connect();
-        else if (action === 'direct') { setEntry('direct'); setMode('existing'); }
-        else if (action === 'back' || action === 'change-account') {
+        else if (action === 'direct' && snapshot?.status === 'account_ready') {
           await cancel();
+          setEntry('direct'); setMode('existing'); setValidation(null);
+        }
+        else if (action === 'back' || action === 'change-account') {
+          await cancel(action === 'change-account');
           setEntry('account'); setMode('managed'); setValidation(null);
           setDraft(current => ({ ...current, appId: '', appSecret: '' }));
+          if (action === 'change-account') await begin(false, false, true);
+          else await begin(false, true);
         }
       });
     }
   };
   const onField: LarkBindingSurfaceProps['intents']['onField'] = (field, value) => {
-    if (session.current.running) return;
+    if (session.current.running || (!host.binding && entry === 'account' && snapshot?.status !== 'account_ready')) return;
     session.current.revision++;
     setDraft(current => ({ ...current, [field]: value,
       ...(field === 'authentication' ? { appSecret: '' } : {}) }));
@@ -229,14 +277,20 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
     if (!host.binding && field === 'platform') host.onDraftChange({ ...host.draft, region: value as ChannelCreationDraft['region'] });
   };
   const model: LarkBindingModel = {
-    open: true, purpose: host.binding ? 'replace' : 'create', mode, entry, draft, busy, error,
-    phase: start ? phases[snapshot?.status ?? 'wait_scan'] ?? 'provisioning' : 'form',
+    open: true, purpose: host.binding ? 'replace' : 'create', mode, entry, draft,
+    busy: busy || !!(entry === 'account' && start && !snapshot && !start.qrPayload && accountSnapshot?.account),
+    error: error.startsWith('channels.') ? t(error, { defaultValue: t('channels.provisioning.operationFailed') }) : error,
+    phase: start ? phases[snapshot?.status ?? (start.qrPayload ? 'wait_scan'
+      : accountSnapshot?.account ? 'account_ready' : 'account_loading')] ?? 'provisioning'
+      : entry === 'account' && accountSnapshot?.account ? 'account_ready' : 'form',
     qrValue: start?.qrPayload, consoleUrl: snapshot?.consoleUrl,
-    account: accountSnapshot?.account ? { name: accountSnapshot.account.name, tenantName: accountSnapshot.account.tenantName } : undefined,
+    account: accountSnapshot?.account ? { name: accountSnapshot.account.name, tenantName: accountSnapshot.account.tenantName,
+      avatarUrl: accountSnapshot.account.avatarUrl || undefined } : undefined,
     applications: accountSnapshot?.applications.map(app => ({ appId: app.appId, name: app.name })),
     assertionEnabled: accountSnapshot?.tenantAssertionEnabled,
     stationAssertionConfigured: accountSnapshot?.stationAssertionConfigured,
-    appIdentity: snapshot?.bot ? { appId: snapshot.bot.appId, name: snapshot.bot.appName } : undefined,
+    appIdentity: snapshot?.bot ? { appId: snapshot.bot.appId, name: snapshot.bot.appName,
+      avatarUrl: snapshot.bot.avatarUrl || undefined } : undefined,
     serviceIdentity: validation?.serviceIdentity
       ? { name: validation.serviceIdentity, ready: validation.valid } : undefined,
     validation: validation ? { valid: validation.valid,
@@ -246,8 +300,22 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
       state: step.status === 'complete' || step.status === 'failed' || step.status === 'active'
         ? step.status : 'pending' })),
   };
-  return { model, intents: { onField, onAction, onMode: next => {
-    if (host.binding || session.current.running) return;
+  return { model, intents: { onField, onAction,
+    onAvatarRejected: () => setError(copy.avatarInvalid),
+    onAvatarFiles: async files => {
+      if (!files[0] || (!host.binding && entry === 'account' && snapshot?.status !== 'account_ready')) return;
+      await perform(async () => {
+        const revision = session.current.revision;
+        let avatarDataUrl: string;
+        try { avatarDataUrl = await readLarkBotAvatar(files[0]); }
+        catch { throw new Error(copy.avatarInvalid); }
+        if (session.current.open && session.current.revision === revision) {
+          setDraft(current => ({ ...current, avatarDataUrl }));
+        }
+      });
+    },
+    onMode: next => {
+    if (host.binding || session.current.running || snapshot?.status !== 'account_ready') return;
     session.current.revision++;
     setMode(next); setValidation(null); setError(''); setDraft(current => ({ ...current, appSecret: '' }));
   } } };

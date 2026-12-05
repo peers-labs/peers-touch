@@ -23,9 +23,7 @@ export function DrawerRailResizer({ assembly, label, className, lineClassName, .
   const hitX = bounded(assembly.pose.visibleCatalog - hitWidth / 2, 0, Math.max(0, assembly.pose.width - hitWidth));
   // Pressure changes the drawn range, not the right to pull its visible edge.
   const available = assembly.pose.catalogInteractive &&
-    assembly.pose.catalogResizeMax > assembly.pose.catalogResizeMin &&
-    !assembly.leaf && assembly.leafProgress === 0 &&
-    (assembly.navigation === 0 || assembly.navigation === 1);
+    assembly.pose.catalogResizeMax > assembly.pose.catalogResizeMin;
   useLayoutEffect(() => {
     if (assembly.dragging || pointer.current === null) return;
     const id = pointer.current;

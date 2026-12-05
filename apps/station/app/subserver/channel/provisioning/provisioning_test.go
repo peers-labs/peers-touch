@@ -3,6 +3,7 @@ package provisioning
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -36,6 +37,7 @@ type fakeFeishu struct {
 	wsOpened     int
 	wsClosed     int
 	wsBeforeMode bool
+	tenantDomain string
 }
 
 func (f *fakeFeishu) record(path string) {
@@ -86,7 +88,11 @@ func (f *fakeFeishu) handler() http.Handler {
 
 	mux.HandleFunc("/app", func(w http.ResponseWriter, r *http.Request) {
 		http.SetCookie(w, &http.Cookie{Name: "lark_oapi_csrf_token", Value: "server-signed-csrf-cookie", Path: "/"})
-		_, _ = io.WriteString(w, `<html><script>window.csrfToken="csrf-123";window.user = {"id":"dev-1","displayName":"Developer","tenantId":"tenant-1","tenantName":"Enterprise"};</script></html>`)
+		domain := f.tenantDomain
+		if domain == "" {
+			domain = "enterprise.feishu.cn"
+		}
+		_, _ = fmt.Fprintf(w, `<html><script>window.csrfToken="csrf-123";window.user = {"id":"dev-1","displayName":"Developer","tenantId":"tenant-1","tenantName":"Enterprise","suiteFullDomain":%q,"tenantGeo":"cn","geo":"my"};</script></html>`, domain)
 	})
 
 	mux.HandleFunc("/developers/v1/", func(w http.ResponseWriter, r *http.Request) {
@@ -228,11 +234,12 @@ func newTestManager(t *testing.T, fake *fakeFeishu) (*Manager, *httptest.Server)
 	t.Cleanup(server.Close)
 
 	cfg := Config{
-		WWWBase:              server.URL,
-		OpenBase:             server.URL,
-		DefaultAppName:       "Peers Assistant",
-		consoleSleep:         func(time.Duration) {},
-		CheckServiceIdentity: func() error { return nil },
+		WWWBase:               server.URL,
+		OpenBase:              server.URL,
+		DefaultAppName:        "Peers Assistant",
+		consoleSleep:          func(time.Duration) {},
+		CheckServiceIdentity:  func(context.Context) error { return nil },
+		ResolveAuthentication: resolveTestAuthentication,
 		wsEstablish: func(ctx context.Context, appID, appSecret string) (func(), error) {
 			fake.mu.Lock()
 			fake.wsOpened++
@@ -265,7 +272,7 @@ func waitForProvisioningResult(
 	for time.Now().Before(deadline) {
 		result := manager.Poll(context.Background(), sessionID)
 		if result.Status == StatusAccountReady {
-			if err := manager.Continue(context.Background(), sessionID, "", "Peers Assistant"); err != nil {
+			if err := manager.Continue(context.Background(), sessionID, "", "Peers Assistant", ""); err != nil {
 				t.Fatal(err)
 			}
 			continue
@@ -484,7 +491,7 @@ func TestManager_PollDoesNotBlockAndCancelStopsProvisioning(t *testing.T) {
 		t.Fatalf("third poll = %s", result.Status)
 	}
 	waitForAccount(t, manager, start.SessionID)
-	if err := manager.Continue(context.Background(), start.SessionID, "", "Peers Assistant"); err != nil {
+	if err := manager.Continue(context.Background(), start.SessionID, "", "Peers Assistant", ""); err != nil {
 		t.Fatal(err)
 	}
 	startedAt = time.Now()

@@ -60,5 +60,6 @@ pub mod wake_watchdog;
 pub mod window_lifecycle;
 pub(crate) mod window_frame;
 pub(crate) mod window_motion;
+pub(crate) mod window_presentation;
 pub mod window_sizing;
 pub mod x_config;

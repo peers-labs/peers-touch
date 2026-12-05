@@ -1,0 +1,54 @@
+.pt-turn-transcript { min-width: 0; }
+.pt-turn-transcript__trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--pt-space-xs);
+  min-height: 28px;
+  width: fit-content;
+  max-width: 100%;
+  color: var(--pt-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.pt-turn-transcript__trigger::-webkit-details-marker { display: none; }
+.pt-turn-transcript__trigger:focus-visible {
+  outline: 2px solid var(--pt-focus);
+  outline-offset: 2px;
+  border-radius: var(--pt-radius-sm);
+}
+.pt-turn-transcript__chevron { flex: 0 0 auto; transition: transform 160ms ease; }
+.pt-turn-transcript__record[open] .pt-turn-transcript__chevron { transform: rotate(90deg); }
+.pt-turn-transcript__duration { color: var(--pt-secondary); white-space: nowrap; }
+.pt-turn-transcript__status { color: var(--pt-muted); }
+.pt-turn-transcript__process {
+  padding: var(--pt-space-xs) 0 var(--pt-space-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Pine hairline divides the turn record from its answer in both folded and
+   open states; this is the requested process/answer boundary, not decoration. */
+.pt-turn-transcript__record {
+  border-bottom: 1px solid var(--pt-accent);
+  padding-bottom: var(--pt-space-xs);
+  margin-bottom: var(--pt-space-sm);
+}
+.pt-message-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+[data-pt-agent-message]:is(:hover, :focus-within) .pt-message-actions,
+.pt-message-actions:focus-within,
+.pt-message-actions:has([aria-expanded=true]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-turn-transcript__chevron, .pt-message-actions { transition: none; }
+}

@@ -87,15 +87,14 @@ describe('channel settings control alignment (peers field/button primitives)', (
     expect(larkSource).toContain('iconId="close"');
   });
 
-  it('keeps only the two full-width navigation cards as bespoke card surfaces', () => {
+  it('keeps native navigation on intent rows and shared connection list rows', () => {
     // Management/provisioning panels have no native buttons left.
     expect(managementSource).not.toMatch(/<button/);
     expect(provisioningSource).not.toMatch(/<button/);
-    // Lark keeps the intent row and the connection collection card — the
-    // prototype models the same rows as custom cards, not peers Buttons.
+    // Whole-row navigation remains native; ListRow owns connection contents.
     expect(larkSource.match(/<button/g)).toHaveLength(2);
     expect(larkSource).toContain('className="pt-channel-intent-row"');
-    expect(larkSource).toContain('className="pt-channel-connection-row"');
+    expect(larkSource).toContain('className="sc-lark-connection"');
   });
 
   it('lets .pt-field-frame own the field box instead of repainting inner inputs', () => {

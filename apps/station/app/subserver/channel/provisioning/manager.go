@@ -13,8 +13,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// Manager owns in-memory QR setup sessions. Sessions are short lived and never
-// persist credentials to disk.
+// Manager owns active QR setup sessions. The coordinator seals authenticated
+// account cookies through the existing actor-owned credential service.
 type Manager struct {
 	cfg      Config
 	mu       sync.Mutex
@@ -62,6 +62,8 @@ func (m *Manager) Start(
 		option = options[0]
 	}
 	cfg.Authentication, cfg.ResumeAppID, cfg.OnIdentity = option.Authentication, option.AppID, option.OnIdentity
+	cfg.AvatarDataURL, cfg.AvatarURL = option.AvatarDataURL, option.AvatarURL
+	cfg.OnAccount = option.OnAccount
 	cfg.ExistingApp, cfg.AutoAuthentication = option.ExistingApp, option.AppID == ""
 	if option.PreviousSessionID != "" {
 		m.mu.Lock()
@@ -90,10 +92,20 @@ func (m *Manager) Start(
 		}
 	}
 	httpc := newHTTPClient()
+	reusing := false
+	if len(option.LoginSession) > 0 {
+		if restored, console, err := restoreLoginSession(option.LoginSession); err == nil {
+			httpc, cfg.OpenBase, reusing = restored, console, true
+		}
+	}
 	lc := &loginClient{base: cfg.WWWBase, client: httpc}
-	token, flowKey, err := lc.initQR(ctx)
-	if err != nil {
-		return nil, err
+	var token, flowKey string
+	if !reusing {
+		var err error
+		token, flowKey, err = lc.initQR(ctx)
+		if err != nil {
+			return nil, err
+		}
 	}
 	sid := uuid.NewString()
 	now := time.Now()
@@ -107,6 +119,14 @@ func (m *Manager) Start(
 		status:         StatusPending,
 		expiresAt:      now.Add(qrSessionTTL),
 		workCancel:     workCancel,
+	}
+	if reusing {
+		workCtx, cancel := context.WithCancel(context.Background())
+		sess.workCancel()
+		sess.workCancel = cancel
+		sess.processing, sess.status = true, StatusAccountLoading
+		// Start account verification only after publishing the session below.
+		defer func() { go m.loadAccount(workCtx, sid, sess) }()
 	}
 	sess.timer = time.AfterFunc(qrSessionTTL, func() {
 		m.mu.Lock()
@@ -125,6 +145,9 @@ func (m *Manager) Start(
 	m.mu.Lock()
 	m.sessions[sid] = sess
 	m.mu.Unlock()
+	if reusing {
+		return &QRStart{SessionID: sid, ExpiresIn: qrSessionTTL}, nil
+	}
 
 	return &QRStart{
 		SessionID: sid,
@@ -220,9 +243,11 @@ func (m *Manager) Poll(ctx context.Context, sessionID string) *PollResult {
 }
 
 func (m *Manager) loadAccount(ctx context.Context, sessionID string, sess *setupSession) {
-	if err := syncSessionCookies(sess.login.client, sess.cfg.WWWBase, sess.cfg.OpenBase); err != nil {
-		m.completeProvisioningResult(sessionID, sess, nil, err)
-		return
+	if sess.flowKey != "" {
+		if err := syncSessionCookies(sess.login.client, sess.cfg.WWWBase, sess.cfg.OpenBase); err != nil {
+			m.completeProvisioningResult(sessionID, sess, nil, err)
+			return
+		}
 	}
 	dev := newDeveloperClient(sess.cfg.OpenBase, sess.login.client)
 	account, err := dev.accountSnapshot(ctx)
@@ -230,20 +255,45 @@ func (m *Manager) loadAccount(ctx context.Context, sessionID string, sess *setup
 		m.completeProvisioningResult(sessionID, sess, nil, err)
 		return
 	}
-	account.StationAssertionConfigured = sess.cfg.CheckServiceIdentity != nil && sess.cfg.CheckServiceIdentity() == nil
+	account.StationAssertionConfigured = sess.cfg.CheckServiceIdentity != nil && sess.cfg.CheckServiceIdentity(ctx) == nil
 	sess.mu.Lock()
-	defer sess.mu.Unlock()
-	if sess.cancelled {
+	if sess.cancelled || ctx.Err() != nil {
+		sess.mu.Unlock()
 		return
 	}
+	if sess.cfg.OnAccount != nil {
+		jar, ok := sess.login.client.Jar.(*sessionJar)
+		if !ok {
+			sess.mu.Unlock()
+			m.completeProvisioningResult(sessionID, sess, nil, fmt.Errorf("developer login cookie storage is unavailable"))
+			return
+		}
+		raw, err := jar.snapshot(dev.openBase)
+		if err == nil {
+			err = sess.cfg.OnAccount(raw, account.Region)
+		}
+		if err != nil {
+			sess.mu.Unlock()
+			m.completeProvisioningResult(sessionID, sess, nil, err)
+			return
+		}
+	}
+	defer sess.mu.Unlock()
 	sess.account, sess.processing, sess.status = account, false, StatusAccountReady
+	sess.cfg.OpenBase = dev.openBase
+	if sess.cfg.WSBase == defaultFeishuWSBase || sess.cfg.WSBase == defaultLarkWSBase {
+		sess.cfg.WSBase = defaultFeishuWSBase
+		if account.Region == "lark" {
+			sess.cfg.WSBase = defaultLarkWSBase
+		}
+	}
 	sess.expiresAt = time.Now().Add(15 * time.Minute)
 	sess.timer.Reset(15 * time.Minute)
 }
 
 // Continue is the only action that may create an application after login.
 // An existing app is selected by ID from this account, never by its name.
-func (m *Manager) Continue(ctx context.Context, sessionID, appID, appName string) error {
+func (m *Manager) Continue(ctx context.Context, sessionID, appID, appName, avatarDataURL string) error {
 	m.mu.Lock()
 	sess := m.sessions[sessionID]
 	m.mu.Unlock()
@@ -262,6 +312,15 @@ func (m *Manager) Continue(ctx context.Context, sessionID, appID, appName string
 		return fmt.Errorf("sign in before selecting or creating an application")
 	}
 	appID, appName = strings.TrimSpace(appID), strings.TrimSpace(appName)
+	if sess.cfg.ResumeAppID == "" {
+		if appID != "" && avatarDataURL != "" {
+			return fmt.Errorf("an existing application's avatar cannot be changed during connection")
+		}
+		if err := ValidateAvatarDataURL(avatarDataURL); err != nil {
+			return err
+		}
+		sess.cfg.AvatarDataURL = avatarDataURL
+	}
 	if sess.cfg.ResumeAppID != "" {
 		if appID != "" && appID != sess.cfg.ResumeAppID {
 			return fmt.Errorf("retry must use the retained application")
@@ -289,7 +348,7 @@ func (m *Manager) Continue(ctx context.Context, sessionID, appID, appName string
 		if sess.cfg.CheckServiceIdentity == nil {
 			return fmt.Errorf("Station has not enabled keyless app connection; ask its administrator to configure the service identity before creating an app")
 		}
-		if err := sess.cfg.CheckServiceIdentity(); err != nil {
+		if err := sess.cfg.CheckServiceIdentity(ctx); err != nil {
 			return err
 		}
 	}
@@ -327,10 +386,11 @@ func (m *Manager) completeProvisioning(
 			return context.Canceled
 		}
 		sess.cfg.ResumeAppID = summary.AppID
+		sess.cfg.AvatarURL, sess.cfg.AvatarDataURL = summary.AvatarURL, ""
 		if summary.Authentication != 0 {
 			sess.cfg.Authentication = summary.Authentication
 		}
-		sess.bot = &botResult{appID: summary.AppID, appName: summary.AppName, authentication: summary.Authentication}
+		sess.bot = &botResult{appID: summary.AppID, appName: summary.AppName, avatarURL: summary.AvatarURL, authentication: summary.Authentication}
 		sess.mu.Unlock()
 		if persistIdentity != nil {
 			return persistIdentity(summary)
@@ -518,6 +578,9 @@ func syncSessionCookies(client *http.Client, sourceBase, targetBase string) erro
 	}
 	copied := make([]*http.Cookie, 0, len(cookies))
 	for _, cookie := range cookies {
+		if cookie.Name == "lark_oapi_csrf_token" {
+			continue
+		}
 		copied = append(copied, &http.Cookie{
 			Name:     cookie.Name,
 			Value:    cookie.Value,
@@ -528,5 +591,15 @@ func syncSessionCookies(client *http.Client, sourceBase, targetBase string) erro
 		})
 	}
 	client.Jar.SetCookies(targetURL, copied)
+	// The authenticated account determines the final console. Seed the other
+	// official console as well before following a cross-platform redirect.
+	if targetBase == defaultFeishuOpenBase || targetBase == defaultLarkOpenBase {
+		other := defaultLarkOpenBase
+		if targetBase == defaultLarkOpenBase {
+			other = defaultFeishuOpenBase
+		}
+		otherURL, _ := url.Parse(other)
+		client.Jar.SetCookies(otherURL, copied)
+	}
 	return nil
 }

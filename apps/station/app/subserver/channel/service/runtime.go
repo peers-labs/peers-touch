@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/infrastructure/persistence"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginruntime"
@@ -575,7 +573,7 @@ func (h *RuntimeHost) handleConnectionStatus(ctx context.Context, params json.Ra
 	}
 	if report.GetBotOpenId() != "" || report.GetTenantKey() != "" {
 		if err := h.bindings.SetConnectionIdentity(
-			ctx, report.GetBindingId(), report.GetBotOpenId(), report.GetTenantKey(),
+			ctx, report.GetBindingId(), report.GetBotOpenId(), report.GetTenantKey(), report.GetAvatarUrl(),
 		); err != nil {
 			return nil, &pluginrpc.RPCError{Code: -32603, Message: err.Error()}
 		}
@@ -600,33 +598,10 @@ func (h *RuntimeHost) handleGetCredential(ctx context.Context, params json.RawMe
 		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "credential unavailable"}
 	}
 	logger.Infof(ctx, "[channel] credential issued binding=%s usage=%s", req.GetBindingId(), usage)
-	response := &model.CredentialResponse{AppId: payload.AppID, AppSecret: payload.AppSecret, Authentication: payload.Credential.Mode}
-	if payload.Credential.Mode == larkauth.Assertion {
-		record, err := h.bindings.GetRecord(ctx, req.GetBindingId())
-		if err != nil {
-			return nil, err
-		}
-		domain := record.Domain
-		if domain == "" {
-			domain = "https://open.feishu.cn"
-			if record.Region == "lark" {
-				domain = "https://open.larksuite.com"
-			}
-		}
-		u, err := url.Parse(domain)
-		if err != nil || u.Host == "" {
-			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "binding API domain is invalid"}
-		}
-		token, err := payload.Credential.Provider.RetrieveToken(ctx, u.Host)
-		if err != nil || token == nil || token.Value == "" {
-			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "Client Assertion is unavailable; check TSP binding and Station runtime identity"}
-		}
-		response.ClientAssertion = token.Value
-		if token.TargetInfo != nil {
-			response.TargetService, response.TargetPrefix = token.TargetInfo.TargetService, token.TargetInfo.TargetPrefix
-		}
-	}
-	return response, nil
+	return &model.CredentialResponse{
+		AppId: payload.AppID, AppSecret: payload.AppSecret,
+		Authentication: payload.Authentication, ServiceIdentity: payload.ServiceIdentity,
+	}, nil
 }
 
 func (h *RuntimeHost) handleCardAction(ctx context.Context, params json.RawMessage) (any, error) {

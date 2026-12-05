@@ -55,7 +55,9 @@ COPY apps/station/frame/ ./station/frame/
 COPY apps/applets/ ./applets/
 COPY tooling/plugins/build-lark-plugin.sh ./tooling/plugins/build-lark-plugin.sh
 
-RUN /src/tooling/plugins/build-lark-plugin.sh \
+ARG LARK_PLUGIN_TSP=0
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    LARK_PLUGIN_TSP="${LARK_PLUGIN_TSP}" /src/tooling/plugins/build-lark-plugin.sh \
     /out/plugins/lark \
     /src/station/app
 

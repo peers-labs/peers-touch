@@ -7,7 +7,10 @@
 作用域焦点服从 `UIProvider inputFocus`。explicit（Mobile）模式下，modal
 首次聚焦可读容器；关闭恢复非编辑控件，不唤起此前输入框的软键盘。
 Tab/Shift+Tab 仍可进入输入框并在 modal 内循环。automatic 模式保持既有
-桌面表单初始焦点。不得通过全局 focus 拦截或定时 blur 改写用户直接输入。
+桌面表单初始焦点，优先进入可见输入字段；隐藏文件输入不作为默认编辑目标，
+仍保留上传动作的键盘可达性。不得通过全局 focus 拦截或定时 blur 改写用户直接输入。
+循环只包含可见、可交互的控件，排除被辅助卡片覆盖或 inert 的内容；
+Safari 的系统键盘设置不能使 Tab 离开当前 modal。
 
 BottomSheet 的 HTML 属性绑定在 dialog 根节点，内容由独立 body 滚动。
 表面身份、读屏属性与几何检查不得挂在可能超过视口的滚动内容上。
@@ -386,6 +389,11 @@ Agent 创建使用完整 Profile 编辑器。Escape/遮罩关闭保留草稿，�
 ### Anatomy 与状态所有权
 
 DialogRoot/Title/Description/Body/Footer/Close；ConfirmDialog说明对象、范围、后果。
+
+Web Dialog 的工具表面统一消费公共 Dialog 令牌：18px 面板圆角、16px 内容
+内距、12px 标题和 10px footer 纵向内距；标题与 footer 不画装饰分隔线。
+普通表单和按钮为 36px 高、8px 圆角。次操作为中性底色，最终提交为主按钮；
+字段用中性细边和柔和焦点。原型和产品继承同一公共实现，皮肤只提供颜色与材质。
 
 UI Overlay Owner管modal；Domain/Draft Owner管后果和提交。人员映射：OWNER_UNASSIGNED。
 

@@ -272,6 +272,8 @@ Inside `desktop-web`, long-lived runtimes own projection freshness:
 | `home` | Station-authored Home projection bootstrap, actor-scoped reset, exact recent-conversation handoff, and periodic reconciliation |
 | `evaluation` | Station-authored benchmark, dataset, case, run, result, metrics, and recovery projection; actor-scoped reset, event consumption, and periodic reconciliation |
 | `x-config` | App-scoped signed snapshot cache, secure rollback watermark, bounded foreground refresh, non-authoritative Station suggestions, and non-executable release metadata |
+| `stationConnection` store | Local Station identity, binding, active route, and realtime connection projection from native registry reads and kernel events |
+| `federation` | Authenticated profile and Federation context reads, invalidation on Session or projected Station identity changes, and visible Network reconciliation |
 | `notification` store | Notification list, unread counts, notification presentation state |
 | `navigationBadges` | Cross-surface unread and badge projection |
 | Page components | Rendering, selection, local interaction state only |
@@ -313,6 +315,21 @@ Every business state change visible in Desktop must have two update paths:
 2. **Periodic reconciliation path**: the runtime periodically reloads or syncs the authoritative projection to cover dropped SSE events, reconnects, hidden windows, and process pauses.
 
 If a feature only refreshes on component mount, tab switch, or button click, the implementation is incomplete.
+
+Station registry reads replace the local Station projection even when the
+Station-switch event was missed. A changed identity, including unbinding,
+clears the previous Station's realtime observations. Reads started before a
+known Station or Session change cannot replace the new projection; a failed
+read retains the last successful snapshot in the same scope.
+
+Federation reconciliation first awaits the Station registry read. The
+Federation runtime observes the resulting Station identity and clears its
+profile, contexts, and actor Station directory when that identity changes.
+This invalidates pending Federation responses before new reads begin.
+Only an authenticated session with an active Station starts those reads;
+runtime teardown also prevents a pending Station read from starting them later.
+The visible Network surface requests observation interest, and the runtime
+owns the 30-second reconciliation timer and releases it while hidden.
 
 ## 4. Social Runtime Contract
 
@@ -530,6 +547,12 @@ interface RuntimeDescriptor {
   observations. Call truncation remains explicit and cannot qualify replay provenance.
 - `install` runs once at boot. `bootstrap` runs once per `(actorId, runtime)` pair; the registry guards against duplicate concurrent bootstraps via per-runtime sequence numbers.
 - `app`-scope runtimes (social, moments) do not depend on the active actor at install time; their data either is identity-independent, is itself the source of truth for the active actor, or observes authenticated actor edges through its own bridge logic.
+- `channel` is app-scoped and observes authenticated actor changes through the
+  session bridge. The app runtime registers it, installs it in the deferred
+  projection lane and tears it down on application shutdown. It owns connection
+  list/detail freshness, foreground recovery and periodic reconciliation.
+  Successful connection mutations await a fresh authoritative read after any
+  older in-flight snapshot; pages only render the store and select connections.
 - `settings` is `session`-scoped. Its L1 projections (active account, Agents) are Station-owned; its L2 personalization (language, chat shortcut, provider list filter) is read from the identity-scoped `config.preference` storage per authenticated actor and reset to identity-independent defaults on teardown. See [Client Settings Ownership](../../architecture/platform/client/settings-ownership.md).
 
   The session owner carries the canonical Station PeerID from completed native

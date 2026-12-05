@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise hard-rule scope through real fixture-tree scans."""
 
+import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -10,17 +12,29 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class HardRuleScopeTest(unittest.TestCase):
-    def scan(self, files):
+    def scan(self, files, *, rg_wrapper=None):
         with tempfile.TemporaryDirectory(prefix="pt-hard-rules-") as directory:
-            root = Path(directory)
+            root = Path(directory) / "fixture"
+            root.mkdir()
+            environment = os.environ.copy()
+            if rg_wrapper:
+                executable = shutil.which("rg")
+                self.assertIsNotNone(executable)
+                tools = Path(directory) / "tools"
+                tools.mkdir()
+                wrapper = tools / "rg"
+                wrapper.write_text(rg_wrapper, encoding="utf-8")
+                wrapper.chmod(0o755)
+                environment["PT_REAL_RG"] = executable
+                environment["PATH"] = str(tools) + os.pathsep + environment["PATH"]
             for relative, text in files.items():
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text, encoding="utf-8")
             return subprocess.run(
                 [str(ROOT / "tooling/scripts/review/hard-rules.sh"),
-                 "--fixture-dir", directory],
-                cwd=ROOT, capture_output=True, text=True, check=False,
+                 "--fixture-dir", str(root)],
+                cwd=ROOT, env=environment, capture_output=True, text=True, check=False,
             )
 
     def test_portability_preserves_only_dated_historical_evidence(self):
@@ -78,6 +92,66 @@ class HardRuleScopeTest(unittest.TestCase):
             "tooling/setup.sh": "python3 <<'PY'\nimport sys\nsys.stdout.write('value\\n')\nPY\n",
         })
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_explicit_synthetic_credentials_are_limited_to_test_files(self):
+        result = self.scan({
+            "apps/desktop/src/example.test.tsx":
+                "const response = { secret: 'pt-test-only:issued' };\n",
+            "packages/example/example.spec.js":
+                "const password = 'pt-test-only:password';\n",
+            "packages/ui/composite/src/example/example.copy.ts":
+                "const en = { secret: 'App Secret', password: 'Password' };\n"
+                "const zh = { secret: '密钥，仅显示一次' };\n",
+        })
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        known_token = "ghp_" + "A" * 36
+        for relative, text in (
+            ("apps/desktop/src/example.ts", "const secret = 'pt-test-only:issued';"),
+            ("apps/desktop/src/example.test.tsx", "const response = { secret: 'unmarked-value' };"),
+            ("apps/desktop/src/example.spec.js", "const password = 'pt-test-only:issued.extra';"),
+            ("apps/desktop/src/example.test.js",
+             'const secret = "pt-test-only:issued\'unmarked-value";'),
+            ("apps/desktop/src/example.spec.js",
+             """const response = { password: 'pt-test-only:issued"unmarked-value' };"""),
+            ("packages/example/example.copy.ts", "const secret = 'unmarked-value';"),
+            ("packages/example/example.copy.ts", "const en = { secret: '" + known_token + "' };"),
+            ("apps/desktop/src/example.test.tsx",
+             "const response = { secret: 'pt-test-only:" + known_token + "' };"),
+            ("apps/desktop/src/example.test.tsx",
+             "const secret = 'pt-test-only:issued'; const password = 'unmarked-value';"),
+        ):
+            with self.subTest(path=relative, source=text):
+                result = self.scan({relative: text})
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("[secret-exposure]", result.stdout)
+
+    def test_secret_scan_fails_closed_without_pcre2(self):
+        wrapper = """#!/bin/sh
+for argument in "$@"; do
+  if [ "$argument" = "--pcre2" ]; then
+    echo "PCRE2 unavailable" >&2
+    exit 2
+  fi
+done
+exec "$PT_REAL_RG" "$@"
+"""
+        result = self.scan({
+            "apps/desktop/src/example.test.js":
+                "const secret = 'pt-test-only:issued';\n",
+        }, rg_wrapper=wrapper)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("[secret-scan-error]", result.stdout)
+        self.assertIn("PCRE2 unavailable", result.stdout)
+        self.assertNotIn("hard-rules: pass", result.stdout)
+
+        result = self.scan({
+            "apps/desktop/src/example.ts":
+                "const response = { secret: '" + "ghp_" + "A" * 36 + "' };\n",
+        }, rg_wrapper=wrapper)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("[secret-exposure]", result.stdout)
+        self.assertNotIn("[secret-scan-error]", result.stdout)
 
 
 if __name__ == "__main__":

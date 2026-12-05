@@ -79,6 +79,13 @@ Rules:
   Form selects fill the field track, while ghost selects keep their row's
   allocated width. Alignment belongs to the shared trigger's inner content
   slot, not a page override on the outer button.
+  Clearable selects place a named clear icon inside the field, immediately
+  before the chevron; it appears only when a value exists and cannot activate
+  while disabled. Clearing restores the placeholder and trigger focus.
+  The clear action is separate from the choices, never a menu row. Selected
+  and unselected option labels share one leading edge; checks occupy a fixed
+  trailing track. The popup inherits the trigger's font and density, including
+  compact ghost fields.
 - Collapsible and Accordion use the same leading 14px chevron and start-aligned
   title track, with the shared small gap between them. Long titles wrap.
   Panels keep the parent content's leading edge and shared top inset. Enter
@@ -124,6 +131,23 @@ controls, not two hand-built look-alikes.
   never its internal control geometry or colors.
 
 ## 4. Cards And Surfaces
+
+Dialog is one shared tool surface in `@peers-touch/ui`. Its panel uses an
+18px radius, a 16px content inset, 12px header inset and 10px footer inset;
+header and footer do not draw decorative dividers. Normal fields and buttons
+use 36px height and 8px corners. Fields use the neutral hairline and soft
+focus ring. Secondary actions have a subtle neutral fill without an outline.
+Cancel, Back and entry navigation use Secondary; the final commitment uses
+Primary with the paired action fill and foreground tokens. Quiet remains
+available for low-emphasis utilities and the close icon.
+Prototype and product inherit this recipe from the primitive, including
+portaled content. Hosts provide theme tokens and content layout only;
+descendant text selectors must not overwrite a button's foreground.
+
+`Dialog.companion` adds an auxiliary card in the same modal focus scope.
+`companionWidth` controls its width; the primitive aligns both vertical edges
+and uses the shared spacing between cards. At narrow widths the card covers
+the same Dialog boundary and its content provides a return action.
 
 Surface roles:
 
@@ -291,34 +315,30 @@ Rules:
 
 ## 10. Network Settings Ownership
 
-The desktop **Settings → Network** group is a user surface for account-level
-choices only. It contains exactly three sections: **Your Station**,
-**Discovery**, **Federation**. Operator capabilities live in the Station
-Dashboard, never behind a control in ordinary user Settings.
+Desktop has four Settings groups: General, AI, Channels and Advanced.
+**Advanced → Network** is a read-only view for recognizing the current Station,
+understanding connection trouble and identifying available federation contexts.
+This replaces the former separate Network group and its Station / Discovery /
+Federation management sections. Operator capabilities remain in Station Dashboard.
 
-User-owned (Settings):
+- Show the human Station name first. An access endpoint is an address, not the
+  Station identity; the copyable Station Peer ID belongs in technical details.
+- Separate binding state, realtime-channel connectivity and the current access
+  route. Resolve that route by the binding's active route ID. An absent route is
+  not established; do not pick a candidate to make the page look connected.
+- Direct / relay and historical route verification are useful read-only facts.
+  They do not establish overall service health or the last successful user action.
+- Available federation contexts show only name, service-enabled status and a
+  folded copyable ID. Enabled does not mean online, joined by the user or reachable.
+- Loading, failure and a genuinely empty result are distinct per section.
+  Retain observations on a failed refresh only within the same account and Station,
+  mark them as previous observations, and retry automatically while visible.
+  Invalidate immediately on either identity changing and reject late responses.
 
-- **Your Station**: bound station identity and connection state, authorized
-  device list/revoke, and **Switch station**, which is sign-out: return to
-  onboarding to pick another station and account, keeping local conversations.
-  Relay mounts, seeds, locator sequence, and transport telemetry are operator
-  concepts and must not appear here.
-- **Discovery**: account discoverability. A master switch (hidden ↔ federated),
-  per-federation visibility choices whose previous values are remembered while
-  hidden and restored on re-show, the exact handle, and a separate reachability
-  policy (who can send requests). Discoverability and reachability are distinct.
-- **Federation**: the federations this station has joined — join by endpoint,
-  leave (local conversations/contacts are kept; routing and discoverability in
-  that federation stop), member/operator role, and member-station count.
-  Creating/governing federations is an operator action; users with the operator
-  role get a "Manage in Station Dashboard" affordance, not inline governance.
-
-Designed-but-unshipped capabilities (per-federation visibility matrix,
-inbound request policy enforcement, cross-station directory) MUST render a
-visible **Pending backend** marker and be read-only/disabled — never a live
-control that silently does nothing. Fabricated operational numbers (peer/seed
-counts, per-federation degraded/unreachable health, visible-actor totals) are
-forbidden on user cards unless backed by a real endpoint.
+Use shared list, copy and disclosure components; retain the Settings scroll owner
+and compact geometry. No refresh, join, leave, switch, discovery, device-management
+or operator controls appear here. Do not render keys, tokens, registry internals,
+invented latency, peer counts, membership roles or synchronization progress.
 
 ## 11. Covered UX Dimensions
 

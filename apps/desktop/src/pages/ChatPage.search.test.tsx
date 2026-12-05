@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
+import { UIProvider } from '@peers-touch/ui';
 
 const chat = {
   messages: [],
@@ -28,14 +29,17 @@ vi.mock('../components/agent/workbench/DocumentArtifactPanel', () => ({
 
 import { ChatPage } from './ChatPage';
 
-it('gives the real library search button a name independently of its tooltip', () => {
+it('keeps accessible search first in the single rail without a duplicate title header', () => {
+  vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }));
   const host = document.createElement('div');
-  host.innerHTML = renderToStaticMarkup(<ChatPage />);
-  const header = host.querySelector('[data-pt-agent-conversation-header]')!;
-  const buttons = header.querySelectorAll('[role="button"]');
-  expect(buttons).toHaveLength(1);
+  host.innerHTML = renderToStaticMarkup(<UIProvider><ChatPage /></UIProvider>);
+  const rail = host.querySelector('[data-pt-workbench-rail]')!;
+  const buttons = rail.querySelectorAll('button');
+  expect(buttons).toHaveLength(7);
   expect(buttons[0].getAttribute('aria-label')).toBe('agent.chat.search.open');
-  expect(buttons[0].getAttribute('tabindex')).toBe('0');
-  expect(header.querySelector('input')).toBeNull();
-  expect(header.querySelector('strong')?.textContent).toBe('Current topic');
+  expect(buttons[0].getAttribute('data-pt-workbench-rail-item')).toBe('search');
+  expect(rail.querySelector('input')).toBeNull();
+  expect(host.querySelector('[data-pt-agent-conversation-header]')).toBeNull();
+  expect(host.textContent).not.toContain('Current topic');
+  vi.unstubAllGlobals();
 });

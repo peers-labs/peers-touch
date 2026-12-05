@@ -144,6 +144,7 @@ export function TurnAttribution({
         aria-label={t('chat.message.attribution.sources')}
       >
         {groups.map((group) => {
+          if (group.kind === TurnAttributionKind.MEMORY) return null;
           const meta = KIND_META.get(group.kind);
           if (!meta) return null;
           const kindLabel = t(`chat.message.attribution.kind.${meta.localeKey}`);

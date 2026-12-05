@@ -8,6 +8,7 @@ import {
   formatChatAttachmentSize,
 } from '@peers-touch/client-chat-core';
 import {
+  AvatarEdit,
   Button as PtButton,
   Dialog,
   IconButton,
@@ -21,7 +22,6 @@ import {
 } from '@peers-touch/ui';
 import {
   BellOff,
-  Camera,
   ExternalLink,
   FileText,
   Film,
@@ -1215,15 +1215,17 @@ export function ChatDetailPanel() {
               <div className="sc-detail__banner-veil" />
             </div>
             <div className="sc-detail__group-avatar-row">
-              {/* Avatar with edit overlay */}
-              <div
+              <AvatarEdit
                 className="sc-detail__group-avatar"
+                label={t('chat.social.detail.changeGroupAvatar')}
+                busy={groupAvatarUploading}
                 data-chat-group-avatar={groupAvatarUploading ? 'uploading' : 'idle'}
-                onClick={() => {
-                  if (!groupAvatarUploading) void handleGroupAvatarClick();
-                }}
+                action={groupAvatarUploading ? <PtSpin size="small" />
+                  : <IconButton actionId="chat-detail-change-group-avatar" iconId="camera" iconSize={12}
+                    density="compact" emphasis="secondary" label={t('chat.social.detail.changeGroupAvatar')}
+                    onActivate={() => void handleGroupAvatarClick()} />}
               >
-                <div className="sc-detail__group-avatar-tile">
+                <span className="sc-detail__group-avatar-tile">
                   <GroupSquareAvatar
                     conversationId={activeUlid || ''}
                     remoteUrl={groupAvatarUrl || undefined}
@@ -1239,11 +1241,8 @@ export function ChatDetailPanel() {
                     size={72}
                     radius={18}
                   />
-                </div>
-                <span className="sc-detail__group-avatar-edit">
-                  {groupAvatarUploading ? <PtSpin size="small" /> : <Camera size={12} />}
                 </span>
-              </div>
+              </AvatarEdit>
             </div>
             {/* Editable group name */}
             <div className="sc-detail__group-name-row">

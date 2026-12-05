@@ -9,8 +9,11 @@
     "./auth": "./src/auth/index.ts",
     "./chat": "./src/chat/index.ts",
     "./channels": "./src/channels/index.ts",
+    "./bots": "./src/bots/index.ts",
+    "./account": "./src/account/index.ts",
     "./profile": "./src/profile/index.ts",
     "./settings": "./src/settings/index.ts",
+    "./network": "./src/network/index.ts",
     "./search.css": "./src/search/search.css"
   },
   "scripts": {

@@ -100,6 +100,19 @@ their clipping ancestors and hit-testable before clicking.
 
 ### Settings choice and phase surfaces
 
+The 2026-12-03 Lark screenshot showed that sharing a component name did not
+guarantee its appearance: the prototype still privately repainted Dialog
+while production inherited the older geometry. A broad account `span`
+selector also changed the primary button's text to secondary gray.
+Dialog geometry and its field/button recipe now live in peers-ui and
+the token package; the prototype override was removed. Account metadata
+selectors address only their direct text children. Cancel, Back and login
+entry use filled Secondary buttons; final commitment uses Primary.
+The battery rejects Dialog dividers, radius drift, unfilled Secondary
+actions and child text color overriding the Button. Exercise the actual
+portaled dialog as the battery root in both themes; compare prototype and
+native screenshots, not just imported component names.
+
 The follow-up MCP screenshot exposed a chevron stuck immediately after its
 short caption and a page-owned native disclosure marker. `space-between`
 on Select's outer Button did not align the two inner children because Button
@@ -195,6 +208,22 @@ the trigger, lets the label shrink and reserves the trailing glyph.
 craft battery measure the actual arrow edge and label bounds, including RTL.
 Check short/long/selected/empty values and expanded panels at wide and narrow
 sizes; never repair this through Settings-specific `.pt-*` overrides.
+
+The 2026-12-04 Lark detail exposed another shared Select defect: the selected
+check preceded its label, the compact trigger and portaled options inherited
+different typography, and Clear was rendered as an extra menu row. Select
+now places an independent clear action inside the field before the chevron,
+reserves its caption space, and puts option checks in a fixed trailing lane.
+The popup copies the live trigger font because its portal has a different
+ancestor. Controlled `undefined` is an empty value, not a fallback to a stale
+local selection. Component tests cover clearing, disabled and numeric-zero
+values, multi-select, keyboard activation and query reset. The existing craft
+battery checks clear geometry, option fonts, label axes and the retired menu
+row; verify field/ghost, long labels, both themes and narrow bounds.
+WebKit under-sized the flex option's intrinsic CJK width even when Chromium
+kept the short language label on one line. Option label and check now use
+explicit grid tracks; verify short language labels in WebKit as well as
+bounded long labels before the native installation.
 
 ### Embedded writing insets and expanded bounds
 

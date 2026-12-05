@@ -29,6 +29,7 @@ func (h *ProvisioningHandlers) HandleStart(
 		ctx, actorPTID(ctx), req.GetAppName(),
 		req.GetAppDescription(), req.GetRegion(),
 		req.GetAuthentication(), req.GetJobId(),
+		channelsvc.AccountLoginOptions{RestoreOnly: req.GetRestoreOnly(), ForceLogin: req.GetForceLogin()},
 	)
 	if err != nil {
 		return nil, err
@@ -50,6 +51,7 @@ func (h *ProvisioningHandlers) HandlePoll(
 		return nil, err
 	}
 	response := &model.PollChannelProvisioningResponse{
+		Region: view.Region,
 		Status: view.Status, ErrorMessage: view.ErrorMessage,
 		ConsoleUrl: view.ConsoleURL, RecoveryAction: view.RecoveryAction,
 		Steps:                      make([]*model.ProvisioningStep, 0, len(view.Steps)),
@@ -59,7 +61,7 @@ func (h *ProvisioningHandlers) HandlePoll(
 	}
 	if view.Account != nil {
 		response.Account = &model.ProvisioningAccount{UserId: view.Account.UserID, Name: view.Account.Name,
-			TenantId: view.Account.TenantID, TenantName: view.Account.TenantName}
+			TenantId: view.Account.TenantID, TenantName: view.Account.TenantName, AvatarUrl: view.Account.AvatarURL}
 	}
 	for _, app := range view.Applications {
 		response.Applications = append(response.Applications, &model.ProvisioningApplication{AppId: app.AppID, Name: app.Name})
@@ -82,7 +84,7 @@ func (h *ProvisioningHandlers) HandlePoll(
 }
 
 func (h *ProvisioningHandlers) HandleContinue(ctx context.Context, req *model.ContinueChannelProvisioningRequest) (*model.ContinueChannelProvisioningResponse, error) {
-	if err := h.coordinator.Continue(ctx, actorPTID(ctx), req.GetJobId(), req.GetSessionId(), req.GetAppId(), req.GetAppName()); err != nil {
+	if err := h.coordinator.Continue(ctx, actorPTID(ctx), req.GetJobId(), req.GetSessionId(), req.GetAppId(), req.GetAppName(), req.GetAvatarDataUrl()); err != nil {
 		return nil, err
 	}
 	return &model.ContinueChannelProvisioningResponse{}, nil

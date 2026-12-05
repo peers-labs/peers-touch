@@ -207,7 +207,15 @@ export function useDrawerAssembly(options: {
     commit.current?.(intent);
     catalog.move(intent);
   };
-  const pose = resolveDrawerAssembly(stage, catalog.value, work.value, inner.value, stageHeight);
+  const allocation = resolveDrawerAssembly(stage, catalog.value, work.value, inner.value, stageHeight);
+  const pose = {
+    ...allocation,
+    // Intent is published before the guide's first frame. Do not expose
+    // the old closed stop as interactive while an opening task is pending.
+    catalogInteractive: allocation.catalogInteractive
+      && (!open || work.value === 1)
+      && (!leaf || inner.value > 0),
+  };
   const setCatalogBoundary = (boundary: number, direction: ForceDirection = 0) => {
     cancelDrag();
     const range = catalogBounds(stage, work.live.current);

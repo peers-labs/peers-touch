@@ -10,10 +10,12 @@ export const geometry = {
   space: { xxs: 4, xs: 8, sm: 12, md: 16, lg: 20, xl: 24, xxl: 32 },
   control: { compact: 28, searchCompact: 34, row: 30, menu: 30, normal: 36, comfortable: 44 },
   frame: { inset: 4 },
-  avatar: { navigation: { size: 36, radius: 6 }, catalog: { size: 36, radius: 6 } },
+  dialog: { radius: 18, controlRadius: 8, headerInset: 12, footerInset: 10, titleSize: 16 },
+  avatar: { navigation: { size: 36, radius: 6 }, catalog: { size: 36, radius: 6 }, edit: { inset: 6, corner: -4 } },
   composer: { radius: 8, inset: 6, outerInset: 8, inputPadding: '12px 16px 8px', collapsedRows: 1, expandedRows: 4, maximumRows: 10 },
   chatRail: { defaultWidth: 300, minWidth: 64, rowsMinWidth: 144, toolsMinWidth: 160, rowHeight: 48, maxWidth: 360, keyboardStep: 16, resizeHitWidth: 10 },
   conversationIndex: { rowHeight: 56, listHeight: 336, maximumTicks: 64, highlightDuration: 1600 },
+  scrollbar: { gutter: 10, thumbInset: 3, idleDelay: 600 },
   drawer: { work: { minimum: 200, usable: 280, reading: 480, compactTools: 400, sideActionRail: 720 }, leaf: { width: 320 } },
   icon: { compact: 16, normal: 18, comfortable: 20 },
   font: {
@@ -133,12 +135,15 @@ export function tokenVariables(mode: 'light' | 'dark'): Record<string, string> {
   out['--pt-composer-outer-inset'] = `${geometry.composer.outerInset}px`;
   out['--pt-composer-input-padding'] = geometry.composer.inputPadding;
   out['--pt-frame-inset'] = `${geometry.frame.inset}px`;
+  for (const [key, value] of Object.entries(geometry.dialog)) out[`--pt-dialog-${key}`] = `${value}px`;
   out['--pt-avatar-navigation-size'] = `${geometry.avatar.navigation.size}px`;
   out['--pt-avatar-navigation-radius'] = `${geometry.avatar.navigation.radius}px`;
   out['--pt-avatar-catalog-size'] = `${geometry.avatar.catalog.size}px`;
   out['--pt-avatar-catalog-radius'] = `${geometry.avatar.catalog.radius}px`;
   out['--pt-chat-session-row-height'] = `${geometry.chatRail.rowHeight}px`;
   out['--pt-conversation-index-row-height'] = `${geometry.conversationIndex.rowHeight}px`;
+  out['--pt-scrollbar-gutter'] = `${geometry.scrollbar.gutter}px`;
+  out['--pt-scrollbar-thumb-inset'] = `${geometry.scrollbar.thumbInset}px`;
   for (const [key, value] of Object.entries(geometry.motion)) out[`--pt-motion-${key}`] = typeof value === 'number' ? `${value}ms` : value;
   out['--pt-font'] = geometry.font.sans;
   out['--pt-mono'] = geometry.font.mono;

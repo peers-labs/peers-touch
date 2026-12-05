@@ -37,7 +37,7 @@
       "a typing indicator appears between send and first chunk arrival",
       "token count and model name are displayed on completed assistant messages",
       "conversation history is scrollable and loads older messages on demand",
-      "copy and regenerate actions are visible in the primary action bar without expanding a dropdown"
+      "copy and regenerate actions appear in the primary action bar on hover or keyboard focus without expanding a dropdown"
     ]
   },
   "negative": [

@@ -373,6 +373,7 @@ Treat these as blocking unless the user explicitly asks for exploratory review:
 |---|---|
 | `debug-statement` | raw `console.log`, `print`, `println!`, `fmt.Println`, `debugPrint`, or equivalent debug output |
 | `secret-exposure` | hardcoded secrets, tokens, passwords, private keys, or credentials |
+| `secret-scan-error` | credential scanning failed; unavailable scanning cannot count as no credentials found |
 | `generated-file-edit` | manual edits to generated `.pb.go`, `.pb.dart`, prost `.rs`, or proto outputs |
 | `proto-first` | shared model or inter-app contract defined outside `model/domain/*.proto` |
 | `mock-api` | No mock frontend-backend collaborative APIs unless explicitly approved |

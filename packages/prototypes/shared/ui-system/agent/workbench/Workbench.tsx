@@ -23,7 +23,6 @@ import type { WorkbenchGeometry, WorkbenchState } from './useWorkbench';
 import { SummaryDock } from './docks/SummaryDock';
 import { createFileWorkspace, FileDock, type FileWorkspaceState } from './docks/FileDock';
 import { BrowserDock } from './docks/BrowserDock';
-import { createBrowserSession } from './docks/browser-state';
 import type { BrowserSessionState } from './types';
 import { createTerminalWorkspace, TerminalDock, type TerminalWorkspaceState } from './docks/TerminalDock';
 import type { WorkspaceChoice } from '../conversation/composer-data';
@@ -46,9 +45,7 @@ interface WorkbenchProps {
 export function Workbench({ messages, title, agentName, workspace, workbench, geometry, conversation }: WorkbenchProps) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
-  const [terminals, setTerminals] = useState<Record<string, TerminalWorkspaceState>>({});
-  const [files, setFiles] = useState<Record<string, FileWorkspaceState>>({});
-  const [browser, setBrowser] = useState(createBrowserSession);
+  const { terminals, setTerminals, files, setFiles, browser, setBrowser, clearFileLocation } = workbench;
   const initialTerminal = useMemo(() => createTerminalWorkspace(workspace), [workspace.id, workspace.kind, workspace.detail]);
   const terminal = terminals[workspace.id] ?? initialTerminal;
   const initialFile = useMemo(createFileWorkspace, [workspace.id]);
@@ -56,20 +53,28 @@ export function Workbench({ messages, title, agentName, workspace, workbench, ge
   const location = workbench.fileLocation;
   useEffect(() => {
     if (!location) return;
+    const tool = messages.flatMap(message => message.parts
+      ? message.parts.flatMap(part => part.kind === 'tool' ? [part.tool] : [])
+      : message.tools ?? []).find(tool => tool.kind === 'file-write' && tool.path === location.path && tool.diffAfter !== undefined);
     setFiles(previous => ({ ...previous, [location.workspaceId]: {
       ...(previous[location.workspaceId] ?? createFileWorkspace()),
       openedPath: location.path,
+      ...(tool ? { previews: { ...previous[location.workspaceId]?.previews, [location.path]: {
+        path: location.path, name: location.path.split('/').pop() ?? location.path,
+        content: tool.diffAfter!, diffBefore: tool.diffBefore, diffAfter: tool.diffAfter,
+      } } } : {}),
     } }));
-  }, [location]);
+    clearFileLocation();
+  }, [location, messages, setFiles, clearFileLocation]);
 
   if (!workbench.panelOpen || geometry.maximum <= 0) {
-    return <FloatingRail t={t} onOpen={workbench.openTool} />;
+    return null;
   }
 
   return (
-    <div className="pa-workbench-layer" style={{ width: geometry.size }} data-pt-wb-overlay>
     <ResizablePanel
       size={geometry.size}
+      defaultSize={420}
       onSizeChange={workbench.setPanelWidth}
       minimum={geometry.minimum}
       maximum={geometry.maximum}
@@ -101,27 +106,6 @@ export function Workbench({ messages, title, agentName, workspace, workbench, ge
           )}
       </div>
     </ResizablePanel>
-    </div>
-  );
-}
-
-function FloatingRail({ t, onOpen }: { t: Translate; onOpen: (id: WorkbenchToolId) => void }) {
-  return (
-    <Flex direction="column" align="center" gap={2} className="pa-wb-rail"
-      aria-label={t('agent.workbench.title')} data-pt-wb-rail>
-      {WORKBENCH_TOOLS.map(tool => (
-        <IconButton
-          key={tool.id}
-          actionId={`wb.rail.${tool.id}`}
-          iconId={tool.iconId}
-          iconSize={16}
-          label={t(tool.labelKey)}
-          emphasis="quiet"
-          data-pt-wb-rail-item={tool.id}
-          onActivate={() => onOpen(tool.id)}
-        />
-      ))}
-    </Flex>
   );
 }
 

@@ -69,9 +69,13 @@ def choose_fixture_model(runner: AgentNativeJourney, fixture: dict[str, str]) ->
         f'[data-pt-agent-model-provider="{fixture["providerId"]}"]'
         f'[data-pt-agent-model-id="{fixture["modelId"]}"]', "select the exact Station model",
     )
-    runner.wait_visible_element(
-        f'{picker} [title="{fixture["displayName"]}"]', "selected model on the composer",
+    selected = runner.wait_visible_element(
+        f'{picker}[data-pt-agent-selected-provider="{fixture["providerId"]}"]'
+        f'[data-pt-agent-selected-model="{fixture["modelId"]}"]',
+        "selected model on the composer",
     )
+    require(fixture["displayName"] in selected["text"],
+            "The selected composer model lost its visible display name")
 
 
 def remove_owned_failed_fixture(runner: AgentNativeJourney) -> None:

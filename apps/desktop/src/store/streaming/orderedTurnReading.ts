@@ -167,3 +167,10 @@ export function orderedReadingText(
     return `\nResult (${row.toolName}):\n${tool?.result ?? ''}\n`;
   }).join('\n');
 }
+
+/** The trailing text is the answer; earlier text and all tool rows are process. */
+export function splitTurnReading(rows: readonly OrderedTurnReadingRow[]) {
+  const tail = rows[rows.length - 1];
+  const answer = tail?.kind === 'text' ? tail : undefined;
+  return { process: answer ? rows.slice(0, -1) : rows.slice(), answer };
+}

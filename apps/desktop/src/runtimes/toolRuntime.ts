@@ -441,7 +441,8 @@ export function resolveToolCallProjection(
   source: ToolCallInfo,
   projection: ToolProjection | undefined,
 ): ToolCallInfo {
-  if (!projection) return source;
+  if (!projection || projection.toolCallId !== source.id || projection.toolName !== source.name
+    || projection.decisionRevision < (source.decisionRevision ?? 0)) return source;
 
   const sourceIsTerminal = isTerminalToolStatus(source.status);
   const projectionAddsTypedTerminalOutcome = (
@@ -469,9 +470,14 @@ export function resolveToolCallProjection(
       && !projectionAddsTypedTerminalOutcome
       && !projectionRetainsWaitingApproval
     )
-    || projection.decisionRevision < (source.decisionRevision ?? 0)
   ) {
-    return source;
+    // A terminal live receipt owns its result, while original diagnostics may
+    // arrive later with the execution device needed to reopen its location.
+    if (projection.status !== source.status) return source;
+    const executionOwner = source.executionOwner ?? projection.executionOwner;
+    const targetDeviceId = source.targetDeviceId ?? projection.targetDeviceId;
+    return executionOwner === source.executionOwner && targetDeviceId === source.targetDeviceId
+      ? source : { ...source, executionOwner, targetDeviceId };
   }
   return { ...source, ...toToolCallInfo(projection) };
 }
@@ -854,6 +860,7 @@ class ToolRuntime implements RuntimeDescriptor {
 
   async reconcileMessages(
     messages: readonly ToolProjectionMessage[],
+    options: { requireDevice?: boolean } = {},
   ): Promise<boolean> {
     const generation = this.generation;
     const toolCallsByTurn = new Map<string, Map<string, ToolCallInfo>>();
@@ -864,6 +871,8 @@ class ToolRuntime implements RuntimeDescriptor {
         return (
           !current
           || current.pending
+          || (options.requireDevice && !current.targetDeviceId
+            && current.executionOwner !== ToolExecutionOwner.STATION)
           || current.status === 'unknown_side_effect'
           || (current.status === 'error' && !current.decisionErrorCode)
         );

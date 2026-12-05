@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readToolFileChanges } from './toolFileChanges';
+import { readToolFileChanges, readToolFileLocations } from './toolFileChanges';
 import type { ToolCallInfo } from '../store/chat';
 
 const receipt = (diff_stats: unknown, extra = {}): ToolCallInfo => ({
@@ -8,6 +8,17 @@ const receipt = (diff_stats: unknown, extra = {}): ToolCallInfo => ({
 });
 
 describe('file change receipt projection', () => {
+  it('opens exact applied paths and refuses a substituted receipt', () => {
+    const tool = receipt({ added: 1, deleted: 0 }, { path: '/root/a.ts' });
+    expect(readToolFileLocations(tool)).toEqual(['/root/a.ts']);
+    expect(readToolFileLocations({ ...tool, pending: true })).toEqual([]);
+    expect(readToolFileLocations({ ...tool, result: JSON.stringify({ callId: 'foreign', output: { path: '/root/a.ts' } }) })).toEqual([]);
+    expect(readToolFileLocations({ ...tool, result: JSON.stringify({ toolName: 'foreign', path: '/root/a.ts' }) })).toEqual([]);
+    expect(readToolFileLocations({ ...tool, name: 'local_file_patch', status: 'error',
+      result: JSON.stringify({ output: { files: [
+        { path: '/root/a.ts', status: 'applied' }, { path: '/root/b.ts', status: 'not_applied' },
+      ] } }) })).toEqual(['/root/a.ts']);
+  });
   it('counts only applied members of a partial multi-file patch', () => {
     const tool: ToolCallInfo = {
       id: 'patch', name: 'local_file_patch', status: 'error',

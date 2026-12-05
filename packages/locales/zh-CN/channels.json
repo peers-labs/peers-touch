@@ -1,4 +1,7 @@
 {
+  "channels.provisioning.operationFailed": "暂时无法完成此步骤。请检查 Station 连接后重试。",
+  "channels.provisioning.continueFailed": "暂时无法准备应用。已保留账号和输入，请重新检查。",
+  "channels.provisioning.bindingMissing": "未返回连接信息。请重新检查应用后再连接。",
   "channels.schema.qrUnavailable": "当前空间无法显示可扫描的码，请扩大窗口或打开授权链接。",
   "channels.title": "频道",
   "channels.subtitle": "连接到消息平台，以真实机器人身份运行。用户可以通过 Telegram、飞书或 Slack 与你的 AI 助手对话。",

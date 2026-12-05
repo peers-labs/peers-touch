@@ -98,10 +98,11 @@ export const useChannelStore = createDesktopStore<ChannelState>(
       if (!actorPtid) return;
       const epoch = projectionEpoch;
       const sequence = ++bindingLoadSequence;
-      set({
-        phase: get().bindings.length > 0 ? 'ready' : 'loading',
-        error: null,
-      });
+      // An acquired empty collection is just as stable as populated rows.
+      // Reconciliation keeps the last result (and error) until the read settles.
+      if (get().lastLoadedAt === null) {
+        set({ phase: 'loading', error: null });
+      }
       try {
         const bindings = await api.listChannelBindings();
         if (

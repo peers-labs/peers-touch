@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, StrictMode } from 'react';
+import { createInstance } from 'i18next';
+import { I18nextProvider } from 'react-i18next';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from '@bufbuild/protobuf';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChannelAppAuthentication, ChannelBindingInfoSchema, PollChannelProvisioningResponseSchema,
+import { ChannelAppAuthentication, ChannelBindingInfoSchema, ContinueChannelProvisioningResponseSchema, PollChannelProvisioningResponseSchema,
   StartChannelProvisioningResponseSchema, ValidateChannelAppResponseSchema } from '../../../gen/proto/domain/channel/channel_pb';
 import { channelActions } from '../../../services/channelActions';
 import { useLarkBinding, type LarkBindingHost } from './useLarkBinding';
+import englishChannels from '../../../../../../packages/locales/en/channels.json';
 
 vi.mock('../../../services/channelActions', () => ({ channelActions: {
   validateApp: vi.fn(), updateBinding: vi.fn(), createBinding: vi.fn(),
@@ -23,9 +26,13 @@ const binding = create(ChannelBindingInfoSchema, {
   region: 'feishu', agentId: 'keep-agent', authentication: ChannelAppAuthentication.APP_SECRET,
 });
 const connected = vi.fn();
-function Harness({ host }: { host: LarkBindingHost }) {
+const testI18n = createInstance();
+function Model({ host }: { host: LarkBindingHost }) {
   current = useLarkBinding(host);
   return null;
+}
+function Harness({ host }: { host: LarkBindingHost }) {
+  return <I18nextProvider i18n={testI18n}><Model host={host} /></I18nextProvider>;
 }
 function render(host: LarkBindingHost) {
   act(() => root.render(<Harness host={host} />));
@@ -36,7 +43,8 @@ async function action(name: Parameters<typeof current.intents.onAction>[0]) {
 function field<K extends keyof typeof current.model.draft>(key: K, value: typeof current.model.draft[K]) {
   act(() => current.intents.onField(key, value));
 }
-beforeEach(() => {
+beforeEach(async () => {
+  await testI18n.init({ lng: 'en', keySeparator: false, resources: { en: { channels: englishChannels } } });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
   container = document.createElement('div');
@@ -56,6 +64,174 @@ afterEach(() => {
 });
 
 describe('Lark binding host actions', () => {
+  it('keeps app edits and connection intents disabled until the account is ready', async () => {
+    vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
+      sessionId: 'login-session', jobId: 'login-job', qrPayload: 'scan',
+    }));
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'wait_scan',
+    }));
+    await act(async () => { render({ draft: { name: '', description: '', region: 'feishu' },
+      onDraftChange: vi.fn(), onBack: vi.fn(), onConnected: connected }); });
+    field('name', 'Premature app');
+    act(() => current.intents.onMode('existing'));
+    await current.intents.onAvatarFiles([new File(['image'], 'avatar.png', { type: 'image/png' })]);
+    await action('direct');
+    await action('check');
+    await action('continue');
+    await action('connect');
+    expect(current.model.entry).toBe('account');
+    expect(current.model.mode).toBe('managed');
+    expect(current.model.draft.name).toBe('');
+    expect(current.model.draft.avatarDataUrl).toBe('');
+    expect(channelActions.validateApp).not.toHaveBeenCalled();
+    expect(channelActions.continueProvisioning).not.toHaveBeenCalled();
+    expect(channelActions.confirmProvisioning).not.toHaveBeenCalled();
+    expect(channelActions.createBinding).not.toHaveBeenCalled();
+  });
+  it('retires the account job before validating and creating a direct binding', async () => {
+    const account = { name: 'Signed-in developer', tenantName: 'Enterprise' };
+    vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
+      sessionId: 'account-session', jobId: 'account-job',
+    }));
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'account_ready', account,
+    }));
+    vi.mocked(channelActions.createBinding).mockResolvedValue(create(ChannelBindingInfoSchema, { bindingId: 'direct-binding' }));
+    await act(async () => { render({ draft: { name: 'Bot', description: '', region: 'feishu' },
+      onDraftChange: vi.fn(), onBack: vi.fn(), onConnected: connected }); });
+    await action('direct');
+    expect(channelActions.cancelProvisioning).toHaveBeenCalledWith('account-session', 'account-job');
+    expect(current.model.entry).toBe('direct');
+    expect(current.model.phase).toBe('form');
+    expect(current.model.account).toEqual({ ...account, avatarUrl: undefined });
+    field('appId', ' cli_direct ');
+    field('appSecret', 'direct-secret');
+    await action('check');
+    await action('connect');
+    expect(channelActions.validateApp).toHaveBeenCalledWith(expect.objectContaining({
+      providerAppId: 'cli_direct', appSecret: 'direct-secret',
+    }));
+    expect(channelActions.createBinding).toHaveBeenCalledWith(expect.objectContaining({
+      providerAppId: 'cli_direct', appSecret: 'direct-secret', appMode: 'custom',
+    }));
+    expect(channelActions.confirmProvisioning).not.toHaveBeenCalled();
+    expect(connected).toHaveBeenCalledWith('direct-binding');
+  });
+  it('retains the signed-in account while Back restores its new app job', async () => {
+    const account = { name: 'Saved developer', tenantName: 'Enterprise', avatarUrl: 'https://cdn.example/account.png' };
+    vi.mocked(channelActions.startProvisioning)
+      .mockResolvedValueOnce(create(StartChannelProvisioningResponseSchema, { sessionId: 'old-session', jobId: 'old-job' }))
+      .mockResolvedValueOnce(create(StartChannelProvisioningResponseSchema, { sessionId: 'restored-session', jobId: 'restored-job' }));
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'account_ready', account,
+    }));
+    await act(async () => { render({ draft: { name: 'Kept name', description: '', region: 'feishu' },
+      onDraftChange: vi.fn(), onBack: vi.fn(), onConnected: connected }); });
+    await action('direct');
+    field('appId', 'cli_direct');
+    field('appSecret', 'transient-secret');
+    let finishPoll!: (value: Awaited<ReturnType<typeof channelActions.pollProvisioning>>) => void;
+    vi.mocked(channelActions.pollProvisioning).mockImplementationOnce(() => new Promise(resolve => { finishPoll = resolve; }));
+    await action('back');
+    expect(current.model.entry).toBe('account');
+    expect(current.model.phase).toBe('account_ready');
+    expect(current.model.account).toEqual(account);
+    expect(current.model.busy).toBe(true);
+    expect(current.model.draft).toMatchObject({ name: 'Kept name', appId: '', appSecret: '' });
+    expect(channelActions.startProvisioning).toHaveBeenLastCalledWith(expect.objectContaining({
+      restoreOnly: true, forceLogin: false, jobId: undefined,
+    }));
+    await act(async () => { finishPoll(create(PollChannelProvisioningResponseSchema, { status: 'account_ready', account })); });
+    expect(current.model.busy).toBe(false);
+  });
+  it('submits the selected Bot avatar only for a new app and projects the provider result', async () => {
+    vi.useFakeTimers();
+    vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
+      sessionId: 'avatar-session', jobId: 'avatar-job',
+    }));
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'account_ready', account: { name: 'Account', tenantName: 'Enterprise' },
+    }));
+    vi.mocked(channelActions.continueProvisioning).mockResolvedValue(create(ContinueChannelProvisioningResponseSchema));
+    await act(async () => { render({ draft: { name: 'Bot', description: '', region: 'feishu' },
+      onDraftChange: vi.fn(), onBack: vi.fn(), onConnected: connected }); });
+    field('avatarDataUrl', 'data:image/png;base64,fixture');
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'ready', bot: { appId: 'cli_bot', appName: 'Bot', avatarUrl: 'https://cdn.example/bot.png' },
+    }));
+    await action('continue');
+    expect(channelActions.continueProvisioning).toHaveBeenCalledWith(expect.objectContaining({
+      appId: '', avatarDataUrl: 'data:image/png;base64,fixture',
+    }));
+    expect(current.model.appIdentity?.avatarUrl).toBe('https://cdn.example/bot.png');
+    expect(current.model.account?.name).toBe('Account');
+  });
+  it('localizes a transport operation key when no detailed failure is available', async () => {
+    render({ binding, onBack: vi.fn(), onConnected: connected });
+    vi.mocked(channelActions.validateApp).mockRejectedValueOnce(new Error('channels.provisioning.continueFailed'));
+    await action('check');
+    expect(current.model.error).toBe(englishChannels['channels.provisioning.continueFailed']);
+    expect(current.model.error).not.toContain('channels.provisioning');
+  });
+  it('restores the saved account under StrictMode and uses its detected platform', async () => {
+    vi.useFakeTimers();
+    let starts = 0;
+    vi.mocked(channelActions.startProvisioning).mockImplementation(async input => {
+      expect(input.restoreOnly).toBe(true);
+      starts++;
+      return create(StartChannelProvisioningResponseSchema, { sessionId: `restored-${starts}`, jobId: `job-${starts}` });
+    });
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'account_ready', region: 'lark', account: { name: 'Saved account', tenantName: 'Enterprise',
+        avatarUrl: 'https://cdn.example/account.png' },
+    }));
+    const host = { draft: { name: '', description: '', region: 'feishu' as const },
+      onDraftChange: vi.fn(), onBack: vi.fn(), onConnected: connected };
+    await act(async () => { root.render(<StrictMode><Harness host={host} /></StrictMode>); });
+    expect(current.model.phase).toBe('account_ready');
+    expect(current.model.account?.name).toBe('Saved account');
+    expect(current.model.account?.avatarUrl).toBe('https://cdn.example/account.png');
+    expect(current.model.draft.platform).toBe('lark');
+    expect(current.model.busy).toBe(false);
+    expect(channelActions.cancelProvisioning).toHaveBeenCalledWith('restored-1', 'job-1');
+    expect(channelActions.continueProvisioning).not.toHaveBeenCalled();
+  });
+  it('reads the continuation failure and retains the signed-in account for retry', async () => {
+    vi.useFakeTimers();
+    vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
+      sessionId: 'account-session', jobId: 'account-job',
+    }));
+    const account = { name: 'Signed-in developer', tenantName: 'Enterprise', avatarUrl: 'https://cdn.example/account.png' };
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'account_ready', account,
+    }));
+    render({ draft: { name: 'Retained app name', description: '', region: 'feishu' },
+      onDraftChange: vi.fn(), onBack: vi.fn(), onConnected: connected });
+    await act(async () => {});
+    vi.mocked(channelActions.continueProvisioning).mockRejectedValueOnce(new Error('channels.provisioning.continueFailed'));
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'account_ready', account, errorMessage: 'Station service identity is not configured',
+    }));
+    await action('continue');
+    expect(current.model.phase).toBe('account_ready');
+    expect(current.model.account).toEqual(account);
+    expect(current.model.error).toBe('Station service identity is not configured');
+    expect(current.model.draft.name).toBe('Retained app name');
+    expect(current.model.busy).toBe(false);
+    vi.mocked(channelActions.continueProvisioning).mockResolvedValueOnce(create(ContinueChannelProvisioningResponseSchema));
+    vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+      status: 'provisioning', account,
+    }));
+    await action('continue');
+    expect(channelActions.continueProvisioning).toHaveBeenLastCalledWith({
+      sessionId: 'account-session', jobId: 'account-job', appId: '', appName: 'Retained app name', avatarDataUrl: '',
+    });
+    expect(current.model.error).toBe('');
+    expect(current.model.phase).toBe('provisioning');
+    expect(channelActions.startProvisioning).toHaveBeenCalledTimes(1);
+    expect(connected).not.toHaveBeenCalled();
+  });
   it('reads the retained recovery state after confirmation fails and retries the same job', async () => {
     vi.useFakeTimers();
     vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
@@ -126,7 +302,7 @@ describe('Lark binding host actions', () => {
     vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, { status: 'provisioning' }));
     await action('continue');
     expect(channelActions.continueProvisioning).toHaveBeenCalledWith({
-      sessionId: 'login-session', jobId: 'login-job', appId: 'cli_existing', appName: '',
+      sessionId: 'login-session', jobId: 'login-job', appId: 'cli_existing', appName: '', avatarDataUrl: '',
     });
     await action('change-account');
     expect(current.model.account).toBeUndefined();
@@ -195,7 +371,7 @@ describe('Lark binding host actions', () => {
     expect(channelActions.pollProvisioning).toHaveBeenCalledTimes(polls);
     await action('retry');
     expect(channelActions.startProvisioning).toHaveBeenLastCalledWith({
-      appName: 'App', appDescription: '', region: 'feishu',
+      appName: 'App', appDescription: '', region: '', restoreOnly: false, forceLogin: false,
       authentication: ChannelAppAuthentication.APP_SECRET, jobId: 'same-job',
     });
     expect(current.model.appIdentity?.appId).toBe('cli_created');

@@ -22,8 +22,8 @@ import (
 	larkdrive "github.com/larksuite/oapi-sdk-go/v3/service/drive/v1"
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
+	larkauth "github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginlark/auth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
 )
 
@@ -36,7 +36,7 @@ type InboundCaller func(ctx context.Context, event *model.NormalizedInboundEvent
 
 // StatusReporter forwards observed connection states to the host.
 type StatusReporter func(ctx context.Context, bindingID, state, reason string) error
-type IdentityReporter func(ctx context.Context, bindingID, botOpenID, tenantKey string) error
+type IdentityReporter func(ctx context.Context, bindingID, botOpenID, tenantKey, avatarURL string) error
 type CardActionCaller func(ctx context.Context, action *model.CardActionEvent) (*model.CardActionAck, error)
 
 // Runtime owns the plugin-side binding processes and answers host RPCs.
@@ -46,6 +46,7 @@ type Runtime struct {
 	reportStatus    StatusReporter
 	reportIdentity  IdentityReporter
 	callCardAction  CardActionCaller
+	authentication  *larkauth.Resolver
 
 	mu                      sync.Mutex
 	bindings                map[string]*bindingRuntime
@@ -97,6 +98,7 @@ type bindingConfig struct {
 func NewRuntime(fetch CredentialFetcher, inbound InboundCaller, status StatusReporter) *Runtime {
 	return &Runtime{
 		fetchCredential:         fetch,
+		authentication:          &larkauth.Resolver{},
 		callInbound:             inbound,
 		reportStatus:            status,
 		bindings:                make(map[string]*bindingRuntime),
@@ -104,6 +106,10 @@ func NewRuntime(fetch CredentialFetcher, inbound InboundCaller, status StatusRep
 		uploads:                 make(map[string]*pendingUpload),
 		automationSubscriptions: make(map[string]documentSubscription),
 	}
+}
+
+func (r *Runtime) SetAuthenticationResolver(resolver *larkauth.Resolver) {
+	r.authentication = resolver
 }
 
 func (r *Runtime) SetIdentityReporter(reporter IdentityReporter) {
@@ -133,29 +139,12 @@ func (r *Runtime) StartBinding(ctx context.Context, req *model.BindingStartReque
 	if credential == nil || credential.GetAppId() != req.GetProviderAppId() {
 		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "credential app id mismatch"}
 	}
-	mode, err := larkauth.Normalize(credential.GetAuthentication())
+	auth, _, err := r.authentication.Resolve(ctx, &model.ResolveChannelAuthenticationRequest{
+		AppId: credential.GetAppId(), AppSecret: credential.GetAppSecret(),
+		Authentication: credential.GetAuthentication(), ServiceIdentity: credential.GetServiceIdentity(),
+	})
 	if err != nil {
-		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "unsupported application authentication"}
-	}
-	auth := larkauth.Credential{AppID: credential.GetAppId(), AppSecret: credential.GetAppSecret(), Mode: mode}
-	if mode == larkauth.Assertion {
-		auth.AppSecret = ""
-		auth.Provider = larkauth.TokenProviderFunc(func(ctx context.Context, _ string) (*larkcore.Token, error) {
-			// Fetch afresh on every SDK authentication attempt; do not retain
-			// the assertion from Start across reconnects or token refresh.
-			next, err := r.fetchCredential(ctx, req.GetBindingId(), "api")
-			if err != nil {
-				return nil, err
-			}
-			if next == nil || next.GetAppId() != auth.AppID || next.GetAuthentication() != larkauth.Assertion || next.GetClientAssertion() == "" {
-				return nil, fmt.Errorf("binding application authentication changed")
-			}
-			token := &larkcore.Token{Value: next.GetClientAssertion()}
-			if next.GetTargetService() != "" {
-				token.TargetInfo = &larkcore.TargetInfo{TargetService: next.GetTargetService(), TargetPrefix: next.GetTargetPrefix()}
-			}
-			return token, nil
-		})
+		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: err.Error()}
 	}
 	cfg := bindingConfig{
 		bindingID: req.GetBindingId(),
@@ -1012,6 +1001,7 @@ func (r *Runtime) reportBotIdentity(
 		Bot  struct {
 			OpenID    string `json:"open_id"`
 			TenantKey string `json:"tenant_key"`
+			AvatarURL string `json:"avatar_url"`
 		} `json:"bot"`
 	}
 	if json.Unmarshal(response.RawBody, &payload) != nil || payload.Code != 0 {
@@ -1021,7 +1011,7 @@ func (r *Runtime) reportBotIdentity(
 	reporter := r.reportIdentity
 	r.mu.Unlock()
 	if reporter != nil {
-		_ = reporter(context.Background(), bindingID, payload.Bot.OpenID, payload.Bot.TenantKey)
+		_ = reporter(context.Background(), bindingID, payload.Bot.OpenID, payload.Bot.TenantKey, payload.Bot.AvatarURL)
 	}
 }
 
