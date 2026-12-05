@@ -564,34 +564,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:cua-parent-20261205",
-        "request": "Existing three-surface anatomy and original task ownership are retained. Current rendered wide/light, dark English refusal and narrow English consent states were inspected: direct-capture consent is visibly separate from Accessibility/Screen Recording, the warning explains possible macOS focus transfer and does not grant Agent tools, and an explicit public Button recovers missing consent without sample-time prompts. Keyboard activation and original draft preservation were exercised. An unavailable monitor retains the actual failure and Stop/Return while capture and pause are disabled. Mirror frame space stays reserved. Prior independent pre-HF evidence applies to unchanged geometry; this narrow repair has source and prototype checks only. Packaged native consent, OS focus, menu actions and retirement remain UNPROVEN and root-owned. 本轮只因原型入口依赖图包含 Bot 业务适配器而重算摘要。全部原索引输入重建摘要精确等于旧确认；当前唯一改动是 useBotsSettings.ts，其 Bot 加载失败与保存后读回失败改由现有 settings 翻译键投影，头像通知读取最新语言，加载 callback 不再随语言改变。Computer Use 的专属呈现、样式、控件、适配器、合同与公开导出保持原索引字节；Bot 的正确原型已在自身反馈轮登记并经三项真实浏览器检查放行。该依赖改动不改变角标、监控、镜像目标；继续执行实际 Bot 与 CUA 回归验证，不以摘要重建代替业务证明。当前没有新的原生或全量通过结论。",
-        "evidence": "/tmp/pt-auth-cua-integration/consent-tray-preview.json; /tmp/pt-auth-cua-integration/three-surface-preview/results.json; /tmp/pt-auth-cua-integration/cua-frozen-independent-review-20261205/admission-summary.json; targeted ComputerUseSurface.test.tsx: 30 PASS; /tmp/pt-auth-cua-integration/picker-render/refresh-cua-locale.mjs exact old-input reconstruction and explicit single Bot adapter delta; bots-prototype-before.log three original prototype rendering/retry PASS; bots-admission.json. Original Bot/CUA current regression execution remains required; native three-surface Journey remains UNPROVEN.",
-        "sourceDigest": "c5226862f6135d8f81ec2e707fc61ded646399fc279021742edf92449744f37c",
-        "feedbackId": "feedback-e2b18762ffcaff331de00a21",
+        "by": "agent:native-menu-owner",
+        "request": "本轮修复系统辅助功能点击不能打开 Computer Use 原生菜单的问题。现有原型的呈现源码、样式、控件和适配器逐文件与前一检查点相等；原输入摘要精确重建为旧确认摘要，唯一呈现合同变化是 NSStatusItem 持久菜单绑定、既有 Tauri/Muda 回调与任务结束后的释放规则。已查看原 light 与 dark 长标题镜像截图，并按现行哲学核对：目标应用保持主体，角标按需展开，镜像隐藏不取消任务，自动显示不抢焦点。该系统绑定恢复现有交互目标，原型无需改变。继续原 Native Journey 验证真实菜单点击、像素、编辑器焦点与资源退场；本记录不是原生通过或用户验收。",
+        "evidence": "/tmp/pt-pr198-permissions/refresh-native-menu-contract.mjs; /tmp/pt-auth-cua-integration/three-surface-preview/wide-light-mirror.png; /tmp/pt-auth-cua-integration/three-surface-preview/wide-dark-en-long-mirror.png; /tmp/pt-pr198-permissions/native-menu-product-regression.log; /tmp/pt-pr198-permissions/native-menu-driver-regression.log. Existing renders support unchanged anatomy only; native behavior remains unproven.",
+        "sourceDigest": "410a68f70747f92222db556b3c75a4a39f021e1d601511134878106745f6f3ea",
+        "feedbackId": "feedback-29cc50f0126687d6a734f4a4",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/README.md",
-            "docs/client/common/ui-identity/components.md",
-            "docs/client/common/ui-identity/craft-quality.md",
-            "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md",
-            "docs/architecture/domains/bot/integration.md"
+            "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
-          "sourceDigest": "4fedcdbcb72337ebea74dcc63a40392cecc5e9bb41229622f9479bb2f7b7c2ed",
-          "judgment": "Existing three-surface anatomy and original task ownership are retained. Current rendered wide/light, dark English refusal and narrow English consent states were inspected: direct-capture consent is visibly separate from Accessibility/Screen Recording, the warning explains possible macOS focus transfer and does not grant Agent tools, and an explicit public Button recovers missing consent without sample-time prompts. Keyboard activation and original draft preservation were exercised. An unavailable monitor retains the actual failure and Stop/Return while capture and pause are disabled. Mirror frame space stays reserved. Prior independent pre-HF evidence applies to unchanged geometry; this narrow repair has source and prototype checks only. Packaged native consent, OS focus, menu actions and retirement remain UNPROVEN and root-owned. 本轮只因原型入口依赖图包含 Bot 业务适配器而重算摘要。全部原索引输入重建摘要精确等于旧确认；当前唯一改动是 useBotsSettings.ts，其 Bot 加载失败与保存后读回失败改由现有 settings 翻译键投影，头像通知读取最新语言，加载 callback 不再随语言改变。Computer Use 的专属呈现、样式、控件、适配器、合同与公开导出保持原索引字节；Bot 的正确原型已在自身反馈轮登记并经三项真实浏览器检查放行。该依赖改动不改变角标、监控、镜像目标；继续执行实际 Bot 与 CUA 回归验证，不以摘要重建代替业务证明。当前没有新的原生或全量通过结论。"
+          "sourceDigest": "948a27642e8b539e2494d60ce59ca5b1e2e796c2795c0f1f909b3881edf237d3",
+          "judgment": "本轮修复系统辅助功能点击不能打开 Computer Use 原生菜单的问题。现有原型的呈现源码、样式、控件和适配器逐文件与前一检查点相等；原输入摘要精确重建为旧确认摘要，唯一呈现合同变化是 NSStatusItem 持久菜单绑定、既有 Tauri/Muda 回调与任务结束后的释放规则。已查看原 light 与 dark 长标题镜像截图，并按现行哲学核对：目标应用保持主体，角标按需展开，镜像隐藏不取消任务，自动显示不抢焦点。该系统绑定恢复现有交互目标，原型无需改变。继续原 Native Journey 验证真实菜单点击、像素、编辑器焦点与资源退场；本记录不是原生通过或用户验收。"
         }
       },
       "feedback": {
-        "id": "feedback-e2b18762ffcaff331de00a21",
-        "revision": 127,
-        "request": "Independent review #2/#3: distinguish missing direct-capture consent and expose explicit authenticated recovery; retain unavailable monitor reason and Stop/Return, disable capture and pause.",
-        "requestRef": "/tmp/pt-auth-cua-integration/three-surface-independent-native-review.md",
+        "id": "feedback-29cc50f0126687d6a734f4a4",
+        "revision": 130,
+        "request": "修复原生菜单辅助功能激活并保持现有原型交互目标",
+        "requestRef": "user:authorized-profile-three-directed-native-checkpoint",
         "review": {
-          "sourceDigest": "c5226862f6135d8f81ec2e707fc61ded646399fc279021742edf92449744f37c",
-          "evidence": "/tmp/pt-auth-cua-integration/consent-tray-preview.json; /tmp/pt-auth-cua-integration/three-surface-preview/results.json; /tmp/pt-auth-cua-integration/cua-frozen-independent-review-20261205/admission-summary.json; targeted ComputerUseSurface.test.tsx: 30 PASS; /tmp/pt-auth-cua-integration/picker-render/refresh-cua-locale.mjs exact old-input reconstruction and explicit single Bot adapter delta; bots-prototype-before.log three original prototype rendering/retry PASS; bots-admission.json. Original Bot/CUA current regression execution remains required; native three-surface Journey remains UNPROVEN.",
-          "target": "Existing three-surface anatomy and original task ownership are retained. Current rendered wide/light, dark English refusal and narrow English consent states were inspected: direct-capture consent is visibly separate from Accessibility/Screen Recording, the warning explains possible macOS focus transfer and does not grant Agent tools, and an explicit public Button recovers missing consent without sample-time prompts. Keyboard activation and original draft preservation were exercised. An unavailable monitor retains the actual failure and Stop/Return while capture and pause are disabled. Mirror frame space stays reserved. Prior independent pre-HF evidence applies to unchanged geometry; this narrow repair has source and prototype checks only. Packaged native consent, OS focus, menu actions and retirement remain UNPROVEN and root-owned. 本轮只因原型入口依赖图包含 Bot 业务适配器而重算摘要。全部原索引输入重建摘要精确等于旧确认；当前唯一改动是 useBotsSettings.ts，其 Bot 加载失败与保存后读回失败改由现有 settings 翻译键投影，头像通知读取最新语言，加载 callback 不再随语言改变。Computer Use 的专属呈现、样式、控件、适配器、合同与公开导出保持原索引字节；Bot 的正确原型已在自身反馈轮登记并经三项真实浏览器检查放行。该依赖改动不改变角标、监控、镜像目标；继续执行实际 Bot 与 CUA 回归验证，不以摘要重建代替业务证明。当前没有新的原生或全量通过结论。"
+          "sourceDigest": "410a68f70747f92222db556b3c75a4a39f021e1d601511134878106745f6f3ea",
+          "evidence": "/tmp/pt-pr198-permissions/refresh-native-menu-contract.mjs; /tmp/pt-auth-cua-integration/three-surface-preview/wide-light-mirror.png; /tmp/pt-auth-cua-integration/three-surface-preview/wide-dark-en-long-mirror.png; /tmp/pt-pr198-permissions/native-menu-product-regression.log; /tmp/pt-pr198-permissions/native-menu-driver-regression.log. Existing renders support unchanged anatomy only; native behavior remains unproven.",
+          "target": "本轮修复系统辅助功能点击不能打开 Computer Use 原生菜单的问题。现有原型的呈现源码、样式、控件和适配器逐文件与前一检查点相等；原输入摘要精确重建为旧确认摘要，唯一呈现合同变化是 NSStatusItem 持久菜单绑定、既有 Tauri/Muda 回调与任务结束后的释放规则。已查看原 light 与 dark 长标题镜像截图，并按现行哲学核对：目标应用保持主体，角标按需展开，镜像隐藏不取消任务，自动显示不抢焦点。该系统绑定恢复现有交互目标，原型无需改变。继续原 Native Journey 验证真实菜单点击、像素、编辑器焦点与资源退场；本记录不是原生通过或用户验收。"
         }
       }
     },
