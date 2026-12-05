@@ -1610,7 +1610,7 @@ class MacOSNativeDesktopAdapter(NativeDesktopAdapter):
         script = f"""
 tell application "System Events"
   set targetProcess to first application process whose unix id is {process_id}
-  set matchingWindows to windows of targetProcess whose name is {json.dumps(title)}
+  set matchingWindows to windows of targetProcess whose name is {json.dumps(title, ensure_ascii=False)}
   if (count of matchingWindows) is not 1 then error "document window identity is ambiguous"
   set targetWindow to item 1 of matchingWindows
   {chr(10).join(commands)}
@@ -1645,7 +1645,7 @@ end tell
           repeat with targetBar in menu bars of targetProcess
             repeat with candidateItem in menu bar items of targetBar
               try
-                if help of candidateItem is {json.dumps(expected_help)} then
+                if help of candidateItem is {json.dumps(expected_help, ensure_ascii=False)} then
                   set targetItem to candidateItem
                   exit repeat
                 end if
@@ -1747,7 +1747,7 @@ end tell
           repeat with targetBar in menu bars of targetProcess
             repeat with candidateItem in menu bar items of targetBar
               try
-                if help of candidateItem is {json.dumps(expected_help)} then
+                if help of candidateItem is {json.dumps(expected_help, ensure_ascii=False)} then
                   set targetItem to candidateItem
                   exit repeat
                 end if
@@ -1757,7 +1757,7 @@ end tell
           end repeat
           if targetItem is missing value then error "status item not found"
           click targetItem
-          click menu item {json.dumps(menu_item_title)} of menu 1 of targetItem
+          click menu item {json.dumps(menu_item_title, ensure_ascii=False)} of menu 1 of targetItem
         end tell
         """
         self._run_osascript(script, "status-item Show action")

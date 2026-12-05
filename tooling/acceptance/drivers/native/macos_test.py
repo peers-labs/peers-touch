@@ -421,6 +421,43 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
         self.process_patch.start()
         self.addCleanup(self.process_patch.stop)
 
+    @unittest.skipUnless(sys.platform == "darwin", "Requires the macOS AppleScript compiler")
+    def test_unicode_status_and_geometry_scripts_compile_without_native_actions(self) -> None:
+        scripts = []
+        with mock.patch.object(
+            self.adapter, "_run_osascript",
+            return_value="AXMenuBarItem\tAXMenuExtra\t暂无工具运行\t电脑操作\t831\t4.5\t62\t24\t",
+        ) as run:
+            self.adapter.status_item_snapshot(123, expected_help='电脑操作 "目标"')
+            scripts.append(run.call_args.args[0])
+        with (
+            mock.patch.object(self.adapter, "_run_osascript", return_value="") as run,
+            mock.patch.object(self.adapter, "_wait_for_window_count", return_value={}),
+        ):
+            self.adapter.show_main_window_from_status_item(
+                123, expected_help='电脑操作 "目标"', menu_item_title="查看镜像",
+            )
+            scripts.append(run.call_args.args[0])
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
+        with mock.patch(
+            "tooling.acceptance.drivers.native.macos.subprocess.run",
+            return_value=mock.Mock(returncode=0, stdout="", stderr=""),
+        ) as run:
+            adapter.change_document_window(123, '草稿 "目标" \\ 文档', position=(10, 20))
+            scripts.append(run.call_args.args[0][2])
+        with tempfile.TemporaryDirectory() as directory:
+            for index, script in enumerate(scripts):
+                with self.subTest(index=index):
+                    self.assertNotIn(r"\u", script)
+                    compiled = subprocess.run(
+                        ("osacompile", "-o", str(Path(directory) / f"{index}.scpt"), "-"),
+                        input=script, capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(compiled.returncode, 0, compiled.stderr)
+
     def test_status_item_snapshot_parses_accessibility_contract(self) -> None:
         with mock.patch.object(
             self.adapter,
