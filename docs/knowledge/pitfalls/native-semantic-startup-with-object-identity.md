@@ -3,6 +3,7 @@ kind: pitfall
 title: Native startup and chooser proof require scoped AX object identity
 status: active
 owns:
+  - apps/desktop/src-tauri/src/application/tray/
   - apps/desktop/src-tauri/Cargo.lock
   - apps/desktop/src-tauri/src/main.rs
   - apps/desktop/src-tauri/src/interface/tauri_commands/oss.rs
@@ -248,6 +249,22 @@ a new observation phase within the same operation deadline. Slow successful
 actions may consume the first read budget; failed or unknown actions never
 start another phase or repeat the press. The original total deadline remains
 unchanged, and a menu read after its expiry still fails.
+
+The `f2aac307c` one-shot diagnostic observed an acknowledged status-item
+`AXPress` followed only by empty `AXChildren`. The pinned tray-icon 0.25.1
+keeps its menu in a private mouse overlay, attaches it only during that
+mouse handler and clears it afterwards. The Computer Use monitor now owns
+one AppKit status item with a persistently bound Muda menu, using the same
+Tauri event dispatcher and original task eligibility checks. Its native
+item and menu are retained and retired together on the main thread.
+Do not patch the dependency cache, forward AXPress to private selectors or
+add a global click fallback. The original Journey must still prove the real
+menu action, mirror pixels and task lifecycle.
+
+The mirror action uses the existing one-shot status-menu operation. The
+main-window Show operation retains its separate visibility and focus wait.
+Applying that Show wait to the mirror conflicts with the original requirement
+that opening the mirror preserves the external editor's foreground focus.
 
 ```bash
 .local/acceptance/python-venv/bin/python3 -m unittest \

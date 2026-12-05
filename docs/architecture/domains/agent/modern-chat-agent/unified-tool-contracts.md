@@ -119,6 +119,13 @@ actual current tool, application and resource state, plus the original task's
 controls and mirror entry. It never opens or focuses the main application
 merely because the resource status changes.
 
+The macOS task monitor binds its retained native menu directly to its
+`NSStatusItem`. AppKit owns mouse and accessibility activation of that same
+menu; a mouse-only SDK overlay must not become a separate action path.
+The original menu IDs still dispatch through Tauri's Muda event owner and
+recheck the task reference and current action eligibility. Retiring the last
+task removes the status item and releases its menu together.
+
 The corner badge attaches to the exact application window selected
 from the task's native discovery. Its upper-left button expands the shared
 controls on demand. The native presentation follows that window's

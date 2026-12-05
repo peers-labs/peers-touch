@@ -582,7 +582,7 @@ def _mirror_cycle(runner: AgentNativeJourney, main: str, facts: dict, operation:
     require(monitor.title == "暂无工具运行" and monitor.size[0] > 0 and monitor.size[1] > 0,
             "The native menu bar retained a running tool after acknowledged pause")
     adapter.require_exclusive_input("open the existing native task mirror from the menu bar")
-    adapter.show_main_window_from_status_item(runner.tauri_driver.process_id,
+    adapter.press_status_item_menu(runner.tauri_driver.process_id,
         expected_help="电脑操作", menu_item_title="查看镜像")
     mirror = wait_until(lambda: _mirror_window(runner), "native menu opens the existing task mirror", timeout=10)
     facts["mirrorHandle"] = mirror

@@ -4,7 +4,7 @@ use tauri::Manager;
 use std::{collections::{HashMap, HashSet}, sync::{Mutex, OnceLock, Arc}};
 
 #[cfg(target_os = "macos")]
-const ID: &str = "peers-touch-computer-use";
+static MENU_EVENTS: OnceLock<()> = OnceLock::new();
 #[cfg(target_os = "macos")]
 type Target = (String, String, &'static str);
 #[cfg(target_os = "macos")]
@@ -60,28 +60,31 @@ pub(crate) fn sync(_: &tauri::AppHandle) {}
 #[cfg(target_os = "macos")]
 fn update(app: &tauri::AppHandle, entries: Vec<(String, crate::application::computer_use::ComputerUseSnapshot)>)
     -> Result<(), String> {
-    use tauri::{menu::{Menu, MenuItem, PredefinedMenuItem}, tray::TrayIconBuilder};
+    use muda::{Menu, MenuItem, PredefinedMenuItem};
+    use super::native_status_menu;
     let targets = TARGETS.get_or_init(|| Mutex::new(HashMap::new()));
     if entries.is_empty() {
-        let removed = app.remove_tray_by_id(ID).is_some();
+        let removed = native_status_menu::clear()?;
         tracing::debug!(removed, "computer-use menu projection cleared");
         targets.lock().map_err(|_| "COMPUTER_MENU_LOCK_FAILED")?.clear();
         return Ok(());
     }
-    let menu = Menu::new(app).map_err(|e| e.to_string())?;
+    MENU_EVENTS.get_or_init(|| app.on_menu_event(|app, event| {
+        let target = TARGETS.get().and_then(|t| t.lock().ok()).and_then(|t| t.get(event.id().as_ref()).cloned());
+        if let Some((actor, session_ref, action)) = target { invoke(app, &actor, &session_ref, action); }
+    }));
+    let menu = Menu::new();
     let mut mapping = HashMap::new();
     for (actor, snapshot) in &entries {
         let current = current_tool(&snapshot.state, &snapshot.tool_name);
         let context = format!("{} · {} · {}", snapshot.app_name, state_label(&snapshot.state), current);
-        let context = MenuItem::new(app, context, false, None::<&str>).map_err(|e| e.to_string())?;
+        let context = MenuItem::new(context, false, None);
         menu.append(&context).map_err(|e| e.to_string())?;
         if !snapshot.window_title.is_empty() {
-            menu.append(&MenuItem::new(app, &snapshot.window_title, false, None::<&str>)
-                .map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            menu.append(&MenuItem::new(&snapshot.window_title, false, None)).map_err(|e| e.to_string())?;
         }
         if let Some(error) = &snapshot.error {
-            menu.append(&MenuItem::new(app, error, false, None::<&str>)
-                .map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            menu.append(&MenuItem::new(error, false, None)).map_err(|e| e.to_string())?;
         }
         for (action, text) in [
             ("mirror", "查看镜像"),
@@ -93,30 +96,17 @@ fn update(app: &tauri::AppHandle, entries: Vec<(String, crate::application::comp
             let id = format!("cua-{}-{action}", snapshot.session_ref);
             let enabled = action_enabled(&snapshot.state, action);
             if enabled { mapping.insert(id.clone(), (actor.clone(), snapshot.session_ref.clone(), action)); }
-            let item = MenuItem::with_id(app, id, text, enabled, None::<&str>).map_err(|e| e.to_string())?;
+            let item = MenuItem::with_id(id, text, enabled, None);
             menu.append(&item).map_err(|e| e.to_string())?;
         }
-        menu.append(&PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        menu.append(&PredefinedMenuItem::separator()).map_err(|e| e.to_string())?;
     }
     *targets.lock().map_err(|_| "COMPUTER_MENU_LOCK_FAILED")? = mapping;
     let title = if entries.len() == 1 && entries[0].1.state == "unavailable" { state_label("unavailable").to_owned() }
         else if entries.len() == 1 { current_tool(&entries[0].1.state, &entries[0].1.tool_name).to_owned() }
         else { format!("{} 个任务", entries.len()) };
-    if let Some(tray) = app.tray_by_id(ID) {
-        tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
-        tray.set_title(Some(&title)).map_err(|e| e.to_string())?;
-        tracing::debug!(entry_count = entries.len(), %title, rect = ?tray.rect(),
-            "computer-use menu projection updated");
-    } else {
-        let tray = TrayIconBuilder::with_id(ID).icon(monitor_icon()).icon_as_template(true)
-            .title(&title).tooltip("电脑操作").menu(&menu).show_menu_on_left_click(true)
-            .on_menu_event(|app, event| {
-                let target = TARGETS.get().and_then(|t| t.lock().ok()).and_then(|t| t.get(event.id().as_ref()).cloned());
-                if let Some((actor, session_ref, action)) = target { invoke(app, &actor, &session_ref, action); }
-            }).build(app).map_err(|e| e.to_string())?;
-        tracing::debug!(entry_count = entries.len(), %title, rect = ?tray.rect(),
-            "computer-use menu projection created");
-    }
+    native_status_menu::update(menu, &title, monitor_icon())?;
+    tracing::debug!(entry_count = entries.len(), %title, "computer-use menu projection updated");
     Ok(())
 }
 
