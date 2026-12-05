@@ -560,9 +560,9 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:computer-use-wrapper",
-        "request": "原生第11轮七项真实交互通过，原生窗口关闭后弱引用仍存活；临时诊断读取了原Runner未使用的日志路径而失败。第12轮改为读取同一TauriSession原启动元数据的实际日志路径并剥离颜色控制码，诊断自身失败不覆盖原寿命错误；Apple leaks仍只在原15秒断言失败后、清理前执行，限时十秒并禁止读取对象内容。几何超时与原租约拒绝的终止逻辑通过29项测试和交叉源码复审。原型不变，准入仅供确切持有者诊断，不声明完整关闭通过。",
+        "request": "原生第12轮七项真实交互通过，原15秒寿命断言失败，Apple leaks已采集同一窗口0xbb6edfc00的引用链：包括Wry内容父视图及AppKit通知块。追踪含保守弱引用和残留指针，不把209条路径当作强引用数。第13轮在原retirement中异步进入AppKit主队列，解除第一响应者与内容视图，再调用原Tauri销毁并保留原失败重试和Destroyed身份清理；不等待主线程、不手动release、不改寿命断言。当前cargo check通过，原型不变，准入仅供原Journey验证内容视图释放路径，不声称已关闭通过。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-        "sourceDigest": "c6af864c3f9c64e18493abe166313b3c0c5dda7643191b137f04003558fcd969",
+        "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -570,19 +570,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
-          "sourceDigest": "7954b8c8ca0f004e298fa698f02b5bd82b3439affb85a6d2f72b10afab29deb8",
-          "judgment": "原生第11轮七项真实交互通过，原生窗口关闭后弱引用仍存活；临时诊断读取了原Runner未使用的日志路径而失败。第12轮改为读取同一TauriSession原启动元数据的实际日志路径并剥离颜色控制码，诊断自身失败不覆盖原寿命错误；Apple leaks仍只在原15秒断言失败后、清理前执行，限时十秒并禁止读取对象内容。几何超时与原租约拒绝的终止逻辑通过29项测试和交叉源码复审。原型不变，准入仅供确切持有者诊断，不声明完整关闭通过。"
+          "sourceDigest": "f3f9d8c44e26b57c581e86db0489a991931c51624b1b57277173422abe3fc5ea",
+          "judgment": "原生第12轮七项真实交互通过，原15秒寿命断言失败，Apple leaks已采集同一窗口0xbb6edfc00的引用链：包括Wry内容父视图及AppKit通知块。追踪含保守弱引用和残留指针，不把209条路径当作强引用数。第13轮在原retirement中异步进入AppKit主队列，解除第一响应者与内容视图，再调用原Tauri销毁并保留原失败重试和Destroyed身份清理；不等待主线程、不手动release、不改寿命断言。当前cargo check通过，原型不变，准入仅供原Journey验证内容视图释放路径，不声称已关闭通过。"
         }
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 81,
+        "revision": 83,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
-          "sourceDigest": "c6af864c3f9c64e18493abe166313b3c0c5dda7643191b137f04003558fcd969",
+          "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-          "target": "原生第11轮七项真实交互通过，原生窗口关闭后弱引用仍存活；临时诊断读取了原Runner未使用的日志路径而失败。第12轮改为读取同一TauriSession原启动元数据的实际日志路径并剥离颜色控制码，诊断自身失败不覆盖原寿命错误；Apple leaks仍只在原15秒断言失败后、清理前执行，限时十秒并禁止读取对象内容。几何超时与原租约拒绝的终止逻辑通过29项测试和交叉源码复审。原型不变，准入仅供确切持有者诊断，不声明完整关闭通过。"
+          "target": "原生第12轮七项真实交互通过，原15秒寿命断言失败，Apple leaks已采集同一窗口0xbb6edfc00的引用链：包括Wry内容父视图及AppKit通知块。追踪含保守弱引用和残留指针，不把209条路径当作强引用数。第13轮在原retirement中异步进入AppKit主队列，解除第一响应者与内容视图，再调用原Tauri销毁并保留原失败重试和Destroyed身份清理；不等待主线程、不手动release、不改寿命断言。当前cargo check通过，原型不变，准入仅供原Journey验证内容视图释放路径，不声称已关闭通过。"
         }
       }
     },

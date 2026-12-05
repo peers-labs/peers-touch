@@ -831,7 +831,7 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                         native_log = re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(errors="replace"))
                         addresses = re.findall(r'native_address=Some\("(0x[0-9a-f]+)"\)', native_log)
                         require(bool(addresses), "Original native window address was not observed")
-                        diagnostic = Path("/tmp/pt-wrapper-native-owner-12.txt")
+                        diagnostic = Path("/tmp/pt-wrapper-native-owner-13.txt")
                         with diagnostic.open("w") as output:
                             try:
                                 subprocess.run(

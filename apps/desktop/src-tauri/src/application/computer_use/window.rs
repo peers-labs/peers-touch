@@ -534,36 +534,65 @@ pub(super) fn release(app: &tauri::AppHandle, session_ref: &str) {
         if let Some(window) = app.get_webview_window(&label) {
             #[cfg(all(debug_assertions, target_os = "macos"))]
             super::window_lifetime::before_destroy(app, &label);
+            let recovery_attachment = attachment.clone();
+            let recovery_label = label.clone();
             // Keep the exact attachment and borrowed identity until Destroyed.
-            // Enqueue success is not native destruction; failure keeps recovery ownership.
-            match window.destroy() {
-                Ok(()) => tracing::info!(%label, "computer wrapper destruction enqueued"),
-                Err(error) => {
-                    tracing::error!(%label, %error, "computer wrapper destruction request failed");
-                    let retry_attachment = attachment.clone();
-                    let retry_label = label.clone();
-                    let retry = std::thread::Builder::new().name("computer-use-retire".into()).spawn(move || {
-                        let result = retry_destruction(|| window.destroy().map_err(|error| error.to_string()));
-                        if let Err(error) = result {
-                            tracing::error!(label = %retry_label, %error, "computer wrapper destruction retries exhausted");
-                            if let Some(owner) = retry_attachment {
-                                if let Ok(mut value) = owner.lock() { value.retirement_retrying = false; }
-                            }
-                        } else {
-                            tracing::info!(label = %retry_label, "computer wrapper destruction retry enqueued");
-                        }
-                    });
-                    if let Err(error) = retry {
-                        tracing::error!(%label, %error, "computer wrapper destruction retry could not start");
-                        if let Some(owner) = attachment {
-                            if let Ok(mut value) = owner.lock() { value.retirement_retrying = false; }
-                        }
-                    }
+            // Do not synchronously wait for AppKit during worker shutdown.
+            let queued = app.run_on_main_thread(move || native_pool(|| {
+                #[cfg(target_os = "macos")]
+                if let Ok(pointer) = window.ns_window() {
+                    let native = unsafe { &*pointer.cast::<objc2_app_kit::NSWindow>() };
+                    // AppKit's content-view notification bookkeeping can keep
+                    // a closed window alive. Detach this retired view before
+                    // asking the original Tauri owner to destroy its window.
+                    let _ = native.makeFirstResponder(None);
+                    native.setContentView(None);
+                }
+                request_destruction(window, attachment, label);
+            }));
+            if let Err(error) = queued {
+                tracing::error!(label = %recovery_label, %error,
+                    "computer wrapper retirement could not enter main queue");
+                if let Some(owner) = recovery_attachment {
+                    if let Ok(mut value) = owner.lock() { value.retirement_retrying = false; }
                 }
             }
         } else {
             if let Ok(mut registry) = attachments().lock() { registry.remove(&label); }
             if let Some(state) = app.try_state::<Arc<AppState>>() { state.sessions.unbind(&label); }
+        }
+    }
+}
+
+fn request_destruction(
+    window: tauri::WebviewWindow,
+    attachment: Option<Arc<Mutex<Attachment>>>,
+    label: String,
+) {
+    // Enqueue success is not native destruction; failure keeps recovery ownership.
+    match window.destroy() {
+        Ok(()) => tracing::info!(%label, "computer wrapper destruction enqueued"),
+        Err(error) => {
+            tracing::error!(%label, %error, "computer wrapper destruction request failed");
+            let retry_attachment = attachment.clone();
+            let retry_label = label.clone();
+            let retry = std::thread::Builder::new().name("computer-use-retire".into()).spawn(move || {
+                let result = retry_destruction(|| window.destroy().map_err(|error| error.to_string()));
+                if let Err(error) = result {
+                    tracing::error!(label = %retry_label, %error, "computer wrapper destruction retries exhausted");
+                    if let Some(owner) = retry_attachment {
+                        if let Ok(mut value) = owner.lock() { value.retirement_retrying = false; }
+                    }
+                } else {
+                    tracing::info!(label = %retry_label, "computer wrapper destruction retry enqueued");
+                }
+            });
+            if let Err(error) = retry {
+                tracing::error!(%label, %error, "computer wrapper destruction retry could not start");
+                if let Some(owner) = attachment {
+                    if let Ok(mut value) = owner.lock() { value.retirement_retrying = false; }
+                }
+            }
         }
     }
 }

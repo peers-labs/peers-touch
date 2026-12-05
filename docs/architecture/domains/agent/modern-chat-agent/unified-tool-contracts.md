@@ -119,6 +119,9 @@ remaining visible screen height and scrolls internally. Task Open is available
 only when the native owner has an attached window. Terminal retirement retains
 the attachment and borrowed identity until native destruction is acknowledged;
 failed destruction keeps cleanup ownership.
+On macOS, terminal retirement enters the main queue without waiting for it,
+detaches the content view and first responder, then requests destruction from
+Tauri. Native view bookkeeping must not keep a finished wrapper alive.
 The macOS adapter supplies native attachment. Windows and Linux retain the
 same supported native tools with controls in the original task until their
 attachment adapters are equipped.
