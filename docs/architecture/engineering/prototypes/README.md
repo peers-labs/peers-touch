@@ -560,9 +560,9 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:computer-use-wrapper",
-        "request": "原型仍采用目标App左上角按钮和按需展开的公共控制。第19轮原Journey七项交互通过，结束时WebDriver窗口已移除但精确CG窗口仍存在，结束清理未通过。此次仅验证在现有主线程局部pool内关闭仍由Tauri持有的NSWindow，再请求原Tauri销毁；不手动释放，不换delegate，不改全局事件循环。原15秒WebDriver与CG窗口双操作数判定保持不变。当前准入允许原生清理修复和复验，不表示新改动有效或正式Acceptance通过。",
+        "request": "原型仍采用目标App左上角按钮和按需展开的公共控制。第20轮七项交互通过，精确原生窗口释放仍失败，提前调用NSWindow.close没有解决问题，已移除。独立普通AppKit探针复现关闭与释放后仍保留对象；稍后一次无窗口ApplicationDefined事件使精确CG窗口和弱对象同时消失。此次在原Destroyed回调返回之后排队一次无窗口事件，不传递输入、不激活窗口，不手动释放、不替换delegate，原Tauri销毁与15秒双操作数判断保留。先复验，准入不表示产品或正式Acceptance已通过。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-        "sourceDigest": "d442baf6e4a6499e98660c53a3c5a4601188df89b1510b9dec9ec47a95708049",
+        "sourceDigest": "cfef8c3703fb03c2887afc27c9f80de5b54222440b8e0aa41734a95972388256",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -570,19 +570,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
-          "sourceDigest": "d997e7656404f816a629d84a79066fd1e9e848e41403c2e7ae25227609c66331",
-          "judgment": "原型仍采用目标App左上角按钮和按需展开的公共控制。第19轮原Journey七项交互通过，结束时WebDriver窗口已移除但精确CG窗口仍存在，结束清理未通过。此次仅验证在现有主线程局部pool内关闭仍由Tauri持有的NSWindow，再请求原Tauri销毁；不手动释放，不换delegate，不改全局事件循环。原15秒WebDriver与CG窗口双操作数判定保持不变。当前准入允许原生清理修复和复验，不表示新改动有效或正式Acceptance通过。"
+          "sourceDigest": "954530973681ded30338c6c19998b9f45f7f4cc7bd8bf0145db28551ca886a21",
+          "judgment": "原型仍采用目标App左上角按钮和按需展开的公共控制。第20轮七项交互通过，精确原生窗口释放仍失败，提前调用NSWindow.close没有解决问题，已移除。独立普通AppKit探针复现关闭与释放后仍保留对象；稍后一次无窗口ApplicationDefined事件使精确CG窗口和弱对象同时消失。此次在原Destroyed回调返回之后排队一次无窗口事件，不传递输入、不激活窗口，不手动释放、不替换delegate，原Tauri销毁与15秒双操作数判断保留。先复验，准入不表示产品或正式Acceptance已通过。"
         }
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 97,
+        "revision": 99,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
-          "sourceDigest": "d442baf6e4a6499e98660c53a3c5a4601188df89b1510b9dec9ec47a95708049",
+          "sourceDigest": "cfef8c3703fb03c2887afc27c9f80de5b54222440b8e0aa41734a95972388256",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-          "target": "原型仍采用目标App左上角按钮和按需展开的公共控制。第19轮原Journey七项交互通过，结束时WebDriver窗口已移除但精确CG窗口仍存在，结束清理未通过。此次仅验证在现有主线程局部pool内关闭仍由Tauri持有的NSWindow，再请求原Tauri销毁；不手动释放，不换delegate，不改全局事件循环。原15秒WebDriver与CG窗口双操作数判定保持不变。当前准入允许原生清理修复和复验，不表示新改动有效或正式Acceptance通过。"
+          "target": "原型仍采用目标App左上角按钮和按需展开的公共控制。第20轮七项交互通过，精确原生窗口释放仍失败，提前调用NSWindow.close没有解决问题，已移除。独立普通AppKit探针复现关闭与释放后仍保留对象；稍后一次无窗口ApplicationDefined事件使精确CG窗口和弱对象同时消失。此次在原Destroyed回调返回之后排队一次无窗口事件，不传递输入、不激活窗口，不手动释放、不替换delegate，原Tauri销毁与15秒双操作数判断保留。先复验，准入不表示产品或正式Acceptance已通过。"
         }
       }
     },

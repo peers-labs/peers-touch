@@ -246,6 +246,7 @@ fn attach_on_main(
                 if let Some(state) = event_app.try_state::<Arc<AppState>>() {
                     state.sessions.unbind(hidden.label());
                 }
+                finish_native_retirement();
             }
         });
         window
@@ -565,17 +566,6 @@ fn request_destruction(
     if let Err(error) = window.as_ref().close() {
         tracing::error!(%label, %error, "computer wrapper webview close failed");
     }
-    #[cfg(target_os = "macos")]
-    match window.ns_window() {
-        Ok(native) => {
-            // Tauri's destroy dispatch runs later, outside this owner's pool.
-            // Close the still-owned native window here; Tauri remains responsible
-            // for dropping it and processing the original Destroyed event.
-            let native = unsafe { &*(native as *const objc2_app_kit::NSWindow) };
-            native.close();
-        }
-        Err(error) => tracing::error!(%label, %error, "computer wrapper native close failed"),
-    }
     // Enqueue success is not native destruction; failure keeps recovery ownership.
     match window.destroy() {
         Ok(()) => tracing::info!(%label, "computer wrapper destruction enqueued"),
@@ -602,6 +592,26 @@ fn request_destruction(
             }
         }
     }
+}
+
+fn finish_native_retirement() {
+    #[cfg(target_os = "macos")]
+    dispatch2::DispatchQueue::main().exec_async(|| native_pool(|| {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
+        use objc2_foundation::NSPoint;
+        // Let Tauri finish removing this window before AppKit returns from its
+        // event wait and releases temporary references. A timer wake alone does
+        // not return a native event. This event has no window or input target.
+        let Some(main) = MainThreadMarker::new() else { return };
+        let Some(event) = (unsafe {
+            NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
+                NSEventType::ApplicationDefined, NSPoint::new(0.0, 0.0),
+                NSEventModifierFlags::empty(), 0.0, 0, None, 0, 0, 0,
+            )
+        }) else { return };
+        NSApplication::sharedApplication(main).postEvent_atStart(&event, true);
+    }));
 }
 
 fn retry_destruction(mut destroy: impl FnMut() -> Result<(), String>) -> Result<(), String> {
