@@ -17,8 +17,80 @@ from tooling.acceptance.gates.agent.computer_use_journey import (
 from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
 from tooling.acceptance.drivers.native.base import (
     LocalNativeInputIdentity, NativeInputIsolation, NativeInputMode, NativeKey,
-    NativeWindowBounds, NativeWindowSnapshot, NativeWindowStack,
+    NativeOperatorObservation, NativeWindowBounds, NativeWindowSnapshot, NativeWindowStack,
 )
+
+class NativeMirrorFocusTests(unittest.TestCase):
+    def exercise(self, states, *, pixel_error=None):
+        from tooling.acceptance.gates.agent.computer_use_journey import _open_native_mirror
+
+        adapter = Mock()
+        adapter.snapshot_operator_state.side_effect = states
+        adapter.observe_operator.side_effect = lambda **kwargs: NativeOperatorObservation(adapter)
+        adapter.window_ids.return_value = ["43"]
+        runner = Mock()
+        runner.runtime_binding.native_adapter = adapter
+        runner.tauri_driver.process_id = 42
+        runner.driver.execute_script.return_value = {"width": 460, "height": 420}
+        facts = {"editorPid": 41}
+        self.adapter, self.facts = adapter, facts
+        with patch("tooling.acceptance.gates.agent.computer_use_journey.wait_until",
+                   side_effect=lambda predicate, *_args, **_kw: predicate()), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._mirror_window",
+            return_value="mirror",
+        ), patch("tooling.acceptance.gates.agent.computer_use_journey._mirror_pixels",
+                 return_value={"sequence": 1}, side_effect=pixel_error), patch(
+            "tooling.acceptance.gates.agent.computer_use_journey._screen",
+        ):
+            return _open_native_mirror(runner, facts)
+
+    def state(self, pid=42, focus="a"):
+        return {"frontmostPid": pid, "keyboardFocusSha256": focus * 64,
+                "pointerX": 10, "pointerY": 20}
+
+    def test_immediate_controller_or_editor_baseline_is_preserved_in_one_scope(self):
+        for pid in (41, 42):
+            with self.subTest(pid=pid):
+                original = self.state(pid)
+                result = self.exercise([original] * 4)
+                self.assertEqual(result, ("mirror", {"sequence": 1}))
+                self.assertEqual(list(self.facts["mirrorFocus"]),
+                                 ["beforeMenu", "afterMenu", "afterPixels", "afterScreen"])
+                self.adapter.observe_operator.assert_called_once()
+                self.adapter.close_operator_observation.assert_called_once()
+                self.adapter.press_status_item_menu.assert_called_once()
+                self.adapter.focused_control.assert_not_called()
+                self.adapter.activate_process.assert_not_called()
+
+    def test_same_pid_with_changed_focus_and_foreign_frontmost_fail_at_each_phase(self):
+        for phase in range(1, 4):
+            for changed in (self.state(focus="b"), self.state(pid=99)):
+                with self.subTest(phase=phase, changed=changed), self.assertRaisesRegex(
+                    JourneyError, "changed immediate operator focus",
+                ):
+                    self.exercise([self.state()] * phase + [changed])
+                self.assertEqual(len(self.facts["mirrorFocus"]), phase + 1)
+                self.adapter.close_operator_observation.assert_called_once()
+                self.adapter.press_status_item_menu.assert_called_once()
+
+    def test_native_object_refusal_is_retained_without_rebaselining_or_replaying(self):
+        from tooling.acceptance.core.errors import DriverError
+        failure = DriverError("native operator focus changed from its frozen baseline")
+        with self.assertRaises(DriverError) as observed:
+            self.exercise([self.state(), failure])
+        self.assertIs(observed.exception, failure)
+        self.assertIn("frozen baseline", self.facts["mirrorFocus"]["afterMenu"]["error"])
+        self.adapter.snapshot_operator_state.assert_has_calls([unittest.mock.call()] * 2)
+        self.adapter.observe_operator.assert_called_once()
+        self.adapter.close_operator_observation.assert_called_once()
+        self.adapter.press_status_item_menu.assert_called_once()
+
+    def test_pixel_failure_still_closes_original_focus_scope(self):
+        with self.assertRaisesRegex(JourneyError, "foreign pixels"):
+            self.exercise([self.state()] * 2, pixel_error=JourneyError("foreign pixels"))
+        self.adapter.close_operator_observation.assert_called_once()
+        self.assertEqual(list(self.facts["mirrorFocus"]), ["beforeMenu", "afterMenu"])
+
 
 class NativeRunningMonitorTests(unittest.TestCase):
     def test_only_native_title_during_the_same_admitted_call_establishes_running_monitor(self):
