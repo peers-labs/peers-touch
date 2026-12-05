@@ -1399,7 +1399,7 @@ class MacOSNativeDesktopAdapter(NativeDesktopAdapter):
             process_id = self._validated_process_id(process_id)
         elif not title:
             raise DriverError("Native window enumeration requires an owner or title")
-        return tuple(row["id"] for row in native_document_windows() if (
+        return tuple(row["id"] for row in native_document_windows(include_auxiliary=True) if (
             (process_id is None or row["pid"] == process_id)
             and (not title or title in row["title"])
         ))

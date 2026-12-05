@@ -278,6 +278,14 @@ Regressions cover synchronous tracking, closed-menu refusal, both unknown-reply
 positions and balanced references. The original Journey still owns mirror,
 editor focus and task-lifecycle proof.
 
+The next original Journey passed menu selection and opened the mirror WebView,
+then failed its native identity check. `window_ids` had reused the document
+enumerator's normal-tier-only filter, while the mirror is an auxiliary floating
+window. General visible-window identity now includes auxiliary tiers and keeps
+the same exact-PID/title matching. Document read/close still select normal-tier
+documents. The embedded-probe regression verifies both scopes, foreign-PID
+exclusion and zero-alpha refusal; it cannot replace the original mirror Journey.
+
 ```bash
 .local/acceptance/python-venv/bin/python3 -m unittest \
   tooling.acceptance.tests.test_macos_operator \

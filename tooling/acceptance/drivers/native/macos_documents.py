@@ -14,7 +14,9 @@ from tooling.acceptance.core.errors import BlockedError, DriverError
 
 _WINDOW_LIST_PROBE = r"""
 import json
+import sys
 import Quartz
+document_only = sys.argv[1] == "document"
 windows = Quartz.CGWindowListCopyWindowInfo(
     Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,
     Quartz.kCGNullWindowID,
@@ -24,7 +26,7 @@ print(json.dumps([
      "pid": int(row[Quartz.kCGWindowOwnerPID]),
      "title": str(row.get(Quartz.kCGWindowName, ""))}
     for row in windows
-    if int(row.get(Quartz.kCGWindowLayer, -1)) == 0
+    if (not document_only or int(row.get(Quartz.kCGWindowLayer, -1)) == 0)
     and float(row.get(Quartz.kCGWindowAlpha, 0)) > 0
 ]))
 """
@@ -109,8 +111,11 @@ def run_native_document_probe(script: str, *arguments: str) -> object:
         raise DriverError("macOS document operation failed") from error
 
 
-def native_document_windows() -> tuple[dict, ...]:
-    value = run_native_document_probe(_WINDOW_LIST_PROBE)
+def native_document_windows(*, include_auxiliary: bool = False) -> tuple[dict, ...]:
+    """Document actions use normal-tier windows; general identity reads include auxiliaries."""
+    value = run_native_document_probe(
+        _WINDOW_LIST_PROBE, "visible" if include_auxiliary else "document",
+    )
     if not isinstance(value, list) or any(
         not isinstance(row, dict) or set(row) != {"id", "pid", "title"}
         or not isinstance(row["id"], str) or not row["id"].isdigit()

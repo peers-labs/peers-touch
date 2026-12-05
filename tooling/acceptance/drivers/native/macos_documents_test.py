@@ -105,12 +105,42 @@ class MacOSDocumentContractTests(unittest.TestCase):
 
     def test_window_filters_preserve_exact_process_and_title(self):
         with mock.patch("tooling.acceptance.drivers.native.macos.native_document_windows",
-                        return_value=self.rows):
+                        return_value=self.rows) as windows:
             self.assertEqual(self.adapter.window_ids(process_id=123), ("31",))
             self.assertEqual(self.adapter.window_ids(title="foreign.txt"), ("32",))
             self.assertEqual(self.adapter.window_ids(process_id=123, title="foreign.txt"), ())
             with self.assertRaises(DriverError):
                 self.adapter.window_ids()
+            self.assertTrue(all(row.kwargs == {"include_auxiliary": True}
+                                for row in windows.call_args_list))
+
+    def test_visible_auxiliary_identity_does_not_expand_document_actions(self):
+        rows = [
+            {"id": 31, "pid": 123, "title": "document", "layer": 0, "alpha": 1},
+            {"id": 32, "pid": 123, "title": "Computer Use Mirror", "layer": 3, "alpha": 1},
+            {"id": 33, "pid": 456, "title": "Computer Use Mirror", "layer": 3, "alpha": 1},
+            {"id": 34, "pid": 123, "title": "invisible", "layer": 3, "alpha": 0},
+        ]
+        quartz = SimpleNamespace(
+            kCGWindowNumber="id", kCGWindowOwnerPID="pid", kCGWindowName="title",
+            kCGWindowLayer="layer", kCGWindowAlpha="alpha",
+            kCGWindowListOptionOnScreenOnly=1, kCGWindowListExcludeDesktopElements=2,
+            kCGNullWindowID=0, CGWindowListCopyWindowInfo=lambda *_: rows,
+        )
+
+        def original_probe(argv, **_):
+            output = io.StringIO()
+            with mock.patch.dict(sys.modules, Quartz=quartz), \
+                 mock.patch.object(sys, "argv", ["probe", *argv[3:]]), \
+                 mock.patch.object(sys, "stdout", output):
+                exec(argv[2], {})
+            return SimpleNamespace(returncode=0, stdout=output.getvalue(), stderr="")
+
+        with mock.patch.object(documents.subprocess, "run", side_effect=original_probe):
+            self.assertEqual([row["id"] for row in documents.native_document_windows()], ["31"])
+            self.assertEqual(self.adapter.window_ids(process_id=123, title="Computer Use Mirror"), ("32",))
+            with self.assertRaisesRegex(DriverError, "absent"):
+                documents.native_window_document("", "32", "read")
 
     def test_lifetime_readback_includes_hidden_window_objects(self):
         with mock.patch.object(documents, "run_native_document_probe", return_value=True) as probe:
