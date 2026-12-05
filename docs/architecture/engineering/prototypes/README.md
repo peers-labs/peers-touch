@@ -562,7 +562,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "by": "agent:computer-use-wrapper",
         "request": "原型仍采用目标App左上角按钮和按需展开的公共控制。第18轮在真实模型输入前因同一编辑器进程存在两个窗口而失败，尚未验证寿命改动。原Journey现在从其已有真实文档发现结果固定PID与窗口ID，所有几何观察使用该身份，不关闭其它文档。40项身份与清理回归通过。窗口关闭继续采用主线程内公开Webview.close后排队destroy，保留Destroyed前的身份与重试。移除所有临时弱引用、分配日志和失败后诊断，不手动释放、不改全局事件循环。最终原Journey仍必须通过原15秒双操作数寿命判断；本次准入不表示功能或正式Acceptance已通过。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-        "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
+        "sourceDigest": "5081ff015bfc2f9ddcc7535f342ff748b1aaa4ec000d191e6e5265732fd2193a",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
         "prototypeId": "ui-system",
         "philosophyReview": {
@@ -570,17 +570,17 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
-          "sourceDigest": "f3f9d8c44e26b57c581e86db0489a991931c51624b1b57277173422abe3fc5ea",
+          "sourceDigest": "766dc090adf60c1f1929f4d5cfc0c50204e836f6ce50ec31a1eb57068640e449",
           "judgment": "原型仍采用目标App左上角按钮和按需展开的公共控制。第18轮在真实模型输入前因同一编辑器进程存在两个窗口而失败，尚未验证寿命改动。原Journey现在从其已有真实文档发现结果固定PID与窗口ID，所有几何观察使用该身份，不关闭其它文档。40项身份与清理回归通过。窗口关闭继续采用主线程内公开Webview.close后排队destroy，保留Destroyed前的身份与重试。移除所有临时弱引用、分配日志和失败后诊断，不手动释放、不改全局事件循环。最终原Journey仍必须通过原15秒双操作数寿命判断；本次准入不表示功能或正式Acceptance已通过。"
         }
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 93,
+        "revision": 95,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
-          "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
+          "sourceDigest": "5081ff015bfc2f9ddcc7535f342ff748b1aaa4ec000d191e6e5265732fd2193a",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
           "target": "原型仍采用目标App左上角按钮和按需展开的公共控制。第18轮在真实模型输入前因同一编辑器进程存在两个窗口而失败，尚未验证寿命改动。原Journey现在从其已有真实文档发现结果固定PID与窗口ID，所有几何观察使用该身份，不关闭其它文档。40项身份与清理回归通过。窗口关闭继续采用主线程内公开Webview.close后排队destroy，保留Destroyed前的身份与重试。移除所有临时弱引用、分配日志和失败后诊断，不手动释放、不改全局事件循环。最终原Journey仍必须通过原15秒双操作数寿命判断；本次准入不表示功能或正式Acceptance已通过。"
         }
