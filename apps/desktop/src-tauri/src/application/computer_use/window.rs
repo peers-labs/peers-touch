@@ -474,9 +474,7 @@ pub(crate) fn return_to_task(
     let app = app.clone();
     let actor_ptid = actor_ptid.to_owned();
     let window = window.clone();
-    // Switching the key window creates AppKit temporary references to the
-    // outgoing control. Keep the complete transition in the owner's local
-    // main-thread pool instead of the application's event-loop pool.
+    // Keep this native show/focus/hide transition on the owner's main queue.
     on_main(move || {
         original.show().map_err(|error| error.to_string())?;
         original.set_focus().map_err(|error| error.to_string())?;
@@ -568,6 +566,11 @@ fn request_destruction(
     attachment: Option<Arc<Mutex<Attachment>>>,
     label: String,
 ) {
+    // Window destruction is asynchronous. Close the child through Tauri while
+    // still inside the main-thread pool, before queueing the parent teardown.
+    if let Err(error) = window.as_ref().close() {
+        tracing::error!(%label, %error, "computer wrapper webview close failed");
+    }
     // Enqueue success is not native destruction; failure keeps recovery ownership.
     match window.destroy() {
         Ok(()) => tracing::info!(%label, "computer wrapper destruction enqueued"),

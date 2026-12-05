@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import secrets
+import sys
 import threading
 import time
 from PIL import Image
@@ -694,6 +695,31 @@ def _return_with_draft(runner: AgentNativeJourney, main: str, turn: dict) -> Non
     runner.assertions.append({"id": "computer-native-return-preserves-draft", "status": "pass"})
 
 
+def _cleanup_native_editor(runner: AgentNativeJourney, adapter, main: str,
+                           editor: str, name: str, controls: dict) -> None:
+    primary_error = sys.exc_info()[1]
+    errors = []
+    try:
+        runner.driver.switch_to.window(main)
+        if controls.get("lifetimeObserver"):
+            controls["retirementUpdates"] = runner.driver.execute_async_script("""
+const done = arguments[arguments.length - 1];
+const observation = window.__ptComputerLifetime;
+delete window.__ptComputerLifetime;
+Promise.resolve(observation?.unlisten?.()).then(() => done(observation?.updates || []));
+""")
+    except Exception as error:
+        errors.append(f"control observer cleanup: {error}")
+    try:
+        if editor in adapter.window_ids(title=name):
+            adapter.close_window(editor)
+    except Exception as error:
+        errors.append(f"native editor cleanup: {error}")
+    runner.journey_evidence["computerCleanup"] = {"errors": errors}
+    if errors and primary_error is None:
+        raise JourneyError("; ".join(errors))
+
+
 def run_computer_use(runner: AgentNativeJourney) -> None:
     runner.step("login", runner.login)
     runner.step("open_agent", runner.navigate_and_configure)
@@ -884,13 +910,4 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                 ])
             runner.step("stop_same_native_station_turn", lambda: _stop_turn(runner, main, name))
     finally:
-        runner.driver.switch_to.window(main)
-        if controls.get("lifetimeObserver"):
-            controls["retirementUpdates"] = runner.driver.execute_async_script("""
-const done = arguments[arguments.length - 1];
-const observation = window.__ptComputerLifetime;
-delete window.__ptComputerLifetime;
-Promise.resolve(observation?.unlisten?.()).then(() => done(observation?.updates || []));
-""")
-        if editor in adapter.window_ids(title=name):
-            adapter.close_window(editor)
+        _cleanup_native_editor(runner, adapter, main, editor, name, controls)

@@ -113,6 +113,39 @@ class NativeGeometryTimeoutTests(unittest.TestCase):
 
 
 class NativeWrapperLifetimeTests(unittest.TestCase):
+    def test_primary_lifetime_failure_survives_both_cleanup_failures(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _cleanup_native_editor
+        runner = Mock()
+        runner.journey_evidence = {}
+        runner.driver.switch_to.window.side_effect = JourneyError("main unavailable")
+        adapter = Mock()
+        adapter.window_ids.return_value = ["editor"]
+        adapter.close_window.side_effect = JourneyError("document unavailable")
+        primary = JourneyError("settled task did not release attached control")
+        with self.assertRaises(JourneyError) as failure:
+            try:
+                raise primary
+            finally:
+                _cleanup_native_editor(runner, adapter, "main", "editor", "fixture", {})
+        self.assertIs(failure.exception, primary)
+        adapter.close_window.assert_called_once_with("editor")
+        self.assertEqual(runner.journey_evidence["computerCleanup"]["errors"],
+                         ["control observer cleanup: main unavailable",
+                          "native editor cleanup: document unavailable"])
+
+    def test_cleanup_failure_cannot_turn_success_into_a_pass(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _cleanup_native_editor
+        runner = Mock()
+        runner.journey_evidence = {}
+        adapter = Mock()
+        adapter.window_ids.side_effect = JourneyError("native window query failed")
+        controls = {"lifetimeObserver": True}
+        runner.driver.execute_async_script.return_value = [{"local": {"state": "stopped"}}]
+        with self.assertRaisesRegex(JourneyError, "native window query failed"):
+            _cleanup_native_editor(runner, adapter, "main", "editor", "fixture", controls)
+        self.assertEqual(controls["retirementUpdates"], [{"local": {"state": "stopped"}}])
+        adapter.close_window.assert_not_called()
+
     def test_lifetime_records_both_operands_when_renderer_handle_remains(self):
         from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_destroyed
         runner = Mock()

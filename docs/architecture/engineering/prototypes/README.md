@@ -560,7 +560,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:computer-use-wrapper",
-        "request": "第16轮仍七项交互通过、寿命断言失败；直接pool的实际分配栈是NSApplication.run，WindowIdStore中的原生地址是整数ID而非强持有者。原返回任务命令是同步命令，但原生显示/聚焦处于wrapper自有main/pool边界之外。本轮把显示原任务、聚焦、隐藏wrapper放入既有on_main一次调用，让相关AppKit临时引用在局部pool结束时释放。保持原任务草稿、原控制状态与两项15秒释放判断；不手动release、不改全局事件循环、不另建窗口或权限owner。该改动仍待原Journey验证，不宣称分配栈已证明引用的创建位置。",
+        "request": "第17轮仍七项交互通过、15秒寿命断言失败，返回任务的局部pool未解决问题。源码确认Tauri窗口destroy总是排队，而Wry Webview的清理发生在其事件回调之后，未被当前局部pool覆盖。本轮在既有main/pool内先用公开Webview.close关闭子资源，再排队销毁窗口；子资源关闭失败仍尝试父窗口销毁，保留Destroyed前的身份和重试归属。保持原任务草稿、控制状态和两项15秒释放判断；不手动release、不改全局事件循环、不使用原生view指针。原Journey的finally逐项尝试清理并保留主失败，同时记录清理失败。当前原型和七项交互仍适用，生命周期改动待原Journey验证，不宣称已通过。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
         "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
@@ -571,18 +571,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
           "sourceDigest": "f3f9d8c44e26b57c581e86db0489a991931c51624b1b57277173422abe3fc5ea",
-          "judgment": "第16轮仍七项交互通过、寿命断言失败；直接pool的实际分配栈是NSApplication.run，WindowIdStore中的原生地址是整数ID而非强持有者。原返回任务命令是同步命令，但原生显示/聚焦处于wrapper自有main/pool边界之外。本轮把显示原任务、聚焦、隐藏wrapper放入既有on_main一次调用，让相关AppKit临时引用在局部pool结束时释放。保持原任务草稿、原控制状态与两项15秒释放判断；不手动release、不改全局事件循环、不另建窗口或权限owner。该改动仍待原Journey验证，不宣称分配栈已证明引用的创建位置。"
+          "judgment": "第17轮仍七项交互通过、15秒寿命断言失败，返回任务的局部pool未解决问题。源码确认Tauri窗口destroy总是排队，而Wry Webview的清理发生在其事件回调之后，未被当前局部pool覆盖。本轮在既有main/pool内先用公开Webview.close关闭子资源，再排队销毁窗口；子资源关闭失败仍尝试父窗口销毁，保留Destroyed前的身份和重试归属。保持原任务草稿、控制状态和两项15秒释放判断；不手动release、不改全局事件循环、不使用原生view指针。原Journey的finally逐项尝试清理并保留主失败，同时记录清理失败。当前原型和七项交互仍适用，生命周期改动待原Journey验证，不宣称已通过。"
         }
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 89,
+        "revision": 91,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
           "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-          "target": "第16轮仍七项交互通过、寿命断言失败；直接pool的实际分配栈是NSApplication.run，WindowIdStore中的原生地址是整数ID而非强持有者。原返回任务命令是同步命令，但原生显示/聚焦处于wrapper自有main/pool边界之外。本轮把显示原任务、聚焦、隐藏wrapper放入既有on_main一次调用，让相关AppKit临时引用在局部pool结束时释放。保持原任务草稿、原控制状态与两项15秒释放判断；不手动release、不改全局事件循环、不另建窗口或权限owner。该改动仍待原Journey验证，不宣称分配栈已证明引用的创建位置。"
+          "target": "第17轮仍七项交互通过、15秒寿命断言失败，返回任务的局部pool未解决问题。源码确认Tauri窗口destroy总是排队，而Wry Webview的清理发生在其事件回调之后，未被当前局部pool覆盖。本轮在既有main/pool内先用公开Webview.close关闭子资源，再排队销毁窗口；子资源关闭失败仍尝试父窗口销毁，保留Destroyed前的身份和重试归属。保持原任务草稿、控制状态和两项15秒释放判断；不手动release、不改全局事件循环、不使用原生view指针。原Journey的finally逐项尝试清理并保留主失败，同时记录清理失败。当前原型和七项交互仍适用，生命周期改动待原Journey验证，不宣称已通过。"
         }
       }
     },
