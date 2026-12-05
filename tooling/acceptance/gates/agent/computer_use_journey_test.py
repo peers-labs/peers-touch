@@ -61,6 +61,33 @@ class NativeRunningMonitorTests(unittest.TestCase):
 
 
 class NativeGeometryTimeoutTests(unittest.TestCase):
+    def test_unknown_native_callback_failure_is_not_replayed_or_replaced_by_focus_failure(self):
+        from selenium.common.exceptions import WebDriverException
+        from tooling.acceptance.gates.agent.native_agent_runner import require, wait_until
+        from tooling.acceptance.gates.agent.workspace_read_journey import _send_and_read
+
+        for callback_name in ("before_observe", "on_progress"):
+            with self.subTest(callback=callback_name):
+                runner = Mock()
+                runner.journey_evidence = {}
+                runner.runtime_snapshot.return_value = {}
+                original = WebDriverException("native menu target became stale")
+                callback = Mock(side_effect=[
+                    original,
+                    JourneyError("Automatic native control presentation stole editor focus"),
+                ])
+                with self.assertRaises(JourneyError) as failure:
+                    _send_and_read(
+                        runner, "original request", "native control",
+                        wait_until, require, terminal_timeout=1,
+                        **{callback_name: callback},
+                    )
+                self.assertIs(failure.exception.__cause__, original)
+                self.assertIn("WebDriverException", str(failure.exception))
+                self.assertIn("native menu target became stale", str(failure.exception))
+                self.assertNotIn("stole editor focus", str(failure.exception))
+                callback.assert_called_once()
+
     def test_original_shared_lease_refusal_keeps_timeout_terminal_through_cleanup(self):
         from tooling.acceptance.core.lease import NativeConsoleLease
         from tooling.acceptance.drivers.native.macos import MacOSNativeDesktopAdapter
