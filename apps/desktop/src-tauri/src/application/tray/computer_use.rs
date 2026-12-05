@@ -15,17 +15,24 @@ static FINGERPRINT: OnceLock<Mutex<String>> = OnceLock::new();
 #[cfg(target_os = "macos")]
 pub(crate) fn sync(app: &tauri::AppHandle) {
     use crate::{application::computer_use, state::AppState};
-    let Some(state) = app.try_state::<Arc<AppState>>() else { return };
+    let Some(state) = app.try_state::<Arc<AppState>>() else {
+        tracing::warn!("computer-use menu state is unavailable");
+        return;
+    };
     let actors: HashSet<_> = state.sessions.snapshot_all().into_iter()
         .filter(|b| !b.window_label.starts_with("computer-use-")).map(|b| b.actor.ptid).collect();
+    let actor_count = actors.len();
     let mut entries = Vec::new();
     for actor in actors {
-        if let Ok(snapshots) = computer_use::snapshots(&actor) {
-            for snapshot in snapshots {
-                if menu_present(&snapshot) {
-                    entries.push((actor.clone(), snapshot));
+        match computer_use::snapshots(&actor) {
+            Ok(snapshots) => {
+                for snapshot in snapshots {
+                    if menu_present(&snapshot) {
+                        entries.push((actor.clone(), snapshot));
+                    }
                 }
             }
+            Err(error) => tracing::warn!(%error, "computer-use menu snapshot read failed"),
         }
     }
     entries.sort_by(|a, b| (&a.0, &a.1.session_ref).cmp(&(&b.0, &b.1.session_ref)));
@@ -34,6 +41,9 @@ pub(crate) fn sync(app: &tauri::AppHandle) {
     if *previous == fingerprint { return; }
     *previous = fingerprint;
     drop(previous);
+    tracing::info!(actor_count, entry_count = entries.len(),
+        states = ?entries.iter().map(|entry| entry.1.state.as_str()).collect::<Vec<_>>(),
+        "computer-use menu projection queued");
     let queued_app = app.clone();
     if let Err(error) = app.run_on_main_thread(move || {
         let result = update(&queued_app, entries);
@@ -53,7 +63,8 @@ fn update(app: &tauri::AppHandle, entries: Vec<(String, crate::application::comp
     use tauri::{menu::{Menu, MenuItem, PredefinedMenuItem}, tray::TrayIconBuilder};
     let targets = TARGETS.get_or_init(|| Mutex::new(HashMap::new()));
     if entries.is_empty() {
-        let _ = app.remove_tray_by_id(ID);
+        let removed = app.remove_tray_by_id(ID).is_some();
+        tracing::info!(removed, "computer-use menu projection cleared");
         targets.lock().map_err(|_| "COMPUTER_MENU_LOCK_FAILED")?.clear();
         return Ok(());
     }
@@ -94,13 +105,17 @@ fn update(app: &tauri::AppHandle, entries: Vec<(String, crate::application::comp
     if let Some(tray) = app.tray_by_id(ID) {
         tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
         tray.set_title(Some(&title)).map_err(|e| e.to_string())?;
+        tracing::info!(entry_count = entries.len(), %title, rect = ?tray.rect(),
+            "computer-use menu projection updated");
     } else {
-        TrayIconBuilder::with_id(ID).icon(monitor_icon()).icon_as_template(true)
+        let tray = TrayIconBuilder::with_id(ID).icon(monitor_icon()).icon_as_template(true)
             .title(&title).tooltip("电脑操作").menu(&menu).show_menu_on_left_click(true)
             .on_menu_event(|app, event| {
                 let target = TARGETS.get().and_then(|t| t.lock().ok()).and_then(|t| t.get(event.id().as_ref()).cloned());
                 if let Some((actor, session_ref, action)) = target { invoke(app, &actor, &session_ref, action); }
             }).build(app).map_err(|e| e.to_string())?;
+        tracing::info!(entry_count = entries.len(), %title, rect = ?tray.rect(),
+            "computer-use menu projection created");
     }
     Ok(())
 }
