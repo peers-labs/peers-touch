@@ -152,6 +152,81 @@ class NativeRunningMonitorTests(unittest.TestCase):
 
 
 class NativeGeometryTimeoutTests(unittest.TestCase):
+    def test_restoration_requires_exact_target_frame_closed_menu_and_native_anchor(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_restored
+        baseline = {"x": 100, "y": 200, "width": 600, "height": 400,
+                    "screen": {"visibleFrame": {"x": 0, "y": 30, "width": 1600, "height": 870}}}
+        for target_change, rect_change, menu, expected in (
+            ({}, {}, None, True),
+            ({"width": 640}, {}, None, False),
+            ({"y": 700}, {}, None, False),
+            ({}, {"y": 700}, None, False),
+            ({}, {"width": 244}, None, False),
+            ({}, {}, {"visible": True}, False),
+        ):
+            with self.subTest(target_change=target_change, rect_change=rect_change, menu=menu):
+                runner = Mock()
+                runner.visible_element_state.return_value = menu
+                runner.driver.get_window_rect.return_value = {
+                    "x": 100, "y": 164, "width": 64, "height": 36, **rect_change,
+                }
+                with patch(
+                    "tooling.acceptance.gates.agent.computer_use_journey.process_document_window",
+                    return_value={**baseline, **target_change},
+                ):
+                    self.assertEqual(_wrapper_restored(
+                        runner, {"editorPid": 42, "editorWindowId": "31"}, baseline,
+                    ), expected)
+                runner.runtime_binding.native_adapter.change_document_window.assert_not_called()
+
+    def test_successful_geometry_waits_for_collapse_and_restoration_before_returning(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _exercise_target_geometry
+        baseline = {"x": 100, "y": 200, "width": 600, "height": 400,
+                    "screen": {"visibleFrame": {"x": 0, "y": 30, "width": 1600, "height": 870}}}
+        for restored in (True, False):
+            with self.subTest(restored=restored):
+                runner = Mock()
+                runner.screenshots = {}
+                runner.runtime_binding.native_adapter.platform = "macos"
+                runner.runtime_binding.native_adapter.window_ids.return_value = ["31"]
+                runner.visible_element_state.return_value = None
+                runner.driver.get_window_rect.return_value = {"y": 700, "height": 36}
+                runner.driver.execute_script.return_value = True
+                facts = {"editorPid": 42, "editorWindowId": "31", "editorTitle": "isolated"}
+                observations = []
+
+                def complete(predicate, description, *, timeout):
+                    observations.append(description)
+                    if not predicate():
+                        raise JourneyError(description + " did not complete")
+
+                module = "tooling.acceptance.gates.agent.computer_use_journey."
+                with patch(module + "process_document_window", return_value=baseline), patch(
+                    module + "_wrapper_follows", return_value=True,
+                ), patch(module + "_wrapper_restored", return_value=restored), patch(
+                    module + "_wrapper_geometry",
+                ) as geometry, patch(module + "_expand_control"), patch(module + "_screen"), patch(
+                    module + "native_window_exists", return_value=True,
+                ), patch(module + "wait_until", side_effect=complete):
+                    # The minimized state must be absent on its own read.
+                    runner.runtime_binding.native_adapter.window_ids.side_effect = [
+                        ["31"], [], ["31"],
+                    ]
+                    if restored:
+                        _exercise_target_geometry(runner, facts)
+                    else:
+                        with self.assertRaisesRegex(JourneyError, "original target frame"):
+                            _exercise_target_geometry(runner, facts)
+                    self.assertEqual(facts.get("targetGeometryRestored", False), restored)
+                    self.assertEqual(observations[-2:], [
+                        "bottom-edge menu closes",
+                        "original target frame and collapsed wrapper restore",
+                    ])
+                    self.assertEqual(geometry.call_args.kwargs["expanded"], False)
+                    self.assertEqual(
+                        runner.runtime_binding.native_adapter.change_document_window.call_count, 5,
+                    )
+
     def test_unknown_native_callback_failure_is_not_replayed_or_replaced_by_focus_failure(self):
         from selenium.common.exceptions import WebDriverException
         from tooling.acceptance.gates.agent.native_agent_runner import require, wait_until

@@ -94,6 +94,19 @@ def _wrapper_follows(runner: AgentNativeJourney, facts: dict, previous: dict) ->
     return abs(rect["x"] - anchor["x"]) <= 2 and abs(rect["y"] - anchor["y"]) <= 2
 
 
+def _wrapper_restored(runner: AgentNativeJourney, facts: dict, baseline: dict) -> bool:
+    """Complete the issued restoration without sending another native action."""
+    target = process_document_window(facts["editorPid"], window_id=facts["editorWindowId"])
+    if target is None or any(abs(target[key] - baseline[key]) > 2
+                             for key in ("x", "y", "width", "height")):
+        return False
+    rect = runner.driver.get_window_rect()
+    anchor = _wrapper_anchor(target)
+    return (not runner.visible_element_state(MENU)
+            and rect["width"] <= 64 and rect["height"] <= 36
+            and all(abs(rect[key] - anchor[key]) <= 2 for key in ("x", "y")))
+
+
 def _native_session_retired(runner: AgentNativeJourney, facts: dict) -> bool:
     target = facts["nativeSession"]
     updates = runner.driver.execute_script("return window.__ptComputerLifetime?.updates || [];")
@@ -229,6 +242,9 @@ def _exercise_target_geometry(runner: AgentNativeJourney, facts: dict) -> None:
         ), "The expanded menu covers its own trigger")
         _screen(runner, "computer-target-bottom-menu-screen")
         runner.click_visible(EXPAND, "collapse bottom-edge menu")
+        wait_until(lambda: not runner.visible_element_state(MENU),
+                   "bottom-edge menu closes", timeout=3)
+        _wrapper_geometry(runner, facts, expanded=False)
     except JourneyError as error:
         primary_failure = error
         raise
@@ -236,6 +252,10 @@ def _exercise_target_geometry(runner: AgentNativeJourney, facts: dict) -> None:
         try:
             change(minimized=False, position=(baseline["x"], baseline["y"]),
                    size=(baseline["width"], baseline["height"]))
+            wait_until(lambda: _wrapper_restored(runner, facts, baseline),
+                       "original target frame and collapsed wrapper restore", timeout=3)
+            _wrapper_geometry(runner, facts, expanded=False)
+            facts["targetGeometryRestored"] = True
         except JourneyError as restoration_failure:
             if primary_failure is not None:
                 raise JourneyError(
