@@ -831,7 +831,7 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                         native_log = re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(errors="replace"))
                         addresses = re.findall(r'native_address=Some\("(0x[0-9a-f]+)"\)', native_log)
                         require(bool(addresses), "Original native window address was not observed")
-                        diagnostic = Path("/tmp/pt-wrapper-native-owner-16.txt")
+                        diagnostic = Path("/tmp/pt-wrapper-native-owner-17.txt")
                         with diagnostic.open("w") as output:
                             try:
                                 subprocess.run(
@@ -852,7 +852,7 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                             r"^      \d+ <[^>\n]* (0x[0-9a-f]+)> \[(?:48|64|80|96)\]",
                             raw, re.MULTILINE,
                         )
-                        allocation = Path("/tmp/pt-wrapper-native-allocation-16.txt")
+                        allocation = Path("/tmp/pt-wrapper-native-allocation-17.txt")
                         with allocation.open("w") as output:
                             for address in list(dict.fromkeys([addresses[-1], *pools[:1], *direct[:2]])):
                                 try:
@@ -863,7 +863,7 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                                     )
                                 except subprocess.TimeoutExpired:
                                     output.write("\nAllocation diagnosis reached its ten-second bound.\n")
-                        stack = Path("/tmp/pt-wrapper-native-stacks-16.txt")
+                        stack = Path("/tmp/pt-wrapper-native-stacks-17.txt")
                         subprocess.run(
                             ["/usr/bin/sample", str(runner.tauri_driver.process_id), "1", "1",
                              "-file", str(stack)],

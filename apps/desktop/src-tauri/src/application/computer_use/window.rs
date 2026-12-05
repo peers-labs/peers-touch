@@ -471,20 +471,28 @@ pub(crate) fn return_to_task(
         }),
     )
     .map_err(|error| error.to_string())?;
-    original.show().map_err(|error| error.to_string())?;
-    original.set_focus().map_err(|error| error.to_string())?;
-    hide(window)?;
-    let session_ref = window
-        .label()
-        .strip_prefix(PREFIX)
-        .ok_or("COMPUTER_CONTROL_WINDOW_REQUIRED")?;
-    if !super::snapshots(actor_ptid)?
-        .iter()
-        .any(|snapshot| snapshot.session_ref == session_ref)
-    {
-        release(app, session_ref);
-    }
-    Ok(())
+    let app = app.clone();
+    let actor_ptid = actor_ptid.to_owned();
+    let window = window.clone();
+    // Switching the key window creates AppKit temporary references to the
+    // outgoing control. Keep the complete transition in the owner's local
+    // main-thread pool instead of the application's event-loop pool.
+    on_main(move || {
+        original.show().map_err(|error| error.to_string())?;
+        original.set_focus().map_err(|error| error.to_string())?;
+        hide(&window)?;
+        let session_ref = window
+            .label()
+            .strip_prefix(PREFIX)
+            .ok_or("COMPUTER_CONTROL_WINDOW_REQUIRED")?;
+        if !super::snapshots(&actor_ptid)?
+            .iter()
+            .any(|snapshot| snapshot.session_ref == session_ref)
+        {
+            release(&app, session_ref);
+        }
+        Ok(())
+    })
 }
 
 pub(crate) fn publish(app: &tauri::AppHandle, actor_ptid: &str, mut value: serde_json::Value) {

@@ -560,7 +560,7 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       "status": "confirmed",
       "confirmation": {
         "by": "agent:computer-use-wrapper",
-        "request": "第15轮原生七项交互通过，原15秒寿命断言仍失败。唤醒事件无效，删除该操作；第16轮只修正原Journey失败后的有界诊断：选取直接持有目标窗口的autorelease pool与直接块，排除通过其他窗口间接连接的pool。原WebDriver与CGWindow双重释放断言、超时和交互保持不变。现有按钮/菜单渲染与已确认原型一致；诊断不是修复，不声称最终通过。",
+        "request": "第16轮仍七项交互通过、寿命断言失败；直接pool的实际分配栈是NSApplication.run，WindowIdStore中的原生地址是整数ID而非强持有者。原返回任务命令是同步命令，但原生显示/聚焦处于wrapper自有main/pool边界之外。本轮把显示原任务、聚焦、隐藏wrapper放入既有on_main一次调用，让相关AppKit临时引用在局部pool结束时释放。保持原任务草稿、原控制状态与两项15秒释放判断；不手动release、不改全局事件循环、不另建窗口或权限owner。该改动仍待原Journey验证，不宣称分配栈已证明引用的创建位置。",
         "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
         "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
         "feedbackId": "computer-use-wrapper-review-closure-20261205",
@@ -571,18 +571,18 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
           "sourceDigest": "f3f9d8c44e26b57c581e86db0489a991931c51624b1b57277173422abe3fc5ea",
-          "judgment": "第15轮原生七项交互通过，原15秒寿命断言仍失败。唤醒事件无效，删除该操作；第16轮只修正原Journey失败后的有界诊断：选取直接持有目标窗口的autorelease pool与直接块，排除通过其他窗口间接连接的pool。原WebDriver与CGWindow双重释放断言、超时和交互保持不变。现有按钮/菜单渲染与已确认原型一致；诊断不是修复，不声称最终通过。"
+          "judgment": "第16轮仍七项交互通过、寿命断言失败；直接pool的实际分配栈是NSApplication.run，WindowIdStore中的原生地址是整数ID而非强持有者。原返回任务命令是同步命令，但原生显示/聚焦处于wrapper自有main/pool边界之外。本轮把显示原任务、聚焦、隐藏wrapper放入既有on_main一次调用，让相关AppKit临时引用在局部pool结束时释放。保持原任务草稿、原控制状态与两项15秒释放判断；不手动release、不改全局事件循环、不另建窗口或权限owner。该改动仍待原Journey验证，不宣称分配栈已证明引用的创建位置。"
         }
       },
       "feedback": {
         "id": "computer-use-wrapper-review-closure-20261205",
-        "revision": 87,
+        "revision": 89,
         "request": "修复复审发现的快速关闭再打开丢失操作、屏幕底部菜单无法操作和结束后的无效入口。沿用目标窗口锚点、公共控件与原任务草稿合同；首次权限和默认后台输入仍未证明。",
         "requestRef": "/tmp/pt-wrapper-review-current/review_groups.md",
         "review": {
           "sourceDigest": "54114382b6b66a681f1282b116e4fd90d1e5b3c875aff908cd1c6ccba5b5a780",
           "evidence": ".local/deliverables/computer-use-wrapper-20261205/preview-evidence.json",
-          "target": "第15轮原生七项交互通过，原15秒寿命断言仍失败。唤醒事件无效，删除该操作；第16轮只修正原Journey失败后的有界诊断：选取直接持有目标窗口的autorelease pool与直接块，排除通过其他窗口间接连接的pool。原WebDriver与CGWindow双重释放断言、超时和交互保持不变。现有按钮/菜单渲染与已确认原型一致；诊断不是修复，不声称最终通过。"
+          "target": "第16轮仍七项交互通过、寿命断言失败；直接pool的实际分配栈是NSApplication.run，WindowIdStore中的原生地址是整数ID而非强持有者。原返回任务命令是同步命令，但原生显示/聚焦处于wrapper自有main/pool边界之外。本轮把显示原任务、聚焦、隐藏wrapper放入既有on_main一次调用，让相关AppKit临时引用在局部pool结束时释放。保持原任务草稿、原控制状态与两项15秒释放判断；不手动release、不改全局事件循环、不另建窗口或权限owner。该改动仍待原Journey验证，不宣称分配栈已证明引用的创建位置。"
         }
       }
     },
