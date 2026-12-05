@@ -73,6 +73,22 @@ pub(crate) fn open(app: &tauri::AppHandle, actor: &str, session_ref: &str) -> Re
                 .title("Computer Use Mirror").inner_size(460.0, 420.0).resizable(false)
                 .skip_taskbar(true).always_on_top(true).focused(false).visible(false)
                 .build().map_err(|e| e.to_string())?;
+            #[cfg(target_os = "macos")]
+            {
+                use objc2_app_kit::NSWindow;
+                use objc2_foundation::NSSize;
+                let handle = window.ns_window().map_err(|e| e.to_string())?;
+                // The WebView is installed after the native builder's initial
+                // sizing. Apply the content contract to that completed window;
+                // AppKit accounts for its actual title bar without a pixel inset.
+                let native = unsafe { &*(handle as *const NSWindow) };
+                let before = native.frame();
+                let content_before = native.contentRectForFrameRect(before);
+                native.setContentSize(NSSize::new(460.0, 420.0));
+                tracing::info!(?before, ?content_before, after = ?native.frame(),
+                    content_after = ?native.contentRectForFrameRect(native.frame()),
+                    "computer-use mirror content sizing");
+            }
             let mut binding = source;
             binding.window_label = label.clone();
             state.sessions.bind(binding);
