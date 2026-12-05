@@ -84,7 +84,7 @@ def _wrapper_anchor(target: dict) -> dict:
     }
 
 def _wrapper_follows(runner: AgentNativeJourney, facts: dict, previous: dict) -> bool:
-    target = process_document_window(facts["editorPid"])
+    target = process_document_window(facts["editorPid"], window_id=facts["editorWindowId"])
     if target is None or all(target[key] == previous[key] for key in ("x", "y")):
         return False
     anchor = _wrapper_anchor(target)
@@ -110,7 +110,7 @@ def _wrapper_geometry(runner: AgentNativeJourney, facts: dict, *, expanded: bool
     """Read actual native frames and pixels; renderer state cannot prove attachment."""
     if runner.runtime_binding.native_adapter.platform != "macos":
         return
-    target = process_document_window(facts["editorPid"])
+    target = process_document_window(facts["editorPid"], window_id=facts["editorWindowId"])
     require(target is not None, "The exact editor window disappeared")
     rect = runner.driver.get_window_rect()
     viewport = runner.driver.execute_script("""
@@ -172,7 +172,7 @@ def _exercise_target_geometry(runner: AgentNativeJourney, facts: dict) -> None:
     adapter = runner.runtime_binding.native_adapter
     if adapter.platform != "macos":
         return
-    baseline = process_document_window(facts["editorPid"])
+    baseline = process_document_window(facts["editorPid"], window_id=facts["editorWindowId"])
     require(baseline is not None, "The isolated editor has no native frame")
     controls = adapter.window_ids(process_id=runner.tauri_driver.process_id, title="Computer Use")
     require(len(controls) == 1, "The target wrapper has no unique native window")
@@ -208,7 +208,7 @@ def _exercise_target_geometry(runner: AgentNativeJourney, facts: dict) -> None:
             "restoring the target restores the same wrapper", timeout=3)
         visible = baseline["screen"]["visibleFrame"]
         bottom_y = visible["y"] + visible["height"] - 160
-        moved = process_document_window(facts["editorPid"])
+        moved = process_document_window(facts["editorPid"], window_id=facts["editorWindowId"])
         require(moved is not None, "Restored target native frame is unavailable")
         change(position=(baseline["x"], bottom_y))
         wait_until(lambda: _wrapper_follows(runner, facts, moved),
@@ -389,7 +389,7 @@ def _editor_focus_before_control(runner: AgentNativeJourney, main: str, facts: d
     focus = wait_until(observe_editor_focus,
                        "real editor focus before automatic control presentation", timeout=3)
     if adapter.platform == "macos":
-        window = process_document_window(facts["editorPid"])
+        window = process_document_window(facts["editorPid"], window_id=facts["editorWindowId"])
         require(window is not None and window["processId"] == facts["editorPid"],
                 "The real editor has no readable native window bounds")
         bounds = NativeWindowBounds(
@@ -802,6 +802,7 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
         )
         controls = {
             "editorPid": focus.actual_frontmost_pid,
+            "editorWindowId": editor,
             "editorTitle": name,
             "requestPromptSha256": hashlib.sha256(prompt.encode()).hexdigest(),
         }
@@ -841,64 +842,8 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                     {"id": "computer-native-pause-hide-reopen-resume", "status": "pass"},
                     {"id": "computer-native-focus-and-keyboard-control", "status": "pass"},
                 ])
-                try:
-                    wait_until(lambda: _wrapper_destroyed(runner, controls),
-                               "settled task releases its attached control", timeout=15)
-                except JourneyError:
-                    # Temporary owner diagnosis after the original oracle has
-                    # failed and before the original Runner releases its process.
-                    import re
-                    import subprocess
-                    from pathlib import Path
-                    try:
-                        log_path = runner.tauri_driver.log_path
-                        require(log_path is not None and log_path.is_file(),
-                                "Original native runtime log is unavailable for owner diagnosis")
-                        native_log = re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(errors="replace"))
-                        addresses = re.findall(r'native_address=Some\("(0x[0-9a-f]+)"\)', native_log)
-                        require(bool(addresses), "Original native window address was not observed")
-                        diagnostic = Path("/tmp/pt-wrapper-native-owner-17.txt")
-                        with diagnostic.open("w") as output:
-                            try:
-                                subprocess.run(
-                                    ["/usr/bin/leaks", f"--traceTree={addresses[-1]}", "--noContent",
-                                     "--quiet", str(runner.tauri_driver.process_id)],
-                                    stdout=output, stderr=subprocess.STDOUT, timeout=10, check=False,
-                                )
-                            except subprocess.TimeoutExpired:
-                                output.write("\nNative owner diagnostic reached its ten-second bound.\n")
-                        raw = diagnostic.read_text(errors="replace")
-                        pools = re.findall(
-                            r"^      \d+ <@autoreleasepool content (0x[0-9a-f]+)>",
-                            raw, re.MULTILINE,
-                        )
-                        # Only immediate references name a direct holder.
-                        # Nested pools can retain an unrelated main window.
-                        direct = re.findall(
-                            r"^      \d+ <[^>\n]* (0x[0-9a-f]+)> \[(?:48|64|80|96)\]",
-                            raw, re.MULTILINE,
-                        )
-                        allocation = Path("/tmp/pt-wrapper-native-allocation-17.txt")
-                        with allocation.open("w") as output:
-                            for address in list(dict.fromkeys([addresses[-1], *pools[:1], *direct[:2]])):
-                                try:
-                                    subprocess.run(
-                                        ["/usr/bin/malloc_history", str(runner.tauri_driver.process_id),
-                                         "-fullStacks", address],
-                                        stdout=output, stderr=subprocess.STDOUT, timeout=10, check=False,
-                                    )
-                                except subprocess.TimeoutExpired:
-                                    output.write("\nAllocation diagnosis reached its ten-second bound.\n")
-                        stack = Path("/tmp/pt-wrapper-native-stacks-17.txt")
-                        subprocess.run(
-                            ["/usr/bin/sample", str(runner.tauri_driver.process_id), "1", "1",
-                             "-file", str(stack)],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False,
-                        )
-                        controls["nativeOwnerDiagnostic"] = str(diagnostic)
-                    except Exception as diagnostic_error:
-                        controls["nativeOwnerDiagnosticError"] = str(diagnostic_error)
-                    raise
+                wait_until(lambda: _wrapper_destroyed(runner, controls),
+                           "settled task releases its attached control", timeout=15)
                 controls["wrapperDestroyed"] = True
                 runner.assertions.append({"id": "computer-target-wrapper-lifetime", "status": "pass"})
             else:

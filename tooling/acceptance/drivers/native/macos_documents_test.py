@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import subprocess
+import io
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from tooling.acceptance.core.errors import DriverError, NativeInputBlocked
-from tooling.acceptance.drivers.native.base import NativeInputMode
+from tooling.acceptance.drivers.native.base import (
+    LocalNativeInputIdentity, NativeInputIsolation, NativeInputMode,
+)
 from tooling.acceptance.drivers.native.macos import MacOSNativeDesktopAdapter
 from tooling.acceptance.drivers.native import macos_documents as documents
 
@@ -41,8 +45,61 @@ app.run()
 
 
 class MacOSDocumentContractTests(unittest.TestCase):
+    def test_geometry_probe_selects_exact_window_without_hiding_ambiguity(self):
+        frame = SimpleNamespace(origin=SimpleNamespace(x=0, y=0),
+                                size=SimpleNamespace(width=1600, height=900))
+        screen = SimpleNamespace(frame=lambda: frame, visibleFrame=lambda: frame,
+                                 deviceDescription=lambda: {"NSScreenNumber": 1})
+        rows = [
+            {"pid": 123, "id": 31, "alpha": 1, "bounds": {"X": 10, "Y": 20, "Width": 600, "Height": 400}},
+            {"pid": 123, "id": 32, "alpha": 1, "bounds": {"X": 30, "Y": 40, "Width": 500, "Height": 300}},
+            {"pid": 456, "id": 31, "alpha": 1, "bounds": {"X": 80, "Y": 90, "Width": 500, "Height": 300}},
+        ]
+        quartz = SimpleNamespace(
+            kCGWindowOwnerPID="pid", kCGWindowNumber="id", kCGWindowAlpha="alpha",
+            kCGWindowBounds="bounds", kCGWindowListOptionOnScreenOnly=1,
+            kCGWindowListExcludeDesktopElements=2, kCGNullWindowID=0,
+            CGWindowListCopyWindowInfo=lambda *_: rows, CGMainDisplayID=lambda: 1,
+            CGDisplayBounds=lambda _: frame,
+        )
+        appkit = SimpleNamespace(NSScreen=SimpleNamespace(screens=lambda: [screen]))
+
+        def original_probe(argv, **_):
+            output = io.StringIO()
+            with mock.patch.dict(sys.modules, Quartz=quartz, AppKit=appkit), \
+                 mock.patch.object(sys, "argv", ["probe", *argv[3:]]), \
+                 mock.patch.object(sys, "stdout", output):
+                try:
+                    exec(argv[2], {})
+                except SystemExit as error:
+                    return SimpleNamespace(returncode=1, stdout="", stderr=str(error))
+            return SimpleNamespace(returncode=0, stdout=output.getvalue(), stderr="")
+
+        with mock.patch.object(documents.subprocess, "run", side_effect=original_probe):
+            selected = documents.process_document_window(123, window_id="31")
+            self.assertEqual((selected["processId"], selected["windowId"], selected["x"]), (123, 31, 10))
+            self.assertIsNone(documents.process_document_window(123, window_id="99"))
+            with self.assertRaisesRegex(documents.GateError, "ambiguous"):
+                documents.process_document_window(123)
+            rows.append(rows[0].copy())
+            with self.assertRaisesRegex(documents.GateError, "ambiguous"):
+                documents.process_document_window(123, window_id="31")
+
+    def test_geometry_probe_rejects_invalid_window_identity_before_dispatch(self):
+        with mock.patch.object(documents.subprocess, "run") as probe:
+            for window_id in ("", "0", "-1", "３１", "other", 31):
+                with self.assertRaises(documents.GateError):
+                    documents.process_document_window(123, window_id=window_id)
+            probe.assert_not_called()
+
     def setUp(self):
-        self.adapter = MacOSNativeDesktopAdapter(NativeInputMode.EXCLUSIVE_NATIVE_INPUT)
+        self.adapter = MacOSNativeDesktopAdapter(
+            NativeInputMode.EXCLUSIVE_NATIVE_INPUT,
+            input_identity=LocalNativeInputIdentity(
+                NativeInputMode.EXCLUSIVE_NATIVE_INPUT,
+                NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+            ),
+        )
         self.rows = ({"id": "31", "pid": 123, "title": "owned.txt"},
                      {"id": "32", "pid": 456, "title": "foreign.txt"})
 

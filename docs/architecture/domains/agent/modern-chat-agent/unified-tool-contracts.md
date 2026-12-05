@@ -120,8 +120,9 @@ only when the native owner has an attached window. Terminal retirement retains
 the attachment and borrowed identity until native destruction is acknowledged;
 failed destruction keeps cleanup ownership.
 On macOS, terminal retirement enters the main queue without waiting for it,
-detaches the content view and first responder, then requests destruction from
-Tauri. Native view bookkeeping must not keep a finished wrapper alive.
+closes the child Webview through Tauri's public API, then requests destruction
+of its parent window. Child cleanup runs inside the native owner's local pool;
+its failure is logged and does not skip parent destruction.
 The macOS adapter supplies native attachment. Windows and Linux retain the
 same supported native tools with controls in the original task until their
 attachment adapters are equipped.

@@ -47,7 +47,7 @@ class NativeGeometryTimeoutTests(unittest.TestCase):
                 runner.runtime_binding.native_adapter = adapter
                 runner.tauri_driver.process_id = 43
                 runner.runtime_snapshot.return_value = {}
-                facts = {"editorPid": 42, "editorTitle": "isolated document"}
+                facts = {"editorPid": 42, "editorWindowId": "31", "editorTitle": "isolated document"}
                 progress = Mock(side_effect=lambda _: _exercise_target_geometry(runner, facts))
 
                 def timeout_after_original_admission(*args, **kwargs):
@@ -88,7 +88,7 @@ class NativeGeometryTimeoutTests(unittest.TestCase):
                 runner.runtime_binding.native_adapter = adapter
                 runner.tauri_driver.process_id = 43
                 runner.runtime_snapshot.return_value = {}
-                facts = {"editorPid": 42, "editorTitle": "isolated document"}
+                facts = {"editorPid": 42, "editorWindowId": "31", "editorTitle": "isolated document"}
                 dispatch_error = subprocess.TimeoutExpired("osascript", 10)
                 restoration = dispatch_error if restoration_timeout else SimpleNamespace(
                     returncode=0, stdout="", stderr="",
@@ -404,7 +404,8 @@ class NativeFocusBaselineTests(unittest.TestCase):
             ),
             runtime_binding=SimpleNamespace(native_adapter=self.adapter),
         )
-        self.facts = {"editorPid": 42, "requestPromptSha256": "original-prompt"}
+        self.facts = {"editorPid": 42, "editorWindowId": "31",
+                      "requestPromptSha256": "original-prompt"}
 
     def test_macos_document_bounds_do_not_require_optional_content_origin(self):
         self.adapter.platform = "macos"
@@ -420,7 +421,7 @@ class NativeFocusBaselineTests(unittest.TestCase):
             return_value=document,
         ) as observation:
             _editor_focus_before_control(self.runner, "main", self.facts)
-        observation.assert_called_once_with(42)
+        observation.assert_called_once_with(42, window_id="31")
         self.adapter.content_origin.assert_not_called()
         self.adapter.window_stack_at_point.assert_called_once_with((678, 386.5))
         self.assertEqual(self.facts["editorWindowBaseline"], document)

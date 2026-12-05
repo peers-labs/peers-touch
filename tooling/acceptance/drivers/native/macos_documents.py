@@ -187,10 +187,15 @@ def document_windows(pid: int) -> list[str]:
     return value.splitlines() if value else []
 
 
-def process_document_window(pid: int) -> dict | None:
+def process_document_window(pid: int, *, window_id: str | None = None) -> dict | None:
     """Read the on-screen window owned by a document process, including qlmanage."""
-    if pid <= 0:
+    if type(pid) is not int or pid <= 0:
         raise GateError("Native document process identity is invalid")
+    if window_id is not None and (
+        not isinstance(window_id, str) or not window_id.isascii()
+        or not window_id.isdigit() or int(window_id) <= 0
+    ):
+        raise GateError("Native document window identity is invalid")
     probe = r"""
 import json
 import sys
@@ -204,6 +209,8 @@ windows = Quartz.CGWindowListCopyWindowInfo(
 candidates = []
 for window in windows:
     if int(window.get(Quartz.kCGWindowOwnerPID, -1)) != int(sys.argv[1]):
+        continue
+    if sys.argv[2] and int(window.get(Quartz.kCGWindowNumber, -1)) != int(sys.argv[2]):
         continue
     bounds = window.get(Quartz.kCGWindowBounds) or {}
     if float(window.get(Quartz.kCGWindowAlpha, 0)) <= 0:
@@ -251,13 +258,14 @@ if candidates:
 print(json.dumps(candidates[0] if candidates else None))
 """
     completed = subprocess.run(
-        (sys.executable, "-c", probe, str(pid)),
+        (sys.executable, "-c", probe, str(pid), window_id or ""),
         capture_output=True, text=True, check=False, timeout=2,
     )
     if completed.returncode:
         raise GateError(f"Native document window inspection failed: {completed.stderr.strip()}")
     value = json.loads(completed.stdout)
-    if value is not None and (not isinstance(value, dict) or value.get("processId") != pid):
+    if value is not None and (not isinstance(value, dict) or value.get("processId") != pid
+                             or (window_id is not None and value.get("windowId") != int(window_id))):
         raise GateError("Native document window inspection returned an invalid identity")
     if value is not None:
         screen = value.get("screen")

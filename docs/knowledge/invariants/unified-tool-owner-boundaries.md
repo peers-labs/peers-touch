@@ -183,6 +183,10 @@ the editor's input point belongs to the editor. A foreground PID alone cannot
 detect a main document window that remains above it. Apply Acceptance design
 §4.12's ordinary window-tier rule at the Desktop initializer rather than
 changing native Tool input or restoring focus inside the oracle.
+Document geometry reads retain the original discovered PID and window number.
+A second document in the same editor process must not make the owned fixture
+ambiguous or redirect its observation. An absent or duplicate exact match
+remains a failure; the Journey never closes another document to prepare itself.
 Windows focus probes run through the original broker's console-free
 `pythonw.exe` from the selected Python installation. A temporary console can
 become the reported foreground process and exit before the next observation.
