@@ -63,6 +63,7 @@ from tooling.acceptance.drivers.tauri import (
     resolve_smoke_port,
 )
 from .desktop_acceptance_build import DesktopAcceptanceBuild
+from tooling.acceptance.input_owners.installed_inputs import verify_application_bundle
 
 
 NATIVE_WINDOW_READY_TIMEOUT_SECONDS = 30.0
@@ -158,6 +159,7 @@ class NativeDesktopMacOSProvisioner:
             )
         self.source_root = source_root.resolve()
         self._acceptance_binary: Path | None = None
+        self._application_bundle: dict[str, Any] | None = None
         self._required_capabilities: tuple[str, ...] | None = None
         root = state_root or (
             REPO_ROOT / ".local" / "acceptance" / "runtime-cells"
@@ -250,6 +252,8 @@ class NativeDesktopMacOSProvisioner:
             adapter, webdriver_port = self._qualified_native_adapter(source, run_id)
             adapter = replace(adapter, **self._input_identity)
             current = source_identity(self.source_root)
+            if source.application_bundle is not None:
+                verify_application_bundle(source.application_bundle, self._acceptance_binary)
             if (
                 current["commit"] != source.commit
                 or current["workspaceDigest"] != source.workspace_digest
@@ -401,6 +405,7 @@ class NativeDesktopMacOSProvisioner:
             binary_sha256=_file_sha256(binary),
             canonical_root=str(self.source_root.resolve()),
             binary_path=str(binary),
+            application_bundle=self._application_bundle,
         )
 
     def _build_acceptance_binary(self) -> Path:
@@ -409,7 +414,9 @@ class NativeDesktopMacOSProvisioner:
             self.source_root,
             binary=Path(override) if override else None,
         )
-        return build.ensure()
+        binary = build.ensure()
+        self._application_bundle = build.application_bundle
+        return binary
 
     def _host_identity(
         self,
@@ -501,6 +508,7 @@ class NativeDesktopMacOSProvisioner:
         webdriver_port = resolve_smoke_port(0)
         launcher = LocalTauriLauncher(
             app_binary=self._acceptance_binary,
+            application_bundle=source.application_bundle,
             port=webdriver_port,
             profile=f"{self.contract.cell_id}-probe",
             environment={

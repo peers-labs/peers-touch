@@ -116,6 +116,18 @@ child 从已传入的 Cell manifest 校验 Gate、lease、平台、input mode、
 工作区内可执行路径和实际 bytes；绑定构造完成前必须消费并冻结该凭据，
 身份读回与客户端启动共用已验证状态。首次启动不能承担凭据准备，
 启动前身份读取也不能触发编译；child 不调用 build owner。
+macOS parent 同时冻结 `source.applicationBundle`。原 Desktop build owner 用
+同一 Tauri 配置打包已编译的 Cargo 产物，从 bundler 的实际输出定位 `.app`，
+核对 Info.plist 的应用标识及 executable，并要求其 bytes 与 Cargo 输出相同。
+完整包清单包含所有文件、目录权限位及包内相对链接，不排除资源或缓存目录。
+外部链接、缺失及额外文件、权限位或 bytes 改变均使复用失效。
+原 Binding 在消费 manifest、启动及身份读回时独立复查整个包。
+原 LocalTauriLauncher 通过 NSWorkspace 启动该包，禁止应用实例替换并保留回调
+返回的 NSRunningApplication；实际 bundle URL、标识及 executable URL 必须匹配。
+启动日志仍由原进程最早入口重定向到原 launcher 创建的文件。回调超时保持
+原 launch actor，清理只接受同一应用对象确认的终止；该 typed observation 不含
+macOS 未提供的退出码。权限证据必须另外读取实际 responsibility PID，包路径和
+父进程本身均不能证明权限归属。该路径不改变 Linux 的原子进程退出契约。
 分别在 run-owned ephemeral storage 中通过认证产生设备与密钥。`ephemeral` 表示
 运行结束回收，不能在场景重启时删除。Station 保留新账号及 Authority 审计记录，
 客户端会话、进程、端口和本地存储必须全部释放。

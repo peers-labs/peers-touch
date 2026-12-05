@@ -1587,6 +1587,12 @@ Identity and proof rules:
   凭据消费属于绑定构造，必须先于任何身份读回或客户端启动；两者继续复验
   同一源码与产物 bytes，不能通过首次启动补齐绑定状态。
   构建始终属于 parent Runtime Cell，child 不重新编译或从环境推导替代产物。
+  macOS 还要求 `applicationBundle`，包含实际包路径、应用标识、可执行路径、
+  executable SHA-256 和完整包清单 SHA-256。清单涵盖文件、目录权限位及安全的
+  包内相对链接。parent 与 child 分别观察完整包；包内 executable 必须与
+  `binarySha256` 对应的 Cargo 产物一致。缺失、额外文件、链接、权限位或 bytes
+  改变均不得沿用旧描述。原 launch metadata 另记实际进程及 responsibility PID；
+  该观测供权限归属核验，不由包清单推断。
 - `hostIdentitySha256` 与 `hostKeySha256` 用于身份核验，不持久化 literal SSH target。
 - local source、remote source 与 binary 三者 identity 不一致时不得进入
   `FIXTURE_READY`。

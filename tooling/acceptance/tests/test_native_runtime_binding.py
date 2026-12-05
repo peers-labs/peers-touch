@@ -178,6 +178,44 @@ class SyntheticRemoteNativeLifecycle:
 
 
 class NativeDesktopAdapterInputTest(unittest.TestCase):
+    def test_prepared_macos_bundle_is_reobserved_before_launch_and_identity(self) -> None:
+        import plistlib
+        from tooling.acceptance.input_owners.installed_inputs import application_bundle_input
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            app = root / ".local/Observed.app"
+            (app / "Contents/MacOS").mkdir(parents=True)
+            binary = app / "Contents/MacOS/actual"
+            binary.write_bytes(b"current-source-executable")
+            binary.chmod(0o755)
+            with (app / "Contents/Info.plist").open("wb") as stream:
+                plistlib.dump({
+                    "CFBundleIdentifier": "com.peers.touch.desktop.dev2",
+                    "CFBundleExecutable": "actual", "CFBundlePackageType": "APPL",
+                }, stream)
+            binding = object.__new__(LocalMacOSRuntimeBinding)
+            binding._binary = binary
+            binding._binary_sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
+            binding._application_bundle = application_bundle_input(app)
+            binding._use_make = False
+            binding._source_snapshot = {"commit": "a" * 40, "workspaceDigest": "clean"}
+            spec = {
+                "worktree": str(root), "webdriver_port": 4445, "gateway_port": 3140,
+                "profile": "three", "storage_root": str(root / "storage"),
+            }
+            with patch("tooling.acceptance.drivers.native.runtime.REPO_ROOT", root), patch.object(
+                binding, "_verify_source_snapshot",
+            ):
+                binding._verify_application_bundle()
+                session = binding._create_session("alice", spec, {})
+                self.assertEqual(session.launcher.application_bundle, binding._application_bundle)
+                self.assertEqual(binding.binary_identity()["sha256"], binding._binary_sha256)
+                (app / "unexpected").write_bytes(b"unattested-resource")
+                with self.assertRaisesRegex(DriverError, "bundle identity is invalid"):
+                    binding._create_session("alice", spec, {})
+                with self.assertRaisesRegex(DriverError, "bundle identity is invalid"):
+                    binding.binary_identity()
+
     def test_native_input_mode_defaults_to_non_intrusive(self) -> None:
         self.assertEqual(
             resolve_native_input_mode(None),

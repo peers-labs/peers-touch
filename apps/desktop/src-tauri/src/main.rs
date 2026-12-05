@@ -229,6 +229,9 @@ mod acceptance_window_tests {
 }
 
 fn main() {
+    #[cfg(all(feature = "acceptance-webdriver", target_os = "macos"))]
+    infrastructure::logger::redirect_acceptance_launch_log()
+        .expect("invalid acceptance launch log destination");
     if application::runtime_diagnostics::export_cli() { return; }
     #[cfg(feature = "acceptance-webdriver")]
     let exclusive_native_input = acceptance_input_mode_is_exclusive(

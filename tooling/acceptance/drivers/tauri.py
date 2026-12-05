@@ -14,7 +14,10 @@ import urllib.request
 import warnings
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Generator, Mapping, Optional, Protocol
+from typing import Any, Callable, Generator, Mapping, Optional, Protocol, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tooling.acceptance.drivers.native.macos_application import MacOSApplicationProcess
 
 from selenium import webdriver
 from selenium.webdriver.common.action_chains import ActionChains
@@ -316,6 +319,7 @@ class LocalTauriLauncher(AppLauncher):
         environment: Mapping[str, str] | None = None,
         log_path: str | Path | None = None,
         console_lease: Any | None = None,
+        application_bundle: Mapping[str, Any] | None = None,
     ) -> None:
         self.app_binary = app_binary or find_app_binary()
         self.port = port
@@ -326,9 +330,11 @@ class LocalTauriLauncher(AppLauncher):
         )
         self.environment = dict(environment or {})
         self._owns_storage_root = storage_root is None
-        self._process: subprocess.Popen[bytes] | None = None
+        self._process: subprocess.Popen[bytes] | MacOSApplicationProcess | None = None
         self._console_lease = console_lease
         self._console_actor: str | None = None
+        self._console_actor_bound = False
+        self.application_bundle = dict(application_bundle) if application_bundle is not None else None
         self._log_file: Any | None = None
         self.log_path = (
             Path(log_path).expanduser()
@@ -346,17 +352,25 @@ class LocalTauriLauncher(AppLauncher):
             storage_root=self.storage_root,
             process_id=self._process.pid if self._process is not None else None,
             log_path=self.log_path,
+            application_identity=getattr(self._process, "identity", None),
         )
 
     def start(self) -> AppLaunchMetadata:
         if self._process is not None and self._process.poll() is None:
+            if self._process.pid is None:
+                raise DriverError("Original native application launch remains pending")
             return self.metadata
+        if self._process is not None:
+            self.stop(preserve_state=True)
         env = os.environ.copy()
         env["TAURI_WEBDRIVER_PORT"] = str(self.port)
         env["PT_GATEWAY_PORT"] = str(self.gateway_port)
         env["PT_PROFILE"] = self.profile
         env["PEERS_STORAGE_ROOT"] = self.storage_root
         env.update(self.environment)
+        if self.application_bundle is not None:
+            from tooling.acceptance.input_owners.installed_inputs import verify_application_bundle
+            verify_application_bundle(self.application_bundle, Path(self.app_binary))
         if self.log_path is None:
             self._log_file = tempfile.NamedTemporaryFile(
                 prefix=f"peers-touch-webdriver-{self.port}-",
@@ -368,52 +382,84 @@ class LocalTauriLauncher(AppLauncher):
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
             self._log_file = self.log_path.open("wb")
         if self._console_lease is not None:
-            self._console_actor = self._console_lease.begin_actor()
+            self._console_actor = self._console_lease.begin_actor(cleanup=self.stop)
         try:
-            self._process = subprocess.Popen(
-                [self.app_binary],
-                env=env,
-                stdout=self._log_file,
-                stderr=subprocess.STDOUT,
-            )
+            if self.application_bundle is not None:
+                from tooling.acceptance.drivers.native.macos_application import MacOSApplicationProcess
+                env["PT_ACCEPTANCE_LAUNCH_LOG"] = str(self.log_path.resolve())
+                self._process = MacOSApplicationProcess(self.application_bundle, env)
+                self._process.start(APP_STARTUP_TIMEOUT)
+            else:
+                self._process = subprocess.Popen(
+                    [self.app_binary],
+                    env=env,
+                    stdout=self._log_file,
+                    stderr=subprocess.STDOUT,
+                )
         except BaseException:
-            if self._console_actor is not None:
+            if self._process is not None:
+                # A delayed native callback remains an owned launch obligation.
+                self._bind_console_actor()
+                self.stop()
+            elif self._console_actor is not None:
                 self._console_lease.finish_actor(self._console_actor, None)
                 self._console_actor = None
             raise
-        if self._console_actor is not None:
-            self._console_lease.bind_actor(self._console_actor, self._process.pid)
+        self._bind_console_actor()
         time.sleep(1.0)
         if self._process.poll() is not None:
             self._log_file.flush()
             output = self.log_path.read_text(encoding="utf-8", errors="replace")
-            return_code = self._process.returncode
+            return_code = self._process.poll()
             self.stop()
             raise DriverError(
                 f"Tauri app exited immediately (code {return_code}): {output}"
             )
         return self.metadata
 
+    def _bind_console_actor(self) -> None:
+        if (
+            self._console_actor is not None and not self._console_actor_bound
+            and self._process is not None and self._process.pid is not None
+        ):
+            self._console_actor_bound = True
+            self._console_lease.bind_actor(self._console_actor, self._process.pid)
+
+    def _finish_refused_spawn(self) -> bool:
+        if self._process is None or getattr(self._process, "spawn_refused", False) is not True:
+            return False
+        if self._console_actor is not None:
+            self._console_lease.finish_actor(self._console_actor, None)
+            self._console_actor = None
+            self._console_actor_bound = False
+        self._process = None
+        return True
+
     def stop(self, *, preserve_state: bool = False) -> None:
         cleanup_errors: list[str] = []
+        self._finish_refused_spawn()
         if self._process is not None:
             try:
                 if self._process.poll() is None:
                     self._process.terminate()
-                    try:
-                        self._process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        self._process.kill()
-                        self._process.wait(timeout=3)
+                    if not self._finish_refused_spawn():
+                        try:
+                            self._process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            self._process.kill()
+                            self._process.wait(timeout=3)
             except Exception as error:
                 cleanup_errors.append(f"process: {error}")
+        if self._process is not None:
             if self._process.poll() is None:
                 if self._console_lease is not None:
                     self._console_lease.quarantine()
                 raise DriverError("local Tauri original process exit unconfirmed: " + "; ".join(cleanup_errors))
             if self._console_actor is not None:
+                self._bind_console_actor()
                 self._console_lease.finish_actor(self._console_actor, self._process)
                 self._console_actor = None
+                self._console_actor_bound = False
             self._process = None
         if self._log_file is not None:
             try:

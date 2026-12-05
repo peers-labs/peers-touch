@@ -240,11 +240,13 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                 ) as owner,
             ):
                 owner.return_value.ensure.return_value = binary
+                owner.return_value.application_bundle = {"path": "synthetic.app"}
                 source = lifecycle._source_identity()
 
         self.assertEqual(source.commit, commit)
         self.assertEqual(source.workspace_digest, snapshot["workspaceDigest"])
         self.assertFalse(source.remote_checkout_clean)
+        self.assertEqual(source.application_bundle, {"path": "synthetic.app"})
         self.assertEqual(
             source.binary_sha256,
             hashlib.sha256(b"exact-source-binary").hexdigest(),
@@ -342,7 +344,8 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             return_value=True,
         ):
             probes, webdriver_port = lifecycle._probe_native_adapter(
-                Mock(commit="probe", workspace_digest="clean", binary_sha256="a" * 64),
+                Mock(commit="probe", workspace_digest="clean", binary_sha256="a" * 64,
+                     application_bundle={"path": "synthetic.app"}),
                 "probe-run",
             )
 
@@ -353,6 +356,7 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
         self.assertTrue(probes.screenshot_probe)
         launcher_type.assert_called_once_with(
             app_binary=Path("/tmp/peers-touch-desktop"),
+            application_bundle={"path": "synthetic.app"},
             port=45123,
             profile="desktop-macos-native-probe",
             environment={
@@ -586,7 +590,8 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             lifecycle, "_probe_file_chooser", side_effect=chooser_probe,
         ):
             probes, webdriver_port = lifecycle._probe_native_adapter(
-                Mock(commit="probe", workspace_digest="clean", binary_sha256="a" * 64),
+                Mock(commit="probe", workspace_digest="clean", binary_sha256="a" * 64,
+                     application_bundle={"path": "synthetic.app"}),
                 "probe-run",
             )
 
@@ -628,6 +633,7 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
         )
         launcher_type.assert_called_once_with(
             app_binary=Path("/tmp/peers-touch-desktop"),
+            application_bundle={"path": "synthetic.app"},
             port=45123,
             profile="desktop-macos-native-probe",
             environment={

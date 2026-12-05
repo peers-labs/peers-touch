@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import IO, TYPE_CHECKING, Callable, Sequence
 
 from .provisioning import utc_now
+from .drivers.launcher import ObservedNativeTermination
 from tooling.acceptance.remote_platform import RemotePlatform
 
 if TYPE_CHECKING:
@@ -324,8 +325,16 @@ class NativeConsoleLease(ProfileLease):
         if process is None:
             if original["pid"] is not None:
                 raise RuntimeError("Native console actor exit is unconfirmed")
-        elif getattr(process, "pid", None) != original["pid"] or type(process.poll()) is not int:
-            raise RuntimeError("Native console original child exit is unconfirmed")
+        else:
+            if getattr(process, "pid", None) != original["pid"]:
+                raise RuntimeError("Native console original child exit is unconfirmed")
+            observation = process.poll()
+            if not (
+                type(observation) is int
+                or (type(observation) is ObservedNativeTermination
+                    and observation.process_id == original["pid"])
+            ):
+                raise RuntimeError("Native console original child exit is unconfirmed")
         del self._actors[actor]
         try:
             self._persist()

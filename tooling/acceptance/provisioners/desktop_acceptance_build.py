@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,9 @@ from tooling.acceptance.core.redaction import redact_text, redact_value
 from tooling.acceptance.core.resource_diagnostic import ResourceDiagnostic
 from tooling.acceptance.input_owners.native_toolchain import macos_sdk_installation
 from tooling.acceptance.input_owners.rust_toolchain import rust_installation
+from tooling.acceptance.input_owners.installed_inputs import (
+    application_bundle_input, verify_application_bundle,
+)
 
 
 # One cold request includes compilation and three complete installed-input
@@ -83,6 +87,7 @@ class DesktopAcceptanceBuild:
         self.observation: dict[str, Any] = {}
         self._ends = 0.0
         self._attempt: Path | None = None
+        self.application_bundle: dict[str, Any] | None = None
 
     def _blocked(self, reason: str) -> BlockedError:
         return BlockedError(
@@ -359,6 +364,8 @@ class DesktopAcceptanceBuild:
 
     def _ready(self, *, reuse: str, stage: str) -> Path:
         self.observation.update(status="READY", reuse=reuse, stage=stage)
+        if self.application_bundle is not None:
+            self.observation["applicationBundle"] = self.application_bundle
         self.observation["durationSeconds"] = round(
             self.timeout - (self._ends - time.monotonic()), 6,
         )
@@ -366,6 +373,58 @@ class DesktopAcceptanceBuild:
         if time.monotonic() >= self._ends:
             raise self._blocked("Desktop build deadline expired during READY publication")
         return self.binary
+
+    def _verified_bundle(self, receipt: dict[str, Any]) -> bool:
+        if platform.system() != "Darwin":
+            return True
+        try:
+            self.application_bundle = verify_application_bundle(
+                receipt.get("applicationBundle"), self.binary,
+            )
+        except (OSError, ValueError):
+            self.application_bundle = None
+            return False
+        return True
+
+    def _bundle_application(self, executable: Path) -> dict[str, Any]:
+        completed = self._run((
+            "pnpm", "--dir", "apps/desktop", "exec", "tauri", "bundle",
+            "--debug", "--features", "acceptance-webdriver", "--bundles", "app",
+            "--config", TAURI_CONFIG, "--ci", "--no-sign", "--no-binary-patching",
+        ), stage="application-bundle")
+        # Tauri publishes each actual artifact as `name.app (absolute/path.app)`.
+        # Neither the product name nor Cargo's target layout supplies this path.
+        paths = set(re.findall(
+            r"\(([^()\r\n]+\.app)\)", completed.stdout + "\n" + completed.stderr,
+        ))
+        if len(paths) != 1:
+            raise self._blocked("Tauri did not publish one unambiguous application bundle")
+        produced = Path(paths.pop())
+        descriptor = application_bundle_input(produced)
+        config = json.loads((self.root / "apps/desktop/src-tauri/tauri.conf.json").read_text())
+        expected_identifier = json.loads(TAURI_CONFIG).get("identifier", config.get("identifier"))
+        if descriptor["identifier"] != expected_identifier:
+            raise self._blocked("Tauri bundle identifier differs from its original configuration")
+        if descriptor["executableSha256"] != file_digest(executable):
+            raise self._blocked("Tauri bundle executable differs from Cargo's exact output")
+        directory = self.root / ".local/acceptance/apps"
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        destination = directory / produced.name
+        temporary = directory / f"{uuid.uuid4().hex}.app"
+        try:
+            shutil.copytree(produced, temporary, symlinks=True)
+            copied = application_bundle_input(temporary)
+            if copied["inventorySha256"] != descriptor["inventorySha256"]:
+                raise self._blocked("Application bundle changed during publication")
+            if destination.exists():
+                if destination.is_symlink():
+                    raise self._blocked("Application bundle publication destination is linked")
+                shutil.rmtree(destination)
+            os.replace(temporary, destination)
+            return application_bundle_input(destination)
+        finally:
+            if temporary.exists():
+                shutil.rmtree(temporary)
 
     def ensure(self) -> Path:
         started = time.monotonic()
@@ -392,6 +451,7 @@ class DesktopAcceptanceBuild:
                 self._attempt.mkdir(mode=0o700, parents=True)
                 self.observation["stage"] = "identity"
                 identity = self._identity()
+                self.application_bundle = None
                 self.observation["source"] = {
                     "commit": identity["commit"],
                     "workspaceDigest": identity["workspaceDigest"],
@@ -409,6 +469,7 @@ class DesktopAcceptanceBuild:
                     and receipt.get("binarySha256") == file_digest(self.binary)
                     and receipt.get("frontendOutputs") == self._frontend_outputs()
                     and bool(receipt.get("frontendOutputs"))
+                    and self._verified_bundle(receipt)
                 ):
                     return self._ready(reuse="VERIFIED_BUILD", stage="verified")
                 self.observation["reuse"] = "COLD_BUILD"
@@ -488,6 +549,9 @@ class DesktopAcceptanceBuild:
                         executable = Path(item["executable"])
                 if executable is None or not executable.is_file():
                     raise self._blocked("Cargo did not produce the Acceptance executable")
+                if platform.system() == "Darwin":
+                    self.observation["stage"] = "application-bundle"
+                    self.application_bundle = self._bundle_application(executable)
                 self.observation["stage"] = "source-recheck"
                 if self._identity() != identity:
                     raise self._blocked("Desktop source or build inputs changed during build")
@@ -508,6 +572,10 @@ class DesktopAcceptanceBuild:
                     "identity": identity, "binarySha256": file_digest(self.binary),
                     "frontendOutputs": outputs,
                 }
+                if self.application_bundle is not None:
+                    verify_application_bundle(self.application_bundle, self.binary)
+                    receipt["applicationBundle"] = self.application_bundle
+                    self.observation["applicationBundle"] = self.application_bundle
                 self.observation["stage"] = "receipt-publication"
                 self._publish_receipt(receipt_path, receipt)
                 return self._ready(reuse="COLD_BUILD", stage="published")

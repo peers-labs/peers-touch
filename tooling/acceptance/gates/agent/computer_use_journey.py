@@ -36,6 +36,21 @@ def _status(runner: AgentNativeJourney) -> dict:
     return runner.invoke_readback_command("agent_computer_use_status", {})
 
 
+def _record_native_permissions(runner: AgentNativeJourney) -> dict:
+    status = _status(runner)
+    identity = runner.tauri_driver.launcher.metadata.application_identity
+    runner.journey_evidence["computerPermissions"] = {
+        "application": identity, "available": status.get("available"),
+        "reason": status.get("reason"), "macPermissions": status.get("macPermissions"),
+    }
+    if runner.runtime_binding.native_adapter.platform == "macos":
+        require(isinstance(identity, dict)
+                and identity.get("processId") == runner.tauri_driver.process_id
+                and identity.get("responsibleProcessId") == runner.tauri_driver.process_id,
+                "Native permission responsibility does not belong to the original application")
+    return status
+
+
 def _control_window(runner: AgentNativeJourney, main: str, *, active: bool = False) -> str | None:
     if runner.runtime_binding.native_adapter.platform != "macos":
         runner.driver.switch_to.window(main)
@@ -938,7 +953,9 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
     require(device.get("ptid") == runner.actor_ptid
             and device.get("device_id") and device.get("session_id"),
             "Station has no registered native Desktop session for the fixture actor")
-    require(_status(runner).get("available"), "The pinned native worker or OS session is unavailable")
+    status = runner.step("read_original_application_permission_responsibility",
+                         lambda: _record_native_permissions(runner))
+    require(status.get("available"), "The pinned native worker or OS session is unavailable")
     binding = runner.runtime_binding
     require(binding is not None, "Native editing requires the qualified bound filesystem")
     adapter = binding.native_adapter

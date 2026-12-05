@@ -1805,6 +1805,7 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
         self._source_snapshot = source_identity(REPO_ROOT)
         self._binary: Path | None = None
         self._binary_sha256: str | None = None
+        self._application_bundle: dict[str, Any] | None = None
         self._prepared_cell: dict[str, Any] | None = None
         self._make_binary_hashes: dict[str, str] = {}
         requested_input_mode = os.environ.get(
@@ -1933,9 +1934,11 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
             )
         if _file_sha256(self._binary) != self._binary_sha256:
             raise DriverError("Native Acceptance binary changed after preparation")
+        self._verify_application_bundle()
         return TauriSession(
             LocalTauriLauncher(
                 app_binary=str(self._binary),
+                application_bundle=self._application_bundle,
                 port=int(client_spec["webdriver_port"]),
                 gateway_port=int(client_spec["gateway_port"]),
                 profile=str(client_spec["profile"]),
@@ -1992,7 +1995,18 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
                 raise DriverError("Prepared file chooser qualification is invalid") from error
         self._binary = binary.resolve()
         self._binary_sha256 = source["binarySha256"]
+        self._application_bundle = source.get("applicationBundle")
+        self._verify_application_bundle()
         self._prepared_cell = cell
+
+    def _verify_application_bundle(self) -> None:
+        from tooling.acceptance.input_owners.installed_inputs import verify_application_bundle
+        try:
+            descriptor = verify_application_bundle(self._application_bundle, self._binary)
+            if not Path(descriptor["path"]).is_relative_to((REPO_ROOT / ".local").resolve()):
+                raise ValueError("application bundle is outside the selected worktree")
+        except (OSError, ValueError) as error:
+            raise DriverError(f"Prepared Native application bundle identity is invalid: {error}") from error
 
     def _expose_transport_endpoint(self, url: str) -> tuple[str, str]:
         return url, f"local-direct-{secrets.token_hex(8)}"
@@ -2203,6 +2217,7 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
             raise DriverError("Native Acceptance binary is unavailable")
         if _file_sha256(self._binary) != self._binary_sha256:
             raise DriverError("Native Acceptance binary changed after preparation")
+        self._verify_application_bundle()
         return {
             "path": str(self._binary),
             "sha256": self._binary_sha256,

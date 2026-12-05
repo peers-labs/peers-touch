@@ -602,6 +602,7 @@ class CellSourceIdentity:
     artifact_kind: str = "acceptance-binary"
     canonical_root: str = ""
     binary_path: str = ""
+    application_bundle: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -1125,6 +1126,7 @@ class RuntimeCellManifest:
                     "artifactKind": self.source.artifact_kind,
                     "canonicalRoot": self.source.canonical_root,
                     "binaryPath": self.source.binary_path,
+                    "applicationBundle": self.source.application_bundle,
                 },
                 "nativeAdapter": {
                     "inputMode": self.native_adapter.input_mode,

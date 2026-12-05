@@ -145,6 +145,28 @@ class ProfileLeaseTests(unittest.TestCase):
         self.addCleanup(self.console_root.cleanup)
         self.addCleanup(self.console_path_patch.stop)
 
+    def test_native_actor_requires_exact_typed_original_termination(self) -> None:
+        import time
+        from tooling.acceptance.core.drivers.launcher import ObservedNativeTermination
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        lease = NativeConsoleLease("native-app", time.time() + 30)
+        lease.acquire()
+        actor = lease.begin_actor()
+        lease.bind_actor(actor, 1234)
+        foreign = Mock(pid=5678)
+        with self.assertRaisesRegex(RuntimeError, "unconfirmed"):
+            lease.finish_actor(actor, foreign)
+        foreign.poll.assert_not_called()
+        child = Mock(pid=1234)
+        for result in (None, True, {"process_id": 1234}, ObservedNativeTermination(5678)):
+            child.poll.return_value = result
+            with self.subTest(result=result), self.assertRaisesRegex(RuntimeError, "unconfirmed"):
+                lease.finish_actor(actor, child)
+            self.assertIn(actor, lease._actors)
+        child.poll.return_value = ObservedNativeTermination(1234)
+        lease.finish_actor(actor, child)
+        lease.release()
+
     def test_native_cleanup_failure_retains_lock_and_original_child(self) -> None:
         import time
         from tooling.acceptance.core.lease import NativeConsoleLease, verify_native_console_lease

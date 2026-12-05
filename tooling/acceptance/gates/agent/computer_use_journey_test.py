@@ -20,6 +20,30 @@ from tooling.acceptance.drivers.native.base import (
     NativeOperatorObservation, NativeWindowBounds, NativeWindowSnapshot, NativeWindowStack,
 )
 
+class NativePermissionResponsibilityTests(unittest.TestCase):
+    def test_permission_readback_retains_denial_and_exact_application_responsibility(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _record_native_permissions
+        runner = Mock()
+        runner.journey_evidence = {}
+        runner.runtime_binding.native_adapter.platform = "macos"
+        runner.tauri_driver.process_id = 42
+        runner.tauri_driver.launcher.metadata.application_identity = {
+            "processId": 42, "responsibleProcessId": 42,
+            "identifier": "com.peers.touch.desktop.dev2",
+        }
+        status = {"available": False, "reason": "COMPUTER_OS_PERMISSION_REQUIRED",
+                  "macPermissions": {"accessibility": False, "screenRecording": False}}
+        runner.invoke_readback_command.return_value = status
+        self.assertIs(_record_native_permissions(runner), status)
+        self.assertEqual(runner.journey_evidence["computerPermissions"]["macPermissions"],
+                         status["macPermissions"])
+        runner.invoke_readback_command.assert_called_once_with("agent_computer_use_status", {})
+        runner.click_visible.assert_not_called()
+        runner.tauri_driver.launcher.metadata.application_identity["responsibleProcessId"] = 99
+        with self.assertRaisesRegex(JourneyError, "responsibility"):
+            _record_native_permissions(runner)
+
+
 class NativeMirrorFocusTests(unittest.TestCase):
     def exercise(self, states, *, pixel_error=None):
         from tooling.acceptance.gates.agent.computer_use_journey import _open_native_mirror
