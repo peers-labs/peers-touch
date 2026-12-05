@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import math
+import threading
 import time
 
 
@@ -43,11 +44,48 @@ def _children(native: dict, item):
             native["core_foundation"].CFRelease(value)
 
 
+class _MenuPress:
+    """One menu-tracking AXPress, with its own retained native reference."""
+
+    def __init__(self, native: dict, item) -> None:
+        self.native = native
+        self.done = threading.Event()
+        self.error = None
+        owned = native["core_foundation"].CFRetain(item)
+
+        def press():
+            try:
+                native["perform_action"](owned, "AXPress")
+            except BaseException as error:
+                self.error = error
+            finally:
+                native["core_foundation"].CFRelease(owned)
+                self.done.set()
+
+        self.thread = threading.Thread(target=press, daemon=True)
+        try:
+            self.thread.start()
+        except BaseException:
+            native["core_foundation"].CFRelease(owned)
+            raise
+
+    def check(self) -> None:
+        if self.done.is_set() and self.error is not None:
+            raise self.error
+
+    def finish(self) -> None:
+        self.thread.join(max(0, self.native["reads"].deadline - time.monotonic()))
+        if not self.done.is_set():
+            raise RuntimeError("status-item opening action did not finish within its deadline")
+        self.check()
+
+
 def status_item(native: dict, pid: int, help_text: str, menu_title: str = "") -> dict:
     """Resolve the current AXExtrasMenuBar, never System Events' cached tree."""
     cf = native["core_foundation"]
     app = native["application_services"].AXUIElementCreateApplication(pid)
     retained = []
+    opening = None
     try:
         bar = native["copy_attribute"](app, "AXExtrasMenuBar", required=True)
         retained.append(bar)
@@ -61,20 +99,25 @@ def status_item(native: dict, pid: int, help_text: str, menu_title: str = "") ->
         if native["copied_text"](item, "AXRole") != "AXMenuBarItem":
             raise RuntimeError("status-item has an invalid native role")
         if menu_title:
-            # Each AXPress is sent once. A failed reply retains its original
-            # outcome; it never authorizes another press or a global click.
-            native["perform_action"](item, "AXPress")
-            # The acknowledged action may consume the first tree-read phase.
-            # Begin the menu read within the unchanged operation deadline.
+            # AppKit tracks an opened menu synchronously until selection.
+            # Observe that same one-shot action while it is in flight; waiting
+            # for its reply first prevents the selection that ends tracking.
+            opening = _MenuPress(native, item)
             native["reads"].begin_observation()
         while True:
+            if opening:
+                opening.check()
             menus = _children(native, item)
             retained.extend(menus)
             menus = [menu for menu in menus
                      if native["copied_text"](menu, "AXRole") == "AXMenu"]
             if len(menus) > 1:
                 raise RuntimeError("status-item menu identity is ambiguous")
-            if menus or not menu_title:
+            # A persistently bound NSMenu exposes children even when closed.
+            # Require the system's selected status item before sending input.
+            if not menu_title or (menus and native["copied_boolean"](
+                item, "AXSelected", required=True,
+            )):
                 break
             if time.monotonic() >= native["reads"].read_deadline:
                 raise RuntimeError("status-item menu did not open within its deadline")
@@ -89,7 +132,9 @@ def status_item(native: dict, pid: int, help_text: str, menu_title: str = "") ->
             target = targets[0]
             if not native["copied_boolean"](target, "AXEnabled", required=True):
                 raise RuntimeError("status-item menu action is disabled")
+            opening.check()
             native["perform_action"](target, "AXPress")
+            opening.finish()
             return {"pressed": True}
         return {
             "role": native["copied_text"](item, "AXRole"),
@@ -102,6 +147,8 @@ def status_item(native: dict, pid: int, help_text: str, menu_title: str = "") ->
                           if (title := native["copied_text"](entry, "AXTitle"))],
         }
     finally:
+        if opening:
+            opening.thread.join(max(0, native["reads"].deadline - time.monotonic()))
         for value in reversed(retained):
             cf.CFRelease(value)
         cf.CFRelease(app)

@@ -266,6 +266,18 @@ main-window Show operation retains its separate visibility and focus wait.
 Applying that Show wait to the mirror conflicts with the original requirement
 that opening the mirror preserves the external editor's foreground focus.
 
+On `c3003bada`, the original opening `AXPress` returned -25204 while the actual
+system screenshot showed the opened menu. AppKit menu tracking can hold that
+call until selection; serially waiting for its reply prevents the next action.
+The existing Driver now observes during that single call, retaining the opening
+reference independently. It requires `AXSelected` on the exact status item
+before selecting its unique enabled entry, then verifies both replies within
+the unchanged operation deadline. Closed persistent-menu children, an unknown
+opening reply or a failed selection cannot establish success or authorize retry.
+Regressions cover synchronous tracking, closed-menu refusal, both unknown-reply
+positions and balanced references. The original Journey still owns mirror,
+editor focus and task-lifecycle proof.
+
 ```bash
 .local/acceptance/python-venv/bin/python3 -m unittest \
   tooling.acceptance.tests.test_macos_operator \

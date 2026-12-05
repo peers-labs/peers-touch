@@ -1966,6 +1966,12 @@ focus or HID delivery.
   remain failures; there is no AppleScript or global-click fallback. Read-only
   inspection does not activate the app. Pressing a native menu requires the
   existing exclusive-input admission.
+  AppKit can keep the opening `AXPress` pending while it tracks the menu.
+  The Driver sends that press once with its own retained reference, observes
+  the same status item's `AXSelected` and menu children during the call, and
+  selects one enabled exact entry. Persistently bound closed-menu children
+  alone cannot authorize selection. Both action replies must succeed before
+  the original operation deadline; failures do not authorize another press.
 - `exclusive-native-input` is the only mode allowed to use AppKit activation,
   CoreGraphics HID events, native hover/drag, permission sheets, physical-focus
   assertions or a file-panel mechanism without separately qualified

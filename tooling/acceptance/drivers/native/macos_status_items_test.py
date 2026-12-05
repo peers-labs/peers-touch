@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -16,6 +17,7 @@ class NativeStatusItemTests(unittest.TestCase):
         self.item = {
             "AXRole": "AXMenuBarItem", "AXHelp": "电脑操作", "AXTitle": "暂无工具运行",
             "AXPosition": [489, 0], "AXSize": [118, 33],
+            "AXSelected": False,
         }
         self.bar = {"AXChildren": [self.item]}
         self.app = {"AXExtrasMenuBar": self.bar}
@@ -42,6 +44,11 @@ class NativeStatusItemTests(unittest.TestCase):
             output._obj.first, output._obj.second = value
             return True
 
+        def press(item, _action):
+            self.presses.append(item)
+            if item is self.item:
+                item["AXSelected"] = True
+
         self.native = {
             "application_services": SimpleNamespace(
                 AXUIElementCreateApplication=lambda pid: retain(self.app),
@@ -51,8 +58,9 @@ class NativeStatusItemTests(unittest.TestCase):
             "copy_attribute": copy, "array_items": lambda value: value or [],
             "copied_text": lambda item, name: item.get(name, ""),
             "copied_boolean": lambda item, name, **kwargs: item[name],
-            "perform_action": lambda item, action: self.presses.append(item),
+            "perform_action": press,
             "reads": SimpleNamespace(
+                deadline=time.monotonic() + 1,
                 read_deadline=time.monotonic() + 1, begin_observation=Mock(),
             ),
         }
@@ -82,50 +90,68 @@ class NativeStatusItemTests(unittest.TestCase):
         self.assertEqual(status_item(self.native, 123, "电脑操作", "查看镜像"), {"pressed": True})
         self.assertEqual(self.presses, [self.item, action])
 
-    def test_acknowledged_slow_press_starts_menu_read_within_original_deadline(self):
-        for elapsed, succeeds in ((1.6, True), (2.6, False)):
-            with self.subTest(elapsed=elapsed):
-                action = self.open_menu()
-                self.presses.clear()
-                with patch("tooling.acceptance.drivers.native.macos_ax.time.monotonic",
-                           return_value=100.0) as clock:
-                    ax = SimpleNamespace(
-                        AXUIElementCreateSystemWide=Mock(return_value=None),
-                        AXUIElementSetMessagingTimeout=Mock(return_value=0),
-                    )
-                    reads = AXReadSession(
-                        ax, SimpleNamespace(CFRelease=Mock()), deadline=102.5,
-                    )
-                    self.native["reads"] = reads
-                    copy = self.native["copy_attribute"]
+    def tracking_press(self, *, opening_error=None, selection_error=None):
+        selected = threading.Event()
 
-                    def checked_copy(element, name, **kwargs):
-                        if clock.return_value >= reads.read_deadline:
-                            raise RuntimeError("original read deadline expired")
-                        return copy(element, name, **kwargs)
+        def press(element, _action):
+            self.presses.append(element)
+            if element is self.item:
+                element["AXSelected"] = True
+                if not selected.wait(0.2):
+                    raise RuntimeError("menu tracking ended without selection")
+                if opening_error:
+                    raise opening_error
+            else:
+                selected.set()
+                if selection_error:
+                    raise selection_error
 
-                    def press(element, _action):
-                        self.presses.append(element)
-                        if element is self.item:
-                            clock.return_value += elapsed
+        self.native["perform_action"] = press
 
-                    self.native["copy_attribute"] = checked_copy
-                    self.native["perform_action"] = press
-                    try:
-                        if succeeds:
-                            self.assertEqual(
-                                status_item(self.native, 123, "电脑操作", "查看镜像"),
-                                {"pressed": True},
-                            )
-                            self.assertEqual(self.presses, [self.item, action])
-                        else:
-                            with self.assertRaisesRegex(RuntimeError, "deadline expired"):
-                                status_item(self.native, 123, "电脑操作", "查看镜像")
-                            self.assertEqual(self.presses, [self.item])
-                        self.assertEqual(reads.deadline, 102.5)
-                        self.assertEqual(reads.read_deadline, 102.5)
-                    finally:
-                        self.native["copy_attribute"] = copy
+    def test_synchronous_menu_tracking_finishes_after_exact_selection(self):
+        action = self.open_menu()
+        self.tracking_press()
+        original_deadline = self.native["reads"].deadline
+        self.assertEqual(status_item(self.native, 123, "电脑操作", "查看镜像"), {"pressed": True})
+        self.assertEqual(self.presses, [self.item, action])
+        self.assertEqual(self.native["reads"].deadline, original_deadline)
+        self.native["reads"].begin_observation.assert_called_once()
+
+    def test_closed_persistent_menu_cannot_supply_selection(self):
+        self.open_menu()
+        self.native["reads"].read_deadline = time.monotonic() + 0.03
+        self.native["perform_action"] = lambda item, action: self.presses.append(item)
+        with self.assertRaisesRegex(RuntimeError, "did not open"):
+            status_item(self.native, 123, "电脑操作", "查看镜像")
+        self.assertEqual(self.presses, [self.item])
+
+    def test_opening_unknown_reply_after_selection_remains_failed(self):
+        action = self.open_menu()
+        self.tracking_press(opening_error=RuntimeError("unknown opening reply"))
+        with self.assertRaisesRegex(RuntimeError, "unknown opening reply"):
+            status_item(self.native, 123, "电脑操作", "查看镜像")
+        self.assertEqual(self.presses, [self.item, action])
+
+    def test_selection_unknown_reply_is_not_replayed(self):
+        action = self.open_menu()
+        self.tracking_press(selection_error=RuntimeError("unknown selection reply"))
+        with self.assertRaisesRegex(RuntimeError, "unknown selection reply"):
+            status_item(self.native, 123, "电脑操作", "查看镜像")
+        self.assertEqual(self.presses, [self.item, action])
+
+    def test_read_session_keeps_original_operation_deadline(self):
+        ax = SimpleNamespace(
+            AXUIElementCreateSystemWide=Mock(return_value=None),
+            AXUIElementSetMessagingTimeout=Mock(return_value=0),
+        )
+        with patch("tooling.acceptance.drivers.native.macos_ax.time.monotonic", return_value=100):
+            reads = AXReadSession(ax, SimpleNamespace(CFRelease=Mock()), deadline=100.5)
+            self.native["reads"] = reads
+            action = self.open_menu()
+            self.assertEqual(status_item(self.native, 123, "电脑操作", "查看镜像"), {"pressed": True})
+            self.assertEqual(self.presses, [self.item, action])
+            self.assertEqual(reads.deadline, 100.5)
+            self.assertEqual(reads.read_deadline, 100.5)
 
     def test_failed_initial_press_is_never_replayed(self):
         def fail(item, action):
@@ -135,7 +161,7 @@ class NativeStatusItemTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "unknown native reply"):
             status_item(self.native, 123, "电脑操作", "查看镜像")
         self.assertEqual(self.presses, [self.item])
-        self.native["reads"].begin_observation.assert_not_called()
+        self.native["reads"].begin_observation.assert_called_once()
 
     def test_disabled_action_is_not_pressed(self):
         action = self.open_menu()
