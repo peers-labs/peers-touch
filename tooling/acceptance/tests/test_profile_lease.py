@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import json
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,103 @@ from tooling.acceptance.core.provisioning import (
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+class NativeConsoleRecoveryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        self.path = Path(self.root.name) / "console.lock"
+        patched = patch(
+            "tooling.acceptance.core.lease.native_console_lease_path",
+            return_value=self.path,
+        )
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def orphan(self, *, actors: bool = False, quarantine: bool = False) -> dict:
+        script = (
+            "import json,os,sys,time; from pathlib import Path; "
+            "from tooling.acceptance.core.lease import NativeConsoleLease; "
+            "lease=NativeConsoleLease('synthetic-orphan',time.time()+30); "
+            "lease.path=Path(sys.argv[1]); lease.acquire(); "
+            + ("lease.begin_actor(); " if actors else "")
+            + ("lease.quarantine(); " if quarantine else "")
+            + "print(json.dumps(lease.reference),flush=True); os._exit(0)"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(self.path)],
+            cwd=REPO_ROOT, check=True, capture_output=True, text=True, timeout=10,
+        )
+        return json.loads(result.stdout)
+
+    def test_recovery_closes_dead_actorless_owner_and_allows_next_lease(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        for quarantine in (False, True):
+            with self.subTest(quarantine=quarantine):
+                reference = self.orphan(quarantine=quarantine)
+                recovered = NativeConsoleLease.recover_orphaned(reference)
+                self.assertEqual(recovered["reference"], reference)
+                self.assertEqual(recovered["state"], "CLEANED")
+                self.assertEqual(recovered["actors"], {})
+                self.assertEqual(json.loads(self.path.read_text()), recovered)
+                with NativeConsoleLease("next-owner", time.time() + 30):
+                    pass
+
+    def test_recovery_rejects_live_lock_and_live_owner_without_lock(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease, ProfileLease
+        lease = NativeConsoleLease("live-owner", time.time() + 30)
+        lease.acquire()
+        self.addCleanup(lease.release)
+        with self.assertRaisesRegex(ProfileLeaseUnavailable, "OS lock"):
+            NativeConsoleLease.recover_orphaned(lease.reference)
+        lease.quarantine()
+        ProfileLease.release(lease)
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(ProfileLeaseUnavailable, "still alive"):
+            NativeConsoleLease.recover_orphaned(lease.reference)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_recovery_preserves_unconfirmed_actor_even_after_owner_exit(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan(actors=True)
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(ProfileLeaseUnavailable, "cleanup is unconfirmed"):
+            NativeConsoleLease.recover_orphaned(reference)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_recovery_rejects_reference_drift_unknown_state_and_missing_actors(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan()
+        before = self.path.read_bytes()
+        for field, value in (("owner", "foreign"), ("leaseId", "foreign"), ("inode", -1)):
+            with self.subTest(field=field), self.assertRaises(ProfileLeaseUnavailable):
+                NativeConsoleLease.recover_orphaned({**reference, field: value})
+            self.assertEqual(self.path.read_bytes(), before)
+        for change in ({"state": "UNKNOWN"}, {"actors": None}):
+            changed = {**json.loads(before), **change}
+            self.path.write_text(json.dumps(changed))
+            with self.assertRaises(ProfileLeaseUnavailable):
+                NativeConsoleLease.recover_orphaned(reference)
+            self.assertEqual(json.loads(self.path.read_text()), changed)
+        for value in (None, {}, {**reference, "pid": True}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                NativeConsoleLease.recover_orphaned(value)
+
+    def test_failed_durable_recovery_preserves_original_fence(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan()
+        before = json.loads(self.path.read_text())
+        with patch(
+            "tooling.acceptance.core.lease.os.fsync",
+            side_effect=[OSError("synthetic storage failure"), None],
+        ), self.assertRaises(OSError):
+            NativeConsoleLease.recover_orphaned(reference)
+        self.assertEqual(json.loads(self.path.read_text()), before)
+        with self.assertRaises(ProfileLeaseUnavailable):
+            NativeConsoleLease("next", 1).acquire()
 
 
 class DummyProvisioner(EnvironmentProvisioner):

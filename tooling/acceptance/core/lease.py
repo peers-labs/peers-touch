@@ -174,6 +174,77 @@ def native_console_lease_path(resource: str) -> Path:
 class NativeConsoleLease(ProfileLease):
     """One machine console, held by its existing Runtime Cell until cleanup."""
 
+    @classmethod
+    def recover_orphaned(cls, reference: object) -> dict:
+        """Close an exact actorless record only after its original owner exits."""
+        resource = macos_console_resource()
+        if (
+            not isinstance(reference, dict)
+            or reference.get("resource") != resource
+            or not isinstance(reference.get("owner"), str)
+            or not reference["owner"].strip()
+            or not isinstance(reference.get("leaseId"), str)
+            or not reference["leaseId"]
+            or type(reference.get("pid")) is not int
+            or reference["pid"] <= 0
+            or any(type(reference.get(key)) is not int for key in ("device", "inode"))
+        ):
+            raise ValueError("Exact original native console reference is required")
+        path = native_console_lease_path(resource)
+        with path.open("r+", encoding="utf-8") as handle:
+            if not _try_file_lock(handle):
+                raise ProfileLeaseUnavailable(resource, "original OS lock is still held")
+            try:
+                stat = os.fstat(handle.fileno())
+                identity = (stat.st_dev, stat.st_ino)
+                if identity != (reference["device"], reference["inode"]):
+                    raise ProfileLeaseUnavailable(resource, "original file identity changed")
+                record = json.load(handle)
+                if (
+                    not isinstance(record, dict)
+                    or record.get("reference") != reference
+                    or record.get("state") not in {"ACTIVE", "CLEANUP_FAILED"}
+                    or record.get("actors") != {}
+                ):
+                    raise ProfileLeaseUnavailable(resource, "original actorless cleanup is unconfirmed")
+                try:
+                    os.kill(reference["pid"], 0)
+                except ProcessLookupError:
+                    pass
+                except OSError as error:
+                    raise ProfileLeaseUnavailable(resource, "original owner exit is unconfirmed") from error
+                else:
+                    raise ProfileLeaseUnavailable(resource, "original owner is still alive")
+                current = path.stat()
+                if (current.st_dev, current.st_ino) != identity:
+                    raise ProfileLeaseUnavailable(resource, "original path identity changed")
+                recovered = {
+                    **record,
+                    "state": "CLEANED",
+                    "recovery": {
+                        "previousState": record["state"],
+                        "recoveredAt": utc_now(),
+                        "recoveredByPid": os.getpid(),
+                    },
+                }
+
+                def persist(value: dict) -> None:
+                    handle.seek(0)
+                    json.dump(value, handle, sort_keys=True)
+                    handle.truncate()
+                    handle.flush()
+                    os.fsync(handle.fileno())
+
+                try:
+                    persist(recovered)
+                except BaseException:
+                    # A failed durable write cannot certify cleanup.
+                    persist(record)
+                    raise
+                return recovered
+            finally:
+                _unlock_file(handle)
+
     def __init__(self, owner: str, expires_at: float) -> None:
         super().__init__(macos_console_resource(), owner)
         # Profile/worktree overrides cannot split the physical input console.
