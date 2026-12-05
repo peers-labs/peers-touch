@@ -577,18 +577,31 @@ def _open_native_mirror(runner: AgentNativeJourney, facts: dict) -> tuple[str, d
     """Preserve the immediate operator's actual AX objects while opening the mirror."""
     adapter = runner.runtime_binding.native_adapter
     focus = facts["mirrorFocus"] = {}
+
+    def record_error(phase, error):
+        diagnostic = getattr(error, "diagnostic", None)
+        focus[phase] = {
+            "error": f"{type(error).__name__}: {error}",
+            "diagnostic": diagnostic.to_dict() if diagnostic is not None else None,
+        }
+
     # The wrapper's preceding explicit controls may have focused the controller.
     # Use the original bounded AX scope, whose reads reject changed retained
     # window/control objects. Core's distinct-target semantic launch rule is
     # unrelated to this exclusive-input product action and remains unchanged.
-    with adapter.observe_operator(deadline_monotonic=time.monotonic() + 30) as observation:
+    try:
+        observation = adapter.observe_operator(deadline_monotonic=time.monotonic() + 30)
+    except Exception as error:
+        record_error("beforeMenu", error)
+        raise
+    with observation:
         baseline = focus["beforeMenu"] = dict(observation.baseline)
 
         def sample(phase):
             try:
                 current = adapter.snapshot_operator_state()
             except Exception as error:
-                focus[phase] = {"error": f"{type(error).__name__}: {error}"}
+                record_error(phase, error)
                 raise
             focus[phase] = dict(current)
             require(all(current.get(key) == baseline[key] for key in (

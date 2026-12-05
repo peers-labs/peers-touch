@@ -91,6 +91,25 @@ class NativeMirrorFocusTests(unittest.TestCase):
         self.adapter.close_operator_observation.assert_called_once()
         self.assertEqual(list(self.facts["mirrorFocus"]), ["beforeMenu", "afterMenu"])
 
+    def test_initial_ax_refusal_retains_typed_diagnostic_before_any_native_action(self):
+        from tooling.acceptance.core.errors import BlockedError
+        from tooling.acceptance.core.resource_diagnostic import ResourceDiagnostic
+
+        diagnostic = ResourceDiagnostic.observed(
+            owner="macos-native-driver", resource="runtime-cell-operator-focus",
+            expected={"operation": "operator", "timeoutSeconds": 3},
+            observed={"errorType": "NativeFocusUnavailable", "windowPresent": False},
+            recovery_action="Repair the original observation.",
+        )
+        failure = BlockedError(reason="macOS scoped native observation failed",
+                               resource="runtime-cell-operator-focus", diagnostic=diagnostic)
+        with self.assertRaises(BlockedError) as observed:
+            self.exercise([failure])
+        self.assertIs(observed.exception, failure)
+        self.assertEqual(self.facts["mirrorFocus"]["beforeMenu"]["diagnostic"], diagnostic.to_dict())
+        self.adapter.press_status_item_menu.assert_not_called()
+        self.adapter.observe_operator.assert_called_once()
+
 
 class NativeRunningMonitorTests(unittest.TestCase):
     def test_only_native_title_during_the_same_admitted_call_establishes_running_monitor(self):
