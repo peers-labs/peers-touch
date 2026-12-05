@@ -97,9 +97,7 @@ const SETTINGS_FUNCTIONS: { titleKey: StringKey; group: SettingsGroup; section: 
   { titleKey: 'sec.notifications', group: 'general', section: 'notifications', icon: Bell, keywords: '消息通知 铃声 提醒 免打扰 notifications sound' },
   { titleKey: 'sec.privacy', group: 'general', section: 'privacy', icon: Lock, keywords: '隐私 安全 PIN 在线 已读 恢复 密钥 privacy security' },
   { titleKey: 'sec.appearance', group: 'general', section: 'appearance', icon: SlidersHorizontal, keywords: '外观 语言 主题 密度 消息对齐 appearance language theme' },
-  { titleKey: 'sec.station', group: 'network', section: 'station', icon: Server, keywords: '站点 设备 关联 station device' },
-  { titleKey: 'sec.discovery', group: 'network', section: 'discovery', icon: Globe, keywords: '发现 句柄 可发现 discovery handle' },
-  { titleKey: 'sec.federation', group: 'network', section: 'federation', icon: Network, keywords: '联邦 federation' },
+  { titleKey: 'group.network', group: 'advanced', section: 'network', icon: Network, keywords: '网络 站点 联邦 连接 路径 network station federation connection route' },
   { titleKey: 'sec.providers', group: 'ai', section: 'providers', icon: Server, keywords: '供应商 模型 API Key providers' },
   { titleKey: 'sec.models', group: 'ai', section: 'models', icon: Brain, keywords: '默认模型 models' },
   { titleKey: 'sec.discover', group: 'ai', section: 'discover', icon: Sparkles, keywords: '发现 技能 智能体 discover agent skill' },
@@ -167,7 +165,7 @@ function buildIndex(t: (k: StringKey) => string): HostRow[] {
     rows.push({
       id: `fn-${fn.group}-${fn.section}`, kind: 'function',
       title: t(fn.titleKey),
-      meta: `${t(fn.group === 'general' ? 'group.general' : fn.group === 'network' ? 'group.network' : fn.group === 'ai' ? 'group.ai' : fn.group === 'channels' ? 'group.channels' : 'group.advanced')}\n${fn.keywords.split(/\s+/).slice(0, 4).join(' · ')}`,
+      meta: `${t(fn.group === 'general' ? 'group.general' : fn.group === 'ai' ? 'group.ai' : fn.group === 'channels' ? 'group.channels' : 'group.advanced')}\n${fn.keywords.split(/\s+/).slice(0, 4).join(' · ')}`,
       target: { kind: 'settings', group: fn.group, section: fn.section }, icon: fn.icon,
     });
   }

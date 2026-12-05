@@ -33,6 +33,9 @@ type developerClient struct {
 	httpc    *http.Client
 	csrf     string
 	account  *Account
+	// The exact release owned by this setup, persisted before submission.
+	releaseVersionID string
+	onRelease        func(string) error
 
 	sleep func(time.Duration)
 	// establishWS opens a live long-connection so the console accepts
@@ -130,9 +133,9 @@ func (d *developerClient) fetchCSRF(ctx context.Context) error {
 
 func (d *developerClient) createApp(
 	ctx context.Context,
-	appName, appDescription string,
+	appName, appDescription, avatarURL string,
 ) (string, error) {
-	resp, err := d.postJSON(ctx, "/app/create", map[string]any{
+	payload := map[string]any{
 		"appSceneType": 0,
 		"name":         appName,
 		"desc":         appDescription,
@@ -142,7 +145,11 @@ func (d *developerClient) createApp(
 			},
 		},
 		"primaryLang": "zh_cn",
-	})
+	}
+	if avatarURL != "" {
+		payload["avatar"] = avatarURL
+	}
+	resp, err := d.postJSON(ctx, "/app/create", payload)
 	if err != nil {
 		return "", fmt.Errorf("create app: %w", err)
 	}

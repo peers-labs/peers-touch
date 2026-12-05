@@ -292,6 +292,40 @@ describe('toolRuntime projection authority', () => {
     expect(exportAgentTurnDiagnostics).toHaveBeenCalledWith('turn-1');
   });
 
+  it('hydrates the original device after a live file receipt has already completed', async () => {
+    const source = {
+      id: 'file-call', name: 'local_file_edit', args: '{"path":"summary.md"}',
+      result: '{"callId":"file-call","toolName":"local_file_edit","output":{"path":"summary.md"}}',
+      status: 'success' as const, pending: false,
+    };
+    toolRuntime.consume({
+      event: 'tool_call',
+      data: { turnId: 'turn-1', toolCallId: source.id, toolName: source.name, arguments: source.args },
+    });
+    toolRuntime.consume({
+      event: 'tool_result',
+      data: { turnId: 'turn-1', toolCallId: source.id, result: source.result },
+    });
+    exportAgentTurnDiagnostics.mockResolvedValue({
+      replay: { turnId: 'turn-1', toolCalls: [{
+        toolCallId: source.id, toolName: source.name,
+        status: AgentToolCallStatus.SUCCEEDED, decisionRevision: 1n,
+        executionOwner: ToolExecutionOwner.CLIENT_CAPABILITY, targetDeviceId: 'device-1',
+        redactedArguments: '{"path":"[REDACTED]"}', result: source.result,
+      }] },
+    });
+    await expect(toolRuntime.reconcileMessages([{
+      turnId: 'turn-1', toolCalls: [source],
+    }], { requireDevice: true })).resolves.toBe(true);
+    expect(resolveToolCallProjection(source, toolRuntime.getProjection(source.id))).toMatchObject({
+      ...source, targetDeviceId: 'device-1', executionOwner: ToolExecutionOwner.CLIENT_CAPABILITY,
+    });
+    await expect(toolRuntime.reconcileMessages([{
+      turnId: 'turn-1', toolCalls: [source],
+    }], { requireDevice: true })).resolves.toBe(false);
+    expect(exportAgentTurnDiagnostics).toHaveBeenCalledOnce();
+  });
+
   it('does not regress a newer event projection with stale Turn diagnostics', async () => {
     toolRuntime.consume(approvalRequired);
     toolRuntime.consume({

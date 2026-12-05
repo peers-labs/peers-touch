@@ -426,59 +426,7 @@
 }
 .sk-picker-row:hover { background: var(--sk-tile); }
 
-/* ── Overlay template: every modal dialog shares one mother plate with
-   ⌘K command panel — 18px corners, one hairline, quiet header/footer.
-   ⌘K 是一级浮层，Dialog 是二级工具表面，两者结构不同但材质母板同一。
-   The bridge's r-card/radius-md mapping is a cold admin token and a
-   cross-skin leak (radius-0 Dialog measured 20px, Select 39 vs TextField
-   36); the skin owns overlay chrome here. Default glass skin unaffected. */
-.sk-theme .pt-dialog {
-  border-radius: 18px;
-  border-color: var(--sk-card-border);
-  header, footer { border-color: var(--sk-card-border); }
-}
-.sk-theme .pt-dialog-header {
-  padding: 12px 16px;
-}
-.sk-theme .pt-dialog-header h2 { font-size: 15.5px; font-weight: 600; }
-.sk-theme .pt-dialog-body { padding: 16px; }
-.sk-theme .pt-dialog-footer {
-  padding: 10px 16px;
-}
-/* Controls inside dialogs are tool-surface grammar, not admin forms.
-   The dialog portals outside .sk-settings, so the token bridge's strong
-   border (--pt-borderStrong rgb(32,36,49)) and avatar-square md (11px)
-   are normalized here within the dialog mother plate. One source for
-   hairline frames, 8px corners, 36px controls, and a soft focus grammar;
-   future settings pages inherit instead of restyling every field. */
-.sk-theme .pt-dialog .pt-field-frame:not([data-multiline='true']),
-.sk-theme .pt-dialog .pt-select-trigger { border-radius: 8px; }
-.sk-theme .pt-dialog .pt-field-frame:not([data-multiline='true']) {
-  height: 36px; min-height: 36px;
-}
-.sk-theme .pt-dialog .pt-field-frame:not([data-multiline='true']) .pt-input {
-  height: 100%; min-height: 0; padding: 0;
-}
-.sk-theme .pt-dialog .pt-select-trigger {
-  border-color: var(--sk-card-border);
-  background: var(--sk-overlay);
-}
-.sk-theme .pt-dialog .pt-select-trigger:hover:not(:disabled)[aria-disabled!='true'] {
-  border-color: color-mix(in srgb, var(--sk-primary) 24%, var(--sk-card-border));
-  background: var(--sk-overlay);
-}
-.sk-theme .pt-dialog .pt-field-frame { border-color: var(--sk-card-border); }
-.sk-theme .pt-dialog .pt-field-frame:focus-within {
-  border-color: color-mix(in srgb, var(--sk-primary) 24%, var(--sk-card-border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sk-primary) 8%, transparent);
-}
-/* One soft focus grammar on every dialog control. */
-.sk-theme .pt-dialog .pt-field-frame,
-.sk-theme .pt-dialog .pt-select {
-  transition: border-color 140ms var(--pt-motion-out), box-shadow 140ms var(--pt-motion-out);
-}
-/* Footer controls share the 8px corner family. */
-.sk-theme .pt-dialog-footer .pt-button { border-radius: 8px; }
+/* Dialog geometry and control chrome are owned by peers-ui/styles.css. */
 
 /* The icon rail is a permanent 60px vertical surface at EVERY window width
    (WeChat-desktop parity): it never rotates into a horizontal top bar. A

@@ -1,8 +1,8 @@
 // Station connection projection store.
 //
 // Single read model for "which Station am I bound to, and is the realtime
-// channel connected". It hydrates from `station_list` once and stays current
-// through kernel events instead of polling:
+// channel connected". It reconciles from `station_list`, driven by runtime
+// reads and kernel events:
 //   - station.active_changed      → active station identity changed
 //   - realtime.connection_state   → realtime channel connected/ended
 //
@@ -19,16 +19,23 @@ import { api } from '../services/desktop_api';
 import { log } from '../utils/logger';
 import { createDesktopStore } from './createDesktopStore';
 import { isRawStationAuthority } from './federation';
+import { useSessionStore } from './session';
+import type { NetworkRoute } from '@peers-touch/ui-composite/network';
 
 export interface StationConnectionState {
-  /** True after the first station_list hydration. */
+  /** True after a successful station_list hydration in this scope. */
   initialized: boolean;
+  loading: boolean;
+  lastError: string | null;
   activeStationPeerId: string;
   /** Human station display name; empty when the Station reports none. */
   activeStationName: string;
   bindingPhase: string;
+  bindingError: string | null;
+  activeRoute: NetworkRoute | null;
   /** Realtime channel connectivity as reported by the event stream. */
   realtimeConnected: boolean;
+  realtimeKnown: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -84,40 +91,91 @@ export function resolveConversationStationChip(input: {
   };
 }
 
-let hydrating = false;
+let generation = 0;
+let hydration: { scope: string; promise: Promise<void> } | null = null;
+const currentScope = () => {
+  const session = useSessionStore.getState();
+  return `${session.sessionEpoch}:${session.stationPeerId ?? ''}:${generation}`;
+};
+
+function resetStationProjection(stationPeerId = '', displayName = ''): void {
+  generation++;
+  useStationConnectionStore.setState({
+    initialized: false, loading: false, lastError: null,
+    activeStationPeerId: stationPeerId, activeStationName: displayName,
+    bindingPhase: '', bindingError: null, activeRoute: null,
+    realtimeConnected: false, realtimeKnown: false,
+  });
+}
+
+function projectRoute(result: Awaited<ReturnType<typeof api.stationList>>, activeId: string): NetworkRoute | null {
+  const entry = result.entries?.find(row => row.station_peer_id === activeId);
+  const route = entry?.routes?.find(row => row.route_id === result.binding?.active_route_id);
+  if (!route) return null;
+  try {
+    const url = new URL(route.endpoint_origin);
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    return {
+      kind: route.route_type, origin: url.origin,
+      lastVerifiedAt: route.last_verified_at || null,
+      lastSuccessAt: route.last_success_at || null,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export const useStationConnectionStore = createDesktopStore<StationConnectionState>(
   'stationConnection',
-  (set) => ({
+  (set, get) => ({
     initialized: false,
+    loading: false,
+    lastError: null,
     activeStationPeerId: '',
     activeStationName: '',
     bindingPhase: '',
+    bindingError: null,
+    activeRoute: null,
     realtimeConnected: false,
+    realtimeKnown: false,
 
-    refresh: async () => {
-      if (hydrating) return;
-      hydrating = true;
-      try {
+    refresh: () => {
+      const scope = currentScope();
+      if (hydration?.scope === scope) return hydration.promise;
+      set({ loading: true });
+      const promise = (async () => { try {
         const result = await api.stationList();
+        if (scope !== currentScope()) return;
         const activeId = result.active_station_peer_id?.trim()
           || result.binding?.station_peer_id?.trim()
           || '';
+        // A current-scope read also recovers missed identity events. The
+        // generation fence above rejects reads started before a known switch.
+        const identityChanged = activeId !== get().activeStationPeerId;
         const activeEntry = (result.entries ?? []).find(
           (entry) => entry.station_peer_id === activeId,
         );
         set({
           initialized: true,
+          lastError: null,
           activeStationPeerId: activeId,
           activeStationName: humanStationName(activeEntry?.display_name),
           bindingPhase: result.binding?.phase ?? '',
+          bindingError: result.binding?.error?.message || null,
+          activeRoute: projectRoute(result, activeId),
+          ...(identityChanged ? { realtimeConnected: false, realtimeKnown: false } : {}),
         });
       } catch (error) {
+        if (scope !== currentScope()) return;
         log.warn('stationConnection', 'station list hydration failed', { error });
-        set({ initialized: true });
+        set({ lastError: error instanceof Error ? error.message : String(error) });
       } finally {
-        hydrating = false;
-      }
+        if (scope === currentScope()) set({ loading: false });
+      } })().finally(() => {
+        if (hydration?.promise === promise) hydration = null;
+      });
+      hydration = { scope, promise };
+      return promise;
     },
   }),
 );
@@ -178,21 +236,29 @@ export function initStationConnectionStore(): () => void {
         refresh();
       }),
       eventBus.subscribe(EVENT.REALTIME_CONNECTION_STATE, (payload) => {
-        useStationConnectionStore.setState({ realtimeConnected: Boolean(payload.connected) });
+        useStationConnectionStore.setState({ realtimeConnected: Boolean(payload.connected), realtimeKnown: true });
+        if (payload.connected) refresh();
+      }),
+      useSessionStore.subscribe((state, previous) => {
+        if (state.sessionEpoch === previous.sessionEpoch && state.stationPeerId === previous.stationPeerId) return;
+        resetStationProjection(state.stationPeerId ?? '');
+        refresh();
       }),
     ];
     refresh();
     return () => {
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       subscribed = false;
+      resetStationProjection();
     };
   }
   return () => {};
 }
 
 function setStationActive(stationPeerId: string, displayName: string): void {
-  useStationConnectionStore.setState((state) => ({
-    activeStationPeerId: stationPeerId,
-    activeStationName: displayName || state.activeStationName,
-  }));
+  if (useStationConnectionStore.getState().activeStationPeerId !== stationPeerId) {
+    resetStationProjection(stationPeerId, displayName);
+  } else if (displayName) {
+    useStationConnectionStore.setState({ activeStationName: displayName });
+  }
 }

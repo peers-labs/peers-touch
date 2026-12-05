@@ -3655,6 +3655,9 @@ def main() -> int:
                                     if execution else 5
                                 ),
                                 pass_fds=inherited_fds,
+                                console_lease=getattr(
+                                    runtime_cell_lifecycle, "console_lease", None,
+                                ),
                             )
 
                             def capture_gate_output(stdout: str, stderr: str) -> None:

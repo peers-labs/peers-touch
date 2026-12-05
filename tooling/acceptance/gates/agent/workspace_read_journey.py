@@ -151,6 +151,32 @@ def _native_tool_readback(
     require: Any,
 ) -> dict[str, dict[str, Any]]:
     group = f'[data-pt-agent-tool-call-group="{result["turnId"]}"]'
+    folded = runner.driver.execute_script(
+        "const record = document.querySelector(arguments[0])?.closest('[data-turn-record]');"
+        "return Boolean(record && !record.open);", group,
+    ) is True
+    if not folded:
+        return _disclosed_native_tool_readback(runner, result, phase, require)
+    require(not any(row.get("status") == FAILED for row in _read_receipts(result)),
+            "Failed read record hid its reason before user disclosure")
+    summary = (
+        f'[data-pt-agent-turn-id="{result["turnId"]}"][data-pt-turn-tail="true"]'
+        ' [data-turn-record] summary'
+    )
+    runner.click_visible(summary, f"expand {phase} process record")
+    try:
+        return _disclosed_native_tool_readback(runner, result, phase, require)
+    finally:
+        runner.click_visible(summary, f"restore {phase} folded process record")
+
+
+def _disclosed_native_tool_readback(
+    runner: AgentNativeJourney,
+    result: dict[str, Any],
+    phase: str,
+    require: Any,
+) -> dict[str, dict[str, Any]]:
+    group = f'[data-pt-agent-tool-call-group="{result["turnId"]}"]'
     receipts = _read_receipts(result)
     failed_receipts = [row for row in receipts if row.get("status") == FAILED]
     toggle = f"{group} [data-pt-agent-tool-call-group-toggle]"

@@ -237,6 +237,13 @@ Page/Presentation Owner管layout及alive；UI管resize。人员映射：OWNER_UN
 
 resize draft→commit size；collapse记录上次尺寸；restore有效尺寸；保存偏好失败不影响当前可用视图。
 
+Web 双击手柄恢复 `defaultSize`，仍按当前边界限制显示尺寸。`WorkbenchLayout`
+组合阅读区与工作区：相同圆角、上下边界和 8px 外边距，区域间距也是 8px。
+至少 804px 可用宽度时保留 520px 阅读卡片和 260px 工作区；阅读卡片预算
+包含导航、内距与浮动工具栏。更窄时工作区完整覆盖阅读卡片，将阅读区设为
+inert，关闭后立即恢复；宽窗面板偏好仍由宿主保留。
+工作区内容与偏好属于宿主，布局测量和 observer 清理由共享组件负责。
+
 ### 具体使用场景
 
 <a id="ui.spec.draggablepanel.case.01"></a>
@@ -830,12 +837,15 @@ Page/Scroll Owner管锚；UI管viewport。人员映射：OWNER_UNASSIGNED。
 - axis=vertical/horizontal/both；默认 vertical。
 - ownership=page/local；默认 local。
 - anchoring=browser/explicit-entity；默认 browser，消息由VirtualList明确。
+- scrollbarVisibility=native/activity；默认 native。activity 保留原生滚动，只在操作时显示滚动条。
 
 禁止：无限嵌套scroll、scroll锁不释放、滚动每帧set全局Store、横overflow裁掉不可达。
 
 ### 状态转换与可执行恢复
 
 user scroll更新offset；data resize按anchoring政策；loading/error属于children。
+activity 模式只在真实滚动时显示，空闲 600ms 后隐藏绘制；悬停或聚焦不唤出滚动条。
+未溢出的内容不出现滚动条，隐藏不改变内容宽度或消息锚点。
 
 ### 具体使用场景
 
@@ -873,7 +883,10 @@ user scroll更新offset；data resize按anchoring政策；loading/error属于chi
 
 ### 图形、几何与动效
 
-scrollbar可发现、命中目标；不要全藏bar；手势0ms；padding避免最后一行被footer遮。 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
+activity 使用 10px 透明轨道、3px 内缩边框形成 4px 中性 thumb；
+操作结束只隐藏绘制，保留原生命中和滚动。WebKit 标准属性保持 auto，
+避免覆盖内缩样式；其他引擎使用 thin 回退。手势0ms；padding避免最后一行被footer遮。
+轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)。
 
 ### 极端数据与生命周期
 

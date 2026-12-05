@@ -1,8 +1,8 @@
 /**
  * SettingsFeature — the settings surface inside the north-star frame.
  *
- * Five-group IA that absorbs every reachable desktop settings section
- * (General / Network / AI / Channels / Advanced). Applets were removed by
+ * Four-group IA that absorbs every reachable desktop settings section
+ * (General / AI / Channels / Advanced). Applets were removed by
  * product decision; the unreachable knowledge/agent-growth orphan sections and
  * the dead statistics tab are intentionally not modelled.
  *
@@ -21,7 +21,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetSt
 import {
   type LucideIcon,
   Bell as BellIcon, Bot as BotIcon, Brain, Clock3, Command as CommandIcon, Cpu, Database,
-  FolderOpen, Globe, HardDrive, Info, Lock, Network, Plug, Radio,
+  FolderOpen, HardDrive, Info, Lock, Network, Plug, Radio,
   ScrollText, Search as SearchIcon, Send, Server, Settings as SettingsIcon, SlidersHorizontal,
   Sparkles, User, Wrench,
 } from 'lucide-react';
@@ -31,7 +31,7 @@ import type { StringKey } from '../prefs';
 import type { AiCatalog, Provider } from '../ai-catalog';
 import { AppearanceSection, NotificationsSection, PrivacySection } from './sections/GeneralSections';
 import { AccountSection } from './sections/AccountSection';
-import { DiscoverySection, FederationSection, StationSection } from './sections/NetworkSections';
+import { NetworkPrototype } from './NetworkPrototype';
 import {
   DiscoverSection as AiDiscoverSection, McpSection, MemorySection, ModelsSection,
   ProvidersSection, SkillsSection,
@@ -47,10 +47,10 @@ import { HelpSection } from './sections/HelpSection';
 import { SettingsScrollPrototype } from './SettingsScrollPrototype';
 import './settings.css';
 
-export type SettingsGroup = 'general' | 'network' | 'ai' | 'channels' | 'advanced';
+export type SettingsGroup = 'general' | 'ai' | 'channels' | 'advanced';
 export type SettingsSectionKey =
   | 'account' | 'notifications' | 'privacy' | 'appearance'
-  | 'station' | 'discovery' | 'federation'
+  | 'network'
   | 'providers' | 'models' | 'discover' | 'memory' | 'skills' | 'mcp' | 'plugins' | 'hooks' | 'knowledge'
   | 'bots' | 'lark'
   | 'storage' | 'files' | 'logs' | 'tools' | 'cron' | 'command-menu' | 'about';
@@ -90,14 +90,6 @@ const GROUPS: GroupDef[] = [
     ],
   },
   {
-    key: 'network', labelKey: 'group.network', icon: Globe,
-    sections: [
-      { key: 'station', labelKey: 'sec.station', icon: Server },
-      { key: 'discovery', labelKey: 'sec.discovery', icon: Globe },
-      { key: 'federation', labelKey: 'sec.federation', icon: Network },
-    ],
-  },
-  {
     key: 'ai', labelKey: 'group.ai', icon: Sparkles,
     sections: AI_SECTIONS.filter(entry => !['plugins', 'hooks', 'knowledge'].includes(entry.key)),
   },
@@ -111,6 +103,7 @@ const GROUPS: GroupDef[] = [
   {
     key: 'advanced', labelKey: 'group.advanced', icon: Wrench,
     sections: [
+      { key: 'network', labelKey: 'group.network', icon: Network },
       { key: 'storage', labelKey: 'sec.dataStorage', icon: Database },
       { key: 'files', labelKey: 'sec.files', icon: FolderOpen },
       { key: 'logs', labelKey: 'sec.logs', icon: ScrollText },
@@ -147,9 +140,7 @@ function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, onCom
     case 'notifications': return <NotificationsSection />;
     case 'privacy': return <PrivacySection />;
     case 'appearance': return <AppearanceSection />;
-    case 'station': return <StationSection />;
-    case 'discovery': return <DiscoverySection />;
-    case 'federation': return <FederationSection />;
+    case 'network': return <NetworkPrototype />;
     case 'providers': return <ProvidersSection {...catalog} />;
     case 'models': return <ModelsSection {...catalog} />;
     case 'discover': return <AiDiscoverSection />;
@@ -197,8 +188,12 @@ export function SettingsFeature({ navigation, cancelledOpenId, onAnchorReady, on
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
   const locale = prefs.locale;
-  const [group, setGroup] = useState<SettingsGroup>('general');
-  const [section, setSection] = useState<SettingsSectionKey>('account');
+  const [group, setGroup] = useState<SettingsGroup>(() =>
+    new URLSearchParams(location.search).get('networkReview') === 'open' ? 'advanced'
+      : new URLSearchParams(location.search).get('larkReview') === 'open' ? 'channels' : 'general');
+  const [section, setSection] = useState<SettingsSectionKey>(() =>
+    new URLSearchParams(location.search).get('networkReview') === 'open' ? 'network'
+      : new URLSearchParams(location.search).get('larkReview') === 'open' ? 'lark' : 'account');
   const targetRef = useRef<HTMLDivElement>(null);
   const accepted = useRef<number | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);

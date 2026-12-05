@@ -159,6 +159,13 @@ replaces those fields. A recoverable tool refusal leaves the native resource
 controllable; Stop remains available until resource retirement or original task
 settlement. Missing resources and the last action's unavailable result are not
 the same state.
+Native registry readers must collect strong bridge owners before releasing
+`BRIDGES`, then inspect and drop them outside that lock. Filtering an upgraded
+weak owner under the registry can synchronously run its last-reference shutdown.
+Mirror capture and cached-frame reads retain that same original bridge and
+session before acquiring attachment or view locks. Final eligibility reads the
+retained session directly; another weak upgrade inside publication can trigger
+shutdown that attempts to clear the already-locked view.
 A missing acknowledgement cannot authorize a new worker for the retired scope,
 and an unknown action outcome cannot become an automatic input retry.
 Pause proof must observe another original ToolCall waiting while the native
@@ -220,6 +227,12 @@ select a compatible compiler before becoming immutable.
 
 ## How to verify
 
+- The original Rust Computer Use suite includes barrier-controlled last-owner
+  retirement during registry snapshot collection and mirror publication. Both
+  must finish within the bound and reap the original pipe worker. The native
+  Journey separately reads the actual menu-bar title before and after an
+  unchanged admitted ToolCall; a renderer state or paused title cannot prove
+  the current running tool.
 - `computer_use_journey_test.NativeQueuedKeyboardTests` reproduces delayed
   native key delivery, missing key-up and Enter arriving at the wrong control.
   The original native CUA Journey must still resume the same paused task with

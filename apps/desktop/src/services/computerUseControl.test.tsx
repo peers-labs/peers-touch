@@ -2,8 +2,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useComputerUseControl, type ComputerUseSnapshot } from './computerUseControl';
+import { isDirectCaptureConsentRequired, useComputerUseControl, type ComputerUseSnapshot } from './computerUseControl';
 import { ComputerUseSurfaceHost } from '../components/agent/computer-use/ComputerUseSurfaceHost';
+import { UIProvider } from '@peers-touch/ui';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const native = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
@@ -45,7 +46,7 @@ async function reconcile() {
 }
 async function mount(surface = false) {
   await act(async () => root.render(surface
-    ? <ComputerUseSurfaceHost presentation="task" conversationId="topic" /> : <Probe />));
+    ? <UIProvider><ComputerUseSurfaceHost presentation="task" conversationId="topic" /></UIProvider> : <Probe />));
 }
 
 beforeEach(() => {
@@ -79,6 +80,119 @@ afterEach(async () => {
 });
 
 describe('original native control projection', () => {
+  it('recognizes only the exact direct-capture refusal code, including the native wrapper', () => {
+    expect(isDirectCaptureConsentRequired('direct_capture_consent_required')).toBe(true);
+    expect(isDirectCaptureConsentRequired('COMPUTER_MIRROR_CAPTURE_FAILED: direct_capture_consent_required: screen capture skipped')).toBe(true);
+    expect(isDirectCaptureConsentRequired('COMPUTER_OS_PERMISSION_REQUIRED')).toBe(false);
+    expect(isDirectCaptureConsentRequired('some unrelated consent error')).toBe(false);
+    expect(isDirectCaptureConsentRequired('direct_capture_consent_required_other')).toBe(false);
+  });
+
+  it('requests direct consent explicitly for the original session and keeps refusal retryable', async () => {
+    await mount();
+    expect(native.invoke.mock.calls.some(([name]) => name === 'agent_computer_use_request_permissions')).toBe(false);
+    native.invoke.mockResolvedValueOnce({ ok: false, error: { message: 'COMPUTER_DIRECT_CAPTURE_UNAVAILABLE' } });
+    await act(async () => control.requestCaptureConsent());
+    expect(control.captureConsentReason).toBe('COMPUTER_DIRECT_CAPTURE_UNAVAILABLE');
+    expect(control.captureConsentPending).toBe(false);
+    expect(control.projection?.local).toEqual(snapshot());
+    expect(native.invoke).toHaveBeenLastCalledWith('agent_computer_use_request_permissions', {
+      input: { direct_capture: true, session_ref: 'computer_first' },
+    });
+    native.invoke.mockResolvedValueOnce(reply({ available: true, sessions,
+      macPermissions: { accessibility: true, screenRecording: true, directCaptureConsent: 'granted' } }));
+    await act(async () => control.requestCaptureConsent());
+    expect(control.macPermissions?.directCaptureConsent).toBe('granted');
+    expect(control.captureConsentReason).toBeUndefined();
+    expect(control.projection?.local).toEqual(snapshot());
+  });
+
+  it.each(['replacement', 'stop', 'unmount'] as const)(
+    'ignores a delayed explicit consent response after %s', async change => {
+      await mount();
+      let finish!: (result: object) => void;
+      native.invoke.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+      await act(async () => { void control.requestCaptureConsent(); void control.requestCaptureConsent(); });
+      expect(native.invoke.mock.calls.filter(([name]) => name === 'agent_computer_use_request_permissions')).toHaveLength(1);
+      if (change === 'replacement') await emit({ local: snapshot({ sessionRef: 'computer_second', turnId: 'second-turn' }) });
+      else if (change === 'stop') await emit({ local: snapshot({ state: 'stopped' }), taskSettled: true });
+      else {
+        await act(async () => root.unmount());
+        root = createRoot(container);
+        await mount();
+      }
+      await act(async () => finish(reply({ available: true, sessions,
+        macPermissions: { accessibility: true, screenRecording: true, directCaptureConsent: 'granted' } })));
+      expect(control.macPermissions?.directCaptureConsent).not.toBe('granted');
+      expect(control.captureConsentReason).toBeUndefined();
+      expect(control.captureConsentPending).toBe(false);
+    },
+  );
+
+  it('offers direct-consent recovery when both TCC grants are present, without changing Stop', async () => {
+    native.invoke.mockResolvedValue(reply({ available: true, sessions,
+      macPermissions: { accessibility: true, screenRecording: true, directCaptureConsent: 'required' } }));
+    await mount(true);
+    expect(container.querySelector('[data-action-id="computer.authorize"]')).toBeNull();
+    const consent = container.querySelector<HTMLButtonElement>('[data-action-id="computer.authorize-capture"]')!;
+    expect(consent).not.toBeNull();
+    let finish!: (result: object) => void;
+    native.invoke.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await act(async () => consent.click());
+    expect(container.querySelector('[data-action-id="computer.stop"]')?.getAttribute('aria-disabled')).not.toBe('true');
+    await act(async () => finish({ ok: false, error: { message: 'COMPUTER_DIRECT_CAPTURE_UNAVAILABLE' } }));
+    expect(container.textContent).toContain('agent.computerUse.captureConsentUnavailable');
+    expect(container.querySelector('[data-action-id="computer.authorize-capture"]')).not.toBeNull();
+  });
+
+  it('reads Mac grants without prompting and requests only after an explicit action without a session', async () => {
+    sessions = [];
+    const missing = { accessibility: false, screenRecording: false };
+    native.invoke.mockResolvedValue(reply({ available: false, reason: 'COMPUTER_OS_PERMISSION_REQUIRED', sessions,
+      macPermissions: missing }));
+    await mount();
+    expect(control.macPermissions).toEqual(missing);
+    expect(native.invoke.mock.calls.every(([name]) => name === 'agent_computer_use_status')).toBe(true);
+    await act(async () => control.requestPermissions());
+    expect(control.macPermissions).toEqual(missing);
+    expect(native.invoke).toHaveBeenCalledWith('agent_computer_use_request_permissions', undefined);
+    native.invoke.mockResolvedValue(reply({ available: true, sessions,
+      macPermissions: { accessibility: true, screenRecording: true } }));
+    await reconcile();
+    expect(control.macPermissions).toEqual({ accessibility: true, screenRecording: true });
+    expect(native.invoke.mock.calls.filter(([name]) => name === 'agent_computer_use_request_permissions')).toHaveLength(1);
+  });
+
+  it('keeps the missing-permission task entry visible and prevents duplicate authorization', async () => {
+    sessions = [];
+    native.invoke.mockResolvedValue(reply({ available: false, sessions,
+      macPermissions: { accessibility: false, screenRecording: false } }));
+    await mount(true);
+    expect(container.querySelector('[data-action-id="computer.permissions"]')).not.toBeNull();
+    let finish!: (result: object) => void;
+    await mount();
+    native.invoke.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await act(async () => { void control.requestPermissions(); void control.requestPermissions(); });
+    expect(native.invoke.mock.calls.filter(([name]) => name === 'agent_computer_use_request_permissions')).toHaveLength(1);
+    await act(async () => finish(reply({ available: false, sessions,
+      macPermissions: { accessibility: false, screenRecording: false } })));
+    expect(control.permissionsPending).toBe(false);
+  });
+
+  it('does not roll back a permission grant with a status read started before authorization', async () => {
+    sessions = [];
+    await mount();
+    let oldStatus!: (result: object) => void;
+    native.invoke.mockReturnValueOnce(new Promise(resolve => { oldStatus = resolve; }));
+    await reconcile();
+    native.invoke.mockResolvedValueOnce(reply({ available: true, sessions,
+      macPermissions: { accessibility: true, screenRecording: true } }));
+    await act(async () => control.requestPermissions());
+    await act(async () => oldStatus(reply({ available: false, sessions,
+      macPermissions: { accessibility: false, screenRecording: false } })));
+    expect(control.macPermissions).toEqual({ accessibility: true, screenRecording: true });
+  });
+
   it.each(['event-first', 'reply-first'] as const)(
     'preserves an explicit reopen after an earlier close acknowledgement (%s)', async order => {
       await act(async () => root.render(<Probe sessionRef="computer_first" />));

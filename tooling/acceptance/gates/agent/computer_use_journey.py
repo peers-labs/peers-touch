@@ -28,6 +28,8 @@ SEND = "[data-pt-agent-composer-send]"
 CONTROL = '[data-entity="computer-use"]'
 EXPAND = '[data-action-id="computer.expand"]'
 MENU = '.ptc-computer-menu'
+MIRROR = '.ptc-computer-mirror'
+MIRROR_IMAGE = '.ptc-computer-mirror__image'
 
 
 def _status(runner: AgentNativeJourney) -> dict:
@@ -42,7 +44,7 @@ def _control_window(runner: AgentNativeJourney, main: str, *, active: bool = Fal
         if handle == main:
             continue
         runner.driver.switch_to.window(handle)
-        if runner.visible_element_state(CONTROL) and (
+        if runner.visible_element_state('.ptc-computer-control') and (
             not active or runner.visible_element_state(EXPAND)
         ):
             return handle
@@ -73,14 +75,14 @@ def _wrapper_destroyed(runner: AgentNativeJourney, facts: dict) -> bool:
 
 def _wrapper_anchor(target: dict) -> dict:
     visible = target["screen"]["visibleFrame"]
-    above = target["y"] - 40 >= visible["y"]
+    above = target["y"] - 36 >= visible["y"]
     x = target["x"] + (0 if above else 80)
-    y = target["y"] - 40 if above else target["y"] + 4
-    if not above and target["width"] < 244:
+    y = target["y"] - 36 if above else target["y"] + 4
+    if not above and target["width"] < 144:
         y = visible["y"]
     return {
         "x": min(max(x, visible["x"]), visible["x"] + visible["width"] - 244),
-        "y": min(max(y, visible["y"]), visible["y"] + visible["height"] - 40),
+        "y": min(max(y, visible["y"]), visible["y"] + visible["height"] - 36),
     }
 
 def _wrapper_follows(runner: AgentNativeJourney, facts: dict, previous: dict) -> bool:
@@ -122,8 +124,8 @@ const box = selector => {
 };
 return {width: innerWidth, height: innerHeight, button: box(arguments[0]), menu: box(arguments[1])};
 """, EXPAND, MENU)
-    require(viewport["width"] <= (244 if expanded else 164)
-            and viewport["height"] <= (340 if expanded else 40),
+    require(viewport["width"] <= (244 if expanded else 64)
+            and viewport["height"] <= (340 if expanded else 36),
             "The native wrapper retained a standalone card-sized input area")
     # Tauri's screen-space rect and CGWindow readback must agree at the target,
     # including the title-bar fallback when the editor reaches the screen top.
@@ -417,8 +419,45 @@ def _editor_focus_before_control(runner: AgentNativeJourney, main: str, facts: d
     gate.set()
 
 
+def _observe_running_monitor(runner: AgentNativeJourney, facts: dict, operation: dict) -> None:
+    """Read the real status item while the same original ToolCall is active."""
+    adapter = runner.runtime_binding.native_adapter
+    if adapter.platform != "macos" or facts.get("runningMenuMonitor"):
+        return
+    sessions = _status(runner).get("sessions") or []
+    before = next((row for row in sessions if row.get("turnId") == operation.get("turnId")
+                   and row.get("conversationId") == operation.get("conversationId")
+                   and row.get("state") in {"running", "pausing"}
+                   and row.get("appName") and row.get("lastAdmittedToolCallId")), None)
+    if before is None:
+        return
+    try:
+        monitor = adapter.status_item_snapshot(runner.tauri_driver.process_id, expected_help="电脑操作")
+    except Exception as error:
+        # The native projection queues on AppKit. Retain the observation and
+        # await another active call instead of substituting renderer state.
+        facts.setdefault("runningMonitorObservations", []).append({"error": str(error)})
+        return
+    after = next((row for row in (_status(runner).get("sessions") or [])
+                  if row.get("sessionRef") == before.get("sessionRef")), None)
+    stable = after is not None and all(after.get(key) == before.get(key) for key in (
+        "sessionRef", "conversationId", "turnId", "attemptId", "state",
+        "lastAdmittedToolCallId", "toolName",
+    ))
+    expected = {
+        "computer_observe": "观察窗口", "computer_click": "点击",
+        "computer_type_text": "输入文字", "computer_press_key": "按键",
+        "computer_hotkey": "快捷键", "computer_scroll": "滚动", "computer_drag": "拖动",
+    }.get(before.get("toolName"), before.get("toolName"))
+    observed = {"before": before, "after": after, "native": monitor.to_dict(), "stable": stable}
+    facts.setdefault("runningMonitorObservations", []).append(observed)
+    if stable and expected and monitor.title == expected and all(value > 0 for value in monitor.size):
+        facts["runningMenuMonitor"] = observed
+
+
 def _control_cycle(runner: AgentNativeJourney, main: str, facts: dict, snapshot: dict) -> None:
     """Real control buttons; supporting reads do not manufacture tool actions."""
+    _observe_running_monitor(runner, facts, snapshot.get("operation") or {})
     if facts.get("finished"):
         return
     control = _control_window(runner, main)
@@ -480,6 +519,7 @@ listen('computer-use:status', event => observation.updates.push(event.payload)).
         runner.click_visible(EXPAND, "collapse the target menu")
         wait_until(lambda: not runner.visible_element_state(MENU), "target menu is collapsed", timeout=3)
         _exercise_target_geometry(runner, facts)
+        _mirror_cycle(runner, main, facts, operation)
         _return_with_draft(runner, main, operation)
         runner.click_visible('[data-action-id="computer.open"]', "reopen the original attached control")
         wait_until(lambda: _control_window(runner, main), "same target control reopened", timeout=15)
@@ -496,6 +536,98 @@ listen('computer-use:status', event => observation.updates.push(event.payload)).
         runner.screenshots["computer-resumed"] = runner.driver.get_screenshot_as_png()
     finally:
         runner.driver.switch_to.window(main)
+
+
+def _mirror_window(runner: AgentNativeJourney) -> str | None:
+    for handle in runner.driver.window_handles:
+        runner.driver.switch_to.window(handle)
+        if runner.visible_element_state(MIRROR):
+            return handle
+    return None
+
+
+def _mirror_pixels(runner: AgentNativeJourney, facts: dict, name: str) -> dict | None:
+    frame = runner.invoke_readback_command("agent_computer_use_frame", {})
+    require(frame.get("sessionRef") == facts["nativeSession"]["sessionRef"],
+            "Mirror cache belongs to a different original native task")
+    rendered = runner.driver.execute_script("""
+const image = document.querySelector(arguments[0]);
+return image && image.complete && image.naturalWidth > 0
+  ? {url: image.src, width: image.naturalWidth, height: image.naturalHeight} : null;
+""", MIRROR_IMAGE)
+    if frame.get("status") != "live" or not rendered or rendered["url"] != frame.get("url"):
+        facts.setdefault("mirrorPending", []).append({key: frame.get(key)
+            for key in ("sequence", "targetRevision", "status", "reason")})
+        return None
+    png = base64.b64decode(frame["url"].split(",", 1)[1], validate=True)
+    with Image.open(io.BytesIO(png)) as image:
+        require(0 < image.width <= 960 and 0 < image.height <= 960
+                and len(image.convert("RGB").getcolors(image.width * image.height) or []) > 10,
+                "The native mirror does not contain real window pixels")
+    facts.setdefault("mirrorFrames", []).append({
+        "name": name, "sequence": frame["sequence"], "targetRevision": frame["targetRevision"],
+        "sha256": hashlib.sha256(png).hexdigest(), "size": len(png),
+    })
+    runner.screenshots[f"computer-mirror-source-{name}"] = png
+    runner.screenshots[f"computer-mirror-{name}"] = runner.driver.get_screenshot_as_png()
+    return frame
+
+
+def _mirror_cycle(runner: AgentNativeJourney, main: str, facts: dict, operation: dict) -> None:
+    """Use the actual status item and mirror; both borrow the paused task."""
+    adapter = runner.runtime_binding.native_adapter
+    original = _native_session(runner, operation)
+    monitor = adapter.status_item_snapshot(runner.tauri_driver.process_id, expected_help="电脑操作")
+    facts["menuMonitor"] = monitor.to_dict()
+    require(monitor.title == "暂无工具运行" and monitor.size[0] > 0 and monitor.size[1] > 0,
+            "The native menu bar retained a running tool after acknowledged pause")
+    adapter.require_exclusive_input("open the existing native task mirror from the menu bar")
+    adapter.show_main_window_from_status_item(runner.tauri_driver.process_id,
+        expected_help="电脑操作", menu_item_title="查看镜像")
+    mirror = wait_until(lambda: _mirror_window(runner), "native menu opens the existing task mirror", timeout=10)
+    facts["mirrorHandle"] = mirror
+    ids = adapter.window_ids(process_id=runner.tauri_driver.process_id, title="Computer Use Mirror")
+    require(len(ids) == 1, "Mirror native identity is ambiguous")
+    facts["mirrorWindowId"] = ids[0]
+    first = wait_until(lambda: _mirror_pixels(runner, facts, "opened"),
+                       "the exact native target renders in its mirror", timeout=12)
+    rect = runner.driver.get_window_rect()
+    viewport = runner.driver.execute_script("return {width: innerWidth, height: innerHeight};")
+    require(viewport == {"width": 460, "height": 420},
+            "The native mirror changed its fixed content viewport")
+    facts["mirrorGeometry"] = {"rect": rect, "viewport": viewport}
+    _screen(runner, "computer-three-surfaces-screen")
+    require(adapter.focused_control(facts["editorPid"]).frontmost,
+            "Opening the native mirror activated the controlling application")
+    baseline = process_document_window(facts["editorPid"], window_id=facts["editorWindowId"])
+    require(baseline is not None, "The mirror has no exact native target")
+    try:
+        adapter.change_document_window(facts["editorPid"], facts["editorTitle"], minimized=True)
+        wait_until(lambda: not runner.visible_element_state(MIRROR_IMAGE),
+                   "minimizing the original target clears mirror pixels", timeout=5)
+        hidden = runner.invoke_readback_command("agent_computer_use_frame", {})
+        require(hidden.get("status") != "live" and not hidden.get("url"),
+                "Hidden-target pixels remained in the mirror cache")
+        facts["mirrorHiddenTarget"] = hidden
+    finally:
+        adapter.change_document_window(facts["editorPid"], facts["editorTitle"], minimized=False)
+    restored = wait_until(lambda: _mirror_pixels(runner, facts, "restored"),
+                          "restoring the original target resumes the mirror", timeout=12)
+    require(restored["sequence"] > first["sequence"], "Mirror restoration reused an obsolete frame")
+    runner.click_visible('[data-action-id="computer.hide"]', "hide the mirror without cancelling the task")
+    runner.driver.switch_to.window(main)
+    current = _native_session(runner, operation)
+    require(all(current.get(key) == original.get(key) for key in (
+        "sessionRef", "conversationId", "turnId", "attemptId", "state", "lastAdmittedToolCallId")),
+        "Opening or hiding the mirror changed original task authority")
+    runner.click_visible('[data-action-id="computer.mirror"]', "reopen the same original task mirror")
+    reopened = wait_until(lambda: _mirror_window(runner), "same native mirror reopened", timeout=10)
+    require(reopened == mirror, "Mirror reopen replaced its borrowed window")
+    wait_until(lambda: _mirror_pixels(runner, facts, "reopened"),
+               "reopened mirror receives a fresh native frame", timeout=12)
+    runner.click_visible('[data-action-id="computer.hide"]', "close the reopened mirror view")
+    runner.driver.switch_to.window(main)
+    runner.assertions.append({"id": "computer-native-monitor-and-mirror", "status": "pass"})
 
 
 def _verify_images(runner: AgentNativeJourney, turn: dict, requests: list[dict]) -> None:
@@ -656,6 +788,17 @@ listen('computer-use:status', event => observation.updates.push(event.payload)).
     try:
         runner.driver.switch_to.window(control)
         _expand_control(runner)
+        mirror_facts = {"nativeSession": target}
+        if runner.runtime_binding.native_adapter.platform == "macos":
+            runner.click_visible('[data-action-id="computer.mirror"]', "open the cancellable task mirror")
+            wait_until(lambda: _mirror_window(runner), "cancellable native mirror opens", timeout=10)
+            mirror_facts["handle"] = runner.driver.current_window_handle
+            ids = runner.runtime_binding.native_adapter.window_ids(
+                process_id=runner.tauri_driver.process_id, title="Computer Use Mirror")
+            require(len(ids) == 1, "Cancellable mirror native identity is ambiguous")
+            mirror_facts["windowId"] = ids[0]
+            wait_until(lambda: _mirror_pixels(runner, mirror_facts, "before-stop"),
+                       "cancellable task mirror shows native pixels", timeout=12)
         runner.click_visible('[data-action-id="computer.stop"]', "stop the native task")
         runner.driver.switch_to.window(main)
         terminal = wait_until(lambda: (
@@ -666,6 +809,11 @@ listen('computer-use:status', event => observation.updates.push(event.payload)).
         ), "same Station Turn cancellation", timeout=60)
         status = _status(runner)
         runner.screenshots["computer-stop-result"] = runner.driver.get_screenshot_as_png()
+        if mirror_facts.get("windowId"):
+            wait_until(lambda: mirror_facts["handle"] not in runner.driver.window_handles
+                and not native_window_exists(runner.tauri_driver.process_id, mirror_facts["windowId"]),
+                "stopping releases the same native mirror", timeout=15)
+            runner.station_readback["computerMirrorStopped"] = mirror_facts
     finally:
         try:
             runner.driver.switch_to.window(main)
@@ -828,6 +976,10 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
             require(adapter.copy_window_text(editor).decode().strip() == expected,
                     "The native editor does not display the saved result")
             require(controls.get("finished"), "Real native pause, hide, reopen and resume were not exercised")
+            if adapter.platform == "macos":
+                require(controls.get("runningMenuMonitor"),
+                        "The actual menu bar was not observed displaying an active original tool")
+                runner.assertions.append({"id": "computer-native-running-tool-monitor", "status": "pass"})
             _screen(runner, "computer-native-editor-after")
             runner.station_readback["computerDocument"] = {
                 "savedSha256": hashlib.sha256(saved).hexdigest(), "matches": True,
@@ -846,6 +998,10 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                            "settled task releases its attached control", timeout=15)
                 controls["wrapperDestroyed"] = True
                 runner.assertions.append({"id": "computer-target-wrapper-lifetime", "status": "pass"})
+                wait_until(lambda: controls["mirrorHandle"] not in runner.driver.window_handles
+                    and not native_window_exists(runner.tauri_driver.process_id, controls["mirrorWindowId"]),
+                    "settled task releases its borrowed mirror", timeout=15)
+                runner.assertions.append({"id": "computer-mirror-window-lifetime", "status": "pass"})
             else:
                 wait_until(lambda: _native_session_retired(runner, controls),
                            "settled task releases its original native session", timeout=15)

@@ -64,6 +64,13 @@ version; the original generic client-lease manifests at version `1` and their
 bindings remain immutable. Discovery requires the pinned driver executable and a
 usable desktop session. OS grants and an enabled, exact-version Agent binding
 are required before execution; discovery alone grants no access.
+On macOS, the original task's Computer Use entry shows Accessibility and Screen
+Recording separately, including before any native session exists. Only an
+explicit user click requests these grants through the host application's Cua
+SDK. Status reads and Agent calls never request system permissions. A denied
+grant retains the entry and identifies the missing permission; returning from
+System Settings updates the actual OS status automatically. These grants do not
+enable an Agent binding or change its approval policy.
 Application/window discovery, accessibility observations, screenshots and
 input apply to native applications across macOS, Windows and Linux. Platform
 refusals remain explicit; a failed background action cannot silently become
@@ -103,9 +110,18 @@ result. The model receives actual image blocks after the matching ToolCall recei
 A filename, image description or metadata-only response cannot replace those
 bytes.
 
-The Computer Use control attaches to the exact application window selected
-from the task's native discovery. Its collapsed upper-left button expands the
-shared controls on demand. The native presentation follows that window's
+Computer Use has three views of the same native resource: a quiet corner
+badge on the controlled window, a macOS menu-bar tool monitor, and an
+independently movable mirror of the current controlled window. The badge
+contains only the monitor icon and a named state indicator; application,
+tool and action details appear on demand. The menu-bar monitor exposes the
+actual current tool, application and resource state, plus the original task's
+controls and mirror entry. It never opens or focuses the main application
+merely because the resource status changes.
+
+The corner badge attaches to the exact application window selected
+from the task's native discovery. Its upper-left button expands the shared
+controls on demand. The native presentation follows that window's
 position, size and stacking; hidden, minimized or closed targets hide the
 wrapper, and task settlement removes it. Discovery and missing permissions
 remain in the original task rather than opening an unbound control card.
@@ -132,6 +148,27 @@ This event delivers no input and activates no application or window.
 The macOS adapter supplies native attachment. Windows and Linux retain the
 same supported native tools with controls in the original task until their
 attachment adapters are equipped.
+
+The mirror opens independently from the badge, task entry or menu-bar monitor.
+It displays actual pixels of the same exact native window, preserving their
+aspect ratio. Its header identifies that application and its footer exposes
+the same pause, resume, stop and return actions. Closing or hiding the mirror
+only retires its view and capture work; it does not pause or cancel the task.
+Opening it does not create another conversation, Turn, Cua session or tool
+admission. The native view reuses the pinned Cua window-capture implementation,
+with actual OS grants and capture consent still enforced. Its captures are
+local presentation bytes, separate from the original admitted observation's
+receipt and artifact transport.
+
+The native attachment supplies the mirror's exact target and source identity;
+the view cannot choose another application or capture the whole desktop.
+Capture and publication both recheck that target and the original authenticated
+window binding. A target switch clears the previous frame before displaying
+the new target. Hidden, minimized or missing targets, revoked permission,
+capture failure and stale frames clear the image and expose the actual
+unavailable state. Stop prevents further frames, and original task settlement
+or worker shutdown releases the mirror alongside the attachment. A mirror
+cannot capture another Computer Use view and form a recursive image.
 
 The control is a projection of the same task and local
 resource. Pause stops admission of the next native action, leaving the
@@ -167,10 +204,13 @@ The bounded control journey uses the original conversation and Turn throughout:
 * No usable native session → Specific permission/runtime reason → Return to
   the original task. A missing worker is not presented as a working connection.
 
-The floating layer has a compact, fixed footprint, current application/title,
-one status track and a shared action rail. Pause/resume have text labels; Stop
-is a text danger action; Hide has a named close control. Long application
-titles may truncate, while status and action names remain readable. The
+The badge has a compact, fixed footprint; it does not carry a persistent
+status card over application content. Its expanded controls and the mirror
+share the current application/title, one status track and action semantics.
+Pause/resume have text labels; Stop is a text danger action; Hide has a named
+close control. Long application titles may truncate, while status and action
+names remain readable. The mirror reserves its image area before a frame
+arrives, so capture and state changes do not resize the native window. The
 control does not render another Agent page or boot another capability worker.
 Automatic appearance does not activate the window or change the target
 application's focus. An explicit user open may activate controls, with the

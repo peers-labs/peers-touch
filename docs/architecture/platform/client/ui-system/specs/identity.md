@@ -6,6 +6,7 @@
 
 - [AgentAvatar](#ui.spec.agentavatar)
 - [Avatar / AvatarGroup](#ui.spec.avatar)
+- [AvatarEdit](#ui.spec.avataredit)
 - [GroupAvatar](#ui.spec.groupavatar)
 - [FileTypeGlyph](#ui.spec.filetypeicon)
 - [EmojiArtwork](#ui.spec.fluentemoji)
@@ -16,6 +17,18 @@
 - [MomentCard / MomentAuthor / MomentTrustMeta / MomentReactionBar](#ui.spec.momentcard)
 - [UserProfileHeader / StatGrid](#ui.spec.socialprofile)
 - [FeedSortFloat](#ui.spec.feedsortfloat)
+
+<a id="ui.spec.avataredit"></a>
+## AvatarEdit
+
+公共 `AvatarEdit` 组合现有头像与上传动作。静息时隐藏编辑钮并关闭其指针命中；
+悬停、点击头像聚焦或键盘进入头像区域后显示，离开且失焦后收起。
+触摸设备沿同一规则，点击头像显出动作，不因没有 hover 而常显。
+动作保留键盘可达性，头像区域的 Enter/Space 调用原 Button 或 FilePicker；
+焦点已在动作内时由动作自行激活，避免重复打开选图。
+上传进行中可显示原进度；权限、选图、取消、校验和提交仍由原消费者负责。
+动作使用绝对定位，不改变头像或相邻字段边界；资料/表单在内角 6px，
+小列表使用 corner -4px。默认头像、已选图和进度共享同一外边界。
 
 <a id="ui.spec.momentcard"></a>
 ## MomentCard / MomentAuthor / MomentTrustMeta / MomentReactionBar

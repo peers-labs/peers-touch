@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -77,6 +77,128 @@ pub(crate) fn permissions_granted() -> bool {
     true
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MacPermissions {
+    accessibility: bool,
+    screen_recording: bool,
+    direct_capture_consent: &'static str,
+}
+
+pub(crate) fn mac_permissions() -> Option<MacPermissions> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let status = cua_driver_sdk::current_mac_os_permission_status();
+    Some(MacPermissions {
+        accessibility: status.accessibility,
+        screen_recording: status.screen_recording,
+        direct_capture_consent: direct_capture_consent(),
+    })
+}
+
+fn direct_capture_consent() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        if cua_platform_macos::capture_consent::direct_capture_consented() {
+            "granted"
+        } else if cua_platform_macos::capture_consent::capture_blocked_reason().is_some() {
+            "required"
+        } else {
+            // Bare executables and unreadable approvals cannot prove host consent.
+            "not_checked"
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    { "not_checked" }
+}
+
+/// The existing authenticated host action, never a sampling or Agent-tool path.
+pub(crate) async fn request_mac_permissions(
+    app: &tauri::AppHandle, actor: &str, session_ref: Option<&str>, direct_capture: bool,
+) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Err("COMPUTER_MAC_PERMISSION_NOT_APPLICABLE".into());
+    }
+    if direct_capture {
+        // Retain the original owner before resolving an attachment. A grant
+        // cannot resume a retired or replaced task, or select another target.
+        let owner = session_ref.map(|reference| super::session_owner(actor, reference)).transpose()?;
+        if let Some(owner) = &owner { consent_session_active(owner)?; }
+        let target = session_ref.map(|reference|
+            super::window::observation_target(app, actor, reference)).transpose()?;
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            tauri::async_runtime::spawn_blocking(request_direct_capture),
+        ).await.map_err(|_| "COMPUTER_DIRECT_CAPTURE_PROBE_TIMED_OUT")?
+            .map_err(|error| error.to_string())?;
+        if let Some(owner) = &owner { consent_session_active(owner)?; }
+        if let (Some(reference), Some((_, revision))) = (session_ref, target) {
+            super::window::with_target_revision(app, actor, reference, revision, || ())?;
+        }
+        // The mirror sampler owns fresh target/consent checks and any next
+        // frame. This action neither resets its error nor changes task state.
+        return result;
+    }
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || { let _ = sender.send(request_tcc_permissions()); })
+        .map_err(|error| error.to_string())?;
+    receiver.await.map_err(|error| error.to_string())?
+}
+
+fn consent_session_active(owner: &super::SessionOwner) -> Result<(), String> {
+    if owner.session.is_expired()
+        || owner.session.retirement_guard().load(std::sync::atomic::Ordering::Acquire)
+        || !matches!(owner.session.snapshot()?.state.as_str(),
+            "ready" | "running" | "pausing" | "paused" | "unavailable")
+    {
+        return Err("COMPUTER_SESSION_STOPPED".into());
+    }
+    Ok(())
+}
+
+fn request_direct_capture() -> Result<(), String> {
+    // The guard lives in the probe worker even if the caller times out; a
+    // second click cannot start another prompt while that probe is still live.
+    static REQUEST: Mutex<()> = Mutex::new(());
+    let _request = REQUEST.try_lock().map_err(|_| "COMPUTER_PERMISSION_REQUEST_IN_PROGRESS")?;
+    if !permissions_granted() {
+        return Err("COMPUTER_OS_PERMISSION_REQUIRED".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // Public pinned Cua grant probe: tiny display frame, discarded in Cua.
+        // Ordinary captures retain Cua's direct-consent refusal unchanged.
+        direct_capture_result(cua_platform_macos::capture::capture_probe_frame())
+    }
+    #[cfg(not(target_os = "macos"))]
+    { Err("COMPUTER_MAC_PERMISSION_NOT_APPLICABLE".into()) }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn direct_capture_result(captured: bool) -> Result<(), String> {
+    if captured { Ok(()) } else { Err("COMPUTER_DIRECT_CAPTURE_UNAVAILABLE".into()) }
+}
+
+fn request_tcc_permissions() -> Result<(), String> {
+    let status = cua_driver_sdk::request_mac_os_permissions();
+    if !status.accessibility {
+        // AX's prompt is shown only once. A later user retry must still reach
+        // the owning permission pane rather than silently requesting again.
+        let result = std::process::Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            .status()
+            .map_err(|error| error.to_string())?;
+        if !result.success() {
+            return Err("COMPUTER_PERMISSION_SETTINGS_UNAVAILABLE".into());
+        }
+    } else if !status.screen_recording {
+        cua_driver_sdk::open_mac_os_screen_recording_settings()
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 pub(super) fn binary() -> Result<DriverBinary, String> {
     let mut verified = VERIFIED
         .lock()
@@ -117,6 +239,23 @@ pub(super) fn binary() -> Result<DriverBinary, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_explicit_probe_never_reports_granted_consent() {
+        assert_eq!(direct_capture_result(false).unwrap_err(), "COMPUTER_DIRECT_CAPTURE_UNAVAILABLE");
+        assert!(direct_capture_result(true).is_ok());
+    }
+
+    #[test]
+    fn permission_projection_keeps_direct_consent_separate_from_tcc() {
+        let status = MacPermissions {
+            accessibility: true, screen_recording: true, direct_capture_consent: "required",
+        };
+        let value = serde_json::to_value(status).unwrap();
+        assert_eq!(value["accessibility"], true);
+        assert_eq!(value["screenRecording"], true);
+        assert_eq!(value["directCaptureConsent"], "required");
+    }
 
     #[test]
     fn unbundled_native_build_uses_the_prepared_workspace_worker() {

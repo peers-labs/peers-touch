@@ -54,7 +54,9 @@ export function PrototypePortal() {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [targetId, setTargetId] = useState(WORKTREE_TARGETS[0]?.id ?? 'current');
   const [selectedPrototypeId, setSelectedPrototypeId] = useState<string | null>(null);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(() =>
+    new URLSearchParams(location.search).get('preview') === 'fullscreen');
+  const fullscreenTarget = useRef({ site, targetId });
   const meta = SITE_META[site];
   const visible = LOCAL_PROTOTYPES.filter((prototype) => prototype.site === site);
   const entryPrototypes = visible.filter(isEntryPrototype);
@@ -92,6 +94,8 @@ export function PrototypePortal() {
   }, [fullscreen]);
 
   useEffect(() => {
+    if (fullscreenTarget.current.site === site && fullscreenTarget.current.targetId === targetId) return;
+    fullscreenTarget.current = { site, targetId };
     setFullscreen(false);
   }, [site, targetId]);
 

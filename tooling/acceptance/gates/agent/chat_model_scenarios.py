@@ -27,29 +27,31 @@ def selection(runner: AgentNativeJourney) -> dict[str, str] | None:
 
 def open_picker(runner: AgentNativeJourney) -> str:
     labels = json.loads((REPO_ROOT / "packages/locales/en/chat.json").read_text())
-    search = f'.ant-dropdown input[placeholder="{labels["chat.model.search"]}"]'
+    search = f'[data-pt-composer-model-menu] input[placeholder="{labels["chat.model.search"]}"]'
     trigger = "[data-pt-agent-composer] [data-pt-agent-model-picker]"
     runner.wait_visible_element(trigger, "composer model picker")
-    if not runner.driver.execute_script(
-        "return document.querySelector(arguments[0])"
-        "?.classList.contains('ant-dropdown-open') === true;",
-        trigger,
-    ):
+    def expanded() -> bool:
+        return runner.driver.execute_script(
+            "return document.querySelector(arguments[0])"
+            "?.getAttribute('aria-expanded') === 'true';",
+            trigger,
+        )
+    if not expanded():
         runner.click_visible(trigger, "open composer model picker")
 
     wait_until(
-        lambda: (
-            runner.visible_element_state(search)
-            if runner.driver.execute_script(
-                "return document.querySelector(arguments[0])"
-                "?.classList.contains('ant-dropdown-open') === true;",
-                trigger,
-            )
-            else None
-        ),
+        lambda: runner.visible_element_state(search) if expanded() else None,
         "open model Provider tree",
     )
     return search
+
+
+def model_choice_selector(provider_id: str, model_id: str) -> str:
+    return (
+        '[data-pt-composer-model-menu] '
+        f'[data-pt-agent-model-provider={json.dumps(provider_id)}]'
+        f'[data-pt-agent-model-id={json.dumps(model_id)}]'
+    )
 
 
 def select_model(runner: AgentNativeJourney, model: dict[str, str]) -> None:
@@ -60,13 +62,60 @@ def select_model(runner: AgentNativeJourney, model: dict[str, str]) -> None:
         "Topic override model search",
     )
     runner.click_visible(
-        f'.ant-dropdown-menu [title="{model["displayName"]}"]', "Topic override model",
+        model_choice_selector(model["providerId"], model["modelId"]), "Topic override model",
     )
     wait_until(
         lambda: selection(runner) == {
             "providerId": model["providerId"], "modelId": model["modelId"],
         }, "composite model visible selection",
     )
+
+
+def inspect_picker(runner: AgentNativeJourney, provider_id: str, model_id: str) -> dict[str, Any]:
+    """Exercise the current native menu before the original live-model send."""
+    search = open_picker(runner)
+    target = model_choice_selector(provider_id, model_id)
+    runner.wait_visible_element(target, "configured model in Provider group")
+    wait_until(lambda: runner.driver.execute_script("""
+      const menu = document.querySelector('[data-pt-composer-model-menu]')?.closest('[role="menu"]');
+      return !!menu && !menu.getAnimations({subtree: true}).some(a => a.playState === 'running');
+    """), "model menu animation completed")
+    observed = runner.driver.execute_script("""
+      const choice = document.querySelector(arguments[0]);
+      const name = choice?.querySelector('.pt-composer-model__name');
+      const menu = choice?.closest('.pt-composer-model-menu');
+      if (!name || !menu) return null;
+      const r = menu.getBoundingClientRect();
+      const n = name.getBoundingClientRect();
+      return {name: name.textContent, nameWidth: name.clientWidth, nameScrollWidth: name.scrollWidth,
+        nameTop: n.top, nameBottom: n.bottom, top: r.top, bottom: r.bottom,
+        width: r.width, height: r.height, left: r.left, right: r.right, viewportWidth: innerWidth};
+    """, target)
+    require(bool(observed), "Native model menu has no measurable model label")
+    runner.dom_evidence["modelPickerGeometry"] = observed
+    runner.screenshots["model-picker"] = runner.driver.get_screenshot_as_png()
+    require(observed["nameWidth"] >= observed["nameScrollWidth"] - 1,
+            f"Configured model name is clipped in the native menu: {observed}")
+    require(observed["left"] >= 0 and observed["right"] <= observed["viewportWidth"],
+            "Native model menu extends outside the viewport")
+    require(observed["nameTop"] >= observed["top"]
+            and observed["nameBottom"] <= observed["bottom"],
+            "Configured model row is clipped by the native menu")
+    runner.set_input_value(search, observed["name"], "search configured live model")
+    runner.wait_visible_element(target, "searched live model")
+    runner.set_input_value(search, "no-model-matches-this-search", "empty model search")
+    require(not runner.visible_element_state(target), "Model search did not filter the catalog")
+    runner.click_visible("[data-pt-agent-model-inherit]", "follow account default independently of search")
+    runner.wait_visible_element(
+        '[data-pt-agent-model-picker][data-pt-agent-model-inherited="true"]',
+        "account-default model selection",
+    )
+    search = open_picker(runner)
+    require(runner.driver.find_element(By.CSS_SELECTOR, search).get_attribute("value") == "",
+            "Closing the native menu did not reset its search")
+    runner.set_input_value(search, observed["name"], "restore configured live model search")
+    runner.wait_visible_element(target, "configured live model for original send")
+    return {**observed, "search": True, "emptySearch": True, "accountDefault": True, "searchReset": True}
 
 
 def settings_section(runner: AgentNativeJourney, section: str) -> None:
@@ -187,23 +236,23 @@ def topic_isolation(
     require(
         runner.driver.execute_script(
             """
-            return [...document.querySelectorAll('.ant-dropdown-menu-item-group-title')]
+            return [...document.querySelectorAll('[data-pt-composer-model-menu] .pt-composer-model__provider')]
               .filter(element => element.getClientRects().length).length >= 2;
             """
         ), "composer has no grouped Provider tree",
     )
     runner.set_input_value(search, sibling["displayName"], "model name search")
     runner.wait_visible_element(
-        f'.ant-dropdown-menu [title="{sibling["displayName"]}"]', "model search result",
+        model_choice_selector(sibling["providerId"], sibling["modelId"]), "model search result",
     )
     require(
         runner.visible_element_state(
-            f'.ant-dropdown-menu [title="{fixture["displayName"]}"]',
+            model_choice_selector(fixture["providerId"], fixture["modelId"]),
         ) is None,
         "model name search did not filter the unrelated model",
     )
     runner.click_visible(
-        f'.ant-dropdown-menu [title="{sibling["displayName"]}"]', "choose sibling model",
+        model_choice_selector(sibling["providerId"], sibling["modelId"]), "choose sibling model",
     )
     wait_until(
         lambda: selection(runner) == {
@@ -373,7 +422,7 @@ def disable_recovery(
         state = _assert_availability_draft(draft_state(), expected, unavailable=True)
         open_picker(runner)
         require(runner.visible_element_state(
-            f'.ant-dropdown-menu [title="{fixture["displayName"]}"]',
+            model_choice_selector(fixture["providerId"], fixture["modelId"]),
         ) is None, f"disabled {kind} remains selectable")
         runner.press_native_key(NativeKey.ESCAPE)
         runner.press_native_key(NativeKey.ENTER, selector=composer_selector)

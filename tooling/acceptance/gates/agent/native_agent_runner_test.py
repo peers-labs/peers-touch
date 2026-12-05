@@ -318,7 +318,10 @@ class NativeLiveProviderSetupTests(unittest.TestCase):
         return runner
 
     def test_live_workspace_setup_uses_restoring_dashboard_owner(self):
-        for journey in ("first-turn", "workspace-read", "workspace-diff", "workspace-command", "workspace-artifact", "computer-use"):
+        for journey in (
+            "first-turn", "workspace-read", "workspace-diff", "workspace-command",
+            "workspace-artifact", "workspace-order", "computer-use",
+        ):
             with self.subTest(journey=journey):
                 runner = self.runner(journey)
                 with mock.patch(

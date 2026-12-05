@@ -449,12 +449,18 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
         )
 
     def test_position_main_window_targets_exact_process(self) -> None:
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
         with mock.patch.object(
-            self.adapter,
+            adapter, "_validated_process_id", return_value=123,
+        ), mock.patch.object(
+            adapter,
             "_accessibility",
             return_value={"operation": "position"},
         ) as run:
-            self.adapter.position_main_window(123, (0.0, 32.0))
+            adapter.position_main_window(123, (0.0, 32.0))
 
         process_id, operation, position = run.call_args.args
         self.assertEqual(process_id, 123)
@@ -602,9 +608,21 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_nonfinite_position_is_rejected_before_os_mutation(self) -> None:
-        with mock.patch.object(self.adapter, "_accessibility") as run:
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
+        with mock.patch.object(
+            adapter, "_validated_process_id", return_value=123,
+        ), mock.patch.object(adapter, "_accessibility") as run:
             with self.assertRaisesRegex(DriverError, "position is invalid"):
-                self.adapter.position_main_window(123, (float("nan"), 32.0))
+                adapter.position_main_window(123, (float("nan"), 32.0))
+            run.assert_not_called()
+
+    def test_semantic_input_rejects_position_before_os_mutation(self) -> None:
+        with mock.patch.object(self.adapter, "_accessibility") as run:
+            with self.assertRaises(NativeInputBlocked):
+                self.adapter.position_main_window(123, (0.0, 32.0))
             run.assert_not_called()
 
     def test_unsupported_ax_list_selection_falls_back_without_faking_success(self) -> None:

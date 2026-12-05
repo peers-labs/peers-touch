@@ -27,7 +27,7 @@ from tooling.acceptance.core import (
     RuntimeCellContract,
     RuntimeCellState,
 )
-from tooling.acceptance.core.errors import BlockedError, DriverError
+from tooling.acceptance.core.errors import BlockedError, DriverError, ProvisioningError
 from tooling.acceptance.core.runtime_cell import CellFileChooserIdentity
 from tooling.acceptance.drivers.native.base import (
     LocalNativeInputIdentity,
@@ -1705,6 +1705,66 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                 self.assertIsNone(lifecycle._qualifier_session)
                 self.assertFalse(lifecycle.state_path.exists())
                 self.assertEqual(session.stop.call_count, 2)
+
+    def test_gate_group_failure_after_qualification_keeps_console_fenced_until_owner_retry(self) -> None:
+        from tooling.acceptance.core import (
+            EphemeralLaunchCleanupFailed, GateLaunchSpec, GateProcessLauncher,
+        )
+        from tooling.acceptance.core.lease import (
+            NativeConsoleLease, ProfileLeaseUnavailable,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            lifecycle = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+            lifecycle._write_state({"state": RuntimeCellState.LEASED.value})
+            lease = NativeConsoleLease("synthetic-gate", time.time() + 30)
+            lease.acquire()
+            qualifier = lease.begin_actor()
+            qualified_process = Mock(pid=1234)
+            qualified_process.poll.return_value = 0
+            lease.bind_actor(qualifier, qualified_process.pid)
+            lease.finish_actor(qualifier, qualified_process)
+            self.assertEqual(lease._actors, {})
+            lifecycle._console_lease = lease
+            launcher = GateProcessLauncher(
+                console_lease=lifecycle.console_lease,
+                termination_timeout_seconds=1,
+            )
+            failure = EphemeralLaunchCleanupFailed(
+                "Gate process-group extinction could not be verified",
+                operation="gate_process",
+            )
+            with patch.object(
+                launcher, "_kill_remaining_process_group", side_effect=failure,
+            ):
+                with self.assertRaises(EphemeralLaunchCleanupFailed):
+                    launcher.run(GateLaunchSpec(
+                        argv=(sys.executable, "-c", "pass"),
+                        timeout_seconds=5, required_capabilities=(),
+                    ), None)
+                original = launcher._process
+                self.assertIsNotNone(original)
+                self.assertEqual(
+                    next(iter(lease._actors.values()))["pid"], original.pid,
+                )
+                with self.assertRaises(EphemeralLaunchCleanupFailed):
+                    lifecycle.stop()
+                self.assertEqual(
+                    lifecycle.status()["state"], RuntimeCellState.CLEANUP_FAILED.value,
+                )
+                self.assertIs(lifecycle.console_lease, lease)
+                self.assertIs(launcher._process, original)
+                with self.assertRaises(ProfileLeaseUnavailable):
+                    NativeConsoleLease("second-run", time.time() + 30).acquire()
+                fresh = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+                with self.assertRaisesRegex(ProvisioningError, "owner is unavailable"):
+                    fresh.stop()
+            # The lease retries the retained launcher, never a reconstructed PID owner.
+            lifecycle.stop()
+            self.assertIsNone(launcher._process)
+            self.assertEqual(lease._actors, {})
+            self.assertFalse(lifecycle.state_path.exists())
+            with NativeConsoleLease("second-run", time.time() + 30):
+                pass
 
 
 if __name__ == "__main__":

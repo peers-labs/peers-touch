@@ -9,6 +9,17 @@ import (
 	"testing"
 )
 
+func TestConsoleAccountRetainsActualAvatar(t *testing.T) {
+	account, err := parseConsoleAccount(`<script>window.user = {"id":"dev","displayName":"Developer","tenantId":"enterprise","tenantName":"Enterprise","avatar":"https://cdn.example/avatar.png","email":"private@example.com"};</script>`)
+	if err != nil || account == nil || account.AvatarURL != "https://cdn.example/avatar.png" {
+		t.Fatalf("account avatar was lost: %+v %v", account, err)
+	}
+	account, err = parseConsoleAccount(`<script>window.user = {"id":"dev","name":"Developer","tenantId":"enterprise","tenantName":"Enterprise"};</script>`)
+	if err != nil || account.AvatarURL != "" {
+		t.Fatalf("missing avatar prevented account login: %+v %v", account, err)
+	}
+}
+
 func TestAccountSnapshotUsesRedirectedConsoleOriginAndCookie(t *testing.T) {
 	fake := &fakeFeishu{}
 	console := httptest.NewServer(fake.handler())

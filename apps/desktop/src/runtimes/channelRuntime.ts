@@ -135,9 +135,12 @@ function clearTimer(): void {
   authorizationReconcileTimer = null;
 }
 
-export function refreshChannelProjection(
+export async function refreshChannelProjection(
   reason = 'user',
 ): Promise<void> {
+  // A mutation must read after any older background snapshot finishes.
+  // Joining that older read alone can hide the just-confirmed connection.
+  if (reconcileInFlight) await reconcileInFlight;
   return reconcileProjection(reason);
 }
 

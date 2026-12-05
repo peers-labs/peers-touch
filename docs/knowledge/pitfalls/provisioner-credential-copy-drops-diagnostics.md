@@ -43,6 +43,9 @@ Gate class, so script invocation does not erase the source location.
 Canonical lease conversion records the acquired/failed result and safe
 configured target fields. A remote handshake timeout leaves source verification
 `NOT_EVALUATED`; it does not establish a remote holder or source mismatch.
+Profile resolution consumes Machine Dev's effective `profile.profile`, including
+an explicit operation target. The shared `binding.profile` remains registration
+metadata and must not override the target's file, identity or allocated ports.
 
 ## How to detect a recurrence
 
@@ -50,6 +53,7 @@ Run:
 
 ```bash
 python3 -m unittest tooling.acceptance.tests.test_resource_diagnostic
+python3 -m unittest tooling.acceptance.tests.test_profile_bindings
 ```
 
 The Home Station case must retain owner `environment-provisioner:home-station`

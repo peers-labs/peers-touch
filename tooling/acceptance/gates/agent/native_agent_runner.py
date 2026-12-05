@@ -1129,7 +1129,8 @@ class AgentNativeJourney:
 
     def configure_provider(self) -> None:
         if not self.provider_configuration_required and self.journey in {
-            "first-turn", "computer-use", "workspace-read", "workspace-diff", "workspace-command", "workspace-artifact",
+            "first-turn", "computer-use", "workspace-read", "workspace-diff",
+            "workspace-command", "workspace-artifact", "workspace-order",
         }:
             from tooling.acceptance.gates.agent.chat_dashboard_session import ChatDashboardSession
 
@@ -3053,6 +3054,11 @@ class AgentNativeJourney:
             "open_existing_model_picker",
             lambda: self.click_visible("[data-pt-agent-model-picker]", "model picker"),
         )
+        from tooling.acceptance.gates.agent.chat_model_scenarios import inspect_picker
+        self.dom_evidence["modelPicker"] = self.step(
+            "inspect_native_model_menu",
+            lambda: inspect_picker(self, self.provider_id, self.model_id),
+        )
         self.step(
             "select_existing_model",
             lambda: self.click_visible(
@@ -4932,9 +4938,21 @@ def run_journey(journey_name: str) -> int:
             )
         elif journey_name == "workspace-order":
             phase = "Same-turn Station Replay and Native Reader"
-            bom = ["agent-core-chat-loop"]
-            spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
-            gate_claim = "U06 compares real ordered Station events with the native reader of the same turn."
+            bom = ["agent-chat-production", "desktop-chat-surface"]
+            spec = [
+                "tooling/acceptance/features/agent-chat-production.yaml",
+                "tooling/acceptance/features/desktop-chat-surface.yaml",
+            ]
+            gate_claim = (
+                "U07 compares the native reader with the same Turn's Station events and "
+                "proves shared transcript scrolling, message actions and structural borders."
+            )
+            if os.environ.get("PT_AGENT_WORKSPACE_ORDER_CASE") == "file-links":
+                gate_claim = (
+                    "Incremental U07 file-links Development check: actual read receipt, "
+                    "working duration, pine divider, below-answer href and native File Dock. "
+                    "Other U07 cases were not rerun and are outside this result."
+                )
         elif journey_name == "workspace-stop":
             phase = "Native Turn Stop and Partial Artifact"
             bom = ["agent-core-chat-loop"]

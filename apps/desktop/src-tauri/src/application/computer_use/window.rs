@@ -17,6 +17,7 @@ struct Attachment {
     expanded: bool,
     hidden: bool,
     revision: u64,
+    target_revision: u64,
     intent: Option<u64>,
     menu_above: bool,
     retiring: bool,
@@ -31,7 +32,7 @@ pub(crate) struct Presentation {
     menu_above: bool,
 }
 
-fn on_main<T: Send + 'static>(
+pub(super) fn on_main<T: Send + 'static>(
     action: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     let action = move || native_pool(action);
@@ -87,7 +88,7 @@ fn wrapper_available(app: &tauri::AppHandle, session_ref: &str) -> bool {
         })
 }
 
-fn source_session(
+pub(crate) fn source_session(
     app: &tauri::AppHandle,
     actor_ptid: &str,
 ) -> Result<crate::domain::identity::ActiveSession, String> {
@@ -192,6 +193,7 @@ fn attach_on_main(
             .iter()
             .filter(|session| {
                 session.actor.ptid == actor_ptid && session.window_label.starts_with(PREFIX)
+                    && !session.window_label.starts_with(super::mirror::PREFIX)
             })
             .count()
             >= 4
@@ -251,29 +253,35 @@ fn attach_on_main(
         });
         window
     };
-    let (attachment, created) = {
+    let (attachment, created, target_changed) = {
         let mut registry = attachments().lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
         if let Some(attachment) = registry.get(&label) {
             let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
             if value.retiring {
                 return Err("COMPUTER_CONTROL_WINDOW_RETIRING".into());
             }
-            if value.target.window_id != target.window_id || value.target.pid != target.pid {
+            let target_changed = value.target.window_id != target.window_id || value.target.pid != target.pid;
+            if target_changed {
                 value.expanded = false;
                 value.revision += 1;
+                value.target_revision += 1;
                 value.intent = None;
             }
             value.target = target.clone();
-            (attachment.clone(), false)
+            (attachment.clone(), false, target_changed)
         } else {
             let value = Arc::new(Mutex::new(Attachment {
                 target: target.clone(), expanded: false, hidden: false, revision: 0, intent: None,
+                target_revision: 0,
                 menu_above: false, retiring: false, retirement_retrying: false,
             }));
             registry.insert(label.clone(), value.clone());
-            (value, true)
+            (value, true, false)
         }
     };
+    if target_changed {
+        super::mirror::invalidate(app, &snapshot.session_ref, "COMPUTER_TARGET_CHANGED");
+    }
     if let Err(error) = refresh(&window, &attachment) {
         release(app, &snapshot.session_ref);
         return Err(error);
@@ -291,6 +299,7 @@ fn attach_on_main(
                 if attachment.lock().map_or(true, |value| value.retiring) { break; }
                 let Some(window) = tracking_app.get_webview_window(&label) else { break };
                 let _ = refresh(&window, &attachment);
+                crate::application::tray::sync_computer_use(&tracking_app);
             }
         });
         if let Err(error) = tracker {
@@ -300,6 +309,30 @@ fn attach_on_main(
     }
     publish(app, actor_ptid, serde_json::json!({ "local": snapshot }));
     Ok(())
+}
+
+/// Resolve only the original, actor-bound attachment; views cannot choose a PID.
+pub(super) fn observation_target(
+    app: &tauri::AppHandle, actor_ptid: &str, session_ref: &str,
+) -> Result<(NativeWindow, u64), String> {
+    let window = app.get_webview_window(&label(session_ref)?)
+        .ok_or("COMPUTER_WINDOW_TARGET_REQUIRED")?;
+    let attachment = owned_attachment(app, actor_ptid, &window.as_ref().window())?;
+    let value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+    if value.retiring { return Err("COMPUTER_SESSION_STOPPED".into()); }
+    Ok((value.target.clone(), value.target_revision))
+}
+
+/// Target revisions and local-frame publication share one ordering boundary.
+pub(super) fn with_target_revision<T>(
+    app: &tauri::AppHandle, actor: &str, session_ref: &str, revision: u64,
+    publish: impl FnOnce() -> T,
+) -> Result<T, String> {
+    let window = app.get_webview_window(&label(session_ref)?).ok_or("COMPUTER_WINDOW_TARGET_REQUIRED")?;
+    let attachment = owned_attachment(app, actor, &window.as_ref().window())?;
+    let value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
+    if value.retiring || value.target_revision != revision { return Err("COMPUTER_TARGET_CHANGED".into()); }
+    Ok(publish())
 }
 
 fn refresh(window: &tauri::WebviewWindow, attachment: &Arc<Mutex<Attachment>>) -> Result<(), String> {
@@ -475,11 +508,12 @@ pub(crate) fn return_to_task(
     on_main(move || {
         original.show().map_err(|error| error.to_string())?;
         original.set_focus().map_err(|error| error.to_string())?;
+        let Some(session_ref) = window.label().strip_prefix(PREFIX) else { return Ok(()) };
+        if let Some(session_ref) = window.label().strip_prefix(super::mirror::PREFIX) {
+            super::mirror::hide(&app, session_ref)?;
+            return Ok(());
+        }
         hide(&window)?;
-        let session_ref = window
-            .label()
-            .strip_prefix(PREFIX)
-            .ok_or("COMPUTER_CONTROL_WINDOW_REQUIRED")?;
         if !super::snapshots(&actor_ptid)?
             .iter()
             .any(|snapshot| snapshot.session_ref == session_ref)
@@ -491,12 +525,20 @@ pub(crate) fn return_to_task(
 }
 
 pub(crate) fn publish(app: &tauri::AppHandle, actor_ptid: &str, mut value: serde_json::Value) {
+    if let Some(local) = value.get("local") {
+        if !matches!(local.get("state").and_then(|v| v.as_str()), Some("ready" | "running" | "pausing" | "paused")) {
+            if let Some(session_ref) = local.get("sessionRef").and_then(|v| v.as_str()) {
+                super::mirror::invalidate(app, session_ref, "COMPUTER_SESSION_UNAVAILABLE");
+            }
+        }
+    }
     if let Some(local) = value.get_mut("local") {
         if let Some(session_ref) = local.get("sessionRef").and_then(|value| value.as_str()) {
             let available = wrapper_available(app, session_ref);
             local["wrapperAvailable"] = serde_json::json!(available);
         }
     }
+    crate::application::tray::sync_computer_use(app);
     let state = app.state::<Arc<AppState>>();
     for binding in state
         .sessions
@@ -522,6 +564,7 @@ pub(super) fn publish_terminal(
 }
 
 pub(super) fn release(app: &tauri::AppHandle, session_ref: &str) {
+    super::mirror::release(app, session_ref);
     if let Ok(label) = label(session_ref) {
         let attachment = attachments().lock().ok().and_then(|registry| registry.get(&label).cloned());
         if let Some(attachment) = &attachment {
@@ -554,6 +597,10 @@ pub(super) fn release(app: &tauri::AppHandle, session_ref: &str) {
             if let Some(state) = app.try_state::<Arc<AppState>>() { state.sessions.unbind(&label); }
         }
     }
+}
+
+pub(super) fn destroy_view(window: tauri::WebviewWindow, label: String) {
+    request_destruction(window, None, label);
 }
 
 fn request_destruction(
@@ -594,7 +641,7 @@ fn request_destruction(
     }
 }
 
-fn finish_native_retirement() {
+pub(super) fn finish_native_retirement() {
     #[cfg(target_os = "macos")]
     dispatch2::DispatchQueue::main().exec_async(|| native_pool(|| {
         use objc2::MainThreadMarker;

@@ -65,12 +65,12 @@ export function bootSurfaceHtml(iconUrl: string): string {
     white-space: pre-wrap; word-break: break-all;
   }
 </style>
-<div id="pt-boot-fallback" data-pt-surface-veil="covering" aria-busy="true">
+<div id="pt-boot-fallback" data-pt-surface-veil="covering" aria-busy="true" data-tauri-drag-region="deep">
   <div id="pt-boot-loading">
     <img id="pt-boot-logo" src="${src}" width="96" height="96" alt="Peers" draggable="false" />
     <span id="pt-boot-ring" role="status" aria-label="Loading"></span>
   </div>
-  <div id="pt-boot-error" role="alert">
+  <div id="pt-boot-error" role="alert" data-tauri-drag-region="false">
     <h3>Failed to start</h3>
     <p id="pt-boot-error-msg">The application could not finish starting.</p>
     <button onclick="location.reload()">Reload</button>

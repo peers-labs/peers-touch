@@ -9,10 +9,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-struct WorkerFixture(PathBuf);
+pub(super) struct WorkerFixture(PathBuf);
 
 impl WorkerFixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let root = std::env::temp_dir().join(format!("computer-retirement-{}", ulid::Ulid::new()));
         std::fs::create_dir(&root).unwrap();
         let path = root.join("worker.py");
@@ -21,7 +21,7 @@ impl WorkerFixture {
         Self(root)
     }
 
-    fn session(&self, turn_id: &str) -> Arc<session::ComputerSession> {
+    pub(super) fn session(&self, turn_id: &str) -> Arc<session::ComputerSession> {
         let driver = CuaDriver::create_private_worker(PrivateWorkerOptions {
             binary_path: self.0.join("worker.py").to_string_lossy().into_owned(),
             host_bundle_id: "test.peers.computer-retirement".into(),
@@ -55,7 +55,7 @@ impl WorkerFixture {
         ).unwrap())
     }
 
-    fn assert_reaped(&self) {
+    pub(super) fn assert_reaped(&self) {
         let pid = std::fs::read_to_string(self.0.join("pid")).unwrap();
         let deadline = Instant::now() + Duration::from_secs(3);
         loop {
@@ -76,6 +76,46 @@ impl Drop for WorkerFixture {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn last_owner_during_registry_snapshot_retires_only_after_registry_unlock() {
+    let fixture = WorkerFixture::new();
+    let native = fixture.session("registry-drop-turn");
+    let actor = format!("ptid:registry-drop-{}", ulid::Ulid::new());
+    let bridge = ComputerUseBridge::new(&actor, "device", None).unwrap();
+    let request = ClientCapabilityRequest {
+        target_device_id: "device".into(), capability_session_id: "capability".into(),
+        conversation_id: "conversation".into(), turn_id: "registry-drop-turn".into(),
+        attempt_id: "attempt".into(), ..Default::default()
+    };
+    bridge.sessions.lock().unwrap().insert(
+        session::TaskScope::from_request(&request, "device").unwrap(), native.clone(),
+    );
+    let retained = Arc::new(std::sync::Barrier::new(2));
+    let released = Arc::new(std::sync::Barrier::new(2));
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let worker_retained = retained.clone();
+    let worker_released = released.clone();
+    let worker = std::thread::spawn(move || {
+        // This is the exact owner collection used by snapshots and tray sync.
+        let owners = retained_bridges().unwrap();
+        worker_retained.wait();
+        worker_released.wait();
+        drop(bridges().lock().unwrap());
+        let owner = owners.iter().find(|owner| owner.actor_ptid == actor).unwrap();
+        assert_eq!(owner.snapshots().unwrap()[0].state, "ready");
+        drop(owners);
+        sender.send(()).unwrap();
+    });
+    retained.wait();
+    drop(bridge);
+    assert_eq!(native.snapshot().unwrap().state, "ready");
+    released.wait();
+    receiver.recv_timeout(Duration::from_secs(5)).expect("last-owner retirement deadlocked");
+    worker.join().unwrap();
+    assert!(native.retires_turn("registry-drop-turn"));
+    fixture.assert_reaped();
 }
 
 #[test]

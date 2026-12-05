@@ -75,6 +75,22 @@ window with empty space. Geometry is owned by the native shell
   Automatic document error listeners cannot reclaim the released surface for
   a runtime error. They keep the diagnostic log; an actual loading or recovery
   failure still uses the lifecycle owner's explicit error and retry path.
+  On macOS, AppKit frame changes can precede WebKit's backing-surface update.
+  Before native motion, the sizing transition prepares the original WebView
+  at the destination layout size, centered inside the still-stationary window.
+  Its last complete HTML picture covers this preparation until screen-update
+  paint barriers settle. The picture is removed before the spring starts.
+  During motion the original live WebView keeps its frame constant inside a
+  native holder. AppKit resizes the holder's four margins equally, keeping the
+  Logo at native scale and at the current content center without queuing WebKit
+  position changes. The ring continues to animate; the blank edge of the HTML
+  surface supplies the surrounding background. At the final anchored frame,
+  restoring normal autoresizing changes no backing dimensions. Screen-update
+  snapshots confirm paint without replacing the live animation during motion.
+  Reparenting, holder removal and background cleanup belong to the current native
+  motion generation. A paint timeout or interruption restores only that
+  generation's layout and background, leaving recovery to the original HTML.
+  No native logo, spinner layout or independent transition lifecycle is added.
 - The hard window floor stays 320×440; persisted geometry below it or outside a
   sane maximum is discarded in favor of the default.
 - Acceptance builds use the same Auth/Ready sizing owner. Closed window slots

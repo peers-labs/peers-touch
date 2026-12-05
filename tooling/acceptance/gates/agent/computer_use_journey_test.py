@@ -12,13 +12,52 @@ from unittest.mock import Mock, patch
 
 from tooling.acceptance.gates.agent.computer_use_journey import (
     _editor_focus_before_control, _resume_by_keyboard, _stop_turn, _verify_images,
-    _verify_native_actions, _verify_stop,
+    _verify_native_actions, _verify_stop, _observe_running_monitor,
 )
 from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
 from tooling.acceptance.drivers.native.base import (
     LocalNativeInputIdentity, NativeInputIsolation, NativeInputMode, NativeKey,
     NativeWindowBounds, NativeWindowSnapshot, NativeWindowStack,
 )
+
+class NativeRunningMonitorTests(unittest.TestCase):
+    def test_only_native_title_during_the_same_admitted_call_establishes_running_monitor(self):
+        original = {
+            "sessionRef": "computer_A", "conversationId": "topic", "turnId": "turn",
+            "attemptId": "attempt", "state": "running", "toolName": "computer_observe",
+            "appName": "Editor", "lastAdmittedToolCallId": "call",
+        }
+        for title, change, expected in (
+            ("观察窗口", {}, True),
+            ("暂无工具运行", {}, False),
+            ("观察窗口", {"lastAdmittedToolCallId": "next-call"}, False),
+            ("观察窗口", {"state": "paused"}, False),
+            ("观察窗口", {"attemptId": "other-attempt"}, False),
+        ):
+            with self.subTest(title=title, change=change):
+                runner = Mock()
+                runner.runtime_binding.native_adapter.platform = "macos"
+                monitor = SimpleNamespace(title=title, size=(80, 24), to_dict=lambda: {"title": title})
+                runner.runtime_binding.native_adapter.status_item_snapshot.return_value = monitor
+                facts = {}
+                with patch("tooling.acceptance.gates.agent.computer_use_journey._status",
+                           side_effect=[{"sessions": [original]}, {"sessions": [{**original, **change}]}]):
+                    _observe_running_monitor(runner, facts, {"turnId": "turn", "conversationId": "topic"})
+                self.assertEqual(bool(facts.get("runningMenuMonitor")), expected)
+                self.assertEqual(len(facts["runningMonitorObservations"]), 1)
+
+    def test_unavailable_and_paused_resources_cannot_prove_a_running_tool(self):
+        runner = Mock()
+        runner.runtime_binding.native_adapter.platform = "macos"
+        for state in ("paused", "unavailable", "stopped"):
+            with self.subTest(state=state), patch(
+                "tooling.acceptance.gates.agent.computer_use_journey._status",
+                return_value={"sessions": [{"turnId": "turn", "conversationId": "topic", "state": state}]},
+            ):
+                facts = {}
+                _observe_running_monitor(runner, facts, {"turnId": "turn", "conversationId": "topic"})
+                self.assertFalse(facts.get("runningMenuMonitor"))
+        runner.runtime_binding.native_adapter.status_item_snapshot.assert_not_called()
 
 
 class NativeGeometryTimeoutTests(unittest.TestCase):
@@ -163,7 +202,7 @@ class NativeWrapperLifetimeTests(unittest.TestCase):
         from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_anchor
         target = {"x": 1550, "y": 200, "width": 600,
                   "screen": {"visibleFrame": {"x": 0, "y": 30, "width": 1600, "height": 870}}}
-        self.assertEqual(_wrapper_anchor(target), {"x": 1356, "y": 160})
+        self.assertEqual(_wrapper_anchor(target), {"x": 1356, "y": 164})
         target.update(x=-1400, y=-500)
         target["screen"]["visibleFrame"] = {"x": -1600, "y": -500, "width": 1600, "height": 900}
         self.assertEqual(_wrapper_anchor(target), {"x": -1320, "y": -496})
@@ -657,13 +696,15 @@ class NativeStopRetirementTests(unittest.TestCase):
             with self.subTest(state=state):
                 runner = SimpleNamespace(
                     station_readback={}, assertions=[], set_input_value=Mock(),
-                    runtime_binding=SimpleNamespace(native_adapter=SimpleNamespace(platform="macos")),
+                    runtime_binding=SimpleNamespace(native_adapter=SimpleNamespace(
+                        platform="macos", window_ids=Mock(return_value=["43"]))),
+                    tauri_driver=SimpleNamespace(process_id=42),
                     click_visible=Mock(), visible_element_state=Mock(return_value={"visible": True}),
                     runtime_snapshot=Mock(side_effect=[
                         {"operation": {"turnId": "previous"}},
                         {"operation": self.terminal["operation"]}, self.terminal,
                     ]),
-                    driver=Mock(current_window_handle="control"), screenshots={},
+                    driver=Mock(current_window_handle="control", window_handles=[]), screenshots={},
                 )
                 runner.driver.execute_async_script.side_effect = [
                     True, [{"local": {**self.target, "state": state}}],
@@ -676,6 +717,13 @@ class NativeStopRetirementTests(unittest.TestCase):
                          return_value=self.target), patch(
                     "tooling.acceptance.gates.agent.computer_use_journey._status",
                     return_value={"sessions": []},
+                ), patch("tooling.acceptance.gates.agent.computer_use_journey._mirror_window",
+                         return_value="mirror"), patch(
+                    "tooling.acceptance.gates.agent.computer_use_journey._mirror_pixels",
+                    return_value={"sequence": 1},
+                ), patch(
+                    "tooling.acceptance.gates.agent.computer_use_journey.native_window_exists",
+                    return_value=False,
                 ):
                     if state == "stopped":
                         _stop_turn(runner, "main", "editor")

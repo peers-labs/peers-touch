@@ -8,6 +8,7 @@ import { AgentRail } from './AgentRail';
 import { ConversationRail } from './ConversationRail';
 import { deriveAgentWorkbenchLayout } from './layout';
 import { TopicRail } from './TopicRail';
+import { useWorkbenchTabsStore } from '../../../store/workbenchTabs';
 
 export function AgentWorkbench() {
   const { t } = useTranslation('agent');
@@ -33,7 +34,8 @@ export function AgentWorkbench() {
     setAgentSurface: state.setAgentSurface,
     setAgentRailOpen: state.setAgentRosterOpen,
   }));
-  const layout = deriveAgentWorkbenchLayout(width, agentRailOpen, topicRailOpen);
+  const panelOpen = useWorkbenchTabsStore(state => state.panelOpen);
+  const layout = deriveAgentWorkbenchLayout(width - (panelOpen ? 284 : 0), agentRailOpen, topicRailOpen);
 
   useEffect(() => {
     const root = rootRef.current;

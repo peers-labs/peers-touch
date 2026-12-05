@@ -45,6 +45,8 @@ describe('Initial Desktop document observation', () => {
     const html = await initialDocument();
     expect(html).not.toContain('__PT_WINDOW_OBSERVATIONS__');
     expect(html).toContain('id="pt-boot-fallback"');
+    expect(html).toContain('aria-busy="true" data-tauri-drag-region="deep"');
+    expect(html).toContain('id="pt-boot-error" role="alert" data-tauri-drag-region="false"');
     expect(html).toContain('data:image/png;base64,');
   });
 });

@@ -10,7 +10,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Button, CodeBlock, CodeDiff, Empty, Flex, Icon, IconButton, ScrollArea,
+  Button, CodeBlock, CodeDiff, Collapsible, Empty, Flex, Icon, IconButton, ScrollArea,
   Segmented, Spin, Tag, Text, Tree,
   type TreeNode,
 } from '@peers-touch/ui';
@@ -18,7 +18,7 @@ import { makeTranslate, usePrefs } from '../../../prefs';
 import {
   SEED_FILE_CHANGES, SEED_FILE_TREE, WORKBENCH_ROOT_NAME, openSeedFile,
 } from '../workbench-data';
-import type { FileChange, FileNode, GitStatusCode } from '../types';
+import type { FileChange, FileNode, GitStatusCode, OpenedFile } from '../types';
 import { SourceFeedback } from '../../conversation/SourceFeedback';
 import type { SourceFeedbackAction } from '../../conversation/types';
 
@@ -29,6 +29,7 @@ export interface FileWorkspaceState {
   view: FileView;
   expanded: readonly string[];
   openedPath: string | null;
+  previews?: Record<string, OpenedFile>;
 }
 
 export function createFileWorkspace(): FileWorkspaceState {
@@ -60,7 +61,8 @@ export function FileDock({ state, onChange, onSourceFeedback }: {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
   const { view, expanded } = state;
-  const opened = useMemo(() => state.openedPath ? openSeedFile(state.openedPath) : null, [state.openedPath]);
+  const opened = useMemo(() => state.openedPath
+    ? state.previews?.[state.openedPath] ?? openSeedFile(state.openedPath) : null, [state.openedPath, state.previews]);
   const [refreshing, setRefreshing] = useState(false);
   const refreshTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(refreshTimer.current), []);
@@ -155,16 +157,15 @@ export function FileDock({ state, onChange, onSourceFeedback }: {
                   className="pa-wb-file__detail-path">{opened.path}</Text>
               </Flex>
               <ScrollArea className="pa-wb-file__detail-body">
+                <CodeBlock code={opened.content} language={opened.name.endsWith('.md') ? 'markdown' : 'typescript'}
+                  label={opened.name} lineNumbers appearance="editor" data-pt-wb-file-content />
                 {opened.diffBefore && opened.diffAfter && (
-                  <>
-                    <Text tone="muted" className="pa-wb-file__section-label">{t('agent.wb.file.changes')}</Text>
+                  <Collapsible title={t('agent.wb.file.changes')} keepMounted={false}>
                     <CodeDiff before={opened.diffBefore} after={opened.diffAfter}
                       beforeLabel={t('agent.tool.before')} afterLabel={t('agent.tool.after')}
                       data-pt-wb-file-diff />
-                  </>
+                  </Collapsible>
                 )}
-                <Text tone="muted" className="pa-wb-file__section-label">{t('agent.wb.file.contents')}</Text>
-                <CodeBlock code={opened.content} language="typescript" label={opened.name} data-pt-wb-file-content />
                 {opened.diffBefore !== undefined && opened.diffAfter !== undefined && onSourceFeedback
                   && <SourceFeedback key={opened.path} sourceId={`workspace:${opened.path}`}
                     path={opened.path} before={opened.diffBefore} after={opened.diffAfter}

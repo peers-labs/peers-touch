@@ -35,6 +35,7 @@ pub fn agent_computer_use_status(
                 command: "agent_computer_use_status".into(),
                 status: serde_json::json!({
                     "available":error.is_none(), "reason":error, "sessions":sessions,
+                    "macPermissions":computer_use::mac_permissions(),
                     "presentation":computer_use::window::presentation(&window),
                 })
                 .to_string(),
@@ -42,6 +43,37 @@ pub fn agent_computer_use_status(
         }
         Err(error) => AppResult::fail(ErrorCode::InternalError, error, None),
     }
+}
+
+#[tauri::command]
+pub async fn agent_computer_use_request_permissions(
+    input: Option<PermissionRequestInput>,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> Result<AppResult<StubPayload>, String> {
+    let ptid = match actor(state.inner(), &window) {
+        Ok(ptid) => ptid,
+        Err(error) => return Ok(AppResult::fail(ErrorCode::Unauthorized, error, None)),
+    };
+    let input = input.unwrap_or_default();
+    let result = computer_use::request_mac_permissions(
+        window.app_handle(), &ptid, input.session_ref.as_deref(), input.direct_capture,
+    ).await;
+    if actor(state.inner(), &window).as_deref() != Ok(ptid.as_str()) {
+        return Ok(AppResult::fail(ErrorCode::Unauthorized, "authentication changed", None));
+    }
+    Ok(match result {
+        Ok(()) => agent_computer_use_status(state, window),
+        Err(error) => AppResult::fail(ErrorCode::Conflict, error, None),
+    })
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PermissionRequestInput {
+    #[serde(default)]
+    direct_capture: bool,
+    session_ref: Option<String>,
 }
 
 #[tauri::command]
@@ -75,7 +107,7 @@ pub async fn agent_computer_use_stop(
     let app = window.app_handle().clone();
     Ok(
         match tauri::async_runtime::spawn_blocking(move || {
-            let result = stop_request(&state, &ptid, input.session_ref.trim(), &token);
+            let result = computer_use::control::stop_request(&state, &ptid, input.session_ref.trim(), &token);
             if let Some(value) = result
                 .data
                 .as_ref()
@@ -138,10 +170,42 @@ pub fn agent_computer_use_hide(
     if let Err(error) = actor(state.inner(), &window) {
         return AppResult::fail(ErrorCode::Unauthorized, error, None);
     }
+    if let Some(session_ref) = window.label().strip_prefix("computer-use-mirror-") {
+        return command_result("agent_computer_use_hide",
+            computer_use::mirror::hide(window.app_handle(), session_ref));
+    }
     command_result(
         "agent_computer_use_hide",
         computer_use::window::hide(&window),
     )
+}
+
+#[tauri::command]
+pub fn agent_computer_use_mirror(
+    input: AgentComputerUseStopInput, state: State<'_, Arc<AppState>>, window: Window,
+) -> AppResult<StubPayload> {
+    let ptid = match actor(state.inner(), &window) {
+        Ok(ptid) => ptid,
+        Err(error) => return AppResult::fail(ErrorCode::Unauthorized, error, None),
+    };
+    command_result("agent_computer_use_mirror",
+        computer_use::mirror::open(window.app_handle(), &ptid, &input.session_ref))
+}
+
+#[tauri::command]
+pub fn agent_computer_use_frame(
+    state: State<'_, Arc<AppState>>, window: Window,
+) -> AppResult<StubPayload> {
+    let ptid = match actor(state.inner(), &window) {
+        Ok(ptid) => ptid,
+        Err(error) => return AppResult::fail(ErrorCode::Unauthorized, error, None),
+    };
+    match computer_use::mirror::frame(window.app_handle(), &ptid, &window) {
+        Ok(frame) => AppResult::success(StubPayload {
+            command: "agent_computer_use_frame".into(), status: serde_json::to_string(&frame).unwrap(),
+        }),
+        Err(error) => AppResult::fail(ErrorCode::Conflict, error, None),
+    }
 }
 
 #[tauri::command]
@@ -175,73 +239,22 @@ fn command_result(command: &str, result: Result<(), String>) -> AppResult<StubPa
     }
 }
 
-fn stop_request(
-    state: &Arc<AppState>,
-    ptid: &str,
-    session_ref: &str,
-    token: &str,
-) -> AppResult<StubPayload> {
-    let local = match computer_use::stop_session(ptid, session_ref) {
-        Ok(snapshot) => snapshot,
-        Err(error) => return AppResult::fail(ErrorCode::Conflict, error, None),
-    };
-    let cancellation = crate::application::agent_turn::cancel_agent_turn(
-        state.station.client(),
-        &local.turn_id,
-        token,
-    );
-    let response = cancellation
-        .data
-        .as_ref()
-        .and_then(|data| serde_json::from_str::<serde_json::Value>(&data.status).ok());
-    let confirmed = cancellation.ok
-        && response
-            .as_ref()
-            .is_some_and(|response| cancellation_confirmed(response, &local.turn_id));
-    // This acknowledges a control request, not successful cancellation. Both
-    // authorities' actual outcomes remain explicit for the caller.
-    AppResult::success(StubPayload {
-        command: "agent_computer_use_stop".into(),
-        status: serde_json::json!({
-            "local": local,
-            "station": {
-                "confirmed": confirmed,
-                "error": cancellation.error,
-                "response": cancellation.data,
-            },
-        })
-        .to_string(),
-    })
-}
-
-fn cancellation_confirmed(response: &serde_json::Value, turn_id: &str) -> bool {
-    response.get("ok").and_then(serde_json::Value::as_bool) == Some(true)
-        && response.get("turn_id").and_then(serde_json::Value::as_str) == Some(turn_id)
-        && response
-            .get("status")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|status| !status.is_empty())
-}
-
 #[cfg(test)]
-mod tests {
-    use super::cancellation_confirmed;
-    use serde_json::json;
+mod permission_tests {
+    use super::PermissionRequestInput;
 
     #[test]
-    fn stop_requires_original_turn_confirmation_from_station() {
-        for response in [
-            json!(null),
-            json!({}),
-            json!({"ok":true}),
-            json!({"ok":true,"turn_id":"another","status":"cancelled"}),
-            json!({"ok":false,"turn_id":"turn","status":"cancelled"}),
-        ] {
-            assert!(!cancellation_confirmed(&response, "turn"));
-        }
-        assert!(cancellation_confirmed(
-            &json!({"ok":true,"turn_id":"turn","status":"cancelled"}),
-            "turn"
-        ));
+    fn direct_capture_requires_an_explicit_existing_host_request() {
+        let basic: PermissionRequestInput = serde_json::from_str("{}").unwrap();
+        assert!(!basic.direct_capture);
+        assert!(basic.session_ref.is_none());
+        let explicit: PermissionRequestInput = serde_json::from_str(
+            r#"{"direct_capture":true,"session_ref":"original-session"}"#,
+        ).unwrap();
+        assert!(explicit.direct_capture);
+        assert_eq!(explicit.session_ref.as_deref(), Some("original-session"));
+        assert!(serde_json::from_str::<PermissionRequestInput>(
+            r#"{"direct_capture":true,"pid":123,"window_id":456}"#,
+        ).is_err());
     }
 }

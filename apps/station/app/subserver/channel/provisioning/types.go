@@ -11,7 +11,7 @@
 //
 // The selected authentication is retained with the durable setup job.
 // App Secret stays in this short session until the coordinator seals it in
-// the existing vault. Client Assertion uses Station's runtime identity and
+// the existing vault. Client Assertion uses the plugin's runtime identity and
 // never persists a short-lived token.
 package provisioning
 
@@ -19,7 +19,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 )
 
@@ -47,15 +46,20 @@ type Config struct {
 	DefaultAppName        string
 	Authentication        model.ChannelAppAuthentication
 	ResumeAppID           string
+	ResumeVersionID       string
+	AvatarDataURL         string
+	AvatarURL             string
 	ExistingApp           bool
 	AutoAuthentication    bool
 	OnIdentity            func(*BotSummary) error
-	ResolveAuthentication func(context.Context, string, string, model.ChannelAppAuthentication) (larkauth.Credential, string, error)
-	CheckServiceIdentity  func() error
+	OnAccount             func([]byte, string) error
+	ResolveAuthentication func(context.Context, *model.ResolveChannelAuthenticationRequest) (*model.ResolveChannelAuthenticationResponse, error)
+	CheckServiceIdentity  func(context.Context) error
+	ValidateApplication   func(context.Context, *model.ValidateChannelAppRequest) (*model.ValidateChannelAppResponse, error)
+	OpenSetupConnection   func(context.Context, *model.CredentialResponse, string) (func(), error)
 
-	// wsEstablish opens the short-lived long connection required while the
-	// console switches the app to WebSocket callback mode. Defaults to the
-	// official Lark SDK client. Unexported test seam.
+	// wsEstablish substitutes the plugin setup connection in console tests.
+	// Production uses OpenSetupConnection through the existing plugin host.
 	wsEstablish func(ctx context.Context, appID, appSecret string) (func(), error)
 	// consoleSleep waits for developer-console eventual consistency.
 	// Defaults to time.Sleep. Unexported test seam.
@@ -91,9 +95,14 @@ type QRStart struct {
 type StartOptions struct {
 	Authentication    model.ChannelAppAuthentication
 	AppID             string
+	ReleaseVersionID  string
+	AvatarDataURL     string
+	AvatarURL         string
 	ExistingApp       bool
 	PreviousSessionID string
 	OnIdentity        func(*BotSummary) error
+	LoginSession      []byte
+	OnAccount         func([]byte, string) error
 }
 
 // BotSummary is the non-secret projection of a created app.
@@ -103,6 +112,7 @@ type BotSummary struct {
 	AvatarURL           string
 	ConsoleURL          string
 	OwnerProviderUserID string
+	ReleaseVersionID    string
 	// PublishedOnline is false when the release is pending tenant review.
 	PublishedOnline bool
 	Authentication  model.ChannelAppAuthentication
@@ -110,6 +120,8 @@ type BotSummary struct {
 
 type Account struct {
 	UserID, Name, TenantID, TenantName string
+	AvatarURL                          string
+	TenantDomain                       string
 }
 
 type Application struct {
@@ -117,6 +129,7 @@ type Application struct {
 }
 
 type AccountSnapshot struct {
+	Region                     string
 	Account                    *Account
 	Applications               []Application
 	TenantAssertionEnabled     bool

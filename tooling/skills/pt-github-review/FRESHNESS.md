@@ -3,7 +3,7 @@
 status: active
 owner: architecture
 last_verified_at: 2026-12-05
-covered_docs_hash: 58e47a811c91ff36e65b49dd416213bf4d5f9dafc6138c10a59aa1a9a4d1653e
+covered_docs_hash: 01e971b155d2cf757fd968bd38aee69d2166181b91e5628db5a059d86b5f8944
 
 covered_docs:
   - AGENTS.md
@@ -42,6 +42,23 @@ artifact after a live-parent recheck. Legacy and multipart publication both
 reject checkpoint results and preserve every original field and output.
 The covered-document fingerprint records this rule review; it grants no
 publication authorization or product proof.
+
+## 2026-12-05 Station Projection and Operation Target Review
+
+Reviewed the covered changes in `docs/client/desktop/runtime-projections.md`
+and `docs/global/local-dev-environment.md` against their current owners.
+Station registry reads replace missed-event snapshots, Federation waits for
+that read and invalidates old scope, and Channel owns authoritative reads after
+mutations. A target Profile changes the operation destination without rebinding
+the workspace. The existing review rules already require these ownership,
+scope and resource boundaries; no second runtime or admission path is added.
+
+The credential matcher now distinguishes localization dictionaries and complete
+synthetic test literals. Permanent fixtures retain unmarked credential failures,
+opposite-quote counterexamples and scanner-error injection. Known tokens use the
+default engine in every source context. Scan failure blocks review through
+`secret-scan-error`; it cannot become evidence that no credentials were found.
+These changes do not complete the missing source-bound Integration review.
 
 ## 2026-12-03 Acceptance Entry and Scope Review
 

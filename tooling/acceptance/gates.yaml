@@ -2828,6 +2828,7 @@
         "acceptance-infra-validation",
         "acceptance-workflow-contract",
         "acceptance-runtime-provisioning-self",
+        "agent-workspace-order-native-e2e",
         "chat-contact-message-resilience-e2e",
         "chat-device-search-contract",
         "chat-device-search-native-e2e",
@@ -3692,11 +3693,48 @@
           "ref": "tooling/acceptance/gates/agent/workspace_order_journey.py#run_workspace_order",
           "purpose": "Compare a real mixed text and tool turn with the same Station event sequence",
           "lifetime": "scenario",
-          "dependsOn": ["tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace"],
+          "dependsOn": [
+            "tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace",
+            "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_scroll",
+            "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_message_actions",
+            "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_structural_borders",
+            "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_saved_messages_scroll",
+            "tooling/acceptance/gates/agent/clarification_restore_journey.py#choose_fixture_model"
+          ],
           "invalidatedBy": ["source", "oracle", "action-plan"]
         }, {
           "ref": "tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace",
           "purpose": "Bind the temporary Agent to an isolated Standard workspace",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_scroll",
+          "purpose": "Observe scrollbar paint and stable width before, during and after native reader scrolling",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_message_actions",
+          "purpose": "Observe hidden, hovered and keyboard-focused message actions",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_structural_borders",
+          "purpose": "Check the floating toolbar frame and borderless locator and composer top edge",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_saved_messages_scroll",
+          "purpose": "Send and read short and multiline Saved Messages in the same native client",
+          "lifetime": "scenario",
+          "dependsOn": ["tooling/acceptance/gates/chat/native_transcript_policy.py#prove_scroll"],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/agent/clarification_restore_journey.py#choose_fixture_model",
+          "purpose": "Select the exact Station model through the native composer and observe its selected tuple and visible name",
           "lifetime": "scenario",
           "dependsOn": [],
           "invalidatedBy": ["source", "oracle", "action-plan"]
@@ -3707,7 +3745,7 @@
       "environment": "home-station",
       "provisioner": "home-station",
       "tier": "env-evidence",
-      "description": "U07 default native reading, replay, account and attempt isolation, and original code/feedback identity."
+      "description": "U07 default native reading, replay, account/attempt isolation, original code/feedback identity and shared transcript scroll/action/border policy."
     },
     "agent-topic-isolation-native-e2e": {
     "requiredRuntimeCells": ["desktop-linux-native"],

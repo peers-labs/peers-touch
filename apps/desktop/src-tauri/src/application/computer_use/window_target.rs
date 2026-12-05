@@ -4,7 +4,7 @@ use tauri::WebviewWindow;
 #[cfg(target_os = "macos")]
 use tauri::Manager;
 
-pub(super) const COLLAPSED: (f64, f64) = (164.0, 40.0);
+pub(super) const COLLAPSED: (f64, f64) = (64.0, 36.0);
 pub(super) const EXPANDED: (f64, f64) = (244.0, 340.0);
 
 #[cfg(target_os = "macos")]
@@ -163,17 +163,17 @@ mod tests {
 
     #[test]
     fn attached_anchor_preserves_traffic_lights_and_negative_display_coordinates() {
-        assert_eq!(anchor(120.0, 800.0, 600.0, 0.0, 1000.0, 1600.0, 164.0), (120.0, 840.0));
-        assert_eq!(anchor(0.0, 1000.0, 600.0, 0.0, 1000.0, 1600.0, 164.0), (80.0, 996.0));
-        assert_eq!(anchor(-1400.0, 800.0, 600.0, -1600.0, 1000.0, 1600.0, 244.0), (-1400.0, 840.0));
-        assert_eq!(anchor(1550.0, 800.0, 600.0, 0.0, 1000.0, 1600.0, 244.0), (1356.0, 840.0));
+        assert_eq!(anchor(120.0, 800.0, 600.0, 0.0, 1000.0, 1600.0, 64.0), (120.0, 836.0));
+        assert_eq!(anchor(0.0, 1000.0, 600.0, 0.0, 1000.0, 1600.0, 64.0), (80.0, 996.0));
+        assert_eq!(anchor(-1400.0, 800.0, 600.0, -1600.0, 1000.0, 1600.0, 244.0), (-1400.0, 836.0));
+        assert_eq!(anchor(1550.0, 800.0, 600.0, 0.0, 1000.0, 1600.0, 244.0), (1356.0, 836.0));
     }
 
     #[test]
     fn menu_uses_only_visible_space_without_moving_the_button() {
-        assert_eq!(control_frame(true, 220.0, 100.0, 1000.0), (180.0, 340.0, true));
+        assert_eq!(control_frame(true, 220.0, 100.0, 1000.0), (184.0, 340.0, true));
         assert_eq!(control_frame(true, 800.0, 100.0, 1000.0), (460.0, 340.0, false));
-        assert_eq!(control_frame(false, 220.0, 100.0, 1000.0), (180.0, 40.0, false));
+        assert_eq!(control_frame(false, 220.0, 100.0, 1000.0), (184.0, 36.0, false));
         for height in [40.0, 60.0, 72.0, 80.0] {
             let (bottom, actual_height, _) = control_frame(true, height, 0.0, height);
             assert!(bottom >= 0.0 && bottom + actual_height <= height);

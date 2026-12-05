@@ -5,6 +5,8 @@
 mod host;
 mod session;
 mod tools;
+pub(crate) mod control;
+pub(crate) mod mirror;
 pub(crate) mod window;
 mod window_target;
 
@@ -18,6 +20,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 pub(crate) use host::configure;
 pub(crate) use host::is_available;
 pub(crate) use host::readiness;
+pub(crate) use host::{mac_permissions, request_mac_permissions};
 pub(crate) const SIDE_EFFECT_UNKNOWN: &str = "CLIENT_CAPABILITY_SIDE_EFFECT_UNKNOWN";
 
 static BRIDGES: OnceLock<Mutex<HashMap<String, Weak<ComputerUseBridge>>>> = OnceLock::new();
@@ -211,11 +214,9 @@ impl Drop for ComputerUseBridge {
 }
 
 pub(crate) fn snapshots(actor_ptid: &str) -> Result<Vec<ComputerUseSnapshot>, String> {
-    let registry = bridges()
-        .lock()
-        .map_err(|_| "COMPUTER_REGISTRY_LOCK_FAILED")?;
+    let owners = retained_bridges()?;
     let mut output = Vec::new();
-    for bridge in registry.values().filter_map(Weak::upgrade) {
+    for bridge in &owners {
         if bridge.actor_ptid != actor_ptid {
             continue;
         }
@@ -225,24 +226,8 @@ pub(crate) fn snapshots(actor_ptid: &str) -> Result<Vec<ComputerUseSnapshot>, St
 }
 
 pub(crate) fn set_paused(actor_ptid: &str, session_ref: &str, paused: bool) -> Result<(), String> {
-    let registry = bridges()
-        .lock()
-        .map_err(|_| "COMPUTER_REGISTRY_LOCK_FAILED")?;
-    for bridge in registry.values().filter_map(Weak::upgrade) {
-        if bridge.actor_ptid != actor_ptid {
-            continue;
-        }
-        let sessions = bridge
-            .sessions
-            .lock()
-            .map_err(|_| "COMPUTER_SESSION_LOCK_FAILED")?;
-        for session in sessions.values() {
-            if session.session_ref() == session_ref {
-                return session.set_paused(paused);
-            }
-        }
-    }
-    Err("COMPUTER_SESSION_NOT_FOUND".into())
+    let owner = session_owner(actor_ptid, session_ref)?;
+    owner.session.set_paused(paused)
 }
 
 /// Retain the retired native resource as an admission fence until the original
@@ -252,30 +237,53 @@ pub(crate) fn stop_session(
     actor_ptid: &str,
     session_ref: &str,
 ) -> Result<ComputerUseSnapshot, String> {
-    let session = {
-        let registry = bridges()
-            .lock()
-            .map_err(|_| "COMPUTER_REGISTRY_LOCK_FAILED")?;
-        let mut found = None;
-        for bridge in registry.values().filter_map(Weak::upgrade) {
-            if bridge.actor_ptid != actor_ptid {
-                continue;
-            }
-            let sessions = bridge
-                .sessions
-                .lock()
-                .map_err(|_| "COMPUTER_SESSION_LOCK_FAILED")?;
-            found = sessions
-                .values()
-                .find(|session| session.session_ref() == session_ref)
-                .cloned();
-            if found.is_some() {
-                break;
-            }
+    let owner = session_owner(actor_ptid, session_ref)?;
+    let result = owner.session.stop("user_stopped");
+    if let Some(app) = &owner.bridge.app {
+        mirror::invalidate(app, session_ref, "COMPUTER_SESSION_STOPPED");
+    }
+    result
+}
+
+/// Observation never renews the original resource's execution or idle budget.
+pub(super) fn observation_allowed(actor_ptid: &str, session_ref: &str) -> bool {
+    session_owner(actor_ptid, session_ref).is_ok_and(|owner| owner.observation_allowed())
+}
+
+/// Upgrade all owners before releasing BRIDGES. Inspecting or filtering while
+/// locked could drop a last strong owner and synchronously re-enter this registry.
+fn retained_bridges() -> Result<Vec<Arc<ComputerUseBridge>>, String> {
+    let registry = bridges().lock().map_err(|_| "COMPUTER_REGISTRY_LOCK_FAILED")?;
+    Ok(registry.values().filter_map(Weak::upgrade).collect())
+}
+
+/// Holds the original executor through mirror publication. Its Drop can release
+/// native views, so callers must acquire this before attachment/view locks and
+/// retain it until those guards have gone.
+pub(super) struct SessionOwner {
+    bridge: Arc<ComputerUseBridge>,
+    session: Arc<session::ComputerSession>,
+}
+
+impl SessionOwner {
+    pub(super) fn observation_allowed(&self) -> bool {
+        !self.session.is_expired()
+            && !self.session.retirement_guard().load(std::sync::atomic::Ordering::Acquire)
+            && self.session.snapshot().is_ok_and(|snapshot|
+                matches!(snapshot.state.as_str(), "ready" | "running" | "pausing" | "paused"))
+    }
+}
+
+pub(super) fn session_owner(actor_ptid: &str, session_ref: &str) -> Result<SessionOwner, String> {
+    let owners = retained_bridges()?;
+    for bridge in &owners {
+        if bridge.actor_ptid != actor_ptid { continue; }
+        let sessions = bridge.sessions.lock().map_err(|_| "COMPUTER_SESSION_LOCK_FAILED")?;
+        if let Some(session) = sessions.values().find(|session| session.session_ref() == session_ref) {
+            return Ok(SessionOwner { bridge: bridge.clone(), session: session.clone() });
         }
-        found.ok_or("COMPUTER_SESSION_NOT_FOUND")?
-    };
-    session.stop("user_stopped")
+    }
+    Err("COMPUTER_SESSION_NOT_FOUND".into())
 }
 
 pub(crate) fn stop_turn(actor_ptid: &str, turn_id: &str) {
@@ -293,15 +301,11 @@ pub(crate) fn stop_turn(actor_ptid: &str, turn_id: &str) {
 }
 
 pub(crate) fn end_turn(actor_ptid: &str, turn_id: &str) {
-    let owners = match bridges().lock() {
-        Ok(registry) => registry
-            .values()
-            .filter_map(Weak::upgrade)
-            .filter(|bridge| bridge.actor_ptid == actor_ptid)
-            .collect::<Vec<_>>(),
+    let owners = match retained_bridges() {
+        Ok(owners) => owners,
         Err(_) => return,
     };
     for bridge in owners {
-        bridge.end_turn(turn_id);
+        if bridge.actor_ptid == actor_ptid { bridge.end_turn(turn_id); }
     }
 }

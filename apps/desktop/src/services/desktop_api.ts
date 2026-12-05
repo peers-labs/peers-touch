@@ -8102,6 +8102,8 @@ export const api = {
     region: string;
     authentication?: ChannelModel.ChannelAppAuthentication;
     jobId?: string;
+    restoreOnly?: boolean;
+    forceLogin?: boolean;
   }): Promise<ChannelProvisioningStart> =>
     invokeRustProtoRequest(
       'channels_start_provisioning',
@@ -8140,6 +8142,7 @@ export const api = {
 
   continueChannelProvisioning: (input: {
     sessionId: string; jobId: string; appId: string; appName: string;
+    avatarDataUrl?: string;
   }): Promise<ChannelModel.ContinueChannelProvisioningResponse> =>
     invokeRustProtoRequest(
       'channels_continue_provisioning',

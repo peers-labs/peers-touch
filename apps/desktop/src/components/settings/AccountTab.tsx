@@ -1,17 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { OptimisticImageLayer, usePrefersReducedMotion } from '@peers-touch/ui-composite/profile';
+import type { PublicProfileValues } from '@peers-touch/ui-composite/account';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
-  Button,
+  AvatarEdit,
   Empty,
   Icon,
   IconButton,
-  Select,
   Spin,
   Tag,
-  TextField,
-  Tooltip,
 } from '@peers-touch/ui';
 import {
   api,
@@ -25,8 +23,9 @@ import { bindRuntimeOperation } from '../../kernel/runtimeDiagnostics';
 import { useAccountIdentityStore } from '../../store/accountIdentity';
 import { useSessionStore } from '../../store/session';
 import { useTranslation } from 'react-i18next';
-import { SettingsContainer, SettingsSection, SettingsRow } from './SettingsLayout';
+import { SettingsContainer, SettingsSection } from './SettingsLayout';
 import { HeaderCoverPresentation } from './HeaderCoverPresentation';
+import { PublicProfilePresentation } from './PublicProfilePresentation';
 import {
   accountLoginProviderLocaleKey,
   resolveAccountLoginProvider,
@@ -226,13 +225,24 @@ function EditableAvatar({
   const reducedMotion = usePrefersReducedMotion();
 
   return (
-    <div
+    <AvatarEdit
       data-pt-account-avatar-url={src || ''}
       data-uploading={uploading ? 'true' : undefined}
+      busy={uploading}
+      label={actionLabel}
       className="sc-account-avatar"
       style={{ width: size, height: size, borderRadius: AVATAR_RADIUS }}
+      action={uploading ? (
+        <span className="sc-account-image-action__tile" aria-busy="true">
+          <Spin active size="small" />
+        </span>
+      ) : (
+        <IconButton actionId="account.avatar-change" iconId="edit" iconSize={15}
+          density="compact" emphasis="quiet" label={actionLabel}
+          data-pt-account-avatar-edit onActivate={onUpload} />
+      )}
     >
-      <div
+      <span
         className="sc-account-avatar__surface"
         style={{ borderRadius: AVATAR_RADIUS }}
       >
@@ -252,28 +262,6 @@ function EditableAvatar({
             reducedMotion={reducedMotion}
           />
         )}
-      </div>
-
-      {/* Corner edit control, revealed on hover/focus (prototype
-          .sk-identity-avatar-action grammar); a peers IconButton invokes the
-          Tauri-native image picker, so no browser file input is needed. */}
-      <span className="sc-account-avatar__action">
-        {uploading ? (
-          <span className="sc-account-image-action__tile" aria-busy="true">
-            <Spin active size="small" />
-          </span>
-        ) : (
-          <IconButton
-            actionId="account.avatar-change"
-            iconId="edit"
-            iconSize={15}
-            density="compact"
-            emphasis="quiet"
-            label={actionLabel}
-            data-pt-account-avatar-edit
-            onActivate={onUpload}
-          />
-        )}
       </span>
 
       {uploading && reducedMotion && (
@@ -285,7 +273,7 @@ function EditableAvatar({
           percent={Math.round(progress * 100)}
         />
       )}
-    </div>
+    </AvatarEdit>
   );
 }
 
@@ -439,7 +427,7 @@ export function AccountTab() {
     }), AUTO_SAVE_DELAY);
   };
 
-  const onFieldChange = <K extends keyof AccountProfile>(key: K, value: AccountProfile[K]) => {
+  const onFieldChange = <K extends keyof PublicProfileValues>(key: K, value: PublicProfileValues[K]) => {
     const save = bindRuntimeOperation(autoSave);
     setProfile((current) => {
       if (!current) return current;
@@ -651,118 +639,9 @@ export function AccountTab() {
       </SettingsSection>
       <DeviceLinkPanel />
       {/* ── Section 2: Public Profile (editable, auto-save) ── */}
-      <SettingsSection
-        title={t('provider.account.profile.title')}
-        subtitle={t('provider.account.profile.subtitle')}
-      >
-        <SettingsRow label={t('provider.account.identity.name')}>
-          <TextField
-            value={profile.display_name}
-            onValueChange={(value) => onFieldChange('display_name', value)}
-            placeholder={t('provider.account.identity.name')}
-            maxLength={60}
-            aria-label={t('provider.account.identity.name')}
-            data-action-id="settings.account.display-name"
-          />
-        </SettingsRow>
-
-        <SettingsRow label={t('provider.account.profile.bio')}>
-          <TextField
-            value={profile.note}
-            onValueChange={(value) => onFieldChange('note', value)}
-            maxLength={280}
-            aria-label={t('provider.account.profile.bio')}
-            placeholder={t('provider.account.profile.bioPlaceholder')}
-            data-bio-value={profile.note}
-            data-action-id="settings.account.bio"
-          />
-        </SettingsRow>
-
-        <div className="sk-form-grid">
-          <SettingsRow label={t('provider.account.profile.region')} description={t('provider.account.profile.regionOptional')}>
-            <TextField
-              value={profile.region}
-              onValueChange={(value) => onFieldChange('region', value)}
-              placeholder={t('provider.account.profile.regionPlaceholder')}
-              maxLength={120}
-              aria-label={t('provider.account.profile.region')}
-            />
-          </SettingsRow>
-          <SettingsRow label={t('provider.account.profile.timezone')} description={t('provider.account.profile.timezoneOptional')}>
-            <Select<string>
-              searchable
-              clearable
-              createValue={(query) => query}
-              value={profile.timezone || undefined}
-              options={timezoneOptions}
-              placeholder={t('provider.account.profile.timezonePlaceholder')}
-              onValueChange={(value) => onFieldChange('timezone', typeof value === 'string' ? value : '')}
-            />
-          </SettingsRow>
-        </div>
-
-        <SettingsRow vertical label={t('provider.account.profile.tags')} description={t('provider.account.profile.tagsDesc')}>
-          <Select<string>
-            multiple
-            searchable
-            clearable
-            createValue={(query) => query}
-            value={profile.tags}
-            options={[]}
-            placeholder={t('provider.account.profile.tagsPlaceholder')}
-            onValueChange={(value) => {
-              if (Array.isArray(value)) onFieldChange('tags', value);
-            }}
-          />
-        </SettingsRow>
-
-        <SettingsRow vertical label={t('provider.account.profile.links')} description={t('provider.account.profile.linksDesc')}>
-          <div className="sk-links-list">
-            <div className="sk-links-head">
-              <span><Icon iconId="link-2" size={13} /> {t('provider.account.profile.linksDesc')}</span>
-              <Button
-                actionId="account-add-link"
-                emphasis="quiet"
-                density="compact"
-                leading={<Icon iconId="plus" size={13} />}
-                label={t('provider.account.profile.addLink')}
-                onActivate={addLink}
-              />
-            </div>
-            {profile.links.map((link, index) => (
-              <div key={`link-${index}`} className="sk-link-row">
-                <TextField
-                  value={link.label}
-                  onValueChange={(value) => onLinkChange(index, 'label', value)}
-                  placeholder={t('provider.account.profile.linkLabelPlaceholder')}
-                  aria-label={`${t('provider.account.profile.linkLabelPlaceholder')} ${index + 1}`}
-                />
-                <TextField
-                  value={link.url}
-                  onValueChange={(value) => onLinkChange(index, 'url', value)}
-                  placeholder={t('provider.account.profile.linkUrlPlaceholder')}
-                  aria-label={`${t('provider.account.profile.linkUrlPlaceholder')} ${index + 1}`}
-                />
-                <Tooltip label={t('common.action.delete', { ns: 'common' })}>
-                  <IconButton
-                    actionId={`account-remove-link-${index}`}
-                    iconId="delete"
-                    iconSize={14}
-                    density="compact"
-                    emphasis="quiet"
-                    tone="danger"
-                    label={t('common.action.delete', { ns: 'common' })}
-                    onActivate={() => removeLink(index)}
-                  />
-                </Tooltip>
-              </div>
-            ))}
-            {profile.links.length === 0 ? (
-              <p className="sk-field-hint">{t('provider.account.profile.noLinks')}</p>
-            ) : null}
-          </div>
-        </SettingsRow>
-      </SettingsSection>
+      <PublicProfilePresentation value={profile} timezoneOptions={timezoneOptions}
+        onFieldChange={onFieldChange} onLinkChange={onLinkChange}
+        onAddLink={addLink} onRemoveLink={removeLink} />
     </SettingsContainer>
   );
 }

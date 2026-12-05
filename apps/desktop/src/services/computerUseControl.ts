@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { diagnosticInvoke } from '../kernel/runtimeDiagnostics';
-import type { ComputerUseState } from '@peers-touch/ui-composite/computer-use';
+import type { ComputerUseState, ComputerUseMacPermissions, ComputerUseFrame } from '@peers-touch/ui-composite/computer-use';
 
 export interface ComputerUseSnapshot {
   sessionRef: string;
@@ -16,6 +16,7 @@ export interface ComputerUseSnapshot {
   retirementReason?: string;
   actionOutcomeUnknown: boolean;
   wrapperAvailable?: boolean;
+  toolName?: string;
 }
 
 interface ControlUpdate {
@@ -29,9 +30,14 @@ interface Status {
   reason?: string;
   sessions: ComputerUseSnapshot[];
   presentation?: Presentation | null;
+  macPermissions?: ComputerUseMacPermissions | null;
 }
 
 interface Presentation { revision: number; expanded: boolean; intent?: number | null; menu_above?: boolean }
+
+export function isDirectCaptureConsentRequired(reason?: string): boolean {
+  return Boolean(reason && /(?:^|:\s*)direct_capture_consent_required(?:$|:)/.test(reason));
+}
 
 function sameNativeScope(first?: ComputerUseSnapshot, second?: ComputerUseSnapshot): boolean {
   return Boolean(first && second
@@ -59,11 +65,16 @@ async function command<T>(name: string, input?: Record<string, unknown>): Promis
 }
 
 /** A view subscription to the native owner, never an Agent Task store. */
-export function useComputerUseControl(sessionRef?: string, conversationId?: string) {
+export function useComputerUseControl(sessionRef?: string, conversationId?: string, view = 'floating') {
   const [projection, setProjection] = useState<ControlUpdate | null>(null);
   const [reason, setReason] = useState<string>();
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [macPermissions, setMacPermissions] = useState<ComputerUseMacPermissions | null>(null);
+  const [permissionsPending, setPermissionsPending] = useState(false);
+  const [captureConsentPending, setCaptureConsentPending] = useState(false);
+  const [captureConsentReason, setCaptureConsentReason] = useState<string>();
+  const permissionsRequest = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [menuAbove, setMenuAbove] = useState(false);
   const resizeQueue = useRef(Promise.resolve());
@@ -77,7 +88,12 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
     generation: number; publication: number; target?: ComputerUseSnapshot;
   } | null>(null);
   useLayoutEffect(() => {
+    const previous = selected.current;
     selected.current = projection?.local;
+    if (!sameNativeScope(previous, selected.current)) {
+      setCaptureConsentReason(undefined);
+      setCaptureConsentPending(false);
+    }
     if (activeCommand.current && !sameNativeScope(activeCommand.current.target, selected.current)) {
       activeCommand.current = null;
       setPending(false);
@@ -93,6 +109,10 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
     setReason(undefined);
     setLoading(true);
     setPending(false);
+    setPermissionsPending(false);
+    setCaptureConsentPending(false);
+    setCaptureConsentReason(undefined);
+    setMacPermissions(null);
     setExpanded(false);
     setMenuAbove(false);
     presentation.current = null;
@@ -121,6 +141,8 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
         if (disposed || observedPublication !== publication.current) return;
         const snapshot = status.sessions.find(matches);
         setReason(status.reason);
+        setMacPermissions(status.macPermissions ?? null);
+        if (status.macPermissions?.directCaptureConsent === 'granted') setCaptureConsentReason(undefined);
         acceptPresentation(status.presentation);
         setProjection(previous => snapshot ? mergeControlUpdate(previous, { local: snapshot })
           : previous?.local.state === 'stopped' || previous?.local.state === 'stop_unconfirmed'
@@ -140,7 +162,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
         setProjection(previous => mergeControlUpdate(previous, event.payload));
       }
     });
-    const collapse = sessionRef ? listen<Presentation>('computer-use:presentation', event => {
+    const collapse = sessionRef && view === 'floating' ? listen<Presentation>('computer-use:presentation', event => {
       acceptPresentation(event.payload);
     }, { target: { kind: 'WebviewWindow', label: `computer-use-${sessionRef}` } }) : undefined;
     void reconcile();
@@ -154,7 +176,7 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
       void events.then(unlisten => unlisten());
       void collapse?.then(unlisten => unlisten());
     };
-  }, [sessionRef, conversationId]);
+  }, [sessionRef, conversationId, view]);
 
   const execute = async (name: string, input?: Record<string, unknown>) => {
     if (activeCommand.current) return;
@@ -205,8 +227,51 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
     }
   };
   const ref = projection?.local.sessionRef || sessionRef;
+  const present = async (name: string, input?: Record<string, unknown>) => {
+    const mountedGeneration = generation.current;
+    try {
+      await command(name, input);
+    } catch (error) {
+      if (generation.current === mountedGeneration) setReason(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const requestPermissions = async (directCapture = false) => {
+    if (permissionsRequest.current) return;
+    permissionsRequest.current = true;
+    publication.current += 1;
+    const mountedGeneration = generation.current;
+    const target = selected.current;
+    const current = () => generation.current === mountedGeneration
+      && (target ? sameNativeScope(target, selected.current)
+        && !['stopping', 'stopped', 'stop_unconfirmed'].includes(selected.current!.state) : !selected.current);
+    if (directCapture) { setCaptureConsentPending(true); setCaptureConsentReason(undefined); }
+    else setPermissionsPending(true);
+    try {
+      const status = await command<Status>('agent_computer_use_request_permissions', directCapture
+        ? { direct_capture: true, ...(target ? { session_ref: target.sessionRef } : {}) } : undefined);
+      if (!current()) return;
+      publication.current += 1;
+      setMacPermissions(status.macPermissions ?? null);
+      setReason(status.reason);
+    } catch (error) {
+      if (current()) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (directCapture) setCaptureConsentReason(message);
+        else setReason(message);
+      }
+    } finally {
+      permissionsRequest.current = false;
+      if (generation.current === mountedGeneration) {
+        setPermissionsPending(false);
+        setCaptureConsentPending(false);
+      }
+    }
+  };
   return {
-    projection, reason, pending, loading, expanded, menuAbove,
+    projection, reason, pending, loading, expanded, menuAbove, macPermissions, permissionsPending,
+    captureConsentPending, captureConsentReason,
+    requestPermissions: () => requestPermissions(),
+    requestCaptureConsent: () => requestPermissions(true),
     setExpanded: (value: boolean) => {
       if (!value) setExpanded(false);
       const intent = ++presentationIntent.current;
@@ -243,10 +308,68 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
     pause: () => void execute('agent_computer_use_pause', { session_ref: ref, paused: true }),
     resume: () => void execute('agent_computer_use_pause', { session_ref: ref, paused: false }),
     stop: () => void execute('agent_computer_use_stop', { session_ref: ref }),
-    open: () => void execute('agent_computer_use_open', { session_ref: ref }),
-    hide: () => void execute('agent_computer_use_hide'),
+    open: () => void present('agent_computer_use_open', { session_ref: ref }),
+    mirror: () => void present('agent_computer_use_mirror', { session_ref: ref }),
+    hide: () => void present('agent_computer_use_hide'),
     returnToTask: () => void execute('agent_computer_use_return', {
       conversation_id: projection?.local.conversationId || conversationId,
     }),
   };
+}
+
+interface NativeFrame extends ComputerUseFrame {
+  sessionRef: string;
+  sequence: number;
+  revision: number;
+  targetRevision: number;
+}
+
+/** Subscribe only to this mirror's local cache. Sampling belongs to Rust. */
+export function useComputerUseMirror(sessionRef: string | undefined, enabled: boolean): ComputerUseFrame {
+  const [frame, setFrame] = useState<ComputerUseFrame>({ status: 'waiting' });
+  useLayoutEffect(() => {
+    setFrame({ status: 'waiting' });
+    if (!enabled || !sessionRef) return;
+    let disposed = false;
+    let reading = false;
+    let publication = 0;
+    let sequence = -1;
+    let arrived = Date.now();
+    const accept = (value: NativeFrame) => {
+      if (disposed || value.sessionRef !== sessionRef || !Number.isSafeInteger(value.sequence)
+        || value.sequence <= sequence) return;
+      sequence = value.sequence;
+      arrived = Date.now();
+      publication += 1;
+      const valid = value.status === 'live' && typeof value.url === 'string'
+        && value.url.startsWith('data:image/png;base64,');
+      setFrame(valid ? { status: 'live', url: value.url }
+        : { status: value.status === 'waiting' ? 'waiting' : 'unavailable', reason: value.reason });
+    };
+    const events = listen<NativeFrame>('computer-use:frame', event => accept(event.payload),
+      { target: { kind: 'WebviewWindow', label: `computer-use-mirror-${sessionRef}` } });
+    const reconcile = async () => {
+      if (disposed || reading) return;
+      reading = true;
+      const observed = publication;
+      try {
+        const value = await command<NativeFrame>('agent_computer_use_frame');
+        if (observed === publication) accept(value);
+      } catch (error) {
+        if (!disposed && observed === publication) setFrame({ status: 'unavailable',
+          reason: error instanceof Error ? error.message : String(error) });
+      } finally { reading = false; }
+    };
+    void reconcile();
+    const timer = window.setInterval(() => {
+      if (Date.now() - arrived > 2500) setFrame(previous => ({ status: 'unavailable', reason: previous.reason }));
+      void reconcile();
+    }, 750);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      void events.then(unlisten => unlisten());
+    };
+  }, [enabled, sessionRef]);
+  return frame;
 }

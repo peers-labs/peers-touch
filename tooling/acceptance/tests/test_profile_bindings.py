@@ -88,7 +88,11 @@ class ProfileBindingsTests(unittest.TestCase):
             resolved = {
                 "authority": "machine-control-plane",
                 "binding": {"profile": "active", "slot": 13},
-                "profile": {"profileFile": str(profile), "sourceState": "tracked-clean"},
+                "profile": {
+                    "profile": "active",
+                    "profileFile": str(profile),
+                    "sourceState": "tracked-clean",
+                },
                 "ports": {},
             }
             with patch(
@@ -97,6 +101,62 @@ class ProfileBindingsTests(unittest.TestCase):
             ), patch.dict("os.environ", {"PT_ACCEPTANCE_PROFILE": "other"}):
                 with self.assertRaisesRegex(BlockedError, "differs from active"):
                     resolve_machine_profile_environment(Path(directory))
+
+    def test_operation_target_preserves_shared_binding_and_uses_its_allocated_ports(self):
+        from tooling.acceptance.core.provisioner import resolve_machine_profile_environment
+        with tempfile.TemporaryDirectory() as directory:
+            profile = Path(directory) / "profile.env"
+            profile.write_text("PT_DEV_PROFILE=isolated\nPT_STATION_URL=http://isolated.example\n")
+            resolved = {
+                "authority": "machine-control-plane",
+                "binding": {"profile": "shared", "slot": 13},
+                "profile": {
+                    "profile": "isolated",
+                    "profileFile": str(profile),
+                    "sourceState": "tracked-clean",
+                },
+                "ports": {"desktopAppGateway": 3230, "desktopAppWeb": 3410, "mobileWeb": 5373},
+            }
+            with patch(
+                "tooling.acceptance.core.provisioner.subprocess.run",
+                return_value=subprocess.CompletedProcess([], 0, json.dumps(resolved), ""),
+            ) as command, patch.dict(
+                "os.environ",
+                {"PT_DEV_TARGET_PROFILE": "isolated", "PT_ACCEPTANCE_PROFILE": "isolated"},
+            ):
+                name, path, slot, values = resolve_machine_profile_environment(Path(directory))
+            self.assertEqual((name, path, slot), ("isolated", profile.resolve(), 13))
+            self.assertEqual(values["PT_STATION_URL"], "http://isolated.example")
+            self.assertEqual(values["PT_DESKTOP_APP_GATEWAY_PORT"], "3230")
+            self.assertEqual(resolved["binding"]["profile"], "shared")
+            self.assertIn("check", command.call_args.args[0])
+            self.assertNotIn("select", command.call_args.args[0])
+
+    def test_operation_target_cannot_fall_back_to_shared_binding(self):
+        from tooling.acceptance.core.provisioner import resolve_machine_profile_environment
+        with tempfile.TemporaryDirectory() as directory:
+            profile = Path(directory) / "profile.env"
+            profile.write_text("PT_DEV_PROFILE=isolated\n")
+            for target, claimed, failure in (
+                (None, "shared", "binding is invalid"),
+                ("isolated", "shared", "differs from active"),
+                ("different", "different", "identity mismatch"),
+            ):
+                with self.subTest(target=target):
+                    resolved = {
+                        "authority": "machine-control-plane",
+                        "binding": {"profile": "shared", "slot": 13},
+                        "profile": {"profileFile": str(profile), "sourceState": "tracked-clean"},
+                        "ports": {},
+                    }
+                    if target is not None:
+                        resolved["profile"]["profile"] = target
+                    with patch(
+                        "tooling.acceptance.core.provisioner.subprocess.run",
+                        return_value=subprocess.CompletedProcess([], 0, json.dumps(resolved), ""),
+                    ), patch.dict("os.environ", {"PT_ACCEPTANCE_PROFILE": claimed}):
+                        with self.assertRaisesRegex(BlockedError, failure):
+                            resolve_machine_profile_environment(Path(directory))
 
     def test_registration_routes_resolved_kinds_and_rejects_conflicting_aliases(self):
         from tooling.acceptance.provisioners import get_provisioner

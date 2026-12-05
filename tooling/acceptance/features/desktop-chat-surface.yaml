@@ -22,7 +22,8 @@
   "required_gates": [
     "desktop-check",
     "chat-contact-message-resilience-e2e",
-    "chat-native-current-profile-two-client-e2e"
+    "chat-native-current-profile-two-client-e2e",
+    "agent-workspace-order-native-e2e"
   ],
   "acceptance": {
     "service": [
@@ -34,7 +35,8 @@
       "selecting Message for a friend without an existing conversation immediately opens a peer-bound conversation intent pane",
       "Direct creation failure remains inline and retryable inside that peer-bound pane until Station projects the authoritative conversation",
       "the shared drawer keeps catalogue controls whole and its visible edge draggable under window pressure",
-      "Back restores the finite complete catalogue while preserving the conversation draft"
+      "Back restores the finite complete catalogue while preserving the conversation draft",
+      "U07 sends short and multiline Saved Messages through the native Chat composer and proves the shared scrollbar stays hidden at rest, on hover and on focus, appears during actual scrolling, then hides without resizing the transcript"
     ]
   },
   "negative": [

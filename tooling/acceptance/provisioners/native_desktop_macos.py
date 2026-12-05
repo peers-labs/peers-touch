@@ -337,14 +337,28 @@ class NativeDesktopMacOSProvisioner:
         del tail
         return json.dumps(self.status(), indent=2, sort_keys=True)
 
+    @property
+    def console_lease(self) -> NativeConsoleLease | None:
+        return self._console_lease
+
     def stop(self) -> dict[str, Any]:
         previous = self.status()
         if previous.get("state") == RuntimeCellState.CLEANUP_FAILED.value:
-            if self._qualifier_session is None:
-                raise ProvisioningError("Original native qualifier cleanup owner is unavailable; cleanup remains quarantined")
-            self._qualifier_session.stop()
+            if self._qualifier_cleanup_failed:
+                if self._qualifier_session is None:
+                    raise ProvisioningError("Original native qualifier cleanup owner is unavailable; cleanup remains quarantined")
+                self._qualifier_session.stop()
+            elif self._console_lease is None:
+                raise ProvisioningError("Original native cleanup owner is unavailable; cleanup remains quarantined")
         if self._console_lease is not None:
-            self._console_lease.release()
+            try:
+                self._console_lease.release()
+            except BaseException:
+                self._write_state({
+                    **previous,
+                    "state": RuntimeCellState.CLEANUP_FAILED.value,
+                })
+                raise
             self._console_lease = None
             self._restore_console_environment()
         self.state_path.unlink(missing_ok=True)

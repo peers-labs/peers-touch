@@ -6,6 +6,18 @@ export type ComputerUseState =
   | 'ready' | 'running' | 'pausing' | 'paused' | 'stopping'
   | 'stopped' | 'stop_unconfirmed' | 'unavailable';
 
+export interface ComputerUseMacPermissions {
+  accessibility: boolean;
+  screenRecording: boolean;
+  directCaptureConsent?: 'granted' | 'required' | 'not_checked';
+}
+
+export interface ComputerUseFrame {
+  status: 'waiting' | 'live' | 'unavailable';
+  url?: string;
+  reason?: string;
+}
+
 export interface ComputerUseLabels {
   title: string;
   application: string;
@@ -26,6 +38,27 @@ export interface ComputerUseLabels {
   taskSettled: string;
   actionUnknown: string;
   actionUnavailable: string;
+  authorize: string;
+  permissionsPurpose: string;
+  accessibility: string;
+  screenRecording: string;
+  granted: string;
+  missing: string;
+  directCapture: string;
+  notChecked: string;
+  authorizeCapture: string;
+  captureConsentPurpose: string;
+  captureConsentRequired: string;
+  captureConsentUnavailable: string;
+  captureConsentTimedOut: string;
+  mirror: string;
+  closeMirror: string;
+  tool: string;
+  noTool: string;
+  frameWaiting: string;
+  frameUnavailable: string;
+  sample: string;
+  tools?: Record<string, string>;
 }
 
 export interface ComputerUseSurfaceProps {
@@ -39,7 +72,7 @@ export interface ComputerUseSurfaceProps {
   actionOutcomeUnknown?: boolean;
   taskSettled?: boolean;
   pending?: boolean;
-  presentation?: 'floating' | 'task';
+  presentation?: 'floating' | 'task' | 'mirror' | 'monitor';
   visible?: boolean;
   onPause: () => void;
   onResume: () => void;
@@ -52,6 +85,17 @@ export interface ComputerUseSurfaceProps {
   menuAbove?: boolean;
   nativeViewport?: boolean;
   canOpen?: boolean;
+  macPermissions?: ComputerUseMacPermissions | null;
+  onRequestPermissions?: () => void;
+  onRequestCaptureConsent?: () => void;
+  captureConsentRequired?: boolean;
+  captureConsentReason?: string;
+  captureConsentPending?: boolean;
+  toolName?: string;
+  onMirror?: () => void;
+  frame?: ComputerUseFrame;
+  /** A visibly labelled prototype document, never substituted for native pixels. */
+  sampleDocument?: string;
 }
 
 /** One presentation owner; hosts supply native projections or labelled samples. */
@@ -60,6 +104,9 @@ export function ComputerUseSurface({
   actionOutcomeUnknown, taskSettled = false, pending = false, presentation = 'floating', visible = true,
   onPause, onResume, onStop, onHide, onOpen, onReturn, expanded: controlledExpanded, onExpandedChange,
   menuAbove = false, nativeViewport = false, canOpen = false,
+  macPermissions, onRequestPermissions, onRequestCaptureConsent,
+  captureConsentRequired = false, captureConsentReason, captureConsentPending = false,
+  toolName, onMirror, frame, sampleDocument,
 }: ComputerUseSurfaceProps) {
   const returnRef = useRef<HTMLButtonElement>(null);
   const [localExpanded, setExpanded] = useState(false);
@@ -76,12 +123,26 @@ export function ComputerUseSurface({
 
   if (!visible) return null;
 
+  const needsCaptureConsent = captureConsentRequired || macPermissions?.directCaptureConsent === 'required';
+  const captureRecovery = needsCaptureConsent || captureConsentReason
+    ? <div className="ptc-computer-permissions__content" role="status">
+      <Text tone="warning">{captureConsentReason || labels.captureConsentRequired}</Text>
+      <Text tone="secondary">{labels.captureConsentPurpose}</Text>
+      {onRequestCaptureConsent && !terminal && !taskSettled && state !== 'stopping'
+        && <Button actionId="computer.authorize-capture" label={labels.authorizeCapture}
+          density="compact" emphasis="secondary"
+          execution={captureConsentPending ? 'pending' : 'idle'}
+          availability={captureConsentPending ? { kind: 'disabled', reason: labels.waitForAction } : undefined}
+          onActivate={onRequestCaptureConsent} />}
+    </div> : null;
+  const captureBlocked = unavailable || terminal || state === 'stopping'
+    ? { kind: 'disabled' as const, reason: reason || labels.actionUnavailable } : undefined;
   const actions = (
     <>
-      {(!terminal && !unavailable) && <Button
+      {(!terminal && (presentation === 'monitor' || !unavailable)) && <Button
         actionId={paused ? 'computer.resume' : 'computer.pause'}
         label={paused ? labels.resume : labels.pause}
-        density="compact" emphasis="secondary" availability={blocked}
+        density="compact" emphasis="secondary" availability={captureBlocked || blocked}
         onActivate={paused ? onResume : onPause}
       />}
       {(hasSession && !taskSettled && !terminal) && <Button
@@ -95,7 +156,7 @@ export function ComputerUseSurface({
         emphasis="secondary" execution={pending ? 'recovering' : 'idle'}
         executionLabel={labels.states.stopping} onActivate={onStop}
       />}
-      {(presentation === 'floating' || terminal || unavailable) && <Button
+      {(presentation !== 'task' || terminal || unavailable) && <Button
         ref={returnRef} actionId="computer.return" label={labels.return}
         density="compact" emphasis="secondary" onActivate={onReturn}
       />}
@@ -103,19 +164,49 @@ export function ComputerUseSurface({
   );
 
   if (presentation === 'task') {
+    if (!hasSession && macPermissions) {
+      const needsPermission = !macPermissions.accessibility || !macPermissions.screenRecording;
+      return <div className="ptc-computer-task" data-entity="computer-use" data-state={state}>
+        <Popover label={labels.title} density="compact" placement="top"
+          className="ptc-computer-permissions" content={<div className="ptc-computer-permissions__content">
+            <Text tone="secondary">{labels.permissionsPurpose}</Text>
+            <div role="status" aria-live="polite" className="ptc-computer-permissions__rows">
+              <Text>{labels.accessibility} · {macPermissions.accessibility ? labels.granted : labels.missing}</Text>
+              <Text>{labels.screenRecording} · {macPermissions.screenRecording ? labels.granted : labels.missing}</Text>
+              <Text>{labels.directCapture} · {macPermissions.directCaptureConsent === 'granted'
+                ? labels.granted : macPermissions.directCaptureConsent === 'required' ? labels.missing : labels.notChecked}</Text>
+            </div>
+            {reason && !reason.includes('COMPUTER_OS_PERMISSION_REQUIRED')
+              && <Text tone="warning">{reason}</Text>}
+            {needsPermission && <Button actionId="computer.authorize" label={labels.authorize}
+              density="compact" emphasis="primary" execution={pending ? 'pending' : 'idle'}
+              availability={pending ? blocked : undefined} onActivate={onRequestPermissions} />}
+            {captureRecovery}
+          </div>}>
+          <Button actionId="computer.permissions" label={labels.title} density="compact"
+            emphasis="quiet" leading={<Icon iconId="monitor" size={16} />} />
+        </Popover>
+      </div>;
+    }
     return <div className="ptc-computer-task" data-entity="computer-use" data-state={state}>
+      {macPermissions && (!macPermissions.accessibility || !macPermissions.screenRecording)
+        && <Button actionId="computer.authorize" label={labels.authorize} density="compact"
+          emphasis="secondary" availability={pending ? blocked : undefined}
+          onActivate={onRequestPermissions} />}
       {canOpen && <Button actionId="computer.open" label={labels.open} density="compact"
         emphasis="quiet" onActivate={onOpen} />}
+      {canOpen && onMirror && <Button actionId="computer.mirror" label={labels.mirror}
+        density="compact" emphasis="quiet" availability={captureBlocked} onActivate={onMirror} />}
       {actions}
       <Text className="ptc-computer-task__status" tone={unavailable || retry ? 'warning' : 'secondary'}
         role="status">{labels.states[displayState]}</Text>
+      {reason && <Text tone="warning">{reason}</Text>}
+      {captureRecovery}
     </div>;
   }
 
-  // Discovery and completed tasks belong to the task surface. The native
-  // wrapper only exists while there is an exact application to attach to.
-  if (!hasSession || !application || taskSettled) return null;
-
+  const currentTool = (state === 'running' || state === 'pausing') && toolName
+    ? labels.tools?.[toolName] || toolName : undefined;
   const description = unavailable ? (reason || labels.actionUnavailable)
     : state === 'pausing' ? labels.waitForAction
     : terminal ? [
@@ -124,31 +215,84 @@ export function ComputerUseSurface({
         ...(actionOutcomeUnknown ? [labels.actionUnknown] : []),
       ].join(' · ')
     : (reason || '');
+  const context = <div className="ptc-computer-menu__context">
+    <Text strong truncate title={application}>{application || labels.noApplication}</Text>
+    {windowTitle && <Text tone="secondary" truncate title={windowTitle}>{windowTitle}</Text>}
+    <Text className="ptc-computer-menu__detail" tone="secondary">
+      {currentTool ? `${labels.tool} · ${currentTool}` : labels.noTool}
+    </Text>
+  </div>;
+
+  if (presentation === 'mirror') {
+    const canShowFrame = hasSession && !taskSettled && !terminal && state !== 'stopping'
+      && !unavailable && frame?.status === 'live';
+    const realFrame = canShowFrame && frame?.url;
+    const sampleFrame = canShowFrame && sampleDocument !== undefined && !realFrame;
+    return <section className="ptc-computer-mirror" data-entity="computer-use"
+      data-state={state} data-native-viewport={nativeViewport} aria-label={labels.mirror}>
+      <header className="ptc-computer-mirror__header">{context}
+        <Text role="status" tone={unavailable || retry ? 'warning' : 'secondary'}>
+          {labels.states[displayState]}
+        </Text>
+      </header>
+      <div className="ptc-computer-mirror__viewport" data-frame-state={
+        realFrame || sampleFrame ? 'live' : frame?.status === 'waiting' && !terminal
+          && state !== 'stopping' && !taskSettled ? 'waiting' : 'unavailable'
+      }>
+        {realFrame ? <img className="ptc-computer-mirror__image" src={realFrame}
+          alt={`${application} · ${windowTitle || labels.mirror}`} />
+          : sampleFrame ? <div className="ptc-computer-mirror__sample">
+            <Text tone="secondary">{labels.sample}</Text>
+            <pre>{sampleDocument}</pre>
+          </div>
+          : <div className="ptc-computer-mirror__empty" role="status">
+            <Icon iconId="monitor" size={24} />
+            <Text>{frame?.status === 'waiting' && !terminal && state !== 'stopping'
+              && !taskSettled ? labels.frameWaiting : labels.frameUnavailable}</Text>
+            {(frame?.reason || reason) && <Text tone="secondary">{frame?.reason || reason}</Text>}
+            {captureRecovery}
+            {terminal && description && <Text tone="secondary">{description}</Text>}
+          </div>}
+      </div>
+      <footer className="ptc-computer-mirror__actions">{actions}
+        <Button actionId="computer.hide" label={labels.closeMirror} density="compact"
+          emphasis="quiet" onActivate={onHide} />
+      </footer>
+    </section>;
+  }
+
+  // Discovery and completed tasks belong to the task surface. The native
+  // wrapper only exists while there is an exact application to attach to.
+  if (!hasSession || !application || taskSettled) return null;
 
   return <section className="ptc-computer-control" data-entity="computer-use" data-state={state}
-    data-native-viewport={nativeViewport} data-menu-above={menuAbove} aria-label={labels.title}>
+    data-native-viewport={nativeViewport} data-menu-above={menuAbove}
+    data-presentation={presentation} aria-label={labels.title}>
     <Popover label={labels.title} density="compact" placement={menuAbove ? 'top' : 'bottom'}
       className="ptc-computer-menu" open={expanded} onOpenChange={open => {
         setExpanded(open);
         onExpandedChange?.(open);
       }} content={<div className="ptc-computer-menu__content">
-        <div className="ptc-computer-menu__context">
-          <Text strong truncate title={application}>{application}</Text>
-          <Text tone="secondary" truncate title={windowTitle}>{windowTitle}</Text>
-        </div>
+        {context}
         <div className="ptc-computer-menu__status" role="status" aria-live="polite" aria-atomic="true">
           <Text shimmer={state === 'running'} tone={unavailable || retry ? 'warning' : 'secondary'}>
             {labels.states[displayState]}
           </Text>
           {description && <Text className="ptc-computer-menu__detail" tone="secondary">{description}</Text>}
+          {captureRecovery}
         </div>
-        <div className="ptc-computer-menu__actions">{actions}
+        <div className="ptc-computer-menu__actions">
+          {!terminal && state !== 'stopping' && onMirror && <Button
+            actionId="computer.mirror" label={labels.mirror} density="compact"
+            emphasis="secondary" availability={captureBlocked} onActivate={onMirror} />}
+          {actions}
           <Button actionId="computer.hide" label={labels.hide} density="compact"
             emphasis="quiet" onActivate={onHide} />
         </div>
       </div>}>
-      <Button actionId="computer.expand" label={labels.title} density="compact"
-        emphasis="secondary" leading={<Icon iconId="monitor" size={16} />}
+      <Button actionId="computer.expand" aria-label={labels.title} density="compact"
+        emphasis={presentation === 'monitor' ? 'quiet' : 'primary'}
+        leading={<Icon iconId="monitor" size={16} />}
         trailing={<span className="ptc-computer-control__indicator" aria-label={labels.states[displayState]} />}
         title={`${application} · ${labels.states[displayState]}`} />
     </Popover>

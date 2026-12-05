@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { theme } from 'antd';
-import { IconButton, TextField, Tooltip } from '@peers-touch/ui';
+import { ScrollArea } from '@peers-touch/ui';
 import {
   AlertTriangle,
   Compass,
@@ -15,18 +15,16 @@ import { MessageList, type MessageListHandle } from '../components/MessageList';
 import { projectConversationIndex } from '../components/chat/conversationIndexProjection';
 import { TurnQueueTray } from '../components/chat/TurnQueueTray';
 import { DocumentArtifactPanel } from '../components/agent/workbench/DocumentArtifactPanel';
-import { conversationContentWidth, CONVERSATION_DOCK_WIDTH } from './conversationLayout';
-import { resolveI18nValue } from '../i18n';
+import { conversationContentWidth, CONVERSATION_DOCK_WIDTH, CONVERSATION_TOOL_LANE_WIDTH } from './conversationLayout';
 import { useAgentStore } from '../store/agent';
 import { extractMessageArtifacts, useChatStore } from '../store/chat';
-import { WindowDragRegion } from '../components/shell/WindowDragRegion';
 import { ComputerUseTaskEntry } from '../components/agent/computer-use/ComputerUseTaskEntry';
+import { WorkbenchRail } from '../components/agent/workbench/WorkbenchRail';
 
 export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: boolean }) {
   const { t } = useTranslation('agent');
   const { token } = theme.useToken();
   const messages = useChatStore((state) => state.messages);
-  const sessions = useChatStore((state) => state.sessions);
   const currentSessionKey = useChatStore((state) => state.currentSessionKey);
   const revisionCommandFailure = useChatStore((state) => state.revisionCommandFailure);
   const revisionReloadingConversationId = useChatStore(
@@ -40,8 +38,6 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
   const [searchQuery, setSearchQuery] = useState('');
   const [searchIndex, setSearchIndex] = useState(0);
   const [searchSessionKey, setSearchSessionKey] = useState(currentSessionKey);
-  const searchTriggerRef = useRef<HTMLButtonElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageNavigationRef = useRef<MessageListHandle>(null);
   const [readingMessageId, setReadingMessageId] = useState<string | null>(null);
@@ -51,8 +47,6 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
   );
 
   const selectedAgentData = agents.find((agent) => agent.name === selectedAgent);
-  const currentSession = sessions.find((session) => session.key === currentSessionKey);
-  const topicTitle = resolveI18nValue(currentSession?.title) || t('agent.sidebar.newTopic');
   const contentWidth = conversationContentWidth(narrow);
   const currentRevisionFailure = revisionCommandFailure?.conversationId === currentSessionKey
     ? revisionCommandFailure
@@ -80,21 +74,6 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
     ? 0
     : Math.min(searchIndex, searchResults.length - 1);
   const highlightedMessageId = searchResults[visibleSearchIndex]?.id ?? null;
-
-  const moveSearch = (delta: number) => {
-    if (searchResults.length === 0) return;
-    setSearchIndex((current) => (
-      (Math.min(current, searchResults.length - 1) + delta + searchResults.length)
-      % searchResults.length
-    ));
-  };
-
-  const closeSearch = () => {
-    setSearchOpen(false);
-    setSearchQuery('');
-    setSearchIndex(0);
-    requestAnimationFrame(() => searchTriggerRef.current?.focus());
-  };
 
   const handleQuickAction = (prompt: string) => {
     fillComposer(prompt);
@@ -130,121 +109,30 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
         display: 'flex',
         flexDirection: 'column',
         background: token.colorBgContainer,
+        position: 'relative',
       }}
     >
-      <WindowDragRegion><header
-        data-pt-agent-conversation-header
-        style={{
-          height: 52,
-          minHeight: 52,
-          padding: '0 18px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+      <WorkbenchRail key={`search:${currentSessionKey}`}
+        searchOpen={searchOpen}
+        onSearchOpenChange={open => {
+          setSearchOpen(open);
+          if (!open) { setSearchQuery(''); setSearchIndex(0); }
         }}
-      >
-        <strong
-          title={topicTitle}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            color: token.colorText,
-            fontSize: 13,
-            fontWeight: 650,
-          }}
-        >
-          {topicTitle}
-        </strong>
-        {searchOpen ? (
-          <WindowDragRegion mode="none"><div
-            role="search"
-            aria-label={t('agent.chat.search.open')}
-            style={{
-              width: narrow ? 'min(300px, 72%)' : 'min(360px, 58%)',
-              minWidth: narrow ? 180 : 220,
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
-            <TextField
-              ref={searchInputRef}
-              autoFocus
-              appearance="search"
-              density="compact"
-              reveal
-              style={{ flex: 1, minWidth: 0 }}
-              value={searchQuery}
-              aria-label={t('agent.chat.search.placeholder')}
-              placeholder={t('agent.chat.search.placeholder')}
-              onChange={(event) => {
-                setSearchQuery(event.target.value);
-                setSearchIndex(0);
-              }}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) return;
-                if (event.key === 'Escape') {
-                  event.stopPropagation();
-                  closeSearch();
-                } else if (event.key === 'Enter') {
-                  event.preventDefault();
-                  moveSearch(event.shiftKey ? -1 : 1);
-                }
-              }}
-              trailing={<div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span
-              role="status"
-              aria-label={t('agent.chat.search.results')}
-              style={{
-                minWidth: 32,
-                color: token.colorTextTertiary,
-                fontSize: 10,
-                textAlign: 'center',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {searchResults.length === 0
-                ? '0 / 0'
-                : `${visibleSearchIndex + 1} / ${searchResults.length}`}
-            </span>
-            <Tooltip label={t('agent.chat.search.previous')}>
-              <IconButton actionId="agent.search.previous" iconId="chevron-up"
-                iconSize={13} density="compact" emphasis="quiet"
-                availability={searchResults.length ? undefined : { kind: 'disabled', reason: t('agent.chat.search.results') }}
-                label={t('agent.chat.search.previous')} onActivate={() => moveSearch(-1)} />
-            </Tooltip>
-            <Tooltip label={t('agent.chat.search.next')}>
-              <IconButton actionId="agent.search.next" iconId="chevron-down"
-                iconSize={13} density="compact" emphasis="quiet"
-                availability={searchResults.length ? undefined : { kind: 'disabled', reason: t('agent.chat.search.results') }}
-                label={t('agent.chat.search.next')} onActivate={() => moveSearch(1)} />
-            </Tooltip>
-            <Tooltip label={t('agent.chat.search.close')}>
-              <IconButton actionId="agent.search.close" iconId="close"
-                iconSize={13} density="compact" emphasis="quiet"
-                label={t('agent.chat.search.close')} onActivate={closeSearch} />
-            </Tooltip>
-            </div>} />
-          </div></WindowDragRegion>
-        ) : (
-          <Tooltip label={t('agent.chat.search.open')}><IconButton
-            ref={searchTriggerRef}
-            actionId="agent.search.open" iconId="search" iconSize={15}
-            density="compact" emphasis="quiet" label={t('agent.chat.search.open')}
-            onActivate={() => {
-              setSearchOpen(true);
-              requestAnimationFrame(() => searchInputRef.current?.focus());
-            }}
-          /></Tooltip>
-        )}
-      </header></WindowDragRegion>
-
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden' }}>
+        query={searchQuery} onQueryChange={query => { setSearchQuery(query); setSearchIndex(0); }}
+        results={searchResults.map(message => ({
+          id: message.id,
+          label: message.content || message.attachments?.map(item => item.filename).join(', ')
+            || extractMessageArtifacts(message).map(item => item.title).join(', '),
+        }))}
+        activeId={highlightedMessageId}
+        onLocate={id => {
+          const index = searchResults.findIndex(message => message.id === id);
+          if (index >= 0) setSearchIndex(index);
+          messageNavigationRef.current?.locateMessage(id, { focus: false });
+        }} />
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden', paddingRight: CONVERSATION_TOOL_LANE_WIDTH }}>
       {conversationIndex.length > 0 && <div
-        style={{ width: 40, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        style={{ width: 22, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
         <RequestIndex key={currentSessionKey}
           items={conversationIndex} activeId={readingMessageId}
@@ -255,12 +143,14 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             messageNavigationRef.current?.locateMessage(id);
           }} />
       </div>}
-      <div
+      <ScrollArea
         ref={scrollRef}
+        scrollbarVisibility="activity"
+        role="region"
+        aria-label={selectedAgentData.title || selectedAgentData.name}
         style={{
           flex: 1,
           minHeight: 0,
-          overflow: 'auto',
           boxSizing: 'border-box',
         }}
       >
@@ -339,14 +229,13 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             />
           </div>
         )}
-      </div>
+      </ScrollArea>
       </div>
 
       <div
         data-pt-agent-composer-bar
         style={{
           flexShrink: 0,
-          borderTop: `1px solid ${token.colorBorderSecondary}`,
           background: token.colorBgContainer,
           padding: '6px 0',
         }}

@@ -12,6 +12,8 @@ use tauri::{
 };
 
 use crate::application::host_events;
+mod computer_use;
+pub(crate) use computer_use::sync as sync_computer_use;
 
 const SHOW_ID: &str = "tray-show";
 const QUIT_ID: &str = "tray-quit";

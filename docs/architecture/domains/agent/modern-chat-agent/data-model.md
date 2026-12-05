@@ -285,6 +285,71 @@ the explicit rules in §6.
 
 ### 2.3 ConversationRuntimeBinding
 
+#### Execution space and input resources — review candidate
+
+Extend the original binding with a single `execution_space_ref`. The resource
+owner keeps canonical paths private; the public projection carries a display
+name, kind (`workspace`, `worktree`, `task_directory`, `sandbox`), execution
+device and binding status. Creation validates and commits it with the original
+Conversation/runtime binding. Only this execution-space identity is immutable
+within that Conversation. Session ID, epoch and private session home retain the
+original reset lifecycle. The executor's cwd resolves from the fixed space,
+not the private home. Reset cleanup removes only owned session data; selected
+projects and resource directories are never cleanup targets.
+
+Turn input owns a separate ordered `resource_refs` collection:
+
+| Field | Meaning |
+|---|---|
+| `ref_id` | Opaque resource-owner reference |
+| `kind` | Directory, file, immutable attachment or connector resource |
+| `source_id` | Original device/resource registry or plugin source instance |
+| `display_name` | User-visible name, not an execution locator |
+| `version` | Captured resource version when the source supports it |
+| `read_extent` | Selected directory/subtree or connector scope; never shell/write authority |
+
+The original device ResourceRegistry is extended with an actor/device-owned
+stable input-reference record, separate from its existing session grants.
+Multiple directories may coexist. The record retains canonical identity and
+selected read extent privately. Short-lived read tickets pin input ref, actor,
+source device/connector, extent, generation and expiry. Renewal requires exact
+source identity and current permission; it cannot expand extent. Worker teardown
+retires tickets while saved input intent survives. Revocation retires access
+independently; missing/redirected roots or an unavailable device retain the
+selection with a typed unreadable result.
+
+The user can select a directory repeatedly for different Turns. Selection pins
+its identity and read extent; directory content is resolved at context assembly
+through the original registered resource-read channel,
+and the ContextLedger records the actual included snapshot. Uploaded attachments
+retain their existing immutable bytes and upload lifecycle.
+
+The queue's original revision command updates text and resource references
+atomically with the pre-bound Turn input. Its deterministic hash covers the
+complete edit. Same-key replay returns the original response; changed bytes,
+stale revisions or promotion reject the edit and retain the local draft.
+Unchanged attachments, FIFO sequence, Turn ID and execution binding survive.
+New read tickets are checked against the original actor/device resource owner.
+Original execution-grant equality remains unchanged; resource tickets do not
+join or relax that captured execution anchor.
+
+Running changes extend the original typed Turn direction with resource refs,
+input revision and an applied snapshot. They retain its exact attempt/batch/
+iteration, idempotency, withdrawal and continuation fencing. Admission is limited
+to Direct `running_tool` / `settled`; pre-dispatch amendment retains its separate
+original guard. External, consumed, blocked and unknown-effect boundaries return
+typed unavailable, preserving resources for explicit queue/follow-up. Accepted
+direction and applied direction are distinct durable states.
+A resource selected for a finished Turn creates a new
+branch/follow-up input with a source Turn reference. Neither path mutates
+already assembled context, tool receipts or historical attribution.
+
+Plugin menu descriptors are a projection of the existing capability inventory:
+`family_id`, localized label/icon, ordered action IDs, action kind and original
+source/binding/readiness IDs. They own no credentials or lifecycle state.
+Installation provenance remains in the existing package/catalog store; Agent
+binding remains Station-owned.
+
 ```protobuf
 message ConversationRuntimeBinding {
   RuntimeKind runtime_kind = 1;

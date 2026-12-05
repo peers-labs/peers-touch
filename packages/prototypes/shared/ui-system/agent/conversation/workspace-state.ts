@@ -3,6 +3,7 @@ import type { TopicRecord } from '../types';
 import { refreshSeedMessage, seedForTopic } from './conversation-data';
 import { draftId, emptyDraft, type ComposerDraft, type ConversationSession } from './composer-state';
 import type { ConversationMessage } from './types';
+import { WORKSPACE_CHOICES } from './composer-data';
 
 export const CONVERSATION_STORAGE_KEY = 'peers.ui-system.agent.conversations.1';
 
@@ -23,6 +24,7 @@ export function createWorkspace(): ConversationWorkspace {
     selectedByAgent: {},
     sessions: Object.fromEntries(SEED_TOPICS.map(topic => [sessionKey(topic.agentId, topic.id), {
       messages: clone(seedForTopic(topic.id).filter(message => message.status !== 'queued')),
+      executionSpaceId: WORKSPACE_CHOICES[0].id,
       draft: { ...emptyDraft([]), text: topic.draft },
       queue: [], paused: false, running: null,
     }])),
@@ -89,7 +91,7 @@ export function forkTopic(
   if (found < 0) return state;
   const index = messageId && boundary === 'after' ? found + 1 : found;
   const selected = boundary === 'before' ? session.messages[index] : undefined;
-  const context = selected?.requestDraft ?? session.draft;
+  const context = normalizeDraft(selected?.requestDraft ?? session.draft);
   const draft = clone({
     ...context, text: selected?.content ?? '',
     attachments: selected?.attachments ?? [],
@@ -113,7 +115,7 @@ export function forkTopic(
   return selectTopic({
     ...state, topics: [topic, ...state.topics],
     sessions: { ...state.sessions, [sessionKey(agentId, id)]: {
-      messages: history, draft, queue: [], paused: false, running: null,
+      messages: history, draft, executionSpaceId: session.executionSpaceId, queue: [], paused: false, running: null,
     } },
   }, agentId, id);
 }
@@ -160,8 +162,18 @@ export function restoreWorkspace(serialized: string | null): ConversationWorkspa
         [agentId, state.topics.some(topic => topic.id === topicId && topic.agentId === agentId) ? topicId : null])),
       sessions: Object.fromEntries(Object.entries(state.sessions).map(([key, session]) => [key, {
         ...session, running: null, paused: session.paused || !!session.running || session.queue.length > 0,
-        queueEdit: session.queueEdit ? { ...session.queueEdit, wasPaused: true } : undefined,
+        executionSpaceId: session.executionSpaceId ?? ('workspaceId' in session.draft
+          && typeof session.draft.workspaceId === 'string'
+          && WORKSPACE_CHOICES.some(space => 'workspaceId' in session.draft && space.id === session.draft.workspaceId)
+          ? session.draft.workspaceId : session.messages.length ? WORKSPACE_CHOICES[0].id : undefined),
+        draft: normalizeDraft(session.draft),
+        queue: session.queue.map(item => ({ ...item, draft: normalizeDraft(item.draft) })),
+        directionEdit: session.directionEdit ? { ...session.directionEdit, draft: normalizeDraft(session.directionEdit.draft) } : undefined,
+        directions: session.directions?.map(direction => direction.status === 'pending'
+          ? { ...direction, status: 'unapplied' as const } : direction),
+        queueEdit: session.queueEdit ? { ...session.queueEdit, draft: normalizeDraft(session.queueEdit.draft), wasPaused: true } : undefined,
         messages: session.messages.map(message => {
+          if (message.requestDraft) message = { ...message, requestDraft: normalizeDraft(message.requestDraft) };
           const topic = state.topics.find(item => sessionKey(item.agentId, item.id) === key);
           const seeded = topic && SEED_TOPICS.some(item => item.id === topic.id && item.agentId === topic.agentId);
           return message.status === 'streaming'
@@ -184,7 +196,18 @@ function validSession(session: ConversationSession | undefined): boolean {
 }
 
 function validDraft(draft: ComposerDraft | undefined): boolean {
-  return !!draft && typeof draft.text === 'string' && typeof draft.workspaceId === 'string'
+  return !!draft && typeof draft.text === 'string'
     && typeof draft.modelId === 'string' && typeof draft.fullAccess === 'boolean'
     && Array.isArray(draft.attachments) && Array.isArray(draft.extensionIds);
+}
+
+function normalizeDraft(draft: ComposerDraft): ComposerDraft {
+  return { text: draft.text, resources: draft.resources ?? [], fullAccess: draft.fullAccess,
+    modelId: draft.modelId, attachments: draft.attachments, extensionIds: draft.extensionIds };
+}
+
+/** Initial confirmation is the only write to this Conversation's space. */
+export function bindExecutionSpace(session: ConversationSession, id: string): ConversationSession {
+  if (session.executionSpaceId || !WORKSPACE_CHOICES.some(choice => choice.id === id)) return session;
+  return { ...session, executionSpaceId: id };
 }

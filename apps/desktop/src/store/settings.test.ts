@@ -32,6 +32,56 @@ vi.mock('../services/tool-service', () => ({
 
 import { useSettingsStore } from './settings';
 
+describe('Agent catalog request ownership', () => {
+  const pending = <T,>() => {
+    let resolve!: (value: T) => void, reject!: (error: Error) => void;
+    const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+    return { promise, resolve, reject };
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.chatScreenshotShortcutRegister.mockResolvedValue({ ok: true });
+    useSettingsStore.getState().resetPersonalization();
+  });
+  it('shares one pending read between the runtime and reopened binding dialogs', async () => {
+    const request = pending<never[]>();
+    api.listAgents.mockReturnValue(request.promise);
+    const first = useSettingsStore.getState().loadAgents();
+    const second = useSettingsStore.getState().loadAgents();
+    expect(api.listAgents).toHaveBeenCalledTimes(1);
+    expect(useSettingsStore.getState().loading).toBe(true);
+    request.resolve([]);
+    expect(await first).toEqual({ status: 'loaded' });
+    expect(await second).toEqual({ status: 'loaded' });
+    expect(useSettingsStore.getState().loading).toBe(false);
+  });
+  it('returns the catalog acquisition outcome independently of unrelated settings errors', async () => {
+    const request = pending<never[]>();
+    api.listAgents.mockReturnValue(request.promise);
+    const load = useSettingsStore.getState().loadAgents();
+    useSettingsStore.setState({ error: 'Other settings operation failed' });
+    request.resolve([]);
+    expect(await load).toEqual({ status: 'loaded' });
+    api.listAgents.mockRejectedValueOnce(new Error('Catalog offline'));
+    expect(await useSettingsStore.getState().loadAgents()).toEqual({ status: 'failed', error: 'Catalog offline' });
+    api.listAgents.mockResolvedValueOnce([]);
+    expect(await useSettingsStore.getState().loadAgents()).toEqual({ status: 'loaded' });
+  });
+  it('lets a new scope load without accepting an outgoing-scope completion', async () => {
+    const old = pending<never[]>(), next = pending<never[]>();
+    api.listAgents.mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
+    const before = useSettingsStore.getState().loadAgents();
+    useSettingsStore.getState().resetPersonalization();
+    const after = useSettingsStore.getState().loadAgents();
+    next.resolve([]);
+    expect(await after).toEqual({ status: 'loaded' });
+    old.reject(new Error('Old scope failed'));
+    expect(await before).toEqual({ status: 'superseded' });
+    expect(useSettingsStore.getState().error).toBeNull();
+    expect(useSettingsStore.getState().loading).toBe(false);
+  });
+});
+
 describe('provider display preference', () => {
   beforeEach(() => {
     vi.clearAllMocks();

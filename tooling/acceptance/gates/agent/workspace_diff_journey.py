@@ -131,6 +131,202 @@ def _verify_file_tool_motion(motion, require):
                 "Reduced-motion file activity has no actual count arrival")
 
 
+def _verify_workbench_geometry(runner, require):
+    observed = runner.driver.execute_script("""
+      const root = document.querySelector('.pt-workbench-layout');
+      const reading = root?.querySelector('.pt-workbench-reading');
+      const frame = root?.querySelector('.pt-workbench-frame');
+      if (!reading || !frame) return null;
+      const rect = node => {
+        const r = node.getBoundingClientRect();
+        return {left:r.left, right:r.right, top:r.top, bottom:r.bottom, width:r.width};
+      };
+      return {mode:root.dataset.workbenchLayout, host:rect(root),
+        reading:rect(reading), frame:rect(frame),
+        readingRadius:getComputedStyle(reading).borderRadius,
+        frameRadius:getComputedStyle(frame).borderRadius};
+    """)
+    require(observed is not None, "The right workbench cards are not mounted")
+    host, reading, frame = (observed[key] for key in ("host", "reading", "frame"))
+    require(abs(reading["top"] - frame["top"]) <= 1
+            and abs(reading["bottom"] - frame["bottom"]) <= 1
+            and abs(frame["top"] - host["top"] - 8) <= 1
+            and abs(host["right"] - frame["right"] - 8) <= 1
+            and observed["readingRadius"] == observed["frameRadius"],
+            f"Right workbench cards have unequal alignment or insets: {observed}")
+    if observed["mode"] == "split":
+        require(abs(frame["left"] - reading["right"] - 8) <= 1 and reading["width"] >= 519,
+                f"Right workbench split squeezed or touched the reading card: {observed}")
+    return observed
+
+
+def _verify_small_workbench_content(runner, wait_until, require):
+    """Inspect the original rendered files and tools inside their native cards."""
+    original_size = runner.driver.get_window_size()
+    observations = []
+    try:
+        for width in (1200, 1000, 800):
+            runner.driver.set_window_size(width, 800)
+            wait_until(lambda: runner.driver.execute_script("""
+              const root = document.querySelector('.pt-workbench-layout');
+              const reading = root?.querySelector('.pt-workbench-reading');
+              const frame = root?.querySelector('.pt-workbench-frame');
+              if (!reading || !frame || Math.abs(innerWidth - arguments[0]) > 12) return false;
+              const split = root.getBoundingClientRect().width >= 804;
+              if (root.dataset.workbenchLayout !== (split ? 'split' : 'overlay')) return false;
+              const readingWidth = reading.getBoundingClientRect().width;
+              const frameWidth = frame.getBoundingClientRect().width;
+              return split ? readingWidth >= 519 && !reading.inert
+                : reading.inert && Math.abs(frameWidth - readingWidth) <= 1;
+            """, width), "small workbench layout settled")
+            geometry = _verify_workbench_geometry(runner, require)
+            runner.driver.execute_script("""
+              document.querySelector('.sc-artifacts')?.scrollIntoView({block:'start', behavior:'instant'});
+            """)
+            observed = runner.driver.execute_script("""
+              const root = document.querySelector('.pt-workbench-layout');
+              const reading = root.querySelector('.pt-workbench-reading');
+              const rect = node => node.getBoundingClientRect();
+              const fits = node => [...node.children].every(child =>
+                rect(child).right <= rect(node).right + 1);
+              const heads = [...reading.querySelectorAll('.sc-tool-item__heading')]
+                .filter(node => rect(node).width > 0).map(node => ({
+                  width: rect(node).width, height: rect(node).height,
+                  fits: fits(node), counts: node.querySelector('[data-pt-tool-diff-stats]')?.textContent,
+                }));
+              const files = [...reading.querySelectorAll('.sc-artifacts__row')].map(node => ({
+                height: rect(node).height, fits: fits(node),
+                name: node.querySelector('.sc-artifacts__name')?.textContent,
+                nowrap: getComputedStyle(node.querySelector('.sc-artifacts__location')).whiteSpace,
+              }));
+              const reads = [...reading.querySelectorAll('.sc-tool-location-head')].map(node => ({
+                height: rect(node).height, fits: fits(node),
+                pathWhiteSpace: getComputedStyle(node.querySelector('code')).whiteSpace,
+                labelWhiteSpace: getComputedStyle(node.querySelector('.sc-tool-location-head__label')).whiteSpace,
+              }));
+              const code = [...reading.querySelectorAll('[data-pt-tool-read-content]')].map(node => ({
+                width: rect(node).width,
+                copyFits: rect(node.querySelector('[data-action-id="code.copy"]')).right <= rect(node).right + 1,
+                scrollOwner: getComputedStyle(node.querySelector('pre')).overflowX,
+              }));
+              return {inert: reading.inert, heads, files, reads, code};
+            """)
+            if geometry["mode"] == "split":
+                require(observed["heads"] and all(row["fits"] and row["height"] <= 32
+                        for row in observed["heads"]), f"Tool names or counts clipped: {observed}")
+                require(observed["files"] and all(row["fits"] and row["height"] <= 40
+                        and row["nowrap"] == "nowrap" for row in observed["files"]),
+                        f"Produced files broke their single reading row: {observed}")
+                require(observed["reads"] and all(row["fits"]
+                        and row["pathWhiteSpace"] == row["labelWhiteSpace"] == "nowrap"
+                        for row in observed["reads"]), f"Read locations wrapped or clipped: {observed}")
+                require(observed["code"] and all(row["copyFits"] and row["scrollOwner"] == "auto"
+                        for row in observed["code"]), f"Read preview copy or scrolling clipped: {observed}")
+            else:
+                require(observed["inert"]
+                        and abs(geometry["frame"]["width"] - geometry["reading"]["width"]) <= 1,
+                        f"Narrow workbench left a cropped conversation strip: {geometry}")
+            runner.screenshots[f"workbench-small-{width}"] = runner.driver.get_screenshot_as_png()
+            observations.append({"width": width, "geometry": geometry, "content": observed})
+    finally:
+        runner.driver.set_window_size(original_size["width"], original_size["height"])
+    runner.journey_evidence["smallWorkbenchReadability"] = observations
+
+
+def _open_changed_file_board(runner, call, name, expected, wait_until, require):
+    """Click the original changed-file title and inspect current native bytes."""
+    root = f'[data-pt-agent-tool-call="{call["toolCallId"]}"]'
+    title = f"{root} .pt-collapsible-title-action"
+    runner.driver.execute_script(
+        "document.querySelector(arguments[0])?.scrollIntoView({block:'center'})", title,
+    )
+    wait_until(lambda: runner.visible_element_state(title), "changed-file title action")
+    runner.click_visible(title, f"open {name} in the right File board")
+    viewer = "[data-pt-workspace-file-view]"
+    try:
+        wait_until(lambda: runner.visible_element_state(viewer), "right File board current reader")
+    except Exception:
+        runner.dom_evidence["fileBoardOpenFailure"] = runner.runtime_snapshot()
+        runner.screenshots["file-board-open-failure"] = runner.driver.get_screenshot_as_png()
+        raise
+    def shown_source():
+        return runner.driver.execute_script("""
+          const code = document.querySelector(
+            '[data-pt-workspace-file-content] .pt-code[data-appearance="editor"] pre code');
+          if (!code) return null;
+          const copy = code.cloneNode(true);
+          copy.querySelectorAll('.pt-line-number').forEach(node => node.remove());
+          return copy.textContent;
+        """)
+    wait_until(lambda: shown_source() == expected.decode(), "exact current file in the right editor")
+    geometry = _verify_workbench_geometry(runner, require)
+    require(not runner.visible_element_state(ARTIFACT_VIEW),
+            "Clicking the file title incorrectly opened artifact detail")
+    runner.screenshots[f"file-board-{name.replace('.', '-')}"] = runner.driver.get_screenshot_as_png()
+    runner.journey_evidence.setdefault("fileBoardLocations", []).append({
+        "toolCallId": call["toolCallId"], "name": name,
+        "sourceSha256": _sha256(shown_source().encode()), "geometry": geometry,
+    })
+    if name == "summary.md":
+        _verify_small_workbench_content(runner, wait_until, require)
+    runner.click_visible("[data-pt-workspace-file-back]", "return to the File board list")
+    wait_until(lambda: not runner.visible_element_state(viewer), "File board list restored")
+    runner.click_visible("[data-pt-workbench-fold]", "fold the right File board")
+    wait_until(lambda: not runner.visible_element_state("[data-pt-workbench-panel]"), "reading width restored")
+
+
+def _open_agent_url_board(runner, turn, url, wait_until, require):
+    """Click the original user link in the same right frame and close its tab."""
+    from tooling.acceptance.gates.agent.browser_dock_fixture import (
+        browser_station_sessions, close_browser_tab,
+    )
+    messages = [
+        row for row in turn["history"]["messages"]
+        if row.get("turnId") == turn["turnId"] and row.get("role") == "user"
+    ]
+    require(len(messages) == 1 and messages[0].get("messageId")
+            and url in (messages[0].get("content") or ""),
+            "This turn has no unique original user reference")
+    message_id = messages[0]["messageId"]
+    link = f'[data-pt-agent-message-id="{message_id}"] a[href="{url}"]'
+    runner.driver.execute_script(
+        "document.querySelector(arguments[0])?.scrollIntoView({block:'center'})", link,
+    )
+    wait_until(lambda: runner.visible_element_state(link), "original user reference URL")
+    runner.click_visible(link, "open the reference in the right Browser board")
+    tab = runner.wait_visible_element(
+        "[data-pt-browser-tab]", "right Browser board real tab",
+        attributes=("data-pt-browser-tab",), timeout=30,
+    )
+    tab_id = tab["attributes"]["data-pt-browser-tab"]
+    def page_loaded():
+        return runner.driver.execute_script("""
+          const image = document.querySelector('[data-pt-browser-frame-img]');
+          const viewport = document.querySelector('[data-pt-wb-browser-viewport]');
+          return viewport?.dataset.browserUrl === arguments[0]
+            && image?.complete && image.naturalWidth > 0;
+        """, url)
+    wait_until(page_loaded, "reference page displayed in the native Browser board", timeout=30)
+    geometry = _verify_workbench_geometry(runner, require)
+    rows = browser_station_sessions(runner, turn["conversationId"])
+    owner = next((row for row in rows if any(item["tabId"] == tab_id for item in row["tabs"])), None)
+    require(owner is not None and owner["conversationId"] == turn["conversationId"],
+            "The clicked reference belongs to a different Topic")
+    snapshot = runner.invoke_readback_command("browser_snapshot", {
+        "sessionId": owner["sessionId"], "tabId": tab_id,
+    })
+    require(snapshot["tab"]["url"] == url and bool(snapshot["text"].strip()),
+            "The actual Browser page did not navigate to the reference")
+    runner.screenshots["url-board-native"] = runner.driver.get_screenshot_as_png()
+    runner.journey_evidence["browserBoardLocation"] = {
+        "url": url, "tabId": tab_id, "sessionId": owner["sessionId"], "geometry": geometry,
+        "sourceRole": "user", "sourceMessageId": message_id,
+    }
+    close_browser_tab(runner, turn["conversationId"], tab_id)
+    runner.click_visible("[data-pt-workbench-fold]", "fold the right Browser board")
+    runner.assertions.append({"id": "U04-right-file-and-url-board", "status": "pass"})
+
+
 def _open_turn_file(runner, turn, artifact, wait_until, require):
     root = f'[data-pt-agent-turn-artifacts="{turn["turnId"]}"]'
     button = f'{root} [data-pt-agent-turn-artifact-open="{artifact["artifactId"]}"]'
@@ -373,6 +569,7 @@ def run_workspace_diff(runner, wait_until, require):
         require(receipt.get("diff_stats") == {"added": expected_counts[0], "deleted": expected_counts[1]},
                 "Worker receipt did not count the complete real edit")
         _verify_file_tool_header(runner, turn, call, expected_counts, wait_until, require)
+        _open_changed_file_board(runner, call, name, actual, wait_until, require)
         patch = verify_file_change(artifact, receipt, name, source, actual)
         _open_turn_file(runner, turn, artifact, wait_until, require)
         diff = f"{ARTIFACT_VIEW} [data-pt-agent-artifact-diff-state='complete']"
@@ -410,12 +607,14 @@ def run_workspace_diff(runner, wait_until, require):
     missing_after = b"Text replacement\n"
     for name, content in (("long.md", truncated_before), ("converted.txt", missing_before)):
         runner.runtime_binding.create_native_fixture_file(runner.client["id"], workspace / name, content)
+    reference_url = f"{runner.station_url}/sub-oss/healthz"
     limits = _send_and_read(
         runner,
         'Submit these independent changes in the same tool-call response: local_file_edit with '
         '{"path":"long.md","old_string":"marker=old","new_string":"marker=new"}, and '
         'local_file_write with {"path":"converted.txt","content":"Text replacement\\n"}. '
-        'Keep the last newline. Do not narrate or reply until both tool calls succeed. Then reply only Done.',
+        'Keep the last newline. Do not narrate or reply until both tool calls succeed. '
+        f'Then reply only Done. The reference for this request is [Reference]({reference_url}).',
         "diff-limits", wait_until, require, terminal_timeout=360,
     )
     rows = _read_fixture_changes(runner, limits, {"long.md", "converted.txt"}, device["device_id"], require)
@@ -480,3 +679,4 @@ runner, limits, artifact, _native_download_target(runner, name),
         runner.click_visible("[data-pt-agent-portal-close]", "dismiss artifact detail")
     runner.journey_evidence["diffLimits"] = outcomes
     runner.assertions.append({"id": "U04-missing", "status": "pass"})
+    _open_agent_url_board(runner, limits, reference_url, wait_until, require)

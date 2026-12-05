@@ -2051,6 +2051,11 @@ domain 的业务接入缺口，也不提供 bypass 参数。
   HID event 之前 fail closed。
 - 成功、失败、timeout、SSH disconnect 与 cancellation 都执行同一 reverse-order
   cleanup，并验证 tunnel、process、port、storage 和 lease 无残留。
+- 开发验证经明确授权借用共享 Mac 时，Runtime Cell 的同一个控制台租约同时
+  约束资格探测与实际 Gate 进程。Runner 在启动 Gate 前登记清理责任，
+  `GateProcessLauncher` 确认原进程组消亡后才完成登记。清理失败保留原 launcher
+  的重试回调和进程身份，Cell 释放时通过该 owner 重试；仍未确认消亡则保留
+  `CLEANUP_FAILED` 和锁，后续运行不得借用该控制台。
 - Runtime manifest 和 Gate evidence 记录 cell ID、OS/WebView/display identity、
   source commit/digest、binary hash、actor isolation 与 cleanup result。
 

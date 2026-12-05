@@ -57,10 +57,13 @@ export interface FederationState {
   self: AccountProfile | null;
   /** True while the first profile round-trip is in flight. */
   loading: boolean;
-  /** Last profile or context error rendered by Settings. */
+  /** Last profile error. Context reads have an independent outcome. */
   lastError: string | null;
   /** Station-provided Federation contexts available to this actor. */
   federations: FederationContext[];
+  contextsInitialized: boolean;
+  contextsLoading: boolean;
+  contextsError: string | null;
   /** Actor-resolved Station names retained from authoritative catalog rows. */
   actorStationEntries: Record<string, FederationCatalogEntry>;
 
@@ -75,13 +78,20 @@ export interface FederationState {
 }
 
 let resetGeneration = 0;
-const currentScope = () => `${useSessionStore.getState().sessionEpoch}:${resetGeneration}`;
+const currentScope = () => {
+  const session = useSessionStore.getState();
+  return `${session.sessionEpoch}:${session.stationPeerId ?? ''}:${resetGeneration}`;
+};
+let contextsRead: { scope: string; promise: Promise<void> } | null = null;
 
 export const useFederationStore = createDesktopStore<FederationState>('federation', (set, get) => ({
   self: null,
   loading: false,
   lastError: null,
   federations: [],
+  contextsInitialized: false,
+  contextsLoading: false,
+  contextsError: null,
   actorStationEntries: {},
 
   refreshSelf: async () => {
@@ -105,19 +115,27 @@ export const useFederationStore = createDesktopStore<FederationState>('federatio
     }
   },
 
-  refreshFederationContexts: async () => {
+  refreshFederationContexts: () => {
     const scope = currentScope();
-    try {
+    if (contextsRead?.scope === scope) return contextsRead.promise;
+    set({ contextsLoading: true });
+    const promise = (async () => { try {
       const resp = await api.federationListContexts();
       if (scope !== currentScope()) return;
-      set({ federations: resp.contexts ?? [] });
+      set({ federations: resp.contexts ?? [], contextsInitialized: true, contextsError: null });
     } catch (err: unknown) {
       if (scope !== currentScope()) return;
       const msg = err instanceof Error ? err.message : String(err);
       log.warn('federation', 'refreshFederationContexts failed', { error: msg });
-      set({ lastError: msg });
+      set({ contextsError: msg });
       throw err;
-    }
+    } finally {
+      if (scope === currentScope()) set({ contextsLoading: false });
+    } })().finally(() => {
+      if (contextsRead?.promise === promise) contextsRead = null;
+    });
+    contextsRead = { scope, promise };
+    return promise;
   },
 
   rememberCatalogEntries: (entries) => {
@@ -174,6 +192,9 @@ export const useFederationStore = createDesktopStore<FederationState>('federatio
       loading: false,
       lastError: null,
       federations: [],
+      contextsInitialized: false,
+      contextsLoading: false,
+      contextsError: null,
       actorStationEntries: {},
     });
   },

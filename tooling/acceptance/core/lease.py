@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Sequence
+from typing import IO, TYPE_CHECKING, Callable, Sequence
 
 from .provisioning import utc_now
 from tooling.acceptance.remote_platform import RemotePlatform
@@ -181,6 +181,7 @@ class NativeConsoleLease(ProfileLease):
         self.expires_at = expires_at
         self.reference: dict = {}
         self._actors: dict[str, dict] = {}
+        self._actor_cleanup: dict[str, Callable[[], None]] = {}
         self._cleanup_state = "ACTIVE"
 
     def _persist(self) -> None:
@@ -229,12 +230,14 @@ class NativeConsoleLease(ProfileLease):
         self._actors = {}
         self._persist()
 
-    def begin_actor(self) -> str:
+    def begin_actor(self, *, cleanup: Callable[[], None] | None = None) -> str:
         """Persist the launch obligation before spawning the original child."""
         import secrets
         actor = secrets.token_hex(16)
         self._actors[actor] = {"pid": None}
         self._persist()
+        if cleanup is not None:
+            self._actor_cleanup[actor] = cleanup
         return actor
 
     def bind_actor(self, actor: str, process_id: int) -> None:
@@ -258,6 +261,7 @@ class NativeConsoleLease(ProfileLease):
         except BaseException:
             self._actors[actor] = original
             raise
+        self._actor_cleanup.pop(actor, None)
 
     def quarantine(self) -> None:
         self._cleanup_state = "CLEANUP_FAILED"
@@ -266,6 +270,14 @@ class NativeConsoleLease(ProfileLease):
     def release(self) -> None:
         if self._handle is None:
             return
+        try:
+            for actor in tuple(self._actors):
+                cleanup = self._actor_cleanup.get(actor)
+                if cleanup is not None:
+                    cleanup()
+        except BaseException:
+            self.quarantine()
+            raise
         if self._actors:
             self.quarantine()
             raise RuntimeError("Native console still owns an unconfirmed original child")

@@ -20,7 +20,7 @@
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Accordion, ActionGroup, AgentAvatar, Alert, AudioPlayer, Autocomplete, Avatar, AvatarGroup,
+  Accordion, ActionGroup, AgentAvatar, Alert, AudioPlayer, Autocomplete, Avatar, AvatarEdit, AvatarGroup,
   Badge, Block, BrandMark, Breadcrumb, Button, CalendarView, CallControl, Card, Carousel, Center, Checkbox,
   CheckboxGroup, CodeBlock, CodeDiff, CodeEditor, CodeSnippet, Collapsible, ColorPicker, summarizeCodeDiff,
   ColorSwatches, CommandPalette, CommandPicker, ConfirmAction, ContextMenu, ConversationIndex, ConversationIndexTarget, CopyButton, DataTable,
@@ -38,7 +38,7 @@ import {
   RichTextEditor, ScrollArea, SearchField, SecretValue, SectionNav, Segmented, Select, Sheet,
   ShortcutField, ShortcutHint, SideNav, Skeleton, SlashCommandMenu, Slider, Spin, SplitButton,
   Statistic, Steps, SurfaceFade, Switch, Tabs, Tag, Text, TextArea, TextField, TimeField, Toggle,
-  ToggleGroup, Tooltip, Tree, TreeSelect, VideoPlayer, ViewErrorBoundary, VirtualList,
+  ToggleGroup, Tooltip, Tree, TreeSelect, VideoPlayer, ViewErrorBoundary, VirtualList, WorkbenchLayout,
   createFeedbackChannel, geometry, useFormController,
 } from '@peers-touch/ui';
 import type { Availability, ResourceView } from '@peers-touch/ui';
@@ -180,7 +180,7 @@ function SelectionStage({ c, id }: StageProps) {
   const [checks, setChecks] = useState<string[]>(['mention']);
   const [radio, setRadio] = useState('warm');
   const [on, setOn] = useState(true);
-  const [choice, setChoice] = useState('5m');
+  const [choice, setChoice] = useState<string | undefined>('5m');
   const [seg, setSeg] = useState('all');
   const [toggles, setToggles] = useState<string[]>(['push']);
   const [image, setImage] = useState('cover-a');
@@ -201,10 +201,12 @@ function SelectionStage({ c, id }: StageProps) {
       label={c.L('消息通知', '在联邦连接与本机通道上同时开启提及提醒')} />;
     case 'Select': return <div style={{ width: '100%', minWidth: 0 }}>
       <Field label="表单选择">
-        <Select value={choice} onValueChange={v => setChoice(String(v))} disabled={c.disabled} aria-label="表单自动锁定"
+        <Select value={choice} onValueChange={v => setChoice(typeof v === 'string' ? v : undefined)} disabled={c.disabled}
+          clearable clearLabel="清空选择" placeholder="选择锁定时间" aria-label="表单自动锁定"
           options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: c.L('5 分钟后', '5 分钟后自动锁定并保留当前未保存的配置草稿和任务上下文') }, { value: 'never', label: '永不' }]} />
       </Field>
-      <Select value={choice} onValueChange={v => setChoice(String(v))} disabled={c.disabled} appearance="ghost" aria-label="行内自动锁定"
+      <Select value={choice} onValueChange={v => setChoice(typeof v === 'string' ? v : undefined)} disabled={c.disabled}
+        clearable clearLabel="清空选择" placeholder="选择锁定时间" appearance="ghost" aria-label="行内自动锁定"
         options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: c.L('5 分钟后', '5 分钟后自动锁定并保留草稿') }, { value: 'never', label: '永不' }]} />
     </div>;
     case 'Segmented': return <Segmented value={seg} onValueChange={v => setSeg(String(v))}
@@ -256,7 +258,7 @@ function OverlayStage({ c, id }: StageProps) {
     case 'Dialog': return <>
       <Button actionId="el.dialog" emphasis="primary" availability={c.unavailable} onActivate={() => setDialog(true)}>打开对话框</Button>
       <Dialog open={dialog} title="加入联邦" description="输入对端站公开地址。" onDismiss={() => setDialog(false)}
-        footer={<><Button actionId="el.dialog.cancel" emphasis="quiet" onActivate={() => setDialog(false)}>取消</Button>
+        footer={<><Button actionId="el.dialog.cancel" emphasis="secondary" onActivate={() => setDialog(false)}>取消</Button>
           <Button actionId="el.dialog.ok" emphasis="primary" onActivate={() => setDialog(false)}>建立连接</Button></>}>
         <TextField defaultValue="https://" aria-label="站点地址" /></Dialog></>;
     case 'Drawer': return <>
@@ -446,7 +448,12 @@ function LayoutStage({ id }: { id: string }) {
         <Card appearance="plain" heading="组内内容"><Text>共享父级表面，不增加一层边框。</Text></Card>
       </Flex></Card>;
     case 'Divider': return <Divider />;
-    case 'ScrollArea': return <ScrollArea maxHeight={84}><Flex gap={6}>{Array.from({ length: 5 }, (_, i) => <Box key={i}>滚动行 {i + 1}</Box>)}</Flex></ScrollArea>;
+    case 'ScrollArea': return <Flex gap={8}>
+      <ScrollArea maxHeight={84} scrollbarVisibility="activity" aria-label="溢出内容，操作时显示滚动条">
+        <Flex gap={6}>{Array.from({ length: 5 }, (_, i) => <Box key={i}>滚动行 {i + 1}</Box>)}</Flex>
+      </ScrollArea>
+      <ScrollArea maxHeight={84} scrollbarVisibility="activity" aria-label="短内容，无滚动条"><Box>只有一行</Box></ScrollArea>
+    </Flex>;
     case 'Layout':
     case 'Header': return <div style={{ height: 168 }}><Layout header={<Box tone="primary">头部</Box>} sidebar={<Box>侧栏</Box>}>
       <div style={{ height: '100%', display: 'grid', placeItems: 'center' }}><Box>主区</Box></div></Layout></div>;
@@ -470,9 +477,26 @@ function LayoutStage({ id }: { id: string }) {
     default: return null;
   }
 }
+function WorkbenchLayoutStage({ c }: { c: Ctx }) {
+  const [width, setWidth] = useState(260);
+  return <div style={{ display: 'flex', width: '100%', height: 220 }}>
+    <WorkbenchLayout preferredWidth={width} panel={geometry => (
+      <ResizablePanel size={geometry.size} minimum={geometry.minimum} maximum={geometry.maximum}
+        defaultSize={260} resizeEdge="start" label="调整工作板宽度" onSizeChange={setWidth}>
+        <Text>{c.L('文件工作板', '文件工作板 · 保持完整名称和一致的上下边界')}</Text>
+        <Button actionId="el.workbench.open" label="打开文件" availability={c.unavailable} />
+      </ResizablePanel>
+    )}>
+      <Text>{c.L('会话阅读区', '会话阅读区 · 窄容器覆盖，宽容器保留独立阅读空间')}</Text>
+    </WorkbenchLayout>
+  </div>;
+}
 const LAYOUT_IDS = ['Flex', 'Center', 'Grid', 'Block', 'Card', 'Divider', 'ScrollArea', 'Layout', 'Header',
   'ResizablePanel', 'OverflowToolbar', 'OverflowHint', 'SurfaceFade'];
-const LAYOUT: Record<string, Renderer> = Object.fromEntries(LAYOUT_IDS.map(id => [id, () => <LayoutStage id={id} />]));
+const LAYOUT: Record<string, Renderer> = {
+  ...Object.fromEntries(LAYOUT_IDS.map(id => [id, () => <LayoutStage id={id} />])),
+  WorkbenchLayout: c => <WorkbenchLayoutStage c={c} />,
+};
 
 /* ── content ──────────────────────────────────────────────────────────── */
 function ContentStage({ id, c }: { id: string; c: Ctx }) {
@@ -647,6 +671,11 @@ const IDENTITY: Record<string, Renderer> = {
   BrandMark: () => <BrandMark brandId="github" size={24} label="GitHub" />,
   /* Identity discipline: own tile carries pine, every other tile is ink. */
   Avatar: () => <><Avatar name="林晚" size={44} background="#2f6a50" /><Avatar name="陈屿" size={32} background="#3d434a" /><Avatar size={40} fallback={<Icon iconId="bot" />} /></>,
+  AvatarEdit: ({condition}) => <AvatarEdit label="更换头像"
+    action={<FilePicker iconOnly iconId="edit" label={condition === 'long' ? '更换当前账号的头像图片' : '更换头像'}
+      accept="image/*" disabled={condition === 'disabled'} onFiles={() => {}} />}>
+    <Avatar name="林晚" size={64} />
+  </AvatarEdit>,
   AvatarGroup: () => <AvatarGroup><Avatar name="周禾" size={32} background="#3d434a" /><Avatar name="苏禾" size={32} background="#3d434a" /><Avatar size={32} fallback="+3" /></AvatarGroup>,
   IdentityCard: c => <IdentityCardStage c={c} />,
   IdentityTrigger: c => <IdentityCardStage c={c} trigger />,
@@ -815,7 +844,7 @@ const WIDE = new Set<string>([
   'VirtualList', 'Pagination', 'Descriptions', 'Statistic', 'Tabs', 'Accordion', 'Collapsible',
   'Breadcrumb', 'Steps', 'SideNav', 'SectionNav', 'PageHeader', 'Grid', 'Block', 'Card', 'Divider',
   'ConversationIndex',
-  'ScrollArea', 'Layout', 'Header', 'ResizablePanel', 'ResizableNavigationRail', 'OverflowHint',
+  'ScrollArea', 'Layout', 'Header', 'ResizablePanel', 'WorkbenchLayout', 'ResizableNavigationRail', 'OverflowHint',
   'SurfaceFade', 'Paragraph', 'ListSection', 'ListRow', 'Image', 'ImageViewer', 'HtmlPreview',
   'ImageGrid', 'Lightbox', 'IdentityCard',
   'MomentCard', 'MomentAuthor', 'MomentTrustMeta', 'MomentReactionBar',

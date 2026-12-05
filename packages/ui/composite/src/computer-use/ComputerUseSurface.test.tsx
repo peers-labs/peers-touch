@@ -19,6 +19,17 @@ const labels = {
   stationConfirmed: 'Task cancelled', stationUnconfirmed: 'Task cancellation unconfirmed',
   taskSettled: 'Task ended', actionUnknown: 'Action outcome unknown',
   actionUnavailable: 'Action unavailable',
+  authorize: 'Grant Mac permissions', permissionsPurpose: 'System grants do not grant Agent tools.',
+  accessibility: 'Accessibility', screenRecording: 'Screen recording',
+  granted: 'Granted', missing: 'Not granted',
+  directCapture: 'Direct capture', notChecked: 'Not confirmed', authorizeCapture: 'Allow direct capture',
+  captureConsentPurpose: 'macOS may move keyboard focus. This does not authorize Agent tools.',
+  captureConsentRequired: 'Direct capture consent required, separate from Screen Recording.',
+  captureConsentUnavailable: 'Direct capture was refused or unavailable.',
+  captureConsentTimedOut: 'Direct capture confirmation timed out.',
+  mirror: 'Open live mirror', closeMirror: 'Close mirror', tool: 'Current tool', noTool: 'No tool running',
+  frameWaiting: 'Waiting for current window', frameUnavailable: 'Current window unavailable',
+  sample: 'Sample document, not native capture',
 };
 let root: Root;
 let container: HTMLDivElement;
@@ -33,6 +44,34 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   stop = vi.fn<() => void>();
+});
+
+it('keeps the badge icon-only while retaining its accessible name', () => {
+  render({ presentation: 'floating', state: 'running', expanded: false });
+  const button = container.querySelector('[data-action-id="computer.expand"]')!;
+  expect(button.getAttribute('aria-label')).toBe(labels.title);
+  expect(button.textContent).toBe('');
+});
+
+it('never keeps live pixels after stop, unavailable state, or task settlement', () => {
+  for (const state of ['stopping', 'stopped', 'stop_unconfirmed', 'unavailable'] as const) {
+    render({ presentation: 'mirror', state, frame: { status: 'live', url: 'data:image/png;base64,AA==' } });
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain(labels.frameUnavailable);
+  }
+  render({ presentation: 'mirror', state: 'running', taskSettled: true,
+    frame: { status: 'live', url: 'data:image/png;base64,AA==' } });
+  expect(container.querySelector('img')).toBeNull();
+});
+
+it('shows only current tools and makes prototype samples explicit', () => {
+  render({ presentation: 'mirror', state: 'running', toolName: 'computer_type_text',
+    frame: { status: 'live' }, sampleDocument: 'Original editable draft' });
+  expect(container.textContent).toContain('computer_type_text');
+  expect(container.textContent).toContain(labels.sample);
+  render({ presentation: 'mirror', state: 'ready', toolName: 'computer_type_text' });
+  expect(container.textContent).toContain(labels.noTool);
+  expect(container.textContent).not.toContain('computer_type_text');
 });
 
 afterEach(() => {
@@ -51,7 +90,7 @@ function render(props: Partial<ComputerUseSurfaceProps> = {}) {
   if (expand) act(() => expand.click());
 }
 
-describe.each(['floating', 'task'] as const)('%s native control', presentation => {
+describe.each(['floating', 'task', 'monitor', 'mirror'] as const)('%s native control', presentation => {
   it('keeps Stop usable after a recoverable action refusal on a live session', () => {
     render({ presentation, reason: 'Background input refused; observe the target again.' });
     const button = container.querySelector<HTMLButtonElement>('[data-action-id="computer.stop"]');
@@ -91,6 +130,38 @@ describe.each(['floating', 'task'] as const)('%s native control', presentation =
   });
 });
 
+it.each(['task', 'floating', 'mirror'] as const)(
+  'offers explicit direct consent with both TCC grants present in %s', presentation => {
+    const request = vi.fn();
+    render({ presentation, state: 'ready', expanded: true,
+      macPermissions: { accessibility: true, screenRecording: true, directCaptureConsent: 'required' },
+      onRequestCaptureConsent: request, frame: { status: 'unavailable' } });
+    expect(request).not.toHaveBeenCalled();
+    expect(container.textContent).toContain(labels.captureConsentRequired);
+    act(() => container.querySelector<HTMLButtonElement>('[data-action-id="computer.authorize-capture"]')!.click());
+    expect(request).toHaveBeenCalledOnce();
+    render({ presentation, state: 'ready', expanded: true, captureConsentRequired: true,
+      captureConsentReason: labels.captureConsentUnavailable, onRequestCaptureConsent: request });
+    expect(container.textContent).toContain(labels.captureConsentUnavailable);
+    expect(container.querySelector('[data-action-id="computer.authorize-capture"]')).not.toBeNull();
+  },
+);
+
+it('keeps unavailable monitor controls and actual refusal while disabling capture and pause', () => {
+  const pause = vi.fn();
+  const mirror = vi.fn();
+  render({ presentation: 'monitor', reason: 'background_input_refused',
+    onPause: pause, onMirror: mirror });
+  expect(container.textContent).toContain('background_input_refused');
+  for (const action of ['pause', 'mirror']) {
+    const button = container.querySelector<HTMLButtonElement>(`[data-action-id="computer.${action}"]`)!;
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    act(() => button.click());
+  }
+  expect(pause).not.toHaveBeenCalled();
+  expect(mirror).not.toHaveBeenCalled();
+  expect(container.querySelector('[data-action-id="computer.return"]')).not.toBeNull();
+});
 it('removes the application wrapper on settlement or missing target', () => {
   render({ presentation: 'floating', taskSettled: true });
   expect(container.querySelector('[data-action-id="computer.expand"]')).toBeNull();
@@ -103,4 +174,24 @@ it('offers Open only when the native owner has an attached window', () => {
   expect(container.querySelector('[data-action-id="computer.open"]')).toBeNull();
   render({ presentation: 'task', state: 'paused', canOpen: true });
   expect(container.querySelector('[data-action-id="computer.open"]')).not.toBeNull();
+});
+
+it('offers explicit Mac authorization without a session and retains the entry after denial', () => {
+  const request = vi.fn();
+  const props = {
+    presentation: 'task' as const, hasSession: false,
+    macPermissions: { accessibility: false, screenRecording: false }, onRequestPermissions: request,
+  };
+  render(props);
+  expect(request).not.toHaveBeenCalled();
+  act(() => container.querySelector<HTMLButtonElement>('[data-action-id="computer.permissions"]')!.click());
+  expect(container.textContent).toContain('Accessibility · Not granted');
+  act(() => container.querySelector<HTMLButtonElement>('[data-action-id="computer.authorize"]')!.click());
+  expect(request).toHaveBeenCalledOnce();
+  render(props);
+  expect(container.querySelector('[data-action-id="computer.authorize"]')).not.toBeNull();
+  render({ ...props, macPermissions: { accessibility: true, screenRecording: true } });
+  expect(container.textContent).toContain('Screen recording · Granted');
+  expect(container.querySelector('[data-action-id="computer.authorize"]')).toBeNull();
+  expect(container.querySelector('[data-action-id="computer.permissions"]')).not.toBeNull();
 });

@@ -99,6 +99,32 @@ export function craftBatterySource(rootSelector) {
         flag('select-affordance-off-track', describe(trigger));
       if (rtl ? l.left < i.right - 1 : l.right > i.left + 1)
         flag('select-label-overlaps-affordance', describe(trigger));
+      const clear = trigger.closest('.pt-select')?.querySelector('[data-action-id="select.clear"]');
+      if (clear && visible(clear)) {
+        const c = box(clear);
+        if (trigger.contains(clear) || (rtl ? c.left < i.right : c.right > i.left)
+            || c.left < t.left || c.right > t.right
+            || Math.abs((c.top + c.bottom - t.top - t.bottom) / 2) > 1)
+          flag('select-clear-off-track', describe(trigger));
+      }
+      const listbox = document.getElementById(trigger.getAttribute('aria-controls'));
+      if (!listbox || !visible(listbox)) return;
+      const options = [...listbox.querySelectorAll('[role="option"]')].filter(visible);
+      const axes = new Map();
+      options.forEach(option => {
+        const os = cs(option), caption = option.querySelector('.pt-select-option-label');
+        if (['fontFamily','fontSize','fontWeight','fontStyle','lineHeight'].some(key => os[key] !== s[key]))
+          flag('select-option-font-drift', describe(trigger));
+        if (!caption) { flag('select-option-label-track-missing', describe(trigger)); return; }
+        const leading = option.querySelector('.pt-select-option-leading');
+        const key = leading ? Math.round(box(leading).width) : 0;
+        const edge = rtl ? box(caption).right : box(caption).left;
+        if (axes.has(key) && Math.abs(axes.get(key) - edge) > 1)
+          flag('select-option-label-axis-drift', describe(trigger));
+        axes.set(key, edge);
+      });
+      if (listbox.closest('.pt-select-popover')?.querySelector('[data-action-id="select.clear"]'))
+        flag('select-clear-menu-row', describe(trigger));
     });
     root.querySelectorAll('.pt-collapsible').forEach(disclosure => {
       const trigger = disclosure.querySelector(':scope > .pt-collapsible-trigger');
@@ -134,6 +160,24 @@ export function craftBatterySource(rootSelector) {
     const dialogs = [...root.querySelectorAll('.pt-dialog')];
     if (root.matches('.pt-dialog')) dialogs.unshift(root);
     dialogs.forEach(dialog => {
+      if (!visible(dialog)) return;
+      const geometry = cs(dialog);
+      const radius = parseFloat(geometry.getPropertyValue('--pt-dialog-radius'));
+      if (Math.abs(parseFloat(geometry.borderTopLeftRadius) - radius) > .5)
+        flag('dialog-panel-radius', describe(dialog), { expected: radius, actual: geometry.borderTopLeftRadius });
+      dialog.querySelectorAll('.pt-dialog-header,.pt-dialog-footer').forEach(region => {
+        const s = cs(region);
+        if (parseFloat(s.borderTopWidth) || parseFloat(s.borderBottomWidth))
+          flag('dialog-decorative-divider', describe(region));
+      });
+      dialog.querySelectorAll('.pt-button:not(.pt-icon-button):not(.pt-select-trigger):not([data-appearance="identity"])').forEach(button => {
+        if (!visible(button)) return;
+        const s = cs(button), content = button.querySelector('.pt-button-content');
+        if (content && cs(content).color !== s.color)
+          flag('dialog-button-text-override', describe(button), { button: s.color, content: cs(content).color });
+        if (button.dataset.emphasis === 'secondary' && colorAlpha(s.backgroundColor) === 0)
+          flag('dialog-secondary-without-fill', describe(button));
+      });
       const background = cs(dialog).backgroundColor;
       if (!visible(dialog) || colorAlpha(background) < .99) return;
       const context = document.createElement('canvas').getContext('2d');
@@ -209,7 +253,7 @@ export function craftBatterySource(rootSelector) {
     });
 
     // One writing dock; embedded inputs never acquire a second boundary.
-    root.querySelectorAll('[data-appearance="composer"]').forEach(el => {
+    root.querySelectorAll('.pt-field-frame[data-appearance="composer"]').forEach(el => {
       if (!visible(el)) return;
       const s = cs(el);
       if (Math.abs(parseFloat(s.borderTopLeftRadius) - 8) > 1 ||
@@ -225,6 +269,14 @@ export function craftBatterySource(rootSelector) {
           flag('composer-input-touch-height', describe(input), { height: box(input).height });
         if (box(input).right > box(el).right + 1) flag('composer-input-overflow', describe(input));
       });
+    });
+    root.querySelectorAll('.pt-icon-button[data-appearance="composer"]').forEach(el => {
+      if (!visible(el)) return;
+      const s = cs(el), bounds = box(el);
+      if (Math.abs(parseFloat(s.borderTopLeftRadius) - 8) > 1
+        || Math.abs(bounds.width - bounds.height) > 1) {
+        flag('composer-button-geometry', describe(el));
+      }
     });
 
     // Writing insets must survive the embedded primitive's specificity.
@@ -497,11 +549,24 @@ export function craftBatterySource(rootSelector) {
       const thumb = getComputedStyle(el, '::-webkit-scrollbar-thumb');
       const thumbAlpha = colorAlpha(thumb.backgroundColor);
       if (thumbAlpha > 0.4) flag('loud-scrollbar-thumb', describe(el), { thumb: thumb.backgroundColor, alpha: thumbAlpha });
+      if (el.dataset.scrollbarVisibility === 'activity') {
+        if (el.dataset.scrollbarActive !== 'true' && thumbAlpha > 0.01)
+          flag('idle-scrollbar-painted', describe(el), { thumb: thumb.backgroundColor });
+        if (CSS.supports('selector(::-webkit-scrollbar)') && (s.scrollbarWidth !== 'auto' || s.scrollbarColor !== 'auto'))
+          flag('activity-scrollbar-skin-overridden', describe(el), { width: s.scrollbarWidth, color: s.scrollbarColor });
+      }
     };
     root.querySelectorAll('*').forEach(el => {
       if (el.closest('.sk-theme')) quietScrollbarOn(el);
     });
     document.querySelectorAll('.prototype-portal-preview-body').forEach(quietScrollbarOn);
+    root.querySelectorAll('[data-pt-workbench-rail].pt-conversation-tools').forEach(el => {
+      const s = cs(el);
+      if (parseFloat(s.top) !== 16 || parseFloat(s.right) !== 16 || parseFloat(s.paddingTop) !== 4
+        || parseFloat(s.borderRadius) !== parseFloat(s.getPropertyValue('--pt-radius-lg'))
+        || s.boxShadow === 'none' || colorAlpha(s.backgroundColor) === 0)
+        flag('conversation-tools-not-floating', describe(el), { top: s.top, right: s.right, padding: s.padding, radius: s.borderRadius, shadow: s.boxShadow });
+    });
 
     // C17 — A floating layer (menu/popover/tooltip) is portaled OUTSIDE the
     // app frame (.sk-shell), so viewport clamping alone let a menu opened near
@@ -525,6 +590,18 @@ export function craftBatterySource(rootSelector) {
           }
         });
     })();
+
+    // Avatar editing reveals intent without adding resting chrome or changing
+    // the identity tile. Busy upload feedback is a separate, visible state.
+    root.querySelectorAll('.pt-avatar-edit').forEach(el => {
+      const action = el.querySelector(':scope > .pt-avatar-edit-action');
+      if (!action || el.dataset.busy === 'true') return;
+      const engaged = el.matches(':focus-within,:active')
+        || (matchMedia('(hover:hover)').matches && el.matches(':hover'));
+      const opacity = Number(getComputedStyle(action).opacity);
+      if (!engaged && opacity > 0.01) flag('avatar-edit-visible-at-rest', describe(el), { opacity });
+      if (getComputedStyle(action).position !== 'absolute') flag('avatar-edit-shifts-layout', describe(el));
+    });
 
     // C18 — A ghost Select inside a flat settings row is a quiet action: at
     // rest (closed, not hovered) it paints no fill and no visible border.
@@ -695,14 +772,15 @@ export function craftBatterySource(rootSelector) {
     for (const index of document.querySelectorAll('[data-pt-conversation-index]')) {
       if (!visible(index)) continue;
       const ticks = index.querySelectorAll('.pt-conversation-index-tick');
-      if (ticks.length > 64) flag('conversation-index-unbounded-ticks', describe(index), { count: ticks.length });
+      if (ticks.length > 24) flag('conversation-index-unbounded-ticks', describe(index), { count: ticks.length });
       for (const tick of ticks) {
-        if (Math.abs(tick.offsetHeight - 2) > .5)
-          flag('conversation-index-layout-changing-lens', describe(tick), { height: tick.offsetHeight });
+        if (Math.abs(tick.offsetHeight - 4) > .5 || Math.abs(tick.offsetWidth - 4) > .5)
+          flag('conversation-index-layout-changing-lens', describe(tick),
+            { height: tick.offsetHeight, width: tick.offsetWidth });
       }
     }
     for (const row of document.querySelectorAll('.pt-conversation-index-row')) {
-      if (visible(row) && Math.abs(box(row).height - 56) > .5)
+      if (visible(row) && Math.abs(box(row).height - 34) > .5)
         flag('conversation-index-row-height', describe(row), { height: box(row).height });
     }
 

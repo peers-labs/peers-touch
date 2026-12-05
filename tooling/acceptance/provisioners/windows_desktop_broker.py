@@ -586,7 +586,9 @@ class WindowsDesktopBroker:
         if not retain_storage:
             shutil.rmtree(storage_root, ignore_errors=True)
         actor_root = self.root / "actors" / str(lease["runId"]) / actor
-        self._remove_tree(actor_root)
+        self._remove_tree(
+            actor_root, preserve=storage_root if retain_storage else None,
+        )
         actors.pop(actor, None)
         self._write_json(self.lease_path, lease)
         storage_disposition = (
@@ -883,18 +885,39 @@ class WindowsDesktopBroker:
             )
 
     @staticmethod
-    def _remove_tree(path: Path) -> None:
+    def _remove_tree(path: Path, *, preserve: Path | None = None) -> None:
+        path = path.absolute()
+        if preserve is not None:
+            preserve = preserve.absolute()
+            if path == preserve:
+                return
+            if path in preserve.parents:
+                if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+                    raise BrokerError("retained storage ancestor must not be a link")
+                if path.exists():
+                    for child in path.iterdir():
+                        WindowsDesktopBroker._remove_tree(child, preserve=preserve)
+                return
         if not path.exists():
+            if path.is_symlink():
+                path.unlink()
             return
         target = path
         if os.name == "nt":
-            absolute = str(path.resolve())
+            absolute = str(path)
             if absolute.startswith("\\\\"):
                 absolute = "\\\\?\\UNC\\" + absolute[2:]
             elif not absolute.startswith("\\\\?\\"):
                 absolute = "\\\\?\\" + absolute
             target = Path(absolute)
-        shutil.rmtree(target)
+        if target.is_symlink():
+            target.unlink()
+        elif getattr(target, "is_junction", lambda: False)():
+            target.rmdir()
+        elif target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
 
     def audit(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         if not self.lease_path.exists():
