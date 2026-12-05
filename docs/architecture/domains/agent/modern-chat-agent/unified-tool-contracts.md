@@ -119,6 +119,9 @@ remaining visible screen height and scrolls internally. Task Open is available
 only when the native owner has an attached window. Terminal retirement retains
 the attachment and borrowed identity until native destruction is acknowledged;
 failed destruction keeps cleanup ownership.
+The macOS attachment disables AppKit's native window ordering animations;
+the shared control owns visible transitions. This keeps the attached window
+out of an independent animation lifecycle during placement and retirement.
 On macOS, terminal retirement enters the main queue without waiting for it,
 closes the child Webview through Tauri's public API, then requests parent
 destruction through Tauri. Child cleanup runs inside the native owner's local

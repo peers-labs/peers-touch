@@ -16,7 +16,7 @@ pub(super) fn place(
 ) -> Result<bool, String> {
     use dispatch2::DispatchQueue;
     use objc2::{MainThreadMarker, rc::autoreleasepool};
-    use objc2_app_kit::{NSScreen, NSWindow, NSWindowOrderingMode};
+    use objc2_app_kit::{NSScreen, NSWindow, NSWindowAnimationBehavior, NSWindowOrderingMode};
     use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFString, CFType, CGRect};
     use objc2_core_graphics::{
         CGDisplayBounds, CGMainDisplayID, CGRectMakeWithDictionaryRepresentation,
@@ -58,6 +58,10 @@ pub(super) fn place(
         let Ok(native) = window.ns_window() else { return false };
         // Tauri owns an NSWindow; do not reinterpret its class as NSPanel.
         let native = unsafe { &*(native as *const NSWindow) };
+        // This attached control has no independent window transition. AppKit's
+        // order animation can retain a closed window beyond Destroyed and the
+        // event-wait pool drain; the shared control owns its visible motion.
+        native.setAnimationBehavior(NSWindowAnimationBehavior::None);
         if !visible || hidden {
             native.orderOut(None);
             return false;
