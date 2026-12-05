@@ -67,26 +67,32 @@ pub(crate) fn open(app: &tauri::AppHandle, actor: &str, session_ref: &str) -> Re
             window
         } else {
             created = true;
-            let window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(PathBuf::from(
+            let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(PathBuf::from(
                 format!("index.html?surface=computer-use&view=mirror&session={session_ref}"),
             )))
                 .title("Computer Use Mirror").inner_size(460.0, 420.0).resizable(false)
-                .skip_taskbar(true).always_on_top(true).focused(false).visible(false)
+                .skip_taskbar(true).always_on_top(true).focused(false).visible(false);
+            // Tauri's Visible style enables FullSizeContentView for devtools.
+            // This mirror keeps a separate native title bar and content viewport.
+            #[cfg(target_os = "macos")]
+            let builder = builder.title_bar_style(tauri::TitleBarStyle::Transparent);
+            let window = builder
                 .build().map_err(|e| e.to_string())?;
             #[cfg(target_os = "macos")]
             {
                 use objc2_app_kit::NSWindow;
                 use objc2_foundation::NSSize;
                 let handle = window.ns_window().map_err(|e| e.to_string())?;
-                // The WebView is installed after the native builder's initial
-                // sizing. Apply the content contract to that completed window;
-                // AppKit accounts for its actual title bar without a pixel inset.
+                // Keep the opaque native title bar while sizing its completed
+                // content view. AppKit supplies the actual decoration extent.
                 let native = unsafe { &*(handle as *const NSWindow) };
                 let before = native.frame();
                 let content_before = native.contentRectForFrameRect(before);
+                native.setTitlebarAppearsTransparent(false);
                 native.setContentSize(NSSize::new(460.0, 420.0));
                 tracing::info!(?before, ?content_before, after = ?native.frame(),
                     content_after = ?native.contentRectForFrameRect(native.frame()),
+                    content_layout = ?native.contentLayoutRect(),
                     "computer-use mirror content sizing");
             }
             let mut binding = source;
@@ -134,6 +140,13 @@ pub(crate) fn open(app: &tauri::AppHandle, actor: &str, session_ref: &str) -> Re
         }
         window.unminimize().map_err(|e| e.to_string())?;
         // Opening is explicit; presentation itself does not activate the app.
+        #[cfg(target_os = "macos")]
+        {
+            let handle = window.ns_window().map_err(|e| e.to_string())?;
+            let native = unsafe { &*(handle as *const objc2_app_kit::NSWindow) };
+            native.orderFront(None);
+        }
+        #[cfg(not(target_os = "macos"))]
         window.show().map_err(|e| e.to_string())?;
         if created {
             let weak = Arc::downgrade(&view);
