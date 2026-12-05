@@ -240,7 +240,6 @@ fn attach_on_main(
             } else if matches!(event, tauri::WindowEvent::Destroyed) {
                 tracing::info!(label = %hidden.label(), desktop_pid = std::process::id(),
                     "computer wrapper destruction acknowledged");
-                native_pool(advance_native_events);
                 #[cfg(all(debug_assertions, target_os = "macos"))]
                 super::window_lifetime::after_destroyed(&event_app, hidden.label());
                 if let Ok(mut attachments) = attachments().lock() {
@@ -552,28 +551,6 @@ pub(super) fn release(app: &tauri::AppHandle, session_ref: &str) {
         } else {
             if let Ok(mut registry) = attachments().lock() { registry.remove(&label); }
             if let Some(state) = app.try_state::<Arc<AppState>>() { state.sessions.unbind(&label); }
-        }
-    }
-}
-
-fn advance_native_events() {
-    #[cfg(target_os = "macos")]
-    {
-        use objc2::MainThreadMarker;
-        use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
-        use objc2_foundation::NSPoint;
-        let Some(main) = MainThreadMarker::new() else { return };
-        // Closing from a run-loop callback can leave AppKit waiting inside
-        // nextEvent with the retired window in its outer autorelease pool.
-        // A windowless application event advances that native iteration, as
-        // Tao's event-loop wake does, without synthesizing keyboard or mouse input.
-        if let Some(event) =
-            NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
-                NSEventType::ApplicationDefined, NSPoint::new(0.0, 0.0),
-                NSEventModifierFlags::empty(), 0.0, 0, None, 0, 0, 0,
-            )
-        {
-            NSApplication::sharedApplication(main).postEvent_atStart(&event, false);
         }
     }
 }

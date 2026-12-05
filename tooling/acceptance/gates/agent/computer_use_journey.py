@@ -831,7 +831,7 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                         native_log = re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(errors="replace"))
                         addresses = re.findall(r'native_address=Some\("(0x[0-9a-f]+)"\)', native_log)
                         require(bool(addresses), "Original native window address was not observed")
-                        diagnostic = Path("/tmp/pt-wrapper-native-owner-15.txt")
+                        diagnostic = Path("/tmp/pt-wrapper-native-owner-16.txt")
                         with diagnostic.open("w") as output:
                             try:
                                 subprocess.run(
@@ -842,11 +842,19 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                             except subprocess.TimeoutExpired:
                                 output.write("\nNative owner diagnostic reached its ten-second bound.\n")
                         raw = diagnostic.read_text(errors="replace")
-                        direct = re.findall(r"^\s+\d+ (0x[0-9a-f]+) \[80\]", raw, re.MULTILINE)
-                        pools = re.findall(r"<@autoreleasepool content (0x[0-9a-f]+)>", raw)
-                        allocation = Path("/tmp/pt-wrapper-native-allocation-15.txt")
+                        pools = re.findall(
+                            r"^      \d+ <@autoreleasepool content (0x[0-9a-f]+)>",
+                            raw, re.MULTILINE,
+                        )
+                        # Only immediate references name a direct holder.
+                        # Nested pools can retain an unrelated main window.
+                        direct = re.findall(
+                            r"^      \d+ <[^>\n]* (0x[0-9a-f]+)> \[(?:48|64|80|96)\]",
+                            raw, re.MULTILINE,
+                        )
+                        allocation = Path("/tmp/pt-wrapper-native-allocation-16.txt")
                         with allocation.open("w") as output:
-                            for address in list(dict.fromkeys([*direct[:2], *pools[:2]])):
+                            for address in list(dict.fromkeys([addresses[-1], *pools[:1], *direct[:2]])):
                                 try:
                                     subprocess.run(
                                         ["/usr/bin/malloc_history", str(runner.tauri_driver.process_id),
@@ -855,7 +863,7 @@ def run_computer_use(runner: AgentNativeJourney) -> None:
                                     )
                                 except subprocess.TimeoutExpired:
                                     output.write("\nAllocation diagnosis reached its ten-second bound.\n")
-                        stack = Path("/tmp/pt-wrapper-native-stacks-15.txt")
+                        stack = Path("/tmp/pt-wrapper-native-stacks-16.txt")
                         subprocess.run(
                             ["/usr/bin/sample", str(runner.tauri_driver.process_id), "1", "1",
                              "-file", str(stack)],
