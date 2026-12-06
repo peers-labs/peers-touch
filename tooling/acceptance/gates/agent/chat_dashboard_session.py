@@ -7,6 +7,7 @@ import json
 import selectors
 import subprocess
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 from tooling.acceptance.gates.agent.native_agent_runner import REPO_ROOT, require
@@ -19,6 +20,7 @@ class ChatDashboardSession:
         self.model_access_fixtures: dict[str, dict[str, Any]] = {}
         self.live_provider_fixtures: dict[str, dict[str, Any]] = {}
         self.personal_provider_policy_fixture: dict[str, Any] | None = None
+        self.native_cli_prepared = False
 
     def start(self) -> None:
         self.process = subprocess.Popen(
@@ -29,6 +31,7 @@ class ChatDashboardSession:
         self.call("start", {
             "stationUrl": self.runner.station_url,
             "sourceCommit": self.runner.runtime_manifest["source"]["commit"],
+            "sourceWorkspaceDigest": self.runner.runtime_manifest["source"].get("workspaceDigest", ""),
             # Committed disposable Dashboard operator, not vendor credentials.
             "username": "peers", "password": "peers",
         })
@@ -43,8 +46,12 @@ class ChatDashboardSession:
             selector.register(self.process.stdout, selectors.EVENT_READ)
             require(bool(selector.select(90)), f"Dashboard {action} timed out")
         response = json.loads(self.process.stdout.readline())
-        if response.get("ok") is not True and response.get("screenshot"):
-            self.runner.screenshots["dashboard-first-failure"] = base64.b64decode(
+        if response.get("screenshot"):
+            value = response.get("value")
+            provider_id = value.get("providerId", "") if isinstance(value, dict) else ""
+            capture = (f"dashboard-{action}-{provider_id}" if response.get("ok") is True
+                       else "dashboard-first-failure")
+            self.runner.screenshots[capture] = base64.b64decode(
                 response["screenshot"], validate=True,
             )
         require(response.get("ok") is True,
@@ -74,6 +81,39 @@ class ChatDashboardSession:
     def delete_fixture(self, provider_id: str) -> None:
         provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
         self.api("provider/delete", {"provider_id": provider_id, "version": provider["version"]})
+
+    def create_native_cli_fixture(self, name: str) -> dict[str, Any]:
+        """Use the original native-account UI and the adapter's real discovery."""
+        adapter_id = self.runner.profile_env.get("PT_CLI_ADAPTER_ID", "trae-cli")
+        reference = self.runner.profile_env.get("PT_CLI_NATIVE_ACCOUNT_FILES_FILE", "")
+        require(bool(reference) and Path(reference).is_absolute() and Path(reference).is_file(),
+                "The selected Profile requires PT_CLI_NATIVE_ACCOUNT_FILES_FILE")
+        files = json.loads(Path(reference).read_text(encoding="utf-8"))
+        require(isinstance(files, list) and 0 < len(files) <= 8
+                and all(isinstance(file, dict) and isinstance(file.get("path"), str)
+                        and isinstance(file.get("source"), str)
+                        and Path(file["source"]).is_absolute()
+                        and Path(file["source"]).is_file() for file in files),
+                "The Profile's native account file references are invalid")
+        # The browser owns the actual created IDs even when account/discovery fails.
+        self.native_cli_prepared = True
+        result = self.call("create-native-cli", {
+            "adapterId": adapter_id, "name": name, "accountFiles": files,
+        })
+        require(isinstance(result, dict) and result.get("ready") is True
+                and result.get("credentialWriteOnly") is True
+                and bool(result.get("recordId")) and bool(result.get("modelIds"))
+                and result.get("receiver", {}).get("visible") is True
+                and result["receiver"].get("selectedName") == name
+                and result["receiver"].get("visibleModelCount") == len(result["modelIds"])
+                and result["receiver"].get("pendingAccountFiles") == 0,
+                "The original native CLI configuration is not ready")
+        access = self.api("access/get", {"provider_id": result["providerId"]})["access"]
+        self.api("access/set", {**access, "grants": [{
+            "actor_ptid": self.runner.actor_ptid, "all_actors": False,
+            "all_models": True, "model_id": "",
+        }]})
+        return result
 
     def prepare_personal_provider_policy(self) -> dict[str, Any]:
         """Temporarily enable the original owned-connection recovery fixture."""
@@ -289,6 +329,8 @@ class ChatDashboardSession:
             ("model access", self.restore_model_access),
             ("live providers", self.restore_live_providers),
             ("personal Provider policy", self.restore_personal_provider_policy),
+            ("native CLI profiles", lambda: self.call("cleanup-native-cli")
+             if self.native_cli_prepared else None),
         ):
             try:
                 restore()

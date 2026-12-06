@@ -656,6 +656,84 @@ class StationAttestationOwnerTests(unittest.TestCase):
             )
             run.close()
 
+    def test_development_local_attestation_preserves_exact_dirty_source(self) -> None:
+        workspace_digest = "sha256:" + "a" * 64
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            worktree = root / "repo"
+            worktree.mkdir()
+            store = EvidenceStore(root / "artifacts", worktree=worktree)
+            run = store.begin_run("test-gate", source={})
+            with patch.dict(os.environ, run.subprocess_environment(os.environ)), patch(
+                "tooling.acceptance.core.attestation.REPO_ROOT", worktree,
+            ), patch(
+                "tooling.acceptance.core.attestation.read_service_version",
+                return_value={"build_commit": "abcdef123456", "build_workspace_digest": workspace_digest},
+            ), patch(
+                "tooling.acceptance.core.attestation._local_source_identity",
+                return_value=("abcdef123456", workspace_digest, "proto-digest"),
+            ):
+                attestation = produce_station_attestation(
+                    environment_id="test", run_id="run-1", service_id="station",
+                    station_url="http://127.0.0.1:18080",
+                    profile_env={"PT_STATION_MODE": "local"},
+                    execution_policy="development",
+                )
+                self.assertFalse(attestation.is_clean_workspace)
+                self.assertEqual(attestation.workspace_digest, workspace_digest)
+                path = store.resolve(ArtifactRef.from_dict(attestation.artifact_ref))
+                self.assertEqual(json.loads(path.read_text())["workspaceDigest"], workspace_digest)
+                with self.assertRaisesRegex(BlockedError, "workspace is dirty"):
+                    produce_station_attestation(
+                        environment_id="test", run_id="run-1", service_id="station",
+                        station_url="http://127.0.0.1:18080",
+                        profile_env={"PT_STATION_MODE": "local"},
+                        execution_policy="acceptance",
+                    )
+            run.close()
+
+    def test_development_rejects_missing_or_stale_live_workspace_digest(self) -> None:
+        workspace_digest = "sha256:" + "a" * 64
+        for live_digest in ["", "sha256:" + "b" * 64]:
+            with self.subTest(live_digest=live_digest), patch(
+                "tooling.acceptance.core.attestation.read_service_version",
+                return_value={"build_commit": "abcdef123456", "build_workspace_digest": live_digest},
+            ), patch(
+                "tooling.acceptance.core.attestation._local_source_identity",
+                return_value=("abcdef123456", workspace_digest, "proto-digest"),
+            ):
+                with self.assertRaisesRegex(BlockedError, "live build workspace digest differs"):
+                    produce_station_attestation(
+                        environment_id="test", run_id="run-1", service_id="station",
+                        station_url="http://127.0.0.1:18080",
+                        profile_env={"PT_STATION_MODE": "local"},
+                        execution_policy="development",
+                    )
+
+    def test_development_refuses_remote_or_unbound_dirty_attestation(self) -> None:
+        for mode, workspace_digest in [
+            ("remote", "sha256:" + "a" * 64),
+            ("local", "dirty"),
+            ("local", "sha256:invalid"),
+        ]:
+            with self.subTest(mode=mode, workspace_digest=workspace_digest), patch(
+                "tooling.acceptance.core.attestation.read_service_version",
+                return_value={"build_commit": "abcdef123456"},
+            ), patch(
+                "tooling.acceptance.core.attestation._local_source_identity",
+                return_value=("abcdef123456", workspace_digest, "proto-digest"),
+            ):
+                with self.assertRaisesRegex(BlockedError, "workspace is dirty"):
+                    produce_station_attestation(
+                        environment_id="test", run_id="run-1", service_id="station",
+                        station_url="http://station.example",
+                        profile_env={"PT_STATION_MODE": mode, "PT_STATION_DEPLOY_ENV": "test"},
+                        remote_source_identity_provider=lambda _: (
+                            "abcdef123456", workspace_digest, "proto-digest",
+                        ),
+                        execution_policy="development",
+                    )
+
     def test_dirty_station_deployment_blocks(self) -> None:
         with patch(
             "tooling.acceptance.core.attestation.read_service_version",

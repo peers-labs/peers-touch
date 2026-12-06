@@ -26,7 +26,7 @@ function uniqueOwner(elements: HTMLElement[], detail: string, inactiveBoundary?:
   requirePresentation(visible(elements[0], inactiveBoundary), `${detail}:hidden-owner`);
   return elements[0];
 }
-/** SocialChatPage owns the settled leaf and intentionally inerts both retained tracks. */
+/** SocialChatPage retains the catalog and pauses main only for a covering leaf. */
 function inactiveThreadTracks(pane: HTMLElement, conversation: HTMLElement, panel: HTMLElement) {
   const layout = pane.closest<HTMLElement>('[data-social-chat-layout]');
   const main = pane.closest<HTMLElement>('.sc-chat-work__body');
@@ -44,9 +44,12 @@ function inactiveThreadTracks(pane: HTMLElement, conversation: HTMLElement, pane
     || leaf.dataset.visible !== 'true' || leaf.getAttribute('aria-hidden') !== 'false'
     || leaf.hasAttribute('inert')
     || [catalog, leaf].some(track => track.closest('[data-social-chat-layout]') !== layout)
-    || [main, catalog].some(track => track.getAttribute('aria-hidden') !== 'true'
-      || !track.hasAttribute('inert'))) return undefined;
-  return { main, catalog };
+    || catalog.getAttribute('aria-hidden') !== 'true' || !catalog.hasAttribute('inert')
+    || !['true', 'false'].includes(leaf.dataset.docked ?? '')) return undefined;
+  const docked = leaf.dataset.docked === 'true';
+  if (docked ? main.getAttribute('aria-hidden') !== 'false' || main.hasAttribute('inert')
+    : main.getAttribute('aria-hidden') !== 'true' || !main.hasAttribute('inert')) return undefined;
+  return { main: docked ? undefined : main, catalog };
 }
 function tileTone(avatar: HTMLElement | undefined, imageBackdrop = false) {
   if (!avatar) return acquired<string>(undefined);
@@ -153,7 +156,8 @@ export function observeMessagingPresentation(
       accepted: true as const,
       ...(inactive && thread ? { inactiveTracks: {
         owner: 'desktop.SocialChatPage' as const, conversationId, threadRootId: thread.rootId,
-        navigationProgress: 1, leafProgress: 1, main: 'inert' as const, catalog: 'inert' as const,
+        navigationProgress: 1, leafProgress: 1,
+        main: inactive.main ? 'inert' as const : 'interactive' as const, catalog: 'inert' as const,
       } } : {}),
       conversation: {
         name: label(conversation, '.sc-session-row__name-text', inactive?.catalog),

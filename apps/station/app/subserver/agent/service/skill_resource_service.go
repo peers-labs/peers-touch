@@ -7,10 +7,13 @@ import (
 	"errors"
 	"net/http"
 	"path"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	runtimev1 "github.com/peers-labs/peers-touch/packages/sdk/go/runtime/v1"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
@@ -28,6 +31,67 @@ const (
 type preparedSkillResource struct {
 	row     persistence.SkillResource
 	content []byte
+}
+
+// PrepareNativeSkillPackages reads the original Actor's pinned, authorized
+// Skill revisions. Client-owned metadata cannot become Station-readable bytes.
+func (s *SkillService) PrepareNativeSkillPackages(
+	ctx context.Context, actor, agent string, authorized *AuthorizedCapabilitySet,
+) ([]*runtimev1.SkillPackage, error) {
+	if authorized == nil || authorized.ActorID != actor || authorized.AgentID != agent {
+		return nil, capabilityStateError("native Skill selection lacks original authority", nil)
+	}
+	var packages []*runtimev1.SkillPackage
+	for _, capability := range authorized.Sources(model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_SKILL) {
+		id := strings.TrimPrefix(capability.Manifest.GetCapabilityId(), "skill:")
+		version, err := strconv.Atoi(capability.Manifest.GetVersion())
+		if id == "" || version <= 0 || err != nil {
+			return nil, capabilityStateError("native Skill revision is invalid", err)
+		}
+		sourceCtx, row, err := s.consumableSkillSource(ctx, actor, agent, id)
+		if err != nil {
+			return nil, err
+		}
+		manifest, err := s.GetSkillAtVersion(sourceCtx, row.AgentID, id, version)
+		if err != nil {
+			return nil, err
+		}
+		body := []byte(manifest.Content)
+		sum := sha256.Sum256(body)
+		pack := &runtimev1.SkillPackage{
+			SkillId: id, Version: strconv.Itoa(version), Name: capability.Manifest.GetDisplayMetadata().GetName(),
+			Files: []*runtimev1.SkillFile{{Path: "SKILL.md", Sha256: hex.EncodeToString(sum[:]),
+				Size: uint64(len(body)), Content: body, ExecutionOwner: "station"}},
+		}
+		resources, err := s.ListSkillResources(sourceCtx, row.AgentID, id, version)
+		if err != nil {
+			return nil, err
+		}
+		for _, resource := range resources {
+			actual, content, err := s.ReadSkillResourceForActor(ctx, actor, agent, id, version, resource.Path)
+			if err != nil {
+				return nil, err
+			}
+			if actual.ContentHash != resource.ContentHash || actual.Size != resource.Size ||
+				actual.ExecutionOwner != resource.ExecutionOwner {
+				return nil, capabilityStateError("native Skill resource revision changed", nil)
+			}
+			pack.Files = append(pack.Files, &runtimev1.SkillFile{
+				Path: actual.Path, Sha256: actual.ContentHash, Size: actual.Size,
+				Content: content, ExecutionOwner: "station",
+			})
+		}
+		sort.Slice(pack.Files, func(i, j int) bool { return pack.Files[i].Path < pack.Files[j].Path })
+		pack.Sha256, err = runtimev1.SkillPackageHash(pack)
+		if err != nil {
+			return nil, err
+		}
+		packages = append(packages, pack)
+	}
+	if err := runtimev1.ValidateSkillPackages(packages); err != nil {
+		return nil, capabilityStateError("native Skill package is not deliverable", err)
+	}
+	return packages, nil
 }
 
 func validateSkillResourcePath(value string) (string, error) {

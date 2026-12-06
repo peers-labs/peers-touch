@@ -45,9 +45,13 @@ export function ImageViewer({resource,open,onDismiss}:ImageViewerProps) {
     <div className="pt-image-viewport"><Image resource={resource} style={{transform:`scale(${zoom}) rotate(${rotation}deg)`}} /></div>
   </Dialog>;
 }
-export interface HtmlPreviewProps { html: string; label: string; height?: number|string; }
-export function HtmlPreview({html,label,height=320}:HtmlPreviewProps) {
-  const document=`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'"><meta charset="utf-8">${html}`;
+export interface HtmlPreviewProps { html: string; label: string; height?: number|string; resources?: 'inline'|'embedded'; }
+export function HtmlPreview({html,label,height=320,resources='inline'}:HtmlPreviewProps) {
+  // Captured dependencies are embedded data, never HTTP or filesystem URLs.
+  const policy=resources==='embedded'
+    ? "default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'"
+    : "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'";
+  const document=`<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}"><meta charset="utf-8">${html}`;
   return <iframe className="pt-html-preview" title={label} sandbox="" referrerPolicy="no-referrer" srcDoc={document}
     style={{width:'100%',height,border:'1px solid var(--pt-border)',borderRadius:'var(--pt-radius-md)'}} />;
 }

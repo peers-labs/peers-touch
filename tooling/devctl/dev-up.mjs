@@ -70,7 +70,7 @@ function ensureComposeEnv(root, options) {
     const registry = options.imageRegistry.replace(/\/$/u, '');
     const registryOverrides = [
       ['PEERS_POSTGRES_IMAGE', `${registry}/pgvector/pgvector:pg16`],
-      ['PEERS_STATION_BUILDER_IMAGE', `${registry}/library/golang:1.24`],
+      ['PEERS_STATION_BUILDER_IMAGE', `${registry}/library/golang:1.26-bookworm`],
       ['PEERS_STATION_BASE_IMAGE', `${registry}/library/ubuntu:22.04`],
     ];
     for (const [key, value] of registryOverrides) {

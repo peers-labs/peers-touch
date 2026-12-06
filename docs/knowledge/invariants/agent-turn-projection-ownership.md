@@ -79,6 +79,16 @@ Live and recovery source envelopes retain the Station and Session-epoch fence.
 History completeness requires the authorized first/last/count snapshot.
 Only verified eventless history has an explained legacy view.
 
+Trailing native activity updates retain the last model text as the answer when
+the last non-native reading row is text. An intervening ToolCall/result still
+keeps preceding text in process. Splitting never reorders or mutates the original
+rows; late native items remain in the process/export sequence.
+
+Tool presentation compares canonical decision revisions numerically with BigInt
+before applying status or device enrichment. A newer decimal revision crossing
+a digit boundary must not be rejected by string ordering. Same-terminal device
+enrichment retains the original receipt arguments/result bytes.
+
 The reading runtime consumes every original sequence before publishing UI state.
 Live text publication is bounded to a 16 ms paint budget; tool, attempt, terminal
 and replay fences flush the preceding buffered text. Replay reconciliation reads

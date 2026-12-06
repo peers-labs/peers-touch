@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -207,14 +208,7 @@ def _local_source_identity() -> tuple[str, str, str]:
         text=True,
         check=True,
     ).stdout.strip()
-    status = subprocess.run(
-        ["git", "status", "--porcelain"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-    return commit, "clean" if not status else "dirty", source_proto_digest(REPO_ROOT)
+    return commit, source_workspace_digest(REPO_ROOT), source_proto_digest(REPO_ROOT)
 
 
 def produce_station_attestation(
@@ -226,6 +220,7 @@ def produce_station_attestation(
     profile_env: dict[str, str],
     require_runtime_identity: bool = False,
     remote_source_identity_provider: RemoteSourceIdentityProvider | None = None,
+    execution_policy: str = "acceptance",
 ) -> ServiceAttestation:
     return produce_service_attestation(
         environment_id=environment_id,
@@ -238,6 +233,7 @@ def produce_station_attestation(
         producer="station-deployment",
         require_runtime_identity=require_runtime_identity,
         remote_source_identity_provider=remote_source_identity_provider,
+        execution_policy=execution_policy,
     )
 
 
@@ -254,7 +250,10 @@ def produce_service_attestation(
     require_runtime_identity: bool = False,
     remote_source_identity_provider: RemoteSourceIdentityProvider | None = None,
     runtime_version_provider: RuntimeVersionProvider | None = None,
+    execution_policy: str = "acceptance",
 ) -> ServiceAttestation:
+    if execution_policy not in {"acceptance", "development"}:
+        raise ProvisioningError(f"Unknown service execution policy: {execution_policy!r}")
     del run_id
     version = (
         runtime_version_provider(deployment_environment)
@@ -325,7 +324,12 @@ def produce_service_attestation(
                 observed={"commit": live_commit, "endpoint": endpoint},
             ),
         )
-    if workspace_digest != "clean":
+    development_source = (
+        execution_policy == "development"
+        and mode == "local"
+        and re.fullmatch(r"sha256:[0-9a-f]{64}", workspace_digest) is not None
+    )
+    if workspace_digest != "clean" and not development_source:
         raise BlockedError(
             reason=f"Service {service_id!r} deployment workspace is dirty",
             resource=f"service-attestation:{service_id}",
@@ -335,6 +339,19 @@ def produce_service_attestation(
                 resource=f"service-attestation:{service_id}",
                 expected={"workspaceDigest": "clean", "deployment": deployment_environment},
                 observed={"workspaceDigest": workspace_digest, "commit": deployed_commit},
+            ),
+        )
+    live_workspace_digest = str(version.get("build_workspace_digest") or "")
+    if mode == "local" and (development_source or live_workspace_digest) and live_workspace_digest != workspace_digest:
+        raise BlockedError(
+            reason=f"Service {service_id!r} live build workspace digest differs from its checked source",
+            resource=f"service-attestation:{service_id}",
+            diagnostic=ResourceDiagnostic.observed(
+                owner=producer,
+                recovery_action=f"Rebuild the assigned local {service_kind} through its original runtime owner, then compare live and checked source digests.",
+                resource=f"service-attestation:{service_id}",
+                expected={"workspaceDigest": workspace_digest, "commit": deployed_commit},
+                observed={"workspaceDigest": live_workspace_digest or "missing", "commit": live_commit},
             ),
         )
 

@@ -119,6 +119,7 @@ vi.mock('@/components/chat/composer/useChatAttachmentDrafts', async importOrigin
   return { ...actual, useChatAttachmentDrafts: (options: Parameters<typeof actual.useChatAttachmentDrafts>[0]) =>
     harness.realAttachments ? actual.useChatAttachmentDrafts(options) : ({
     drafts: [], readyAttachments: [], uploading: false, failed: false,
+    getInputScope: () => options.conversationId,
     addFiles: vi.fn(), appendPickedAttachment: vi.fn(), appendReadyAttachment: vi.fn(),
     removeDraft: vi.fn(), retryDraft: vi.fn(),
     describeDrafts: () => harness.localAttachments,
@@ -133,7 +134,8 @@ vi.mock('@/components/chat/composer/useChatVoiceRecorder', () => ({
     recording: false, recordingSeconds: 0, startRecording: vi.fn(), stopRecording: vi.fn(),
   }),
 }));
-vi.mock('@/kernel/frontendRuntimeProfiler', () => ({
+vi.mock('@/kernel/frontendRuntimeProfiler', async importOriginal => ({
+  ...await importOriginal<typeof import('@/kernel/frontendRuntimeProfiler')>(),
   markTextInputIntent: () => null, markTextInputVisible: vi.fn(), scheduleAfterPaint: vi.fn(),
 }));
 

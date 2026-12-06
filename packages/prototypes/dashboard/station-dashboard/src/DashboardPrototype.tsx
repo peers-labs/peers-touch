@@ -57,6 +57,7 @@ import {
 import "./index.css";
 import { ModelServiceAdminWireflow, ModelServiceWireflowTheme } from '../../../shared/ModelServiceWireflow';
 import { isModelWireflow } from '../../../shared/modelServiceWireflowState';
+import { AIProviderSettingsPrototype } from './AIProviderSettingsPrototype';
 
 const { Text, Title } = Typography;
 const { TextArea } = Input;
@@ -198,6 +199,13 @@ function NavButton({
 }
 
 export function DashboardPrototype() {
+  if (new URLSearchParams(location.search).get('surface') === 'ai-provider-settings') {
+    return <AIProviderSettingsPrototype />;
+  }
+  return <StationDashboardPrototype />;
+}
+
+function StationDashboardPrototype() {
   const [messageApi, contextHolder] = message.useMessage();
   const [operatorView, setOperatorView] = useState<OperatorView>("station");
   const [stationPage, setStationPage] = useState<StationPage>(isModelWireflow() ? "models" : "overview");

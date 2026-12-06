@@ -449,6 +449,7 @@ class MakeDesktopLauncher(AppLauncher):
         self.log_path: Path | None = None
         self._launch_environment: dict[str, str] | None = None
         self._runtime_profile_root: Path | None = None
+        self._retained_runtime_logs = b""
 
     @property
     def metadata(self) -> AppLaunchMetadata:
@@ -518,6 +519,11 @@ class MakeDesktopLauncher(AppLauncher):
                         "make desktop exited before native readiness "
                         f"(code {return_code}): {self._log_tail()}"
                     )
+                if return_code is None:
+                    # devctl completes only after the original renderer has
+                    # mounted. A WebDriver listener alone is not readiness.
+                    time.sleep(0.25)
+                    continue
                 try:
                     urllib.request.urlopen(
                         f"{_webdriver_url('127.0.0.1', self.port)}/status",
@@ -587,6 +593,7 @@ class MakeDesktopLauncher(AppLauncher):
                 self._log_file = None
         if self._runtime_profile_root is not None:
             try:
+                self._retained_runtime_logs = self.managed_runtime_log_bytes()
                 shutil.rmtree(self._runtime_profile_root)
             except FileNotFoundError:
                 pass
@@ -611,7 +618,7 @@ class MakeDesktopLauncher(AppLauncher):
     def managed_runtime_log_bytes(self) -> bytes:
         """Read bounded native logs while the owned runtime profile exists."""
         if self._runtime_profile_root is None:
-            return b""
+            return self._retained_runtime_logs
         logs = self._runtime_profile_root / "logs"
         chunks: list[bytes] = []
         for name in ("desktop-app-tauri.log", "desktop-app-vite.log"):

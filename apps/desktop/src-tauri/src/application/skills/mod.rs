@@ -129,6 +129,7 @@ fn skill_execution_owner_json(owner: i32) -> &'static str {
     match model::agent::ToolExecutionOwner::try_from(owner).unwrap_or_default() {
         model::agent::ToolExecutionOwner::Station => "station",
         model::agent::ToolExecutionOwner::ClientCapability => "client_capability",
+        model::agent::ToolExecutionOwner::NativeAgent => "native_agent",
         model::agent::ToolExecutionOwner::Unspecified => "unspecified",
     }
 }

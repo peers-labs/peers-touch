@@ -352,6 +352,14 @@ present → absent；窗口/sheet 数量只是其它窗口诊断，不能替代�
 
 ### 1.6 Linux Candidate Cell Preflight Baseline
 
+本机开发使用现有 `LocalDesktopRuntimeBinding` 的 Make、源码核对、文件与
+清理实现；`LocalLinuxRuntimeBinding` 通过 `LocalX11Session` 持有独立
+Xvfb/Openbox。`PT_ACCEPTANCE_NATIVE_LOCAL=1` 明确选择这条开发路径，
+且 `PT_ACCEPTANCE_EXECUTION_POLICY=development` 必须同时成立。原
+Native Agent runner 仍创建服务绑定 session、使用 Linux X11 adapter 和
+原生 element-click 驱动。虚拟显示跨 Scenario 和必要客户端重启保留，
+所有客户端退出后才回收。正式 Linux Cell 继续使用下述资格与来源要求。
+
 通用 Harness 的脚本与 HTTP transport timeout 只作用于当前调用。调用前读取
 原值，在成功、脚本错误、超时和 readiness 等待结束后恢复；嵌套调用恢复到
 其外层值。后续同步 DOM 观测不得继承前一个长耗时 Harness 的 timeout。

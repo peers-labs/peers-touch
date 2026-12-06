@@ -103,8 +103,14 @@ func RegisterTurnArtifactReadTool(registry *ToolRegistryService, turns *TurnServ
 			if err != nil {
 				return nil, err
 			}
-			if _, _, err := resolveToolArtifactReceipt(db, meta.ActorID, meta.ConversationID, artifact); err != nil {
-				return nil, err
+			if artifact.GetNativeSource() != nil {
+				if _, err := resolveNativeArtifactSourceTx(db, meta.ActorID, meta.ConversationID, artifact); err != nil {
+					return nil, err
+				}
+			} else {
+				if _, _, err := resolveToolArtifactReceipt(db, meta.ActorID, meta.ConversationID, artifact); err != nil {
+					return nil, err
+				}
 			}
 			if !isToolTextMIME(artifact.GetMimeType()) || input.Offset > artifact.GetSize() {
 				return nil, toolObservationError("this original is not UTF-8 text or the offset exceeds its length")

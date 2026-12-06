@@ -57,6 +57,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	runtimev1 "github.com/peers-labs/peers-touch/packages/sdk/go/runtime/v1"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
@@ -88,6 +89,7 @@ type TurnConfig struct {
 	MaxRetries                int
 	Provider                  string
 	Model                     string
+	ExecutionSelection        *model.ExecutionSelection
 	ProviderConfigVersion     string
 	modelSelectionSource      string
 	CapabilitySourceVersion   string
@@ -114,6 +116,7 @@ type TurnConfig struct {
 	RuntimeKind               model.RuntimeKind
 	RuntimeProfileID          string
 	PinnedRuntimeSnapshot     *model.RuntimeSnapshot
+	reviewRuntimeSnapshot     *model.RuntimeSnapshot
 	ToolApprovalRecovery      *model.ToolApprovalRecoverySnapshot
 	PinnedReadinessSnapshot   *model.CapabilityReadinessSnapshot
 	PinnedAgentDefinition     *domain.Agent
@@ -121,6 +124,9 @@ type TurnConfig struct {
 	AgentDefinitionVersion    uint64
 	Attachments               []*model.AgentAttachmentRef
 	AdmittedAttachments       []AdmittedAttachment
+	nativeSkills              []*runtimev1.SkillPackage
+	nativeContexts            []*runtimev1.ContextInput
+	nativeInputFiles          []*runtimev1.InputFile
 	ToolObservations          []ToolMediaObservation `json:"-"`
 	RotationStrategy          domain.RotationStrategy
 	Depth                     int // Current delegation depth (0 = top-level).
@@ -159,8 +165,9 @@ type TurnEvent struct {
 	ToolName          string            `json:"toolName,omitempty"`
 	Arguments         string            `json:"arguments,omitempty"`
 	ApprovalID        string            `json:"approvalId,omitempty"`
+	ApprovalContext   string            `json:"approvalContext,omitempty"`
 	DecisionID        string            `json:"decisionId,omitempty"`
-	DecisionRevision  uint64            `json:"decisionRevision,omitempty"`
+	DecisionRevision  uint64            `json:"decisionRevision,string,omitempty"`
 	ExpiresAt         string            `json:"expiresAt,omitempty"`
 	Approved          bool              `json:"approved,omitempty"`
 	PayloadHash       string            `json:"payloadHash,omitempty"`
@@ -307,6 +314,8 @@ type TurnService struct {
 	capabilityReadiness   *CapabilityAuthorityReadinessService
 	turnAdmission         *TurnAdmissionService
 	attachmentAdmission   *AttachmentAdmissionService
+	logicalArtifacts      *LogicalArtifactService
+	artifactStorage       func() NativeArtifactStorage
 	externalRuntime       *ExternalRuntimeService
 	sandboxLocalTools     SandboxLocalToolRunner
 	resumeProviderCall    continuationProviderCall
@@ -331,6 +340,7 @@ type SandboxLocalToolRunner interface {
 		bindingRevision uint64,
 		toolName string,
 		rawArgs json.RawMessage,
+		stdin []byte,
 	) (*sandbox.ToolResult, error)
 }
 
@@ -350,6 +360,10 @@ func (s *TurnService) SetTurnAdmissionService(admission *TurnAdmissionService) {
 
 func (s *TurnService) SetAttachmentAdmissionService(admission *AttachmentAdmissionService) {
 	s.attachmentAdmission = admission
+}
+
+func (s *TurnService) SetLogicalArtifactService(artifacts *LogicalArtifactService) {
+	s.logicalArtifacts = artifacts
 }
 
 func (s *TurnService) SetExternalRuntimeService(runtime *ExternalRuntimeService) {
@@ -398,12 +412,7 @@ func (s *TurnService) ResolveTurnAdmission(
 			nil,
 		)
 	}
-	runtimeSnapshot, err := s.admissionResolver.Resolve(
-		ctx,
-		config.ActorID,
-		config.Provider,
-		config.Model,
-	)
+	runtimeSnapshot, err := s.resolveSelectedRuntime(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -413,6 +422,8 @@ func (s *TurnService) ResolveTurnAdmission(
 			config.ActorID,
 			config.ConversationID,
 			runtimeSnapshot.RuntimeKind,
+			runtimeSnapshot.ExecutionSelection,
+			runtimeSnapshot.ProviderConfigVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -427,11 +438,12 @@ func (s *TurnService) ResolveTurnAdmission(
 	if err := validateInputBudgetBeforePersistence(
 		s.compression,
 		effectiveBudget,
+		runtimeSnapshot.ExecutionSelection,
 		request.GetUserInput(),
 	); err != nil {
 		return nil, err
 	}
-	selection := &TurnModelSelection{config.Provider, config.Model, config.modelSelectionSource}
+	selection := selectionFromConfig(config)
 	if len(request.GetAttachments()) == 0 {
 		return selection, selection.validate()
 	}
@@ -452,6 +464,9 @@ func (s *TurnService) ResolveTurnAdmission(
 // SetToolDispatch injects the durable ToolDispatchService for F4 tool governance.
 func (s *TurnService) SetToolDispatch(td *ToolDispatchService) {
 	s.toolDispatch = td
+	if td != nil {
+		td.nativeAuthority = s.validateNativeApprovalAuthority
+	}
 }
 
 func (s *TurnService) SetChatTaskService(chatTasks *ChatTaskService) {
@@ -491,6 +506,9 @@ func NewTurnService(
 	}
 	if providerService != nil {
 		service.providerCall = providerService.Call
+	}
+	if convService != nil {
+		convService.hookOwner = service
 	}
 	return service
 }
@@ -827,6 +845,7 @@ func (s *TurnService) queuedTurnConfig(
 		MaxRetries:                maxRetries,
 		Provider:                  request.GetProvider(),
 		Model:                     request.GetModel(),
+		ExecutionSelection:        cloneExecutionSelection(request.GetExecutionSelection()),
 		Effort:                    request.GetEffort(),
 		ThinkingMode:              domain.ThinkingMode(request.GetThinkingMode()),
 		ClientCapabilitySessionID: request.GetClientCapabilitySessionId(),
@@ -945,7 +964,12 @@ func (s *TurnService) PullClientCapabilityRequests(
 	if s.toolDispatch == nil {
 		return nil, fmt.Errorf("tool dispatch not configured")
 	}
-	return s.toolDispatch.PullCapabilityRequests(ctx, actorID, deviceID, request)
+	response, err := s.toolDispatch.PullCapabilityRequests(ctx, actorID, deviceID, request)
+	if err != nil || response == nil || response.GetErrorCode() != 0 || s.externalRuntime == nil {
+		return response, err
+	}
+	response.NativeRuntimePipes, err = s.externalRuntime.pollNativeDevicePipes(ctx, actorID, deviceID, request)
+	return response, err
 }
 
 func (s *TurnService) DeclareClientResourceGrants(
@@ -1593,6 +1617,7 @@ func (s *TurnService) ExecuteTurn(ctx context.Context, config *TurnConfig, userI
 		if err := validateInputBudgetBeforePersistence(
 			s.compression,
 			config.RuntimeBudget,
+			config.ExecutionSelection,
 			userInput,
 		); err != nil {
 			return nil, err
@@ -1601,6 +1626,7 @@ func (s *TurnService) ExecuteTurn(ctx context.Context, config *TurnConfig, userI
 		s.compression,
 		admittedTurnID,
 		config.RuntimeBudget,
+		config.ExecutionSelection,
 		userInput,
 	); err != nil {
 		return nil, settleAdmissionFailure(maxInputTokensExhaustedReason, err)
@@ -1728,12 +1754,12 @@ func (s *TurnService) ExecuteTurn(ctx context.Context, config *TurnConfig, userI
 		return nil, settleRunningFailure("failed to load authorized capability set", err)
 	}
 	config.AvailableTools = restrictAuthorizedToolNames(
-		config.AuthorizedCapabilities.ToolNames(),
+		config.AuthorizedCapabilities.ToolNamesForSelection(config.ExecutionSelection),
 		config.RestrictedTools,
 	)
 	externalAgentRuntime :=
 		runtimeSnapshot.RuntimeKind == model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT
-	if externalAgentRuntime {
+	if externalAgentRuntime && !isNativeCLISelection(runtimeSnapshot.ExecutionSelection) {
 		config.AvailableTools = nil
 	}
 	if err := validateAuthorizedRuntimeCapabilities(
@@ -1798,6 +1824,27 @@ func (s *TurnService) ExecuteTurn(ctx context.Context, config *TurnConfig, userI
 		}
 	}
 
+	if err := s.admitAgentHookSupport(ctx, config); err != nil {
+		return nil, settleRunningFailure("Agent Hook support rejected before execution", err)
+	}
+	if config.Depth > 0 && !config.SkipUserMessage && config.processSource == nil {
+		payload := agentTurnHookPayload(config, "SubagentStart", "subagent-start:"+turnID)
+		payload.SubSessionId = config.ConversationID
+		_, err := s.dispatchAgentHookEvent(ctx, config, payload)
+		if err != nil {
+			return nil, settleRunningFailure("Agent Hook subagent start failed", err)
+		}
+	}
+	if !config.SkipUserMessage && config.processSource == nil && !isNativeCLISnapshot(config.reviewRuntimeSnapshot) {
+		hookInput, err := s.submitAgentHookInput(ctx, config, userInput)
+		if err != nil {
+			return nil, settleRunningFailure("Agent Hook input judgement failed", err)
+		}
+		if hookInput.Decision == "deny" {
+			return nil, settleRunningFailure("Agent Hook rejected input", agentHookDeniedError("UserPromptSubmit", hookInput))
+		}
+	}
+
 	// Step 5 — Load conversation messages.
 	messages, err := s.loadTurnContextMessages(ctx, config)
 	if err != nil {
@@ -1846,6 +1893,9 @@ func (s *TurnService) ExecuteTurn(ctx context.Context, config *TurnConfig, userI
 	}
 	if err := s.applyProcessSourceContext(ctx, db, config, assemblyResult); err != nil {
 		return nil, settleRunningFailure("process source authority rejected", err)
+	}
+	if err := s.appendAgentHookContext(ctx, config, assemblyResult); err != nil {
+		return nil, settleRunningFailure("Agent Hook context source rejected", err)
 	}
 
 	systemPromptHash := sha256Short(assemblyResult.SystemPrompt)
@@ -1963,6 +2013,17 @@ func (s *TurnService) ExecuteTurn(ctx context.Context, config *TurnConfig, userI
 			}); err != nil {
 				return nil, settleRunningFailure("failed to persist attachment omission event", err)
 			}
+		}
+	}
+	if externalAgentRuntime && isNativeCLISnapshot(config.reviewRuntimeSnapshot) {
+		if err := s.prepareExternalRuntimeExecutorInstructions(ctx, config, assemblyResult); err != nil {
+			return nil, settleRunningFailure("native instruction source is unavailable", err)
+		}
+		if err := s.prepareExternalRuntimeSkills(ctx, config, assemblyResult); err != nil {
+			return nil, settleRunningFailure("native Skill resources are unavailable", err)
+		}
+		if err := s.prepareExternalRuntimeInputs(config, assemblyResult); err != nil {
+			return nil, settleRunningFailure("native input resources are unavailable", err)
 		}
 	}
 	sortContextSegments(assemblyResult.Segments)
@@ -2172,21 +2233,6 @@ func (s *TurnService) finishTurnExecution(
 	s.nudgeState.IncrementTurnCounter()
 	s.nudgeState.IncrementIterCounter(toolIterations)
 
-	if s.reviewService != nil {
-		s.reviewService.CheckAndTriggerReview(
-			ctx,
-			s.nudgeState,
-			turnID,
-			config.ConversationID,
-			config.AgentID,
-			config.ActorID,
-			config.Provider,
-			config.Model,
-			messages,
-			false,
-		)
-	}
-
 	if s.nudgeState.ShouldTriggerMemoryReview() {
 		trace.ReviewTriggered = true
 	}
@@ -2204,6 +2250,16 @@ func (s *TurnService) finishTurnExecution(
 	}
 	if err := s.completeTurn(ctx, config, turnID, assistantResponse, toolIterations); err != nil {
 		return nil, err
+	}
+	if s.reviewService != nil {
+		reviewMessages := append(deepCopyMessages(messages), domain.Message{
+			Role: domain.MessageRoleAssistant, Content: assistantResponse,
+			TurnID: turnID, ConversationID: config.ConversationID,
+		})
+		s.reviewService.CheckAndTriggerReview(ctx, s.nudgeState, turnID,
+			config.ConversationID, config.AgentID, config.ActorID,
+			config.Provider, config.Model, reviewMessages, config.Depth > 0,
+			config.reviewRuntimeSnapshot)
 	}
 
 	// MemoryProvider hook: sync_turn — persist this turn to external backend.
@@ -2310,6 +2366,31 @@ func (s *TurnService) runCompression(
 
 	if err := s.validatePinnedRuntimeAuthority(ctx, config); err != nil {
 		return nil, nil, fmt.Errorf("validate runtime before pre-compression hook: %w", err)
+	}
+	compactionSource, err := json.Marshal(struct {
+		Messages []domain.Message
+		Prompt   string
+	}{messages, assemblyResult.SystemPrompt})
+	if err != nil {
+		return nil, nil, err
+	}
+	payload := agentTurnHookPayload(config, "PreCompact", "compact:"+turnID+":"+hashBytes(compactionSource))
+	outcome, err := s.dispatchAgentHookEvent(ctx, config, payload)
+	if err != nil {
+		return nil, nil, err
+	}
+	if outcome.Decision == "deny" {
+		// Refusing optional compression may leave a valid request. Preserve
+		// its original rows; only actual input-budget exhaustion ends the Turn.
+		request := &ProviderCallRequest{SystemPrompt: assemblyResult.SystemPrompt, Messages: messages,
+			Attachments: config.AdmittedAttachments, Tools: s.toolDefinitions(config.AvailableTools)}
+		if err := s.projectAgentHookInput(ctx, config, request); err != nil {
+			return nil, nil, err
+		}
+		if err := validateProviderRequestInputBudget(s.compression, turnID, config.RuntimeBudget, request); err != nil {
+			return nil, nil, errors.Join(agentHookDeniedError("PreCompact", outcome), err)
+		}
+		return messages, nil, nil
 	}
 
 	// MemoryProvider hook: on_pre_compress — let external backend archive before eviction.
@@ -2445,6 +2526,9 @@ func (s *TurnService) runCompression(
 			"reassemble governed context after compression: %w",
 			freshErr,
 		)
+	}
+	if err := s.appendAgentHookContext(ctx, config, freshAssembly); err != nil {
+		return nil, summaryCall, err
 	}
 	freshAssembly.Segments = append(
 		freshAssembly.Segments,
@@ -2804,26 +2888,27 @@ func (s *TurnService) executeSummaryLLM(
 	config *TurnConfig,
 	summaryPrompt string,
 ) (string, *domain.ProviderCallRecord, error) {
+	if isNativeCLISnapshot(config.PinnedRuntimeSnapshot) {
+		return "", nil, errcode.NewRuntimeIncompatibleCapability("model-summary", "native_agent_owns_context")
+	}
 	if err := s.validatePinnedRuntimeAuthority(ctx, config); err != nil {
 		return "", nil, err
 	}
 	providerReference := config.Provider
 	credentialID := ""
-	if !turnUsesCLIProvider(config) {
-		credential, err := s.credentialPool.Lease(
-			ctx,
-			config.ActorID,
-			config.Provider,
-			config.Model,
-			domain.RotationRoundRobin,
-		)
-		if err != nil {
-			return "", nil, fmt.Errorf("no credential for summary: %w", err)
-		}
-		providerReference = credential.CredentialID
-		credentialID = credential.CredentialID
-		defer s.credentialPool.Release(ctx, credential.CredentialID)
+	credential, err := s.credentialPool.Lease(
+		ctx,
+		config.ActorID,
+		config.Provider,
+		config.Model,
+		domain.RotationRoundRobin,
+	)
+	if err != nil {
+		return "", nil, fmt.Errorf("no credential for summary: %w", err)
 	}
+	providerReference = credential.CredentialID
+	credentialID = credential.CredentialID
+	defer s.credentialPool.Release(ctx, credential.CredentialID)
 
 	callStart := time.Now()
 	resp, err := s.callProviderWithRuntimeAuthority(ctx, config, &ProviderCallRequest{
@@ -2882,6 +2967,9 @@ func (s *TurnService) callProviderWithRuntimeAuthority(
 	// Initial calls and tool resumes share the same verified current-input
 	// projection, before budgeting and committing continuation input.
 	if err := s.projectProcessSourceInput(ctx, config, request); err != nil {
+		return nil, err
+	}
+	if err := s.projectAgentHookInput(ctx, config, request); err != nil {
 		return nil, err
 	}
 	if err := validateToolObservationCapabilities(config, request.ToolObservations); err != nil {
@@ -3173,23 +3261,6 @@ func (s *TurnService) memoryProvider() domain.MemoryProvider {
 	return s.memoryService.GetMemoryProvider()
 }
 
-func turnUsesCLIProvider(config *TurnConfig) bool {
-	if config == nil {
-		return false
-	}
-	capabilities := config.RuntimeCapabilities
-	if capabilities == nil && config.PinnedRuntimeSnapshot != nil {
-		capabilities = config.PinnedRuntimeSnapshot.GetCapabilities()
-	}
-	for _, resolution := range capabilities.GetResolution() {
-		if resolution.GetCapabilityId() == "runtime" &&
-			strings.EqualFold(resolution.GetReasonCode(), providerRuntimeCLI) {
-			return true
-		}
-	}
-	return false
-}
-
 func turnProviderAllowedRoots(config *TurnConfig) []string {
 	if config == nil || strings.TrimSpace(config.WorkspaceRoot) == "" {
 		return nil
@@ -3213,6 +3284,9 @@ func (s *TurnService) providerCallWithRetry(
 	systemPrompt string,
 	messages []domain.Message,
 ) (string, []ProviderToolCall, []domain.ProviderCallRecord, bool, error) {
+	if isNativeCLISnapshot(config.PinnedRuntimeSnapshot) {
+		return "", nil, nil, false, errcode.NewRuntimeIncompatibleCapability("model-call", "native_agent_requires_runtime_execution")
+	}
 
 	maxRetries := config.MaxRetries
 	if maxRetries <= 0 {
@@ -3233,13 +3307,9 @@ func (s *TurnService) providerCallWithRetry(
 	if trace.ToolDefinitionTokens == 0 {
 		trace.ToolDefinitionTokens = estimateToolDefinitionTokens(toolDefinitions)
 	}
-	cliProvider := turnUsesCLIProvider(config)
-
 	// Recover any cooled-down credentials before starting the retry loop.
-	if !cliProvider {
-		if recovered, _ := s.credentialPool.RecoverCooledDown(ctx); recovered > 0 {
-			logger.Infof(ctx, "credential recovery: %d credentials restored before provider call", recovered)
-		}
+	if recovered, _ := s.credentialPool.RecoverCooledDown(ctx); recovered > 0 {
+		logger.Infof(ctx, "credential recovery: %d credentials restored before provider call", recovered)
 	}
 
 	strategy := config.RotationStrategy
@@ -3263,36 +3333,34 @@ func (s *TurnService) providerCallWithRetry(
 
 		providerReference := providerID
 		var credential *domain.CredentialEntry
-		if !cliProvider {
-			leasedCredential, leaseErr := s.credentialPool.Lease(
-				ctx,
-				config.ActorID,
-				providerID,
-				config.Model,
-				strategy,
-			)
-			if leaseErr != nil {
-				logger.Errorf(ctx, "credential lease failed: turn_id=%s attempt=%d err=%v",
-					turnID, attempt, leaseErr)
+		leasedCredential, leaseErr := s.credentialPool.Lease(
+			ctx,
+			config.ActorID,
+			providerID,
+			config.Model,
+			strategy,
+		)
+		if leaseErr != nil {
+			logger.Errorf(ctx, "credential lease failed: turn_id=%s attempt=%d err=%v",
+				turnID, attempt, leaseErr)
 
-				// If no credential is available on a retry, it's fatal.
-				if attempt > 0 {
-					if lastProviderError != nil && lastClassified != nil {
-						return "", nil, providerCalls, false, errcode.NewProviderFailed(
-							config.Provider, config.Model, lastClassified.Reason.String(),
-							lastClassified.Retryable, lastProviderError,
-						)
-					}
-					return "", nil, providerCalls, false, errcode.New(errcode.AgentCredentialFailed,
-						http.StatusServiceUnavailable, "no credentials available after rotation", leaseErr)
+			// If no credential is available on a retry, it's fatal.
+			if attempt > 0 {
+				if lastProviderError != nil && lastClassified != nil {
+					return "", nil, providerCalls, false, errcode.NewProviderFailed(
+						config.Provider, config.Model, lastClassified.Reason.String(),
+						lastClassified.Retryable, lastProviderError,
+					)
 				}
-				return "", nil, providerCalls, false, leaseErr
+				return "", nil, providerCalls, false, errcode.New(errcode.AgentCredentialFailed,
+					http.StatusServiceUnavailable, "no credentials available after rotation", leaseErr)
 			}
-			credential = leasedCredential
-			providerReference = credential.CredentialID
-			logger.Infof(ctx, "credential leased: turn_id=%s attempt=%d credential_id=%s",
-				turnID, attempt, credential.CredentialID)
+			return "", nil, providerCalls, false, leaseErr
 		}
+		credential = leasedCredential
+		providerReference = credential.CredentialID
+		logger.Infof(ctx, "credential leased: turn_id=%s attempt=%d credential_id=%s",
+			turnID, attempt, credential.CredentialID)
 
 		callStart := time.Now()
 
@@ -3378,10 +3446,6 @@ func (s *TurnService) providerCallWithRetry(
 				turnID, attempt, resp.Model, resp.InputTokens, resp.OutputTokens, callDuration)
 			return resp.Content, resp.ToolCalls, providerCalls, resp.Streamed, nil
 		}
-		if cliProvider {
-			return "", nil, providerCalls, false, callErr
-		}
-
 		// Error classification and recovery decision.
 		classified := s.errorClassifier.Classify(
 			callErr,
@@ -3677,11 +3741,13 @@ func validateAuthorizedRuntimeCapabilities(
 func validateInputBudgetBeforePersistence(
 	compression *CompressionService,
 	budget *model.RuntimeBudget,
+	selection *model.ExecutionSelection,
 	userInput string,
 ) error {
 	limitTokens, actualTokens, err := inputBudgetUsage(
 		compression,
 		budget,
+		selection,
 		userInput,
 	)
 	if err != nil {
@@ -3697,11 +3763,13 @@ func validateAdmittedInputBudget(
 	compression *CompressionService,
 	turnID string,
 	budget *model.RuntimeBudget,
+	selection *model.ExecutionSelection,
 	userInput string,
 ) error {
 	limitTokens, actualTokens, err := inputBudgetUsage(
 		compression,
 		budget,
+		selection,
 		userInput,
 	)
 	if err != nil {
@@ -3720,8 +3788,18 @@ func validateAdmittedInputBudget(
 func inputBudgetUsage(
 	compression *CompressionService,
 	budget *model.RuntimeBudget,
+	selection *model.ExecutionSelection,
 	userInput string,
 ) (uint64, uint64, error) {
+	// Native CLI token limits belong to its model loop. Zero is the original
+	// admission's explicit absence of a Station token limit, not missing policy.
+	// Attachment, tool, transport and wall-time checks retain their own owners.
+	if budget != nil && budget.GetMaxInputTokens() == 0 && isNativeCLISelection(selection) {
+		if err := ValidateExecutionSelection(selection); err != nil {
+			return 0, 0, err
+		}
+		return 0, 0, nil
+	}
 	if budget == nil || budget.GetMaxInputTokens() == 0 {
 		return 0, 0, errcode.New(
 			errcode.AgentInvalidSourceState,
@@ -3990,6 +4068,30 @@ func (s *TurnService) processToolCalls(
 			})
 		}
 		if len(toolCalls) == 0 {
+			outcome, err := s.agentHookCompletion(ctx, config)
+			if err != nil {
+				return iterations, false, err
+			}
+			if outcome.Decision == "deny" {
+				messages = append(messages, domain.Message{
+					Role: domain.MessageRoleAssistant, Content: *responsePtr,
+				}, agentHookContinuationMessage(outcome))
+				response, calls, records, streamed, err := s.providerCallWithRetry(
+					ctx, config, turnID, trace, systemPrompt, messages)
+				trace.ProviderCalls = append(trace.ProviderCalls, records...)
+				if err != nil {
+					return iterations, false, err
+				}
+				*responsePtr, providerToolCalls = response, calls
+				if !streamed {
+					if err := s.emitTurnEvent(ctx, config, turnID, TurnEvent{
+						Type: "text", Text: response, Stage: "provider_call_completed",
+					}); err != nil {
+						return iterations, false, err
+					}
+				}
+				continue
+			}
 			break
 		}
 		if maxSteps := budget.GetMaxAgentSteps(); maxSteps > 0 &&
@@ -4086,6 +4188,9 @@ func (s *TurnService) processToolCalls(
 			ReadinessSnapshotID:       config.AuthorizedCapabilities.SnapshotID,
 			Deadline:                  time.Now().UTC().Add(localToolTimeout),
 			Calls:                     proposals,
+		}
+		if err := s.prepareAgentHookToolAdmission(ctx, config, &proposal); err != nil {
+			return iterations, false, err
 		}
 		unlockOwnership, err := s.lockTurnExecutionOwnership(ctx, turnID)
 		if err != nil {
@@ -4565,6 +4670,7 @@ func toolDecisionTurnEvent(decision ProposalDecision, iteration int) TurnEvent {
 			DecisionRevision: decision.DecisionRevision,
 			ExpiresAt:        expiresAt,
 			Iteration:        iteration,
+			ApprovalContext:  decision.AdditionalContext,
 		}
 	}
 	return TurnEvent{
@@ -4614,6 +4720,11 @@ func (s *TurnService) RunToolContinuationWorker(ctx context.Context) {
 
 	for {
 		now := time.Now()
+		if s.convService != nil {
+			if _, err := s.convService.ReconcileInterruptedAgentSessionHooks(ctx, now.Add(-125*time.Second)); err != nil {
+				logger.Errorf(ctx, "interrupted session Hook settlement failed: %v", err)
+			}
+		}
 		if _, err := s.toolDispatch.ReconcileApprovedClientDispatches(ctx); err != nil {
 			logger.Errorf(ctx, "approved client tool dispatch recovery failed: %v", err)
 		} else if !now.Before(nextTakeoverReconciliation) {
@@ -4666,84 +4777,28 @@ func (s *TurnService) executeReadyStationTools(ctx context.Context) error {
 		if claim == nil {
 			return nil
 		}
-		if claim.StationReceiptStatus != "" {
-			handled, err := s.toolDispatch.rejectAcceptanceStationReceiptIfNeeded(
-				ctx,
-				claim,
-			)
-			if err != nil {
-				return err
-			}
-			if handled {
-				continue
-			}
-			interrupted, err := s.toolDispatch.reachAcceptanceBarrier(
-				ctx,
-				claim.ActorID,
-				capabilityBarrierAppliedBeforeResult,
-			)
-			if err != nil {
-				return err
-			}
-			if interrupted {
-				return errCapabilityAcceptanceWorkerInterrupted
-			}
-			if err := s.persistAppliedStationToolContextEffects(
-				ctx,
-				claim,
-			); err != nil {
-				return err
-			}
-			if _, err := s.toolDispatch.CompleteStationToolExecution(
-				ctx,
-				claim,
-				"",
-				nil,
-			); err != nil {
-				return err
-			}
-			continue
+		if err := s.executeStationToolClaim(ctx, claim); err != nil {
+			return err
 		}
-		if claim.StationEffectStartedAt != nil &&
-			claim.ReplayPolicy !=
-				int32(model.ClientExecutionReplayPolicy_CLIENT_EXECUTION_REPLAY_POLICY_WITH_EXTERNAL_IDEMPOTENCY) {
-			if _, err := s.toolDispatch.RecordStationToolUnknownReceipt(
-				ctx,
-				claim,
-			); err != nil {
-				return err
-			}
-			if _, err := s.toolDispatch.CompleteStationToolExecution(
-				ctx,
-				claim,
-				"",
-				nil,
-			); err != nil {
-				return err
-			}
-			continue
+	}
+}
+
+func (s *TurnService) executeStationToolClaim(ctx context.Context, claim *persistence.ToolCall) error {
+	if claim.StationReceiptStatus != "" {
+		handled, err := s.toolDispatch.rejectAcceptanceStationReceiptIfNeeded(
+			ctx,
+			claim,
+		)
+		if err != nil {
+			return err
 		}
-		for _, barrier := range []string{
-			capabilityBarrierClaimBeforeDelivery,
-			capabilityBarrierPreparedBeforeEffect,
-		} {
-			interrupted, err := s.toolDispatch.reachAcceptanceBarrier(
-				ctx,
-				claim.ActorID,
-				barrier,
-			)
-			if err != nil {
-				return err
-			}
-			if interrupted {
-				return errCapabilityAcceptanceWorkerInterrupted
-			}
+		if handled {
+			return nil
 		}
-		interrupted, err := s.toolDispatch.reachAcceptanceTupleBarrier(
+		interrupted, err := s.toolDispatch.reachAcceptanceBarrier(
 			ctx,
 			claim.ActorID,
-			"R-05",
-			"B",
+			capabilityBarrierAppliedBeforeResult,
 		)
 		if err != nil {
 			return err
@@ -4751,52 +4806,140 @@ func (s *TurnService) executeReadyStationTools(ctx context.Context) error {
 		if interrupted {
 			return errCapabilityAcceptanceWorkerInterrupted
 		}
+		if err := s.persistAppliedStationToolContextEffects(
+			ctx,
+			claim,
+		); err != nil {
+			return err
+		}
+		if _, err := s.toolDispatch.CompleteStationToolExecution(
+			ctx,
+			claim,
+			"",
+			nil,
+		); err != nil {
+			return err
+		}
+		return nil
+	}
+	if claim.StationEffectStartedAt != nil &&
+		claim.ReplayPolicy !=
+			int32(model.ClientExecutionReplayPolicy_CLIENT_EXECUTION_REPLAY_POLICY_WITH_EXTERNAL_IDEMPOTENCY) {
+		if _, err := s.toolDispatch.RecordStationToolUnknownReceipt(
+			ctx,
+			claim,
+		); err != nil {
+			return err
+		}
+		if _, err := s.toolDispatch.CompleteStationToolExecution(
+			ctx,
+			claim,
+			"",
+			nil,
+		); err != nil {
+			return err
+		}
+		return nil
+	}
+	for _, barrier := range []string{
+		capabilityBarrierClaimBeforeDelivery,
+		capabilityBarrierPreparedBeforeEffect,
+	} {
+		interrupted, err := s.toolDispatch.reachAcceptanceBarrier(
+			ctx,
+			claim.ActorID,
+			barrier,
+		)
+		if err != nil {
+			return err
+		}
+		if interrupted {
+			return errCapabilityAcceptanceWorkerInterrupted
+		}
+	}
+	interrupted, err := s.toolDispatch.reachAcceptanceTupleBarrier(
+		ctx,
+		claim.ActorID,
+		"R-05",
+		"B",
+	)
+	if err != nil {
+		return err
+	}
+	if interrupted {
+		return errCapabilityAcceptanceWorkerInterrupted
+	}
 
-		db, err := s.getDB(ctx)
+	db, err := s.getDB(ctx)
+	if err != nil {
+		return err
+	}
+	var batch persistence.ToolBatch
+	if err := db.WithContext(ctx).
+		Where("id = ? AND actor_id = ?", claim.ToolBatchID, claim.ActorID).
+		First(&batch).Error; err != nil {
+		return fmt.Errorf("load Station tool batch %s: %w", claim.ToolBatchID, err)
+	}
+	hookInput, err := s.toolDispatch.validateOriginalHookToolExecution(ctx, db, &batch, claim)
+	if err != nil {
+		if _, settleErr := s.toolDispatch.CompleteStationToolExecution(context.WithoutCancel(ctx), claim, "", err); settleErr != nil {
+			return errors.Join(err, settleErr)
+		}
+		return err
+	}
+	executionCtx := ctx
+	if batch.ResultConsumer == persistence.ToolResultConsumerHook {
+		var release func()
+		executionCtx, release, err = s.toolDispatch.acquireHookToolExecution(ctx, batch.HookRunID)
 		if err != nil {
-			return err
+			_, settleErr := s.toolDispatch.CompleteStationToolExecution(context.WithoutCancel(ctx), claim, "", err)
+			return errors.Join(err, settleErr)
 		}
-		var batch persistence.ToolBatch
-		if err := db.WithContext(ctx).
-			Where("id = ? AND actor_id = ?", claim.ToolBatchID, claim.ActorID).
-			First(&batch).Error; err != nil {
-			return fmt.Errorf("load Station tool batch %s: %w", claim.ToolBatchID, err)
-		}
-		config, attemptStartedAt, err := s.loadToolBatchRuntimeConfig(
+		defer release()
+	}
+	config, attemptStartedAt, err := s.loadToolBatchRuntimeConfig(
+		ctx,
+		db,
+		&batch,
+		false,
+	)
+	if err != nil {
+		if _, completeErr := s.toolDispatch.CompleteStationToolExecution(
 			ctx,
-			db,
-			&batch,
-			false,
-		)
-		if err != nil {
-			if _, completeErr := s.toolDispatch.CompleteStationToolExecution(
-				ctx,
-				claim,
-				"",
-				err,
-			); completeErr != nil {
-				return errors.Join(err, completeErr)
-			}
-			return err
+			claim,
+			"",
+			err,
+		); completeErr != nil {
+			return errors.Join(err, completeErr)
 		}
-		toolCtx, cancelRuntimeBudget := withRuntimeBudgetDeadline(
-			ctx,
-			config.TurnID,
-			config.RuntimeBudget,
-			attemptStartedAt,
-		)
-		if err := executionContextError(toolCtx); err != nil {
-			cancelRuntimeBudget()
-			if _, completeErr := s.toolDispatch.CompleteStationToolExecution(
-				context.WithoutCancel(ctx),
-				claim,
-				"",
-				err,
-			); completeErr != nil {
-				return errors.Join(err, completeErr)
-			}
-			return err
+		return err
+	}
+	toolCtx, cancelRuntimeBudget := withRuntimeBudgetDeadline(
+		executionCtx,
+		config.TurnID,
+		config.RuntimeBudget,
+		attemptStartedAt,
+	)
+	if claim.ExecutionDeadline != nil {
+		originalCancel := cancelRuntimeBudget
+		var cancelDeadline context.CancelFunc
+		toolCtx, cancelDeadline = context.WithDeadline(toolCtx, *claim.ExecutionDeadline)
+		cancelRuntimeBudget = func() { cancelDeadline(); originalCancel() }
+	}
+	if err := executionContextError(toolCtx); err != nil {
+		cancelRuntimeBudget()
+		if _, completeErr := s.toolDispatch.CompleteStationToolExecution(
+			context.WithoutCancel(ctx),
+			claim,
+			"",
+			err,
+		); completeErr != nil {
+			return errors.Join(err, completeErr)
 		}
+		return err
+	}
+	sessionHook := batch.ResultConsumer == persistence.ToolResultConsumerHook && batch.TurnID == "" && batch.AttemptID == ""
+	if !sessionHook {
 		if err := s.validatePinnedRuntimeAuthority(toolCtx, config); err != nil {
 			cancelRuntimeBudget()
 			if _, completeErr := s.toolDispatch.CompleteStationToolExecution(
@@ -4809,159 +4952,173 @@ func (s *TurnService) executeReadyStationTools(ctx context.Context) error {
 			}
 			return err
 		}
-		interrupted, err = s.toolDispatch.reachAcceptanceTupleBarrier(
-			ctx,
-			claim.ActorID,
-			"R-07",
-			"B",
-		)
-		if err != nil {
-			cancelRuntimeBudget()
-			return err
-		}
-		if interrupted {
-			cancelRuntimeBudget()
-			return errCapabilityAcceptanceWorkerInterrupted
-		}
-		if err := validateAuthorizedRuntimeCapabilities(
-			config.AvailableTools,
-			config.RuntimeCapabilities,
-		); err != nil {
-			cancelRuntimeBudget()
-			if _, completeErr := s.toolDispatch.CompleteStationToolExecution(
-				context.WithoutCancel(ctx),
-				claim,
-				"",
-				err,
-			); completeErr != nil {
-				return errors.Join(err, completeErr)
-			}
-			return err
-		}
-		call := toolCallEntry{
-			ToolName:  claim.ToolName,
-			Arguments: string(claim.BoundedArguments),
-		}
-		if err := s.toolDispatch.BeginStationToolEffect(ctx, claim); err != nil {
-			return err
-		}
-		var output string
-		executionErr := validateStationToolBudgetBeforeExecution(config, call)
-		if executionErr == nil {
-			switch call.ToolName {
-			case clarificationToolName:
-				output = claim.ClarificationAnswer
-				if strings.TrimSpace(output) == "" {
-					executionErr = invalidToolState("clarification answer was not committed")
-				}
-			case "station_human_decision_resume":
-				output, executionErr = s.executeStationHumanDecisionResumeTool(
-					toolCtx,
-					config,
-					claim.TurnID,
-					call,
-				)
-			case "delegate_task":
-				output, executionErr = s.executeDelegation(
-					toolCtx,
-					claim.TurnID,
-					call,
-					config,
-				)
-			case "local_shell_exec", "local_shell_safe",
-				"local_file_read", "local_file_write", "local_file_edit":
-				output, executionErr = s.executeSandboxLocalTool(
-					toolCtx,
-					claim,
-					batch.AgentID,
-					call,
-				)
-			default:
-				result := s.toolRegistry.Dispatch(
-					toolCtx,
-					&domain.ToolCallMeta{
-						ActorID:          claim.ActorID,
-						AgentID:          batch.AgentID,
-						ConversationID:   batch.ConversationID,
-						TurnID:           claim.TurnID,
-						AuthorizedSkills: config.AuthorizedCapabilities.SkillRefs(),
-					},
-					call.ToolName,
-					call.Arguments,
-				)
-				output = result.Content
-				// Tool-level IsError is a recoverable business result (e.g. a
-				// fetched URL returning 404, invalid arguments), not a Station
-				// execution fault. The [tool_error] content is applied so the
-				// model can adapt; only a non-nil handler error stays terminal.
-			}
-		}
+	}
+	interrupted, err = s.toolDispatch.reachAcceptanceTupleBarrier(
+		ctx,
+		claim.ActorID,
+		"R-07",
+		"B",
+	)
+	if err != nil {
 		cancelRuntimeBudget()
-		interrupted, err = s.toolDispatch.reachAcceptanceBarrier(
-			ctx,
-			claim.ActorID,
-			capabilityBarrierEffectBeforeApplied,
-		)
-		if err != nil {
-			return err
-		}
-		if interrupted {
-			return errCapabilityAcceptanceWorkerInterrupted
-		}
-		if _, err := s.toolDispatch.RecordStationToolExecutionReceipt(
-			ctx,
+		return err
+	}
+	if interrupted {
+		cancelRuntimeBudget()
+		return errCapabilityAcceptanceWorkerInterrupted
+	}
+	if err := validateAuthorizedRuntimeCapabilities(
+		config.AvailableTools,
+		config.RuntimeCapabilities,
+	); err != nil {
+		cancelRuntimeBudget()
+		if _, completeErr := s.toolDispatch.CompleteStationToolExecution(
+			context.WithoutCancel(ctx),
 			claim,
-			output,
-			executionErr,
-		); err != nil {
-			return err
+			"",
+			err,
+		); completeErr != nil {
+			return errors.Join(err, completeErr)
 		}
-		for _, barrier := range []string{
-			capabilityBarrierAppliedBeforeResult,
-			capabilityBarrierCancelResultRace,
-			capabilityBarrierCancelBeforeCleanup,
-			capabilityBarrierBusinessLeaseTerminal,
-			capabilityBarrierDeadlineBeforeTerminal,
-			capabilityBarrierReceiptRecoveryTerminal,
-			capabilityBarrierStaleFenceBeforeEvent,
-		} {
-			interrupted, err = s.toolDispatch.reachAcceptanceBarrier(
-				ctx,
-				claim.ActorID,
-				barrier,
+		return err
+	}
+	call := toolCallEntry{
+		ToolName:  claim.ToolName,
+		Arguments: string(claim.BoundedArguments),
+	}
+	if err := s.toolDispatch.BeginStationToolEffect(ctx, claim); err != nil {
+		return err
+	}
+	var output string
+	var executionErr error
+	if !sessionHook {
+		executionErr = validateStationToolBudgetBeforeExecution(config, call)
+	}
+	if executionErr == nil {
+		switch call.ToolName {
+		case clarificationToolName:
+			output = claim.ClarificationAnswer
+			if strings.TrimSpace(output) == "" {
+				executionErr = invalidToolState("clarification answer was not committed")
+			}
+		case "station_human_decision_resume":
+			output, executionErr = s.executeStationHumanDecisionResumeTool(
+				toolCtx,
+				config,
+				claim.TurnID,
+				call,
 			)
-			if err != nil {
-				return err
+		case "delegate_task":
+			output, executionErr = s.executeDelegation(
+				toolCtx,
+				claim.TurnID,
+				call,
+				config,
+			)
+		case "local_shell_exec", "local_shell_safe",
+			"local_file_read", "local_file_write", "local_file_edit":
+			output, executionErr = s.executeSandboxLocalTool(
+				toolCtx,
+				claim,
+				batch.AgentID,
+				call,
+			)
+		default:
+			result := s.toolRegistry.Dispatch(
+				toolCtx,
+				&domain.ToolCallMeta{
+					ActorID:          claim.ActorID,
+					AgentID:          batch.AgentID,
+					ConversationID:   batch.ConversationID,
+					TurnID:           claim.TurnID,
+					AuthorizedSkills: config.AuthorizedCapabilities.SkillRefs(),
+					HookInput:        hookInput,
+				},
+				call.ToolName,
+				call.Arguments,
+			)
+			output = result.Content
+			if hookInput != nil && result.IsError {
+				executionErr = errors.New("original Hook capability handler failed")
 			}
-			if interrupted {
-				return errCapabilityAcceptanceWorkerInterrupted
-			}
+			// Tool-level IsError is a recoverable business result (e.g. a
+			// fetched URL returning 404, invalid arguments), not a Station
+			// execution fault. The [tool_error] content is applied so the
+			// model can adapt; only a non-nil handler error stays terminal.
 		}
-		handled, err := s.toolDispatch.rejectAcceptanceStationReceiptIfNeeded(
-			ctx,
-			claim,
-		)
-		if err != nil {
+	}
+	if hookInput != nil && toolCtx.Err() != nil {
+		executionErr = toolCtx.Err()
+	}
+	cancelRuntimeBudget()
+	interrupted, err = s.toolDispatch.reachAcceptanceBarrier(
+		ctx,
+		claim.ActorID,
+		capabilityBarrierEffectBeforeApplied,
+	)
+	if err != nil {
+		return err
+	}
+	if interrupted {
+		return errCapabilityAcceptanceWorkerInterrupted
+	}
+	if hookInput != nil && hookInput.ActionKind == "http" && executionErr != nil {
+		// A failed external reply cannot prove that the remote effect did not
+		// happen. Preserve the original unknown receipt and never retry it.
+		if _, err := s.toolDispatch.RecordStationToolUnknownReceipt(ctx, claim); err != nil {
 			return err
 		}
-		if handled {
-			continue
-		}
-		if err := s.persistAppliedStationToolContextEffects(
-			ctx,
-			claim,
-		); err != nil {
-			return err
-		}
-		if _, err := s.toolDispatch.CompleteStationToolExecution(
-			ctx,
-			claim,
-			output,
-			executionErr,
-		); err != nil {
+	} else {
+		if _, err := s.toolDispatch.RecordStationToolExecutionReceipt(ctx, claim, output, executionErr); err != nil {
 			return err
 		}
 	}
+	for _, barrier := range []string{
+		capabilityBarrierAppliedBeforeResult,
+		capabilityBarrierCancelResultRace,
+		capabilityBarrierCancelBeforeCleanup,
+		capabilityBarrierBusinessLeaseTerminal,
+		capabilityBarrierDeadlineBeforeTerminal,
+		capabilityBarrierReceiptRecoveryTerminal,
+		capabilityBarrierStaleFenceBeforeEvent,
+	} {
+		interrupted, err = s.toolDispatch.reachAcceptanceBarrier(
+			ctx,
+			claim.ActorID,
+			barrier,
+		)
+		if err != nil {
+			return err
+		}
+		if interrupted {
+			return errCapabilityAcceptanceWorkerInterrupted
+		}
+	}
+	handled, err := s.toolDispatch.rejectAcceptanceStationReceiptIfNeeded(
+		ctx,
+		claim,
+	)
+	if err != nil {
+		return err
+	}
+	if handled {
+		return nil
+	}
+	if err := s.persistAppliedStationToolContextEffects(
+		ctx,
+		claim,
+	); err != nil {
+		return err
+	}
+	if _, err := s.toolDispatch.CompleteStationToolExecution(
+		ctx,
+		claim,
+		output,
+		executionErr,
+	); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *TurnService) persistAppliedStationToolContextEffects(
@@ -5031,6 +5188,9 @@ func (s *TurnService) loadToolBatchRuntimeConfig(
 			nil,
 		)
 	}
+	if batch.ResultConsumer == persistence.ToolResultConsumerHook && batch.TurnID == "" && batch.AttemptID == "" {
+		return s.loadAgentSessionToolConfig(ctx, db, batch)
+	}
 	var attempt persistence.TurnAttempt
 	if err := db.WithContext(ctx).
 		Where("id = ? AND turn_id = ?", batch.AttemptID, batch.TurnID).
@@ -5062,7 +5222,7 @@ func (s *TurnService) loadToolBatchRuntimeConfig(
 		)
 	}
 	contextTokens := pinned.GetCapabilities().GetLimits().GetContextTokens()
-	if contextTokens == 0 || contextTokens > math.MaxInt32 {
+	if (contextTokens == 0 && !isNativeCLISnapshot(pinned)) || contextTokens > math.MaxInt32 {
 		return nil, time.Time{}, errcode.New(
 			errcode.AgentInvalidSourceState,
 			http.StatusConflict,
@@ -5080,6 +5240,9 @@ func (s *TurnService) loadToolBatchRuntimeConfig(
 		StepID:                batch.StepID,
 		Provider:              pinned.GetProviderId(),
 		Model:                 pinned.GetModelId(),
+		ExecutionSelection:    cloneExecutionSelection(pinned.GetExecutionSelection()),
+		RuntimeKind:           pinned.GetRuntimeKind(),
+		RuntimeProfileID:      pinned.GetRuntimeProfileId(),
 		ProviderConfigVersion: pinned.GetProviderConfigVersion(),
 		CapabilitySourceVersion: pinned.GetCapabilities().
 			GetProvenance().
@@ -5127,7 +5290,7 @@ func (s *TurnService) loadToolBatchRuntimeConfig(
 	}
 	config.ClientCapabilitySessionID = config.AuthorizedCapabilities.ClientCapabilitySessionID
 	config.AvailableTools = restrictAuthorizedToolNames(
-		config.AuthorizedCapabilities.ToolNames(),
+		config.AuthorizedCapabilities.ToolNamesForSelection(config.ExecutionSelection),
 		config.RestrictedTools,
 	)
 	if config.ToolApprovalRecovery != nil {
@@ -5193,6 +5356,7 @@ func (s *TurnService) settleBlockedToolBatches(ctx context.Context) error {
 		Select("batch.id AS batch_id, batch.attempt_id, batch.turn_id, batch.agent_id, batch.conversation_id, batch.task_id, batch.step_id").
 		Joins("JOIN agent_turns AS turn_record ON turn_record.id = batch.turn_id").
 		Joins("JOIN agent_turn_attempts AS attempt ON attempt.id = batch.attempt_id AND attempt.turn_id = batch.turn_id").
+		Where("batch.result_consumer NOT IN ?", []string{persistence.ToolResultConsumerNative, persistence.ToolResultConsumerHook}).
 		Where(
 			"batch.status = ? AND turn_record.status = ? AND attempt.status = ? AND attempt.ended_at IS NULL AND attempt.attempt_index = (SELECT MAX(latest_attempt.attempt_index) FROM agent_turn_attempts AS latest_attempt WHERE latest_attempt.turn_id = batch.turn_id)",
 			persistence.ToolBatchStatusBlocked,
@@ -5991,10 +6155,11 @@ func (s *TurnService) ResumeReadyToolContinuation(
 	config.toolContinuation = continuation
 
 	config.ToolObservations = observations
+	hookObservationErr := s.observeAgentHookToolResults(ctx, config, sourceBatch.ID)
 	providerCall := s.resumeProviderCall
 	if providerCall == nil {
 		providerCall = s.providerCallWithRetry
-	} else if observationErr == nil {
+	} else if observationErr == nil && hookObservationErr == nil {
 		request := &ProviderCallRequest{SystemPrompt: batch.SystemPrompt, Messages: messages,
 			ToolObservations: observations, Attachments: config.AdmittedAttachments}
 		if s.toolRegistry != nil {
@@ -6009,6 +6174,9 @@ func (s *TurnService) ResumeReadyToolContinuation(
 	var providerToolCalls []ProviderToolCall
 	var providerCalls []domain.ProviderCallRecord
 	callErr := observationErr
+	if callErr == nil {
+		callErr = hookObservationErr
+	}
 	if callErr == nil {
 		nextResponse, providerToolCalls, providerCalls, _, callErr = providerCall(
 			ctx,
@@ -6265,7 +6433,7 @@ func (s *TurnService) applyPinnedRuntimeExecutionPolicy(
 		)
 	}
 	contextTokens := snapshot.GetCapabilities().GetLimits().GetContextTokens()
-	if contextTokens == 0 || contextTokens > math.MaxInt32 {
+	if (contextTokens == 0 && !isNativeCLISnapshot(snapshot)) || contextTokens > math.MaxInt32 {
 		return errcode.New(
 			errcode.AgentInvalidSourceState,
 			http.StatusConflict,
@@ -6439,6 +6607,7 @@ func (s *TurnService) executeSandboxLocalTool(
 		claim.BindingRevision,
 		call.ToolName,
 		json.RawMessage(call.Arguments),
+		agentHookCommandStdin(claim.HookInput),
 	)
 	if err != nil {
 		return "", err

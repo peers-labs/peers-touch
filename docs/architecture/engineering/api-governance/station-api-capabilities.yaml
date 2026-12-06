@@ -14,6 +14,8 @@ governed_prefixes:
   - /sub-bootstrap/station-identity
   - /dashboard/api/relay
   - /dashboard/api/ai/
+  - /dashboard/api/agent/hooks/
+  - /agent/hooks/
   - /dashboard/api/federation/
   - /api/v1/relay/grants
   - /api/v1/relay/routes
@@ -55,6 +57,7 @@ owner_roots:
   station.agent:
     - apps/station/app/subserver/agent/
     - apps/station/app/subserver/dashboard/handler_ai.go
+    - apps/station/app/subserver/dashboard/handler_agent_hooks.go
   station.access:
     - apps/station/frame/touch/
   station.conversation:
@@ -114,6 +117,116 @@ ddd_layers:
       - github.com/peers-labs/peers-touch/station/app/subserver/conversation/infrastructure
 
 capabilities:
+  - id: agent.hooks.list
+    domain_owner: station.agent
+    truth_owner: agent.configuration
+    exposure: client
+    canonical_route: { method: POST, path: /agent/hooks/list }
+    request_proto: peers_touch.model.agent.v1.ListAgentHooksRequest
+    response_proto: peers_touch.model.agent.v1.ListAgentHooksResponse
+    truth_stores: [agent_hooks]
+    allowed_dependencies: []
+    forbidden_aliases: []
+    superseded_symbols: []
+
+  - id: agent.hooks.put
+    domain_owner: station.agent
+    truth_owner: agent.configuration
+    exposure: client
+    canonical_route: { method: POST, path: /agent/hooks/put }
+    request_proto: peers_touch.model.agent.v1.PutAgentHookRequest
+    response_proto: peers_touch.model.agent.v1.PutAgentHookResponse
+    truth_stores: [agent_hooks]
+    allowed_dependencies: []
+    forbidden_aliases: []
+    superseded_symbols: []
+
+  - id: agent.hooks.delete
+    domain_owner: station.agent
+    truth_owner: agent.configuration
+    exposure: client
+    canonical_route: { method: POST, path: /agent/hooks/delete }
+    request_proto: peers_touch.model.agent.v1.DeleteAgentHookRequest
+    response_proto: peers_touch.model.agent.v1.DeleteAgentHookResponse
+    truth_stores: [agent_hooks]
+    allowed_dependencies: []
+    forbidden_aliases: []
+    superseded_symbols: []
+
+  - id: agent.hooks.selection
+    domain_owner: station.agent
+    truth_owner: agent.configuration
+    exposure: client
+    canonical_route: { method: POST, path: /agent/hooks/selection }
+    request_proto: peers_touch.model.agent.v1.SetAgentHookSelectionRequest
+    response_proto: peers_touch.model.agent.v1.SetAgentHookSelectionResponse
+    truth_stores: [agents, agent_capability_bindings]
+    allowed_dependencies: [agent.hooks.list]
+    forbidden_aliases: []
+    superseded_symbols: []
+
+  - id: agent.hooks.runs
+    domain_owner: station.agent
+    truth_owner: agent.configuration
+    exposure: client
+    canonical_route: { method: POST, path: /agent/hooks/runs }
+    request_proto: peers_touch.model.agent.v1.ListAgentHookRunsRequest
+    response_proto: peers_touch.model.agent.v1.ListAgentHookRunsResponse
+    truth_stores: [agent_hook_runs]
+    allowed_dependencies: []
+    forbidden_aliases: []
+    superseded_symbols: []
+
+  # Dashboard delegates to the canonical Agent contracts above; it owns no
+  # second proto or truth-store family.
+  - id: agent.hooks.management.list
+    domain_owner: station.agent
+    truth_owner: agent.configuration
+    exposure: internal
+    canonical_route: { method: POST, path: /dashboard/api/agent/hooks/list }
+    request_proto: ""
+    response_proto: ""
+    truth_stores: []
+    allowed_dependencies: [dashboard.admin_session.validate, agent.hooks.list]
+    forbidden_aliases: []
+    superseded_symbols: []
+
+  - id: agent.hooks.management.put
+    domain_owner: station.agent
+    truth_owner: agent.configuration
+    exposure: internal
+    canonical_route: { method: POST, path: /dashboard/api/agent/hooks/put }
+    request_proto: ""
+    response_proto: ""
+    truth_stores: []
+    allowed_dependencies: [dashboard.admin_session.validate, agent.hooks.put]
+    forbidden_aliases: []
+    superseded_symbols: []
+
+  - id: agent.hooks.management.delete
+    domain_owner: station.agent
+    truth_owner: agent.configuration
+    exposure: internal
+    canonical_route: { method: POST, path: /dashboard/api/agent/hooks/delete }
+    request_proto: ""
+    response_proto: ""
+    truth_stores: []
+    allowed_dependencies: [dashboard.admin_session.validate, agent.hooks.delete]
+    forbidden_aliases: []
+    superseded_symbols: []
+
+  - id: agent.hooks.management.runs
+    domain_owner: station.agent
+    truth_owner: agent.configuration
+    exposure: internal
+    canonical_route: { method: POST, path: /dashboard/api/agent/hooks/runs }
+    request_proto: ""
+    response_proto: ""
+    truth_stores: []
+    allowed_dependencies: [dashboard.admin_session.validate, agent.hooks.runs]
+    forbidden_aliases: []
+    superseded_symbols: []
+
   - id: agent.provider.management.cli-profile-default
     domain_owner: station.agent
     truth_owner: agent.provider

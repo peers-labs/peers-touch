@@ -106,6 +106,10 @@ func (s *CapabilityAuthorityService) BuildCommandCapabilitySnapshot(
 			ReasonCode: safeProjectionReasonCode(
 				projectedReadiness.GetReasonCode(),
 			),
+			ToolNames: capabilityManifestToolNames(
+				manifest.GetSourceKind(), manifest.GetExecutionOwner(),
+				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(),
+			),
 		})
 	}
 	sort.Slice(items, func(i, j int) bool {
@@ -134,6 +138,7 @@ func (s *CapabilityAuthorityService) BuildCommandCapabilitySnapshot(
 			item.GetReadiness().String(),
 			item.GetReasonCode(),
 		)
+		identityParts = append(identityParts, item.GetToolNames()...)
 	}
 	return &model.AgentCommandCapabilitySnapshot{
 		SnapshotId:   "agent-command-capability-" + shortCapabilityHash(identityParts...),

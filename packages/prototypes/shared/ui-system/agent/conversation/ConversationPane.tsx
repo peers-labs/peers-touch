@@ -90,7 +90,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
           label="查看执行与产出示例" onActivate={controller.openOutputExamples} />
         {topicId.startsWith('topic-output-examples-') && <span>原型模拟</span>}
       </Flex>
-      <Flex direction="row" className="pa-conversation-reading">
+      <Flex direction="row" align="stretch" className="pa-conversation-reading">
       <RequestIndex items={session.messages.filter(message => message.role === 'user').map(message => ({
         id: message.id, label: message.content || '附件',
       }))} activeId={session.messages.filter(message => message.role === 'user').at(-1)?.id}
@@ -104,6 +104,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
             <MessageBubble message={message}
               onFork={() => message.role === 'assistant' ? controller.forkResult(message.id) : controller.fork(message.id)}
               onRetry={requestForResult(session.messages, message.id) ? () => controller.retryResult(message.id) : undefined}
+              retryUnavailable={controller.retryUnavailable(message.id)}
               onFeedback={value => controller.feedback(message.id, value)}
               onFollowUp={controller.followUp}
               onOpenLocation={onOpenLocation}

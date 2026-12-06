@@ -74,6 +74,7 @@ export function ConversationIndex({
   items, activeId, onNavigate, label, listLabel, disabled = false,
 }: ConversationIndexProps) {
   const [open, setOpen] = useState(false);
+  const [inputMode, setInputMode] = useState<'pointer' | 'keyboard'>('pointer');
   const [cursor, setCursor] = useState<number | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restoringFocus = useRef(false);
@@ -97,7 +98,11 @@ export function ConversationIndex({
     closeTimer.current = setTimeout(() => { closeTimer.current = null; setOpen(false); }, 160);
   };
   useEffect(() => cancelClose, []);
-  const navigate = (id: string) => { cancelClose(); setOpen(false); setCursor(null); onNavigate(id); };
+  const navigate = (id: string) => {
+    cancelClose();
+    restoringFocus.current = listRef.current?.contains(document.activeElement) ?? false;
+    setOpen(false); setCursor(null); onNavigate(id);
+  };
   if (!count) return null;
   const selected = clamp(cursor ?? activeIndex, count);
   return <nav className="pt-conversation-index" aria-label={label}
@@ -106,8 +111,9 @@ export function ConversationIndex({
       cancelClose();
       if (!value) restoringFocus.current = listRef.current?.contains(document.activeElement) ?? false;
       setOpen(value && !disabled);
+      if (!value) setCursor(null);
     }}
-      placement="right" label={listLabel} className="pt-conversation-index-popover"
+      placement="right" label={listLabel} className="pt-conversation-index-popover" inputMode={inputMode}
       content={<IndexList items={items} activeId={activeId} label={listLabel}
         selected={selected} onSelect={setCursor} listRef={listRef}
         onNavigate={navigate} onEnter={cancelClose} onLeave={leave} />}>
@@ -117,7 +123,8 @@ export function ConversationIndex({
         aria-valuetext={items[selected].label}
         data-pt-conversation-index-target={items[selected].id}
         style={{ '--pt-index-height': `${Math.max(36, Math.min(216, ticks.length * 14 + 16))}px` } as CSSProperties}
-        onPointerEnter={reveal} onPointerLeave={leave}
+        onPointerEnter={() => { restoringFocus.current = false; setInputMode('pointer'); reveal(); }}
+        onPointerLeave={leave}
         onBlur={() => { restoringFocus.current = false; }}
         onFocus={() => {
           if (restoringFocus.current) { restoringFocus.current = false; return; }
@@ -126,7 +133,9 @@ export function ConversationIndex({
         onKeyDown={event => {
           if (disabled || event.nativeEvent.isComposing) return;
           const next = nextIndex(event, selected, count);
-          if (next !== null) { event.preventDefault(); reveal(); setCursor(next); }
+          if (next !== null) {
+            event.preventDefault(); setInputMode('keyboard'); reveal(); setCursor(next);
+          }
           else if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault(); navigate(items[selected].id);
           } else if (event.key === 'Escape') { setOpen(false); setCursor(null); }

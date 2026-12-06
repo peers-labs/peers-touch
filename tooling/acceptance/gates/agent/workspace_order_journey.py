@@ -73,8 +73,8 @@ def _reader(runner: AgentNativeJourney, turn_id: str) -> dict[str, Any] | None:
               lastSequence: Number(node.dataset.ptAgentOrderedReadingLastSequence),
               callId: node.dataset.ptAgentOrderedReadingCall || null,
               text: node.dataset.ptAgentOrderedReadingKind === 'tool_call'
-                ? node.querySelector('.sc-tool-item__name')?.textContent ?? ''
-                : node.textContent,
+                ? node.querySelector('.ptc-agent-tool-call-name')?.innerText ?? ''
+                : node.innerText,
             })),
         };
         """,

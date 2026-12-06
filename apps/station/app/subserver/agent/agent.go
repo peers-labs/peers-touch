@@ -84,6 +84,7 @@ type agentSubServer struct {
 	agentDB                *gorm.DB
 	nodeID                 string
 	nodeIncarnation        string
+	providerPlugins        []*service.ProviderPlugin
 }
 
 func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error {
@@ -139,6 +140,9 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	if err = service.MigrateRuntimeSnapshotThinkingModes(rds); err != nil {
 		return err
 	}
+	if err = service.MigrateNativeRuntimeBindings(rds); err != nil {
+		return fmt.Errorf("migrate native runtime bindings: %w", err)
+	}
 	if err = persistence.MigrateTurnEvidence(rds); err != nil {
 		return err
 	}
@@ -192,9 +196,21 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	return nil
 }
 
-func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) error {
+func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) (startErr error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
+	defer func() {
+		if startErr != nil {
+			s.closeProviderPlugins()
+		}
+	}()
+	if len(s.providerPlugins) == 0 {
+		plugins, err := service.LoadConfiguredProviderPlugins(ctx)
+		if err != nil {
+			return fmt.Errorf("load Provider plugins: %w", err)
+		}
+		s.providerPlugins = plugins
+	}
 	if s.managedCLI != nil {
 		if err := s.managedCLI.Resume(); err != nil {
 			return err
@@ -202,7 +218,12 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) error
 	}
 	workerCtx := ctx
 	if s.turnService != nil {
+		recoveryBefore := time.Now().UTC()
 		workerCtx = s.turnService.SetExecutionLifecycle(ctx)
+		if _, err := s.turnService.ReconcileInterruptedAgentSessionHooks(workerCtx, recoveryBefore); err != nil {
+			_ = s.turnService.StopExecutionLifecycle(context.Background())
+			return fmt.Errorf("recover interrupted session Hooks: %w", err)
+		}
 	}
 	if s.externalRuntimeService != nil {
 		if err := s.externalRuntimeService.RecoverPendingResets(workerCtx); err != nil {
@@ -254,6 +275,7 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) error
 func (s *agentSubServer) Stop(ctx context.Context) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
+	defer s.closeProviderPlugins()
 	s.status = server.StatusStopping
 	if s.managedCLI != nil {
 		if err := s.managedCLI.Stop(ctx); err != nil {
@@ -269,6 +291,13 @@ func (s *agentSubServer) Stop(ctx context.Context) error {
 	}
 	s.status = server.StatusStopped
 	return nil
+}
+
+func (s *agentSubServer) closeProviderPlugins() {
+	for _, plugin := range s.providerPlugins {
+		_ = plugin.Close()
+	}
+	s.providerPlugins = nil
 }
 
 func (s *agentSubServer) Status() server.Status {
@@ -350,8 +379,8 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	// execution supplies private actor configuration and caches.
 	managedCLIManager := managedcli.NewManager(providercli.WorkspaceBaseDir())
 	s.managedCLI = managedCLIManager
-	providerSvc.CLIExecutor().SetManagedRuntime(managedCLIManager)
-	providerModelDiscoverySvc.SetManagedBin(managedCLIManager.BinDir)
+	nativeExecutor := providercli.NewExecutor()
+	nativeExecutor.SetManagedRuntime(managedCLIManager)
 	admissionResolver := service.NewRuntimeAdmissionResolver(providerConfigSvc, modelConfigSvc)
 	admissionResolver.SetManagedBin(managedCLIManager.BinDir)
 	admissionResolver.SetRuntimeModelCatalog(runtimeModelCatalog)
@@ -385,9 +414,11 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		runtimeEvidenceSvc,
 		convSvc,
 	)
+	externalRuntimeSvc.SetCLIExecutor(nativeExecutor, admissionResolver)
+	providerModelDiscoverySvc.SetNativeRuntime(externalRuntimeSvc)
 	agentSvc.SetConversationDeletion(convSvc, externalRuntimeSvc)
 	runtimeEvidenceSvc.SetExternalRuntimeAvailability(externalRuntimeSvc.Available)
-	admissionResolver.SetExternalRuntimeAvailability(externalRuntimeSvc.Available)
+	admissionResolver.SetExternalRuntimeAvailability(externalRuntimeSvc.LegacyAvailable)
 
 	// Session Search — cross-session learning via keyword search.
 	sessionSearchSvc := service.NewSessionSearchService()
@@ -405,6 +436,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		toolRegistrySvc,
 		growthMetricsSvc,
 	)
+	reviewSvc.SetExternalRuntimeService(externalRuntimeSvc)
 
 	turnSvc := service.NewTurnService(
 		errorClassifierSvc,
@@ -422,6 +454,10 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	)
 	turnSvc.SetEventBus(eventBus)
 	service.RegisterTurnArtifactReadTool(toolRegistrySvc, turnSvc, resolveOSSAttachmentReader)
+	turnSvc.SetNativeArtifactStorageResolver(func() service.NativeArtifactStorage {
+		storage, _ := resolveOSSAttachmentReader().(service.NativeArtifactStorage)
+		return storage
+	})
 	turnSvc.SetContextWindowsEnabled(s.opts.ContextWindowsEnabled)
 	turnSvc.SetExternalRuntimeService(externalRuntimeSvc)
 	reviewSvc.SetAuxiliaryDispatchReserver(turnSvc.ReserveAuxiliaryProviderDispatch)
@@ -447,12 +483,14 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	agentHandlers := handler.NewAgentHandlers(agentSvc, eventBus)
 	turnHandlers := handler.NewTurnHandlers(turnSvc, toolRegistrySvc, chatTaskSvc, convSvc)
 	turnAdmissionSvc := service.NewTurnAdmissionService()
+	turnAdmissionSvc.SetConversationService(convSvc)
 	turnHandlers.SetAdmissionService(turnAdmissionSvc)
 	turnSvc.SetTurnAdmissionService(turnAdmissionSvc)
 	turnAdmissionSvc.SetRequestPreflight(turnSvc.ResolveTurnAdmission)
 	turnQueueHandlers := handler.NewTurnQueueHandlers(turnAdmissionSvc)
 	logicalArtifactSvc := service.NewLogicalArtifactService()
 	logicalArtifactSvc.SetAttachmentReaderResolver(resolveOSSAttachmentReader)
+	turnSvc.SetLogicalArtifactService(logicalArtifactSvc)
 	logicalArtifactHandlers := handler.NewLogicalArtifactHandlers(logicalArtifactSvc)
 	terminalSessionSvc := service.NewTerminalSessionService()
 	terminalSessionSvc.SetTurnAdmissionService(turnAdmissionSvc)
@@ -594,7 +632,10 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	// WE-20261104: Station-side executor for WORKSPACE_SANDBOX-bound local-*
 	// tools. Station itself never runs the command; it dispatches to the
 	// independent provisioner and fails closed without a desktop fallback.
-	turnSvc.SetSandboxLocalToolRunner(sandbox.NewStationToolRunnerFromEnv(s.agentDB))
+	sandboxToolRunner := sandbox.NewStationToolRunnerFromEnv(s.agentDB)
+	turnSvc.SetSandboxLocalToolRunner(sandboxToolRunner)
+	externalRuntimeSvc.SetWorkspaceStream(sandboxToolRunner)
+	externalRuntimeSvc.SetReviewWorkspaceOwner(turnSvc)
 	evaluationSvc := service.NewEvaluationService(
 		s.agentDB,
 		admissionResolver,
@@ -642,6 +683,11 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-update", "/agent/update", server.POST, agentHandlers.HandleUpdateAgent, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-delete", "/agent/delete", server.POST, agentHandlers.HandleDeleteAgent, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-delete-preview", "/agent/delete/preview", server.POST, agentHandlers.HandlePreviewAgentDeletion, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-hooks-list", "/agent/hooks/list", server.POST, agentHandlers.HandleListAgentHooks, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-hooks-put", "/agent/hooks/put", server.POST, agentHandlers.HandlePutAgentHook, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-hooks-delete", "/agent/hooks/delete", server.POST, agentHandlers.HandleDeleteAgentHook, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-hooks-selection", "/agent/hooks/selection", server.POST, agentHandlers.HandleSetAgentHookSelection, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-hooks-runs", "/agent/hooks/runs", server.POST, agentHandlers.HandleListAgentHookRuns, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-package-export", "/agent/package/export", server.POST, agentPackageHandlers.HandleExport, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-package-import", "/agent/package/import", server.POST, agentPackageHandlers.HandleImport, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-package-catalog-official", "/agent/package-catalog/official", server.GET, packageCatalogHandlers.HandleOfficial, logIDWrapper, jwtWrapper),
@@ -698,6 +744,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-turn-trace-get", "/agent/turn/trace/get", server.POST, turnHandlers.HandleGetTurnTrace, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-attribution-get", "/agent/turn/attribution/get", server.POST, turnHandlers.HandleGetTurnAttributions, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-artifact-list", "/agent/turn/artifact/list", server.POST, turnHandlers.HandleListTurnArtifacts, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-artifact-retry", "/agent/turn/artifact/retry", server.POST, turnHandlers.HandleRetryNativeArtifactCapture, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-artifact-get", "/agent/turn/artifact/get", server.POST, turnHandlers.HandleGetTurnArtifact, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-artifact-upload-prepare", "/agent/turn/artifact/upload/prepare", server.POST, workspaceOSSHandlers.HandlePrepareArtifactUpload, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-artifact-upload-complete", "/agent/turn/artifact/upload/complete", server.POST, workspaceOSSHandlers.HandleCompleteArtifactUpload, logIDWrapper, jwtWrapper),

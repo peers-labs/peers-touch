@@ -10,6 +10,12 @@ export type AuthAction = 'back' | 'other-account' | 'quick' | 'email' | 'registe
   | 'submit' | 'cancel' | 'stations' | 'add-station' | 'check-station' | 'use-station'
   | 'edit-station' | 'add-confirm' | 'station-continue' | 'forgot-pin' | 'approval'
   | 'enter-app' | 'toggle-language' | 'skip-pin' | 'remove-station' | 'retry-providers';
+export interface AuthStationSuggestion {
+  id: string;
+  name: string;
+  address: string;
+  unavailableReason?: string;
+}
 export interface AuthAccount {
   id: string;
   name: string;
@@ -35,6 +41,7 @@ export interface AuthSurfaceModel {
   account?: AuthAccount;
   station?: AuthStation;
   stationCandidate?: AuthStation;
+  stationSuggestions?: readonly AuthStationSuggestion[];
   firstStation: boolean;
   reauth: boolean;
   drafts: Record<AuthField, string>;
@@ -59,6 +66,7 @@ export interface AuthSurfaceIntents {
   onField: (field: AuthField, value: string) => void;
   onAccount: (id: string) => void;
   onStation: (id: string, routeId?: string) => void;
+  onStationSuggestion?: (id: string) => void;
   onProvider: (provider: AuthProvider) => void;
 }
 export interface AuthSurfaceProps {

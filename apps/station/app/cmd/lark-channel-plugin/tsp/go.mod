@@ -1,6 +1,6 @@
 module github.com/peers-labs/peers-touch/station/app/cmd/lark-channel-plugin/tsp
 
-go 1.24.6
+go 1.26.0
 
 require code.byted.org/security/tsp-creds-provider-go v1.3.0
 
@@ -10,6 +10,8 @@ require (
 )
 
 replace github.com/peers-labs/peers-touch/station/app => ../../..
+
+replace github.com/peers-labs/peers-touch/packages/sdk/go => ../../../../../../packages/sdk/go
 
 require (
 	code.byted.org/aiops/apm_vendor_byted v0.0.44 // indirect
@@ -42,7 +44,7 @@ require (
 	github.com/avast/retry-go v3.0.0+incompatible // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bluele/gcache v0.0.2 // indirect
-	github.com/bytedance/gopkg v0.1.1 // indirect
+	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/byteplus-sdk/byteplus-go-sdk-v2 v1.0.63 // indirect
 	github.com/byteplus-sdk/byteplus-sdk-golang v1.0.16 // indirect
 	github.com/caarlos0/env/v6 v6.2.2 // indirect
@@ -71,6 +73,7 @@ require (
 	github.com/mohae/deepcopy v0.0.0-20170929034955-c48cc78d4826 // indirect
 	github.com/opentracing/opentracing-go v1.2.0 // indirect
 	github.com/orcaman/concurrent-map v1.0.0 // indirect
+	github.com/peers-labs/peers-touch/packages/sdk/go v0.0.0 // indirect
 	github.com/pierrec/lz4/v4 v4.0.2 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/sirupsen/logrus v1.9.0 // indirect

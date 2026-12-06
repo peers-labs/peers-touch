@@ -498,7 +498,7 @@ export function GlobalSearchSurface({ open, model, intents, t, hooks, shouldRest
             {model.info && (
               <span className={regionClass('ptc-search-popover-slot', hooks, 'popoverSlot')} {...regionData(hooks, 'popoverSlot')}>
                 <PeersPopover placement="bottom" label={t('search.moreInfo')} className="ptc-search-explanation"
-                  onOpenChange={next => { if (!next) inputRef.current?.focus(); }} content={
+                  returnFocus={() => inputRef.current} content={
                   <div className="ptc-search-popover" role="region" aria-label={model.info.title} tabIndex={0}>
                     <h5 className="ptc-search-popover-title">{model.info.title}</h5>
                     {model.info.sections.map((section, index) => <section key={index}>

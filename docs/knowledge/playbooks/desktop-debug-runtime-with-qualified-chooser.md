@@ -84,6 +84,15 @@ installer, signing, or package-only validation.
    window-sizing and native screen-bounds regression tests.
 7. Release only owned processes, staging directories, storage and leases.
    Diagnose cleanup failure before further dispatch.
+   The local Linux development binding owns its Xvfb display, window manager,
+   private session bus, unlocked ephemeral keyring and file portal processes.
+   Native actors consume that bus and runtime directory. A shared host portal
+   can place Save on another display; removing the shared bus without supplying
+   its own keyring makes Station identity loading fail. Qualify both service
+   ownership and readiness, keep keyring data under the session's temporary
+   root, and reap services in reverse order on startup failure and owned stop.
+   Do not redirect or stop the host's bus, portal or keyring. Equipment checks
+   remain distinct from actual native Save, downloaded-byte and reopen proof.
 
 ## Station Candidate Catalog (login surface)
 
@@ -116,8 +125,12 @@ Operational rules:
   then `station_set_active`. Re-discovery is mandatory because a persisted route
   with an expired attestation is rejected by activation. It is idempotent, never
   touches the other two tiers, and logs `failed` instead of blocking the card.
-- Selecting any candidate manually runs the same signed discovery
-  (`station_add` for local tiers, `x_config_discover_suggestion` for cloud).
+- Selecting any candidate manually uses the existing `station_probe` read-only
+  discovery and displays a preview. Cloud suggestions also pass their `seed_id`;
+  the original X Config owner supplies current signed connection material.
+  An expired seed, changed origin or invalid signature fails before any registry
+  write. Explicit confirmation uses `station_add` with the same input, seed and
+  expected previewed Station identity; it repeats verification before storing.
   Only verified routes enter `stations.json`; an environment variable can never
   bypass discovery or extend auth identity-migration origins (NCP-D23).
 - After activation the active Station id persists in `stations.json` and is

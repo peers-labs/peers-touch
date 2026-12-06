@@ -10,6 +10,21 @@
 
 ## 1. Core Principles
 
+The Station module and root Go workspace require Go 1.26.0. Native execution
+uses root-confined filesystem operations from that toolchain. The existing Go
+module directives own this minimum for ordinary builds and the Desktop helper
+build; the helper builder does not select an independent toolchain or require
+a shell-only override. An explicitly pinned older `GOTOOLCHAIN` must fail before
+building. Public SDK modules retain their own declared minimums.
+The existing Station and sandbox Docker builders use the same Go 1.26 minimum;
+prebuilt cache labels and dev-up registry defaults follow that version. The
+official builder remains digest-pinned, and deployment still uses the selected
+Profile's original pipeline.
+The Station module selects Sonic 1.15.5 and its declared loader dependencies,
+which implement the Go 1.26 runtime layout. Station and native helpers compile
+with ordinary Go linker checks; build wrappers do not disable `checklinkname`
+to support an obsolete JSON runtime adapter.
+
 1. **One control plane**: lifecycle semantics live in `devctl`; wrappers only
    translate invocation syntax.
 2. **Explicit configuration**: the selected profile is the only source for
@@ -213,6 +228,17 @@ supported.
 Applet assets are built once before the Desktop process starts. Tauri's
 internal `beforeDevCommand` is disabled only for the externally coordinated
 development invocation.
+
+The same Desktop build owner prepares the Go `native-cli-runtime` helper before
+development launch, local installation or distribution packaging. Development
+fixes its source-built path at compile time; installed applications use the
+bundled resource. Preparation selects the target OS/architecture and preserves
+the complete build log. An explicit `CARGO_BUILD_TARGET` selects the matching
+Go target and Tauri target. A macOS universal bundle builds both Go slices and
+combines them through `lipo`. The Rust build script checks the prepared binary
+against Cargo's actual OS and CPU, including each universal slice; a mismatched
+helper fails the build. It does not install vendor CLIs or own their sessions;
+those remain with the existing native CLI installation and process services.
 
 ## 8. Allowed And Forbidden Relationships
 

@@ -111,9 +111,18 @@ func TestAgentDeletionRetainsOriginalOwnedArtifactVersion(t *testing.T) {
 	if err := db.First(&topic, "id = ?", topic.ID).Error; err != nil || topic.Status != "deleted" {
 		t.Fatalf("Topic not soft-deleted: %+v, %v", topic, err)
 	}
-	retained, material, err := versions.GetVersionBody(ctx, agent.OwnerActorPTID, version.ID)
+	if _, _, err := versions.GetVersionBody(ctx, agent.OwnerActorPTID, version.ID); err == nil {
+		t.Fatal("deleted Topic supplied a version through invalid custody")
+	}
+	// Retention preserves the actual immutable source. It does not restore
+	// execution or body-reading authority over a deleted Topic.
+	var retained persistence.ArtifactVersion
+	if err := db.First(&retained, "id = ?", version.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	material, err := readArtifactVersionBodyTx(db, &retained)
 	if err != nil || retained.ID != version.ID || string(material.Body) != body || retained.SHA256 != version.SHA256 {
-		t.Fatalf("version lost or changed: %+v, %+v, %v", retained, material, err)
+		t.Fatalf("retained original bytes lost or changed: %+v, %+v, %v", retained, material, err)
 	}
 	listed, err := versions.ListVersions(ctx, agent.OwnerActorPTID, artifact.ID)
 	if err != nil || len(listed) != 1 || listed[0].ID != version.ID {

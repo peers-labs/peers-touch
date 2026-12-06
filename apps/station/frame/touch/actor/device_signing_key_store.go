@@ -358,6 +358,36 @@ func (s *DeviceStore) ResolveSigningKey(
 	}, nil
 }
 
+// ResolveSigningKeyInTransaction retains the original device-key authority in
+// the caller's transaction. The read lock lasts until its result commits.
+func (s *DeviceStore) ResolveSigningKeyInTransaction(
+	ctx context.Context,
+	tx *gorm.DB,
+	ptid string,
+	deviceID string,
+	signingKeyID string,
+) (*model.VerifiedActorDeviceSigningKey, error) {
+	if s == nil || s.db == nil || tx == nil || tx.Statement == nil {
+		return nil, errors.New("device signing key requires an active authority transaction")
+	}
+	if _, ok := tx.Statement.ConnPool.(gorm.TxCommitter); !ok {
+		return nil, errors.New("device signing key requires an active authority transaction")
+	}
+	authorityPool, err := s.db.DB()
+	if err != nil {
+		return nil, err
+	}
+	transactionPool, err := tx.DB()
+	if err != nil {
+		return nil, err
+	}
+	if authorityPool != transactionPool {
+		return nil, errors.New("device signing key transaction belongs to another authority store")
+	}
+	return NewDeviceStore(tx.Clauses(clause.Locking{Strength: "SHARE"})).
+		ResolveSigningKey(ctx, ptid, deviceID, signingKeyID)
+}
+
 func (s *DeviceStore) ListActive(ctx context.Context, ptid string) ([]DeviceRecord, error) {
 	var records []DeviceRecord
 	err := s.db.WithContext(ctx).

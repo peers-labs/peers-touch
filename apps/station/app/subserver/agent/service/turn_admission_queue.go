@@ -37,12 +37,17 @@ func (s *TurnAdmissionService) enqueueTurnTx(
 		}
 	}
 	key := request.GetClientIdempotencyKey()
+	executionBytes, err := persistence.MarshalExecutionSelection(selection.execution())
+	if err != nil {
+		return nil, admissionInternal("encode queued execution selection", err)
+	}
 	turn := &persistence.AgentTurn{
 		ID: NewTurnID(), ConversationID: conversation.ID, AgentID: request.GetAgentId(),
 		ClientIdempotencyKey: &key, AdmissionPayloadHash: payloadHash,
 		AdmittedProviderID: selection.ProviderID, AdmittedModelID: selection.ModelID,
 		AdmittedSelectionSource: selection.Source, UserInput: stringPointerValue(request.GetUserInput()),
-		Status: string(domain.TurnStatusQueued), StartedAt: now,
+		AdmittedExecutionSelection: executionBytes,
+		Status:                     string(domain.TurnStatusQueued), StartedAt: now,
 	}
 	if source := request.GetProcessSource(); source != nil {
 		turn.UserInput = nil

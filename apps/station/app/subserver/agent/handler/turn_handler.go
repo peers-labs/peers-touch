@@ -148,7 +148,7 @@ func (h *TurnHandlers) HandleExecuteTurn(ctx context.Context, req *model.Execute
 		if preflightErr := h.turnService.PreflightTurn(ctx, ptid, req); preflightErr != nil {
 			return nil, toHandlerError(preflightErr)
 		}
-		conv, err := h.convService.CreateConversation(ctx, req.GetAgentId(), ptid, truncateForTitle(req.GetUserInput()), "", req.GetModel(), req.GetProvider())
+		conv, err := h.convService.CreateConversation(ctx, req.GetAgentId(), ptid, truncateForTitle(req.GetUserInput()), "", req.GetModel(), req.GetProvider(), req.GetExecutionSelection())
 		if err != nil {
 			return nil, toHandlerError(err)
 		}
@@ -164,7 +164,7 @@ func (h *TurnHandlers) HandleExecuteTurn(ctx context.Context, req *model.Execute
 			if preflightErr := h.turnService.PreflightTurn(ctx, ptid, req); preflightErr != nil {
 				return nil, toHandlerError(preflightErr)
 			}
-			conv, createErr := h.convService.CreateConversationWithID(ctx, req.GetConversationId(), req.GetAgentId(), ptid, truncateForTitle(req.GetUserInput()), "", req.GetModel(), req.GetProvider())
+			conv, createErr := h.convService.CreateConversationWithID(ctx, req.GetConversationId(), req.GetAgentId(), ptid, truncateForTitle(req.GetUserInput()), "", req.GetModel(), req.GetProvider(), req.GetExecutionSelection())
 			if createErr != nil {
 				return nil, toHandlerError(createErr)
 			}
@@ -307,6 +307,12 @@ func (h *TurnHandlers) HandleListTurnArtifacts(
 	return &model.ListTurnArtifactsResponse{Artifacts: artifacts}, nil
 }
 
+func (h *TurnHandlers) HandleRetryNativeArtifactCapture(ctx context.Context,
+	req *model.RetryNativeArtifactCaptureRequest,
+) (*model.RetryNativeArtifactCaptureResponse, error) {
+	return h.turnService.RetryNativeArtifactCapture(ctx, subjectActorID(ctx), req)
+}
+
 func (h *TurnHandlers) HandleGetTurnArtifact(
 	ctx context.Context,
 	req *model.GetTurnArtifactRequest,
@@ -361,7 +367,7 @@ func (h *TurnHandlers) HandleExecuteTurnStream(ctx context.Context, req server.R
 			)
 			return nil
 		}
-		conv, err := h.convService.CreateConversation(ctx, input.GetAgentId(), ptid, truncateForTitle(input.GetUserInput()), "", input.GetModel(), input.GetProvider())
+		conv, err := h.convService.CreateConversation(ctx, input.GetAgentId(), ptid, truncateForTitle(input.GetUserInput()), "", input.GetModel(), input.GetProvider(), input.GetExecutionSelection())
 		if err != nil {
 			_ = writeTurnStreamEvent(resp, "error", map[string]any{"type": "error", "error": err.Error()})
 			return nil
@@ -390,7 +396,7 @@ func (h *TurnHandlers) HandleExecuteTurnStream(ctx context.Context, req server.R
 				)
 				return nil
 			}
-			conv, err := h.convService.CreateConversationWithID(ctx, input.GetConversationId(), input.GetAgentId(), ptid, truncateForTitle(input.GetUserInput()), "", input.GetModel(), input.GetProvider())
+			conv, err := h.convService.CreateConversationWithID(ctx, input.GetConversationId(), input.GetAgentId(), ptid, truncateForTitle(input.GetUserInput()), "", input.GetModel(), input.GetProvider(), input.GetExecutionSelection())
 			if err != nil {
 				_ = writeTurnStreamEvent(resp, "error", map[string]any{"type": "error", "error": err.Error()})
 				return nil
@@ -737,6 +743,7 @@ func (h *TurnHandlers) turnConfigFromRequest(
 		MaxRetries:                maxRetries,
 		Provider:                  req.GetProvider(),
 		Model:                     req.GetModel(),
+		ExecutionSelection:        req.GetExecutionSelection(),
 		Effort:                    req.GetEffort(),
 		ThinkingMode:              domain.ThinkingMode(req.GetThinkingMode()),
 		ClientCapabilitySessionID: req.GetClientCapabilitySessionId(),

@@ -259,7 +259,7 @@ class MakeDesktopLauncherProfileTests(unittest.TestCase):
             self.assertIn(b"renderer ready", captured)
             self.assertNotIn(b"unrelated private log", captured)
             self.assertLess(len(captured), 1_000_200)
-            self.assertEqual(launcher.managed_runtime_log_bytes(), b"")
+            self.assertEqual(launcher.managed_runtime_log_bytes(), captured)
 
     def test_runtime_profile_uses_canonical_devctl_resolution(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

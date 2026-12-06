@@ -3,7 +3,9 @@ import { Button, Select, Tag, theme } from 'antd';
 import { Button as PtButton, TextArea } from '@peers-touch/ui';
 import { Flexbox } from 'react-layout-kit';
 import { useTranslation } from 'react-i18next';
-import { ArtifactTextReader } from '../ArtifactTextReader';
+import { ArtifactDocumentReader } from '../ArtifactDocumentReader';
+import { Spin } from '@peers-touch/ui';
+import { exportOriginalArtifact } from '@peers-touch/client-chat-core/original-artifact';
 import { useChatStore } from '../../../store/chat';
 import { useTaskArtifactStore, ArtifactStaleBaseError } from '../../../store/taskArtifacts';
 import { useSessionStore } from '../../../store/session';
@@ -12,6 +14,7 @@ import type {
   ArtifactAcceptance,
   ArtifactCheck,
   ArtifactVersion,
+  ArtifactResourceBody,
   LogicalArtifact,
 } from '../../../gen/proto/domain/agent/agent_pb';
 
@@ -21,6 +24,7 @@ const EMPTY_ARTIFACT_LIST: readonly LogicalArtifact[] = [];
 const EMPTY_VERSION_LIST: readonly ArtifactVersion[] = [];
 const EMPTY_CHECK_LIST: readonly ArtifactCheck[] = [];
 const EMPTY_ACCEPTANCE_LIST: readonly ArtifactAcceptance[] = [];
+const EMPTY_RESOURCE_LIST: ArtifactResourceBody[] = [];
 
 type CommandEvidence = {
   toolCallId: string;
@@ -109,6 +113,9 @@ export function DocumentArtifactPanel() {
       ? Object.prototype.hasOwnProperty.call(s.bodyByVersion, selectedVersionId)
       : true,
   );
+  const resources = useTaskArtifactStore((s) =>
+    selectedVersionId ? s.resourcesByVersion[selectedVersionId] ?? EMPTY_RESOURCE_LIST : EMPTY_RESOURCE_LIST,
+  );
   const checks = useTaskArtifactStore((s) =>
     openArtifactId ? (s.checksByArtifact[openArtifactId] ?? EMPTY_CHECK_LIST) : EMPTY_CHECK_LIST,
   );
@@ -177,13 +184,19 @@ export function DocumentArtifactPanel() {
   useEffect(() => {
     if (!openArtifactId || selectedVersionId || versions.length === 0) return;
     const head = versions[versions.length - 1];
-    if (head) void selectVersion(head.versionId);
+    if (head) void selectVersion(head.versionId).catch(() => undefined);
   }, [openArtifactId, selectedVersionId, versions, selectVersion]);
 
   useEffect(() => {
     if (!selectedVersionId || selectedBodyLoaded) return;
-    void selectVersion(selectedVersionId);
-  }, [selectedVersionId, selectedBodyLoaded, selectVersion]);
+    let current = true;
+    void selectVersion(selectedVersionId).catch(cause => {
+      if (current && epoch === useSessionStore.getState().sessionEpoch) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
+    });
+    return () => { current = false; };
+  }, [selectedVersionId, selectedBodyLoaded, selectVersion, epoch]);
 
   const commandEvidence = useMemo<CommandEvidence[]>(() => {
     const seen = new Set<string>();
@@ -332,20 +345,24 @@ export function DocumentArtifactPanel() {
     });
   }, [openArtifactId, selectedVersionId, acceptCurrent, runAction]);
 
-  const handleExport = useCallback(() => {
-    if (!selectedVersion || !body) return;
-    const blob = new Blob([body], { type: `${selectedVersion.contentType || 'text/plain'};charset=utf-8` });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = artifactVersionExportName(
-      artifact?.name ?? 'artifact', selectedVersion.seq, selectedVersion.contentType,
-    );
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-  }, [artifact, selectedVersion, body]);
+  const handleExport = useCallback(async () => {
+    if (!selectedVersion || !selectedBodyLoaded) return;
+    await runAction(async current => {
+      const blob = await exportOriginalArtifact(new TextEncoder().encode(body), selectedVersion.size,
+        selectedVersion.sha256, selectedVersion.contentType, selectedVersion.resourceBundle, resources);
+      if (!current()) return;
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = artifactVersionExportName(
+        artifact?.name ?? 'artifact', selectedVersion.seq, selectedVersion.contentType,
+      ) + (selectedVersion.resourceBundle ? '.zip' : '');
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    });
+  }, [artifact, selectedVersion, selectedBodyLoaded, body, resources, runAction]);
 
   const handleAttachVersion = async () => {
     if (!selectedVersionId || !targetTopic) return;
@@ -391,13 +408,14 @@ export function DocumentArtifactPanel() {
           size="small"
           style={{ width: 120 }}
           value={selectedVersionId ?? undefined}
-          onChange={(value) => void selectVersion(value)}
+          onChange={(value) => void selectVersion(value).catch(() => undefined)}
           options={versions.map((version) => ({
             value: version.versionId,
             label: <span data-pt-artifact-version-option={version.versionId}>v{version.seq}</span>,
           }))}
         />
-        <Button size="small" onClick={handleExport} data-pt-artifact-export>
+        <Button size="small" disabled={busy || !selectedBodyLoaded || !selectedVersion}
+          onClick={() => void handleExport()} data-pt-artifact-export>
           {t('chat.artifact.export')}
         </Button>
         <Button size="small" onClick={closePanel} data-pt-artifact-close>
@@ -405,7 +423,7 @@ export function DocumentArtifactPanel() {
         </Button>
       </Flexbox>
 
-      {!isCurrent && (
+      {selectedVersion && !isCurrent && (
         <Tag color="default" data-pt-artifact-historical>
           {t('chat.artifact.historicalVersion')}
         </Tag>
@@ -477,9 +495,12 @@ export function DocumentArtifactPanel() {
             fontSize: 14,
           }}
         >
-          <ArtifactTextReader
+          {selectedBodyLoaded && selectedVersion ? <ArtifactDocumentReader
             key={viewKey} body={body} name={artifact.name} contentType={selectedVersion?.contentType}
-          />
+            bundle={selectedVersion?.resourceBundle} resources={resources}
+          /> : error && selectedVersionId ? <Button size="small" disabled={busy}
+            onClick={() => void runAction(async () => { await selectVersion(selectedVersionId); })}>
+            {t('chat.message.action.retry')}</Button> : <Spin label={t('chat.notebook.loading')} />}
         </div>
       )}
 

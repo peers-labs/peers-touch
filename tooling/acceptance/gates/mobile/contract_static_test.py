@@ -102,6 +102,7 @@ class MobileContractStaticGateTest(unittest.TestCase):
                     "mobile-ios-simulator-layout-accessibility-e2e",
                     "mobile-simulator-platform-e2e",
                     "mobile-hard-cut-static",
+                    "mobile-simulator-whole-product-usability-e2e",
                 })
 
     def test_runtime_availability_paths_select_lifecycle_and_receiver_gates(self) -> None:
@@ -124,6 +125,9 @@ class MobileContractStaticGateTest(unittest.TestCase):
             "mobile-simulator-chat-contacts-e2e",
             "mobile-simulator-moments-e2e",
             "mobile-simulator-settings-e2e",
+            "mobile-social-facade-contract",
+            "mobile-social-android-native",
+            "mobile-social-ios-native",
         }
         expected_features = {
             "mobile-session-lifecycle",
@@ -144,13 +148,25 @@ class MobileContractStaticGateTest(unittest.TestCase):
         for path in paths:
             with self.subTest(path=path):
                 result = planner.plan(root / "tooling/acceptance", [path])
+                path_gates = set(expected_gates)
+                path_features = set(expected_features)
+                if path == "apps/mobile/src/runtimes/messagingRuntime.ts":
+                    path_gates.update({
+                        "station-access-auth-e2e",
+                        "station-access-capability-contract",
+                        "station-access-scope-isolation-e2e",
+                    })
+                    path_features.update({
+                        "station-access-authentication",
+                        "station-access-scope-isolation",
+                    })
                 self.assertEqual(
                     {gate["id"] for gate in result["selected_gates"]},
-                    expected_gates,
+                    path_gates,
                 )
                 self.assertEqual(
                     set(result["impacted_features"]),
-                    expected_features,
+                    path_features,
                 )
 
     def test_hard_cut_failure_preserves_plan_traceability(self) -> None:

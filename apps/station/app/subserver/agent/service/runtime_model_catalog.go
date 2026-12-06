@@ -14,9 +14,11 @@ type RuntimeModelCatalog struct {
 }
 
 type runtimeModelCatalogKey struct {
-	owner      ProviderOwner
-	providerID string
-	version    int64
+	owner          ProviderOwner
+	providerID     string
+	recordID       string
+	version        int64
+	adapterVersion string
 }
 
 type runtimeModelSnapshot struct {
@@ -39,9 +41,11 @@ func (c *RuntimeModelCatalog) Replace(
 		return
 	}
 	key := runtimeModelCatalogKey{
-		owner:      providerOwner(record),
-		providerID: record.Name,
-		version:    record.Version,
+		owner:          providerOwner(record),
+		providerID:     record.Name,
+		recordID:       record.ID,
+		version:        record.Version,
+		adapterVersion: providerAdapterVersion(record.Protocol),
 	}
 	c.mu.Lock()
 	c.snapshots[key] = runtimeModelSnapshot{
@@ -58,9 +62,11 @@ func (c *RuntimeModelCatalog) Models(
 		return nil, time.Time{}, false
 	}
 	key := runtimeModelCatalogKey{
-		owner:      providerOwner(record),
-		providerID: record.Name,
-		version:    record.Version,
+		owner:          providerOwner(record),
+		providerID:     record.Name,
+		recordID:       record.ID,
+		version:        record.Version,
+		adapterVersion: providerAdapterVersion(record.Protocol),
 	}
 	c.mu.RLock()
 	snapshot, ok := c.snapshots[key]
@@ -71,6 +77,14 @@ func (c *RuntimeModelCatalog) Models(
 	return cloneCatalogModels(snapshot.models),
 		snapshot.observedAt,
 		true
+}
+
+func providerAdapterVersion(protocol string) string {
+	if adapter, ok := runtimeAdapters.resolve(protocol); ok {
+		return adapter.descriptor.Version
+	}
+	adapter, _ := providerAdapters.resolve(protocol)
+	return adapter.version
 }
 
 func (c *RuntimeModelCatalog) EffectiveProvider(
@@ -90,6 +104,7 @@ func cloneCatalogModels(models []catalog.CatalogModel) []catalog.CatalogModel {
 	for i := range models {
 		cloned[i] = models[i]
 		cloned[i].Capabilities = append([]string(nil), models[i].Capabilities...)
+		cloned[i].Protocols = append([]string(nil), models[i].Protocols...)
 		cloned[i].SupportedReasoningLevels = append(
 			[]string(nil),
 			models[i].SupportedReasoningLevels...,

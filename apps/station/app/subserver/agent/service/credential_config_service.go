@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,8 +12,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	providerv1 "github.com/peers-labs/peers-touch/packages/sdk/go/provider/v1"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 )
@@ -24,10 +27,12 @@ func NewCredentialConfigService() *CredentialConfigService {
 }
 
 type CredentialSetRequest struct {
-	Scope      string
-	ActorPTID  string
-	ProviderID string
-	APIKey     string
+	Scope         string
+	ActorPTID     string
+	ProviderID    string
+	APIKey        string
+	Credential    *providerv1.Credential
+	NativeAccount *model.NativeAccount
 }
 
 type CredentialDeleteRequest struct {
@@ -42,6 +47,7 @@ type CredentialStatusResponse struct {
 	Configured bool   `json:"configured"`
 	Status     string `json:"status"`
 	Version    int64  `json:"version"`
+	Kind       string `json:"kind,omitempty"`
 }
 
 // Set implements full-replacement upsert semantics for credentials.
@@ -61,11 +67,6 @@ func (s *CredentialConfigService) Set(ctx context.Context, req CredentialSetRequ
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
 			"provider_id is required", nil)
 	}
-	if strings.TrimSpace(req.APIKey) == "" {
-		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
-			"api_key is required", nil)
-	}
-
 	status, err := s.setWithDB(ctx, db, req)
 	if err != nil {
 		return nil, err
@@ -82,6 +83,25 @@ func (s *CredentialConfigService) setWithDB(
 	owner := requestProviderOwner(req.Scope, req.ActorPTID)
 	if err := owner.Validate(); err != nil {
 		return nil, err
+	}
+	credential := req.Credential
+	if req.NativeAccount != nil && (credential != nil || req.APIKey != "") {
+		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+			"submit either a native account package or a model credential", nil)
+	}
+	if credential == nil && req.NativeAccount == nil {
+		credential = &providerv1.Credential{Kind: "api_key", Value: req.APIKey}
+	} else if req.APIKey != "" {
+		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+			"submit either a typed credential or api_key", nil)
+	}
+	if credential != nil {
+		if err := providerv1.ValidateCredential(credential); err != nil {
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, err.Error(), nil)
+		}
+	}
+	if credential != nil && credential.ExpiresAt != 0 && credential.ExpiresAt <= time.Now().Unix() {
+		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "source credential has expired", nil)
 	}
 	var result *CredentialStatusResponse
 
@@ -112,10 +132,18 @@ func (s *CredentialConfigService) setWithDB(
 			}
 		}
 
-		if providerRecord.BackendProviderID != "" {
-			return invalidCLIProfile("credentials are managed by the referenced model connection")
+		var keyVaultsJSON, kind string
+		var err error
+		if req.NativeAccount != nil {
+			if err := validateProviderNativeAccount(&providerRecord, req.NativeAccount); err != nil {
+				return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, err.Error(), nil)
+			}
+			keyVaultsJSON, err = sealProviderNativeAccount(&providerRecord, req.NativeAccount)
+			kind = "native_account"
+		} else {
+			keyVaultsJSON, err = sealProviderCredentialState(&providerRecord, &providerv1.CredentialState{Source: credential})
+			kind = credential.Kind
 		}
-		keyVaultsJSON, err := sealProviderCredential(&providerRecord, req.APIKey)
 		if err != nil {
 			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
 				"failed to encode provider credential", err)
@@ -138,7 +166,7 @@ func (s *CredentialConfigService) setWithDB(
 			Scope:     owner.Scope,
 			ActorPTID: req.ActorPTID,
 			Provider:  req.ProviderID,
-			AuthType:  "api_key",
+			AuthType:  kind,
 			Source:    "auth_store",
 			Status:    "active",
 			Version:   1,
@@ -149,6 +177,7 @@ func (s *CredentialConfigService) setWithDB(
 				"id":             poolID,
 				"scope":          owner.Scope,
 				"status":         "active",
+				"auth_type":      kind,
 				"exhausted_at":   nil,
 				"cooldown_until": nil,
 				"version":        gorm.Expr("agent_credential_pool.version + 1"),
@@ -171,6 +200,7 @@ func (s *CredentialConfigService) setWithDB(
 			Configured: true,
 			Status:     current.Status,
 			Version:    current.Version,
+			Kind:       current.AuthType,
 		}
 		return nil
 	})
@@ -264,6 +294,7 @@ func (s *CredentialConfigService) StatusOwned(ctx context.Context, owner Provide
 		Configured: true,
 		Status:     cred.Status,
 		Version:    cred.Version,
+		Kind:       cred.AuthType,
 	}, nil
 }
 
@@ -323,10 +354,24 @@ func (s *CredentialConfigService) MigrateSecrets(ctx context.Context) error {
 	}
 	for i := range providers {
 		provider := &providers[i]
-		if ProviderCredentialConfigured(provider) {
+		key := ""
+		var stored providerSecretEnvelope
+		if json.Unmarshal([]byte(provider.KeyVaults), &stored) == nil && stored.SealedNativeAccount != nil {
+			// Already sealed native bytes are not legacy model credentials.
 			continue
 		}
-		key := legacyProviderAPIKey(provider.KeyVaults)
+		if ProviderCredentialConfigured(provider) {
+			plaintext, legacy, err := openProviderCredentialPlaintext(provider)
+			if err != nil {
+				return err
+			}
+			if !legacy {
+				continue
+			}
+			key = string(plaintext)
+		} else {
+			key = legacyProviderAPIKey(provider.KeyVaults)
+		}
 		if key == "" {
 			continue
 		}

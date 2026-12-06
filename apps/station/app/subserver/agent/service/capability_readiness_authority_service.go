@@ -72,13 +72,7 @@ func (s *CapabilityAuthorityReadinessService) Get(
 	if err != nil {
 		return nil, err
 	}
-	providerID, modelID, err := capabilityReadinessModelSelection(agent, req)
-	if err != nil {
-		return nil, err
-	}
-	admission, err := s.admission.Resolve(
-		ctx, ptid, providerID, modelID,
-	)
+	admission, err := s.resolveReadinessAdmission(ctx, ptid, agent, req)
 	if err != nil {
 		return nil, err
 	}
@@ -98,6 +92,32 @@ func (s *CapabilityAuthorityReadinessService) Get(
 		strings.TrimSpace(req.GetClientCapabilitySessionId()),
 		admission,
 	)
+}
+
+func (s *CapabilityAuthorityReadinessService) resolveReadinessAdmission(
+	ctx context.Context,
+	ptid string,
+	agent *domain.Agent,
+	req *model.GetCapabilityReadinessRequest,
+) (*AdmissionSnapshot, error) {
+	if selection := req.GetExecutionSelection(); selection != nil {
+		admission, err := s.admission.ResolveSelection(ctx, ptid, selection)
+		if err != nil {
+			return nil, err
+		}
+		if (req.GetProviderId() != "" && req.GetProviderId() != admission.ProviderID) ||
+			(req.GetModelId() != "" && req.GetModelId() != admission.ModelID) {
+			return nil, invalidModelSelection(
+				"readiness execution selection contradicts the Provider/model projection", nil,
+			)
+		}
+		return admission, nil
+	}
+	providerID, modelID, err := capabilityReadinessModelSelection(agent, req)
+	if err != nil {
+		return nil, err
+	}
+	return s.admission.Resolve(ctx, ptid, providerID, modelID)
 }
 
 func capabilityReadinessModelSelection(

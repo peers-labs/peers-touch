@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -22,8 +23,10 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
+	agentmodel "github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
+	"google.golang.org/protobuf/proto"
 )
 
 // ---------------------------------------------------------------------------
@@ -84,14 +87,20 @@ type ReviewService struct {
 	skillService    *SkillService
 	toolRegistry    *ToolRegistryService
 	growthMetrics   *GrowthMetricsService
-	// reserveAuxiliary bounds review LLM calls against the per-turn
-	// auxiliary provider budget. Wired after TurnService construction;
+	externalRuntime *ExternalRuntimeService
+	// reserveAuxiliary charges the shared per-turn budget before each HTTP
+	// model dispatch or once before an entire native CLI Review task.
+	// Wired after TurnService construction;
 	// nil keeps review running in tests without a persistence layer.
 	reserveAuxiliary func(ctx context.Context, turnID string) error
 }
 
+func (s *ReviewService) SetExternalRuntimeService(runtime *ExternalRuntimeService) {
+	s.externalRuntime = runtime
+}
+
 // SetAuxiliaryDispatchReserver wires the per-turn auxiliary provider
-// budget reservation used before every review LLM dispatch.
+// budget reservation used before each HTTP dispatch or native CLI Review task.
 func (s *ReviewService) SetAuxiliaryDispatchReserver(
 	reserver func(ctx context.Context, turnID string) error,
 ) {
@@ -144,6 +153,7 @@ func (s *ReviewService) CheckAndTriggerReview(
 	provider, model string,
 	messages []domain.Message,
 	isDelegationChild bool,
+	selection ...*agentmodel.RuntimeSnapshot,
 ) {
 	// Child agents never trigger review.
 	if isDelegationChild {
@@ -175,6 +185,10 @@ func (s *ReviewService) CheckAndTriggerReview(
 	// Deep copy messages before entering the goroutine to prevent data races
 	// with the caller's slice.
 	msgCopy := deepCopyMessages(messages)
+	var pinned *agentmodel.RuntimeSnapshot
+	if len(selection) > 0 && selection[0] != nil {
+		pinned = proto.Clone(selection[0]).(*agentmodel.RuntimeSnapshot)
+	}
 
 	// Fire background goroutine — completely detached from the caller's ctx.
 	go s.runReview(
@@ -184,6 +198,7 @@ func (s *ReviewService) CheckAndTriggerReview(
 		msgCopy,
 		nudgeState,
 		triggerMemory, triggerSkill,
+		pinned,
 	)
 }
 
@@ -207,6 +222,7 @@ func (s *ReviewService) runReview(
 	messages []domain.Message,
 	nudgeState *domain.NudgeState,
 	resetMemory, resetSkill bool,
+	selection ...*agentmodel.RuntimeSnapshot,
 ) {
 	// Background context — not tied to any HTTP request.
 	ctx, cancel := context.WithTimeout(context.Background(), reviewTimeout)
@@ -220,6 +236,28 @@ func (s *ReviewService) runReview(
 	var usedCredentialID string
 
 	logger.Infof(ctx, "review goroutine started: turn_id=%s type=%s", turnID, reviewType)
+
+	var pinned *agentmodel.RuntimeSnapshot
+	if len(selection) > 0 {
+		pinned = selection[0]
+	}
+	// A frozen CLI choice cannot turn into a different model call after
+	// configuration deletion or grant withdrawal. Legacy scheduled reviews
+	// without an attempt snapshot must also refuse a CLI rather than guess.
+	if pinned.GetProviderRuntimeKind() == providerRuntimeCLI {
+		s.runCLIReview(ctx, reviewID, turnID, conversationID, agentID, actorPTID,
+			reviewType, messages, pinned, nudgeState, resetMemory, resetSkill, triggeredAt)
+		return
+	}
+	if s.providerService != nil && s.providerService.admissionResolver != nil {
+		record, err := s.providerService.admissionResolver.providers.ResolveForActor(ctx, actorPTID, provider, model)
+		if err == nil && record.RuntimeKind == providerRuntimeCLI {
+			errorReason = "CLI review requires the original Turn frozen executor identity"
+			s.persistReview(ctx, reviewID, turnID, conversationID, agentID, reviewType,
+				nil, errorReason, false, "", triggeredAt)
+			return
+		}
+	}
 
 	// --- Step 1: Lease credential ----------------------------------------
 	credential, leaseErr := s.credentialPool.Lease(ctx, actorPTID, provider, model, domain.RotationRoundRobin)
@@ -401,6 +439,26 @@ func (s *ReviewService) runReview(
 		}
 	}
 
+	s.finishReview(ctx, reviewID, turnID, conversationID, agentID, reviewType,
+		actionsTaken, errorReason, retryAttempted, usedCredentialID, triggeredAt,
+		nudgeState, resetMemory, resetSkill)
+}
+
+func (s *ReviewService) finishReview(
+	ctx context.Context,
+	reviewID, turnID, conversationID, agentID string,
+	reviewType domain.ReviewType,
+	actionsTaken []string,
+	errorReason string,
+	retryAttempted bool,
+	usedCredentialID string,
+	triggeredAt time.Time,
+	nudgeState *domain.NudgeState,
+	resetMemory, resetSkill bool,
+) {
+	// Persistence must survive an expired execution deadline.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	// Mark memories created during this review with source="review" and lower trust.
 	if len(actionsTaken) > 0 {
 		s.markReviewCreatedMemories(ctx, agentID, turnID, reviewID, triggeredAt)
@@ -600,6 +658,17 @@ func (s *ReviewService) selectPrompt(reviewType domain.ReviewType) string {
 func deepCopyMessages(src []domain.Message) []domain.Message {
 	dst := make([]domain.Message, len(src))
 	copy(dst, src)
+	for i := range dst {
+		dst[i].ReasoningJSON = slices.Clone(src[i].ReasoningJSON)
+		dst[i].ToolCallsJSON = slices.Clone(src[i].ToolCallsJSON)
+		dst[i].MetadataJSON = slices.Clone(src[i].MetadataJSON)
+		dst[i].ErrorJSON = slices.Clone(src[i].ErrorJSON)
+		dst[i].AttachmentsJSON = slices.Clone(src[i].AttachmentsJSON)
+		if src[i].TombstonedAt != nil {
+			value := *src[i].TombstonedAt
+			dst[i].TombstonedAt = &value
+		}
+	}
 	return dst
 }
 

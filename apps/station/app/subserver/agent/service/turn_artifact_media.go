@@ -39,8 +39,7 @@ func validateToolObservationCapabilities(config *TurnConfig, observations []Tool
 			protocol = capability.GetReasonCode()
 		}
 	}
-	adapter, err := explicitProviderType(protocol)
-	if err != nil || adapter != providerTypeOpenAI {
+	if !providerSupportsReceiptMedia(protocol) {
 		return toolObservationError("the selected adapter does not support receipt-bound media; select an OpenAI-compatible model")
 	}
 	return nil

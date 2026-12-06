@@ -26,6 +26,7 @@ class AgentIntegrationTests(unittest.TestCase):
             REPO_ROOT / "tooling/scripts/local-dev",
             REPO_ROOT / "tooling/scripts/lib",
             REPO_ROOT / "tooling/scripts/architecture",
+            REPO_ROOT / "tooling/scripts/review",
             *(
                 REPO_ROOT / "tooling/skills" / name
                 for name in (

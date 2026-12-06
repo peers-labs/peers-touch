@@ -74,28 +74,25 @@ export async function diagnosticInvoke<T>(
   args?: InvokeArgs,
   options?: InvokeOptions,
 ): Promise<T> {
-  if (!installed || command.startsWith('runtime_diagnostics_')) return invoke<T>(command, args, options);
+  if (!installed || command.startsWith('runtime_diagnostics_')) {
+    return options === undefined ? invoke<T>(command, args) : invoke<T>(command, args, options);
+  }
   // WebKit exposes the Event currently being dispatched. Match its identity,
   // never a recent-click time window that could capture background work.
   const event = typeof window === 'object' ? window.event : undefined;
   const operationId = boundOperation ?? (event && interactions.get(event)) ?? id();
   const commandId = id();
-  const headers: Record<string, string> = {};
-  if (options?.headers instanceof Headers) {
-    options.headers.forEach((value, name) => { headers[name] = value; });
-  } else {
-    Object.assign(headers, options?.headers);
-  }
+  const sourceHeaders = options?.headers;
+  const headers = new Headers(sourceHeaders && !(Symbol.iterator in Object(sourceHeaders))
+    ? Object.entries(sourceHeaders) : sourceHeaders);
+  headers.set('x-peers-operation-id', operationId);
+  headers.set('x-peers-command-id', commandId);
   const started = performance.now();
   recordRuntimeObservation({ kind: 'command_started', operationId, commandId, command });
   try {
     const result = await invoke<T>(command, args, {
       ...options,
-      headers: {
-        ...headers,
-        'x-peers-operation-id': operationId,
-        'x-peers-command-id': commandId,
-      },
+      headers,
     });
     recordRuntimeObservation({ kind: 'command_completed', operationId, commandId, command,
       outcome: typeof result === 'object' && result !== null && 'ok' in result && result.ok === false

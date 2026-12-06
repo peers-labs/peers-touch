@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 pub(crate) mod fenced_executor;
 pub(crate) mod local_executor;
+mod native_execution;
 pub(crate) mod receipt_ledger;
 pub(crate) mod recovery_signer;
 pub(crate) mod resource_registry;

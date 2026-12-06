@@ -18807,7 +18807,16 @@ mod tests {
             .is_err());
         assert_eq!(
             store.command_status(command_id).unwrap().unwrap().state,
-            "prepared"
+            "pending"
+        );
+        let retained = store
+            .acceptance_interaction_snapshot("conversation-1", command_id, command_id)
+            .unwrap();
+        assert_eq!(retained["commandLedger"][0]["localState"], "prepared");
+        assert_eq!(retained["commandLedger"][0]["attemptState"], "prepared");
+        assert_eq!(
+            retained["outbox"]["commandSha256"],
+            hex::encode(Sha256::digest(command_bytes))
         );
         let snapshot = store
             .acceptance_prepare_submitted_command_fixture(

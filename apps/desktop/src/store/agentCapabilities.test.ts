@@ -170,6 +170,7 @@ describe('agent capability authority store', () => {
       client_capability_session_id: 'session-desktop',
       provider_id: 'provider-topic',
       model_id: 'model-topic',
+      execution_selection: undefined,
     });
   });
 
@@ -189,6 +190,75 @@ describe('agent capability authority store', () => {
       selectAgentCommandCapabilityProjectionState(state, 'agent-1'),
     ).toBe('stale');
     expect(state.bindingsByAgentId['agent-1']).toEqual([mcpBinding]);
+  });
+
+  it('retains typed identity on binding refresh and clears it on an explicit legacy selection', async () => {
+    const executionSelection = { kind: 2, record_id: 'original-cli', model_id: '', target_id: 'default' };
+    const store = useAgentCapabilityStore.getState();
+    await store.loadAgent('agent-1', {
+      executionSelection, clientCapabilitySessionId: 'session-desktop',
+    });
+    capabilityApi.readAgentCapabilityReadiness.mockClear();
+    await store.loadAgent('agent-1');
+    expect(capabilityApi.readAgentCapabilityReadiness).toHaveBeenLastCalledWith({
+      agent_id: 'agent-1', runtime_snapshot_id: undefined,
+      client_capability_session_id: 'session-desktop',
+      provider_id: undefined, model_id: undefined, execution_selection: executionSelection,
+    });
+    await store.loadAgent('agent-1', { providerId: 'provider-topic', modelId: 'model-topic' });
+    expect(capabilityApi.readAgentCommandCapabilitySnapshot).toHaveBeenLastCalledWith({
+      agent_id: 'agent-1', runtime_snapshot_id: undefined,
+      client_capability_session_id: 'session-desktop',
+      provider_id: 'provider-topic', model_id: 'model-topic', execution_selection: undefined,
+    });
+    expect(useAgentCapabilityStore.getState().readinessInputByAgentId['agent-1'].executionSelection)
+      .toBeUndefined();
+    await store.loadAgent('agent-1', {
+      providerId: undefined, modelId: undefined, executionSelection: undefined,
+      clientCapabilitySessionId: undefined, runtimeSnapshotId: undefined,
+    });
+    expect(useAgentCapabilityStore.getState().readinessInputByAgentId['agent-1'])
+      .toEqual({
+        providerId: undefined, modelId: undefined, executionSelection: undefined,
+        clientCapabilitySessionId: undefined, runtimeSnapshotId: undefined,
+      });
+  });
+
+  it('discards accepted readiness from another selection when the replacement read fails', async () => {
+    const store = useAgentCapabilityStore.getState();
+    await store.loadAgent('agent-1', { providerId: 'old', modelId: 'model' });
+    capabilityApi.readAgentCapabilityReadiness.mockRejectedValueOnce(new Error('record unavailable'));
+    capabilityApi.readAgentCommandCapabilitySnapshot.mockRejectedValueOnce(new Error('record unavailable'));
+    await expect(store.loadAgent('agent-1', {
+      executionSelection: { kind: 1, record_id: 'unavailable', model_id: 'model', target_id: '' },
+    })).rejects.toThrow('record unavailable');
+    const state = useAgentCapabilityStore.getState();
+    expect(state.readinessByAgentId['agent-1']).toBeUndefined();
+    expect(state.commandSnapshotsByAgentId['agent-1']).toBeUndefined();
+    expect(state.commandSnapshotStateByAgentId['agent-1']).toBe('unavailable');
+    expect(state.bindingsByAgentId['agent-1']).toEqual([mcpBinding]);
+  });
+
+  it('retires a pending readiness response immediately on selection invalidation and reset', async () => {
+    const store = useAgentCapabilityStore.getState();
+    let release: (value: typeof readiness) => void = () => {};
+    capabilityApi.readAgentCapabilityReadiness.mockImplementationOnce(() =>
+      new Promise<typeof readiness>((resolve) => { release = resolve; }));
+    const oldRead = store.loadAgent('agent-1', { providerId: 'old', modelId: 'model' });
+    store.invalidateReadiness('agent-1');
+    release(readiness);
+    await oldRead;
+    expect(useAgentCapabilityStore.getState().readinessByAgentId['agent-1']).toBeUndefined();
+    expect(useAgentCapabilityStore.getState().commandSnapshotsByAgentId['agent-1']).toBeUndefined();
+
+    capabilityApi.readAgentCapabilityReadiness.mockImplementationOnce(() =>
+      new Promise<typeof readiness>((resolve) => { release = resolve; }));
+    const retiredRead = store.loadAgent('agent-1', { providerId: 'new', modelId: 'model' });
+    store.reset();
+    release(readiness);
+    await retiredRead;
+    expect(useAgentCapabilityStore.getState().readinessInputByAgentId).toEqual({});
+    expect(useAgentCapabilityStore.getState().readinessByAgentId).toEqual({});
   });
 
   it('submits plain CAS fields and refreshes bindings plus readiness', async () => {
@@ -227,6 +297,7 @@ describe('agent capability authority store', () => {
       client_capability_session_id: 'session-desktop',
       provider_id: 'provider-topic',
       model_id: 'model-topic',
+      execution_selection: undefined,
     });
   });
 

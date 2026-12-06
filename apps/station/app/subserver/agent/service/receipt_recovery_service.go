@@ -110,8 +110,9 @@ func (s *ToolDispatchService) SubmitRecoveryReceipt(
 			return nil
 		}
 
-		key, err := s.capabilityProof.resolver.ResolveSigningKey(
+		key, err := s.capabilityProof.resolver.ResolveSigningKeyInTransaction(
 			ctx,
+			tx,
 			credential.ActorID,
 			credential.DeviceID,
 			credential.DeviceSigningKeyID,

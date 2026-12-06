@@ -101,7 +101,7 @@ CSV 公式只作为内容读取。账号切换期间的读取和决定回调有 
 | G04 原文查看 | 原 `agent_turn_artifact_download/preview` → `chatArtifacts` → Portal；workspaceFs → File Dock；immutable version → version panel | 共用 Markdown/CSV/TSV/JSON/source reader，分页面读取、完整复制；原生验证待完成 |
 | G05 完整命令日志 | Rust `tools` / `local_executor` → 回执、progress、原授权读取 → toolRuntime/UI/model | 已接原执行/续租/停止、完整字节保留、本地与远端游标查看、未知回执的中断原文恢复、流式上传、原进度事件及模型分页读取；产品证明仍待完成 |
 | G06 新目录写入 | 原 workspace grant/path guard → side-effect start → Rust file write → original receipt | write/edit 共用授权目录句柄，已支持父目录创建、独占临时文件、原子替换及符号链接防护；具体失败随 FAILED 回执进入模型、重放与 UI；13 项原生回执检查已通过，产品 Journey 待完成 |
-| G07 粘贴/拖入 | ChatInput → 原附件规范化/暂存/上传/Topic admission | DOM 文件粘贴和拖入已接线；Tauri 已关闭默认拖放拦截，让 File 字节进入同一暂存；原生拖入操作待证明 |
+| G07 粘贴/拖入 | ChatInput → 原附件规范化/暂存/上传/Topic admission | 共用原暂存；Linux 通过 Tauri 原生 drop 的逐文件 asset grant 读取真实字节，其他平台沿 DOM File 路径。只接可见且可用的 composer，保留 Topic/账户/reset/unmount 围栏；原生拖入操作的产品证明独立核对 |
 | G08 请求历史 | 已承认 user messages → 本地历史投影 → 原 composer draft/attachments | 已恢复真实文本与引用并保留未发送草稿；原生操作与持久草稿验证待完成 |
 | G09 差异反馈 | 原文件/差异 source → 行/side/reference → 原 steer/queue/direction | File Dock 使用真实 hunk 坐标，原工具快照保存完整前/后原文并核对私有 OSS 精确选区，进入原 composer；原生提交待证明 |
 | G10 工具展示 | 原 ToolCall typed result/progress/resource → ToolCallCard/authorized reader | 已消费原失败、进度、MCP 内容及读取/目录回执；原 shell 搜索保留原命令与输出，位置由当前设备/Topic/授权根校验；原生证明待完成 |

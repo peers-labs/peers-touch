@@ -162,12 +162,27 @@ L2 截图要求：
 
 生产模块的每次准入仍读取当前总账、源码、依赖和 CSS 文件集合，并核对路径范围。
 同一路径的 TypeScript 语法树与绑定可按刚读取的完整内容复用；
-CSS 只复用内容和受保护类前缀均相同的成功解析结果。两类缓存均有数量上限，
+CSS import 列表只按完整内容复用，依赖路径仍逐次解析；样式检查只复用内容
+和受保护类前缀均相同的成功结果。各缓存均有数量上限，
 不缓存整体准入结论，不以文件时间戳或大小替代内容检查。
+语法树缓存保留最多 256 个源码，覆盖当前 Desktop 多界面的实际检查集合，
+避免每个模块请求都淘汰并重解析同一批源码，阻塞原生启动。
+每次核对的路径约束使用 Node 原生 `realpathSync.native` 检查真实文件和根目录，
+避免 JavaScript 逐段解析路径的重复开销；符号链接越界检查保持有效。
+Hook 属性没有引用 const 声明时，没有绑定可能逃逸，省略无对象可检查的标识符遍历；
+引用声明时仍核对整份源码中的使用位置。
+Hook 属性校验只复用同一语法节点及相同受保护前缀的成功结果；源码变化会生成新节点。
+一次同步核对多个界面时，共用该次实际读取的完整字节、路径检查、内容摘要和
+依赖解析。同一文件不在这次检查中反复读取；语法检查和界面摘要消费同一份字节。
+不同 import 来源归一到同一本地依赖路径时，该次只解析一次，避免重复查询同一候选文件。
+成功或失败后都立即释放这些文件事实；下一次请求重新读取文件、遍历目录和解析
+依赖，不从上一请求继承放行结论或路径状态。
 同大小、同时间戳的改动、新增 CSS、前缀变化和越界路径仍须即时阻断。
 一次同步准入内，同一文件、路径和目录只读取一次；结束或失败后释放这些读取结果，
 同一文件的内容摘要也只计算一次，呈现源码与哲学文档共用这次读取；
-下一次准入重新读取并计算摘要。适配器检查只复用当前语法树及相同组件、槽位和受保护类合同的结果。
+下一次准入重新读取并计算摘要。适配器检查只复用当前语法树及相同 package、
+组件、宿主 symbol、槽位和受保护类合同的成功结果；每次仍验证完整 `entryChain`，
+不能让缓存遮住宿主入口变化。
 CSS 发现每次遍历目录，先拒绝符号链接，再按扩展名选择普通文件；
 无需逐个访问无关的非 CSS 普通文件。
 
@@ -208,6 +223,10 @@ Agent 放行另绑定 `philosophyReview { refs, sourceDigest, judgment }`；
 共享原语、主题和宿主数据的可见效果仍受其 UI 合同及原始 Journey 检查；
 此摘要不是整个产品的视觉或业务证明。
 
+生产 Vite 守卫按实际 root 和总账中的首个生产入口选择该宿主的界面，
+只要求这些入口及共享实现进入该产物；Desktop 与 Dashboard 分别校验。
+独立总账校验仍覆盖全部界面，当前宿主的缺失实现和来源漂移仍拒绝构建。
+
 `entryChain` 从实际宿主入口到 adapter。结构守卫解析 TSX，要求 adapter
 直接返回公开共享组件，通过 TypeScript 符号识别实际 import，拒绝同名参数
 冒充、私写 DOM、样式和断开的导出/入口。中间宿主不能注入样式；生产构建
@@ -218,6 +237,14 @@ Agent 放行另绑定 `philosophyReview { refs, sourceDigest, judgment }`；
 import 列表及样式语法检查可以复用；检查结果绑定实际内容和适用的宿主角色，
 不能复用整次放行结论。目录遍历从已检查的根开始，逐层读取并拒绝符号链接，
 读取源码时再次检查路径；新增目录、替换链接及同尺寸同时间戳修改仍须被发现。
+Desktop 将链接的公共库预打包以减少启动请求；预打包请求也经过同一源码守卫。
+修改这些链接库后须按 Vite 的 `--force` 规则重启；现有 Desktop 启动入口
+已使用该选项，每次启动重新生成当前源码的依赖产物。HMR 和构建校验仍保留。
+
+宿主 slot 中的数据、动作和阅读投影可在 `production.contextPaths` 声明，
+使编辑上下文回到同一界面的评审轮次。它不替代 `entryChain`，不将业务投影
+当成共享呈现 adapter 或呈现摘要输入，也不声称校验了其业务接线；
+该字段仅限生产侧、不重复的 `apps/` 路径，原始 Journey 仍须证明接入。
 
 宿主的 `resources` 可登记初始 HTML、构建接线等不经过 React adapter 的输入。
 这些文件进入同一源码摘要和改动映射；其中的呈现仍由 `packages/ui/` 提供。
@@ -267,10 +294,493 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
 任意 Shell 是否直接改文件仍由协作规则约束；机器保证从已登记的反馈开始。
 旧确认迁移保留原摘要，扩大源码覆盖后旧摘要会失效，不能自动补写用户确认。
 
+#### 合入目标与历史证据边界
+
+本次按 ID 合入固定 master `563a753649932382738a0571c8cf1b9388e32c38`
+与 local `0d67f8bc36c4391f0ab78a45183acd017c9d0bcf` 的总账。
+master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
+独有记录保留各自完整合同、确认和反馈；共享记录保留 master 的历史确认及反馈，
+并将 local 的生产投影映射补入 Thread。两端历史全文与证据均按上述固定提交中
+本文件的同名 ID 回读，不能将历史记录里的 HEAD、MERGE_HEAD 或相对路径解释为
+本次候选。下面的行为要求是两端合同的并集，不是新 `ui-review`、`ui-admit` 或
+用户确认；所有历史 `sourceDigest`、决定者、轮次和证据保持原值。
+
+| 共享 ID | 两端须保留的目标 |
+|---------|----------------|
+| `desktop-auth` | 保留 master 共享启动 HTML、Logo、加载/失败状态、窗口几何和原生拖动；空白及边缘可拖动，错误内容阻止祖先拖动，Reload、Diagnostics 和文本选择不受影响。保留 local Station 建议的显式检测、签名预览和确认后添加；Enter 检测、失败保留地址；离线保存项可查看/移除，激活保留具体禁用原因，当前 Station 不可移除；标准/窄窗、明暗及英文保持居中 Logo、固定窗口、内部滚动且无横向溢出。旧登录截图不证明新增启动、拖动或动效，签名发现、回调和原 Native Journey 仍须原始证明。 |
+| `desktop-agent-thread` | master 回执文件链接和 URL 走同会话既有打开动作，保留只读呈现和真实消息身份；local 原生活动保留真实 session/item，不补造缺失 native Turn，AFTER 属最终节点、OUTPUT 属原生 item，待回收沿原事件重新获取且不改执行状态。完整工具卡的说明、有效期、精确版本和决定控件共用同一阅读/滚动边界；`contextPaths` 只映射活动与 capture 投影，不替代其业务证明。 |
+| `desktop-global-search` | 保留 master 搜索生命周期、静默更新和原定位/focus ref；local 说明就地浮出、无常驻操作栏，Escape 关闭后输入保持焦点；既有 OverlayLayer `returnFocus` 只消费调用方恢复目标，不增加第二焦点、浮层或状态 owner。 |
+| `desktop-chat-leaf-frame` | master 两个精确呈现 root 保留，TextEditor 由独立 owning surface 管理；宽窗停靠父聊天仍可输入，窄窗详情/线程收于父工作湾，返回保留草稿。local 叶任务、分隔、关闭入口及详情关闭后的 inert、搜索焦点、重开详情和再次搜索均保留，不改变抽屉生命周期或重画边界。 |
+| `desktop-agent-request-index` | master 25 字素摘要、无装饰边框、rail/list 同一选择、Escape 恢复焦点后保持关闭及方向键重开全部保留；local pointer-overlay Escape/focus 合同仍由既有 Popover 与选择 owner 提供，不新增列表、状态或导航机制。 |
+| `desktop-agent-browser` | master 新会话默认跟随尾部，未测量估算不算用户上滚，真实上滚和请求定位保留阅读位置；local 空地址、Enter 提交、切换工具保留地址、每页签草稿、新页签为空及当前页签横向进入可见区均保留。共享浮层退出不新增 Browser 滚动或进程 owner；原型不是真实网页/CDP 证明。 |
+| `desktop-agent-command-suggestions` | master 删除斜杠按钮，单独 `/` 保留、只显示匹配命令且保持输入焦点；local help/tools/skills 保留前缀、话题数量、可读快照和不可用原因，Escape 同时退出鼠标预览和命令面板，在原建议 owner 中抑制未变文本的普通候选，不清空输入。 |
+
+源码、依赖、`resources` 或声明变化后，原确认可能 stale；合入不会自动更新摘要
+或继承准入。父流程须在完整候选上逐面核对当前摘要与原摘要，不匹配时仍拒绝生产
+准入，并沿原轮次完成必要的渲染/交互评审。本次仅处理文档冲突，不宣称已重跑
+原型、Native Journey、真实 CLI、外部集成或正式 Acceptance。
+
 ```json ui-surface-authority
 {
   "schemaVersion": 1,
   "surfaces": [
+    {
+      "id": "desktop-agent-tool-call",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ToolCallSurface",
+      "package": "@peers-touch/ui-composite/agent-tool-call",
+      "exportFile": "packages/ui/composite/src/agent-tool-call/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/agent-tool-call/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/ToolCallView.tsx",
+        "symbol": "ToolCallView",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/MessageBubble.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/ToolCallView.tsx"
+        ],
+        "allowedSlotTags": [
+          "ToolCallBody",
+          "ToolCallView"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/messages/ToolCallPresentation.tsx",
+        "symbol": "ToolCallPresentation",
+        "entryChain": [
+          "apps/desktop/src/components/messages/ToolCallCard.tsx",
+          "apps/desktop/src/components/messages/ToolCallPresentation.tsx"
+        ],
+        "allowedSlotTags": [],
+        "contextPaths": [
+          "apps/desktop/src/components/messages/ToolCallCard.tsx",
+          "apps/desktop/src/runtimes/toolRuntime.ts",
+          "apps/desktop/src/store/chat.ts",
+          "apps/desktop/src/storage/desktopAgentChatCache.ts"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-agent-tool-call"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:provider-plugin-integrator",
+        "request": "按现行设计哲学放行原工具卡片接线，继续真实 Linux Journey。",
+        "evidence": "docs/context/implementation-reports/20261206-cli-tool-card-retained-review.md",
+        "sourceDigest": "a41c7c749615466bd5e4bf4d3919a0c05026e321ba5039bde893570dcc6af71d",
+        "feedbackId": "feedback-df426b23fb1c65f89173f681",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "4fa61875b3fc9ec024fe816d35d7919e7e341bf4132d93c7a655e66a7f7fa323",
+          "judgment": "已查看1440浅色、390窄窗和560深色截图。原说明在决定前可读；原ID和精确版本只在技术详情展开。批准与跳过使用公共按钮，禁用原因可读，窄窗决定经真实命中测试不被composer遮挡。原工具内容、产物和原ToolRuntime保留；无第二审批或状态Owner。允许继续生产接线，尚不宣称用户验收、真实CLI或正式Gate通过。"
+        }
+      },
+      "feedback": {
+        "id": "feedback-df426b23fb1c65f89173f681",
+        "revision": 7,
+        "request": "补齐普通工具的原始审批上下文；Frontend Eles 与 Desktop 共用完整标题、详情、批准和恢复呈现，保留原工具与产物 Owner。",
+        "requestRef": "provider-master-20261203-original-tool-card",
+        "review": {
+          "sourceDigest": "a41c7c749615466bd5e4bf4d3919a0c05026e321ba5039bde893570dcc6af71d",
+          "evidence": "docs/context/implementation-reports/20261206-cli-tool-card-retained-review.md",
+          "target": "原始工具卡片共用完整呈现；宽窄窗、真实键盘决定、原说明保留、技术详情和共享按钮已按当前原型核对。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-hooks",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/provider-station-ownership/design.md",
+      "component": "HookManagementSurface",
+      "package": "@peers-touch/ui-composite/agent-hooks",
+      "exportFile": "packages/ui/composite/src/agent-hooks/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/agent-hooks/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/sections/AgentHooksSection.tsx",
+        "symbol": "AgentHooksSection",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/SettingsFeature.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/AgentHooksSection.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/AgentHooksSection.tsx",
+        "symbol": "AgentHooksSection",
+        "entryChain": [
+          "apps/desktop/src/modules/agent-hooks.ts",
+          "apps/desktop/src/components/settings/AgentHooksPanel.tsx",
+          "apps/desktop/src/components/settings/AgentHooksSection.tsx"
+        ],
+        "contextPaths": [
+          "apps/desktop/src/services/agentHooksProjection.ts",
+          "apps/desktop/src/store/settingsHooks.ts",
+          "apps/desktop/src/store/settings.ts",
+          "apps/desktop/src/runtimes/settingsRuntime.ts",
+          "apps/desktop/src/pages/SettingsPage.tsx",
+          "apps/desktop/src/modules/index.ts"
+        ],
+        "allowedSlotTags": []
+      },
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:provider-plugin-integrator",
+        "request": "仅续审同一 Hook 界面的产品合同依赖。设计文本已如实区分本分支实现、增量检查与尚未完整通过的 Linux 产品证明；原 Hook 规则、快照、权限审批和动作账本含义不变。原型和生产仍只接入同一 HookManagementSurface，已重新查看 v102 宽窄窗截图及原审批与拒绝记录；这些是未变呈现的旧 UX_REVIEW，不是本轮新渲染。V122 实际 Hook 管理和审批已执行，整项 CLI 证明仍未完成。按现行公共呈现与生命周期合同续记 Agent 准入，仅允许原 Native 重跑，不表示用户验收或正式证明。",
+        "evidence": "docs/context/implementation-reports/20261206-cli-hook-retained-review.md",
+        "sourceDigest": "69283a0f3f363b63790d8da231778acc1f2d5b23b0b7622709b9d68db634fe22",
+        "feedbackId": "feedback-e177326d7d33f5e3417cdff5",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/provider-station-ownership/design.md",
+            "docs/client/common/ui-identity/components.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "657fc09443e1bfa04b11a20dae71c257c247244921862f99ac2514168fa3d77c",
+          "judgment": "仅续审同一 Hook 界面的产品合同依赖。设计文本已如实区分本分支实现、增量检查与尚未完整通过的 Linux 产品证明；原 Hook 规则、快照、权限审批和动作账本含义不变。原型和生产仍只接入同一 HookManagementSurface，已重新查看 v102 宽窄窗截图及原审批与拒绝记录；这些是未变呈现的旧 UX_REVIEW，不是本轮新渲染。V122 实际 Hook 管理和审批已执行，整项 CLI 证明仍未完成。按现行公共呈现与生命周期合同续记 Agent 准入，仅允许原 Native 重跑，不表示用户验收或正式证明。"
+        }
+      },
+      "protectedClasses": [
+        "ptc-agent-hooks"
+      ],
+      "feedback": {
+        "id": "feedback-e177326d7d33f5e3417cdff5",
+        "revision": 15,
+        "request": "原生 SessionStart Hook 已进入原审批，但 Runs 仍为空；恢复同一 Hook 运行记录的事件更新与周期同步。",
+        "requestRef": "provider-master-20261203-cli-session-hook-refresh-v101",
+        "review": {
+          "sourceDigest": "69283a0f3f363b63790d8da231778acc1f2d5b23b0b7622709b9d68db634fe22",
+          "evidence": "docs/context/implementation-reports/20261206-cli-hook-retained-review.md",
+          "target": "仅续审同一 Hook 界面的产品合同依赖。设计文本已如实区分本分支实现、增量检查与尚未完整通过的 Linux 产品证明；原 Hook 规则、快照、权限审批和动作账本含义不变。原型和生产仍只接入同一 HookManagementSurface，已重新查看 v102 宽窄窗截图及原审批与拒绝记录；这些是未变呈现的旧 UX_REVIEW，不是本轮新渲染。V122 实际 Hook 管理和审批已执行，整项 CLI 证明仍未完成。按现行公共呈现与生命周期合同续记 Agent 准入，仅允许原 Native 重跑，不表示用户验收或正式证明。"
+        }
+      }
+    },
+    {
+      "id": "desktop-tool-snapshot-reader",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/task-workbench/design.md",
+      "component": "DocumentReaderSurface",
+      "package": "@peers-touch/ui-composite/document-reader",
+      "exportFile": "packages/ui/composite/src/document-reader/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/document-reader/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx",
+        "symbol": "OutputDocumentReader",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "Markdown"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx",
+        "symbol": "ArtifactDocumentReader",
+        "entryChain": [
+          "apps/desktop/src/components/agent/ToolSnapshotFeedback.tsx",
+          "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "LazyMarkdown"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-document-reader"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "feedback-4cd7e9af7d20ea6857da18bf",
+        "revision": 6,
+        "request": "原生 CLI 记录新增样例影响同一成果阅读器的原型依赖；保留既有原文、预览、下载和选区动作。",
+        "requestRef": "provider-master-20261203-native-original-ui-desktop-tool-snapshot-reader",
+        "review": {
+          "sourceDigest": "3c9f592ffa6ee162ea578d9147a389546c5411c3f199b9035c8cb70dc50d1351",
+          "evidence": "docs/context/implementation-reports/20261206-cli-native-retained-review.md",
+          "target": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:provider-plugin-integrator",
+        "request": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。",
+        "evidence": "docs/context/implementation-reports/20261206-cli-native-retained-review.md",
+        "sourceDigest": "3c9f592ffa6ee162ea578d9147a389546c5411c3f199b9035c8cb70dc50d1351",
+        "feedbackId": "feedback-4cd7e9af7d20ea6857da18bf",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/task-workbench/design.md"
+          ],
+          "sourceDigest": "290d9a965ec438fe3f1be37053dfa0051ca09f491c4f8bd7fb15321e71a745c6",
+          "judgment": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。"
+        }
+      }
+    },
+    {
+      "id": "desktop-workspace-document-reader",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/task-workbench/design.md",
+      "component": "DocumentReaderSurface",
+      "package": "@peers-touch/ui-composite/document-reader",
+      "exportFile": "packages/ui/composite/src/document-reader/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/document-reader/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx",
+        "symbol": "OutputDocumentReader",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "Markdown"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx",
+        "symbol": "ArtifactDocumentReader",
+        "entryChain": [
+          "apps/desktop/src/components/agent/workbench/file/WorkspaceFileContent.tsx",
+          "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "LazyMarkdown"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-document-reader"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "feedback-873e68280f913d40850160d6",
+        "revision": 6,
+        "request": "原生 CLI 记录新增样例影响同一成果阅读器的原型依赖；保留既有原文、预览、下载和选区动作。",
+        "requestRef": "provider-master-20261203-native-original-ui-desktop-workspace-document-reader",
+        "review": {
+          "sourceDigest": "8783f88603007d89c2fa388a32b591ca57fbfc5730f678ad7c375599e5b860ee",
+          "evidence": "docs/context/implementation-reports/20261206-cli-native-retained-review.md",
+          "target": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:provider-plugin-integrator",
+        "request": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。",
+        "evidence": "docs/context/implementation-reports/20261206-cli-native-retained-review.md",
+        "sourceDigest": "8783f88603007d89c2fa388a32b591ca57fbfc5730f678ad7c375599e5b860ee",
+        "feedbackId": "feedback-873e68280f913d40850160d6",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/task-workbench/design.md"
+          ],
+          "sourceDigest": "290d9a965ec438fe3f1be37053dfa0051ca09f491c4f8bd7fb15321e71a745c6",
+          "judgment": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-artifact-reader",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/task-workbench/design.md",
+      "component": "DocumentReaderSurface",
+      "package": "@peers-touch/ui-composite/document-reader",
+      "exportFile": "packages/ui/composite/src/document-reader/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/document-reader/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx",
+        "symbol": "OutputDocumentReader",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "Markdown"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx",
+        "symbol": "ArtifactDocumentReader",
+        "entryChain": [
+          "apps/desktop/src/components/agent/workbench/DocumentArtifactPanel.tsx",
+          "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "LazyMarkdown"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-document-reader"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "feedback-67ed83ddca2662dc8f80b7bf",
+        "revision": 6,
+        "request": "原生 CLI 记录新增样例影响同一成果阅读器的原型依赖；保留既有原文、预览、下载和选区动作。",
+        "requestRef": "provider-master-20261203-native-original-ui-desktop-agent-artifact-reader",
+        "review": {
+          "sourceDigest": "666b8b33b8f9ab8845729bfd50d762dff51d257ddccef384ed429fcec37e3786",
+          "evidence": "docs/context/implementation-reports/20261206-cli-native-retained-review.md",
+          "target": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:provider-plugin-integrator",
+        "request": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。",
+        "evidence": "docs/context/implementation-reports/20261206-cli-native-retained-review.md",
+        "sourceDigest": "666b8b33b8f9ab8845729bfd50d762dff51d257ddccef384ed429fcec37e3786",
+        "feedbackId": "feedback-67ed83ddca2662dc8f80b7bf",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/task-workbench/design.md"
+          ],
+          "sourceDigest": "290d9a965ec438fe3f1be37053dfa0051ca09f491c4f8bd7fb15321e71a745c6",
+          "judgment": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。"
+        }
+      }
+    },
+    {
+      "id": "desktop-portal-artifact-reader",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/task-workbench/design.md",
+      "component": "DocumentReaderSurface",
+      "package": "@peers-touch/ui-composite/document-reader",
+      "exportFile": "packages/ui/composite/src/document-reader/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/document-reader/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx",
+        "symbol": "OutputDocumentReader",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "Markdown"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx",
+        "symbol": "ArtifactDocumentReader",
+        "entryChain": [
+          "apps/desktop/src/components/portal/views/ArtifactDetailView.tsx",
+          "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "LazyMarkdown"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-document-reader"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "feedback-458f7626471aa39ed1e7143f",
+        "revision": 6,
+        "request": "原生 CLI 记录新增样例影响同一成果阅读器的原型依赖；保留既有原文、预览、下载和选区动作。",
+        "requestRef": "provider-master-20261203-native-original-ui-desktop-portal-artifact-reader",
+        "review": {
+          "sourceDigest": "0c50ebb0c1467b3ced9b46c8b3fddaad14d5d8dfbde61a92dbca3117129c34d3",
+          "evidence": "docs/context/implementation-reports/20261206-cli-native-retained-review.md",
+          "target": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:provider-plugin-integrator",
+        "request": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。",
+        "evidence": "docs/context/implementation-reports/20261206-cli-native-retained-review.md",
+        "sourceDigest": "0c50ebb0c1467b3ced9b46c8b3fddaad14d5d8dfbde61a92dbca3117129c34d3",
+        "feedbackId": "feedback-458f7626471aa39ed1e7143f",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/task-workbench/design.md"
+          ],
+          "sourceDigest": "290d9a965ec438fe3f1be37053dfa0051ca09f491c4f8bd7fb15321e71a745c6",
+          "judgment": "本轮只在同一原型依赖中增加原生记录和回收样例，DocumentReaderSurface、原文/预览/完整 ZIP 以及既有源码选区均未改变。复用 document-reader-review.md 已查看的 1440/560px、原文切换与原始 ZIP 证据；新增原生记录已在当前 native-ui-render.json 通过真实点击和窄窗检查。按公共控件、原始字节与状态独立的现行合同更新本轮依赖准入，不扩大为真实 CLI 或全部客户端验收。"
+        }
+      }
+    },
+    {
+      "id": "dashboard-ai-provider-settings",
+      "prototypeId": "station-dashboard",
+      "contract": "docs/architecture/domains/agent/provider-station-ownership/design.md",
+      "component": "AIProviderSettingsSurface",
+      "package": "@peers-touch/ui-composite/ai-provider-settings",
+      "exportFile": "packages/ui/composite/src/ai-provider-settings/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/ai-provider-settings/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/dashboard/station-dashboard/src/AIProviderSettingsPrototype.tsx",
+        "symbol": "AIProviderSettingsPrototype",
+        "entryChain": [
+          "packages/prototypes/dashboard/station-dashboard/src/DashboardPrototype.tsx",
+          "packages/prototypes/dashboard/station-dashboard/src/AIProviderSettingsPrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettingsAdapter.tsx",
+        "symbol": "AIProviderSettingsAdapter",
+        "entryChain": [
+          "apps/station/app/subserver/dashboard/web/src/pages/AIPage.tsx",
+          "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettings.tsx",
+          "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettingsAdapter.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-ai-settings"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:provider-plugin-integrator",
+        "request": "仅续审同一 Provider 设置的产品合同依赖。原型与生产仍接入同一 AIProviderSettingsSurface；账号文件和 API 密钥沿原凭据 Owner，保存不代表厂商登录，原生模型可选且归 CLI 管理。已重新查看原 560×900 账号与密钥模式截图，并复用此前真实切换记录；这是未变呈现的旧 UX_REVIEW，不是本轮新渲染。合同如实区分实现和尚未完整通过的 Linux 产品证明，不新增配置 owner 或界面动作。按现行单一共享呈现及事实职责续记 Agent 准入，仅恢复原 Native 重跑，不表示用户确认或产品验收通过。",
+        "evidence": "docs/context/implementation-reports/20261206-cli-provider-retained-review.md",
+        "sourceDigest": "ec5c36f19b75909114a31dae60405617b4b1950b99ccbafdcdf7746b6338c952",
+        "feedbackId": "feedback-e0ad921af9dc197a1b778dc0",
+        "prototypeId": "station-dashboard",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/provider-station-ownership/design.md"
+          ],
+          "sourceDigest": "d62033bacf743785a8a5fb8d8314e06c9d716b05d314b0d4ec59a6bd7b6b683c",
+          "judgment": "仅续审同一 Provider 设置的产品合同依赖。原型与生产仍接入同一 AIProviderSettingsSurface；账号文件和 API 密钥沿原凭据 Owner，保存不代表厂商登录，原生模型可选且归 CLI 管理。已重新查看原 560×900 账号与密钥模式截图，并复用此前真实切换记录；这是未变呈现的旧 UX_REVIEW，不是本轮新渲染。合同如实区分实现和尚未完整通过的 Linux 产品证明，不新增配置 owner 或界面动作。按现行单一共享呈现及事实职责续记 Agent 准入，仅恢复原 Native 重跑，不表示用户确认或产品验收通过。"
+        }
+      },
+      "feedback": {
+        "id": "feedback-e0ad921af9dc197a1b778dc0",
+        "revision": 13,
+        "request": "补齐 CLI 原生账号导入、替换和删除，原型与生产共用完整设置界面。",
+        "requestRef": "accepted-cli-cutover/native-account-management-20261203",
+        "review": {
+          "sourceDigest": "ec5c36f19b75909114a31dae60405617b4b1950b99ccbafdcdf7746b6338c952",
+          "evidence": "docs/context/implementation-reports/20261206-cli-provider-retained-review.md",
+          "target": "仅续审同一 Provider 设置的产品合同依赖。原型与生产仍接入同一 AIProviderSettingsSurface；账号文件和 API 密钥沿原凭据 Owner，保存不代表厂商登录，原生模型可选且归 CLI 管理。已重新查看原 560×900 账号与密钥模式截图，并复用此前真实切换记录；这是未变呈现的旧 UX_REVIEW，不是本轮新渲染。合同如实区分实现和尚未完整通过的 Linux 产品证明，不新增配置 owner 或界面动作。按现行单一共享呈现及事实职责续记 Agent 准入，仅恢复原 Native 重跑，不表示用户确认或产品验收通过。"
+        }
+      }
+    },
     {
       "id": "desktop-recovery",
       "prototypeId": "ui-system",
@@ -882,7 +1392,15 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
           "apps/desktop/src/components/portal/views/ThreadView.tsx",
           "apps/desktop/src/components/portal/views/ThreadPresentation.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "contextPaths": [
+          "apps/desktop/src/components/messages/TurnArtifactBar.tsx",
+          "apps/desktop/src/components/messages/TurnOrderedReading.tsx",
+          "apps/desktop/src/store/streaming/orderedTurnReading.ts",
+          "apps/desktop/src/store/chatArtifacts.ts",
+          "apps/desktop/src/services/desktop_api.ts",
+          "apps/desktop/src-tauri/src/application/agent_turn/mod.rs"
+        ]
       },
       "protectedClasses": [
         "ptc-agent-thread"
@@ -1654,9 +2172,13 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
 
 检查入口：`node tooling/scripts/review/ui-surface-authority.mjs context <目标路径>`、
 `digest`、`verify`。本地 review 和 CI 的 `review/run.sh` 使用同一守卫。
-本节覆盖 Desktop 完整 Search、Agent 请求导航、命令候选、Browser 和详情/线程的外框呈现；后者仅约束外框，
-不声称覆盖其内部业务内容。其余界面须逐面登记，不能从 Search
-的通过结果推导全项目已受到同样的机器保护。
+本节登记 28 个唯一界面 ID：master 21 条与 local 14 条扣除共享 7 条。
+范围包括 Desktop Auth、Recovery、Cron、Network、Public Profile、Bots、Settings
+滚动、Profile 封面、Lark 绑定、Chat 编辑与内叶、Search、Agent Thread/请求导航/
+Browser/命令候选/Turn 阅读/Composer/会话工具/Workbench/工具卡/Hooks、四类文档
+阅读入口，以及 Dashboard Provider 设置。登记不等于当前源码准入或产品证明。
+详情/线程外框及投影映射不证明内部业务接线；其余界面仍须逐面登记，不能从
+Search 或某一宿主的通过结果推导全项目已受到同样保护。
 
 ## 5. 一级站点全屏预览
 

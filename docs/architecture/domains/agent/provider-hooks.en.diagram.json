@@ -1,0 +1,43 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.provider-hooks.en",
+  "module": "agent",
+  "viewpoint": "dynamic-flow",
+  "layout": "sequence",
+  "output": "provider-hooks.en.svg",
+  "title": "Agent lifecycle and Hook timing",
+  "canvas": {"width": 1680, "height": 1120},
+  "edgeMeaning": "One successful Turn; session open / close outside this flow",
+  "scene": {
+    "participants": [
+      {"id": "loop", "title": "Agent loop", "tone": "primary"},
+      {"id": "model", "title": "Model", "tone": "neutral"},
+      {"id": "hooks", "title": "Agent Hooks", "tone": "state"},
+      {"id": "tool", "title": "Tool execution", "tone": "secondary"},
+      {"id": "timeline", "title": "One timeline", "tone": "neutral"}
+    ],
+    "messages": [
+      {"from": "loop", "to": "hooks", "label": "UserPromptSubmit", "at": 1, "style": "primary"},
+      {"from": "hooks", "to": "loop", "label": "Allow input / add context", "at": 2, "style": "return"},
+      {"from": "loop", "to": "model", "label": "Call model", "at": 3, "style": "primary"},
+      {"from": "model", "to": "loop", "label": "Return tool request", "at": 4, "style": "return"},
+      {"from": "loop", "to": "hooks", "label": "PreToolUse", "at": 5, "style": "primary"},
+      {"from": "hooks", "to": "loop", "label": "Allow; authorization required", "at": 6, "style": "return"},
+      {"from": "loop", "to": "tool", "label": "Authorized: execute tool", "at": 7, "style": "secondary"},
+      {"from": "tool", "to": "loop", "label": "Return actual success", "at": 8, "style": "return"},
+      {"from": "loop", "to": "hooks", "label": "PostToolUse", "at": 9, "style": "event"},
+      {"from": "hooks", "to": "loop", "label": "Observe result / add context", "at": 10, "style": "return"},
+      {"from": "loop", "to": "model", "label": "Append result; continue", "at": 11, "style": "primary"},
+      {"from": "model", "to": "loop", "label": "Final response candidate", "at": 12, "style": "return"},
+      {"from": "loop", "to": "hooks", "label": "Stop: before completion", "at": 13, "style": "primary"},
+      {"from": "hooks", "to": "loop", "label": "Allow stopping", "at": 14, "style": "return"},
+      {"from": "loop", "to": "timeline", "label": "Commit Turn; keep session", "at": 15, "style": "event"}
+    ],
+    "fragments": [
+      {"kind": "region", "label": "Input", "startAt": 1, "endAt": 3, "tone": "primary"},
+      {"kind": "region", "label": "Tools", "startAt": 4, "endAt": 11, "tone": "secondary"},
+      {"kind": "region", "label": "Stop", "startAt": 12, "endAt": 15, "tone": "primary"}
+    ]
+  }
+}

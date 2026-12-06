@@ -1027,6 +1027,10 @@ fn execute_tool_on_server(
     if control.as_ref().is_some_and(|c| c.cancelled.load(Ordering::Acquire)) {
         return Err("MCP_EXECUTION_CANCELLED".into());
     }
+    if control.as_ref().is_some_and(|c| c.http_hook_input().is_some())
+        && !matches!(value_string(data, "type").as_str(), "http" | "sse") {
+        return Err("CLIENT_HOOK_INPUT_TRANSPORT_UNAVAILABLE".into());
+    }
     match value_string(data, "type").as_str() {
         "stdio" => execute_stdio_tool(data, tool_name, arguments, policy, control),
         "http" => execute_http_like_tool(data, tool_name, arguments, false, control),

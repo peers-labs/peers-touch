@@ -5,10 +5,12 @@ import { useSyncExternalStore } from 'react';
 import { useMemo, type ReactNode } from 'react';
 import type { ChatMessage } from '../../store/chat';
 import { useChatStore } from '../../store/chat';
-import { useChatArtifactStore } from '../../store/chatArtifacts';
-import type { TurnReadingRecord } from '../../store/streaming/orderedTurnReading';
+import { nativeCaptureKey, useChatArtifactStore } from '../../store/chatArtifacts';
+import type { OrderedTurnReadingRow, TurnReadingRecord } from '../../store/streaming/orderedTurnReading';
 import { splitTurnReading } from '../../store/streaming/orderedTurnReading';
 import { AgentMarkdown as Markdown } from './AgentMarkdown';
+import { NativeActivityRecordSurface } from '@peers-touch/ui-composite/agent';
+import { TurnArtifactBar } from './TurnArtifactBar';
 import { ToolCallsBlock } from './ToolCallCard';
 import { TurnAttribution } from './TurnAttribution';
 import { TurnPresentation } from './TurnPresentation';
@@ -102,10 +104,12 @@ export function TurnOrderedReading({
             data-pt-agent-ordered-reading-kind={row.kind}
             data-pt-agent-ordered-reading-sequence={row.sequence}
             data-pt-agent-ordered-reading-last-sequence={row.lastSequence}
-            data-pt-agent-ordered-reading-call={row.kind === 'text' ? undefined : row.callId}
+            data-pt-agent-ordered-reading-call={row.kind === 'tool_call' || row.kind === 'tool_result' ? row.callId : undefined}
           >
             {row.kind === 'text' ? (
               markdown(row.text)
+            ) : row.kind === 'external_activity' ? (
+              <NativeActivityRow row={row} turnId={message.turnId} terminal={!!record?.terminal} />
             ) : row.kind === 'tool_call' ? (
               <ToolCallsBlock
                 toolCalls={tools.filter((tool) => tool.id === row.callId && !actionable.some(item => item.id === tool.id))}
@@ -150,4 +154,33 @@ export function TurnOrderedReading({
     </div>}
     </>
   );
+}
+
+function NativeActivityRow({ row, turnId, terminal }: {
+  row: Extract<OrderedTurnReadingRow, { kind: 'external_activity' }>;
+  turnId?: string;
+  terminal: boolean;
+}) {
+  const { t } = useTranslation('chat');
+  const conversationId = useChatStore(state => state.currentSessionKey);
+  const input = { conversationId, turnId: turnId ?? '', attemptId: row.attemptId, originalEventSeq: row.originalEventSeq };
+  const key = nativeCaptureKey(input);
+  const capture = useChatArtifactStore(state => state.nativeCaptures[key]);
+  const pending = capture?.pending ?? row.capturePending;
+  const kinds = ['command_execution', 'file_change', 'todo_list', 'mcp_tool_call', 'collab_agent_tool_call'];
+  const statuses = ['running', 'completed', 'failed', 'declined', 'cancelled', 'unknown'];
+  return <NativeActivityRecordSurface id={row.itemId}
+    title={kinds.includes(row.activityKind) ? t(`chat.nativeActivity.kind.${row.activityKind}`) : row.title}
+    status={t(`chat.nativeActivity.status.${statuses.includes(row.status) ? row.status : 'unknown'}`)}
+    detail={row.detail} pendingLabel={pending ? t('chat.nativeActivity.capturePending') : undefined}
+    retryLabel={t('chat.nativeActivity.retry')} retryingLabel={t('chat.nativeActivity.retrying')}
+    retrying={capture?.loading} retryUnavailable={!terminal ? t('chat.nativeActivity.waitForTurn') : undefined}
+    error={capture?.error}
+    onRetry={pending ? () => {
+      if (useChatStore.getState().currentSessionKey !== conversationId || !turnId) return;
+      void useChatArtifactStore.getState().retryNativeCapture(input).catch(() => undefined);
+    } : undefined}>
+    <TurnArtifactBar turnId={turnId} attemptId={row.attemptId}
+      nativeItemId={row.itemId} kind="all" placement="tool" />
+  </NativeActivityRecordSurface>;
 }

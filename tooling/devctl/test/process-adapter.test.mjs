@@ -78,6 +78,46 @@ test('refuses to stop a live process with mismatched identity', (t) => {
   assert.ok(inspectProcess(process.pid));
 });
 
+test('confirms exit after an owned process ignores SIGTERM', {
+  skip: process.platform === 'win32',
+}, async (t) => {
+  const directory = temporaryDirectory(t);
+  const marker = `devctl-ignore-term-${Date.now()}`;
+  const ready = path.join(directory, 'ready');
+  const record = spawnManaged({
+    stateDirectory: directory,
+    service: 'fixture',
+    profile: 'test',
+    worktreeId: 'fixture',
+    command: process.execPath,
+    args: [
+      '-e',
+      "process.on('SIGTERM', () => {}); require('node:fs').writeFileSync('ready', ''); setInterval(() => {}, 1000)",
+      marker,
+    ],
+    cwd: directory,
+    environment: process.env,
+    logPath: path.join(directory, 'fixture.log'),
+    identityTokens: [marker],
+  });
+  t.after(() => {
+    if (inspectProcess(record.pid)) {
+      stopManagedProcess(directory, 'fixture', 200);
+    }
+  });
+  const deadline = Date.now() + 5_000;
+  while (!fs.existsSync(ready) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.ok(fs.existsSync(ready), 'child installed its SIGTERM handler');
+  process.kill(record.pid, 'SIGTERM');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(inspectProcess(record.pid), 'child ignored SIGTERM');
+  assert.equal(stopManagedProcess(directory, 'fixture', 200).status, 'stopped');
+  assert.equal(inspectProcess(record.pid), undefined);
+  assert.equal(inspectManagedProcess(directory, 'fixture').status, 'absent');
+});
+
 test('reports an unused local port as not listening', async () => {
   assert.equal(await isPortListening(9), false);
 });

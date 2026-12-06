@@ -22,6 +22,46 @@ describe('Desktop provider model capability transport', () => {
     vi.mocked(invoke).mockReset();
   });
 
+  it('decodes actual ProtoJSON execution kinds and preserves each configuration identity', async () => {
+    resolveStatus({ models: [
+      {
+        id: 'http-model', provider_id: 'http-config', enabled: true,
+        execution_selection: {
+          kind: 'EXECUTION_SELECTION_KIND_MODEL', record_id: 'http-record',
+          model_id: 'http-model', target_id: '',
+        },
+      },
+      {
+        id: 'native-model', provider_id: 'cli-config', enabled: true,
+        execution_selection: {
+          kind: 'EXECUTION_SELECTION_KIND_CLI', record_id: 'cli-record',
+          model_id: 'native-model', target_id: 'original-target',
+        },
+      },
+      {
+        id: '', provider_id: 'model-free-config', enabled: true,
+        execution_selection: {
+          kind: 'EXECUTION_SELECTION_KIND_CLI', record_id: 'model-free-record',
+          model_id: '', target_id: 'another-target',
+        },
+      },
+    ] });
+    const { models } = await api.listAvailableModels();
+    expect(models.map(model => model.execution_selection)).toEqual([
+      { kind: 1, record_id: 'http-record', model_id: 'http-model', target_id: '' },
+      { kind: 2, record_id: 'cli-record', model_id: 'native-model', target_id: 'original-target' },
+      { kind: 2, record_id: 'model-free-record', model_id: '', target_id: 'another-target' },
+    ]);
+  });
+
+  it('refuses an invalid protobuf execution kind instead of inventing a selectable type', async () => {
+    resolveStatus({ models: [{
+      id: 'native-model', provider_id: 'cli-config', enabled: true,
+      execution_selection: { kind: 'UNKNOWN_EXECUTOR', record_id: 'original-record' },
+    }] });
+    await expect(api.listAvailableModels()).rejects.toThrow();
+  });
+
   it('maps model editor flags to canonical capability IDs', async () => {
     resolveStatus({ ok: true });
 

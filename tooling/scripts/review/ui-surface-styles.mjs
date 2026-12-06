@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import postcss from 'postcss';
 import selectorParser from 'postcss-selector-parser';
-import { containedFile, filesUnder, readSourceFile, reject } from './ui-surface-source.mjs';
+import { containedFile, filesUnder, readSource, reject } from './ui-surface-source.mjs';
 
 const auditedStyles = new Map();
 const styleLimit = 512;
@@ -14,14 +14,14 @@ export function verifySurfaceStyles(root, surfaces) {
     if (!fs.existsSync(path.join(root, scanRoot))) continue;
     for (const relative of filesUnder(root, scanRoot, { extension: '.css' })) {
       const full = containedFile(root, relative);
-      const text = readSourceFile(root, relative, 'utf8');
+      const bytes = readSource(root, relative);
       const previous = auditedStyles.get(full);
-      if (previous?.text === text && previous.protectedClasses === protectedClasses) {
+      if (previous?.protectedClasses === protectedClasses && previous.bytes.equals(bytes)) {
         auditedStyles.delete(full);
         auditedStyles.set(full, previous);
         continue;
       }
-      const css = postcss.parse(text, { from: relative });
+      const css = postcss.parse(bytes.toString('utf8'), { from: relative });
       css.walkRules(rule => {
         if (rule.parent.type === 'atrule' && /keyframes$/i.test(rule.parent.name)) return;
         try {
@@ -42,7 +42,7 @@ export function verifySurfaceStyles(root, surfaces) {
       });
       // Cache only a successful parse/audit, never the overall admission verdict.
       auditedStyles.delete(full);
-      auditedStyles.set(full, { text, protectedClasses });
+      auditedStyles.set(full, { bytes, protectedClasses });
       if (auditedStyles.size > styleLimit) auditedStyles.delete(auditedStyles.keys().next().value);
     }
   }

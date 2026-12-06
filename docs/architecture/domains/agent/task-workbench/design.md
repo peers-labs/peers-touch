@@ -64,6 +64,12 @@ flowchart TD
 
 工作面/消息/Search/通知共享resource/version/anchor opener，reader返回保留选区、版本和原触发点；宽窄只变布局，不变对象身份。Profile入口仍在Agent更多菜单，Settings保持全局，必要能力配置完成后返回原task/draft，不增加第二任务或插件一级入口。
 
+成果阅读由 `packages/ui/composite/src/document-reader/` 提供同一套正文、原文、
+表格和隔离 HTML 呈现；原型、Portal 与版本面板只传入对应来源的内容和动作。
+读取某版时，正文与全部依赖必须一起校验并发布。HTML 仅加载该版已捕获的资源，
+不执行脚本，不发起外部请求；预览失败仍可阅读原文和下载。
+导出该版 HTML 时，入口与依赖按原始相对路径打包成 ZIP，保留原始字节。
+
 插件是Skills/MCP/Apps/hooks等交付组件的包，Provisioning与Profile binding沿既有Owner扩展。发现/安装/配置或登录/角色绑定/有效目录/实际调用/结果/停用卸载分别回读；installed、enabled和readiness不能互代。Codex `disabledPluginIds`尚未过滤能力，须核对实际授权组件和宿主隔离；不同角色授权集不能共用扩大权限的host配置。
 
 真实Browser按设备 attachment 建模：Desktop browser host 连接到任务后，Agent 才具备 browser 能力；每次操作绑定 task/turn、device、browser session 和显式 tab，snapshot ref 短期有效，command/result 有请求关联，页面内容始终按 untrusted data 处理。人工接管取得控制租约并暂停Agent点击/输入，归还后必须重新 snapshot/observe，不能沿用旧 element ref。成熟Playwright/MCP可作为host实现候选，但必须通过现有worker/CapabilityOperation验证session/page/account/task/控制租约，不直接把MCP配置当作就绪。网页预览归成果reader，Computer Use归独立设备能力，两者不当真实浏览器执行证明。运行记录、下载资源、选区反馈和发布回读均回当前任务。

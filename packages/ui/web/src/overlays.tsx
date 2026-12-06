@@ -212,7 +212,19 @@ function OverlayLayer({
     }
     const keydown = (event: KeyboardEvent) => {
       if (!host.isTop(id) || kind === 'tooltip') return;
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss.current('escape'); }
+      if (event.key === 'Escape') {
+        const target = event.target as Node;
+        // A pointer preview can coexist with an independently focused input.
+        // Dismiss it without consuming that input's own Escape action.
+        const independentInput = target instanceof win.HTMLElement
+          && (target.matches('input,textarea,select') || target.isContentEditable)
+          && !root.current?.contains(target) && !anchor?.contains(target)
+          && !anchor?.closest('[data-focus-boundary]')?.contains(target);
+        if (modal || inputMode === 'keyboard' || !independentInput) {
+          event.preventDefault(); event.stopPropagation();
+        }
+        dismiss.current('escape');
+      }
       if (event.key === 'Tab' && modal && root.current) {
         const nodes = [...root.current.querySelectorAll<HTMLElement>(focusable)]
           .filter(node => {
@@ -320,16 +332,23 @@ export interface PopoverProps {
   positionAnchor?: HTMLElement | null;
   /** Compact content-sized surface, for short lists of choices. */
   density?: 'compact' | 'normal';
+  /** Controlled triggers may handle keys themselves while retaining Overlay focus ownership. */
+  inputMode?: 'pointer' | 'keyboard';
+  /** Resolve the host's intended focus destination through the existing Overlay owner. */
+  returnFocus?: () => HTMLElement | null;
 }
-export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, label, className, density }: PopoverProps) {
+export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, label, className, density, inputMode: controlledInputMode, returnFocus }: PopoverProps) {
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
   const { trigger, anchor, focusTrigger, inputMode } = useTrigger(children, open, toggle, 'popover');
   const host = useOverlayHost();
   return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} positionAnchor={positionAnchor} placement={placement}
-    inputMode={inputMode} label={label} className={className} data-density={density} onDismiss={reason => {
+    inputMode={controlledInputMode ?? inputMode} returnFocus={returnFocus}
+    label={label} className={className} data-density={density} onDismiss={reason => {
       toggle(false);
-      if (reason !== 'outside' && anchor) host.restoreFocus(focusTrigger);
+      if (reason !== 'outside' && anchor) {
+        host.restoreFocus(returnFocus ? () => returnFocus() ?? focusTrigger() : focusTrigger);
+      }
     }}>{content}</OverlayLayer></>;
 }
 export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {

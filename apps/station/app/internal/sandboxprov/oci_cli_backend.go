@@ -26,13 +26,14 @@ func execRunner(ctx context.Context, name string, args ...string) ([]byte, error
 // host that the provisioner runs on. Sandboxes are sibling containers (the
 // provisioner itself holds the socket; Station does not).
 type OCICLIBBackend struct {
-	policy Policy
-	docker string
-	run    CommandRunner
+	policy       Policy
+	docker       string
+	run          CommandRunner
+	streamDocker *dockerClient
 }
 
 func NewOCICLIBBackend(policy Policy) *OCICLIBBackend {
-	return &OCICLIBBackend{policy: policy, docker: "docker", run: execRunner}
+	return &OCICLIBBackend{policy: policy, docker: "docker", run: execRunner, streamDocker: newDockerClient()}
 }
 
 // WithRunner swaps the process runner (tests only).
@@ -91,6 +92,7 @@ func runArgs(req AllocRequest, netName string) []string {
 		"run", "-d",
 		"--name", containerName(req.SandboxRef),
 		"--restart", "no",
+		"--init",
 		"--user", fmt.Sprintf("%d:%d", s.RunUID, s.RunGID),
 		"--read-only",
 		"--security-opt", "no-new-privileges",

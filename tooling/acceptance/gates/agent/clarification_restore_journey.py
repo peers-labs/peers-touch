@@ -39,7 +39,7 @@ def replay_decision(runner: AgentNativeJourney, request: dict[str, Any]) -> dict
 
 def question_presentation(runner: AgentNativeJourney, tool_id: str) -> dict[str, Any]:
     card = f'[data-pt-agent-tool-call="{tool_id}"]'
-    title = runner.wait_visible_element(f"{card} .sc-tool-item__name", "readable question title")
+    title = runner.wait_visible_element(f"{card} .ptc-agent-tool-call-name", "readable question title")
     require(title["text"] == "Answer a question", "Question title exposed an internal tool name")
     toggle = f"{card} [data-pt-agent-tool-governance-toggle]"
     closed = runner.wait_visible_element(toggle, "question technical details", attributes=("aria-expanded",))

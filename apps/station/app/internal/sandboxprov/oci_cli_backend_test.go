@@ -17,6 +17,7 @@ func TestRunArgsSecurityTranslation(t *testing.T) {
 	joined := strings.Join(args, " ")
 
 	mustContain := []string{
+		"--init",
 		"--user 10001:10001",
 		"--read-only",
 		"--security-opt no-new-privileges",

@@ -22,7 +22,7 @@ from tooling.acceptance.gates.agent.governed_tool_development import (
     ROOT,
     evaluate_governed_tool,
 )
-from tooling.acceptance.gates.agent.native_agent_runner import wait_until
+from tooling.acceptance.gates.agent.native_agent_runner import AgentNativeJourney, JourneyError, wait_until
 
 
 def valid_journey() -> dict[str, object]:
@@ -68,6 +68,71 @@ def valid_provider_requests() -> list[dict[str, object]]:
             "toolNames": [FIXTURE_TOOL_NAME],
         },
     ]
+
+
+class ForeignSkillReadDenialTest(unittest.TestCase):
+    def runner(self, envelope):
+        runner = Mock()
+        runner.driver.execute_async_script.return_value = envelope
+        runner.invoke_readback_command = lambda *args, **kwargs: (
+            AgentNativeJourney.invoke_readback_command(runner, *args, **kwargs)
+        )
+        return runner
+
+    def denied_envelope(self):
+        return {"transportOk": True, "value": {"ok": False, "error": {
+            "code": "NOT_FOUND", "message": "skills_get failed",
+            "details": {"status": 404, "error_code": "AGENT_4004"},
+        }}}
+
+    def test_all_three_reads_require_original_skill_owner_rejections(self):
+        from tooling.acceptance.gates.agent.skill_zip_scope_journey import foreign_skill_read_denials
+
+        envelope = self.denied_envelope()
+        runner = self.runner(envelope)
+        denied = foreign_skill_read_denials(runner, "original-skill", "owner-agent")
+        self.assertEqual(set(denied), {"skills_get:2", "skills_versions:2", "skills_get:1"})
+        self.assertTrue(all(value == {"rejected": True, "error": envelope["value"]["error"]}
+                            for value in denied.values()))
+        self.assertEqual(
+            [(call.args[1], call.args[2]) for call in runner.driver.execute_async_script.call_args_list],
+            [
+                ("skills_get", {"library_scope": 2, "id": "original-skill"}),
+                ("skills_versions", {"library_scope": 2, "id": "original-skill"}),
+                ("skills_get", {"agent_id": "owner-agent", "library_scope": 1, "id": "original-skill"}),
+            ],
+        )
+
+    def test_transport_timeout_and_unavailable_invoke_cannot_prove_denial(self):
+        from tooling.acceptance.gates.agent.skill_zip_scope_journey import foreign_skill_read_denials
+
+        runner = self.runner(None)
+        runner.driver.execute_async_script.side_effect = TimeoutError("no authorization response")
+        with self.assertRaises(TimeoutError):
+            foreign_skill_read_denials(runner, "original-skill", "owner-agent")
+        for error in ("Tauri invoke unavailable", "lost transport", "NOT_FOUND AGENT_4004"):
+            with self.subTest(error=error), self.assertRaises(JourneyError):
+                foreign_skill_read_denials(
+                    self.runner({"transportOk": False, "error": error}), "original-skill", "owner-agent",
+                )
+
+    def test_unrelated_missing_route_auth_and_internal_errors_cannot_prove_denial(self):
+        from tooling.acceptance.gates.agent.skill_zip_scope_journey import foreign_skill_read_denials
+
+        for error in (
+            None, "AGENT_4004", {"code": "NOT_FOUND", "message": "no route"},
+            {"code": "UNAUTHORIZED", "details": {"status": 401, "error_code": "AGENT_4004"}},
+            {"code": "NOT_FOUND", "details": {"status": 404, "error_code": "unknown_route"}},
+            {"code": "INTERNAL_ERROR", "details": {"status": 500, "error_code": "AGENT_5000"}},
+        ):
+            with self.subTest(error=error), self.assertRaises(JourneyError):
+                foreign_skill_read_denials(self.runner({
+                    "transportOk": True, "value": {"ok": False, "error": error},
+                }), "original-skill", "owner-agent")
+        with self.assertRaises(JourneyError):
+            foreign_skill_read_denials(self.runner({
+                "transportOk": True, "value": {"ok": True, "data": {"status": "{}"}},
+            }), "original-skill", "owner-agent")
 
 
 class GovernedToolDevelopmentTest(unittest.TestCase):

@@ -93,6 +93,8 @@ def acquire_station_reset_authority(
         "--expected-branch", request["source"]["branch"],
         "--expected-head", request["source"]["head"],
     ]
+    if request["source"].get("workspaceDigest"):
+        command += ["--expected-workspace-digest", request["source"]["workspaceDigest"]]
     owner = _machine_lease_owner()
     try:
         return owner.MachineLease(

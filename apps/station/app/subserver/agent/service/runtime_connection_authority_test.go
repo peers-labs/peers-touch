@@ -14,6 +14,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/externalruntime"
+	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
 )
 
@@ -409,6 +410,241 @@ func TestCredentialRepairNewAttemptPassesStrictDispatchAuthority(t *testing.T) {
 	persistConnectionTestAdmission(t, service, &nextConfig, next)
 	if err := service.validatePinnedRuntimeAuthority(context.Background(), &nextConfig); err != nil {
 		t.Fatal("repaired new attempt failed strict dispatch authority", err)
+	}
+}
+
+func TestLegacyHTTPRetryQualifiesOriginalRecordWithoutRewritingHistory(t *testing.T) {
+	for _, scenario := range []string{"unchanged", "selection-only", "credential-repair", "recreated-record", "endpoint-change", "missing-fingerprint", "partial-metadata", "adapter-change", "cli-kind", "capability-change", "selection-record", "selection-model", "selection-kind", "selection-target"} {
+		t.Run(scenario, func(t *testing.T) {
+			defer setupTestCatalog()()
+			db := openRuntimeAuthorityDB(t, "legacy-http-retry-"+scenario)
+			if err := db.AutoMigrate(&persistence.AgentProvider{}, &persistence.AgentModel{},
+				&persistence.Credential{}, &persistence.ToolCall{}); err != nil {
+				t.Fatal(err)
+			}
+			seedRuntimeAuthorityRows(t, db, "turn-1", "attempt-1")
+			config := runtimeAuthorityConfig("turn-1", "attempt-1")
+			config.Provider, config.Model = "test-provider", "test-model"
+			seedTestProvider(t, db, config.ActorID, config.Provider, true, `{"api_key":"before"}`)
+			seedTestModel(t, db, config.ActorID, config.Provider, config.Model, true, 128000, `["chat","streaming","tools"]`)
+			resolver := NewRuntimeAdmissionResolver(NewProviderConfigService(), NewModelConfigService())
+			service := &TurnService{admissionResolver: resolver}
+			first, err := resolver.Resolve(context.Background(), config.ActorID, config.Provider, config.Model)
+			if err != nil {
+				t.Fatal(err)
+			}
+			first.ExecutionSelection = nil
+			if scenario != "selection-only" {
+				first.ProviderRecordID, first.ProviderAdapterVersion, first.ProviderRuntimeKind = "", "", ""
+			}
+			if scenario == "missing-fingerprint" {
+				first.ProviderConnectionFingerprint = ""
+			}
+			if scenario == "partial-metadata" {
+				first.ProviderRuntimeKind = "http"
+			}
+			config.RuntimeBudget = cloneRuntimeBudget(first.Budget)
+			persistConnectionTestAdmission(t, service, config, first)
+			if err := db.Model(&persistence.TurnAttempt{}).Where("id = ?", "attempt-1").
+				Update("status", "failed").Error; err != nil {
+				t.Fatal(err)
+			}
+			original := readConnectionTestAttempt(t, db, "attempt-1")
+			switch scenario {
+			case "credential-repair":
+				management := NewProviderManagementService(NewProviderConfigService(), NewModelConfigService(),
+					NewCredentialConfigService(), nil, nil, nil)
+				if _, err := management.SetCredential(context.Background(), ActorProviderOwner(config.ActorID),
+					&model.SetCredentialRequest{ProviderId: config.Provider, ApiKey: "after"}); err != nil {
+					t.Fatal(err)
+				}
+			case "recreated-record":
+				var provider persistence.AgentProvider
+				if err := db.First(&provider, "name = ?", config.Provider).Error; err != nil {
+					t.Fatal(err)
+				}
+				oldID := provider.ID
+				provider.ID = "recreated-record"
+				sealed, err := sealProviderCredential(&provider, "before")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := db.Model(&persistence.AgentProvider{}).Where("id = ?", oldID).
+					Updates(map[string]any{"id": provider.ID, "key_vaults": sealed}).Error; err != nil {
+					t.Fatal(err)
+				}
+			case "endpoint-change":
+				if err := db.Model(&persistence.AgentProvider{}).Where("name = ?", config.Provider).
+					Update("base_url", "https://changed.invalid").Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := db.Create(&persistence.TurnAttempt{
+				ID: "attempt-2", TurnID: "turn-1", AttemptIndex: 2,
+				Status: "running", StartedAt: time.Now().UTC(),
+			}).Error; err != nil {
+				t.Fatal(err)
+			}
+			nextConfig := *config
+			nextConfig.AttemptID, nextConfig.ExistingTurnID = "attempt-2", "turn-1"
+			next, err := resolver.Resolve(context.Background(), config.ActorID, config.Provider, config.Model)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch scenario {
+			case "adapter-change":
+				next.ProviderAdapterVersion = "future-adapter-revision"
+			case "cli-kind":
+				next.ProviderRuntimeKind = "cli"
+			case "capability-change":
+				next.Capabilities.Input.Image = !next.Capabilities.Input.Image
+			case "selection-record":
+				next.ExecutionSelection.RecordId = "different-record"
+			case "selection-model":
+				next.ExecutionSelection.ModelId = "different-model"
+			case "selection-kind":
+				next.ExecutionSelection.Kind = model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_CLI
+			case "selection-target":
+				next.ExecutionSelection.TargetId = "unexpected-target"
+			}
+			bindingBefore := readConnectionTestBinding(t, db)
+			err = service.persistRuntimeAuthority(context.Background(), &nextConfig, next,
+				runtimeAuthorityReadiness(&nextConfig, next), 11)
+			allowed := scenario == "unchanged" || scenario == "selection-only" || scenario == "credential-repair"
+			if allowed {
+				if err != nil {
+					t.Fatal("unchanged original HTTP identity cannot retry", err)
+				}
+				if err := service.validatePinnedRuntimeAuthority(context.Background(), &nextConfig); err != nil {
+					t.Fatal("new attempt failed current dispatch authority", err)
+				}
+				attempt := readConnectionTestAttempt(t, db, "attempt-2")
+				snapshot, err := checkedAttemptRuntimeSnapshot(&attempt)
+				if err != nil || snapshot.GetProviderRecordId() != next.ProviderRecordID ||
+					snapshot.GetProviderAdapterVersion() != next.ProviderAdapterVersion ||
+					snapshot.GetProviderRuntimeKind() != "http" ||
+					!proto.Equal(snapshot.GetExecutionSelection(), next.ExecutionSelection) ||
+					!proto.Equal(nextConfig.ExecutionSelection, next.ExecutionSelection) {
+					t.Fatal("new attempt lost qualified Review identity", err)
+				}
+			} else if err == nil || !bytes.Equal(bindingBefore, readConnectionTestBinding(t, db)) {
+				t.Fatal("unqualified identity was admitted or changed the binding", err)
+			}
+			preserved := readConnectionTestAttempt(t, db, original.ID)
+			if !bytes.Equal(preserved.RuntimeSnapshot, original.RuntimeSnapshot) ||
+				preserved.RuntimeSnapshotHash != original.RuntimeSnapshotHash ||
+				preserved.ProviderConnectionFingerprint != original.ProviderConnectionFingerprint {
+				t.Fatal("legacy qualification rewrote original history")
+			}
+		})
+	}
+}
+
+func TestLegacyHTTPPinnedDispatchKeepsHistoricalIdentity(t *testing.T) {
+	for _, mode := range []providerRuntimeAuthorityMode{
+		providerRuntimeAuthorityCurrent, providerRuntimeAuthorityCommittedToolContinuation,
+	} {
+		for _, scenario := range []string{"selection-only", "pre-metadata", "missing-fingerprint", "recreated-record"} {
+			t.Run(string(mode)+"/"+scenario, func(t *testing.T) {
+				t.Cleanup(setupTestCatalog())
+				db := openRuntimeAuthorityDB(t, t.Name())
+				if err := db.AutoMigrate(&persistence.AgentProvider{}, &persistence.AgentModel{}); err != nil {
+					t.Fatal(err)
+				}
+				seedRuntimeAuthorityRows(t, db, "turn-1", "attempt-1")
+				config := runtimeAuthorityConfig("turn-1", "attempt-1")
+				config.Provider, config.Model = "test-provider", "test-model"
+				seedTestProvider(t, db, config.ActorID, config.Provider, true, `{"api_key":"before"}`)
+				resolver := NewRuntimeAdmissionResolver(NewProviderConfigService(), NewModelConfigService())
+				turns := &TurnService{admissionResolver: resolver}
+				first, err := resolver.Resolve(context.Background(), config.ActorID, config.Provider, config.Model)
+				if err != nil {
+					t.Fatal(err)
+				}
+				first.ExecutionSelection = nil
+				if scenario == "pre-metadata" {
+					first.ProviderRecordID, first.ProviderRuntimeKind = "", ""
+				}
+				if scenario == "missing-fingerprint" {
+					first.ProviderConnectionFingerprint = ""
+				}
+				config.RuntimeBudget = cloneRuntimeBudget(first.Budget)
+				persistConnectionTestAdmission(t, turns, config, first)
+				original := readConnectionTestAttempt(t, db, config.AttemptID)
+				beforeBinding := readConnectionTestBinding(t, db)
+				if scenario == "recreated-record" {
+					var provider persistence.AgentProvider
+					if err := db.Where("name = ?", config.Provider).First(&provider).Error; err != nil {
+						t.Fatal(err)
+					}
+					if err := db.Delete(&provider).Error; err != nil {
+						t.Fatal(err)
+					}
+					seedTestProvider(t, db, config.ActorID, config.Provider, true, `{"api_key":"before"}`)
+				}
+				for i := 0; i < 2; i++ {
+					err := turns.validatePinnedRuntimeAuthorityWithMode(context.Background(), config, mode)
+					allowed := scenario == "selection-only" || scenario == "pre-metadata"
+					if (err == nil) != allowed {
+						t.Fatalf("historical identity dispatch: allowed=%v error=%v", allowed, err)
+					}
+					if config.ExecutionSelection != nil {
+						t.Fatal("historical dispatch hydrated a different active config")
+					}
+				}
+				after := readConnectionTestAttempt(t, db, original.ID)
+				if !bytes.Equal(original.RuntimeSnapshot, after.RuntimeSnapshot) ||
+					original.RuntimeSnapshotHash != after.RuntimeSnapshotHash ||
+					!bytes.Equal(beforeBinding, readConnectionTestBinding(t, db)) {
+					t.Fatal("historical dispatch rewrote attempt or binding evidence")
+				}
+			})
+		}
+	}
+}
+
+func TestLegacyHTTPBindingFreezesOnlyNewAttempt(t *testing.T) {
+	t.Cleanup(setupTestCatalog())
+	db := openRuntimeAuthorityDB(t, t.Name())
+	if err := db.AutoMigrate(&persistence.AgentProvider{}, &persistence.AgentModel{}); err != nil {
+		t.Fatal(err)
+	}
+	seedRuntimeAuthorityRows(t, db, "turn-1", "attempt-1")
+	config := runtimeAuthorityConfig("turn-1", "attempt-1")
+	config.Provider, config.Model = "test-provider", "test-model"
+	seedTestProvider(t, db, config.ActorID, config.Provider, true, `{"api_key":"before"}`)
+	resolver := NewRuntimeAdmissionResolver(NewProviderConfigService(), NewModelConfigService())
+	turns := &TurnService{admissionResolver: resolver}
+	first, err := resolver.Resolve(context.Background(), config.ActorID, config.Provider, config.Model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.ExecutionSelection = nil
+	config.RuntimeBudget = cloneRuntimeBudget(first.Budget)
+	persistConnectionTestAdmission(t, turns, config, first)
+	original := readConnectionTestAttempt(t, db, config.AttemptID)
+	for index := 2; index <= 3; index++ {
+		turnID, attemptID := fmt.Sprintf("turn-%d", index), fmt.Sprintf("attempt-%d", index)
+		seedRuntimeAuthorityAttempt(t, db, turnID, attemptID)
+		nextConfig := runtimeAuthorityConfig(turnID, attemptID)
+		nextConfig.Provider, nextConfig.Model = config.Provider, config.Model
+		next, err := resolver.Resolve(context.Background(), config.ActorID, config.Provider, config.Model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nextConfig.RuntimeBudget = cloneRuntimeBudget(next.Budget)
+		persistConnectionTestAdmission(t, turns, nextConfig, next)
+		if err := turns.validatePinnedRuntimeAuthority(context.Background(), nextConfig); err != nil {
+			t.Fatal("new attempt could not dispatch through its frozen record", err)
+		}
+		binding, err := persistence.UnmarshalConversationRuntimeBinding(readConnectionTestBinding(t, db))
+		if err != nil || !proto.Equal(binding.GetExecutionSelection(), next.ExecutionSelection) {
+			t.Fatal("current binding did not retain the actual record", err)
+		}
+	}
+	after := readConnectionTestAttempt(t, db, original.ID)
+	if !bytes.Equal(original.RuntimeSnapshot, after.RuntimeSnapshot) || original.RuntimeSnapshotHash != after.RuntimeSnapshotHash {
+		t.Fatal("new admission rewrote historical bytes or hash")
 	}
 }
 

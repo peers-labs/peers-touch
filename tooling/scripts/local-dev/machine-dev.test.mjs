@@ -890,6 +890,77 @@ test('agent-resettable profiles still require exact reset scope identity', () =>
   }
 });
 
+test('local source reset holds the real lease and fences the bound origin and workspace bytes', () => {
+  const scope = fixture();
+  try {
+    const profile = 'local-reset';
+    const profileFile = addLocalProfile(scope, {
+      name: profile,
+      text: profileText({
+        name: profile, mode: 'local',
+        stationUrl: 'http://127.0.0.1:18580', deployEnvironment: '',
+      }),
+    });
+    const options = registrationOptions(scope, {
+      profile, capabilities: 'station.connect,station.reset',
+    });
+    registerWorkspace(options);
+    const lease = {
+      ...options, resourceKind: 'station.reset', resourceId: 'local-actors',
+      resetScope: 'local-actors', budgetSeconds: 5,
+      command: [process.execPath, '-e', 'process.stdout.write(process.env.PT_MACHINE_LEASE_KIND)'],
+    };
+    const command = buildLeaseCommand(lease);
+    assert.match(command.request.source.workspaceDigest, /^sha256:[0-9a-f]{64}$/);
+    const executed = spawnSync(command.executable, command.arguments, { encoding: 'utf8' });
+    assert.equal(executed.status, 0, executed.stderr);
+    assert.equal(executed.stdout, 'station.reset');
+    assert.equal(readFileSync(machineLeasePath('station.reset', 'local-actors', scope.home), 'utf8'), '');
+    expectCode('RESET_SCOPE_MISMATCH', () =>
+      buildLeaseCommand({ ...lease, resetScope: 'foreign-actors' }));
+    expectCode('PROFILE_UNAVAILABLE', () =>
+      updateWorkspace({ ...options, capabilities: 'station.connect,station.deploy,station.reset' }));
+    const prepared = buildLeaseCommand(lease);
+    writeFileSync(path.join(scope.workspaceA, 'README.md'), 'changed source\n');
+    const rejected = spawnSync(prepared.executable, prepared.arguments, { encoding: 'utf8' });
+    assert.equal(rejected.status, 2);
+    assert.equal(rejected.stdout.includes('station.reset'), false);
+    assert.equal(readFileSync(machineLeasePath('station.reset', 'local-actors', scope.home), 'utf8'), '');
+    writeFileSync(profileFile, profileText({
+      name: profile, mode: 'local',
+      stationUrl: 'http://127.0.0.1:18680', deployEnvironment: '',
+    }));
+    expectCode('WORKSPACE_BINDING_MISSING', () => validateLeaseRequest(lease));
+    writeFileSync(profileFile, profileText({
+      name: profile, mode: 'local',
+      stationUrl: 'http://192.0.2.4:18580', deployEnvironment: '',
+    }));
+    expectCode('PROFILE_UNAVAILABLE', () => validateLeaseRequest(lease));
+  } finally {
+    scope.close();
+  }
+});
+
+test('local source stable Profile rejects reset before topology admission', () => {
+  const scope = fixture();
+  try {
+    addLocalProfile(scope, {
+      name: 'localStable',
+      text: profileText({
+        name: 'localStable', mode: 'local',
+        stationUrl: 'http://127.0.0.1:18580', deployEnvironment: '',
+      }),
+    });
+    expectCode('PROFILE_RESET_PROTECTED', () => registerWorkspace(
+      registrationOptions(scope, {
+        profile: 'localStable', capabilities: 'station.connect,station.reset',
+      }),
+    ));
+  } finally {
+    scope.close();
+  }
+});
+
 test('promotes an observed snapshot only through explicit registration', () => {
   const scope = fixture();
   try {

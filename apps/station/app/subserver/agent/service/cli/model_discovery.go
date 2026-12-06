@@ -3,8 +3,9 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os/exec"
+	"io"
 	"sort"
 	"strings"
 	"time"
@@ -22,12 +23,17 @@ type ModelDiscoveryRequest struct {
 	Command             []string
 	Environment         map[string]string
 	Credentials         map[string]string
+	AccountPaths        []string
+	AccountFiles        []NativeAccountFile
+	AccountUpdated      func(context.Context, []NativeAccountFile) error
 	StateRoot           string
 	Timeout             time.Duration
 	RuntimeCapabilities []string
 	// PathEntries are prepended to PATH when resolving the discovery
 	// binary, e.g. the actor's managed-runtime bin directory.
-	PathEntries []string
+	PathEntries  []string
+	BeforeLaunch func(context.Context) error
+	AfterExit    func() error
 }
 
 type DiscoveredModel struct {
@@ -74,46 +80,49 @@ func DiscoverModels(
 	if timeout <= 0 || timeout > defaultDiscoveryTimeout {
 		timeout = defaultDiscoveryTimeout
 	}
-	execCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	command := exec.Command(program, req.Command[1:]...)
-	configureProcessGroup(command)
-	command.Env, err = environment.Build(req.StateRoot, req.PathEntries, req.Environment)
+	adapter := adapterName(req.Command[0])
+	env, err := environment.BuildForAdapter(req.StateRoot, req.PathEntries, req.Environment, adapter)
 	if err != nil {
 		return nil, fmt.Errorf("model discovery environment is invalid")
 	}
-	command.Dir = req.StateRoot
+	if len(req.AccountFiles) != 0 {
+		if err := ProjectNativeAccount(req.StateRoot, req.AccountPaths, req.AccountFiles); err != nil {
+			return nil, err
+		}
+	}
 	credentials, err := environment.Credentials(req.Credentials)
 	if err != nil {
 		return nil, err
 	}
-	command.Env = append(command.Env, credentials...)
+	env = append(env, credentials...)
+	afterExit := req.AfterExit
+	if adapter == "trae" {
+		afterExit = func() error {
+			err := stopTraeDaemon(program, req.StateRoot, env)
+			if req.AfterExit != nil {
+				err = errors.Join(err, req.AfterExit())
+			}
+			return err
+		}
+	}
 	stdout := &boundedCapture{limit: maxDiscoveryOutputBytes}
-	stderr := &boundedCapture{limit: maxStderrCaptureLen}
-	command.Stdout = stdout
-	command.Stderr = stderr
-
-	if err := command.Start(); err != nil {
-		return nil, fmt.Errorf("model discovery command could not start")
+	command, err := ResolveNativeCommand(append([]string{program}, req.Command[1:]...))
+	if err != nil {
+		return nil, err
 	}
-	processDone := make(chan struct{})
-	supervisorDone := superviseProcess(
-		execCtx,
-		command.Process,
-		processDone,
-		defaultTerminationGrace,
-	)
-	waitErr := command.Wait()
-	close(processDone)
-	<-supervisorDone
-	shutdownErr := shutdownProcessGroup(command.Process, defaultTerminationGrace)
-
-	if execCtx.Err() != nil {
-		return nil, fmt.Errorf("model discovery timed out")
+	process, err := RunProcess(ctx, ProcessRequest{
+		Command: command, Workspace: req.StateRoot,
+		Environment: env, Timeout: timeout, BeforeLaunch: req.BeforeLaunch, AfterExit: afterExit,
+	}, func(_ context.Context, output io.Reader) error {
+		_, err := io.Copy(stdout, output)
+		return err
+	})
+	if process != nil && !IsFailureKind(err, FailureCleanup) {
+		err = errors.Join(err, PublishNativeAccountRefresh(ctx, req.StateRoot,
+			req.AccountPaths, req.AccountFiles, req.AccountUpdated))
 	}
-	if waitErr != nil || shutdownErr != nil {
-		return nil, fmt.Errorf("model discovery command failed")
+	if err != nil {
+		return nil, err
 	}
 	if len(stdout.data) >= maxDiscoveryOutputBytes {
 		return nil, fmt.Errorf("model discovery output exceeded the allowed limit")
@@ -123,10 +132,12 @@ func DiscoverModels(
 	if err != nil {
 		return nil, fmt.Errorf("model discovery output is invalid: %w", err)
 	}
-	if len(models) == 0 {
-		return nil, fmt.Errorf("model discovery returned no supported models")
-	}
 	return models, nil
+}
+
+func (e *Executor) DiscoverNativeModels(ctx context.Context, req ModelDiscoveryRequest, actor string) ([]DiscoveredModel, error) {
+	req.PathEntries = e.actorPathEntries(actor)
+	return DiscoverModels(ctx, req)
 }
 
 func ParseDiscoveredModels(

@@ -10,12 +10,23 @@
 #   docker build \
 #     --build-arg APT_MIRROR=mirrors.aliyun.com \
 #     -t peers/workspace-sandbox-base:24.04-1 \
-#     -f tooling/docker/sandbox/sandbox-base.Dockerfile tooling/docker/sandbox
+#     -f tooling/docker/sandbox/sandbox-base.Dockerfile .
 #
 # Pin at deployment time by digest (never run a mutable tag):
 #   docker inspect -f '{{.Id}}' peers/workspace-sandbox-base:24.04-1
 #   -> sha256:<content-id> for the provisioner SANDBOX_ALLOWED_IMAGE_IDS,
 #      or <registry>/peers/workspace-sandbox-base@sha256:<digest> once pushed.
+FROM golang:1.26-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0 AS native-build
+WORKDIR /src
+COPY apps/station/app/ apps/station/app/
+COPY apps/station/frame/ apps/station/frame/
+COPY apps/applets/note/service/ apps/applets/note/service/
+COPY packages/sdk/go/ packages/sdk/go/
+WORKDIR /src/apps/station/app
+ARG GOPROXY=https://goproxy.cn,direct
+RUN CGO_ENABLED=0 GOFLAGS=-mod=mod go build -trimpath \
+      -o /out/native-cli-runtime ./cmd/native-cli-runtime
+
 FROM ubuntu:24.04
 
 ARG APT_MIRROR=mirrors.aliyun.com
@@ -49,6 +60,8 @@ RUN groupadd --system --gid ${SANDBOX_GID} sandbox \
       --home-dir /workspace --shell /bin/bash sandbox \
  && mkdir -p /workspace /tmp \
  && chown ${SANDBOX_UID}:${SANDBOX_GID} /workspace /tmp
+
+COPY --from=native-build /out/native-cli-runtime /usr/local/bin/native-cli-runtime
 
 USER ${SANDBOX_UID}:${SANDBOX_GID}
 WORKDIR /workspace

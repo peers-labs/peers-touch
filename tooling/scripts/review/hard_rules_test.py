@@ -152,6 +152,38 @@ exec "$PT_REAL_RG" "$@"
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("[secret-exposure]", result.stdout)
         self.assertNotIn("[secret-scan-error]", result.stdout)
+    def test_dashboard_build_output_keeps_generated_boundary(self):
+        bad_source = "console.log('trace'); try {} catch (error) {}\n"
+        output = "apps/station/app/subserver/dashboard/web/dist/assets/index-original.js"
+        result = self.scan({output: bad_source})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        result = self.scan({output: bad_source + "const password = 'fixture-only';\n"})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("[secret-exposure]", result.stdout)
+        for relative in (
+            "apps/station/app/subserver/dashboard/web/src/index.js",
+            "apps/desktop/dist/index.js",
+        ):
+            with self.subTest(path=relative):
+                result = self.scan({relative: bad_source})
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("[debug-statement]", result.stdout)
+                self.assertIn("[silent-error]", result.stdout)
+
+    def test_url_example_placeholder_is_not_localizable_copy(self):
+        result = self.scan({
+            "packages/ui/composite/src/Example.tsx":
+                '<Input placeholder="https://api.example.com/v1" />\n',
+        })
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for placeholder in ("Enter a URL", "https://example.com or enter a URL"):
+            with self.subTest(placeholder=placeholder):
+                result = self.scan({
+                    "packages/ui/composite/src/Example.tsx":
+                        f'<Input placeholder="{placeholder}" />\n',
+                })
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("[hardcoded-ui-string]", result.stdout)
 
 
 if __name__ == "__main__":

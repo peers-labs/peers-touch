@@ -27,6 +27,19 @@ afterEach(async () => {
 });
 
 describe('incoming commands through the original shared search surface', () => {
+  it('keeps sample source coverage readable and opens the shared explanation on demand', async () => {
+    await act(async () => root.render(<UIProvider><GlobalSearchOverlay open
+      onClose={() => {}} onNavigate={() => {}} /></UIProvider>));
+    const body = document.querySelector('.ptc-search-body')!;
+    expect(body.textContent).toContain(makeTranslate('zh-CN')('search.coverage.device'));
+    expect(document.querySelector('.sk-search-boundary')).toBeNull();
+    const info = document.querySelector<HTMLButtonElement>('.ptc-search-info')!;
+    expect(info).not.toBeNull();
+    await act(async () => info.click());
+    expect(document.querySelector('.ptc-search-popover')?.textContent)
+      .toContain(makeTranslate('zh-CN')('search.boundary'));
+  });
+
   it('renders typed commands in independent groups and opens the exact topic by keyboard', async () => {
     const navigate = vi.fn();
     await act(async () => root.render(<GlobalSearchOverlay open mode="commands"
@@ -39,6 +52,7 @@ describe('incoming commands through the original shared search surface', () => {
     expect([...document.querySelectorAll('[data-search-group]')].map(node => node.getAttribute('data-search-group')))
       .toEqual(['page', 'agent', 'topic', 'action']);
     expect(document.querySelector('[data-search-group="recent"]')).toBeNull();
+    expect(document.querySelector('.ptc-search-info')).toBeNull();
     const topic = document.querySelector<HTMLButtonElement>('[data-search-row-key="topic-t"]')!;
     expect(topic.getAttribute('data-search-result')).toBe('function');
     await act(async () => {

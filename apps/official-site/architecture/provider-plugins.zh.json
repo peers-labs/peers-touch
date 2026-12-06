@@ -1,0 +1,13 @@
+{
+  "canonicalSpec": "docs/architecture/domains/agent/provider-execution.zh.diagram.json",
+  "locale": "zh",
+  "status": "设计已确认 · 待实施",
+  "intro": "Model Provider 负责一次模型调用；完整 CLI Agent 通过 Agent Runtime 接入。Conversation、Turn、历史和持久事件始终归 Agent 服务。",
+  "notes": [
+    "绿色路径：Peers Runner 审批并执行工具，按需发起下一次 Generate。内置 HTTP 与独立模型插件使用同一模型合同。",
+    "蓝色路径：CLI 提供方管理原生循环和内部模型连接，Runtime 负责获准资源交付、会话关联、取消和输出接入。",
+    "AGENTS.md、Skills、工作区与 Artifacts 使用现有 Agent、Skill、Workspace、Artifact Owner，不为 CLI 再建一套资源或成果库。",
+    "完整 CLI 保留原记录与 Grant，只分派到 Runtime；旧 Generate 包装、平台 backend 绑定与转发退出该执行链。安装和进程治理继续复用既有入口。",
+    "本图是目标设计。HTTP 最小 SDK 已存在，CLI 的完整资源交付和成果接入尚未实施。"
+  ]
+}

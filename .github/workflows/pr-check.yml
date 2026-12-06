@@ -10,6 +10,61 @@ permissions:
   pull-requests: write
 
 jobs:
+  # Use maintained analyzers for new Go resource and context mistakes.
+  go-resource-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - apps/station/app
+          - apps/station/frame
+          - apps/station/frame/core/plugin/native
+    env:
+      # The three Station modules are built together through the tracked workspace.
+      GOWORK: ${{ github.workspace }}/go.work
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: |
+            go.work.sum
+            **/go.sum
+      - name: Check new Go resource issues
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.1.6
+          working-directory: ${{ matrix.module }}
+          args: >-
+            --config=${{ github.workspace }}/.golangci-resource.yml
+            --new-from-rev=${{ github.event.pull_request.base.sha }}
+
+  # Check running registry worker lifetimes with Uber goleak and the race detector.
+  go-worker-lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      GOWORK: off
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/station/frame/core/plugin/native/go.mod
+          cache-dependency-path: |
+            apps/station/frame/core/plugin/native/go.sum
+            apps/station/frame/go.sum
+      - name: Test native registry lifecycle and backoff
+        working-directory: apps/station/frame/core/plugin/native
+        run: go test -race -count=1 -timeout=2m ./registry
+
   # Auto-label based on changed files
   labeler:
     runs-on: ubuntu-latest

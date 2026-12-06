@@ -52,6 +52,12 @@ test('classifies authored and generated source paths deterministically', () => {
     false,
   );
   assert.equal(isGeneratedSource('src/domain.generated.ts'), true);
+  assert.equal(
+    isGeneratedSource('apps/station/app/subserver/dashboard/web/dist/assets/index-original.js'),
+    true,
+  );
+  assert.equal(isGeneratedSource('apps/station/app/subserver/dashboard/web/src/index.tsx'), false);
+  assert.equal(isGeneratedSource('apps/desktop/dist/index.js'), false);
   assert.deepEqual(classifySourcePath('generated/chat.ts'), {
     path: 'generated/chat.ts',
     status: 'SKIPPED',

@@ -253,6 +253,8 @@ def agent_native_uses_receipt_scenario_control(gate_id: str) -> bool:
 
 
 def agent_profile_for_gate(gate_id: str) -> str:
+    if gate_id == AGENT_CLI_PROVIDER_GATE:
+        return os.environ.get("PT_ACCEPTANCE_APPROVED_PROFILE", AGENT_V2_BINDING_PROFILE)
     if gate_id.startswith("agent-chat-"):
         return os.environ.get("PT_ACCEPTANCE_APPROVED_PROFILE", "one-slave")
     if gate_id in AGENT_DEPTH_GATES:
@@ -266,6 +268,7 @@ def agent_native_requires_runtime_binding(gate_id: str) -> bool:
     return (
         gate_id.startswith("agent-chat-")
         or gate_id in AGENT_DEPTH_GATES
+        or gate_id == AGENT_CLI_PROVIDER_GATE
         or gate_id == AGENT_CORE_LIFECYCLE_GATE
         or gate_id == "agent-native-turn-e2e"
         or gate_id in {
@@ -295,7 +298,6 @@ def agent_native_requires_disposable_fixture(gate_id: str) -> bool:
     if gate_id in AGENT_DEPTH_GATES:
         return False
     return gate_id not in {
-        AGENT_CLI_PROVIDER_GATE,
         AGENT_CORE_LIFECYCLE_GATE,
         AGENT_MINIMUM_USABLE_CHAT_GATE,
         MESSAGE_PUBLISHING_GATE,
@@ -1126,7 +1128,7 @@ class HomeStationProvisioner(EnvironmentProvisioner):
             slot,
             profile_env,
             journey="cli-provider",
-            profile=AGENT_V2_BINDING_PROFILE,
+            profile=agent_profile_for_gate(AGENT_CLI_PROVIDER_GATE),
             worktree_variable="PT_AGENT_CLI_PROVIDER_WORKTREE",
             gateway_port_variable="PT_AGENT_CLI_PROVIDER_GATEWAY_PORT",
             renderer_port_variable="PT_AGENT_CLI_PROVIDER_RENDERER_PORT",
@@ -1897,13 +1899,14 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                 manifest.profile_slot,
                 profile_env,
             )
-            self.register_cleanup(
-                "remote-station-cli-process-audit:"
-                f"{deployment_environment}",
-                lambda: audit_remote_station_cli_processes(
-                    deployment_environment
-                ),
-            )
+            if profile_env.get("PT_STATION_MODE") == "remote":
+                self.register_cleanup(
+                    "remote-station-cli-process-audit:"
+                    f"{deployment_environment}",
+                    lambda: audit_remote_station_cli_processes(
+                        deployment_environment
+                    ),
+                )
         elif gate_id == AGENT_MINIMUM_USABLE_CHAT_GATE:
             client = self._agent_minimum_usable_chat_client(
                 manifest.run_id,
@@ -1992,6 +1995,10 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     observed={"profile": profile_name},
                 ),
             )
+        if gate_id == AGENT_CLI_PROVIDER_GATE and profile_env.get("PT_STATION_MODE") == "local":
+            # The current Machine Dev binding and local Profile own the endpoint;
+            # the ordinary provision() path still attests source and protocol.
+            return
         if profile_env.get("PT_STATION_MODE", "local") != "remote":
             raise BlockedError(
                 reason=f"{gate_id} requires a source-attested remote Station",
@@ -2173,6 +2180,7 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     or gate_id == MESSAGE_PUBLISHING_GATE
                 ),
                 remote_source_identity_provider=resolve_remote_source_identity,
+                execution_policy=self.execution_policy,
             )
             local_proto_digest = source_proto_digest(REPO_ROOT)
             if not commits_match(attestation.live_commit, manifest.source_commit):
