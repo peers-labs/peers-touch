@@ -250,6 +250,10 @@ class DesktopAcceptanceBuild:
         if platform.system() == "Darwin":
             tools["xcode"] = self._run(("xcodebuild", "-version")).stdout.strip()
             tools["developerDirectory"] = self._run(("xcode-select", "-p")).stdout.strip()
+            tools["codesign"] = {
+                "path": "/usr/bin/codesign",
+                "sha256": file_digest(Path("/usr/bin/codesign")),
+            }
         # Build-affecting ambient configuration is hashed, never serialized.
         build_environment = {
             name: value for name, value in self.environment.items()
@@ -407,6 +411,11 @@ class DesktopAcceptanceBuild:
             raise self._blocked("Tauri bundle identifier differs from its original configuration")
         if descriptor["executableSha256"] != file_digest(executable):
             raise self._blocked("Tauri bundle executable differs from Cargo's exact output")
+        # The linker's ad-hoc signature has no bound Info.plist. TCC can then
+        # attribute child access to the executable path rather than this app.
+        # Verify the original Cargo bytes before signing the complete package.
+        self._sign_application(produced, expected_identifier)
+        descriptor = application_bundle_input(produced)
         directory = self.root / ".local/acceptance/apps"
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         destination = directory / produced.name
@@ -425,6 +434,24 @@ class DesktopAcceptanceBuild:
         finally:
             if temporary.exists():
                 shutil.rmtree(temporary)
+
+    def _sign_application(self, bundle: Path, identifier: str) -> None:
+        self._run((
+            "/usr/bin/codesign", "--force", "--sign", "-", "--identifier",
+            identifier, str(bundle),
+        ), stage="application-signing")
+        self._run((
+            "/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle),
+        ), stage="application-signature-verification")
+        signature = self._run((
+            "/usr/bin/codesign", "-d", "--verbose=4", str(bundle),
+        ), stage="application-signature-identity")
+        details = signature.stdout + "\n" + signature.stderr
+        if (
+            f"Identifier={identifier}" not in details.splitlines()
+            or re.search(r"^Info\.plist entries=[1-9]\d*$", details, re.MULTILINE) is None
+        ):
+            raise self._blocked("Application signature does not bind its original bundle identity")
 
     def ensure(self) -> Path:
         started = time.monotonic()
@@ -552,6 +579,10 @@ class DesktopAcceptanceBuild:
                 if platform.system() == "Darwin":
                     self.observation["stage"] = "application-bundle"
                     self.application_bundle = self._bundle_application(executable)
+                    # Signing is a producer-owned transformation. Launch and
+                    # receipt consumers must compare the signed bytes, not
+                    # the earlier linker-only executable.
+                    executable = Path(self.application_bundle["executablePath"])
                 self.observation["stage"] = "source-recheck"
                 if self._identity() != identity:
                     raise self._blocked("Desktop source or build inputs changed during build")

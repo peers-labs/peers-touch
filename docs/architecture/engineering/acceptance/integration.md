@@ -119,6 +119,11 @@ child 从已传入的 Cell manifest 校验 Gate、lease、平台、input mode、
 macOS parent 同时冻结 `source.applicationBundle`。原 Desktop build owner 用
 同一 Tauri 配置打包已编译的 Cargo 产物，从 bundler 的实际输出定位 `.app`，
 核对 Info.plist 的应用标识及 executable，并要求其 bytes 与 Cargo 输出相同。
+随后由同一构建 owner 对完整包执行本机 ad-hoc 签名，绑定原应用标识与
+Info.plist，并验证整个签名。编译器的临时签名不能承担包身份。签名会改变
+executable bytes；原子发布的独立 binary、包清单、receipt 和 Cell manifest
+统一绑定签名后的 bytes。该步骤不授予 OS 权限；实际授权与 responsibility
+仍需独立验证。
 完整包清单包含所有文件、目录权限位及包内相对链接，不排除资源或缓存目录。
 外部链接、缺失及额外文件、权限位或 bytes 改变均使复用失效。
 原 Binding 在消费 manifest、启动及身份读回时独立复查整个包。
