@@ -270,7 +270,11 @@ export function craftBatterySource(rootSelector) {
     // Shared search motion never moves the field; focus tint is UI-owned.
     root.querySelectorAll('[data-appearance="search"]').forEach(el => {
       if (visible(el) && el.classList.contains('pt-field-frame') && el.dataset.density === 'normal') {
-        const expected = parseFloat(cs(el).getPropertyValue('--pt-control-normal'));
+        const style = cs(el);
+        const normal = parseFloat(style.getPropertyValue('--pt-control-normal'));
+        const minimum = matchMedia('(pointer: coarse)').matches
+          ? parseFloat(style.getPropertyValue('--pt-control-comfortable')) : normal;
+        const expected = Math.max(normal, minimum);
         if (Number.isFinite(expected) && Math.abs(box(el).height - expected) > 1)
           flag('search-normal-control-height', describe(el), { actual: box(el).height, expected });
       }
