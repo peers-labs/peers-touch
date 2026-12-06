@@ -122,6 +122,45 @@ def control_probe(replies=None, *, started=0.0):
     return namespace, reads, releases
 
 
+class ControlWindowOwnershipTests(unittest.TestCase):
+    def test_actual_control_reader_checks_window_identity_and_releases_the_copy(self):
+        for status, window, expected in (
+            (0, 46, True), (0, 45, False), (-25212, 0, False), (-25205, 0, False),
+        ):
+            with self.subTest(status=status, window=window):
+                probe, reads, releases = control_probe({
+                    "AXFocusedWindow": (0, 46, 0.0), "AXWindow": (status, window, 0.0),
+                })
+                result = probe["read_control"](41, deadline=1.0)
+                self.assertEqual(result["controlWindowMatchesFocused"], expected)
+                self.assertEqual(sum(name == "AXWindow" for name, *_ in reads), 1)
+                self.assertEqual(releases.count(window), 3 if window == 46 else bool(window))
+
+    def test_control_window_refusal_and_late_reply_remain_failed_reads(self):
+        for status, window, elapsed in ((-25200, 45, 0.0), (0, 45, 1.1)):
+            with self.subTest(status=status, elapsed=elapsed):
+                probe, reads, releases = control_probe({"AXWindow": (status, window, elapsed)})
+                with self.assertRaises(NativeAXReadUnavailable) as caught:
+                    probe["read_control"](41, deadline=1.0)
+                self.assertEqual(caught.exception.observed["axAttribute"], "AXWindow")
+                self.assertEqual(caught.exception.observed["actualControlRequestPid"], 41)
+                self.assertEqual(releases.count(45), sum(name == "AXWindow" for name, *_ in reads))
+                self.assertEqual(releases.count(23), 1)
+                self.assertEqual(releases.count(42), 1)
+
+    def test_absent_or_untyped_relation_cannot_supply_a_match(self):
+        from tooling.acceptance.drivers.native.macos_operator_probe import control_fields
+        for value in (None, False, 1, "true"):
+            with self.subTest(value=value):
+                self.assertFalse(control_fields({
+                    "controlWindowMatchesFocused": value,
+                })["control_window_matches_focused"])
+        self.assertFalse(control_fields({})["control_window_matches_focused"])
+        self.assertTrue(control_fields({
+            "controlWindowMatchesFocused": True,
+        })["control_window_matches_focused"])
+
+
 class NativeObservationDiagnosticTests(unittest.TestCase):
     def test_scoped_no_value_retains_exact_state_and_actual_focused_window(self):
         probe, calls, releases = control_probe({

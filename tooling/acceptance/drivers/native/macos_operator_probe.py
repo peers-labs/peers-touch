@@ -58,6 +58,7 @@ def control_fields(value: dict[str, object]) -> dict[str, object]:
         "frontmost": bool(value.get("frontmost")),
         "main_window": bool(value.get("mainWindow")),
         "focused_window": bool(value.get("focusedWindow")),
+        "control_window_matches_focused": value.get("controlWindowMatchesFocused") is True,
         "actual_frontmost_pid": int(value.get("actualFrontmostPid") or -1),
         "platform_role": role,
         "platform_subrole": subrole,

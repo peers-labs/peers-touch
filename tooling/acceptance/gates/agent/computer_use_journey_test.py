@@ -278,6 +278,7 @@ class NativeGeometryTimeoutTests(unittest.TestCase):
                 runner.tauri_driver.process_id = 7
                 runner.runtime_binding.native_adapter.focused_control.return_value = NativeControlSnapshot(
                     actual_frontmost_pid=7, frontmost=True, focused_window=True,
+                    control_window_matches_focused=True,
                     platform_role="AXPopUpButton",
                 )
                 runner.visible_element_state.return_value = menu
@@ -305,6 +306,7 @@ class NativeGeometryTimeoutTests(unittest.TestCase):
         adapter.focused_control.side_effect = [
             NativeControlSnapshot(actual_frontmost_pid=7, frontmost=True, focused_window=True),
             NativeControlSnapshot(actual_frontmost_pid=7, frontmost=True, focused_window=True,
+                                  control_window_matches_focused=True,
                                   platform_role="AXPopUpButton"),
         ]
         facts = {"editorPid": 42, "editorWindowId": "31"}
@@ -316,6 +318,32 @@ class NativeGeometryTimeoutTests(unittest.TestCase):
                          ["", "AXPopUpButton"])
         adapter.change_document_window.assert_not_called()
         adapter.activate_process.assert_not_called()
+        adapter.observe_operator.assert_not_called()
+
+    def test_stale_control_in_another_window_does_not_finish_restoration(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_restored
+        baseline = {"x": 100, "y": 200, "width": 600, "height": 400,
+                    "screen": {"visibleFrame": {"x": 0, "y": 30, "width": 1600, "height": 870}}}
+        runner = Mock()
+        runner.tauri_driver.process_id = 7
+        runner.visible_element_state.return_value = None
+        runner.driver.get_window_rect.return_value = {"x": 100, "y": 164, "width": 64, "height": 36}
+        adapter = runner.runtime_binding.native_adapter
+        adapter.focused_control.side_effect = [
+            NativeControlSnapshot(actual_frontmost_pid=7, frontmost=True, focused_window=True,
+                                  platform_role="AXPopUpButton"),
+            NativeControlSnapshot(actual_frontmost_pid=7, frontmost=True, focused_window=True,
+                                  control_window_matches_focused=True, platform_role="AXButton"),
+        ]
+        facts = {"editorPid": 42, "editorWindowId": "31"}
+        with patch("tooling.acceptance.gates.agent.computer_use_journey.process_document_window",
+                   return_value=baseline):
+            self.assertFalse(_wrapper_restored(runner, facts, baseline))
+            self.assertTrue(_wrapper_restored(runner, facts, baseline))
+        self.assertEqual([row["controlWindowMatchesFocused"] for row in facts["targetRestorationFocus"]],
+                         [False, True])
+        adapter.activate_process.assert_not_called()
+        adapter.post_key.assert_not_called()
         adapter.observe_operator.assert_not_called()
 
     def test_restoration_does_not_focus_an_external_operator_or_hide_failed_reads(self):

@@ -266,6 +266,21 @@ main-window Show operation retains its separate visibility and focus wait.
 Applying that Show wait to the mirror conflicts with the original requirement
 that opening the mirror preserves the external editor's foreground focus.
 
+The original macOS Journey on `6969eaa3e` froze a control whose `AXWindow`
+did not compare equal to its retained focused window. AppKit key/main window
+numbers and the main WebView's active element stayed unchanged through mirror
+construction and menu selection. Restoration had admitted any readable role
+after the controller collapsed, while AX still exposed the previous control.
+General control readback now copies that control's `AXWindow` and compares it
+to the observed focused window with CFEqual. Restoration cannot finish for a
+foreground Peers app until this relation matches. Missing or unsupported
+relations remain false; refused or late reads remain failures. The copied
+reference is released on every path. The independent scoped observer retains
+its original fields, reference comparison, NoValue policy and deadlines.
+Run the actual reader's same/different/absent/refused/late relation regressions
+and the original geometry restoration checks. The current-source native
+Journey still owns instantaneous focus, mirror pixels and task-lifetime proof.
+
 On `c3003bada`, the original opening `AXPress` returned -25204 while the actual
 system screenshot showed the opened menu. AppKit menu tracking can hold that
 call until selection; serially waiting for its reply prevents the next action.

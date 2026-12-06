@@ -448,6 +448,8 @@ core_foundation.CFArrayCreate.restype = CFRef
 core_foundation.CFRetain.argtypes = [CFRef]
 core_foundation.CFRetain.restype = CFRef
 core_foundation.CFRelease.argtypes = [CFRef]
+core_foundation.CFEqual.argtypes = [CFRef, CFRef]
+core_foundation.CFEqual.restype = ctypes.c_bool
 reads = (
     None if sys.argv[1] == "observation-scope" else AXReadSession(
         application_services, core_foundation,
@@ -752,6 +754,21 @@ def read_control(process_id, *, deadline=None, focus_refs=None):
                 "value": copied_text(focused, "AXValue", deadline=deadline) if focused else "",
                 "windowCount": len(windows), "sheetCount": sheet_count,
             })
+            # AXFocusedUIElement can still name a control in the controller
+            # window after keyboard focus has returned to the main WebView.
+            # General restoration readback must verify the relation, without
+            # adding reads or changing identity in the scoped frozen observer.
+            control_window = copy_attribute(
+                focused, "AXWindow", deadline=deadline,
+            ) if focused else None
+            try:
+                result["controlWindowMatchesFocused"] = bool(
+                    control_window and window
+                    and core_foundation.CFEqual(control_window, window)
+                )
+            finally:
+                if control_window:
+                    core_foundation.CFRelease(control_window)
         result.update({
             "frontmost": copied_boolean(
                 application, "AXFrontmost", deadline=deadline, required=focus_state == "no-value",

@@ -248,6 +248,7 @@ class NativeControlSnapshot:
     frontmost: bool = False
     main_window: bool = False
     focused_window: bool = False
+    control_window_matches_focused: bool = False
     actual_frontmost_pid: int = -1
     platform_role: str = ""
     platform_subrole: str = ""
@@ -263,6 +264,7 @@ class NativeControlSnapshot:
             "frontmost": self.frontmost,
             "mainWindow": self.main_window,
             "focusedWindow": self.focused_window,
+            "controlWindowMatchesFocused": self.control_window_matches_focused,
             "actualFrontmostPid": self.actual_frontmost_pid,
             "platformRole": self.platform_role,
             "platformSubrole": self.platform_subrole,

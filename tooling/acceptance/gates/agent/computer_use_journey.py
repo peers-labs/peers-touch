@@ -205,13 +205,15 @@ def _wrapper_restored(runner: AgentNativeJourney, facts: dict, baseline: dict) -
     focus = runner.runtime_binding.native_adapter.focused_control(process_id)
     facts.setdefault("targetRestorationFocus", []).append({
         key: value for key, value in focus.to_dict().items() if key in (
-            "actualFrontmostPid", "frontmost", "focusedWindow", "platformRole", "error",
+            "actualFrontmostPid", "frontmost", "focusedWindow",
+            "controlWindowMatchesFocused", "platformRole", "error",
         )
     })
     require(not focus.error and focus.actual_frontmost_pid > 0,
             "Native target restoration focus readback is unavailable")
     return (focus.actual_frontmost_pid != process_id
-            or focus.frontmost and focus.focused_window and bool(focus.platform_role))
+            or focus.frontmost and focus.focused_window
+            and focus.control_window_matches_focused and bool(focus.platform_role))
 
 
 def _native_session_retired(runner: AgentNativeJourney, facts: dict) -> bool:

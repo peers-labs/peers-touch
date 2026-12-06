@@ -145,6 +145,7 @@ try:
     control = read_control(int(sys.argv[1]))
     assert control["frontmost"] and control["mainWindow"] and control["focusedWindow"], control
     assert control["actualFrontmostPid"] == int(sys.argv[1]), control
+    assert control["controlWindowMatchesFocused"], control
     print(json.dumps({"matchingWindow": True, "differentWindow": False, "absentWindow": False}))
 finally:
     if windows_value:
