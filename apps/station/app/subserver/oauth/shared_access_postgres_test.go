@@ -304,6 +304,11 @@ func TestSharedAccessProcessHelper(t *testing.T) {
 	}
 
 	initializeSharedAccessProcess(t, database)
+	if readyPath := os.Getenv("NCP_ACCESS_READY_PATH"); readyPath != "" {
+		if err := os.WriteFile(readyPath, []byte("ready"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	switch role {
 	case "prepare-oauth":
 		runSharedAccessPrepareHelper(t, database)
@@ -336,6 +341,18 @@ func TestSharedAccessProcessHelper(t *testing.T) {
 
 func initializeSharedAccessProcess(t *testing.T, database *gorm.DB) {
 	t.Helper()
+	previousOAuth := oauthOptions.Peers.Node.Server.Subserver.OAuth
+	oauthOptions.Peers.Node.Server.Subserver.OAuth.Enabled = true
+	oauthOptions.Peers.Node.Server.Subserver.OAuth.Providers = []providerConfig{{
+		ID:      "github",
+		Enabled: true,
+		Status:  "active",
+	}}
+	t.Cleanup(func() {
+		oauthOptions.Peers.Node.Server.Subserver.OAuth = previousOAuth
+	})
+	t.Setenv("PEERS_OAUTH_GITHUB_CLIENT_ID", "shared-access-test-client")
+	t.Setenv("PEERS_OAUTH_GITHUB_CLIENT_SECRET", "shared-access-test-secret")
 	coreauth.Init(coreauth.Config{
 		Secret:    sharedAccessSecret,
 		AccessTTL: time.Hour,
@@ -859,11 +876,28 @@ func startSharedAccessProcess(
 		"-test.count=1",
 	)
 	command.Env = sharedAccessProcessEnvironment(dsn, role, extra)
+	readyPath := t.TempDir() + "/ready"
+	command.Env = append(command.Env, "NCP_ACCESS_READY_PATH="+readyPath)
 	var output strings.Builder
 	command.Stdout = &output
 	command.Stderr = &output
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
+	}
+	// Finish each process's schema initialization before starting the next.
+	// Both live processes still race CreateWithKick after the shared activation
+	// barrier; DDL setup must not become an unrelated concurrent migration.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(readyPath); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			_ = command.Process.Kill()
+			_ = command.Wait()
+			t.Fatalf("shared Access helper readiness timed out\n%s", output.String())
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	return &sharedAccessRunningProcess{
 		command: command,

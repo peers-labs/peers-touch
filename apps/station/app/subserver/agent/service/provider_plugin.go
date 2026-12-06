@@ -1,0 +1,351 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	providerv1 "github.com/peers-labs/peers-touch/packages/sdk/go/provider/v1"
+	runtimev1 "github.com/peers-labs/peers-touch/packages/sdk/go/runtime/v1"
+	"github.com/peers-labs/peers-touch/station/app/infrastructure/pluginruntime"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/catalog"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
+)
+
+type ProviderPluginConfig struct {
+	Kind     string   `json:"kind,omitempty"` // model (default) or runtime
+	PluginID string   `json:"plugin_id"`
+	Version  string   `json:"version"`
+	ExecPath string   `json:"exec_path"`
+	Args     []string `json:"args,omitempty"`
+}
+
+type ProviderPlugin struct {
+	state             *pluginruntime.State
+	client            *providerv1.Client
+	descriptor        *providerv1.DescribeResponse
+	id                string
+	protocol          string
+	dir               string
+	closeOnce         sync.Once
+	registered        bool
+	catalogRegistered bool
+	runtimeClient     *runtimev1.Client
+	runtimeDescriptor *runtimev1.DescribeResponse
+	runtimeRegistered bool
+}
+
+var providerPluginID = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,127}$`)
+
+// LoadProviderPlugin is the single external registration path. It activates
+// only after independent transport, SDK, identity and catalog validation.
+func LoadProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*ProviderPlugin, error) {
+	if !providerPluginID.MatchString(config.PluginID) || config.Version == "" ||
+		!filepath.IsAbs(config.ExecPath) ||
+		(config.Kind != "" && config.Kind != "model" && config.Kind != "runtime") {
+		return nil, fmt.Errorf("plugin ID, version and absolute executable path are required")
+	}
+	dir, err := os.MkdirTemp("", "pt-provider-plugin-")
+	if err != nil {
+		return nil, err
+	}
+	plugin := &ProviderPlugin{id: config.PluginID, protocol: "plugin:" + config.PluginID, dir: dir}
+	defer func() {
+		if err != nil {
+			_ = plugin.Close()
+		}
+	}()
+	plugin.state, err = pluginruntime.Start(ctx, pluginruntime.ProcessConfig{
+		ExecPath: config.ExecPath, Args: config.Args, Dir: dir,
+		Env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
+			"XDG_CONFIG_HOME=" + dir, "XDG_CACHE_HOME=" + dir, "LANG=C.UTF-8"},
+		StopGrace: time.Second,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if config.Kind == "runtime" {
+		err = plugin.activateRuntime(ctx, config)
+		if err != nil {
+			return nil, err
+		}
+		go func() { <-plugin.state.Exited(); _ = plugin.Close() }()
+		return plugin, nil
+	}
+	plugin.client = providerv1.NewClient(plugin.state)
+	handshakeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	descriptor, err := plugin.client.Describe(handshakeCtx)
+	if err != nil {
+		err = providerPluginCallError(err)
+		return nil, err
+	}
+	if descriptor.PluginId != config.PluginID || descriptor.Version != config.Version {
+		err = fmt.Errorf("provider plugin identity differs from installed configuration")
+		return nil, err
+	}
+	plugin.descriptor = descriptor
+	models, err := providerPluginModels(descriptor.Models, descriptor.Kind)
+	if err != nil {
+		return nil, err
+	}
+	adapter := providerAdapter{kind: plugin.protocol, runtimeKind: descriptor.Kind, version: descriptor.Version,
+		call: func(ctx context.Context, service *ProviderService, in providerInvocation) (*ProviderCallResponse, error) {
+			return plugin.generate(ctx, service, in)
+		}}
+	if providerv1.HasCapability(descriptor, "list_models") {
+		adapter.listModels = plugin.listModels
+	}
+	if err = providerAdapters.register(plugin.protocol, adapter); err != nil {
+		// Another owner retains that registration; this failed load must not
+		// unregister the previously installed plugin.
+		return nil, err
+	}
+	plugin.registered = true
+	projection := catalog.CatalogProvider{
+		ID: config.PluginID, Name: descriptor.Name, Enabled: true, Protocol: plugin.protocol,
+		RuntimeKind: descriptor.Kind, Discovery: "static", Models: models,
+	}
+	if providerv1.HasCapability(descriptor, "list_models") {
+		projection.Discovery = "plugin"
+	}
+	if providerv1.HasCapability(descriptor, "stream") {
+		projection.Capabilities = []string{"streaming"}
+	}
+	if err = catalog.Register(projection); err != nil {
+		return nil, err
+	}
+	plugin.catalogRegistered = true
+	go func() {
+		<-plugin.state.Exited()
+		_ = plugin.Close()
+	}()
+	return plugin, nil
+}
+
+func (p *ProviderPlugin) listModels(ctx context.Context, record *persistence.AgentProvider) ([]catalog.CatalogModel, time.Time, error) {
+	connection, err := providerPluginConnection(record)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	result, err := p.client.ListModels(ctx, connection)
+	if err != nil {
+		return nil, time.Time{}, providerPluginCallError(err)
+	}
+	models, err := providerPluginModels(result.Models, p.descriptor.Kind)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if err := publishProviderExchange(ctx, record, p.descriptor.Version, result.Exchange); err != nil {
+		return nil, time.Time{}, err
+	}
+	return models, time.Now().UTC(), nil
+}
+
+func LoadConfiguredProviderPlugins(ctx context.Context) ([]*ProviderPlugin, error) {
+	raw := strings.TrimSpace(os.Getenv("PT_PROVIDER_PLUGINS"))
+	if raw == "" {
+		return nil, nil
+	}
+	var configs []ProviderPluginConfig
+	if err := json.Unmarshal([]byte(raw), &configs); err != nil {
+		return nil, fmt.Errorf("invalid PT_PROVIDER_PLUGINS")
+	}
+	var plugins []*ProviderPlugin
+	for _, config := range configs {
+		plugin, err := LoadProviderPlugin(ctx, config)
+		if err != nil {
+			for _, loaded := range plugins {
+				_ = loaded.Close()
+			}
+			return nil, err
+		}
+		plugins = append(plugins, plugin)
+	}
+	return plugins, nil
+}
+
+func (p *ProviderPlugin) Close() error {
+	p.closeOnce.Do(func() {
+		if p.registered {
+			providerAdapters.remove(p.protocol)
+		}
+		if p.runtimeRegistered {
+			runtimeAdapters.remove(p.protocol)
+		}
+		if p.catalogRegistered {
+			catalog.Unregister(p.id)
+		}
+		if p.state != nil {
+			_ = p.state.Stop()
+		}
+		_ = os.RemoveAll(p.dir)
+	})
+	return nil
+}
+
+func providerPluginModels(items []*providerv1.Model, kind string) ([]catalog.CatalogModel, error) {
+	models := make([]catalog.CatalogModel, 0, len(items))
+	seen := make(map[string]bool)
+	for _, item := range items {
+		if item == nil || item.Id == "" || item.ContextWindow <= 1 || seen[item.Id] ||
+			(kind == "http" && len(item.Protocols) == 0) {
+			return nil, fmt.Errorf("invalid provider plugin model directory")
+		}
+		seen[item.Id] = true
+		if err := providerv1.ValidateProtocols(item.Protocols); err != nil {
+			return nil, err
+		}
+		capabilities := append([]string(nil), item.Capabilities...)
+		models = append(models, catalog.CatalogModel{ID: item.Id, DisplayName: item.DisplayName,
+			Type: item.Type, ContextWindow: int(item.ContextWindow), Enabled: true,
+			Capabilities: capabilities, Protocols: append([]string(nil), item.Protocols...)})
+	}
+	return models, nil
+}
+
+func providerPluginConnection(record *persistence.AgentProvider) (*providerv1.Connection, error) {
+	state, err := providerCredentialState(record)
+	if err != nil {
+		return nil, err
+	}
+	config := make(map[string]string)
+	if len(record.Config) > 0 && string(record.Config) != "null" {
+		var values map[string]json.RawMessage
+		if json.Unmarshal(record.Config, &values) != nil {
+			return nil, fmt.Errorf("invalid provider configuration")
+		}
+		for name, raw := range values {
+			var value string
+			if json.Unmarshal(raw, &value) != nil {
+				value = string(raw)
+			}
+			config[name] = value
+		}
+	}
+	return &providerv1.Connection{ProviderId: record.Name, RecordId: record.ID,
+		ConfigVersion: fmt.Sprint(record.Version), BaseUrl: record.BaseURL, Config: config,
+		Credential: state.Source, Derived: matchingDerivedCredential(state, record, providerAdapterVersion(record.Protocol))}, nil
+}
+
+func (p *ProviderPlugin) generate(ctx context.Context, service *ProviderService, in providerInvocation) (*ProviderCallResponse, error) {
+	connection, err := providerPluginConnection(in.provider)
+	if err != nil {
+		return nil, err
+	}
+	req := in.request
+	request := &providerv1.GenerateRequest{Connection: connection, Model: in.model,
+		SystemPrompt: req.SystemPrompt, MaxOutputTokens: int32(in.maxOutputTokens),
+		Effort: req.Effort, ThinkingMode: in.thinkingMode}
+	messages, err := toOpenAIMessages(req.Messages)
+	if err != nil {
+		return nil, err
+	}
+	for _, message := range messages {
+		content, _ := message.Content.(string)
+		wire := &providerv1.Message{Role: message.Role, Content: content, ToolCallId: message.ToolCallID}
+		for _, tool := range message.ToolCalls {
+			wire.ToolCalls = append(wire.ToolCalls, &providerv1.ToolCall{Id: tool.ID,
+				Name: tool.Function.Name, Arguments: tool.Function.Arguments})
+		}
+		request.Messages = append(request.Messages, wire)
+	}
+	for _, attachment := range req.Attachments {
+		if attachment.OmissionReason != "" {
+			continue
+		}
+		if attachment.Ref == nil {
+			return nil, fmt.Errorf("attachment reference is missing")
+		}
+		request.Attachments = append(request.Attachments, &providerv1.Attachment{
+			Id: attachment.Ref.AttachmentId, Name: attachment.Ref.Filename,
+			MimeType: attachment.Ref.MimeType, Data: attachment.Body})
+	}
+	for _, tool := range req.Tools {
+		if tool == nil {
+			return nil, fmt.Errorf("tool definition is missing")
+		}
+		request.Tools = append(request.Tools, &providerv1.Tool{Name: tool.Name,
+			Description: tool.Description, ParametersJson: string(tool.JSONSchema)})
+	}
+	var sink providerv1.EventSink
+	if req.DeltaSink != nil {
+		sink = func(ctx context.Context, event *providerv1.StreamEvent) error {
+			if event.Type == "tool_call_delta" {
+				return nil
+			} // final result owns tool execution
+			kind := "text"
+			if event.Type == "reasoning_delta" {
+				kind = "thinking"
+			}
+			return req.DeltaSink(ctx, ProviderDelta{Type: kind, Content: event.Content})
+		}
+	}
+	result, err := p.client.Generate(ctx, request, sink)
+	if err != nil {
+		return nil, providerPluginCallError(err)
+	}
+	if result.Exchange != nil {
+		if err := publishProviderExchange(ctx, in.provider, p.descriptor.Version, result.Exchange); err != nil {
+			return nil, err
+		}
+	}
+	response := &ProviderCallResponse{Content: result.Content, Model: result.Model,
+		FinishReason: result.FinishReason, Streamed: sink != nil}
+	for _, tool := range result.ToolCalls {
+		if tool == nil || tool.Id == "" || tool.Name == "" || !json.Valid([]byte(tool.Arguments)) {
+			return nil, fmt.Errorf("provider returned an invalid tool call")
+		}
+		response.ToolCalls = append(response.ToolCalls, ProviderToolCall{ID: tool.Id,
+			Name: tool.Name, Arguments: tool.Arguments})
+	}
+	if usage := result.Usage; usage != nil {
+		if usage.InputTokens < 0 || usage.OutputTokens < 0 {
+			return nil, fmt.Errorf("invalid provider token usage")
+		}
+		response.InputTokens, response.OutputTokens = int(usage.InputTokens), int(usage.OutputTokens)
+		response.BilledMoney, response.BillingSource = usage.BilledMoney, usage.BillingSource
+		response.BillingCurrency, response.CacheHit = usage.BillingCurrency, usage.CacheHit
+	}
+	return response, nil
+}
+
+// Never log plugin diagnostics or error text. Preserve only known categories
+// through the existing HTTP error classifier.
+func providerPluginCallError(err error) error {
+	if errors.Is(err, context.Canceled) {
+		return context.Canceled
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return context.DeadlineExceeded
+	}
+	var typed *providerv1.Error
+	if errors.As(err, &typed) {
+		status := http.StatusBadGateway
+		kind := typed.Details.GetKind()
+		switch kind {
+		case "cancelled":
+			return context.Canceled
+		case "invalid_request":
+			status = http.StatusBadRequest
+		case "unauthorized":
+			status = http.StatusUnauthorized
+		case "rate_limit":
+			status = http.StatusTooManyRequests
+		case "unavailable":
+			status = http.StatusServiceUnavailable
+		default:
+			kind = "internal"
+		}
+		return &ProviderHTTPError{Provider: "plugin", StatusCode: status, Body: kind}
+	}
+	return fmt.Errorf("provider plugin transport or result failed")
+}

@@ -125,4 +125,23 @@ describe('Tooltip accessible description', () => {
     act(() => button.click());
     expect(portal.querySelector('.pt-popover')?.textContent).toBe('Options');
   });
+
+  it('restores the declared Popover destination instead of overriding it with the trigger', () => {
+    const input = createRef<HTMLInputElement>();
+    const focus = vi.fn((target: HTMLElement | (() => HTMLElement | null)) => {
+      (typeof target === 'function' ? target() : target)?.focus();
+    });
+    host.restoreFocus = focus;
+    render(<>
+      <input ref={input} aria-label="Search" />
+      <Popover returnFocus={() => input.current} content={<span>Search scope</span>}>
+        <button>Information</button>
+      </Popover>
+    </>);
+    act(() => container.querySelector('button')!.click());
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(portal.querySelector('.pt-popover')).toBeNull();
+    expect(document.activeElement).toBe(input.current);
+    expect(focus).toHaveBeenCalled();
+  });
 });

@@ -76,6 +76,9 @@ func TestCommandCapabilitySnapshotPinsBindingManifestAndReadiness(t *testing.T) 
 		item.GetDisplayMetadata().GetName() != "Workspace Search" {
 		t.Fatalf("command item lost authority lineage: %+v", item)
 	}
+	if len(item.GetToolNames()) != 1 || item.GetToolNames()[0] != manifest.GetSourceInstanceId() {
+		t.Fatalf("command item lost the original tool method: %+v", item)
+	}
 }
 
 func TestCommandCapabilitySnapshotRejectsMismatchedAuthority(t *testing.T) {

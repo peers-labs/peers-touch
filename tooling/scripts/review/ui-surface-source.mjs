@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import postcss from 'postcss';
 
 const require = createRequire(new URL('../../../apps/desktop/package.json', import.meta.url));
@@ -9,27 +10,44 @@ export const unparen = node => ts.isParenthesizedExpression(node) ? unparen(node
 const sources = new Map();
 const checkers = new WeakMap();
 const sourceDependencies = new WeakMap();
+const styleDependencies = new Map();
+// The current Desktop admission graph contains 144 distinct TS/JS sources.
+// Keep that bounded working set warm; eviction on every request otherwise
+// reparses the same graph and serializes native boot behind the Vite guard.
 const sourceLimit = 256;
-const cssDependencies = new Map();
-let readScope;
+let currentRead = null;
 
-/** One synchronous audit reads each input once. The next audit reads fresh bytes. */
-export function withSourceReadScope(action) {
-  const previous = readScope;
-  readScope = { files: new Map(), directories: new Map(), paths: new Map() };
+/** One synchronous, read-only verification; no filesystem facts survive it. */
+export function withCurrentSource(root, action) {
+  if (currentRead?.root === root) return action();
+  const previous = currentRead;
+  currentRead = {
+    root, realRoot: fs.realpathSync.native(root),
+    paths: new Map(), bytes: new Map(), hashes: new Map(), imports: new Map(), directories: new Map(),
+  };
   try { return action(); }
-  finally { readScope = previous; }
+  finally { currentRead = previous; }
 }
 
-export function readSourceFile(root, relative, encoding) {
+export function readSource(root, relative, encoding) {
   const full = containedFile(root, relative);
-  if (!readScope?.files.has(full)) {
-    const bytes = fs.readFileSync(full);
-    if (!readScope) return encoding ? bytes.toString(encoding) : bytes;
-    readScope.files.set(full, bytes);
+  const reads = currentRead?.root === root ? currentRead.bytes : null;
+  let bytes = reads?.get(full);
+  if (!bytes) {
+    bytes = fs.readFileSync(full);
+    reads?.set(full, bytes);
   }
-  const bytes = readScope.files.get(full);
   return encoding ? bytes.toString(encoding) : bytes;
+}
+
+export function sourceContentDigest(root, relative) {
+  const hashes = currentRead?.root === root ? currentRead.hashes : null;
+  let hash = hashes?.get(relative);
+  if (!hash) {
+    hash = createHash('sha256').update(readSource(root, relative)).digest('hex');
+    hashes?.set(relative, hash);
+  }
+  return hash;
 }
 
 export function visit(node, action) {
@@ -43,18 +61,18 @@ export function parseSource(root, relative) {
   const kind = extension === '.tsx' ? ts.ScriptKind.TSX
     : extension === '.jsx' ? ts.ScriptKind.JSX
       : ['.js', '.mjs', '.cjs'].includes(extension) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
-  // Always check containment and read current contents; timestamps are not authority.
-  const text = readSourceFile(root, relative, 'utf8');
+  // Each verification reads current contained bytes; timestamps are not authority.
+  const bytes = readSource(root, relative);
   const previous = sources.get(full);
-  if (previous?.text === text && previous.kind === kind) {
+  if (previous?.kind === kind && previous.bytes.equals(bytes)) {
     sources.delete(full);
     sources.set(full, previous);
     return previous.ast;
   }
-  const ast = ts.createSourceFile(full, text, ts.ScriptTarget.Latest, true, kind);
+  const ast = ts.createSourceFile(full, bytes.toString('utf8'), ts.ScriptTarget.Latest, true, kind);
   if (ast.parseDiagnostics.length) reject('UI_SURFACE_ADAPTER_INVALID', `${relative}: invalid syntax`);
   sources.delete(full);
-  sources.set(full, { text, kind, ast });
+  sources.set(full, { bytes, kind, ast });
   if (sources.size > sourceLimit) sources.delete(sources.keys().next().value);
   return ast;
 }
@@ -74,12 +92,17 @@ export function sourceChecker(ast) {
 export function resolveImport(root, from, specifier) {
   if (!specifier.startsWith('.')) return null;
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), specifier.split('?')[0]));
+  const imports = currentRead?.root === root ? currentRead.imports : null;
+  // Different importers can resolve the same file during this one read-only
+  // admission. No path facts survive into the next request.
+  if (imports?.has(base)) return imports.get(base);
   const candidates = [base, `${base}.tsx`, `${base}.ts`, `${base}.mjs`, `${base}.js`,
     `${base}/index.tsx`, `${base}/index.ts`, `${base}/index.js`];
   const relative = candidates.find(value => fs.existsSync(path.join(root, value))
     && fs.statSync(path.join(root, value)).isFile());
   if (!relative) reject('UI_SURFACE_SOURCE_MISSING', `${from}: ${specifier}`);
   containedFile(root, relative);
+  imports?.set(base, relative);
   return relative;
 }
 
@@ -127,10 +150,10 @@ export function sourceImports(ast, { runtimeOnly = false } = {}) {
 }
 
 export function cssImports(text, relative) {
-  const previous = cssDependencies.get(relative);
+  const previous = styleDependencies.get(relative);
   if (previous?.text === text) {
-    cssDependencies.delete(relative);
-    cssDependencies.set(relative, previous);
+    styleDependencies.delete(relative);
+    styleDependencies.set(relative, previous);
     return [...previous.imports];
   }
   const imports = [];
@@ -139,14 +162,16 @@ export function cssImports(text, relative) {
     if (!match) reject('UI_SURFACE_DYNAMIC_DEPENDENCY', `${relative}: ${rule.params}`);
     imports.push(match[2] ?? match[3] ?? match[5]);
   });
-  cssDependencies.delete(relative);
-  cssDependencies.set(relative, { text, imports });
-  if (cssDependencies.size > sourceLimit) cssDependencies.delete(cssDependencies.keys().next().value);
+  styleDependencies.delete(relative);
+  styleDependencies.set(relative, { text, imports: [...imports] });
+  if (styleDependencies.size > sourceLimit) {
+    styleDependencies.delete(styleDependencies.keys().next().value);
+  }
   return [...imports];
 }
 
 /** Follow dedicated local dependencies; package primitives retain their own contract. */
-export function surfaceSourceFiles(root, surface) {
+export function surfaceSourceFiles(root, surface, { dependencyImports = new Map() } = {}) {
   const seeds = surface.presentationRoots.flatMap(relative => filesUnder(root, relative))
     .filter(relative => !/\.(test|spec)\.[^.]+$/.test(relative))
     .concat(surface.prototype.adapter, surface.prototype.resources ?? [], surface.production.resources ?? []);
@@ -154,9 +179,15 @@ export function surfaceSourceFiles(root, surface) {
   function add(relative) {
     if (found.has(relative)) return;
     found.add(relative);
-    const imports = /\.[cm]?[jt]sx?$/.test(relative) ? sourceImports(parseSource(root, relative), { runtimeOnly: true })
-      : relative.endsWith('.css') ? cssImports(readSourceFile(root, relative, 'utf8'), relative)
-        : [];
+    // Shared dependencies use this verification's contained byte snapshot.
+    // Every new verification reads bytes and resolves imports afresh.
+    let imports = dependencyImports.get(relative);
+    if (!imports) {
+      imports = /\.[cm]?[jt]sx?$/.test(relative) ? sourceImports(parseSource(root, relative), { runtimeOnly: true })
+        : relative.endsWith('.css') ? cssImports(readSource(root, relative, 'utf8'), relative)
+          : [];
+      dependencyImports.set(relative, imports);
+    }
     if (!/\.[cm]?[jt]sx?$/.test(relative) && !relative.endsWith('.css')) containedFile(root, relative);
     for (const specifier of imports) {
       const local = relative.endsWith('.css') && !/^(?:[a-z]+:|\/)/i.test(specifier)
@@ -183,20 +214,24 @@ export function containedFile(root, relative) {
     reject('UI_SURFACE_PATH_INVALID', String(relative));
   }
   const full = path.resolve(root, relative);
-  if (readScope?.paths.has(full)) return readScope.paths.get(full);
   if (!full.startsWith(`${root}${path.sep}`)) reject('UI_SURFACE_PATH_INVALID', relative);
+  const reads = currentRead?.root === root ? currentRead : null;
+  if (reads?.paths.has(relative)) return reads.paths.get(relative);
   if (!fs.existsSync(full)) reject('UI_SURFACE_SOURCE_MISSING', relative);
-  if (!fs.realpathSync(full).startsWith(`${fs.realpathSync(root)}${path.sep}`)) {
+  // Resolve current paths through the native filesystem implementation. The
+  // JS resolver lstats every path segment for each module admission request.
+  if (!fs.realpathSync.native(full).startsWith(`${reads?.realRoot ?? fs.realpathSync.native(root)}${path.sep}`)) {
     reject('UI_SURFACE_PATH_INVALID', relative);
   }
-  readScope?.paths.set(full, full);
+  reads?.paths.set(relative, full);
   return full;
 }
 
 export function filesUnder(root, relative, { extension } = {}) {
   const full = containedFile(root, relative);
   const key = JSON.stringify([full, extension]);
-  if (readScope?.directories.has(key)) return [...readScope.directories.get(key)];
+  const directories = currentRead?.root === root ? currentRead.directories : null;
+  if (directories?.has(key)) return [...directories.get(key)];
   if (fs.statSync(full).isFile()) return !extension || relative.endsWith(extension) ? [relative] : [];
   function collect(directory, current) {
     if (current !== relative && fs.lstatSync(directory).isSymbolicLink()) {
@@ -215,6 +250,6 @@ export function filesUnder(root, relative, { extension } = {}) {
     });
   }
   const files = collect(full, relative).sort();
-  readScope?.directories.set(key, files);
+  directories?.set(key, files);
   return [...files];
 }

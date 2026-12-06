@@ -5692,8 +5692,10 @@ type AgentCommandCapabilityItem struct {
 	DisplayMetadata   *CapabilityDisplayMetadata `protobuf:"bytes,8,opt,name=display_metadata,json=displayMetadata,proto3" json:"display_metadata,omitempty"`
 	Readiness         CapabilityReadinessState   `protobuf:"varint,9,opt,name=readiness,proto3,enum=peers_touch.model.agent.v1.CapabilityReadinessState" json:"readiness,omitempty"`
 	ReasonCode        string                     `protobuf:"bytes,10,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Actual methods of this binding, resolved by the original tool catalog.
+	ToolNames     []string `protobuf:"bytes,11,rep,name=tool_names,json=toolNames,proto3" json:"tool_names,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentCommandCapabilityItem) Reset() {
@@ -5796,6 +5798,13 @@ func (x *AgentCommandCapabilityItem) GetReasonCode() string {
 	return ""
 }
 
+func (x *AgentCommandCapabilityItem) GetToolNames() []string {
+	if x != nil {
+		return x.ToolNames
+	}
+	return nil
+}
+
 type AgentCommandCapabilitySnapshot struct {
 	state         protoimpl.MessageState        `protogen:"open.v1"`
 	SnapshotId    string                        `protobuf:"bytes,1,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
@@ -5895,6 +5904,7 @@ type GetAgentCommandCapabilitySnapshotRequest struct {
 	ClientCapabilitySessionId *string                `protobuf:"bytes,3,opt,name=client_capability_session_id,json=clientCapabilitySessionId,proto3,oneof" json:"client_capability_session_id,omitempty"`
 	ProviderId                string                 `protobuf:"bytes,4,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
 	ModelId                   string                 `protobuf:"bytes,5,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
+	ExecutionSelection        *ExecutionSelection    `protobuf:"bytes,6,opt,name=execution_selection,json=executionSelection,proto3" json:"execution_selection,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -5962,6 +5972,13 @@ func (x *GetAgentCommandCapabilitySnapshotRequest) GetModelId() string {
 		return x.ModelId
 	}
 	return ""
+}
+
+func (x *GetAgentCommandCapabilitySnapshotRequest) GetExecutionSelection() *ExecutionSelection {
+	if x != nil {
+		return x.ExecutionSelection
+	}
+	return nil
 }
 
 type GetAgentCommandCapabilitySnapshotResponse struct {
@@ -6231,6 +6248,7 @@ type GetCapabilityReadinessRequest struct {
 	ClientCapabilitySessionId *string                `protobuf:"bytes,3,opt,name=client_capability_session_id,json=clientCapabilitySessionId,proto3,oneof" json:"client_capability_session_id,omitempty"`
 	ProviderId                string                 `protobuf:"bytes,4,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
 	ModelId                   string                 `protobuf:"bytes,5,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
+	ExecutionSelection        *ExecutionSelection    `protobuf:"bytes,6,opt,name=execution_selection,json=executionSelection,proto3" json:"execution_selection,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -6298,6 +6316,13 @@ func (x *GetCapabilityReadinessRequest) GetModelId() string {
 		return x.ModelId
 	}
 	return ""
+}
+
+func (x *GetCapabilityReadinessRequest) GetExecutionSelection() *ExecutionSelection {
+	if x != nil {
+		return x.ExecutionSelection
+	}
+	return nil
 }
 
 type GetCapabilityReadinessResponse struct {
@@ -8540,7 +8565,7 @@ var File_domain_agent_capability_proto protoreflect.FileDescriptor
 
 const file_domain_agent_capability_proto_rawDesc = "" +
 	"\n" +
-	"\x1ddomain/agent/capability.proto\x12\x1apeers_touch.model.agent.v1\x1a\x18domain/agent/agent.proto\x1a\x1edomain/agent/turn_stream.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"l\n" +
+	"\x1ddomain/agent/capability.proto\x12\x1apeers_touch.model.agent.v1\x1a\x18domain/agent/agent.proto\x1a&domain/agent/execution_selection.proto\x1a\x1edomain/agent/turn_stream.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"l\n" +
 	"\x19CapabilityDisplayMetadata\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x19\n" +
@@ -8970,7 +8995,7 @@ const file_domain_agent_capability_proto_rawDesc = "" +
 	"\"ListAgentCapabilityBindingsRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"u\n" +
 	"#ListAgentCapabilityBindingsResponse\x12N\n" +
-	"\bbindings\x18\x01 \x03(\v22.peers_touch.model.agent.v1.AgentCapabilityBindingR\bbindings\"\xde\x04\n" +
+	"\bbindings\x18\x01 \x03(\v22.peers_touch.model.agent.v1.AgentCapabilityBindingR\bbindings\"\xfd\x04\n" +
 	"\x1aAgentCommandCapabilityItem\x12#\n" +
 	"\rcapability_id\x18\x01 \x01(\tR\fcapabilityId\x12-\n" +
 	"\x12capability_version\x18\x02 \x01(\tR\x11capabilityVersion\x12\x1d\n" +
@@ -8985,7 +9010,9 @@ const file_domain_agent_capability_proto_rawDesc = "" +
 	"\treadiness\x18\t \x01(\x0e24.peers_touch.model.agent.v1.CapabilityReadinessStateR\treadiness\x12\x1f\n" +
 	"\vreason_code\x18\n" +
 	" \x01(\tR\n" +
-	"reasonCode\"\xd9\x02\n" +
+	"reasonCode\x12\x1d\n" +
+	"\n" +
+	"tool_names\x18\v \x03(\tR\ttoolNames\"\xd9\x02\n" +
 	"\x1eAgentCommandCapabilitySnapshot\x12\x1f\n" +
 	"\vsnapshot_id\x18\x01 \x01(\tR\n" +
 	"snapshotId\x12\x12\n" +
@@ -8996,14 +9023,15 @@ const file_domain_agent_capability_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"expires_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x98\x02\n" +
+	"expires_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xf9\x02\n" +
 	"(GetAgentCommandCapabilitySnapshotRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12.\n" +
 	"\x13runtime_snapshot_id\x18\x02 \x01(\tR\x11runtimeSnapshotId\x12D\n" +
 	"\x1cclient_capability_session_id\x18\x03 \x01(\tH\x00R\x19clientCapabilitySessionId\x88\x01\x01\x12\x1f\n" +
 	"\vprovider_id\x18\x04 \x01(\tR\n" +
 	"providerId\x12\x19\n" +
-	"\bmodel_id\x18\x05 \x01(\tR\amodelIdB\x1f\n" +
+	"\bmodel_id\x18\x05 \x01(\tR\amodelId\x12_\n" +
+	"\x13execution_selection\x18\x06 \x01(\v2..peers_touch.model.agent.v1.ExecutionSelectionR\x12executionSelectionB\x1f\n" +
 	"\x1d_client_capability_session_id\"\x83\x01\n" +
 	")GetAgentCommandCapabilitySnapshotResponse\x12V\n" +
 	"\bsnapshot\x18\x01 \x01(\v2:.peers_touch.model.agent.v1.AgentCommandCapabilitySnapshotR\bsnapshot\"\xd8\x01\n" +
@@ -9020,14 +9048,15 @@ const file_domain_agent_capability_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\"t\n" +
 	"$DeleteAgentCapabilityBindingResponse\x12L\n" +
-	"\abinding\x18\x01 \x01(\v22.peers_touch.model.agent.v1.AgentCapabilityBindingR\abinding\"\x8d\x02\n" +
+	"\abinding\x18\x01 \x01(\v22.peers_touch.model.agent.v1.AgentCapabilityBindingR\abinding\"\xee\x02\n" +
 	"\x1dGetCapabilityReadinessRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12.\n" +
 	"\x13runtime_snapshot_id\x18\x02 \x01(\tR\x11runtimeSnapshotId\x12D\n" +
 	"\x1cclient_capability_session_id\x18\x03 \x01(\tH\x00R\x19clientCapabilitySessionId\x88\x01\x01\x12\x1f\n" +
 	"\vprovider_id\x18\x04 \x01(\tR\n" +
 	"providerId\x12\x19\n" +
-	"\bmodel_id\x18\x05 \x01(\tR\amodelIdB\x1f\n" +
+	"\bmodel_id\x18\x05 \x01(\tR\amodelId\x12_\n" +
+	"\x13execution_selection\x18\x06 \x01(\v2..peers_touch.model.agent.v1.ExecutionSelectionR\x12executionSelectionB\x1f\n" +
 	"\x1d_client_capability_session_id\"u\n" +
 	"\x1eGetCapabilityReadinessResponse\x12S\n" +
 	"\bsnapshot\x18\x01 \x01(\v27.peers_touch.model.agent.v1.CapabilityReadinessSnapshotR\bsnapshot\"\xd0\x03\n" +
@@ -9460,8 +9489,9 @@ var file_domain_agent_capability_proto_goTypes = []any{
 	(RuntimeKind)(0),                      // 129: peers_touch.model.agent.v1.RuntimeKind
 	(*Agent)(nil),                         // 130: peers_touch.model.agent.v1.Agent
 	(*ErrorPayload)(nil),                  // 131: peers_touch.model.agent.v1.ErrorPayload
-	(*ClientCapabilityCommandProof)(nil),  // 132: peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	(ClientCapabilityCommandErrorCode)(0), // 133: peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
+	(*ExecutionSelection)(nil),            // 132: peers_touch.model.agent.v1.ExecutionSelection
+	(*ClientCapabilityCommandProof)(nil),  // 133: peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	(ClientCapabilityCommandErrorCode)(0), // 134: peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
 }
 var file_domain_agent_capability_proto_depIdxs = []int32{
 	0,   // 0: peers_touch.model.agent.v1.CapabilityManifest.source_kind:type_name -> peers_touch.model.agent.v1.CapabilitySourceKind
@@ -9574,39 +9604,41 @@ var file_domain_agent_capability_proto_depIdxs = []int32{
 	76,  // 107: peers_touch.model.agent.v1.AgentCommandCapabilitySnapshot.items:type_name -> peers_touch.model.agent.v1.AgentCommandCapabilityItem
 	127, // 108: peers_touch.model.agent.v1.AgentCommandCapabilitySnapshot.created_at:type_name -> google.protobuf.Timestamp
 	127, // 109: peers_touch.model.agent.v1.AgentCommandCapabilitySnapshot.expires_at:type_name -> google.protobuf.Timestamp
-	77,  // 110: peers_touch.model.agent.v1.GetAgentCommandCapabilitySnapshotResponse.snapshot:type_name -> peers_touch.model.agent.v1.AgentCommandCapabilitySnapshot
-	20,  // 111: peers_touch.model.agent.v1.UpsertAgentCapabilityBindingRequest.binding:type_name -> peers_touch.model.agent.v1.AgentCapabilityBinding
-	20,  // 112: peers_touch.model.agent.v1.UpsertAgentCapabilityBindingResponse.binding:type_name -> peers_touch.model.agent.v1.AgentCapabilityBinding
-	20,  // 113: peers_touch.model.agent.v1.DeleteAgentCapabilityBindingResponse.binding:type_name -> peers_touch.model.agent.v1.AgentCapabilityBinding
-	22,  // 114: peers_touch.model.agent.v1.GetCapabilityReadinessResponse.snapshot:type_name -> peers_touch.model.agent.v1.CapabilityReadinessSnapshot
-	16,  // 115: peers_touch.model.agent.v1.PrepareCapabilityAcceptanceScenarioRequest.family:type_name -> peers_touch.model.agent.v1.CapabilityAcceptanceScenarioFamily
-	17,  // 116: peers_touch.model.agent.v1.PrepareCapabilityAcceptanceScenarioRequest.runtime_attestation_profile:type_name -> peers_touch.model.agent.v1.CapabilityAcceptanceRuntimeProfile
-	16,  // 117: peers_touch.model.agent.v1.ArmCapabilityAcceptanceExecutorHookResponse.family:type_name -> peers_touch.model.agent.v1.CapabilityAcceptanceScenarioFamily
-	24,  // 118: peers_touch.model.agent.v1.GetEffectiveRuntimeProfileResponse.snapshot:type_name -> peers_touch.model.agent.v1.EffectiveRuntimeProfileSnapshot
-	129, // 119: peers_touch.model.agent.v1.GetRuntimeActivityRequest.runtime_kind:type_name -> peers_touch.model.agent.v1.RuntimeKind
-	26,  // 120: peers_touch.model.agent.v1.GetRuntimeActivityResponse.snapshot:type_name -> peers_touch.model.agent.v1.RuntimeActivitySnapshot
-	127, // 121: peers_touch.model.agent.v1.StartCapabilityOperationRequest.deadline:type_name -> google.protobuf.Timestamp
-	28,  // 122: peers_touch.model.agent.v1.StartCapabilityOperationResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
-	28,  // 123: peers_touch.model.agent.v1.CancelCapabilityOperationResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
-	28,  // 124: peers_touch.model.agent.v1.GetCapabilityOperationResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
-	29,  // 125: peers_touch.model.agent.v1.ReportCapabilityOperationEventRequest.event:type_name -> peers_touch.model.agent.v1.CapabilityOperationEvent
-	132, // 126: peers_touch.model.agent.v1.ReportCapabilityOperationEventRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	28,  // 127: peers_touch.model.agent.v1.ReportCapabilityOperationEventResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
-	28,  // 128: peers_touch.model.agent.v1.ReconcileCapabilityOperationResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
-	29,  // 129: peers_touch.model.agent.v1.ReconcileCapabilityOperationResponse.events:type_name -> peers_touch.model.agent.v1.CapabilityOperationEvent
-	132, // 130: peers_touch.model.agent.v1.PullCapabilityOperationsRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	28,  // 131: peers_touch.model.agent.v1.PullCapabilityOperationsResponse.operations:type_name -> peers_touch.model.agent.v1.CapabilityOperation
-	133, // 132: peers_touch.model.agent.v1.PullCapabilityOperationsResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	132, // 133: peers_touch.model.agent.v1.TakeOverCapabilityOperationRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	28,  // 134: peers_touch.model.agent.v1.TakeOverCapabilityOperationResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
-	132, // 135: peers_touch.model.agent.v1.TakeOverCapabilityCleanupRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	28,  // 136: peers_touch.model.agent.v1.TakeOverCapabilityCleanupResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
-	31,  // 137: peers_touch.model.agent.v1.ListConnectorResourceManifestsResponse.manifests:type_name -> peers_touch.model.agent.v1.ConnectorResourceManifest
-	138, // [138:138] is the sub-list for method output_type
-	138, // [138:138] is the sub-list for method input_type
-	138, // [138:138] is the sub-list for extension type_name
-	138, // [138:138] is the sub-list for extension extendee
-	0,   // [0:138] is the sub-list for field type_name
+	132, // 110: peers_touch.model.agent.v1.GetAgentCommandCapabilitySnapshotRequest.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	77,  // 111: peers_touch.model.agent.v1.GetAgentCommandCapabilitySnapshotResponse.snapshot:type_name -> peers_touch.model.agent.v1.AgentCommandCapabilitySnapshot
+	20,  // 112: peers_touch.model.agent.v1.UpsertAgentCapabilityBindingRequest.binding:type_name -> peers_touch.model.agent.v1.AgentCapabilityBinding
+	20,  // 113: peers_touch.model.agent.v1.UpsertAgentCapabilityBindingResponse.binding:type_name -> peers_touch.model.agent.v1.AgentCapabilityBinding
+	20,  // 114: peers_touch.model.agent.v1.DeleteAgentCapabilityBindingResponse.binding:type_name -> peers_touch.model.agent.v1.AgentCapabilityBinding
+	132, // 115: peers_touch.model.agent.v1.GetCapabilityReadinessRequest.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	22,  // 116: peers_touch.model.agent.v1.GetCapabilityReadinessResponse.snapshot:type_name -> peers_touch.model.agent.v1.CapabilityReadinessSnapshot
+	16,  // 117: peers_touch.model.agent.v1.PrepareCapabilityAcceptanceScenarioRequest.family:type_name -> peers_touch.model.agent.v1.CapabilityAcceptanceScenarioFamily
+	17,  // 118: peers_touch.model.agent.v1.PrepareCapabilityAcceptanceScenarioRequest.runtime_attestation_profile:type_name -> peers_touch.model.agent.v1.CapabilityAcceptanceRuntimeProfile
+	16,  // 119: peers_touch.model.agent.v1.ArmCapabilityAcceptanceExecutorHookResponse.family:type_name -> peers_touch.model.agent.v1.CapabilityAcceptanceScenarioFamily
+	24,  // 120: peers_touch.model.agent.v1.GetEffectiveRuntimeProfileResponse.snapshot:type_name -> peers_touch.model.agent.v1.EffectiveRuntimeProfileSnapshot
+	129, // 121: peers_touch.model.agent.v1.GetRuntimeActivityRequest.runtime_kind:type_name -> peers_touch.model.agent.v1.RuntimeKind
+	26,  // 122: peers_touch.model.agent.v1.GetRuntimeActivityResponse.snapshot:type_name -> peers_touch.model.agent.v1.RuntimeActivitySnapshot
+	127, // 123: peers_touch.model.agent.v1.StartCapabilityOperationRequest.deadline:type_name -> google.protobuf.Timestamp
+	28,  // 124: peers_touch.model.agent.v1.StartCapabilityOperationResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
+	28,  // 125: peers_touch.model.agent.v1.CancelCapabilityOperationResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
+	28,  // 126: peers_touch.model.agent.v1.GetCapabilityOperationResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
+	29,  // 127: peers_touch.model.agent.v1.ReportCapabilityOperationEventRequest.event:type_name -> peers_touch.model.agent.v1.CapabilityOperationEvent
+	133, // 128: peers_touch.model.agent.v1.ReportCapabilityOperationEventRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	28,  // 129: peers_touch.model.agent.v1.ReportCapabilityOperationEventResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
+	28,  // 130: peers_touch.model.agent.v1.ReconcileCapabilityOperationResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
+	29,  // 131: peers_touch.model.agent.v1.ReconcileCapabilityOperationResponse.events:type_name -> peers_touch.model.agent.v1.CapabilityOperationEvent
+	133, // 132: peers_touch.model.agent.v1.PullCapabilityOperationsRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	28,  // 133: peers_touch.model.agent.v1.PullCapabilityOperationsResponse.operations:type_name -> peers_touch.model.agent.v1.CapabilityOperation
+	134, // 134: peers_touch.model.agent.v1.PullCapabilityOperationsResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
+	133, // 135: peers_touch.model.agent.v1.TakeOverCapabilityOperationRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	28,  // 136: peers_touch.model.agent.v1.TakeOverCapabilityOperationResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
+	133, // 137: peers_touch.model.agent.v1.TakeOverCapabilityCleanupRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	28,  // 138: peers_touch.model.agent.v1.TakeOverCapabilityCleanupResponse.operation:type_name -> peers_touch.model.agent.v1.CapabilityOperation
+	31,  // 139: peers_touch.model.agent.v1.ListConnectorResourceManifestsResponse.manifests:type_name -> peers_touch.model.agent.v1.ConnectorResourceManifest
+	140, // [140:140] is the sub-list for method output_type
+	140, // [140:140] is the sub-list for method input_type
+	140, // [140:140] is the sub-list for extension type_name
+	140, // [140:140] is the sub-list for extension extendee
+	0,   // [0:140] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_capability_proto_init() }
@@ -9615,6 +9647,7 @@ func file_domain_agent_capability_proto_init() {
 		return
 	}
 	file_domain_agent_agent_proto_init()
+	file_domain_agent_execution_selection_proto_init()
 	file_domain_agent_turn_stream_proto_init()
 	file_domain_agent_capability_proto_msgTypes[4].OneofWrappers = []any{}
 	file_domain_agent_capability_proto_msgTypes[32].OneofWrappers = []any{

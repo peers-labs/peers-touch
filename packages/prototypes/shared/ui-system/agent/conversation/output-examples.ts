@@ -59,8 +59,9 @@ const outputs: OutputView[] = [
     new URL('./output-tone.wav', import.meta.url).href),
   file('out-video', 'delivery/media/motion.webm', 'video/webm', 'video', undefined,
     new URL('./output-signal.webm', import.meta.url).href),
-  file('out-html', 'delivery/site/index.html', 'text/html', 'html',
-    '<style>body{font:16px/1.8 system-ui;padding:30px}h1{font-size:26px}</style><h1>交付预览</h1><p>先读回答，再查看相关文件。</p><ul><li>过程可展开</li><li>成果可下载</li></ul>'),
+  { ...file('out-html', 'delivery/site/index.html', 'text/html', 'html',
+    '<link rel="stylesheet" href="theme.css"><h1>Captured preview</h1><p>Original version with local CSS.</p>'),
+    originalBundleId: 'html-v1' },
   file('out-pdf', 'delivery/docs/brief.pdf', 'application/pdf', 'download', demoPdf()),
   file('out-binary', 'delivery/archive/result.bin', 'application/octet-stream', 'download', 'PEERS-DEMO\u0000\u0001\u0002'),
 ];
@@ -131,6 +132,26 @@ const final = `已整理好这一轮的交付内容，**可以先读结论，再
 [^demo]: 本轮目录只包含相关产出，不代表整个工作区。`;
 
 const parts: TurnPartView[] = [
+  { id: 'permission-context-example', kind: 'tool', tool: {
+    id: 'permission-context-call', kind: 'mcp', title: '原始工具 · 待批准', status: 'approval_required',
+    approvalId: 'original-permission', decisionRevision: '9007199254740993',
+    approvalContext: '该命令将读取已授权目录并上传摘要。请核对目标后批准；跳过会保留已有结果并继续回答。',
+    expiresAtLabel: '2026-12-05 12:00', resultText: '{"resource_ref":"original-workspace"}',
+  } },
+  { id: 'native-command-example', kind: 'native', title: 'CLI · 命令', status: '已完成',
+    detail: '原生命令的原始输出；此记录没有 Peers 工具调用。',
+    outputs: [file('native-command-log', 'execution/command.txt', 'text/plain', 'text', 'Native output example\n')] },
+  { id: 'native-files-example', kind: 'native', title: 'CLI · 文件变更', status: '已完成',
+    detail: '文件终态归入本轮产出；这里保留原始变更记录，不重复列出文件。' },
+  { id: 'native-pending-example', kind: 'native', title: 'CLI · 命令', status: '已完成', pending: true,
+    detail: '执行结果与文件回收分别显示。重新获取只读取原事件明确报告的文件。',
+    outputs: [file('native-retrieved-log', 'execution/capture.txt', 'text/plain', 'text', 'Original output recovered\n')] },
+  { id: 'native-declined-example', kind: 'native', title: 'CLI · 命令', status: '未执行',
+    detail: 'CLI 拒绝执行；不显示执行成功或失败回执。' },
+  { id: 'native-failed-example', kind: 'native', title: 'CLI · 命令', status: '执行失败',
+    detail: '命令已执行并返回非零退出码。已收到的原始输出仍然保留。' },
+  { id: 'native-unknown-example', kind: 'native', title: 'CLI · 命令', status: '结果未确认',
+    detail: '原生协议没有报告结果，不能推断已经完成。' },
   { id: 'ex-references', kind: 'references', entries: [
     { id: 'ex-ref-1', kind: 'attachment', label: 'README.md', state: 'included' },
     { id: 'ex-ref-2', kind: 'knowledge', label: '产出表达约定', state: 'included' },

@@ -38,11 +38,15 @@ export function BrowserSurface({
   const tab = tabs.find(item => item.id === activeTabId) ?? tabs[0];
   const address = !tab || tab.url === 'about:blank' ? '' : tab.url;
   const field = useRef<HTMLInputElement>(null);
+  const selectedTab = useRef<HTMLDivElement>(null);
   const focusNewTab = useRef(false);
   const focusAddress = () => { field.current?.focus(); field.current?.select(); };
   useEffect(() => {
     if (focusNewTab.current) { focusNewTab.current = false; focusAddress(); }
   }, [tab?.id]);
+  useEffect(() => {
+    selectedTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab?.id, tabs.length, available]);
   const newTab = () => { focusNewTab.current = true; onNewTab(); };
   if (!available) return <div data-pt-browser-panel className="pt-browser-surface">
     <div data-pt-browser-unavailable className="pt-browser-surface-empty">
@@ -71,6 +75,7 @@ export function BrowserSurface({
       <div className="pt-browser-surface-tab-scroll">
         {(tabs.length ? tabs : [{ id: '', title: '', url: 'about:blank' }]).map(item =>
           <div key={item.id} className="pt-browser-surface-tab"
+            ref={item.id === tab?.id ? selectedTab : undefined}
             data-pt-browser-tab={item.id || undefined} data-pt-wb-browser-tab={item.id || undefined}
             data-selected={item.id === tab?.id || !tab || undefined}>
             <button type="button" className="pt-browser-surface-tab-select"

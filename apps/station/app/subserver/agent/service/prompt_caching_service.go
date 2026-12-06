@@ -30,19 +30,11 @@ type ContentBlock struct {
 	CacheControl *CacheControl `json:"cache_control,omitempty"`
 }
 
-// CachedMessage mirrors a conversation message with its content field left
-// as interface{} so it can carry either a plain string (no caching) or a
-// []ContentBlock slice (with caching breakpoints).
-type CachedMessage struct {
-	Role    string      `json:"role"`
-	Content interface{} `json:"content"` // string or []ContentBlock
-}
-
 // PromptCachingResult holds the transformed system content and messages
 // after breakpoint injection.
 type PromptCachingResult struct {
 	SystemContent   []ContentBlock
-	Messages        []CachedMessage
+	Messages        []map[string]any
 	BreakpointCount int
 }
 
@@ -71,83 +63,45 @@ func (s *PromptCachingService) Apply(
 	systemPrompt string,
 	messages []domain.Message,
 	providerType string,
-) *PromptCachingResult {
+) (*PromptCachingResult, error) {
 
 	if !s.isAnthropicProvider(providerType) {
 		logger.Infof(ctx, "prompt caching: skipped, provider %q is not anthropic", providerType)
-		return nil
+		return nil, nil
 	}
 
+	cachedMessages, err := toAnthropicMessages(messages)
+	if err != nil {
+		return nil, err
+	}
 	breakpoints := 0
 	marker := &CacheControl{Type: "ephemeral"}
 
 	// BP-1 — Cache the full system prompt.
-	systemBlocks := []ContentBlock{
-		{
-			Type:         "text",
-			Text:         systemPrompt,
-			CacheControl: marker,
-		},
+	var systemBlocks []ContentBlock
+	if strings.TrimSpace(systemPrompt) != "" {
+		systemBlocks = []ContentBlock{{Type: "text", Text: systemPrompt, CacheControl: marker}}
+		breakpoints++
 	}
-	breakpoints++
-
-	// Collect indices of non-system messages for breakpoint targeting.
-	nonSystemIndices := make([]int, 0, len(messages))
-	for i := range messages {
-		if messages[i].Role != domain.MessageRoleSystem {
-			nonSystemIndices = append(nonSystemIndices, i)
-		}
+	// Annotate the canonical native blocks; never reconstruct tool history.
+	start := len(cachedMessages) - 3
+	if start < 0 {
+		start = 0
 	}
-
-	// Determine which indices receive BP-2, BP-3, BP-4 (last 3 non-system).
-	bpTargets := make(map[int]bool)
-	count := len(nonSystemIndices)
-
-	if count >= 3 {
-		bpTargets[nonSystemIndices[count-3]] = true // BP-2
-		bpTargets[nonSystemIndices[count-2]] = true // BP-3
-		bpTargets[nonSystemIndices[count-1]] = true // BP-4
-	} else {
-		// Fewer than 3 non-system messages — mark all of them.
-		for _, idx := range nonSystemIndices {
-			bpTargets[idx] = true
-		}
-	}
-
-	// Build the cached message slice.
-	cachedMessages := make([]CachedMessage, 0, len(messages))
-
-	for i, msg := range messages {
-		cm := CachedMessage{
-			Role: string(msg.Role),
-		}
-
-		if bpTargets[i] {
-			// Promote content to block format with cache_control marker.
-			cm.Content = []ContentBlock{
-				{
-					Type:         "text",
-					Text:         msg.Content,
-					CacheControl: marker,
-				},
-			}
-			breakpoints++
-		} else {
-			// Keep original string content — no breakpoint needed.
-			cm.Content = msg.Content
-		}
-
-		cachedMessages = append(cachedMessages, cm)
+	for _, message := range cachedMessages[start:] {
+		blocks := message["content"].([]any)
+		blocks[len(blocks)-1].(map[string]any)["cache_control"] = marker
+		breakpoints++
 	}
 
 	logger.Infof(ctx, "prompt caching: applied system_and_3 strategy, breakpoints=%d messages=%d non_system=%d",
-		breakpoints, len(messages), len(nonSystemIndices))
+		breakpoints, len(messages), len(cachedMessages))
 
 	return &PromptCachingResult{
 		SystemContent:   systemBlocks,
 		Messages:        cachedMessages,
 		BreakpointCount: breakpoints,
-	}
+	}, nil
 }
 
 // isAnthropicProvider performs a case-insensitive check for the "anthropic" provider type.

@@ -11,7 +11,7 @@ use crate::contracts::{
     AgentTaskStatusInput, AgentTaskSubtaskAddInput, AgentTaskSubtaskCompleteInput,
     AgentThreadCreateInput, AgentThreadListInput, AgentThreadMessagesInput,
     AgentTombstoneMessageInput, AgentToolDecisionIntentInput, AgentTurnArtifactInput,
-    AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput,
+    AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput, AgentNativeArtifactCaptureInput,
     AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueEditInput, AgentTurnQueueListInput,
     AgentTurnReplayStreamCancelInput, AgentTurnReplayStreamInput, AgentTurnStreamCancelInput,
     AgentTurnTraceGetInput, AgentTurnTraceListInput, AgentTurnTransportCancelInput, StubPayload,
@@ -320,6 +320,19 @@ pub fn agent_turn_artifact_list(
 }
 
 #[tauri::command]
+pub fn agent_turn_artifact_retry(
+    input: AgentNativeArtifactCaptureInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<Vec<u8>> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    if token.trim().is_empty() {
+        return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
+    }
+    application_agent_turn::agent_turn_artifact_retry(state.station.client(), input, &token)
+}
+
+#[tauri::command]
 pub fn agent_turn_artifact_upload(
     input: AgentTurnArtifactInput,
     state: State<'_, Arc<AppState>>,
@@ -476,6 +489,12 @@ pub async fn agent_turn_artifact_preview(
                 "byte_offset": preview.byte_offset, "next_byte_offset": preview.next_byte_offset,
                 "total_size": preview.total_size, "sha256": preview.sha256,
                 "range_sha256": hex::encode(sha2::Sha256::digest(&preview.download.bytes)),
+                "resources": preview.resources.iter().filter_map(|original| original.resource.as_ref().map(|resource| serde_json::json!({
+                    "path": resource.path, "name": resource.name, "mime_type": resource.mime_type,
+                    "size": resource.size.to_string(), "sha256": resource.sha256,
+                    "station_object_ref": resource.station_object_ref,
+                    "base64": base64::engine::general_purpose::STANDARD.encode(&original.body),
+                }))).collect::<Vec<_>>(),
             }).to_string(),
         }),
         Ok(Err(failure)) => AppResult { ok: false, data: None, error: failure.error },

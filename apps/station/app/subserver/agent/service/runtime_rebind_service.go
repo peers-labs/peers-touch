@@ -111,6 +111,18 @@ func (s *ConversationService) RebindConversationRuntime(
 				nil,
 			)
 		}
+		if err := rejectNativeBindingDeletionFenceTx(tx, conversationID); err != nil {
+			return err
+		}
+		var clearedBinding []byte
+		if len(binding.GetNativeBindings()) > 0 {
+			retained := &model.ConversationRuntimeBinding{}
+			retainNativeBindingSlots(retained, binding)
+			clearedBinding, decodeErr = persistence.MarshalConversationRuntimeBinding(retained)
+			if decodeErr != nil {
+				return decodeErr
+			}
+		}
 
 		previous := map[string]string{
 			"runtime_kind": binding.GetRuntimeKind().String(),
@@ -126,7 +138,7 @@ func (s *ConversationService) RebindConversationRuntime(
 				expectedVersion,
 			).
 			Updates(map[string]interface{}{
-				"runtime_binding": nil,
+				"runtime_binding": clearedBinding,
 				"version":         gorm.Expr("version + 1"),
 				"updated_at":      now,
 			})

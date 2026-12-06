@@ -9,6 +9,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
+	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
 )
 
@@ -24,15 +25,57 @@ type TurnModelSelection struct {
 	ProviderID string
 	ModelID    string
 	Source     string
+	Kind       model.ExecutionSelectionKind
+	RecordID   string
+	TargetID   string
 }
 
 func (selection *TurnModelSelection) validate() error {
-	if selection == nil || selection.ProviderID == "" || selection.ModelID == "" ||
+	if selection == nil ||
 		(selection.Source != modelSelectionTopic && selection.Source != modelSelectionDefault &&
 			selection.Source != modelSelectionExplicit) {
 		return invalidModelSelection("turn admission has no verified model selection", nil)
 	}
+	if execution := selection.execution(); execution != nil {
+		return ValidateExecutionSelection(execution)
+	}
+	if selection.ProviderID == "" || selection.ModelID == "" {
+		return invalidModelSelection("turn admission has no verified model selection", nil)
+	}
 	return nil
+}
+
+func (selection *TurnModelSelection) execution() *model.ExecutionSelection {
+	if selection == nil || selection.Kind == model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_UNSPECIFIED {
+		return nil
+	}
+	return &model.ExecutionSelection{
+		Kind: selection.Kind, RecordId: selection.RecordID, TargetId: selection.TargetID, ModelId: selection.ModelID,
+	}
+}
+
+func (selection *TurnModelSelection) setExecution(execution *model.ExecutionSelection) {
+	if execution == nil {
+		return
+	}
+	selection.Kind, selection.RecordID, selection.TargetID = execution.Kind, execution.RecordId, execution.TargetId
+	selection.ModelID = execution.ModelId
+}
+
+func selectionFromConfig(config *TurnConfig) *TurnModelSelection {
+	selection := &TurnModelSelection{ProviderID: config.Provider, ModelID: config.Model, Source: config.modelSelectionSource}
+	selection.setExecution(config.ExecutionSelection)
+	return selection
+}
+
+func storedTurnSelection(providerID, modelID, source string, encoded []byte) (*TurnModelSelection, error) {
+	execution, err := persistence.UnmarshalExecutionSelection(encoded)
+	if err != nil {
+		return nil, invalidModelSelection("stored execution selection is invalid", err)
+	}
+	selection := &TurnModelSelection{ProviderID: providerID, ModelID: modelID, Source: source}
+	selection.setExecution(execution)
+	return selection, selection.validate()
 }
 
 func invalidModelSelection(message string, cause error) error {
@@ -54,9 +97,8 @@ func currentTurnModelSelectionTx(tx *gorm.DB, actorID, agentID, conversationID s
 			if topic.ModelName != nil {
 				modelID = strings.TrimSpace(*topic.ModelName)
 			}
-			if provider != "" || modelID != "" {
-				selection := &TurnModelSelection{provider, modelID, modelSelectionTopic}
-				return selection, selection.validate()
+			if provider != "" || modelID != "" || len(topic.ExecutionSelection) != 0 {
+				return storedTurnSelection(provider, modelID, modelSelectionTopic, topic.ExecutionSelection)
 			}
 		}
 	}
@@ -64,11 +106,12 @@ func currentTurnModelSelectionTx(tx *gorm.DB, actorID, agentID, conversationID s
 	if err := tx.Where("actor_ptid = ?", actorID).First(&row).Error; err != nil {
 		return nil, invalidModelSelection("account default is unavailable; select a Provider and model in Settings", err)
 	}
-	selection := &TurnModelSelection{
-		ProviderID: strings.TrimSpace(row.DefaultProviderID), ModelID: strings.TrimSpace(row.DefaultModelID),
-		Source: modelSelectionDefault,
+	providerID := strings.TrimSpace(row.DefaultProviderID)
+	if len(row.ExecutionSelection) != 0 {
+		providerID = ""
 	}
-	return selection, selection.validate()
+	return storedTurnSelection(providerID, strings.TrimSpace(row.DefaultModelID),
+		modelSelectionDefault, row.ExecutionSelection)
 }
 
 func (s *TurnService) resolveTurnModelSelection(ctx context.Context, db *gorm.DB, config *TurnConfig) error {
@@ -93,12 +136,17 @@ func (s *TurnService) resolveTurnModelSelection(ctx context.Context, db *gorm.DB
 			return err
 		}
 		provider, modelID := snapshot.GetProviderId(), snapshot.GetModelId()
-		if provider == "" || modelID == "" ||
+		// Native CLI may delegate model choice to its frozen Provider default.
+		if provider == "" || (modelID == "" && !isNativeCLISnapshot(snapshot)) ||
 			(config.Provider != "" && config.Provider != provider) ||
 			(config.Model != "" && config.Model != modelID) {
 			return invalidModelSelection("retry model identity differs from its original attempt", nil)
 		}
 		config.Provider, config.Model = provider, modelID
+		if config.ExecutionSelection != nil && !proto.Equal(config.ExecutionSelection, snapshot.GetExecutionSelection()) {
+			return invalidModelSelection("retry execution identity differs from its original attempt", nil)
+		}
+		config.ExecutionSelection = cloneExecutionSelection(snapshot.GetExecutionSelection())
 		return nil
 	}
 	// Evaluation carries its pinned runtime authority.
@@ -114,26 +162,43 @@ func (s *TurnService) resolveTurnModelSelection(ctx context.Context, db *gorm.DB
 			First(&turn).Error; err != nil {
 			return invalidModelSelection("owned admitted Turn is unavailable", err)
 		}
-		if turn.AdmittedSelectionSource != "" || turn.AdmittedProviderID != "" || turn.AdmittedModelID != "" {
-			selection := &TurnModelSelection{turn.AdmittedProviderID, turn.AdmittedModelID, turn.AdmittedSelectionSource}
-			if err := selection.validate(); err != nil {
+		if turn.AdmittedSelectionSource != "" || turn.AdmittedProviderID != "" || turn.AdmittedModelID != "" ||
+			len(turn.AdmittedExecutionSelection) != 0 {
+			selection, err := storedTurnSelection(turn.AdmittedProviderID, turn.AdmittedModelID,
+				turn.AdmittedSelectionSource, turn.AdmittedExecutionSelection)
+			if err != nil {
 				return err
 			}
+			if config.ExecutionSelection != nil && !proto.Equal(config.ExecutionSelection, selection.execution()) {
+				return invalidModelSelection("execution selection differs from its admitted Turn", nil)
+			}
 			config.Provider, config.Model, config.modelSelectionSource = selection.ProviderID, selection.ModelID, selection.Source
+			config.ExecutionSelection = selection.execution()
 			return nil
 		}
 		// Legacy Turns retain strict runtime binding reconciliation.
 	}
 	provider, modelID := strings.TrimSpace(config.Provider), strings.TrimSpace(config.Model)
-	if (provider == "") != (modelID == "") {
+	if config.ExecutionSelection == nil && (provider == "") != (modelID == "") {
 		return invalidModelSelection("Provider and model must be selected together", nil)
 	}
 	current, err := currentTurnModelSelectionTx(db.WithContext(ctx), config.ActorID, config.AgentID, config.ConversationID)
+	if config.ExecutionSelection != nil {
+		if err := ValidateExecutionSelection(config.ExecutionSelection); err != nil {
+			return err
+		}
+		config.modelSelectionSource = modelSelectionExplicit
+		if err == nil && proto.Equal(current.execution(), config.ExecutionSelection) {
+			config.modelSelectionSource = current.Source
+		}
+		return nil
+	}
 	if provider == "" {
 		if err != nil {
 			return err
 		}
 		config.Provider, config.Model, config.modelSelectionSource = current.ProviderID, current.ModelID, current.Source
+		config.ExecutionSelection = current.execution()
 		return nil
 	}
 	config.Provider, config.Model, config.modelSelectionSource = provider, modelID, modelSelectionExplicit
@@ -147,21 +212,42 @@ func validateSelectionAtAdmissionTx(tx *gorm.DB, actorID string, request *model.
 	if err := selection.validate(); err != nil {
 		return err
 	}
-	if selection.Source == modelSelectionExplicit {
-		return nil
+	if selection.Source != modelSelectionExplicit {
+		current, err := currentTurnModelSelectionTx(tx, actorID, request.GetAgentId(), request.GetConversationId())
+		if err != nil {
+			return err
+		}
+		matches := current.Source == selection.Source &&
+			current.ProviderID == selection.ProviderID && current.ModelID == selection.ModelID
+		if current.execution() != nil {
+			matches = current.Source == selection.Source && proto.Equal(current.execution(), selection.execution())
+		}
+		if !matches {
+			return invalidModelSelection("Topic or account model selection changed before admission; submit again", nil)
+		}
 	}
-	current, err := currentTurnModelSelectionTx(tx, actorID, request.GetAgentId(), request.GetConversationId())
-	if err != nil {
-		return err
-	}
-	if *current != *selection {
-		return invalidModelSelection("Topic or account model selection changed before admission; submit again", nil)
+	if execution := selection.execution(); execution != nil {
+		// Reuse Provider authority with this transaction's DB. A name, grant
+		// or owner change after preflight cannot substitute another record.
+		providers := &ProviderConfigService{db: tx}
+		provider, err := providers.ResolveExecutionSelection(tx.Statement.Context, actorID, execution)
+		if err != nil {
+			return err
+		}
+		if provider.Name != selection.ProviderID {
+			return invalidModelSelection("execution record differs from its admitted Provider projection", nil)
+		}
 	}
 	return nil
 }
 
 func verifyQueuedModelSelectionTx(tx *gorm.DB, actorID string, entry *persistence.TurnQueueEntry, request *model.ExecuteTurnRequest) error {
-	if request.GetProvider() == "" || request.GetModel() == "" {
+	if request.GetExecutionSelection() != nil {
+		if err := ValidateExecutionSelection(request.GetExecutionSelection()); err != nil {
+			return err
+		}
+	}
+	if request.GetProvider() == "" || (request.GetModel() == "" && request.GetExecutionSelection() == nil) {
 		return invalidModelSelection("queued request has no frozen model selection; preserve it and submit a new request", nil)
 	}
 	if entry.AdmittedTurnID == "" {
@@ -179,6 +265,10 @@ func verifyQueuedModelSelectionTx(tx *gorm.DB, actorID string, entry *persistenc
 		(turn.AdmittedSelectionSource != "" &&
 			(turn.AdmittedProviderID != request.GetProvider() || turn.AdmittedModelID != request.GetModel())) {
 		return invalidModelSelection("queued model selection does not match its admitted Turn", nil)
+	}
+	execution, err := persistence.UnmarshalExecutionSelection(turn.AdmittedExecutionSelection)
+	if err != nil || !proto.Equal(execution, request.GetExecutionSelection()) {
+		return invalidModelSelection("queued execution identity does not match its admitted Turn", err)
 	}
 	return nil
 }

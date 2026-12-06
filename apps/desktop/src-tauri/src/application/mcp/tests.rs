@@ -309,6 +309,63 @@ use super::http::parse_sse_json;
         blocked_http_exchange(false);
     }
 
+    #[test]
+    fn http_hook_input_preserves_original_event_and_effect_idempotency() {
+        use std::io::BufRead;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let input = crate::model::agent::AgentHookToolInput {
+            hook_run_id: "hook_run_original".into(), action_kind: "http".into(),
+            payload_json: br#"{"event":"PreToolUse","eventId":"original","nativeValue":9007199254740993}"#.to_vec(),
+        };
+        let expected = input.clone();
+        let server = thread::spawn(move || {
+            for _ in 0..3 {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                let mut reader = BufReader::new(&mut stream);
+                let mut line = String::new();
+                let mut length = 0;
+                let mut key = String::new();
+                loop {
+                    line.clear();
+                    reader.read_line(&mut line).unwrap();
+                    if line == "\r\n" { break; }
+                    let lower = line.to_ascii_lowercase();
+                    if let Some(value) = lower.strip_prefix("content-length:") {
+                        length = value.trim().parse::<usize>().unwrap();
+                    }
+                    if lower.starts_with("idempotency-key:") {
+                        key = line.split_once(':').unwrap().1.trim().to_string();
+                    }
+                }
+                let mut bytes = vec![0; length];
+                reader.read_exact(&mut bytes).unwrap();
+                drop(reader);
+                let request: Value = serde_json::from_slice(&bytes).unwrap();
+                if request["method"] == "tools/call" {
+                    assert_eq!(key, expected.hook_run_id);
+                    assert_eq!(request["params"]["arguments"], json!({"target":"original"}));
+                    assert_eq!(request["params"]["_meta"]["peersTouchHook"]["hookRunId"], expected.hook_run_id);
+                    assert_eq!(request["params"]["_meta"]["peersTouchHook"]["payload"],
+                        serde_json::from_slice::<Value>(&expected.payload_json).unwrap());
+                } else {
+                    assert!(key.is_empty(), "initialization cannot borrow effect idempotency");
+                }
+                write_http_response(&mut stream, false, &json!({
+                    "jsonrpc":"2.0","id":request["id"],"result":{"content":[{"type":"text","text":"{\"decision\":\"allow\"}"}]}
+                }));
+            }
+        });
+        let control = execution_control(5000);
+        control.bind_http_hook_input(input.clone()).unwrap();
+        assert!(control.bind_http_hook_input(input).is_err());
+        let output = execute_tool_on_server(&json!({"type":"http","url":url}), "observe",
+            json!({"target":"original"}), &McpToolExecutionPolicy::default(), Some(control)).unwrap();
+        assert_eq!(output["content"][0]["text"], "{\"decision\":\"allow\"}");
+        server.join().unwrap();
+    }
+
     fn blocked_http_exchange(cancel: bool) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());

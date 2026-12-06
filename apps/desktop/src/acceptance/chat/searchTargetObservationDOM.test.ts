@@ -2,6 +2,10 @@
 import * as timeOwner from '../../components/chat/message/chatMessageModel';
 import { webcrypto } from 'node:crypto';
 import { create } from '@bufbuild/protobuf';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { resolveDrawerAssembly } from '@peers-touch/ui';
+import { ChatLeafSurface } from '@peers-touch/ui-composite/chat';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationSchema, ConversationKind, ConversationStatus } from '../../gen/proto/domain/chat/conversation_pb';
 import { ResourceRefSchema, ResolvedResourceSchema, SourceReadStateSchema } from '../../gen/proto/domain/search/search_pb';
@@ -141,13 +145,16 @@ describe('real original presentation inside the digest fence (candidate SOURCE_C
     expect(document.body.innerHTML).toBe(before); expect(document.activeElement).toBe(focused);
     expect(owner.acquire).not.toHaveBeenCalled();
   });
-  it('feeds retained original thread DOM into the unchanged common replay mapper', async () => {
+  it.each([800, 1200])('feeds original thread DOM at %spx into the unchanged common replay mapper', async width => {
     // Load the prototype's own compilation boundary at runtime; Desktop's
     // ES2020 typecheck does not compile the Portal's ES2022 source graph.
     const mapperPath = new URL('../../../../../packages/prototypes/shared/ui-system/search/search-replay-chat-common.ts',
       import.meta.url).pathname;
     const { originalMessagingFields } = await import(/* @vite-ignore */ mapperPath);
     fixture(true);
+    const pose = resolveDrawerAssembly(width, 300, 1, 1, 800);
+    expect(pose.leafDocked).toBe(width === 1200);
+    expect(pose.workInteractive).toBe(width === 1200);
     const pane = document.querySelector<HTMLElement>('section')!;
     const conversation = document.querySelector<HTMLElement>('[data-pt-conversation-item]')!;
     const panel = document.querySelector<HTMLElement>('aside')!;
@@ -160,8 +167,11 @@ describe('real original presentation inside the digest fence (candidate SOURCE_C
       navigationProgress: '1', leafProgress: '1' });
     layout.innerHTML = `<div class="sc-catalog-guide" data-drawer-catalog="true" inert aria-hidden="true"></div>
       <div data-drawer-work="true" data-visible="true" aria-hidden="false">
-        <div class="sc-chat-work__body" inert aria-hidden="true"></div></div>
-      <div data-drawer-leaf data-visible="true" aria-hidden="false"></div>`;
+        ${renderToStaticMarkup(createElement('div', { className: 'sc-chat-work__body',
+          inert: !pose.workInteractive, 'aria-hidden': !pose.workInteractive }))}</div>
+      ${renderToStaticMarkup(createElement(ChatLeafSurface, { width: pose.leafWidth,
+        offset: pose.leafX, visible: true, interactive: true, docked: pose.leafDocked,
+        kind: 'thread', content: null }))}`;
     document.body.append(layout);
     layout.querySelector('[data-drawer-catalog]')!.append(conversation);
     layout.querySelector('.sc-chat-work__body')!.append(pane);
@@ -169,6 +179,9 @@ describe('real original presentation inside the digest fence (candidate SOURCE_C
     const before = document.body.innerHTML, active = document.activeElement;
     const observed = await observe();
     if (!observed.accepted) throw new Error(observed.reason);
+    expect(observed.presentation.inactiveTracks).toMatchObject({
+      main: pose.workInteractive ? 'interactive' : 'inert', catalog: 'inert',
+    });
     const fields = originalMessagingFields(JSON.parse(JSON.stringify(observed)),
       new Map(owner.social.messages.conversation.map(message => [message.ulid, message.content])));
     expect(fields.conversation.name).toBe('Actual Bob');

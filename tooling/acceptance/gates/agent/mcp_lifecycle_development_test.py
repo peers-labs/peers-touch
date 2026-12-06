@@ -4,11 +4,14 @@ import copy
 import hashlib
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+import urllib.request
 
 from tooling.acceptance.gates.agent.mcp_lifecycle_development import (
     MCP_BLOCK_ON_LAUNCH,
@@ -86,6 +89,86 @@ def valid_process_evidence() -> dict[str, object]:
 
 
 class McpLifecycleDevelopmentTest(unittest.TestCase):
+    def test_original_http_fixture_uses_sdk_metadata_and_preserves_static_arguments(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="mca-j04-http-fixture-test-") as raw:
+            root = Path(raw)
+            script = root / "server.py"
+            script.write_text(MCP_FIXTURE_SCRIPT + "\n", encoding="utf-8")
+            with socket.socket() as reservation:
+                reservation.bind(("127.0.0.1", 0))
+                port = reservation.getsockname()[1]
+            environment = os.environ.copy()
+            environment.update({
+                "MCA_J04_STATE_DIR": str(root), "MCA_J04_SECRET_CANARY": "http-fixture-secret",
+                "MCA_J04_TOOL_NAME": MCP_TOOL_NAME, "MCA_J04_RESULT_TEXT": MCP_RESULT_TEXT,
+                "MCA_J04_BLOCK_ON_LAUNCH": "", "MCA_J04_TRANSPORT": "http",
+                "MCA_J04_HTTP_PORT": str(port),
+            })
+            with (root / "server.log").open("wb") as log:
+                process = subprocess.Popen([sys.executable, str(script)], env=environment,
+                                           stdout=log, stderr=subprocess.STDOUT)
+                try:
+                    deadline = time.monotonic() + 10
+                    while True:
+                        with socket.socket() as probe:
+                            ready = probe.connect_ex(("127.0.0.1", port)) == 0
+                        if ready:
+                            break
+                        if process.poll() is not None or time.monotonic() >= deadline:
+                            self.fail((root / "server.log").read_text())
+                        time.sleep(0.05)
+
+                    def request(value, run_id=""):
+                        headers = {"Content-Type": "application/json",
+                                   "Accept": "application/json, text/event-stream"}
+                        if run_id:
+                            headers["Idempotency-Key"] = run_id
+                        with urllib.request.urlopen(urllib.request.Request(
+                            f"http://127.0.0.1:{port}/mcp", data=json.dumps(value).encode(),
+                            headers=headers), timeout=5) as response:
+                            return json.load(response)
+
+                    initialized = request({
+                        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                        "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                                   "clientInfo": {"name": "original-fixture-test", "version": "1"}},
+                    })
+                    self.assertIn("result", initialized)
+                    tools = request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+                    self.assertEqual(tools["result"]["tools"][0]["name"], MCP_TOOL_NAME)
+                    properties = tools["result"]["tools"][0]["inputSchema"]["properties"]
+                    self.assertEqual(list(properties), ["sample"])
+                    bad = request({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                   "params": {"name": MCP_TOOL_NAME, "arguments": {"sample": "original"}}})
+                    self.assertTrue(bad["result"]["isError"])
+                    self.assertFalse((root / "side-effect-count").exists())
+                    for count, event in enumerate(("SessionStart", "SessionEnd"), 1):
+                        run_id = f"original-run-{count}"
+                        payload = {"event": event, "conversationId": "original-empty-conversation",
+                                   "sessionId": "original-empty-conversation"}
+                        result = request({
+                            "jsonrpc": "2.0", "id": count + 3, "method": "tools/call",
+                            "params": {"name": MCP_TOOL_NAME, "arguments": {"sample": "original"},
+                                       "_meta": {"peersTouchHook": {"hookRunId": run_id, "payload": payload}}},
+                        }, run_id)
+                        outcome = json.loads(result["result"]["content"][0]["text"])
+                        self.assertEqual(outcome["decision"], "allow")
+                        receipt = json.loads((root / f"hook-receipt-{count}.json").read_text())
+                        self.assertEqual(receipt["hookRunId"], run_id)
+                        self.assertEqual(receipt["payload"], payload)
+                        self.assertEqual(receipt["arguments"], {"sample": "original"})
+                        self.assertEqual(int((root / "side-effect-count").read_text()), count)
+                        self.assertNotIn("http-fixture-secret", json.dumps(receipt))
+                finally:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+            with socket.socket() as probe:
+                self.assertNotEqual(probe.connect_ex(("127.0.0.1", port)), 0)
+
     def test_accepts_complete_lifecycle(self) -> None:
         assertions = evaluate_mcp_lifecycle(
             valid_prepared(),

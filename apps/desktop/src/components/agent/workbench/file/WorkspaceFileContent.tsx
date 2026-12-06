@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ActionGroup, Alert, Button, CodeBlock, Collapsible, Field, NumberField, Segmented } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
-import { ArtifactTextReader } from '../../ArtifactTextReader';
+import { ArtifactDocumentReader } from '../../ArtifactDocumentReader';
 import { useWorkspaceFsStore, type OpenedFile } from '../../../../store/workspaceFs';
 import { selectedCodeLines, workspaceDiffLines } from '../../../../services/workspaceSource';
 import type { WorkspaceLineSelection } from '../../../../services/agentAttachments';
@@ -27,7 +27,7 @@ export function WorkspaceFileContent({ opened }: { opened: OpenedFile }) {
   return (
     <div>
       <div data-pt-workspace-file-content>
-        <ArtifactTextReader body={opened.content} name={opened.path} editor
+        <ArtifactDocumentReader body={opened.content} name={opened.path} editor
           onSelectionChange={selected => {
             setSelection(selected); setSide(opened.side); setFromDiff(false);
           }} />

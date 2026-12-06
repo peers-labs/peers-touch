@@ -156,6 +156,10 @@ func (s *ErrorClassifierService) Classify(
 	if transportReason, matched := classifyProviderTransportError(err); matched {
 		reason = transportReason
 	}
+	var responseFormat *providerResponseFormatError
+	if errors.As(err, &responseFormat) {
+		reason = domain.FailoverReasonFormatError
+	}
 
 	action := recoveryActionTable[reason]
 

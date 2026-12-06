@@ -80,6 +80,7 @@ func (h *CapabilityAuthorityHandlers) HandleCommandSnapshot(
 			ClientCapabilitySessionId: req.ClientCapabilitySessionId,
 			ProviderId:                req.GetProviderId(),
 			ModelId:                   req.GetModelId(),
+			ExecutionSelection:        req.GetExecutionSelection(),
 		},
 	)
 	if err != nil {

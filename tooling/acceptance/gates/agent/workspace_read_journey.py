@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 
 from markdown_it import MarkdownIt
 
+from tooling.acceptance.drivers.native import NativeKey
+
 if TYPE_CHECKING:
     from tooling.acceptance.gates.agent.native_agent_runner import AgentNativeJourney
 
@@ -212,7 +214,7 @@ def _disclosed_native_tool_readback(
             const error = item?.querySelector('[data-pt-agent-tool-error]');
             const read = item?.querySelector('[data-pt-agent-tool="workspace-read"]');
             return {
-              name: item?.querySelector('.sc-tool-item__name')?.textContent,
+              name: item?.querySelector('.ptc-agent-tool-call-name')?.textContent,
               label: item?.querySelector('button')?.innerText,
               blocks: [...(item?.querySelectorAll('pre') ?? [])].map(pre => pre.textContent),
               error: error?.getAttribute('data-pt-agent-tool-error'),
@@ -821,9 +823,13 @@ def run_workspace_read(
         and source.get("start_line") == 0 and source.get("end_line") == 0,
         "Station changed the original searched file's admitted identity or source",
     )
-    runner.click_visible(
-        '[data-action-id="conversation.index.list"]',
-        "open original request list after reading the tool results",
+    runner.driver.execute_script(
+        "document.querySelector('.pt-conversation-index-rail').focus();",
+    )
+    runner.press_native_key(NativeKey.ARROW_DOWN)
+    runner.wait_visible_element(
+        ".pt-conversation-index-list [role=listbox]",
+        "same rail opens the original request list after reading tool results",
     )
     runner.click_visible(
         f'[data-pt-conversation-index-item="{user["messageId"]}"]',

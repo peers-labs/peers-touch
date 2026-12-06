@@ -147,6 +147,9 @@ describe('live send identity correlation', () => {
     useChatStore.setState({ currentSessionKey: conversationId });
     useAgentStore.setState({
       selectedAgent: 'assistant',
+      defaultProviderId: 'provider-1',
+      defaultModel: 'model-1',
+      availableModels: [{ id: 'model-1', provider_id: 'provider-1', enabled: true } as never],
       agents: [{
         id: 'agent-1',
         name: 'assistant',
@@ -180,6 +183,7 @@ describe('live send identity correlation', () => {
     vi.restoreAllMocks();
     useChatStore.getState().reset();
     useAgentCapabilityStore.getState().reset();
+    vi.useRealTimers();
   });
 
   it('stamps one idempotency key on optimistic rows and the Station request', () => {
@@ -206,7 +210,8 @@ describe('live send identity correlation', () => {
     }
   });
 
-  it('continues streaming into the server row after a snapshot absorbs the optimistic row', () => {
+  it('continues streaming into the server row after a snapshot absorbs the optimistic row', async () => {
+    vi.useFakeTimers();
     const streamSpy = vi.spyOn(agentService, 'streamTurn').mockImplementation(() => {
       const controller = new AbortController() as AgentTurnStreamController;
       Object.defineProperty(controller, 'streamGeneration', { value: 1 });
@@ -227,6 +232,7 @@ describe('live send identity correlation', () => {
     });
 
     onEvent({ event: 'text', data: { turnId, content: 'still streaming' } });
+    await vi.advanceTimersByTimeAsync(16);
 
     const updated = useChatStore.getState();
     for (const messages of [updated.messages, updated.sessionBuffers[conversationId]]) {

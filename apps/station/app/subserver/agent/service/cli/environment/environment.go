@@ -5,6 +5,7 @@ package environment
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,13 +41,14 @@ func ValidateConfiguration(values map[string]string) error {
 		}
 		switch upper {
 		case "HOME", "USERPROFILE", "PATH", "TMP", "TEMP", "TMPDIR", "RUST_LOG",
-			"CODEX_HOME", "CLAUDE_CONFIG_DIR", "CURSOR_CONFIG_DIR",
+			"CODEX_HOME", "CLAUDE_CONFIG_DIR", "CURSOR_CONFIG_DIR", "TRAE_HOME", "TRAECLI_HOME",
+			"AGENT_CLI_CREDENTIAL_STORE",
 			"BASH_ENV", "ENV", "NODE_OPTIONS", "NODE_PATH", "PYTHONPATH", "PYTHONHOME",
 			"SSL_CERT_DIR", "SSL_CERT_FILE", "SYSTEMROOT", "COMSPEC":
 			return fmt.Errorf("CLI environment cannot override execution-owned variables")
 		}
 		for _, prefix := range []string{"XDG_", "LD_", "DYLD_", "NPM_", "NPM_CONFIG_", "GIT_CONFIG_", "PEERS_TOUCH_",
-			"ANTHROPIC_", "OPENAI_", "CODEX_", "CLAUDE_", "CURSOR_"} {
+			"ANTHROPIC_", "OPENAI_", "CODEX_", "CLAUDE_", "CURSOR_", "OPENCODE_", "TRAE_", "TRAECLI_"} {
 			if strings.HasPrefix(upper, prefix) {
 				return fmt.Errorf("CLI environment cannot override execution-owned variables")
 			}
@@ -80,14 +82,57 @@ func Build(root string, pathEntries []string, configured map[string]string) ([]s
 		"CODEX_HOME":        filepath.Join(root, "codex"),
 		"CLAUDE_CONFIG_DIR": filepath.Join(root, "claude"),
 		"CURSOR_CONFIG_DIR": filepath.Join(root, "cursor"),
+		"TRAE_HOME":         filepath.Join(root, "trae"),
+		"TRAECLI_HOME":      filepath.Join(root, "trae", "cli"),
+	}
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return nil, fmt.Errorf("private CLI state is unavailable")
+	}
+	info, err := os.Lstat(root)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("private CLI state is not a directory")
+	}
+	state, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, fmt.Errorf("private CLI state cannot be opened")
+	}
+	defer state.Close()
+	// Build already owns root preparation. Set its execution principal before
+	// creating children or placing any native account/input bytes there.
+	directory, err := state.Open(".")
+	if err != nil {
+		return nil, fmt.Errorf("private CLI state cannot be opened")
+	}
+	permissionErr := SetPrivatePermissions(directory, 0700)
+	closeErr := directory.Close()
+	if permissionErr != nil || closeErr != nil {
+		return nil, fmt.Errorf("private CLI state permissions cannot be set")
 	}
 	values := make(map[string]string, len(dirs)+len(configured)+12)
 	for key, dir := range dirs {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return nil, fmt.Errorf("prepare private CLI state: %w", err)
+		relative, err := filepath.Rel(root, dir)
+		if err != nil {
+			return nil, fmt.Errorf("invalid private CLI state directory")
 		}
-		if err := os.Chmod(dir, 0o700); err != nil {
-			return nil, err
+		parent := ""
+		for _, segment := range strings.Split(relative, string(filepath.Separator)) {
+			parent = filepath.Join(parent, segment)
+			if err := state.Mkdir(parent, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+				return nil, fmt.Errorf("prepare private CLI state directory")
+			}
+			info, err := state.Lstat(parent)
+			if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+				return nil, fmt.Errorf("private CLI state directory was replaced")
+			}
+			directory, err := state.Open(parent)
+			if err != nil {
+				return nil, fmt.Errorf("private CLI state directory cannot be opened")
+			}
+			chmodErr := SetPrivatePermissions(directory, 0o700)
+			closeErr := directory.Close()
+			if chmodErr != nil || closeErr != nil {
+				return nil, fmt.Errorf("private CLI state permissions cannot be set")
+			}
 		}
 		values[key] = dir
 	}
@@ -117,6 +162,29 @@ func Build(root string, pathEntries []string, configured map[string]string) ([]s
 		result = append(result, key+"="+value)
 	}
 	return result, nil
+}
+
+// BuildForAdapter applies native account lookup rules to the same private
+// environment. TRAE uses its CODEX_HOME alias; Cursor uses the file credential
+// backend. Installation never uses these task mappings.
+func BuildForAdapter(root string, pathEntries []string, configured map[string]string, adapter string) ([]string, error) {
+	values, err := Build(root, pathEntries, configured)
+	if err != nil {
+		return values, err
+	}
+	switch adapter {
+	case "trae":
+		for index, value := range values {
+			if strings.HasPrefix(value, "CODEX_HOME=") {
+				values[index] = "CODEX_HOME=" + filepath.Join(root, "trae", "cli")
+			}
+		}
+	case "cursor":
+		// A HOME change alone does not isolate an OS keychain. The approved
+		// account file must be the only credential backend for this invocation.
+		values = append(values, "AGENT_CLI_CREDENTIAL_STORE=file")
+	}
+	return values, nil
 }
 
 // Credentials accepts only the documented non-interactive adapter variables.

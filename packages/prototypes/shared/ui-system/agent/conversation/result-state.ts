@@ -1,4 +1,5 @@
 import type { ConversationMessage, ToolCallView } from './types';
+import { resolveModel, type AiCatalog } from '../../ai-catalog';
 
 /** Copy follows the same answer parts as the visible message. */
 export function resultAnswerText(message: ConversationMessage): string {
@@ -73,4 +74,12 @@ export function requestForResult(messages: readonly ConversationMessage[], messa
   if (index < 0) return undefined;
   const turnId = messages[index].turnId;
   return messages.slice(0, index).reverse().find(message => message.role === 'user' && message.turnId === turnId);
+}
+
+/** Historical display labels cannot authorize a new request or today's defaults. */
+export function resultRetry(messages: readonly ConversationMessage[], messageId: string, catalog: AiCatalog) {
+  const draft = requestForResult(messages, messageId)?.requestDraft;
+  const unavailable = !draft?.text.trim() ? 'missing-context' as const
+    : !draft.modelId ? 'unset' as const : resolveModel(catalog, draft.modelId).unavailable;
+  return { draft, unavailable };
 }

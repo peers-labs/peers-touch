@@ -86,7 +86,7 @@ Replay restores progress; terminal tool facts remain the settlement authority.
 The existing `chatArtifacts` Store owns original resource page state and read
 generations. It consumes Station's typed `ToolArtifactSource`, checks each byte
 range's identity, size, offset and digest, and replaces only the current body.
-The shared `ArtifactTextReader` renders the authorized page; it cannot infer
+The shared `DocumentReaderSurface`, through `ArtifactDocumentReader`, renders the authorized page; it cannot infer
 resource authority or parse partial structured documents as complete ones.
 ToolCall cards use the original `TurnArtifactBar` and Portal opener, with the
 exact Turn/ToolCall scope. That presenter owns placement: AFTER workspace files
@@ -126,6 +126,15 @@ Store without reloading history. Older revisions, foreign selections and retired
 subscriptions cannot overwrite the accepted command version. Native Conversation
 updates omit untouched fields and retain explicitly supplied empty values in
 the request. Station owns their mutation semantics.
+If Send arrives while that Topic's model selection is being saved, the chat
+Store waits for the original `agentTopics` mutation to commit before building
+the Turn input. The waiting gesture retains its original Topic, Agent,
+idempotency key, draft revision and attachment list. Duplicate gestures remain
+suppressed during the wait. A rejected save dispatches no Turn and preserves
+the composer for an explicit retry; retired Topic or Session work dispatches
+nothing. Switching Topics does not redirect the submitted input or replace the
+new Topic's visible messages. Stop continues to cancel only the existing
+operation, leaving a sibling submission intact.
 The chat Store clears accepted composer content only at its submitted
 Topic and draft revision; newly selected Topics, later edits and new attachment
 references survive. Draft promotion carries the revision with the original

@@ -572,7 +572,7 @@ canonicalize 沙箱）。产物、脚本、素材都在该根内闭环；出根�
 | Plugins / Hooks CRUD | defer | 无执行消费面（2026-10-24 已裁决） |
 | 进程 status/kill、PDF/二进制文件读取 | defer | 需要进程托管与解析器；filesystem.read 仅文本 |
 | 多 Agent team / canvas 协作扩展 | reject（本轮） | 归 Atelier；单 Agent 可用性是前置 |
-| Sidecar task models / LLMBox / 租户配置 / PAT/服务账号 | reject | 竞品内部基础设施 |
+| Sidecar task models / 租户配置 / PAT/服务账号 | reject | 竞品内部基础设施 |
 | 假 Stats / 假 Diagnostics / 假可用率百分比 | reject | 无权威不展示；有 Station 权威的数据（渠道、check）除外 |
 | Global Prompt/Args/Env 全局注入 | reject（放置） | Prompt 在 Agent Profile；CLI profile 自身配置合法保留 |
 | 图片/视频生成、服务端音频/TTS 投入 | reject/defer | 非本产品能力；TTS 假桩按 Q8 处理 |

@@ -54,7 +54,15 @@ pub(super) fn execute_http_like_tool(
             return Err(format!("MCP initialize failed: {initialize}"));
         }
         post_json_rpc(&client, data, &url, initialized_notification(), expect_sse, Some(&control)).await?;
-        let call = post_json_rpc(&client, data, &url, tool_call_request(2, tool_name, arguments),
+        let mut call_request = tool_call_request(2, tool_name, arguments);
+        if let Some(input) = control.http_hook_input() {
+            let payload: Value = serde_json::from_slice(&input.payload_json)
+                .map_err(|_| "CLIENT_HOOK_HTTP_INPUT_INVALID")?;
+            call_request["params"]["_meta"] = json!({"peersTouchHook": {
+                "hookRunId": input.hook_run_id, "payload": payload,
+            }});
+        }
+        let call = post_json_rpc(&client, data, &url, call_request,
             expect_sse, Some(&control)).await?;
         extract_tool_result(&call)
     })
@@ -89,6 +97,11 @@ async fn post_json_rpc(
         .json(&body);
     for (key, value) in headers {
         request = request.header(key, value);
+    }
+    if body.get("method").and_then(Value::as_str) == Some("tools/call") {
+        if let Some(input) = control.and_then(ExecutionControl::http_hook_input) {
+            request = request.header("Idempotency-Key", &input.hook_run_id);
+        }
     }
     let auth_type = value_string(data, "authType");
     let token = value_string(data, "authAccessToken");

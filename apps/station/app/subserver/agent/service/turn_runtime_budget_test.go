@@ -732,6 +732,7 @@ func TestInputBudgetPreflightReturnsContextOverflow(t *testing.T) {
 	err := validateInputBudgetBeforePersistence(
 		NewCompressionService(),
 		&model.RuntimeBudget{MaxInputTokens: 1},
+		nil,
 		"oversized",
 	)
 	var bizErr *errcode.BizError
@@ -754,6 +755,7 @@ func TestAdmittedInputBudgetRetainsToolBudgetSemantics(t *testing.T) {
 		NewCompressionService(),
 		"turn-input-budget",
 		&model.RuntimeBudget{MaxInputTokens: 1},
+		nil,
 		"oversized",
 	)
 	var bizErr *errcode.BizError
@@ -770,6 +772,37 @@ func TestAdmittedInputBudgetRetainsToolBudgetSemantics(t *testing.T) {
 		bizErr.Payload.GetDetails()["budget_kind"] != "input_tokens" ||
 		bizErr.Payload.GetDetails()["limit"] != "1" {
 		t.Fatalf("admitted input budget error = %T %+v", err, bizErr)
+	}
+}
+
+func TestInputBudgetZeroRequiresExplicitValidNativeSelection(t *testing.T) {
+	native := &model.ExecutionSelection{
+		Kind:     model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_CLI,
+		RecordId: "original-native-record", TargetId: "default",
+	}
+	for _, test := range []struct {
+		name      string
+		budget    *model.RuntimeBudget
+		selection *model.ExecutionSelection
+	}{
+		{name: "missing-policy", selection: native},
+		{name: "missing-selection", budget: &model.RuntimeBudget{}},
+		{name: "model-selection", budget: &model.RuntimeBudget{}, selection: &model.ExecutionSelection{
+			Kind:     model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_MODEL,
+			RecordId: "original-model-record", ModelId: "model",
+		}},
+		{name: "missing-native-target", budget: &model.RuntimeBudget{}, selection: &model.ExecutionSelection{
+			Kind: model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_CLI, RecordId: "original-native-record",
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := validateInputBudgetBeforePersistence(NewCompressionService(), test.budget, test.selection, "input"); err == nil {
+				t.Fatal("missing or non-native token policy passed preflight")
+			}
+			if err := validateAdmittedInputBudget(NewCompressionService(), "original-turn", test.budget, test.selection, "input"); err == nil {
+				t.Fatal("missing or non-native token policy passed admitted input")
+			}
+		})
 	}
 }
 

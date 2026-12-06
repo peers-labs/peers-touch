@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli/environment"
 )
 
@@ -27,16 +29,44 @@ func newInstallEnv(root string) *installEnv {
 }
 
 func (e *installEnv) npmBinary() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(e.nodeDir, "node_modules", "npm", "bin", "npm-cli.js")
+	}
 	return filepath.Join(e.nodeDir, "bin", "npm")
 }
 
+func (e *installEnv) nodeBinDir() string {
+	if runtime.GOOS == "windows" {
+		return e.nodeDir
+	}
+	return filepath.Join(e.nodeDir, "bin")
+}
+
+func (e *installEnv) nodeBinary() string {
+	name := "node"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return filepath.Join(e.nodeBinDir(), name)
+}
+
+func (e *installEnv) npmCommand() []string {
+	if runtime.GOOS == "windows" {
+		return []string{e.nodeBinary(), e.npmBinary()}
+	}
+	return []string{e.npmBinary()}
+}
+
 func (e *installEnv) commandEnv() ([]string, error) {
-	return environment.Build(e.stateDir, []string{filepath.Join(e.nodeDir, "bin")}, nil)
+	return environment.Build(e.stateDir, []string{e.nodeBinDir()}, nil)
 }
 
 func wrapperReady(root, command string) bool {
-	info, err := os.Stat(filepath.Join(root, "bin", command))
-	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
+	candidate, err := filepath.Abs(filepath.Join(root, "bin", command))
+	if err != nil {
+		return false
+	}
+	return cli.VerifyCliBinaryFor([]string{candidate}, nil).Available
 }
 
 func installedVersion(root string, spec Spec) string {
@@ -47,8 +77,16 @@ func installedVersion(root string, spec Spec) string {
 	if at := strings.LastIndex(packageName, "@"); at > 0 {
 		packageName = packageName[:at]
 	}
-	raw, err := os.ReadFile(filepath.Join(root, "tools", spec.ProviderID, "current", "node_modules",
-		filepath.FromSlash(packageName), "package.json"))
+	packagePath := filepath.Join(root, "tools", spec.ProviderID, "current", "node_modules",
+		filepath.FromSlash(packageName), "package.json")
+	if runtime.GOOS == "windows" {
+		manifest, err := cli.ReadManagedNPMManifest(filepath.Join(root, "bin", spec.Command+cli.ManagedNPMManifestSuffix))
+		if err != nil {
+			return ""
+		}
+		packagePath = filepath.Join(root, filepath.FromSlash(manifest.PackageJSON))
+	}
+	raw, err := os.ReadFile(packagePath)
 	if err != nil {
 		return ""
 	}

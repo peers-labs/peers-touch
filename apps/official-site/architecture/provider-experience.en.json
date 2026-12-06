@@ -1,0 +1,13 @@
+{
+  "canonicalSpec": "docs/architecture/domains/agent/provider-experience.en.diagram.json",
+  "locale": "en",
+  "status": "Accepted target · unified selector exists; capabilities pending",
+  "intro": "Configure model connections and CLI Agents separately. Select either from one authorized execution catalog and use one Turn timeline. Agent Hooks have one settings entry.",
+  "notes": [
+    "Model connections include OpenAI, Anthropic, Google Gemini, DeepSeek, Ark, Ollama, OpenRouter, Mistral, Groq, Together and Cohere. Catalog presence is not live vendor validation.",
+    "CLI setup includes Codex, Claude Code, OpenCode, TRAE and Cursor. Suppliers own internal model configuration, protocols and accounts.",
+    "The existing selector includes authorized HTTP and CLI entries. Executor identity retains the provider record UUID and Grant; defaults and conversation overrides keep their owners.",
+    "Switching affects the next Turn. Conversation retains each executor binding. A → B → A resumes A with a new epoch; the native ID may stay, while old events retain their old epoch.",
+    "One timeline renders text, reasoning, tools, approvals, Diff, artifacts and Hook results. Missing operations and usage remain explicitly unavailable."
+  ]
+}

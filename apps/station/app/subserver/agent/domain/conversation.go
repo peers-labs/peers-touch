@@ -28,6 +28,7 @@ type Conversation struct {
 	Description           string
 	ProviderID            string
 	ModelName             string
+	ExecutionSelection    *model.ExecutionSelection
 	Status                ConversationStatus
 	ParentID              string
 	ConfigJSON            json.RawMessage

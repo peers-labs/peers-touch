@@ -108,7 +108,7 @@ describe('Desktop navigation ownership', () => {
     ]));
 
     expect(groups.get('ai')).toEqual([
-      'models', 'discover', 'memory', 'skills', 'mcp', 'voice', 'cron',
+      'models', 'discover', 'knowledge', 'memory', 'skills', 'mcp', 'voice', 'cron', 'agent-growth',
     ]);
     expect(groups.get('channels')).toEqual(['channels', 'connections', 'bots']);
     expect(groups.get('advanced')).toEqual([

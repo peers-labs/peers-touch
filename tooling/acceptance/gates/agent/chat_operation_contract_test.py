@@ -47,7 +47,7 @@ class LayoutSuiteEvidenceTest(unittest.TestCase):
             "narrow": {"operationIds": narrow_operations},
             "reduced_motion": {"operationIds": ["motion.reduced"]},
             "conversation_index": {"operationIds": [
-                "conversation.index.list", "conversation.index.lens",
+                "conversation.index.list", "conversation.index.reveal",
                 "conversation.index.locate", "conversation.index.bounded",
             ]},
         }

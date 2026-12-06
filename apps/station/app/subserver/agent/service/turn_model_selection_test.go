@@ -79,6 +79,15 @@ func TestTurnModelSelectionInheritedHomeAndQueueKeepRawIdentity(t *testing.T) {
 			turn.AdmittedSelectionSource != modelSelectionDefault {
 			t.Fatalf("admitted default lost its exact identity: %+v", turn)
 		}
+		var provider persistence.AgentProvider
+		if err := db.Where("name = ?", "provider-a").First(&provider).Error; err != nil {
+			t.Fatal(err)
+		}
+		execution, err := persistence.UnmarshalExecutionSelection(turn.AdmittedExecutionSelection)
+		if err != nil || execution.GetKind() != model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_MODEL ||
+			execution.GetRecordId() != provider.ID || execution.GetModelId() != turn.AdmittedModelID {
+			t.Fatal("legacy selection was not frozen to its actual record", err)
+		}
 		return turn
 	}
 	checkPin(first.GetTurnId())
@@ -130,6 +139,71 @@ func TestTurnModelSelectionInheritedHomeAndQueueKeepRawIdentity(t *testing.T) {
 	}
 	if checkPin(queued.GetTurnId()).AdmissionPayloadHash != pin.AdmissionPayloadHash {
 		t.Fatal("queue edit changed the original command identity")
+	}
+}
+
+func TestTurnModelSelectionTransactionRevalidatesOriginalRecord(t *testing.T) {
+	for _, source := range []string{modelSelectionDefault, modelSelectionTopic, modelSelectionExplicit} {
+		for _, mutation := range []string{"recreated", "station-shadow", "disabled", "kind-change", "ai-revoked"} {
+			t.Run(source+"/"+mutation, func(t *testing.T) {
+				db, turns, admissions := modelSelectionFixture(t)
+				ctx := context.Background()
+				input := inheritedSelectionRequest(t.Name())
+				if source == modelSelectionTopic {
+					modelName := "shared-model"
+					if err := db.Create(&persistence.Conversation{ID: input.ConversationId,
+						AgentID: input.AgentId, ActorPTID: selectionTestActor, Status: "active", Version: 1,
+						ProviderID: "provider-a", ModelName: &modelName}).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+				if source == modelSelectionExplicit {
+					input.Provider, input.Model = proto.String("provider-b"), proto.String("shared-model")
+				}
+				raw := proto.Clone(input)
+				admissions.SetRequestPreflight(func(ctx context.Context, actor string, request *model.ExecuteTurnRequest) (*TurnModelSelection, error) {
+					selection, err := turns.ResolveTurnAdmission(ctx, actor, request)
+					if err != nil {
+						return nil, err
+					}
+					switch mutation {
+					case "recreated":
+						err = db.Where("id = ?", selection.RecordID).Delete(&persistence.AgentProvider{}).Error
+						if err == nil {
+							seedTestProvider(t, db, actor, selection.ProviderID, true, `{"api_key":"replacement"}`)
+						}
+					case "station-shadow":
+						err = db.Create(&persistence.AgentProvider{ID: "new-station-owner",
+							Name: selection.ProviderID, Scope: ProviderScopeStation, RuntimeKind: "http", Enabled: true}).Error
+					case "disabled":
+						err = db.Model(&persistence.AgentProvider{}).Where("id = ?", selection.RecordID).Update("enabled", false).Error
+					case "kind-change":
+						err = db.Model(&persistence.AgentProvider{}).Where("id = ?", selection.RecordID).Update("runtime_kind", providerRuntimeCLI).Error
+					case "ai-revoked":
+						err = db.Model(&persistence.ProviderPolicy{}).Where("id = ?", "station").
+							Updates(map[string]interface{}{"ai_all_actors": false, "ai_actor_ptids": "[]"}).Error
+					}
+					return selection, err
+				})
+				var err error
+				if source == modelSelectionTopic {
+					_, err = admissions.Admit(ctx, selectionTestActor, input)
+				} else {
+					_, _, err = admissions.AdmitNewConversation(ctx, selectionTestActor, input,
+						NewConversationAdmission{ConversationID: input.ConversationId}, "")
+				}
+				if err == nil {
+					t.Fatal("changed execution authority was admitted")
+				}
+				var count int64
+				if err := db.Model(&persistence.AgentTurn{}).Count(&count).Error; err != nil || count != 0 {
+					t.Fatal("rejected execution persisted a Turn", err)
+				}
+				if !proto.Equal(raw, input) {
+					t.Fatal("failed identity validation rewrote the raw request")
+				}
+			})
+		}
 	}
 }
 
@@ -285,62 +359,116 @@ func TestTurnModelSelectionQueueRejectsRevokedOrUnprovablePin(t *testing.T) {
 }
 
 func TestTurnModelSelectionRetryHydratesOriginalAttempt(t *testing.T) {
-	for _, scenario := range []string{"original", "rejected-admission", "foreign-actor", "changed-tuple", "corrupt-snapshot"} {
-		t.Run(scenario, func(t *testing.T) {
-			db := openRuntimeAuthorityDB(t, t.Name())
-			seedRuntimeAuthorityRows(t, db, "turn-1", "attempt-1")
-			turns := &TurnService{}
-			persistConnectionTestAdmission(t, turns, runtimeAuthorityConfig("turn-1", "attempt-1"),
-				runtimeAuthorityAdmission("provider-1", "shared-model", 1))
-			original := readConnectionTestAttempt(t, db, "attempt-1")
-			if err := db.Create(&persistence.TurnAttempt{
-				ID: "attempt-2", TurnID: "turn-1", AttemptIndex: 2, Status: "running",
-			}).Error; err != nil {
-				t.Fatal(err)
+	for _, execution := range []string{"http", "cli-default", "cli-model"} {
+		t.Run(execution, func(t *testing.T) {
+			scenarios := []string{"original", "rejected-admission", "foreign-actor", "wrong-turn",
+				"changed-tuple", "changed-model", "corrupt-snapshot"}
+			if execution != "http" {
+				scenarios = append(scenarios, "changed-record", "changed-target", "changed-kind")
+			} else {
+				scenarios = append(scenarios, "missing-http-model")
 			}
-			if err := db.Model(&persistence.Conversation{}).Where("id = ?", "conversation-1").
-				Updates(map[string]interface{}{"provider_id": "provider-new", "model_name": "model-new"}).Error; err != nil {
-				t.Fatal(err)
-			}
-			config := runtimeAuthorityConfig("turn-1", "attempt-2")
-			config.ExistingTurnID = "turn-1"
-			config.Provider, config.Model = "", ""
-			switch scenario {
-			case "rejected-admission":
-				if err := db.Model(&persistence.TurnAttempt{}).Where("id = ?", "attempt-2").
-					Update("status", "failed").Error; err != nil {
-					t.Fatal(err)
-				}
-				config.AttemptID = "attempt-3"
-				if err := db.Create(&persistence.TurnAttempt{
-					ID: "attempt-3", TurnID: "turn-1", AttemptIndex: 3, Status: "running",
-				}).Error; err != nil {
-					t.Fatal(err)
-				}
-			case "foreign-actor":
-				config.ActorID = "ptid:person:foreign"
-			case "changed-tuple":
-				config.Provider, config.Model = "provider-new", "model-new"
-			case "corrupt-snapshot":
-				if err := db.Model(&persistence.TurnAttempt{}).Where("id = ?", original.ID).
-					Update("runtime_snapshot_hash", "wrong").Error; err != nil {
-					t.Fatal(err)
-				}
-			}
-			err := turns.resolveTurnModelSelection(context.Background(), db, config)
-			if scenario != "original" && scenario != "rejected-admission" {
-				if err == nil {
-					t.Fatal("retry accepted foreign or contradictory original authority")
-				}
-				return
-			}
-			if err != nil || config.Provider != "provider-1" || config.Model != "shared-model" {
-				t.Fatal("retry did not hydrate the original model identity", err)
-			}
-			preserved := readConnectionTestAttempt(t, db, original.ID)
-			if !bytes.Equal(preserved.RuntimeSnapshot, original.RuntimeSnapshot) ||
-				preserved.RuntimeSnapshotHash != original.RuntimeSnapshotHash {
-				t.Fatal("retry changed original runtime evidence")
+			for _, scenario := range scenarios {
+				t.Run(scenario, func(t *testing.T) {
+					db := openRuntimeAuthorityDB(t, t.Name())
+					seedRuntimeAuthorityRows(t, db, "turn-1", "attempt-1")
+					turns := &TurnService{}
+					admission := runtimeAuthorityAdmission("provider-1", "shared-model", 1)
+					if execution != "http" {
+						admission = nativeSlotAdmission("provider-1", nativeSlotRecordA)
+						if execution == "cli-model" {
+							admission.ModelID = "shared-model"
+							admission.ExecutionSelection.ModelId = admission.ModelID
+						}
+						persistNativeSlotTurn(t, db, 1, admission)
+					} else {
+						persistConnectionTestAdmission(t, turns, runtimeAuthorityConfig("turn-1", "attempt-1"), admission)
+					}
+					original := readConnectionTestAttempt(t, db, "attempt-1")
+					if err := db.Create(&persistence.TurnAttempt{
+						ID: "attempt-2", TurnID: "turn-1", AttemptIndex: 2, Status: "running",
+					}).Error; err != nil {
+						t.Fatal(err)
+					}
+					if err := db.Model(&persistence.Conversation{}).Where("id = ?", "conversation-1").
+						Updates(map[string]interface{}{"provider_id": "provider-new", "model_name": "model-new"}).Error; err != nil {
+						t.Fatal(err)
+					}
+					config := runtimeAuthorityConfig("turn-1", "attempt-2")
+					config.ExistingTurnID = "turn-1"
+					config.Provider, config.Model = "", ""
+					switch scenario {
+					case "rejected-admission":
+						if err := db.Model(&persistence.TurnAttempt{}).Where("id = ?", "attempt-2").
+							Update("status", "failed").Error; err != nil {
+							t.Fatal(err)
+						}
+						config.AttemptID = "attempt-3"
+						if err := db.Create(&persistence.TurnAttempt{
+							ID: "attempt-3", TurnID: "turn-1", AttemptIndex: 3, Status: "running",
+						}).Error; err != nil {
+							t.Fatal(err)
+						}
+					case "foreign-actor":
+						config.ActorID = "ptid:person:foreign"
+					case "wrong-turn":
+						config.TurnID = "turn-foreign"
+					case "changed-tuple":
+						config.Provider, config.Model = "provider-new", "model-new"
+					case "changed-model":
+						config.Model = "model-new"
+					case "missing-http-model":
+						snapshot, err := checkedAttemptRuntimeSnapshot(&original)
+						if err != nil {
+							t.Fatal(err)
+						}
+						snapshot.ModelId = ""
+						encoded, err := persistence.MarshalRuntimeSnapshot(snapshot)
+						if err != nil {
+							t.Fatal(err)
+						}
+						hash, err := runtimeSnapshotHash(snapshot)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if err := db.Model(&persistence.TurnAttempt{}).Where("id = ?", original.ID).
+							Updates(map[string]interface{}{"runtime_snapshot": encoded, "runtime_snapshot_hash": hash}).Error; err != nil {
+							t.Fatal(err)
+						}
+					case "changed-record":
+						config.ExecutionSelection = cloneExecutionSelection(admission.ExecutionSelection)
+						config.ExecutionSelection.RecordId = nativeSlotRecordB
+					case "changed-target":
+						config.ExecutionSelection = cloneExecutionSelection(admission.ExecutionSelection)
+						config.ExecutionSelection.TargetId = "other-target"
+					case "changed-kind":
+						config.ExecutionSelection = &model.ExecutionSelection{
+							Kind:     model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_MODEL,
+							RecordId: nativeSlotRecordA, ModelId: "shared-model",
+						}
+					case "corrupt-snapshot":
+						if err := db.Model(&persistence.TurnAttempt{}).Where("id = ?", original.ID).
+							Update("runtime_snapshot_hash", "wrong").Error; err != nil {
+							t.Fatal(err)
+						}
+					}
+					err := turns.resolveTurnModelSelection(context.Background(), db, config)
+					if scenario != "original" && scenario != "rejected-admission" {
+						if err == nil {
+							t.Fatal("retry accepted foreign or contradictory original authority")
+						}
+						return
+					}
+					if err != nil || config.Provider != admission.ProviderID || config.Model != admission.ModelID ||
+						!proto.Equal(config.ExecutionSelection, admission.ExecutionSelection) {
+						t.Fatal("retry did not hydrate the original model identity", err)
+					}
+					preserved := readConnectionTestAttempt(t, db, original.ID)
+					if !bytes.Equal(preserved.RuntimeSnapshot, original.RuntimeSnapshot) ||
+						preserved.RuntimeSnapshotHash != original.RuntimeSnapshotHash {
+						t.Fatal("retry changed original runtime evidence")
+					}
+				})
 			}
 		})
 	}

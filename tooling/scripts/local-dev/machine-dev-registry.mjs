@@ -630,6 +630,26 @@ function validateProfileCapabilities(definition, capabilities) {
     ['station.deploy', 'station.reset'].includes(capability),
   );
   if (!requiresStationMutation) return;
+  if (
+    definition.stationMode === 'local' &&
+    !capabilities.includes('station.deploy')
+  ) {
+    const url = new URL(definition.stationUrl);
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+      !url.port ||
+      url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash ||
+      definition.stationDeployEnvironment
+    ) {
+      fail(
+        'PROFILE_UNAVAILABLE',
+        'local Station reset requires an exact loopback origin without a deploy target',
+        { profile: definition.profile },
+      );
+    }
+    return;
+  }
   if (definition.stationMode !== 'remote') {
     fail(
       'PROFILE_UNAVAILABLE',
@@ -1538,6 +1558,14 @@ export function checkWorkspace(options = {}) {
     );
   }
   validateProfileCapabilities(definition, capabilities);
+  if (
+    capabilities.includes('station.reset') &&
+    definition.stationMode === 'local' &&
+    (definition.profile !== registration.profile ||
+      definition.stationUrl !== `http://127.0.0.1:${slotPorts(registration.slot).station}`)
+  ) {
+    fail('WORKSPACE_BINDING_MISSING', 'local reset must match the bound Profile and slot origin');
+  }
   return {
     authority: registry.authority,
     binding: registration,
@@ -1576,7 +1604,10 @@ export function prepareLease(options) {
     capabilities: requiredCapabilities,
     budgetSeconds,
   });
-  if (resourceKind === 'simulator.ios') {
+  if (
+    resourceKind === 'simulator.ios' ||
+    (resourceKind === 'station.reset' && resolved.profile.stationMode === 'local')
+  ) {
     const snapshot = inspectGitWorkspace(resolved.binding.canonicalRoot, {
       excludePaths: ['apps/mobile/src-tauri/gen/apple/assets'],
     });
@@ -1585,6 +1616,8 @@ export function prepareLease(options) {
     if (options.expectedWorkspaceDigest && options.expectedWorkspaceDigest !== snapshot.workspaceDigest) {
       fail('RUNTIME_IDENTITY_MISMATCH', 'workspace bytes changed after operation preparation');
     }
+  }
+  if (resourceKind === 'simulator.ios') {
     const providerId = canonicalProviderId(resourceId);
     if (providerId !== resourceId) {
       fail('RESOURCE_ID_INVALID', 'physical lease UUID must be canonical');

@@ -46,8 +46,8 @@ func TestProviderRecordSupportedByFrozenProfileRejectsCLIProtocolWithoutCLIRunti
 
 func TestProviderRecordSupportedByFrozenProfileRejectsUnimplementedProtocol(t *testing.T) {
 	provider := newProviderRecord(ProviderCreateRequest{
-		ProviderID: "custom-gemini",
-		Protocol:   "gemini",
+		ProviderID: "custom-unsupported",
+		Protocol:   "unimplemented-test-protocol",
 	})
 
 	if providerRecordSupportedByFrozenProfile(provider) {

@@ -43,7 +43,7 @@ export default function AIModelEditor({ provider }: { provider: Provider }) {
       <div className="ai-section-heading">
         <Typography.Title level={5}>{t('ai.models')}</Typography.Title>
         <div className="ai-actions">
-          {!provider.backend_provider_id && provider.adapter_capabilities?.model_discovery && <Button disabled={busy} icon={<RefreshCw size={14} />}
+          {provider.adapter_capabilities?.model_discovery && <Button disabled={busy} icon={<RefreshCw size={14} />}
             onClick={() => void run(() => ai.discover(provider.id))}>{t('ai.discoverModels')}</Button>}
           {provider.runtime_kind !== 'cli' && <Button icon={<Plus size={14} />} onClick={() => edit('new')}>{t('ai.addModel')}</Button>}
         </div>
@@ -54,7 +54,7 @@ export default function AIModelEditor({ provider }: { provider: Provider }) {
         <div key={model.id} className="ai-model-row">
           <div className="ai-model-label">
             <Typography.Text strong>{model.display_name || model.id}</Typography.Text>
-            <Typography.Text type="secondary">{model.id} · {model.context_window ? t('ai.contextSize', { count: model.context_window.toLocaleString() }) : t('ai.noContext')}</Typography.Text>
+            <Typography.Text type="secondary">{model.id}{provider.runtime_kind !== 'cli' && ` · ${model.context_window ? t('ai.contextSize', { count: model.context_window.toLocaleString() }) : t('ai.noContext')}`}</Typography.Text>
           </div>
           {provider.runtime_kind !== 'cli' && <Button size="small" onClick={() => edit(model)}>{t('edit')}</Button>}
           {provider.runtime_kind === 'cli' ? <Tag>{t(model.enabled ? 'enabled' : 'disabled')}</Tag> : <>

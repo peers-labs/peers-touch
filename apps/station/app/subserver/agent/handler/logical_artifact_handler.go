@@ -69,8 +69,9 @@ func (h *LogicalArtifactHandlers) HandleGetArtifactVersionBody(
 		return nil, toHandlerError(err)
 	}
 	return &model.GetArtifactVersionBodyResponse{
-		Version: service.ArtifactVersionProto(version),
-		Body:    string(body.Body),
+		Version:   service.ArtifactVersionProto(version),
+		Body:      string(body.Body),
+		Resources: body.ResourceBodies,
 	}, nil
 }
 

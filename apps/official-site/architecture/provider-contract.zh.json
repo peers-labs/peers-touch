@@ -1,0 +1,12 @@
+{
+  "canonicalSpec": "docs/architecture/domains/agent/provider-ownership.zh.diagram.json",
+  "locale": "zh",
+  "status": "设计已确认 · 待实施",
+  "intro": "资源真源、原生执行与成果版本分别有唯一 Owner。CLI 提供方管理内部模型连接和原生资源格式，平台沿既有服务交付和回收。",
+  "notes": [
+    "Model Backend 只要求 Describe 与 Generate，检查和发现可选；项目规则、Skill 包和成果服务不进入模型接口。",
+    "Runtime 管资源交付、会话关联与取消；提供方负责原生 Skill loader、规则格式、模型连接和输出引用。",
+    "资源/成果 Owner 这一列概括已有 Skill、Workspace、Capability 和 Artifact 服务，具体 Owner 在设计正文逐项列出，不是一个新大接口。",
+    "Artifacts 经真实内容回收后进入不可变版本；执行器退出成功不等于成果通过检查或被接受。"
+  ]
+}

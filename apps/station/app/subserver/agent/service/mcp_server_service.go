@@ -622,6 +622,7 @@ func (s *McpServerService) ExecuteTool(
 	revision uint64,
 	toolName string,
 	arguments json.RawMessage,
+	input *model.AgentHookToolInput,
 ) (*domain.ToolResult, error) {
 	var record persistence.McpServerRevision
 	err := s.db.WithContext(ctx).Where(
@@ -653,6 +654,7 @@ func (s *McpServerService) ExecuteTool(
 		mcpRuntimeConfigFrom(server, secrets),
 		toolName,
 		arguments,
+		input,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("execute Station MCP tool: %w", err)
@@ -712,6 +714,7 @@ func (s *McpServerService) registerServerTools(server *model.McpServer) {
 					revision,
 					tool.GetToolName(),
 					raw,
+					meta.HookInput,
 				)
 			},
 		})

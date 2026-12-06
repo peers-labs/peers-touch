@@ -235,6 +235,22 @@ impl<'a> FencedExecutor<'a> {
         control.bind_execution_deadline(timestamp_ms(required_timestamp(
             envelope.execution_deadline.as_ref(), "execution_deadline",
         )?)?, now_ms)?;
+        if let Some(input) = envelope.hook_input.as_ref() {
+            if input.hook_run_id.is_empty() || input.payload_json.is_empty()
+                || input.payload_json.len() > 1024 * 1024
+                || serde_json::from_slice::<serde_json::Value>(&input.payload_json).is_err() {
+                return Err("CLIENT_HOOK_INPUT_INVALID".into());
+            }
+            match input.action_kind.as_str() {
+                "command" if envelope.tool_name == "local_shell_exec" => {
+                    control.bind_command_input(&input.payload_json)?;
+                }
+                "http" if envelope.capability_id.starts_with("mcp.tool.") => {
+                    control.bind_http_hook_input(input.clone())?;
+                },
+                _ => return Err("CLIENT_HOOK_INPUT_TRANSPORT_UNAVAILABLE".into()),
+            }
+        }
 
         if let Some(existing) = self
             .ledger
@@ -644,6 +660,8 @@ impl<'a> FencedExecutor<'a> {
                 mime_type: local.mime_type,
                 browser_source: None,
                 tool_source: local.tool_source,
+                native_source: None,
+                resource_bundle: None,
             });
         }
         *result = serde_json::to_vec(&payload)
@@ -714,12 +732,16 @@ impl<'a> FencedExecutor<'a> {
     fn commit_and_submit_terminal(
         &self,
         envelope: &ClientCapabilityRequest,
-        receipt: ClientCapabilityReceipt,
+        mut receipt: ClientCapabilityReceipt,
         duplicate: bool,
         side_effect_executed: bool,
         now_ms: i64,
         hook: &mut dyn FnMut(&str, &ClientCapabilityRequest) -> Result<bool, String>,
     ) -> Result<ConsumeOutcome, String> {
+        receipt.execution_started = self
+            .ledger
+            .load(&envelope.tool_call_id, envelope.fencing_token)?
+            .is_some_and(|record| record.side_effect_count > 0);
         let stored = self.ledger.commit_terminal(envelope, &receipt)?.receipt;
         let outbound = self.receipt_for_submission(envelope, stored, now_ms)?;
         interrupt_at(hook, ACCEPTANCE_BARRIER_APPLIED_BEFORE_RESULT, envelope)?;
@@ -834,7 +856,9 @@ impl<'a> FencedExecutor<'a> {
             .ok_or_else(|| "CLIENT_CAPABILITY_NOT_REGISTERED".to_string())?;
         if contract.capability_id != envelope.capability_id
             || contract.schema_version != envelope.schema_version
-            || envelope.bounded_arguments.len() > contract.max_argument_bytes
+            || envelope.bounded_arguments.len()
+                .saturating_add(envelope.hook_input.as_ref().map_or(0, Message::encoded_len))
+                > contract.max_argument_bytes
         {
             return Err("CLIENT_CAPABILITY_SCHEMA_MISMATCH".to_string());
         }
@@ -1177,6 +1201,7 @@ fn receipt_base(
         tool_batch_id: envelope.tool_batch_id.clone(),
         recovery_proof: None,
         artifacts: Vec::new(),
+        execution_started: false,
     }
 }
 
@@ -1472,6 +1497,7 @@ mod tests {
             conversation_id: "conv-test-1".to_string(),
             tool_name: tool_name.to_string(),
             browser_lease_version: 0,
+            hook_input: None,
         };
         envelope.payload_hash = hex::encode(Sha256::digest(envelope.encode_to_vec()));
 
@@ -1553,7 +1579,7 @@ mod tests {
         ledger: &'a ReceiptLedger,
         resources: &'a ResourceRegistry,
         signing_key: &'a ed25519_dalek::SigningKey,
-        capability_executor: &'a RecordingExecutor,
+        capability_executor: &'a dyn CapabilityExecutor,
         reporter: &'a RecordingReporter,
     ) -> FencedExecutor<'a> {
         FencedExecutor::new(
@@ -1582,6 +1608,26 @@ mod tests {
             hex::encode(Sha256::digest(expected_ref.as_bytes()))
         );
         details
+    }
+
+    #[test]
+    fn hook_private_input_counts_against_original_request_bound_before_effect() {
+        let storage = TestStorage::new();
+        let (ledger, resources) = open_stores(&storage);
+        let lease = lease();
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&[3; 32]);
+        let capability_executor = RecordingExecutor::default();
+        let reporter = RecordingReporter::default();
+        let fenced = executor(&lease, &ledger, &resources, &signing_key, &capability_executor, &reporter);
+        let mut request = envelope("hook-input-bound", vec![], br#"{"path":"safe.txt"}"#);
+        request.hook_input = Some(crate::model::agent::AgentHookToolInput {
+            hook_run_id: "hook_run_original".into(), action_kind: "http".into(),
+            payload_json: vec![b'x'; 1024],
+        });
+        assert_eq!(fenced.consume_at(request.clone(), TEST_NOW_MS).unwrap_err(), "CLIENT_CAPABILITY_SCHEMA_MISMATCH");
+        assert_eq!(capability_executor.execution_count.load(Ordering::SeqCst), 0);
+        assert!(reporter.receipts().is_empty());
+        assert!(ledger.load(&request.tool_call_id, request.fencing_token).unwrap().is_none());
     }
 
     #[test]
@@ -2084,6 +2130,68 @@ mod tests {
     }
 
     #[test]
+    fn terminal_failure_retains_original_effect_witness_on_replay() {
+        struct FailedExecutor {
+            started: bool,
+            effects: AtomicUsize,
+        }
+        impl CapabilityExecutor for FailedExecutor {
+            fn contract(&self, capability_id: &str) -> Option<CapabilityContract> {
+                RecordingExecutor::default().contract(capability_id)
+            }
+
+            fn execute(
+                &self,
+                _request: &ClientCapabilityRequest,
+                _resources: &[LocalResource],
+                _external_idempotency_key: Option<&str>,
+                record_side_effect_start: &mut dyn FnMut() -> Result<(), String>,
+            ) -> Result<Vec<u8>, String> {
+                if self.started {
+                    record_side_effect_start()?;
+                    self.effects.fetch_add(1, Ordering::SeqCst);
+                }
+                Err("ORIGINAL_EXECUTION_FAILURE".into())
+            }
+        }
+        for started in [false, true] {
+            let storage = TestStorage::new();
+            let (ledger, resources) = open_stores(&storage);
+            let original_reference = resource_reference("failure-original-ref");
+            resources.register(RegisterResource {
+                opaque_ref: &original_reference.resource_ref,
+                capability_session_id: &original_reference.capability_session_id,
+                capability_id: &original_reference.capability_id,
+                permission_grant_id: &original_reference.permission_grant_id,
+                integrity_hash: &original_reference.integrity_hash,
+                locator: "/private/alice/workspace",
+                expires_at_ms: TEST_NOW_MS + 30_000,
+                resource_kind: RESOURCE_KIND_CLAIM,
+            }).unwrap();
+            let lease = lease();
+            let signing_key = ed25519_dalek::SigningKey::from_bytes(&[4; 32]);
+            let capability_executor = FailedExecutor {
+                started,
+                effects: AtomicUsize::new(0),
+            };
+            let reporter = RecordingReporter::default();
+            let fenced = executor(&lease, &ledger, &resources, &signing_key,
+                &capability_executor, &reporter);
+            let request = envelope("failed-original", vec![original_reference], br#"{}"#);
+            let original = fenced.consume_at(request.clone(), TEST_NOW_MS).unwrap();
+            assert_eq!(original.receipt.status, ClientCapabilityReceiptStatus::Failed as i32);
+            assert_eq!(original.receipt.error_code, "ORIGINAL_EXECUTION_FAILURE");
+            assert_eq!(original.receipt.execution_started, started);
+            assert_eq!(original.side_effect_executed, started);
+            let replay = fenced.consume_at(request, TEST_NOW_MS).unwrap();
+            assert!(replay.duplicate && !replay.side_effect_executed);
+            assert_eq!(replay.receipt, original.receipt);
+            assert_eq!(capability_executor.effects.load(Ordering::SeqCst), usize::from(started));
+            assert!(!reporter.receipts()[0].execution_started);
+        }
+    }
+
+    #[test]
     fn argument_only_resource_ref_fails_safely_without_raw_path_output() {
         let storage = TestStorage::new();
         let (ledger, resources) = open_stores(&storage);
@@ -2108,6 +2216,7 @@ mod tests {
         let outcome = fenced.consume_at(request, TEST_NOW_MS).unwrap();
 
         assert!(!outcome.side_effect_executed);
+        assert!(!outcome.receipt.execution_started);
         assert_eq!(
             capability_executor.execution_count.load(Ordering::SeqCst),
             0
@@ -2141,6 +2250,7 @@ mod tests {
         let outcome = fenced.consume_at(request, TEST_NOW_MS).unwrap();
 
         assert!(!outcome.side_effect_executed);
+        assert!(!outcome.receipt.execution_started);
         assert_eq!(
             capability_executor.execution_count.load(Ordering::SeqCst),
             0

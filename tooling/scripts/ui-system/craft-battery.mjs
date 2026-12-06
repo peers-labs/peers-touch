@@ -289,7 +289,7 @@ export function craftBatterySource(rootSelector) {
     });
 
     // One writing dock; embedded inputs never acquire a second boundary.
-    root.querySelectorAll('[data-appearance="composer"]').forEach(el => {
+    root.querySelectorAll('.pt-field-frame[data-appearance="composer"]').forEach(el => {
       if (!visible(el)) return;
       const s = cs(el);
       if (Math.abs(parseFloat(s.borderTopLeftRadius) - 8) > 1 ||
@@ -305,6 +305,17 @@ export function craftBatterySource(rootSelector) {
           flag('composer-input-touch-height', describe(input), { height: box(input).height });
         if (box(input).right > box(el).right + 1) flag('composer-input-overflow', describe(input));
       });
+    });
+
+    // Composer actions use the writing radius with the IconButton's zero inset.
+    root.querySelectorAll('.pt-icon-button[data-appearance="composer"]').forEach(el => {
+      if (!visible(el)) return;
+      const s = cs(el);
+      const radius = parseFloat(s.getPropertyValue('--pt-composer-radius'));
+      if (!Number.isFinite(radius) ||
+          Math.abs(parseFloat(s.borderTopLeftRadius) - radius) > 0.5 ||
+          Math.abs(parseFloat(s.paddingLeft)) > 0.5)
+        flag('composer-action-geometry', describe(el));
     });
 
     // Writing insets must survive the embedded primitive's specificity.
@@ -800,15 +811,19 @@ export function craftBatterySource(rootSelector) {
     for (const index of document.querySelectorAll('[data-pt-conversation-index]')) {
       if (!visible(index)) continue;
       const ticks = index.querySelectorAll('.pt-conversation-index-tick');
-      if (ticks.length > 64) flag('conversation-index-unbounded-ticks', describe(index), { count: ticks.length });
+      if (ticks.length > 24) flag('conversation-index-unbounded-ticks', describe(index), { count: ticks.length });
       for (const tick of ticks) {
-        if (Math.abs(tick.offsetHeight - 2) > .5)
+        if (Math.abs(tick.offsetHeight - 4) > .5)
           flag('conversation-index-layout-changing-lens', describe(tick), { height: tick.offsetHeight });
       }
     }
     for (const row of document.querySelectorAll('.pt-conversation-index-row')) {
-      if (visible(row) && Math.abs(box(row).height - 56) > .5)
-        flag('conversation-index-row-height', describe(row), { height: box(row).height });
+      if (!visible(row)) continue;
+      const height = box(row).height;
+      const layoutHeight = row.offsetHeight;
+      if (!Number.isFinite(height) || !Number.isFinite(layoutHeight) ||
+          Math.abs(height - 34) > .5 || Math.abs(layoutHeight - 34) > .5)
+        flag('conversation-index-row-height', describe(row), { height, layoutHeight });
     }
 
     return {

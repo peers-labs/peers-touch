@@ -96,7 +96,15 @@ func loadAuthorizedCapabilitySet(
 			nil,
 		)
 	}
+	return loadAuthorizedCapabilitySnapshot(ctx, db, config, snapshotID, allowEquivalentSession, allowAuthorityContraction)
+}
 
+// Readiness remains owned by the original capability authority. Session
+// callers pin its ID in the Conversation transaction rather than borrowing
+// an unrelated Turn attempt.
+func loadAuthorizedCapabilitySnapshot(ctx context.Context, db *gorm.DB, config *TurnConfig,
+	snapshotID string, allowEquivalentSession, allowAuthorityContraction bool,
+) (*AuthorizedCapabilitySet, error) {
 	var record persistence.CapabilityReadinessSnapshot
 	if err := db.WithContext(ctx).Where(
 		"snapshot_id = ? AND ptid = ? AND agent_id = ?",
@@ -435,6 +443,17 @@ func fmtCapabilitySourceRef(capability AuthorizedCapability) string {
 }
 
 func (s *AuthorizedCapabilitySet) ToolNames() []string {
+	return s.toolNames(true)
+}
+
+// The native Skill loader consumes complete packages. Only model execution
+// needs the derived skill_view accessor; actual tool manifests remain callable
+// for either selection, including an explicitly registered skill_view.
+func (s *AuthorizedCapabilitySet) ToolNamesForSelection(selection *model.ExecutionSelection) []string {
+	return s.toolNames(!isNativeCLISelection(selection))
+}
+
+func (s *AuthorizedCapabilitySet) toolNames(includeSkillAccessor bool) []string {
 	if s == nil {
 		return nil
 	}
@@ -457,7 +476,7 @@ func (s *AuthorizedCapabilitySet) ToolNames() []string {
 			hasAuthorizedSkill = true
 		}
 	}
-	if hasAuthorizedSkill {
+	if hasAuthorizedSkill && includeSkillAccessor {
 		names["skill_view"] = struct{}{}
 	}
 	result := make([]string, 0, len(names))

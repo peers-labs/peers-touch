@@ -4,14 +4,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli"
 )
 
 type Activity struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"`
-	Status string `json:"status"`
-	Title  string `json:"title"`
-	Detail string `json:"detail,omitempty"`
+	ID         string               `json:"id"`
+	Kind       string               `json:"kind"`
+	Status     string               `json:"status"`
+	Title      string               `json:"title"`
+	Detail     string               `json:"detail,omitempty"`
+	NativeItem *cli.NativeItemEvent `json:"native_item,omitempty"`
+	Item       []byte               `json:"item,omitempty"`
+	// Only the TurnArtifact owner sets this when appending a late capture.
+	CaptureSourceSeq uint64 `json:"capture_source_seq,omitempty"`
 }
 
 type Delta struct {
@@ -21,10 +27,11 @@ type Delta struct {
 }
 
 type normalizedEvent struct {
-	sessionID   string
-	delta       *Delta
-	failureCode string
-	terminal    bool
+	sessionID       string
+	delta           *Delta
+	failureCode     string
+	terminal        bool
+	terminalSummary bool
 }
 
 func normalizeEvent(line string) (normalizedEvent, error) {
@@ -32,36 +39,43 @@ func normalizeEvent(line string) (normalizedEvent, error) {
 		return normalizedEvent{}, nil
 	}
 	var raw map[string]any
-	if err := json.Unmarshal([]byte(line), &raw); err != nil {
+	if err := json.Unmarshal([]byte(line), &raw); err != nil || raw == nil {
 		return normalizedEvent{}, fmt.Errorf("external runtime emitted invalid JSONL")
 	}
 	eventType := strings.ToLower(strings.TrimSpace(stringField(raw, "type")))
 	switch eventType {
 	case "session.started":
-		return normalizedEvent{sessionID: safeIdentifier(stringField(raw, "session_id"))}, nil
+		return sessionEvent(stringField(raw, "session_id"))
 	case "thread.started":
-		return normalizedEvent{sessionID: safeIdentifier(stringField(raw, "thread_id"))}, nil
+		return sessionEvent(stringField(raw, "thread_id"))
 	case "text.delta", "delta":
 		return normalizedEvent{delta: &Delta{
 			Type:    "text",
-			Content: boundedText(stringField(raw, "content")),
+			Content: stringField(raw, "content"),
 		}}, nil
 	case "thinking", "reasoning":
 		return normalizedEvent{delta: &Delta{
 			Type:    "thinking",
-			Content: boundedText(stringField(raw, "content")),
+			Content: stringField(raw, "content"),
 		}}, nil
 	case "activity":
-		activity := normalizeActivity(raw["activity"])
+		activity, err := normalizeActivity(raw["activity"])
+		if err != nil {
+			return normalizedEvent{}, err
+		}
 		return normalizedEvent{delta: &Delta{
 			Type:     "external_activity",
 			Activity: activity,
 			Content:  marshalActivity(activity),
 		}}, nil
 	case "item.completed":
-		return normalizeCompletedItem(raw["item"])
+		var original struct {
+			Item json.RawMessage `json:"item"`
+		}
+		_ = json.Unmarshal([]byte(line), &original)
+		return normalizeCompletedItem(raw["item"], original.Item)
 	case "turn.completed", "turn.complete", "done", "completed":
-		content := boundedText(firstString(raw, "content", "text"))
+		content := firstString(raw, "content", "text")
 		if content == "" {
 			return normalizedEvent{terminal: true}, nil
 		}
@@ -69,43 +83,77 @@ func normalizeEvent(line string) (normalizedEvent, error) {
 			delta:    &Delta{Type: "text", Content: content},
 			terminal: true,
 		}, nil
-	case "turn.failed":
+	case "turn.failed", "error", "failed", "turn.error":
 		code := strings.ToLower(strings.TrimSpace(stringField(raw, "code")))
-		if code == "" && resumeUnavailableText(stringField(raw, "message")) {
+		message := stringField(raw, "message")
+		if nested, ok := raw["error"].(map[string]any); ok && message == "" {
+			message = stringField(nested, "message")
+		}
+		if code == "" && resumeUnavailableText(message) {
 			code = "resume_unavailable"
 		}
 		if code == "" {
 			code = "execution_failed"
 		}
 		return normalizedEvent{failureCode: code}, nil
-	case "error", "turn.started", "progress", "status", "stage":
+	case "turn.started", "progress", "status", "stage":
 		return normalizedEvent{}, nil
 	default:
 		return normalizedEvent{}, nil
 	}
 }
 
-func normalizeCompletedItem(value any) (normalizedEvent, error) {
+func sessionEvent(value string) (normalizedEvent, error) {
+	id := safeIdentifier(value)
+	if id == "" || id != value {
+		return normalizedEvent{}, fmt.Errorf("external runtime emitted an invalid session identity")
+	}
+	return normalizedEvent{sessionID: id}, nil
+}
+
+func normalizeCompletedItem(value any, original json.RawMessage) (normalizedEvent, error) {
 	item, _ := value.(map[string]any)
+	if item == nil {
+		return normalizedEvent{}, fmt.Errorf("external runtime emitted an invalid completed item")
+	}
 	itemType := strings.ToLower(strings.TrimSpace(stringField(item, "type")))
 	switch itemType {
 	case "agent_message":
 		return normalizedEvent{delta: &Delta{
 			Type:    "text",
-			Content: boundedText(firstString(item, "text", "content")),
+			Content: firstString(item, "text", "content"),
 		}}, nil
 	case "reasoning", "thinking":
 		return normalizedEvent{delta: &Delta{
 			Type:    "thinking",
-			Content: boundedText(firstString(item, "text", "content")),
+			Content: firstString(item, "text", "content"),
 		}}, nil
 	case "command_execution", "file_change", "todo_list", "mcp_tool_call",
 		"collab_agent_tool_call":
+		status := safeToken(stringField(item, "status"))
+		if status == "" {
+			status = "completed"
+			if itemType == "command_execution" || itemType == "file_change" {
+				status = "unknown"
+			}
+		}
+		if itemType == "command_execution" {
+			var outcome struct {
+				ExitCode *int32 `json:"exit_code"`
+			}
+			if json.Unmarshal(original, &outcome) != nil {
+				return normalizedEvent{}, fmt.Errorf("external runtime emitted an invalid command outcome")
+			}
+			if outcome.ExitCode != nil && *outcome.ExitCode != 0 {
+				status = "failed"
+			}
+		}
 		activity := &Activity{
 			ID:     safeIdentifier(stringField(item, "id")),
 			Kind:   itemType,
-			Status: "completed",
+			Status: status,
 			Title:  activityTitle(itemType),
+			Item:   append([]byte(nil), original...),
 		}
 		return normalizedEvent{delta: &Delta{
 			Type:     "external_activity",
@@ -117,15 +165,30 @@ func normalizeCompletedItem(value any) (normalizedEvent, error) {
 	}
 }
 
-func normalizeActivity(value any) *Activity {
+func normalizeActivity(value any) (*Activity, error) {
 	raw, _ := value.(map[string]any)
-	return &Activity{
+	activity := &Activity{
 		ID:     safeIdentifier(stringField(raw, "id")),
 		Kind:   safeToken(stringField(raw, "kind")),
 		Status: safeToken(stringField(raw, "status")),
 		Title:  boundedText(stringField(raw, "title")),
 		Detail: boundedText(stringField(raw, "detail")),
 	}
+	if raw["native_item"] != nil {
+		body, err := json.Marshal(raw["native_item"])
+		if err != nil || json.Unmarshal(body, &activity.NativeItem) != nil {
+			return nil, fmt.Errorf("external runtime emitted an invalid native item")
+		}
+		item, err := cli.DecodeNativeItem(activity.NativeItem)
+		if err != nil || activity.ID != item.ItemID || activity.Kind != safeToken(item.Kind) ||
+			activity.Status != item.Status || cli.ValidateNativeOutputSnapshots(activity.NativeItem) != nil {
+			return nil, fmt.Errorf("external runtime changed native item metadata")
+		}
+		// Native source checks compare the original decoded kind. Generic
+		// token normalization must not alter vendor types such as userMessage.
+		activity.Kind = item.Kind
+	}
+	return activity, nil
 }
 
 func activityTitle(kind string) string {

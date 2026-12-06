@@ -490,6 +490,11 @@ ordered reader content.
 
 ### 2.7 RuntimeSnapshot
 
+`provider_record_id`、`provider_adapter_version`、`provider_runtime_kind`
+随 Provider 配置版本一起在准入时冻结，属于 attempt 的完整 hash。
+后台 CLI Review 使用这些字段重新检查原执行器和当前授权；不能从同名
+Provider 或当前 Topic 默认重建旧 Turn 的身份。
+
 ```protobuf
 message RuntimeSnapshot {
   RuntimeKind runtime_kind = 1;
@@ -502,6 +507,11 @@ message RuntimeSnapshot {
   string external_session_id = 8;
   uint64 external_session_epoch = 9;
   string thinking_mode = 10;
+  RuntimeBudget budget = 11;
+  ToolApprovalRecoverySnapshot tool_approval_recovery = 12;
+  string provider_record_id = 13;
+  string provider_adapter_version = 14;
+  string provider_runtime_kind = 15;
 }
 ```
 
@@ -796,9 +806,13 @@ Admitted attachment checksums use `sha256:<hex>`; `source_sha256` remains the
 bare full-snapshot digest, which can differ from a selected range's checksum.
 The existing Topic Runtime clears the file projection on teardown; Session,
 workspace and file-open generations reject retired reads and uploads.
-File paste/drop uses that same attachment staging. The Desktop webview disables
-Tauri's native drop interception so user-dropped `File` bytes reach the Composer's
-HTML file event; no renderer-supplied absolute path becomes filesystem authority.
+File paste/drop uses that same attachment staging. Linux enables Tauri's original
+native drop events because WebKitGTK may expose no DOM Files. The shared composer
+adapter reads original bytes under that drop's per-file asset grants only for a
+visible, enabled composer hit, then passes Files to the existing draft owner.
+Other platforms retain their DOM File path with native interception disabled.
+Topic/account/reset/unmount generations reject late reads; no renderer-supplied
+absolute path becomes filesystem authority or grants arbitrary-path access.
 Request and unresolved-question drafts are local Station/Actor-scoped intents,
 not new conversation or wait authorities.
 Request history is derived from admitted user messages, retaining their actual
@@ -1182,6 +1196,16 @@ and new attempt commit atomically, retaining every previous snapshot. The
 candidate keeps current resolver provenance and must pass the ordinary strict
 authority check before dispatch. Historical attempts without a fingerprint
 cannot admit a credential repair.
+External HTTP plugins do not use the builtin endpoint fingerprint: their
+configuration and installed adapter version may change execution behavior.
+Until the plugin invocation owner supplies a secret-free behavior identity,
+plugin revision changes cannot qualify as credential-only repair.
+
+An attempt rejected before runtime admission retains its terminal error but
+has no runtime snapshot. A subsequent Retry takes model identity and credential
+repair evidence from the newest integrity-checked, runtime-admitted attempt
+of that same owned Turn. An empty rejected attempt cannot become the runtime
+authority or hide a corrupt admitted snapshot.
 
 An attempt rejected before runtime admission retains its terminal error but
 has no runtime snapshot. A subsequent Retry takes model identity and credential

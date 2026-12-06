@@ -1,0 +1,39 @@
+/* One reading edge and control track in both hosts. */
+.ptc-agent-tool-call-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--pt-space-xs);
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.ptc-agent-tool-call-name { min-width: 0; font-weight: 500; max-width: 60%; }
+.ptc-agent-tool-call-summary { flex: 1; min-width: 0; }
+.ptc-agent-tool-call-changes {
+  display: inline-flex;
+  flex: none;
+  gap: var(--pt-space-xs);
+  font-variant-numeric: tabular-nums;
+}
+.ptc-agent-tool-call-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--pt-space-xxs);
+  margin-inline-start: auto;
+  color: var(--pt-muted);
+}
+.ptc-agent-tool-call-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--pt-space-xs);
+  padding-block: var(--pt-space-xs);
+  font-size: 12px;
+  color: var(--pt-secondary);
+}
+.ptc-agent-tool-call-governance { display: flex; flex-direction: column; gap: var(--pt-space-xs); }
+.ptc-agent-tool-call-detail { display: flex; align-items: baseline; gap: var(--pt-space-sm); min-width: 0; }
+.ptc-agent-tool-call-detail > :first-child { flex: none; }
+.ptc-agent-tool-call-detail > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.ptc-agent-tool-call-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pt-space-xs); }

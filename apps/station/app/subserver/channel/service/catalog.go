@@ -11,9 +11,9 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/peers-labs/peers-touch/station/app/infrastructure/pluginruntime"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginpkg"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginruntime"
 )
 
 // Lifecycle states.
@@ -213,6 +213,8 @@ func (c *Catalog) Enable(ctx context.Context, id string) (PluginView, error) {
 		pluginID := id
 		hostHandler := handler
 		state.OnMethod(method, func(callCtx context.Context, params json.RawMessage) (any, error) {
+			callCtx, cancel := context.WithTimeout(callCtx, 3*time.Second)
+			defer cancel()
 			return hostHandler(
 				pluginruntime.WithPluginIdentity(callCtx, pluginID),
 				params,

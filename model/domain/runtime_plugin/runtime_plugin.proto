@@ -1,0 +1,263 @@
+syntax = "proto3";
+
+package peers.runtime_plugin.v1;
+option go_package = "github.com/peers-labs/peers-touch/packages/sdk/go/runtime/v1;runtimev1";
+
+import "domain/provider_plugin/provider_plugin.proto";
+
+// Installation identity is distinct from the existing owner-bound record.
+message DescribeRequest { uint32 protocol = 1; }
+message DescribeResponse {
+  uint32 protocol = 1;
+  string plugin_id = 2;
+  string version = 3;
+  string name = 4;
+  repeated string capabilities = 5;
+  // Exact login/configuration paths relative to the private state directory.
+  // These are declarations, never Station paths or native session history.
+  repeated string native_account_paths = 6;
+  bool native_account_required = 7;
+  // Only events actually delivered through the invocation callback. These
+  // declarations do not imply support from vendor activity notifications.
+  repeated string native_hook_events = 8;
+  repeated string native_blocking_hook_events = 9;
+}
+message ExecutionIdentity {
+  string actor_ptid = 1;
+  string agent_id = 2;
+  string conversation_id = 3;
+  string turn_id = 4;
+  string attempt_id = 5;
+  string record_id = 6;
+  string config_version = 7;
+  string adapter_id = 8;
+  string adapter_version = 9;
+  string target_id = 10;
+  uint64 binding_epoch = 11;
+}
+message Connection {
+  map<string, string> config = 1;
+  peers.provider_plugin.v1.Credential credential = 2;
+}
+// Detached review shares Execute and cancellation with foreground work.
+// The host owns this restricted Memory/Skill channel and its tool budget.
+message ReviewChannel {
+  string review_id = 1;
+  string mcp_url = 2;
+  string token_env = 3;
+  uint32 max_tool_calls = 4;
+}
+// Invocation-owned bridge to the existing authorized ToolDispatch service.
+// The executor does not receive handler implementations or tool credentials.
+message ToolChannel {
+  string mcp_url = 1;
+  string token_env = 2;
+  uint32 max_tool_calls = 3;
+}
+// A selected immutable Skill revision, including its complete resource package.
+// Paths are package-relative. Delivery never grants command/network/file access.
+message SkillFile {
+  string path = 1;
+  string sha256 = 2;
+  uint64 size = 3;
+  bytes content = 4;
+  string execution_owner = 5;
+}
+message SkillPackage {
+  string skill_id = 1;
+  string version = 2;
+  string name = 3;
+  repeated SkillFile files = 4;
+  string sha256 = 5;
+}
+message SkillReceipt {
+  string skill_id = 1;
+  string version = 2;
+  string sha256 = 3;
+  string state = 4; // delivered; loaded additionally requires skill_readback.
+}
+// Selected blocks from the original Turn context assembler, never replayed
+// conversation history. References and content hashes retain source authority.
+message ContextInput {
+  string kind = 1; // identity, policy, config, memory, knowledge, workspace_reference
+  repeated string source_refs = 2;
+  string content = 3;
+  string sha256 = 4;
+}
+// Captured bytes from the existing attachment/object owner, not a host path.
+message InputFile {
+  string resource_id = 1;
+  string source_ref = 2;
+  string filename = 3;
+  string content_type = 4;
+  uint64 size = 5;
+  string sha256 = 6;
+  bytes content = 7;
+  string source_metadata = 8;
+  string execution_owner = 9;
+}
+message InputReceipt {
+  string kind = 1; // context or file
+  string sha256 = 2; // hash of the complete original input, including metadata
+  string state = 3; // delivered; loaded requires input_readback
+}
+message ExecuteRequest {
+  string request_id = 1;
+  ExecutionIdentity identity = 2;
+  Connection connection = 3;
+  string prompt = 4;
+  string native_model = 5; // Optional provider-owned selection, not an HTTP model.
+  string effort = 6;
+  string session_id = 7; // Exact native handle; never implicit "last session".
+  string workspace = 8;
+  repeated string startup_args = 9;
+  map<string, string> environment = 10;
+  bool stream = 11;
+  ReviewChannel review = 12;
+  repeated SkillPackage skills = 13;
+  repeated ContextInput context_inputs = 14;
+  repeated InputFile input_files = 15;
+  ToolChannel tools = 16;
+  // Only a declared native approval protocol may wait for host decisions.
+  bool interactive = 17;
+  bool native_hooks = 18;
+}
+// Observations keep the provider's original protocol bytes. They do not grant
+// execution authority. Output references name only explicitly reported files.
+message OutputReference {
+  string reference = 1;
+  string role = 2; // after or output
+  string path = 3;
+  string name = 4;
+  string mime_type = 5;
+  uint64 size = 6;
+  string sha256 = 7; // optional until the original reader observes bytes
+  string change_type = 8;
+  string unified_diff = 9;
+}
+message ToolActivity {
+  string id = 1;
+  string kind = 2;
+  string status = 3; // running, completed, failed, declined, unknown
+  string title = 4;
+  string detail = 5;
+  string session_id = 6;
+  string native_turn_id = 7;
+  string native_method = 8;
+  bytes native_params = 9;
+  repeated OutputReference outputs = 10;
+}
+message Event {
+  string request_id = 1;
+  uint64 sequence = 2;
+  string type = 3; // text_delta, reasoning_delta, session_created, tool_activity
+  string content = 4;
+  string session_id = 5;
+  ToolActivity activity = 6;
+}
+// The SDK binds this callback to its active Execute context. IDs and Params
+// retain the original native request; a decision never proves tool success.
+message NativeApprovalRequest {
+  string execution_request_id = 1;
+  bytes id = 2;
+  string method = 3;
+  string thread_id = 4;
+  string turn_id = 5;
+  string item_id = 6;
+  bytes params = 7;
+  string kind = 8; // command_execution or file_change
+}
+message NativeApprovalDecision {
+  bytes id = 1;
+  bool approved = 2;
+}
+// The native executor retains its event and tool identities. The host supplies
+// Actor/Agent/Conversation/Turn authority from the active Execute request.
+// Native parameters are data and must not contain connection credentials.
+message NativeHookRequest {
+  string execution_request_id = 1;
+  bytes id = 2;
+  string event = 3;
+  string thread_id = 4;
+  string turn_id = 5;
+  string item_id = 6;
+  string tool_name = 7;
+  bytes arguments_json = 8;
+  bytes result_json = 9;
+  string error_code = 10;
+  string sub_session_id = 11;
+  string native_method = 12;
+  bytes native_params = 13;
+}
+message NativeHookDecision {
+  bytes id = 1;
+  string decision = 2; // allow or deny; deny requires declared blocking support.
+  string reason = 3;
+  string additional_context = 4;
+}
+// Reads run through the same supervised installation and cancellation owner.
+// The host supplies the original activity and identity, never a replacement
+// workspace. A relative dependency path is authorized by the entry's parser.
+message ReadNativeOutputRequest {
+  string request_id = 1;
+  ExecutionIdentity identity = 2;
+  Connection connection = 3;
+  string workspace = 4;
+  ToolActivity activity = 5;
+  string reference = 6;
+  string relative_path = 7;
+  uint64 offset = 8;
+  uint32 limit = 9;
+}
+message ReadNativeOutputResponse {
+  uint64 offset = 1;
+  uint64 size = 2;
+  string sha256 = 3;
+  bytes content = 4;
+  RuntimeError error = 5;
+}
+message RuntimeError {
+  string kind = 1; // invalid_request, unauthorized, unavailable, resume_unavailable, internal, cancelled
+}
+message ExecuteResponse {
+  string content = 1;
+  string session_id = 2;
+  string status = 3; // completed, failed, cancelled; no model finish reason or invented usage.
+  RuntimeError error = 4;
+  repeated SkillReceipt skill_receipts = 5;
+  repeated InputReceipt input_receipts = 6;
+}
+message CancelRequest { string request_id = 1; }
+message CancelResponse { bool cancelled = 1; }
+
+// Optional directory query uses the original configuration owner, not a Turn
+// or a model backend. It shares Execute's cancellation and resource owner.
+message ConfigurationIdentity {
+  string owner_scope = 1;
+  string owner_actor_ptid = 2;
+  string record_id = 3;
+  string config_version = 4;
+  string adapter_id = 5;
+  string adapter_version = 6;
+  string target_id = 7;
+}
+message ListNativeModelsRequest {
+  string request_id = 1;
+  ConfigurationIdentity identity = 2;
+  Connection connection = 3;
+  string workspace = 4;
+  map<string, string> environment = 5;
+}
+message NativeModel {
+  string id = 1;
+  string display_name = 2;
+  string description = 3;
+  uint32 context_window = 4; // Provider-reported metadata, not a host budget.
+  repeated string capabilities = 5;
+  string default_reasoning_level = 6;
+  repeated string supported_reasoning_levels = 7;
+}
+message ListNativeModelsResponse {
+  repeated NativeModel models = 1;
+  RuntimeError error = 2;
+}

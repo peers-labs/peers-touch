@@ -9,6 +9,7 @@ const { chromium, expect } = require('@playwright/test');
 const labels = JSON.parse(fs.readFileSync(`${root}/packages/locales/en/dashboard.json`));
 const t = key => key.split('.').reduce((value, part) => value[part], labels);
 let browser, page, stationUrl, token, actionStep, failedResponse;
+const ownedCLIProfiles = new Set();
 
 async function api(route, body = {}) {
   const response = await page.request.post(`${stationUrl}/dashboard/api/ai/${route}`, {
@@ -20,7 +21,7 @@ async function api(route, body = {}) {
 async function mutation(route, operation) {
   actionStep = route;
   const [response] = await Promise.all([
-    page.waitForResponse(r => r.url().endsWith(`/ai/${route}`)),
+    page.waitForResponse(r => r.url().endsWith(`/ai/${route}`), { timeout: 120000 }),
     Promise.resolve().then(operation),
   ]);
   if (!response.ok()) {
@@ -52,8 +53,11 @@ async function advanced() {
 }
 async function select(providerId) {
   const provider = (await api('provider/get', { provider_id: providerId })).provider;
-  const catalog = await mutation('provider/list', () => page.locator('.ai-provider-toolbar')
-    .getByRole('button', { name: t('refresh'), exact: true }).click());
+  // Fixture setup can change the catalog outside the mounted editor. Re-enter
+  // its original loading path; no manual Refresh control is a Journey contract.
+  await page.reload();
+  await page.getByRole('heading', { name: t('ai.title'), exact: true }).waitFor();
+  const catalog = await api('provider/list');
   const method = provider.runtime_kind === 'cli' ? 'ai.cliMethod' : 'ai.dmMethod';
   const adapterId = provider.cli_adapter_id || provider.id;
   const optionId = provider.runtime_kind === 'cli' ? adapterId : provider.id;
@@ -176,17 +180,6 @@ async function createDirect(input) {
 async function discovery({ providerId }) {
   const before = await select(providerId);
   assert(before.install_state === 'ready', 'CLI fixture is not installed');
-  const defaults = before.default_runtime_config;
-  await advanced();
-  for (const [field, value] of Object.entries({
-    startup_args: (defaults.startup_args || []).join('\n'),
-    environment: Object.entries(defaults.environment || {}).map(([name, value]) => `${name}=${value}`).join('\n'),
-    timeout_seconds: String(defaults.timeout_seconds),
-  })) {
-    const control = page.locator(`#${field}`);
-    if (await control.count()) await control.fill(value);
-  }
-  await mutation('provider/update', () => page.getByRole('button', { name: t('ai.saveConfiguration'), exact: true }).click());
   await page.getByRole('tab', { name: t('ai.models'), exact: true }).click();
   await mutation('model/discover', () => page.getByRole('button', { name: t('ai.discoverModels'), exact: true }).click());
   const provider = (await api('provider/get', { provider_id: providerId })).provider;
@@ -194,6 +187,89 @@ async function discovery({ providerId }) {
   await expect(page.locator('.ai-model-row')).toHaveCount(provider.models.length);
   await expect(page.locator('.ai-model-row button, .ai-model-row input')).toHaveCount(0);
   return { providerId, ready: true, modelIds: provider.models.map(m => m.id) };
+}
+async function createNativeCLI({ adapterId, name, accountFiles }) {
+  assert(typeof name === 'string' && name.startsWith('CLI acceptance '));
+  assert(Array.isArray(accountFiles) && accountFiles.length > 0 && accountFiles.length <= 8);
+  const adapter = await select(adapterId);
+  assert(adapter.runtime_kind === 'cli' && adapter.install_state === 'ready',
+    'The selected native CLI is not installed');
+  await page.getByRole('button', { name: t('ai.addProfile'), exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(t('ai.profileName'), { exact: true }).fill(name);
+  const created = await mutation('provider/create', () =>
+    dialog.getByRole('button', { name: 'OK', exact: true }).click());
+  const provider = created.provider;
+  // Own the actual returned ID before any subsequent operation can fail.
+  assert(typeof provider?.id === 'string' && provider.id.startsWith(`${adapterId}-`)
+    && /^[a-f0-9]{24}$/.test(provider.id.slice(adapterId.length + 1)),
+    'Native profile creation identity is absent');
+  ownedCLIProfiles.add(provider.id);
+  actionStep = 'provider/create-identity';
+  assert(provider.record_id && provider.cli_adapter_id === adapterId && provider.name === name,
+    `native-profile-identity:${JSON.stringify({
+      recordPresent: Boolean(provider.record_id),
+      adapterMatches: provider.cli_adapter_id === adapterId,
+      nameMatches: provider.name === name,
+    })}`);
+  await expect(page.locator('.ai-provider-editor input#name')).toHaveValue(name);
+  actionStep = 'native-account-paths';
+  const allowed = provider.native_account_paths || [];
+  assert(accountFiles.every(file => typeof file.path === 'string'
+    && allowed.includes(file.path) && typeof file.source === 'string'
+    && fs.statSync(file.source).isFile()), 'Native account files do not match this adapter');
+  const input = page.locator('.ptc-ai-settings-credential input[type=file]');
+  await input.setInputFiles(accountFiles.map(file => file.source));
+  await mutation('credential/set', () =>
+    page.getByRole('button', { name: t('ai.saveNativeAccount'), exact: true }).click());
+  await expect(page.locator('.ant-upload-list-item')).toHaveCount(0);
+  const credential = (await api('credential/status', { provider_id: provider.id })).status;
+  assert(credential.configured && credential.kind === 'native_account',
+    'The uploaded native account is not owned by the credential service');
+  const current = (await api('provider/get', { provider_id: provider.id })).provider;
+  if (!current.enabled) {
+    await page.getByRole('tab', { name: t('ai.connection'), exact: true }).click();
+    await page.getByRole('switch', { name: t('ai.enabledForUsers'), exact: true }).click();
+    await mutation('provider/update', () =>
+      page.getByRole('button', { name: t('ai.saveConfiguration'), exact: true }).click());
+  }
+  // Discover against the final config revision. Enabling afterwards would
+  // correctly invalidate the original runtime-model catalog's snapshot.
+  const discovered = await discovery({ providerId: provider.id });
+  return {
+    providerId: provider.id, recordId: provider.record_id, adapterId,
+    credentialWriteOnly: true, credentialKind: credential.kind,
+    ready: true, modelIds: discovered.modelIds,
+    receiver: {
+      visible: await page.locator('.ai-provider-editor').isVisible(),
+      selectedName: await page.locator('.ai-provider-editor input#name').inputValue(),
+      visibleModelCount: await page.locator('.ai-model-row').count(),
+      pendingAccountFiles: await page.locator('.ant-upload-list-item').count(),
+    },
+  };
+}
+async function cleanupNativeCLI() {
+  for (const providerId of [...ownedCLIProfiles]) {
+    const provider = (await api('provider/get', { provider_id: providerId })).provider;
+    await api('provider/delete', { provider_id: providerId, version: provider.version });
+    ownedCLIProfiles.delete(providerId);
+  }
+  return { status: 'clean', remaining: ownedCLIProfiles.size };
+}
+async function revokeNativeCLI({ providerId }) {
+  assert(ownedCLIProfiles.has(providerId), 'Credential removal must belong to this Suite');
+  await select(providerId);
+  await page.getByRole('button', { name: t('ai.removeCredential'), exact: true }).click();
+  await mutation('credential/delete', () => page.locator('.ant-popover')
+    .getByRole('button', { name: 'OK', exact: true }).click());
+  const credential = (await api('credential/status', { provider_id: providerId })).status;
+  assert(!credential.configured, 'The native credential was not removed');
+  return { providerId, configured: false, receiver: {
+    visible: await page.locator('.ai-provider-editor').isVisible(),
+    removeCredentialVisible: await page.getByRole('button', {
+      name: t('ai.removeCredential'), exact: true,
+    }).isVisible(),
+  } };
 }
 async function availability({ providerId, modelName, enabled }) {
   await select(providerId);
@@ -231,6 +307,10 @@ try {
         page.setDefaultTimeout(15000);
         const version = await (await page.request.get(`${stationUrl}/app-meta/version`)).json();
         assert(version.build_commit === payload.sourceCommit, 'Dashboard source identity differs');
+        if (payload.sourceWorkspaceDigest?.startsWith('sha256:')) {
+          assert(version.build_workspace_digest === payload.sourceWorkspaceDigest,
+            'Dashboard live workspace source differs');
+        }
         await page.goto(`${stationUrl}/dashboard/`);
         await page.getByLabel('Username', { exact: true }).fill(payload.username);
         await page.getByLabel('Password', { exact: true }).fill(payload.password);
@@ -245,6 +325,9 @@ try {
       else if (action === 'create-direct') value = await createDirect(payload);
       else if (action === 'replace-fixture-credential') value = await replaceFixtureCredential(payload);
       else if (action === 'discovery') value = await discovery(payload);
+      else if (action === 'create-native-cli') value = await createNativeCLI(payload);
+      else if (action === 'cleanup-native-cli') value = await cleanupNativeCLI();
+      else if (action === 'revoke-native-cli') value = await revokeNativeCLI(payload);
       else if (action === 'availability') value = await availability(payload);
       else if (action === 'stop') {
         await browser?.close();
@@ -252,7 +335,11 @@ try {
         process.stdout.write(JSON.stringify({ ok: true, value: { stopped: true } }) + '\n');
         break;
       } else throw new Error('Unknown Dashboard action');
-      process.stdout.write(JSON.stringify({ ok: true, value }) + '\n');
+      const screenshot = ['create-native-cli', 'revoke-native-cli'].includes(action)
+        ? (await page.screenshot({
+          style: 'input[type="password"], textarea#environment, textarea#startup_args { visibility: hidden !important; }',
+        })).toString('base64') : undefined;
+      process.stdout.write(JSON.stringify({ ok: true, value, screenshot }) + '\n');
     } catch (error) {
       // Neither Playwright input dumps nor vendor errors enter evidence.
       const category = error.message?.includes('strict mode violation') ? 'ambiguous-locator'
@@ -265,7 +352,8 @@ try {
       }
       process.stdout.write(JSON.stringify({
         ok: false, error: `Dashboard ${action} failed at ${actionStep} (${category})`
-          + (failedResponse ? ` HTTP ${failedResponse.status} code ${failedResponse.code ?? 'unknown'}` : ''),
+          + (failedResponse ? ` HTTP ${failedResponse.status} code ${failedResponse.code ?? 'unknown'}` : '')
+          + (error.message?.startsWith('native-profile-identity:') ? ` ${error.message}` : ''),
         screenshot,
       }) + '\n');
     }

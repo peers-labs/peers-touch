@@ -3,14 +3,16 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/peers-labs/peers-touch/station/app/infrastructure/pluginruntime"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginpkg"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginruntime"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/secret"
 	channelsvc "github.com/peers-labs/peers-touch/station/app/subserver/channel/service"
 )
@@ -189,6 +191,67 @@ func TestBindingCRUDValidation(t *testing.T) {
 	}
 	if _, err := bindings.Get(ctx, "ptid-1", view.ID); err == nil {
 		t.Fatal("binding should be gone after delete")
+	}
+}
+
+func TestChannelHostCallbackRetainsAutomaticDeadline(t *testing.T) {
+	catalog, _ := newCatalog(t)
+	type observation struct {
+		remaining   time.Duration
+		hasDeadline bool
+	}
+	started := make(chan observation, 1)
+	expired := make(chan error, 1)
+	var calls atomic.Int32
+	catalog.OnHostMethod("inboundEvent", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		if calls.Add(1) > 1 {
+			return map[string]bool{"ok": true}, nil
+		}
+		deadline, ok := ctx.Deadline()
+		started <- observation{remaining: time.Until(deadline), hasDeadline: ok}
+		<-ctx.Done()
+		expired <- ctx.Err()
+		return nil, ctx.Err()
+	})
+	importEnabledEcho(t, catalog)
+	if _, err := catalog.Enable(context.Background(), "echo"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = catalog.Disable(context.Background(), "echo") })
+	state := catalog.RunningState("echo")
+	callCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := state.Call(callCtx, "test.emitEvent", map[string]string{"event_id": "deadline"})
+		done <- err
+	}()
+	select {
+	case observed := <-started:
+		if !observed.hasDeadline || observed.remaining <= 0 || observed.remaining > 3100*time.Millisecond {
+			t.Fatalf("Channel callback lost its three-second deadline: %+v", observed)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("host callback did not start")
+	}
+	select {
+	case err := <-expired:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("callback ended through external cancellation: %v", err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("callback did not expire automatically")
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("expired callback returned success")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expired callback retained its RPC slot")
+	}
+	if _, err := state.Call(callCtx, "test.emitEvent", map[string]string{"event_id": "after-deadline"}); err != nil {
+		t.Fatalf("callback dispatch did not recover: %v", err)
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"gorm.io/gorm"
@@ -16,7 +15,8 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
-	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/externalruntime"
+	providercli "github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -24,65 +24,6 @@ type ExternalRuntimeResetResult struct {
 	Conversation *domain.Conversation
 	ClosedEpoch  uint64
 	Replayed     bool
-}
-
-func (s *ExternalRuntimeService) PrepareConversationDeletion(
-	ctx context.Context,
-	actorPTID string,
-	conversationID string,
-	expectedVersion uint64,
-) (uint64, error) {
-	if s == nil || s.db == nil {
-		return expectedVersion, nil
-	}
-	var row persistence.Conversation
-	if err := s.db.WithContext(ctx).
-		Select("runtime_binding").
-		Where(
-			"id = ? AND actor_ptid = ?",
-			strings.TrimSpace(conversationID),
-			strings.TrimSpace(actorPTID),
-		).
-		Take(&row).Error; err != nil {
-		return 0, errcode.New(
-			errcode.AgentNotFound,
-			http.StatusNotFound,
-			"conversation not found",
-			err,
-		)
-	}
-	binding, err := persistence.UnmarshalConversationRuntimeBinding(
-		row.RuntimeBinding,
-	)
-	if err != nil {
-		return 0, errcode.New(
-			errcode.AgentInvalidSourceState,
-			http.StatusConflict,
-			"conversation runtime binding is invalid",
-			err,
-		)
-	}
-	if binding == nil ||
-		binding.GetRuntimeKind() !=
-			model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT {
-		return expectedVersion, nil
-	}
-	result, err := s.ResetConversationRuntime(
-		ctx,
-		actorPTID,
-		&model.ResetConversationRuntimeRequest{
-			ConversationId:              conversationID,
-			ExpectedConversationVersion: expectedVersion,
-			ClientIdempotencyKey: "conversation-delete:" +
-				conversationID + ":" +
-				strconv.FormatUint(expectedVersion, 10),
-			DestructiveConfirmed: true,
-		},
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.Conversation.Version, nil
 }
 
 func (s *ExternalRuntimeService) ResetConversationRuntime(
@@ -125,10 +66,7 @@ func (s *ExternalRuntimeService) ResetConversationRuntime(
 	}
 	var cleanupErr error
 	if command.CleanupCompletedAt == nil {
-		cleanupErr = s.manager.Cleanup(ctx, externalruntime.CleanupRequest{
-			RuntimeHomeRef: command.OldRuntimeHomeRef,
-			SessionID:      command.OldSessionID,
-		})
+		cleanupErr = s.cleanupResetCommand(ctx, command)
 		if cleanupErr == nil {
 			cleanupErr = s.persistCleanupCompleted(context.WithoutCancel(ctx), command)
 		}
@@ -189,10 +127,7 @@ func (s *ExternalRuntimeService) RecoverPendingResets(ctx context.Context) error
 		}
 		var err error
 		if command.CleanupCompletedAt == nil {
-			err = s.manager.Cleanup(ctx, externalruntime.CleanupRequest{
-				RuntimeHomeRef: command.OldRuntimeHomeRef,
-				SessionID:      command.OldSessionID,
-			})
+			err = s.cleanupResetCommand(ctx, command)
 			if err == nil {
 				err = s.persistCleanupCompleted(context.WithoutCancel(ctx), command)
 			}
@@ -265,6 +200,7 @@ func (s *ExternalRuntimeService) prepareReset(
 			request,
 			payloadHash,
 			&command,
+			strings.TrimSpace(request.GetNativeBindingKey()),
 		)
 	})
 	return command, replay, err
@@ -276,12 +212,21 @@ func (s *ExternalRuntimeService) prepareNewResetTx(
 	request *model.ResetConversationRuntimeRequest,
 	payloadHash string,
 	command **persistence.ExternalRuntimeResetCommand,
+	selectedSlot string,
 ) error {
-	conversation, binding, err := loadExternalBindingForUpdate(
+	conversation, container, err := loadExternalBindingForUpdate(
 		tx,
 		actorPTID,
 		request.GetConversationId(),
 	)
+	if err != nil {
+		return err
+	}
+	key := container.GetActiveNativeBindingKey()
+	if selectedSlot != "" {
+		key = selectedSlot
+	}
+	binding, err := resetBindingProjection(container, key)
 	if err != nil {
 		return err
 	}
@@ -308,6 +253,17 @@ func (s *ExternalRuntimeService) prepareNewResetTx(
 			nil,
 		)
 	}
+	if binding.GetLastErrorCode() == nativeLegacySourceUnavailable {
+		return errcode.NewRuntimeResumeUnavailable(binding.GetRuntimeProfileId(), "native_binding_source_unavailable")
+	}
+	recoveryRequired := binding.GetLastErrorCode() == nativeCleanupUnconfirmed
+	if key != "" {
+		if err := verifyNativeBindingSourceTx(tx, &TurnConfig{
+			ActorID: actorPTID, AgentID: conversation.AgentID, ConversationID: conversation.ID,
+		}, nativeBindingSlot(container, key)); err != nil {
+			return err
+		}
+	}
 	switch binding.GetState() {
 	case model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_READY,
 		model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_RESUME_UNAVAILABLE:
@@ -327,7 +283,11 @@ func (s *ExternalRuntimeService) prepareNewResetTx(
 	binding.State = model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_RESET_PREPARED
 	binding.LastErrorCode = ""
 	binding.UpdatedAt = timestamppb.New(now)
-	encoded, err := persistence.MarshalConversationRuntimeBinding(binding)
+	container, err = mergeResetBinding(container, binding, key)
+	if err != nil {
+		return err
+	}
+	encoded, err := persistence.MarshalConversationRuntimeBinding(container)
 	if err != nil {
 		return err
 	}
@@ -339,20 +299,50 @@ func (s *ExternalRuntimeService) prepareNewResetTx(
 		}).Error; err != nil {
 		return err
 	}
+	selection, err := persistence.MarshalExecutionSelection(binding.GetExecutionSelection())
+	if err != nil {
+		return err
+	}
 	created := &persistence.ExternalRuntimeResetCommand{
-		ID:                  generateID("reset"),
-		Ptid:                actorPTID,
-		ConversationID:      conversation.ID,
-		IdempotencyKey:      strings.TrimSpace(request.GetClientIdempotencyKey()),
-		PayloadHash:         payloadHash,
-		State:               persistence.ExternalRuntimeResetPrepared,
-		ResetFence:          generateID("runtime-fence"),
-		OldSessionID:        binding.GetExternalSessionId(),
-		OldSessionEpoch:     binding.GetExternalSessionEpoch(),
-		OldRuntimeHomeRef:   binding.GetRuntimeHomeRef(),
-		CleanupAttemptCount: 1,
-		CreatedAt:           now,
-		UpdatedAt:           now,
+		ID:                    generateID("reset"),
+		Ptid:                  actorPTID,
+		ConversationID:        conversation.ID,
+		IdempotencyKey:        strings.TrimSpace(request.GetClientIdempotencyKey()),
+		PayloadHash:           payloadHash,
+		State:                 persistence.ExternalRuntimeResetPrepared,
+		ResetFence:            generateID("runtime-fence"),
+		OldSessionID:          binding.GetExternalSessionId(),
+		OldSessionEpoch:       binding.GetExternalSessionEpoch(),
+		OldRuntimeHomeRef:     binding.GetRuntimeHomeRef(),
+		OldExecutionSelection: selection,
+		NativeBindingKey:      key,
+		AgentID:               conversation.AgentID,
+		CleanupAttemptCount:   1,
+		CreatedAt:             now,
+		UpdatedAt:             now,
+	}
+	if key != "" {
+		location := nativeBindingSlot(container, key).GetExecutionLocation()
+		if location != nil {
+			created.NativeExecutionLocation, err = protojson.Marshal(location)
+			if err != nil {
+				return err
+			}
+			created.NativeExecutionLocationHash, err = nativeExecutionLocationHash(location)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if err := freezeResetNativeRecoveries(tx, created); err != nil {
+		return err
+	}
+	if recoveryRequired {
+		var recoveries []*providercli.NativeRecoveryTicket
+		if err := decodeNativeRecoveries(created.NativeRecoveries, created.NativeRecoveriesHash, &recoveries); err != nil ||
+			len(recoveries) == 0 {
+			return errcode.NewRuntimeUnavailable("external_agent", "native_original_recovery_receipt_unavailable")
+		}
 	}
 	if err := tx.Create(created).Error; err != nil {
 		return errcode.New(
@@ -388,26 +378,22 @@ func (s *ExternalRuntimeService) reprepareResetTx(
 			nil,
 		)
 	}
-	conversation, binding, err := loadExternalBindingForUpdate(
-		tx,
-		command.Ptid,
-		command.ConversationID,
-	)
+	conversation, container, binding, err := loadResetBindingForUpdate(tx, command)
 	if err != nil {
 		return err
 	}
-	if err := validateExternalBindingTuple(binding, externalRuntimeBindingTuple{
-		SessionID:      command.OldSessionID,
-		SessionEpoch:   command.OldSessionEpoch,
-		RuntimeHomeRef: command.OldRuntimeHomeRef,
-	}); err != nil {
+	if err := validateResetBindingTuple(binding, command); err != nil {
 		return err
 	}
 	now := s.now()
 	binding.State = model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_RESET_PREPARED
 	binding.LastErrorCode = ""
 	binding.UpdatedAt = timestamppb.New(now)
-	encoded, err := persistence.MarshalConversationRuntimeBinding(binding)
+	container, err = mergeResetBinding(container, binding, command.NativeBindingKey)
+	if err != nil {
+		return err
+	}
+	encoded, err := persistence.MarshalConversationRuntimeBinding(container)
 	if err != nil {
 		return err
 	}
@@ -480,26 +466,22 @@ func (s *ExternalRuntimeService) persistCleanupFailure(
 			return errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
 				"external runtime reset command is no longer pending", nil)
 		}
-		conversation, binding, err := loadExternalBindingForUpdate(
-			tx,
-			command.Ptid,
-			command.ConversationID,
-		)
+		conversation, container, binding, err := loadResetBindingForUpdate(tx, command)
 		if err != nil {
 			return err
 		}
-		if err := validateExternalBindingTuple(binding, externalRuntimeBindingTuple{
-			SessionID:      command.OldSessionID,
-			SessionEpoch:   command.OldSessionEpoch,
-			RuntimeHomeRef: command.OldRuntimeHomeRef,
-		}); err != nil {
+		if err := validateResetBindingTuple(binding, command); err != nil {
 			return err
 		}
 		now := s.now()
 		binding.State = model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_CLEANUP_FAILED
 		binding.LastErrorCode = "RUNTIME_CLEANUP_FAILED"
 		binding.UpdatedAt = timestamppb.New(now)
-		encoded, err := persistence.MarshalConversationRuntimeBinding(binding)
+		container, err = mergeResetBinding(container, binding, command.NativeBindingKey)
+		if err != nil {
+			return err
+		}
+		encoded, err := persistence.MarshalConversationRuntimeBinding(container)
 		if err != nil {
 			return err
 		}
@@ -577,29 +559,23 @@ func (s *ExternalRuntimeService) commitResetTx(
 	tx *gorm.DB,
 	command *persistence.ExternalRuntimeResetCommand,
 ) (*ExternalRuntimeResetResult, error) {
-	conversation, binding, err := loadExternalBindingForUpdate(
-		tx,
-		command.Ptid,
-		command.ConversationID,
-	)
+	conversation, container, binding, err := loadResetBindingForUpdate(tx, command)
 	if err != nil {
 		return nil, err
 	}
-	if err := validateExternalBindingTuple(binding, externalRuntimeBindingTuple{
-		SessionID:      command.OldSessionID,
-		SessionEpoch:   command.OldSessionEpoch,
-		RuntimeHomeRef: command.OldRuntimeHomeRef,
-	}); err != nil {
+	if err := validateResetBindingTuple(binding, command); err != nil {
 		return nil, err
 	}
 	nextEpoch := command.OldSessionEpoch + 1
-	nextHomeRef, err := externalruntime.RuntimeHomeRef(
-		command.Ptid,
-		command.ConversationID,
-		nextEpoch,
-	)
-	if err != nil {
-		return nil, err
+	nextHomeRef := command.OldRuntimeHomeRef
+	if command.NativeBindingKey != "" {
+		nextEpoch, err = nextBindingActivationEpoch(container)
+	} else {
+		nextHomeRef, err = runtimeBindingHomeRef(command.Ptid, command.ConversationID, nextEpoch,
+			binding.GetExecutionSelection(), binding.GetConfigSnapshotHash())
+	}
+	if err != nil || nextEpoch == 0 {
+		return nil, invalidModelSelection("reset cannot advance its original runtime epoch", err)
 	}
 	now := s.now()
 	binding.ExternalSessionId = ""
@@ -608,7 +584,11 @@ func (s *ExternalRuntimeService) commitResetTx(
 	binding.State = model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_READY
 	binding.LastErrorCode = ""
 	binding.UpdatedAt = timestamppb.New(now)
-	encoded, err := persistence.MarshalConversationRuntimeBinding(binding)
+	container, err = mergeResetBinding(container, binding, command.NativeBindingKey)
+	if err != nil {
+		return nil, err
+	}
+	encoded, err := persistence.MarshalConversationRuntimeBinding(container)
 	if err != nil {
 		return nil, err
 	}

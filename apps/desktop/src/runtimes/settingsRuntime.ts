@@ -22,17 +22,55 @@
 // path lean while still warming sections before the user clicks them.
 
 import { useSettingsStore } from '../store/settings';
+import { eventBus } from '../kernel/events/bus';
+import { EVENT } from '../kernel/events/catalog';
+import { capturePersonalizationScope } from './personalization';
 import type { RuntimeDescriptor } from '../kernel/runtime';
 import {
   applyPersonalizedLanguage,
   resetPersonalizedLanguage,
 } from '../i18n';
 
+let subscriptions: Array<() => void> = [];
+let hookReconcileTimer: ReturnType<typeof setInterval> | null = null;
+const HOOK_RECONCILE_INTERVAL_MS = 60_000;
+
 export const settingsRuntime: RuntimeDescriptor = {
   id: 'settings',
   scope: 'session',
-  install(): void {},
+  install(): void {
+    if (subscriptions.length) return;
+    const refresh = () => {
+      if (capturePersonalizationScope()) void useSettingsStore.getState().loadHooks();
+    };
+    subscriptions = [
+      eventBus.subscribe(EVENT.AGENT_TOPIC_PROJECTION_INVALIDATED, event => {
+        const scope = capturePersonalizationScope();
+        if (scope && event.actorPtid === scope.actorPtid && event.stationPeerId === scope.stationPeerId &&
+          event.sessionEpoch === scope.sessionEpoch) refresh();
+      }),
+      eventBus.subscribe(EVENT.AGENT_TURN_STREAM_EVENT, event => {
+        const scope = capturePersonalizationScope();
+        if (scope && event.ptid === scope.actorPtid &&
+          ['tool_approval_required', 'tool_approval_decision', 'tool_result'].includes(event.event)) refresh();
+      }),
+      eventBus.subscribe(EVENT.AGENT_HOOK_RUN_INVALIDATED, event => {
+        const scope = capturePersonalizationScope();
+        if (scope && event.actorPtid === scope.actorPtid && event.stationPeerId === scope.stationPeerId &&
+          event.sessionEpoch === scope.sessionEpoch) refresh();
+      }),
+      eventBus.subscribe(EVENT.REALTIME_RESYNC, refresh),
+      eventBus.subscribe(EVENT.OAUTH_CONNECTIONS_CHANGED, refresh),
+    ];
+    hookReconcileTimer = setInterval(refresh, HOOK_RECONCILE_INTERVAL_MS);
+  },
   teardown(): void {
+    subscriptions.forEach(unsubscribe => unsubscribe());
+    subscriptions = [];
+    if (hookReconcileTimer !== null) {
+      clearInterval(hookReconcileTimer);
+      hookReconcileTimer = null;
+    }
     // Logout / actor switch must not leave one actor's personalization
     // visible to the next sign-in on this device.
     useSettingsStore.getState().resetPersonalization();
@@ -50,6 +88,7 @@ export const settingsRuntime: RuntimeDescriptor = {
       loads.push(applyPersonalizedLanguage());
     }
     await Promise.allSettled(loads);
+    if (actorPtid) await store.loadHooks();
   },
   async reconcile(): Promise<void> {
     const store = useSettingsStore.getState();
@@ -59,5 +98,6 @@ export const settingsRuntime: RuntimeDescriptor = {
       store.loadChatPreferences(),
       store.loadProviderPreferences(),
     ]);
+    await store.loadHooks();
   },
 };

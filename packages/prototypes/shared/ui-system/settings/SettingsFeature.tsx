@@ -45,6 +45,7 @@ import { FilesSection } from './sections/FilesSection';
 import { LogsSection } from './sections/LogsSection';
 import { HelpSection } from './sections/HelpSection';
 import { SettingsScrollPrototype } from './SettingsScrollPrototype';
+import { AgentHooksSection } from './sections/AgentHooksSection';
 import './settings.css';
 
 export type SettingsGroup = 'general' | 'ai' | 'channels' | 'advanced';
@@ -91,7 +92,7 @@ const GROUPS: GroupDef[] = [
   },
   {
     key: 'ai', labelKey: 'group.ai', icon: Sparkles,
-    sections: AI_SECTIONS.filter(entry => !['plugins', 'hooks', 'knowledge'].includes(entry.key)),
+    sections: AI_SECTIONS.filter(entry => !['plugins', 'knowledge'].includes(entry.key)),
   },
   {
     key: 'channels', labelKey: 'group.channels', icon: Send,
@@ -147,9 +148,9 @@ function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, onCom
     case 'memory': return <MemorySection />;
     case 'skills': return <SkillsSection />;
     case 'mcp': return <McpSection />;
-    // These sections are supplied by the next-agent candidate only.
+    case 'hooks': return <AgentHooksSection />;
+    // Withheld sections have no active product entry.
     case 'plugins':
-    case 'hooks':
     case 'knowledge': return null;
     case 'bots': return <BotsSection />;
     case 'lark': return <LarkSection />;

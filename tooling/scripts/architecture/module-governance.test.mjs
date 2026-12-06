@@ -330,6 +330,7 @@ test('current repository satisfies the module registry', () => {
     'agent.chat.minimum-usable',
     'agent.chat.production',
     'agent.mcp.dual-runtime',
+    'agent.tools.builtin-definitions',
     'architecture.module.validate',
     'chat.group.live-media',
     'chat.storage.device-governance',

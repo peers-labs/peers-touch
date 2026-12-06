@@ -6,13 +6,12 @@ import (
 	"crypto/hmac"
 	"crypto/sha1"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net"
-	"os"
-	"os/signal"
 	"strconv"
 	"strings"
-	"syscall"
+	"sync"
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
@@ -25,7 +24,9 @@ import (
 type SubServer struct {
 	opts *Options
 
+	mu      sync.Mutex
 	status  server.Status
+	stopErr error
 	server  *turn.Server
 	udpConn net.PacketConn
 	tcpLis  *net.TCPListener
@@ -35,6 +36,11 @@ type SubServer struct {
 
 // Init initializes TURN server and listeners.
 func (s *SubServer) Init(ctx context.Context, opts ...option.Option) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.status == server.StatusStopped || s.server != nil {
+		return errors.New("TURN server is already initialized or stopped")
+	}
 	for _, opt := range opts {
 		s.opts.Apply(opt)
 	}
@@ -53,10 +59,6 @@ func (s *SubServer) Init(ctx context.Context, opts ...option.Option) error {
 		return fmt.Errorf("TCP listen error: %w", err)
 	}
 
-	// Store references
-	s.udpConn = udpConn
-	s.tcpLis = tcpLis
-
 	// Create TURN server.
 	//
 	// Auth uses RFC-5766 short-term credentials (a.k.a. TURN-REST):
@@ -70,7 +72,7 @@ func (s *SubServer) Init(ctx context.Context, opts ...option.Option) error {
 	// presents, so every TURN allocation was rejected and WebRTC silently
 	// "Fallback"-ed with no media path at all.
 	authSecret := s.opts.AuthSecret
-	s.server, err = turn.NewServer(turn.ServerConfig{
+	turnServer, err := turn.NewServer(turn.ServerConfig{
 		Realm:         s.opts.Realm,
 		LoggerFactory: NewLoggerFactory(),
 		AuthHandler: func(username, realm string, srcAddr net.Addr) ([]byte, bool) {
@@ -101,22 +103,23 @@ func (s *SubServer) Init(ctx context.Context, opts ...option.Option) error {
 		}},
 	})
 
-	return err
+	if err != nil {
+		return errors.Join(err, udpConn.Close(), tcpLis.Close())
+	}
+	s.server = turnServer
+	s.udpConn = udpConn
+	s.tcpLis = tcpLis
+	return nil
 }
 
-// Start begins TURN service and signal handling.
+// Start marks TURN running; the Station runtime owns process signals.
 func (s *SubServer) Start(ctx context.Context, opts ...option.Option) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.status == server.StatusStopped || s.server == nil {
+		return errors.New("TURN server is not initialized or is stopped")
+	}
 	s.status = server.StatusRunning
-
-	// listPeers graceful shutdown
-	go func() {
-		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-		<-sigCh
-		if err := s.Stop(ctx); err != nil {
-			logger.Errorf(ctx, "TURN server stop error: %v", err)
-		}
-	}()
 
 	// logs debug information
 	logger.Infof(ctx, "Starting TURN server\nPort: %d\nRealm: %s\nPublic IP: %s\nAuth Secret: [%t]",
@@ -126,13 +129,18 @@ func (s *SubServer) Start(ctx context.Context, opts ...option.Option) error {
 
 // Stop shuts down listeners and the TURN server.
 func (s *SubServer) Stop(_ context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.status == server.StatusStopped {
+		return s.stopErr
+	}
 	s.status = server.StatusStopping
 	defer func() { s.status = server.StatusStopped }()
 
-	if err := s.server.Close(); err != nil {
-		return err
+	if s.server != nil {
+		s.stopErr = s.server.Close()
 	}
-	return nil
+	return s.stopErr
 }
 
 // Name returns the subserver identifier.
@@ -140,13 +148,19 @@ func (s *SubServer) Name() string { return "turn" }
 
 // Address returns the listening address.
 func (s *SubServer) Address() server.SubserverAddress {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return server.SubserverAddress{
 		Address: []string{s.address},
 	}
 }
 
 // Status returns current server status.
-func (s *SubServer) Status() server.Status { return s.status }
+func (s *SubServer) Status() server.Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status
+}
 
 // Handlers returns HTTP handlers for ICE server configuration.
 // TURN core relay service (UDP/TCP) is handled by pion/turn library and doesn't need HTTP handlers.

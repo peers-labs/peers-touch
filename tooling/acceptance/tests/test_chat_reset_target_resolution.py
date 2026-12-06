@@ -7,7 +7,9 @@ import copy
 import json
 import os
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from tooling.acceptance.core.errors import BlockedError
@@ -367,6 +369,75 @@ class GroupSfuRestartTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "did not become healthy"):
                 reset.restart_acceptance_group_sfu(self.service, self.url)
         wait.assert_called_once_with(1)
+
+class LocalSourceResetTargetTests(unittest.TestCase):
+    def test_local_restart_uses_canonical_make_and_inherits_live_reset_descriptor(self):
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        self.addCleanup(os.close, write_fd)
+        with patch.dict(os.environ, {
+            "PT_MACHINE_LEASE_KIND": "station.reset",
+            "PT_MACHINE_LEASE_FD": str(read_fd),
+        }, clear=True), patch.object(reset.subprocess, "run", return_value=
+            subprocess.CompletedProcess([], 0, stdout="", stderr=""),
+        ) as launch:
+            reset._run_local_station_action("station-stop", timeout=60)
+            reset._run_local_station_action("station", timeout=240)
+            self.assertEqual([call.args[0] for call in launch.call_args_list],
+                             [["make", "station-stop"], ["make", "station"]])
+            for call in launch.call_args_list:
+                self.assertEqual(call.kwargs["pass_fds"], (read_fd,))
+                self.assertEqual(call.kwargs["cwd"], reset.REPO_ROOT)
+                os.fstat(read_fd)
+            launch.return_value = subprocess.CompletedProcess([], 7, stdout="", stderr="original failure")
+            with self.assertRaisesRegex(RuntimeError, "original failure"):
+                reset._run_local_station_action("station", timeout=240)
+
+    def test_local_target_uses_machine_owned_runtime_paths_and_rejects_escape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            profile = {
+                "PT_DEV_PROFILE": "cli-linux", "PT_STATION_MODE": "local",
+                "PT_STATION_URL": "http://127.0.0.1:18380",
+                "PT_MACHINE_WORKSPACE_STATE_ROOT": str(state),
+            }
+            with patch.object(reset, "active_profile_environment", return_value=profile):
+                result = reset._local_source_environment(profile["PT_STATION_URL"], "cli-linux")
+                self.assertEqual(result["PT_ACCEPTANCE_LOCAL_DATABASE"],
+                                 str(state / "runtime/cli-linux/data/station.db"))
+                self.assertEqual(result["PT_ACCEPTANCE_LOCAL_RUNTIME_RECORD"],
+                                 str(state / "runtime/cli-linux/station.json"))
+                with self.assertRaisesRegex(RuntimeError, "target mismatch"):
+                    reset._local_source_environment("http://127.0.0.1:18480", "cli-linux")
+                runtime = state / "runtime/cli-linux"
+                runtime.mkdir(parents=True)
+                (runtime / "data").symlink_to(state, target_is_directory=True)
+                with self.assertRaisesRegex(RuntimeError, "escape"):
+                    reset._local_source_environment(profile["PT_STATION_URL"], "cli-linux")
+
+    def test_local_verifier_rejects_foreign_runtime_before_process_or_version_read(self):
+        profile = {
+            "PT_DEV_PROFILE": "cli-linux", "PT_STATION_MODE": "local",
+            "PT_STATION_URL": "http://127.0.0.1:18380",
+            "PT_MACHINE_WORKSPACE_STATE_ROOT": "/tmp/owned-workspace",
+        }
+        environment = {
+            "PT_ACCEPTANCE_ENVIRONMENT": "cli-linux",
+            "PT_ACCEPTANCE_STATION_URL": profile["PT_STATION_URL"],
+            "PT_ACCEPTANCE_LOCAL_DATA_ROOT": "/tmp/foreign/data",
+            "PT_ACCEPTANCE_LOCAL_DATABASE": "/tmp/foreign/data/station.db",
+            "PT_ACCEPTANCE_LOCAL_CONFIG": "/tmp/foreign/data/station-conf/peers-sqlite.yml",
+            "PT_ACCEPTANCE_LOCAL_RUNTIME_RECORD": "/tmp/foreign/station.json",
+        }
+        with patch.object(reset, "active_profile_environment", return_value=profile), \
+                patch.object(reset, "_station_version") as version:
+            with self.assertRaisesRegex(RuntimeError, "escape"):
+                reset._verify_local_source_station(environment)
+            version.assert_not_called()
+            profile["PT_DEV_PROFILE"] = "foreign"
+            with self.assertRaisesRegex(RuntimeError, "binding changed"):
+                reset._verify_local_source_station(environment)
+            version.assert_not_called()
 
 
 if __name__ == "__main__":

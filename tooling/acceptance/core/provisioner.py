@@ -161,7 +161,13 @@ def resolve_machine_profile_environment(
         )
     if (
         resolved.get("authority") != "machine-control-plane"
-        or profile.get("sourceState") != "tracked-clean"
+        or not (
+            profile.get("sourceState") == "tracked-clean"
+            or (
+                profile.get("sourceState") == "local"
+                and profile.get("stationMode") in {"local", "compose"}
+            )
+        )
     ):
         raise BlockedError(
             reason="Machine Dev profile binding is not authoritative",
@@ -170,7 +176,7 @@ def resolve_machine_profile_environment(
                 owner="machine-profile-binding",
                 recovery_action=f"Reconcile the reviewed Profile binding for {root} through Machine Dev.",
                 resource="profile:machine-control-plane",
-                expected={"authority": "machine-control-plane", "sourceState": "tracked-clean"},
+                expected={"authority": "machine-control-plane", "sourceState": "tracked-clean or validated local"},
                 observed={"authority": resolved.get("authority"), "sourceState": profile.get("sourceState")},
             ),
         )
@@ -213,6 +219,16 @@ def resolve_machine_profile_environment(
                 resource="profile:machine-control-plane",
             )
         values[environment_field] = str(port)
+    state_root = resolved.get("workspaceStateRoot")
+    if profile.get("sourceState") == "local" and (
+        not isinstance(state_root, str) or not Path(state_root).is_absolute()
+    ):
+        raise BlockedError(
+            reason="Machine Dev workspace state root is unavailable",
+            resource="profile:machine-control-plane",
+        )
+    if isinstance(state_root, str) and Path(state_root).is_absolute():
+        values["PT_MACHINE_WORKSPACE_STATE_ROOT"] = state_root
     return profile_name, profile_file, slot, values
 
 
@@ -409,6 +425,7 @@ def resolve_deployment_environment_path(
 
 class EnvironmentProvisioner(ABC):
     environment_id = ""
+    execution_policy = "acceptance"
 
     def __init__(self, contract: EnvironmentContract) -> None:
         if not self.environment_id:

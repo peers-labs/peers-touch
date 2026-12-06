@@ -212,6 +212,8 @@ Security/Resource Owner管sandbox政策；UI管预览。人员映射：OWNER_UNA
 ### 正交轴、默认值与非法组合
 
 - network=blocked/allowlist；默认 blocked。
+- resources=inline/embedded；默认 inline。embedded 只允许嵌入的 data: 样式、
+  图片、字体和媒体依赖，不放开外部网络或脚本。
 - scripts=blocked/approved-sandbox；默认 blocked。
 - handoff=preview/external-open；默认 preview不执行宿主能力。
 
