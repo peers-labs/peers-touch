@@ -16,7 +16,7 @@
 .ptc-bots-form { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: var(--pt-space-md); }
 .ptc-bots-form > .pt-text { grid-column: 2; }
 .ptc-bots-credential, .ptc-bots-binding { display: flex; flex-direction: column; gap: var(--pt-space-md); min-width: 0; }
-.ptc-bots-curl { background: var(--pt-subtle); border: 1px solid var(--pt-border); border-radius: var(--pt-radius-sm); padding: var(--pt-space-sm); font-size: 11.5px; line-height: 1.6; color: var(--pt-secondary); overflow-x: auto; white-space: pre; margin: 0; }
+.ptc-bots-curl { background: var(--pt-subtle); border: 1px solid color-mix(in srgb, var(--pt-text) 6%, transparent); border-radius: var(--pt-radius-sm); padding: 10px 12px; font-size: 11.5px; line-height: 1.6; color: var(--pt-secondary); overflow-x: auto; white-space: pre; margin: 0; }
 .ptc-bots-error { display: flex; align-items: center; gap: var(--pt-space-xs); padding: var(--pt-space-sm); color: var(--pt-warning); }
 .ptc-bots-error > .pt-text { min-width: 0; overflow-wrap: anywhere; flex: 1; }
 .ptc-bots-binding-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--pt-space-xs); width: 100%; }

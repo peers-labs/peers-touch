@@ -103,9 +103,11 @@ def status_item(native: dict, pid: int, help_text: str, menu_title: str = "") ->
             # Observe that same one-shot action while it is in flight; waiting
             # for its reply first prevents the selection that ends tracking.
             opening = _MenuPress(native, item)
-            native["reads"].begin_observation()
         while True:
             if opening:
+                # Each fresh menu scan shares its read cap, while opening
+                # retains the original total action deadline.
+                native["reads"].begin_observation()
                 opening.check()
             menus = _children(native, item)
             retained.extend(menus)

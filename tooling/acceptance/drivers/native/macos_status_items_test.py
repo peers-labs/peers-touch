@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from tooling.acceptance.drivers.native.macos_status_items import status_item
-from tooling.acceptance.drivers.native.macos_ax import AXReadSession
+from tooling.acceptance.drivers.native.macos_ax import AXReadSession, NativeAXReadUnavailable
 
 
 class NativeStatusItemTests(unittest.TestCase):
@@ -116,6 +116,40 @@ class NativeStatusItemTests(unittest.TestCase):
         self.assertEqual(self.presses, [self.item, action])
         self.assertEqual(self.native["reads"].deadline, original_deadline)
         self.native["reads"].begin_observation.assert_called_once()
+
+    def test_slow_opening_keeps_the_remaining_original_operation_budget(self):
+        action = self.open_menu()
+        ax = SimpleNamespace(
+            AXUIElementCreateSystemWide=Mock(return_value=None),
+            AXUIElementSetMessagingTimeout=Mock(return_value=0),
+        )
+        reads = AXReadSession(
+            ax, SimpleNamespace(CFRelease=Mock()), deadline=time.monotonic() + 2.5,
+        )
+        self.native["reads"] = reads
+        copy = self.native["copy_attribute"]
+
+        def bounded_copy(element, name, **kwargs):
+            if time.monotonic() >= reads.read_deadline:
+                raise NativeAXReadUnavailable(name, None, False, 0, deadline_exceeded=True)
+            return copy(element, name, **kwargs)
+
+        def press(element, operation):
+            self.presses.append(element)
+            def invoke():
+                if element is self.item:
+                    time.sleep(1.6)
+                    element["AXSelected"] = True
+                return 0
+            reads._one_shot(element, operation, invoke)
+
+        self.native["copy_attribute"] = bounded_copy
+        self.native["perform_action"] = press
+        original_deadline = reads.deadline
+        self.assertEqual(status_item(self.native, 123, "电脑操作", "查看镜像"), {"pressed": True})
+        self.assertEqual(self.presses, [self.item, action])
+        self.assertEqual(reads.deadline, original_deadline)
+        self.assertLessEqual(reads.read_deadline, original_deadline)
 
     def test_closed_persistent_menu_cannot_supply_selection(self):
         self.open_menu()

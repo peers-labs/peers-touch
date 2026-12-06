@@ -20,8 +20,8 @@
 }
 .ptc-profile-cover-action {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  right: 12px;
+  bottom: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

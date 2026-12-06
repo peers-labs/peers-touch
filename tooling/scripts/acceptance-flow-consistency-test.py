@@ -285,7 +285,7 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
             result = self.call(*arguments)
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn("submit-pipeline: pass", result.stdout)
-            self.assertIn("diagnostic status: COMPLETE", result.stdout)
+            self.assertIn("diagnostic status: COMPLETE", result.stdout, result.stderr)
             self.assertFalse((self.root / "b.executed").exists())
 
     def skill_commands(self, skill: str, replacements: dict[str, str]) -> list[list[str]]:

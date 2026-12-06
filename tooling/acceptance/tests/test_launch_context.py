@@ -1237,7 +1237,7 @@ class LaunchContextProcessTests(unittest.TestCase):
         directory: str,
     ) -> tuple[Path, Path, Path]:
         venv_root = Path(directory) / "acceptance-venv"
-        venv.EnvBuilder(with_pip=False).create(venv_root)
+        venv.EnvBuilder(with_pip=False, symlinks=True).create(venv_root)
         executable = venv_root / "bin" / "python"
         site_packages = (
             venv_root

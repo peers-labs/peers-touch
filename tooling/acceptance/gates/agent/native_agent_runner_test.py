@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 
@@ -119,6 +120,16 @@ class NativeAgentThinkingSetupTests(unittest.TestCase):
         runner.configure_provider = mock.Mock()
         runner.click_primary_navigation = mock.Mock()
         runner.wait_visible_element = mock.Mock()
+        if journey == "computer-use":
+            runner.tauri_driver = SimpleNamespace(
+                launcher=SimpleNamespace(
+                    metadata=SimpleNamespace(application_identity=None),
+                ),
+            )
+            runner.runtime_binding = SimpleNamespace(
+                native_adapter=SimpleNamespace(platform="linux"),
+            )
+            runner.journey_evidence = {}
 
         def harness(method, arguments=None, **kwargs):
             if method == "waitForIdleSessionRuntimes":
