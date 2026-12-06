@@ -1,0 +1,18 @@
+.ptc-cron-toolbar {
+  min-width: 0;
+  min-height: var(--pt-control-normal);
+}
+.ptc-cron-toolbar__identity {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.ptc-cron-toolbar__actions {
+  flex: 0 1 244px;
+  min-width: 80px;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.ptc-cron-toolbar__search {
+  flex: 0 1 200px;
+  min-width: 0;
+}

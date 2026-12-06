@@ -16,6 +16,7 @@ import { makeTranslate, usePrefs, type StringKey } from '../../../prefs';
 import { SEED_CRON_JOBS } from '../ai-settings-data';
 import { SettingsSection } from '../SettingsPrimitives';
 import type { CronJobRecord, CronRunStatus, CronScheduleKind } from '../types';
+import { CronToolbarPrototype } from './CronToolbarPrototype';
 
 const STATUS_LABEL_KEY: Record<CronRunStatus, StringKey> = {
   ok: 'agent.ai.cron.status.ok',
@@ -42,6 +43,7 @@ export function CronSection() {
   const t = makeTranslate(prefs.locale);
   const [jobs, setJobs] = useState<CronJobRecord[]>([...SEED_CRON_JOBS]);
   const [formOpen, setFormOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const [name, setName] = useState('');
   const [prompt, setPrompt] = useState('');
   const [kind, setKind] = useState<CronScheduleKind>('cron');
@@ -85,6 +87,11 @@ export function CronSection() {
     if (job.scheduleKind === 'once') return t('agent.ai.cron.once');
     return t('agent.ai.cron.everyMinutes', { count: job.intervalSec / 60 });
   };
+
+  const filteredJobs = jobs.filter(job =>
+    !search || `${job.name} ${job.description}`.toLowerCase().includes(search.toLowerCase()));
+  const activeCount = jobs.filter(job => job.enabled).length;
+  const pausedCount = jobs.length - activeCount;
 
   const columns = [
     {
@@ -152,12 +159,19 @@ export function CronSection() {
 
   return (
     <SettingsSection iconId="clock" title={t('agent.ai.cron.title')}
-      subtitle={t('agent.ai.cron.subtitle')} testId="cron"
-      actions={(
-        <Button actionId="ai.cron.add-open" emphasis="primary" density="compact"
-          leading={<Icon iconId="plus" size={13} />}
-          label={t('agent.ai.cron.add')} onActivate={() => setFormOpen(open => !open)} />
-      )}>
+      showHeading={false} testId="cron">
+      <CronToolbarPrototype
+        labels={{
+          title: t('agent.ai.cron.title'),
+          active: t('cron.active', { n: activeCount }),
+          paused: pausedCount > 0 ? t('cron.paused', { n: pausedCount }) : undefined,
+          search: t('nav.search'),
+          searchPlaceholder: t('nav.search'),
+          closeSearch: t('search.close'),
+          newJob: t('agent.ai.cron.add'),
+        }}
+        query={search} onQueryChange={setSearch} onCreate={() => setFormOpen(true)}
+      />
       {formOpen && (
         <Flex direction="column" gap={8} className="pa-cron__form" data-pt-cron-form>
           <TextField aria-label={t('agent.ai.cron.name')} placeholder={t('agent.ai.cron.name')}
@@ -196,11 +210,11 @@ export function CronSection() {
           </Flex>
         </Flex>
       )}
-      {jobs.length === 0 ? (
-        <Empty description={t('agent.ai.cron.empty')} />
+      {filteredJobs.length === 0 ? (
+        <Empty description={t(search ? 'search.noResult' : 'agent.ai.cron.empty')} />
       ) : (
         <DataTable<CronJobRecord>
-          rows={jobs}
+          rows={filteredJobs}
           columns={columns}
           rowKey="id"
           data-pt-cron-table

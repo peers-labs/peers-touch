@@ -23,6 +23,8 @@
 展示、配置、列表共用一个分组和行 renderer。
 `ListSection` 提供 title/description/inset/toolbar/actions/footer；
 `ListRow` 提供 label/description/control 和 row/stacked 布局。
+头像放在公共 icon 槽，实体身份行使用 `iconAlign="start"`，与名称和说明
+文字块顶部对齐；默认 `center` 适用于普通语义图标。尾部控件保留原有对齐。
 文件结果行显式使用 `wrap="never"` 保持尾部增删统计与名称同一行；
 名称和路径截断并保留完整 title。一般偏好行仍采用默认 auto 换行。
 Topic 批量选择采用公共 `Checkbox.presentation="row"`；

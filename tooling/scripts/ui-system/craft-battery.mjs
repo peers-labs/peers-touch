@@ -38,6 +38,15 @@ export function craftBatterySource(rootSelector) {
       const cls = (el.getAttribute('class') || '').split(/\\s+/).filter(Boolean).slice(0, 2).join('.');
       return (el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (id ? '#' + id : '')).slice(0, 80);
     };
+    // Entity avatars begin at the same top edge as their complete identity copy.
+    root.querySelectorAll('.pt-list-row[data-icon-align="start"]').forEach(row => {
+      if (!visible(row)) return;
+      const main = row.querySelector(':scope > .pt-list-row-main');
+      const icon = main?.querySelector(':scope > .pt-list-row-icon');
+      const text = main?.querySelector(':scope > .pt-list-row-text');
+      if (icon && text && Math.abs(box(icon).top - box(text).top) > 1)
+        flag('list-identity-top-alignment', describe(row), { iconTop: box(icon).top, textTop: box(text).top });
+    });
     // Plain cards share their parent surface, including when nested.
     root.querySelectorAll('.pt-card[data-appearance="plain"]').forEach(el => {
       if (!visible(el)) return;
@@ -70,6 +79,19 @@ export function craftBatterySource(rootSelector) {
       if (slash) return parseFloat(slash[1]);
       return rgbaAlpha(value);
     };
+    root.querySelectorAll('.sk-identity').forEach(identity => {
+      const cover = identity.querySelector('.ptc-profile-cover-frame');
+      const avatar = identity.querySelector('.sk-identity-avatar');
+      const image = avatar?.querySelector('.pt-avatar');
+      if (!cover || !avatar || !image || !visible(cover) || !visible(image)) return;
+      const firstShadow = cs(image).boxShadow.split(/,(?![^(]*[)])/)[0];
+      const spread = Math.max(0, parseFloat(firstShadow.match(/-?[0-9.]+px/g)?.[3] || '0'));
+      const leftGap = box(image).left - spread - box(cover).left;
+      if (leftGap < 7)
+        flag('profile-cover-avatar-left-edge-collision', describe(avatar), { leftGap });
+      if (box(image).top >= box(cover).bottom - 1)
+        flag('profile-cover-avatar-overlap-missing', describe(avatar), { avatarTop: box(image).top, coverBottom: box(cover).bottom });
+    });
     const choices = [...root.querySelectorAll('.pt-select-popover')];
     if (root.matches('.pt-select-popover')) choices.unshift(root);
     choices.forEach(choice => {
@@ -127,16 +149,25 @@ export function craftBatterySource(rootSelector) {
         flag('select-clear-menu-row', describe(trigger));
     });
     root.querySelectorAll('.pt-collapsible').forEach(disclosure => {
-      const trigger = disclosure.querySelector(':scope > .pt-collapsible-trigger');
+      const heading = disclosure.querySelector(':scope > .pt-collapsible-heading');
+      const trigger = heading?.querySelector(':scope > .pt-collapsible-trigger');
       if (!trigger || !visible(trigger)) return;
-      const indicator = trigger.querySelector('.pt-collapsible-indicator'), label = trigger.querySelector('.pt-collapsible-label');
+      const indicator = trigger.querySelector('.pt-collapsible-indicator');
+      const titleAction = heading.querySelector(':scope > .pt-collapsible-title-action');
+      const label = trigger.querySelector('.pt-collapsible-label') || titleAction;
       const panel = disclosure.querySelector(':scope > .pt-collapsible-panel');
       if (!indicator || !label) { flag('disclosure-content-tracks-missing', describe(trigger)); return; }
+      [heading, trigger, titleAction].filter(Boolean).forEach(control => {
+        if (visible(control) && (colorAlpha(cs(control).backgroundColor) > 0 || cs(control).backgroundImage !== 'none'))
+          flag('disclosure-heading-added-fill', describe(control));
+      });
       const i = box(indicator), l = box(label), t = box(trigger), s = cs(trigger);
       const rtl = s.direction === 'rtl', gap = parseFloat(s.columnGap);
       const titleGap = rtl ? i.left - l.right : l.left - i.right;
-      if (Math.abs(i.width - 14) > 1 || Math.abs(titleGap - gap) > 1 || s.textAlign !== 'start')
+      if (Math.abs(i.width - 14) > 1 || (!titleAction && Math.abs(titleGap - gap) > 1) || s.textAlign !== 'start')
         flag('disclosure-title-tracks', describe(trigger), { titleGap, gap, width: i.width });
+      if (Math.abs(parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) > 1)
+        flag('disclosure-heading-asymmetric-inset', describe(trigger));
       const expanded = disclosure.dataset.open === 'true';
       const motion = disclosure.dataset.disclosureMotion === 'height';
       // Height motion keeps the panel mounted during its exit. Its original
@@ -149,7 +180,7 @@ export function craftBatterySource(rootSelector) {
       // Inline disclosures place the indicator outside the prose column;
       // their panel follows the label/content edge, not that external glyph.
       const panelEdge = disclosure.dataset.appearance === 'inline'
-        ? (rtl ? l.right : l.left) : (rtl ? t.right : t.left);
+        ? (rtl ? l.right : l.left) : (rtl ? box(heading).right : box(heading).left);
       if (expanded && panel && visible(panel) && Math.abs((rtl ? box(panel).right : box(panel).left) - panelEdge) > 1)
         flag('disclosure-panel-edge', describe(trigger));
     });
@@ -238,6 +269,11 @@ export function craftBatterySource(rootSelector) {
     });
     // Shared search motion never moves the field; focus tint is UI-owned.
     root.querySelectorAll('[data-appearance="search"]').forEach(el => {
+      if (visible(el) && el.classList.contains('pt-field-frame') && el.dataset.density === 'normal') {
+        const expected = parseFloat(cs(el).getPropertyValue('--pt-control-normal'));
+        if (Number.isFinite(expected) && Math.abs(box(el).height - expected) > 1)
+          flag('search-normal-control-height', describe(el), { actual: box(el).height, expected });
+      }
       if (!visible(el)) return;
       const s = cs(el);
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -36,6 +36,9 @@ The list uses the same inset `ListSection`, compact Secondary add button and
 flat `ListRow` as Channels. Bot identity, state, publishing ID and rate limit
 precede the subordinate Agent binding. Enablement and automatic replies remain
 separate controls. Revoked rows preserve the action track but offer no actions.
+The Bot avatar uses the public leading icon slot with `iconAlign="start"`,
+aligned to the top of the name and description block. Additional description
+lines do not move the avatar down; Channels follows the same identity grammar.
 
 Initial loading, failed acquisition, successful empty and loaded rows are
 distinct. There is no manual Refresh. Mutations update confirmed data and

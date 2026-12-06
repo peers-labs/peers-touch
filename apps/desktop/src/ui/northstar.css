@@ -642,6 +642,7 @@
   position: relative;
   z-index: 1;
   margin-top: -38px;
+  margin-inline-start: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2338,115 +2339,6 @@
   min-width: 90px;
 }
 
-/* Encryption recovery settings */
-.sc-recovery-phrase {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-start;
-  width: 100%;
-}
-.sc-recovery-phrase__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-}
-.sc-recovery-phrase__actions {
-  display: inline-flex;
-  gap: 8px;
-}
-/* North-star .sk-recovery-phrase ol parity: one quiet tile holds the whole
-   list; words are plain mono rows inside it, never individual cards. */
-.sc-recovery-phrase__grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px 14px;
-  width: 100%;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--pt-subtle);
-}
-.sc-recovery-phrase__word {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-.sc-recovery-phrase__index {
-  font-size: 10px;
-  min-width: 16px;
-  text-align: right;
-  flex-shrink: 0;
-}
-.sc-recovery-phrase__word-text {
-  min-width: 0;
-}
-.sc-recovery-phrase__word-text .pt-text {
-  font-size: 12.5px;
-  color: var(--pt-text);
-  font-family: var(--pt-mono, monospace);
-}
-.sc-recovery-phrase__hidden {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 80px;
-  border-radius: 10px;
-  background: var(--pt-subtle);
-  border: 1px dashed var(--pt-border);
-}
-.sc-recovery-restore {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-top: 8px;
-}
-.sc-recovery-restore__field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.sc-recovery-restore__field-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.sc-recovery-restore__input {
-  font-family: var(--pt-mono, monospace);
-  font-size: 13px;
-}
-.sc-recovery-status {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.sc-recovery-status__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.sc-recovery-status__title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.sc-recovery-status__ok { color: var(--pt-success); }
-.sc-recovery-status__idle { color: var(--pt-muted); }
-.sc-recovery-status__warn { color: var(--pt-warning); }
-.sc-recovery-status__error {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
-}
-.sc-recovery-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
 /* Chat storage settings */
 .sc-storage-status {
   display: flex;
@@ -2604,10 +2496,6 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-.sc-cron-search {
-  margin-bottom: 16px;
-  max-width: 360px;
 }
 .sc-cron-loading,
 .sc-cron-empty {

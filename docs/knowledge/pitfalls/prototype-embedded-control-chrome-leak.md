@@ -122,6 +122,21 @@ shared leading glyph and wrapping title; Accordion uses the same owner.
 Settings AI navigation and MCP advanced forms compose Collapsible, with no
 native details/summary or page-owned disclosure chrome.
 
+Network 的折叠标题曾在悬停时画整行灰底，compact 按下和独立标题操作也存在同源填充。
+共享 Disclosure 现在保持透明，仅用文字、箭头与键盘焦点反馈；Accordion 复用同一规则。
+`disclosure-heading-added-fill` 与 `disclosure-heading-asymmetric-inset` 检查真实标题状态。
+探针沿当前 heading 查找触发器，不能继续用已退役的直属 trigger 选择器而静默跳过。
+复验默认、悬停、按下、展开、键盘焦点及长标题，覆盖普通、紧凑、内联和标题操作；
+注入一处旧灰底确认探针确实拒绝。左右内距相等，状态变化不得移动文字。
+
+账号身份卡的反馈是头像左边界与封面左边线重合，曾被误解成取消上下重叠。
+头像保留原来的 `-38px` 上边距和分隔外圈，仅沿横向内缩，具体几何引用
+[身份布局合同](../../architecture/platform/client/ui-system/prototype/north-star-frame.md)。
+`profile-cover-avatar-left-edge-collision` 比较头像外圈与图片区的真实左边线；
+`profile-cover-avatar-overlap-missing` 防止再次把头像整体下移。
+原型和生产宿主需分别覆盖空态、上传中、完成态，不能用取消上下重叠来掩盖左边界碰撞。
+移动端 Hero 的独立布局不由此探针判断。
+
 The battery checks actual caption/chevron edges, title/panel alignment and
 retired native settings markup. Check short/long values, both appearances,
 both themes and narrow width. Collapse/reopen must retain drafts; validation
@@ -277,6 +292,11 @@ Leading icons, action tracks and canonical-name metadata retain their geometry.
 Compare root and next-row rectangles before editing, after long input and after
 Escape, in both themes and narrow layouts. The craft battery also compares the
 focused frame to its retained slot and checks identical typography.
+
+Cron 的就地搜索曾把 36px 工具栏撑到 39px：普通输入的最小高度与纵向留白
+叠进了搜索外框。normal 搜索现在由公共外框使用同密度控件高度，内部输入只填充
+该框。`search-normal-control-height` 检查完整外框；复验展开、筛选、Escape 和关闭，
+对比工具栏与「+」按钮的矩形，不以 CSS 声明代替实测。
 
 ## Crosswalks
 

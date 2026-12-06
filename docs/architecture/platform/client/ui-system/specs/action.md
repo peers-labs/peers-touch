@@ -114,6 +114,10 @@ specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、
 
 紧凑工具操作。消息复制、行尾更多、头部搜索；高风险删除需可见名称或确认；常用动作可加 Tooltip。相邻选择：主要承诺用文本 Button；持久开关用 ToggleButton。
 
+所在界面与图标已能明确操作对象和意图时，只显示图标。例如 Cron 页的新增用
+quiet「+」，不用「New Job」文字。IconButton 仍须提供可访问名称与提示；
+意图不明确的操作继续使用文本 Button。
+
 来源公共值逐项归属见 [符号处置](../public-symbol-dispositions.md#ui.spec.actionicon)；Provider、聚合入口和子槽位不是额外的独立控件。
 
 ### Anatomy 与状态所有权
