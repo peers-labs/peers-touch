@@ -72,6 +72,7 @@ import {
   ToolExecutionOwner,
   SubmitTurnDirectionRequestSchema,
   BrowserArtifactSourceSchema,
+  ToolArtifactSourceSchema,
 } from '../../gen/proto/domain/agent/agent_pb';
 import {
   AdvanceCapabilityAcceptanceScenarioClockRequestSchema,
@@ -33734,6 +33735,7 @@ export function installAcceptanceHarness(): void {
       agentId, includeEdit = false, includeCommand = false, includeList = false, includeWrite = true,
       includeCoding = false,
       includeBrowserScreenshot = false, includeBrowserInteract = false,
+      includeComputerUse = false,
     }: {
       agentId: string;
       includeEdit?: boolean;
@@ -33743,9 +33745,13 @@ export function installAcceptanceHarness(): void {
       includeCoding?: boolean;
       includeBrowserScreenshot?: boolean;
       includeBrowserInteract?: boolean;
+      includeComputerUse?: boolean;
     }) {
       const bindings = [];
-      const tools: [string, string, CapabilityApprovalPolicy][] = includeBrowserScreenshot ? [
+      const tools: [string, string, CapabilityApprovalPolicy][] = includeComputerUse ? [
+        ['computer_list_windows', 'computer.observe', CapabilityApprovalPolicy.AUTO],
+        ['computer_click', 'computer.interact', CapabilityApprovalPolicy.AUTO],
+      ] : includeBrowserScreenshot ? [
         ['browser_screenshot', 'browser.observe', CapabilityApprovalPolicy.AUTO],
       ] : includeBrowserInteract ? [] : [
         ['local_file_read', 'filesystem.read', CapabilityApprovalPolicy.AUTO],
@@ -33796,10 +33802,15 @@ export function installAcceptanceHarness(): void {
       if (!includeReadScope) return evidenceValue(response);
       return {
         artifacts: evidenceValue(response.artifacts),
-        readScopes: response.artifacts.filter((artifact) => artifact.browserSource).map((artifact) => ({
+        readScopes: response.artifacts.filter((artifact) => artifact.browserSource || artifact.toolSource).map((artifact) => ({
           artifact_id: artifact.artifactId,
           conversation_id: conversationId,
-          expected_browser_source: Array.from(toBinary(BrowserArtifactSourceSchema, artifact.browserSource!)),
+          ...(artifact.browserSource ? {
+            expected_browser_source: Array.from(toBinary(BrowserArtifactSourceSchema, artifact.browserSource)),
+          } : {}),
+          ...(artifact.toolSource ? {
+            expected_tool_source: Array.from(toBinary(ToolArtifactSourceSchema, artifact.toolSource)),
+          } : {}),
         })),
       };
     },

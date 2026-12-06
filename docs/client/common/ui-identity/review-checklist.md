@@ -57,6 +57,11 @@ The goal is to catch "functionally correct but visually assembled" UI before it 
 - [ ] Page canvas, content rail, action rail, trust rail, and recovery layer are identifiable.
 - [ ] No unexplained large gutter or detached side void exists.
 - [ ] Header, tabs, CTA, composer, and content align to one grid.
+- [ ] The task's primary visual anchors and containing frame are identified.
+  At each fixed viewport, their x/y/width/height remain within 1 CSS pixel across
+  loading, phase changes, errors, recovery, content growth and internal scrolling.
+  Evidence includes transition frames; each phase must not recenter independently
+  ([layout.md §3.1](./layout.md#31-symmetry-and-repeated-row-tracks)).
 - [ ] Continuous content has a continuous surface model.
 - [ ] Vertical rhythm follows one spacing scale; inputs/controls are sized to
   their content (no oversized fixed-min-height empty box that splits placeholder

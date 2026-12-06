@@ -160,6 +160,8 @@ def press_panel_button(
                 ]
                 if len(panels) > 1:
                     return {"pressed": False, "error": "native panel ownership is ambiguous"}
+                if not panels:
+                    return observation
                 if panels:
                     panel = panels[0]
                     if not raised:

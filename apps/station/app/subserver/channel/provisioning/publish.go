@@ -54,6 +54,22 @@ func (d *developerClient) publish(
 	if err != nil || respCode(verList) != 0 {
 		return 0, userID, fmt.Errorf("list versions failed: %s", respSummary(verList))
 	}
+	if d.releaseVersionID != "" {
+		for _, v := range asMapSlice(respData(verList)["versions"]) {
+			if asString(v["versionId"]) != d.releaseVersionID && asString(v["versionID"]) != d.releaseVersionID {
+				continue
+			}
+			switch int(asFloat(v["versionStatus"])) {
+			case 2:
+				return publishOnline, userID, nil
+			case 1:
+				return publishReviewRequired, userID, nil
+			default:
+				return 0, userID, fmt.Errorf("this setup's release %s is not submitted; resolve it in the developer console", d.releaseVersionID)
+			}
+		}
+		return 0, userID, fmt.Errorf("this setup's release %s is unavailable; check it in the developer console", d.releaseVersionID)
+	}
 	newVersion := "0.0.1"
 	previousVersion := ""
 	for _, v := range asMapSlice(respData(verList)["versions"]) {
@@ -105,6 +121,12 @@ func (d *developerClient) publish(
 	versionID := respString(versionResp, "data", "versionId")
 	if versionID == "" {
 		return 0, userID, fmt.Errorf("version id missing")
+	}
+	d.releaseVersionID = versionID
+	if d.onRelease != nil {
+		if err := d.onRelease(versionID); err != nil {
+			return 0, userID, fmt.Errorf("save setup release before submission: %w", err)
+		}
 	}
 
 	approval, err := d.postJSON(ctx, "/approval_nodes/get/"+appID, map[string]any{

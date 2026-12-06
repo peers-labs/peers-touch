@@ -144,12 +144,69 @@ describe('Lark binding authentication and recovery', () => {
     render({ ...initial, entry: 'account' });
     act(() => document.querySelector<HTMLButtonElement>('[data-action-id="lark-binding.begin"]')?.click());
     expect(onAction).toHaveBeenCalledExactlyOnceWith('begin');
-    expect(document.querySelector('.ptc-lark-binding-qr-content')).toBeNull();
+    expect(document.querySelector('.ptc-lark-binding-qr-content')).not.toBeNull();
+    expect(document.querySelector('.ptc-lark-binding-qr-content svg[role="img"]')).toBeNull();
     render({ ...initial, entry: 'account', phase: 'wait_scan', qrValue: 'peers-touch://preview' });
     expect(document.querySelector('.ptc-lark-binding-qr-content')).not.toBeNull();
     render({ ...initial, entry: 'account', error: 'Login unavailable' });
     expect(document.querySelector('.ptc-lark-binding-qr-content')).toBeNull();
     expect(document.querySelector('[role="alert"]')?.textContent).toBe('Login unavailable');
+  });
+  it('dismisses explicit-start feedback before the parent while the host still awaits a QR', () => {
+    render({ ...initial, entry: 'account' });
+    const begin = document.querySelector<HTMLButtonElement>('[data-action-id="lark-binding.begin"]')!;
+    act(() => begin.click());
+    expect(document.querySelector('.ptc-lark-binding-qr-content')).not.toBeNull();
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(document.querySelector('.ptc-lark-binding-qr-content')).toBeNull();
+    expect(document.activeElement).toBe(begin);
+    expect(onAction).toHaveBeenCalledExactlyOnceWith('begin');
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(onAction.mock.calls).toEqual([['begin'], ['close']]);
+  });
+  it('keeps saved-account restoration silent until an explicit login request', () => {
+    render({ ...initial, entry: 'account', phase: 'account_loading' });
+    expect(document.querySelector('.ptc-lark-binding-qr-content')).toBeNull();
+    expect(document.querySelector('.ptc-lark-binding-account')?.textContent).toContain('正在读取账号');
+    render({ ...initial, entry: 'account', phase: 'account_ready',
+      account: { name: 'Restored account', tenantName: 'Restored tenant' } });
+    expect(document.querySelector('.ptc-lark-binding-qr-content')).toBeNull();
+    expect(onAction).not.toHaveBeenCalled();
+  });
+  it.each(['escape', 'back'] as const)(
+    'preserves %s dismissal when the pending start supplies its late QR', dismissal => {
+      const model: LarkBindingModel = { ...initial, entry: 'account' };
+      render(model);
+      act(() => document.querySelector<HTMLButtonElement>('[data-action-id="lark-binding.begin"]')!.click());
+      render({ ...model, busy: true });
+      expect(document.querySelector('.ptc-lark-binding-qr-content')).not.toBeNull();
+      if (dismissal === 'escape') {
+        act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      } else {
+        act(() => document.querySelector<HTMLButtonElement>('[data-action-id="lark-binding.hide-qr"]')!.click());
+      }
+      expect(document.querySelector('.ptc-lark-binding-qr-content')).toBeNull();
+      render({ ...model, busy: true, phase: 'wait_scan', qrValue: 'peers-touch://same-login' });
+      expect(document.querySelector('.ptc-lark-binding-qr-content')).toBeNull();
+      const reopen = document.querySelector<HTMLButtonElement>('[data-action-id="lark-binding.show-qr"]')!;
+      expect(document.activeElement).toBe(reopen);
+      act(() => reopen.click());
+      expect(document.querySelector('.ptc-lark-binding-qr-content svg[role="img"]')).not.toBeNull();
+      expect(onAction).toHaveBeenCalledExactlyOnceWith('begin');
+    },
+  );
+  it('opens a new login after a dismissed attempt fails', () => {
+    const model: LarkBindingModel = { ...initial, entry: 'account' };
+    render(model);
+    act(() => document.querySelector<HTMLButtonElement>('[data-action-id="lark-binding.begin"]')!.click());
+    act(() => document.querySelector<HTMLButtonElement>('[data-action-id="lark-binding.hide-qr"]')!.click());
+    render({ ...model, error: 'Start failed' });
+    render(model);
+    act(() => document.querySelector<HTMLButtonElement>('[data-action-id="lark-binding.begin"]')!.click());
+    expect(document.querySelector('.ptc-lark-binding-qr-content')).not.toBeNull();
+    render({ ...model, phase: 'wait_scan', qrValue: 'peers-touch://new-login' });
+    expect(document.querySelector('.ptc-lark-binding-qr-content svg[role="img"]')).not.toBeNull();
+    expect(onAction.mock.calls).toEqual([['begin'], ['begin']]);
   });
   it.each<LarkBindingPhase>(['provisioning', 'wait_admin', 'wait_identity', 'reauth_required', 'failed', 'expired', 'cancelled'])(
     'retains app identity and hides the old QR in %s', phase => {

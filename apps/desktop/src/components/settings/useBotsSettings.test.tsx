@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { createInstance } from 'i18next';
+import { I18nextProvider } from 'react-i18next';
+import { UIProvider } from '@peers-touch/ui';
+import { BotsSurface } from '@peers-touch/ui-composite/bots';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import enSettings from '../../../../../packages/locales/en/settings.json';
+import zhSettings from '../../../../../packages/locales/zh-CN/settings.json';
 import { useBotsSettings } from './useBotsSettings';
 
 const f = vi.hoisted(() => ({
@@ -10,7 +16,6 @@ const f = vi.hoisted(() => ({
     botUploadAvatar: vi.fn(), botSetProfile: vi.fn() },
   settings: { agents: [{ id: 'helper', name: 'Helper' }], error: null as string | null, loadAgents: vi.fn() },
   session: { sessionEpoch: 1 },
-  i18n: { language: 'en' },
   error: vi.fn(), success: vi.fn(),
   loadPeerProfile: vi.fn(),
 }));
@@ -19,7 +24,6 @@ vi.mock('../../store/settings', () => ({ useSettingsStore: Object.assign(
   (selector: (state: typeof f.settings) => unknown) => selector(f.settings), { getState: () => f.settings }) }));
 vi.mock('../../store/session', () => ({ useSessionStore: Object.assign(
   (selector: (state: typeof f.session) => unknown) => selector(f.session), { getState: () => f.session }) }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: f.i18n }) }));
 vi.mock('../../ui/feedback', () => ({ notifyError: f.error, notifySuccess: f.success }));
 vi.mock('../../store/socialChat', () => ({ useSocialChatStore: { getState: () => ({ loadPeerProfile: f.loadPeerProfile }) } }));
 const bot = { botPtid: 'build', name: 'Build', publishingId: 'program/build', state: 2, rateLimitPerMinute: 60 };
@@ -29,16 +33,27 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 let root: Root, container: HTMLDivElement, host: ReturnType<typeof useBotsSettings>;
-function Harness() { host = useBotsSettings(); return null; }
-const render = () => act(() => root.render(<Harness />));
+const i18n = createInstance();
+function Harness() {
+  host = useBotsSettings();
+  return <BotsSurface model={host.model} intents={host.intents}
+    locale={i18n.language.startsWith('zh') ? 'zh' : 'en'} />;
+}
+const render = () => act(() => root.render(
+  <I18nextProvider i18n={i18n}><UIProvider><Harness /></UIProvider></I18nextProvider>,
+));
 const settle = () => act(async () => { await Promise.resolve(); });
 async function action(action: Parameters<typeof host.intents.onAction>[0], id?: string) {
   await act(async () => { await host.intents.onAction(action, id); });
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
   vi.resetAllMocks();
-  f.session.sessionEpoch = 1; f.settings.error = null; f.i18n.language = 'en';
+  await i18n.init({ lng: 'en', fallbackLng: 'en', ns: ['settings'], defaultNS: 'settings',
+    keySeparator: false, resources: { en: { settings: enSettings }, 'zh-CN': { settings: zhSettings } } });
+  f.session.sessionEpoch = 1; f.settings.error = null;
   f.api.botList.mockResolvedValue({ bots: [bot] });
   f.settings.loadAgents.mockResolvedValue({ status: 'loaded' });
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
@@ -220,8 +235,50 @@ describe('Bot owner-scoped reads and management', () => {
     render(); await settle();
     f.api.botRotateSecret.mockResolvedValue({ secret: 'pt-test-only:current-secret' });
     await action('rotate-open', 'build'); await action('rotate-submit');
-    f.i18n.language = 'zh-CN'; render(); await settle();
+    await act(async () => { await i18n.changeLanguage('zh-CN'); });
+    await settle();
     expect(host.model.credential?.secret).toBe('pt-test-only:current-secret');
+    expect(f.api.botList).toHaveBeenCalledTimes(1);
+  });
+  it('reprojects a failed acquisition through real settings resources without another read', async () => {
+    f.api.botList.mockRejectedValueOnce(new Error('Station offline'));
+    render(); await settle();
+    expect(container.querySelector('[role=alert]')?.textContent).toBe('Could not load bots. Station offline');
+    await act(async () => { await i18n.changeLanguage('zh-CN'); });
+    expect(container.querySelector('[role=alert]')?.textContent).toBe('机器人加载失败。 Station offline');
+    expect(f.api.botList).toHaveBeenCalledTimes(1);
+    expect(f.api.botCreate).not.toHaveBeenCalled();
+  });
+  it('keeps issued credentials and saved data while translating failed readback without another mutation', async () => {
+    render(); await settle();
+    const created = { ...bot, botPtid: 'new', name: 'New' };
+    f.api.botCreate.mockResolvedValue({ bot: created, secret: 'pt-test-only:issued', ingressUrl: '/message-ingress/new' });
+    f.api.botList.mockRejectedValueOnce(new Error('Read failed'));
+    act(() => host.intents.onName('New'));
+    await action('create-submit');
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('The change was saved');
+    const credential = document.querySelector<HTMLInputElement>('[data-bot-cred-secret]');
+    expect(credential?.value).toBe('pt-test-only:issued');
+    await act(async () => { await i18n.changeLanguage('zh-CN'); });
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('操作已保存，但列表更新失败。 Read failed');
+    expect(document.querySelector('[data-bot-cred-secret]')).toBe(credential);
+    expect(credential?.value).toBe('pt-test-only:issued');
+    expect(host.model.bots).toContainEqual(created);
+    expect(f.api.botCreate).toHaveBeenCalledTimes(1);
+    expect(f.api.botList).toHaveBeenCalledTimes(2);
+  });
+  it('uses the current settings language for avatar feedback after an asynchronous profile update', async () => {
+    render(); await settle();
+    const profile = deferred<void>();
+    f.api.pickImageFile.mockResolvedValue('/tmp/avatar.png');
+    f.api.botUploadAvatar.mockResolvedValue({ url: '/avatars/new' });
+    f.api.botSetProfile.mockResolvedValue({ bot });
+    f.loadPeerProfile.mockReturnValueOnce(profile.promise);
+    act(() => { void host.intents.onAction('avatar', 'build'); });
+    await settle();
+    await act(async () => { await i18n.changeLanguage('zh-CN'); profile.resolve(); });
+    expect(f.success).toHaveBeenCalledWith('头像已更新');
+    expect(f.api.botSetProfile).toHaveBeenCalledTimes(1);
     expect(f.api.botList).toHaveBeenCalledTimes(1);
   });
 });

@@ -12,16 +12,21 @@ from pathlib import Path
 MAX_FILE_BYTES = 32 * 1024 * 1024
 
 
+def contained_actor_file(root: Path, value: str) -> Path:
+    candidate = Path(value)
+    if (
+        not candidate.is_absolute() or candidate == root
+        or root not in candidate.parents or ".." in candidate.parts
+        or any(item.is_symlink() or getattr(item, "is_junction", lambda: False)()
+               for item in (candidate, *candidate.parents))
+    ):
+        raise ValueError("Native file must remain inside its actor root without symlinks or junctions")
+    return candidate
+
+
 def actor_file_request(root: Path, operation: str, path: str, argument: str = "") -> dict:
     def contained(value: str) -> Path:
-        candidate = Path(value)
-        if (
-            not candidate.is_absolute() or candidate == root
-            or root not in candidate.parents or ".." in candidate.parts
-            or any(item.is_symlink() for item in (candidate, *candidate.parents))
-        ):
-            raise ValueError("Native file must remain inside its actor root without symlinks")
-        return candidate
+        return contained_actor_file(root, value)
 
     source = contained(path)
     if operation == "mkdir":

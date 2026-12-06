@@ -648,7 +648,7 @@ func TestToolLoopBudgetStopsProviderContinuationAtBound(t *testing.T) {
 	}
 }
 
-func TestToolLoopBudgetStopsProviderContinuationAtIdenticalBound(t *testing.T) {
+func TestToolLoopBudgetAllowsContinuationAtIdenticalBound(t *testing.T) {
 	state := &toolLoopBudgetState{
 		total: 1,
 		identical: map[string]uint32{
@@ -659,14 +659,24 @@ func TestToolLoopBudgetStopsProviderContinuationAtIdenticalBound(t *testing.T) {
 		MaxToolCalls:          10,
 		MaxIdenticalToolCalls: 1,
 	}
-	providerCalls := 0
 
-	if err := state.exhaustionBeforeContinuation("turn-identical-budget", budget); err == nil {
-		providerCalls++
+	if err := state.exhaustionBeforeContinuation("turn-identical-budget", budget); err != nil {
+		t.Fatalf("completed identical call blocked a final answer or different tool: %v", err)
 	}
 
-	if providerCalls != 0 {
-		t.Fatalf("provider continuation executed %d times beyond the identical-call bound", providerCalls)
+	err := state.admit("turn-identical-budget", budget, []toolCallEntry{{
+		ToolName: "skills_list", Arguments: `{}`,
+	}})
+	if reason, ok := runtimeBudgetExhaustionReason(err); !ok || reason != maxIdenticalToolCallsExhaustedReason {
+		t.Fatalf("the next identical call was not rejected at admission: %v", err)
+	}
+	if state.total != 1 || state.identical[toolCallBudgetKey("skills_list", hashBytes([]byte(`{}`)))] != 1 {
+		t.Fatalf("rejected identical call changed the original counters: %+v", state)
+	}
+	if err := state.admit("turn-identical-budget", budget, []toolCallEntry{{
+		ToolName: "skills_list", Arguments: `{"page":2}`,
+	}}); err != nil {
+		t.Fatalf("different authorized call was blocked by an exhausted identical key: %v", err)
 	}
 }
 

@@ -33,6 +33,7 @@ pub struct LocalCapabilityExecutor {
     actor_ptid: String,
     contracts: HashMap<String, CapabilityContract>,
     browser: Option<Arc<AgentBrowserBridge>>,
+    computer: Option<Arc<crate::application::computer_use::ComputerUseBridge>>,
     execution_attempts: AtomicU64,
     /// Machine-local per-session shell authorization shared with the
     /// supervisor so the user can raise/lower it without rebuilding the
@@ -74,6 +75,8 @@ impl LocalCapabilityExecutor {
                     | "skill.resource.read"
                     | "browser.observe"
                     | "browser.interact"
+                    | "computer.observe"
+                    | "computer.interact"
             ) && !is_mcp_capability_id(&contract.capability_id)
                 && !is_connector_capability_id(&contract.capability_id)
                 && !is_plugin_capability_id(&contract.capability_id)
@@ -112,6 +115,7 @@ impl LocalCapabilityExecutor {
             actor_ptid: actor_ptid.to_string(),
             contracts: indexed,
             browser,
+            computer: None,
             execution_attempts: AtomicU64::new(0),
             shell_mode,
         })
@@ -119,6 +123,20 @@ impl LocalCapabilityExecutor {
 
     pub fn execution_attempt_count(&self) -> u64 {
         self.execution_attempts.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn with_computer_use(
+        mut self,
+        computer: Option<Arc<crate::application::computer_use::ComputerUseBridge>>,
+    ) -> Self {
+        self.computer = computer;
+        self
+    }
+
+    pub(crate) fn computer_use(
+        &self,
+    ) -> Option<&Arc<crate::application::computer_use::ComputerUseBridge>> {
+        self.computer.as_ref()
     }
 
     fn shell_mode(&self) -> tools::ShellMode {
@@ -197,6 +215,13 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
                     record_side_effect_start()?;
                     let bridge = self.browser.as_ref().ok_or("BROWSER_BRIDGE_UNAVAILABLE")?;
                     bridge.execute(request, &arguments, control.clone())?
+                }
+                "computer.observe" | "computer.interact" => {
+                    self.computer.as_ref().ok_or("COMPUTER_DRIVER_UNAVAILABLE")?.execute(
+                        request, &arguments,
+                        control.clone().ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_REQUIRED")?,
+                        record_side_effect_start,
+                    )?
                 }
                 capability_id if is_mcp_capability_id(capability_id) => {
                     record_side_effect_start()?;

@@ -18,11 +18,14 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
   const form = m.phase === 'form' || accountReady || loginPending;
   const scanning = m.phase === 'wait_scan';
   const [qrOpen, setQrOpen] = useState(false);
+  const qrDismissed = useRef(false);
+  const hideQr = () => { qrDismissed.current = true; setQrOpen(false); };
+  const companionVisible = qrOpen && (loginPending || entry);
   const loginRef = useRef<HTMLButtonElement>(null);
   const qrBackRef = useRef<HTMLButtonElement>(null);
   const hadQr = useRef(false);
   useEffect(() => {
-    if (qrOpen && loginPending) {
+    if (companionVisible) {
       // The compact companion covers the form, so its hidden trigger cannot
       // retain keyboard focus. Wide windows keep the original focus.
       const trigger = loginRef.current;
@@ -31,10 +34,10 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
       }
       hadQr.current = true;
     } else if (hadQr.current) {
-      if (m.open && loginPending) loginRef.current?.focus({ preventScroll: true });
+      if (m.open && (loginPending || entry)) loginRef.current?.focus({ preventScroll: true });
       hadQr.current = false;
     }
-  }, [qrOpen, loginPending, m.open]);
+  }, [companionVisible, loginPending, entry, m.open]);
   const progressRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const progress = progressRef.current;
@@ -42,9 +45,14 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
   }, [m.error, m.steps]);
   // Restoring a saved account does not request a QR card. Once scanning has
   // begun, phone confirmation and account loading keep that same card.
-  useEffect(() => { if (scanning) setQrOpen(true); }, [scanning]);
   useEffect(() => {
-    if (!m.open || (!entry && !loginPending) || (m.error && !loginPending)) setQrOpen(false);
+    if (scanning && !qrDismissed.current) setQrOpen(true);
+  }, [scanning]);
+  useEffect(() => {
+    if (!m.open || (!entry && !loginPending) || (m.error && !loginPending)) {
+      qrDismissed.current = false;
+      setQrOpen(false);
+    }
   }, [m.open, m.error, entry, loginPending]);
   const ready = m.phase === 'ready';
   const stagePhase = m.phase === 'form' ? 'wait_scan' : m.phase;
@@ -69,21 +77,22 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
     </span>} width={480} closeLabel={t.cancel}
       className={`ptc-lark-binding-dialog ptc-lark-binding-dialog--${!direct && form ? 'account' : form ? 'credentials' : 'result'}`}
       onDismiss={reason => {
-        if (reason === 'escape' && qrOpen && loginPending) setQrOpen(false);
+        if (reason === 'escape' && companionVisible) hideQr();
         else i.onAction('close');
       }}
       companionWidth={256}
-      companion={qrOpen && loginPending ? <div className="ptc-lark-binding-qr-content" data-phase={m.phase}>
+      companion={companionVisible ? <div className="ptc-lark-binding-qr-content" data-phase={m.phase}>
         <div className="ptc-lark-binding-qr-symbol">
           {scanning && m.qrValue ? <QrCode value={m.qrValue} size={192} label={t.wait_scan} />
             : <Spin size="normal" />}
         </div>
         <div className="ptc-lark-binding-stage-copy" aria-live="polite">
-          <h3>{t[stagePhase]}</h3><p>{t[`${stagePhase}Help`]}</p>
+          <h3>{t[loginPending ? stagePhase : 'account_loading']}</h3>
+          <p>{loginPending ? t[`${stagePhase}Help`] : t.account_loadingHelp}</p>
           {scanning && m.expiresLabel && <small>{m.expiresLabel}</small>}
         </div>
         <Button ref={qrBackRef} actionId="lark-binding.hide-qr" density="normal" emphasis="secondary"
-          onActivate={() => setQrOpen(false)}>{t.back}</Button>
+          onActivate={hideQr}>{t.back}</Button>
       </div> : undefined}
       contentStyle={{ flex: 1, overflow: form ? 'auto' : 'hidden' }}
       description={form ? <div className="ptc-lark-binding-tab-band">
@@ -100,7 +109,11 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
           <Button ref={loginRef} actionId={`lark-binding.${loginPending ? 'show-qr' : 'begin'}`}
             density="normal" emphasis="secondary"
             availability={(!loginPending || (!qrOpen && !m.qrValue)) ? pending : undefined}
-            onActivate={() => { setQrOpen(true); if (!loginPending) i.onAction('begin'); }}>
+            onActivate={() => {
+              qrDismissed.current = false;
+              setQrOpen(true);
+              if (!loginPending) i.onAction('begin');
+            }}>
             {loginPending ? t.viewQr : t.next}
           </Button>
         </div>}

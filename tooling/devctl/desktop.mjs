@@ -715,6 +715,27 @@ export async function startDesktop(
       reused: true,
     };
   }
+  if (mode === 'native') {
+    // Make owns startup; it disables Tauri's beforeDevCommand. Consume the
+    // same native producer that standalone Tauri and distribution use.
+    const preparation = spawnSync(process.execPath, [
+      path.join(root, 'tooling', 'scripts', 'computer-use', 'prepare-driver.mjs'),
+      '--profile', 'dev',
+    ], {
+      cwd: root, env: runtimeEnv, encoding: 'utf8', windowsHide: true,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const driverLog = path.join(resolved.paths.profileLogs, 'desktop-cua-driver.log');
+    fs.mkdirSync(path.dirname(driverLog), { recursive: true });
+    fs.writeFileSync(driverLog, `${preparation.stdout ?? ''}${preparation.stderr ?? ''}`);
+    if (preparation.error || preparation.status !== 0) {
+      throw new DevctlError(
+        ERROR_CODES.DEPENDENCY_MISSING,
+        `Desktop Cua Driver preparation failed; see ${driverLog}`,
+        { status: preparation.status, cause: preparation.error?.message },
+      );
+    }
+  }
   await assertPortsAvailable(values);
 
   fs.mkdirSync(runtimeIdentity.storageRoot, { recursive: true });

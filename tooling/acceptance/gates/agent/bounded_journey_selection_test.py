@@ -200,7 +200,12 @@ class BoundedJourneySelectionTest(unittest.TestCase):
         capabilities = json.loads((ROOT / "tooling/acceptance/capabilities/agent.yaml").read_text())
         capability = next(x for x in capabilities["capabilities"] if x["id"] == feature["id"])
         self.assertTrue(expected <= set(feature["required_gates"]))
-        self.assertEqual(set(feature["required_gates"]), set(capability["required_gates"]))
+        member_features = [
+            json.loads((ROOT / f"tooling/acceptance/features/{feature_id}.yaml").read_text())
+            for feature_id in capability["features"]
+        ]
+        member_gates = {gate for member in member_features for gate in member["required_gates"]}
+        self.assertEqual(member_gates, set(capability["required_gates"]))
         self.assertEqual(set(capability["required_gates"]), set(capability["evidence"]["proven_by"]))
         for gate in feature["required_gates"]:
             self.assert_selected(gate, "tooling/acceptance/features/agent-chat-production.yaml")

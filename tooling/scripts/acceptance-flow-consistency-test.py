@@ -136,12 +136,7 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         self.assertIn("requires an explicit --execution-plan", result.stderr)
 
     def test_submit_forwards_explicit_plan_without_progress_completion_gate(self) -> None:
-        review = self.root / "tooling/scripts/review"
-        review.mkdir()
-        shutil.copy2(ROOT / "tooling/scripts/review/submit-pipeline.sh", review)
-        # Isolate submit routing only. Integration admission is separately tested
-        # with real topology by integration_review_test.py.
-        (review / "integration_review.py").write_text("raise SystemExit(0)\n")
+        self.prepare_submit_policy_fixture()
         with (self.root / "Makefile").open("a") as handle:
             handle.write("\nquality-evidence:\n\t@echo routing-reached-quality\n\t@exit 73\n")
         self.commit("submit routing fixture")
@@ -159,12 +154,22 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
         self.assertNotIn("--active-plan", result.stderr)
         self.assertFalse((self.root / "a.executed").exists())
 
-    def prepare_submit_fixture(self) -> None:
+    def prepare_submit_policy_fixture(self) -> Path:
         review = self.root / "tooling/scripts/review"
         review.mkdir()
-        for name in ("submit-pipeline.sh",):
+        for name in ("submit-pipeline.sh", "merge_scope.py", "integration_gate.py",
+                     "integration_evidence.py"):
             shutil.copy2(ROOT / "tooling/scripts/review" / name, review / name)
+        policy = Path("docs/architecture/engineering/quality/integration-review.md")
+        (self.root / policy).parent.mkdir(parents=True)
+        shutil.copy2(ROOT / policy, self.root / policy)
+        # Commit the complete archive inputs with the routing fixture. Admission
+        # itself is tested with real topology by integration_review_test.py.
         (review / "integration_review.py").write_text("raise SystemExit(0)\n")
+        return review
+
+    def prepare_submit_fixture(self) -> None:
+        review = self.prepare_submit_policy_fixture()
         (review / "run.sh").write_text("#!/bin/sh\nexit 0\n")
         (review / "run.sh").chmod(0o755)
         shutil.copy2(ROOT / "tooling/make/review.mk", self.root / "tooling/make/review.mk")
@@ -280,7 +285,7 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
             result = self.call(*arguments)
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn("submit-pipeline: pass", result.stdout)
-            self.assertIn("diagnostic status: COMPLETE", result.stdout)
+            self.assertIn("diagnostic status: COMPLETE", result.stdout, result.stderr)
             self.assertFalse((self.root / "b.executed").exists())
 
     def skill_commands(self, skill: str, replacements: dict[str, str]) -> list[list[str]]:

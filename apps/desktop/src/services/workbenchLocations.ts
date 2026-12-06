@@ -12,10 +12,15 @@ function showLocationError(cause: unknown) {
 }
 
 export async function openToolFileLocation(toolCallId: string, path: string): Promise<void> {
+  const key = useChatStore.getState().currentSessionKey;
+  if (!key) return;
+  const epoch = useSessionStore.getState().sessionEpoch;
+  const current = () => useSessionStore.getState().sessionEpoch === epoch
+    && useChatStore.getState().currentSessionKey === key;
   try {
     await useWorkspaceFsStore.getState().openToolLocation(toolCallId, path, 'file');
-    useWorkbenchTabsStore.getState().openTool('file');
-  } catch (cause) { showLocationError(cause); }
+    if (current()) useWorkbenchTabsStore.getState().openTool('file');
+  } catch (cause) { if (current()) showLocationError(cause); }
 }
 
 /** URL navigation uses the existing real browser inventory and worker. */

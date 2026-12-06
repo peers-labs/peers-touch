@@ -4247,17 +4247,9 @@ func (s *toolLoopBudgetState) exhaustionBeforeContinuation(
 			limit,
 		)
 	}
-	if limit := budget.GetMaxIdenticalToolCalls(); limit > 0 {
-		for _, count := range s.identical {
-			if count >= limit {
-				return turnRuntimeBudgetExhausted(
-					turnID,
-					maxIdenticalToolCallsExhaustedReason,
-					limit,
-				)
-			}
-		}
-	}
+	// The identical-call bound is checked by admit against the next proposed
+	// call. A completed call at that bound still permits a final answer or
+	// a different tool within the remaining runtime budget.
 	return nil
 }
 

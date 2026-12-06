@@ -184,9 +184,14 @@ func (f *fakeFeishu) handler() http.Handler {
 		case p == "/developers/v1/app_version/list/cli_test":
 			f.mu.Lock()
 			created := f.versionCreated
+			awaitingReview := f.review && f.committed
 			f.mu.Unlock()
 			if !created {
 				write(`{"code":0,"data":{"versions":[]}}`)
+				return
+			}
+			if awaitingReview {
+				write(`{"code":0,"data":{"versions":[{"versionId":"ver-1","appVersion":"0.0.1","versionStatus":1}]}}`)
 				return
 			}
 			write(`{"code":0,"data":{"versions":[{"versionId":"ver-1","appVersion":"0.0.1","versionStatus":2}]}}`)
@@ -464,6 +469,63 @@ func TestManager_ReviewRequired(t *testing.T) {
 	}
 	if _, ok := m.ConsumeCredential(start.SessionID); ok {
 		t.Fatal("credential must not be consumable while release is pending review")
+	}
+}
+
+func TestManagerApprovedReleaseRetryRetainsTheSubmittedVersion(t *testing.T) {
+	fake := &fakeFeishu{review: true}
+	manager, _ := newTestManager(t, fake)
+	ctx := context.Background()
+	var savedVersion string
+	start, err := manager.Start(ctx, "Peers Assistant", "", "feishu", StartOptions{
+		OnIdentity: func(bot *BotSummary) error {
+			if bot.ReleaseVersionID != "" {
+				if fake.has("/developers/v1/publish/commit/cli_test/ver-1") {
+					t.Error("release identity was saved after submission")
+				}
+				savedVersion = bot.ReleaseVersionID
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.Poll(ctx, start.SessionID)
+	manager.Poll(ctx, start.SessionID)
+	manager.Poll(ctx, start.SessionID)
+	review := waitForProvisioningResult(t, manager, start.SessionID)
+	if review.Status != StatusReviewRequired || review.Bot.ReleaseVersionID != "ver-1" || savedVersion != "ver-1" {
+		t.Fatalf("submitted release identity was lost: %+v, saved=%s", review, savedVersion)
+	}
+	before := map[string]int{}
+	for _, path := range []string{
+		"/developers/v1/app/create", "/developers/v1/app_version/create/cli_test",
+		"/developers/v1/publish/commit/cli_test/ver-1", "/developers/v1/scope/update/cli_test",
+		"/developers/v1/callback/switch/cli_test", "/developers/v1/event/update/cli_test",
+	} {
+		before[path] = fake.count(path)
+	}
+	fake.mu.Lock()
+	fake.review = false
+	fake.mu.Unlock()
+	resumed, err := manager.Start(ctx, "Peers Assistant", "", "feishu", StartOptions{
+		AppID: review.Bot.AppID, PreviousSessionID: start.SessionID,
+	})
+	if err != nil || resumed.SessionID != start.SessionID {
+		t.Fatalf("resume: %+v, %v", resumed, err)
+	}
+	ready := waitForProvisioningResult(t, manager, start.SessionID)
+	if ready.Status != StatusSuccess || ready.Bot.ReleaseVersionID != savedVersion {
+		t.Fatalf("approved release did not become ready: %+v", ready)
+	}
+	for path, count := range before {
+		if got := fake.count(path); count == 0 || got != count {
+			t.Errorf("retry repeated configuration or submission: %s = %d, before %d", path, got, count)
+		}
+	}
+	if before["/developers/v1/app_version/create/cli_test"] != 1 || before["/developers/v1/publish/commit/cli_test/ver-1"] != 1 {
+		t.Fatal("setup created or submitted more than one release")
 	}
 }
 

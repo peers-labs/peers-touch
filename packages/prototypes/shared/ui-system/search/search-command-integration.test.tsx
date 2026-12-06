@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UIProvider } from '@peers-touch/ui';
+import { UIProvider, createFeedbackChannel } from '@peers-touch/ui';
 import { GlobalSearchOverlay } from './GlobalSearchOverlay';
 import { SettingsFeature, supportsSettingsDestination, type AiSettingsContent } from '../settings/SettingsFeature';
 import { SkillsSection } from '../settings/sections/AiSections';
@@ -57,12 +57,12 @@ describe('incoming commands through the original shared search surface', () => {
     // jsdom does not implement layout; only make the addressable host visible.
     const rectangles = vi.spyOn(HTMLElement.prototype, 'getClientRects')
       .mockReturnValue([{}] as unknown as DOMRectList);
-    const props = { catalog: { providers: INITIAL_PROVIDERS, defaultModel: modelKey('openai', 'gpt-5.4') },
+    const props = { feedback: createFeedbackChannel(), catalog: { providers: INITIAL_PROVIDERS, defaultModel: modelKey('openai', 'gpt-5.4') },
       setProviders: vi.fn(), onDefaultModel: vi.fn(), aiContent: custom, onAnchorReady: ready };
-    await act(async () => root.render(<UIProvider><SettingsFeature {...props}
+    await act(async () => root.render(<UIProvider feedback={props.feedback}><SettingsFeature {...props}
       navigation={{ nonce: 1, group: 'ai', section: 'models' }} /></UIProvider>));
     expect(ready).not.toHaveBeenCalled();
-    await act(async () => root.render(<UIProvider><SettingsFeature {...props}
+    await act(async () => root.render(<UIProvider feedback={props.feedback}><SettingsFeature {...props}
       navigation={{ nonce: 2, group: 'ai', section: 'hooks' }} /></UIProvider>));
     expect(ready).toHaveBeenCalledExactlyOnceWith(2, document.querySelector('[data-search-settings-target="ai:hooks"]'));
     expect(document.querySelector('[data-custom-section="hooks"]')).not.toBeNull();

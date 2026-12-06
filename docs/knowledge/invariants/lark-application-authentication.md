@@ -54,6 +54,9 @@ Client Assertion 的运行身份可用，不代表每个新 App ID 已获得该�
 当前进度是等待状态，不能继续显示执行中的旋转图标。
 自建应用恢复配置后，旧在线版本不能作为新配置已发布的依据。创建新版本时读取并
 保留旧版本的可见范围及排除名单；信息缺失时不发布，不能静默扩大或缩小范围。
+新版本创建后、提交之前，开通任务保存该版本 ID。审批后的重试只读取这一个
+版本的发布状态，不重复修改配置或创建版本；其他在线版本不能代替本次审批。
+版本仍为草稿或已不可读取时保留该身份并要求在后台处理，不另建版本。
 确认连接失败后，客户端须读取同一任务的当前状态，展示服务端给出的恢复入口。
 这次读取失败时保留原错误与应用；不能因客户端停在 `ready` 而让已失败任务失去重试入口。
 开发者后台跳转后的页面、CSRF header token、服务端签发的 CSRF Cookie 和后续
@@ -84,6 +87,10 @@ API 必须使用同一实际来源。Cookie 与 header 的值可以不同，不�
   重新导入后核对启用和停用选择，并以实际插件进程检查只有启用项被恢复。
 - `provisioning/provisioning_test.go` 的 `TestManagerRetryRetainsCreatedApplication`
   核对重复检查只创建一次应用；取消场景核对不再继续配置。
+- `TestManagerApprovedReleaseRetryRetainsTheSubmittedVersion` 核对获批后的同任务
+  重试不重复配置或提交；`TestSubmittedReleaseIdentitySurvivesCoordinatorRestart`
+  核对版本身份随持久任务恢复。`publish_test.go` 同时保留旧版本在线时的新配置
+  发布、错误版本拒绝及持久化失败时禁止提交。
 - `provisioning/account_test.go` 覆盖登录无写入、跨账号选择拒绝、无密钥不获取
   Secret、部署配置缺失不创建，以及已有应用不改配置。
 - `provisioning/developer_test.go` 使用不同主机名验证后台跳转后 Cookie 与 API

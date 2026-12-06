@@ -48,6 +48,32 @@ describe('right workbench location lifecycle', () => {
     expect(state.openTool).not.toHaveBeenCalled();
     expect(state.presentError).toHaveBeenCalledWith(new Error('locationUnavailable'));
   });
+  it.each(['Topic', 'account'] as const)(
+    'ignores late file success after switching the %s', async owner => {
+      let finish!: () => void;
+      state.openFile.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
+      const opening = openToolFileLocation('call-1', 'summary.md');
+      if (owner === 'Topic') state.key = 'topic-2';
+      else state.epoch++;
+      finish();
+      await opening;
+      expect(state.openTool).not.toHaveBeenCalled();
+      expect(state.presentError).not.toHaveBeenCalled();
+    },
+  );
+  it.each(['Topic', 'account'] as const)(
+    'ignores late file failure after switching the %s', async owner => {
+      let fail!: (reason: Error) => void;
+      state.openFile.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+      const opening = openToolFileLocation('call-1', 'summary.md');
+      if (owner === 'Topic') state.key = 'topic-2';
+      else state.epoch++;
+      fail(new Error('old location failure'));
+      await opening;
+      expect(state.openTool).not.toHaveBeenCalled();
+      expect(state.presentError).not.toHaveBeenCalled();
+    },
+  );
   it.each([
     { sessionId: 'browser-1', live: false, status: 'active' },
     { sessionId: 'browser-1', live: true, status: 'closed' },

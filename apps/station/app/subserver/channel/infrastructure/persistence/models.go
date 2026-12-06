@@ -345,6 +345,7 @@ type ChannelProvisioningJob struct {
 	AppMode             string `gorm:"column:app_mode;not null;default:'managed';type:varchar(32)"`
 	Authentication      int32  `gorm:"not null;default:1"`
 	ProviderAppID       string `gorm:"column:provider_app_id;not null;default:'';type:varchar(128)"`
+	ReleaseVersionID    string `gorm:"column:release_version_id;not null;default:'';type:varchar(128)"`
 	OwnerProviderUserID string `gorm:"column:owner_provider_user_id;not null;default:'';type:varchar(128)"`
 	CredentialSecretID  string `gorm:"column:credential_secret_id;not null;default:'';type:varchar(64)"`
 	BindingID           string `gorm:"column:binding_id;not null;default:'';type:varchar(64)"`

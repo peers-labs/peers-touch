@@ -63,5 +63,6 @@ export * from './moment-scope-bar';
 export * from './moment-composer';
 export * from './moment-circles';
 export * from './feed-sort-float';
-export * from './application-feedback';
+export { FeedbackHost, createFeedbackChannel } from './application-feedback';
+export type { FeedbackChannel, ConfirmationRequest, AcknowledgementRequest } from './application-feedback';
 import './expression.css';

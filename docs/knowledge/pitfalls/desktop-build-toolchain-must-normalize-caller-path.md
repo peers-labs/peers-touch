@@ -99,6 +99,22 @@ the product owner continues to honor every explicit interpreter selection.
 
 ## How to detect a recurrence
 
+The macOS bundle producer must sign the complete package after checking that
+Tauri copied the original Cargo executable. A linker-only ad-hoc signature has
+an unbound Info.plist and a temporary executable identifier. TCC can grant the
+bundle's status checks while attributing its private worker's real access to
+the executable path, where Accessibility is unknown and ScreenCapture fails
+the existing code requirement. Bind the original bundle identifier with the
+system codesign tool, verify the package, then publish and compare the signed
+executable bytes through the existing receipt and Runtime Cell. Never repair
+this by changing TCC records or granting another worker identity.
+`test_macos_bundle_publication_and_closed_warm_reuse` checks that signed bytes
+reach both the binary and bundle receipt and that complete package drift still
+invalidates reuse. `test_macos_signature_binds_original_identity_and_rejects_plist_drift`
+uses the real macOS compiler and codesign, then requires altered Info.plist
+bytes to fail signature verification. The original native Journey separately
+must prove actual private-worker observations and image delivery.
+
 Run from the selected worktree:
 
 ```bash

@@ -1,0 +1,39 @@
+.pt-toast-host {
+  position: fixed;
+  inset-inline-end: var(--pt-space-md);
+  bottom: var(--pt-space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--pt-space-xs);
+  width: max-content;
+  max-width: min(420px, calc(100vw - 2 * var(--pt-space-md)));
+  z-index: 2000;
+  pointer-events: none;
+}
+.pt-toast-host[data-category="function"] {
+  top: var(--pt-space-md);
+  bottom: auto;
+  inset-inline: var(--pt-space-md);
+  margin-inline: auto;
+  max-width: min(560px, calc(100vw - 2 * var(--pt-space-md)));
+}
+.pt-toast {
+  pointer-events: auto;
+  box-shadow: var(--pt-shadow-soft);
+  background: var(--pt-surface);
+  padding: var(--pt-space-sm);
+  border-radius: var(--pt-radius-md);
+  display: flex;
+  gap: var(--pt-space-xs);
+  align-items: center;
+  max-height: calc(100dvh - 2 * var(--pt-space-md));
+  overflow: auto;
+}
+.pt-toast-message {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.pt-toast > .pt-button { flex-shrink: 0; }
+.pt-toast[data-tone="danger"] { color: var(--pt-danger); }
+.pt-toast[data-tone="warning"] { color: var(--pt-warning); }

@@ -9,7 +9,33 @@ on:
         type: string
       bundle:
         description: Compressed external plan, original results and independent review
-        required: true
+        required: false
+        default: ''
+        type: string
+      mode:
+        description: legacy, stage or finalize
+        required: false
+        default: legacy
+        type: string
+      chunk:
+        description: One bounded encoded evidence part (stage only)
+        required: false
+        default: ''
+        type: string
+      index:
+        description: Zero-based part index (stage only)
+        required: false
+        default: ''
+        type: string
+      total:
+        description: Complete part count (stage and finalize)
+        required: false
+        default: ''
+        type: string
+      bundle_sha256:
+        description: SHA-256 of the complete encoded evidence (stage and finalize)
+        required: false
+        default: ''
         type: string
 
 permissions:
@@ -20,7 +46,35 @@ permissions:
 jobs:
   publish-evidence:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
+      - name: Reject mixed dispatch modes before checkout
+        env:
+          MODE: ${{ inputs.mode }}
+          BUNDLE: ${{ inputs.bundle }}
+          CHUNK: ${{ inputs.chunk }}
+          INDEX: ${{ inputs.index }}
+          TOTAL: ${{ inputs.total }}
+          DIGEST: ${{ inputs.bundle_sha256 }}
+        run: |
+          case "$MODE" in
+            legacy) [[ -n "$BUNDLE" && -z "$CHUNK$INDEX$TOTAL$DIGEST" ]] ;;
+            stage) [[ -z "$BUNDLE" && -n "$CHUNK" && -n "$INDEX" && -n "$TOTAL" && -n "$DIGEST" ]] ;;
+            finalize) [[ -z "$BUNDLE$CHUNK$INDEX" && -n "$TOTAL" && -n "$DIGEST" ]] ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: integration-transport
+          fetch-depth: 1
+      - name: Validate complete dispatch inputs with pinned transport
+        env:
+          INTEGRATION_EVIDENCE_INPUTS: ${{ toJSON(inputs) }}
+        run: |
+          mv integration-transport "$RUNNER_TEMP/integration-transport"
+          python3 "$RUNNER_TEMP/integration-transport/tooling/scripts/review/integration_evidence.py" \
+            validate-dispatch
       - name: Resolve live PR parents
         id: target
         env:
@@ -28,28 +82,64 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ inputs.pr }}
         run: |
-          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || exit 1
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]] || exit 1
           gh pr view "$PR_NUMBER" --json headRefOid,baseRefOid --jq \
             '"head=" + .headRefOid + "\nbase=" + .baseRefOid' >> "$GITHUB_OUTPUT"
+      - name: Store one bound staging part
+        if: inputs.mode == 'stage'
+        id: part
+        env:
+          INTEGRATION_EVIDENCE_INPUTS: ${{ toJSON(inputs) }}
+          HEAD_SHA: ${{ steps.target.outputs.head }}
+          BASE_SHA: ${{ steps.target.outputs.base }}
+          TRANSPORT_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          mkdir "$RUNNER_TEMP/integration-part"
+          python3 "$RUNNER_TEMP/integration-transport/tooling/scripts/review/integration_evidence.py" \
+            stage --repository "$REPOSITORY" --head "$HEAD_SHA" --base "$BASE_SHA" \
+            --transport-revision "$TRANSPORT_SHA" --output "$RUNNER_TEMP/integration-part" \
+            >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'stage'
+        with:
+          name: ${{ steps.part.outputs.name }}
+          path: ${{ runner.temp }}/integration-part/part.json
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/checkout@v4
+        if: inputs.mode != 'stage'
         with:
           ref: ${{ steps.target.outputs.head }}
           fetch-depth: 0
       - uses: actions/checkout@v4
+        if: inputs.mode != 'stage'
         with:
           ref: ${{ steps.target.outputs.base }}
           path: integration-policy
           fetch-depth: 1
       - name: Verify using the accepted target policy
+        if: inputs.mode != 'stage'
         env:
           BASE_SHA: ${{ steps.target.outputs.base }}
           HEAD_SHA: ${{ steps.target.outputs.head }}
           INTEGRATION_EVIDENCE_BUNDLE: ${{ inputs.bundle }}
+          INTEGRATION_EVIDENCE_INPUTS: ${{ toJSON(inputs) }}
+          MODE: ${{ inputs.mode }}
+          TRANSPORT_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           mv integration-policy "$RUNNER_TEMP/integration-policy"
           mkdir "$RUNNER_TEMP/integration-evidence"
-          python3 "$RUNNER_TEMP/integration-policy/tooling/scripts/review/integration_evidence.py" \
-            unpack --output "$RUNNER_TEMP/integration-evidence"
+          if [[ "$MODE" == legacy ]]; then
+            python3 "$RUNNER_TEMP/integration-policy/tooling/scripts/review/integration_evidence.py" \
+              unpack --output "$RUNNER_TEMP/integration-evidence"
+          else
+            python3 "$RUNNER_TEMP/integration-transport/tooling/scripts/review/integration_evidence.py" \
+              finalize --repository "$REPOSITORY" --head "$HEAD_SHA" --base "$BASE_SHA" \
+              --transport-revision "$TRANSPORT_SHA" --output "$RUNNER_TEMP/integration-evidence"
+          fi
           git -c user.name=Integration -c user.email=integration@example.invalid \
             merge --no-commit --no-ff "$BASE_SHA"
           python3 "$RUNNER_TEMP/integration-policy/tooling/scripts/review/integration_review.py" verify \
@@ -57,7 +147,20 @@ jobs:
             --candidate index --plan "$RUNNER_TEMP/integration-evidence/plan.json" \
             --results "$RUNNER_TEMP/integration-evidence/results.json" \
             --review "$RUNNER_TEMP/integration-evidence/review.json"
+      - name: Recheck live parents before final publication
+        if: inputs.mode != 'stage'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr }}
+          HEAD_SHA: ${{ steps.target.outputs.head }}
+          BASE_SHA: ${{ steps.target.outputs.base }}
+        run: |
+          python3 "$RUNNER_TEMP/integration-transport/tooling/scripts/review/integration_evidence.py" \
+            recheck --repository "$REPOSITORY" --pr "$PR_NUMBER" \
+            --head "$HEAD_SHA" --base "$BASE_SHA"
       - uses: actions/upload-artifact@v4
+        if: inputs.mode != 'stage'
         with:
           name: integration-review-${{ steps.target.outputs.head }}-${{ steps.target.outputs.base }}
           path: ${{ runner.temp }}/integration-evidence/bundle.json

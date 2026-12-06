@@ -29,7 +29,8 @@ Current scope:
 
 ## 2. Inherited Identity
 
-Auth inherits [Quiet Protocol Minimalism](../../README.md).
+Auth inherits the current [Peers UI Identity](../../README.md) and its north-star
+frame grammar.
 
 Auth-specific interpretation:
 

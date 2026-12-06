@@ -4,6 +4,7 @@ import ast
 import base64
 import hashlib
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -89,6 +90,25 @@ class _DigestTransport:
 
 
 class WindowsCellProfileTest(unittest.TestCase):
+    def test_windows_cell_does_not_borrow_parent_station_connection(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "windows-cell.env").write_text(
+                "PT_DEPLOY_HOST=windows.example\nPT_DEPLOY_USER=administrator\n",
+                encoding="utf-8",
+            )
+            with (
+                patch.object(WindowsCellProfile, "load", return_value=Mock(
+                    deploy_environment="windows-cell",
+                )),
+                patch.dict(os.environ, {"PT_ACCEPTANCE_SSH_CONNECTIONS": "station-only"}),
+            ):
+                provisioner = NativeDesktopWindowsProvisioner(deploy_root=root)
+                command = provisioner.transport.command_prefix()
+        self.assertIn("ControlPath=none", command)
+        self.assertIn("StrictHostKeyChecking=yes", command)
+        self.assertEqual(provisioner.transport.target.remote_platform, RemotePlatform.WINDOWS)
+
     def test_windows_path_ownership_accepts_verbatim_descendant(self) -> None:
         root = (
             r"C:\Users\developer\AppData\Local\PeersTouch"
@@ -149,6 +169,32 @@ class WindowsCellProfileTest(unittest.TestCase):
             2,
         )
         self.assertNotIn("self._active_actor(actor)", staging)
+
+    def test_document_file_request_requires_live_actor_and_uses_its_storage(self) -> None:
+        provisioner = NativeDesktopWindowsProvisioner.__new__(NativeDesktopWindowsProvisioner)
+        provisioner.profile = Mock(python_executable="python.exe")
+        provisioner._require_state = Mock(return_value={"runId": "run-1"})
+        provisioner._active_actor = Mock()
+        provisioner._broker_from_state = Mock(return_value={
+            "processAlive": True, "storageRoot": r"C:\runtime\actors\bob\storage",
+        })
+        provisioner.transport = Mock()
+        provisioner.transport.run_argv.return_value = subprocess.CompletedProcess(
+            (), 0, stdout='{"found": false}', stderr="",
+        )
+        self.assertEqual(
+            provisioner.actor_file_request("bob", "read", "C:/runtime/actors/bob/file.txt"),
+            {"found": False},
+        )
+        command = provisioner.transport.run_argv.call_args.args[0]
+        self.assertEqual(command[3:], (
+            r"C:\runtime\actors\bob", "read", r"C:\runtime\actors\bob\file.txt", "",
+        ))
+        provisioner.transport.run_argv.reset_mock()
+        provisioner._broker_from_state.return_value["processAlive"] = False
+        with self.assertRaises(ProvisioningError):
+            provisioner.actor_file_request("bob", "read", "C:/runtime/actors/bob/file.txt")
+        provisioner.transport.run_argv.assert_not_called()
 
     def test_provisioner_registry_imports_in_fresh_process(self) -> None:
         completed = subprocess.run(
@@ -485,6 +531,19 @@ class WindowsProvisionerContractTest(unittest.TestCase):
         cleanup = provisioner.transport.run_argv.call_args_list[1].args[0]
         self.assertIn("reset --hard", cleanup[-1])
         self.assertIn("clean -ffdqx", cleanup[-1])
+        self.assertLess(
+            cleanup[-1].index("config core.autocrlf false"),
+            cleanup[-1].index("read-tree --empty"),
+        )
+        self.assertIn("config core.eol lf", cleanup[-1])
+        self.assertLess(
+            cleanup[-1].index("read-tree --empty"),
+            cleanup[-1].index("reset --hard"),
+        )
+        self.assertLess(
+            cleanup[-1].index("reset --hard"),
+            cleanup[-1].index("status --porcelain"),
+        )
         self.assertEqual(result.remote_commit, commit)
         self.assertTrue(result.remote_checkout_clean)
 

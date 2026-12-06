@@ -1,8 +1,9 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { Tone } from '@peers-touch/ui-contracts';
 import { Button } from './actions';
 import { asActionTone } from '@peers-touch/ui-semantics';
-import { Alert, ToastHost, createToastChannel, type ToastNotice } from './feedback';
+import { ToastHost, createToastChannel, type ToastNotice } from './feedback';
 import { Dialog } from './overlays';
 
 export interface ConfirmationRequest {
@@ -40,6 +41,7 @@ export function createFeedbackChannel() {
       return ()=>notices.dismiss(id);
     },
     dismissNotice: notices.dismiss,
+    resolveNotice: notices.resolve,
     requestConfirmation: (request: ConfirmationRequest): Promise<boolean> =>
       new Promise(resolve => { queue = [...queue,{...request,id:`confirm.${++serial}`,settle:resolve}]; emit(); }),
     requestAcknowledgement: (request: AcknowledgementRequest): Promise<void> =>
@@ -67,17 +69,21 @@ export function createFeedbackChannel() {
       queue = queue.filter(item=>item.id!==id); emit(); item.select(index);
     },
     clear: () => {
+      notices.clearOccurrences();
       const pending = queue; queue = []; emit();
       for (const item of pending) item.settle(false);
     },
   };
 }
 export type FeedbackChannel = ReturnType<typeof createFeedbackChannel>;
-export function FeedbackHost({channel}:{channel:FeedbackChannel}) {
+export function FeedbackHost({channel, portalTarget}:{channel:FeedbackChannel; portalTarget?: Element | DocumentFragment | null}) {
   const queue = useSyncExternalStore(channel.subscribe,channel.getSnapshot);
-  const current = queue[0], [pending,setPending] = useState(false), [failure,setFailure] = useState('');
-  useEffect(()=>{setPending(false);setFailure('');},[current?.id]);
-  return <><ToastHost channel={channel.notices}/>
+  const current = queue[0], [pending,setPending] = useState(false);
+  useEffect(() => {
+    setPending(false);
+    return () => { if (current) channel.resolveNotice(`${current.id}.failure`); };
+  }, [channel, current?.id]);
+  const content = <><ToastHost channel={channel.notices}/>
     {current && <Dialog open title={current.title} description={current.description}
       onDismiss={()=>{if(!pending)channel.finish(current.id,false);}}
       footer={<>
@@ -86,15 +92,20 @@ export function FeedbackHost({channel}:{channel:FeedbackChannel}) {
           onActivate={()=>channel.finish(current.id,false)}/>}
         {!current.choices && <Button actionId={current.id} label={current.confirmLabel ?? 'Confirm'} emphasis="primary" tone={asActionTone(current.tone)}
           execution={pending?'pending':'idle'} onActivate={async()=>{
-            setPending(true);setFailure('');
+            setPending(true); channel.resolveNotice(`${current.id}.failure`);
             try { await current.onConfirm?.(); channel.finish(current.id,true); }
-            catch(error) { setFailure(error instanceof Error ? error.message : String(error)); }
-            finally { setPending(false); }
+            catch(error) {
+              if (channel.getSnapshot()[0]?.id === current.id) channel.notify({
+                id: `${current.id}.failure`, category: 'process', tone: 'danger', duration: 0,
+                message: error instanceof Error ? error.message : String(error),
+              });
+            }
+            finally { if (channel.getSnapshot()[0]?.id === current.id) setPending(false); }
           }}/>}
       </>}>
         {current.choices && <div className="pt-choice-actions">{current.choices.map((choice,index)=>
           <Button key={index} actionId={`${current.id}.${index}`} fullWidth onActivate={()=>channel.choose(current.id,index)}>{choice.label}</Button>)}</div>}
-        {failure && <Alert tone="danger" title={failure}/>}
       </Dialog>}
   </>;
+  return portalTarget ? createPortal(content, portalTarget) : content;
 }

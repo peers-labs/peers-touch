@@ -81,7 +81,6 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
       })));
   return (
     <Flex className="pa-conversation-pane" direction="column">
-      {rail}
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
       <Flex direction="row" align="center" gap={8}>
         <Button actionId="agent.thread.preview" emphasis="quiet" density="compact"
@@ -91,6 +90,10 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
         {topicId.startsWith('topic-output-examples-') && <span>原型模拟</span>}
       </Flex>
       <Flex direction="row" className="pa-conversation-reading">
+      <ScrollArea className="pa-conversation-tool-lane" scrollbarVisibility="activity"
+        aria-label={t('agent.workbench.title')}>
+        {rail}
+      </ScrollArea>
       <RequestIndex items={session.messages.filter(message => message.role === 'user').map(message => ({
         id: message.id, label: message.content || '附件',
       }))} activeId={session.messages.filter(message => message.role === 'user').at(-1)?.id}

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { createFeedbackChannel, type FeedbackChannel } from '@peers-touch/ui';
+import { createFeedbackChannel, type FeedbackChannel, type ToastNotice } from '@peers-touch/ui';
 import { sessionIdentityScope, type SessionIdentityScope } from '../kernel/sessionIdentity';
 import { useSessionStore } from '../store/session';
 
@@ -13,7 +13,7 @@ function sameScope(a: SessionIdentityScope | null, b: SessionIdentityScope | nul
 
 /** Bind the SDK's transient feedback to the existing session owner. */
 export function bindFeedbackSession(channel: FeedbackChannel): () => void {
-  const noticeIds = new Set<string>();
+  const noticeIds = new Set(channel.notices.getSnapshot().map(notice => notice.id));
   const unsubscribeNotices = channel.notices.subscribe(event => {
     if ('dismiss' in event) noticeIds.delete(event.dismiss);
     else noticeIds.add(event.id);
@@ -44,17 +44,21 @@ export function useAppFeedback(): FeedbackChannel {
   return channel;
 }
 
+type ScopedFeedbackOptions = Omit<ToastNotice, 'id' | 'message' | 'tone'> & { id?: string };
+
 export function captureScopedFeedback(channel: FeedbackChannel | null, isAlive: () => boolean) {
   const scope = sessionIdentityScope(useSessionStore.getState());
-  const notify = (message: string, tone: 'success' | 'warning' | 'danger') => {
-    if (isAlive() && scope && sameScope(scope, sessionIdentityScope(useSessionStore.getState()))) {
-      channel?.notify({ message, tone });
+  const current = () => isAlive() && scope && sameScope(scope, sessionIdentityScope(useSessionStore.getState()));
+  const notify = (message: string, tone: 'success' | 'warning' | 'danger', options?: ScopedFeedbackOptions) => {
+    if (current()) {
+      channel?.notify({ ...options, message, tone });
     }
   };
   return {
-    success: (message: string) => notify(message, 'success'),
-    warning: (message: string) => notify(message, 'warning'),
-    error: (message: string) => notify(message, 'danger'),
+    success: (message: string, options?: ScopedFeedbackOptions) => notify(message, 'success', options),
+    warning: (message: string, options?: ScopedFeedbackOptions) => notify(message, 'warning', options),
+    error: (message: string, options?: ScopedFeedbackOptions) => notify(message, 'danger', options),
+    resolve: (id: string) => { if (current()) channel?.resolveNotice(id); },
   };
 }
 

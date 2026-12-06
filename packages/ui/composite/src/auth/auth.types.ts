@@ -1,4 +1,5 @@
 import type { CompositeTranslate } from '../i18n';
+import type { FeedbackChannel } from '@peers-touch/ui';
 
 export type AuthProvider = 'google' | 'github';
 export type AuthView = 'accounts' | 'signin' | 'pin' | 'relink-pin' | 'set-pin' | 'invite' | 'stations'
@@ -66,4 +67,6 @@ export interface AuthSurfaceProps {
   intents: AuthSurfaceIntents;
   t: CompositeTranslate;
   brand: { logoSrc: string; name: string };
+  /** The containing window owns the channel and its one FeedbackHost. */
+  feedback?: FeedbackChannel;
 }

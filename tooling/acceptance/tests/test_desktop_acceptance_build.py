@@ -6,6 +6,7 @@ from contextlib import ExitStack
 import fcntl
 import json
 import os
+import plistlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ from tooling.acceptance.input_owners.native_toolchain import native_tool_observa
 from tooling.acceptance.provisioners.desktop_acceptance_build import (
     BUILD_RESOURCE,
     DesktopAcceptanceBuild,
+    file_digest,
 )
 from tooling.acceptance.tests.synthetic_git import (
     run_synthetic_git, synthetic_git_environment,
@@ -43,7 +45,7 @@ class DesktopAcceptanceBuildTests(unittest.TestCase):
         self.git_environment.pop("PT_ACCEPTANCE_PYTHON", None)
         (self.root / ".gitignore").write_text(".local/\napps/desktop/dist/\n")
         (self.root / "Makefile").write_text(
-            "export PATH := /usr/bin:/bin:$(PATH)\n"
+            f"export PATH := {self.tools}:/usr/bin:/bin:$(PATH)\n"
             "acceptance-driver-build-environment:\n"
             f"\t@\"{sys.executable}\" -c "
             "'import json,os; print(json.dumps({\"path\": os.environ[\"PATH\"]}))'\n"
@@ -64,7 +66,29 @@ dist = root / 'apps/desktop/dist'
 dist.mkdir(parents=True, exist_ok=True)
 (dist / 'index.html').write_bytes((root / 'source.txt').read_bytes())
 """
-        self.tool("pnpm", self.frontend)
+        self.bundle = """
+import plistlib, shutil
+from pathlib import Path
+root = Path(ROOT)
+app = root / '.local/bundler/Observed Name.app'
+if app.exists():
+    shutil.rmtree(app)
+(app / 'Contents/MacOS').mkdir(parents=True)
+(app / 'Contents/Resources/cua-driver').mkdir(parents=True)
+with (app / 'Contents/Info.plist').open('wb') as stream:
+    plistlib.dump({
+        'CFBundleIdentifier': 'com.peers.touch.desktop.dev2',
+        'CFBundlePackageType': 'APPL', 'CFBundleExecutable': 'actual-executable',
+    }, stream)
+shutil.copyfile(root / '.local/compiler-binary', app / 'Contents/MacOS/actual-executable')
+(app / 'Contents/MacOS/actual-executable').chmod(0o755)
+(app / 'Contents/Resources/cua-driver/worker').write_bytes(b'original-worker')
+print('Bundling Observed Name.app (' + str(app) + ')', file=sys.stderr)
+"""
+        self.tool("pnpm", "if 'bundle' in sys.argv:\n"
+                  + "\n".join("    " + line for line in self.bundle.splitlines())
+                  + "\nelse:\n"
+                  + "\n".join("    " + line for line in self.frontend.splitlines()))
         self.tool("cargo", """
 import json
 print(json.dumps({
@@ -111,6 +135,127 @@ print(json.dumps({
     def count(self) -> int:
         return int((self.root / ".local/count").read_text())
 
+    def test_macos_bundle_publication_and_closed_warm_reuse(self) -> None:
+        prefix = "tooling.acceptance.provisioners.desktop_acceptance_build"
+        (self.root / "apps/desktop/src-tauri/tauri.conf.json").write_text(
+            '{"identifier":"com.peers.touch.desktop.dev2"}',
+        )
+        build = DesktopAcceptanceBuild(self.root)
+        # Installed toolchains are covered separately; this test exercises the
+        # actual bundle stage, its observed output path and complete receipt.
+        original_identity, original_run = build._identity, build._run
+        def identity():
+            with patch(prefix + ".platform.system", return_value="Linux"):
+                return original_identity()
+        def sign(bundle, identifier):
+            self.assertEqual(identifier, "com.peers.touch.desktop.dev2")
+            binary = bundle / "Contents/MacOS/actual-executable"
+            binary.write_bytes(binary.read_bytes() + b"-signed")
+        with patch(prefix + ".platform.system", return_value="Darwin"), patch.object(
+            build, "_identity", side_effect=identity,
+        ), patch.object(build, "_sign_application", side_effect=sign), patch.object(
+            build, "_run", wraps=original_run,
+        ) as run:
+            build.ensure()
+            descriptor = build.application_bundle
+            self.assertTrue(descriptor["path"].endswith("Observed Name.app"))
+            self.assertTrue(descriptor["executablePath"].endswith("actual-executable"))
+            self.assertEqual(build.binary.read_bytes(), b"first source-signed")
+            self.assertEqual(
+                descriptor["executableSha256"], file_digest(build.binary),
+            )
+            bundle_call = next(item for item in run.call_args_list if item.kwargs.get("stage") == "application-bundle")
+            self.assertIn("--no-binary-patching", bundle_call.args[0])
+            build.ensure()
+            self.assertEqual(build.observation["reuse"], "VERIFIED_BUILD")
+            self.assertEqual(self.count(), 1)
+            app = Path(descriptor["path"])
+            for mutation in ("extra", "worker", "mode", "missing"):
+                with self.subTest(mutation=mutation):
+                    if mutation == "extra":
+                        (app / "unexpected").write_bytes(b"extra")
+                    elif mutation == "worker":
+                        (app / "Contents/Resources/cua-driver/worker").write_bytes(b"drift")
+                    elif mutation == "mode":
+                        (app / "Contents").chmod(0o700)
+                    else:
+                        (app / "Contents/Info.plist").unlink()
+                    build.ensure()
+                    self.assertEqual(build.observation["reuse"], "COLD_BUILD")
+            self.assertEqual(self.count(), 1)
+            self.assertEqual(sum(
+                item.kwargs.get("stage") == "application-bundle" for item in run.call_args_list
+            ), 5)
+
+    @unittest.skipUnless(sys.platform == "darwin", "actual macOS bundle signature")
+    def test_macos_signature_binds_original_identity_and_rejects_plist_drift(self) -> None:
+        bundle = self.root / ".local/signature/Original.app"
+        macos = bundle / "Contents/MacOS"
+        macos.mkdir(parents=True)
+        source = self.tools / "signature.c"
+        source.write_text("int main(void) { return 0; }\n")
+        binary = macos / "original-executable"
+        subprocess.run(
+            ["/usr/bin/xcrun", "clang", str(source), "-o", str(binary)],
+            check=True, capture_output=True, timeout=10,
+        )
+        plist = bundle / "Contents/Info.plist"
+        original = {
+            "CFBundleIdentifier": "com.example.original",
+            "CFBundleExecutable": binary.name, "CFBundlePackageType": "APPL",
+        }
+        plist.write_bytes(plistlib.dumps(original))
+        build = DesktopAcceptanceBuild(self.root)
+        build._ends = time.monotonic() + 15
+        before = file_digest(binary)
+        build._sign_application(bundle, original["CFBundleIdentifier"])
+        self.assertNotEqual(file_digest(binary), before)
+        original["CFBundleIdentifier"] = "com.example.changed"
+        plist.write_bytes(plistlib.dumps(original))
+        rejected = subprocess.run(
+            ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle)],
+            capture_output=True, timeout=5,
+        )
+        self.assertNotEqual(rejected.returncode, 0)
+
+    def test_macos_signing_failure_cannot_publish_an_unsigned_build(self) -> None:
+        prefix = "tooling.acceptance.provisioners.desktop_acceptance_build"
+        (self.root / "apps/desktop/src-tauri/tauri.conf.json").write_text(
+            '{"identifier":"com.peers.touch.desktop.dev2"}',
+        )
+        build = DesktopAcceptanceBuild(self.root)
+        original_identity = build._identity
+
+        def identity():
+            with patch(prefix + ".platform.system", return_value="Linux"):
+                return original_identity()
+
+        with patch(prefix + ".platform.system", return_value="Darwin"), patch.object(
+            build, "_identity", side_effect=identity,
+        ), patch.object(
+            build, "_sign_application", side_effect=build._blocked("signature rejected"),
+        ):
+            with self.assertRaisesRegex(BlockedError, "signature rejected"):
+                build.ensure()
+        self.assertFalse(build.binary.exists())
+        self.assertFalse((self.root / ".local/acceptance/apps/Observed Name.app").exists())
+        self.assertEqual(build.observation["status"], "FAILED")
+
+    def test_private_worker_bytes_invalidate_the_verified_binary(self) -> None:
+        worker = self.root / ".local/tools/cua-driver"
+        worker.mkdir(parents=True)
+        executable = worker / "cua-driver"
+        executable.write_bytes(b"first pinned worker")
+        (worker / "manifest.json").write_text('{"sourceRevision":"synthetic"}')
+        DesktopAcceptanceBuild(self.root).ensure()
+        self.assertEqual(DesktopAcceptanceBuild(self.root).ensure().is_file(), True)
+        self.assertEqual(self.count(), 1)
+        executable.write_bytes(b"changed pinned worker")
+        rebuilt = DesktopAcceptanceBuild(self.root)
+        rebuilt.ensure()
+        self.assertEqual(rebuilt.observation["reuse"], "COLD_BUILD")
+        self.assertEqual(self.count(), 2)
+
     def test_default_budget_covers_cold_build_and_complete_input_rechecks(self) -> None:
         build = DesktopAcceptanceBuild(self.root)
         original_identity = build._identity
@@ -140,6 +285,9 @@ print(json.dumps({
     @unittest.skipUnless(sys.platform == "darwin", "actual macOS installed input owner")
     def test_native_installation_drift_invalidates_both_build_receipts(self) -> None:
         prefix = "tooling.acceptance.provisioners.desktop_acceptance_build"
+        (self.root / "apps/desktop/src-tauri/tauri.conf.json").write_text(
+            '{"identifier":"com.peers.touch.desktop.dev2"}',
+        )
         native_source = self.tools / "native.c"
         native_source.write_text("int main(void) { return 0; }\n")
         native_binary = self.tools / "native"
@@ -164,7 +312,9 @@ print(json.dumps({
                 )},
             }
 
-        with patch(prefix + ".platform.system", return_value="Darwin"), patch(
+        with patch.object(DesktopAcceptanceBuild, "_sign_application"), patch(
+            prefix + ".platform.system", return_value="Darwin",
+        ), patch(
             prefix + ".rust_installation", side_effect=lambda cwd, env: {
                 **rust, "installation": dict(installed["rust"]),
             },

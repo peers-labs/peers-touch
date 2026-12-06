@@ -469,6 +469,14 @@ queue capacity, and optional cost. Exhaustion, unresolved tools, approval
 timeout, and retry/fallback exhaustion produce typed terminal or escalation
 outcomes, never silent success.
 
+The identical-call limit counts each tool name and argument hash across the
+original Turn. Admission rejects the next matching call that would exceed
+that limit before persistence or dispatch. Completing the last permitted
+matching call still allows a model continuation to answer or propose a
+different tool within the remaining budget. It does not reset any counter
+or permit another matching call. Exhausting the total tool-call budget
+retains its existing pre-continuation stop.
+
 ## 11. Ordering, Replay, And Reconciliation
 
 Station persists semantic `TurnEvent`s with a monotonic per-turn sequence.

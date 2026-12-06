@@ -94,7 +94,18 @@ if [[ -z "$base_ref" ]]; then
   fi
 fi
 
-python3 "$repo_root/tooling/scripts/review/integration_review.py" verify \
+base_ref="$(git rev-parse --verify "${base_ref}^{commit}")"
+policy_root="$(mktemp -d "${TMPDIR:-/tmp}/pt-submit-policy.XXXXXX")"
+trap 'rm -rf "$policy_root"' EXIT
+git archive "$base_ref" \
+  tooling/scripts/review/integration_review.py \
+  tooling/scripts/review/merge_scope.py \
+  tooling/scripts/review/integration_gate.py \
+  tooling/scripts/review/integration_evidence.py \
+  docs/architecture/engineering/quality/integration-review.md \
+  | tar -x -C "$policy_root"
+
+python3 "$policy_root/tooling/scripts/review/integration_review.py" verify \
   --repo-root "$repo_root" --ours HEAD --theirs "$base_ref" --candidate auto \
   --plan "$integration_plan" --results "$integration_results" --review "$integration_review"
 
@@ -117,7 +128,7 @@ fi
 scope_plan="$(mktemp)"
 plan_resolution="$(mktemp)"
 ci_output="$(mktemp)"
-trap 'rm -f "$scope_plan" "$plan_resolution" "$ci_output"' EXIT
+trap 'rm -rf "$policy_root"; rm -f "$scope_plan" "$plan_resolution" "$ci_output"' EXIT
 plan_args=(--allow-untracked)
 if [[ -n "$execution_plan" ]]; then
   plan_args+=(--plan "$execution_plan")
@@ -241,7 +252,7 @@ python3 tooling/scripts/acceptance-gap-detect.py "${gap_args[@]}"
 
 echo
 echo "== Current integration admission =="
-python3 "$repo_root/tooling/scripts/review/integration_review.py" verify \
+python3 "$policy_root/tooling/scripts/review/integration_review.py" verify \
   --repo-root "$repo_root" --ours HEAD --theirs "$base_ref" --candidate auto \
   --plan "$integration_plan" --results "$integration_results" --review "$integration_review"
 

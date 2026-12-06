@@ -285,6 +285,9 @@
     {
       "id": "desktop-agent-host",
       "patterns": [
+        "apps/desktop/src-tauri/src/application/computer_use/**",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/computer_use.rs",
+        "tooling/scripts/computer-use/**",
         "apps/desktop/src-tauri/src/application/agent_event_stream.rs",
         "apps/desktop/src-tauri/src/application/agent_growth/**",
         "apps/desktop/src-tauri/src/application/agent_orchestration/**",
@@ -311,6 +314,10 @@
     {
       "id": "agent-desktop-host-dependency",
       "patterns": [
+        "tooling/devctl/desktop.mjs",
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/mod.rs",
+        "apps/desktop/src-tauri/src/application/mod.rs",
         "apps/desktop/src-tauri/Cargo.lock",
         "apps/desktop/src-tauri/Cargo.toml",
         "apps/desktop/src-tauri/tauri.conf.json",

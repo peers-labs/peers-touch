@@ -3,7 +3,7 @@
 status: active
 owner: architecture
 last_verified_at: 2026-12-05
-covered_docs_hash: ff4e4d3f0d69fadaf5b473c17bae07aa7ef769d0fe4b99ab9a8b67d11e394936
+covered_docs_hash: 01e971b155d2cf757fd968bd38aee69d2166181b91e5628db5a059d86b5f8944
 
 covered_docs:
   - AGENTS.md
@@ -25,6 +25,23 @@ covered_docs:
   - docs/global/coding-guide/mobile
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
+
+## 2026-12-05 Complete Evidence Transport Review
+
+Reviewed the current auth, native input observation and integration rules.
+Functional native observations retain their supporting evidence class and
+cannot become formal Acceptance proof. Existing original outputs and assertions,
+source identity, independent review and explicit changed scope remain required.
+
+The existing evidence owner now transports complete larger objects through
+bounded staging artifacts. Stage success supplies no admission result.
+Finalization binds every part to repository, PR, live parents and the reviewed
+transport revision, rejects duplicates, and retains the accepted-base verifier.
+Only that verifier's successful result can publish the final parent-bound
+artifact after a live-parent recheck. Legacy and multipart publication both
+reject checkpoint results and preserve every original field and output.
+The covered-document fingerprint records this rule review; it grants no
+publication authorization or product proof.
 
 ## 2026-12-05 Station Projection and Operation Target Review
 

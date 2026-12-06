@@ -283,9 +283,12 @@ macOS WKWebView | Linux WebKitGTK | Windows WebView2
   input primitive 只允许 `exclusive-native-input`。
 - Business Gate 只调用稳定的 DOM 与 native action interface；不得导入 AppKit、
   Quartz、X11 或 Win32 API。
-- 本机 shared user session 只允许 `semantic-nonintrusive`。系统 file panel、
+- 本机 shared user session 默认只允许 `semantic-nonintrusive`。操作者明确授权
+  当前控制台用于本次开发验证时，Runner 的 `development` policy 可按 D-22
+  使用原生输入；运行仍记录 `shared-user-session`、授权引用和控制台租约，
+  结果只为 `FUNCTIONAL_CHECK`，不能证明正式隔离验收。系统 file panel、
   permission sheet、physical hover/drag 和 native-focus claim 按 D-22 分别取得资格；
-  已由 parent 真实证明的 exact-PID AX chooser 可使用 semantic mode，其余全局输入
+  已由 parent 真实证明的 exact-PID AX chooser 可使用 semantic mode。正式全局输入
   必须绑定隔离 cell，缺失时保持 `BLOCKED/UNPROVEN`。
 - Embedded WebDriver 仅绑定 cell 内 `127.0.0.1`；远端访问必须经过 run-scoped SSH
   tunnel，禁止开放到局域网。
@@ -1857,6 +1860,10 @@ Agent 对 Acceptance Infra 的优化和审计必须使用
 | Chat Gate | Chat business | actor journey、产品动作、receiver-visible assertion | SSH、display setup、平台 API |
 | Evidence Store | Acceptance Infra | local durable artifact、remote artifact import validation | 未验证远端输出、跨 cell 冒充 |
 
+Native Acceptance 的主文档窗口保持平台普通窗口层级；exclusive input
+只授权隔离会话内的真实输入，不把主窗口置顶。外部编辑器和系统文件面板
+激活后必须能覆盖主窗口。业务需要的悬浮控制窗仍由其产品 owner 管理。
+
 失败必须分层：
 
 - Cell/session/toolchain/source/tunnel 失败：
@@ -2034,6 +2041,9 @@ domain 的业务接入缺口，也不提供 bypass 参数。
   软件包，不以 Xvfb 证据冒充最终 Native proof。
 - macOS、Linux、Windows adapter 均证明真实 input、document focus、window ownership
   与 screenshot；缺一项时对应 cell 保持 `UNPROVEN`。
+- Windows broker 的临时 adapter 使用当前 Python 安装内的 `pythonw.exe`，
+  避免控制台启动改变前台窗口。缺少该解释器时，在分配探测任务前拒绝执行；
+  不能先启动控制台，再通过恢复焦点来声称探测没有干扰。
 - 本机 semantic Journey 证明 WebView 产品行为时，运行前后 frontmost PID、系统
   pointer location 和 operator keyboard focus 必须保持不变；该证据不得升级为
   native-input proof。
@@ -2041,6 +2051,11 @@ domain 的业务接入缺口，也不提供 bypass 参数。
   HID event 之前 fail closed。
 - 成功、失败、timeout、SSH disconnect 与 cancellation 都执行同一 reverse-order
   cleanup，并验证 tunnel、process、port、storage 和 lease 无残留。
+- 开发验证经明确授权借用共享 Mac 时，Runtime Cell 的同一个控制台租约同时
+  约束资格探测与实际 Gate 进程。Runner 在启动 Gate 前登记清理责任，
+  `GateProcessLauncher` 确认原进程组消亡后才完成登记。清理失败保留原 launcher
+  的重试回调和进程身份，Cell 释放时通过该 owner 重试；仍未确认消亡则保留
+  `CLEANUP_FAILED` 和锁，后续运行不得借用该控制台。
 - Runtime manifest 和 Gate evidence 记录 cell ID、OS/WebView/display identity、
   source commit/digest、binary hash、actor isolation 与 cleanup result。
 

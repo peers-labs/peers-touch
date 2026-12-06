@@ -92,6 +92,33 @@ test('rejects empty material collections', () => {
   );
 });
 
+test('allows a platform-specific action without inventing other adapters', () => {
+  const bundle = createFixtureBundle({
+    mutate: ({ contract }) => {
+      const adapters = contract.actions[0].allowedPlatformAdapters;
+      adapters.mobile = [];
+      adapters.browser = [];
+      adapters.dashboard = [];
+    },
+  });
+  const loaded = validateExperienceCaseValue(bundle.experienceCase, sources);
+  assert.deepEqual(loaded.case.contract.actions[0].allowedPlatformAdapters.mobile, []);
+});
+
+test('rejects an action with no supported platform', () => {
+  const bundle = createFixtureBundle({
+    mutate: ({ contract }) => {
+      for (const platform of Object.keys(contract.actions[0].allowedPlatformAdapters)) {
+        contract.actions[0].allowedPlatformAdapters[platform] = [];
+      }
+    },
+  });
+  expectContractError(
+    () => validateExperienceCaseValue(bundle.experienceCase, sources),
+    /must support at least one platform/,
+  );
+});
+
 test('rejects unresolved internal references', () => {
   const bundle = createFixtureBundle({
     mutate: ({ candidate }) => {

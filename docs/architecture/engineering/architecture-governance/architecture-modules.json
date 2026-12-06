@@ -1544,7 +1544,6 @@
             "packages/client-media-security/src/index.ts"
           ],
           "consumers": [
-            "apps/desktop/package.json",
             "apps/mobile/package.json"
           ],
           "allowedDependencies": [

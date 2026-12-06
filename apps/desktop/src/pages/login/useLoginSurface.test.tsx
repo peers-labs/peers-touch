@@ -3,6 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthSurface } from '@peers-touch/ui-composite/auth';
+import { I18nextProvider } from 'react-i18next';
+import i18n from '../../i18n';
 import { useLoginSurface } from './useLoginSurface';
 import type { LoginPageProps } from './useLoginController';
 
@@ -21,16 +23,27 @@ vi.mock('../../services/avatarAssets', () => ({
 }));
 vi.mock('../../store/loginApproval', () => ({ isClaimantWaitingStage: (p: any) => p?.state === 1 }));
 vi.mock('../../runtimes/loginApprovalRuntime', () => ({ loginApprovalActions: { cancelClaimant: mocks.cancelClaimant } }));
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ i18n: { resolvedLanguage: 'zh', changeLanguage: vi.fn() }, t: (key: string) => key }),
-}));
+vi.mock('../../i18n', async () => {
+  const { createInstance } = await import('i18next');
+  const { initReactI18next } = await import('react-i18next');
+  const instance = createInstance();
+  await instance.use(initReactI18next).init({
+    resources: { en: { auth: { ready: 'Ready' } }, 'zh-CN': { auth: { ready: '就绪' } } },
+    lng: 'zh-CN', fallbackLng: 'en', defaultNS: 'auth',
+    interpolation: { escapeValue: false },
+  });
+  return { default: instance, changeLanguage: (language: string) => instance.changeLanguage(language) };
+});
 let root: Root;
 let container: HTMLDivElement;
 let surface: ReturnType<typeof useLoginSurface>;
 const props = {} as LoginPageProps;
-function Host({ renderSurface = false }: { renderSurface?: boolean }) {
+function SurfaceHost({ renderSurface = false }: { renderSurface?: boolean }) {
   surface = useLoginSurface(props);
   return renderSurface ? <AuthSurface {...surface} brand={{ logoSrc: '/app-icon.png', name: 'Peers' }} /> : null;
+}
+function Host({ renderSurface = false }: { renderSurface?: boolean }) {
+  return <I18nextProvider i18n={i18n}><SurfaceHost renderSurface={renderSurface} /></I18nextProvider>;
 }
 async function action(id: Parameters<typeof surface.intents.onAction>[0]) {
   await act(async () => surface.intents.onAction(id));
@@ -40,6 +53,7 @@ async function field(name: Parameters<typeof surface.intents.onField>[0], value:
 }
 beforeEach(async () => {
   vi.clearAllMocks();
+  await i18n.changeLanguage('zh-CN');
   const route = { route_id: 'route-home', endpoint_origin: 'https://home.example', health: 'available' };
   const entry = { station_peer_id: 'home', display_name: 'Home', active_route_id: route.route_id, routes: [route] };
   const methods = Object.fromEntries([
@@ -67,6 +81,21 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe('login adapter business intents', () => {
+  it('switches the complete rendered login through real en/zh-CN resources and retains drafts', async () => {
+    await field('email', 'user@example.com'); await field('password', 'retained-password');
+    await act(async () => { await i18n.changeLanguage('en'); root.render(<Host renderSurface />); });
+    expect(container.querySelector('h1')?.textContent).toBe('Sign in to your account');
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-action-id="auth.language"]')!.click());
+    expect(i18n.language).toBe('zh-CN');
+    expect(i18n.resolvedLanguage).toBe('zh-CN');
+    expect(container.querySelector('h1')?.textContent).toBe('登录你的账号');
+    expect(container.querySelector('[data-action-id="auth.language"]')?.textContent).toBe('EN');
+    expect(surface.model.drafts.email).toBe('user@example.com');
+    expect(surface.model.drafts.password).toBe('retained-password');
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-action-id="auth.language"]')!.click());
+    expect(container.querySelector('h1')?.textContent).toBe('Sign in to your account');
+    expect(container.querySelector('[data-action-id="auth.language"]')?.textContent).toBe('中');
+  });
   it('checks a Station without saving or switching; confirmation binds the verified identity', async () => {
     mocks.api.stationProbe.mockResolvedValue({ canonical_origin: 'https://new.example',
       stations: [{ station_peer_id: 'new', route_id: 'route-new', display_name: 'New', endpoint_origin: 'https://new.example' }] });

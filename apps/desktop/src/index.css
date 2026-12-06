@@ -157,18 +157,6 @@ input, textarea, [contenteditable="true"] {
   }
 }
 
-/*
- * Desktop feedback toasts float from the bottom-right. The shared peers-ui
- * `.pt-toast-host` defaults to top-right; desktop overrides it here (scoped +
- * higher specificity so it does not depend on stylesheet order and never
- * touches other consumers of the shared package). Bottom-right keeps the
- * notice beside the composer instead of covering the conversation header.
- */
-body .pt-toast-host {
-  top: auto;
-  bottom: var(--pt-space-md);
-  right: var(--pt-space-md);
-}
 
 .desktop-language-options,
 .desktop-language-option {

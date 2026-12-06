@@ -40,6 +40,11 @@ from tooling.acceptance.gates.chat.native_support import (
     native_runtime_source_identity,
     read_station_version,
     read_visible_recovery_phrase,
+    assert_recovery_restore_open,
+    assert_recovery_saved,
+    assert_unsaved_recovery_backup,
+    wait_for_committed_recovery_backup,
+    wait_for_committed_recovery_restore,
     runtime_station_service,
     selected_native_runtime,
     send_text,
@@ -74,8 +79,9 @@ SELECTORS = {
     "settings_nav": '[data-pt-primary-nav="settings"]',
     "security_section": '[data-pt-section-item="security"]',
     "recovery_generate": "[data-recovery-generate]",
-    "recovery_reveal": "[data-recovery-reveal]",
+    "recovery_reveal": '[data-action-id="recovery-reveal"]',
     "recovery_backup": "[data-recovery-backup-create]",
+    "saved": "[data-recovery-saved]",
     "recovery_restore_open": "[data-recovery-restore-open]",
     "recovery_restore_input": "[data-recovery-restore-input]",
     "recovery_restore_submit": "[data-recovery-restore-submit]",
@@ -620,8 +626,8 @@ class NativeRecoveryGate(AcceptanceGate):
                   ariaDisabled: button?.getAttribute('aria-disabled') ?? null,
                   securitySelected: document.querySelector(arguments[1])
                     ?.getAttribute('aria-current') ?? null,
-                  backupStatusVisible: shown(document.querySelector('.sc-recovery-status')),
-                  backupRecorded: shown(document.querySelector('.sc-recovery-status__ok')),
+                  backupStatusVisible: shown(document.querySelector('[data-recovery-upload]')),
+                  backupRecorded: shown(document.querySelector('[data-recovery-upload][data-tone="success"]')),
                   feedback: [...document.querySelectorAll('.pt-toast[data-tone]')]
                     .filter(shown).map(e => e.dataset.tone)
                     .filter(t => ['success', 'danger', 'warning', 'info'].includes(t)),
@@ -647,23 +653,29 @@ class NativeRecoveryGate(AcceptanceGate):
             ) from None
 
     def generate_recovery_phrase(self) -> str:
-        bob = self.clients["bob"]
-        bob.find_element(SELECTORS["settings_nav"], 30).click()
-        bob.find_element(SELECTORS["security_section"], 10).click()
-        WebDriverWait(bob.driver, 30).until(
-            lambda driver: driver.find_element(
-                By.CSS_SELECTOR,
-                SELECTORS["recovery_generate"],
-            )
-        )
-        bob.find_element(SELECTORS["recovery_generate"], 10).click()
-        bob.find_element(SELECTORS["recovery_reveal"], 10).click()
+        client = self.clients["bob"]
+        client.find_element(SELECTORS["settings_nav"], 30).click()
+        client.find_element(SELECTORS["security_section"], 30).click()
+        client.find_element(SELECTORS["recovery_generate"], 30).click()
+        client.find_element(SELECTORS["recovery_reveal"], 30).click()
         try:
-            phrase = read_visible_recovery_phrase(bob)
+            phrase = read_visible_recovery_phrase(client)
         finally:
-            bob.find_element(SELECTORS["recovery_reveal"], 10).click()
-        bob.find_element(SELECTORS["recovery_backup"], 10).click()
-        self.wait_for_restore_control(bob)
+            client.find_element(SELECTORS["recovery_reveal"], 30).click()
+        previous_revision = assert_unsaved_recovery_backup(
+            client, lambda: client.semantic_click(
+                client.find_element(SELECTORS["recovery_backup"], 30),
+            ),
+        )
+        # This negative attempt exercises the actual disabled UI semantically.
+        # Its evidence must never claim delivery of a physical native click.
+        self.report.runtime.setdefault("recoveryInputChecks", []).append({
+            "actor": 'bob', "preAckAttempt": "SEMANTIC_NON_INTRUSIVE",
+        })
+        client.find_element(SELECTORS["saved"], 30).click()
+        assert_recovery_saved(client)
+        client.find_element(SELECTORS["recovery_backup"], 30).click()
+        wait_for_committed_recovery_backup(client, previous_revision)
         return phrase
 
     def reinstall_and_restore(
@@ -696,6 +708,7 @@ class NativeRecoveryGate(AcceptanceGate):
         new_bob.find_element(SELECTORS["security_section"], 10).click()
         self.wait_for_restore_control(new_bob)
         new_bob.find_element(SELECTORS["recovery_restore_open"], 10).click()
+        assert_recovery_restore_open(new_bob)
         restore_input = new_bob.find_element(
             SELECTORS["recovery_restore_input"], 10
         )
@@ -719,6 +732,7 @@ class NativeRecoveryGate(AcceptanceGate):
             phrase,
         )
         new_bob.find_element(SELECTORS["recovery_restore_submit"], 10).click()
+        wait_for_committed_recovery_restore(new_bob)
         resumed = wait_until(
             lambda: call_async_harness(
                 new_bob, "resumeMessagingLifecycle", {"actorPtid": self.ptids["bob"]},

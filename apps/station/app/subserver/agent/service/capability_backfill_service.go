@@ -860,8 +860,7 @@ func capabilityToolManifestSeed(definition *domain.ToolDefinition) capabilityMan
 	case strings.HasPrefix(definition.Name, "lark_"):
 		secretBoundary = "channel-requester"
 		riskClass = "external-read"
-	case strings.HasPrefix(definition.Name, "local_"),
-		strings.HasPrefix(definition.Name, "browser_"):
+	case builtinContracts[definition.Name].ExecutionOwner == "desktop-rust":
 		sourceKind = model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE
 		owner = model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY
 		availability = model.CapabilityAvailability_CAPABILITY_AVAILABILITY_AVAILABLE

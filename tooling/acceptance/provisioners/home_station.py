@@ -87,6 +87,7 @@ GATE_ROLES = {
     "agent-minimum-usable-chat-native-e2e": ("charlie",),
     "agent-native-turn-e2e": ("alice",),
     "agent-first-turn-native-e2e": ("alice",),
+    "agent-computer-use-native-e2e": ("charlie",),
     "agent-workspace-read-native-e2e": ("charlie",),
     "agent-workspace-artifact-native-e2e": ("charlie",),
     "agent-workspace-diff-native-e2e": ("charlie",),
@@ -166,6 +167,7 @@ AGENT_NATIVE_GATES = frozenset(
         AGENT_MINIMUM_USABLE_CHAT_GATE,
         "agent-native-turn-e2e",
         "agent-first-turn-native-e2e",
+        "agent-computer-use-native-e2e",
         "agent-workspace-read-native-e2e",
         "agent-workspace-artifact-native-e2e",
         "agent-workspace-diff-native-e2e",
@@ -270,6 +272,7 @@ def agent_native_requires_runtime_binding(gate_id: str) -> bool:
         or gate_id == "agent-native-turn-e2e"
         or gate_id in {
             "agent-first-turn-native-e2e",
+            "agent-computer-use-native-e2e",
             "agent-workspace-read-native-e2e",
             "agent-workspace-diff-native-e2e",
             "agent-workspace-command-native-e2e",
@@ -583,6 +586,18 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                 "home-station does not accept service profile bindings for: "
                 + ", ".join(unsupported)
             )
+
+    def _resolve_credentials(self) -> tuple[tuple[str, ...], dict[str, str]]:
+        refs, values = super()._resolve_credentials()
+        _, _, _, profile_env = self._resolve_active_profile()
+        # Core freezes the child/log redaction values before provision(). Profile
+        # secrets must join the contract credentials at that original boundary.
+        for name in ("CHAT_NATIVE_DEMO_PASSWORD", "PT_AGENT_PROVIDER_API_KEY"):
+            value = profile_env.get(name, "")
+            if value:
+                refs += (f"profile:{name}",)
+                values[name] = value
+        return self._remember_resolved_credentials(refs, values)
 
     def _clients(
         self,

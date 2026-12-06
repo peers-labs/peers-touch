@@ -14,7 +14,19 @@
   overflow-x: hidden;
   min-width: 0;
 }
-.pt-composer-model-menu .pt-menu-item { width: auto; }
+.pt-composer-model-menu .pt-menu-item {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.pt-composer-model-menu .pt-menu-item > .pt-button-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pt-composer-model-menu .pt-menu-item > .pt-button-content > svg,
+.pt-composer-model__provider > svg {
+  flex-shrink: 0;
+}
 .pt-composer-model-menu .pt-menu-separator {
   height: auto;
   margin: 0;

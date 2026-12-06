@@ -64,6 +64,29 @@ afterEach(() => {
 });
 
 describe('Lark binding host actions', () => {
+  it.each(['close', 'unmount'] as const)(
+    'does not restart account login after %s while cancellation is pending', async retirement => {
+      vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
+        sessionId: 'account-session', jobId: 'account-job',
+      }));
+      vi.mocked(channelActions.pollProvisioning).mockResolvedValue(create(PollChannelProvisioningResponseSchema, {
+        status: 'account_ready', account: { name: 'Saved developer', tenantName: 'Enterprise' },
+      }));
+      await act(async () => { render({ draft: { name: 'Bot', description: '', region: 'feishu' },
+        onDraftChange: vi.fn(), onBack: vi.fn(), onConnected: connected }); });
+      const starts = vi.mocked(channelActions.startProvisioning).mock.calls.length;
+      let finish!: () => void;
+      vi.mocked(channelActions.cancelProvisioning).mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
+      await action('change-account');
+      expect(channelActions.cancelProvisioning).toHaveBeenCalledWith('account-session', 'account-job');
+      if (retirement === 'close') await action('close');
+      else act(() => root.render(null));
+      await act(async () => { finish(); });
+      expect(channelActions.startProvisioning).toHaveBeenCalledTimes(starts);
+      expect(channelActions.startProvisioning).not.toHaveBeenCalledWith(expect.objectContaining({ forceLogin: true }));
+      expect(connected).not.toHaveBeenCalled();
+    },
+  );
   it('keeps app edits and connection intents disabled until the account is ready', async () => {
     vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
       sessionId: 'login-session', jobId: 'login-job', qrPayload: 'scan',

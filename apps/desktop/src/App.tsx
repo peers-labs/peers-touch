@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
-import { FeedbackHost, useOverlayHost } from '@peers-touch/ui';
+import { useOverlayHost } from '@peers-touch/ui';
+import { AppFeedbackHost } from './components/shell/AppFeedbackHost';
 import { useAppLifecycle } from './hooks/useAppLifecycle';
 import { useAppRuntime } from './hooks/useAppRuntime';
 import { useReadyView } from './hooks/useReadyView';
@@ -31,7 +32,7 @@ function App() {
       {surfaceTransition.contentSurface === 'auth' && <OnboardingView lifecycle={lifecycle} />}
       {/* Keep session-bound feedback outside the modal's inert background. */}
       {overlayHost.element && createPortal(
-        <FeedbackHost channel={feedback} />,
+        <AppFeedbackHost channel={feedback} />,
         overlayHost.element,
       )}
       {DevOverlayProvider && <Suspense fallback={null}><DevOverlayProvider /></Suspense>}

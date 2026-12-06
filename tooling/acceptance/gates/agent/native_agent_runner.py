@@ -98,6 +98,7 @@ GATE_BY_JOURNEY = {
     "agent-definition": "agent-definition-roundtrip-native-e2e",
     "turn": "agent-native-turn-e2e",
     "first-turn": "agent-first-turn-native-e2e",
+    "computer-use": "agent-computer-use-native-e2e",
     "workspace-read": "agent-workspace-read-native-e2e",
     "workspace-artifact": "agent-workspace-artifact-native-e2e",
     "workspace-diff": "agent-workspace-diff-native-e2e",
@@ -127,12 +128,12 @@ WORKSPACE_JOURNEYS = frozenset({
     "workspace-stop", "window-close-restore", "agent-delete-scope", "queue-edit", "topic-model-scope",
 })
 RETAINED_DEVICE_JOURNEYS = WORKSPACE_JOURNEYS | {
-    "mcp-binding-revocation", "browser-screenshot-scope", "browser-dock-input",
+    "mcp-binding-revocation", "browser-screenshot-scope", "browser-dock-input", "computer-use",
 } | ({"rate-limit-retry"} if os.environ.get("PT_U13_SCENARIO") in {
     "receipt-cold-restart", "turn-direction-boundary",
 } else set())
 DIRECT_DEVELOPMENT_JOURNEYS = WORKSPACE_JOURNEYS | {
-    "first-turn", "topic-isolation", "clarification-restore", "mcp-binding-revocation", "rate-limit-retry",
+    "first-turn", "computer-use", "topic-isolation", "clarification-restore", "mcp-binding-revocation", "rate-limit-retry",
     "context-compaction", "skill-zip-scope", "browser-screenshot-scope", "browser-dock-input", "topic-model-scope",
 }
 # These selectors are the integration contract with the Agent workbench UI.
@@ -1128,8 +1129,8 @@ class AgentNativeJourney:
 
     def configure_provider(self) -> None:
         if not self.provider_configuration_required and self.journey in {
-            "first-turn", "workspace-read", "workspace-diff", "workspace-command", "workspace-artifact",
-            "workspace-order",
+            "first-turn", "computer-use", "workspace-read", "workspace-diff",
+            "workspace-command", "workspace-artifact", "workspace-order",
         }:
             from tooling.acceptance.gates.agent.chat_dashboard_session import ChatDashboardSession
 
@@ -1186,7 +1187,7 @@ class AgentNativeJourney:
         )
         if self.provider_configuration_required:
             self.configure_provider()
-        elif self.journey in {"workspace-read", "workspace-diff", "workspace-command"} and self.provider_key:
+        elif self.journey in {"workspace-read", "workspace-diff", "workspace-command", "computer-use"} and self.provider_key:
             # The disposable Actor reset also removes Provider credentials.
             # These live Journeys reuse the original setup owner when supplied.
             self.configure_provider()
@@ -4713,6 +4714,9 @@ def run_journey(journey_name: str) -> int:
                 runner.run_minimum_usable_chat()
             elif journey_name == "first-turn":
                 runner.run_first_turn()
+            elif journey_name == "computer-use":
+                from tooling.acceptance.gates.agent.computer_use_journey import run_computer_use
+                run_computer_use(runner)
             elif journey_name == "workspace-read":
                 run_workspace_read(runner, wait_until, require)
             elif journey_name == "workspace-artifact":
@@ -4891,6 +4895,16 @@ def run_journey(journey_name: str) -> int:
                 "One native text turn uses an existing configured model, "
                 "persists one admitted lineage, and remains visible in the "
                 "same Topic after reentry. Other core-chat clauses remain unproven."
+            )
+        elif journey_name == "computer-use":
+            phase = "Native Computer Use"
+            bom = ["agent-computer-use"]
+            spec = ["tooling/acceptance/features/agent-computer-use.yaml"]
+            gate_claim = (
+                "The live model edits and saves the real native editor document "
+                "with original screenshot and action lineage, preserves focus and "
+                "the same task through pause/hide/reopen/keyboard resume, and "
+                "cancels the original Station Turn through its native control."
             )
         elif journey_name == "workspace-read":
             phase = "Authorized Desktop Workspace Read"

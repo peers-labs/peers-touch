@@ -1,3 +1,5 @@
+import type { FeedbackChannel } from '@peers-touch/ui';
+
 export const recoveryStages = [
   'prepare', 'upload', 'receipt', 'head', 'local_key', 'lease', 'prekeys', 'inventory', 'finalize',
 ] as const;
@@ -28,6 +30,8 @@ export interface RecoveryModel {
   statusKnown: boolean;
   exists: boolean;
   latestTime?: number;
+  /** The existing confirmed revision, not a locally generated completion token. */
+  latestRevision?: string;
   protectionReady: boolean | null;
   pending: RecoveryPending | null;
   statusError: string | null;
@@ -41,6 +45,8 @@ export interface RecoveryModel {
 export interface RecoverySurfaceProps {
   model: RecoveryModel;
   locale?: string;
+  /** The containing window owns the channel and its single FeedbackHost. */
+  feedback: FeedbackChannel;
   words: readonly string[] | null;
   phraseSaved: boolean;
   generating: boolean;

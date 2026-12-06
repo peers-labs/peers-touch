@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
+import io
 import json
 import os
 import subprocess
@@ -12,6 +14,7 @@ import sys
 import tempfile
 import unittest
 import zlib
+import zipfile
 from pathlib import Path
 from contextlib import ExitStack
 from unittest.mock import patch
@@ -21,7 +24,11 @@ from integration_review import (
     validate_plan, validate_results, validate_review, case_counts,
 )
 from merge_scope import git, inventory, source_fence
-from integration_evidence import decode, write_bundle
+from integration_evidence import (
+    MAX_CHUNK, MAX_DECODED, MAX_DISPATCH, MAX_PART_JSON, MAX_PART_ZIP,
+    assemble, binding, decode, finalize, pack_parts, part_download, part_name,
+    read_part, recheck_parents, stage, validate_dispatch, write_bundle,
+)
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS.parents[2]))
@@ -33,6 +40,202 @@ from tooling.acceptance.tests.synthetic_git import (
 REGISTRY = (
     "docs/architecture/engineering/architecture-governance/architecture-modules.json"
 )
+
+
+class EvidenceTransportRegressions(unittest.TestCase):
+    def setUp(self):
+        self.bundle = {"plan": {"scope": ["original"]},
+                       "results": {"records": [{"stdout": "kept\n", "stderr": "",
+                                                "counts": {"tests": 1560}}]},
+                       "review": {"findings": [], "phase": "delivery"}}
+        self.dispatches = pack_parts(self.bundle, 198)
+        metadata = self.dispatches[-1]
+        self.trusted = binding("peers-labs/peers-touch", 198, "a" * 40, "b" * 40,
+                               "c" * 40, int(metadata["total"]), metadata["bundle_sha256"])
+
+    def archive(self, inputs=None, *, extra=False, mutate=None, member="part.json", mode=0):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            stage(inputs or self.dispatches[0], self.trusted, output)
+            record = json.loads((output / "part.json").read_text())
+            if mutate:
+                record.update(mutate)
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as archive:
+                item = zipfile.ZipInfo(member)
+                if mode:
+                    item.external_attr = mode << 16
+                archive.writestr(item, json.dumps(record))
+                if extra:
+                    archive.writestr("unexpected.json", "{}")
+            return data.getvalue()
+
+    def assertBlocked(self, code, action, *args, **kwargs):
+        with self.assertRaisesRegex(IntegrationError, code):
+            action(*args, **kwargs)
+
+    def test_complete_large_original_outputs_roundtrip(self):
+        # Realistic incompressible output makes the full bundle need multiple dispatches.
+        self.bundle["results"]["records"][0]["stdout"] = base64.b64encode(
+            bytes(hashlib.sha256(str(i).encode()).digest()[0] for i in range(150000))
+        ).decode() + "\n"
+        dispatches = pack_parts(self.bundle, 198)
+        self.assertGreater(len(dispatches), 2)
+        metadata = dispatches[-1]
+        trusted = {**self.trusted, "total": int(metadata["total"]),
+                   "bundleSha256": metadata["bundle_sha256"]}
+        chunks = []
+        with tempfile.TemporaryDirectory() as directory:
+            for index, inputs in enumerate(dispatches[:-1]):
+                output = Path(directory) / str(index)
+                output.mkdir()
+                self.assertEqual(stage(inputs, trusted, output), part_name(trusted, index))
+                data = io.BytesIO()
+                with zipfile.ZipFile(data, "w") as archive:
+                    archive.write(output / "part.json", "part.json")
+                chunks.append(read_part(data.getvalue(), trusted, index))
+                self.assertLessEqual(len(json.dumps(inputs).encode()), MAX_DISPATCH)
+            restored = assemble(chunks, trusted)
+            self.assertEqual(restored, self.bundle)
+            write_bundle(restored, Path(directory))
+            for key, original in self.bundle.items():
+                self.assertEqual(json.loads((Path(directory) / f"{key}.json").read_text()), original)
+        self.assertBlocked("EVIDENCE_TOO_LARGE", decode, "".join(chunks))
+
+    def test_dispatch_modes_bounds_and_canonical_metadata(self):
+        for inputs in self.dispatches:
+            self.assertEqual(validate_dispatch(inputs), inputs["mode"])
+        for mutation in ({"mode": "other"}, {"bundle": "unexpected"}, {"index": "00"},
+                         {"total": "17"}, {"pr": "0198"}, {"bundle_sha256": "X" * 64},
+                         {"chunk": "a" * (MAX_CHUNK + 1)}, {"chunk": "\u00e9"},
+                         {"chunk": ""}, {"extra": ""}, {"total": 1}):
+            with self.subTest(mutation=mutation):
+                self.assertBlocked("INVALID", validate_dispatch, {**self.dispatches[0], **mutation})
+        self.assertBlocked("INVALID_DISPATCH", validate_dispatch,
+                           {**self.dispatches[-1], "chunk": "abc"})
+        self.assertBlocked("EVIDENCE_TOO_LARGE", validate_dispatch,
+                           {**self.dispatches[0], "chunk": "x" * MAX_DISPATCH})
+        for mutation in ({"pr": True}, {"total": True}, {"repository": "../repo"},
+                         {"head": "A" * 40}, {"transportRevision": ""}):
+            values = {**self.trusted, **mutation}
+            self.assertBlocked("INVALID_EVIDENCE", binding,
+                               values["repository"], values["pr"], values["head"], values["base"],
+                               values["transportRevision"], values["total"], values["bundleSha256"])
+
+    def test_checkpoint_rejected_on_both_routes_before_writing(self):
+        for key in ("results", "review"):
+            value = {**self.bundle, key: {"phase": "checkpoint"}}
+            self.assertBlocked("DELIVERY_PROOF_REQUIRED", pack_parts, value, 198)
+            encoded = base64.b64encode(zlib.compress(json.dumps(value).encode())).decode()
+            self.assertBlocked("DELIVERY_PROOF_REQUIRED", decode, encoded, multipart=True)
+
+    def test_bounded_shared_decoder_rejects_invalid_and_trailing_data(self):
+        encoded = self.dispatches[0]["chunk"]
+        compressed = base64.b64decode(encoded)
+        for data in (compressed[:-1], compressed + b"trailing",
+                     zlib.compress(b"x" * (MAX_DECODED + 1))):
+            self.assertBlocked("INVALID_EVIDENCE", decode,
+                               base64.b64encode(data).decode(), multipart=True)
+        for value in ({}, {"plan": {}, "results": {}, "review": []},
+                      {**self.bundle, "unexpected": {}}):
+            self.assertBlocked("INVALID_EVIDENCE", decode,
+                               base64.b64encode(zlib.compress(json.dumps(value).encode())).decode())
+        with self.assertRaises(ValueError):
+            decode("!!!!", multipart=True)
+
+    def test_archive_requires_exact_regular_member_and_matching_binding(self):
+        self.assertEqual(read_part(self.archive(), self.trusted, 0), self.dispatches[0]["chunk"])
+        for options in ({"extra": True}, {"member": "../part.json"}, {"member": "part.json/"},
+                        {"mode": 0o120777}, {"mutate": {"head": "d" * 40}},
+                        {"mutate": {"transportRevision": "d" * 40}},
+                        {"mutate": {"pr": True}}, {"mutate": {"index": True}},
+                        {"mutate": {"total": 2}}, {"mutate": {"extra": "x"}}):
+            with self.subTest(options=options):
+                self.assertBlocked("INVALID_EVIDENCE", read_part, self.archive(**options), self.trusted, 0)
+        self.assertBlocked("EVIDENCE_TOO_LARGE", read_part, b"x" * (MAX_PART_ZIP + 1), self.trusted, 0)
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("part.json", b"x" * (MAX_PART_JSON + 1))
+        self.assertBlocked("EVIDENCE_TOO_LARGE", read_part, data.getvalue(), self.trusted, 0)
+        self.assertBlocked("EVIDENCE_UNAVAILABLE", assemble, [], self.trusted)
+        self.assertBlocked("INVALID_EVIDENCE", assemble, ["AAAA"], self.trusted)
+
+    def publication_api(self, *, artifact_mutation=None, run_mutation=None, duplicate=False):
+        artifact = {"id": 17, "name": part_name(self.trusted, 0), "expired": False,
+                    "size_in_bytes": len(self.archive()), "workflow_run": {"id": 23}}
+        artifact.update(artifact_mutation or {})
+        run = {"id": 23, "workflow_id": 5, "event": "workflow_dispatch", "status": "completed",
+               "conclusion": "success", "head_sha": self.trusted["transportRevision"],
+               "repository": {"full_name": self.trusted["repository"]}}
+        run.update(run_mutation or {})
+
+        def api(*args):
+            endpoint = args[-1]
+            if "workflows/" in endpoint:
+                value = {"id": 5}
+            elif "artifacts?" in endpoint:
+                value = {"artifacts": [artifact, artifact] if duplicate else [artifact]}
+            elif "runs/" in endpoint:
+                value = run
+            else:
+                raise AssertionError(endpoint)
+            return json.dumps(value).encode()
+        return api
+
+    def test_finalization_trusts_successful_pinned_origin_and_never_selects_duplicates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            with patch("integration_evidence.gh", side_effect=self.publication_api()), \
+                    patch("integration_evidence.part_download", return_value=self.archive()):
+                finalize(self.trusted, output)
+            self.assertEqual(json.loads((output / "bundle.json").read_text()), self.bundle)
+            for mutation in ({"workflow_id": 9}, {"event": "push"}, {"conclusion": "failure"},
+                             {"status": "in_progress"}, {"head_sha": "d" * 40}, {"id": 99},
+                             {"repository": {"full_name": "foreign/repo"}}):
+                with self.subTest(mutation=mutation), patch(
+                        "integration_evidence.gh", side_effect=self.publication_api(run_mutation=mutation)):
+                    self.assertBlocked("INVALID_EVIDENCE_ORIGIN", finalize, self.trusted, output)
+            for options, code in (({"duplicate": True}, "EVIDENCE_UNAVAILABLE"),
+                                  ({"artifact_mutation": {"expired": True}}, "INVALID_EVIDENCE_ORIGIN"),
+                                  ({"artifact_mutation": {"name": "wrong"}}, "EVIDENCE_UNAVAILABLE")):
+                with patch("integration_evidence.gh", side_effect=self.publication_api(**options)):
+                    self.assertBlocked(code, finalize, self.trusted, output)
+
+    def test_download_bound_before_api_and_actual_read_and_final_parent_fence(self):
+        with patch("integration_evidence.subprocess.Popen") as runner:
+            self.assertBlocked("EVIDENCE_TOO_LARGE", part_download, self.trusted["repository"],
+                               {"id": 17, "size_in_bytes": MAX_PART_ZIP + 1})
+            runner.assert_not_called()
+
+        original_popen = subprocess.Popen
+        children = []
+
+        def oversized(argv, **kwargs):
+            child = original_popen([
+                sys.executable, "-c",
+                "import sys,time;sys.stdout.buffer.write(b'x'*1048576);"
+                "sys.stdout.flush();time.sleep(60)",
+            ], **kwargs)
+            children.append(child)
+            return child
+        original_read = os.read
+        consumed = []
+
+        def bounded_read(fd, size):
+            data = original_read(fd, size)
+            consumed.append(len(data))
+            return data
+        with patch("integration_evidence.subprocess.Popen", side_effect=oversized), \
+                patch("integration_evidence.os.read", side_effect=bounded_read):
+            self.assertBlocked("EVIDENCE_TOO_LARGE", part_download, self.trusted["repository"],
+                               {"id": 17, "size_in_bytes": 100})
+        self.assertLessEqual(sum(consumed), MAX_PART_ZIP + 1)
+        self.assertTrue(children and all(child.poll() is not None for child in children))
+        self.assertTrue(all(child.stdout.closed for child in children))
+        with patch("integration_evidence.gh", return_value=json.dumps(
+                {"head": {"sha": "d" * 40}, "base": {"sha": self.trusted["base"]}}).encode()):
+            self.assertBlocked("STALE_SOURCE", recheck_parents, self.trusted["repository"], 198,
+                               self.trusted["head"], self.trusted["base"])
 
 
 class Repository:
@@ -559,6 +762,46 @@ class IntegrationRegressions(unittest.TestCase):
             self.assertIn(expected, result.stderr)
             self.assertEqual(git(self.repo.root, "rev-parse", "HEAD"), self.base)
 
+    def test_submit_uses_immutable_target_policy_instead_of_changed_candidate(self):
+        policy = "tooling/scripts/review/integration_review.py"
+        accepted = {**self.base_files, policy: (
+            "import sys\nprint('original accepted target policy')\nsys.exit(97)\n"
+        )}
+        for path in ("tooling/scripts/review/merge_scope.py",
+                     "tooling/scripts/review/integration_gate.py",
+                     "tooling/scripts/review/integration_evidence.py",
+                     "docs/architecture/engineering/quality/integration-review.md"):
+            accepted[path] = "fixture policy input\n"
+        inputs = Path(self.repo.temp.name) / "evidence.json"
+        inputs.write_text("{}")
+        temporary = Path(self.repo.temp.name) / "submit-temp"
+        temporary.mkdir()
+        for original_exit in (97, 0):
+            with self.subTest(original_exit=original_exit):
+                accepted[policy] = (
+                    f"import sys\nprint('original accepted target policy')\nsys.exit({original_exit})\n"
+                )
+                base = self.repo.commit(accepted, (self.base,))
+                candidate = self.repo.commit(
+                    {**accepted, policy: "import sys\nprint('candidate policy must not run')\nsys.exit(91)\n",
+                     "tooling/scripts/execution-plan.py": (
+                         "import sys\nprint('controlled post-verification failure',file=sys.stderr)\n"
+                         "sys.exit(96)\n"
+                     )}, (base,))
+                self.repo.checkout(candidate)
+                result = subprocess.run(
+                    ["bash", str(SCRIPTS / "submit-pipeline.sh"), "--base", base,
+                     "--integration-plan", str(inputs), "--integration-results", str(inputs),
+                     "--integration-review", str(inputs)],
+                    cwd=self.repo.root, env={**os.environ, "TMPDIR": str(temporary)},
+                    capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, original_exit or 96, result.stderr)
+                self.assertIn("original accepted target policy", result.stdout)
+                self.assertNotIn("candidate policy must not run", result.stdout)
+                if not original_exit:
+                    self.assertIn("controlled post-verification failure", result.stderr)
+                self.assertEqual(list(temporary.glob("pt-submit-policy.*")), [])
+
     def test_all_release_entries_reject_missing_review_before_mutation(self):
         ours, theirs, _ = self.pair({"left.py": "left=1\n"}, {"right.py": "right=1\n"})
         candidate = source_fence(self.repo.root, ours, theirs, "auto")["candidateTree"]
@@ -806,7 +1049,9 @@ if __name__ == "__main__":
     parser.add_argument("--historical-repo", type=Path)
     args = parser.parse_args()
     result = unittest.TextTestRunner(verbosity=2).run(
-        unittest.defaultTestLoader.loadTestsFromTestCase(IntegrationRegressions))
+        unittest.TestSuite(
+            unittest.defaultTestLoader.loadTestsFromTestCase(case)
+            for case in (IntegrationRegressions, EvidenceTransportRegressions)))
     if args.historical_repo and result.wasSuccessful():
         print(json.dumps(historical_replay(args.historical_repo), indent=2))
     raise SystemExit(0 if result.wasSuccessful() else 1)

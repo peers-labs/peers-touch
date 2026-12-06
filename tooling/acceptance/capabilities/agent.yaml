@@ -6,7 +6,7 @@
       "domain": "agent",
       "direction": "acceptance_validates_product",
       "initial_proof_status": "UNPROVEN",
-      "features": ["agent-chat-production"],
+      "features": ["agent-chat-production", "agent-computer-use"],
       "required_gates": [
         "agent-definition-roundtrip-native-e2e",
         "agent-slash-command-native-e2e",
@@ -24,11 +24,12 @@
         "agent-browser-screenshot-scope-native-development", "agent-browser-dock-input-native-development",
         "agent-skill-zip-scope-native-development", "agent-context-compaction-native-development",
         "agent-delete-scope-native-development", "agent-window-close-restore-native-development",
-        "agent-workspace-stop-native-e2e"
+        "agent-workspace-stop-native-e2e", "agent-computer-use-native-e2e"
       ],
       "synthetic_paths": [
         "tooling/acceptance/gates/agent/chat_operation_contract.py",
-        "tooling/acceptance/features/agent-chat-production.yaml"
+        "tooling/acceptance/features/agent-chat-production.yaml",
+        "tooling/acceptance/features/agent-computer-use.yaml"
       ],
       "evidence": {
         "truth_sources": ["Station Agent, Conversation, Provider, Turn and ToolCall authority", "Desktop actor-scoped drafts and attachments"],
@@ -50,7 +51,7 @@
           "agent-browser-screenshot-scope-native-development", "agent-browser-dock-input-native-development",
           "agent-skill-zip-scope-native-development", "agent-context-compaction-native-development",
           "agent-delete-scope-native-development", "agent-window-close-restore-native-development",
-          "agent-workspace-stop-native-e2e"
+          "agent-workspace-stop-native-e2e", "agent-computer-use-native-e2e"
         ],
         "proven_scope": [
           "Only operations with current-source Native action, receiver assertion and immutable artifact references",
@@ -60,6 +61,7 @@
         "unproven_scope": [
           "Bounded native journeys until their original scenarios execute on qualified current-source runtimes; default retry does not prove receipt or Turn-direction scenarios",
           "Live Browser vision, image failures and retained handoff fixtures until their explicit scenario inputs and triggers are exercised",
+          "Computer Use native editing, screenshot delivery and control until the current-source native Journey executes",
           "Active prototype, Dashboard management and production assertions until their owning Gates execute; retired Desktop Provider actions are historical baseline only",
           "Successful vendor CLI authorization and real reply remain unproven until configured vendor credentials are exercised",
           "Mobile, macOS and Windows platform-specific behavior",

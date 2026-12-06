@@ -12,6 +12,8 @@ import importlib.util
 import os
 from pathlib import Path
 import platform
+import plistlib
+import re
 import shutil
 import stat
 import subprocess
@@ -41,6 +43,67 @@ def selection_input(path: Path) -> dict[str, Any]:
             for item in (path, *path.parents) if item.is_symlink()
         },
     }
+
+
+def application_bundle_input(root: Path) -> dict[str, Any]:
+    """Observe a relocatable macOS app with no excluded package entries."""
+    if not root.is_absolute() or root.suffix != ".app" or root.is_symlink():
+        raise ValueError("application bundle must be a concrete absolute .app directory")
+    boundary = root.resolve(strict=True)
+    if not boundary.is_dir():
+        raise ValueError("application bundle is unavailable")
+    inventory = {}
+    for path in (boundary, *sorted(boundary.rglob("*"))):
+        metadata = path.lstat()
+        node: dict[str, Any] = {"mode": stat.S_IMODE(metadata.st_mode)}
+        if stat.S_ISLNK(metadata.st_mode):
+            link = os.readlink(path)
+            target = path.resolve(strict=True)
+            if Path(link).is_absolute() or not target.is_relative_to(boundary):
+                raise ValueError("application bundle link escapes its package")
+            node.update(kind="link", target=link)
+        elif stat.S_ISREG(metadata.st_mode):
+            node.update(kind="file", sha256=file_digest(path))
+        elif stat.S_ISDIR(metadata.st_mode):
+            node.update(kind="directory")
+        else:
+            raise ValueError("application bundle contains an unsupported resource")
+        inventory[str(path.relative_to(boundary))] = node
+    plist_path = boundary / "Contents/Info.plist"
+    if plist_path.is_symlink() or not plist_path.is_file():
+        raise ValueError("application bundle has no original Info.plist")
+    with plist_path.open("rb") as stream:
+        info = plistlib.load(stream)
+    identifier = info.get("CFBundleIdentifier") if isinstance(info, dict) else None
+    executable = info.get("CFBundleExecutable") if isinstance(info, dict) else None
+    if (
+        not isinstance(identifier, str)
+        or re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", identifier) is None
+        or info.get("CFBundlePackageType") != "APPL"
+        or not isinstance(executable, str) or not executable
+        or executable in {".", ".."} or "/" in executable or "\\" in executable
+    ):
+        raise ValueError("application bundle identity is invalid")
+    binary = boundary / "Contents/MacOS" / executable
+    if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
+        raise ValueError("application bundle executable is invalid")
+    if binary.resolve(strict=True) != binary:
+        raise ValueError("application executable has an unsafe ancestor link")
+    return {
+        "path": str(boundary), "identifier": identifier,
+        "executablePath": str(binary), "executableSha256": file_digest(binary),
+        "inventorySha256": digest(inventory),
+    }
+
+
+def verify_application_bundle(descriptor: object, binary: Path) -> dict[str, Any]:
+    """Consumers independently reobserve the complete producer-owned package."""
+    if not isinstance(descriptor, dict) or not isinstance(descriptor.get("path"), str):
+        raise ValueError("application bundle descriptor is missing")
+    observed = application_bundle_input(Path(descriptor["path"]))
+    if observed != descriptor or observed["executableSha256"] != file_digest(binary):
+        raise ValueError("application bundle changed or differs from its exact executable")
+    return observed
 
 
 def tree_digest(

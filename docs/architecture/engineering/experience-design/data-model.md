@@ -319,6 +319,11 @@ type AuthorityAssertion = {
 };
 ```
 
+An empty `allowedPlatformAdapters` array means that the action is unsupported
+on that platform. At least one platform must have an adapter. The candidate's
+selected platform and adapter still require a matching contract and UI Grammar
+entry; platform-specific work must not invent adapters for other clients.
+
 Icon-only is legal only when the grammar representation allows it and the
 contract says both `canonicalIconMeaning` and `repeatedTool`. Mutating tabs are
 illegal because `mode_selector` representations require `mutation=none`.

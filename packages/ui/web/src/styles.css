@@ -690,9 +690,6 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-descriptions{display:grid;grid-template-columns:minmax(100px,.4fr) minmax(0,1fr);gap:var(--pt-space-xs) var(--pt-space-sm);margin:0}
 .pt-descriptions dt{color:var(--pt-secondary)}
 .pt-descriptions dd{margin:0;overflow-wrap:anywhere}
-.pt-toast-host{position:fixed;top:var(--pt-space-md);right:var(--pt-space-md);display:flex;flex-direction:column;gap:var(--pt-space-xs);max-width:calc(100vw - var(--pt-space-xl));z-index:2000;pointer-events:none}
-.pt-toast{pointer-events:auto;box-shadow:var(--pt-shadow-soft);background:var(--pt-raised);padding:var(--pt-space-sm);border-radius:var(--pt-radius-md);display:flex;gap:var(--pt-space-xs);align-items:center}
-.pt-toast[data-tone=danger]{color:var(--pt-danger)}
 .pt-document{overflow-wrap:anywhere;line-height:1.65}
 .pt-document>:first-child{margin-top:0}.pt-document>:last-child{margin-bottom:0}
 /* Reading surfaces restore native selection even inside non-selectable app chrome. */
@@ -793,9 +790,10 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 @media(prefers-reduced-motion:reduce){.pt-ui *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(pointer:coarse){.pt-ui .pt-icon-button,.pt-ui .pt-select-option,.pt-ui .pt-check-label,.pt-ui .pt-button,.pt-ui .pt-field-frame{min-height:var(--pt-control-comfortable)}.pt-ui .pt-icon-button,.pt-ui .pt-check-label{min-width:var(--pt-control-comfortable)}.pt-ui .pt-switch{width:var(--pt-control-comfortable);height:var(--pt-control-comfortable)}}
 .pt-avatar-edit{position:relative;display:inline-flex;flex:none;vertical-align:middle}
-.pt-avatar-edit-action{position:absolute;right:var(--pt-avatar-edit-inset);bottom:var(--pt-avatar-edit-inset);z-index:2;display:inline-flex;opacity:0;pointer-events:none;transition:opacity var(--pt-motion-fast) var(--pt-motion-out)}
-.pt-avatar-edit:focus-within>.pt-avatar-edit-action,.pt-avatar-edit:active>.pt-avatar-edit-action,.pt-avatar-edit[data-busy=true]>.pt-avatar-edit-action{opacity:1;pointer-events:auto}
-@media(hover:hover){.pt-avatar-edit:hover>.pt-avatar-edit-action{opacity:1;pointer-events:auto}}
+.pt-avatar-edit-action{position:absolute;right:var(--pt-avatar-edit-inset);bottom:var(--pt-avatar-edit-inset);z-index:2;display:inline-flex;opacity:0;pointer-events:none;transform:translateY(var(--pt-avatar-edit-rise));transition:opacity var(--pt-avatar-edit-duration) var(--pt-avatar-edit-easing),transform var(--pt-avatar-edit-duration) var(--pt-avatar-edit-easing)}
+.pt-avatar-edit:focus-within>.pt-avatar-edit-action,.pt-avatar-edit:active>.pt-avatar-edit-action,.pt-avatar-edit[data-busy=true]>.pt-avatar-edit-action{opacity:1;pointer-events:auto;transform:none}
+@media(hover:hover){.pt-avatar-edit:hover>.pt-avatar-edit-action{opacity:1;pointer-events:auto;transform:none}}
+@media(prefers-reduced-motion:reduce){.pt-avatar-edit-action{transition:none;transform:none}}
 /* TerminalSurface — presentational process output (no PTY ownership). */
 .pt-terminal{display:flex;flex-direction:column;min-width:0;border:1px solid var(--pt-border);border-radius:var(--pt-radius-md);background:var(--pt-subtle);overflow:hidden}
 .pt-terminal[data-appearance=embedded]{border:0;border-radius:0;background:transparent}

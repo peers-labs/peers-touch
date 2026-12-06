@@ -13,6 +13,7 @@ pub mod applets;
 pub mod auth;
 pub mod bot;
 pub mod capability_authority;
+pub mod computer_use;
 pub mod channels;
 pub mod conversation;
 pub mod cron;

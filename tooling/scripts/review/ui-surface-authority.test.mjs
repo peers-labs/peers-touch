@@ -117,6 +117,27 @@ test('real production Vite build accepts the confirmed shared surface', async t 
   assert.ok(result.output.some(item => item.type === 'chunk' && item.code.includes('approved')));
 });
 
+test('bundle admission compares equivalent path separators without accepting missing or unrendered entries', async t => {
+  const f = fixture(t);
+  const result = await build(f.vite(false));
+  const bundle = Object.fromEntries(result.output.map(item => [item.fileName, item.type === 'chunk'
+    ? { ...item, modules: Object.fromEntries(Object.entries(item.modules)
+      .map(([id, value]) => [`${id.replaceAll('/', '\\')}?fixture=windows`, value])) }
+    : item]));
+  const plugin = uiSurfaceAuthorityPlugin(f.root);
+  plugin.buildStart();
+  assert.doesNotThrow(() => plugin.generateBundle({}, bundle));
+  const entry = `${path.join(f.root, f.surface.production.entryChain[0]).replaceAll('/', '\\')}?fixture=windows`;
+  const chunk = Object.values(bundle).find(item => item.type === 'chunk' && entry in item.modules);
+  assert.ok(chunk);
+  const original = chunk.modules[entry];
+  chunk.modules[entry] = { ...original, renderedLength: 0 };
+  assert.throws(() => plugin.generateBundle({}, bundle), /UI_SURFACE_ENTRY_NOT_BUNDLED/);
+  delete chunk.modules[entry];
+  chunk.modules[`${entry.split('?')[0]}.other?fixture=windows`] = original;
+  assert.throws(() => plugin.generateBundle({}, bundle), /UI_SURFACE_ENTRY_NOT_BUNDLED/);
+});
+
 test('prototype-first edit renders as a draft; production build and module load reject it', async t => {
   const f = fixture(t);
   const production = await createServer(f.vite());
@@ -279,6 +300,16 @@ test('warm CSS import discovery reads changed content and isolates caller mutati
   assert.deepEqual(cssImports(before, relative), ['./a.css']);
 });
 
+test('workspace CSS package imports remain external while local CSS is followed', t => {
+  const f = fixture(t);
+  f.write('packages/ui/example/surface/surface.css',
+    '@import "@peers-touch/client-chat-core/src/attachmentPreview.css"; @import "local.css";');
+  f.write('packages/ui/example/surface/local.css', '.local { color: red; }');
+  f.approveSynthetic();
+  verifySurfaceAuthority(f.root);
+  fs.unlinkSync(path.join(f.root, 'packages/ui/example/surface/local.css'));
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_SOURCE_MISSING/);
+});
 test('warm style facts remain bound to current AST and dedicated host role', t => {
   const f = fixture(t);
   f.surface.production.entryChain[0] = 'apps/desktop/src/entry.tsx';

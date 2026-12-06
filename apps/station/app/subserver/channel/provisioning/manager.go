@@ -62,6 +62,7 @@ func (m *Manager) Start(
 		option = options[0]
 	}
 	cfg.Authentication, cfg.ResumeAppID, cfg.OnIdentity = option.Authentication, option.AppID, option.OnIdentity
+	cfg.ResumeVersionID = option.ReleaseVersionID
 	cfg.AvatarDataURL, cfg.AvatarURL = option.AvatarDataURL, option.AvatarURL
 	cfg.OnAccount = option.OnAccount
 	cfg.ExistingApp, cfg.AutoAuthentication = option.ExistingApp, option.AppID == ""
@@ -71,7 +72,10 @@ func (m *Manager) Start(
 		m.mu.Unlock()
 		if previous != nil {
 			previous.mu.Lock()
-			if previous.completed && !previous.cancelled && previous.account.Account != nil && cfg.ResumeAppID != "" {
+			if previous.completed && !previous.cancelled && previous.account.Account != nil && cfg.ResumeAppID != "" && previous.cfg.ResumeAppID == cfg.ResumeAppID {
+				if cfg.ResumeVersionID == "" {
+					cfg.ResumeVersionID = previous.cfg.ResumeVersionID
+				}
 				previous.completed, previous.processing, previous.err = false, true, ""
 				previous.status = StatusProcessing
 				previous.cfg = cfg
@@ -386,11 +390,12 @@ func (m *Manager) completeProvisioning(
 			return context.Canceled
 		}
 		sess.cfg.ResumeAppID = summary.AppID
+		sess.cfg.ResumeVersionID = summary.ReleaseVersionID
 		sess.cfg.AvatarURL, sess.cfg.AvatarDataURL = summary.AvatarURL, ""
 		if summary.Authentication != 0 {
 			sess.cfg.Authentication = summary.Authentication
 		}
-		sess.bot = &botResult{appID: summary.AppID, appName: summary.AppName, avatarURL: summary.AvatarURL, authentication: summary.Authentication}
+		sess.bot = &botResult{appID: summary.AppID, appName: summary.AppName, avatarURL: summary.AvatarURL, authentication: summary.Authentication, releaseVersionID: summary.ReleaseVersionID}
 		sess.mu.Unlock()
 		if persistIdentity != nil {
 			return persistIdentity(summary)
