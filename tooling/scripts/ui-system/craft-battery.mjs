@@ -79,6 +79,12 @@ export function craftBatterySource(rootSelector) {
       if (slash) return parseFloat(slash[1]);
       return rgbaAlpha(value);
     };
+    root.querySelectorAll('.sk-identity').forEach(identity => {
+      const cover = identity.querySelector('.ptc-profile-cover');
+      const avatar = identity.querySelector('.sk-identity-avatar');
+      if (cover && avatar && visible(cover) && visible(avatar) && box(avatar).top < box(cover).bottom - 1)
+        flag('profile-cover-avatar-overlap', describe(avatar), { avatarTop: box(avatar).top, coverBottom: box(cover).bottom });
+    });
     const choices = [...root.querySelectorAll('.pt-select-popover')];
     if (root.matches('.pt-select-popover')) choices.unshift(root);
     choices.forEach(choice => {
@@ -136,16 +142,25 @@ export function craftBatterySource(rootSelector) {
         flag('select-clear-menu-row', describe(trigger));
     });
     root.querySelectorAll('.pt-collapsible').forEach(disclosure => {
-      const trigger = disclosure.querySelector(':scope > .pt-collapsible-trigger');
+      const heading = disclosure.querySelector(':scope > .pt-collapsible-heading');
+      const trigger = heading?.querySelector(':scope > .pt-collapsible-trigger');
       if (!trigger || !visible(trigger)) return;
-      const indicator = trigger.querySelector('.pt-collapsible-indicator'), label = trigger.querySelector('.pt-collapsible-label');
+      const indicator = trigger.querySelector('.pt-collapsible-indicator');
+      const titleAction = heading.querySelector(':scope > .pt-collapsible-title-action');
+      const label = trigger.querySelector('.pt-collapsible-label') || titleAction;
       const panel = disclosure.querySelector(':scope > .pt-collapsible-panel');
       if (!indicator || !label) { flag('disclosure-content-tracks-missing', describe(trigger)); return; }
+      [heading, trigger, titleAction].filter(Boolean).forEach(control => {
+        if (visible(control) && (colorAlpha(cs(control).backgroundColor) > 0 || cs(control).backgroundImage !== 'none'))
+          flag('disclosure-heading-added-fill', describe(control));
+      });
       const i = box(indicator), l = box(label), t = box(trigger), s = cs(trigger);
       const rtl = s.direction === 'rtl', gap = parseFloat(s.columnGap);
       const titleGap = rtl ? i.left - l.right : l.left - i.right;
-      if (Math.abs(i.width - 14) > 1 || Math.abs(titleGap - gap) > 1 || s.textAlign !== 'start')
+      if (Math.abs(i.width - 14) > 1 || (!titleAction && Math.abs(titleGap - gap) > 1) || s.textAlign !== 'start')
         flag('disclosure-title-tracks', describe(trigger), { titleGap, gap, width: i.width });
+      if (Math.abs(parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) > 1)
+        flag('disclosure-heading-asymmetric-inset', describe(trigger));
       const expanded = disclosure.dataset.open === 'true';
       const motion = disclosure.dataset.disclosureMotion === 'height';
       // Height motion keeps the panel mounted during its exit. Its original
@@ -158,7 +173,7 @@ export function craftBatterySource(rootSelector) {
       // Inline disclosures place the indicator outside the prose column;
       // their panel follows the label/content edge, not that external glyph.
       const panelEdge = disclosure.dataset.appearance === 'inline'
-        ? (rtl ? l.right : l.left) : (rtl ? t.right : t.left);
+        ? (rtl ? l.right : l.left) : (rtl ? box(heading).right : box(heading).left);
       if (expanded && panel && visible(panel) && Math.abs((rtl ? box(panel).right : box(panel).left) - panelEdge) > 1)
         flag('disclosure-panel-edge', describe(trigger));
     });

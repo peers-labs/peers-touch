@@ -394,14 +394,15 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 @media(pointer:coarse){.pt-select{--pt-select-clear-size:var(--pt-control-comfortable)}}
 .pt-collapsible{min-width:0}
 .pt-collapsible-trigger{display:flex;align-items:center;gap:var(--pt-space-xs);width:100%;min-height:var(--pt-control-row);padding:var(--pt-space-xxs) 0;border:0;border-radius:var(--pt-radius-sm);background:transparent;color:var(--pt-secondary);font-size:13px;font-weight:600;line-height:1.5;text-align:start;cursor:pointer}
-.pt-collapsible-trigger:hover:not(:disabled){background:var(--pt-subtle);color:var(--pt-text)}
+/* Disclosure headings stay on their content surface in every pointer state. */
+.pt-collapsible-trigger:hover:not(:disabled){color:var(--pt-text)}
 .pt-collapsible-trigger:disabled{opacity:.55}
 .pt-collapsible-indicator{display:flex;flex:0 0 14px;transition:transform var(--pt-motion-fast) var(--pt-motion-standard)}
 .pt-collapsible-label{flex:1;min-width:0;overflow-wrap:anywhere}
 .pt-collapsible-panel{padding-block-start:var(--pt-space-sm);min-width:0}
 .pt-collapsible-panel[hidden]{display:none}
-.pt-collapsible[data-density=compact]>.pt-collapsible-heading>.pt-collapsible-trigger{min-height:var(--pt-control-compact);padding:4px 8px;font-size:12px;border-radius:var(--pt-radius-sm);transition:background-color var(--pt-motion-fast) var(--pt-motion-standard),color var(--pt-motion-fast) var(--pt-motion-standard)}
-.pt-collapsible[data-density=compact]>.pt-collapsible-heading>.pt-collapsible-trigger:active:not([aria-disabled=true]){background:var(--pt-border);color:var(--pt-text)}
+.pt-collapsible[data-density=compact]>.pt-collapsible-heading>.pt-collapsible-trigger{min-height:var(--pt-control-compact);padding:4px 8px;font-size:12px;border-radius:var(--pt-radius-sm);transition:color var(--pt-motion-fast) var(--pt-motion-standard)}
+.pt-collapsible[data-density=compact]>.pt-collapsible-heading>.pt-collapsible-trigger:active:not([aria-disabled=true]){color:var(--pt-text)}
 .pt-collapsible[data-appearance=inline]>.pt-collapsible-panel{padding-block-start:0}
 .pt-collapsible-trigger[aria-disabled=true]{cursor:default}
 .pt-collapsible-trigger[aria-disabled=true]:hover{background:transparent;color:var(--pt-secondary)}
@@ -412,7 +413,7 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-collapsible-heading[data-title-action]>.pt-collapsible-trigger{flex:0 0 18px;width:18px}
 .pt-collapsible[data-open=true]>.pt-collapsible-heading>.pt-collapsible-trigger>.pt-collapsible-indicator{transform:rotate(90deg)}
 .pt-collapsible-title-action{flex:1;min-width:0;padding:0;border:0;border-radius:var(--pt-radius-sm);background:transparent;color:inherit;text-align:start;font:inherit;cursor:pointer}
-.pt-collapsible-title-action:hover{background:var(--pt-subtle)}
+.pt-collapsible-title-action:hover:not(:disabled):not([aria-disabled=true]){color:var(--pt-primary)}
 .pt-collapsible-title-action:focus-visible{outline:2px solid var(--pt-primary);outline-offset:2px}
 .pt-collapsible[data-disclosure-motion=height]>.pt-collapsible-panel{display:grid;grid-template-rows:0fr;padding-block-start:0;transition:grid-template-rows var(--pt-motion-normal) var(--pt-motion-out)}
 .pt-collapsible[data-disclosure-motion=height][data-open=true]>.pt-collapsible-panel{grid-template-rows:1fr}

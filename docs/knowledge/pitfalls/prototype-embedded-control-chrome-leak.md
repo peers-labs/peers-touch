@@ -122,6 +122,18 @@ shared leading glyph and wrapping title; Accordion uses the same owner.
 Settings AI navigation and MCP advanced forms compose Collapsible, with no
 native details/summary or page-owned disclosure chrome.
 
+Network 的折叠标题曾在悬停时画整行灰底，compact 按下和独立标题操作也存在同源填充。
+共享 Disclosure 现在保持透明，仅用文字、箭头与键盘焦点反馈；Accordion 复用同一规则。
+`disclosure-heading-added-fill` 与 `disclosure-heading-asymmetric-inset` 检查真实标题状态。
+探针沿当前 heading 查找触发器，不能继续用已退役的直属 trigger 选择器而静默跳过。
+复验默认、悬停、按下、展开、键盘焦点及长标题，覆盖普通、紧凑、内联和标题操作；
+注入一处旧灰底确认探针确实拒绝。左右内距相等，状态变化不得移动文字。
+
+账号身份卡还保留了旧头像的 `-38px` 上边距，覆盖空态虚线与最终封面。
+仅验证封面四边12px并不能发现其兄弟节点覆盖。Desktop 账号头像现在在封面外区下方；
+`profile-cover-avatar-overlap` 比较同一身份卡的真实封面下缘和头像上缘。
+原型与生产宿主均移除负边距，覆盖空态、上传中、完成态；移动端 Hero 的独立布局不由此探针判断。
+
 The battery checks actual caption/chevron edges, title/panel alignment and
 retired native settings markup. Check short/long values, both appearances,
 both themes and narrow width. Collapse/reopen must retain drafts; validation

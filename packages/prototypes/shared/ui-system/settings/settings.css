@@ -140,9 +140,9 @@
 }
 .sk-identity-card { padding: 0 18px 16px; background: transparent; }
 .sk-identity-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
-/* 80px avatar on a 120px banner: ~38px overlap with a 2px white ring. */
+/* The avatar follows the cover's complete inset region without overlap. */
 .sk-identity-avatar {
-  position: relative; z-index: 1; margin-top: -38px;
+  position: relative;
   display: flex; flex-direction: column; align-items: center;
 }
 .sk-identity-avatar .pt-avatar {

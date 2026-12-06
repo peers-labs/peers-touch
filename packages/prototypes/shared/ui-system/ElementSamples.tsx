@@ -375,6 +375,7 @@ function NavStage({ id, c }: StageProps) {
   const [nav, setNav] = useState('general');
   const [treeNode, setTreeNode] = useState('privacy');
   const [disclosed, setDisclosed] = useState(false);
+  const [titleActivated, setTitleActivated] = useState(false);
   const [draft, setDraft] = useState('');
   switch (id) {
     case 'Tabs': return <Tabs items={[
@@ -383,12 +384,19 @@ function NavStage({ id, c }: StageProps) {
     case 'Accordion': return <Accordion style={{ width: '100%' }} defaultExpanded={['q1']} items={[
       { id: 'q1', title: c.L('什么是联邦身份？', '什么是联邦身份，以及不同设备之间如何保持同一个身份与配置？'), content: <Text tone="secondary">一对本地密钥与站点句柄。</Text> },
       { id: 'q2', title: '离线时消息去哪？', content: <Text tone="secondary">暂存于对端站，上线后投递。</Text> }]} />;
-    case 'Collapsible': return <Collapsible style={{ width: '100%' }} open={disclosed} onOpenChange={setDisclosed}
+    case 'Collapsible': return <div style={{ width: '100%' }}>
+      <Collapsible open={disclosed} onOpenChange={setDisclosed}
       motion="height" density="compact" appearance="inline"
       title={c.L('高级选项', '高级选项：收起后保留当前未保存的配置，不影响正在执行的任务')}>
       <Field label="配置草稿"><TextField aria-label="折叠配置草稿" value={draft} onValueChange={setDraft}
         disabled={c.disabled} placeholder="收起再展开，内容保留" /></Field>
-    </Collapsible>;
+      </Collapsible>
+      <Collapsible title={c.L('文件属性', '文件属性：标题打开文件，箭头展开补充信息')}
+        triggerProps={{ disabled: c.disabled }} onTitleActivate={() => setTitleActivated(true)}>
+        <Text tone="secondary">Markdown · 8.2 KB</Text>
+      </Collapsible>
+      {titleActivated && <Text role="status">文件已打开（示例）</Text>}
+    </div>;
     case 'Breadcrumb': return <Breadcrumb items={[{ id: 'b1', label: '设置', href: '#' }, { id: 'b2', label: '网络' }, { id: 'b3', label: '联邦' }]} />;
     case 'Steps': return <Steps items={[
       { id: 's1', title: '核验', state: 'completed' }, { id: 's2', title: '配对', state: 'current' }, { id: 's3', title: '完成', state: 'pending' }]} />;

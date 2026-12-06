@@ -3225,7 +3225,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "initial=important-open/all-closed；默认 important-open。",
       "mount=preserve/conditional；默认 preserve仅按PageHost允许隐藏。"
     ],
-    "geometryAndMotion": "所有 header 复用 Collapsible：起边 14px chevron、shared small gap、左对齐可换行 title；panel 同起边并保留 shared top inset；reduced 即时；不固定高度裁内容。",
+    "geometryAndMotion": "所有 header 复用 Collapsible：起边 14px chevron、shared small gap、左对齐可换行 title；标题所有指针状态透明，以文字、箭头和键盘焦点反馈；panel 同起边并保留 shared top inset；reduced 即时；不固定高度裁内容。",
     "extremeData": "0项、超长标题、嵌套、panel有表单、lazy失败与200%字。",
     "publicContractFields": "items(id/title/content/keepMounted)/expanded/defaultExpanded/onExpandedChange；Web 当前支持独立多开"
   },
@@ -3269,7 +3269,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "appearance=默认标准 / inline；inline 沿正文起边，指示图标挂在起边外侧。",
       "onTitleActivate=未提供/打开主题；提供时标题与展开箭头是相邻按钮，箭头名称引用标题，不嵌套按钮。"
     ],
-    "geometryAndMotion": "起边 14px 自有 chevron、shared small gap、左对齐可换行 title；height 用共享 normal/out 转场，开合可中途反向，可变内容保持自然高度；reduced 即时；不整条 message 缩放。",
+    "geometryAndMotion": "起边 14px 自有 chevron、shared small gap、左对齐可换行 title；默认、compact、inline与独立标题操作在悬停/按下/展开时透明，左右内距相等，文字/箭头/键盘焦点反馈；height 用共享 normal/out 转场，开合可中途反向，可变内容保持自然高度；reduced 即时；不整条 message 缩放。",
     "extremeData": "空panel、长日志、嵌套、未保存输入和流式增高。",
     "publicContractFields": "title/open/defaultOpen/onOpenChange/keepMounted（默认 true）/triggerProps/motion/density/appearance/onTitleActivate；aria-expanded/controls、箭头可读名称与关闭焦点由组件拥有"
   },
