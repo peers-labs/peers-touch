@@ -32,6 +32,7 @@ export interface RecoveryModel {
   pending: RecoveryPending | null;
   statusError: string | null;
   operationError: RecoveryProblem | null;
+  /** A status read is in flight; only an unconfirmed initial read blocks commands. */
   loading: boolean;
   creating: boolean;
   restoring: boolean;
@@ -49,7 +50,7 @@ export interface RecoverySurfaceProps {
   onSavedChange: (saved: boolean) => void;
   onCopy: () => void;
   onBackup: () => void;
-  onRefresh: () => void;
+  onRefresh: () => void | Promise<void>;
   onRestore: (phrase: string) => void;
   onRestoreInputChange: () => void;
 }

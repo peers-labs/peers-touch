@@ -31,6 +31,11 @@ failure details, while the store used one error field for status reads and
 writes. A failed read replaced confirmed values with empty values. Write errors
 could be re-applied after reconciliation had already proved the write complete.
 
+The same read flag also entered the shared surface's command-busy state on
+every periodic query. It changed the pending Restore reason to a generic busy
+reason, removing the explanation below the backup action until the read
+finished. That changed page height and flashed every control's disabled style.
+
 ## Mitigation
 
 The [interaction contract](../../client/desktop/recovery-interaction-contract.md)
@@ -42,6 +47,12 @@ are transient and remount on actor, Session or Station/reset changes.
 Read failures never prove that a backup is absent. A newer revision does not
 prove an older failed write succeeded. A committed Restore is not repeated
 because its subsequent status read failed.
+
+After an acquired result, a status read remains transport state rather than a
+page-wide command lock. Keep action availability and the pending explanation
+unchanged. Manual status retry owns progress on that button alone. The Desktop
+command adapter must use the same initial-read distinction, and confirmed
+commands keep the existing sequence fence against older reads.
 
 ## How to detect a recurrence
 
@@ -58,6 +69,10 @@ pnpm --dir packages/ui/composite exec vitest run \
 ```
 
 These checks cover stale reads, exact-revision reconciliation, pending retry,
-saved-phrase admission, scoped generation and fresh-device Restore. They do not
+saved-phrase admission, scoped generation, fresh-device Restore, unchanged
+background-read markup/focus and actionable saved drafts during revalidation.
+The Portal's `recoveryReview=refresh` fixture accelerates unchanged reads for
+frame-by-frame geometry, style, node-identity and screenshot comparison.
+These checks do not
 prove real encrypted backup or restoration; use a disposable authenticated
 fixture for that journey and keep personal-account verification visual-only.

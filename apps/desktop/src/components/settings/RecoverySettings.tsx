@@ -39,7 +39,7 @@ function AuthenticatedRecoverySettings() {
 
   async function generate() {
     const state = useMessagingRecoveryStore.getState();
-    if (generatingRef.current || words || state.pending || state.loading || state.creating || state.restoring
+    if (generatingRef.current || words || state.pending || (state.loading && !state.statusKnown) || state.creating || state.restoring
       || !state.identity?.ready) return;
     const isCurrent = guard();
     generatingRef.current = true;
@@ -60,7 +60,7 @@ function AuthenticatedRecoverySettings() {
 
   async function backup() {
     const state = useMessagingRecoveryStore.getState();
-    if (generatingRef.current || state.loading || state.creating || state.restoring || !state.identity?.ready
+    if (generatingRef.current || (state.loading && !state.statusKnown) || state.creating || state.restoring || !state.identity?.ready
       || !state.statusKnown || (!state.pending && (!phraseSaved || words?.length !== 24))) return;
     const isCurrent = guard();
     setPhraseError(null);
@@ -74,7 +74,7 @@ function AuthenticatedRecoverySettings() {
 
   async function restore(phrase: string) {
     const state = useMessagingRecoveryStore.getState();
-    if (generatingRef.current || state.loading || state.creating || state.restoring || state.pending
+    if (generatingRef.current || (state.loading && !state.statusKnown) || state.creating || state.restoring || state.pending
       || !state.exists || phrase.split(/\s+/).length !== 24) return;
     const isCurrent = guard();
     try {
@@ -104,7 +104,7 @@ function AuthenticatedRecoverySettings() {
   }} words={words} phraseSaved={phraseSaved} generating={generating} phraseError={phraseError}
     restored={restored} onGenerate={() => void generate()} onSavedChange={setPhraseSaved}
     onCopy={() => void copy()} onBackup={() => void backup()}
-    onRefresh={() => { void recovery.refresh().catch(() => {}); }}
+    onRefresh={() => recovery.refresh().catch(() => {})}
     onRestore={phrase => void restore(phrase)}
     onRestoreInputChange={() => { recovery.clearRestoreError(); setRestored(false); }} />;
 }

@@ -18,6 +18,7 @@ are removed when the adapter lands.
 | Verified upload with unfinished protection | Upload is confirmed; protection is pending. Show the failed stage and readable reason. “Finish recovery protection” retries the same revision. |
 | Upload and current positive recovery inventory verified | Both statuses are complete. Clear the resolved operation error and pending notice. |
 | Status read fails | Keep the last confirmed identity, backup and pending revision. Status retry only reads; it does not submit another operation. |
+| Background status read after a confirmed result | Keep content, action availability, the pending-backup explanation, focus and scroll anchor. Do not enter a page-wide busy state or show manual-retry progress. |
 | Restore fails | Preserve entered words inside the dialog, show the actual restore reason and permit corrected input and retry. |
 | Restore commits but status reconciliation fails | Report restore success and a separate status-read problem. Do not request another restore. |
 | Fresh device has an existing backup and no active engine | Restore remains available. Only phrase generation/new backup require a ready local identity. |
@@ -30,6 +31,14 @@ pending record. Neither status polling nor retries regenerate a phrase.
 Status reads observe protection without publishing keys or clearing the pending
 record. An unavailable protection read retains the previous confirmed result
 for the same backup and reports a separate status problem.
+
+The runtime continues its 30-second and event-driven status reconciliation.
+An in-flight read blocks commands only before the first confirmed result.
+Background reads do not remove the pending-backup explanation or change page
+height. A user-requested status check owns progress on that retry button alone;
+the shared button preserves its geometry. Actual backup and Restore operations
+still retain their command locks. A command started during revalidation fences
+the older read through the existing scoped status sequence.
 
 Status and operation errors have separate owners in the scoped store. Successful
 status reads clear only status errors; they clear a backup error only when that

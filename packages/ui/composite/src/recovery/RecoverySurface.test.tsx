@@ -54,10 +54,10 @@ describe('Recovery rendered actions and feedback', () => {
     expect(disabled('[data-recovery-backup-create]')).toBe(false);
   });
 
-  it('keeps confirmed upload visible and offers only a status read after a read failure', () => {
+  it('keeps confirmed upload visible and offers only a status read after a read failure', async () => {
     render({ statusError: 'Station offline' });
     expect(container.querySelector('[data-recovery-upload]')?.textContent).toBe('已上传');
-    act(() => button('[data-recovery-status-error] button').click());
+    await act(async () => button('[data-recovery-status-error] button').click());
     expect(refresh).toHaveBeenCalledOnce();
     expect(backup).not.toHaveBeenCalled();
   });
@@ -78,5 +78,45 @@ describe('Recovery rendered actions and feedback', () => {
     render({ identityReady: false });
     expect(disabled('[data-recovery-restore-open]')).toBe(false);
     expect(disabled('[data-recovery-backup-create]')).toBe(true);
+  });
+
+  it('keeps the confirmed surface and focused action unchanged during a background read', () => {
+    const model = { statusError: 'Station offline', pending: {
+      revisionId: 'reserved', recoveryEpoch: 1, receiptVerified: true,
+    } };
+    render(model);
+    const surface = container.querySelector('[data-recovery-surface]')!;
+    const action = button('[data-recovery-backup-create]');
+    action.focus();
+    const before = surface.outerHTML;
+    render({ ...model, loading: true });
+    expect(surface.outerHTML).toBe(before);
+    expect(button('[data-recovery-backup-create]')).toBe(action);
+    expect(document.activeElement).toBe(action);
+  });
+
+  it('blocks commands only for an initial read without confirmed status', () => {
+    render({ statusKnown: false, loading: true });
+    expect(disabled('[data-recovery-generate]')).toBe(true);
+    expect(disabled('[data-recovery-restore-open]')).toBe(true);
+    render({ loading: true });
+    expect(disabled('[data-recovery-generate]')).toBe(false);
+    expect(disabled('[data-recovery-restore-open]')).toBe(false);
+  });
+
+  it('shows progress only on a manually requested status retry', async () => {
+    let finish!: () => void;
+    refresh.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    render({ statusError: 'Station offline', pending: {
+      revisionId: 'reserved', recoveryEpoch: 1, receiptVerified: true,
+    } });
+    const retry = button('[data-recovery-status-error] button');
+    act(() => retry.click());
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    expect(disabled('[data-recovery-backup-create]')).toBe(false);
+    act(() => retry.click());
+    expect(refresh).toHaveBeenCalledOnce();
+    await act(async () => { finish(); });
+    expect(retry.getAttribute('aria-busy')).toBeNull();
   });
 });

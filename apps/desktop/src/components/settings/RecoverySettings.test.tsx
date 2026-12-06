@@ -96,4 +96,30 @@ describe('Recovery Desktop command admission', () => {
     act(() => useSessionStore.setState({ sessionEpoch: 2 }));
     expect(container.querySelector('[data-recovery-saved]')).toBeNull();
   });
+
+  it('keeps a saved draft actionable during a status read and fences the older read after backup', async () => {
+    render();
+    click('[data-recovery-generate]');
+    await settle();
+    click('[data-recovery-saved]');
+    let finish!: (value: Awaited<ReturnType<typeof messagingRecoveryService.status>>) => void;
+    vi.spyOn(messagingRecoveryService, 'status').mockReturnValueOnce(
+      new Promise(resolve => { finish = resolve; }),
+    );
+    let read!: Promise<void>;
+    act(() => { read = useMessagingRecoveryStore.getState().refresh(); });
+    const saved = container.querySelector<HTMLInputElement>('[data-recovery-saved]')!;
+    expect(saved.checked).toBe(true);
+    expect(saved.disabled).toBe(false);
+    click('[data-recovery-backup-create]');
+    await settle();
+    expect(messagingRecoveryService.createRevision).toHaveBeenCalledExactlyOnceWith(words.join(' '));
+    await act(async () => {
+      finish({ readiness: 'active', identity: null, latest: null, exists: false });
+      await read;
+    });
+    expect(useMessagingRecoveryStore.getState()).toMatchObject({
+      exists: true, latest: revision, loading: false,
+    });
+  });
 });

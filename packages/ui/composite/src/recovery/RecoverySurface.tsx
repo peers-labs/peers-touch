@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Dialog, Icon, ListRow, ListSection, Tag, TextArea } from '@peers-touch/ui';
 import { recoveryCopy, recoveryMessage } from './recovery.copy';
 import type { RecoverySurfaceProps } from './recovery.types';
@@ -11,12 +11,22 @@ export function RecoverySurface({
 }: RecoverySurfaceProps) {
   const c = recoveryCopy(locale);
   const [visible, setVisible] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const checkingStatusRef = useRef(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreInput, setRestoreInput] = useState('');
   useEffect(() => {
     if (restored) { setRestoreInput(''); setRestoreOpen(false); }
   }, [restored]);
-  const busy = generating || model.loading || model.creating || model.restoring;
+  const busy = generating || (model.loading && !model.statusKnown) || model.creating || model.restoring;
+  const refreshStatus = async () => {
+    if (checkingStatusRef.current) return;
+    checkingStatusRef.current = true;
+    setCheckingStatus(true);
+    try { await onRefresh(); }
+    catch { /* The model owns status-read feedback. */ }
+    finally { checkingStatusRef.current = false; setCheckingStatus(false); }
+  };
   const pending = model.pending;
   const issue = model.operationError?.operation === 'backup'
     ? model.operationError : pending?.issue;
@@ -61,9 +71,9 @@ export function RecoverySurface({
         {model.statusError && <div className="ptc-recovery-notice" data-recovery-status-error>
           <Alert variant="inline" tone="warning" title={c.statusFailed} description={recoveryMessage(model.statusError, locale)}
             action={<Button actionId="recovery-status-retry" label={c.refresh} density="compact"
-              execution={model.loading ? 'pending' : 'idle'}
-              availability={busy || model.loading ? { kind: 'disabled', reason: c.busy } : undefined}
-              onActivate={onRefresh} />} />
+              execution={checkingStatus ? 'pending' : 'idle'}
+              availability={busy ? { kind: 'disabled', reason: c.busy } : undefined}
+              onActivate={() => void refreshStatus()} />} />
         </div>}
         {!model.identityReady && model.statusKnown && <ListRow label={c.noIdentity} />}
         {(pending || issue) && (!issue || issue.message !== model.statusError)
