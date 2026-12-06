@@ -80,10 +80,17 @@ export function craftBatterySource(rootSelector) {
       return rgbaAlpha(value);
     };
     root.querySelectorAll('.sk-identity').forEach(identity => {
-      const cover = identity.querySelector('.ptc-profile-cover');
+      const cover = identity.querySelector('.ptc-profile-cover-frame');
       const avatar = identity.querySelector('.sk-identity-avatar');
-      if (cover && avatar && visible(cover) && visible(avatar) && box(avatar).top < box(cover).bottom - 1)
-        flag('profile-cover-avatar-overlap', describe(avatar), { avatarTop: box(avatar).top, coverBottom: box(cover).bottom });
+      const image = avatar?.querySelector('.pt-avatar');
+      if (!cover || !avatar || !image || !visible(cover) || !visible(image)) return;
+      const firstShadow = cs(image).boxShadow.split(/,(?![^(]*[)])/)[0];
+      const spread = Math.max(0, parseFloat(firstShadow.match(/-?[0-9.]+px/g)?.[3] || '0'));
+      const leftGap = box(image).left - spread - box(cover).left;
+      if (leftGap < 7)
+        flag('profile-cover-avatar-left-edge-collision', describe(avatar), { leftGap });
+      if (box(image).top >= box(cover).bottom - 1)
+        flag('profile-cover-avatar-overlap-missing', describe(avatar), { avatarTop: box(image).top, coverBottom: box(cover).bottom });
     });
     const choices = [...root.querySelectorAll('.pt-select-popover')];
     if (root.matches('.pt-select-popover')) choices.unshift(root);

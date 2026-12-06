@@ -9834,11 +9834,11 @@
           "target": ".sk-identity[data-profile-identity] .sk-banner"
         },
         {
-          "id": "identity-avatar-follows-banner",
+          "id": "identity-avatar-overlaps-banner",
           "type": "computedStyle",
           "target": ".sk-identity-avatar",
           "prop": "marginTop",
-          "equals": "0px"
+          "equals": "-38px"
         },
         {
           "id": "identity-avatar-white-ring",

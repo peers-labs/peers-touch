@@ -4,7 +4,8 @@
  * Desktop Settings IA parity: Identity → Public profile → Relationships
  * (blocked users). Authorized devices and the QR linking flow live under
  * Network › Your Station (LinkedDevices). Identity is one tile: the banner
- * has equal insets in every image state and the avatar sits fully below it.
+ * has equal insets in every image state. The avatar overlaps its lower edge,
+ * with its left separation ring inset from the cover's left frame.
  */
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Users } from 'lucide-react';
@@ -67,7 +68,7 @@ export function AccountSection() {
 
   return (
     <>
-      {/* Identity — one tile, avatar follows the banner without overlap. */}
+      {/* Identity — retain the lower-edge overlap, with a separate left boundary. */}
       <SettingsSection title={t('account.identity')} subtitle={t('account.identitySubtitle')}>
         <div className="sk-identity" data-profile-identity>
           <ProfileCoverPrototype editLabel={t('account.bannerChange')}

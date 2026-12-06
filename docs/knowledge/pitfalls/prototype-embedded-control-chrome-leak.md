@@ -129,10 +129,13 @@ Network 的折叠标题曾在悬停时画整行灰底，compact 按下和独立�
 复验默认、悬停、按下、展开、键盘焦点及长标题，覆盖普通、紧凑、内联和标题操作；
 注入一处旧灰底确认探针确实拒绝。左右内距相等，状态变化不得移动文字。
 
-账号身份卡还保留了旧头像的 `-38px` 上边距，覆盖空态虚线与最终封面。
-仅验证封面四边12px并不能发现其兄弟节点覆盖。Desktop 账号头像现在在封面外区下方；
-`profile-cover-avatar-overlap` 比较同一身份卡的真实封面下缘和头像上缘。
-原型与生产宿主均移除负边距，覆盖空态、上传中、完成态；移动端 Hero 的独立布局不由此探针判断。
+账号身份卡的反馈是头像左边界与封面左边线重合，曾被误解成取消上下重叠。
+头像保留原来的 `-38px` 上边距和分隔外圈，仅沿横向内缩，具体几何引用
+[身份布局合同](../../architecture/platform/client/ui-system/prototype/north-star-frame.md)。
+`profile-cover-avatar-left-edge-collision` 比较头像外圈与图片区的真实左边线；
+`profile-cover-avatar-overlap-missing` 防止再次把头像整体下移。
+原型和生产宿主需分别覆盖空态、上传中、完成态，不能用取消上下重叠来掩盖左边界碰撞。
+移动端 Hero 的独立布局不由此探针判断。
 
 The battery checks actual caption/chevron edges, title/panel alignment and
 retired native settings markup. Check short/long values, both appearances,
