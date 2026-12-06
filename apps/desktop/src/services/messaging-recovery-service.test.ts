@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { messagingRecoveryService } from './messaging-recovery-service';
+import { messagingRecoveryService, MessagingRecoveryServiceError } from './messaging-recovery-service';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -12,6 +12,28 @@ describe('messagingRecoveryService', () => {
 
   beforeEach(() => {
     invokeMock.mockReset();
+  });
+
+  it('preserves failed stage and reserved revision without a command prefix in user feedback', async () => {
+    invokeMock.mockResolvedValue({ ok: false, error: {
+      code: 'UNAVAILABLE', message: 'Station did not confirm the upload',
+      details: { recoveryStage: 'receipt', pendingRevision: 'reserved', recoveryEpoch: 3, receiptVerified: false },
+    } });
+    await expect(messagingRecoveryService.retryRevision('reserved')).rejects.toMatchObject({
+      message: 'Station did not confirm the upload', stage: 'receipt',
+      pending: { revisionId: 'reserved', recoveryEpoch: 3, receiptVerified: false },
+    });
+    expect(invokeMock).toHaveBeenCalledWith('messaging_recovery_create_revision', {
+      input: { retryRevisionId: 'reserved' },
+    });
+  });
+
+  it('ignores malformed error metadata instead of treating it as a pending backup', () => {
+    const error = new MessagingRecoveryServiceError('create', 'INTERNAL_ERROR', 'failure', {
+      recoveryStage: 'invented', pendingRevision: 'reserved', recoveryEpoch: null,
+    });
+    expect(error.stage).toBeUndefined();
+    expect(error.pending).toBeUndefined();
   });
 
   it('creates a canonical revision from only the recovery phrase', async () => {

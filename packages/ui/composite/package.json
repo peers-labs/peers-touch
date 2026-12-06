@@ -13,6 +13,8 @@
     "./account": "./src/account/index.ts",
     "./profile": "./src/profile/index.ts",
     "./settings": "./src/settings/index.ts",
+    "./recovery": "./src/recovery/index.ts",
+    "./recovery/contract": "./src/recovery/recovery.types.ts",
     "./network": "./src/network/index.ts",
     "./cron-toolbar": "./src/cron-toolbar/index.ts",
     "./search.css": "./src/search/search.css"

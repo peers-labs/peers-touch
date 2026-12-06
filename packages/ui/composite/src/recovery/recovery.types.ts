@@ -1,0 +1,55 @@
+export const recoveryStages = [
+  'prepare', 'upload', 'receipt', 'head', 'local_key', 'lease', 'prekeys', 'inventory', 'finalize',
+] as const;
+
+export type RecoveryStage = typeof recoveryStages[number];
+
+export interface RecoveryIssue {
+  stage: RecoveryStage;
+  message: string;
+}
+
+export interface RecoveryPending {
+  revisionId: string;
+  recoveryEpoch: number;
+  receiptVerified: boolean;
+  issue?: RecoveryIssue | null;
+}
+
+export interface RecoveryProblem {
+  operation: 'backup' | 'restore';
+  message: string;
+  stage?: RecoveryStage;
+  revisionId?: string;
+}
+
+export interface RecoveryModel {
+  identityReady: boolean;
+  statusKnown: boolean;
+  exists: boolean;
+  latestTime?: number;
+  protectionReady: boolean | null;
+  pending: RecoveryPending | null;
+  statusError: string | null;
+  operationError: RecoveryProblem | null;
+  loading: boolean;
+  creating: boolean;
+  restoring: boolean;
+}
+
+export interface RecoverySurfaceProps {
+  model: RecoveryModel;
+  locale?: string;
+  words: readonly string[] | null;
+  phraseSaved: boolean;
+  generating: boolean;
+  phraseError: string | null;
+  restored: boolean;
+  onGenerate: () => void;
+  onSavedChange: (saved: boolean) => void;
+  onCopy: () => void;
+  onBackup: () => void;
+  onRefresh: () => void;
+  onRestore: (phrase: string) => void;
+  onRestoreInputChange: () => void;
+}

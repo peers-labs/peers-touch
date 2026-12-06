@@ -199,29 +199,6 @@
 }
 .sk-device-status { font-size: 13.5px; color: var(--sk-text-2); padding: 24px 0; }
 
-/* ── Security ────────────────────────────────────────────── */
-/* Quiet label/value status: one small dot + a single line of text. The
-   unbacked default is neutral gray (empty state, not a warning); backed is
-   pine. No triangle icon, no inset tone rail, no nested callout. */
-.sk-recovery-state {
-  display: inline-flex; align-items: center; gap: 7px;
-  font-size: 12.5px; color: var(--sk-text-3); white-space: nowrap;
-}
-.sk-recovery-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sk-text-3); flex: 0 0 auto; }
-.sk-recovery-state.is-backed { color: var(--sk-text-2); }
-.sk-recovery-state.is-backed .sk-recovery-dot { background: var(--sk-accent); }
-.sk-recovery-phrase { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
-.sk-recovery-phrase ol {
-  list-style: none; margin: 0; padding: 12px; display: grid; width: 100%;
-  grid-template-columns: repeat(4, 1fr); gap: 6px 14px;
-  border-radius: var(--sk-radius-control); background: var(--sk-tile);
-}
-.sk-recovery-phrase li {
-  display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--sk-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-.sk-recovery-phrase li em { font-style: normal; font-size: 10px; color: var(--sk-text-3); width: 16px; text-align: right; }
-
 /* ── Help ────────────────────────────────────────────────── */
 .sk-about-copy { margin: 4px 0 0; font-size: 13px; color: var(--sk-text-2); line-height: 1.7; }
 .sk-about-copy kbd {
@@ -252,7 +229,6 @@
 .sk-help-item span { font-size: 12px; color: var(--sk-text-3); }
 
 @media (max-width: 760px) {
-  .sk-recovery-phrase ol { grid-template-columns: repeat(2, 1fr); }
   .sk-identity-joined { margin-left: 0; }
   .sk-settings-subbar { padding: 8px 12px 10px; }
   .sk-settings-nav { width: 128px; padding: 6px 6px 14px; }

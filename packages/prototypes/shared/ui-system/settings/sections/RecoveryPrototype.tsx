@@ -1,0 +1,38 @@
+import { useState } from 'react';
+import { RecoverySurface, type RecoveryModel } from '@peers-touch/ui-composite/recovery';
+import { usePrefs } from '../../prefs';
+
+const demoWords = Array.from({ length: 24 }, (_, i) => `demo${i + 1}`);
+
+/** Deterministic failure/retry fixtures, never a real mnemonic or backend. */
+export function RecoveryPrototype() {
+  const { locale } = usePrefs();
+  const scenario = new URLSearchParams(location.search).get('recoveryReview');
+  const [words, setWords] = useState<string[] | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [model, setModel] = useState<RecoveryModel>({
+    identityReady: scenario !== 'fresh', statusKnown: true,
+    exists: ['keys', 'status', 'ready', 'fresh'].includes(scenario ?? ''),
+    latestTime: ['keys', 'status', 'ready', 'fresh'].includes(scenario ?? '') ? 1796500000000 : undefined,
+    protectionReady: scenario === 'ready' ? true : null,
+    pending: scenario === 'upload' ? { revisionId: 'demo-revision', recoveryEpoch: 1, receiptVerified: false }
+      : scenario === 'keys' ? { revisionId: 'demo-revision', recoveryEpoch: 1, receiptVerified: true,
+        issue: { stage: 'prekeys', message: locale.startsWith('zh') ? '站点暂时无法发布恢复密钥。' : 'Station could not publish recovery keys.' } } : null,
+    statusError: scenario === 'status' ? 'Station is temporarily unavailable.' : null,
+    operationError: null, loading: false, creating: false, restoring: false,
+  });
+  const backup = () => {
+    setModel(m => ({ ...m, creating: true, operationError: null }));
+    window.setTimeout(() => setModel(m => ({
+      ...m, creating: false, exists: true, latestTime: 1796500000000,
+      pending: null, protectionReady: true, statusError: null, operationError: null,
+    })), 200);
+  };
+  return <RecoverySurface model={model} locale={locale}
+    words={words} phraseSaved={saved} generating={false} phraseError={null} restored={restored}
+    onGenerate={() => { setWords(demoWords); setSaved(false); }}
+    onSavedChange={setSaved} onCopy={() => {}}
+    onBackup={backup} onRefresh={() => setModel(m => ({ ...m, statusError: null }))}
+    onRestore={() => setRestored(true)} onRestoreInputChange={() => setRestored(false)} />;
+}
