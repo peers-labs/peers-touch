@@ -33,6 +33,9 @@ type developerClient struct {
 	httpc    *http.Client
 	csrf     string
 	account  *Account
+	// The exact release owned by this setup, persisted before submission.
+	releaseVersionID string
+	onRelease        func(string) error
 
 	sleep func(time.Duration)
 	// establishWS opens a live long-connection so the console accepts

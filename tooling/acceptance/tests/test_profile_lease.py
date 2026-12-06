@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import os
+import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from tooling.acceptance.core.errors import BlockedError
 from tooling.acceptance.core.lease import (
@@ -29,6 +30,103 @@ from tooling.acceptance.core.provisioning import (
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
+class NativeConsoleRecoveryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        self.path = Path(self.root.name) / "console.lock"
+        patched = patch(
+            "tooling.acceptance.core.lease.native_console_lease_path",
+            return_value=self.path,
+        )
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def orphan(self, *, actors: bool = False, quarantine: bool = False) -> dict:
+        script = (
+            "import json,os,sys,time; from pathlib import Path; "
+            "from tooling.acceptance.core.lease import NativeConsoleLease; "
+            "lease=NativeConsoleLease('synthetic-orphan',time.time()+30); "
+            "lease.path=Path(sys.argv[1]); lease.acquire(); "
+            + ("lease.begin_actor(); " if actors else "")
+            + ("lease.quarantine(); " if quarantine else "")
+            + "print(json.dumps(lease.reference),flush=True); os._exit(0)"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(self.path)],
+            cwd=REPO_ROOT, check=True, capture_output=True, text=True, timeout=10,
+        )
+        return json.loads(result.stdout)
+
+    def test_recovery_closes_dead_actorless_owner_and_allows_next_lease(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        for quarantine in (False, True):
+            with self.subTest(quarantine=quarantine):
+                reference = self.orphan(quarantine=quarantine)
+                recovered = NativeConsoleLease.recover_orphaned(reference)
+                self.assertEqual(recovered["reference"], reference)
+                self.assertEqual(recovered["state"], "CLEANED")
+                self.assertEqual(recovered["actors"], {})
+                self.assertEqual(json.loads(self.path.read_text()), recovered)
+                with NativeConsoleLease("next-owner", time.time() + 30):
+                    pass
+
+    def test_recovery_rejects_live_lock_and_live_owner_without_lock(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease, ProfileLease
+        lease = NativeConsoleLease("live-owner", time.time() + 30)
+        lease.acquire()
+        self.addCleanup(lease.release)
+        with self.assertRaisesRegex(ProfileLeaseUnavailable, "OS lock"):
+            NativeConsoleLease.recover_orphaned(lease.reference)
+        lease.quarantine()
+        ProfileLease.release(lease)
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(ProfileLeaseUnavailable, "still alive"):
+            NativeConsoleLease.recover_orphaned(lease.reference)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_recovery_preserves_unconfirmed_actor_even_after_owner_exit(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan(actors=True)
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(ProfileLeaseUnavailable, "cleanup is unconfirmed"):
+            NativeConsoleLease.recover_orphaned(reference)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_recovery_rejects_reference_drift_unknown_state_and_missing_actors(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan()
+        before = self.path.read_bytes()
+        for field, value in (("owner", "foreign"), ("leaseId", "foreign"), ("inode", -1)):
+            with self.subTest(field=field), self.assertRaises(ProfileLeaseUnavailable):
+                NativeConsoleLease.recover_orphaned({**reference, field: value})
+            self.assertEqual(self.path.read_bytes(), before)
+        for change in ({"state": "UNKNOWN"}, {"actors": None}):
+            changed = {**json.loads(before), **change}
+            self.path.write_text(json.dumps(changed))
+            with self.assertRaises(ProfileLeaseUnavailable):
+                NativeConsoleLease.recover_orphaned(reference)
+            self.assertEqual(json.loads(self.path.read_text()), changed)
+        for value in (None, {}, {**reference, "pid": True}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                NativeConsoleLease.recover_orphaned(value)
+
+    def test_failed_durable_recovery_preserves_original_fence(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan()
+        before = json.loads(self.path.read_text())
+        with patch(
+            "tooling.acceptance.core.lease.os.fsync",
+            side_effect=[OSError("synthetic storage failure"), None],
+        ), self.assertRaises(OSError):
+            NativeConsoleLease.recover_orphaned(reference)
+        self.assertEqual(json.loads(self.path.read_text()), before)
+        with self.assertRaises(ProfileLeaseUnavailable):
+            NativeConsoleLease("next", 1).acquire()
+
+
 class DummyProvisioner(EnvironmentProvisioner):
     environment_id = "lease-test"
 
@@ -37,6 +135,121 @@ class DummyProvisioner(EnvironmentProvisioner):
 
 
 class ProfileLeaseTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.console_root = tempfile.TemporaryDirectory()
+        self.console_path_patch = patch(
+            "tooling.acceptance.core.lease.native_console_lease_path",
+            side_effect=lambda resource: Path(self.console_root.name) / f"{resource}.lock",
+        )
+        self.console_path_patch.start()
+        self.addCleanup(self.console_root.cleanup)
+        self.addCleanup(self.console_path_patch.stop)
+
+    def test_native_actor_requires_exact_typed_original_termination(self) -> None:
+        import time
+        from tooling.acceptance.core.drivers.launcher import ObservedNativeTermination
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        lease = NativeConsoleLease("native-app", time.time() + 30)
+        lease.acquire()
+        actor = lease.begin_actor()
+        lease.bind_actor(actor, 1234)
+        foreign = Mock(pid=5678)
+        with self.assertRaisesRegex(RuntimeError, "unconfirmed"):
+            lease.finish_actor(actor, foreign)
+        foreign.poll.assert_not_called()
+        child = Mock(pid=1234)
+        for result in (None, True, {"process_id": 1234}, ObservedNativeTermination(5678)):
+            child.poll.return_value = result
+            with self.subTest(result=result), self.assertRaisesRegex(RuntimeError, "unconfirmed"):
+                lease.finish_actor(actor, child)
+            self.assertIn(actor, lease._actors)
+        child.poll.return_value = ObservedNativeTermination(1234)
+        lease.finish_actor(actor, child)
+        lease.release()
+
+    def test_native_cleanup_failure_retains_lock_and_original_child(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease, verify_native_console_lease
+        lease = NativeConsoleLease("synthetic-cleanup", time.time() + 30)
+        lease.acquire()
+        actor = lease.begin_actor()
+        child = Mock(pid=1234)
+        child.poll.return_value = None
+        lease.bind_actor(actor, child.pid)
+        with self.assertRaisesRegex(RuntimeError, "unconfirmed original child"):
+            lease.release()
+        self.assertIsNotNone(lease._handle)
+        with self.assertRaises(ProfileLeaseUnavailable):
+            NativeConsoleLease("second", time.time() + 30).acquire()
+        with self.assertRaises(RuntimeError):
+            verify_native_console_lease(lease.reference)
+        child.poll.return_value = 0
+        lease.finish_actor(actor, child)
+        lease.release()
+        with NativeConsoleLease("second", time.time() + 30):
+            pass
+
+    def test_destructor_cannot_clear_actorless_quarantine(self) -> None:
+        import json
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        lease = NativeConsoleLease("synthetic-storage-failure", time.time() + 30)
+        lease.acquire()
+        lease.quarantine()
+        lease.__del__()
+        self.assertEqual(json.loads(lease.path.read_text())["state"], "CLEANUP_FAILED")
+        with self.assertRaises(ProfileLeaseUnavailable):
+            NativeConsoleLease("next", time.time() + 30).acquire()
+
+    def test_actor_completion_can_retry_after_failed_persistence(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        lease = NativeConsoleLease("synthetic-fsync-failure", time.time() + 30)
+        lease.acquire()
+        actor = lease.begin_actor()
+        child = Mock(pid=1234)
+        child.poll.return_value = 0
+        lease.bind_actor(actor, child.pid)
+        with patch("tooling.acceptance.core.lease.os.fsync", side_effect=OSError("temporary fsync")):
+            with self.assertRaises(OSError):
+                lease.finish_actor(actor, child)
+        self.assertEqual(lease._actors[actor]["pid"], child.pid)
+        lease.quarantine()
+        lease.finish_actor(actor, child)
+        lease.release()
+        with NativeConsoleLease("next", time.time() + 30):
+            pass
+
+    def test_parent_exit_keeps_unfinished_console_fenced_without_os_lock(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        child_script = (
+            "import sys,time; from pathlib import Path; "
+            "from tooling.acceptance.core.lease import NativeConsoleLease; "
+            "lease=NativeConsoleLease('synthetic-parent',time.time()+30); "
+            "lease.path=Path(sys.argv[1]); lease.acquire(); lease.begin_actor()"
+        )
+        candidate = NativeConsoleLease("next", time.time() + 30)
+        subprocess.run(
+            [sys.executable, "-c", child_script, str(candidate.path)],
+            cwd=REPO_ROOT, check=True, capture_output=True, timeout=10,
+        )
+        with self.assertRaisesRegex(ProfileLeaseUnavailable, "cleanup unconfirmed"):
+            candidate.acquire()
+
+    def test_native_console_requires_live_exact_ownership_and_expiry(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease, verify_native_console_lease
+        with NativeConsoleLease("native-console-test", time.time() + 30) as lease:
+            verify_native_console_lease(lease.reference)
+            with self.assertRaises(ProfileLeaseUnavailable):
+                NativeConsoleLease("other-worktree", time.time() + 30).acquire()
+            for field, value in (("owner", "foreign"), ("inode", -1), ("expiresAt", 0)):
+                with self.subTest(field=field), self.assertRaises(RuntimeError):
+                    verify_native_console_lease({**lease.reference, field: value})
+            reference = dict(lease.reference)
+        with self.assertRaisesRegex(RuntimeError, "no longer held"):
+            verify_native_console_lease(reference)
     def test_conflict_reports_current_owner_and_release_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ,

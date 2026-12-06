@@ -19,11 +19,11 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 
 /** Owner-scoped registry reads and commands; the shared surface owns no API state. */
 export function useBotsSettings() {
-  const { i18n } = useTranslation('settings');
-  const zh = i18n.language.startsWith('zh');
+  const { t, i18n } = useTranslation('settings');
   const epoch = useSessionStore(s => s.sessionEpoch);
   const agents = useSettingsStore(s => s.agents);
-  const [state, setState] = useState(() => ({ epoch, model: initialModel(), avatarPath: '' }));
+  const [state, setState] = useState(() => ({ epoch, model: initialModel(), avatarPath: '',
+    readAfterChange: false }));
   const mounted = useRef(false);
   const revision = useRef(0);
   const command = useRef(false);
@@ -43,30 +43,30 @@ export function useBotsSettings() {
       const response = await api.botList();
       if (!current(observed) || request !== revision.current) return;
       setState(s => ({
-        ...s, model: { ...s.model, bots: response.bots ?? [], loading: false, error: null,
+        ...s, readAfterChange: false, model: { ...s.model, bots: response.bots ?? [], loading: false, error: null,
           bindingBot: reloadBinding && s.model.bindingBot
             ? response.bots?.find(b => b.botPtid === s.model.bindingBot?.botPtid) ?? null : s.model.bindingBot,
           bindingError: reloadBinding ? null : s.model.bindingError },
       }));
     } catch (error) {
       if (!current(observed) || request !== revision.current) return;
-      const zhError = i18n.language.startsWith('zh');
-      const prefix = afterChange
-        ? zhError ? '操作已保存，但列表更新失败。' : 'The change was saved, but the list could not be updated.'
-        : zhError ? '机器人加载失败。' : 'Could not load bots.';
-      patch({ loading: false, error: `${prefix} ${message(error)}` }, observed);
+      setState(s => ({ ...s, readAfterChange: afterChange,
+        model: { ...s.model, loading: false, error: message(error) } }));
     }
-  }, [current, patch, i18n]);
+  }, [current, patch]);
 
   useEffect(() => {
     mounted.current = true;
     command.current = false;
-    setState({ epoch, model: initialModel(), avatarPath: '' });
+    setState({ epoch, model: initialModel(), avatarPath: '', readAfterChange: false });
     void load();
     return () => { mounted.current = false; revision.current++; };
   }, [epoch, load]);
 
-  const model = state.epoch === epoch ? { ...state.model, agents, scopeKey: epoch } : { ...initialModel(), agents: [], scopeKey: epoch };
+  const model = state.epoch === epoch ? { ...state.model, agents, scopeKey: epoch,
+    error: state.model.error ? `${state.readAfterChange
+      ? t('settings.bots.savedListReadFailed') : t('settings.bots.loadFailed')} ${state.model.error}` : null,
+  } : { ...initialModel(), agents: [], scopeKey: epoch };
   const avatarPath = state.epoch === epoch ? state.avatarPath : '';
 
   const loadAgents = async () => {
@@ -166,7 +166,7 @@ export function useBotsSettings() {
           replaceBot(response.bot, observed);
           if (current(observed)) {
             await useSocialChatStore.getState().loadPeerProfile(bot.botPtid, true);
-            if (current(observed)) notifySuccess(zh ? '头像已更新' : 'Avatar updated');
+            if (current(observed)) notifySuccess(i18n.t('settings.bots.avatarUpdated', { ns: 'settings' }));
           }
         }).catch(() => {});
       case 'bind-open':

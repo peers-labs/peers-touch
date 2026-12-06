@@ -156,8 +156,9 @@ func (c *ProvisioningCoordinator) Start(
 	}
 	start, err := c.manager.Start(ctx, job.AppName, job.AppDescription, job.Region, provisioning.StartOptions{
 		Authentication: normalizedAuthentication(job.Authentication), AppID: job.ProviderAppID, PreviousSessionID: job.SessionID,
-		ExistingApp:   job.AppMode == "existing",
-		AvatarDataURL: job.AvatarDataURL, AvatarURL: job.AvatarURL,
+		ReleaseVersionID: job.ReleaseVersionID,
+		ExistingApp:      job.AppMode == "existing",
+		AvatarDataURL:    job.AvatarDataURL, AvatarURL: job.AvatarURL,
 		LoginSession: savedLogin,
 		OnAccount: func(raw []byte, accountRegion string) error {
 			saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -179,6 +180,9 @@ func (c *ProvisioningCoordinator) Start(
 			updates := map[string]any{"provider_app_id": bot.AppID, "app_name": bot.AppName, "avatar_url": bot.AvatarURL, "avatar_data_url": "", "console_url": bot.ConsoleURL, "updated_at": c.now()}
 			if bot.Authentication != 0 {
 				updates["authentication"] = int32(bot.Authentication)
+			}
+			if bot.ReleaseVersionID != "" {
+				updates["release_version_id"] = bot.ReleaseVersionID
 			}
 			result := c.db.WithContext(saveCtx).Model(&persistence.ChannelProvisioningJob{}).
 				Where("id = ? AND actor_ptid = ? AND status NOT IN ?", job.ID, actorPTID, []string{"cancelled", "committed"}).
@@ -325,6 +329,10 @@ func (c *ProvisioningCoordinator) Poll(
 		updates["error_message"] = redactDiagnostic(result.Error)
 	}
 	if result.Bot != nil {
+		if result.Bot.ReleaseVersionID != "" {
+			updates["release_version_id"] = result.Bot.ReleaseVersionID
+			job.ReleaseVersionID = result.Bot.ReleaseVersionID
+		}
 		if result.Bot.Authentication != 0 {
 			updates["authentication"] = int32(result.Bot.Authentication)
 			job.Authentication = int32(result.Bot.Authentication)
@@ -639,6 +647,7 @@ func (c *ProvisioningCoordinator) jobView(
 			AvatarURL:           job.AvatarURL,
 			ConsoleURL:          job.ConsoleURL,
 			OwnerProviderUserID: job.OwnerProviderUserID,
+			ReleaseVersionID:    job.ReleaseVersionID,
 			PublishedOnline: job.Status == "ready" ||
 				job.Status == "committed",
 		}

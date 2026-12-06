@@ -586,7 +586,9 @@ class WindowsDesktopBroker:
         if not retain_storage:
             shutil.rmtree(storage_root, ignore_errors=True)
         actor_root = self.root / "actors" / str(lease["runId"]) / actor
-        self._remove_tree(actor_root)
+        self._remove_tree(
+            actor_root, preserve=storage_root if retain_storage else None,
+        )
         actors.pop(actor, None)
         self._write_json(self.lease_path, lease)
         storage_disposition = (
@@ -622,6 +624,31 @@ class WindowsDesktopBroker:
         adapter_payload = payload.get("payload") or {}
         if not isinstance(adapter_payload, dict):
             raise BrokerError("adapter payload must be an object")
+        if operation == "open_file_to_process":
+            from tooling.acceptance.provisioners.native_actor_files import contained_actor_file
+
+            process_id = int(adapter_payload.get("processId") or 0)
+            actors = lease.get("actors") or {}
+            owner = next(
+                (state for state in actors.values()
+                 if int(state.get("processId") or 0) == process_id),
+                None,
+            )
+            if owner is None or not self._process_alive(process_id):
+                raise BrokerError("native file open requires a live registered actor")
+            actor_root = Path(owner["storageRoot"]).parent
+            selected = contained_actor_file(
+                actor_root, _windows_path(adapter_payload.get("path"), "actor file"),
+            )
+            if not selected.is_file():
+                raise BrokerError("native file open requires process-owned actor files")
+        # A console worker can become foreground before a focus probe runs.
+        # Use the selected interpreter's GUI entry point, without restoring focus.
+        interpreter = Path(sys.executable).with_name("pythonw.exe")
+        if not interpreter.is_file():
+            raise BrokerError(
+                "native adapter requires pythonw.exe beside the selected Python interpreter"
+            )
         request_id = _canonical_id(
             payload.get("requestId") or f"adapter-{time.time_ns():x}",
             "adapter request id",
@@ -647,7 +674,7 @@ class WindowsDesktopBroker:
         task_name = self._task_name(str(lease["runId"]), request_id)
         task = ScheduledTask(
             name=task_name,
-            executable=sys.executable,
+            executable=str(interpreter),
             arguments=(str(worker_path), str(request_path)),
             user_id=self.desktop_user,
         )
@@ -858,18 +885,39 @@ class WindowsDesktopBroker:
             )
 
     @staticmethod
-    def _remove_tree(path: Path) -> None:
+    def _remove_tree(path: Path, *, preserve: Path | None = None) -> None:
+        path = path.absolute()
+        if preserve is not None:
+            preserve = preserve.absolute()
+            if path == preserve:
+                return
+            if path in preserve.parents:
+                if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+                    raise BrokerError("retained storage ancestor must not be a link")
+                if path.exists():
+                    for child in path.iterdir():
+                        WindowsDesktopBroker._remove_tree(child, preserve=preserve)
+                return
         if not path.exists():
+            if path.is_symlink():
+                path.unlink()
             return
         target = path
         if os.name == "nt":
-            absolute = str(path.resolve())
+            absolute = str(path)
             if absolute.startswith("\\\\"):
                 absolute = "\\\\?\\UNC\\" + absolute[2:]
             elif not absolute.startswith("\\\\?\\"):
                 absolute = "\\\\?\\" + absolute
             target = Path(absolute)
-        shutil.rmtree(target)
+        if target.is_symlink():
+            target.unlink()
+        elif getattr(target, "is_junction", lambda: False)():
+            target.rmdir()
+        elif target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
 
     def audit(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         if not self.lease_path.exists():
@@ -925,8 +973,9 @@ class WindowsDesktopBroker:
             return False
         completed = subprocess.run(
             _encoded_powershell(
-                f"if (Get-Process -Id {process_id} -ErrorAction "
-                "SilentlyContinue) { exit 0 } else { exit 3 }"
+                f"$process=Get-Process -Id {process_id} -ErrorAction "
+                "SilentlyContinue; if ($null -ne $process -and "
+                "-not $process.HasExited) { exit 0 } else { exit 3 }"
             ),
             capture_output=True,
             text=True,
@@ -942,8 +991,11 @@ class WindowsDesktopBroker:
             _encoded_powershell(
                 f"$process=Get-Process -Id {process_id} -ErrorAction "
                 "SilentlyContinue; if ($null -ne $process) { "
-                f"Stop-Process -Id {process_id} -Force "
-                "-ErrorAction SilentlyContinue }"
+                # A forced parent-only exit leaves private native workers
+                # alive and locks the resources needed by the next build.
+                f'& "$env:SystemRoot\\System32\\taskkill.exe" '
+                f"/PID {process_id} /T /F; "
+                "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }"
             ),
             capture_output=True,
             text=True,
@@ -1167,6 +1219,21 @@ try:
     elif operation == "content_origin":
         x, y = adapter.content_origin(int(payload["processId"]))
         result = {"x": x, "y": y}
+    elif operation == "window_ids":
+        result = {"windowIds": adapter.window_ids(
+            process_id=payload.get("processId"),
+            title=str(payload.get("title") or ""),
+        )}
+    elif operation == "copy_window_text":
+        result = {"content": base64.b64encode(
+            adapter.copy_window_text(str(payload["windowId"]))
+        ).decode("ascii")}
+    elif operation == "close_window":
+        adapter.close_window(str(payload["windowId"]))
+        result = {}
+    elif operation == "open_file_to_process":
+        adapter.open_file_to_process(int(payload["processId"]), str(payload["path"]))
+        result = {}
     elif operation == "mouse_button_down":
         result = {"down": adapter.mouse_button_down()}
     elif operation == "probe_screenshot":
@@ -1273,4 +1340,5 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     raise SystemExit(main())

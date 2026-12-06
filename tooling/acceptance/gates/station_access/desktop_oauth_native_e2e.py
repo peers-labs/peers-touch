@@ -49,6 +49,7 @@ REQUIRED_ASSERTIONS = frozenset(
     {
         "native_login_surface_is_unauthenticated",
         "auth_logo_and_controls_match_layout_contract",
+        "auth_anchor_survives_account_and_method_changes",
         "native_loading_logo_stays_centered_during_ready_motion",
         "auth_back_restores_login_from_station_management",
         "github_loopback_starts_before_authentication",
@@ -95,8 +96,11 @@ def auth_surface_geometry_matches_contract(evidence: Mapping[str, object]) -> bo
             abs(logo["width"] - 96) <= 1,
             abs(logo["height"] - 96) <= 1,
             abs(logo["centerX"] - surface["centerX"]) <= 1,
+            abs(logo["top"] - surface["top"] - 64) <= 1,
             logo["radius"] == evidence["tokenRadius"],
             logo["border"] == "0px" and logo["shadow"] == "none",
+            evidence["logoFilter"] != "none",
+            evidence["logoFilter"] == evidence["tokenContour"],
             evidence["logoFit"] == "contain",
             evidence["footer"]["bottom"] <= surface["bottom"] + 1,
             evidence["horizontalOverflow"] is False,
@@ -113,6 +117,23 @@ def auth_surface_geometry_matches_contract(evidence: Mapping[str, object]) -> bo
         if back is not None:
             checks.append(abs(surface["right"] - back["right"] - 12) <= 1)
         return all(checks)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def auth_anchor_samples_match_contract(samples: list[dict[str, object]]) -> bool:
+    """Compare actual paint samples, including intermediate and scroll frames."""
+    if len(samples) < 2:
+        return False
+    try:
+        first = samples[0]
+        return all(
+            all(abs(float(row[key]) - float(first[key])) <= 1
+                for key in ("x", "y", "width", "height", "viewportWidth", "viewportHeight"))
+            and abs(float(row["width"]) - 96) <= 1
+            and abs(float(row["height"]) - 96) <= 1
+            for row in samples
+        )
     except (KeyError, TypeError, ValueError):
         return False
 
@@ -554,6 +575,13 @@ class DesktopOAuthNativeGate(AcceptanceGate):
                     sort_keys=True,
                 ),
             )
+            # This prepares the saved-account fixture from the real OAuth login.
+            # The measured account/method transitions below use visible controls.
+            call_async_harness(session, "sessionLogout", {}, namespace="chat", script_timeout=30)
+            self._wait_for_displayed(
+                session, '[data-ui-surface="auth"][data-view="accounts"]', timeout=30,
+            )
+            self._verify_account_and_method_anchor(session)
         finally:
             if session is not None:
                 session.stop()
@@ -734,16 +762,22 @@ if (!surface) return {};
 const rect = node => {
   if (!node) return null;
   const r = node.getBoundingClientRect(), s = getComputedStyle(node);
-  return { left:r.left, right:r.right, bottom:r.bottom,
+  return { top:r.top, left:r.left, right:r.right, bottom:r.bottom,
     width:r.width, height:r.height, centerX:r.x+r.width/2, centerY:r.y+r.height/2,
     fontSize:s.fontSize, radius:s.borderRadius, border:s.borderWidth, shadow:s.boxShadow };
 };
 const logo = surface.querySelector('.ptc-auth-brand-logo');
+const contour = document.createElement('span');
+contour.style.filter = 'drop-shadow(0 0 1px var(--pt-borderStrong))';
+surface.append(contour);
+const tokenContour = getComputedStyle(contour).filter;
+contour.remove();
 return {
   view:surface.dataset.view, surface:rect(surface), logo:rect(logo),
   logoLoaded:!!logo?.complete && logo?.naturalWidth > 0,
   logoSrc:logo?.src, logoAlt:logo?.alt,
   logoFit:logo ? getComputedStyle(logo).objectFit : null,
+  logoFilter:logo ? getComputedStyle(logo).filter : null, tokenContour,
   tokenRadius:getComputedStyle(surface).getPropertyValue('--pt-radius-xl').trim(),
   language:rect(surface.querySelector('[data-action-id="auth.language"]')),
   station:rect(surface.querySelector('[data-action-id="auth.stations"]')),
@@ -752,6 +786,91 @@ return {
   horizontalOverflow:surface.scrollWidth > surface.clientWidth,
 };
 """), "native auth layout")
+
+    @staticmethod
+    def _start_auth_anchor_samples(session: TauriSession) -> None:
+        session.execute_script("""
+const observation = { samples: [], running: true, frame: 0 };
+window.__ptAuthAnchorObservation = observation;
+const sample = () => {
+  const logo = document.querySelector('.ptc-auth-brand-logo');
+  if (logo) {
+    const r = logo.getBoundingClientRect();
+    observation.samples.push({x:r.x, y:r.y, width:r.width, height:r.height,
+      viewportWidth:innerWidth, viewportHeight:innerHeight});
+  } else {
+    observation.samples.push({missingLogo:true});
+  }
+  if (observation.running && observation.samples.length < 120)
+    observation.frame = requestAnimationFrame(sample);
+};
+sample();
+""")
+
+    @staticmethod
+    def _finish_auth_anchor_samples(session: TauriSession) -> list[dict[str, object]]:
+        return session.execute_async_script("""
+const done = arguments[arguments.length - 1];
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const observation = window.__ptAuthAnchorObservation;
+  observation.running = false;
+  cancelAnimationFrame(observation.frame);
+  const logo = document.querySelector('.ptc-auth-brand-logo');
+  if (logo) {
+    const r = logo.getBoundingClientRect();
+    observation.samples.push({x:r.x, y:r.y, width:r.width, height:r.height,
+      viewportWidth:innerWidth, viewportHeight:innerHeight});
+  } else {
+    observation.samples.push({missingLogo:true});
+  }
+  delete window.__ptAuthAnchorObservation;
+  done(observation.samples);
+}));
+""")
+
+    def _verify_account_and_method_anchor(self, session: TauriSession) -> None:
+        evidence = {"accounts": self._auth_layout_evidence(session)}
+        self._start_auth_anchor_samples(session)
+        session.semantic_click(self._wait_for_displayed(
+            session, '[data-action-id="auth.other-account"]', timeout=20,
+        ))
+        self._wait_for_displayed(
+            session, '[data-ui-surface="auth"][data-view="signin"]', timeout=20,
+        )
+        samples = {"accounts-to-signin": self._finish_auth_anchor_samples(session)}
+        for mode in ("quick", "email", "quick"):
+            self._start_auth_anchor_samples(session)
+            session.semantic_click(self._wait_for_displayed(
+                session, f'[data-action-id="segment.{mode}"]', timeout=20,
+            ))
+            self._wait_for_displayed(
+                session, f'.ptc-auth-method-panel[data-active="true"]'
+                f'{" .ptc-auth-provider-list" if mode == "quick" else " .ptc-auth-form"}',
+                timeout=20,
+            )
+            samples[f"method-{mode}-{len(samples)}"] = self._finish_auth_anchor_samples(session)
+            evidence[f"method-{mode}"] = self._auth_layout_evidence(session)
+        self._start_auth_anchor_samples(session)
+        session.execute_script("""
+const scroll = document.querySelector('.ptc-auth-scroll');
+scroll.scrollTop = scroll.scrollHeight;
+""")
+        samples["internal-scroll"] = self._finish_auth_anchor_samples(session)
+        session.execute_script("document.querySelector('.ptc-auth-scroll').scrollTop = 0")
+        self.report.runtime["authAnchor"] = {"layouts": evidence, "paintSamples": samples}
+        self.assert_condition(
+            "auth_anchor_survives_account_and_method_changes",
+            all(auth_surface_geometry_matches_contract(row) for row in evidence.values())
+            and all(auth_anchor_samples_match_contract(rows) for rows in samples.values())
+            and auth_anchor_samples_match_contract([
+                {"x": row["logo"]["left"], "y": row["logo"]["top"],
+                 "width": row["logo"]["width"], "height": row["logo"]["height"],
+                 "viewportWidth": row["surface"]["width"], "viewportHeight": row["surface"]["height"]}
+                for row in evidence.values()
+            ]),
+            json.dumps(self.report.runtime["authAnchor"], sort_keys=True),
+        )
+        self.save_screenshot(session, "desktop-auth-stable-anchor")
 
     def _verify_auth_layout_and_back(self, session: TauriSession) -> None:
         evidence = {"initial": self._auth_layout_evidence(session)}

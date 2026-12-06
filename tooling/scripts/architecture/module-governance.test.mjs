@@ -330,6 +330,7 @@ test('current repository satisfies the module registry', () => {
     'agent.chat.minimum-usable',
     'agent.chat.production',
     'agent.mcp.dual-runtime',
+    'agent.tools.builtin-definitions',
     'architecture.module.validate',
     'chat.group.live-media',
     'chat.storage.device-governance',
@@ -428,11 +429,6 @@ test('current shared client dependencies are capability-registered', () => {
       {
         id: 'pnpm:@peers-touch/client-chat-core',
         capabilityId: 'client.chat.headless',
-        reuseLayer: 'shared-ts-core',
-      },
-      {
-        id: 'pnpm:@peers-touch/client-media-security',
-        capabilityId: 'client.media-security.headless',
         reuseLayer: 'shared-ts-core',
       },
       {

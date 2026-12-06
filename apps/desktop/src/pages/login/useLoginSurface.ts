@@ -11,6 +11,7 @@ import { loginApprovalActions } from '../../runtimes/loginApprovalRuntime';
 import { useLoginController, type LoginPageProps } from './useLoginController';
 import type { SessionUser } from './types';
 import { avatarAssets, avatarAssetKey } from '../../services/avatarAssets';
+import { changeLanguage } from '../../i18n';
 
 const emptyDrafts: Record<AuthField, string> = {
   email: '', password: '', name: '', pin: '', confirmPin: '', address: '', inviteCode: '',
@@ -35,7 +36,7 @@ function accountModel(account: SessionUser): AuthAccount {
 export function useLoginSurface(props: LoginPageProps) {
   const c = useLoginController(props);
   const { i18n, t: runtimeTranslate } = useTranslation('auth');
-  const language = i18n.resolvedLanguage?.startsWith('zh') ? 'zh' : 'en';
+  const language = i18n.language?.startsWith('zh') ? 'zh' : 'en';
   const t = authTranslate(language);
   const [drafts, setDrafts] = useState(emptyDrafts);
   const [stationView, setStationView] = useState<AuthView | null>(null);
@@ -180,7 +181,7 @@ export function useLoginSurface(props: LoginPageProps) {
     }
   };
   const onAction = (action: AuthAction) => {
-    if (action === 'toggle-language') { void i18n.changeLanguage(language === 'zh' ? 'en' : 'zh'); return; }
+    if (action === 'toggle-language') { void changeLanguage(language === 'zh' ? 'en' : 'zh-CN'); return; }
     if (action === 'cancel' || action === 'back') {
       if (approvedWaiting) { void loginApprovalActions.cancelClaimant(); return; }
       if (['opening', 'waiting', 'initializing', 'error'].includes(c.authState) && c.connectProvider) {

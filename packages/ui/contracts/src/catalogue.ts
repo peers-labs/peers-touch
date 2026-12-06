@@ -208,7 +208,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "emphasis=primary/secondary/quiet/inline；默认 secondary；主要承诺用 primary。",
       "behavior=action/submit/reset；默认 action；提交、恢复初值显式。",
       "tone=neutral/danger；默认 neutral；按实际影响选 danger。",
-      "appearance=control/identity；默认 control；identity 图像就是命中区，无二次边框、垫边或阴影。",
+      "appearance=control/identity/composer；默认 control；identity 图像就是命中区，无二次边框、垫边或阴影；composer 将图标写作控件的角色传给同一个 Button renderer。",
       "execution=idle/pending/succeeded/failed/recovering；默认 idle，消费外部投影。",
       "Web contentAlign=center/start；默认 center；列表选择显式 start，alignment 由 UI Owner 绘制。"
     ],

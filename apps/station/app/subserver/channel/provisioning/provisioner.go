@@ -18,6 +18,7 @@ type botResult struct {
 	appName             string
 	avatarURL           string
 	ownerProviderUserID string
+	releaseVersionID    string
 	online              bool
 	authentication      model.ChannelAppAuthentication
 }
@@ -34,6 +35,7 @@ func (r botResult) summary(openBase string) *BotSummary {
 		AvatarURL:           r.avatarURL,
 		ConsoleURL:          strings.TrimRight(openBase, "/") + "/app/" + r.appID,
 		OwnerProviderUserID: r.ownerProviderUserID,
+		ReleaseVersionID:    r.releaseVersionID,
 		PublishedOnline:     r.online,
 		Authentication:      r.authentication,
 	}
@@ -85,7 +87,15 @@ func createBotWithClient(
 			return nil, err
 		}
 	}
-	result := &botResult{appID: appID, appName: appName, avatarURL: avatarURL}
+	result := &botResult{appID: appID, appName: appName, avatarURL: avatarURL, releaseVersionID: cfg.ResumeVersionID}
+	dev.releaseVersionID = cfg.ResumeVersionID
+	dev.onRelease = func(versionID string) error {
+		result.releaseVersionID = versionID
+		if cfg.OnIdentity != nil {
+			return cfg.OnIdentity(result.summary(cfg.OpenBase))
+		}
+		return nil
+	}
 	// Persist the application identity before any fallible configuration step.
 	if cfg.OnIdentity != nil {
 		if err := cfg.OnIdentity(result.summary(cfg.OpenBase)); err != nil {
@@ -158,6 +168,23 @@ func createBotWithClient(
 		result.online = true
 		result.avatarURL = check.GetAvatarUrl()
 		return result, nil
+	}
+	if cfg.ResumeVersionID != "" {
+		// The submitted release already contains this setup's configuration.
+		// Rewriting the draft here would make a different publication necessary.
+		if dev.establishWS != nil {
+			cleanup, err := dev.establishWS(ctx, appID, result.appSecret)
+			if err != nil {
+				return result, err
+			}
+			if cleanup != nil {
+				cleanup()
+			}
+		}
+		outcome, ownerProviderUserID, err := dev.publish(ctx, appID)
+		result.ownerProviderUserID = ownerProviderUserID
+		result.online = err == nil && outcome == publishOnline
+		return result, err
 	}
 	if err := dev.enableBot(ctx, appID); err != nil {
 		return result, err

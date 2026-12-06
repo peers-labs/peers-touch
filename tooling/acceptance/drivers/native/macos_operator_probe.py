@@ -150,6 +150,8 @@ def _failure(error: BaseException) -> dict:
             "focusState",
             "focusSamplesCompleted", "focusBudgetRemainingAtEntrySeconds",
             "frontmostReadElapsedSeconds",
+            "changedIdentityFields", "focusStateBefore", "focusStateAfter",
+            "focusObjectsEqual", "focusFlagsBefore", "focusFlagsAfter",
             "selectorTraversalPhase", "selectorDepth", "selectorSiblingIndex",
             "selectorLevelWidth", "selectorLookupPhase", "selectorRootKind",
             "selectorRootIndex",
@@ -246,7 +248,27 @@ class FocusObjects:
                 ) and (
                     identity != self.previous_identity or not self._equal(self.previous, current)
                 ):
-                    raise ValueError("native operator absent focus changed before stabilization")
+                    error = ValueError("native operator absent focus changed before stabilization")
+                    flag_keys = ("frontmost", "focusedWindow", "mainWindow")
+                    error.observed = {
+                        "focusSamplesCompleted": count + 1,
+                        "changedIdentityFields": sorted(
+                            key for key in identity
+                            if identity[key] != self.previous_identity[key]
+                        ),
+                        "focusStateBefore": self.previous_identity["focusState"],
+                        "focusStateAfter": identity["focusState"],
+                        # The original predicate short-circuits on field drift.
+                        # Do not add another native equality call for diagnostics.
+                        "focusObjectsEqual": (
+                            False if identity == self.previous_identity else None
+                        ),
+                        "focusFlagsBefore": {
+                            key: self.previous_identity[key] for key in flag_keys
+                        },
+                        "focusFlagsAfter": {key: identity[key] for key in flag_keys},
+                    }
+                    raise error
                 count += 1
                 if time.monotonic() >= focus_end:
                     raise TimeoutError("native keyboard focus reply expired")

@@ -253,7 +253,7 @@ export function craftBatterySource(rootSelector) {
     });
 
     // One writing dock; embedded inputs never acquire a second boundary.
-    root.querySelectorAll('[data-appearance="composer"]').forEach(el => {
+    root.querySelectorAll('.pt-field-frame[data-appearance="composer"]').forEach(el => {
       if (!visible(el)) return;
       const s = cs(el);
       if (Math.abs(parseFloat(s.borderTopLeftRadius) - 8) > 1 ||
@@ -269,6 +269,14 @@ export function craftBatterySource(rootSelector) {
           flag('composer-input-touch-height', describe(input), { height: box(input).height });
         if (box(input).right > box(el).right + 1) flag('composer-input-overflow', describe(input));
       });
+    });
+    root.querySelectorAll('.pt-icon-button[data-appearance="composer"]').forEach(el => {
+      if (!visible(el)) return;
+      const s = cs(el), bounds = box(el);
+      if (Math.abs(parseFloat(s.borderTopLeftRadius) - 8) > 1
+        || Math.abs(bounds.width - bounds.height) > 1) {
+        flag('composer-button-geometry', describe(el));
+      }
     });
 
     // Writing insets must survive the embedded primitive's specificity.
@@ -764,14 +772,15 @@ export function craftBatterySource(rootSelector) {
     for (const index of document.querySelectorAll('[data-pt-conversation-index]')) {
       if (!visible(index)) continue;
       const ticks = index.querySelectorAll('.pt-conversation-index-tick');
-      if (ticks.length > 64) flag('conversation-index-unbounded-ticks', describe(index), { count: ticks.length });
+      if (ticks.length > 24) flag('conversation-index-unbounded-ticks', describe(index), { count: ticks.length });
       for (const tick of ticks) {
-        if (Math.abs(tick.offsetHeight - 2) > .5)
-          flag('conversation-index-layout-changing-lens', describe(tick), { height: tick.offsetHeight });
+        if (Math.abs(tick.offsetHeight - 4) > .5 || Math.abs(tick.offsetWidth - 4) > .5)
+          flag('conversation-index-layout-changing-lens', describe(tick),
+            { height: tick.offsetHeight, width: tick.offsetWidth });
       }
     }
     for (const row of document.querySelectorAll('.pt-conversation-index-row')) {
-      if (visible(row) && Math.abs(box(row).height - 56) > .5)
+      if (visible(row) && Math.abs(box(row).height - 34) > .5)
         flag('conversation-index-row-height', describe(row), { height: box(row).height });
     }
 

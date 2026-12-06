@@ -46,6 +46,7 @@ type Config struct {
 	DefaultAppName        string
 	Authentication        model.ChannelAppAuthentication
 	ResumeAppID           string
+	ResumeVersionID       string
 	AvatarDataURL         string
 	AvatarURL             string
 	ExistingApp           bool
@@ -94,6 +95,7 @@ type QRStart struct {
 type StartOptions struct {
 	Authentication    model.ChannelAppAuthentication
 	AppID             string
+	ReleaseVersionID  string
 	AvatarDataURL     string
 	AvatarURL         string
 	ExistingApp       bool
@@ -110,6 +112,7 @@ type BotSummary struct {
 	AvatarURL           string
 	ConsoleURL          string
 	OwnerProviderUserID string
+	ReleaseVersionID    string
 	// PublishedOnline is false when the release is pending tenant review.
 	PublishedOnline bool
 	Authentication  model.ChannelAppAuthentication

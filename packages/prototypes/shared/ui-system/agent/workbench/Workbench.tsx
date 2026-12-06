@@ -55,7 +55,8 @@ export function Workbench({ messages, title, agentName, workspace, workbench, ge
     if (!location) return;
     const tool = messages.flatMap(message => message.parts
       ? message.parts.flatMap(part => part.kind === 'tool' ? [part.tool] : [])
-      : message.tools ?? []).find(tool => tool.kind === 'file-write' && tool.path === location.path && tool.diffAfter !== undefined);
+      : message.tools ?? []).reverse().find(tool => tool.kind === 'file-write'
+        && tool.status === 'completed' && tool.path === location.path && tool.diffAfter !== undefined);
     setFiles(previous => ({ ...previous, [location.workspaceId]: {
       ...(previous[location.workspaceId] ?? createFileWorkspace()),
       openedPath: location.path,

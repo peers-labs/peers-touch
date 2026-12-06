@@ -25,7 +25,7 @@ import {
   CheckboxGroup, CodeBlock, CodeDiff, CodeEditor, CodeSnippet, Collapsible, ColorPicker, summarizeCodeDiff,
   ColorSwatches, CommandPalette, CommandPicker, ConfirmAction, ContextMenu, ConversationIndex, ConversationIndexTarget, CopyButton, DataTable,
   DateField, DateRangeField, DateTimeField, DateTimeRangeField, Descriptions, DiagramPreview,
-  Dialog, Divider, DownloadButton, Drawer, EmojiArtwork, EmojiPicker, Empty, FeedbackHost, Field, FieldFrame,
+  Dialog, Divider, DownloadButton, Drawer, EmojiArtwork, EmojiPicker, Empty, Field, FieldFrame,
   FileDropzone, FilePicker, FileTypeGlyph, Flex, FloatingPanel, Form, FormField, FormFooter,
   FormGroup, Grid, GroupAvatar, GuideStep, Heading, HighlightText, HtmlPreview, Icon, IconButton,
   Image, ImageChoice, ImageGrid, IdentityCard, IdentityTrigger, FollowButton, InlineEdit, Layout, Link, List, ListItem, ListItemMeta, ListRow, ListSection,
@@ -44,6 +44,7 @@ import {
 import type { Availability, ResourceView } from '@peers-touch/ui';
 import { CAPABILITIES, CATEGORIES, type CapabilityRecord } from './registry';
 import { identityCopy } from './identity/identity-copy';
+import { FeedbackPreview } from './FeedbackPreview';
 
 export type SampleCondition = 'normal' | 'long' | 'disabled';
 export interface Ctx {
@@ -320,9 +321,23 @@ function FeedbackStage({ c, id }: StageProps) {
     case 'createFeedbackChannel': return <>
       <ActionGroup label="反馈演示">
         <Button actionId="el.fb.toast" emphasis="secondary" onActivate={() => channel.notify({ id: `t${Date.now()}`, message: '已保存到本机', tone: 'success' })}>轻提示</Button>
+        <Button actionId="el.fb.function" emphasis="secondary" onActivate={() => channel.notify({
+          id: 'function-error', category: 'function', duration: 0, tone: 'warning', dedupeKey: 'read-failed',
+          dismissLabel: '关闭提醒', message: c.L('动态暂时无法读取，请稍后重试。', '动态暂时无法读取。现有内容和草稿已保留，请检查连接后重试。'),
+        })}>功能错误</Button>
+        <Button actionId="el.fb.process" emphasis="secondary" onActivate={() => channel.notify({
+          id: 'process-error', category: 'process', duration: 0, tone: 'danger', dedupeKey: 'publish-failed',
+          dismissLabel: '关闭提醒', message: '发布未完成，草稿已保留。',
+        })}>过程错误</Button>
+        <Button actionId="el.fb.resolve" emphasis="secondary" onActivate={() => {
+          channel.resolveNotice('function-error'); channel.resolveNotice('process-error');
+        }}>恢复成功</Button>
         <Button actionId="el.fb.confirm" tone="danger" emphasis="secondary"
           onActivate={() => channel.requestConfirmation({ title: '断开站点？', description: '需要重新配对。', confirmLabel: '断开', onConfirm: () => undefined })}>二次确认</Button>
-      </ActionGroup><FeedbackHost channel={channel} /></>;
+        <Button actionId="el.fb.confirm-failure" emphasis="secondary"
+          onActivate={() => channel.requestConfirmation({ title: '保存设置？', description: '失败时保留当前设置，可重试。',
+            confirmLabel: '保存', cancelLabel: '取消', onConfirm: () => { throw new Error('保存未完成，当前设置已保留。'); } })}>确认失败</Button>
+      </ActionGroup><FeedbackPreview channel={channel} /></>;
     default: return null;
   }
 }

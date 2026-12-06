@@ -3,6 +3,7 @@ kind: pitfall
 title: Native startup and chooser proof require scoped AX object identity
 status: active
 owns:
+  - apps/desktop/src-tauri/src/application/tray/
   - apps/desktop/src-tauri/Cargo.lock
   - apps/desktop/src-tauri/src/main.rs
   - apps/desktop/src-tauri/src/interface/tauri_commands/oss.rs
@@ -69,6 +70,17 @@ expand Space membership without changing the frontmost PID or pointer.
 Keep the ordinary `NSNormalWindowLevel`; Space membership must not force
 activation or window stacking. The original Native Journey must still prove
 on-screen presentation, frame progress and operator preservation.
+
+The Windows Computer Use Journey on `adef70bb1` observed the editor as
+foreground, then Cua refused a foreground click because the actual foreground
+became the Peers main window. The exclusive Acceptance initializer had made
+that main window always-on-top, covering the ordinary editor at the click
+point. Apply the ordinary document-tier rule in Acceptance design §4.12 at
+`configure_acceptance_window`; do not raise the external editor or change Cua's
+input implementation. The original Journey now reads native window bounds and
+point ownership before releasing its first live request. Its focus-baseline
+regressions must reject a covered editor and an unreadable window stack without
+releasing that request. Native edit/save still requires the original runtime.
 
 Keep the operator pointer on the probe-window display before launch. A native
 chooser can cause Window Server to nudge a pointer on another display. Driver
@@ -197,8 +209,10 @@ Driver's typed failure. Do not export object addresses, titles or values.
 `AXAttributeNoValue`. Other optional attributes retain their original policy;
 unsupported focus attributes, read failures and null-success replies cannot
 supply this state. Absent-control qualification requires the application's
-actual `AXFocusedWindow`, readable boolean flags, a frontmost application and
-a focused window. Main-window fallback is unavailable for that qualification.
+actual `AXFocusedWindow`, readable frontmost/main Boolean flags, and CFEqual
+agreement between the observed window and a fresh application AXFocusedWindow
+reference. The window's optional AXFocused Boolean does not supply focus truth.
+Main-window fallback is unavailable for that qualification.
 The same window must compare equal across two fresh samples and to the frozen
 baseline. NoValue→present→NoValue, present→NoValue→present, a different same-title
 window or a changed flag fails at the first changed sample, including initial
@@ -211,6 +225,66 @@ loopback fault proxy is switched in, and restores that origin before restart.
 An early loopback origin cannot satisfy signed discovery.
 
 ## How to detect a recurrence
+
+The original Computer Use run on `f3e582e62` found a stale System Events menu
+tree after the task added its native status item. In the same paused phase and
+exact PID, AppleScript returned only the main tray while a direct
+`AXExtrasMenuBar` read returned `电脑操作` with title `暂无工具运行`. A successful
+tray creation or its internal rectangle cannot substitute for the current OS
+object. The native adapter now resolves that fresh AX tree for both inspection
+and menu actions. It retains one exact item and menu entry, rejects duplicates
+or disabled actions, balances CF references and sends each `AXPress` once.
+The original main-window Show path still checks window visibility and focus;
+a menu action alone does not prove those outcomes.
+
+Run `macos_status_items_test.NativeStatusItemTests` and
+`macos_test.MacOSStatusItemAdapterTests` for replacement-tree reads, ambiguous
+identity, unknown replies, disabled actions, read expiry and reference cleanup.
+These regressions remain Driver evidence; the original native Journey must
+separately verify the current tool title, mirror pixels and task controls.
+
+The `bd15d4cff` original Journey resolved the status item but expired its tree
+read phase after the acknowledged opening `AXPress`. The menu read now begins
+a new observation phase within the same operation deadline. Slow successful
+actions may consume the first read budget; failed or unknown actions never
+start another phase or repeat the press. The original total deadline remains
+unchanged, and a menu read after its expiry still fails.
+
+The `f2aac307c` one-shot diagnostic observed an acknowledged status-item
+`AXPress` followed only by empty `AXChildren`. The pinned tray-icon 0.25.1
+keeps its menu in a private mouse overlay, attaches it only during that
+mouse handler and clears it afterwards. The Computer Use monitor now owns
+one AppKit status item with a persistently bound Muda menu, using the same
+Tauri event dispatcher and original task eligibility checks. Its native
+item and menu are retained and retired together on the main thread.
+Do not patch the dependency cache, forward AXPress to private selectors or
+add a global click fallback. The original Journey must still prove the real
+menu action, mirror pixels and task lifecycle.
+
+The mirror action uses the existing one-shot status-menu operation. The
+main-window Show operation retains its separate visibility and focus wait.
+Applying that Show wait to the mirror conflicts with the original requirement
+that opening the mirror preserves the external editor's foreground focus.
+
+On `c3003bada`, the original opening `AXPress` returned -25204 while the actual
+system screenshot showed the opened menu. AppKit menu tracking can hold that
+call until selection; serially waiting for its reply prevents the next action.
+The existing Driver now observes during that single call, retaining the opening
+reference independently. It requires `AXSelected` on the exact status item
+before selecting its unique enabled entry, then verifies both replies within
+the unchanged operation deadline. Closed persistent-menu children, an unknown
+opening reply or a failed selection cannot establish success or authorize retry.
+Regressions cover synchronous tracking, closed-menu refusal, both unknown-reply
+positions and balanced references. The original Journey still owns mirror,
+editor focus and task-lifecycle proof.
+
+The next original Journey passed menu selection and opened the mirror WebView,
+then failed its native identity check. `window_ids` had reused the document
+enumerator's normal-tier-only filter, while the mirror is an auxiliary floating
+window. General visible-window identity now includes auxiliary tiers and keeps
+the same exact-PID/title matching. Document read/close still select normal-tier
+documents. The embedded-probe regression verifies both scopes, foreign-PID
+exclusion and zero-alpha refusal; it cannot replace the original mirror Journey.
 
 ```bash
 .local/acceptance/python-venv/bin/python3 -m unittest \

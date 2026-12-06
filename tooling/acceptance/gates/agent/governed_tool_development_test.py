@@ -96,6 +96,7 @@ class GovernedToolDevelopmentTest(unittest.TestCase):
         worker.start()
         fixture = OpenAIProviderFixture(terminal_content="script must never run")
         fixture.server.live_upstream_url = f"http://127.0.0.1:{upstream.server_port}/vendor"
+        fixture.server.response_gate = threading.Event()
         fixture.start()
         png = b"private test PNG bytes"
         image = base64.b64encode(png).decode()
@@ -113,13 +114,28 @@ class GovernedToolDevelopmentTest(unittest.TestCase):
             ],
         }
         encoded = json.dumps(payload, separators=(", ", ": ")).encode()
+        result = {}
+
+        def send_request() -> None:
+            try:
+                request = urllib.request.Request(
+                    f"http://127.0.0.1:{fixture.port}/v1/chat/completions", data=encoded,
+                    headers={"Authorization": "Bearer upstream-private-key", "Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    result["reply"] = response.read()
+            except Exception as error:
+                result["error"] = error
+
+        sender = threading.Thread(target=send_request, daemon=True)
         try:
-            request = urllib.request.Request(
-                f"http://127.0.0.1:{fixture.port}/v1/chat/completions", data=encoded,
-                headers={"Authorization": "Bearer upstream-private-key", "Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(request, timeout=5) as response:
-                self.assertEqual(response.read(), reply)
+            sender.start()
+            wait_until(lambda: fixture.snapshot(), "original request recorded before forwarding", timeout=2)
+            self.assertEqual(observed, [])
+            fixture.server.response_gate.set()
+            sender.join(timeout=5)
+            self.assertFalse(sender.is_alive())
+            self.assertEqual(result, {"reply": reply})
             self.assertEqual(observed, [{
                 "path": "/vendor/chat/completions",
                 "authorization": "Bearer upstream-private-key", "body": encoded,
@@ -140,11 +156,35 @@ class GovernedToolDevelopmentTest(unittest.TestCase):
             self.assertNotIn("upstream-private-key", json.dumps(evidence))
             self.assertNotIn("script must never run", json.dumps(evidence))
         finally:
+            fixture.server.response_gate.set()
+            sender.join(timeout=5)
             fixture.stop()
             upstream.shutdown()
             upstream.server_close()
             worker.join(timeout=5)
             self.assertFalse(worker.is_alive())
+
+    def test_live_request_barrier_timeout_does_not_forward_or_generate_a_reply(self) -> None:
+        fixture = OpenAIProviderFixture(terminal_content="script must never run")
+        fixture.server.live_upstream_url = "http://127.0.0.1:1/vendor"
+        fixture.server.response_gate = threading.Event()
+        fixture.server.response_gate_timeout_seconds = 0.05
+        fixture.start()
+        try:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{fixture.port}/v1/chat/completions",
+                data=json.dumps({"model": "live", "stream": True, "messages": []}).encode(),
+                headers={"Authorization": "Bearer upstream-private-key", "Content-Type": "application/json"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as raised:
+                urllib.request.urlopen(request, timeout=2)
+            self.assertEqual(raised.exception.code, 504)
+            evidence, = fixture.snapshot()
+            self.assertNotIn("upstreamStatus", evidence)
+            self.assertFalse(fixture.server.response_gate.is_set())
+            self.assertNotIn("script must never run", json.dumps(evidence))
+        finally:
+            fixture.stop()
 
     def test_skill_reply_uses_actual_versioned_tool_result(self) -> None:
         from tooling.acceptance.gates.agent.skill_zip_scope_journey import skill_reply

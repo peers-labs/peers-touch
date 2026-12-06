@@ -62,6 +62,9 @@ API 的平台各自保留；重新读取账号后修正已保存任务的平台�
 `provisioning → wait_admin / wait_identity / reauth_required / ready / failed`。
 `wait_admin` 保留审批进度，`wait_identity` 保留应用并等待管理员完成服务绑定；
 这两个等待状态停止客户端轮询，完成外部操作后显式重试同一任务。
+托管发布在提交前保存 `releaseVersionId`，重启后恢复同一版本。`wait_admin` 重试
+只读取该版本状态；获批进入 `ready`，仍待审批则保持等待。其他在线版本不代表
+本次配置已生效，草稿或无法读取的版本须在后台处理，不能通过新建版本绕过。
 `reauth_required` 重新扫码后继续同一应用。`expired` 只刷新本次二维码；
 `cancelled` 停止后续动作。成功确认之前不能新增连接，重试不能再次创建同一应用。
 二维码只属于 `wait_scan`，离开该状态后不再展示。

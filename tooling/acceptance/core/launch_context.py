@@ -217,6 +217,7 @@ class GateProcessLauncher:
         environment: Optional[Mapping[str, str]] = None,
         termination_timeout_seconds: float = 5.0,
         pass_fds: tuple[int, ...] = (),
+        console_lease: Any | None = None,
     ) -> None:
         if not _is_positive_finite_timeout(termination_timeout_seconds):
             raise EphemeralLaunchContextInvalid(
@@ -237,6 +238,29 @@ class GateProcessLauncher:
                 operation="launch",
             )
         self._pass_fds = pass_fds
+        self._console_lease = console_lease
+        self._console_actor: str | None = None
+        self._process: subprocess.Popen[str] | None = None
+
+    def _finish_console_actor(self) -> None:
+        if self._console_actor is not None:
+            self._console_lease.finish_actor(self._console_actor, self._process)
+            self._console_actor = None
+        self._process = None
+
+    def cleanup(self) -> None:
+        """Retry extinction through this launcher's original process owner."""
+        try:
+            if self._process is not None:
+                if self._process.poll() is None:
+                    self._terminate(self._process)
+                else:
+                    self._kill_remaining_process_group(self._process)
+            self._finish_console_actor()
+        except BaseException:
+            if self._console_lease is not None:
+                self._console_lease.quarantine()
+            raise
 
     def run(
         self,
@@ -247,6 +271,11 @@ class GateProcessLauncher:
         work_scope: Callable[[], ContextManager[Any]] | None = None,
         cleanup_scope: Callable[[], ContextManager[Any]] | None = None,
     ) -> subprocess.CompletedProcess[str]:
+        if self._process is not None or self._console_actor is not None:
+            raise EphemeralLaunchCleanupFailed(
+                "Previous Gate process cleanup remains unconfirmed",
+                operation="gate_process",
+            )
         has_context = binding is not None
         if bool(spec.required_capabilities) != has_context:
             raise EphemeralLaunchContextInvalid(
@@ -311,7 +340,14 @@ class GateProcessLauncher:
                         if binding is not None
                         else spec.argv
                     )
+                    if self._console_lease is not None:
+                        self._console_actor = self._console_lease.begin_actor(
+                            cleanup=self.cleanup,
+                        )
                     process = subprocess.Popen(launch_argv, **popen_options)
+                    self._process = process
+                    if self._console_actor is not None:
+                        self._console_lease.bind_actor(self._console_actor, process.pid)
                 except OSError as error:
                     errno_name = errno.errorcode.get(error.errno or 0, "UNKNOWN")
                     raise EphemeralLaunchBindFailed(
@@ -335,11 +371,16 @@ class GateProcessLauncher:
                 with cleanup_scope() if cleanup_scope is not None else nullcontext():
                     try:
                         stdout, stderr = self._terminate(process)
+                        self._finish_console_actor()
                     except BaseException:
+                        if self._console_lease is not None:
+                            self._console_lease.quarantine()
                         self._signal_process_tree(process, force=True)
                         raise
                 if capture_output is not None:
                     capture_output(stdout, stderr)
+            else:
+                self._finish_console_actor()
             if not isinstance(error, subprocess.TimeoutExpired):
                 raise
             raise EphemeralLaunchTimeout(
@@ -369,7 +410,10 @@ class GateProcessLauncher:
         with cleanup_scope() if cleanup_scope is not None else nullcontext():
             try:
                 self._kill_remaining_process_group(process)
+                self._finish_console_actor()
             except BaseException:
+                if self._console_lease is not None:
+                    self._console_lease.quarantine()
                 self._signal_process_tree(process, force=True)
                 raise
         if capture_output is not None:

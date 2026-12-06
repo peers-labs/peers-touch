@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -16,6 +17,7 @@ from tooling.acceptance.provisioners.windows_desktop_broker import (
     ScheduledTask,
     WindowsDesktopBroker,
     _powershell_failure_detail,
+    _windows_path,
 )
 
 
@@ -124,6 +126,19 @@ class InteractiveTaskSchedulerTest(unittest.TestCase):
 
 
 class PowerShellCleanupTest(unittest.TestCase):
+    def test_exited_process_is_not_live_despite_retained_process_record(self) -> None:
+        completed = subprocess.CompletedProcess(
+            ("powershell.exe",), 3, stdout="", stderr="",
+        )
+        with patch(
+            "tooling.acceptance.provisioners.windows_desktop_broker.subprocess.run",
+            return_value=completed,
+        ) as observed:
+            self.assertFalse(WindowsDesktopBroker._process_alive(42))
+        script = _decode_script(observed.call_args.args[0])
+        self.assertIn("$null -ne $process", script)
+        self.assertIn("-not $process.HasExited", script)
+
     def test_progress_only_clixml_is_not_reported_as_a_failure_detail(
         self,
     ) -> None:
@@ -162,7 +177,7 @@ class PowerShellCleanupTest(unittest.TestCase):
                 "tooling.acceptance.provisioners.windows_desktop_broker."
                 "subprocess.run",
                 return_value=completed,
-            ),
+            ) as stop,
             patch.object(
                 WindowsDesktopBroker,
                 "_process_alive",
@@ -170,6 +185,10 @@ class PowerShellCleanupTest(unittest.TestCase):
             ),
         ):
             WindowsDesktopBroker._stop_process(42)
+        script = _decode_script(stop.call_args.args[0])
+        self.assertIn("$env:SystemRoot\\System32\\taskkill.exe", script)
+        self.assertIn("/PID 42 /T /F", script)
+        self.assertNotIn("Stop-Process", script)
 
     def test_live_process_keeps_cleanup_fail_closed(self) -> None:
         completed = subprocess.CompletedProcess(
@@ -686,6 +705,56 @@ class WindowsDesktopBrokerLeaseTest(unittest.TestCase):
             broker.cleanup({"runId": "run-1"})
             self.assertFalse(broker.root.exists())
 
+    def test_focus_probe_uses_selected_console_free_interpreter_and_preserves_result(self) -> None:
+        scheduler = _RecordingScheduler()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            interpreter = root / "python.exe"
+            windowless = root / "pythonw.exe"
+            interpreter.touch()
+            windowless.touch()
+            broker = WindowsDesktopBroker(
+                root / "broker", desktop_user="administrator", scheduler=scheduler,
+            )
+            broker._require_lease = Mock(return_value={"runId": "run-1"})
+            observed = {"frontmost": True, "actualFrontmostPid": 42}
+            with patch(
+                "tooling.acceptance.provisioners.windows_desktop_broker.sys.executable",
+                str(interpreter),
+            ), patch.object(broker, "_wait_for_state", return_value={
+                "status": "OK", "result": observed,
+            }):
+                result = broker.execute_adapter({
+                    "adapterOperation": "focused_control", "requestId": "focus-probe",
+                    "payload": {"processId": 42}, "sourceRoot": "C:/source",
+                })
+            self.assertEqual(result, observed)
+            task, _ = scheduler.registered[0]
+            self.assertEqual(task.executable, str(windowless))
+            self.assertEqual(scheduler.unregistered, scheduler.started)
+            self.assertFalse((broker.root / "adapter" / "focus-probe").exists())
+
+    def test_missing_console_free_interpreter_refuses_before_task_or_request_allocation(self) -> None:
+        scheduler = _RecordingScheduler()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            interpreter = root / "python.exe"
+            interpreter.touch()
+            broker = WindowsDesktopBroker(
+                root / "broker", desktop_user="administrator", scheduler=scheduler,
+            )
+            broker._require_lease = Mock(return_value={"runId": "run-1"})
+            with patch(
+                "tooling.acceptance.provisioners.windows_desktop_broker.sys.executable",
+                str(interpreter),
+            ), self.assertRaisesRegex(BrokerError, "requires pythonw.exe"):
+                broker.execute_adapter({
+                    "adapterOperation": "focused_control", "requestId": "focus-probe",
+                    "payload": {"processId": 42}, "sourceRoot": "C:/source",
+                })
+            self.assertEqual(scheduler.registered, [])
+            self.assertFalse((broker.root / "adapter").exists())
+
     def test_adapter_worker_binds_synced_source_before_import(self) -> None:
         worker = WindowsDesktopBroker._adapter_worker_script()
         error_boundary = worker.index("try:")
@@ -695,6 +764,69 @@ class WindowsDesktopBrokerLeaseTest(unittest.TestCase):
         )
         self.assertLess(error_boundary, source_binding)
         self.assertLess(source_binding, adapter_import)
+
+    def test_file_entry_imports_actor_file_owner_outside_source_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            working_directory = Path(directory)
+            broker_root = str(working_directory / "broker") if os.name == "nt" else "C:/broker"
+            lease_root = working_directory / Path(_windows_path(broker_root, "broker root"))
+            lease_root.mkdir(parents=True)
+            (lease_root / "lease.json").write_text(json.dumps({
+                "runId": "run-1", "actors": {},
+                "expiresAtEpoch": int(datetime.now(timezone.utc).timestamp()) + 60,
+            }), encoding="utf-8")
+            request = base64.b64encode(json.dumps({
+                "root": broker_root, "desktopUser": "administrator", "runId": "run-1",
+                "operation": "adapter", "adapterOperation": "open_file_to_process",
+                "payload": {"processId": 42, "path": "C:/foreign.txt"},
+            }).encode()).decode()
+            environment = dict(os.environ)
+            environment.pop("PYTHONPATH", None)
+            completed = subprocess.run(
+                [sys.executable, str(Path(__file__).resolve().parents[1]
+                                    / "provisioners/windows_desktop_broker.py"),
+                 "--request", request],
+                cwd=working_directory, env=environment, capture_output=True,
+                encoding="utf-8", check=False, timeout=10,
+            )
+            self.assertEqual(completed.returncode, 1, completed.stderr)
+            self.assertEqual(json.loads(completed.stdout), {
+                "status": "ERROR",
+                "error": "native file open requires a live registered actor",
+            })
+            self.assertFalse((lease_root / "adapter").exists())
+
+    def test_document_open_rejects_foreign_actor_or_file_before_allocating_a_task(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            storage = root / "actor" / "storage"
+            storage.mkdir(parents=True)
+            foreign = root / "foreign.txt"
+            foreign.write_text("private")
+            broker = WindowsDesktopBroker(
+                root / "broker", desktop_user="administrator",
+                scheduler=_RecordingScheduler(), now=lambda: 1_000.0,
+            )
+            broker._require_lease = Mock(return_value={
+                "runId": "run-1", "actors": {
+                    "bob": {"processId": 42, "storageRoot": str(storage)},
+                },
+            })
+            request = {
+                "runId": "run-1", "adapterOperation": "open_file_to_process",
+                "payload": {"processId": 42, "path": str(foreign)},
+            }
+            with patch.object(broker, "_process_alive", return_value=True), patch(
+                "tooling.acceptance.provisioners.windows_desktop_broker._windows_path",
+                side_effect=lambda value, name: value,
+            ):
+                with self.assertRaises(ValueError):
+                    broker.execute_adapter(request)
+                request["payload"]["processId"] = 43
+                with self.assertRaises(BrokerError):
+                    broker.execute_adapter(request)
+            self.assertEqual(broker.scheduler.registered, [])
+            self.assertFalse((broker.root / "adapter").exists())
 
     def test_adapter_worker_exposes_display_geometry_lifecycle(self) -> None:
         worker = WindowsDesktopBroker._adapter_worker_script()

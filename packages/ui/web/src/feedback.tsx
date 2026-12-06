@@ -1,7 +1,8 @@
-import { forwardRef, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useEffect, useRef, useSyncExternalStore, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import type { Tone } from '@peers-touch/ui-contracts';
 import { Icon } from './icon';
 import { IconButton } from './actions';
+import './feedback.css';
 
 export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
   title?: ReactNode; description?: ReactNode; tone?: Tone; action?: ReactNode; icon?: ReactNode;
@@ -71,42 +72,73 @@ export interface ResultProps { title: ReactNode; description?: ReactNode; tone?:
 export function Result({ title, description, tone, actions, icon }: ResultProps) {
   return <div className="pt-empty" data-tone={tone}>{icon}<h2>{title}</h2>{description && <div>{description}</div>}{actions}</div>;
 }
-export interface ToastNotice { id: string; message: ReactNode; tone?: Tone; duration?: number; action?: ReactNode }
+export interface ToastNotice {
+  id: string; message: ReactNode; tone?: Tone; duration?: number; action?: ReactNode;
+  /** Process results belong at bottom right; unavailable functions at the top. */
+  category?: 'process' | 'function';
+  dismissLabel?: string;
+  /** Same unresolved occurrence stays dismissed until explicitly resolved. */
+  dedupeKey?: string;
+}
 type ToastListener = (notice: ToastNotice | { dismiss: string }) => void;
 /** Shell-local instance, so notifications from another window never leak here. */
 export function createToastChannel() {
   const listeners = new Set<ToastListener>();
+  const occurrences = new Map<string, string>();
+  let notices: readonly ToastNotice[] = [];
+  const dismiss = (id: string) => {
+    notices = notices.filter(notice => notice.id !== id);
+    for (const listener of listeners) listener({ dismiss: id });
+  };
   return {
-    publish: (notice: ToastNotice) => { for (const listener of listeners) listener(notice); },
-    dismiss: (id: string) => { for (const listener of listeners) listener({ dismiss: id }); },
+    publish: (notice: ToastNotice) => {
+      if (notice.dedupeKey !== undefined) {
+        if (occurrences.get(notice.id) === notice.dedupeKey) return;
+        occurrences.set(notice.id, notice.dedupeKey);
+      }
+      notices = [...notices.filter(item => item.id !== notice.id), notice];
+      for (const listener of listeners) listener(notice);
+    },
+    dismiss,
+    resolve: (id: string) => { occurrences.delete(id); dismiss(id); },
+    clearOccurrences: () => { occurrences.clear(); },
+    getSnapshot: () => notices,
     subscribe: (listener: ToastListener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
 }
 export type ToastChannel = ReturnType<typeof createToastChannel>;
 export function ToastHost({ channel }: { channel: ToastChannel }) {
-  const [notices, setNotices] = useState<ToastNotice[]>([]);
+  const notices = useSyncExternalStore(channel.subscribe, channel.getSnapshot, channel.getSnapshot);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   useEffect(() => {
+    const schedule = (notice: ToastNotice) => {
+      const timer = timers.current.get(notice.id);
+      if (timer) clearTimeout(timer);
+      timers.current.delete(notice.id);
+      if (notice.duration !== 0) timers.current.set(notice.id, setTimeout(() => channel.dismiss(notice.id), notice.duration ?? 4000));
+    };
     const unsubscribe = channel.subscribe(event => {
       if ('dismiss' in event) {
         const timer = timers.current.get(event.dismiss);
         if (timer) clearTimeout(timer);
         timers.current.delete(event.dismiss);
-        setNotices(old => old.filter(item => item.id !== event.dismiss));
         return;
       }
-      const timer = timers.current.get(event.id);
-      if (timer) clearTimeout(timer);
-      setNotices(old => [...old.filter(item => item.id !== event.id), event]);
-      if (event.duration !== 0) timers.current.set(event.id, setTimeout(() => channel.dismiss(event.id), event.duration ?? 4000));
+      schedule(event);
     });
+    for (const notice of channel.getSnapshot()) schedule(notice);
     return () => { unsubscribe(); for (const timer of timers.current.values()) clearTimeout(timer); timers.current.clear(); };
   }, [channel]);
-  return <div className="pt-toast-host" aria-live="polite" aria-atomic="false">
-    {notices.map(notice => <div key={notice.id} className="pt-toast" data-tone={notice.tone}>
-      {notice.message}{notice.action}<IconButton actionId={`toast.${notice.id}.dismiss`} iconId="close" label="Dismiss"
-        emphasis="quiet" density="compact" onActivate={() => channel.dismiss(notice.id)} /></div>)}
-  </div>;
+  return <>{(['function', 'process'] as const).map(category =>
+    <div key={category} className="pt-toast-host" data-category={category} aria-live="polite" aria-atomic="false">
+      {notices.filter(notice => (notice.category ?? 'process') === category).map(notice =>
+        <div key={notice.id} className="pt-toast" data-tone={notice.tone} data-notice-id={notice.id}
+          role={notice.tone === 'danger' ? 'alert' : 'status'}>
+          <div className="pt-toast-message">{notice.message}</div>{notice.action}
+          <IconButton actionId={`toast.${notice.id}.dismiss`} iconId="close" label={notice.dismissLabel ?? 'Dismiss'}
+            emphasis="quiet" density="compact" onActivate={() => channel.dismiss(notice.id)} />
+        </div>)}
+    </div>)}</>;
 }
 export interface StatisticProps { label?: ReactNode; value: string | number; prefix?: ReactNode; suffix?: ReactNode; precision?: number; valueStyle?: CSSProperties }
 export function Statistic({ label, value, prefix, suffix, precision, valueStyle }: StatisticProps) {

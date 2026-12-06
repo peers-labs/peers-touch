@@ -324,16 +324,18 @@ success/warning/danger/info 保持独立。自定义壁纸限于会话内容区�
   角标宿主 `.sk-rail-entry` 包裹会改变按钮在父节点中的位置，增量 37 前 95 处
   `.sk-rail-group:nth-child(2) .sk-rail-icon:nth-child(2|3)` 在包裹后全部失配。
   现合同：消息 `[data-rail-target='chat']`、动态 `[data-rail-target='moments']`、
-  设置 `[data-rail-target='settings']`，搜索 `[data-global-search-trigger]`，
-  铃 `[data-action-id='nav.notifications']`。轨钮结构计数 = 5。
+  助手 `[data-rail-target='agent']`、设置 `[data-rail-target='settings']`，
+  搜索 `[data-global-search-trigger]`、铃 `[data-action-id='nav.notifications']`。
+  轨钮结构计数 = 6。
 - **选中态是松绿实心块（身份/定位，不是动作）**：当前面（含搜索浮层打开态）的轨钮渲染
   `--sk-accent`（glass 皮肤即 pine `#2f6a50`）填充 + `--sk-on-accent` 白图标 + 主按钮投影；
-  自我头像同样 pine（与内容区自我身份色一致）。墨黑 `--sk-primary` 只留给操作按钮
-  （发动态「+」、Dialog 确认）。未选中透明、hover 7% 中性墨洗。状态规则的选择器特异性
+  自我头像同样 pine（与内容区自我身份色一致）。头部搜索与「+」使用 36px
+  quiet 图标按钮，静息透明；Dialog 的主要确认操作消费公共主按钮。
+  未选中透明、hover 7% 中性墨洗。状态规则的选择器特异性
   必须 ≥ 几何基规则（基规则 `.sk-rail .sk-rail-group .sk-rail-icon` 为 0,3,0；状态规则一度
   写成 0,2,0 被静默压回灰色，导致全部选中态与 hover 失效）——状态用
   `.sk-rail .sk-rail-group .sk-rail-icon.is-active/:hover`（0,4,0）。
-  `rail-active-filled`（pine）/`rail-self-avatar-pine`/`rail-action-stays-ink`/
+  `rail-active-filled`（pine）/`rail-self-avatar-pine`/`local-add-is-quiet`/
   `rail-inactive-transparent` computedStyle 断言锁死角色切分。
 - 铃与设置恒在竖轨底部组，任何宽度不转顶栏（微信桌面端语法）；窄窗口只回收
   舞台外边距，`.sk-rail` 始终是全高 60px 竖面，通知/设置锚点不随宽度跳位。
@@ -410,9 +412,11 @@ peers-ui 原语与令牌**，禁止在产品面内手造任何 chrome 组件（�
   - **我的页身份权重三层（增量 57）**：手机触摸消费端的「我的」按信息权重分三层，
     技术标识让位于身份事实。① 身份 Hero：植物意象 cover（与动态图片同源 shared
     `artwork()`/`VIEWER_COVER`，禁造第二张插画）**沉浸式全宽出血**——cover 向上延伸到
-    状态栏后、图压灵动岛（188 = 134 可视带 + 54 状态栏区），宿主仅在 Me 落地页挂
-    `data-immersive` 让状态栏 absolute 浮起（凭证/站点/关于二级页不挂，状态栏保持常规流，
-    否则浮层遮挡二级页导航返回钮），头像以 3px surface 切割环交叠可视带下沿；
+    状态栏后、图压灵动岛。封面高度按内容宽度的一半取值，限制在 174–248px；
+    390px 内容宽度对应 195px 高度。状态栏固定在宿主顶部，普通页及二级页
+    留出 54px 安全区；仅我的首页挂 `data-me-home`，让封面延伸到状态栏后。
+    页面切换不移动状态栏。68px 头像中心贴合封面下沿，以 2px 白色切割环
+    压在图与纸的交界处；
     **封面与头像都可换，与 desktop 设置›身份同一语法**：同一个 iconOnly FilePicker
     深 scrim 铅笔（库默认 30px/radius-md/#000 34%）钉在各自右下角——封面 right:12/bottom:12、
     头像内角 right:6/bottom:6，触摸面常驻；禁止整图居中相机覆盖与两钮风格分叉；② 凭证降级：首屏只有「账号与凭证」入口行，长 PTID/用户名只在推送的

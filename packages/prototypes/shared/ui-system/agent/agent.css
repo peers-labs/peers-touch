@@ -1401,16 +1401,19 @@
 }
 
 .pa-conversation-reading {
+  position: relative;
   flex: 1;
   min-height: 0;
   min-width: 0;
   align-items: stretch;
 }
 
-.pa-conversation-reading {
-  flex: 1;
+.pa-conversation-tool-lane {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: calc(var(--pt-control-normal) + var(--pt-space-md) * 2 + var(--pt-space-xxs) * 2);
   min-height: 0;
-  align-items: center;
+  z-index: 20;
 }
 
 .pa-message-list {
@@ -1427,7 +1430,7 @@
 }
 
 /* The floating workbench rail keeps its own lane beside readable messages. */
-.pa-conversation:has([data-pt-wb-rail]) .pa-message-list__inner {
+.pa-conversation-reading:has([data-pt-wb-rail]) .pa-message-list__inner {
   padding-right: calc(var(--pt-space-md) + var(--pt-control-normal) + var(--pt-space-sm) * 2);
 }
 

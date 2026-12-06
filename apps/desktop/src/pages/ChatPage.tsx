@@ -18,6 +18,7 @@ import { DocumentArtifactPanel } from '../components/agent/workbench/DocumentArt
 import { conversationContentWidth, CONVERSATION_DOCK_WIDTH, CONVERSATION_TOOL_LANE_WIDTH } from './conversationLayout';
 import { useAgentStore } from '../store/agent';
 import { extractMessageArtifacts, useChatStore } from '../store/chat';
+import { ComputerUseTaskEntry } from '../components/agent/computer-use/ComputerUseTaskEntry';
 import { WorkbenchRail } from '../components/agent/workbench/WorkbenchRail';
 
 export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: boolean }) {
@@ -316,6 +317,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             </button>
           </div>
         )}
+          <ComputerUseTaskEntry />
           <TurnQueueTray />
           <ChatInput />
         </div>
