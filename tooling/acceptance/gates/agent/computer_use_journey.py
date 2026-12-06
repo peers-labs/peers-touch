@@ -598,10 +598,12 @@ def _control_cycle(runner: AgentNativeJourney, main: str, facts: dict, snapshot:
         if not session.get("lastAdmittedToolCallId"):
             return
         focus = runner.runtime_binding.native_adapter.focused_control(facts["editorPid"])
-        require(not focus.error and focus.frontmost and focus.focused_window,
-                "Automatic native control presentation stole editor focus")
+        # Preserve the actual observation even when the unchanged focus oracle
+        # rejects it. An AX read error must remain distinguishable from activation.
         facts["automaticFocus"] = focus.to_dict()
         facts["nativeSession"] = session
+        require(not focus.error and focus.frontmost and focus.focused_window,
+                "Automatic native control presentation stole editor focus")
         if runner.runtime_binding.native_adapter.platform != "macos":
             runner.click_visible('[data-action-id="computer.pause"]', "pause original task native actions")
             runner.wait_visible_element(f'{CONTROL}[data-state="paused"]', "native pause acknowledged")

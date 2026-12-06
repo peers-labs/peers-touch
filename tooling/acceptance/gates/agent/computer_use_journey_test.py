@@ -260,6 +260,41 @@ class NativeRunningMonitorTests(unittest.TestCase):
         runner.runtime_binding.native_adapter.status_item_snapshot.assert_not_called()
 
 
+class NativeAutomaticFocusFailureTests(unittest.TestCase):
+    def test_failed_focus_retains_actual_observation_without_replaying_native_actions(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _control_cycle
+
+        for focus in (
+            NativeControlSnapshot(actual_frontmost_pid=7, frontmost=False,
+                                  platform_role="AXButton"),
+            NativeControlSnapshot(actual_frontmost_pid=42, frontmost=True,
+                                  error="AXError -25211 (kAXErrorAPIDisabled)"),
+        ):
+            with self.subTest(focus=focus):
+                runner = Mock()
+                adapter = runner.runtime_binding.native_adapter
+                adapter.focused_control.return_value = focus
+                session = {"sessionRef": "original-session",
+                           "lastAdmittedToolCallId": "original-admission"}
+                facts = {"editorPid": 42}
+                owner = "tooling.acceptance.gates.agent.computer_use_journey."
+                with patch(owner + "_observe_running_monitor"), patch(
+                    owner + "_control_window", return_value="original-controller",
+                ), patch(owner + "_native_session", return_value=session), patch(
+                    owner + "_expand_control",
+                ) as expand:
+                    with self.assertRaisesRegex(JourneyError, "stole editor focus"):
+                        _control_cycle(runner, "main", facts, {"operation": {}})
+                self.assertEqual(facts["automaticFocus"], focus.to_dict())
+                self.assertEqual(facts["nativeSession"], session)
+                adapter.focused_control.assert_called_once_with(42)
+                adapter.activate_process.assert_not_called()
+                runner.click_visible.assert_not_called()
+                expand.assert_not_called()
+                runner.driver.switch_to.window.assert_called_once_with("main")
+                self.assertNotIn("finished", facts)
+
+
 class NativeGeometryTimeoutTests(unittest.TestCase):
     def test_restoration_requires_exact_target_frame_closed_menu_and_native_anchor(self):
         from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_restored
