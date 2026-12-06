@@ -506,7 +506,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "editing=editable/readOnly/disabled；默认 editable；readOnly允许阅读复制，disabled解释原因。",
       "commit=explicit/blur；默认 explicit，IME期间禁止提交。",
       "validation=untouched/checking/valid/invalid；默认 untouched，与transport分离。",
-      "appearance=field/search；search共享主题accent焦点，reveal仅在原位展开时淡入。",
+      "appearance=field/search；search共享主题accent焦点，reveal仅在原位展开时淡入；normal搜索外框与同密度IconButton共用control.normal高度，内层输入不叠加表单高度。",
       "FieldFrame.appearance=composer；一个外框包含工具、embedded TextArea和发送；唯一焦点边界。",
       "TextArea.autoGrow=false/true；true由控件测量内容与宽度，minimumRows/maximumRows控制展开和滚动。",
       "TextField/TextArea.framing=inline-edit；继承文字槽的字体、对齐与高度，不应用普通表单的最小高度；静止透明，聚焦共享圆角边框与ring；长草稿在槽内滚动；characterCount在右侧保留轨、仅聚焦显示，通过aria-describedby关联maxLength计数。"
@@ -2426,11 +2426,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "variantAxes": [
       "grouping=flat/inset；默认 flat，行之间一条满宽发丝线（首行无）；inset 是唯一认可的分组 well，一个相关块落一个 well。",
       "rowControl=switch/ghost-select/segmented/button/link；由组合的原语决定，ListRow 不重绘它。",
+      "iconAlign=center/start；默认 center；实体头像使用 start，与名称和说明文字块顶部对齐。",
       "headingIcon=absent/semantic；默认 absent；仅 trust/danger 等语义可显式提供，禁止装饰。"
     ],
     "geometryAndMotion": "heading 12px secondary；行 min-height 40、label 14、description 12.5 muted；满宽 1px hairline 分隔，行无背景无边框；inset well 用 subtle 面 + md 半径，发丝线收在 well 内；footer 复用行纵向内边距，子项限制在可用轨道宽度内并自然换行。",
     "extremeData": "超长本地化 label/description、无 control 的只读行、宽域 200% 文本、条件显隐行、长选项 ghost Select。",
-    "publicContractFields": "ListSection: title/description/icon/inset/toolbar/actions/footer；ListRow: label/description/icon/control/layout(row|stacked)。inset 内容栏的横向内边距、行间距、footer 上下内边距与分隔色通过 --pt-list-body-x/row-x/row-y/divider 统一配置；--pt-list-footer-border 显式开启 footer 分隔线，默认 0；480px 以下按实际内容换行，短开关仍在右侧。"
+    "publicContractFields": "ListSection: title/description/icon/inset/toolbar/actions/footer；ListRow: label/description/icon/iconAlign(center|start)/control/layout(row|stacked)/wrap(auto|never)。iconAlign=start 让头像与完整文字块顶部对齐，尾部 control 沿原有轨道。inset 内容栏的横向内边距、行间距、footer 上下内边距与分隔色通过 --pt-list-body-x/row-x/row-y/divider 统一配置；--pt-list-footer-border 显式开启 footer 分隔线，默认 0；480px 以下按实际内容换行，短开关仍在右侧。"
   },
   {
     "id": "ui.spec.markdown",
@@ -3224,7 +3225,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "initial=important-open/all-closed；默认 important-open。",
       "mount=preserve/conditional；默认 preserve仅按PageHost允许隐藏。"
     ],
-    "geometryAndMotion": "所有 header 复用 Collapsible：起边 14px chevron、shared small gap、左对齐可换行 title；panel 同起边并保留 shared top inset；reduced 即时；不固定高度裁内容。",
+    "geometryAndMotion": "所有 header 复用 Collapsible：起边 14px chevron、shared small gap、左对齐可换行 title；标题所有指针状态透明，以文字、箭头和键盘焦点反馈；panel 同起边并保留 shared top inset；reduced 即时；不固定高度裁内容。",
     "extremeData": "0项、超长标题、嵌套、panel有表单、lazy失败与200%字。",
     "publicContractFields": "items(id/title/content/keepMounted)/expanded/defaultExpanded/onExpandedChange；Web 当前支持独立多开"
   },
@@ -3268,7 +3269,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "appearance=默认标准 / inline；inline 沿正文起边，指示图标挂在起边外侧。",
       "onTitleActivate=未提供/打开主题；提供时标题与展开箭头是相邻按钮，箭头名称引用标题，不嵌套按钮。"
     ],
-    "geometryAndMotion": "起边 14px 自有 chevron、shared small gap、左对齐可换行 title；height 用共享 normal/out 转场，开合可中途反向，可变内容保持自然高度；reduced 即时；不整条 message 缩放。",
+    "geometryAndMotion": "起边 14px 自有 chevron、shared small gap、左对齐可换行 title；默认、compact、inline与独立标题操作在悬停/按下/展开时透明，左右内距相等，文字/箭头/键盘焦点反馈；height 用共享 normal/out 转场，开合可中途反向，可变内容保持自然高度；reduced 即时；不整条 message 缩放。",
     "extremeData": "空panel、长日志、嵌套、未保存输入和流式增高。",
     "publicContractFields": "title/open/defaultOpen/onOpenChange/keepMounted（默认 true）/triggerProps/motion/density/appearance/onTitleActivate；aria-expanded/controls、箭头可读名称与关闭焦点由组件拥有"
   },

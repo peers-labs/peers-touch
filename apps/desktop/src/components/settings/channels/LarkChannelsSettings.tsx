@@ -151,8 +151,9 @@ function Collection({
             onClick={() => onSelect(binding.bindingId)}
           >
             <ListRow
+              iconAlign="start"
+              icon={<AgentAvatar name={binding.name} source={binding.avatarUrl || undefined} size={28} />}
               label={<Flex direction="row" align="center" gap={8}>
-                <AgentAvatar name={binding.name} source={binding.avatarUrl || undefined} size={28} />
                 <Text strong truncate title={binding.name}>{binding.name}</Text>
                 {binding.isDefault ? <Tag>{t('channels.v2.default')}</Tag> : null}
               </Flex>}

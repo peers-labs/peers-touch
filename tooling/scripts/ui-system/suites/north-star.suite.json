@@ -9838,7 +9838,7 @@
           "type": "computedStyle",
           "target": ".sk-identity-avatar",
           "prop": "marginTop",
-          "contains": "-38px"
+          "equals": "-38px"
         },
         {
           "id": "identity-avatar-white-ring",

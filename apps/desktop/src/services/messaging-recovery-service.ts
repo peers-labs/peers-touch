@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 import { log } from '../utils/logger';
+import { recoveryStages, type RecoveryIssue, type RecoveryStage } from '@peers-touch/ui-composite/recovery/contract';
 
 interface RustAppResult<T> {
   ok: boolean;
@@ -11,6 +12,7 @@ interface RustAppResult<T> {
   error?: {
     code?: string;
     message?: string;
+    details?: unknown;
   };
   raw?: T;
 }
@@ -50,18 +52,22 @@ export interface MessagingRecoveryStatus {
   exists: boolean;
   latest: MessagingRecoveryRevision | null;
   pending?: MessagingPendingRecoveryRevision | null;
+  protectionReady?: boolean | null;
+  recoveryIssue?: RecoveryIssue | null;
 }
 
 export interface MessagingPendingRecoveryRevision {
   revisionId: string;
   recoveryEpoch: number;
   receiptVerified: boolean;
+  issue?: RecoveryIssue | null;
 }
 
 export interface MessagingRecoveryBackupResult {
   backup: MessagingRecoveryRevision;
   recoveryEpoch: number;
   recoveryPoolReady: boolean;
+  recoveryIssue?: RecoveryIssue | null;
 }
 
 export interface MessagingRecoveryRestoreResult {
@@ -84,12 +90,28 @@ export interface MessagingRecoveryRestoreResult {
 export class MessagingRecoveryServiceError extends Error {
   readonly command: string;
   readonly code: string;
+  readonly stage?: RecoveryStage;
+  readonly pending?: MessagingPendingRecoveryRevision;
 
-  constructor(command: string, code: string, message: string) {
-    super(`[${command}] ${message}`);
+  constructor(command: string, code: string, message: string, details?: unknown) {
+    super(message);
     this.name = 'MessagingRecoveryServiceError';
     this.command = command;
     this.code = code;
+    if (details && typeof details === 'object') {
+      const value = details as Record<string, unknown>;
+      if (recoveryStages.includes(value.recoveryStage as RecoveryStage)) {
+        this.stage = value.recoveryStage as RecoveryStage;
+      }
+      if (typeof value.pendingRevision === 'string' && value.pendingRevision.trim()
+        && typeof value.recoveryEpoch === 'number' && Number.isSafeInteger(value.recoveryEpoch)
+        && value.recoveryEpoch > 0 && typeof value.receiptVerified === 'boolean') {
+        this.pending = {
+          revisionId: value.pendingRevision, recoveryEpoch: value.recoveryEpoch,
+          receiptVerified: value.receiptVerified,
+        };
+      }
+    }
   }
 }
 
@@ -107,6 +129,7 @@ async function invokeRecovery<T>(
         command,
         result.error?.code ?? 'INTERNAL_ERROR',
         result.error?.message ?? `${command} failed`,
+        result.error?.details,
       );
     }
     log.info('messaging-recovery', `${command} completed`, {

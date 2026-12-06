@@ -192,7 +192,8 @@ export function SettingsFeature({ navigation, cancelledOpenId, onAnchorReady, on
     new URLSearchParams(location.search).get('networkReview') === 'open' ? 'advanced'
       : new URLSearchParams(location.search).get('larkReview') === 'open' ? 'channels' : 'general');
   const [section, setSection] = useState<SettingsSectionKey>(() =>
-    new URLSearchParams(location.search).get('networkReview') === 'open' ? 'network'
+    new URLSearchParams(location.search).has('recoveryReview') ? 'privacy'
+      : new URLSearchParams(location.search).get('networkReview') === 'open' ? 'network'
       : new URLSearchParams(location.search).get('larkReview') === 'open' ? 'lark' : 'account');
   const targetRef = useRef<HTMLDivElement>(null);
   const accepted = useRef<number | null>(null);
