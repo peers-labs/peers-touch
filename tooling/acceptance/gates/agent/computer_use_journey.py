@@ -194,9 +194,24 @@ def _wrapper_restored(runner: AgentNativeJourney, facts: dict, baseline: dict) -
         return False
     rect = runner.driver.get_window_rect()
     anchor = _wrapper_anchor(target)
-    return (not runner.visible_element_state(MENU)
-            and rect["width"] <= 64 and rect["height"] <= 36
-            and all(abs(rect[key] - anchor[key]) <= 2 for key in ("x", "y")))
+    if (runner.visible_element_state(MENU)
+            or rect["width"] > 64 or rect["height"] > 36
+            or any(abs(rect[key] - anchor[key]) > 2 for key in ("x", "y"))):
+        return False
+    # Closing the explicitly focused controller can hand focus to the main
+    # WebView after its geometry has settled. Complete that issued transition
+    # before the mirror freezes its independent, unchanged AX baseline.
+    process_id = runner.tauri_driver.process_id
+    focus = runner.runtime_binding.native_adapter.focused_control(process_id)
+    facts.setdefault("targetRestorationFocus", []).append({
+        key: value for key, value in focus.to_dict().items() if key in (
+            "actualFrontmostPid", "frontmost", "focusedWindow", "platformRole", "error",
+        )
+    })
+    require(not focus.error and focus.actual_frontmost_pid > 0,
+            "Native target restoration focus readback is unavailable")
+    return (focus.actual_frontmost_pid != process_id
+            or focus.frontmost and focus.focused_window and bool(focus.platform_role))
 
 
 def _native_session_retired(runner: AgentNativeJourney, facts: dict) -> bool:

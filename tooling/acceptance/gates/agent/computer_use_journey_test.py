@@ -16,7 +16,7 @@ from tooling.acceptance.gates.agent.computer_use_journey import (
 )
 from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
 from tooling.acceptance.drivers.native.base import (
-    LocalNativeInputIdentity, NativeInputIsolation, NativeInputMode, NativeKey,
+    LocalNativeInputIdentity, NativeControlSnapshot, NativeInputIsolation, NativeInputMode, NativeKey,
     NativeOperatorObservation, NativeWindowBounds, NativeWindowSnapshot, NativeWindowStack,
 )
 
@@ -275,6 +275,11 @@ class NativeGeometryTimeoutTests(unittest.TestCase):
         ):
             with self.subTest(target_change=target_change, rect_change=rect_change, menu=menu):
                 runner = Mock()
+                runner.tauri_driver.process_id = 7
+                runner.runtime_binding.native_adapter.focused_control.return_value = NativeControlSnapshot(
+                    actual_frontmost_pid=7, frontmost=True, focused_window=True,
+                    platform_role="AXPopUpButton",
+                )
                 runner.visible_element_state.return_value = menu
                 runner.driver.get_window_rect.return_value = {
                     "x": 100, "y": 164, "width": 64, "height": 36, **rect_change,
@@ -287,6 +292,64 @@ class NativeGeometryTimeoutTests(unittest.TestCase):
                         runner, {"editorPid": 42, "editorWindowId": "31"}, baseline,
                     ), expected)
                 runner.runtime_binding.native_adapter.change_document_window.assert_not_called()
+
+    def test_geometry_ready_does_not_finish_pending_controller_focus_transfer(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_restored
+        baseline = {"x": 100, "y": 200, "width": 600, "height": 400,
+                    "screen": {"visibleFrame": {"x": 0, "y": 30, "width": 1600, "height": 870}}}
+        runner = Mock()
+        runner.tauri_driver.process_id = 7
+        runner.visible_element_state.return_value = None
+        runner.driver.get_window_rect.return_value = {"x": 100, "y": 164, "width": 64, "height": 36}
+        adapter = runner.runtime_binding.native_adapter
+        adapter.focused_control.side_effect = [
+            NativeControlSnapshot(actual_frontmost_pid=7, frontmost=True, focused_window=True),
+            NativeControlSnapshot(actual_frontmost_pid=7, frontmost=True, focused_window=True,
+                                  platform_role="AXPopUpButton"),
+        ]
+        facts = {"editorPid": 42, "editorWindowId": "31"}
+        with patch("tooling.acceptance.gates.agent.computer_use_journey.process_document_window",
+                   return_value=baseline):
+            self.assertFalse(_wrapper_restored(runner, facts, baseline))
+            self.assertTrue(_wrapper_restored(runner, facts, baseline))
+        self.assertEqual([row["platformRole"] for row in facts["targetRestorationFocus"]],
+                         ["", "AXPopUpButton"])
+        adapter.change_document_window.assert_not_called()
+        adapter.activate_process.assert_not_called()
+        adapter.observe_operator.assert_not_called()
+
+    def test_restoration_does_not_focus_an_external_operator_or_hide_failed_reads(self):
+        from tooling.acceptance.gates.agent.computer_use_journey import _wrapper_restored
+        baseline = {"x": 100, "y": 200, "width": 600, "height": 400,
+                    "screen": {"visibleFrame": {"x": 0, "y": 30, "width": 1600, "height": 870}}}
+        for focus, expected in (
+            (NativeControlSnapshot(actual_frontmost_pid=42), True),
+            (NativeControlSnapshot(actual_frontmost_pid=7, frontmost=False,
+                                   focused_window=True, platform_role="AXPopUpButton"), False),
+            (NativeControlSnapshot(actual_frontmost_pid=7, frontmost=True,
+                                   focused_window=False, platform_role="AXPopUpButton"), False),
+            (NativeControlSnapshot(actual_frontmost_pid=-1), None),
+            (NativeControlSnapshot(error="read failed"), None),
+        ):
+            with self.subTest(focus=focus):
+                runner = Mock()
+                runner.tauri_driver.process_id = 7
+                runner.visible_element_state.return_value = None
+                runner.driver.get_window_rect.return_value = {
+                    "x": 100, "y": 164, "width": 64, "height": 36,
+                }
+                adapter = runner.runtime_binding.native_adapter
+                adapter.focused_control.return_value = focus
+                with patch("tooling.acceptance.gates.agent.computer_use_journey.process_document_window",
+                           return_value=baseline):
+                    if expected is None:
+                        with self.assertRaisesRegex(JourneyError, "focus readback"):
+                            _wrapper_restored(runner, {"editorPid": 42, "editorWindowId": "31"}, baseline)
+                    else:
+                        self.assertEqual(_wrapper_restored(
+                            runner, {"editorPid": 42, "editorWindowId": "31"}, baseline), expected)
+                adapter.activate_process.assert_not_called()
+                adapter.observe_operator.assert_not_called()
 
     def test_successful_geometry_waits_for_collapse_and_restoration_before_returning(self):
         from tooling.acceptance.gates.agent.computer_use_journey import _exercise_target_geometry
