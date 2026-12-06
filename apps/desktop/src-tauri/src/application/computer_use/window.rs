@@ -388,6 +388,32 @@ fn owned_attachment(
         .get(window.label()).cloned().ok_or("COMPUTER_WINDOW_TARGET_REQUIRED".into())
 }
 
+/// A non-focusable window can still retain its previous WebKit responder.
+/// Release only this controller; AppKit chooses the next key window.
+fn release_keyboard_focus(window: &tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::NSWindow;
+        let native = window.ns_window().map_err(|error| error.to_string())?;
+        // Called on the main queue while Tauri owns this live NSWindow.
+        let native = unsafe { &*(native as *const NSWindow) };
+        if !native.makeFirstResponder(None) {
+            return Err("COMPUTER_CONTROL_FOCUS_RELEASE_FAILED".into());
+        }
+        if native.isKeyWindow() {
+            native.orderOut(None);
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+    Ok(())
+}
+
+fn focus_control(window: &tauri::WebviewWindow) -> Result<(), String> {
+    tauri::Webview::set_focus(window.as_ref()).map_err(|error| error.to_string())?;
+    window.set_focus().map_err(|error| error.to_string())
+}
+
 pub(crate) fn set_expanded(
     app: &tauri::AppHandle, actor_ptid: &str, window: &tauri::Window, expanded: bool,
     expected_revision: Option<u64>,
@@ -413,8 +439,9 @@ pub(crate) fn set_expanded(
             effective = value.expanded;
         }
         let result = window.set_focusable(effective).map_err(|error| error.to_string())
+            .and_then(|_| if effective { Ok(()) } else { release_keyboard_focus(&window) })
             .and_then(|_| refresh(&window, &attachment))
-            .and_then(|_| if effective { window.set_focus().map_err(|error| error.to_string()) }
+            .and_then(|_| if effective { focus_control(&window) }
                 else { Ok(()) });
         if result.is_err() {
             let mut value = attachment.lock().map_err(|_| "COMPUTER_WINDOW_LOCK_FAILED")?;
@@ -422,6 +449,7 @@ pub(crate) fn set_expanded(
             value.revision += 1;
             drop(value);
             let _ = window.set_focusable(false);
+            let _ = release_keyboard_focus(&window);
             let _ = refresh(&window, &attachment);
         }
         let current = presentation(&window.as_ref().window()).ok_or("COMPUTER_WINDOW_TARGET_REQUIRED")?;
@@ -448,7 +476,7 @@ pub(crate) fn reopen(
             }
             window.set_focusable(true).map_err(|error| error.to_string())?;
             refresh(&window, &attachment)?;
-            window.set_focus().map_err(|error| error.to_string())?;
+            focus_control(&window)?;
             if let Some(value) = presentation(&window.as_ref().window()) {
                 publish_presentation(&window, value);
             }
@@ -474,8 +502,9 @@ pub(crate) fn hide(window: &tauri::Window) -> Result<(), String> {
             value.revision += 1;
             value.intent = None;
         }
-        window.hide().map_err(|error| error.to_string())?;
         window.set_focusable(false).map_err(|error| error.to_string())?;
+        release_keyboard_focus(&window)?;
+        window.hide().map_err(|error| error.to_string())?;
         if let Some(value) = presentation(&window.as_ref().window()) {
             publish_presentation(&window, value);
         }
