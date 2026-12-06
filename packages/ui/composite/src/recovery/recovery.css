@@ -1,4 +1,10 @@
-.ptc-recovery { min-width: 0; width: 100%; }
+.ptc-recovery {
+  --pt-list-well: var(--sk-overlay, var(--pt-surface));
+  --pt-list-well-border: var(--pt-card-border, var(--pt-border));
+  --pt-list-well-radius: 12px;
+  min-width: 0;
+  width: 100%;
+}
 .ptc-recovery-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
 .ptc-recovery-heading h2 { margin: 0; color: var(--pt-text); font-size: 13px; font-weight: 600; }
 .ptc-recovery-heading p, .ptc-recovery p { margin: 4px 0 0; color: var(--pt-secondary); font-size: 12px; line-height: 1.6; }

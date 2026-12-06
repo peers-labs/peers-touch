@@ -304,11 +304,11 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:recovery-refresh-review",
-        "request": "Apply the reviewed silent-refresh target under the current interaction contract.",
-        "evidence": ".local/evidence/recovery-refresh/preview-results.json; Chromium/WebKit at 760/1200px light/dark, 604 actual frames: zero geometry/style/markup changes, same nodes and focus, identical before/after pixels. Manual retry progress stays on its button. Viewed chromium-1200-light-before.png and webkit-760-dark-before.png. Accelerated fixture evidence, not Native encrypted backup/Restore proof.",
-        "sourceDigest": "1370a94a156863b4add892fb7afe6de869f39d3a481c178ca4d72ced37cc1447",
-        "feedbackId": "feedback-ea008620c872617846bc0766",
+        "by": "agent:recovery-card-material",
+        "request": "Apply the reviewed Settings card material using shared ListSection tokens.",
+        "evidence": "External local evidence recovery-background-20261206: before.json reproduces the inherited default-well mismatch; preview-results.json measures theme card equality, 1px border and 12px radius in Chromium/WebKit at 760/1200px light/dark. 604 actual refresh frames retain geometry, styles, nodes and focus. Viewed chromium-1200-light-after.png and webkit-760-dark-after.png. This is shared Portal fixture proof, not Native encrypted operations.",
+        "sourceDigest": "d8572d9b5e42ccb354ad5cc005c956053fd7d72a984428aa13887ef1955c8354",
+        "feedbackId": "feedback-ed951cffe883ba7923eb03b7",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
@@ -316,19 +316,19 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
             "docs/client/common/ui-identity/interaction.md",
             "docs/client/desktop/recovery-interaction-contract.md"
           ],
-          "sourceDigest": "6896d80d1bffb91ab9849a640356972b93836204b8fc6de1b0d5378fbd6e911e",
-          "judgment": "The observed repair preserves the acquired surface under unchanged reads and keeps progress local to explicit user intent, as required by silent data updates and spatial continuity. Existing Actor/Session/Station fences and write locks remain authoritative. Agent admission permits production verification; it is not user acceptance."
+          "sourceDigest": "3c7de7ae66960055ed49f3b48a8d8261901ed188d266149616ff02d67b22edf8",
+          "judgment": "The shared surface supplies the existing Settings card recipe without a page-local primitive override. Light/dark material matches the theme even when the host inherits the default neutral well. Four rendered cases retain the previously repaired refresh continuity."
         }
       },
       "feedback": {
-        "id": "feedback-ea008620c872617846bc0766",
-        "revision": 12,
-        "request": "保留自动状态刷新；修复每次刷新把整个恢复区置忙、临时移除待完成备份说明并导致页面高度抖动的问题。",
-        "requestRef": "user:20261206-recovery-refresh-jitter",
+        "id": "feedback-ed951cffe883ba7923eb03b7",
+        "revision": 15,
+        "request": "恢复区背景应与其它设置的卡片底色一致；浅色使用白色卡片，深色跟随主题，保留已修复的后台状态刷新稳定性。",
+        "requestRef": "user:20261206-recovery-background",
         "review": {
-          "sourceDigest": "1370a94a156863b4add892fb7afe6de869f39d3a481c178ca4d72ced37cc1447",
-          "evidence": ".local/evidence/recovery-refresh/preview-results.json; Chromium/WebKit at 760/1200px light/dark, 604 actual frames: zero geometry/style/markup changes, same nodes and focus, identical before/after pixels. Manual retry progress stays on its button. Viewed chromium-1200-light-before.png and webkit-760-dark-before.png. Accelerated fixture evidence, not Native encrypted backup/Restore proof.",
-          "target": "Keep automatic revalidation silent after confirmed status; retain the pending-backup explanation, geometry, actions and focus. Manual retry alone owns progress."
+          "sourceDigest": "d8572d9b5e42ccb354ad5cc005c956053fd7d72a984428aa13887ef1955c8354",
+          "evidence": "External local evidence recovery-background-20261206: before.json reproduces the inherited default-well mismatch; preview-results.json measures theme card equality, 1px border and 12px radius in Chromium/WebKit at 760/1200px light/dark. 604 actual refresh frames retain geometry, styles, nodes and focus. Viewed chromium-1200-light-after.png and webkit-760-dark-after.png. This is shared Portal fixture proof, not Native encrypted operations.",
+          "target": "Recovery declares the same themed white/dark card material and fine border as other Settings groups; automatic read continuity remains unchanged."
         }
       }
     },

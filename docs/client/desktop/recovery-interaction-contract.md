@@ -11,6 +11,11 @@ It changes feedback and command admission, not encryption or backup ownership.
 Prototype Portal and Desktop. The old private prototype and Desktop rendering
 are removed when the adapter lands.
 
+Recovery uses the same themed card material, fine border and radius as the
+other Settings groups. The shared surface declares the list-well tokens
+explicitly, so a host without prototype Settings overrides cannot fall back
+to the neutral grey well. Light and dark modes retain their theme palette.
+
 | Observed state | Presentation and action |
 | --- | --- |
 | No confirmed backup | Neutral empty state. Generate a phrase, save it offline and explicitly acknowledge saving before upload. |

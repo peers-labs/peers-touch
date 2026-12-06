@@ -54,6 +54,12 @@ unchanged. Manual status retry owns progress on that button alone. The Desktop
 command adapter must use the same initial-read distinction, and confirmed
 commands keep the existing sequence fence against older reads.
 
+The shared surface also declares its Settings card material explicitly.
+Prototype Settings supplied inherited white-card tokens that masked an
+omission in the native host, where the list fell back to its default grey well.
+Verify the component in a host with the default inherited well as well as in
+the full Settings prototype; the card must keep the theme's Settings material.
+
 ## How to detect a recurrence
 
 Run the focused behavioral checks:
