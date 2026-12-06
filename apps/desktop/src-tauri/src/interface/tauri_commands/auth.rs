@@ -29,6 +29,27 @@ pub(super) fn secure_content_session_replaced(
     })
 }
 
+fn retain_same_window_session(
+    registry: &crate::infrastructure::window_session_registry::WindowSessionRegistry,
+    session: &ActiveSession,
+) -> bool {
+    let previous = registry.get(&session.window_label);
+    if previous.is_none()
+        || secure_content_session_replaced(
+            previous.as_ref(),
+            &session.account_id,
+            &session.actor.ptid,
+            &session.jwt,
+        )
+    {
+        return false;
+    }
+    // Validation preserves the original activation and its borrowed windows.
+    // Only a new authority may run the exclusive login/takeover path.
+    registry.bind(session.clone());
+    true
+}
+
 /// Bind the freshly-authenticated identity to the originating window so
 /// every subsequent command issued from that window resolves to the
 /// correct actor — even when other windows host a different actor.
@@ -55,6 +76,15 @@ fn bind_window_session(
     let account_id =
         crate::infrastructure::auth_identity::find_account_id_by_actor_ptid(&actor_ptid)
             .ok_or_else(|| "authenticated actor has no local account".to_string())?;
+    let session = ActiveSession::new(
+        window.label(),
+        account_id.clone(),
+        actor,
+        token.clone(),
+    );
+    if retain_same_window_session(&state.sessions, &session) {
+        return Ok(());
+    }
     let replaces_window_session = secure_content_session_replaced(
         previous_window_session.as_ref(),
         &account_id,
@@ -83,7 +113,7 @@ fn bind_window_session(
     let kicked =
         state
             .sessions
-            .bind_exclusive(ActiveSession::new(window.label(), account_id, actor, token));
+            .bind_exclusive(session);
     for session in kicked {
         let payload = serde_json::json!({
             "reason": "takeover",
@@ -536,8 +566,8 @@ pub fn ensure_station_session(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_session_revoked, run_logout_transition, scoped_logout_matches,
-        secure_content_session_replaced, ScopedLogoutInput};
+    use super::{is_session_revoked, retain_same_window_session, run_logout_transition,
+        scoped_logout_matches, secure_content_session_replaced, ScopedLogoutInput};
     use crate::contracts::AuthSessionPayload;
     use crate::domain::identity::{ActiveSession, ActorRef};
     use crate::error::{AppResult, ErrorCode};
@@ -598,6 +628,80 @@ mod tests {
             "ptid:alice",
             "old-token",
         ));
+    }
+
+    #[test]
+    fn background_validation_retains_original_and_borrowed_window_authority() {
+        use crate::infrastructure::window_session_registry::WindowSessionRegistry;
+        use std::sync::Arc;
+
+        let changes = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let observed = changes.clone();
+        let registry = WindowSessionRegistry::new().with_change_observer(Arc::new(move |label| {
+            observed.lock().unwrap().push(label.to_string());
+        }));
+        let original = ActiveSession::new(
+            "main", "account-1", ActorRef::new_person("ptid:alice"), "original-token",
+        );
+        registry.bind_exclusive(original.clone());
+        let mut borrowed = original.clone();
+        borrowed.window_label = "computer-use-computer_original".into();
+        registry.bind(borrowed.clone());
+        let main_revision = registry.get_with_revision("main").unwrap().1;
+        let borrowed_revision = registry.get_with_revision(&borrowed.window_label).unwrap().1;
+        let original_changes = changes.lock().unwrap().clone();
+
+        for _ in 0..2 {
+            let validated = ActiveSession::new(
+                "main", "account-1", ActorRef::new_person("ptid:alice"), "original-token",
+            );
+            assert!(retain_same_window_session(&registry, &validated));
+            assert_eq!(registry.get("main").unwrap().activation_id, original.activation_id);
+            assert_eq!(
+                registry.get(&borrowed.window_label).unwrap().activation_id,
+                original.activation_id,
+            );
+            assert_eq!(registry.get_with_revision("main").unwrap().1, main_revision);
+            assert_eq!(
+                registry.get_with_revision(&borrowed.window_label).unwrap().1,
+                borrowed_revision,
+            );
+            assert_eq!(*changes.lock().unwrap(), original_changes);
+        }
+    }
+
+    #[test]
+    fn changed_authority_cannot_reuse_the_original_or_borrowed_activation() {
+        use crate::infrastructure::window_session_registry::WindowSessionRegistry;
+
+        let original = ActiveSession::new(
+            "main", "account-1", ActorRef::new_person("ptid:alice"), "original-token",
+        );
+        for (label, account, actor, token) in [
+            ("main", "account-1", "ptid:alice", "renewed-token"),
+            ("main", "account-2", "ptid:alice", "original-token"),
+            ("main", "account-1", "ptid:bob", "original-token"),
+            ("another-primary", "account-1", "ptid:alice", "original-token"),
+        ] {
+            let registry = WindowSessionRegistry::new();
+            registry.bind_exclusive(original.clone());
+            let mut borrowed = original.clone();
+            borrowed.window_label = "computer-use-computer_original".into();
+            registry.bind(borrowed.clone());
+            let candidate = ActiveSession::new(label, account, ActorRef::new_person(actor), token);
+            assert!(!retain_same_window_session(&registry, &candidate));
+            assert_eq!(registry.get("main").unwrap().activation_id, original.activation_id);
+            assert_eq!(
+                registry.get(&borrowed.window_label).unwrap().activation_id,
+                original.activation_id,
+            );
+            if actor == "ptid:alice" {
+                let kicked = registry.bind_exclusive(candidate);
+                assert!(kicked.iter().any(|session| session.window_label == borrowed.window_label));
+                assert!(registry.get(&borrowed.window_label).is_none());
+                assert_ne!(registry.get(label).unwrap().activation_id, original.activation_id);
+            }
+        }
     }
 
     #[test]

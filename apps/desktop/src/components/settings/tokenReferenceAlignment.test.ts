@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { geometry, tokenVariables } from '../../../../../packages/ui/tokens/src/index';
 
 // Guards against referencing a --pt-* custom property that the token package
 // never emits (silent generic fallback). The token emitter writes color keys
@@ -12,6 +13,10 @@ const northstarCss = readFileSync(
 );
 const coverCss = readFileSync(
   new URL('../../../../../packages/ui/composite/src/profile/profile-cover.css', import.meta.url),
+  'utf8',
+);
+const sharedCss = readFileSync(
+  new URL('../../../../../packages/ui/web/src/styles.css', import.meta.url),
   'utf8',
 );
 const settingsScrollCss = readFileSync(
@@ -103,22 +108,31 @@ describe('pt custom-property references resolve to emitted tokens', () => {
     expect(unreadBadgeRule).toContain('color: var(--pt-onPrimary)');
     expect(unreadBadgeRule).not.toMatch(/color:\s*#fff/);
 
-    // Avatar/banner edits are corner icon tiles (prototype
-    // .sk-identity-avatar-action / .sk-banner-action). They reuse the library
-    // FilePicker iconOnly convention: a translucent dark tile with a fixed
-    // white glyph, legible over arbitrary photos in every theme.
-    const avatarActionRule = rule(northstarCss, '.sc-account-avatar__action');
-    expect(avatarActionRule).toContain('background: color-mix(in srgb, #000 34%, transparent)');
-    expect(avatarActionRule).toContain('color: #fff');
-    expect(avatarActionRule).toContain('right: 6px');
-    expect(avatarActionRule).toContain('bottom: 6px');
+  });
+
+  it('keeps image-action token references on their actual shared owners', () => {
+    // Source/token guard; actual glyph, hit bounds and motion have separate
+    // rendered checks. AvatarEdit delegates its control chrome to the action.
+    const avatarActionRule = rule(sharedCss, '.pt-avatar-edit-action');
+    expect(avatarActionRule).toContain('right:var(--pt-avatar-edit-inset)');
+    expect(avatarActionRule).toContain('bottom:var(--pt-avatar-edit-inset)');
+    expect(geometry.avatar.edit.inset).toBe(6);
+    for (const mode of ['light', 'dark'] as const) {
+      const variables = tokenVariables(mode);
+      const references = [...avatarActionRule.matchAll(/var\((--pt-[\w-]+)/g)];
+      expect(references.length).toBeGreaterThan(0);
+      for (const [, name] of references) {
+        if (name === '--pt-avatar-edit-inset') continue;
+        expect(variables[name], `unresolved ${name}`).toBeTruthy();
+      }
+    }
     const bannerActionRule = rule(coverCss, '.ptc-profile-cover-action');
     expect(bannerActionRule).toContain('background: color-mix(in srgb, #000 34%, transparent)');
     expect(bannerActionRule).toContain('color: #fff');
-    expect(bannerActionRule).toContain('right: 8px');
-    expect(bannerActionRule).toContain('bottom: 8px');
-    const whiteDeclarations = (northstarCss + coverCss).match(/color:\s*#fff\b/g) ?? [];
-    expect(whiteDeclarations).toHaveLength(2);
+    expect(bannerActionRule).toContain('right: 12px');
+    expect(bannerActionRule).toContain('bottom: 12px');
+    expect(rule(sharedCss, '.pt-file-picker[data-icon-only=true] .pt-file-button'))
+      .toContain('color:#fff');
   });
 
   it('drives the settings search highlight with the primary token, not the retired purple', () => {

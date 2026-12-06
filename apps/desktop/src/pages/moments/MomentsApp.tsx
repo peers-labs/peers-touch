@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Dialog, MomentScopeBar } from '@peers-touch/ui';
+import { Dialog, MomentScopeBar } from '@peers-touch/ui';
+import { useScopedFeedback } from '../../hooks/useAppFeedback';
 import { publicFeedErrorKey } from '../../services/publicFeedNative';
 import { MomentsFeedView } from './MomentsFeedPage';
 import { MomentDetailView } from './MomentDetailPage';
@@ -33,6 +34,19 @@ function MomentsSessionView() {
   const { readError, recoveryError } = useActiveMomentsSlice(state => ({
     readError: state.publicFeedReadError, recoveryError: state.publicFeedRecoveryError,
   }));
+  const feedback = useScopedFeedback();
+  useEffect(() => {
+    const errors = [
+      { id: 'moments.public-feed.read', error: readError, category: 'function' as const },
+      { id: 'moments.public-feed.recovery', error: recoveryError, category: 'process' as const },
+    ];
+    for (const { id, error, category } of errors) {
+      if (error) feedback.warning(t(publicFeedErrorKey(error)), {
+        id, category, dedupeKey: error, duration: 0, dismissLabel: t('moments.compose.close'),
+      });
+      else feedback.resolve(id);
+    }
+  }, [feedback, readError, recoveryError, t]);
   const activeTab = view.kind === 'tab' ? view.tab : view.from;
   const goTab = useCallback((tab: MomentsTab) => {
     setQuery(''); setView({ kind: 'tab', tab });
@@ -60,8 +74,6 @@ function MomentsSessionView() {
       actionAcceptanceId={activeTab === 'feed' ? 'social-composer-open' : 'social-circle-create-open'}
       onAction={() => activeTab === 'feed' ? setComposerOpen(true) : setCircleCreateOpen(true)} /></WindowDragRegion>}
     <div className="moments-scroll" ref={scrollerRef} data-moments-scroller>
-      {(readError || recoveryError) && <Alert data-acceptance-id="social-public-feed-error"
-        variant="inline" tone="warning" description={t(publicFeedErrorKey(readError ?? recoveryError))} />}
       {view.kind === 'detail' ? <MomentDetailView key={view.postId} postId={view.postId} commentId={view.commentId}
         publicFeedRef={view.publicFeedRef} viewerActorPtid={me?.id}
         onBack={goBack} onOpenPost={goDetail} onAuthorClick={goUser} />

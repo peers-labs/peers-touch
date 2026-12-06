@@ -37,6 +37,7 @@ def shared_reads(ax, cf, clock):
     return SimpleNamespace(
         copy_attribute=lambda *a, **kw: invoke("copy_attribute", *a, **kw),
         copy_attribute_or_no_value=lambda *a, **kw: invoke("copy_attribute_or_no_value", *a, **kw),
+        window_is_focused=lambda *a, **kw: invoke("window_is_focused", *a, **kw),
         begin_observation=lambda: invoke("begin_observation"),
     )
 
@@ -86,6 +87,7 @@ def control_probe(replies=None, *, started=0.0):
             AXUIElementCopyAttributeValue=read_attribute,
         ),
         "core_foundation": SimpleNamespace(
+            CFEqual=lambda left, right: native_id(left) == native_id(right),
             CFRelease=lambda item: releases.append(
                 item.value if isinstance(item, ctypes.c_void_p) else item,
             ),
@@ -120,6 +122,45 @@ def control_probe(replies=None, *, started=0.0):
     return namespace, reads, releases
 
 
+class ControlWindowOwnershipTests(unittest.TestCase):
+    def test_actual_control_reader_checks_window_identity_and_releases_the_copy(self):
+        for status, window, expected in (
+            (0, 46, True), (0, 45, False), (-25212, 0, False), (-25205, 0, False),
+        ):
+            with self.subTest(status=status, window=window):
+                probe, reads, releases = control_probe({
+                    "AXFocusedWindow": (0, 46, 0.0), "AXWindow": (status, window, 0.0),
+                })
+                result = probe["read_control"](41, deadline=1.0)
+                self.assertEqual(result["controlWindowMatchesFocused"], expected)
+                self.assertEqual(sum(name == "AXWindow" for name, *_ in reads), 1)
+                self.assertEqual(releases.count(window), 3 if window == 46 else bool(window))
+
+    def test_control_window_refusal_and_late_reply_remain_failed_reads(self):
+        for status, window, elapsed in ((-25200, 45, 0.0), (0, 45, 1.1)):
+            with self.subTest(status=status, elapsed=elapsed):
+                probe, reads, releases = control_probe({"AXWindow": (status, window, elapsed)})
+                with self.assertRaises(NativeAXReadUnavailable) as caught:
+                    probe["read_control"](41, deadline=1.0)
+                self.assertEqual(caught.exception.observed["axAttribute"], "AXWindow")
+                self.assertEqual(caught.exception.observed["actualControlRequestPid"], 41)
+                self.assertEqual(releases.count(45), sum(name == "AXWindow" for name, *_ in reads))
+                self.assertEqual(releases.count(23), 1)
+                self.assertEqual(releases.count(42), 1)
+
+    def test_absent_or_untyped_relation_cannot_supply_a_match(self):
+        from tooling.acceptance.drivers.native.macos_operator_probe import control_fields
+        for value in (None, False, 1, "true"):
+            with self.subTest(value=value):
+                self.assertFalse(control_fields({
+                    "controlWindowMatchesFocused": value,
+                })["control_window_matches_focused"])
+        self.assertFalse(control_fields({})["control_window_matches_focused"])
+        self.assertTrue(control_fields({
+            "controlWindowMatchesFocused": True,
+        })["control_window_matches_focused"])
+
+
 class NativeObservationDiagnosticTests(unittest.TestCase):
     def test_scoped_no_value_retains_exact_state_and_actual_focused_window(self):
         probe, calls, releases = control_probe({
@@ -134,11 +175,11 @@ class NativeObservationDiagnosticTests(unittest.TestCase):
         self.assertEqual(refs[1].value, 34)
         self.assertTrue(result["focusedWindow"] and result["frontmost"])
         self.assertEqual([name for name, _, _ in calls], [
-            "AXFocusedUIElement", "AXFocusedWindow", "AXFrontmost", "AXMain", "AXFocused",
+            "AXFocusedUIElement", "AXFocusedWindow", "AXFrontmost", "AXMain", "AXFocusedWindow",
         ])
-        self.assertNotIn(34, releases)
-        probe["core_foundation"].CFRelease(refs[1])
         self.assertEqual(releases.count(34), 1)
+        probe["core_foundation"].CFRelease(refs[1])
+        self.assertEqual(releases.count(34), 2)
         self.assertEqual(releases.count(42), 1)
 
     def test_scoped_absence_rejects_unsupported_errors_null_success_and_late_no_value(self):
@@ -161,8 +202,45 @@ class NativeObservationDiagnosticTests(unittest.TestCase):
                 if value:
                     self.assertEqual(releases.count(value), 1)
 
+    def test_focus_window_change_or_failed_recheck_cannot_report_focused(self):
+        for status, second_window in ((0, 35), (-25202, 35), (0, 0)):
+            with self.subTest(status=status, second_window=second_window):
+                probe, _, releases = control_probe({
+                    "AXFocusedWindow": (0, 34, 0.0),
+                })
+                original = probe["application_services"].AXUIElementCopyAttributeValue
+                samples = 0
+
+                def copy(element, name, output):
+                    nonlocal samples
+                    result = original(element, name, output)
+                    if name == "AXFocusedWindow":
+                        samples += 1
+                        if samples == 2:
+                            output._obj.value = second_window
+                            return status
+                    return result
+
+                probe["application_services"].AXUIElementCopyAttributeValue = copy
+                refs = []
+                if status != 0 or second_window == 0:
+                    with self.assertRaises(NativeAXReadUnavailable) as caught:
+                        probe["read_control"](41, deadline=1.0, focus_refs=refs)
+                    self.assertEqual(caught.exception.observed["axAttribute"], "AXFocusedWindow")
+                    self.assertEqual(caught.exception.observed["axStatus"], status)
+                    self.assertFalse(refs)
+                else:
+                    result = probe["read_control"](41, deadline=1.0, focus_refs=refs)
+                    self.assertFalse(result["focusedWindow"])
+                    for ref in refs:
+                        probe["core_foundation"].CFRelease(ref)
+                self.assertEqual(samples, 2)
+                self.assertEqual(releases.count(34), 1)
+                self.assertEqual(releases.count(35), bool(second_window))
+                self.assertEqual(releases.count(42), 1)
+
     def test_scoped_no_value_requires_window_and_readable_boolean_flags_without_main_fallback(self):
-        for attribute in ("AXFocusedWindow", "AXFrontmost", "AXMain", "AXFocused"):
+        for attribute in ("AXFocusedWindow", "AXFrontmost", "AXMain"):
             for status, value in ((-25212, 0), (-25205, 0), (-25202, 34), (0, 0)):
                 with self.subTest(attribute=attribute, status=status, value=value):
                     probe, calls, releases = control_probe({
@@ -179,7 +257,7 @@ class NativeObservationDiagnosticTests(unittest.TestCase):
                     self.assertEqual(releases.count(42), 1)
 
     def test_scoped_no_value_rejects_non_boolean_identity_flags_and_releases_window(self):
-        for attribute in ("AXFrontmost", "AXMain", "AXFocused"):
+        for attribute in ("AXFrontmost", "AXMain"):
             with self.subTest(attribute=attribute):
                 probe, _, releases = control_probe({
                     "AXFocusedUIElement": (-25212, 0, 0.0),
@@ -675,10 +753,10 @@ class NativeObservationDiagnosticTests(unittest.TestCase):
                 self.assertTrue(control["mainWindow"])
                 self.assertTrue(control["focusedWindow"])
                 states.append((control, [ref.value for ref in refs]))
-                self.assertEqual(releases.count(34), 0)
+                self.assertEqual(releases.count(34), 1)
                 for ref in refs:
                     cf.CFRelease(ref)
-                self.assertEqual(releases.count(34), 1)
+                self.assertEqual(releases.count(34), 2)
                 self.assertEqual(releases.count(22), 0)
                 self.assertEqual(releases.count(42), 1)
         self.assertEqual(len(states), 2)
@@ -687,7 +765,7 @@ class NativeObservationDiagnosticTests(unittest.TestCase):
     def test_scoped_focus_reads_only_object_identity_within_original_deadline(self) -> None:
         identity = (
             "AXFocusedUIElement", "AXFocusedWindow", "AXRole", "AXSubrole",
-            "AXFrontmost", "AXMain", "AXFocused",
+            "AXFrontmost", "AXMain", "AXFocusedWindow",
         )
         incidental = ("AXWindows", "AXSheets", "AXTitle", "AXValue")
         for attribute in incidental:
@@ -704,7 +782,7 @@ class NativeObservationDiagnosticTests(unittest.TestCase):
                 for ref in references:
                     probe["core_foundation"].CFRelease(ref)
                 self.assertEqual(releases.count(23), 1)
-                self.assertEqual(releases.count(34), 1)
+                self.assertEqual(releases.count(34), 2)
                 self.assertEqual(releases.count(42), 1)
                 full, _, _ = control_probe({attribute: (-25204, 0, 0.1)})
                 with self.assertRaises(NativeAXReadUnavailable) as caught:
@@ -730,7 +808,7 @@ class NativeObservationDiagnosticTests(unittest.TestCase):
     def test_scoped_focus_still_propagates_every_required_identity_failure(self) -> None:
         for attribute in (
             "AXFocusedUIElement", "AXFocusedWindow", "AXRole", "AXSubrole",
-            "AXFrontmost", "AXMain", "AXFocused",
+            "AXFrontmost", "AXMain",
         ):
             with self.subTest(attribute=attribute):
                 probe, _, releases = control_probe({
@@ -753,7 +831,7 @@ class NativeObservationDiagnosticTests(unittest.TestCase):
                 })
                 control = probe["read_control"](41, deadline=1.0)
                 self.assertEqual(control["mainWindow"], bool(main_value))
-                self.assertEqual(control["focusedWindow"], bool(main_value))
+                self.assertFalse(control["focusedWindow"])
                 self.assertIn("AXMainWindow", [read[0] for read in reads])
                 self.assertEqual(releases.count(34), bool(main_value))
                 self.assertEqual(releases.count(42), 1)

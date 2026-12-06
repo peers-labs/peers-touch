@@ -18,10 +18,36 @@ param(
     [string]$PerlPath,
 
     [Parameter(Mandatory = $true)]
-    [string]$ProtocPath
+    [string]$ProtocPath,
+
+    [Parameter(Mandatory = $true)]
+    [string]$PythonExecutable
 )
 
 $ErrorActionPreference = "Stop"
+
+function Set-GeneratedFileEndings {
+    param(
+        [string]$GeneratedRoot,
+        [hashtable]$ExistingEndings
+    )
+    $rootPath = (Get-Item -LiteralPath $GeneratedRoot).FullName
+    foreach ($file in (
+        Get-ChildItem -LiteralPath $GeneratedRoot -Recurse -Filter "*_pb.ts"
+    )) {
+        $relative = $file.FullName.Substring($rootPath.Length + 1).Replace("\", "/")
+        $count = 1
+        if ($ExistingEndings.ContainsKey($relative)) {
+            $count = $ExistingEndings[$relative]
+        }
+        $generated = [System.IO.File]::ReadAllText($file.FullName)
+        [System.IO.File]::WriteAllText(
+            $file.FullName,
+            $generated.TrimEnd([char]10) + ("`n" * $count),
+            [System.Text.UTF8Encoding]::new($false)
+        )
+    }
+}
 
 function Invoke-NativeCommand {
     param(
@@ -89,6 +115,15 @@ $env:CARGO_HOME = Join-Path $CargoTargetRoot "cargo-home"
 $env:OPENSSL_SRC_PERL = $PerlPath
 $env:PROTOC = $ProtocPath
 
+# Cargo cannot execute the repository's POSIX cache wrapper on Windows.
+# One native configuration applies to both the official worker and Desktop.
+$cargoConfiguration = Join-Path $CargoTargetRoot "native-cargo.toml"
+[System.IO.File]::WriteAllText(
+    $cargoConfiguration,
+    "[build]`nrustc-wrapper = `"`"`n",
+    [System.Text.UTF8Encoding]::new($false)
+)
+
 Push-Location -LiteralPath $SourceRoot
 try {
     Invoke-NativeCommand "pnpm.cmd" @("install", "--frozen-lockfile")
@@ -100,8 +135,23 @@ try {
     if (-not (Test-Path -LiteralPath $protocGenEs)) {
         throw "Desktop protoc-gen-es does not exist: $protocGenEs"
     }
-    Remove-Item -Recurse -Force $desktopProtoOutput -ErrorAction SilentlyContinue
-    New-Item -ItemType Directory -Force -Path $desktopProtoOutput | Out-Null
+    # model/build.sh and proto-gen-secure-content preserve each existing
+    # binding's final LF count; newly introduced bindings get one LF.
+    $existingEndings = @{}
+    if (Test-Path -LiteralPath $desktopProtoOutput) {
+        $outputRoot = (Get-Item -LiteralPath $desktopProtoOutput).FullName
+        foreach ($file in (
+            Get-ChildItem -LiteralPath $desktopProtoOutput -Recurse -Filter "*_pb.ts"
+        )) {
+            $relative = $file.FullName.Substring($outputRoot.Length + 1).Replace("\", "/")
+            $existingEndings[$relative] = [regex]::Match(
+                [System.IO.File]::ReadAllText($file.FullName), '\n*$'
+            ).Value.Length
+        }
+    }
+    $desktopProtoStage = Join-Path $CargoTargetRoot "desktop-proto"
+    Remove-Item -Recurse -Force $desktopProtoStage -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $desktopProtoStage | Out-Null
     $protoFiles = Get-ChildItem (
         Join-Path $protoRoot "domain"
     ) -Recurse -Filter "*.proto" | Where-Object {
@@ -110,18 +160,31 @@ try {
     foreach ($protoFile in $protoFiles) {
         Invoke-NativeCommand $ProtocPath @(
             "--plugin=protoc-gen-es=$protocGenEs",
-            "--es_out=$desktopProtoOutput",
+            "--es_out=$desktopProtoStage",
             "--es_opt=target=ts",
             "-I$protoRoot",
             $protoFile.FullName
         )
     }
+    Set-GeneratedFileEndings $desktopProtoStage $existingEndings
+    # Publish only after every proto succeeds; failed generation retains
+    # the original Desktop bindings and the same source confirmation.
+    Remove-Item -Recurse -Force $desktopProtoOutput -ErrorAction SilentlyContinue
+    Move-Item -LiteralPath $desktopProtoStage -Destination $desktopProtoOutput
     $env:VITE_ACCEPTANCE_HARNESS = "1"
     Invoke-NativeCommand "pnpm.cmd" @("--dir", "apps/desktop", "run", "build")
+
+    Invoke-NativeCommand $PythonExecutable @(
+        "tooling/scripts/computer-use/prepare-driver.py",
+        "--cargo-config",
+        $cargoConfiguration
+    )
 
     Set-Location -LiteralPath "apps/desktop/src-tauri"
     $env:TAURI_CONFIG = '{"app":{"withGlobalTauri":true}}'
     Invoke-NativeCommand "cargo.exe" @(
+        "--config",
+        $cargoConfiguration,
         "build",
         "--locked",
         "--features",

@@ -938,6 +938,7 @@ def provision_runtime_cell(
 
 def runtime_cell_subprocess_environment(
     manifest: dict[str, Any] | None,
+    *, execution_policy: str | None = None,
 ) -> dict[str, str]:
     if manifest is None:
         return {}
@@ -945,18 +946,28 @@ def runtime_cell_subprocess_environment(
     if not isinstance(adapter, dict):
         raise RuntimeError("runtime cell manifest has no native adapter")
     input_mode = str(adapter.get("inputMode") or "").strip()
-    isolation_by_mode = {
-        "semantic-nonintrusive": "shared-user-session",
-        "exclusive-native-input": "isolated-gui-session",
-    }
-    isolation = isolation_by_mode.get(input_mode)
-    if isolation is None:
+    isolated = adapter.get("inputIsolated")
+    policy = adapter.get("executionPolicy")
+    operator_ref = adapter.get("operatorAuthorizationRef")
+    if execution_policy is not None and execution_policy != policy:
+        raise RuntimeError("Runtime Cell input policy differs from the original Runner")
+    if (input_mode not in {"semantic-nonintrusive", "exclusive-native-input"}
+            or type(isolated) is not bool or policy not in {"development", "acceptance"}
+            or not isinstance(operator_ref, str)):
         raise RuntimeError(
-            f"runtime cell manifest has invalid input mode {input_mode!r}"
+            "Runtime Cell manifest has incomplete native input identity"
         )
+    if input_mode == "exclusive-native-input" and not isolated:
+        from tooling.acceptance.core.lease import verify_native_console_lease
+        if policy != "development" or not operator_ref.strip():
+            raise RuntimeError("Shared native input cannot supply formal Acceptance")
+        verify_native_console_lease(adapter.get("consoleLeaseRef"))
     return {
         "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": input_mode,
-        "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": isolation,
+        "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "isolated-gui-session" if isolated else "shared-user-session",
+        "PT_ACCEPTANCE_EXECUTION_POLICY": policy,
+        "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": operator_ref,
+        "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": json.dumps(adapter.get("consoleLeaseRef")),
     }
 
 
@@ -2573,6 +2584,10 @@ def main() -> int:
     parser.add_argument("--candidate-ref-out")
     parser.add_argument("--candidate-manifest-sha-out")
     args = parser.parse_args()
+    # The selected Runner policy owns resource admission. Ambient values cannot
+    # turn a formal run into an operator-authorized development check.
+    os.environ["PT_ACCEPTANCE_EXECUTION_POLICY"] = args.execution_policy
+    os.environ.pop(PREFLIGHT_ENV, None)
     diff_selection = not args.execution_plan and (
         args.diff_range is not None or bool(args.changed_file)
     )
@@ -3564,7 +3579,8 @@ def main() -> int:
                         )
                     gate_env.update(
                         runtime_cell_subprocess_environment(
-                            runtime_cell_manifest
+                            runtime_cell_manifest,
+                            execution_policy=args.execution_policy,
                         )
                     )
                     if session is not None:
@@ -3639,6 +3655,9 @@ def main() -> int:
                                     if execution else 5
                                 ),
                                 pass_fds=inherited_fds,
+                                console_lease=getattr(
+                                    runtime_cell_lifecycle, "console_lease", None,
+                                ),
                             )
 
                             def capture_gate_output(stdout: str, stderr: str) -> None:

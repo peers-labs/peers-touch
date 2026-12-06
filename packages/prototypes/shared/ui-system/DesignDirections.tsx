@@ -20,13 +20,14 @@ import {
   Upload, ImageIcon,
   type LucideIcon,
 } from 'lucide-react';
-import { Avatar, Button, UIProvider, geometry, northStarVariables } from '@peers-touch/ui';
+import { Avatar, Button, UIProvider, createFeedbackChannel, geometry, northStarVariables } from '@peers-touch/ui';
 import { SettingsFeature } from './settings/SettingsFeature';
 import { INITIAL_PROVIDERS, modelKey } from './ai-catalog';
 import type { SettingsNavigationRequest } from './settings/SettingsFeature';
 import { ChatFeature, selectMessagingWindow } from './chat/ChatFeature';
 import type { ChatNavigationRequest } from './chat/ChatFeature';
 import { AgentFeature } from './agent/AgentFeature';
+import { ComputerUsePrototypeScene } from '../../desktop/shell/src/computer-use/ComputerUsePrototypeScene';
 import type { AgentCommandCatalog, AgentNavigationRequest } from './agent/types';
 import { MomentsFeature, type MomentsNavigationRequest } from './moments/MomentsFeature';
 import { MOMENT_SEEDS } from './moments/moments-data';
@@ -127,6 +128,7 @@ const RAIL_NAV: { icon: LucideIcon; key: RailTab; labelKey: 'tab.chats' | 'nav.m
 ];
 
 export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: boolean }) {
+  const [feedbackChannel] = useState(createFeedbackChannel);
   const [skinId, setSkinId] = useState('glass');
   const [assemblyMode] = useState<'light' | 'dark'>(() =>
     new URLSearchParams(window.location.search).get('theme') === 'dark' ? 'dark' : 'light');
@@ -474,7 +476,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
         <p className="sk-skin-desc">{skin.desc}</p>
       </div>
 
-      <UIProvider theme={resolvedTheme} className={`sk-theme sk-skin-${skinId}`}
+      <UIProvider feedback={feedbackChannel} theme={resolvedTheme} className={`sk-theme sk-skin-${skinId}`}
         style={searchCapture ? searchCapture.theme : searchReplay && 'identity' in searchReplay
           ? searchReplay.frames[0].presentation.theme
           : assemblyStudy || resolvedTheme === 'dark' ? assemblyTheme(resolvedTheme) : PT_BRIDGE}>
@@ -554,7 +556,9 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               onOpenMomentsProfile={openMomentsProfile} onOpenMoment={openMoment} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'agent' ? 'true' : 'false'}>
-            <AgentFeature navigation={agentNav} onCommandCatalog={setCommandCatalog} catalog={aiCatalog} />
+            {new URLSearchParams(window.location.search).get('surface') === 'computer-use'
+              ? <ComputerUsePrototypeScene />
+              : <AgentFeature navigation={agentNav} onCommandCatalog={setCommandCatalog} catalog={aiCatalog} />}
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'moments' ? 'true' : 'false'}>
             <MomentsFeature navigation={momentsNav} projection={socialProjection}
@@ -562,7 +566,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               onSearchReturn={searchReturnRequest?.target.destination.kind === 'social' ? returnToSearch : undefined} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'settings' ? 'true' : 'false'}>
-            <SettingsFeature navigation={settingsNav} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}
+            <SettingsFeature feedback={feedbackChannel} navigation={settingsNav} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}
               onSearchReturn={searchReturnRequest?.target.destination.kind === 'settings' ? returnToSearch : undefined}
               catalog={aiCatalog}
               setProviders={setProviders} onDefaultModel={setDefaultModel} onCommand={command => {

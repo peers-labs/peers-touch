@@ -7,16 +7,19 @@ import { RecoverySettings } from './RecoverySettings';
 import { messagingRecoveryService } from '../../services/messaging-recovery-service';
 import { useMessagingRecoveryStore } from '../../store/messagingRecovery';
 import { useSessionStore } from '../../store/session';
+import { feedbackChannel } from '../../ui/feedback';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'zh-CN' } }) }));
-vi.mock('../../ui/feedback', () => ({ notifySuccess: vi.fn() }));
+vi.mock('../../ui/feedback', async importOriginal => ({
+  ...await importOriginal<typeof import('../../ui/feedback')>(), notifySuccess: vi.fn(),
+}));
 vi.mock('@tauri-apps/api/core', async importOriginal => ({
   ...await importOriginal<typeof import('@tauri-apps/api/core')>(), invoke: vi.fn(),
 }));
 const words = Array.from({ length: 24 }, (_, i) => `fixture${i}`);
 const revision = { backupId: 'reserved', revision: 'reserved', formatVersion: 1, createdAtUnixMs: 1, blobSizeBytes: 1 };
 let root: Root, container: HTMLDivElement;
-const render = () => act(() => root.render(<UIProvider><RecoverySettings /></UIProvider>));
+const render = () => act(() => root.render(<UIProvider feedback={feedbackChannel}><RecoverySettings /></UIProvider>));
 const click = (selector: string) => act(() => container.querySelector<HTMLButtonElement>(selector)!.click());
 const settle = () => act(async () => { await Promise.resolve(); });
 beforeEach(() => {
@@ -65,12 +68,14 @@ describe('Recovery Desktop command admission', () => {
       revisionId: 'reserved', recoveryEpoch: 1, receiptVerified: true,
     } });
     render();
+    expect(container.querySelector('[data-recovery-backup-progress]')).not.toBeNull();
     click('[data-recovery-backup-create]');
     await settle();
     expect(messagingRecoveryService.retryRevision).toHaveBeenCalledExactlyOnceWith('reserved');
     expect(messagingRecoveryService.createRevision).not.toHaveBeenCalled();
     expect(messagingRecoveryService.generatePhrase).not.toHaveBeenCalled();
-    expect(container.querySelector('[data-recovery-backup-issue]')).toBeNull();
+    expect(container.querySelector('[data-recovery-backup-progress]')).toBeNull();
+    expect(useMessagingRecoveryStore.getState().pending).toBeNull();
   });
 
   it('prevents duplicate generation and discards the response after the Station scope resets', async () => {

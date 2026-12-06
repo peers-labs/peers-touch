@@ -269,7 +269,10 @@ to display/remount. The governing contract is
    an instant state change while preserving state meaning.
 6. **Stability is measurable.** A surface switch must not introduce Cumulative
    Layout Shift, must not change scroll position of an inactive surface, and
-   must not show a blank intermediate frame.
+   must not show a blank intermediate frame. Within one task flow at a fixed
+   viewport, its declared primary visual anchors retain their x/y/width/height
+   through all transition frames, failure/recovery, content changes and internal
+   scrolling; compare within 1 CSS pixel under [layout.md §3.1](./layout.md#31-symmetry-and-repeated-row-tracks).
 
 ### 11.3 Review checklist for any navigation change
 

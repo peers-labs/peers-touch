@@ -62,7 +62,7 @@ Domain/Identity/Resource Owner 提供 canonical identity、可信正文、受众
 动画完成或 400ms 后移除标记，隐藏后返回不得重播。减少动态效果时禁用入场动画。
 后台重新读取不得切换已有空态、加载态或默认展开状态，遵循
 `docs/client/common/ui-identity/interaction.md` 的「禁止显式刷新」约束。
-`MomentScopeBar` 在 `moment-scope-bar.tsx` 提供受控两范围、就近搜索和固定 38px 动作槽，
+`MomentScopeBar` 在 `moment-scope-bar.tsx` 提供受控两范围、就近搜索和固定 36px quiet 动作槽，
 窄布局由同一组件折叠搜索；消费者不复制该几何或焦点行为。
 
 <a id="ui.spec.momentcomposition"></a>

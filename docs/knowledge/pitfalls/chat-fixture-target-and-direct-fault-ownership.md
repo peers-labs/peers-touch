@@ -428,6 +428,15 @@ retains staging; failed local deletion remains a failed cleanup. The same
 regression covers successful deletion, untouched sibling data, native audit
 failure, a live process, and rejected local deletion.
 
+The macOS Binding creates and reads native fixture files through the existing
+`native_actor_files.actor_file_request` owner. Resolve the bound actor root
+before choosing a fixture path: macOS `/tmp` is a system symlink. Keep each
+requested path inside that canonical root, reject symlink targets and existing
+files on creation, and verify the write digest and original readback bytes.
+The Gate must not write directly around a missing Binding method. Run
+`LocalMacOSActorFileTests`; their result proves file operations, not native
+editor input or model behavior.
+
 Interrupted preserved-session restart must retain its missing-successor failure
 while still releasing run-owned state. TauriSession remembers the actual launch
 PID after launcher shutdown, and final stop releases state retained by an earlier

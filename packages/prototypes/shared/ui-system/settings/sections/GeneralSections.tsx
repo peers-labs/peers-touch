@@ -14,7 +14,7 @@
  */
 import { useState } from 'react';
 import { Bell, Eye, Lock } from 'lucide-react';
-import { Button, Field, ListRow, ListSection, Select, Segmented, Switch, TextField } from '@peers-touch/ui';
+import { Button, Field, ListRow, ListSection, Select, Segmented, Switch, TextField, type FeedbackChannel } from '@peers-touch/ui';
 import {
   makeTranslate, setPrefs, usePrefs,
   type DensityMode, type NotificationPrefs, type Prefs, type ThemeMode, type Translate,
@@ -68,7 +68,7 @@ export function NotificationsSection() {
 
 /* ── Privacy & Security (desktop PrivacySection) ──────────────────────── */
 
-export function PrivacySection() {
+export function PrivacySection({ feedback }: { feedback: FeedbackChannel }) {
   const { t, prefs } = useGeneralPrefs();
   const [autoLock, setAutoLock] = useState('5m');
   const privacy = prefs.privacy;
@@ -112,7 +112,7 @@ export function PrivacySection() {
             data-privacy="readReceipts" onCheckedChange={() => flip('readReceipts')} />} />
       </ListSection>
 
-      <RecoveryPrototype />
+      <RecoveryPrototype feedback={feedback} />
     </>
   );
 }

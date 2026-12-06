@@ -48,6 +48,8 @@ function initialView(): View {
 }
 
 export function UISystemGallery() {
+  const [theme] = useState<'light' | 'dark'>(() =>
+    new URLSearchParams(window.location.search).get('theme') === 'dark' ? 'dark' : 'light');
   const [view, setView] = useState<View>(initialView);
   const [condition, setCondition] = useState<Condition>('normal');
 
@@ -61,7 +63,7 @@ export function UISystemGallery() {
     new URLSearchParams(window.location.search).get('drawer') === 'assembly');
 
   return (
-    <UIProvider theme="light" className="ui-view-provider">
+    <UIProvider theme={theme} className="ui-view-provider">
       <div className="ui-view-shell" data-current-view={view}>
         <nav className="ui-view-bar" role="group" aria-label="Frontend Eles 视图切换">
           {VIEWS.map(item => (
@@ -78,8 +80,8 @@ export function UISystemGallery() {
           {view === 'desktop' ? (
             <DesignDirections assemblyStudy={assemblyStudy} />
           ) : (
-            <UIProvider theme="light" className="ui-north-star-board pt-north-star"
-              style={northStarVariables('light')}>
+            <UIProvider theme={theme} className="ui-north-star-board pt-north-star"
+              style={northStarVariables(theme)}>
               {view === 'mobile' && <MobileFrame />}
               {view === 'elements' && <FoundationBoard />}
               {view === 'kits' && <KitBoard />}

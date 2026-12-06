@@ -289,7 +289,8 @@ class NativeDesktopLinuxTransportScopeTest(unittest.TestCase):
             known_hosts.write_text("", encoding="utf-8")
             (root / "acceptance-linux.env").write_text(
                 "PT_ACCEPTANCE_CELL_DEPLOY_ENV=cell\n"
-                "PT_ACCEPTANCE_CELL_IMAGE=cell:latest\n",
+                "PT_ACCEPTANCE_CELL_IMAGE=cell:latest\n"
+                "PT_ACCEPTANCE_CELL_IDENTITY=computer-use-cua\n",
                 encoding="utf-8",
             )
             (root / "cell.env").write_text(
@@ -329,6 +330,7 @@ class NativeDesktopLinuxTransportScopeTest(unittest.TestCase):
                     mock.patch(f"{module}.RemoteSourceSynchronizer") as synchronizer,
                     mock.patch.object(provisioner, "_host_preflight"),
                     mock.patch.object(provisioner, "_stop_tunnel_supervisor"),
+                    mock.patch.object(provisioner, "_write_state") as write_state,
                 ):
                     synchronizer.return_value.sync.side_effect = RuntimeError("source sync probe")
                     with self.assertRaisesRegex(RuntimeError, "source sync probe"):
@@ -337,6 +339,9 @@ class NativeDesktopLinuxTransportScopeTest(unittest.TestCase):
                         synchronizer.call_args.kwargs["connection_environment"], {},
                     )
                     self.assertTrue(synchronizer.call_args.kwargs["source_lease_held"])
+                    preparing = write_state.call_args_list[0].args[0]
+                    self.assertEqual(preparing["containerName"], "pt-acceptance-computer-use-cua")
+                    self.assertEqual(preparing["buildContainerName"], "pt-acceptance-computer-use-cua-build")
                     self.assertTrue(
                         synchronizer.call_args.kwargs["source_lease_owner"].startswith(
                             "runtime-cell:desktop-linux-native:",
@@ -346,6 +351,28 @@ class NativeDesktopLinuxTransportScopeTest(unittest.TestCase):
                     lease_factory.return_value.release.assert_called_once_with()
                     self.assertFalse(provisioner.state_path.exists())
                 self.assertEqual(os.environ[SSH_CONNECTIONS_ENV], station_connection)
+
+
+class NativeDesktopLinuxProfileIdentityTest(unittest.TestCase):
+    def test_default_and_isolated_identity_use_the_same_platform_contract(self) -> None:
+        from tooling.acceptance.core import RuntimeCellContract, RUNTIME_CELLS_DIR
+        from tooling.acceptance.provisioners.native_desktop_linux import LinuxCellProfile
+        from tooling.acceptance.core.errors import ProvisioningError
+
+        contract = RuntimeCellContract.from_yaml(RUNTIME_CELLS_DIR / "desktop-linux-native.yaml")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "acceptance-linux.env"
+            baseline = "PT_ACCEPTANCE_CELL_DEPLOY_ENV=cell\nPT_ACCEPTANCE_CELL_IMAGE=cell:latest\n"
+            with mock.patch.dict(os.environ, {"PT_ACCEPTANCE_CELL_PROFILE_FILE": ""}):
+                path.write_text(baseline)
+                self.assertEqual(LinuxCellProfile.load(contract, profile_root=root).identity, contract.cell_id)
+                path.write_text(baseline + "PT_ACCEPTANCE_CELL_IDENTITY=computer-use-cua\n")
+                self.assertEqual(LinuxCellProfile.load(contract, profile_root=root).identity, "computer-use-cua")
+                for invalid in ("../other", "other;stop", "-other", "other/identity"):
+                    path.write_text(baseline + f"PT_ACCEPTANCE_CELL_IDENTITY={invalid}\n")
+                    with self.subTest(identity=invalid), self.assertRaises(ProvisioningError):
+                        LinuxCellProfile.load(contract, profile_root=root)
 
 
 class NativeDesktopLinuxDisplayPreflightTest(unittest.TestCase):

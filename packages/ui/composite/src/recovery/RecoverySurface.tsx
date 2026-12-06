@@ -1,20 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Dialog, Icon, ListRow, ListSection, Tag, TextArea } from '@peers-touch/ui';
+import { Alert, Button, Checkbox, Dialog, Icon, ListRow, ListSection, Tag, TextArea, type FeedbackChannel } from '@peers-touch/ui';
 import { recoveryCopy, recoveryMessage } from './recovery.copy';
 import type { RecoverySurfaceProps } from './recovery.types';
 import './recovery.css';
 
+/** The containing window owns the channel and its single FeedbackHost. */
+function useRecoveryFailure(
+  feedback: FeedbackChannel, id: string, occurrence: string | null,
+  message: string, dismissLabel: string,
+) {
+  useEffect(() => () => feedback.resolveNotice(id), [feedback, id]);
+  useEffect(() => {
+    if (!occurrence) { feedback.resolveNotice(id); return; }
+    feedback.notify({
+      id, dedupeKey: occurrence, message, dismissLabel,
+      category: 'process', tone: 'danger', duration: 0,
+    });
+  }, [feedback, id, occurrence, message, dismissLabel]);
+}
+
 /** Both hosts consume this complete surface; only data and commands differ. */
 export function RecoverySurface({
-  model, locale, words, phraseSaved, generating, phraseError, restored,
+  model, locale, words, phraseSaved, generating, phraseError, restored, feedback,
   onGenerate, onSavedChange, onCopy, onBackup, onRefresh, onRestore, onRestoreInputChange,
 }: RecoverySurfaceProps) {
   const c = recoveryCopy(locale);
   const [visible, setVisible] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const checkingStatusRef = useRef(false);
+  const mounted = useRef(true);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreInput, setRestoreInput] = useState('');
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useEffect(() => {
     if (restored) { setRestoreInput(''); setRestoreOpen(false); }
   }, [restored]);
@@ -24,19 +44,37 @@ export function RecoverySurface({
     checkingStatusRef.current = true;
     setCheckingStatus(true);
     try { await onRefresh(); }
-    catch { /* The model owns status-read feedback. */ }
-    finally { checkingStatusRef.current = false; setCheckingStatus(false); }
+    catch { /* The scoped model retains the status-read failure. */ }
+    finally {
+      checkingStatusRef.current = false;
+      if (mounted.current) setCheckingStatus(false);
+    }
   };
   const pending = model.pending;
-  const issue = model.operationError?.operation === 'backup'
-    ? model.operationError : pending?.issue;
+  const backupProblem = model.operationError?.operation === 'backup'
+    ? model.operationError : null;
+  const issue = backupProblem ?? pending?.issue;
   const stage = issue?.stage ?? (pending ? pending.receiptVerified ? 'prekeys' : 'receipt' : undefined);
+  const progressStage = pending?.issue?.stage ?? (pending?.receiptVerified ? 'prekeys' : 'receipt');
   const backupReason = busy ? c.busy : !model.identityReady ? c.noIdentity
     : !model.statusKnown ? c.unknown : !pending && !words ? c.generateFirst
       : !pending && !phraseSaved ? c.saveFirst : undefined;
   const restoreReason = busy ? c.busy : pending ? c.restoreBlocked
     : !model.exists ? c.noRestore : undefined;
   const restoreError = model.operationError?.operation === 'restore' ? model.operationError : null;
+  const statusFailure = model.statusError && model.statusError !== issue?.message
+    ? model.statusError : null;
+  const backupOccurrence = issue
+    ? `${backupProblem?.revisionId ?? pending?.revisionId ?? ''}:${issue.stage ?? ''}:${issue.message}`
+    : null;
+  useRecoveryFailure(feedback, 'recovery.status.failure', statusFailure,
+    statusFailure ? `${c.statusFailed} ${recoveryMessage(statusFailure, locale)}` : '', c.dismissNotice);
+  useRecoveryFailure(feedback, 'recovery.backup.failure', backupOccurrence,
+    issue ? `${c.backupFailed}${stage ? ` · ${c.stages[stage]}` : ''} · ${recoveryMessage(issue.message, locale)}` : '',
+    c.dismissNotice);
+  useRecoveryFailure(feedback, 'recovery.phrase.failure', phraseError, phraseError ?? '', c.dismissNotice);
+  useRecoveryFailure(feedback, 'recovery.restore.failure', restoreError?.message ?? null,
+    restoreError ? `${c.restoreFailed} · ${recoveryMessage(restoreError.message, locale)}` : '', c.dismissNotice);
   const wordCount = restoreInput.trim().split(/\s+/).filter(Boolean).length;
   const closeRestore = () => {
     if (model.restoring) return;
@@ -51,6 +89,7 @@ export function RecoverySurface({
   const time = model.latestTime ? new Date(model.latestTime).toLocaleString(locale, {
     year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }) : undefined;
+  const statusRetryVisible = !!model.statusError || checkingStatus;
 
   return (
     <div className="ptc-recovery" data-recovery-surface>
@@ -63,25 +102,28 @@ export function RecoverySurface({
       </div>
       <ListSection inset>
         <ListRow label={c.backupStatus} description={time ?? (!model.exists ? c.noBackup : undefined)}
-          control={<Tag data-recovery-upload tone={pending && !pending.receiptVerified ? 'warning'
-            : model.exists ? 'success' : 'neutral'}>{uploadState}</Tag>} />
+          control={<div className="ptc-recovery-status-control">
+            <Tag data-recovery-upload data-recovery-revision={model.latestRevision}
+              tone={pending && !pending.receiptVerified ? 'warning'
+              : model.exists ? 'success' : 'neutral'}>{uploadState}</Tag>
+            <span className="ptc-recovery-status-retry" data-visible={statusRetryVisible}
+              aria-hidden={!statusRetryVisible} inert={!statusRetryVisible}>
+              <Button actionId="recovery-status-retry" data-recovery-status-retry
+                label={c.refresh} density="compact" emphasis="quiet"
+                execution={checkingStatus ? 'pending' : 'idle'}
+                availability={busy || !statusRetryVisible
+                  ? { kind: 'disabled', reason: c.busy } : undefined}
+                onActivate={() => void refreshStatus()} />
+            </span>
+          </div>} />
         <ListRow label={c.protectionStatus} description={c.protectionDesc}
           control={<Tag data-recovery-protection tone={!pending && model.protectionReady === true
             ? 'success' : pending || model.protectionReady === false ? 'warning' : 'neutral'}>{protectionState}</Tag>} />
-        {model.statusError && <div className="ptc-recovery-notice" data-recovery-status-error>
-          <Alert variant="inline" tone="warning" title={c.statusFailed} description={recoveryMessage(model.statusError, locale)}
-            action={<Button actionId="recovery-status-retry" label={c.refresh} density="compact"
-              execution={checkingStatus ? 'pending' : 'idle'}
-              availability={busy ? { kind: 'disabled', reason: c.busy } : undefined}
-              onActivate={() => void refreshStatus()} />} />
-        </div>}
         {!model.identityReady && model.statusKnown && <ListRow label={c.noIdentity} />}
-        {(pending || issue) && (!issue || issue.message !== model.statusError)
-          && <div className="ptc-recovery-notice" data-recovery-backup-issue>
-          <Alert variant="inline" tone={issue ? 'danger' : 'info'}
-            title={stage ? c.stages[stage] : c.backupFailed}
-            description={issue ? recoveryMessage(issue.message, locale)
-              : pending?.receiptVerified ? c.pendingKeys : c.pendingUpload} />
+        {pending && <div className="ptc-recovery-notice" data-recovery-backup-progress>
+          <Alert variant="inline" tone="info"
+            title={c.stages[progressStage]}
+            description={pending.receiptVerified ? c.pendingKeys : c.pendingUpload} />
         </div>}
         {model.identityReady && (!pending || words) && <ListRow layout="stacked" label={c.phrase}
           description={c.phraseDesc} control={words ? <div className="ptc-recovery-phrase">
@@ -94,7 +136,10 @@ export function RecoverySurface({
                 label={c.copy} leading={<Icon iconId="copy" size={14} />} onActivate={onCopy} />
             </div>
             {visible ? <ol className="ptc-recovery-words" data-recovery-phrase>
-              {words.map((word, i) => <li key={i}><span>{i + 1}.</span>{word}</li>)}
+              {words.map((word, i) => <li key={i}>
+                <span className="ptc-recovery-word-index">{i + 1}.</span>
+                <span data-recovery-word>{word}</span>
+              </li>)}
             </ol> : <div className="ptc-recovery-hidden">{c.hidden}</div>}
             <Checkbox data-recovery-saved checked={phraseSaved} disabled={busy || !!pending}
               label={c.saved} onCheckedChange={onSavedChange} />
@@ -104,7 +149,6 @@ export function RecoverySurface({
             execution={generating ? 'pending' : 'idle'}
             availability={busy ? { kind: 'disabled', reason: c.busy } : undefined}
             onActivate={onGenerate} />} />}
-        {phraseError && <div className="ptc-recovery-notice"><Alert variant="inline" tone="danger" title={phraseError} /></div>}
         {restored && <ListRow data-recovery-restored label={c.restored} description={c.restoredDesc} />}
         <div className="ptc-recovery-footer">
           <Button actionId="recovery-backup-create" data-recovery-backup-create emphasis="primary"
@@ -114,7 +158,6 @@ export function RecoverySurface({
             title={backupReason}
             availability={backupReason ? { kind: 'disabled', reason: backupReason } : undefined}
             onActivate={onBackup} />
-          {pending && issue && <p>{pending.receiptVerified ? c.pendingKeys : c.pendingUpload}</p>}
           {restoreReason === c.restoreBlocked && <p data-recovery-restore-blocked>{restoreReason}</p>}
         </div>
       </ListSection>
@@ -136,8 +179,6 @@ export function RecoverySurface({
             onValueChange={value => { setRestoreInput(value); onRestoreInputChange(); }} />
           <span>{wordCount}/24</span>
           <Alert variant="inline" tone="info" title={c.restoreInfo} />
-          {restoreError && <Alert variant="inline" tone="danger" title={c.restoreFailed}
-            description={recoveryMessage(restoreError.message, locale)} />}
         </div>
       </Dialog>
     </div>

@@ -1,0 +1,15 @@
+.cua-prototype-mirror-window {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: min(400px, calc(100% - 24px));
+}
+@media (max-width: 760px) {
+  .cua-prototype-mirror-window {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    margin-top: 24px;
+  }
+}

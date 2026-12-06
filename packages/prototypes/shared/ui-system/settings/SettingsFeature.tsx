@@ -25,7 +25,7 @@ import {
   ScrollText, Search as SearchIcon, Send, Server, Settings as SettingsIcon, SlidersHorizontal,
   Sparkles, User, Wrench,
 } from 'lucide-react';
-import { Collapsible, IconButton, Segmented } from '@peers-touch/ui';
+import { Collapsible, IconButton, Segmented, type FeedbackChannel } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../prefs';
 import type { StringKey } from '../prefs';
 import type { AiCatalog, Provider } from '../ai-catalog';
@@ -134,11 +134,11 @@ type ModelCatalog = {
   providers: Provider[]; setProviders: Dispatch<SetStateAction<Provider[]>>;
   defaultModel: string; onDefaultModel: (model: string) => void;
 };
-function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, onCommand?: (command: SettingsCommand) => void) {
+function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, feedback: FeedbackChannel, onCommand?: (command: SettingsCommand) => void) {
   switch (section) {
     case 'account': return <AccountSection />;
     case 'notifications': return <NotificationsSection />;
-    case 'privacy': return <PrivacySection />;
+    case 'privacy': return <PrivacySection feedback={feedback} />;
     case 'appearance': return <AppearanceSection />;
     case 'network': return <NetworkPrototype />;
     case 'providers': return <ProvidersSection {...catalog} />;
@@ -173,8 +173,9 @@ export type SettingsNavigationRequest = {
   section: SettingsSectionKey;
 };
 
-export function SettingsFeature({ navigation, cancelledOpenId, onAnchorReady, onSearchReturn,
+export function SettingsFeature({ feedback, navigation, cancelledOpenId, onAnchorReady, onSearchReturn,
   aiContent, onCommand, catalog, setProviders, onDefaultModel }: {
+  feedback: FeedbackChannel;
   navigation?: SettingsNavigationRequest | null;
   cancelledOpenId?: number | null;
   onAnchorReady?: (requestId: number, anchor: HTMLElement) => void;
@@ -289,7 +290,7 @@ export function SettingsFeature({ navigation, cancelledOpenId, onAnchorReady, on
           {aiContent && <div className="sk-settings-custom-content" hidden={!customSection}>
             {aiContent.renderSection(customSection ?? aiContent.supportedSections[0])}
           </div>}
-          {!customSection && renderSection(activeSection.key, { providers, setProviders, defaultModel, onDefaultModel }, onCommand)}
+          {!customSection && renderSection(activeSection.key, { providers, setProviders, defaultModel, onDefaultModel }, feedback, onCommand)}
         </SettingsScrollPrototype>
       </div>
     </div>

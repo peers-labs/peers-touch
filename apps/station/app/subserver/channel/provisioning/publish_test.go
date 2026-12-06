@@ -3,6 +3,7 @@ package provisioning
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,68 @@ import (
 	"testing"
 	"time"
 )
+
+func TestOwnedReleaseRecoveryNeverAdoptsAnotherOnlineVersion(t *testing.T) {
+	for _, status := range []int{0, 1, 2, -1} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/developers/v1/contact_range/cli_retained":
+					fmt.Fprint(w, `{"code":0,"data":{"contactRangeDetail":{"members":[{"id":"owner"}]}}}`)
+				case "/developers/v1/app_version/list/cli_retained":
+					versions := []map[string]any{{"versionId": "other-online", "versionStatus": 2}}
+					if status >= 0 {
+						versions = append(versions, map[string]any{"versionId": "owned", "versionStatus": status})
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"versions": versions}})
+				default:
+					t.Errorf("recovery wrote a new configuration: %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			dev := newDeveloperClient(server.URL, server.Client())
+			dev.releaseVersionID = "owned"
+			outcome, _, err := dev.publish(context.Background(), "cli_retained")
+			if status == 2 {
+				if err != nil || outcome != publishOnline {
+					t.Fatalf("approved owned release = %v, %v", outcome, err)
+				}
+			} else if status == 1 {
+				if err != nil || outcome != publishReviewRequired {
+					t.Fatalf("pending owned release = %v, %v", outcome, err)
+				}
+			} else if err == nil {
+				t.Fatal("unsubmitted or missing release accepted an unrelated online version")
+			}
+		})
+	}
+}
+
+func TestReleasePersistenceFailurePreventsSubmission(t *testing.T) {
+	fake := &fakeFeishu{}
+	server := httptest.NewServer(fake.handler())
+	defer server.Close()
+	dev := newDeveloperClient(server.URL, newHTTPClient())
+	dev.sleep = func(time.Duration) {}
+	if err := dev.fetchCSRF(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	saveErr := errors.New("durable setup write failed")
+	dev.onRelease = func(version string) error {
+		if version != "ver-1" {
+			t.Errorf("unexpected owned version: %s", version)
+		}
+		return saveErr
+	}
+	_, _, err := dev.publish(context.Background(), "cli_test")
+	if !errors.Is(err, saveErr) {
+		t.Fatalf("save failure = %v", err)
+	}
+	if fake.has("/developers/v1/approval_nodes/get/cli_test") || fake.has("/developers/v1/publish/commit/cli_test/ver-1") {
+		t.Fatal("publication proceeded without a durable release identity")
+	}
+}
 
 func TestSetupPublishesConfigurationAfterAnOlderOnlineVersion(t *testing.T) {
 	var created atomic.Bool

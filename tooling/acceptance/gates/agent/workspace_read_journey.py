@@ -245,15 +245,30 @@ def _send_and_read(
     on_progress: Any = None,
     before_observe: Any = None,
 ) -> dict[str, Any]:
+    from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
+
     previous = (runner.runtime_snapshot().get("operation") or {}).get("turnId") or ""
     runner.set_input_value(COMPOSER, prompt, "workspace read request")
     runner.journey_evidence["requestStarted"] = True
     runner.click_visible(SEND, "send workspace read request")
+
+    def callback_once(callback, *args):
+        try:
+            callback(*args)
+        except JourneyError:
+            raise
+        except Exception as error:
+            # Callbacks can deliver native input. The observation waiter's
+            # read retries must never replay an action with an unknown outcome.
+            raise JourneyError(
+                f"{phase} callback failed: {type(error).__name__}: {error}"
+            ) from error
+
     def observe():
         if before_observe is not None:
-            before_observe()
+            callback_once(before_observe)
         if on_progress is not None:
-            on_progress(runner.runtime_snapshot())
+            callback_once(on_progress, runner.runtime_snapshot())
         return _observe_turn(runner, previous, require)
 
     snapshot = wait_until(

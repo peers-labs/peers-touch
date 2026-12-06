@@ -43,7 +43,7 @@ pub mod peers_touch {
 use interface::tauri_commands::{
     account, actor, admin, agent_events, agent_growth, agent_logical_artifact,
     agent_orchestration, agent_turn, agent_workspace, agent_workspace_fs, agents,
-    applets, auth, bot, capability_authority, channels, conversation, cron, crypto,
+    applets, auth, bot, capability_authority, channels, computer_use, conversation, cron, crypto,
     desktop_capture, evaluation, federation, frontend_log, frontend_telemetry, home, host_events,
     i18n, ice, key_exchange, mcp, memory, messaging as messaging_commands, messaging_files,
     messaging_recovery, native_surface, notebook, notification, oauth2, oss,
@@ -88,6 +88,9 @@ fn configure_acceptance_window_level(_window: &tauri::WebviewWindow) -> std::io:
 fn acceptance_yield_activation(target_pid: i32) -> error::AppResult<serde_json::Value> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSApplication, NSRunningApplication};
+    if let Err(reason) = application::acceptance_console::require_live_console() {
+        return error::AppResult::fail(error::ErrorCode::Unauthorized, reason, None);
+    }
 
     let Some(main_thread) = MainThreadMarker::new() else {
         return error::AppResult::fail(
@@ -115,6 +118,9 @@ fn acceptance_yield_activation(target_pid: i32) -> error::AppResult<serde_json::
 fn acceptance_request_activation() -> error::AppResult<serde_json::Value> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSApplication;
+    if let Err(reason) = application::acceptance_console::require_live_console() {
+        return error::AppResult::fail(error::ErrorCode::Unauthorized, reason, None);
+    }
 
     let Some(main_thread) = MainThreadMarker::new() else {
         return error::AppResult::fail(
@@ -132,11 +138,16 @@ fn acceptance_request_activation() -> error::AppResult<serde_json::Value> {
 fn acceptance_input_mode_is_exclusive(
     mode: Option<&str>,
     isolation: Option<&str>,
+    execution_policy: Option<&str>,
+    operator_authorization: Option<&str>,
 ) -> Result<bool, String> {
     match mode.unwrap_or("semantic-nonintrusive") {
         "semantic-nonintrusive" => Ok(false),
         "exclusive-native-input" => {
-            if isolation == Some("isolated-gui-session") {
+            let authorized_development = isolation == Some("shared-user-session")
+                && execution_policy == Some("development")
+                && operator_authorization.is_some_and(|reference| !reference.trim().is_empty());
+            if isolation == Some("isolated-gui-session") || authorized_development {
                 Ok(true)
             } else {
                 Err("exclusive-native-input requires \
@@ -154,7 +165,7 @@ fn acceptance_input_mode_is_exclusive(
 #[cfg(feature = "acceptance-webdriver")]
 fn configure_acceptance_window(
     window: &tauri::WebviewWindow,
-    exclusive_native_input: bool,
+    _exclusive_native_input: bool,
 ) -> std::io::Result<()> {
     let state = window.state::<Arc<application::window_sizing::WindowSizingState>>();
     application::window_sizing::initialize_acceptance_placement(
@@ -164,14 +175,11 @@ fn configure_acceptance_window(
     window.show().map_err(|error| {
         std::io::Error::other(format!("acceptance window show failed: {error}"))
     })?;
-    if exclusive_native_input {
-        #[cfg(target_os = "macos")]
+    #[cfg(target_os = "macos")]
+    if _exclusive_native_input {
+        application::acceptance_console::require_live_console().map_err(std::io::Error::other)?;
         window.show().map_err(|error| {
             std::io::Error::other(format!("acceptance window show failed: {error}"))
-        })?;
-        #[cfg(not(target_os = "macos"))]
-        window.set_always_on_top(true).map_err(|error| {
-            std::io::Error::other(format!("acceptance window layering failed: {error}"))
         })?;
     }
     configure_acceptance_window_level(window)?;
@@ -184,9 +192,9 @@ mod acceptance_window_tests {
 
     #[test]
     fn semantic_input_is_the_default() {
-        assert!(!acceptance_input_mode_is_exclusive(None, None).expect("mode should parse"));
+        assert!(!acceptance_input_mode_is_exclusive(None, None, None, None).expect("mode should parse"));
         assert!(
-            !acceptance_input_mode_is_exclusive(Some("semantic-nonintrusive"), None,)
+            !acceptance_input_mode_is_exclusive(Some("semantic-nonintrusive"), None, None, None)
                 .expect("mode should parse")
         );
     }
@@ -196,15 +204,34 @@ mod acceptance_window_tests {
         assert!(acceptance_input_mode_is_exclusive(
             Some("exclusive-native-input"),
             Some("isolated-gui-session"),
+            None,
+            None,
         )
         .expect("mode should parse"));
-        assert!(acceptance_input_mode_is_exclusive(Some("exclusive-native-input"), None,).is_err());
-        assert!(acceptance_input_mode_is_exclusive(Some("legacy"), None).is_err());
+        assert!(acceptance_input_mode_is_exclusive(Some("exclusive-native-input"), None, None, None).is_err());
+        assert!(acceptance_input_mode_is_exclusive(Some("legacy"), None, None, None).is_err());
+    }
+
+    #[test]
+    fn shared_console_grant_cannot_admit_formal_acceptance() {
+        for (policy, authorization, expected) in [
+            (Some("development"), Some("user:current-mac-use"), true),
+            (Some("acceptance"), Some("user:current-mac-use"), false),
+            (Some("development"), None, false),
+            (Some("development"), Some(" "), false),
+        ] {
+            assert_eq!(acceptance_input_mode_is_exclusive(
+                Some("exclusive-native-input"), Some("shared-user-session"), policy, authorization,
+            ).is_ok(), expected);
+        }
     }
 
 }
 
 fn main() {
+    #[cfg(all(feature = "acceptance-webdriver", target_os = "macos"))]
+    infrastructure::logger::redirect_acceptance_launch_log()
+        .expect("invalid acceptance launch log destination");
     if application::runtime_diagnostics::export_cli() { return; }
     #[cfg(feature = "acceptance-webdriver")]
     let exclusive_native_input = acceptance_input_mode_is_exclusive(
@@ -214,8 +241,15 @@ fn main() {
         std::env::var("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION")
             .ok()
             .as_deref(),
+        std::env::var("PT_ACCEPTANCE_EXECUTION_POLICY").ok().as_deref(),
+        std::env::var("PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION").ok().as_deref(),
     )
     .expect("invalid acceptance Desktop input policy");
+    #[cfg(all(feature = "acceptance-webdriver", target_os = "macos"))]
+    if exclusive_native_input {
+        application::acceptance_console::require_live_console()
+            .expect("invalid acceptance native console ownership");
+    }
     let ctx = bootstrap::run();
 
     tracing::info!("Launching Tauri application");
@@ -779,6 +813,16 @@ fn main() {
             agent_turn::agent_cancel_turn_stream,
             agent_turn::agent_disconnect_turn_stream,
             agent_turn::agent_cancel_turn,
+            computer_use::agent_computer_use_status,
+            computer_use::agent_computer_use_request_permissions,
+            computer_use::agent_computer_use_pause,
+            computer_use::agent_computer_use_stop,
+            computer_use::agent_computer_use_open,
+            computer_use::agent_computer_use_mirror,
+            computer_use::agent_computer_use_frame,
+            computer_use::agent_computer_use_expand,
+            computer_use::agent_computer_use_hide,
+            computer_use::agent_computer_use_return,
             agent_turn::agent_replay_turn_stream,
             agent_turn::agent_cancel_turn_replay_stream,
             agent_turn::agent_turn_queue_list,
@@ -1321,7 +1365,9 @@ fn main() {
             application::tray::restore_main_window(app);
         }
         #[cfg(all(target_os = "macos", feature = "acceptance-webdriver"))]
-        if exclusive_native_input && matches!(event, tauri::RunEvent::Reopen { .. }) {
+        if exclusive_native_input && matches!(event, tauri::RunEvent::Reopen { .. })
+            && application::acceptance_console::require_live_console().is_ok()
+        {
             application::tray::restore_main_window(app);
         }
         if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {

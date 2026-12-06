@@ -52,6 +52,12 @@ an old write succeeded. All results and phrase drafts are fenced by actor,
 Session epoch and Station/reset scope. Words remain hidden by default and are
 never logged, persisted or included in evidence.
 
+Operation failures use the containing window's shared, dismissible process
+notice at the bottom right. Dismissal hides the notice while preserving the
+failed draft, pending revision and confirmed facts. Progress and input
+validation stay beside their controls. An unchanged failure does not reappear
+during background reads. This follows the user's choice “按公共规范使用浮层”.
+
 Development proof covers pending upload, pending protection, retry routing,
 resolved feedback, status failure preservation, saved acknowledgment, generation
 concurrency and fresh-device Restore admission. Real backup/restore requires a

@@ -37,12 +37,12 @@ export function uiSurfaceAuthorityPlugin(repoRoot) {
       const rendered = new Set(Object.values(bundle).filter(item => item.type === 'chunk')
         .flatMap(chunk => Object.entries(chunk.modules)
           .filter(([, value]) => value.renderedLength > 0)
-          .map(([id]) => id.split('?')[0])));
+          .map(([id]) => id.split('?')[0].replaceAll('\\', '/'))));
       const surfaces = readSurfaceLedger(root).filter(value => value.status !== 'superseded');
       const implementations = verifySurfaceAdapters(root, surfaces);
       for (const surface of surfaces) {
         for (const relative of surface.production.entryChain.concat(implementations.get(surface.id))) {
-          if (!rendered.has(path.join(root, relative))) reject('UI_SURFACE_ENTRY_NOT_BUNDLED', relative);
+          if (!rendered.has(path.join(root, relative).replaceAll('\\', '/'))) reject('UI_SURFACE_ENTRY_NOT_BUNDLED', relative);
         }
       }
     },

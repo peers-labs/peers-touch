@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const ACCEPTANCE_BARRIER_REVOKE_DISPATCH_RACE: &str = "revoke-dispatch-race";
 const ACCEPTANCE_BARRIER_CANCEL_BEFORE_CLEANUP: &str = "cancel-before-cleanup";
@@ -436,6 +436,7 @@ impl CapabilityWorkerSupervisor {
     /// Binds the Tauri handle before start. Device browser tools require the
     /// handle to drive the managed browser worker from the supervisor thread.
     pub fn attach_app(&self, app: tauri::AppHandle) -> Result<(), String> {
+        crate::application::computer_use::configure(&app)?;
         *self
             .app
             .lock()
@@ -661,6 +662,7 @@ struct ActiveWorker {
     live_revision: Arc<AtomicU64>,
     live_revoked: Arc<AtomicBool>,
     live_expiry: Arc<AtomicI64>,
+    computer_reconcile_at: Instant,
 }
 
 struct WorkerExecution {
@@ -756,7 +758,11 @@ impl ActiveWorker {
                 contracts.clone(),
                 browser_bridge,
                 shell_handle,
-            )?;
+            )?.with_computer_use(if contracts.iter().any(|contract| contract.capability_id.starts_with("computer.")) {
+                Some(crate::application::computer_use::ComputerUseBridge::new(
+                    &context.actor_ptid, &context.device_id, context.app.clone(),
+                )?)
+            } else { None });
             let ledger = ReceiptLedger::open(&context.actor_ptid, &context.device_id)?;
             recover_persisted_receipts(&context, &ledger, &resources, &executor)?;
             (Some(Arc::new(executor)), Some(ledger), Some(resources))
@@ -815,6 +821,7 @@ impl ActiveWorker {
             connector_projection_epoch,
             mcp_projection_epoch,
             plugin_projection_epoch,
+            computer_reconcile_at: Instant::now(),
         })
     }
 
@@ -880,6 +887,54 @@ impl ActiveWorker {
             && token_digest(&self.context.token) == token_digest(&candidate.token)
     }
 
+    fn reconcile_computer_resources(&mut self) {
+        // Native resources must also close when the chat WebView disconnects.
+        // The existing supervisor rereads Station truth; no task state or
+        // independent polling service is introduced.
+        if self.execution.is_some() || Instant::now() < self.computer_reconcile_at {
+            return;
+        }
+        self.computer_reconcile_at = Instant::now() + Duration::from_secs(5);
+        let Some(bridge) = self.executor.as_ref().and_then(|executor| executor.computer_use()) else {
+            return;
+        };
+        let Ok(snapshots) = bridge.snapshots() else {
+            return;
+        };
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let check = || {
+            if self.live_revoked.load(Ordering::Acquire) || Instant::now() >= deadline {
+                Err("COMPUTER_RESOURCE_RECONCILIATION_CANCELLED".into())
+            } else {
+                Ok(())
+            }
+        };
+        for snapshot in snapshots {
+            use crate::model::agent::{GetTurnTraceRequest, GetTurnTraceResponse, TurnStatus};
+            let read: Result<GetTurnTraceResponse, _> = self.context.station_client.request_bounded_proto_read(
+                &self.context.station_scope,
+                "/sub-agent/agent/turn/trace/get",
+                &self.context.token,
+                &GetTurnTraceRequest { turn_id: snapshot.turn_id.clone(), trace_id: String::new() },
+                deadline,
+                &check,
+            );
+            let Ok(response) = read else {
+                break;
+            };
+            let Some(turn) = response.entry.and_then(|entry| entry.turn) else {
+                continue;
+            };
+            if turn.turn_id == snapshot.turn_id && turn.conversation_id == snapshot.conversation_id
+                && matches!(TurnStatus::try_from(turn.status), Ok(
+                    TurnStatus::Completed | TurnStatus::Failed | TurnStatus::Interrupted | TurnStatus::Cancelled
+                ))
+            {
+                bridge.end_turn(&turn.turn_id);
+            }
+        }
+    }
+
     fn tick(
         &mut self,
         acceptance_hooks: &Mutex<HashMap<String, ExecutorAcceptanceHook>>,
@@ -891,6 +946,7 @@ impl ActiveWorker {
             LeaseTickDecision::Renew => self.renew()?,
             LeaseTickDecision::Pull => {}
         }
+        self.reconcile_computer_resources();
         if self.execution.as_ref().is_some_and(|execution| execution.thread.is_finished()) {
             let execution = self.execution.take().expect("observed owned execution");
             let outcome = execution.thread.join()
@@ -1931,6 +1987,7 @@ fn advertisement_from_capabilities(
 
 fn permission_kind_for_capability(capability_id: &str) -> CapabilityPermissionKind {
     match capability_id {
+        "computer.observe" => CapabilityPermissionKind::ScreenCapture,
         "filesystem.read" | "filesystem.list" | "filesystem.write" | "filesystem.edit" | "filesystem.glob" | "filesystem.search" | "filesystem.patch"
         | "shell.execute" | "shell.allowlist" => CapabilityPermissionKind::Filesystem,
         "clipboard.read" | "clipboard.write" => CapabilityPermissionKind::Clipboard,
@@ -2000,6 +2057,18 @@ fn local_contracts(
                 contracts.push(CapabilityContract {
                     capability_id: capability_id.to_string(),
                     schema_version: "1".to_string(),
+                    max_argument_bytes: MAX_ARGUMENT_BYTES,
+                    max_result_bytes: MAX_RESULT_BYTES as usize,
+                    supports_external_idempotency: false,
+                });
+            }
+        }
+        if crate::application::computer_use::is_available() {
+            for capability_id in ["computer.observe", "computer.interact"] {
+                contracts.push(CapabilityContract {
+                    capability_id: capability_id.into(),
+                    schema_version: tools::builtin_capability_version(capability_id)
+                        .ok_or("COMPUTER_CAPABILITY_DEFINITION_REQUIRED")?,
                     max_argument_bytes: MAX_ARGUMENT_BYTES,
                     max_result_bytes: MAX_RESULT_BYTES as usize,
                     supports_external_idempotency: false,
@@ -2271,6 +2340,7 @@ mod tests {
             live_revision: Arc::new(AtomicU64::new(0)),
             live_revoked: Arc::new(AtomicBool::new(false)),
             live_expiry: Arc::new(AtomicI64::new(0)),
+            computer_reconcile_at: Instant::now(),
         }
     }
 

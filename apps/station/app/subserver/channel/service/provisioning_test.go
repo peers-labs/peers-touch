@@ -63,6 +63,42 @@ func TestDeveloperLoginUsesEncryptedActorVaultAcrossCoordinatorRestart(t *testin
 	}
 }
 
+func TestSubmittedReleaseIdentitySurvivesCoordinatorRestart(t *testing.T) {
+	db := automationTestDB(t)
+	ctx := context.Background()
+	now := time.Now()
+	job := persistence.ChannelProvisioningJob{
+		ID: "release-job", ActorPTID: "actor", Region: "feishu", AppName: "Bot",
+		ProviderAppID: "cli_owned", Status: "wait_admin", Step: "publish", ExpiresAt: now.Add(time.Hour),
+	}
+	if err := db.Create(&job).Error; err != nil {
+		t.Fatal(err)
+	}
+	manager := &accountRestoreManager{}
+	coordinator := NewProvisioningCoordinator(db, manager, nil, nil, nil)
+	if _, _, err := coordinator.Start(ctx, job.ActorPTID, "", "", job.Region, 0, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.starts[0].OnIdentity(&provisioning.BotSummary{
+		AppID: job.ProviderAppID, AppName: job.AppName, ReleaseVersionID: "submitted-release",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A pre-release observation cannot erase the already saved version.
+	if err := manager.starts[0].OnIdentity(&provisioning.BotSummary{AppID: job.ProviderAppID, AppName: job.AppName}); err != nil {
+		t.Fatal(err)
+	}
+	restartedManager := &accountRestoreManager{}
+	restarted := NewProvisioningCoordinator(db, restartedManager, nil, nil, nil)
+	if _, _, err := restarted.Start(ctx, job.ActorPTID, "", "", job.Region, 0, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	option := restartedManager.starts[0]
+	if option.AppID != job.ProviderAppID || option.ReleaseVersionID != "submitted-release" {
+		t.Fatalf("restart lost the setup-owned release: %+v", option)
+	}
+}
+
 func (failedAccountManager) SnapshotCredential(string) (provisioning.Credential, *provisioning.BotSummary, bool) {
 	return provisioning.Credential{}, nil, false
 }

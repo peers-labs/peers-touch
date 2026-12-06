@@ -21,6 +21,11 @@ from tooling.acceptance.gates.chat.native_support import (
     enter_chat_page,
     is_native_tauri_url,
     read_visible_recovery_phrase,
+    assert_recovery_restore_open,
+    assert_recovery_saved,
+    assert_unsaved_recovery_backup,
+    wait_for_committed_recovery_backup,
+    wait_for_committed_recovery_restore,
 )
 from tooling.acceptance.gates.chat.native_two_client_runner import (
     NativeTwoClientGate,
@@ -52,9 +57,9 @@ SELECTORS = {
     "settings_nav": '[data-pt-primary-nav="settings"]',
     "security_section": '[data-pt-section-item="security"]',
     "recovery_generate": "[data-recovery-generate]",
-    "recovery_reveal": "[data-recovery-reveal]",
+    "recovery_reveal": '[data-action-id="recovery-reveal"]',
     "recovery_backup": "[data-recovery-backup-create]",
-    "recovery_feedback": '[role="dialog"], [role="alertdialog"]',
+    "saved": "[data-recovery-saved]",
     "recovery_restore_open": "[data-recovery-restore-open]",
     "recovery_restore_input": "[data-recovery-restore-input]",
     "recovery_restore_submit": "[data-recovery-restore-submit]",
@@ -251,98 +256,33 @@ class ChatStorageRedactionRecoveryGate(NativeTwoClientGate):
             raise GateError("redaction engine snapshot is invalid")
         return value
 
-    def arm_recovery_feedback_probe(self, actor: str) -> None:
-        self.clients[actor].execute_script(
-            """
-            const selector = arguments[0];
-            window.__PT_RECOVERY_FEEDBACK_PROBE__?.cleanup?.();
-            const events = [];
-            const preexisting = new WeakSet(
-              document.querySelectorAll(selector)
-            );
-            const isVisible = (element) => {
-              const bounds = element.getBoundingClientRect();
-              const style = window.getComputedStyle(element);
-              return (
-                bounds.width > 0
-                && bounds.height > 0
-                && style.display !== 'none'
-                && style.visibility !== 'hidden'
-                && element.getAttribute('aria-hidden') !== 'true'
-              );
-            };
-            const capture = (root) => {
-              if (!(root instanceof Element)) return;
-              const candidates = [
-                ...(root.matches(selector) ? [root] : []),
-                ...root.querySelectorAll(selector),
-              ];
-              for (const candidate of candidates) {
-                if (!preexisting.has(candidate) && isVisible(candidate)) {
-                  events.push((candidate.textContent || '').trim());
-                }
-              }
-            };
-            const observer = new MutationObserver((mutations) => {
-              for (const mutation of mutations) {
-                if (mutation.type === 'attributes') capture(mutation.target);
-                for (const node of mutation.addedNodes) capture(node);
-              }
-            });
-            observer.observe(document.documentElement, {
-              attributes: true,
-              attributeFilter: ['aria-hidden', 'class', 'role', 'style'],
-              childList: true,
-              subtree: true,
-            });
-            window.__PT_RECOVERY_FEEDBACK_PROBE__ = {
-              cleanup: () => observer.disconnect(),
-              observed: () => events.length > 0,
-            };
-            """,
-            SELECTORS["recovery_feedback"],
-        )
 
-    def recovery_feedback_observed(self, actor: str) -> bool:
-        return bool(
-            self.clients[actor].execute_script(
-                """
-                return Boolean(
-                  window.__PT_RECOVERY_FEEDBACK_PROBE__?.observed?.()
-                );
-                """
-            )
-        )
 
-    def stop_recovery_feedback_probe(self, actor: str) -> None:
-        self.clients[actor].execute_script(
-            """
-            window.__PT_RECOVERY_FEEDBACK_PROBE__?.cleanup?.();
-            delete window.__PT_RECOVERY_FEEDBACK_PROBE__;
-            """
-        )
 
     def create_recovery_revision(self, actor: str) -> str:
         client = self.clients[actor]
         client.find_element(SELECTORS["settings_nav"], 30).click()
-        client.find_element(SELECTORS["security_section"], 10).click()
-        WebDriverWait(client.driver, 30).until(
-            lambda driver: driver.find_element(
-                By.CSS_SELECTOR,
-                SELECTORS["recovery_generate"],
-            )
-        )
-        client.find_element(SELECTORS["recovery_generate"], 10).click()
-        client.find_element(SELECTORS["recovery_reveal"], 10).click()
-        phrase = read_visible_recovery_phrase(client)
-        self.arm_recovery_feedback_probe(actor)
+        client.find_element(SELECTORS["security_section"], 30).click()
+        client.find_element(SELECTORS["recovery_generate"], 30).click()
+        client.find_element(SELECTORS["recovery_reveal"], 30).click()
         try:
-            client.find_element(SELECTORS["recovery_backup"], 10).click()
-            WebDriverWait(client.driver, 120).until(
-                lambda _driver: self.recovery_feedback_observed(actor)
-            )
+            phrase = read_visible_recovery_phrase(client)
         finally:
-            self.stop_recovery_feedback_probe(actor)
+            client.find_element(SELECTORS["recovery_reveal"], 30).click()
+        previous_revision = assert_unsaved_recovery_backup(
+            client, lambda: client.semantic_click(
+                client.find_element(SELECTORS["recovery_backup"], 30),
+            ),
+        )
+        # This negative attempt exercises the actual disabled UI semantically.
+        # Its evidence must never claim delivery of a physical native click.
+        self.report.runtime.setdefault("recoveryInputChecks", []).append({
+            "actor": actor, "preAckAttempt": "SEMANTIC_NON_INTRUSIVE",
+        })
+        client.find_element(SELECTORS["saved"], 30).click()
+        assert_recovery_saved(client)
+        client.find_element(SELECTORS["recovery_backup"], 30).click()
+        wait_for_committed_recovery_backup(client, previous_revision)
         enter_chat_page(client)
         self.sync_actor(actor)
         return phrase
@@ -358,6 +298,7 @@ class ChatStorageRedactionRecoveryGate(NativeTwoClientGate):
             )
         )
         client.find_element(SELECTORS["recovery_restore_open"], 10).click()
+        assert_recovery_restore_open(client)
         restore_input = client.find_element(
             SELECTORS["recovery_restore_input"],
             10,
@@ -381,23 +322,8 @@ class ChatStorageRedactionRecoveryGate(NativeTwoClientGate):
             restore_input,
             phrase,
         )
-        self.arm_recovery_feedback_probe(actor)
-        try:
-            client.find_element(
-                SELECTORS["recovery_restore_submit"],
-                10,
-            ).click()
-            WebDriverWait(client.driver, 180).until(
-                lambda driver: (
-                    not driver.find_elements(
-                        By.CSS_SELECTOR,
-                        SELECTORS["recovery_restore_input"],
-                    )
-                    and self.recovery_feedback_observed(actor)
-                )
-            )
-        finally:
-            self.stop_recovery_feedback_probe(actor)
+        client.find_element(SELECTORS["recovery_restore_submit"], 30).click()
+        wait_for_committed_recovery_restore(client)
         enter_chat_page(client)
         self.sync_actor(actor)
 

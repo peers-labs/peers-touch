@@ -116,6 +116,23 @@ child 从已传入的 Cell manifest 校验 Gate、lease、平台、input mode、
 工作区内可执行路径和实际 bytes；绑定构造完成前必须消费并冻结该凭据，
 身份读回与客户端启动共用已验证状态。首次启动不能承担凭据准备，
 启动前身份读取也不能触发编译；child 不调用 build owner。
+macOS parent 同时冻结 `source.applicationBundle`。原 Desktop build owner 用
+同一 Tauri 配置打包已编译的 Cargo 产物，从 bundler 的实际输出定位 `.app`，
+核对 Info.plist 的应用标识及 executable，并要求其 bytes 与 Cargo 输出相同。
+随后由同一构建 owner 对完整包执行本机 ad-hoc 签名，绑定原应用标识与
+Info.plist，并验证整个签名。编译器的临时签名不能承担包身份。签名会改变
+executable bytes；原子发布的独立 binary、包清单、receipt 和 Cell manifest
+统一绑定签名后的 bytes。该步骤不授予 OS 权限；实际授权与 responsibility
+仍需独立验证。
+完整包清单包含所有文件、目录权限位及包内相对链接，不排除资源或缓存目录。
+外部链接、缺失及额外文件、权限位或 bytes 改变均使复用失效。
+原 Binding 在消费 manifest、启动及身份读回时独立复查整个包。
+原 LocalTauriLauncher 通过 NSWorkspace 启动该包，禁止应用实例替换并保留回调
+返回的 NSRunningApplication；实际 bundle URL、标识及 executable URL 必须匹配。
+启动日志仍由原进程最早入口重定向到原 launcher 创建的文件。回调超时保持
+原 launch actor，清理只接受同一应用对象确认的终止；该 typed observation 不含
+macOS 未提供的退出码。权限证据必须另外读取实际 responsibility PID，包路径和
+父进程本身均不能证明权限归属。该路径不改变 Linux 的原子进程退出契约。
 分别在 run-owned ephemeral storage 中通过认证产生设备与密钥。`ephemeral` 表示
 运行结束回收，不能在场景重启时删除。Station 保留新账号及 Authority 审计记录，
 客户端会话、进程、端口和本地存储必须全部释放。
@@ -232,7 +249,7 @@ test-only path不能成为production fallback。
 | `TauriDriver._launch_app()` | 本机 launch 与 W3C client 耦合 | Acceptance Infra | launcher-neutral `TauriDriver` |
 | `127.0.0.1:<port>` | 默认等同 orchestrator localhost | Acceptance Infra | run-scoped endpoint/tunnel lease |
 | macOS AppKit/CoreGraphics methods 位于 Chat runner | 平台机制污染业务 Gate | Desktop platform injection | `NativeDesktopAdapter` |
-| 本机 development Gate 无条件激活 app 并发布 global HID | 抢占用户鼠标、键盘和 frontmost app | Desktop input policy | 默认 `semantic-nonintrusive`；隔离 cell 才允许 `exclusive-native-input` |
+| 本机 development Gate 无条件激活 app 并发布 global HID | 抢占用户鼠标、键盘和 frontmost app | Desktop input policy | 默认 `semantic-nonintrusive`；原生输入须隔离 cell，或 D-22 明确授权的共享控制台开发验证 |
 | 本机 `.local/acceptance/bin` | 无远端 source/binary identity | Desktop platform injection | source staging + binary attestation |
 | `deploy.sh` 内嵌 source push/fetch | Git 增量同步能力与 Station/Relay role lifecycle 耦合 | Deployment/Acceptance Infra | role-neutral remote source-sync contract |
 | 本机 process/storage cleanup | 无远端 crash/SSH disconnect 回收 | Acceptance Infra + cell injection | remote lease + TTL reaper + cleanup audit |

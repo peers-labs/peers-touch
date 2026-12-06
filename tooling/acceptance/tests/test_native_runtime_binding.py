@@ -22,6 +22,7 @@ from tooling.acceptance.drivers.native.base import (
     NativeInputMode,
     NativeKey,
     admit_local_native_input_mode,
+    local_native_input_authorization,
     resolve_native_input_mode,
 )
 from tooling.acceptance.drivers.native.runtime import (
@@ -177,6 +178,44 @@ class SyntheticRemoteNativeLifecycle:
 
 
 class NativeDesktopAdapterInputTest(unittest.TestCase):
+    def test_prepared_macos_bundle_is_reobserved_before_launch_and_identity(self) -> None:
+        import plistlib
+        from tooling.acceptance.input_owners.installed_inputs import application_bundle_input
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            app = root / ".local/Observed.app"
+            (app / "Contents/MacOS").mkdir(parents=True)
+            binary = app / "Contents/MacOS/actual"
+            binary.write_bytes(b"current-source-executable")
+            binary.chmod(0o755)
+            with (app / "Contents/Info.plist").open("wb") as stream:
+                plistlib.dump({
+                    "CFBundleIdentifier": "com.peers.touch.desktop.dev2",
+                    "CFBundleExecutable": "actual", "CFBundlePackageType": "APPL",
+                }, stream)
+            binding = object.__new__(LocalMacOSRuntimeBinding)
+            binding._binary = binary
+            binding._binary_sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
+            binding._application_bundle = application_bundle_input(app)
+            binding._use_make = False
+            binding._source_snapshot = {"commit": "a" * 40, "workspaceDigest": "clean"}
+            spec = {
+                "worktree": str(root), "webdriver_port": 4445, "gateway_port": 3140,
+                "profile": "three", "storage_root": str(root / "storage"),
+            }
+            with patch("tooling.acceptance.drivers.native.runtime.REPO_ROOT", root), patch.object(
+                binding, "_verify_source_snapshot",
+            ):
+                binding._verify_application_bundle()
+                session = binding._create_session("alice", spec, {})
+                self.assertEqual(session.launcher.application_bundle, binding._application_bundle)
+                self.assertEqual(binding.binary_identity()["sha256"], binding._binary_sha256)
+                (app / "unexpected").write_bytes(b"unattested-resource")
+                with self.assertRaisesRegex(DriverError, "bundle identity is invalid"):
+                    binding._create_session("alice", spec, {})
+                with self.assertRaisesRegex(DriverError, "bundle identity is invalid"):
+                    binding.binary_identity()
+
     def test_native_input_mode_defaults_to_non_intrusive(self) -> None:
         self.assertEqual(
             resolve_native_input_mode(None),
@@ -235,6 +274,62 @@ class NativeDesktopAdapterInputTest(unittest.TestCase):
             ),
             NativeInputMode.EXCLUSIVE_NATIVE_INPUT,
         )
+
+    def test_shared_console_requires_development_and_operator_authorization(self) -> None:
+        self.assertEqual(admit_local_native_input_mode(
+            "exclusive-native-input", "shared-user-session",
+            execution_policy="development", operator_authorization="user:current-mac-use",
+        ), NativeInputMode.EXCLUSIVE_NATIVE_INPUT)
+        for policy, authorization in (
+            ("acceptance", "user:current-mac-use"), ("development", ""), ("development", " "),
+        ):
+            with self.subTest(policy=policy, authorization=authorization):
+                with self.assertRaisesRegex(RuntimeError, "NATIVE_INPUT_ISOLATION_REQUIRED"):
+                    admit_local_native_input_mode(
+                        "exclusive-native-input", "shared-user-session",
+                        execution_policy=policy, operator_authorization=authorization,
+                    )
+        with self.assertRaisesRegex(RuntimeError, "NATIVE_INPUT_ISOLATION_REQUIRED"):
+            admit_local_native_input_mode(
+                "exclusive-native-input", "invented-session",
+                execution_policy="development", operator_authorization="user:current-mac-use",
+            )
+
+    def test_parent_policy_overrides_ambient_development_authorization(self) -> None:
+        with patch.dict(os.environ, {
+            "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
+            "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "user:current-mac-use",
+            "PT_ACCEPTANCE_E2E_PREFLIGHT": json.dumps({"executionPolicy": "acceptance"}),
+        }, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "NATIVE_INPUT_ISOLATION_REQUIRED"):
+                admit_local_native_input_mode(
+                    "exclusive-native-input", "shared-user-session",
+                    **local_native_input_authorization(),
+                )
+
+    def test_shared_local_binding_records_actual_isolation(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        import time
+        lease = NativeConsoleLease("binding-test", time.time() + 30)
+        lease.acquire()
+        self.addCleanup(lease.release)
+        with patch.dict(os.environ, {
+            "PT_ACCEPTANCE_NATIVE_DEV": "1",
+            "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
+            "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
+            "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": " shared-user-session ",
+            "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "user:current-mac-use",
+            "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": json.dumps(lease.reference),
+        }, clear=True), patch.object(
+            LocalMacOSRuntimeBinding.__bases__[0], "binding_proof_evidence", return_value={},
+        ):
+            binding = LocalMacOSRuntimeBinding()
+            evidence = binding.binding_proof_evidence()["desktopInput"]
+            self.assertEqual(evidence["isolation"], "shared-user-session")
+            self.assertEqual(evidence["executionPolicy"], "development")
+            self.assertEqual(evidence["operatorAuthorizationRef"], "user:current-mac-use")
+            from tooling.acceptance.core.redaction import redact_value
+            self.assertEqual(redact_value(evidence)["operatorAuthorizationRef"], "user:current-mac-use")
 
     def test_drag_mouse_posts_interpolated_drag_events_with_timing(self) -> None:
         adapter = Mock(spec=NativeDesktopAdapter)

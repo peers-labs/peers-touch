@@ -109,15 +109,18 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
     }
   };
   const cancel = async (clearAccount = false) => {
+    const revision = session.current.revision;
     const active = session.current.start;
     if (active) await channelActions.cancelProvisioning(active.sessionId, active.jobId);
+    if (!session.current.open || revision !== session.current.revision || session.current.start !== active) return false;
     session.current.start = null;
     setStart(null);
     setSnapshot(null);
     if (clearAccount) setAccountSnapshot(null);
+    return true;
   };
   const begin = async (resume: boolean, restoreOnly = false, forceLogin = false) => {
-    if (host.binding) return;
+    if (host.binding || !session.current.open) return;
     const revision = session.current.revision;
     const next = await channelActions.startProvisioning({
       appName: draft.name.trim(), appDescription: host.draft.description.trim(),
@@ -237,6 +240,7 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
   const onAction = (action: LarkBindingAction) => {
     if (action === 'close') {
       session.current.open = false;
+      session.current.revision++;
       const active = session.current.start;
       session.current.start = null;
       host.onBack();
@@ -253,11 +257,11 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
         else if (action === 'check' && entry === 'direct') await check();
         else if (action === 'connect') await connect();
         else if (action === 'direct' && snapshot?.status === 'account_ready') {
-          await cancel();
+          if (!await cancel()) return;
           setEntry('direct'); setMode('existing'); setValidation(null);
         }
         else if (action === 'back' || action === 'change-account') {
-          await cancel(action === 'change-account');
+          if (!await cancel(action === 'change-account')) return;
           setEntry('account'); setMode('managed'); setValidation(null);
           setDraft(current => ({ ...current, appId: '', appSecret: '' }));
           if (action === 'change-account') await begin(false, false, true);

@@ -4,15 +4,33 @@ import type { AuthAction, AuthField, AuthProvider, AuthSurfaceProps } from './au
 import './auth.css';
 
 /** Shared presentation only. Hosts supply identity, drafts, responses and intents. */
-export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps) {
+export function AuthSurface({ model: m, intents: i, t, brand, feedback }: AuthSurfaceProps) {
   const root = useRef<HTMLElement>(null);
   const busy = ['opening', 'waiting', 'initializing'].includes(m.oauth.phase);
   const stationView = ['stations', 'station-add', 'station-preview', 'station-added'].includes(m.view);
+  const validationFields: Partial<Record<string, AuthField>> = {
+    emailInvalid: 'email', passwordInvalid: 'password', nameInvalid: 'name',
+    pinInvalid: 'pin', pinMismatch: 'confirmPin', addressInvalid: 'address',
+  };
+  const invalidField = m.notice && validationFields[m.notice.key];
+  const noticeMessage = m.notice ? [m.notice.detail, t(m.notice.key)].filter(Boolean).join(' · ') : '';
+  const occurrence = m.notice && !invalidField ? `${m.view}:${m.notice.key}:${m.notice.detail ?? ''}` : undefined;
+  const noticeTone = m.notice?.tone;
+  const noticeCategory = m.notice?.key === 'providersUnavailable' ? 'function' : 'process';
+  useEffect(() => () => { feedback?.resolveNotice('auth.surface.notice'); }, [feedback, occurrence]);
+  useEffect(() => {
+    if (!occurrence) return;
+    feedback?.notify({
+      id: 'auth.surface.notice', dedupeKey: occurrence, message: noticeMessage,
+      tone: noticeTone === 'error' ? 'danger' : noticeTone === 'success' ? 'success' : 'neutral',
+      category: noticeCategory, duration: 0, dismissLabel: t('dismissNotice'),
+    });
+  }, [feedback, occurrence, noticeMessage, noticeTone, noticeCategory]);
   useEffect(() => {
     if (!m.focus) return;
     const target = m.focus.target;
     const frame = requestAnimationFrame(() => {
-      root.current?.querySelector<HTMLElement>(`[data-auth-focus="${target}"]`)?.focus({ preventScroll: true });
+      root.current?.querySelector<HTMLElement>(`[data-auth-focus="${target}"]`)?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [m.focus?.target, m.focus?.sequence]);
@@ -29,8 +47,10 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
   const input = (field: AuthField, label: string, placeholder?: string, type = 'text') => {
     const Input = field === 'password' ? PasswordField : TextField;
     return (
-    <Field fieldId={`auth-${field}`} label={label}>
-      <Input data-auth-focus={field} type={type} value={m.drafts[field]}
+    <Field fieldId={`auth-${field}`} label={label}
+      description={field === 'password' && m.view === 'signin' ? t('passwordRecoveryHelp') : undefined}
+      validation={invalidField === field ? { state: 'invalid', message: t(m.notice!.key) } : undefined}>
+      <Input data-auth-focus={field} aria-label={label} type={type} value={m.drafts[field]}
         {...(field === 'password' ? { revealLabels: { show: t('showPassword'), hide: t('hidePassword') } } : {})}
         autoComplete={field === 'password' ? m.view === 'register' ? 'new-password' : 'current-password' : field === 'email' ? 'email' : 'off'}
         placeholder={placeholder} density="comfortable"
@@ -58,15 +78,14 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
     const name = provider === 'google' ? 'Google' : 'GitHub';
     const phase = m.oauth.provider === provider ? m.oauth.phase : 'idle';
     const missing = m.unavailableProviders?.includes(provider);
-    const loadFailed = missing && !!m.providerLoad?.error;
     const pending = ['opening', 'waiting', 'initializing'].includes(phase) || !!m.providerLoad?.pending;
-    const label = t(m.providerLoad?.pending ? 'providersLoading' : loadFailed ? 'providersRetry'
+    const label = t(m.providerLoad?.pending ? 'providersLoading'
       : phase === 'idle' ? 'continueWith' : phase === 'error' ? 'oauthRetry'
       : phase === 'success' ? 'oauthSuccess' : phase, { provider: name });
-    const error = phase === 'error' || loadFailed;
+    const error = phase === 'error';
     const unavailable = m.providerLoad?.pending ? { kind: 'disabled' as const, reason: t('providersLoading') }
       : busy || m.pending || phase === 'success' ? { kind: 'disabled' as const, reason: t('authBusy') }
-      : missing && !loadFailed ? { kind: 'disabled' as const, reason: t('providersUnavailable') }
+      : missing ? { kind: 'disabled' as const, reason: t('providersUnavailable') }
       : m.reauth && m.account?.provider !== provider ? { kind: 'disabled' as const, reason: t('originalProvider') } : undefined;
     return (
       <div className="ptc-auth-provider" key={provider} data-auth-provider={provider}
@@ -76,14 +95,14 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
           availability={unavailable} tone={error ? 'danger' : 'neutral'}
           aria-label={label} aria-describedby={error ? 'auth-notice' : undefined}
           title={error && m.notice ? `${m.notice.detail ?? ''} ${t(m.notice.key)}` : undefined}
-          onActivate={() => loadFailed ? i.onAction('retry-providers') : i.onProvider(provider)}>
+          onActivate={() => i.onProvider(provider)}>
           <span className="ptc-auth-provider-content">
             <span className="ptc-auth-provider-icon">
               {pending ? <Spin size="small" /> : phase === 'success' ? <Icon iconId="check" />
                 : error ? <Icon iconId="refresh-cw" /> : <BrandMark brandId={provider} size={18} />}
             </span>
             <span className="ptc-auth-truncate">{label}</span>
-            <span className="ptc-auth-provider-icon" aria-hidden="true">{phase === 'idle' && !loadFailed && !m.providerLoad?.pending && <Icon iconId="arrow-up-right" size={15} />}</span>
+            <span className="ptc-auth-provider-icon" aria-hidden="true">{phase === 'idle' && !missing && !m.providerLoad?.pending && <Icon iconId="arrow-up-right" size={15} />}</span>
           </span>
         </Button>
         {(['opening', 'waiting', 'initializing', 'error'].includes(phase)) && (
@@ -99,11 +118,6 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
       {m.view === 'register' && input('name', t('name'), t('namePlaceholder'))}
       {input('email', t('email'), t('emailPlaceholder'), 'email')}
       {m.view !== 'reset' && input('password', t('password'), t('passwordPlaceholder'), 'password')}
-      {m.view === 'signin' && <div className="ptc-auth-inline-end">
-        <Button actionId="auth.reset" emphasis="inline" density="compact"
-          availability={m.capabilities?.reset === false ? { kind: 'disabled', reason: t('resetUnavailable') } : availability}
-          onActivate={() => i.onAction('reset')}>{t('forgotPassword')}</Button>
-      </div>}
       <Button actionId="auth.submit" data-auth-focus="submit" density="comfortable" emphasis="primary" fullWidth
         availability={m.pending ? { kind: 'disabled', reason: t('submitPending') } : availability}
         onActivate={() => i.onAction('submit')}>
@@ -122,7 +136,7 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
   const candidate = m.stationCandidate ?? m.station;
   const preview = candidate && (
     <div className="ptc-auth-station-detail">
-      <div className="ptc-auth-station-detail-title"><Icon iconId="globe" size={20} />
+      <div className="ptc-auth-station-detail-title"><Icon iconId="server" size={20} />
         <strong title={candidate.name}>{candidate.name}</strong><span className="ptc-auth-dot" /></div>
       <p className="ptc-auth-address" title={candidate.address}>{candidate.address}</p>
       <p className="ptc-auth-detail-help">{t('connectionOnly')}</p>
@@ -156,15 +170,28 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
     case 'signin':
       body = <>{m.reauth && identity}
         <Segmented label={t('signIn')} fullWidth density="normal" value={m.signinMode}
-          options={[{ value: 'quick', label: t('quick'), availability }, { value: 'email', label: t('emailTab'), availability }]}
+          options={[{ value: 'quick', label: t('quick'), availability: m.reauth && m.account?.provider === 'email'
+            ? { kind: 'disabled', reason: t('originalProvider') } : availability },
+          { value: 'email', label: t('emailTab'), availability: m.reauth && m.account?.provider !== 'email'
+            ? { kind: 'disabled', reason: t('originalProvider') } : availability }]}
           onValueChange={value => i.onAction(value)} />
         <div className="ptc-auth-login-methods">
-          {m.signinMode === 'quick' ? <div className="ptc-auth-provider-list">{providerAction('google')}{providerAction('github')}</div> : emailForm()}
+          <div className="ptc-auth-method-panel ptc-auth-quick-panel" data-active={m.signinMode === 'quick'}
+            aria-hidden={m.signinMode !== 'quick'} inert={m.signinMode !== 'quick'}>
+            <div className="ptc-auth-provider-list">{providerAction('google')}{providerAction('github')}</div>
+            <div className="ptc-auth-method-help">
+              {m.providerLoad?.error ? <>{action('retry-providers', t('reloadProviders'), false, <Icon iconId="refresh-cw" size={15} />)}
+                <p>{t('providersRecoveryHelp')}</p></> : <>
+                <p>{t('browserAuthorization')}</p>
+                {!m.reauth && <p>{t('firstAccountHelp')}</p>}
+              </>}
+            </div>
+          </div>
+          <div className="ptc-auth-method-panel" data-active={m.signinMode === 'email'}
+            aria-hidden={m.signinMode !== 'email'} inert={m.signinMode !== 'email'}>
+            {emailForm()}
+          </div>
         </div>
-        {!m.reauth && <div className="ptc-auth-register-link"><span>{t('noAccount')}</span>
-          <Button actionId="auth.register" emphasis="inline" density="compact"
-            availability={m.capabilities?.register === false ? { kind: 'disabled', reason: t('registerUnavailable') } : availability}
-            onActivate={() => i.onAction('register')}>{t('register')}</Button></div>}
       </>; break;
     case 'register': case 'reset': body = emailForm(); break;
     case 'pin': case 'relink-pin': case 'set-pin':
@@ -197,7 +224,7 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
           availability={!station.online ? { kind: 'disabled', reason: t('offlineReason') } : undefined}
           onActivate={() => i.onStation(station.id, station.routeId)}>
           <span className="ptc-auth-row-content">
-            <span className="ptc-auth-station-symbol"><Icon iconId="globe" size={19} /></span>
+            <span className="ptc-auth-station-symbol"><Icon iconId="server" size={19} /></span>
             <span className="ptc-auth-row-text"><strong title={station.name}>{station.name}</strong>
               <span title={station.address}>{station.address}</span></span>
             <span className="ptc-auth-row-state" data-current={m.station?.id === station.id}>
@@ -205,10 +232,11 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
             </span><Icon iconId="chevron-right" size={15} />
           </span>
         </Button>)}
-        {!m.stations.length && <div className="ptc-auth-empty"><Icon iconId="globe" size={24} /><strong>{t('emptyStations')}</strong><p>{t('emptyStationsHelp')}</p></div>}
+        {!m.stations.length && <div className="ptc-auth-empty"><Icon iconId="server" size={24} /><strong>{t('emptyStations')}</strong><p>{t('emptyStationsHelp')}</p></div>}
       </div><div className="ptc-auth-separated">{action('add-station', t('addStation'), false, <Icon iconId="plus" size={16} />)}</div></>; break;
     case 'station-add':
       body = <div className="ptc-auth-form">
+        <p className="ptc-auth-detail-help">{t('addressSourceHelp')}</p>
         {input('address', t('address'), 'https://station.example.com')}
         <p className="ptc-auth-detail-help">{t('addressHint')}</p>
         <Button actionId="auth.check-station" density="comfortable" fullWidth emphasis="primary"
@@ -250,18 +278,17 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
           <Button actionId="auth.back" className="ptc-auth-back" emphasis="quiet" density="compact" leading={<Icon iconId="arrow-left" size={15} />}
             onActivate={() => i.onAction('back')}>{t('back')}</Button>}
       </header>
+      <div className="ptc-auth-brand">
+        <img className="ptc-auth-brand-logo" src={brand.logoSrc} alt={brand.name} width={96} height={96} />
+      </div>
       <div className="ptc-auth-scroll">
         <div className="ptc-auth-main">
           <div className="ptc-auth-hero">
-            <div className="ptc-auth-brand"><img className="ptc-auth-brand-logo" src={brand.logoSrc} alt={brand.name} width={96} height={96} /></div>
             <h1 tabIndex={-1} data-auth-focus="heading">{m.heading?.title ?? t(hero[0])}</h1>
             <p>{m.heading?.description ?? t(hero[1])}</p>
           </div>
           <div className="ptc-auth-body">{body}</div>
-          <div id="auth-notice" className="ptc-auth-notice" data-tone={m.notice?.tone} aria-live="polite">
-            {m.notice && <><span>{m.notice.tone === 'success' ? <Icon iconId="check" size={15} /> : m.notice.tone === 'error' ? <Icon iconId="refresh-cw" size={15} /> : <Icon iconId="globe" size={15} />}</span>
-              <p>{m.notice.detail && <strong>{m.notice.detail} · </strong>}{t(m.notice.key)}</p></>}
-          </div>
+          <span id="auth-notice" className="pt-sr-only">{noticeMessage}</span>
         </div>
       </div>
       <footer className="ptc-auth-footer">
@@ -269,11 +296,12 @@ export function AuthSurface({ model: m, intents: i, t, brand }: AuthSurfaceProps
             leading={<Icon iconId="globe" size={15} />} aria-label={m.language === 'zh' ? 'Switch to English' : '切换为中文'}
             onActivate={() => i.onAction('toggle-language')}>{m.language === 'zh' ? 'EN' : '中'}</Button>
           {!stationView && <Button actionId="auth.stations" data-auth-focus="station" emphasis="quiet" density="compact"
-            className="ptc-auth-footer-control ptc-auth-footer-station" leading={<Icon iconId="globe" size={15} />}
+            className="ptc-auth-footer-control ptc-auth-footer-station" leading={<Icon iconId="server" size={15} />}
             availability={availability} onActivate={() => i.onAction('stations')}>
             <span className="ptc-auth-footer-station-content">
               <span title={m.station?.name}>{m.station?.name ?? t('chooseStation')}</span>
-              {m.station && <span className="ptc-auth-dot" data-online={m.station.online} />}
+              {m.station && <span className="ptc-auth-dot" data-online={m.station.online}
+                role="img" aria-label={t(m.station.online ? 'connected' : 'offline')} />}
               <Icon iconId="chevron-down" size={13} /></span>
           </Button>}
       </footer>

@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UIProvider } from '@peers-touch/ui';
+import { UIProvider, createFeedbackChannel, type FeedbackChannel } from '@peers-touch/ui';
 import { RecoverySurface } from './RecoverySurface';
 import type { RecoveryModel, RecoverySurfaceProps } from './recovery.types';
 
@@ -9,11 +9,11 @@ const base: RecoveryModel = {
   identityReady: true, statusKnown: true, exists: true, protectionReady: true,
   pending: null, statusError: null, operationError: null, loading: false, creating: false, restoring: false,
 };
-let root: Root, container: HTMLDivElement;
+let root: Root, container: HTMLDivElement, feedback: FeedbackChannel;
 const backup = vi.fn(), refresh = vi.fn(), restore = vi.fn();
 function render(model: Partial<RecoveryModel> = {}, props: Partial<RecoverySurfaceProps> = {}) {
-  act(() => root.render(<UIProvider><RecoverySurface model={{ ...base, ...model }} locale="zh-CN"
-    words={null} phraseSaved={false} generating={false} phraseError={null} restored={false}
+  act(() => root.render(<UIProvider feedback={feedback}><RecoverySurface model={{ ...base, ...model }} locale="zh-CN"
+    feedback={feedback} words={null} phraseSaved={false} generating={false} phraseError={null} restored={false}
     onGenerate={() => {}} onSavedChange={() => {}} onCopy={() => {}}
     onBackup={backup} onRefresh={refresh} onRestore={restore} onRestoreInputChange={() => {}} {...props}
   /></UIProvider>));
@@ -23,6 +23,7 @@ const disabled = (selector: string) => button(selector).getAttribute('aria-disab
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  feedback = createFeedbackChannel();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -57,7 +58,8 @@ describe('Recovery rendered actions and feedback', () => {
   it('keeps confirmed upload visible and offers only a status read after a read failure', async () => {
     render({ statusError: 'Station offline' });
     expect(container.querySelector('[data-recovery-upload]')?.textContent).toBe('已上传');
-    await act(async () => button('[data-recovery-status-error] button').click());
+    expect(container.querySelector('[data-notice-id="recovery.status.failure"]')).not.toBeNull();
+    await act(async () => button('[data-recovery-status-retry]').click());
     expect(refresh).toHaveBeenCalledOnce();
     expect(backup).not.toHaveBeenCalled();
   });
@@ -68,9 +70,9 @@ describe('Recovery rendered actions and feedback', () => {
       revisionId: 'reserved', recoveryEpoch: 1, receiptVerified: true, issue,
     }, operationError: { operation: 'backup', ...issue } });
     expect(container.textContent).toContain('恢复保护服务尚未启动');
-    expect(container.querySelectorAll('[data-recovery-backup-issue]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-notice-id="recovery.backup.failure"]')).toHaveLength(1);
     render();
-    expect(container.querySelector('[data-recovery-backup-issue]')).toBeNull();
+    expect(container.querySelector('[data-notice-id="recovery.backup.failure"]')).toBeNull();
     expect(disabled('[data-recovery-restore-open]')).toBe(false);
   });
 
@@ -110,7 +112,7 @@ describe('Recovery rendered actions and feedback', () => {
     render({ statusError: 'Station offline', pending: {
       revisionId: 'reserved', recoveryEpoch: 1, receiptVerified: true,
     } });
-    const retry = button('[data-recovery-status-error] button');
+    const retry = button('[data-recovery-status-retry]');
     act(() => retry.click());
     expect(retry.getAttribute('aria-busy')).toBe('true');
     expect(disabled('[data-recovery-backup-create]')).toBe(false);

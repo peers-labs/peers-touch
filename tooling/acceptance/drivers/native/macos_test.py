@@ -12,8 +12,10 @@ from unittest import mock
 
 from tooling.acceptance.core.errors import BlockedError, DriverError, NativeInputBlocked
 from tooling.acceptance.drivers.native.base import (
+    LocalNativeInputIdentity,
     NativeControlSnapshot,
     NativeInputMode,
+    NativeInputIsolation,
 )
 from tooling.acceptance.drivers.native.macos import (
     MacOSNativeDesktopAdapter,
@@ -21,6 +23,7 @@ from tooling.acceptance.drivers.native.macos import (
     _ACCESSIBILITY_PROBE,
     _FILE_CHOOSER_SELECTION_PROBE,
     _NATIVE_AX_SUPPORT,
+    _STATUS_ITEM_PROBE,
 )
 
 
@@ -97,9 +100,16 @@ for index in range(2):
     window.orderBack_(None)
     windows.append(window)
 
+focus_requested = len(sys.argv) > 2 and sys.argv[2] == "focus"
+if focus_requested:
+    windows[0].makeKeyAndOrderFront_(None)
+    windows[0].makeFirstResponder_(fields[0])
+    app.activateIgnoringOtherApps_(True)
+
 class Owner(Foundation.NSObject):
     def tick_(self, timer):
-        (root / "ready").touch()
+        if not focus_requested or (app.isActive() and windows[0].isKeyWindow()):
+            (root / "ready").touch()
         if (root / "change").exists() and not (root / "changed").exists():
             for window in windows:
                 window.setTitle_("Changed fixture title")
@@ -117,6 +127,64 @@ app.run()
 
 @unittest.skipUnless(sys.platform == "darwin", "requires real macOS Accessibility")
 class MacOSAccessibilityResponsivenessTests(unittest.TestCase):
+    def test_real_focused_window_uses_ax_identity_not_window_boolean(self):
+        probe = _NATIVE_AX_SUPPORT + r"""
+reads = AXReadSession(application_services, core_foundation, deadline=time.monotonic() + 2.5)
+application = application_services.AXUIElementCreateApplication(int(sys.argv[1]))
+windows_value = None
+try:
+    windows_value = copy_attribute(application, "AXWindows", required=True)
+    windows = array_items(windows_value)
+    assert len(windows) == 2
+    main = next(window for window in windows if copied_boolean(window, "AXMain"))
+    other = next(window for window in windows if not copied_boolean(window, "AXMain"))
+    assert copied_text(main, "AXTitle") == copied_text(other, "AXTitle")
+    assert reads.window_is_focused(application, main)
+    assert not reads.window_is_focused(application, other)
+    assert not reads.window_is_focused(application, None)
+    control = read_control(int(sys.argv[1]))
+    assert control["frontmost"] and control["mainWindow"] and control["focusedWindow"], control
+    assert control["actualFrontmostPid"] == int(sys.argv[1]), control
+    assert control["controlWindowMatchesFocused"], control
+    print(json.dumps({"matchingWindow": True, "differentWindow": False, "absentWindow": False}))
+finally:
+    if windows_value:
+        core_foundation.CFRelease(windows_value)
+    core_foundation.CFRelease(application)
+"""
+        with tempfile.TemporaryDirectory(prefix="pt-ax-window-focus-") as directory:
+            root = Path(directory)
+            with (root / "owner.log").open("w+") as log:
+                child = subprocess.Popen(
+                    (sys.executable, "-c", _OBJECT_IDENTITY_OWNER, str(root), "focus"),
+                    stdout=log, stderr=log,
+                )
+                try:
+                    end = time.monotonic() + 5
+                    while not (root / "ready").exists():
+                        if child.poll() is not None or time.monotonic() >= end:
+                            log.seek(0)
+                            self.fail(f"AppKit focus fixture did not become ready: {log.read()}")
+                        time.sleep(0.01)
+                    result = subprocess.run(
+                        (sys.executable, "-c", probe, str(child.pid)),
+                        capture_output=True, text=True, timeout=3,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout), {
+                        "matchingWindow": True, "differentWindow": False, "absentWindow": False,
+                    })
+                    legacy = subprocess.run(
+                        (sys.executable, "-c", _ACCESSIBILITY_PROBE, str(child.pid)),
+                        capture_output=True, text=True, timeout=3,
+                    )
+                    self.assertEqual(legacy.returncode, 0, legacy.stderr)
+                    self.assertTrue(json.loads(legacy.stdout)["focusedWindow"])
+                finally:
+                    if child.poll() is None:
+                        child.terminate()
+                    child.wait(timeout=3)
+
     def test_real_cf_equal_distinguishes_same_title_windows_and_same_role_controls(self):
         probe = _NATIVE_AX_SUPPORT + r"""
 core_foundation.CFEqual.argtypes = [CFRef, CFRef]
@@ -355,14 +423,46 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
         self.process_patch.start()
         self.addCleanup(self.process_patch.stop)
 
+    @unittest.skipUnless(sys.platform == "darwin", "Requires the macOS AppleScript compiler")
+    def test_unicode_status_and_geometry_scripts_compile_without_native_actions(self) -> None:
+        scripts = []
+        ast.parse(_STATUS_ITEM_PROBE)
+        with mock.patch(
+            "tooling.acceptance.drivers.native.macos.subprocess.run",
+            return_value=mock.Mock(stdout='{"pressed":true}'),
+        ) as run:
+            self.adapter._run_status_item(123, '电脑操作 "目标"', "查看镜像")
+        self.assertEqual(run.call_args.args[0][-2:], ('电脑操作 "目标"', "查看镜像"))
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
+        with mock.patch(
+            "tooling.acceptance.drivers.native.macos.subprocess.run",
+            return_value=mock.Mock(returncode=0, stdout="", stderr=""),
+        ) as run:
+            adapter.change_document_window(123, '草稿 "目标" \\ 文档', position=(10, 20))
+            scripts.append(run.call_args.args[0][2])
+        with tempfile.TemporaryDirectory() as directory:
+            for index, script in enumerate(scripts):
+                with self.subTest(index=index):
+                    self.assertNotIn(r"\u", script)
+                    compiled = subprocess.run(
+                        ("osacompile", "-o", str(Path(directory) / f"{index}.scpt"), "-"),
+                        input=script, capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(compiled.returncode, 0, compiled.stderr)
+
     def test_status_item_snapshot_parses_accessibility_contract(self) -> None:
         with mock.patch.object(
             self.adapter,
-            "_run_osascript",
-            return_value=(
-                "AXMenuBarItem\tAXMenuExtra\t\tPeers Touch\t"
-                "831\t4.5\t62\t24\tShow Peers Touch|Quit"
-            ),
+            "_run_status_item",
+            return_value={
+                "role": "AXMenuBarItem", "subrole": "AXMenuExtra",
+                "title": "", "help": "Peers Touch",
+                "position": [831, 4.5], "size": [62, 24],
+                "menuItems": ["Show Peers Touch", "Quit"],
+            },
         ):
             snapshot = self.adapter.status_item_snapshot(
                 123,
@@ -383,12 +483,18 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
         )
 
     def test_position_main_window_targets_exact_process(self) -> None:
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
         with mock.patch.object(
-            self.adapter,
+            adapter, "_validated_process_id", return_value=123,
+        ), mock.patch.object(
+            adapter,
             "_accessibility",
             return_value={"operation": "position"},
         ) as run:
-            self.adapter.position_main_window(123, (0.0, 32.0))
+            adapter.position_main_window(123, (0.0, 32.0))
 
         process_id, operation, position = run.call_args.args
         self.assertEqual(process_id, 123)
@@ -433,8 +539,7 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
         with (
             mock.patch.object(
                 self.adapter,
-                "_run_osascript",
-                return_value="",
+                "press_status_item_menu",
             ) as run,
             mock.patch.object(
                 self.adapter,
@@ -449,13 +554,53 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
             )
 
         self.assertEqual(result["windowCount"], 1)
-        self.assertIn("click targetItem", run.call_args.args[0])
-        self.assertIn("Show Peers Touch", run.call_args.args[0])
+        run.assert_called_once_with(
+            123, expected_help="Peers Touch", menu_item_title="Show Peers Touch",
+        )
         wait.assert_called_once_with(
             123,
             expected_visible=True,
             timeout_seconds=10.0,
         )
+
+    def test_semantic_mode_cannot_press_a_native_menu(self) -> None:
+        with mock.patch.object(self.adapter, "_run_status_item") as run:
+            with self.assertRaises(NativeInputBlocked):
+                self.adapter.press_status_item_menu(
+                    123, expected_help="Peers Touch", menu_item_title="Show Peers Touch",
+                )
+        run.assert_not_called()
+
+    def test_native_menu_failure_is_not_replayed_or_sent_to_applescript(self) -> None:
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
+        with (
+            mock.patch.object(adapter, "_validated_process_id", return_value=123),
+            mock.patch.object(adapter, "_run_status_item", side_effect=DriverError("unknown outcome")) as run,
+            mock.patch.object(adapter, "_run_osascript") as applescript,
+        ):
+            with self.assertRaisesRegex(DriverError, "unknown outcome"):
+                adapter.press_status_item_menu(
+                    123, expected_help="Peers Touch", menu_item_title="Show Peers Touch",
+                )
+        run.assert_called_once()
+        applescript.assert_not_called()
+
+    def test_status_item_rejects_foreign_identity_and_invalid_geometry(self) -> None:
+        value = {
+            "role": "AXMenuBarItem", "subrole": "", "title": "",
+            "help": "Peers Touch", "position": [831, 4.5],
+            "size": [62, 24], "menuItems": [],
+        }
+        for change in ({"help": "another app"}, {"size": [float("nan"), 24]},
+                       {"position": [True, 4.5]}, {"menuItems": None}):
+            with self.subTest(change=change), mock.patch.object(
+                self.adapter, "_run_status_item", return_value={**value, **change},
+            ):
+                with self.assertRaises(DriverError):
+                    self.adapter.status_item_snapshot(123, expected_help="Peers Touch")
 
     def test_hide_uses_native_close_button(self) -> None:
         with (
@@ -508,7 +653,10 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
             self.assertIn("timed out", self.adapter.focused_control(123).error)
 
     def test_activation_rejects_a_sibling_frontmost_process(self) -> None:
-        adapter = MacOSNativeDesktopAdapter(NativeInputMode.EXCLUSIVE_NATIVE_INPUT)
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
         with (
             mock.patch.object(adapter, "_validated_process_id", return_value=123),
             mock.patch(
@@ -533,9 +681,21 @@ class MacOSStatusItemAdapterTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_nonfinite_position_is_rejected_before_os_mutation(self) -> None:
-        with mock.patch.object(self.adapter, "_accessibility") as run:
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        adapter = MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
+        with mock.patch.object(
+            adapter, "_validated_process_id", return_value=123,
+        ), mock.patch.object(adapter, "_accessibility") as run:
             with self.assertRaisesRegex(DriverError, "position is invalid"):
-                self.adapter.position_main_window(123, (float("nan"), 32.0))
+                adapter.position_main_window(123, (float("nan"), 32.0))
+            run.assert_not_called()
+
+    def test_semantic_input_rejects_position_before_os_mutation(self) -> None:
+        with mock.patch.object(self.adapter, "_accessibility") as run:
+            with self.assertRaises(NativeInputBlocked):
+                self.adapter.position_main_window(123, (0.0, 32.0))
             run.assert_not_called()
 
     def test_unsupported_ax_list_selection_falls_back_without_faking_success(self) -> None:

@@ -5,7 +5,7 @@ import { RecoveryPresentation } from './RecoveryPresentation';
 import { messagingRecoveryService } from '../../services/messaging-recovery-service';
 import { currentRecoveryScopeGuard, useMessagingRecoveryStore } from '../../store/messagingRecovery';
 import { useSessionStore } from '../../store/session';
-import { notifySuccess } from '../../ui/feedback';
+import { feedbackChannel, notifySuccess } from '../../ui/feedback';
 
 export function RecoverySettings() {
   const actorPtid = useSessionStore(s => s.authenticated ? s.currentUser?.actorPtid : null);
@@ -95,9 +95,10 @@ function AuthenticatedRecoverySettings() {
     }
   }
 
-  return <RecoveryPresentation locale={i18n.language} model={{
+  return <RecoveryPresentation locale={i18n.language} feedback={feedbackChannel} model={{
     identityReady: recovery.identity?.ready === true, statusKnown: recovery.statusKnown,
     exists: recovery.exists, latestTime: recovery.latest?.createdAtUnixMs,
+    latestRevision: recovery.latest?.revision,
     protectionReady: recovery.protectionReady, pending: recovery.pending,
     statusError: recovery.statusError, operationError: recovery.operationError,
     loading: recovery.loading, creating: recovery.creating, restoring: recovery.restoring,
