@@ -1,6 +1,13 @@
-.ptc-bots { min-width: 0; }
-.ptc-bots-content { min-height: 168px; }
-.ptc-bots-content > .pt-empty { min-height: 168px; box-sizing: border-box; }
+.ptc-bots {
+  /* Match the Settings collection recipe in both native and prototype hosts. */
+  --pt-list-well: var(--sk-overlay, var(--pt-surface));
+  --pt-list-well-border: var(--pt-card-border);
+  --pt-list-well-radius: 12px;
+  --pt-list-row-y: 11px;
+  --pt-list-row-x: 0px;
+  --pt-list-body-x: 14px;
+  min-width: 0;
+}
 .ptc-bots-row { gap: var(--pt-space-sm); flex-wrap: wrap; box-sizing: border-box; }
 .ptc-bots-content > .ptc-bots-row:first-child { border-top: 0; }
 .ptc-bots-row > .pt-list-row-main { flex: 1 1 240px; }

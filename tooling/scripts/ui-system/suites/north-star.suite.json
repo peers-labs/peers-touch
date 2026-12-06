@@ -9965,7 +9965,7 @@
           "type": "computedStyle",
           "target": ".sk-identity-avatar",
           "prop": "marginTop",
-          "contains": "-38px"
+          "equals": "-38px"
         },
         {
           "id": "identity-avatar-white-ring",
@@ -10239,13 +10239,48 @@
       "title": "恢复卡片：未生成密钥的禁用按钮保留内部下边距",
       "level": "L3_DYNAMIC",
       "operations": [
-        { "op": "click", "target": "[data-rail-target='settings']" },
-        { "op": "click", "target": "[data-settings-group='general']" },
-        { "op": "click", "target": "[data-settings-section='privacy']" }
+        {
+          "op": "click",
+          "target": "[data-rail-target='settings']"
+        },
+        {
+          "op": "click",
+          "target": "[data-settings-group='general']"
+        },
+        {
+          "op": "click",
+          "target": "[data-settings-section='privacy']"
+        }
       ],
       "oracles": [
-        { "id": "initial-backup-disabled", "type": "attr", "target": "[data-action-id='security.backup-create']", "attr": "aria-disabled", "equals": "true" },
-        { "id": "card-edge-containment", "type": "craftBattery" }
+        {
+          "id": "initial-backup-disabled",
+          "type": "attr",
+          "target": "[data-recovery-backup-create]",
+          "attr": "aria-disabled",
+          "equals": "true"
+        },
+        {
+          "id": "card-edge-containment",
+          "type": "craftBattery"
+        },
+        {
+          "id": "initial-upload-neutral",
+          "type": "attr",
+          "target": "[data-recovery-upload]",
+          "attr": "data-tone",
+          "equals": "neutral"
+        },
+        {
+          "id": "initial-restore-disabled",
+          "type": "disabled",
+          "target": "[data-recovery-restore-open]"
+        },
+        {
+          "id": "no-default-warning-callout",
+          "type": "missing",
+          "target": "[data-recovery-surface] .pt-alert"
+        }
       ]
     },
     {
@@ -10258,53 +10293,138 @@
           "target": "[data-rail-target='settings']"
         },
         {
-          "op": "wait",
-          "ms": 150
+          "op": "click",
+          "target": "[data-settings-group='general']"
         },
         {
           "op": "click",
           "target": "[data-settings-section='privacy']"
         },
         {
-          "op": "wait",
-          "ms": 150
-        },
-        {
           "op": "clickGlobal",
           "target": "[data-privacy='pinLock']"
         },
         {
-          "op": "wait",
-          "ms": 100
+          "op": "click",
+          "target": "[data-recovery-generate]"
+        },
+        {
+          "op": "expect",
+          "id": "unsaved-backup-disabled",
+          "oracle": {
+            "type": "disabled",
+            "target": "[data-recovery-backup-create]"
+          }
         },
         {
           "op": "click",
-          "target": "[data-action-id='security.generate']"
+          "target": "[data-action-id='recovery-reveal']"
         },
         {
-          "op": "wait",
-          "ms": 700
+          "op": "waitFor",
+          "target": "[data-recovery-phrase]",
+          "state": "visible",
+          "timeout": 4000
+        },
+        {
+          "op": "expect",
+          "id": "phrase-24",
+          "oracle": {
+            "type": "count",
+            "target": "[data-recovery-phrase] [data-recovery-word]",
+            "equals": 24
+          }
         },
         {
           "op": "click",
-          "target": "[data-action-id='security.backup-create']"
+          "target": "[data-action-id='recovery-reveal']"
         },
         {
-          "op": "wait",
-          "ms": 800
+          "op": "expect",
+          "id": "phrase-hidden-before-backup",
+          "oracle": {
+            "type": "missing",
+            "target": "[data-recovery-phrase]"
+          }
+        },
+        {
+          "op": "click",
+          "target": "[data-recovery-saved]"
+        },
+        {
+          "op": "expect",
+          "id": "saved-acknowledged",
+          "oracle": {
+            "type": "attr",
+            "target": "[data-recovery-saved]",
+            "attr": "aria-checked",
+            "equals": "true"
+          }
+        },
+        {
+          "op": "click",
+          "target": "[data-recovery-backup-create]"
+        },
+        {
+          "op": "waitFor",
+          "target": "[data-recovery-upload][data-tone='success']",
+          "state": "visible",
+          "timeout": 4000
+        },
+        {
+          "op": "waitFor",
+          "target": "[data-recovery-protection][data-tone='success']",
+          "state": "visible",
+          "timeout": 4000
+        },
+        {
+          "op": "expect",
+          "id": "backup-created",
+          "oracle": {
+            "type": "textContains",
+            "target": "[data-recovery-upload]",
+            "contains": "已上传"
+          }
+        },
+        {
+          "op": "expect",
+          "id": "backup-state-success-color",
+          "oracle": {
+            "type": "computedStyle",
+            "scope": "global",
+            "target": "[data-recovery-upload][data-tone='success']",
+            "prop": "color",
+            "equals": "rgb(31, 125, 82)"
+          }
+        },
+        {
+          "op": "expect",
+          "id": "protection-confirmed",
+          "oracle": {
+            "type": "attr",
+            "target": "[data-recovery-protection]",
+            "attr": "data-tone",
+            "equals": "success"
+          }
+        },
+        {
+          "op": "expect",
+          "id": "no-pending-backup-progress",
+          "oracle": {
+            "type": "missing",
+            "target": "[data-recovery-backup-progress]"
+          }
         },
         {
           "op": "expect",
           "id": "generated-backup-card-edge",
-          "oracle": { "type": "craftBattery" }
+          "oracle": {
+            "type": "craftBattery"
+          }
         },
         {
           "op": "clickGlobal",
           "target": "[aria-label='自动锁定']"
-        },
-        {
-          "op": "wait",
-          "ms": 200
         },
         {
           "op": "expect",
@@ -10321,6 +10441,34 @@
         {
           "op": "press",
           "key": "Escape"
+        },
+        {
+          "op": "clickGlobal",
+          "target": "[data-recovery-restore-open]"
+        },
+        {
+          "op": "waitFor",
+          "target": "[data-recovery-restore-input]",
+          "state": "visible",
+          "timeout": 4000,
+          "scope": "global"
+        },
+        {
+          "op": "type",
+          "scope": "global",
+          "target": "[data-recovery-restore-input]",
+          "value": "a b c d e f g h i j k l m n o p q r s t u v w x"
+        },
+        {
+          "op": "clickGlobal",
+          "target": "[data-recovery-restore-submit]"
+        },
+        {
+          "op": "waitFor",
+          "target": "[data-recovery-restored]",
+          "state": "visible",
+          "timeout": 4000,
+          "scope": "global"
         }
       ],
       "oracles": [
@@ -10335,61 +10483,35 @@
           "target": "[aria-label='自动锁定']"
         },
         {
-          "id": "phrase-24",
-          "type": "count",
-          "target": "[data-phrase-words] li",
-          "equals": 24
-        },
-        {
-          "id": "backup-created",
-          "type": "textContains",
-          "target": ".sk-recovery-state",
-          "contains": "最近备份"
-        },
-        {
-          "id": "backup-state-backed-pine",
-          "type": "computedStyle",
-          "scope": "global",
-          "target": ".sk-recovery-state.is-backed .sk-recovery-dot",
-          "prop": "backgroundColor",
-          "equals": "rgb(47, 106, 80)"
-        },
-        {
           "id": "no-nested-warning-callout",
           "type": "missing",
           "scope": "global",
-          "target": ".sk-settings-section:has(.sk-recovery-state) .pt-alert"
+          "target": "[data-recovery-surface] .pt-alert"
         },
         {
           "id": "restore-entry-in-section-toolbar",
           "type": "exists",
           "scope": "global",
-          "target": ".pt-list-toolbar [data-action-id='security.restore-open']"
+          "target": ".ptc-recovery-heading [data-recovery-restore-open][data-emphasis='quiet']"
+        },
+        {
+          "id": "restore-committed-visible",
+          "type": "visible",
+          "target": "[data-recovery-restored]"
+        },
+        {
+          "id": "restore-form-retired",
+          "type": "missing",
+          "scope": "global",
+          "target": "[data-recovery-restore-input]"
+        },
+        {
+          "id": "phrase-retired-after-restore",
+          "type": "missing",
+          "target": "[data-recovery-phrase]"
         }
       ],
       "finalizers": [
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='security.restore-open']"
-        },
-        {
-          "op": "wait",
-          "ms": 200
-        },
-        {
-          "op": "type",
-          "scope": "global",
-          "target": "textarea.sk-restore-input",
-          "value": "a b c d e f g h i j k l m n o p q r s t u v w x"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='security.restore-confirm']"
-        },
-        {
-          "op": "wait",
-          "ms": 900
-        },
         {
           "op": "clickGlobal",
           "target": "[data-privacy='pinLock']"

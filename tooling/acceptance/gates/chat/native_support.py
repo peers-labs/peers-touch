@@ -798,11 +798,140 @@ def wait_until(
     raise GateError(f"timed out waiting for {description}{suffix}")
 
 
+def visible_recovery_state(client: TauriSession) -> dict[str, Any]:
+    value = client.execute_script(
+        """
+        const surface = document.querySelector('[data-recovery-surface]');
+        const shown = element => Boolean(
+          element?.isConnected && element.getClientRects().length
+          && getComputedStyle(element).visibility === 'visible'
+          && !element.closest('[inert], [aria-hidden="true"]')
+        );
+        const upload = surface?.querySelector('[data-recovery-upload]');
+        const protection = surface?.querySelector('[data-recovery-protection]');
+        const saved = surface?.querySelector('[data-recovery-saved]');
+        const backup = surface?.querySelector('[data-recovery-backup-create]');
+        const restored = surface?.querySelector('[data-recovery-restored]');
+        return {
+          surfacePresent: Boolean(surface?.isConnected),
+          surfaceVisible: shown(surface),
+          revision: upload?.getAttribute('data-recovery-revision') ?? null,
+          uploadConfirmed: shown(upload)
+            && upload.getAttribute('data-tone') === 'success',
+          protectionConfirmed: shown(protection)
+            && protection.getAttribute('data-tone') === 'success',
+          pending: shown(surface?.querySelector('[data-recovery-backup-progress]')),
+          saved: shown(saved) && saved.checked === true,
+          backupDisabled: shown(backup) && (backup.disabled
+            || backup.getAttribute('aria-disabled') === 'true'),
+          restoredPresent: Boolean(restored?.isConnected),
+          restored: shown(restored),
+          restoreInputVisible: shown(
+            document.querySelector('[data-recovery-restore-input]')
+          ),
+          phraseVisible: shown(surface?.querySelector('[data-recovery-phrase]')),
+        };
+        """
+    )
+    if not isinstance(value, dict):
+        raise GateError("Recovery state projection is not an object")
+    return value
+
+
+def wait_for_committed_recovery_backup(
+    client: TauriSession, previous_revision: str | None, timeout: float = 120,
+) -> dict[str, Any]:
+    def committed() -> dict[str, Any] | None:
+        state = visible_recovery_state(client)
+        revision = state.get("revision")
+        return state if (
+            state.get("surfaceVisible") is True
+            and isinstance(revision, str) and bool(revision.strip())
+            and revision != previous_revision
+            and state.get("uploadConfirmed") is True
+            and state.get("protectionConfirmed") is True
+            and state.get("pending") is False
+            and state.get("phraseVisible") is False
+        ) else None
+
+    return wait_until(
+        committed, "new committed Recovery revision and protection", timeout,
+    )
+
+
+def assert_recovery_restore_open(client: TauriSession) -> None:
+    """Call after the real Open action and before the real Submit action."""
+    state = visible_recovery_state(client)
+    if (
+        state.get("surfacePresent") is not True
+        or state.get("restoreInputVisible") is not True
+        or state.get("restoredPresent") is not False
+        or state.get("restored") is not False
+    ):
+        raise GateError("Restore must start from its visible, uncommitted form")
+
+
+def wait_for_committed_recovery_restore(
+    client: TauriSession, timeout: float = 180,
+) -> dict[str, Any]:
+    def committed() -> dict[str, Any] | None:
+        state = visible_recovery_state(client)
+        return state if (
+            state.get("surfaceVisible") is True
+            and state.get("restored") is True
+            and state.get("restoreInputVisible") is False
+            and state.get("phraseVisible") is False
+        ) else None
+
+    return wait_until(committed, "visible committed Recovery result", timeout)
+
+
+def assert_unsaved_recovery_backup(
+    client: TauriSession, attempt: Callable[[], Any],
+) -> str | None:
+    """A semantic UI negative check, never a physical-input proof."""
+    before = visible_recovery_state(client)
+    if (
+        before.get("surfaceVisible") is not True
+        or before.get("saved") is not False
+        or before.get("backupDisabled") is not True
+        or before.get("pending") is not False
+        or before.get("phraseVisible") is not False
+    ):
+        raise GateError("Unsaved Recovery backup must begin disabled and idle")
+    attempt()
+    # Settle the actual renderer without clicking a control or invoking
+    # any product command from script.
+    client.execute_async_script("""
+        const done = arguments[arguments.length - 1];
+        requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
+    """)
+    after = visible_recovery_state(client)
+    if (
+        after.get("surfaceVisible") is not True
+        or after.get("saved") is not False
+        or after.get("backupDisabled") is not True
+        or after.get("pending") is not False
+        or after.get("revision") != before.get("revision")
+    ):
+        raise GateError("Unsaved backup attempt changed confirmed Recovery state")
+    revision = before.get("revision")
+    if revision is not None and not isinstance(revision, str):
+        raise GateError("Confirmed Recovery revision is not text")
+    return revision
+
+
+def assert_recovery_saved(client: TauriSession) -> None:
+    state = visible_recovery_state(client)
+    if state.get("saved") is not True or state.get("backupDisabled") is not False:
+        raise GateError("Recovery upload requires the real saved-checkbox acknowledgment")
+
+
 def read_visible_recovery_phrase(client: TauriSession) -> str:
     words = client.execute_script(
         """
         return Array.from(document.querySelectorAll(
-          '[data-recovery-phrase] > .sc-recovery-phrase__word > .sc-recovery-phrase__word-text'
+          '[data-recovery-phrase] [data-recovery-word]'
         ), element => element.textContent.trim());
         """
     )

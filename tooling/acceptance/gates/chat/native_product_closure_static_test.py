@@ -29,6 +29,7 @@ from tooling.acceptance.drivers.native.runtime import (
 )
 from tooling.acceptance.drivers.tauri import TauriSession
 from tooling.acceptance.gates.chat.native_support import NativeClientLifecycleLedger
+from tooling.acceptance.gates.chat import native_support as recovery_observation
 from tooling.acceptance.gates.chat.native_product_closure_runner import (
     NativeProductClosureGate,
     VALID_ATTACHMENT_IMAGE_BYTES,
@@ -1788,13 +1789,17 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         self.assertIn("| 'recovery_required'", service)
         self.assertIn("readiness: MessagingProfileReadiness;", service)
 
-        # Store: first confirmed reading only; errors must keep readiness
-        # unknown so a failed read can never false-gate the shell.
+        # Initial readiness stays unknown until a confirmed read. A later
+        # outage must preserve that confirmed readiness and backup state.
         store = MESSAGING_RECOVERY_STORE.read_text(encoding="utf-8")
         self.assertIn("readiness: 'unknown'", store)
         self.assertIn("readiness: status.readiness", store)
         refresh = store.split("async refresh()", 1)[1].split("createRevision(", 1)[0]
-        self.assertIn("readiness: 'unknown'", refresh.split("catch (error)", 1)[1])
+        failure = refresh.split("catch (error)", 1)[1]
+        self.assertIn("statusError: message(error)", failure)
+        for retained in ("readiness:", "statusKnown:", "identity:", "latest:",
+                         "pending:", "exists:", "protectionReady:"):
+            self.assertNotIn(retained, failure)
 
         # Accepted DLA-D06 retires the chat hard gate, not native continuity
         # validation or the fallback recovery capability.
@@ -1811,11 +1816,15 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         settings = (
             ROOT / "apps/desktop/src/components/settings/RecoverySettings.tsx"
         ).read_text(encoding="utf-8")
-        self.assertIn('data-recovery-restore-open', settings)
-        self.assertIn('data-recovery-restore-input', settings)
-        self.assertIn('data-recovery-restore-submit', settings)
-        self.assertIn("restoreLatest(words.join(' '))", settings)
-        self.assertIn("notifyError(t('provider.account.recovery.restoreFailed'))", settings)
+        surface = (ROOT / 'packages/ui/composite/src/recovery/RecoverySurface.tsx').read_text()
+        for control in ('data-recovery-restore-open', 'data-recovery-restore-input',
+                        'data-recovery-restore-submit'):
+            self.assertIn(control, surface)
+        self.assertIn("await state.restoreLatest(phrase)", settings)
+        self.assertIn("setRestored(true)", settings)
+        self.assertIn("'recovery.restore.failure'", surface)
+        self.assertIn("category: 'process', tone: 'danger'", surface)
+        self.assertIn('feedback={feedbackChannel}', settings)
 
         # Native harness observes the typed readiness for Journey proof.
         harness = CHAT_HARNESS.read_text(encoding="utf-8")
@@ -2025,73 +2034,45 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         self.assertIn("self.click_element(actor, confirmation)", confirmation)
         self.assertNotIn("execute_script", confirmation)
 
-    def test_recovery_latches_transient_lobehub_toast_roles(self) -> None:
-        create_recovery = self.source.split(
-            "    def create_recovery_revision(",
-            maxsplit=1,
-        )[1].split(
-            "    def restore_recovery_revision(",
-            maxsplit=1,
+    def test_recovery_completion_uses_fresh_committed_visible_state(self) -> None:
+        create = self.source.split("    def create_recovery_revision(", 1)[1].split(
+            "    def restore_recovery_revision(", 1,
         )[0]
-        restore_recovery = self.source.split(
-            "    def restore_recovery_revision(",
-            maxsplit=1,
-        )[1].split(
-            "    def prove_second_device(",
-            maxsplit=1,
+        restore = self.source.split("    def restore_recovery_revision(", 1)[1].split(
+            "    def prove_second_device(", 1,
         )[0]
-
-        self.assertIn(
-            '"feedback": \'[role="dialog"], [role="alertdialog"]\'',
-            self.source,
-        )
-        self.assertIn(
-            'RECOVERY_SELECTORS["feedback"]',
-            self.source.split(
-                "    def arm_recovery_feedback_probe(",
-                maxsplit=1,
-            )[1].split(
-                "    def create_recovery_revision(",
-                maxsplit=1,
-            )[0],
-        )
-        create_arm = create_recovery.index(
-            "self.arm_recovery_feedback_probe(actor)"
-        )
-        create_click = create_recovery.index(
-            'self.click(actor, RECOVERY_SELECTORS["backup"])'
-        )
-        self.assertLess(create_arm, create_click)
-        self.assertIn("self.recovery_feedback_observed(actor)", create_recovery)
-        restore_arm = restore_recovery.index(
-            "self.arm_recovery_feedback_probe(actor)"
-        )
-        restore_click = restore_recovery.index(
-            'self.click(actor, RECOVERY_SELECTORS["restore_submit"])'
-        )
-        self.assertLess(restore_arm, restore_click)
-        self.assertIn("self.recovery_feedback_observed(actor)", restore_recovery)
-        self.assertIn(
-            'RECOVERY_SELECTORS["restore_input"]',
-            restore_recovery,
-        )
-        self.assertIn(
-            "window.__PT_RECOVERY_FEEDBACK_PROBE__?.cleanup?.()",
-            self.source,
-        )
-        self.assertIn(
-            "const preexisting = new WeakSet(",
-            self.source,
-        )
-        self.assertIn("if (preexisting.has(candidate)) continue;", self.source)
-        self.assertIn("bounds.width > 0", self.source)
-        self.assertIn("bounds.height > 0", self.source)
-        self.assertNotIn(
-            'find_elements(\n'
-            '                        By.CSS_SELECTOR,\n'
-            '                        RECOVERY_SELECTORS["feedback"],',
-            create_recovery + restore_recovery,
-        )
+        self.assertLess(create.index("assert_unsaved_recovery_backup("),
+                        create.index('self.click(actor, RECOVERY_SELECTORS["saved"])'))
+        self.assertLess(create.index('self.click(actor, RECOVERY_SELECTORS["saved"])'),
+                        create.index('self.click(actor, RECOVERY_SELECTORS["backup"])'))
+        self.assertLess(create.index('self.click(actor, RECOVERY_SELECTORS["backup"])'),
+                        create.index("wait_for_committed_recovery_backup("))
+        self.assertIn("wait_for_committed_recovery_backup(client, previous_revision)", create)
+        self.assertIn("assert_recovery_saved(client)", create)
+        self.assertIn("finally:", create)
+        self.assertLess(create.index("finally:"),
+                        create.index("assert_unsaved_recovery_backup("))
+        self.assertLess(restore.index("assert_recovery_restore_open(client)"),
+                        restore.index('self.click(actor, RECOVERY_SELECTORS["restore_submit"])'))
+        self.assertLess(restore.index('self.click(actor, RECOVERY_SELECTORS["restore_submit"])'),
+                        restore.index("wait_for_committed_recovery_restore(client)"))
+        self.assertIn('RECOVERY_SELECTORS["restore_input"]', restore)
+        self.assertNotIn("__PT_RECOVERY_FEEDBACK_PROBE__", self.source)
+        self.assertNotIn("arm_recovery_feedback_probe", self.source)
+        support = (ROOT / "tooling/acceptance/gates/chat/native_support.py").read_text()
+        observed = support.split("def visible_recovery_state(", 1)[1].split(
+            "def read_visible_recovery_phrase(", 1,
+        )[0]
+        self.assertIn("getClientRects().length", observed)
+        self.assertIn('revision != previous_revision', observed)
+        self.assertIn('state.get("protectionConfirmed") is True', observed)
+        self.assertIn('state.get("pending") is False', observed)
+        self.assertIn('state.get("restored") is True', observed)
+        self.assertIn('state.get("restoreInputVisible") is False', observed)
+        self.assertNotIn('[role="dialog"]', observed)
+        self.assertNotIn('[role="alertdialog"]', observed)
+        self.assertNotIn("textContent", observed)
+        self.assertNotIn(".value", observed)
 
     def test_product_file_controls_share_the_visible_user_path(self) -> None:
         composer = (
@@ -3824,6 +3805,118 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         ):
             self.test_narrow_thread_panel_keeps_native_controls_in_viewport()
 
+
+CONFIRMED = {
+    "surfacePresent": True,
+    "surfaceVisible": True,
+    "revision": "new-revision",
+    "uploadConfirmed": True,
+    "protectionConfirmed": True,
+    "pending": False,
+    "saved": True,
+    "backupDisabled": False,
+    "restored": False,
+    "restoredPresent": False,
+    "restoreInputVisible": False,
+    "phraseVisible": False,
+}
+
+
+class RecoveryObservationClient:
+    def __init__(self, state):
+        self.state = state
+        self.script = None
+
+    def execute_script(self, script):
+        self.script = script
+        return self.state
+
+
+def single_observation(predicate, _description, _timeout):
+    value = predicate()
+    if not value:
+        raise GateError("expected incomplete operation")
+    return value
+
+
+class RecoveryCompletionCounterexamples(unittest.TestCase):
+    def backup(self, changes=None, previous="old-revision"):
+        state = {**CONFIRMED, **(changes or {})}
+        with patch.object(recovery_observation, "wait_until", single_observation):
+            return recovery_observation.wait_for_committed_recovery_backup(RecoveryObservationClient(state), previous)
+
+    def restore(self, changes=None):
+        state = {**CONFIRMED, "restored": True, **(changes or {})}
+        with patch.object(recovery_observation, "wait_until", single_observation):
+            return recovery_observation.wait_for_committed_recovery_restore(RecoveryObservationClient(state))
+
+    def test_accepts_new_confirmed_revision_only_after_protection(self):
+        self.assertEqual(self.backup()["revision"], "new-revision")
+
+    def test_rejects_preexisting_confirmed_backup(self):
+        with self.assertRaises(GateError):
+            self.backup(previous="new-revision")
+
+    def test_rejects_unknown_revision(self):
+        for revision in (None, "", " ", 42):
+            with self.subTest(revision=revision), self.assertRaises(GateError):
+                self.backup({"revision": revision})
+
+    def test_rejects_upload_without_protection(self):
+        with self.assertRaises(GateError):
+            self.backup({"protectionConfirmed": False})
+
+    def test_rejects_pending_revision_despite_previous_success_tags(self):
+        with self.assertRaises(GateError):
+            self.backup({"pending": True})
+
+    def test_rejects_backup_while_phrase_remains_revealed(self):
+        with self.assertRaises(GateError):
+            self.backup({"phraseVisible": True})
+
+    def test_rejects_disappearance_or_unrelated_dialog_as_restore_completion(self):
+        with self.assertRaises(GateError):
+            self.restore({"restored": False, "restoreInputVisible": False})
+
+    def test_rejects_hidden_surface_even_with_committed_state(self):
+        with self.assertRaises(GateError):
+            self.restore({"surfaceVisible": False})
+
+    def test_rejects_restore_result_while_form_remains_open(self):
+        with self.assertRaises(GateError):
+            self.restore({"restoreInputVisible": True})
+
+    def test_accepts_visible_committed_restore_with_form_closed(self):
+        self.assertTrue(self.restore()["restored"])
+
+    def test_restore_start_rejects_prior_restored_marker(self):
+        with self.assertRaises(GateError):
+            recovery_observation.assert_recovery_restore_open(RecoveryObservationClient({
+                **CONFIRMED, "restored": True, "restoreInputVisible": True,
+            }))
+
+    def test_restore_start_requires_actual_visible_form(self):
+        with self.assertRaises(GateError):
+            recovery_observation.assert_recovery_restore_open(RecoveryObservationClient(CONFIRMED))
+        recovery_observation.assert_recovery_restore_open(RecoveryObservationClient({
+            **CONFIRMED, "surfaceVisible": False, "restoreInputVisible": True,
+        }))
+
+    def test_restore_start_rejects_hidden_old_committed_marker(self):
+        with self.assertRaises(GateError):
+            recovery_observation.assert_recovery_restore_open(RecoveryObservationClient({
+                **CONFIRMED, "surfaceVisible": False, "restoreInputVisible": True,
+                "restoredPresent": True,
+            }))
+
+    def test_observation_excludes_phrase_and_input_contents(self):
+        client = RecoveryObservationClient(CONFIRMED)
+        recovery_observation.visible_recovery_state(client)
+        self.assertNotIn("textContent", client.script)
+        self.assertNotIn(".value", client.script)
+        self.assertNotIn("invoke(", client.script)
+        self.assertNotIn("dispatchEvent", client.script)
+        self.assertNotIn(".click(", client.script)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

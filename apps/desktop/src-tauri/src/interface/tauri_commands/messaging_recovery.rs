@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use reqwest::Method;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{State, Window};
 use ulid::Ulid;
@@ -34,6 +34,58 @@ use messaging_core::recovery::{
 };
 
 use super::crypto::to_stub;
+
+#[derive(Debug, Serialize)]
+struct RecoveryIssue {
+    stage: &'static str,
+    message: String,
+}
+
+impl RecoveryIssue {
+    fn new(stage: &'static str, message: impl Into<String>) -> Self {
+        Self { stage, message: message.into().chars().take(512).collect() }
+    }
+}
+
+fn recovery_failure(
+    code: ErrorCode,
+    message: impl Into<String>,
+    stage: &'static str,
+    pending: Option<(&PendingRevision, bool)>,
+) -> AppResult<StubPayload> {
+    let issue = RecoveryIssue::new(stage, message);
+    let mut details = json!({ "recoveryStage": stage });
+    if let Some((pending, receipt_verified)) = pending {
+        details["pendingRevision"] = json!(pending.revision_id());
+        details["recoveryEpoch"] = json!(pending.epoch());
+        details["receiptVerified"] = json!(receipt_verified);
+    }
+    AppResult::fail(code, issue.message, Some(details))
+}
+
+fn recovery_station_failure(
+    error: StationClientError,
+    context: &str,
+    stage: &'static str,
+    pending: Option<(&PendingRevision, bool)>,
+) -> AppResult<StubPayload> {
+    let result: AppResult<StubPayload> = error.into_app_result(context);
+    let error = result.error.expect("Station failure always contains an error");
+    let mut result = recovery_failure(error.code, error.message, stage, pending);
+    if let Some(upstream) = error.details {
+        if let Some(details) = result.error.as_mut().and_then(|error| error.details.as_mut()) {
+            if let Some(upstream) = upstream.as_object() {
+                let recovery = details.as_object_mut().expect("Recovery details are an object");
+                for (key, value) in upstream {
+                    recovery.entry(key.clone()).or_insert_with(|| value.clone());
+                }
+            } else {
+                details["upstream"] = upstream;
+            }
+        }
+    }
+    result
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -245,7 +297,7 @@ pub fn messaging_recovery_create_revision(
                 .is_ok_and(|live| live.is_some_and(|live| Arc::ptr_eq(&live, &engine)))
     };
     let conflict = |message: &str| AppResult::fail(ErrorCode::Conflict, message, None);
-    let failure = |message: String| AppResult::fail(ErrorCode::InternalError, message, None);
+    let failure = |message: String| recovery_failure(ErrorCode::InternalError, message, "prepare", None);
     if !is_current() {
         return conflict("Recovery account or Station changed");
     }
@@ -267,7 +319,7 @@ pub fn messaging_recovery_create_revision(
             }
             let head = match read_recovery_head(&station, &session) {
                 Ok(head) => head,
-                Err(error) => return error.into_app_result("failed to read the recovery head"),
+                Err(error) => return recovery_station_failure(error, "failed to read the recovery head", "head", None),
             };
             if messaging_core::recovery::next_commit_epoch(
                 &head.revision_id, head.recovery_epoch, head.writes_blocked,
@@ -304,15 +356,19 @@ pub fn messaging_recovery_create_revision(
         }
     };
     let recovery_epoch = pending.epoch();
+    let receipt_verified = match store.recovery_revision_transaction(
+        |tx| sqlite::pending_revision_status(tx, scope),
+    ) {
+        Ok(status) => status.is_some_and(|status| status.receipt_verified),
+        Err(error) => return recovery_failure(
+            ErrorCode::InternalError, error, "receipt", Some((&pending, false)),
+        ),
+    };
     let finish = || store.recovery_revision_transaction(
         |tx| sqlite::finish_revision(tx, scope, pending.revision_id())
     );
-    let pending_confirmation = || {
-        return AppResult::fail(
-            ErrorCode::Conflict,
-            "Recovery upload is awaiting confirmation",
-            Some(json!({ "pendingRevision": pending.revision_id() })),
-        );
+    let pending_failure = |stage, message: String, receipt_verified| {
+        recovery_failure(ErrorCode::InternalError, message, stage, Some((&pending, receipt_verified)))
     };
     if !is_current() {
         return conflict("Recovery account or Station changed");
@@ -323,7 +379,7 @@ pub fn messaging_recovery_create_revision(
     let head = read_recovery_head(&station, &session);
     let _transition = match state.identity_transition.lock() {
         Ok(guard) => guard,
-        Err(_) => return failure("Failed to coordinate recovery backup".into()),
+        Err(_) => return pending_failure("receipt", "Failed to coordinate recovery backup".into(), receipt_verified),
     };
     if !is_current() {
         return conflict("Recovery account or Station changed");
@@ -335,26 +391,37 @@ pub fn messaging_recovery_create_revision(
         };
     }
     let response = match outcome {
-        Ok(response) if pending.verify_receipt(&response).is_ok() => response,
-        _ => return pending_confirmation(),
+        Ok(response) => match pending.verify_receipt(&response) {
+            Ok(()) => response,
+            Err(error) => return pending_failure("receipt", error, receipt_verified),
+        },
+        Err(error) => return recovery_station_failure(
+            error, "failed to confirm recovery upload", "upload", Some((&pending, receipt_verified)),
+        ),
     };
     match store.recovery_revision_transaction(|tx| sqlite::confirm_revision_receipt(tx, scope, &pending, &response)) {
         Ok(true) => {}
         Ok(false) => return conflict("Recovery backup is no longer pending"),
-        Err(error) => return failure(error),
+        Err(error) => return pending_failure("receipt", error, receipt_verified),
     }
-    if !head.is_ok_and(|head| pending.is_current(&head)) {
-        return pending_confirmation();
+    match head {
+        Ok(head) if pending.is_current(&head) => {}
+        Ok(_) => return pending_failure("head", "Station has not confirmed this backup as the latest revision".into(), true),
+        Err(error) => return recovery_station_failure(
+            error, "failed to verify latest recovery backup", "head", Some((&pending, true)),
+        ),
     }
     if let Err(error) = SecureContentStore::open(&session.actor_ptid).and_then(|keyring| {
         keyring.store_recovery_master_for_revision(
             &session.actor_ptid, recovery_epoch, pending.master().as_bytes(), Some(pending.revision_id()),
         )
     }) {
-        return failure(format!("failed to store Secure Content recovery master: {error}"));
+        return pending_failure("local_key", format!("failed to store Secure Content recovery master: {error}"), true);
     }
     drop(_transition);
-    let recovery_pool_ready = state
+    // Preserve the actual unfinished stage. Upload is already confirmed here.
+    let protection = (|| -> Result<(), RecoveryIssue> {
+        let lease = state
         .secure_content
         .lease_for_native_device(
             window.label(),
@@ -363,38 +430,41 @@ pub fn messaging_recovery_create_revision(
             &engine.endpoint().device_id,
             &session.token,
             &station_scope,
-        )
-        .is_ok_and(|lease| {
-            if !state.secure_content.is_current(&lease.session.key) {
-                return false;
-            }
-            if let Err(error) = maintain_content_prekeys(&state.secure_content, &lease) {
-                tracing::warn!(error = %error, "recovery PreKey maintenance pending after backup");
-                return false;
-            }
-            let found = SecureContentTransport::new(lease.session.clone()).is_ok_and(|transport| {
-                transport
-                    .inventory(
-                        crate::model::secure_content::ContentPreKeyKind::ContentPrekeyKindActorRecovery,
-                    )
-                    .is_ok_and(|inventory| {
-                        inventory.current_epoch == recovery_epoch && inventory.available > 0
-                    })
-            });
-            found && state.secure_content.is_current(&lease.session.key)
-        });
-    let recovery_pool_ready = recovery_pool_ready
-        && read_recovery_head(&station, &session).is_ok_and(|head| pending.is_current(&head));
+        ).map_err(|error| RecoveryIssue::new("lease", error))?;
+        if !state.secure_content.is_current(&lease.session.key) {
+            return Err(RecoveryIssue::new("lease", "Recovery protection session changed"));
+        }
+        maintain_content_prekeys(&state.secure_content, &lease)
+            .map_err(|error| RecoveryIssue::new("prekeys", error))?;
+        let transport = SecureContentTransport::new(lease.session.clone())
+            .map_err(|error| RecoveryIssue::new("inventory", error))?;
+        let inventory = transport.inventory(
+            crate::model::secure_content::ContentPreKeyKind::ContentPrekeyKindActorRecovery,
+        ).map_err(|error| RecoveryIssue::new("inventory", error.to_string()))?;
+        if inventory.current_epoch != recovery_epoch || inventory.available == 0 {
+            return Err(RecoveryIssue::new("inventory", "Recovery keys for this backup are not available yet"));
+        }
+        if !state.secure_content.is_current(&lease.session.key) {
+            return Err(RecoveryIssue::new("lease", "Recovery protection session changed"));
+        }
+        let head = read_recovery_head(&station, &session)
+            .map_err(|error| RecoveryIssue::new("head", error.message))?;
+        if !pending.is_current(&head) {
+            return Err(RecoveryIssue::new("head", "Station has not confirmed this backup as the latest revision"));
+        }
+        Ok(())
+    })();
+    let mut recovery_issue = protection.err();
     let _transition = match state.identity_transition.lock() {
         Ok(guard) => guard,
-        Err(_) => return failure("Failed to coordinate recovery backup".into()),
+        Err(_) => return pending_failure("finalize", "Failed to coordinate recovery backup".into(), true),
     };
     if !is_current() {
         return conflict("Recovery account or Station changed");
     }
-    if recovery_pool_ready {
+    if recovery_issue.is_none() {
         if let Err(error) = finish() {
-            return failure(error);
+            recovery_issue = Some(RecoveryIssue::new("finalize", error));
         }
     }
     to_stub(
@@ -408,7 +478,8 @@ pub fn messaging_recovery_create_revision(
                 "blobSizeBytes": pending.archive_len(),
             },
             "recoveryEpoch": recovery_epoch,
-            "recoveryPoolReady": recovery_pool_ready,
+            "recoveryPoolReady": recovery_issue.is_none(),
+            "recoveryIssue": recovery_issue,
         }),
     )
 }
@@ -667,6 +738,10 @@ pub fn messaging_recovery_status(
         Ok(session) => session,
         Err(error) => return error,
     };
+    let Some(station_scope) = state.station.client().active_scope() else {
+        return AppResult::fail(ErrorCode::Unauthorized, "recovery requires an active Station", None);
+    };
+    let station = state.station.client().bound_to_scope(&station_scope);
     let readiness = match state
         .messaging_engines
         .profile_readiness(&session.account_id)
@@ -683,6 +758,7 @@ pub fn messaging_recovery_status(
         MessagingProfileReadiness::Inactive => "inactive",
     };
     let mut pending = serde_json::Value::Null;
+    let mut active_engine = None;
     let identity = match readiness {
         MessagingProfileReadiness::Active { actor_ptid } => {
             if actor_ptid != session.actor_ptid {
@@ -703,9 +779,9 @@ pub fn messaging_recovery_status(
                 }
                 Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
             };
-            if let Some(station) = state.station.client().active_scope() {
+            {
                 let scope = RevisionScope {
-                    station_peer_id: &station.station_peer_id,
+                    station_peer_id: &station_scope.station_peer_id,
                     actor_ptid: &session.ptid,
                     device_id: &engine.endpoint().device_id,
                 };
@@ -718,10 +794,11 @@ pub fn messaging_recovery_status(
                     Ok(None) => {}
                     Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
                 }
-                if !same_scope(&state, &window, &session, &station) {
+                if !same_scope(&state, &window, &session, &station_scope) {
                     return AppResult::fail(ErrorCode::Conflict, "Recovery account or Station changed", None);
                 }
             }
+            active_engine = Some(engine.clone());
             match identity_json(engine.as_ref()) {
                 Ok(identity) => identity,
                 Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
@@ -739,29 +816,62 @@ pub fn messaging_recovery_status(
         }
         MessagingProfileReadiness::Inactive => serde_json::Value::Null,
     };
-    match latest_revision(state.station.client(), &session) {
-        Ok(revision) => to_stub(
-            "messaging_recovery_status",
-            json!({
-                "readiness": readiness_kind,
-                "identity": identity,
-                "exists": true,
-                "latest": revision_json(&revision),
-                "pending": pending,
-            }),
-        ),
-        Err(error) if matches!(error.kind, StationClientErrorKind::HttpStatus(404)) => to_stub(
-            "messaging_recovery_status",
-            json!({
-                "readiness": readiness_kind,
-                "identity": identity,
-                "exists": false,
-                "latest": serde_json::Value::Null,
-                "pending": pending,
-            }),
-        ),
-        Err(error) => error.into_app_result("failed to fetch recovery backup status"),
+    let latest = match latest_revision(&station, &session) {
+        Ok(revision) => Some(revision),
+        Err(error) if matches!(error.kind, StationClientErrorKind::HttpStatus(404)) => None,
+        Err(error) => return error.into_app_result("failed to fetch recovery backup status"),
+    };
+    // Read-only observation: polling never creates keys or finishes a revision.
+    let mut protection_ready = None;
+    let mut recovery_issue = None;
+    if let (Some(engine), Some(revision)) = (&active_engine, &latest) {
+        let protection = (|| -> Result<bool, RecoveryIssue> {
+            let head = read_recovery_head(&station, &session)
+                .map_err(|error| RecoveryIssue::new("head", error.message))?;
+            if head.revision_id != revision.revision_id || head.writes_blocked {
+                return Ok(false);
+            }
+            let keyring = SecureContentStore::open(&session.actor_ptid)
+                .map_err(|error| RecoveryIssue::new("local_key", error))?;
+            let publication = keyring.latest_recovery_publication(&session.actor_ptid)
+                .map_err(|error| RecoveryIssue::new("local_key", error))?;
+            if publication.as_ref() != Some(&(head.recovery_epoch, head.revision_id.clone())) {
+                return Ok(false);
+            }
+            let lease = state.secure_content.lease_for_native_device(
+                window.label(), &session.account_id, &session.actor_ptid,
+                &engine.endpoint().device_id, &session.token, &station_scope,
+            ).map_err(|error| RecoveryIssue::new("lease", error))?;
+            let transport = SecureContentTransport::new(lease.session.clone())
+                .map_err(|error| RecoveryIssue::new("inventory", error))?;
+            let inventory = transport.inventory(
+                crate::model::secure_content::ContentPreKeyKind::ContentPrekeyKindActorRecovery,
+            ).map_err(|error| RecoveryIssue::new("inventory", error.to_string()))?;
+            let current_head = read_recovery_head(&station, &session)
+                .map_err(|error| RecoveryIssue::new("head", error.message))?;
+            Ok(state.secure_content.is_current(&lease.session.key)
+                && current_head == head
+                && inventory.current_epoch == head.recovery_epoch
+                && inventory.available > 0)
+        })();
+        match protection {
+            Ok(ready) => protection_ready = Some(ready),
+            Err(issue) => recovery_issue = Some(issue),
+        }
     }
+    if !same_scope(&state, &window, &session, &station_scope)
+        || active_engine.as_ref().is_some_and(|engine| {
+            !state.messaging_engines.get(&session.account_id)
+                .is_ok_and(|live| live.is_some_and(|live| Arc::ptr_eq(&live, engine)))
+        })
+    {
+        return AppResult::fail(ErrorCode::Conflict, "Recovery account or Station changed", None);
+    }
+    to_stub("messaging_recovery_status", json!({
+        "readiness": readiness_kind, "identity": identity, "exists": latest.is_some(),
+        "latest": latest.as_ref().map(revision_json), "pending": pending,
+        "protectionReady": protection_ready, "recoveryIssue": recovery_issue,
+    }))
 }
 
 #[tauri::command]
