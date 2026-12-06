@@ -2605,10 +2605,6 @@
   flex-direction: column;
   min-height: 0;
 }
-.sc-cron-search {
-  margin-bottom: 16px;
-  max-width: 360px;
-}
 .sc-cron-loading,
 .sc-cron-empty {
   display: flex;

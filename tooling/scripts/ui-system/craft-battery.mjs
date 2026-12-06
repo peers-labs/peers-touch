@@ -38,6 +38,15 @@ export function craftBatterySource(rootSelector) {
       const cls = (el.getAttribute('class') || '').split(/\\s+/).filter(Boolean).slice(0, 2).join('.');
       return (el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (id ? '#' + id : '')).slice(0, 80);
     };
+    // Entity avatars begin at the same top edge as their complete identity copy.
+    root.querySelectorAll('.pt-list-row[data-icon-align="start"]').forEach(row => {
+      if (!visible(row)) return;
+      const main = row.querySelector(':scope > .pt-list-row-main');
+      const icon = main?.querySelector(':scope > .pt-list-row-icon');
+      const text = main?.querySelector(':scope > .pt-list-row-text');
+      if (icon && text && Math.abs(box(icon).top - box(text).top) > 1)
+        flag('list-identity-top-alignment', describe(row), { iconTop: box(icon).top, textTop: box(text).top });
+    });
     // Plain cards share their parent surface, including when nested.
     root.querySelectorAll('.pt-card[data-appearance="plain"]').forEach(el => {
       if (!visible(el)) return;
@@ -238,6 +247,11 @@ export function craftBatterySource(rootSelector) {
     });
     // Shared search motion never moves the field; focus tint is UI-owned.
     root.querySelectorAll('[data-appearance="search"]').forEach(el => {
+      if (visible(el) && el.classList.contains('pt-field-frame') && el.dataset.density === 'normal') {
+        const expected = parseFloat(cs(el).getPropertyValue('--pt-control-normal'));
+        if (Number.isFinite(expected) && Math.abs(box(el).height - expected) > 1)
+          flag('search-normal-control-height', describe(el), { actual: box(el).height, expected });
+      }
       if (!visible(el)) return;
       const s = cs(el);
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -278,6 +278,11 @@ Compare root and next-row rectangles before editing, after long input and after
 Escape, in both themes and narrow layouts. The craft battery also compares the
 focused frame to its retained slot and checks identical typography.
 
+Cron 的就地搜索曾把 36px 工具栏撑到 39px：普通输入的最小高度与纵向留白
+叠进了搜索外框。normal 搜索现在由公共外框使用同密度控件高度，内部输入只填充
+该框。`search-normal-control-height` 检查完整外框；复验展开、筛选、Escape 和关闭，
+对比工具栏与「+」按钮的矩形，不以 CSS 声明代替实测。
+
 ## Crosswalks
 
 - Design grammar (radius on the painting layer, material-not-hairline

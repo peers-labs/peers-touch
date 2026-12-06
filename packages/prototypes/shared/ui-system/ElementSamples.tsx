@@ -123,6 +123,9 @@ function InputStage({ c, id }: StageProps) {
       <TextField appearance="search" reveal density="comfortable" value={query} onValueChange={setQuery}
         disabled={c.disabled} aria-label="局部搜索" leading={<Icon iconId="search" size={18} />}
         placeholder={c.L('搜索联系人', '按姓名搜索已添加的联系人')} />
+      <TextField appearance="search" reveal density="normal" value={query} onValueChange={setQuery}
+        disabled={c.disabled} aria-label="标准高度局部搜索" leading={<Icon iconId="search" size={16} />}
+        placeholder={c.L('搜索任务', '按名称或说明搜索当前列表中的任务')} />
       <div style={{ height: 28, fontSize: 16, fontWeight: 600 }}>
         <TextField framing="inline-edit" characterCount maxLength={30}
           style={{ height: '100%' }}
@@ -502,8 +505,14 @@ function ContentStage({ id, c }: { id: string; c: Ctx }) {
       <ListRow label="自动锁定" description="无操作一段时间后自动锁定。" control={<Select appearance="ghost" aria-label="自动锁定" value="5m"
         onValueChange={() => undefined} options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: '5 分钟后' }, { value: 'never', label: '永不' }]} />} />
     </ListSection>;
-    case 'ListRow': return <ListRow label="在线状态" description="让与你聊天的人看到你在线。"
-      control={<Switch checked aria-label="在线状态" onCheckedChange={() => undefined} />} />;
+    case 'ListRow': return <Flex direction="column" gap={8}>
+      <ListRow label="在线状态" description={c.L('让与你聊天的人看到你在线。', '让与你聊天的人看到你在线，当前偏好也适用于已加入的会话。')}
+        control={<Switch checked aria-label="在线状态" onCheckedChange={() => undefined} />} />
+      <ListRow iconAlign="start" icon={<AgentAvatar name="Build Bot" size={36} />}
+        label={c.L('Build Bot', 'Build Bot · 构建与发布结果通知')}
+        description={c.L('接收构建结果和发布通知。', '接收构建结果和发布通知，并保留程序标识、投递状态及关联 Agent 的说明。')}
+        control={<Switch checked disabled={!!c.unavailable} aria-label="启用 Build Bot" onCheckedChange={() => undefined} />} />
+    </Flex>;
     default: return null;
   }
 }

@@ -14,6 +14,7 @@
     "./profile": "./src/profile/index.ts",
     "./settings": "./src/settings/index.ts",
     "./network": "./src/network/index.ts",
+    "./cron-toolbar": "./src/cron-toolbar/index.ts",
     "./search.css": "./src/search/search.css"
   },
   "scripts": {

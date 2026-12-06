@@ -506,7 +506,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "editing=editable/readOnly/disabled；默认 editable；readOnly允许阅读复制，disabled解释原因。",
       "commit=explicit/blur；默认 explicit，IME期间禁止提交。",
       "validation=untouched/checking/valid/invalid；默认 untouched，与transport分离。",
-      "appearance=field/search；search共享主题accent焦点，reveal仅在原位展开时淡入。",
+      "appearance=field/search；search共享主题accent焦点，reveal仅在原位展开时淡入；normal搜索外框与同密度IconButton共用control.normal高度，内层输入不叠加表单高度。",
       "FieldFrame.appearance=composer；一个外框包含工具、embedded TextArea和发送；唯一焦点边界。",
       "TextArea.autoGrow=false/true；true由控件测量内容与宽度，minimumRows/maximumRows控制展开和滚动。",
       "TextField/TextArea.framing=inline-edit；继承文字槽的字体、对齐与高度，不应用普通表单的最小高度；静止透明，聚焦共享圆角边框与ring；长草稿在槽内滚动；characterCount在右侧保留轨、仅聚焦显示，通过aria-describedby关联maxLength计数。"
@@ -2426,11 +2426,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "variantAxes": [
       "grouping=flat/inset；默认 flat，行之间一条满宽发丝线（首行无）；inset 是唯一认可的分组 well，一个相关块落一个 well。",
       "rowControl=switch/ghost-select/segmented/button/link；由组合的原语决定，ListRow 不重绘它。",
+      "iconAlign=center/start；默认 center；实体头像使用 start，与名称和说明文字块顶部对齐。",
       "headingIcon=absent/semantic；默认 absent；仅 trust/danger 等语义可显式提供，禁止装饰。"
     ],
     "geometryAndMotion": "heading 12px secondary；行 min-height 40、label 14、description 12.5 muted；满宽 1px hairline 分隔，行无背景无边框；inset well 用 subtle 面 + md 半径，发丝线收在 well 内；footer 复用行纵向内边距，子项限制在可用轨道宽度内并自然换行。",
     "extremeData": "超长本地化 label/description、无 control 的只读行、宽域 200% 文本、条件显隐行、长选项 ghost Select。",
-    "publicContractFields": "ListSection: title/description/icon/inset/toolbar/actions/footer；ListRow: label/description/icon/control/layout(row|stacked)。inset 内容栏的横向内边距、行间距、footer 上下内边距与分隔色通过 --pt-list-body-x/row-x/row-y/divider 统一配置；--pt-list-footer-border 显式开启 footer 分隔线，默认 0；480px 以下按实际内容换行，短开关仍在右侧。"
+    "publicContractFields": "ListSection: title/description/icon/inset/toolbar/actions/footer；ListRow: label/description/icon/iconAlign(center|start)/control/layout(row|stacked)/wrap(auto|never)。iconAlign=start 让头像与完整文字块顶部对齐，尾部 control 沿原有轨道。inset 内容栏的横向内边距、行间距、footer 上下内边距与分隔色通过 --pt-list-body-x/row-x/row-y/divider 统一配置；--pt-list-footer-border 显式开启 footer 分隔线，默认 0；480px 以下按实际内容换行，短开关仍在右侧。"
   },
   {
     "id": "ui.spec.markdown",
