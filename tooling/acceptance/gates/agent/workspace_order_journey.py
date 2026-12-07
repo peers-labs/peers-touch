@@ -75,6 +75,7 @@ def _reader(runner: AgentNativeJourney, turn_id: str) -> dict[str, Any] | None:
               text: node.dataset.ptAgentOrderedReadingKind === 'tool_call'
                 ? node.querySelector('.ptc-agent-tool-call-name')?.innerText ?? ''
                 : node.innerText,
+
             })),
         };
         """,

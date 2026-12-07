@@ -43,10 +43,11 @@ type Config struct {
 	OpenBase string // developer console host
 	WSBase   string // public OpenAPI host used by the temporary long connection
 	// AppName is the created application name when the caller omits one.
-	DefaultAppName        string
-	Authentication        model.ChannelAppAuthentication
-	ResumeAppID           string
-	ResumeVersionID       string
+	DefaultAppName  string
+	Authentication  model.ChannelAppAuthentication
+	ResumeAppID     string
+	ResumeVersionID string
+
 	AvatarDataURL         string
 	AvatarURL             string
 	ExistingApp           bool
@@ -93,9 +94,10 @@ type QRStart struct {
 }
 
 type StartOptions struct {
-	Authentication    model.ChannelAppAuthentication
-	AppID             string
-	ReleaseVersionID  string
+	Authentication   model.ChannelAppAuthentication
+	AppID            string
+	ReleaseVersionID string
+
 	AvatarDataURL     string
 	AvatarURL         string
 	ExistingApp       bool

@@ -74,6 +74,7 @@ describe('right workbench location lifecycle', () => {
       expect(state.presentError).not.toHaveBeenCalled();
     },
   );
+
   it.each([
     { sessionId: 'browser-1', live: false, status: 'active' },
     { sessionId: 'browser-1', live: true, status: 'closed' },

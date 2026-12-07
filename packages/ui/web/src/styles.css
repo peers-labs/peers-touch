@@ -403,6 +403,7 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-collapsible-panel[hidden]{display:none}
 .pt-collapsible[data-density=compact]>.pt-collapsible-heading>.pt-collapsible-trigger{min-height:var(--pt-control-compact);padding:4px 8px;font-size:12px;border-radius:var(--pt-radius-sm);transition:color var(--pt-motion-fast) var(--pt-motion-standard)}
 .pt-collapsible[data-density=compact]>.pt-collapsible-heading>.pt-collapsible-trigger:active:not([aria-disabled=true]){color:var(--pt-text)}
+
 .pt-collapsible[data-appearance=inline]>.pt-collapsible-panel{padding-block-start:0}
 .pt-collapsible-trigger[aria-disabled=true]{cursor:default}
 .pt-collapsible-trigger[aria-disabled=true]:hover{background:transparent;color:var(--pt-secondary)}
@@ -414,6 +415,7 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-collapsible[data-open=true]>.pt-collapsible-heading>.pt-collapsible-trigger>.pt-collapsible-indicator{transform:rotate(90deg)}
 .pt-collapsible-title-action{flex:1;min-width:0;padding:0;border:0;border-radius:var(--pt-radius-sm);background:transparent;color:inherit;text-align:start;font:inherit;cursor:pointer}
 .pt-collapsible-title-action:hover:not(:disabled):not([aria-disabled=true]){color:var(--pt-primary)}
+
 .pt-collapsible-title-action:focus-visible{outline:2px solid var(--pt-primary);outline-offset:2px}
 .pt-collapsible[data-disclosure-motion=height]>.pt-collapsible-panel{display:grid;grid-template-rows:0fr;padding-block-start:0;transition:grid-template-rows var(--pt-motion-normal) var(--pt-motion-out)}
 .pt-collapsible[data-disclosure-motion=height][data-open=true]>.pt-collapsible-panel{grid-template-rows:1fr}
@@ -794,6 +796,7 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-avatar-edit:focus-within>.pt-avatar-edit-action,.pt-avatar-edit:active>.pt-avatar-edit-action,.pt-avatar-edit[data-busy=true]>.pt-avatar-edit-action{opacity:1;pointer-events:auto;transform:none}
 @media(hover:hover){.pt-avatar-edit:hover>.pt-avatar-edit-action{opacity:1;pointer-events:auto;transform:none}}
 @media(prefers-reduced-motion:reduce){.pt-avatar-edit-action{transition:none;transform:none}}
+
 /* TerminalSurface — presentational process output (no PTY ownership). */
 .pt-terminal{display:flex;flex-direction:column;min-width:0;border:1px solid var(--pt-border);border-radius:var(--pt-radius-md);background:var(--pt-subtle);overflow:hidden}
 .pt-terminal[data-appearance=embedded]{border:0;border-radius:0;background:transparent}

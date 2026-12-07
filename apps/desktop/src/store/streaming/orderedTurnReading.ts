@@ -214,4 +214,5 @@ export function splitTurnReading(rows: readonly OrderedTurnReadingRow[]) {
   const tail = rows[answerIndex];
   const answer = tail?.kind === 'text' ? tail : undefined;
   return { process: answer ? rows.filter((_, index) => index !== answerIndex) : rows.slice(), answer };
+
 }

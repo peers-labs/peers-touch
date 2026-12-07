@@ -87,6 +87,7 @@ describe('Lark binding host actions', () => {
       expect(connected).not.toHaveBeenCalled();
     },
   );
+
   it('keeps app edits and connection intents disabled until the account is ready', async () => {
     vi.mocked(channelActions.startProvisioning).mockResolvedValue(create(StartChannelProvisioningResponseSchema, {
       sessionId: 'login-session', jobId: 'login-job', qrPayload: 'scan',

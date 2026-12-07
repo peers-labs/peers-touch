@@ -144,6 +144,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   const [railTab, setRailTab] = useState<RailTab>(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('larkReview') === 'open' || params.get('networkReview') === 'open' || params.has('recoveryReview')) return 'settings';
+
     // Union of two independent deep links: the Agent state route pins the
     // agent tab, while the assembly drawer study pins chat; otherwise moments.
     if (['agent', 'next-agent'].includes(params.get('state') ?? '')) return 'agent';

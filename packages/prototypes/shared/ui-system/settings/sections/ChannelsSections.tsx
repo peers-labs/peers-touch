@@ -45,6 +45,7 @@ export function LarkSection() {
           <ListRow data-channel-id={channel.id} iconAlign="start"
             icon={<AgentAvatar name={channel.name} source={channel.avatarUrl} size={28} />}
             label={<Flex direction="row" align="center" gap={8} className="sk-channel-title">
+              <AgentAvatar name={channel.name} source={channel.avatarUrl} size={28} />
               <Text strong truncate title={channel.name}>{channel.name}</Text>
               <Tag tone={channel.connected ? 'success' : 'neutral'}>
                 {channel.connected ? t('channels.connected') : t('channels.disconnected')}

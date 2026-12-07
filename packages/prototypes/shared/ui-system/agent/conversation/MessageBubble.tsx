@@ -25,6 +25,16 @@ function formatTurnDuration(t: Translate, durationMs: number | undefined) {
     : t('agent.turn.workedSeconds', { seconds });
 }
 
+function formatTurnDuration(t: Translate, durationMs: number | undefined) {
+  if (durationMs === undefined) return undefined;
+  const totalSeconds = Math.max(0, Math.round(durationMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0
+    ? t('agent.turn.workedMinutes', { minutes, seconds })
+    : t('agent.turn.workedSeconds', { seconds });
+}
+
 /**
  * One conversation row. User and assistant legs share the reading column
  * but keep distinct surfaces: user input is an ink-tinted flat panel,

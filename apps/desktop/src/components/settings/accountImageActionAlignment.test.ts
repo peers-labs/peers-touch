@@ -79,6 +79,7 @@ describe('account identity image actions (north-star corner FilePicker parity)',
     expect(avatar).toContain('transform:translateY(var(--pt-avatar-edit-rise))');
     expect(avatar).toContain('transition:opacity var(--pt-avatar-edit-duration)');
     expect(avatar).toContain('transform var(--pt-avatar-edit-duration) var(--pt-avatar-edit-easing)');
+
     expect(avatarCss).toContain('.pt-avatar-edit:focus-within>.pt-avatar-edit-action');
     expect(avatarCss).toContain('.pt-avatar-edit:active>.pt-avatar-edit-action');
     expect(avatarCss).toContain('.pt-avatar-edit[data-busy=true]>.pt-avatar-edit-action');
@@ -88,6 +89,7 @@ describe('account identity image actions (north-star corner FilePicker parity)',
     const banner = rule('.ptc-profile-cover-action', coverCss);
     expect(banner).toContain('right: 12px');
     expect(banner).toContain('bottom: 12px');
+
     expect(banner).toContain('transform: translateY(4px)');
     expect(banner).toContain('transition: opacity .24s');
     expect(coverCss).toContain('.ptc-profile-cover:focus-within .ptc-profile-cover-action');

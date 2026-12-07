@@ -1141,6 +1141,7 @@ class AgentNativeJourney:
         if not self.provider_configuration_required and self.journey in {
             "first-turn", "computer-use", "workspace-read", "workspace-diff",
             "workspace-command", "workspace-artifact", "workspace-order",
+
         }:
             from tooling.acceptance.gates.agent.chat_dashboard_session import ChatDashboardSession
 

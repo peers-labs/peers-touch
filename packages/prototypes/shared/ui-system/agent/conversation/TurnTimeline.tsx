@@ -35,6 +35,7 @@ export function TurnTimeline({ parts, onClarificationAnswered, onOpenLocation, o
       {part.kind === 'tool' && <ToolCallView tool={part.tool} onClarificationAnswered={onClarificationAnswered}
         onOpenLocation={onOpenLocation} onOpenUrl={onOpenUrl} onRecovery={onRecovery} onSourceFeedback={onSourceFeedback} />}
       {part.kind === 'native' && <NativeActivityExample part={part} />}
+
     </div>)}
   </div>;
 }

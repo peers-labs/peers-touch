@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	transport "github.com/peers-labs/peers-touch/packages/sdk/go/pluginrpc"
+
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginlark"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginlark/auth"
@@ -30,6 +31,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		defer closeProvider()
 	}
 	peer := transport.NewPeer(os.Stdin, output, 8)
+
 	resolver := &auth.Resolver{Provider: provider}
 	authentication := pluginlark.NewAuthenticationBackend(resolver)
 	defer authentication.Shutdown()
@@ -117,6 +119,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 			}
 		}
 		return transport.InitializeResult{
+
 			Protocol: protocol,
 			Name:     "lark-channel-plugin",
 			Version:  "0.1.0",
@@ -134,6 +137,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 	})
 	peer.Handle("health", func(_ context.Context, _ json.RawMessage) (any, error) {
 		return transport.HealthResult{OK: true}, nil
+
 	})
 	peer.Handle(pluginrpc.MethodResolveAuthentication, func(ctx context.Context, params json.RawMessage) (any, error) {
 		var req model.ResolveChannelAuthenticationRequest
@@ -143,6 +147,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		credential, identity, err := resolver.Resolve(ctx, &req)
 		if err != nil {
 			return nil, &transport.RPCError{Code: transport.CodeUnauthorized, Message: err.Error()}
+
 		}
 		return &model.ResolveChannelAuthenticationResponse{Authentication: credential.Mode, ServiceIdentity: identity}, nil
 	})
@@ -150,6 +155,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		var req model.ValidateChannelAppRequest
 		if err := protojson.Unmarshal(params, &req); err != nil {
 			return nil, &transport.RPCError{Code: transport.CodeInvalidParams, Message: err.Error()}
+
 		}
 		return authentication.Validate(ctx, &req), nil
 	})
@@ -157,6 +163,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		var req model.OpenChannelSetupConnectionRequest
 		if err := protojson.Unmarshal(params, &req); err != nil {
 			return nil, &transport.RPCError{Code: transport.CodeInvalidParams, Message: err.Error()}
+
 		}
 		return authentication.Open(ctx, &req)
 	})
@@ -164,6 +171,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		var req model.CloseChannelSetupConnectionRequest
 		if err := protojson.Unmarshal(params, &req); err != nil {
 			return nil, &transport.RPCError{Code: transport.CodeInvalidParams, Message: err.Error()}
+
 		}
 		return authentication.Close(req.GetConnectionId()), nil
 	})
@@ -171,6 +179,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		var req model.BindingStartRequest
 		if err := protojson.Unmarshal(params, &req); err != nil {
 			return nil, &transport.RPCError{Code: transport.CodeInvalidParams, Message: err.Error()}
+
 		}
 		return rt.StartBinding(ctx, &req)
 	})
@@ -178,6 +187,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		var req model.BindingStopRequest
 		if err := protojson.Unmarshal(params, &req); err != nil {
 			return nil, &transport.RPCError{Code: transport.CodeInvalidParams, Message: err.Error()}
+
 		}
 		return rt.StopBinding(ctx, &req)
 	})
@@ -185,6 +195,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		var req model.DeliveryRequest
 		if err := protojson.Unmarshal(params, &req); err != nil {
 			return nil, &transport.RPCError{Code: transport.CodeInvalidParams, Message: err.Error()}
+
 		}
 		return rt.Deliver(ctx, &req)
 	})
@@ -192,6 +203,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		var req model.ResourceFetchRequest
 		if err := protojson.Unmarshal(params, &req); err != nil {
 			return nil, &transport.RPCError{Code: transport.CodeInvalidParams, Message: err.Error()}
+
 		}
 		return rt.FetchResource(ctx, &req)
 	})
@@ -199,6 +211,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		var req model.ResourceUploadRequest
 		if err := protojson.Unmarshal(params, &req); err != nil {
 			return nil, &transport.RPCError{Code: transport.CodeInvalidParams, Message: err.Error()}
+
 		}
 		return rt.UploadResource(ctx, &req)
 	})
@@ -206,6 +219,7 @@ func Run(provider auth.ProviderForApp, output io.Writer, closeProvider func()) {
 		var req model.SyncAutomationTriggerRequest
 		if err := protojson.Unmarshal(params, &req); err != nil {
 			return nil, &transport.RPCError{Code: transport.CodeInvalidParams, Message: err.Error()}
+
 		}
 		return rt.SyncAutomationTrigger(ctx, &req)
 	})

@@ -457,6 +457,7 @@ export function resolveToolCallProjection(
   if (!projection || projection.toolCallId !== source.id || projection.toolName !== source.name
     || BigInt(projection.decisionRevision) < BigInt(source.decisionRevision ?? 0)) return source;
 
+
   const sourceIsTerminal = isTerminalToolStatus(source.status);
   const projectionAddsTypedTerminalOutcome = (
     (
@@ -481,6 +482,7 @@ export function resolveToolCallProjection(
     sourceIsTerminal
     && !projectionAddsTypedTerminalOutcome
     && !projectionRetainsWaitingApproval
+
   ) {
     // A terminal live receipt owns its result, while original diagnostics may
     // arrive later with the execution device needed to reopen its location.

@@ -133,6 +133,7 @@ describe('Station ordered reading projection', () => {
     expect(splitTurnReading(record.rows)).toEqual({ process: record.rows, answer: undefined });
   });
 
+
   it('deduplicates exact rows and rejects a contradictory sequence', () => {
     const record = deliveries.reduce(consumeTurnReading, emptyTurnReading());
     expect(consumeTurnReading(record, deliveries[3])).toBe(record);

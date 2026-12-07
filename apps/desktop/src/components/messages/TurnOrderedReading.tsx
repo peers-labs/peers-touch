@@ -11,6 +11,7 @@ import { splitTurnReading } from '../../store/streaming/orderedTurnReading';
 import { AgentMarkdown as Markdown } from './AgentMarkdown';
 import { NativeActivityRecordSurface } from '@peers-touch/ui-composite/agent';
 import { TurnArtifactBar } from './TurnArtifactBar';
+
 import { ToolCallsBlock } from './ToolCallCard';
 import { TurnAttribution } from './TurnAttribution';
 import { TurnPresentation } from './TurnPresentation';
@@ -110,6 +111,7 @@ export function TurnOrderedReading({
               markdown(row.text)
             ) : row.kind === 'external_activity' ? (
               <NativeActivityRow row={row} turnId={message.turnId} terminal={!!record?.terminal} />
+
             ) : row.kind === 'tool_call' ? (
               <ToolCallsBlock
                 toolCalls={tools.filter((tool) => tool.id === row.callId && !actionable.some(item => item.id === tool.id))}

@@ -13,6 +13,7 @@ replace github.com/peers-labs/peers-touch/station/app => ../../..
 
 replace github.com/peers-labs/peers-touch/packages/sdk/go => ../../../../../../packages/sdk/go
 
+
 require (
 	code.byted.org/aiops/apm_vendor_byted v0.0.44 // indirect
 	code.byted.org/aiops/apm_vendor_byted/auth v0.0.1 // indirect

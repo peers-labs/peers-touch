@@ -5,6 +5,7 @@ import {
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
 import { resultAnswerText, resultFileChanges, resultTurnExport, type ResultFileChange, type resultRetry } from './result-state';
+
 import type { ConversationMessage } from './types';
 
 /** A turn's deliverables and actions share its actual content and write receipts. */
@@ -74,6 +75,7 @@ export function ResultView({ message, onRetry, retryUnavailable, onFork, onFeedb
                 </Text>
                 <Text truncate title={name} className="pa-result__filename">{name}</Text>
                 <Text tone="muted" truncate title={file.path} className="pa-result__path">{file.path}</Text>
+
               </Link>}
               control={stats(file)} />;
           })}
