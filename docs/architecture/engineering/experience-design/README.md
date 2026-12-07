@@ -67,9 +67,9 @@ Agent 可以在视觉上遵守 token，却仍然产出重复文案、错误信�
 - Rule Catalog：
   `docs/architecture/engineering/experience-design/rules.json`
 - 产品设计适配器：
-  `tooling/skills/pt-product-design-methodology/SKILL.md`
+  `tooling/skills/design/pt-product-design-methodology/SKILL.md`
 - 原型设计适配器：
-  `tooling/skills/pt-prototype-design/SKILL.md`
+  `tooling/skills/design/pt-prototype-design/SKILL.md`
 
 当前 active 状态包含架构、方法论、UI Grammar、Rule Catalog 和 source-only
 控制面实现。Product/Prototype/Quality Skills 已作为薄 consumer 切换到统一

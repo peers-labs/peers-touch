@@ -74,7 +74,7 @@ node --input-type=module -e '
   import fs from "node:fs";
   import { pathToFileURL } from "node:url";
   const { isVendoredSource } = await import(pathToFileURL(
-    process.argv[1] + "/tooling/skills/pt-code-structure-review/scripts/structure-signals.mjs"
+    process.argv[1] + "/tooling/skills/quality/pt-code-structure-review/scripts/structure-signals.mjs"
   ));
   for (const file of fs.readFileSync(0, "utf8").split("\n")) {
     if (file && isVendoredSource(file)) process.stdout.write(file + "\n");
@@ -292,10 +292,10 @@ while IFS= read -r file; do
   fi
 
   if is_documentation_file "$file" && ! is_historical_evidence "$file"; then
-    # Home anchors require at least two path segments so ordinary repository
-    # paths containing a route or directory named "home" (e.g.
-    # "src/routes/(main)/home/index.tsx") are not mistaken for a home dir.
-    if rg --pcre2 -n '(/Users/(?!Shared(?:/|$))[^/[:space:]`]+/[^/[:space:]`]+|/home/[^/[:space:]`]+/[^/[:space:]`]+|[A-Za-z]:\\Users\\[^\\[:space:]`]+\\[^\\[:space:]`]+)' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
+    # Match a home root at a path boundary, including file URLs. A home/Users
+    # component inside a relative repository path is not a user-home anchor.
+    # Keep the two-segment requirement and the macOS Shared exclusion.
+    if rg --pcre2 -n '(?<![[:alnum:]_./\\)-])(?:file://)?(/Users/(?!Shared(?:/|$))[^/[:space:]`]+/[^/[:space:]`]+|/home/[^/[:space:]`]+/[^/[:space:]`]+|[A-Za-z]:\\Users\\[^\\[:space:]`]+\\[^\\[:space:]`]+)' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
       while IFS= read -r line; do
         report_failure "user-home-absolute-path" "$file:$line"
       done < /tmp/pt-review-match.$$

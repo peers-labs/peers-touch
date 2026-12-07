@@ -1844,9 +1844,9 @@ Readiness 规则：
   才能阻塞 Infra readiness。
 
 Agent 对 Acceptance Infra 的优化和审计必须使用
-[`pt-acceptance-infra-engineering`](../../../../tooling/skills/pt-acceptance-infra-engineering/SKILL.md)。
+[`pt-acceptance-infra-engineering`](../../../../tooling/skills/acceptance/pt-acceptance-infra-engineering/SKILL.md)。
 业务接入与产品证明继续使用
-[`pt-acceptance-engineering`](../../../../tooling/skills/pt-acceptance-engineering/SKILL.md)。
+[`pt-acceptance-engineering`](../../../../tooling/skills/acceptance/pt-acceptance-engineering/SKILL.md)。
 
 ### 4.12 Runtime Cell 所有权与失败语义
 

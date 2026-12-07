@@ -29,7 +29,7 @@
 
 | Claim | Class | Evidence | Confidence | Missing proof |
 |---|---|---|---|---|
-| Current prospective design guidance does not define concept budgets, Journey-owned path vectors or a mandatory Wireflow gate | `verified_fact` | `docs/client/common/ux-design-methodology.md`; `tooling/skills/pt-product-design-methodology/SKILL.md`; `tooling/skills/pt-prototype-design/SKILL.md` | high | none |
+| Current prospective design guidance does not define concept budgets, Journey-owned path vectors or a mandatory Wireflow gate | `verified_fact` | `docs/client/common/ux-design-methodology.md`; `tooling/skills/design/pt-product-design-methodology/SKILL.md`; `tooling/skills/design/pt-prototype-design/SKILL.md` | high | none |
 | Mobile Station entry repeats one selection concept through `Connect Your Station`, `Choose Station`, `Station` and `Required` | `verified_fact` | `packages/prototypes/mobile/chat/src/pages/LaunchScreen.tsx`; `packages/prototypes/mobile/chat/src/components/StationSelector.tsx` | high | rendered severity remains a review judgment |
 | Lark accepted product flow says Add enters scanning directly, while the prototype inserts a Dialog, mode tabs and a managed-app form | `verified_fact` | `docs/architecture/agent/lark/experience-contract.md`; `docs/architecture/agent/lark/prototype/README.md` | high | production behavior is outside this control-plane claim |
 | Visual/token conformance alone can leave semantic and path defects undetected | `inference` | the two verified regressions plus the absence of prospective semantic/path contracts | medium | blind cases must test generalization |

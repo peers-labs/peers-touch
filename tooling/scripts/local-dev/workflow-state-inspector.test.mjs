@@ -19,9 +19,9 @@ import {
 
 function projectRoot(parent) {
   const root = path.join(parent, 'workspace');
-  mkdirSync(path.join(root, 'tooling/skills/pt-ew'), { recursive: true });
+  mkdirSync(path.join(root, 'tooling/skills/workflow/pt-ew'), { recursive: true });
   mkdirSync(path.join(root, 'tooling/scripts/local-dev'), { recursive: true });
-  writeFileSync(path.join(root, 'tooling/skills/pt-ew/SKILL.md'), '# test\n');
+  writeFileSync(path.join(root, 'tooling/skills/workflow/pt-ew/SKILL.md'), '# test\n');
   writeFileSync(path.join(root, 'tooling/scripts/local-dev/dev-work.mjs'), '');
   execFileSync('git', ['init', '-b', 'feat/standalone-state'], {
     cwd: root,

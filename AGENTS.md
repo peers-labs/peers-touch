@@ -114,7 +114,7 @@ Primary docs entry:
 
 - Start from `docs/README.md` when you need to locate the right source document.
 - Before drafting, rewriting, or reviewing prose, use
-  [`pt-text-authoring`](tooling/skills/pt-text-authoring/SKILL.md) to organize
+  [`pt-text-authoring`](tooling/skills/authoring/pt-text-authoring/SKILL.md) to organize
   the main point, section dependencies, sentence logic, and reader review.
   This includes documentation and Skill bodies. Domain contracts still govern
   facts and behavior; format-only, path-only, and code-only edits are excluded.
@@ -494,7 +494,9 @@ resources owned by the request.
 The project owns its agent skills. **The only canonical location is**:
 
 ```
-tooling/skills/<skill-name>/SKILL.md
+tooling/skills/                         # total hub
+  <group>/README.md                    # responsibility navigation
+  <group>/pt-<skill-name>/SKILL.md      # one canonical source per Skill
 ```
 
 Each skill directory contains:
@@ -504,50 +506,33 @@ Each skill directory contains:
 
 Current project skills:
 
-| Skill | Purpose |
-|-------|---------|
-| `pt-dev-workflow` | Organize one request from verified intake through implementation, proof, delivery, and owned-resource release; task progress is optional |
-| `pt-god-view` | Thin facade: classify intent and route exactly one owning workflow or specialist; never execute or persist state |
-| `pt-goal-orchestrator` | Host-neutral scheduler: project bounded Ready/Parked work, ordering, and safe concurrency from an owner-supplied graph |
-| `pt-trae-host-adapter` | Bind approved worker/UI actions to capabilities actually exposed by a detected TRAE host |
-| `pt-cursor-host-adapter` | Bind approved worker/UI actions to capabilities actually exposed by a detected Cursor host |
-| `pt-codex-host-adapter` | Bind approved worker/UI actions to capabilities actually exposed by a detected Codex host |
-| `pt-acceptance-infra-engineering` | Optimize and audit Acceptance Infra while enforcing the responsibility firewall against business Domain injection |
-| `pt-acceptance-engineering` | Deterministically add, complete, upgrade, or audit Acceptance contracts, runtime scenarios, gates, and evidence |
-| `pt-acceptance-pipeline-auditor` | Audit multi-scenario Suite lifecycle reuse, proof strength, resource budgets, and cleanup without modifying product code or evidence |
-| `pt-acceptance-gap-detector` | Enforce "No Silent Pass" iron law — detect 25+ bypass patterns (mocks, stale evidence, single-actor, hardcoded creds, downgraded gates) before marking any claim proven |
-| `pt-dev-runtime-handoff` | Own host-neutral runtime launch, interaction, exact-source Journey verification, result evidence, and cleanup |
-| `pt-architecture-design-methodology` | Design source-backed architecture boundaries, ownership, contracts, topology, and ADR decisions before execution planning (referenced from §4.3) |
-| `pt-architecture-execution-methodology` | Derive vertical Journey/functional closures, dependencies, cutovers, and risk-based verification from accepted architecture |
-| `pt-branch-conflict-guardian` | Guide semantic conflict resolution across parallel branches: separate mechanical conflicts from ownership/behavior divergence, escalate unclear intent, and verify integrated behavior |
-| `pt-context-anchor` | Read-only projection of current Git, an optional explicit task, runtime facts, and evidence |
-| `pt-execution-plan-guardian` | Read-only check of one proposed action against explicit scope, architecture, authorization, and real resources |
-| `pt-agent-development` | Emit Agent `ModuleImpact`, proof invalidation, and failure ownership for aggregation by the Development Workflow |
-| `pt-official-applet-development` | Create, scaffold, implement, and validate official applet product units under `apps/applets/` using the applet architecture contract |
-| `pt-desktop-runtime-projections` | Enforce Page / Runtime / Boot kernel contracts under `apps/desktop/src/{kernel,runtimes,services,store,pages,components}` |
-| `pt-read-before-edit` | Consult `docs/knowledge/` invariants / pitfalls / playbooks whose `owns:` covers the path being edited (referenced from §3.5) |
-| `pt-quality-check` | Produce review-ready evidence from review profiles, acceptance, knowledge, deterministic gates, and test coverage |
-| `pt-code-structure-review` | Review authored source against stable structural rule IDs, blocking boundaries, legal exceptions, and fixture-calibrated verdicts |
-| `pt-github-commit` | Conventional commit message generation with AI traceability |
-| `pt-github-pr` | PR creation with templates, labels, and issue linking |
-| `pt-github-release` | Semantic versioning, changelog generation, GitHub Release creation |
-| `pt-github-review` | Structured PR code review and comment submission |
-| `pt-local-dev-env` | Select and activate local development environment profiles |
-| `pt-merged-worktree-retirement` | Verify a merged PR, delegate cache cleanup, align a worktree to master without rebasing squash-merged commits, rebind machine-dev registration, and retire the feature branch |
-| `pt-oauth2-client-2-vercel` | Publish and verify the OAuth2 Client on Vercel with fail-closed provider, environment, callback, and persistence checks |
-| `pt-x-config-catalog-publish` | Publish/republish signed x-config channel catalogs (seeds, directives, releases) through the admin API; targets the corpstable/preview channels |
-| `pt-x-config-deploy` | Deploy/roll back the apps/x-config service runtime to corpstable (fiveArm) or preview (Home) via the env-repository Compose definition |
-| `pt-plan-and-document` | Persist accepted models into canonical frozen Plan Versions and validate them without creating runtime workspace occupancy |
-| `pt-prototype-design` | Create, modify, and review executable UI / UX prototypes under the project prototype system |
-| `pt-prototype-sync-guardian` | Keep product implementation and prototypes aligned when visible behavior changes |
-| `pt-completion-auditor` | Audit Peers-Touch work for completion, architecture, code quality, safety, evidence, and overclaim risk |
-| `pt-defect-closure` | Close the defect loop: debug → fix → acceptance injection; ensures every behavioral bug fix leaves behind a regression Gate |
-| `pt-frontend-component-tree-review` | Review frontend component tree structure, boundaries, and UI implementation quality |
-| `pt-debug-space-clean` | Audit and clean generated artifacts by current task, product surface, platform, and rebuild cost |
-| `pt-desktop-trial-packaging` | Build an unsigned Desktop trial DMG with `make package` and publish it to a minimal read-only HTTP service on the same host as a profile's Station via `publish-trial.sh`; never a signed release, updater path, or Mobile |
-| `pt-small-fix-discipline` | Govern small fixes so agents locate the governing spec, fix the correct architectural layer, keep changes surgical, and self-grade before claiming done |
-| `pt-skill-author` | Govern creation, naming, cleanup, and verification of Peers-Touch `pt-*` project skills |
-| `pt-text-authoring` | Write and review documents, Skill bodies, instructions, and articles with a clear main point, logical order, concrete language, and preserved constraints |
+For domain-specific development entrypoints, use the
+[Module Development Guides](tooling/skills/modules/README.md).
+All nine business-domain guides and the Desktop platform guide live there.
+The [Skill hub](tooling/skills/README.md)
+and metadata command below provide discovery without loading their bodies.
+Keep workflow selection and module implementation guidance separate.
+`pt-god-view` selects the owner and `pt-dev-workflow` runs the lifecycle;
+module guides supply source entrypoints, implementation constraints and
+verification requirements inside that lifecycle. The `pt-` prefix alone does
+not make a Skill a workflow.
+
+| Group | Responsibility |
+| --- | --- |
+| [workflow](tooling/skills/workflow/README.md) | Routing, lifecycle, scheduling, state, planning and change discipline |
+| [design](tooling/skills/design/README.md) | Product, architecture, execution design and prototypes |
+| [modules](tooling/skills/modules/README.md) | Business-domain and platform implementation guidance |
+| [quality](tooling/skills/quality/README.md) | Quality evidence, `pt-code-structure-review`, component trees, PR and completion review |
+| [acceptance](tooling/skills/acceptance/README.md) | Business injection, infrastructure, evidence gaps and Suite audit |
+| [runtime](tooling/skills/runtime/README.md) | Environment preparation, runtime verification and resource cleanup |
+| [delivery](tooling/skills/delivery/README.md) | Commit, PR, release, deployment, trial packaging and retirement |
+| [hosts](tooling/skills/hosts/README.md) | TRAE, Cursor and Codex capability adapters |
+| [authoring](tooling/skills/authoring/README.md) | Skill governance and document authoring |
+
+Official applet work under `apps/applets/` uses `pt-official-applet-development`
+and the applet architecture contract. Group indices locate names; authoritative
+trigger descriptions remain in each Skill's frontmatter rather than a second
+catalog in this file.
 
 ### 13.2 IDE Sync (Read by Agents on Startup)
 
@@ -558,13 +543,19 @@ storage.
 
 Agent responsibilities at startup:
 
-1. **Discover**: read every `tooling/skills/*/SKILL.md` in the repo.
+1. **Discover metadata only**: enumerate names, descriptions, groups and
+   paths with `python3 tooling/scripts/agent-integration-control.py catalog
+   --root "$PWD"` from the explicitly selected worktree, or use the host's
+   equivalent metadata index. Do not load all Skill bodies. Read a matched
+   Skill's body and required references when applying it to the task.
 2. **Integrate**: run `make skills IDE=<trae|cursor|codex>` at a durable
    boundary. For a TRAE multi-root workspace, pass
    `WORKSPACE=<absolute-.code-workspace-path>`. It projects Skills in the
    selected source worktree and one descriptor-selected workspace hook
    bootstrap.
-3. **Resolve conflicts**: if a same-named skill already exists in the IDE-private directory, the project copy in `tooling/skills/` wins.
+3. **Resolve conflicts**: retain the canonical project source. The installer
+   migrates its own prior links for moved Skills; an unrelated same-named
+   destination is reported and preserved, never silently overwritten.
 4. **Never write back**: do not edit, generate, or persist project skills inside the IDE-private directory.
 5. **Never mutate global hooks**: install only in the explicitly selected
    project scope. Preserve unrelated Hook entries and other workspace roots.
@@ -583,16 +574,21 @@ failure does not disable project Skills or ordinary development.
 - **DO NOT** create new agent skills, rules, or behavioral guides directly
   inside `.cursor/rules/`, `.cursor/skills/`, `.trae/`, `.agents/skills/`,
   `.windsurf/`, `.zed/`, `.vscode/`, or any other IDE/agent-private folder.
-- **DO** create them under `tooling/skills/<skill-name>/SKILL.md`, register them in §13.1 above, and let the IDE agent sync them at startup.
+- **DO** create them under `tooling/skills/<group>/pt-<skill-name>/SKILL.md`
+  in the existing responsibility group, with one globally unique name and
+  one grouping level. Register them in the group index and let the IDE agent project
+  them by name through the existing installation entrypoint.
 - **DO NOT** silently mirror project skills into IDE-private folders for "convenience". If the IDE needs a copy, that is the agent's runtime responsibility, not the repo's source-tree responsibility.
 - Skill content is part of the architectural contract — same governance as `docs/`. Updates follow the same review process.
 
 ### 13.4 Adding a New Skill
 
 1. Use `pt-skill-author` after the generic skill creator.
-2. Create `tooling/skills/pt-<skill-name>/SKILL.md` with matching `name: "pt-<skill-name>"` + `description` frontmatter.
+2. Create a canonical `<group>/pt-<skill-name>/SKILL.md` under `tooling/skills/`;
+   select its owning responsibility from §13.1. Use matching
+   `name` + `description` frontmatter and a globally unique Skill name.
 3. If the skill has supporting templates / schemas / examples, co-locate them in the same directory.
-4. Add the skill to the table in §13.1.
+4. Add the Skill to its group index; change §13.1 only when group ownership changes.
 5. If the skill enforces rules tied to a specific source-of-truth doc (e.g. `pt-desktop-runtime-projections` ↔ `docs/client/desktop/runtime-projections.md`), reverse-link both ways.
 6. Do **not** also add the same content under `.cursor/rules/` etc. — the agent will sync it on startup per §13.2.
 

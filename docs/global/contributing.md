@@ -206,7 +206,14 @@ Peers-Touch is designed for human + AI agent collaborative development.
 
 ### 7.3 Available Skills
 
-Skills live in `tooling/skills/<skill-name>/SKILL.md`. Key ones:
+The [Skill hub](../../tooling/skills/README.md) is the canonical source.
+Business-domain guides live together in
+[`tooling/skills/modules/`](../../tooling/skills/modules/README.md);
+All project Skills use `tooling/skills/<group>/pt-<name>/SKILL.md`, with one
+responsibility group and a unique name. The hub links workflow, design, modules,
+quality, acceptance, runtime, delivery, hosts and authoring.
+Discover frontmatter metadata first and load matched bodies for the task.
+Frequently used entrypoints across those groups:
 
 | Skill | When to use |
 |-------|------------|

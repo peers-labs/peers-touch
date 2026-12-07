@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -37,11 +38,17 @@ CURSOR_HOOK_EVENTS = (
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("install", "remove-hook"))
+    parser.add_argument("action", choices=("catalog", "install", "remove-hook"))
     parser.add_argument("--root", required=True)
-    parser.add_argument("--host", required=True, choices=("trae", "cursor", "codex"))
+    parser.add_argument("--host", choices=("trae", "cursor", "codex"))
+    parser.add_argument("--group")
     parser.add_argument("--workspace")
-    return parser.parse_args()
+    arguments = parser.parse_args()
+    if arguments.action != "catalog" and not arguments.host:
+        parser.error("--host is required for install/remove-hook")
+    if arguments.group is not None and arguments.action != "catalog":
+        parser.error("--group is only supported by catalog")
+    return arguments
 
 
 def git_binary() -> Path:
@@ -168,7 +175,8 @@ def host_root(root: Path, host: str, *, create: bool = True) -> Path:
     return target
 
 
-def canonical_catalog(root: Path) -> tuple[list[Path], Path, dict[str, object]]:
+def discover_skills(root: Path) -> list[Path]:
+    """Discover flat Skills and one grouping level without reading bodies."""
     skills_root = root / "tooling" / "skills"
     if (
         skills_root.is_symlink()
@@ -176,11 +184,112 @@ def canonical_catalog(root: Path) -> tuple[list[Path], Path, dict[str, object]]:
         or skills_root.resolve(strict=True) != root / "tooling" / "skills"
     ):
         raise RuntimeError("CANONICAL_SKILL_SOURCE_INVALID")
-    skills = [
-        candidate
-        for candidate in sorted(skills_root.glob("pt-*"))
-        if candidate.is_dir() and (candidate / "SKILL.md").is_file()
-    ]
+    skills: dict[str, Path] = {}
+
+    def add(candidate: Path) -> bool:
+        if candidate.is_symlink() or (candidate / "SKILL.md").is_symlink():
+            raise RuntimeError("CANONICAL_INTEGRATION_SYMLINK")
+        if not candidate.is_dir() or not (candidate / "SKILL.md").is_file():
+            return False
+        if candidate.name in skills:
+            raise RuntimeError(f"CANONICAL_SKILL_DUPLICATE:{candidate.name}")
+        skills[candidate.name] = candidate
+        return True
+
+    for candidate in sorted(skills_root.iterdir()):
+        if candidate.is_symlink():
+            # Existing third-party imports point back to host-managed sources.
+            # They are not canonical project Skills and must not be followed.
+            imported = Path(os.path.abspath(candidate.parent / os.readlink(candidate)))
+            if (
+                not candidate.name.startswith("pt-")
+                and imported == root / ".agents" / "skills" / candidate.name
+            ):
+                continue
+            raise RuntimeError("CANONICAL_INTEGRATION_SYMLINK")
+        if candidate.is_dir() and not add(candidate):
+            for child in sorted(candidate.iterdir()):
+                if child.is_dir() or child.is_symlink():
+                    add(child)
+    if not skills:
+        raise RuntimeError("CANONICAL_SKILL_SOURCE_INVALID")
+    return [skills[name] for name in sorted(skills)]
+
+
+def skill_metadata(source: Path, root: Path) -> dict[str, str]:
+    # Read only through the closing frontmatter delimiter. Installation's
+    # content digest is deliberately separate from discovery.
+    lines: list[str] = []
+    with (source / "SKILL.md").open(encoding="utf-8") as stream:
+        if stream.readline(65537).strip() != "---":
+            raise RuntimeError(f"SKILL_FRONTMATTER_INVALID:{source.name}")
+        size = 0
+        for _ in range(256):
+            line = stream.readline(65537)
+            size += len(line)
+            if not line or size > 65536:
+                raise RuntimeError(f"SKILL_FRONTMATTER_INVALID:{source.name}")
+            if line.strip() == "---":
+                break
+            lines.append(line.rstrip("\n"))
+        else:
+            raise RuntimeError(f"SKILL_FRONTMATTER_INVALID:{source.name}")
+
+    values: dict[str, str] = {}
+    index = 0
+    while index < len(lines):
+        match = re.match(r"^(name|description):\s*(.*)$", lines[index])
+        index += 1
+        if not match:
+            continue
+        key, value = match.groups()
+        if key in values:
+            raise RuntimeError(f"SKILL_FRONTMATTER_INVALID:{source.name}")
+        if value in (">", ">-", ">+", "|", "|-", "|+"):
+            block: list[str] = []
+            while index < len(lines) and (
+                not lines[index].strip() or lines[index][0].isspace()
+            ):
+                block.append(lines[index].strip())
+                index += 1
+            value = (" " if value.startswith(">") else "\n").join(block)
+        elif value.startswith('"'):
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError as error:
+                raise RuntimeError(f"SKILL_FRONTMATTER_INVALID:{source.name}") from error
+        elif value.startswith("'") and value.endswith("'"):
+            value = value[1:-1].replace("''", "'")
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0]
+        if not isinstance(value, str) or not value.strip():
+            raise RuntimeError(f"SKILL_FRONTMATTER_INVALID:{source.name}")
+        values[key] = value.strip()
+    if (
+        values.get("name") != source.name
+        or not re.fullmatch(r"pt-[a-z0-9]+(?:-[a-z0-9]+)*", source.name)
+        or not values.get("description")
+    ):
+        raise RuntimeError(f"SKILL_FRONTMATTER_INVALID:{source.name}")
+    relative = source.relative_to(root / "tooling" / "skills")
+    return {
+        **values,
+        "path": (source / "SKILL.md").relative_to(root).as_posix(),
+        "group": relative.parts[0] if len(relative.parts) == 2 else "",
+    }
+
+
+def metadata_catalog(root: Path, group: str | None = None) -> dict[str, object]:
+    entries = [skill_metadata(source, root) for source in discover_skills(root)]
+    if group is not None:
+        if group not in {entry["group"] for entry in entries}:
+            raise RuntimeError(f"SKILL_GROUP_UNKNOWN:{group}")
+        entries = [entry for entry in entries if entry["group"] == group]
+    return {"status": "PASS", "action": "catalog", "root": str(root), "skills": entries}
+
+
+def canonical_catalog(root: Path) -> tuple[list[Path], Path, dict[str, object]]:
+    skills = [source for source in discover_skills(root) if source.name.startswith("pt-")]
     if not skills:
         raise RuntimeError("CANONICAL_SKILL_SOURCE_INVALID")
     plugin = root / "tooling" / "plugins" / PLUGIN_NAME
@@ -228,31 +337,66 @@ def canonical_catalog(root: Path) -> tuple[list[Path], Path, dict[str, object]]:
 
 def project_skills(skills: list[Path], target_root: Path) -> dict[str, object]:
     skills_root = target_root / "skills"
+    canonical_source = target_root.parent / "tooling" / "skills"
+    retained_imports: list[Path] = []
     if skills_root.is_symlink():
-        canonical_source = skills[0].parent.resolve(strict=True)
         if (
             skills_root.exists()
             and skills_root.resolve(strict=True) == canonical_source
         ):
-            return {
-                "status": "PASS",
-                "installed": [source.name for source in skills],
-                "projection": "canonical-root-symlink",
-            }
-        raise RuntimeError("HOST_PROJECTION_ESCAPE")
+            if all(source.parent == canonical_source for source in skills):
+                return {
+                    "status": "PASS",
+                    "installed": [source.name for source in skills],
+                    "projection": "canonical-root-symlink",
+                }
+            # The owned root link cannot expose grouped Skills by name.
+            # Replace only this link; never remove the canonical directory.
+            retained_imports = [
+                child for child in canonical_source.iterdir()
+                if child.is_symlink() and child.exists()
+            ]
+            skills_root.unlink()
+        else:
+            raise RuntimeError("HOST_PROJECTION_ESCAPE")
     skills_root.mkdir(parents=True, exist_ok=True, mode=0o700)
     if skills_root.resolve(strict=True).parent != target_root:
         raise RuntimeError("HOST_PROJECTION_ESCAPE")
-    installed: list[str] = []
+    for imported in retained_imports:
+        (skills_root / imported.name).symlink_to(imported, target_is_directory=True)
+    retarget: list[Path] = []
+    # Check all destinations before changing any existing per-Skill link.
     for source in skills:
         destination = skills_root / source.name
         if destination.is_symlink():
             if destination.exists() and destination.resolve(strict=True) == source:
-                installed.append(source.name)
+                continue
+            previous = Path(os.path.abspath(destination.parent / os.readlink(destination)))
+            previous_parts = (
+                previous.relative_to(canonical_source).parts
+                if previous.is_relative_to(canonical_source)
+                else ()
+            )
+            if (
+                len(previous_parts) in (1, 2)
+                and previous_parts[-1] == source.name
+                and previous != source
+                and not previous.exists()
+                and not previous.is_symlink()
+            ):
+                retarget.append(destination)
                 continue
             raise RuntimeError(f"HOST_PROJECTION_CONFLICT:{source.name}")
         if destination.exists():
             raise RuntimeError(f"HOST_PROJECTION_CONFLICT:{source.name}")
+    for destination in retarget:
+        destination.unlink()
+    installed: list[str] = []
+    for source in skills:
+        destination = skills_root / source.name
+        if destination.is_symlink():
+            installed.append(source.name)
+            continue
         destination.symlink_to(source, target_is_directory=True)
         installed.append(source.name)
     return {
@@ -541,11 +685,12 @@ def main() -> int:
     arguments = parse_args()
     try:
         root = canonical_root(arguments.root)
-        result = (
-            install(root, arguments.host, arguments.workspace)
-            if arguments.action == "install"
-            else remove_hook(root, arguments.host, arguments.workspace)
-        )
+        if arguments.action == "catalog":
+            result = metadata_catalog(root, arguments.group)
+        elif arguments.action == "install":
+            result = install(root, arguments.host, arguments.workspace)
+        else:
+            result = remove_hook(root, arguments.host, arguments.workspace)
         print(json.dumps(result, sort_keys=True))
         return 0
     except Exception as error:

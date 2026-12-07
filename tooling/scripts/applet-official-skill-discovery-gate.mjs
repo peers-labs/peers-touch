@@ -29,7 +29,7 @@ function finish(report) {
 const checks = [
   {
     name: 'skill-file',
-    path: 'tooling/skills/pt-official-applet-development/SKILL.md',
+    path: 'tooling/skills/modules/pt-official-applet-development/SKILL.md',
     terms: [
       'name: pt-official-applet-development',
       'apps/applets',

@@ -273,6 +273,9 @@ Search 当前真源：[封闭域 Search](./architecture/domains/search/README.md
 - 架构模块治理：`architecture/engineering/architecture-governance/README.md`
   （active；定义架构模块内容完整性、正向能力登记、编辑前上下文回执，以及
   Plan、Review、CI 共享的 fail-closed 校验）
+- [项目 Skill 总入口](../tooling/skills/README.md)与
+  [模块开发指引](../tooling/skills/modules/README.md)
+  （九个领域集中导航；发现只读 metadata，正文按任务加载）
 - Experience Design 控制面：
   `architecture/engineering/experience-design/README.md`
   （active；定义 Agent 从 Product Intent、内容语义、信息架构、任务路径、
