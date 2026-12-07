@@ -74,7 +74,7 @@ node --input-type=module -e '
   import fs from "node:fs";
   import { pathToFileURL } from "node:url";
   const { isVendoredSource } = await import(pathToFileURL(
-    process.argv[1] + "/tooling/skills/pt-code-structure-review/scripts/structure-signals.mjs"
+    process.argv[1] + "/tooling/skills/quality/pt-code-structure-review/scripts/structure-signals.mjs"
   ));
   for (const file of fs.readFileSync(0, "utf8").split("\n")) {
     if (file && isVendoredSource(file)) process.stdout.write(file + "\n");

@@ -197,12 +197,12 @@ class WorktreeBindingContractTests(unittest.TestCase):
     def test_contracts_exclude_sibling_worktree_inventory(self) -> None:
         paths = (
             "AGENTS.md",
-            "tooling/skills/pt-context-anchor/SKILL.md",
-            "tooling/skills/pt-dev-workflow/SKILL.md",
-            "tooling/skills/pt-execution-plan-guardian/SKILL.md",
-            "tooling/skills/pt-plan-and-document/SKILL.md",
-            "tooling/skills/pt-goal-orchestrator/GOAL_TEMPLATE.md",
-            "tooling/skills/pt-goal-orchestrator/REVIEW_RUBRIC.md",
+            "tooling/skills/workflow/pt-context-anchor/SKILL.md",
+            "tooling/skills/workflow/pt-dev-workflow/SKILL.md",
+            "tooling/skills/workflow/pt-execution-plan-guardian/SKILL.md",
+            "tooling/skills/workflow/pt-plan-and-document/SKILL.md",
+            "tooling/skills/workflow/pt-goal-orchestrator/GOAL_TEMPLATE.md",
+            "tooling/skills/workflow/pt-goal-orchestrator/REVIEW_RUBRIC.md",
         )
         forbidden = (
             "worktree-set",
@@ -218,12 +218,12 @@ class WorktreeBindingContractTests(unittest.TestCase):
     def test_current_worktree_and_optional_task_are_explicit(self) -> None:
         contracts = {
             "AGENTS.md": ("canonical root", "current Git/runtime facts"),
-            "tooling/skills/pt-context-anchor/SKILL.md": (
+            "tooling/skills/workflow/pt-context-anchor/SKILL.md": (
                 "canonical worktree",
                 "current branch/HEAD",
                 ".dev-workflow/tasks/<taskId>",
             ),
-            "tooling/skills/pt-plan-and-document/SKILL.md": (
+            "tooling/skills/workflow/pt-plan-and-document/SKILL.md": (
                 "明确路径",
                 "taskId",
                 "Plan Version",
@@ -244,7 +244,7 @@ class WorktreeBindingContractTests(unittest.TestCase):
     def test_execution_contracts_forbid_implicit_worktree_operations(self) -> None:
         paths = (
             "AGENTS.md",
-            "tooling/skills/pt-dev-workflow/SKILL.md",
+            "tooling/skills/workflow/pt-dev-workflow/SKILL.md",
         )
         for relative in paths:
             with self.subTest(path=relative):
@@ -260,10 +260,10 @@ class WorktreeBindingContractTests(unittest.TestCase):
                 "blocked action",
                 "ready frontier",
             ),
-            "tooling/skills/pt-execution-plan-guardian/SKILL.md": (
+            "tooling/skills/workflow/pt-execution-plan-guardian/SKILL.md": (
                 "A blocked deploy does not block independent",
             ),
-            "tooling/skills/pt-context-anchor/SKILL.md": (
+            "tooling/skills/workflow/pt-context-anchor/SKILL.md": (
                 "continue immediately",
                 "real resource conflict",
             ),

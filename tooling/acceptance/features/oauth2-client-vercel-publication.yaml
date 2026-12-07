@@ -5,7 +5,7 @@
   "owners": [
     "apps/oauth2-client/cmd/verify-record-envelopes/**",
     "apps/oauth2-client/vercel.json",
-    "tooling/skills/pt-oauth2-client-2-vercel/**"
+    "tooling/skills/delivery/pt-oauth2-client-2-vercel/**"
   ],
   "truth_sources": [
     "OAuth2 Client provider source and tests",

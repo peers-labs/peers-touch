@@ -17,13 +17,13 @@ function fixture() {
   const root = realpathSync(
     mkdtempSync(path.join(tmpdir(), 'workflow-kernel-')),
   );
-  mkdirSync(path.join(root, 'tooling', 'skills', 'pt-ew'), {
+  mkdirSync(path.join(root, 'tooling', 'skills', 'workflow', 'pt-ew'), {
     recursive: true,
   });
   mkdirSync(path.join(root, 'tooling', 'scripts', 'local-dev'), {
     recursive: true,
   });
-  writeFileSync(path.join(root, 'tooling', 'skills', 'pt-ew', 'SKILL.md'), '# fixture\n');
+  writeFileSync(path.join(root, 'tooling', 'skills', 'workflow', 'pt-ew', 'SKILL.md'), '# fixture\n');
   writeFileSync(path.join(root, 'tooling', 'scripts', 'local-dev', 'dev-work.mjs'), '// fixture\n');
   execFileSync('git', ['init', '-b', 'feat/kernel'], { cwd: root });
   execFileSync('git', ['config', 'user.email', 'kernel@example.invalid'], {

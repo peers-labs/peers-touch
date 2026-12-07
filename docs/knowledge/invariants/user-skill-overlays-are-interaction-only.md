@@ -3,7 +3,7 @@ kind: invariant
 title: User Skill overlays are interaction-only
 status: active
 owns:
-  - tooling/skills/pt-ew/
+  - tooling/skills/workflow/pt-ew/
   - tooling/scripts/skill-overlay-control.py
   - tooling/scripts/skill-overlay-control-test.py
   - tooling/make/setup.mk
@@ -49,12 +49,12 @@ retargeting from changing an active Overlay silently.
 
 - `python3 -m unittest tooling/scripts/skill-overlay-control-test.py` passes.
 - `tooling/scripts/review/skill-check.sh` passes.
-- `rg -n "Chinese input:|English input:" tooling/skills/pt-ew/SKILL.md`
+- `rg -n "Chinese input:|English input:" tooling/skills/workflow/pt-ew/SKILL.md`
   returns no personal language policy.
 - `make skill-overlay-resolve TARGET=pt-ew` returns only enabled,
   digest-verified installed copies in deterministic order.
 - `make skills IDE=<host>` projects only canonical
-  `tooling/skills/pt-*` plus `tooling/plugins/pt-ew-plugin`.
+  `tooling/skills/<group>/pt-*` plus `tooling/plugins/pt-ew-plugin`.
 
 ## Crosswalks
 

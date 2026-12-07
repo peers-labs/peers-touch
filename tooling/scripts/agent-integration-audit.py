@@ -55,11 +55,15 @@ def skill_projection(
             "findings": [{"code": str(error)}],
         }
     findings: list[dict[str, str]] = []
-    canonical_source = sources[0].parent.resolve(strict=True)
+    canonical_source = root / "tooling" / "skills"
     if target.is_symlink():
         if not target.exists() or target.resolve(strict=True) != canonical_source:
             findings.append(
                 {"path": str(target), "code": "SKILL_PROJECTION_INVALID"}
+            )
+        elif any(source.parent != canonical_source for source in sources):
+            findings.append(
+                {"path": str(target), "code": "SKILL_GROUP_REQUIRES_FLAT_PROJECTION"}
             )
     elif not target.is_dir():
         findings.append({"path": str(target), "code": "SKILL_PROJECTION_MISSING"})

@@ -115,5 +115,5 @@ another Station or profile.
   `devctl desktop`, while preserving its four-runtime-unit contract.
 - `docs/knowledge/playbooks/desktop-debug-runtime.md` changes its invocation
   language only after Make forwards to `devctl`.
-- `tooling/skills/pt-local-dev-env/SKILL.md` migrates to the new command
+- `tooling/skills/runtime/pt-local-dev-env/SKILL.md` migrates to the new command
   contract in the same profile cutover.

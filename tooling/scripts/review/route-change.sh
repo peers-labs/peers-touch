@@ -52,7 +52,7 @@ esac
 
 repo_root="$(git rev-parse --show-toplevel)"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source_classifier="$script_dir/../../skills/pt-code-structure-review/scripts/structure-signals.mjs"
+source_classifier="$script_dir/../../skills/quality/pt-code-structure-review/scripts/structure-signals.mjs"
 cd "$repo_root"
 
 if [[ ${#changed_file_args[@]} -gt 0 ]]; then

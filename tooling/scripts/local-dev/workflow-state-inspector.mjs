@@ -28,7 +28,7 @@ export function resolveProjectRoot(candidate) {
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
     if (
-      !existsSync(path.join(root, 'tooling', 'skills', 'pt-ew', 'SKILL.md')) ||
+      !existsSync(path.join(root, 'tooling', 'skills', 'workflow', 'pt-ew', 'SKILL.md')) ||
       !existsSync(
         path.join(root, 'tooling', 'scripts', 'local-dev', 'dev-work.mjs'),
       )

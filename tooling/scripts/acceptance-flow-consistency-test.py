@@ -289,7 +289,9 @@ class AcceptanceFlowConsistencyTests(unittest.TestCase):
             self.assertFalse((self.root / "b.executed").exists())
 
     def skill_commands(self, skill: str, replacements: dict[str, str]) -> list[list[str]]:
-        text = (ROOT / "tooling/skills" / skill / "SKILL.md").read_text()
+        sources = tuple((ROOT / "tooling/skills").glob(f"*/{skill}/SKILL.md"))
+        self.assertEqual(len(sources), 1, sources)
+        text = sources[0].read_text()
         block = re.search(r"```bash\n([\s\S]*?)\n```", text)[1]
         commands = []
         for line in block.replace("\\\n", "").splitlines():

@@ -25,7 +25,7 @@ Acceptance Domain Onboarding 的目标是让任何产品域以统一方式接入
 ### 1.1 Agent 执行入口
 
 Agent 收到“新增、补齐、升级或审计 Acceptance”的请求时，必须先调用
-[`pt-acceptance-engineering`](../../../../tooling/skills/pt-acceptance-engineering/SKILL.md)。
+[`pt-acceptance-engineering`](../../../../tooling/skills/acceptance/pt-acceptance-engineering/SKILL.md)。
 该 Skill 负责：
 
 - 区分 `ADD`、`COMPLETE`、`UPGRADE`、`AUDIT` 四种工作模式。

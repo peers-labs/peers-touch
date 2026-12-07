@@ -3,7 +3,7 @@
 独立的 OAuth2 登录编排服务，采用 DDD 分层，支持 GitHub、Google、Weixin 多 Provider，并可通过 `site_id` 做多站点隔离。
 
 Vercel 发布由
-[`pt-oauth2-client-2-vercel`](../../tooling/skills/pt-oauth2-client-2-vercel/SKILL.md)
+[`pt-oauth2-client-2-vercel`](../../tooling/skills/delivery/pt-oauth2-client-2-vercel/SKILL.md)
 统一执行。该 Skill 负责源码与 Provider 发现、环境预检、Secret/Config 同步、
 Preview 验证、真实 OAuth callback、GitHub 密文持久化验收和 Production
 promote/deploy；不要手工复制 sibling env 或绕过其 fail-closed 检查。
@@ -143,7 +143,7 @@ audit payload 均使用环境 key 的 AES-256-GCM 信封存储。
 从仓库根目录先运行无副作用预检：
 
 ```bash
-python3 tooling/skills/pt-oauth2-client-2-vercel/scripts/preflight.py \
+python3 tooling/skills/delivery/pt-oauth2-client-2-vercel/scripts/preflight.py \
   --repo-root . \
   --env-file ../env/peers-touch-infra/oauth2-client-test/runtime.env \
   --base-url https://oauth.example.com \
