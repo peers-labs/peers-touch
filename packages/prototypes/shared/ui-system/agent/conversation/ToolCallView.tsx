@@ -7,6 +7,7 @@ import type { SourceFeedbackAction, ToolCallView as ToolModel, ToolStatus } from
 
 export function ToolCallView({
   tool, onClarificationAnswered, onOpenLocation, onOpenUrl, onRecovery, onSourceFeedback,
+
 }: {
   tool: ToolModel;
   onClarificationAnswered?: (toolId: string, answer: string) => void;
@@ -71,4 +72,5 @@ export function ToolCallView({
       onOpenLocation={onOpenLocation} onOpenUrl={onOpenUrl} onSourceFeedback={onSourceFeedback}
       renderTool={child => <ToolCallView tool={child} />} />}
   />;
+
 }

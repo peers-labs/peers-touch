@@ -11,6 +11,7 @@ owns:
   - apps/desktop/src-tauri/src/interface/tauri_commands/agent_workspace_fs.rs
   - tooling/acceptance/gates/agent/workspace_artifact_journey.py
   - tooling/acceptance/gates/agent/workspace_artifact_journey_test.py
+
 related:
   - docs/client/desktop/runtime-projections.md
   - docs/client/common/ui-identity/modules/agent/README.md

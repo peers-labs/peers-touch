@@ -96,6 +96,7 @@ func createBotWithClient(
 		}
 		return nil
 	}
+
 	// Persist the application identity before any fallible configuration step.
 	if cfg.OnIdentity != nil {
 		if err := cfg.OnIdentity(result.summary(cfg.OpenBase)); err != nil {

@@ -91,6 +91,7 @@ objc2-core-graphics = { version = "0.3.2", default-features = false, features = 
 objc2-security = { version = "0.3.2", default-features = false, features = ["std", "SecBase", "SecItem"] }
 objc2 = "0.6.4"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["libc", "NSAccessibilityProtocols", "NSApplication", "NSEvent", "NSGraphicsContext", "NSResponder", "NSRunningApplication", "NSWindow", "NSScreen", "NSView", "NSControl", "NSButton", "NSLayoutAnchor", "NSLayoutConstraint", "NSPanel", "NSSavePanel", "NSOpenPanel", "NSDockTile", "NSWorkspace", "NSImage", "NSImageView", "NSImageCell", "NSCell", "NSBitmapImageRep", "NSImageRep", "NSColor", "objc2-quartz-core", "objc2-core-graphics"] }
+
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKWebView", "WKSnapshotConfiguration", "objc2-app-kit", "block2"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "objc2-core-graphics"] }
 objc2-foundation = { version = "0.3.2", features = ["NSString", "NSDictionary", "NSBundle", "NSObject", "NSError", "NSURL", "NSNotification", "NSDistributedNotificationCenter"] }

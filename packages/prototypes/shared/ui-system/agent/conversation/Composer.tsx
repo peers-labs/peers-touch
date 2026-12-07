@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from 'react';
 import { Alert, Button, ComposerExecutionSpace, ComposerResourceStrip, Flex, Icon, IconButton, Menu, Text, TextArea, useCommandSuggestions, type ComposerResourceItem, type IconId, type CommandInspection } from '@peers-touch/ui';
+
 import { makeTranslate, usePrefs } from '../../prefs';
 import { resolveModel, type AiCatalog } from '../../ai-catalog';
 import enChat from '../../../../../locales/en/chat.json';
@@ -81,10 +82,12 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
     if (local) { setLocalView(local as 'help' | 'tools' | 'skills'); return; }
     if (!localView && hasInput && !selection.unavailable && executionSpaceId && !directionUnavailable) onSend();
   };
+
   const sendAvailability = recovery ? { kind: 'disabled' as const, reason: recovery }
     : !executionSpaceId ? { kind: 'disabled' as const, reason: copy['chat.input.resource.spaceInit'] }
     : directionUnavailable ? { kind: 'disabled' as const, reason: copy['chat.input.resource.directionUnavailable'] }
     : hasInput ? undefined : { kind: 'disabled' as const, reason: t('agent.composer.empty') };
+
   const resourceTargetControl = <Menu label={copy['chat.input.resource.target']} placement="top"
     actions={resourceTargets.map(target => ({ id: `resource.target.${target.id}`, label: target.label,
       leading: <ChoiceMark selected={target.id === resourceTarget} />,
@@ -123,6 +126,7 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
     setLocalView(null);
     inputRef.current?.focus();
   };
+
   return (<>
     <div className="pa-composer" data-pt-agent-composer data-queue-editing={editingPosition !== undefined || undefined}>
       {recovery && <Alert tone="danger" variant="inline" role="status"

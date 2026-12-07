@@ -24,6 +24,7 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
   const loginRef = useRef<HTMLButtonElement>(null);
   const qrBackRef = useRef<HTMLButtonElement>(null);
   const hadQr = useRef(false);
+
   useEffect(() => {
     if (companionVisible) {
       // The compact companion covers the form, so its hidden trigger cannot
@@ -82,6 +83,7 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
       }}
       companionWidth={256}
       companion={companionVisible ? <div className="ptc-lark-binding-qr-content" data-phase={m.phase}>
+
         <div className="ptc-lark-binding-qr-symbol">
           {scanning && m.qrValue ? <QrCode value={m.qrValue} size={192} label={t.wait_scan} />
             : <Spin size="normal" />}
@@ -93,6 +95,7 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
         </div>
         <Button ref={qrBackRef} actionId="lark-binding.hide-qr" density="normal" emphasis="secondary"
           onActivate={hideQr}>{t.back}</Button>
+
       </div> : undefined}
       contentStyle={{ flex: 1, overflow: form ? 'auto' : 'hidden' }}
       description={form ? <div className="ptc-lark-binding-tab-band">
@@ -114,6 +117,7 @@ export function LarkBindingSurface({ model: m, intents: i, locale }: LarkBinding
               setQrOpen(true);
               if (!loginPending) i.onAction('begin');
             }}>
+
             {loginPending ? t.viewQr : t.next}
           </Button>
         </div>}

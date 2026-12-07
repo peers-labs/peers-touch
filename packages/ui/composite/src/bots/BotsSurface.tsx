@@ -56,6 +56,7 @@ export function BotsSurface({ model: m, intents, locale, renderAvatar, renderAva
                 const binding = bot.agentBinding;
                 const agent = binding && m.agents.find(a => a.id === binding.agentId);
                 return <ListRow key={bot.botPtid} className="ptc-bots-row" wrap="never" iconAlign="start"
+
                   data-bot={bot.botPtid} data-bot-state={bot.state}
                   icon={<AvatarEdit className="ptc-bots-avatar" label={c.avatar} placement="corner"
                     action={!revoked && (renderAvatarPicker?.(bot) ?? <IconButton actionId={`bot-avatar-${bot.botPtid}`} iconId="pencil-line"

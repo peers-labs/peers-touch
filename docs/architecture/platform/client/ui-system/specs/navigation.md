@@ -32,6 +32,7 @@
 指针揭示保留阅读焦点；方向键激活由原 Overlay Owner 将焦点移交列表。
 轨道通过 Popover 的 `inputMode` 声明输入来源，消费按键不取消这次焦点移交。
 
+
 列表和刻度支持 Arrow、Home、End、PageUp、PageDown、Enter 与 Space。
 轨道和列表共用一个键盘选择。Escape 关闭当前入口，恢复来源焦点时保持关闭，
 后续方向键可重新打开。点击回调只提交目标身份；

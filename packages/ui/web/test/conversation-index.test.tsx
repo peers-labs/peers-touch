@@ -6,6 +6,7 @@ import { ConversationIndex } from '../src/conversation-index';
 import { UIProvider } from '../src/provider';
 
 describe('request summary and navigation', () => {
+
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {

@@ -9999,6 +9999,7 @@
           "id": "identity-avatar-top-border-width",
           "type": "computedStyle",
           "target": ".sk-identity-avatar .pt-avatar",
+
           "prop": "borderTopWidth",
           "equals": "2px"
         },
@@ -11875,6 +11876,7 @@
         { "op": "expect", "id": "lark-no-duplicate-account-back", "oracle": { "type": "missing", "scope": "global", "target": "[data-action-id='lark-binding.back']" } },
         { "op": "expect", "id": "lark-avatar-public-corner-picker", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding-bot-avatar .pt-file-picker[data-icon-only='true'] input[type='file']" } },
         { "op": "expect", "id": "lark-avatar-edit-contained", "oracle": { "type": "containedIn", "scope": "global", "target": ".ptc-lark-binding-bot-avatar > .pt-avatar-edit-action", "owner": ".ptc-lark-binding-bot-avatar" } },
+
         { "op": "expect", "id": "lark-default-has-no-reset", "oracle": { "type": "missing", "scope": "global", "target": "[data-action-id='lark-binding.default-avatar']" } },
         { "op": "setFiles", "scope": "global", "target": ".ptc-lark-binding-bot-avatar input[type='file']", "files": [{ "kind": "png", "name": "avatar.png" }] },
         { "op": "waitFor", "scope": "global", "target": ".ptc-lark-binding-bot-avatar img" },

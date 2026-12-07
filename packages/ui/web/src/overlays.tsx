@@ -349,6 +349,7 @@ export function Popover({ children, content, open: controlled, onOpenChange, pla
       if (reason !== 'outside' && !preserveFocus && anchor) {
         host.restoreFocus(returnFocus ? () => returnFocus() ?? focusTrigger() : focusTrigger);
       }
+
     }}>{content}</OverlayLayer></>;
 }
 export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {

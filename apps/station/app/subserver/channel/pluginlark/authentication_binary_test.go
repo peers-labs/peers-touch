@@ -17,6 +17,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/infrastructure/pluginruntime"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
+
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -81,6 +82,7 @@ func TestSDKErrorLogsStayOffProtocolPipe(t *testing.T) {
 	}
 	var protocol bytes.Buffer
 	peer := transport.NewPeer(io.TeeReader(output, &protocol), input, 4)
+
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
@@ -93,6 +95,7 @@ func TestSDKErrorLogsStayOffProtocolPipe(t *testing.T) {
 		<-served
 	})
 	if _, err := peer.Call(ctx, transport.MethodInitialize, &transport.InitializeParams{ProtocolMin: 4, ProtocolMax: 4}); err != nil {
+
 		t.Fatal(err)
 	}
 	if _, err := peer.Call(ctx, pluginrpc.MethodSetupConnectionOpen, &model.OpenChannelSetupConnectionRequest{
@@ -117,6 +120,7 @@ func TestSDKErrorLogsStayOffProtocolPipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := peer.Call(ctx, transport.MethodShutdown, nil); err != nil {
+
 		t.Fatal(err)
 	}
 	if err := cmd.Wait(); err != nil {

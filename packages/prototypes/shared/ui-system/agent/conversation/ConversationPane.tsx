@@ -81,6 +81,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
       })));
   return (
     <Flex className="pa-conversation-pane" direction="column">
+      {rail}
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
       <Flex direction="row" align="center" gap={8}>
         <Button actionId="agent.thread.preview" emphasis="quiet" density="compact"

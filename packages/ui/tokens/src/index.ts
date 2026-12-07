@@ -12,6 +12,7 @@ export const geometry = {
   frame: { inset: 4 },
   dialog: { radius: 18, controlRadius: 8, headerInset: 12, footerInset: 10, titleSize: 16 },
   avatar: { navigation: { size: 36, radius: 6 }, catalog: { size: 36, radius: 6 }, edit: { inset: 6, corner: -4, revealRise: 3, revealDuration: 240, revealEasing: 'cubic-bezier(.22, 1, .36, 1)' } },
+
   composer: { radius: 8, inset: 6, outerInset: 8, inputPadding: '12px 16px 8px', collapsedRows: 1, expandedRows: 4, maximumRows: 10 },
   chatRail: { defaultWidth: 300, minWidth: 64, rowsMinWidth: 144, toolsMinWidth: 160, rowHeight: 48, maxWidth: 360, keyboardStep: 16, resizeHitWidth: 10 },
   conversationIndex: { rowHeight: 56, listHeight: 336, maximumTicks: 64, highlightDuration: 1600 },

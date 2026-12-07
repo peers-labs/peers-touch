@@ -5,6 +5,7 @@ owner: architecture
 last_verified_at: 2026-12-07
 covered_docs_hash: aba55bb903f15f09b51ad2f7a5ace331703e204132620f1be34478d82d4096a7
 
+
 covered_docs:
   - AGENTS.md
   - docs/README.md
@@ -61,6 +62,7 @@ and `3d8afd80f2dd28a7ac8ba09c9b6dc235fb3dda119a36ae303598d5d786aa25ff`.
 The current rule review retains exact source/range identity, Runner-owned scope,
 original assertions, native qualification and checkpoint/delivery separation.
 No weaker review rule or additional admission path is introduced.
+
 
 ## 2026-12-05 Station Projection and Operation Target Review
 
@@ -125,6 +127,7 @@ Existing review rules already require these source, ownership and proof
 boundaries. No new Skill rule, fixture or knowledge entry is needed for this
 metadata refresh; original regressions and the same Native Journey remain
 required. The reviewed hash records rule freshness, not CLI product completion.
+
 
 ## 2026-12-03 Acceptance Entry and Scope Review
 
