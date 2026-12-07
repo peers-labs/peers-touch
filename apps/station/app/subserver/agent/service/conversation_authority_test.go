@@ -968,6 +968,7 @@ func TestConversationArchiveRestoreAndDeleteDependencyGuard(t *testing.T) {
 		"",
 		"model-1",
 		"provider-1",
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("create conversation: %v", err)
@@ -1085,17 +1086,17 @@ func TestConversationModelOverrideIsCompositeVersionedAndClearable(t *testing.T)
 	ctx := context.Background()
 	service := NewConversationService()
 	owner := "ptid:person:model-owner"
-	conversation, err := service.CreateConversation(ctx, "agent-1", owner, "Models", "", "", "")
+	conversation, err := service.CreateConversation(ctx, "agent-1", owner, "Models", "", "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	model, provider := "default", "cli-one"
 	if _, err := service.UpdateConversation(ctx, owner, conversation.ConversationID,
-		conversation.Version, "", "", &model, nil, nil, nil); err == nil {
+		conversation.Version, "", "", &model, nil, nil, nil, nil); err == nil {
 		t.Fatal("incomplete model identity accepted")
 	}
 	updated, err := service.UpdateConversation(ctx, owner, conversation.ConversationID,
-		conversation.Version, "", "", &model, &provider, nil, nil)
+		conversation.Version, "", "", &model, &provider, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1104,17 +1105,17 @@ func TestConversationModelOverrideIsCompositeVersionedAndClearable(t *testing.T)
 	}
 	provider = "cli-two"
 	if _, err := service.UpdateConversation(ctx, owner, conversation.ConversationID,
-		conversation.Version, "", "", &model, &provider, nil, nil); err == nil {
+		conversation.Version, "", "", &model, &provider, nil, nil, nil); err == nil {
 		t.Fatal("stale model update accepted")
 	}
 	updated, err = service.UpdateConversation(ctx, owner, conversation.ConversationID,
-		updated.Version, "", "", &model, &provider, nil, nil)
+		updated.Version, "", "", &model, &provider, nil, nil, nil)
 	if err != nil || updated.ProviderID != provider {
 		t.Fatalf("same model on another Provider failed: %+v %v", updated, err)
 	}
 	empty := ""
 	updated, err = service.UpdateConversation(ctx, owner, conversation.ConversationID,
-		updated.Version, "", "", &empty, &empty, nil, nil)
+		updated.Version, "", "", &empty, &empty, nil, nil, nil)
 	if err != nil || updated.ProviderID != "" || updated.ModelName != "" {
 		t.Fatalf("default inheritance was not restored: %+v %v", updated, err)
 	}
@@ -1136,6 +1137,7 @@ func TestConversationAuthorityIsActorScopedAndVersioned(t *testing.T) {
 		"",
 		"model-1",
 		"provider-1",
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("create owner conversation: %v", err)
@@ -1172,6 +1174,7 @@ func TestConversationAuthorityIsActorScopedAndVersioned(t *testing.T) {
 		nil,
 		map[string]string{"pinned": "true"},
 		&activeBranch,
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("update owner conversation: %v", err)
@@ -1189,6 +1192,7 @@ func TestConversationAuthorityIsActorScopedAndVersioned(t *testing.T) {
 		1,
 		"Stale overwrite",
 		"",
+		nil,
 		nil,
 		nil,
 		nil,
@@ -1347,6 +1351,7 @@ func TestConversationMetadataUpdatesMergeAndBranchProjectionHidesTombstones(t *t
 		nil,
 		map[string]string{"pinned": "true"},
 		nil,
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("pin conversation: %v", err)
@@ -1361,6 +1366,7 @@ func TestConversationMetadataUpdatesMergeAndBranchProjectionHidesTombstones(t *t
 		nil,
 		nil,
 		map[string]string{"favorite": "true"},
+		nil,
 		nil,
 	)
 	if err != nil {

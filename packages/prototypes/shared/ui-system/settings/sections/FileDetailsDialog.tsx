@@ -5,6 +5,14 @@ import { draftId } from '../../agent/conversation/composer-state';
 import { fileCategory, formatFileBytes, type PreviewFile } from './file-preview';
 import { SELF_FILE_CONTEXT, fileContextLabel, type FileContextRef } from './file-context';
 
+function localExpiry(value: string | null | undefined) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 /** Mounted on intent; upload and PATCH preserve distinct expiry semantics. */
 export function FileDetailsDialog({ file, onDismiss, onSave }: {
   file: PreviewFile | null; onDismiss: () => void; onSave: (file: PreviewFile) => void;
@@ -14,7 +22,8 @@ export function FileDetailsDialog({ file, onDismiss, onSave }: {
   const [name, setName] = useState(file?.name ?? '');
   const contexts: FileContextRef[] = file?.contexts ?? [SELF_FILE_CONTEXT];
   const [expiryMode, setExpiryMode] = useState('leave');
-  const [expiry, setExpiry] = useState(file?.expiresAt?.slice(0, 16) ?? '');
+  const [initialExpiry] = useState(() => localExpiry(file?.expiresAt));
+  const [expiry, setExpiry] = useState(initialExpiry);
   const reason = !file && !picked ? t('files.needFile')
     : !name.trim() ? t('files.nameAria')
     : expiryMode === 'set' && (!expiry || !Number.isFinite(new Date(expiry).getTime())) ? t('files.expiryRequired') : '';
@@ -29,7 +38,9 @@ export function FileDetailsDialog({ file, onDismiss, onSave }: {
             mime: file?.mime ?? (picked?.type || 'application/octet-stream'), contexts,
             bytes: file?.bytes ?? picked?.size ?? 0, updatedAt: new Date().toISOString(),
             deleted: false,
-            expiresAt: expiryMode === 'clear' ? null : expiryMode === 'set' ? new Date(expiry).toISOString() : file?.expiresAt ?? null,
+            expiresAt: expiryMode === 'clear' ? null : expiryMode === 'set'
+              ? expiry === initialExpiry && file?.expiresAt ? file.expiresAt : new Date(expiry).toISOString()
+              : file?.expiresAt ?? null,
           });
         }} />
     </>}>

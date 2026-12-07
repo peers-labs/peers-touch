@@ -68,16 +68,16 @@ else
   sort -u "$tmp_files" -o "$tmp_files"
 fi
 
-# Use the same vendor boundary as semantic source review. Fixtures keep their
-# full paths so a vendor directory is classified exactly as it is in source.
+# Use semantic review's generated/vendor boundary for authored-code checks.
+# Secret checks below still inspect every source file in either category.
 node --input-type=module -e '
   import fs from "node:fs";
   import { pathToFileURL } from "node:url";
-  const { isVendoredSource } = await import(pathToFileURL(
+  const { isGeneratedSource, isVendoredSource } = await import(pathToFileURL(
     process.argv[1] + "/tooling/skills/pt-code-structure-review/scripts/structure-signals.mjs"
   ));
   for (const file of fs.readFileSync(0, "utf8").split("\n")) {
-    if (file && isVendoredSource(file)) process.stdout.write(file + "\n");
+    if (file && (isGeneratedSource(file) || isVendoredSource(file))) process.stdout.write(file + "\n");
   }
 ' "$repo_root" < "$tmp_files" > "$vendored_files"
 
@@ -396,11 +396,18 @@ while IFS= read -r file; do
     # Text-node detection must not let inline arrows ("=>") split a tag:
     # the visible body cannot contain "<", ">", or braces (JSX expressions),
     # and the closing token must be a real named tag.
-    if rg -n '<[^>]*>[[:space:]]*[A-Za-z\u4e00-\u9fff][^<>{}]*[[:space:]]*</[A-Za-z]|title=["'\''][A-Za-z\u4e00-\u9fff]|placeholder=["'\''][A-Za-z\u4e00-\u9fff]' "$file" >/tmp/pt-review-match.$$ 2>/dev/null; then
+    # A complete URL example is a technical value; natural-language copy,
+    # including copy appended to a URL, must still use the locale owner.
+    if rg --pcre2 -n '<[^>]*>[[:space:]]*[A-Za-z\x{4e00}-\x{9fff}][^<>{}]*[[:space:]]*</[A-Za-z]|title=["'\''][A-Za-z\x{4e00}-\x{9fff}]|placeholder=["'\''](?!https?://[^"'\''[:space:]]+["'\''])[A-Za-z\x{4e00}-\x{9fff}]' "$file" >/tmp/pt-review-match.$$ 2> "$secret_error_file"; then
       while IFS= read -r line; do
         report_failure "hardcoded-ui-string" "$file:$line"
       done < /tmp/pt-review-match.$$
       rm -f /tmp/pt-review-match.$$
+    else
+      ui_scan_status=$?
+      if [[ "$ui_scan_status" -gt 1 ]]; then
+        report_failure "ui-scan-error" "$file: UI scan failed (rg exit $ui_scan_status): $(cat "$secret_error_file")"
+      fi
     fi
   fi
 done < "$tmp_files"

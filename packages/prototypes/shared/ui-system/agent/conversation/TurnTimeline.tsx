@@ -5,6 +5,9 @@ import { ToolCallView } from './ToolCallView';
 import { ThinkingView } from './ThinkingView';
 import { TurnAttributionView } from './TurnAttributionView';
 import type { SourceFeedbackAction, TurnPartView } from './types';
+import { useState } from 'react';
+import { NativeActivityRecordSurface } from '@peers-touch/ui-composite/agent';
+import { OutputCollection } from './OutputCollection';
 
 const FEATURES = { math: true, diagrams: true, footnotes: true, alerts: true };
 
@@ -31,6 +34,17 @@ export function TurnTimeline({ parts, onClarificationAnswered, onOpenLocation, o
       {part.kind === 'notice' && <Alert variant="inline" tone={part.tone} title={part.text} />}
       {part.kind === 'tool' && <ToolCallView tool={part.tool} onClarificationAnswered={onClarificationAnswered}
         onOpenLocation={onOpenLocation} onOpenUrl={onOpenUrl} onRecovery={onRecovery} onSourceFeedback={onSourceFeedback} />}
+      {part.kind === 'native' && <NativeActivityExample part={part} />}
     </div>)}
   </div>;
+}
+
+function NativeActivityExample({ part }: { part: Extract<TurnPartView, { kind: 'native' }> }) {
+  const [retrieved, setRetrieved] = useState(false);
+  return <NativeActivityRecordSurface id={part.id} title={part.title} status={part.status}
+    detail={part.detail} pendingLabel={part.pending && !retrieved ? '部分文件尚未回收，原回答和执行状态仍然保留。' : undefined}
+    retryLabel="重新获取文件示例" retryingLabel="正在获取文件"
+    onRetry={part.pending && !retrieved ? () => setRetrieved(true) : undefined}>
+    {part.outputs && (!part.pending || retrieved) && <OutputCollection outputs={part.outputs} title="执行输出" />}
+  </NativeActivityRecordSurface>;
 }

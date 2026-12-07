@@ -13,7 +13,7 @@ import { useTaskArtifactStore } from '../../../store/taskArtifacts';
 import { useSessionStore } from '../../../store/session';
 import type { LogicalArtifact } from '../../../gen/proto/domain/agent/agent_pb';
 import { isArtifactDocument } from '../../../services/artifactDocument';
-import { ArtifactTextReader } from '../../agent/ArtifactTextReader';
+import { ArtifactDocumentReader } from '../../agent/ArtifactDocumentReader';
 import { isArtifactMedia } from '../../../services/artifactMedia';
 import { ToolArtifactRole } from '../../../gen/proto/domain/agent/agent_pb';
 import { ToolSnapshotFeedback } from '../../agent/ToolSnapshotFeedback';
@@ -176,7 +176,8 @@ export function ArtifactDetailView({ artifact }: ArtifactDetailViewProps) {
       {!isMedia && artifact.toolSource?.role !== ToolArtifactRole.AFTER && currentConversationId === conversationId && (
         <div data-pt-agent-artifact-preview-state={preview?.loading ? 'loading' : preview?.text !== undefined ? 'ready' : 'unavailable'}>
           {preview?.text !== undefined && (
-            <ArtifactTextReader key={viewKey} body={preview.text} name={artifact.name} contentType={preview.mimeType}
+            <ArtifactDocumentReader key={viewKey} body={preview.text} name={artifact.name} contentType={preview.mimeType}
+              bundle={artifact.resourceBundle} resources={preview.resources}
               range={preview.byteOffset !== undefined ? {
                 byteOffset: preview.byteOffset, totalSize: preview.totalSize ?? artifact.size,
                 previousByteOffset: preview.pageOffsets?.[preview.pageOffsets.indexOf(preview.byteOffset) - 1],
@@ -189,7 +190,8 @@ export function ArtifactDetailView({ artifact }: ArtifactDetailViewProps) {
       )}
 
       {!isImage && isArtifactDocument(artifact.name) && conversationId
-        && (!artifact.toolSource || artifact.toolSource.role === ToolArtifactRole.AFTER) && (
+        && (!artifact.toolSource || artifact.toolSource.role === ToolArtifactRole.AFTER)
+        && (!artifact.nativeSource || artifact.nativeSource.role === ToolArtifactRole.AFTER) && (
         <Flexbox horizontal gap={8}>
           <Button
             disabled={busy}

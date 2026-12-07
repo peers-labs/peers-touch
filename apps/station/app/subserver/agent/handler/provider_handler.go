@@ -167,7 +167,9 @@ func (h *ProviderHandlers) HandleListAvailableModels(ctx context.Context, _ *mod
 	for _, item := range items {
 		result.Models = append(result.Models, &model.AvailableModelInfo{Id: item.ID, ProviderId: item.ProviderID,
 			ProviderName: item.ProviderName, DisplayName: item.DisplayName, Type: item.Type, Enabled: item.Enabled,
-			ContextWindow: item.ContextWindow, Capabilities: &model.ModelCapabilityConfig{Flags: item.Capabilities}})
+			ContextWindow: item.ContextWindow, Capabilities: &model.ModelCapabilityConfig{Flags: item.Capabilities},
+			ExecutionSelection: item.ExecutionSelection,
+			HookEvents:         item.HookEvents, BlockingHookEvents: item.BlockingHookEvents})
 	}
 	return result, nil
 }

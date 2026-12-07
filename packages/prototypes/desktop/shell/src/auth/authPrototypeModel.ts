@@ -12,6 +12,7 @@ export const authScenarios = [
   ['approval', '设备批准'], ['registry', '配置加载'],
   ['relink-pin', 'PIN 重新关联'], ['invite', '邀请码'], ['unavailable', '服务能力限制'],
   ['providers-error', '登录服务读取失败'],
+  ['suggestions', 'Station 建议'], ['suggestions-stale', 'Station 建议过期'], ['offline', '离线 Station 管理'],
 ] as const;
 type Scenario = typeof authScenarios[number][0];
 interface Driver {
@@ -21,10 +22,12 @@ interface Driver {
   stationChanged: boolean;
   pinRecovery: boolean;
   pendingKind?: 'station' | 'email' | 'pin' | 'approval' | 'providers';
+  pendingSuggestion?: string;
 }
 type Event = { type: 'action'; action: AuthAction }
   | { type: 'field'; field: AuthField; value: string }
   | { type: 'account' | 'station'; id: string }
+  | { type: 'suggestion'; id: string }
   | { type: 'provider'; provider: AuthProvider }
   | { type: 'scenario'; scenario: Scenario }
   | { type: 'response'; response: 'next' | 'success' | 'error' | 'oauth-continue'; failure?: string }
@@ -48,6 +51,15 @@ function initial(scenario = 'accounts'): Driver {
     capabilities: { register: false, reset: false, approval: false },
   };
   if (scenario === 'single') model.accounts = accounts.slice(0, 1);
+  if (scenario === 'offline') model.view = 'stations';
+  if (scenario === 'suggestions' || scenario === 'suggestions-stale') {
+    model.accounts = []; model.stations = []; model.station = undefined;
+    model.firstStation = true; model.view = 'station-add';
+    model.stationSuggestions = [
+      { id: 'configured', name: '团队 Station', address: 'https://team.peers.example',
+        ...(scenario === 'suggestions-stale' ? { unavailableReason: '此建议已过期。请刷新配置，或手动填写地址重新检测。' } : {}) },
+    ];
+  }
   if (scenario === 'long') {
     model.accounts = [{ ...accounts[0], name: 'shuxian · 产品研发与跨平台体验协作账号', handle: 'shuxian.design.and.engineering@example.com' }, accounts[1]];
     model.stations = [{ ...stations[0], name: 'Home · 跨平台研发与远程协作 Station' }, ...stations.slice(1)];
@@ -122,8 +134,15 @@ function reducer(state: Driver, e: Event): Driver {
     m.signinMode = account.provider === 'email' ? 'email' : 'quick'; return d;
   }
   if (e.type === 'station') {
-    const station = m.stations.find(s => s.id === e.id); if (!station?.online) return state;
+    const station = m.stations.find(s => s.id === e.id); if (!station) return state;
     m.stationCandidate = station; d.stationOperation = 'existing'; move('station-preview'); return d;
+  }
+  if (e.type === 'suggestion') {
+    const suggestion = m.stationSuggestions?.find(s => s.id === e.id);
+    if (!suggestion || suggestion.unavailableReason || m.pending) return state;
+    m.drafts.address = suggestion.address;
+    d.pendingSuggestion = suggestion.id;
+    m.pending = true; d.pendingKind = 'station'; m.notice = undefined; return d;
   }
   const busy = ['opening', 'waiting', 'initializing'].includes(m.oauth.phase);
   if (e.type === 'provider') {
@@ -163,7 +182,8 @@ function reducer(state: Driver, e: Event): Driver {
       if (d.pendingKind === 'pin') m.drafts.pin = '';
       focus(d.pendingKind === 'station' ? 'address' : d.pendingKind === 'pin' ? 'pin' : 'email');
     } else if (d.pendingKind === 'station') {
-      m.stationCandidate = { id: 'new-station', name: '我的 Station',
+      const suggestion = m.stationSuggestions?.find(s => s.id === d.pendingSuggestion);
+      m.stationCandidate = { id: 'new-station', name: suggestion?.name ?? '我的 Station',
         address: /^(ptc1:|peers-touch:\/\/connect#)/.test(m.drafts.address)
           ? 'https://private.peers.example' : m.drafts.address, online: true };
       d.stationOperation = 'add'; move('station-preview');
@@ -173,7 +193,7 @@ function reducer(state: Driver, e: Event): Driver {
         handle: m.drafts.email, provider: 'email', hasPin: false };
       continueAfterFreshAuth();
     }
-    d.pendingKind = undefined; return d;
+    d.pendingKind = undefined; d.pendingSuggestion = undefined; return d;
   }
   if (e.type !== 'action') return d;
   const a = e.action;
@@ -216,16 +236,21 @@ function reducer(state: Driver, e: Event): Driver {
       m.drafts.address = input; m.pending = true; d.pendingKind = 'station'; m.notice = undefined;
     } catch { notice('addressInvalid'); focus('address'); }
   } else if (a === 'use-station' || a === 'add-confirm') {
-    if (!m.stationCandidate) return state;
+    if (!m.stationCandidate?.online) return state;
     d.stationChanged = !!m.station?.id && m.station.id !== m.stationCandidate.id;
     m.station = m.stationCandidate;
     if (a === 'add-confirm') {
       if (!m.stations.some(s => s.id === m.stationCandidate!.id)) m.stations = [...m.stations, m.stationCandidate];
+      m.stationSuggestions = m.stationSuggestions?.filter(s => s.address !== m.stationCandidate?.address);
       move('station-added');
     } else {
       if (m.firstStation) move('station-added');
       else returnFromStations();
     }
+  } else if (a === 'remove-station') {
+    if (!m.stationCandidate || m.stationCandidate.id === m.station?.id) return state;
+    m.stations = m.stations.filter(s => s.id !== m.stationCandidate?.id);
+    m.stationCandidate = undefined; move('stations');
   } else if (a === 'station-continue') {
     returnFromStations();
   } else if (a === 'forgot-pin') {
@@ -264,6 +289,7 @@ export function useAuthPrototype() {
     onField: (field, value) => dispatch({ type: 'field', field, value }),
     onAccount: id => dispatch({ type: 'account', id }),
     onStation: id => dispatch({ type: 'station', id }),
+    onStationSuggestion: id => dispatch({ type: 'suggestion', id }),
     onProvider: provider => dispatch({ type: 'provider', provider }),
   };
   // A success supplied explicitly by the review host precedes this short

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import signal
 import socket
 import subprocess
@@ -643,6 +644,7 @@ class NativeDesktopLinuxProvisioner:
         self._endpoints: dict[str, _EndpointRuntime] = {}
         self._tunnel_failures: list[dict[str, object]] = []
         self._source_lease: RemoteGitSourceLease | None = None
+        self._native_runtime_helper: dict[str, Any] | None = None
 
     def ready(
         self,
@@ -837,6 +839,7 @@ class NativeDesktopLinuxProvisioner:
                 source=source,
                 image_digest=image_digest,
                 binary_sha256=binary_sha256,
+                container_name=container_name,
                 artifact_kind=artifact_kind,
                 ready=ready,
                 adapter=adapter,
@@ -857,6 +860,7 @@ class NativeDesktopLinuxProvisioner:
                     "sourceCommit": source.commit,
                     "sourceLeaseOwner": source_lease_owner,
                     "artifactKind": artifact_kind,
+                    "nativeRuntimeHelper": self._native_runtime_helper,
                     "tunnelSupervisorPid": int(
                         tunnels["supervisorPid"]
                     ),
@@ -2501,14 +2505,32 @@ sys.stdout.write(json.dumps(result))
                 "identifier": f"com.peers.touch.acceptance.{self.profile.identity or self.contract.cell_id}",
                 "app": {"withGlobalTauri": True},
             }, separators=(",", ":"))
+            helper_path = "/workspace/run/lib/peers-touch-desktop/native-runtime/native-cli-runtime"
+            helper_script = (
+                "import fs from 'node:fs';"
+                "import {createHash} from 'node:crypto';"
+                "import {prepareNativeRuntime,nativeRuntimeResource} "
+                "from './tooling/distribution/native-runtime.mjs';"
+                "const helper=prepareNativeRuntime(process.cwd(),process.env,"
+                "nativeRuntimeResource(process.cwd(),'linux','x64'));"
+                f"const installed={json.dumps(helper_path)};"
+                "fs.mkdirSync(new URL('.', 'file://'+installed),{recursive:true});"
+                "fs.copyFileSync(helper.output,installed);fs.chmodSync(installed,0o755);"
+                "const original=fs.readFileSync(helper.output),copy=fs.readFileSync(installed);"
+                "if(!original.equals(copy))throw new Error('Native helper copy differs');"
+                "process.stdout.write('PT_NATIVE_RUNTIME_HELPER '+JSON.stringify({"
+                "...helper,output:installed,sha256:createHash('sha256').update(copy).digest('hex')})+'\\n');"
+            )
             command = (
                 common
                 +
             "bash model/build.sh --typescript-only; "
             "VITE_ACCEPTANCE_HARNESS=1 pnpm --dir apps/desktop run build; "
             "node tooling/scripts/computer-use/prepare-driver.mjs --profile dev; "
+            f"node --input-type=module --eval {shlex.quote(helper_script)}; "
             "cd apps/desktop/src-tauri; "
             f"TAURI_CONFIG='{tauri_config}' "
+            f"PT_NATIVE_RUNTIME_HELPER={shlex.quote(helper_path)} "
             "cargo build --locked --features acceptance-webdriver; "
             "cp /workspace/cache/cargo/target/debug/peers-touch-desktop "
             "/workspace/run/bin/peers-touch-desktop; "
@@ -2611,6 +2633,27 @@ sys.stdout.write(json.dumps(result))
                 reason=f"Linux Desktop build failed: {detail[-8000:]}",
                 resource="runtime-cell-binary:desktop-linux-native",
             )
+        self._native_runtime_helper = None
+        if artifact_kind == "acceptance-binary":
+            helper_records = [
+                json.loads(line.removeprefix("PT_NATIVE_RUNTIME_HELPER "))
+                for line in completed.stdout.splitlines()
+                if line.startswith("PT_NATIVE_RUNTIME_HELPER ")
+            ]
+            if len(helper_records) != 1:
+                raise ProvisioningError("Linux build did not publish its original native helper")
+            helper = helper_records[0]
+            if (
+                not isinstance(helper, dict)
+                or helper.get("os") != "linux"
+                or helper.get("arch") != "amd64"
+                or helper.get("output") != helper_path
+                or not isinstance(helper.get("resources"), dict)
+                or list(helper["resources"].values()) != ["native-runtime/native-cli-runtime"]
+            ):
+                raise ProvisioningError("Linux native helper target or resource identity differs")
+            _digest(helper.get("sha256", ""), "native helper digest")
+            self._native_runtime_helper = helper
         digest = completed.stdout.strip().splitlines()[-1].split()[0]
         return _digest(digest, "Desktop binary digest")
 
@@ -2956,11 +2999,14 @@ sys.stdout.write(json.dumps(result))
         source: Any,
         image_digest: str,
         binary_sha256: str,
+        container_name: str,
         artifact_kind: str,
         ready: dict[str, Any],
         adapter: dict[str, Any],
         webdriver_local_port: int,
     ) -> RuntimeCellManifest:
+        if container_name != f"pt-acceptance-{self.profile.identity or self.contract.cell_id}":
+            raise ProvisioningError("Linux manifest container differs from the owned Profile identity")
         host_key_file = (
             Path(self.target.known_hosts_file).expanduser()
             if self.target.known_hosts_file
@@ -2985,7 +3031,7 @@ sys.stdout.write(json.dumps(result))
             (
                 "docker",
                 "exec",
-                f"pt-acceptance-{self.contract.cell_id}",
+                container_name,
                 "sh",
                 "-lc",
                 ". /etc/os-release; printf '%s\\n%s\\n' \"$PRETTY_NAME\" \"$(uname -m)\"",

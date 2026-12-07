@@ -166,6 +166,9 @@ func (s *AttachmentAdmissionService) Admit(
 		if err := s.validateToolSnapshotSelection(ctx, actorID, conversationID, candidate.GetSource(), body); err != nil {
 			return nil, attachmentRejected(attachmentID, err.Error())
 		}
+		if err := s.validateArtifactVersionSelection(ctx, actorID, conversationID, candidate.GetSource(), body); err != nil {
+			return nil, attachmentRejected(attachmentID, err.Error())
+		}
 
 		normalized := proto.Clone(candidate).(*model.AgentAttachmentRef)
 		normalized.MimeType = mimeType

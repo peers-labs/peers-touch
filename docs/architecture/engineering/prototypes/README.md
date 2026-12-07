@@ -162,12 +162,27 @@ L2 截图要求：
 
 生产模块的每次准入仍读取当前总账、源码、依赖和 CSS 文件集合，并核对路径范围。
 同一路径的 TypeScript 语法树与绑定可按刚读取的完整内容复用；
-CSS 只复用内容和受保护类前缀均相同的成功解析结果。两类缓存均有数量上限，
+CSS import 列表只按完整内容复用，依赖路径仍逐次解析；样式检查只复用内容
+和受保护类前缀均相同的成功结果。各缓存均有数量上限，
 不缓存整体准入结论，不以文件时间戳或大小替代内容检查。
+语法树缓存保留最多 256 个源码，覆盖当前 Desktop 多界面的实际检查集合，
+避免每个模块请求都淘汰并重解析同一批源码，阻塞原生启动。
+每次核对的路径约束使用 Node 原生 `realpathSync.native` 检查真实文件和根目录，
+避免 JavaScript 逐段解析路径的重复开销；符号链接越界检查保持有效。
+Hook 属性没有引用 const 声明时，没有绑定可能逃逸，省略无对象可检查的标识符遍历；
+引用声明时仍核对整份源码中的使用位置。
+Hook 属性校验只复用同一语法节点及相同受保护前缀的成功结果；源码变化会生成新节点。
+一次同步核对多个界面时，共用该次实际读取的完整字节、路径检查、内容摘要和
+依赖解析。同一文件不在这次检查中反复读取；语法检查和界面摘要消费同一份字节。
+不同 import 来源归一到同一本地依赖路径时，该次只解析一次，避免重复查询同一候选文件。
+成功或失败后都立即释放这些文件事实；下一次请求重新读取文件、遍历目录和解析
+依赖，不从上一请求继承放行结论或路径状态。
 同大小、同时间戳的改动、新增 CSS、前缀变化和越界路径仍须即时阻断。
 一次同步准入内，同一文件、路径和目录只读取一次；结束或失败后释放这些读取结果，
 同一文件的内容摘要也只计算一次，呈现源码与哲学文档共用这次读取；
-下一次准入重新读取并计算摘要。适配器检查只复用当前语法树及相同组件、槽位和受保护类合同的结果。
+下一次准入重新读取并计算摘要。适配器检查只复用当前语法树及相同 package、
+组件、宿主 symbol、槽位和受保护类合同的成功结果；每次仍验证完整 `entryChain`，
+不能让缓存遮住宿主入口变化。
 CSS 发现每次遍历目录，先拒绝符号链接，再按扩展名选择普通文件；
 无需逐个访问无关的非 CSS 普通文件。
 
@@ -208,6 +223,10 @@ Agent 放行另绑定 `philosophyReview { refs, sourceDigest, judgment }`；
 共享原语、主题和宿主数据的可见效果仍受其 UI 合同及原始 Journey 检查；
 此摘要不是整个产品的视觉或业务证明。
 
+生产 Vite 守卫按实际 root 和总账中的首个生产入口选择该宿主的界面，
+只要求这些入口及共享实现进入该产物；Desktop 与 Dashboard 分别校验。
+独立总账校验仍覆盖全部界面，当前宿主的缺失实现和来源漂移仍拒绝构建。
+
 `entryChain` 从实际宿主入口到 adapter。结构守卫解析 TSX，要求 adapter
 直接返回公开共享组件，通过 TypeScript 符号识别实际 import，拒绝同名参数
 冒充、私写 DOM、样式和断开的导出/入口。中间宿主不能注入样式；生产构建
@@ -218,6 +237,14 @@ Agent 放行另绑定 `philosophyReview { refs, sourceDigest, judgment }`；
 import 列表及样式语法检查可以复用；检查结果绑定实际内容和适用的宿主角色，
 不能复用整次放行结论。目录遍历从已检查的根开始，逐层读取并拒绝符号链接，
 读取源码时再次检查路径；新增目录、替换链接及同尺寸同时间戳修改仍须被发现。
+Desktop 将链接的公共库预打包以减少启动请求；预打包请求也经过同一源码守卫。
+修改这些链接库后须按 Vite 的 `--force` 规则重启；现有 Desktop 启动入口
+已使用该选项，每次启动重新生成当前源码的依赖产物。HMR 和构建校验仍保留。
+
+宿主 slot 中的数据、动作和阅读投影可在 `production.contextPaths` 声明，
+使编辑上下文回到同一界面的评审轮次。它不替代 `entryChain`，不将业务投影
+当成共享呈现 adapter 或呈现摘要输入，也不声称校验了其业务接线；
+该字段仅限生产侧、不重复的 `apps/` 路径，原始 Journey 仍须证明接入。
 
 宿主的 `resources` 可登记初始 HTML、构建接线等不经过 React adapter 的输入。
 这些文件进入同一源码摘要和改动映射；其中的呈现仍由 `packages/ui/` 提供。
@@ -267,10 +294,493 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
 任意 Shell 是否直接改文件仍由协作规则约束；机器保证从已登记的反馈开始。
 旧确认迁移保留原摘要，扩大源码覆盖后旧摘要会失效，不能自动补写用户确认。
 
+#### 合入目标与历史证据边界
+
+本次按 ID 合入固定 master `563a753649932382738a0571c8cf1b9388e32c38`
+与 local `0d67f8bc36c4391f0ab78a45183acd017c9d0bcf` 的总账。
+master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
+独有记录保留各自完整合同、确认和反馈；共享记录保留 master 的历史确认及反馈，
+并将 local 的生产投影映射补入 Thread。两端历史全文与证据均按上述固定提交中
+本文件的同名 ID 回读，不能将历史记录里的 HEAD、MERGE_HEAD 或相对路径解释为
+本次候选。下面的行为要求是两端合同的并集，不是新 `ui-review`、`ui-admit` 或
+用户确认；所有历史 `sourceDigest`、决定者、轮次和证据保持原值。
+
+| 共享 ID | 两端须保留的目标 |
+|---------|----------------|
+| `desktop-auth` | 保留 master 共享启动 HTML、Logo、加载/失败状态、窗口几何和原生拖动；空白及边缘可拖动，错误内容阻止祖先拖动，Reload、Diagnostics 和文本选择不受影响。保留 local Station 建议的显式检测、签名预览和确认后添加；Enter 检测、失败保留地址；离线保存项可查看/移除，激活保留具体禁用原因，当前 Station 不可移除；标准/窄窗、明暗及英文保持居中 Logo、固定窗口、内部滚动且无横向溢出。旧登录截图不证明新增启动、拖动或动效，签名发现、回调和原 Native Journey 仍须原始证明。 |
+| `desktop-agent-thread` | master 回执文件链接和 URL 走同会话既有打开动作，保留只读呈现和真实消息身份；local 原生活动保留真实 session/item，不补造缺失 native Turn，AFTER 属最终节点、OUTPUT 属原生 item，待回收沿原事件重新获取且不改执行状态。完整工具卡的说明、有效期、精确版本和决定控件共用同一阅读/滚动边界；`contextPaths` 只映射活动与 capture 投影，不替代其业务证明。 |
+| `desktop-global-search` | 保留 master 搜索生命周期、静默更新和原定位/focus ref；local 说明就地浮出、无常驻操作栏，Escape 关闭后输入保持焦点；既有 OverlayLayer `returnFocus` 只消费调用方恢复目标，不增加第二焦点、浮层或状态 owner。 |
+| `desktop-chat-leaf-frame` | master 两个精确呈现 root 保留，TextEditor 由独立 owning surface 管理；宽窗停靠父聊天仍可输入，窄窗详情/线程收于父工作湾，返回保留草稿。local 叶任务、分隔、关闭入口及详情关闭后的 inert、搜索焦点、重开详情和再次搜索均保留，不改变抽屉生命周期或重画边界。 |
+| `desktop-agent-request-index` | master 25 字素摘要、无装饰边框、rail/list 同一选择、Escape 恢复焦点后保持关闭及方向键重开全部保留；local pointer-overlay Escape/focus 合同仍由既有 Popover 与选择 owner 提供，不新增列表、状态或导航机制。 |
+| `desktop-agent-browser` | master 新会话默认跟随尾部，未测量估算不算用户上滚，真实上滚和请求定位保留阅读位置；local 空地址、Enter 提交、切换工具保留地址、每页签草稿、新页签为空及当前页签横向进入可见区均保留。共享浮层退出不新增 Browser 滚动或进程 owner；原型不是真实网页/CDP 证明。 |
+| `desktop-agent-command-suggestions` | master 删除斜杠按钮，单独 `/` 保留、只显示匹配命令且保持输入焦点；local help/tools/skills 保留前缀、话题数量、可读快照和不可用原因，Escape 同时退出鼠标预览和命令面板，在原建议 owner 中抑制未变文本的普通候选，不清空输入。 |
+
+源码、依赖、`resources` 或声明变化后，原确认可能 stale；合入不会自动更新摘要
+或继承准入。父流程须在完整候选上逐面核对当前摘要与原摘要，不匹配时仍拒绝生产
+准入，并沿原轮次完成必要的渲染/交互评审。本次仅处理文档冲突，不宣称已重跑
+原型、Native Journey、真实 CLI、外部集成或正式 Acceptance。
+
 ```json ui-surface-authority
 {
   "schemaVersion": 1,
   "surfaces": [
+    {
+      "id": "desktop-agent-tool-call",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "ToolCallSurface",
+      "package": "@peers-touch/ui-composite/agent-tool-call",
+      "exportFile": "packages/ui/composite/src/agent-tool-call/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/agent-tool-call/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/ToolCallView.tsx",
+        "symbol": "ToolCallView",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/MessageBubble.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/ToolCallView.tsx"
+        ],
+        "allowedSlotTags": [
+          "ToolCallBody",
+          "ToolCallView"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/messages/ToolCallPresentation.tsx",
+        "symbol": "ToolCallPresentation",
+        "entryChain": [
+          "apps/desktop/src/components/messages/ToolCallCard.tsx",
+          "apps/desktop/src/components/messages/ToolCallPresentation.tsx"
+        ],
+        "allowedSlotTags": [],
+        "contextPaths": [
+          "apps/desktop/src/components/messages/ToolCallCard.tsx",
+          "apps/desktop/src/runtimes/toolRuntime.ts",
+          "apps/desktop/src/store/chat.ts",
+          "apps/desktop/src/storage/desktopAgentChatCache.ts"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-agent-tool-call"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-reader-out-markdown.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "371325f9e9ad8e4f35ae0ede6443c1acba9b1921c3b26a53b7ec5b1380cd9c23",
+        "feedbackId": "local-lark-integration-20261207-desktop-agent-tool-call",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "e04ddbeb0c4a820229ea1e7a64d8395e31901832c0f201cf65ff14fb48eb1708",
+          "judgment": "跳过待批准工具后已有回答仍可读；失败、图片拒绝与澄清选择保留原工具记录和恢复入口，不把展示动作当作执行或批准。实际窄宽与主题截图保留语义危险色、正文与技术详情层级。真实批准、拒绝重开和零副作用仍需原始 Native Journey。"
+        }
+      },
+      "feedback": {
+        "id": "local-lark-integration-20261207-desktop-agent-tool-call",
+        "revision": 10,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
+        "review": {
+          "sourceDigest": "371325f9e9ad8e4f35ae0ede6443c1acba9b1921c3b26a53b7ec5b1380cd9c23",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-reader-out-markdown.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "跳过待批准工具后已有回答仍可读；失败、图片拒绝与澄清选择保留原工具记录和恢复入口，不把展示动作当作执行或批准。实际窄宽与主题截图保留语义危险色、正文与技术详情层级。真实批准、拒绝重开和零副作用仍需原始 Native Journey。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-hooks",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/provider-station-ownership/design.md",
+      "component": "HookManagementSurface",
+      "package": "@peers-touch/ui-composite/agent-hooks",
+      "exportFile": "packages/ui/composite/src/agent-hooks/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/agent-hooks/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/settings/sections/AgentHooksSection.tsx",
+        "symbol": "AgentHooksSection",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/settings/SettingsFeature.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/AgentHooksSection.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/settings/AgentHooksSection.tsx",
+        "symbol": "AgentHooksSection",
+        "entryChain": [
+          "apps/desktop/src/modules/agent-hooks.ts",
+          "apps/desktop/src/components/settings/AgentHooksPanel.tsx",
+          "apps/desktop/src/components/settings/AgentHooksSection.tsx"
+        ],
+        "contextPaths": [
+          "apps/desktop/src/services/agentHooksProjection.ts",
+          "apps/desktop/src/store/settingsHooks.ts",
+          "apps/desktop/src/store/settings.ts",
+          "apps/desktop/src/runtimes/settingsRuntime.ts",
+          "apps/desktop/src/pages/SettingsPage.tsx",
+          "apps/desktop/src/modules/index.ts"
+        ],
+        "allowedSlotTags": []
+      },
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:Trae_GPT6",
+        "request": "按现行合同与未变更的原型实际回放更新 Hooks 兼容性准入，不代表用户或真实 Hook 执行验收。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/o02-hooks-replay.log: actual four completed 1440/760 light/dark cases open the Hook editor, cancel it, search the existing rule and clear the search. The original source assertion and action selectors are retained. /tmp/peers-touch-show-integration-20261207/ui-current/verified-hooks-create-760-dark.png and other variant screenshots are supporting presentation evidence. Git comparison with the prior 3cd3 candidate shows no Hook presentation changes. The owning Provider design now clarifies existing shared UI supplier rules; Hook behavior, Tool owners and Hook persistence are unchanged. Real Hook execution and complete integration proof remain separate.",
+        "sourceDigest": "2cd70dbdb752462e724c4668567f90d98ede6de831c857fa0eb9ab86135156b3",
+        "feedbackId": "local-lark-o02-hooks-contract-refresh",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/provider-station-ownership/design.md"
+          ],
+          "sourceDigest": "2cb9d8ff61176314c485fdda53c79958d0b290141e5cd1fa2a323508213f35a7",
+          "judgment": "实际新增与取消规则 Dialog、过滤规则列表；个人规则可编辑，Station 必需规则明确由 Dashboard 管理。字段、动作与取消沿公共呈现，取消不提交。Hook 实际执行、审批与持久化尚需生产验证。\n本次合同仅补充共享设置原语供应方及宿主浮层边界；实际 Hooks 原型动作保持，未改变 Hook 真源、执行权限、配置版本或失败语义。"
+        }
+      },
+      "protectedClasses": [
+        "ptc-agent-hooks"
+      ],
+      "feedback": {
+        "id": "local-lark-o02-hooks-contract-refresh",
+        "revision": 23,
+        "request": "Provider 共享设置供应方规则的说明改变了同一合同指纹；复核未变化的 Hooks 呈现与原实际动作。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/o02-stale-surfaces.json",
+        "review": {
+          "sourceDigest": "2cd70dbdb752462e724c4668567f90d98ede6de831c857fa0eb9ab86135156b3",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/o02-hooks-replay.log: actual four completed 1440/760 light/dark cases open the Hook editor, cancel it, search the existing rule and clear the search. The original source assertion and action selectors are retained. /tmp/peers-touch-show-integration-20261207/ui-current/verified-hooks-create-760-dark.png and other variant screenshots are supporting presentation evidence. Git comparison with the prior 3cd3 candidate shows no Hook presentation changes. The owning Provider design now clarifies existing shared UI supplier rules; Hook behavior, Tool owners and Hook persistence are unchanged. Real Hook execution and complete integration proof remain separate.",
+          "target": "实际新增与取消规则 Dialog、过滤规则列表；个人规则可编辑，Station 必需规则明确由 Dashboard 管理。字段、动作与取消沿公共呈现，取消不提交。Hook 实际执行、审批与持久化尚需生产验证。"
+        }
+      }
+    },
+    {
+      "id": "desktop-tool-snapshot-reader",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/task-workbench/design.md",
+      "component": "DocumentReaderSurface",
+      "package": "@peers-touch/ui-composite/document-reader",
+      "exportFile": "packages/ui/composite/src/document-reader/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/document-reader/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx",
+        "symbol": "OutputDocumentReader",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "Markdown"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx",
+        "symbol": "ArtifactDocumentReader",
+        "entryChain": [
+          "apps/desktop/src/components/agent/ToolSnapshotFeedback.tsx",
+          "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "LazyMarkdown"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-document-reader"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "local-lark-integration-20261207-desktop-tool-snapshot-reader",
+        "revision": 9,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
+        "review": {
+          "sourceDigest": "6ac71293b070699eabcc86c2f5ffb6cf998639ecbf55d6728ee49ec9585ef456",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-reader-out-code.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际打开 Markdown、代码与捕获 HTML 原文的同一共享 Reader；HTML iframe 已显示 Captured preview，三个命名 Dialog 可关闭返回原回答。宽窄窗口的阅读、原文和下载动作仍同轨，HTML 原内容保留自身样式。四个生产入口消费同一公开 Reader，数据来源仍由各宿主负责；Native 原文读取、保存和字节保全另由原始 Journey 证明。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-reader-out-code.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "6ac71293b070699eabcc86c2f5ffb6cf998639ecbf55d6728ee49ec9585ef456",
+        "feedbackId": "local-lark-integration-20261207-desktop-tool-snapshot-reader",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/task-workbench/design.md"
+          ],
+          "sourceDigest": "ed29bd535bae14374a6eff7b722e0192e560544b4762c5f0d93149ba05e7fc46",
+          "judgment": "实际打开 Markdown、代码与捕获 HTML 原文的同一共享 Reader；HTML iframe 已显示 Captured preview，三个命名 Dialog 可关闭返回原回答。宽窄窗口的阅读、原文和下载动作仍同轨，HTML 原内容保留自身样式。四个生产入口消费同一公开 Reader，数据来源仍由各宿主负责；Native 原文读取、保存和字节保全另由原始 Journey 证明。"
+        }
+      }
+    },
+    {
+      "id": "desktop-workspace-document-reader",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/task-workbench/design.md",
+      "component": "DocumentReaderSurface",
+      "package": "@peers-touch/ui-composite/document-reader",
+      "exportFile": "packages/ui/composite/src/document-reader/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/document-reader/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx",
+        "symbol": "OutputDocumentReader",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "Markdown"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx",
+        "symbol": "ArtifactDocumentReader",
+        "entryChain": [
+          "apps/desktop/src/components/agent/workbench/file/WorkspaceFileContent.tsx",
+          "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "LazyMarkdown"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-document-reader"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "local-lark-integration-20261207-desktop-workspace-document-reader",
+        "revision": 9,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
+        "review": {
+          "sourceDigest": "b00f9ad7be6be9c18c4ebb2691935173bc5db215b726850c6c689333b3c79543",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-reader-out-code.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际打开 Markdown、代码与捕获 HTML 原文的同一共享 Reader；HTML iframe 已显示 Captured preview，三个命名 Dialog 可关闭返回原回答。宽窄窗口的阅读、原文和下载动作仍同轨，HTML 原内容保留自身样式。四个生产入口消费同一公开 Reader，数据来源仍由各宿主负责；Native 原文读取、保存和字节保全另由原始 Journey 证明。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-reader-out-code.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "b00f9ad7be6be9c18c4ebb2691935173bc5db215b726850c6c689333b3c79543",
+        "feedbackId": "local-lark-integration-20261207-desktop-workspace-document-reader",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/task-workbench/design.md"
+          ],
+          "sourceDigest": "ed29bd535bae14374a6eff7b722e0192e560544b4762c5f0d93149ba05e7fc46",
+          "judgment": "实际打开 Markdown、代码与捕获 HTML 原文的同一共享 Reader；HTML iframe 已显示 Captured preview，三个命名 Dialog 可关闭返回原回答。宽窄窗口的阅读、原文和下载动作仍同轨，HTML 原内容保留自身样式。四个生产入口消费同一公开 Reader，数据来源仍由各宿主负责；Native 原文读取、保存和字节保全另由原始 Journey 证明。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-artifact-reader",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/task-workbench/design.md",
+      "component": "DocumentReaderSurface",
+      "package": "@peers-touch/ui-composite/document-reader",
+      "exportFile": "packages/ui/composite/src/document-reader/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/document-reader/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx",
+        "symbol": "OutputDocumentReader",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "Markdown"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx",
+        "symbol": "ArtifactDocumentReader",
+        "entryChain": [
+          "apps/desktop/src/components/agent/workbench/DocumentArtifactPanel.tsx",
+          "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "LazyMarkdown"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-document-reader"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "local-lark-integration-20261207-desktop-agent-artifact-reader",
+        "revision": 9,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
+        "review": {
+          "sourceDigest": "50656e6c93e201ff25ce5df0409eee05fc0448f569d31984d64f93e52a10a82a",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-reader-out-markdown.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际打开 Markdown、代码与捕获 HTML 原文的同一共享 Reader；HTML iframe 已显示 Captured preview，三个命名 Dialog 可关闭返回原回答。宽窄窗口的阅读、原文和下载动作仍同轨，HTML 原内容保留自身样式。四个生产入口消费同一公开 Reader，数据来源仍由各宿主负责；Native 原文读取、保存和字节保全另由原始 Journey 证明。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-reader-out-markdown.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "50656e6c93e201ff25ce5df0409eee05fc0448f569d31984d64f93e52a10a82a",
+        "feedbackId": "local-lark-integration-20261207-desktop-agent-artifact-reader",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/task-workbench/design.md"
+          ],
+          "sourceDigest": "ed29bd535bae14374a6eff7b722e0192e560544b4762c5f0d93149ba05e7fc46",
+          "judgment": "实际打开 Markdown、代码与捕获 HTML 原文的同一共享 Reader；HTML iframe 已显示 Captured preview，三个命名 Dialog 可关闭返回原回答。宽窄窗口的阅读、原文和下载动作仍同轨，HTML 原内容保留自身样式。四个生产入口消费同一公开 Reader，数据来源仍由各宿主负责；Native 原文读取、保存和字节保全另由原始 Journey 证明。"
+        }
+      }
+    },
+    {
+      "id": "desktop-portal-artifact-reader",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/task-workbench/design.md",
+      "component": "DocumentReaderSurface",
+      "package": "@peers-touch/ui-composite/document-reader",
+      "exportFile": "packages/ui/composite/src/document-reader/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/document-reader/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx",
+        "symbol": "OutputDocumentReader",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "Markdown"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx",
+        "symbol": "ArtifactDocumentReader",
+        "entryChain": [
+          "apps/desktop/src/components/portal/views/ArtifactDetailView.tsx",
+          "apps/desktop/src/components/agent/ArtifactDocumentReader.tsx"
+        ],
+        "allowedSlotTags": [
+          "LazyMarkdown"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-document-reader"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "local-lark-integration-20261207-desktop-portal-artifact-reader",
+        "revision": 9,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
+        "review": {
+          "sourceDigest": "ad292538e1236260e2257066205d8930510f0b0029437fd1592a205cf64012b6",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-reader-out-html.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际打开 Markdown、代码与捕获 HTML 原文的同一共享 Reader；HTML iframe 已显示 Captured preview，三个命名 Dialog 可关闭返回原回答。宽窄窗口的阅读、原文和下载动作仍同轨，HTML 原内容保留自身样式。四个生产入口消费同一公开 Reader，数据来源仍由各宿主负责；Native 原文读取、保存和字节保全另由原始 Journey 证明。"
+        }
+      },
+      "confirmation": {
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-reader-out-html.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "ad292538e1236260e2257066205d8930510f0b0029437fd1592a205cf64012b6",
+        "feedbackId": "local-lark-integration-20261207-desktop-portal-artifact-reader",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/domains/agent/task-workbench/design.md"
+          ],
+          "sourceDigest": "ed29bd535bae14374a6eff7b722e0192e560544b4762c5f0d93149ba05e7fc46",
+          "judgment": "实际打开 Markdown、代码与捕获 HTML 原文的同一共享 Reader；HTML iframe 已显示 Captured preview，三个命名 Dialog 可关闭返回原回答。宽窄窗口的阅读、原文和下载动作仍同轨，HTML 原内容保留自身样式。四个生产入口消费同一公开 Reader，数据来源仍由各宿主负责；Native 原文读取、保存和字节保全另由原始 Journey 证明。"
+        }
+      }
+    },
+    {
+      "id": "dashboard-ai-provider-settings",
+      "prototypeId": "station-dashboard",
+      "contract": "docs/architecture/domains/agent/provider-station-ownership/design.md",
+      "component": "AIProviderSettingsSurface",
+      "package": "@peers-touch/ui-composite/ai-provider-settings",
+      "exportFile": "packages/ui/composite/src/ai-provider-settings/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/ai-provider-settings/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/dashboard/station-dashboard/src/AIProviderSettingsPrototype.tsx",
+        "symbol": "AIProviderSettingsPrototype",
+        "entryChain": [
+          "packages/prototypes/dashboard/station-dashboard/src/DashboardPrototype.tsx",
+          "packages/prototypes/dashboard/station-dashboard/src/AIProviderSettingsPrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettingsAdapter.tsx",
+        "symbol": "AIProviderSettingsAdapter",
+        "entryChain": [
+          "apps/station/app/subserver/dashboard/web/src/pages/AIPage.tsx",
+          "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettings.tsx",
+          "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettingsAdapter.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "ptc-ai-settings"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:Trae_GPT6",
+        "request": "依据现行共享控件合同和实际原型回放准入本次供应方修复；不代表真实登录或用户验收。",
+        "evidence": "Actual current shared settings via the canonical Make prototype portal: o02-render-canvas.log, four completed cases at 1440/760 and light/dark, no page errors. Each case exercises native model typing/save/clear, duplicate account-file refusal, removing a duplicate and saving the original file, credential revision preserving an unsaved configuration draft, cancelling and confirming credential removal, HTTP URL validation, and API key save clearing the field. The test checks the real themed canvas and horizontal bounds. Screenshots and observations are in o02-render-canvas/. Actually viewed cli-account-draft-760-dark.png and the prior HTTP light screenshot.\nThe first actual replay o02-render-first.log passed its four interaction cases but visual inspection found dark text on an unthemed parent canvas. That evidence is retained. The final replay adds the real canvas assertion and observes the corrected current shared presentation. o02-composite-final-check.log and o02-prototype-final-check.log passed. The earlier prototype check caught a duplicate enabled spread in the original adapter; the corrected mapping retains the same required value.\nThis proves shared presentation and prototype action-port behavior. Real Station persistence, external authentication, native file chooser qualification and committed-source Journeys remain required separately. No user acceptance, real account or final integration admission is claimed.\nThe current host placement is also actually replayed in o02-render-host.log, four cases in 13 seconds with the same assertions. The original adapter guard correctly rejected putting UIProvider inside the data adapter. UIProvider now belongs to the existing host entry; the prototype adapter directly returns the shared surface. This preserves the existing guard and overlay ownership. The same host-level placement is applied to the production AIProviderSettings entry; its current type/build and source-authority verification remain separate.",
+        "sourceDigest": "35d01bc501e427ef2f292e81efeef8b8759e522cbba4df852cde05022b351ff1",
+        "feedbackId": "local-lark-o02-shared-settings",
+        "prototypeId": "station-dashboard",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/domains/agent/provider-station-ownership/design.md",
+            "docs/architecture/platform/client/ui-system/composite-promotion/README.md",
+            "docs/architecture/platform/client/ui-system/composite-promotion/design.md",
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md"
+          ],
+          "sourceDigest": "a5922037a75692e34ad1278d546c65069205d63e05806343c774018895f53fd8",
+          "judgment": "Provider 完整共享设置沿 @peers-touch/ui 公共表单、输入、文件选择和确认控件呈现；模型可选可输入并允许空默认，文件保留原始字节及原配置身份，凭据更新保留配置草稿，并发配置变化必须显式重新载入。 单一共享呈现、原语统一与权限真源保持符合当前哲学；实际回放与回归分别证明呈现和动作边界，真实账号认证及 Station 持久化仍保留原 Journey。"
+        }
+      },
+      "feedback": {
+        "id": "local-lark-o02-shared-settings",
+        "revision": 23,
+        "request": "独立复审 O02：完整共享 Provider 设置使用现有公共 UI 原语；保留原型和 Dashboard 同源、可输入原生模型、文件选择/移除、配置校验、草稿与凭据版本更新及删除确认。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/source-review-partitions/shared-ui-output/findings.md",
+        "review": {
+          "sourceDigest": "35d01bc501e427ef2f292e81efeef8b8759e522cbba4df852cde05022b351ff1",
+          "evidence": "Actual current shared settings via the canonical Make prototype portal: o02-render-canvas.log, four completed cases at 1440/760 and light/dark, no page errors. Each case exercises native model typing/save/clear, duplicate account-file refusal, removing a duplicate and saving the original file, credential revision preserving an unsaved configuration draft, cancelling and confirming credential removal, HTTP URL validation, and API key save clearing the field. The test checks the real themed canvas and horizontal bounds. Screenshots and observations are in o02-render-canvas/. Actually viewed cli-account-draft-760-dark.png and the prior HTTP light screenshot.\nThe first actual replay o02-render-first.log passed its four interaction cases but visual inspection found dark text on an unthemed parent canvas. That evidence is retained. The final replay adds the real canvas assertion and observes the corrected current shared presentation. o02-composite-final-check.log and o02-prototype-final-check.log passed. The earlier prototype check caught a duplicate enabled spread in the original adapter; the corrected mapping retains the same required value.\nThis proves shared presentation and prototype action-port behavior. Real Station persistence, external authentication, native file chooser qualification and committed-source Journeys remain required separately. No user acceptance, real account or final integration admission is claimed.\nThe current host placement is also actually replayed in o02-render-host.log, four cases in 13 seconds with the same assertions. The original adapter guard correctly rejected putting UIProvider inside the data adapter. UIProvider now belongs to the existing host entry; the prototype adapter directly returns the shared surface. This preserves the existing guard and overlay ownership. The same host-level placement is applied to the production AIProviderSettings entry; its current type/build and source-authority verification remain separate.",
+          "target": "Provider 完整共享设置沿 @peers-touch/ui 公共表单、输入、文件选择和确认控件呈现；模型可选可输入并允许空默认，文件保留原始字节及原配置身份，凭据更新保留配置草稿，并发配置变化必须显式重新载入。"
+        }
+      }
+    },
     {
       "id": "application-feedback",
       "prototypeId": "ui-system",
@@ -310,32 +820,34 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Current FeedbackPreview renders the shared dialog; cancellation resolves false and removes the dialog.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "8051354560403317f93ee2d10d06ce86c17ecff31896e9660e9fef222efb7843",
-        "feedbackId": "feedback-256d4168e583251a0b1865fd",
+        "by": "agent:Trae_GPT6",
+        "request": "按现行合同和实际原型回放放行生产修复验证，不代表用户验收。",
+        "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+        "sourceDigest": "19676abba649fdfe0b673f7c2b757ef00d8d2934fa6df6b043f4a2a18e77dcb0",
+        "feedbackId": "local-lark-source-repair-application-feedback",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/architecture/platform/client/ui-system/specs/feedback.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/domains/agent/modern-chat-agent/experience-contract.md",
+            "docs/architecture/domains/agent/provider-station-ownership/decisions.md",
+            "docs/architecture/platform/client/ui-system/specs/overlay.md",
+            "docs/architecture/platform/client/ui-system/specs/feedback.md"
           ],
-          "sourceDigest": "72ad94544f2b3a062373b073a97d25cdf1a4c0d9dca095065948f254b6306ce6",
-          "judgment": "Preserve this surface's recorded target: Current FeedbackPreview renders the shared dialog; cancellation resolves false and removes the dialog.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "da9d5b8846c94b3926ccaafe051c98c2b6f778412e476b47a4f939b0e1eddecc",
+          "judgment": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。 输入辅助保留文字及焦点、同一任务沿同一默认 owner、原型与实际能力区分符合现行哲学。原型回放及共享焦点回归覆盖呈现，生产快捷填入、默认保存读回和真实 Native Journey 仍单独验证。"
         }
       },
       "feedback": {
-        "id": "feedback-256d4168e583251a0b1865fd",
-        "revision": 26,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:application-feedback",
+        "id": "local-lark-source-repair-application-feedback",
+        "revision": 35,
+        "request": "独立复审 F01/DR001/DR003：指针预览关闭保留独立输入焦点，普通提示填入退出本地命令查看，合法 CLI 默认身份可选择及读回；保留现有无模型执行约束。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/source-review-partitions",
         "review": {
-          "sourceDigest": "8051354560403317f93ee2d10d06ce86c17ecff31896e9660e9fef222efb7843",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Current FeedbackPreview renders the shared dialog; cancellation resolves false and removes the dialog.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery."
+          "sourceDigest": "19676abba649fdfe0b673f7c2b757ef00d8d2934fa6df6b043f4a2a18e77dcb0",
+          "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+          "target": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。"
         }
       }
     },
@@ -566,32 +1078,34 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: 当前原型的共享呈现、样式、菜单和适配器逐文件等于 HEAD。依赖摘要中的两处变化是迟到业务响应的会话边界修复：已关闭的 Lark Dialog 不再重新发起强制登录，旧话题文件结果不再影响新话题。已查看本轮 light 与 dark 长标题截图，并在本 worktree 的 Portal 执行原有草稿保留、镜像隐藏恢复、失效清图、角标键盘与菜单动作。外部应用仍为主体，状态与动作按需展开，隐藏镜像不取消任务；呈现目标无需改变。该放行仅恢复当前依赖摘要，不代表原生 Journey、Lark 登录或正式验收通过。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "eb95fce93569b5815918aa1f39e793a4ca6aa4c75f75d0bbd34d49ddd7a591b5",
-        "feedbackId": "feedback-d16b40b6e20984de2454b47c",
+        "by": "agent:Trae_GPT6",
+        "request": "按现行合同和实际原型回放放行生产修复验证，不代表用户验收。",
+        "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+        "sourceDigest": "58dd24cdf9a0f1347e85873e3152941911ec007f9918cc0b890e8433f1fc1c51",
+        "feedbackId": "local-lark-source-repair-desktop-computer-use",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/domains/agent/modern-chat-agent/experience-contract.md",
+            "docs/architecture/domains/agent/provider-station-ownership/decisions.md",
+            "docs/architecture/platform/client/ui-system/specs/overlay.md",
+            "docs/architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md"
           ],
-          "sourceDigest": "1c9067a843c8039fe879908a4238b23540ff7439173fb271976c168864156cf4",
-          "judgment": "Preserve this surface's recorded target: 当前原型的共享呈现、样式、菜单和适配器逐文件等于 HEAD。依赖摘要中的两处变化是迟到业务响应的会话边界修复：已关闭的 Lark Dialog 不再重新发起强制登录，旧话题文件结果不再影响新话题。已查看本轮 light 与 dark 长标题截图，并在本 worktree 的 Portal 执行原有草稿保留、镜像隐藏恢复、失效清图、角标键盘与菜单动作。外部应用仍为主体，状态与动作按需展开，隐藏镜像不取消任务；呈现目标无需改变。该放行仅恢复当前依赖摘要，不代表原生 Journey、Lark 登录或正式验收通过。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "e07b82668d0f23d982dd2c46903ebfde0da73259356b89e00d7be91e6f569219",
+          "judgment": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。 输入辅助保留文字及焦点、同一任务沿同一默认 owner、原型与实际能力区分符合现行哲学。原型回放及共享焦点回归覆盖呈现，生产快捷填入、默认保存读回和真实 Native Journey 仍单独验证。"
         }
       },
       "feedback": {
-        "id": "feedback-d16b40b6e20984de2454b47c",
-        "revision": 135,
-        "request": "合入审查修复迟到业务响应，保持现有 Computer Use 完整呈现",
-        "requestRef": "review:pr198-current-ui-retirement-20261206",
+        "id": "local-lark-source-repair-desktop-computer-use",
+        "revision": 143,
+        "request": "独立复审 F01/DR001/DR003：指针预览关闭保留独立输入焦点，普通提示填入退出本地命令查看，合法 CLI 默认身份可选择及读回；保留现有无模型执行约束。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/source-review-partitions",
         "review": {
-          "sourceDigest": "eb95fce93569b5815918aa1f39e793a4ca6aa4c75f75d0bbd34d49ddd7a591b5",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "当前原型的共享呈现、样式、菜单和适配器逐文件等于 HEAD。依赖摘要中的两处变化是迟到业务响应的会话边界修复：已关闭的 Lark Dialog 不再重新发起强制登录，旧话题文件结果不再影响新话题。已查看本轮 light 与 dark 长标题截图，并在本 worktree 的 Portal 执行原有草稿保留、镜像隐藏恢复、失效清图、角标键盘与菜单动作。外部应用仍为主体，状态与动作按需展开，隐藏镜像不取消任务；呈现目标无需改变。该放行仅恢复当前依赖摘要，不代表原生 Journey、Lark 登录或正式验收通过。"
+          "sourceDigest": "58dd24cdf9a0f1347e85873e3152941911ec007f9918cc0b890e8433f1fc1c51",
+          "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+          "target": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。"
         }
       }
     },
@@ -638,33 +1152,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "pt-station-panel"
       ],
       "feedback": {
-        "id": "feedback-914e1ddbf7d390a175c52870",
-        "revision": 109,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-auth",
+        "id": "local-lark-integration-20261207-desktop-auth",
+        "revision": 112,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
         "review": {
-          "sourceDigest": "85d5d62191d8f6c3f395bd6d30b3422a9ddd6d16dc36c67727c35f7425ec72b7",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Account-gate Auth uses a fixed 96x96 original icon anchor and token contour, shared full-bleed surface, stable method/PIN/Station states and reachable footer; motion-loading retains its separate centered live veil. AuthSurface, auth.css, auth.types, authCopy and prototype adapter match ours, not the older incoming layout. Incoming resources for window_sizing/frame/presentation and bootSurface are preserved and reviewed as native/loading dependencies, not original prototype screenshots. Current docs/client/common/ui-identity/modules/auth/desktop.md requires 96px and token contour; desktop_oauth_native_e2e.py:88-141 validates 96px, top64 and intermediate stability. Requirement-change decision: preserve original incoming 26-case run with one FAIL in test_auth_layout_accepts_the_original_centered_logo_and_shared_edges, log /tmp/pt-wrapper-master-checkpoint/focused-original-baselines/baseline-3.log. Parent reports ours29/current29 PASS; this reviewer did not rerun them and does not claim all-parent auth standards equivalent. Original old-size fixture acceptance is superseded by current owning 96px/contour contract. Separate desktop_loading_motion.py measures the 76px painted tile inside the transparent margins of the 96px PNG; that oracle is not weakened or reinterpreted as Auth DOM dimensions. Native window paint, motion, dragging and current merged login journey remain UNPROVEN. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。"
+          "sourceDigest": "f6eece9842340832fcdc1337ee87bda5c7462b6e3ee14f141042300fa9f2d445",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-auth-suggestion.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际建议先检查预览，显式添加后才进入已添加状态；离线 Station 使用禁用但移除可用，过期建议禁用。四次回放比较 Logo x/y/width/height 每项不超过 1px，已查看两种窗口和主题截图。沿用当前共享呈现；真实签名发现、OAuth、账号连续性及原生启动加载仍须原始 Journey。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Account-gate Auth uses a fixed 96x96 original icon anchor and token contour, shared full-bleed surface, stable method/PIN/Station states and reachable footer; motion-loading retains its separate centered live veil. AuthSurface, auth.css, auth.types, authCopy and prototype adapter match ours, not the older incoming layout. Incoming resources for window_sizing/frame/presentation and bootSurface are preserved and reviewed as native/loading dependencies, not original prototype screenshots. Current docs/client/common/ui-identity/modules/auth/desktop.md requires 96px and token contour; desktop_oauth_native_e2e.py:88-141 validates 96px, top64 and intermediate stability. Requirement-change decision: preserve original incoming 26-case run with one FAIL in test_auth_layout_accepts_the_original_centered_logo_and_shared_edges, log /tmp/pt-wrapper-master-checkpoint/focused-original-baselines/baseline-3.log. Parent reports ours29/current29 PASS; this reviewer did not rerun them and does not claim all-parent auth standards equivalent. Original old-size fixture acceptance is superseded by current owning 96px/contour contract. Separate desktop_loading_motion.py measures the 76px painted tile inside the transparent margins of the 96px PNG; that oracle is not weakened or reinterpreted as Auth DOM dimensions. Native window paint, motion, dragging and current merged login journey remain UNPROVEN. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "85d5d62191d8f6c3f395bd6d30b3422a9ddd6d16dc36c67727c35f7425ec72b7",
-        "feedbackId": "feedback-914e1ddbf7d390a175c52870",
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-auth-suggestion.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "f6eece9842340832fcdc1337ee87bda5c7462b6e3ee14f141042300fa9f2d445",
+        "feedbackId": "local-lark-integration-20261207-desktop-auth",
         "prototypeId": "desktop-shell",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/auth/desktop.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/client/common/ui-identity/modules/auth/desktop.md"
           ],
-          "sourceDigest": "54391d548fa101ebbda522fff06df7f3f216db41d1d8dce32b649b9060146629",
-          "judgment": "Preserve this surface's recorded target: Account-gate Auth uses a fixed 96x96 original icon anchor and token contour, shared full-bleed surface, stable method/PIN/Station states and reachable footer; motion-loading retains its separate centered live veil. AuthSurface, auth.css, auth.types, authCopy and prototype adapter match ours, not the older incoming layout. Incoming resources for window_sizing/frame/presentation and bootSurface are preserved and reviewed as native/loading dependencies, not original prototype screenshots. Current docs/client/common/ui-identity/modules/auth/desktop.md requires 96px and token contour; desktop_oauth_native_e2e.py:88-141 validates 96px, top64 and intermediate stability. Requirement-change decision: preserve original incoming 26-case run with one FAIL in test_auth_layout_accepts_the_original_centered_logo_and_shared_edges, log /tmp/pt-wrapper-master-checkpoint/focused-original-baselines/baseline-3.log. Parent reports ours29/current29 PASS; this reviewer did not rerun them and does not claim all-parent auth standards equivalent. Original old-size fixture acceptance is superseded by current owning 96px/contour contract. Separate desktop_loading_motion.py measures the 76px painted tile inside the transparent margins of the 96px PNG; that oracle is not weakened or reinterpreted as Auth DOM dimensions. Native window paint, motion, dragging and current merged login journey remain UNPROVEN. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "e034d310cade96fbc11fded287073e40b8261550d114ae38c7efff544f30b660",
+          "judgment": "实际建议先检查预览，显式添加后才进入已添加状态；离线 Station 使用禁用但移除可用，过期建议禁用。四次回放比较 Logo x/y/width/height 每项不超过 1px，已查看两种窗口和主题截图。沿用当前共享呈现；真实签名发现、OAuth、账号连续性及原生启动加载仍须原始 Journey。"
         }
       }
     },
@@ -697,39 +1209,45 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
           "apps/desktop/src/components/portal/views/ThreadView.tsx",
           "apps/desktop/src/components/portal/views/ThreadPresentation.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "contextPaths": [
+          "apps/desktop/src/components/messages/TurnArtifactBar.tsx",
+          "apps/desktop/src/components/messages/TurnOrderedReading.tsx",
+          "apps/desktop/src/store/streaming/orderedTurnReading.ts",
+          "apps/desktop/src/store/chatArtifacts.ts",
+          "apps/desktop/src/services/desktop_api.ts",
+          "apps/desktop/src-tauri/src/application/agent_turn/mod.rs"
+        ]
       },
       "protectedClasses": [
         "ptc-agent-thread"
       ],
       "feedback": {
-        "id": "feedback-5395ecc2f879e05fe0ba7246",
-        "revision": 78,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-agent-thread",
+        "id": "local-lark-integration-20261207-desktop-agent-thread",
+        "revision": 81,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
         "review": {
-          "sourceDigest": "8491c74399feab7ae08b421ea46432d3441562d9594e2b03cdf0afb5e43634ab",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Read-only Thread keeps original message identity and receipt-derived links, shared presentation and host-owned file/open actions. All 21 dedicated dependencies including ThreadConversationSurface, prototype composition, locale and owning Agent contract match incoming. Current philosophy retains one Turn disclosure, visible final output, accessible decisions and evidence-backed file hrefs; no cloned renderer is introduced. Original preview links, copy/export evidence retain original provenance; seed files do not prove actual filesystem or current native data. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。"
+          "sourceDigest": "d6956fe7ec63306b27ac243059d66445a545efa537a6b0229bec283f2584226c",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-thread-navigation.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际 Thread 阅读、Home/End 定位和返回保留原输入；刻度、单一摘要及正文在窄宽和浅深主题中可读。Thread 的展示导航不创建新请求或复制主会话列表；真实历史消息与原生键盘定位另验。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Read-only Thread keeps original message identity and receipt-derived links, shared presentation and host-owned file/open actions. All 21 dedicated dependencies including ThreadConversationSurface, prototype composition, locale and owning Agent contract match incoming. Current philosophy retains one Turn disclosure, visible final output, accessible decisions and evidence-backed file hrefs; no cloned renderer is introduced. Original preview links, copy/export evidence retain original provenance; seed files do not prove actual filesystem or current native data. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "8491c74399feab7ae08b421ea46432d3441562d9594e2b03cdf0afb5e43634ab",
-        "feedbackId": "feedback-5395ecc2f879e05fe0ba7246",
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-thread-navigation.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "d6956fe7ec63306b27ac243059d66445a545efa537a6b0229bec283f2584226c",
+        "feedbackId": "local-lark-integration-20261207-desktop-agent-thread",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "babc6d3f195c8c3c0f0247179ad92c345582e706adf87452de00207432314fc7",
-          "judgment": "Preserve this surface's recorded target: Read-only Thread keeps original message identity and receipt-derived links, shared presentation and host-owned file/open actions. All 21 dedicated dependencies including ThreadConversationSurface, prototype composition, locale and owning Agent contract match incoming. Current philosophy retains one Turn disclosure, visible final output, accessible decisions and evidence-backed file hrefs; no cloned renderer is introduced. Original preview links, copy/export evidence retain original provenance; seed files do not prove actual filesystem or current native data. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "e04ddbeb0c4a820229ea1e7a64d8395e31901832c0f201cf65ff14fb48eb1708",
+          "judgment": "实际 Thread 阅读、Home/End 定位和返回保留原输入；刻度、单一摘要及正文在窄宽和浅深主题中可读。Thread 的展示导航不创建新请求或复制主会话列表；真实历史消息与原生键盘定位另验。"
         }
       }
     },
@@ -775,33 +1293,31 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
         "sk-search-"
       ],
       "feedback": {
-        "id": "feedback-7f965a01a36669630395afe3",
-        "revision": 164,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-global-search",
+        "id": "local-lark-integration-20261207-desktop-global-search",
+        "revision": 167,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
         "review": {
-          "sourceDigest": "afe58d87a58e754a3d5ac75aec97003e3899060a5b68f0c58767b53cc0c04077",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Preserve one temporary Shell search overlay: retained draft/results, compact metadata, classified sources, keyboard selection, explicit empty/error and original navigation. All 62 dedicated files match incoming. Owning contract requires a viewport-bounded stable panel and qualified native reads. Philosophy retains no permanent footer/Refresh, concrete recovery and compact single-owner metadata; inherited Lark/Network/Settings preview dependencies are not substituted for Search business evidence. No new Search query, read-scope, expiry, permission or native destination result is claimed. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。"
+          "sourceDigest": "a63881dcf72b68088327e5356766426da61dbd69af4cb29b7719811b881b27a1",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-global-search-empty.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际搜索输入、明确无匹配与 Escape 关闭；搜索在同一临时窗口内，输入与过滤轨固定，内容保留独立滚动路径。两主题和窄宽渲染已查看；本地样例不证明 Native 权限、过期、缓存或原消息目的地。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Preserve one temporary Shell search overlay: retained draft/results, compact metadata, classified sources, keyboard selection, explicit empty/error and original navigation. All 62 dedicated files match incoming. Owning contract requires a viewport-bounded stable panel and qualified native reads. Philosophy retains no permanent footer/Refresh, concrete recovery and compact single-owner metadata; inherited Lark/Network/Settings preview dependencies are not substituted for Search business evidence. No new Search query, read-scope, expiry, permission or native destination result is claimed. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "afe58d87a58e754a3d5ac75aec97003e3899060a5b68f0c58767b53cc0c04077",
-        "feedbackId": "feedback-7f965a01a36669630395afe3",
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-global-search-empty.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "a63881dcf72b68088327e5356766426da61dbd69af4cb29b7719811b881b27a1",
+        "feedbackId": "local-lark-integration-20261207-desktop-global-search",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/desktop/search-experience-contract.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/client/desktop/search-experience-contract.md"
           ],
-          "sourceDigest": "20b7a4f9ba5f3cca0c11e4157c9f431e8aa910a5eded612da18f61e674af60c2",
-          "judgment": "Preserve this surface's recorded target: Preserve one temporary Shell search overlay: retained draft/results, compact metadata, classified sources, keyboard selection, explicit empty/error and original navigation. All 62 dedicated files match incoming. Owning contract requires a viewport-bounded stable panel and qualified native reads. Philosophy retains no permanent footer/Refresh, concrete recovery and compact single-owner metadata; inherited Lark/Network/Settings preview dependencies are not substituted for Search business evidence. No new Search query, read-scope, expiry, permission or native destination result is claimed. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "5b18959f0468af483ed76e056f18cb176036dcc1da63b8f6137daf39a0776086",
+          "judgment": "实际搜索输入、明确无匹配与 Escape 关闭；搜索在同一临时窗口内，输入与过滤轨固定，内容保留独立滚动路径。两主题和窄宽渲染已查看；本地样例不证明 Native 权限、过期、缓存或原消息目的地。"
         }
       }
     },
@@ -965,32 +1481,33 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-35fbfdc81ca63addd6b6f441",
-        "revision": 77,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-agent-request-index",
+        "id": "local-lark-source-repair-desktop-agent-request-index",
+        "revision": 85,
+        "request": "独立复审 F01/DR001/DR003：指针预览关闭保留独立输入焦点，普通提示填入退出本地命令查看，合法 CLI 默认身份可选择及读回；保留现有无模型执行约束。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/source-review-partitions",
         "review": {
-          "sourceDigest": "13b12a6cac6a257e6b147ea8b5e18075bde7a0e482c586b598a84c3c913585bb",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Current RequestIndex renders the bounded shared rail/list; keyboard navigation locates the second request.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery."
+          "sourceDigest": "2941df1e68c675d4b24f5621dd8f95b3110e9be173cf7b1c9d7fc9f7d0336306",
+          "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+          "target": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。"
         }
       },
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Current RequestIndex renders the bounded shared rail/list; keyboard navigation locates the second request.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "13b12a6cac6a257e6b147ea8b5e18075bde7a0e482c586b598a84c3c913585bb",
-        "feedbackId": "feedback-35fbfdc81ca63addd6b6f441",
+        "by": "agent:Trae_GPT6",
+        "request": "按现行合同和实际原型回放放行生产修复验证，不代表用户验收。",
+        "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+        "sourceDigest": "2941df1e68c675d4b24f5621dd8f95b3110e9be173cf7b1c9d7fc9f7d0336306",
+        "feedbackId": "local-lark-source-repair-desktop-agent-request-index",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/architecture/domains/agent/modern-chat-agent/experience-contract.md",
+            "docs/architecture/domains/agent/provider-station-ownership/decisions.md",
+            "docs/architecture/platform/client/ui-system/specs/overlay.md"
           ],
-          "sourceDigest": "babc6d3f195c8c3c0f0247179ad92c345582e706adf87452de00207432314fc7",
-          "judgment": "Preserve this surface's recorded target: Current RequestIndex renders the bounded shared rail/list; keyboard navigation locates the second request.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "be78104bbe1f7538810b76cd863df31a77e685fcde1bcdc49be397b62463d253",
+          "judgment": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。 输入辅助保留文字及焦点、同一任务沿同一默认 owner、原型与实际能力区分符合现行哲学。原型回放及共享焦点回归覆盖呈现，生产快捷填入、默认保存读回和真实 Native Journey 仍单独验证。"
         }
       }
     },
@@ -1036,32 +1553,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-e3889a60cf84b819cba60bd1",
-        "revision": 43,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-agent-browser",
+        "id": "local-lark-integration-20261207-desktop-agent-browser",
+        "revision": 46,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
         "review": {
-          "sourceDigest": "369afb52ed9f1d472f5a9627bd15825083b8d1920af6f677283a8bd57aa846af",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "An empty address stays empty; Enter submits address/search, per-tab drafts stay host-owned, normal back/forward/reload remain visible. Dedicated Browser source/CSS/state/prototype/fields match incoming. The changed IconButton forwarding only affects explicitly non-control appearance; every BrowserSurface invocation omits it and Button resolves control in both parents. Export changes do not replace BrowserSurface. No address, tab, focus or callback logic changed. Use original browser-preview evidence only; current native page/CDP/history behavior remains UNPROVEN. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。"
+          "sourceDigest": "a0aaf18cf3cc99dbea94d2118f400aec4cfd584ddb17210cf8754e2b1c257119",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-browser.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际空地址不预填协议，输入 example.com 后回车提交为 https://example.com/；折叠再打开保留该页地址及原聊天草稿。窄窗口工具采用同一完整覆盖边界，折叠回到原会话。页内容诚实标记为原型页面，不能当作真实浏览器或已登录网站。"
         }
       },
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: An empty address stays empty; Enter submits address/search, per-tab drafts stay host-owned, normal back/forward/reload remain visible. Dedicated Browser source/CSS/state/prototype/fields match incoming. The changed IconButton forwarding only affects explicitly non-control appearance; every BrowserSurface invocation omits it and Button resolves control in both parents. Export changes do not replace BrowserSurface. No address, tab, focus or callback logic changed. Use original browser-preview evidence only; current native page/CDP/history behavior remains UNPROVEN. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "369afb52ed9f1d472f5a9627bd15825083b8d1920af6f677283a8bd57aa846af",
-        "feedbackId": "feedback-e3889a60cf84b819cba60bd1",
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-browser.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "a0aaf18cf3cc99dbea94d2118f400aec4cfd584ddb17210cf8754e2b1c257119",
+        "feedbackId": "local-lark-integration-20261207-desktop-agent-browser",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "babc6d3f195c8c3c0f0247179ad92c345582e706adf87452de00207432314fc7",
-          "judgment": "Preserve this surface's recorded target: An empty address stays empty; Enter submits address/search, per-tab drafts stay host-owned, normal back/forward/reload remain visible. Dedicated Browser source/CSS/state/prototype/fields match incoming. The changed IconButton forwarding only affects explicitly non-control appearance; every BrowserSurface invocation omits it and Button resolves control in both parents. Export changes do not replace BrowserSurface. No address, tab, focus or callback logic changed. Use original browser-preview evidence only; current native page/CDP/history behavior remains UNPROVEN. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "e04ddbeb0c4a820229ea1e7a64d8395e31901832c0f201cf65ff14fb48eb1708",
+          "judgment": "实际空地址不预填协议，输入 example.com 后回车提交为 https://example.com/；折叠再打开保留该页地址及原聊天草稿。窄窗口工具采用同一完整覆盖边界，折叠回到原会话。页内容诚实标记为原型页面，不能当作真实浏览器或已登录网站。"
         }
       }
     },
@@ -1099,32 +1614,33 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-5ecf5e3701c3c23ec2abacc2",
-        "revision": 40,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-agent-command-suggestions",
+        "id": "local-lark-source-repair-desktop-agent-command-suggestions",
+        "revision": 48,
+        "request": "独立复审 F01/DR001/DR003：指针预览关闭保留独立输入焦点，普通提示填入退出本地命令查看，合法 CLI 默认身份可选择及读回；保留现有无模型执行约束。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/source-review-partitions",
         "review": {
-          "sourceDigest": "c57a98fc379a63f40edf8c1e896fa6a4e675d0278b2e37ccd5ac5443f85cf69e",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Bare slash, paths and unknown commands retain bytes and focus; only a nonempty matching prefix opens suggestions. All four rendered/contract files match incoming; only the aggregate export file changes unrelated feedback exports. Current philosophy forbids selecting a capability or deleting slash merely by showing suggestions. Original prefix/dismissal/keyboard evidence is inherited; current native command execution is outside this admission. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。"
+          "sourceDigest": "4ca41a3b9e08c74ee680ba6791f3c9c8f6fca2ee09068124d770c5bbe064ea3f",
+          "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+          "target": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。"
         }
       },
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Bare slash, paths and unknown commands retain bytes and focus; only a nonempty matching prefix opens suggestions. All four rendered/contract files match incoming; only the aggregate export file changes unrelated feedback exports. Current philosophy forbids selecting a capability or deleting slash merely by showing suggestions. Original prefix/dismissal/keyboard evidence is inherited; current native command execution is outside this admission. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "c57a98fc379a63f40edf8c1e896fa6a4e675d0278b2e37ccd5ac5443f85cf69e",
-        "feedbackId": "feedback-5ecf5e3701c3c23ec2abacc2",
+        "by": "agent:Trae_GPT6",
+        "request": "按现行合同和实际原型回放放行生产修复验证，不代表用户验收。",
+        "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+        "sourceDigest": "4ca41a3b9e08c74ee680ba6791f3c9c8f6fca2ee09068124d770c5bbe064ea3f",
+        "feedbackId": "local-lark-source-repair-desktop-agent-command-suggestions",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/architecture/domains/agent/modern-chat-agent/experience-contract.md",
+            "docs/architecture/domains/agent/provider-station-ownership/decisions.md",
+            "docs/architecture/platform/client/ui-system/specs/overlay.md"
           ],
-          "sourceDigest": "babc6d3f195c8c3c0f0247179ad92c345582e706adf87452de00207432314fc7",
-          "judgment": "Preserve this surface's recorded target: Bare slash, paths and unknown commands retain bytes and focus; only a nonempty matching prefix opens suggestions. All four rendered/contract files match incoming; only the aggregate export file changes unrelated feedback exports. Current philosophy forbids selecting a capability or deleting slash merely by showing suggestions. Original prefix/dismissal/keyboard evidence is inherited; current native command execution is outside this admission. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "be78104bbe1f7538810b76cd863df31a77e685fcde1bcdc49be397b62463d253",
+          "judgment": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。 输入辅助保留文字及焦点、同一任务沿同一默认 owner、原型与实际能力区分符合现行哲学。原型回放及共享焦点回归覆盖呈现，生产快捷填入、默认保存读回和真实 Native Journey 仍单独验证。"
         }
       }
     },
@@ -1161,32 +1677,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Read-only Station, connection and federation groups keep independent loading/empty/error/stale states, actual-route origin and aligned expandable rows; no Refresh or management actions. All ten dedicated files match incoming. Current philosophy and contract agree on body-sized federation text, same-line arrow/name/status, unique spacing owner and retained same-scope content during refresh. Prototype copy/expand/layout evidence does not prove native projection, identity isolation, reconnect or federation health. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "b4251bf55f557638abaf981d74e8f9367f8791f0156ca34b46cf0c74aaf9e380",
-        "feedbackId": "feedback-e0f6f07d4c3ed5f95e961bf7",
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-network-expanded.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "d374e24df284d5108d8279f7f50a0fa5ac67b81674574f84bd7333e7aed2b20f",
+        "feedbackId": "local-lark-integration-20261207-desktop-network",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/architecture/platform/client/ui-system/prototype/components/settings-channels-ai-advanced.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/architecture/platform/client/ui-system/prototype/components/settings-channels-ai-advanced.md"
           ],
-          "sourceDigest": "788a5ddd0730a49f419365ae698715b04a33e817f3636e7d4ccc3e9c38c069c7",
-          "judgment": "Preserve this surface's recorded target: Read-only Station, connection and federation groups keep independent loading/empty/error/stale states, actual-route origin and aligned expandable rows; no Refresh or management actions. All ten dedicated files match incoming. Current philosophy and contract agree on body-sized federation text, same-line arrow/name/status, unique spacing owner and retained same-scope content during refresh. Prototype copy/expand/layout evidence does not prove native projection, identity isolation, reconnect or federation health. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "fe9a230df387071dd5a0fd4f379a338f11fe8bb14d840f69a554b6cb1d3f214a",
+          "judgment": "实际技术详情展开与折叠，名称、绑定、通道和联邦分别表达；只读 ID 与历史时间不冒充实时成功。宽窄文字与尾部状态可读且复制位置保留，浅深材料符合现行规则。真实投影、身份切换和自动恢复尚须生产验证。"
         }
       },
       "feedback": {
-        "id": "feedback-e0f6f07d4c3ed5f95e961bf7",
-        "revision": 20,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-network",
+        "id": "local-lark-integration-20261207-desktop-network",
+        "revision": 23,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
         "review": {
-          "sourceDigest": "b4251bf55f557638abaf981d74e8f9367f8791f0156ca34b46cf0c74aaf9e380",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Read-only Station, connection and federation groups keep independent loading/empty/error/stale states, actual-route origin and aligned expandable rows; no Refresh or management actions. All ten dedicated files match incoming. Current philosophy and contract agree on body-sized federation text, same-line arrow/name/status, unique spacing owner and retained same-scope content during refresh. Prototype copy/expand/layout evidence does not prove native projection, identity isolation, reconnect or federation health. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。"
+          "sourceDigest": "d374e24df284d5108d8279f7f50a0fa5ac67b81674574f84bd7333e7aed2b20f",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-network-expanded.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际技术详情展开与折叠，名称、绑定、通道和联邦分别表达；只读 ID 与历史时间不冒充实时成功。宽窄文字与尾部状态可读且复制位置保留，浅深材料符合现行规则。真实投影、身份切换和自动恢复尚须生产验证。"
         }
       }
     },
@@ -1223,32 +1737,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Compact shared Name/Region/Timezone, full-width three-row Bio, one Links title/add action and right-side deletion; no redundant empty paragraph. All seven dedicated files match incoming. Current philosophy preserves intent-only AvatarEdit and fixed field dimensions; existing optional Region/Timezone and native draft/save owners are not changed. Original 1360/390 preview references remain inherited, not opened in this review; current autosave/native upload is UNPROVEN. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "9ee3c6a99210345f052ed7e21ed27b496b19fcdb80ae36f2202e07401a837d31",
-        "feedbackId": "feedback-58ed578cbc963cc4e81cfc26",
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-public-profile.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "b4f61b7180a979dece1b7239f9af263ee3a8a82eda5090db50969d5e29b42d5f",
+        "feedbackId": "local-lark-integration-20261207-desktop-public-profile",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/architecture/platform/client/ui-system/prototype/components/settings-general.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/architecture/platform/client/ui-system/prototype/components/settings-general.md"
           ],
-          "sourceDigest": "a00f8cae55c8b218cd63db942b8d628d9d337f08e1874484cfad29dcc78527ae",
-          "judgment": "Preserve this surface's recorded target: Compact shared Name/Region/Timezone, full-width three-row Bio, one Links title/add action and right-side deletion; no redundant empty paragraph. All seven dedicated files match incoming. Current philosophy preserves intent-only AvatarEdit and fixed field dimensions; existing optional Region/Timezone and native draft/save owners are not changed. Original 1360/390 preview references remain inherited, not opened in this review; current autosave/native upload is UNPROVEN. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "5186a7dc1d424add4e6450475b5b0b75da418a47da13ca1d18d9d82dcf8a68ba",
+          "judgment": "实际填写显示名称并回读当前值；宽区字段共用轨道，窄区自然排列，名称与说明左对齐。已查看浅深主题，Bio 与链接保留公共呈现和内部内容边界；原型本地编辑不证明自动保存或重开持久化。"
         }
       },
       "feedback": {
-        "id": "feedback-58ed578cbc963cc4e81cfc26",
-        "revision": 29,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-public-profile",
+        "id": "local-lark-integration-20261207-desktop-public-profile",
+        "revision": 32,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
         "review": {
-          "sourceDigest": "9ee3c6a99210345f052ed7e21ed27b496b19fcdb80ae36f2202e07401a837d31",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Compact shared Name/Region/Timezone, full-width three-row Bio, one Links title/add action and right-side deletion; no redundant empty paragraph. All seven dedicated files match incoming. Current philosophy preserves intent-only AvatarEdit and fixed field dimensions; existing optional Region/Timezone and native draft/save owners are not changed. Original 1360/390 preview references remain inherited, not opened in this review; current autosave/native upload is UNPROVEN. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。"
+          "sourceDigest": "b4f61b7180a979dece1b7239f9af263ee3a8a82eda5090db50969d5e29b42d5f",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-public-profile.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际填写显示名称并回读当前值；宽区字段共用轨道，窄区自然排列，名称与说明左对齐。已查看浅深主题，Bio 与链接保留公共呈现和内部内容边界；原型本地编辑不证明自动保存或重开持久化。"
         }
       }
     },
@@ -1294,32 +1806,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Actual shared renderer and nested-control bounds were inspected in both themes.\nRetain the 10px/12px curl inset and 6%-ink hairline at BotsSurface; masked-secret and actual ingress semantics are unchanged.\nShared AvatarEdit retains 6px placement, touch-to-focus and keyboard/FilePicker delegation;\nits retained 3px/240ms reveal is a component role, leaving global fast motion unchanged.\nThis follows the independent exact-value review and the active original corner geometry.\nThe after rendered evidence verifies the restored values.\nThis is Agent admission for scoped preservation, not user acceptance or native Account delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "d333f89fa55064792db90ee33e0c353c5acedf9928bb75f415ab25701baed80b",
-        "feedbackId": "feedback-e753abcbc5db4147aa162001",
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-bots-create.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "317f8228f21d8fc99d00b09fbed028bb17e11453432054c5a6434e0842b40400",
+        "feedbackId": "local-lark-integration-20261207-desktop-bots",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/architecture/domains/bot/integration.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/architecture/domains/bot/integration.md"
           ],
-          "sourceDigest": "fac0fbbd94d9fcd7f2f47ed76b1755ae6241fecdf7daed1466caa1bcb15c9b6b",
-          "judgment": "Preserve this surface's recorded target: Actual shared renderer and nested-control bounds were inspected in both themes.\nRetain the 10px/12px curl inset and 6%-ink hairline at BotsSurface; masked-secret and actual ingress semantics are unchanged.\nShared AvatarEdit retains 6px placement, touch-to-focus and keyboard/FilePicker delegation;\nits retained 3px/240ms reveal is a component role, leaving global fast motion unchanged.\nThis follows the independent exact-value review and the active original corner geometry.\nThe after rendered evidence verifies the restored values.\nThis is Agent admission for scoped preservation, not user acceptance or native Account delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "34d5c1a24a9235e74683a54a44aeb79a4cc0dfd93fee790b80a9d143e36bb86a",
+          "judgment": "实际名称空值时生成禁用，输入后可用；取消关闭且不发布。Bot 自有头像、身份、名称和动作沿同一呈现，浅深与宽窄 Dialog 可读。该回放未生成真实 Bot 或一次性密钥，创建与发布的生产流程仍需原始验证。"
         }
       },
       "feedback": {
-        "id": "feedback-e753abcbc5db4147aa162001",
-        "revision": 39,
-        "request": "Restore retained exact geometry at the shared desktop-bots owner.",
-        "requestRef": "/tmp/pt-pr198-checks-20261206/review/exact-geometry-current/owner-resolution.md",
+        "id": "local-lark-integration-20261207-desktop-bots",
+        "revision": 42,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
         "review": {
-          "sourceDigest": "d333f89fa55064792db90ee33e0c353c5acedf9928bb75f415ab25701baed80b",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Actual shared renderer and nested-control bounds were inspected in both themes.\nRetain the 10px/12px curl inset and 6%-ink hairline at BotsSurface; masked-secret and actual ingress semantics are unchanged.\nShared AvatarEdit retains 6px placement, touch-to-focus and keyboard/FilePicker delegation;\nits retained 3px/240ms reveal is a component role, leaving global fast motion unchanged.\nThis follows the independent exact-value review and the active original corner geometry.\nThe after rendered evidence verifies the restored values.\nThis is Agent admission for scoped preservation, not user acceptance or native Account delivery."
+          "sourceDigest": "317f8228f21d8fc99d00b09fbed028bb17e11453432054c5a6434e0842b40400",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-bots-create.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际名称空值时生成禁用，输入后可用；取消关闭且不发布。Bot 自有头像、身份、名称和动作沿同一呈现，浅深与宽窄 Dialog 可读。该回放未生成真实 Bot 或一次性密钥，创建与发布的生产流程仍需原始验证。"
         }
       }
     },
@@ -1360,32 +1870,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: One duration/chevron disclosure, structural green divider, final output, actual artifact hrefs and hover actions; copy final answer, export original ordered full Turn. All seven rendered/contract files match incoming; aggregate exports change unrelated feedback exports. TurnTranscript/MessageActions symbols and original source/ordering ownership remain. Current philosophy rejects duplicate Turn record labels and standalone Memory actions. Original copy/export and visual references stay inherited; current native transcript policy is not proven by this admission. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "55ffa10123aea49975611053bbd97419c36ba0a434e01691f17ae7392e6e946a",
-        "feedbackId": "feedback-77dbd78b5d55a79f194d6c8f",
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-conversation-search.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "b898e19b4a7222770e1af5ee2604bf8cd7bb167be2355c389d9a160af28ca76f",
+        "feedbackId": "local-lark-integration-20261207-desktop-agent-turn-transcript",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "babc6d3f195c8c3c0f0247179ad92c345582e706adf87452de00207432314fc7",
-          "judgment": "Preserve this surface's recorded target: One duration/chevron disclosure, structural green divider, final output, actual artifact hrefs and hover actions; copy final answer, export original ordered full Turn. All seven rendered/contract files match incoming; aggregate exports change unrelated feedback exports. TurnTranscript/MessageActions symbols and original source/ordering ownership remain. Current philosophy rejects duplicate Turn record labels and standalone Memory actions. Original copy/export and visual references stay inherited; current native transcript policy is not proven by this admission. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "e04ddbeb0c4a820229ea1e7a64d8395e31901832c0f201cf65ff14fb48eb1708",
+          "judgment": "当前样例的原始工具、最终回答、失败、取消和澄清分别保留，实际跳过不丢已有回答，Thread 与原会话切换保留输入。过程披露不更改权限或原执行事实；真实事件顺序、持久回放和完整导出另验。"
         }
       },
       "feedback": {
-        "id": "feedback-77dbd78b5d55a79f194d6c8f",
-        "revision": 37,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-agent-turn-transcript",
+        "id": "local-lark-integration-20261207-desktop-agent-turn-transcript",
+        "revision": 40,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
         "review": {
-          "sourceDigest": "55ffa10123aea49975611053bbd97419c36ba0a434e01691f17ae7392e6e946a",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "One duration/chevron disclosure, structural green divider, final output, actual artifact hrefs and hover actions; copy final answer, export original ordered full Turn. All seven rendered/contract files match incoming; aggregate exports change unrelated feedback exports. TurnTranscript/MessageActions symbols and original source/ordering ownership remain. Current philosophy rejects duplicate Turn record labels and standalone Memory actions. Original copy/export and visual references stay inherited; current native transcript policy is not proven by this admission. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。"
+          "sourceDigest": "b898e19b4a7222770e1af5ee2604bf8cd7bb167be2355c389d9a160af28ca76f",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-conversation-search.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "当前样例的原始工具、最终回答、失败、取消和澄清分别保留，实际跳过不丢已有回答，Thread 与原会话切换保留输入。过程披露不更改权限或原执行事实；真实事件顺序、持久回放和完整导出另验。"
         }
       }
     },
@@ -1427,32 +1935,33 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Current AgentModelPicker renders inherited selection and shared search; selecting a model preserves the actual provider/model pair.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "23c6f3cf70e3bac68e055f5ed5b4ba28b59436ec5021388a0869b1a0ab0013bb",
-        "feedbackId": "feedback-75509e29b799792befb15222",
+        "by": "agent:Trae_GPT6",
+        "request": "按现行合同和实际原型回放放行生产修复验证，不代表用户验收。",
+        "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+        "sourceDigest": "1e70c99bbfab64cbd36ca3e45dd4584858b783629e5f505ebe37b15268286020",
+        "feedbackId": "local-lark-source-repair-desktop-agent-composer-model",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/architecture/domains/agent/modern-chat-agent/experience-contract.md",
+            "docs/architecture/domains/agent/provider-station-ownership/decisions.md",
+            "docs/architecture/platform/client/ui-system/specs/overlay.md"
           ],
-          "sourceDigest": "babc6d3f195c8c3c0f0247179ad92c345582e706adf87452de00207432314fc7",
-          "judgment": "Preserve this surface's recorded target: Current AgentModelPicker renders inherited selection and shared search; selecting a model preserves the actual provider/model pair.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "be78104bbe1f7538810b76cd863df31a77e685fcde1bcdc49be397b62463d253",
+          "judgment": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。 输入辅助保留文字及焦点、同一任务沿同一默认 owner、原型与实际能力区分符合现行哲学。原型回放及共享焦点回归覆盖呈现，生产快捷填入、默认保存读回和真实 Native Journey 仍单独验证。"
         }
       },
       "feedback": {
-        "id": "feedback-75509e29b799792befb15222",
-        "revision": 60,
-        "request": "Original rendered replacement review reproduces long/narrow model rows overflowing and hiding the selected-mark slot; restore bounded single-line names with intact provider icon/mark at the shared presentation owner.",
-        "requestRef": "/tmp/pt-auth-cua-integration/picker-render/second-run/test_narrow_viewport_preserves_icon_mark_and_page_width.png",
+        "id": "local-lark-source-repair-desktop-agent-composer-model",
+        "revision": 68,
+        "request": "独立复审 F01/DR001/DR003：指针预览关闭保留独立输入焦点，普通提示填入退出本地命令查看，合法 CLI 默认身份可选择及读回；保留现有无模型执行约束。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/source-review-partitions",
         "review": {
-          "sourceDigest": "23c6f3cf70e3bac68e055f5ed5b4ba28b59436ec5021388a0869b1a0ab0013bb",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Current AgentModelPicker renders inherited selection and shared search; selecting a model preserves the actual provider/model pair.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery."
+          "sourceDigest": "1e70c99bbfab64cbd36ca3e45dd4584858b783629e5f505ebe37b15268286020",
+          "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+          "target": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。"
         }
       }
     },
@@ -1499,32 +2008,33 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Current ComposerMenu renders shared resource controls; artifact selection forwards the actual host attachment id.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "07d230190b24a1a2a829ca37306e7ae54c5aa87044cc552797d66e44886e40fb",
-        "feedbackId": "feedback-3889ef8993bb66bd22fd24f7",
+        "by": "agent:Trae_GPT6",
+        "request": "按现行合同和实际原型回放放行生产修复验证，不代表用户验收。",
+        "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+        "sourceDigest": "42ffa4016d3fe0739d1b545330207a778acf9c3f1b79b4be9d86b0401a7b558e",
+        "feedbackId": "local-lark-source-repair-desktop-agent-composer-resources",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/architecture/domains/agent/modern-chat-agent/experience-contract.md",
+            "docs/architecture/domains/agent/provider-station-ownership/decisions.md",
+            "docs/architecture/platform/client/ui-system/specs/overlay.md"
           ],
-          "sourceDigest": "babc6d3f195c8c3c0f0247179ad92c345582e706adf87452de00207432314fc7",
-          "judgment": "Preserve this surface's recorded target: Current ComposerMenu renders shared resource controls; artifact selection forwards the actual host attachment id.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "be78104bbe1f7538810b76cd863df31a77e685fcde1bcdc49be397b62463d253",
+          "judgment": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。 输入辅助保留文字及焦点、同一任务沿同一默认 owner、原型与实际能力区分符合现行哲学。原型回放及共享焦点回归覆盖呈现，生产快捷填入、默认保存读回和真实 Native Journey 仍单独验证。"
         }
       },
       "feedback": {
-        "id": "feedback-3889ef8993bb66bd22fd24f7",
-        "revision": 66,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-agent-composer-resources",
+        "id": "local-lark-source-repair-desktop-agent-composer-resources",
+        "revision": 74,
+        "request": "独立复审 F01/DR001/DR003：指针预览关闭保留独立输入焦点，普通提示填入退出本地命令查看，合法 CLI 默认身份可选择及读回；保留现有无模型执行约束。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/source-review-partitions",
         "review": {
-          "sourceDigest": "07d230190b24a1a2a829ca37306e7ae54c5aa87044cc552797d66e44886e40fb",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Current ComposerMenu renders shared resource controls; artifact selection forwards the actual host attachment id.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery."
+          "sourceDigest": "42ffa4016d3fe0739d1b545330207a778acf9c3f1b79b4be9d86b0401a7b558e",
+          "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+          "target": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。"
         }
       }
     },
@@ -1563,32 +2073,33 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-wrapper-tools-lane-20261205",
-        "revision": 61,
-        "request": "Keep the existing floating toolbar inside the finite reading region so queue editing controls remain reachable; retain native scrolling and all tools.",
-        "requestRef": "integration:computer-use-wrapper-20261205:observed-toolbar-overlap",
+        "id": "local-lark-source-repair-desktop-agent-conversation-tools",
+        "revision": 69,
+        "request": "独立复审 F01/DR001/DR003：指针预览关闭保留独立输入焦点，普通提示填入退出本地命令查看，合法 CLI 默认身份可选择及读回；保留现有无模型执行约束。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/source-review-partitions",
         "review": {
-          "sourceDigest": "837393862ccf9d1080d95fe15f26c4a981600408a5075c8b73bd8059fabacb52",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Current WorkbenchRail renders shared tools and search; query, result selection and close dispatch through the host intents.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery."
+          "sourceDigest": "57f5a8efb761e2f5c2eb308969b206b3d19c34d220d225756c289a4c0e706e8c",
+          "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+          "target": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。"
         }
       },
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Current WorkbenchRail renders shared tools and search; query, result selection and close dispatch through the host intents.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "837393862ccf9d1080d95fe15f26c4a981600408a5075c8b73bd8059fabacb52",
-        "feedbackId": "feedback-wrapper-tools-lane-20261205",
+        "by": "agent:Trae_GPT6",
+        "request": "按现行合同和实际原型回放放行生产修复验证，不代表用户验收。",
+        "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
+        "sourceDigest": "57f5a8efb761e2f5c2eb308969b206b3d19c34d220d225756c289a4c0e706e8c",
+        "feedbackId": "local-lark-source-repair-desktop-agent-conversation-tools",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/architecture/domains/agent/modern-chat-agent/experience-contract.md",
+            "docs/architecture/domains/agent/provider-station-ownership/decisions.md",
+            "docs/architecture/platform/client/ui-system/specs/overlay.md"
           ],
-          "sourceDigest": "babc6d3f195c8c3c0f0247179ad92c345582e706adf87452de00207432314fc7",
-          "judgment": "Preserve this surface's recorded target: Current WorkbenchRail renders shared tools and search; query, result selection and close dispatch through the host intents.\nI inspected settled current light/dark images and the rendered interaction output.\nThe unchanged surface and prototype continue to delegate to the same public owners.\nOnly the transitive shared AvatarEdit geometry changed: retain 6px inset,\nrestore the original component 3px/240ms reveal and reduced-motion policy;\nglobal fast motion remains 100ms. No affected surface geometry or action contract is replaced.\nThe current-source review admits this exact unchanged consumer against those owner corrections.\nThis is scoped Agent admission with real browser rendering, not user confirmation or native delivery.\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "be78104bbe1f7538810b76cd863df31a77e685fcde1bcdc49be397b62463d253",
+          "judgment": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。 输入辅助保留文字及焦点、同一任务沿同一默认 owner、原型与实际能力区分符合现行哲学。原型回放及共享焦点回归覆盖呈现，生产快捷填入、默认保存读回和真实 Native Journey 仍单独验证。"
         }
       }
     },
@@ -1628,32 +2139,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "feedback-88d0f1ef60d2dcf0944574e1",
-        "revision": 41,
-        "request": "Refresh the preserved prototype targets against the current merged philosophy and owning contracts; keep bilateral original evidence and requirement changes distinct from current product proof.",
-        "requestRef": "agent-review:group2-bilateral-semantic-merge-20261205-final:desktop-agent-workbench",
+        "id": "local-lark-integration-20261207-desktop-agent-workbench",
+        "revision": 44,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
         "review": {
-          "sourceDigest": "78d61cccccd1efee915a5cdf0df05e5395ed5b04d6880b7555617b4a7e22914c",
-          "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-          "target": "Conversation and tools share aligned card edges/insets, reserve 520px reading and 260px tools at 804px, otherwise full-width same-frame overlay; all actions remain whole. All four dedicated rendered/contract files match incoming; only unrelated feedback exports change. WorkbenchLayout and ConversationWorkspace remain the same owner and geometry. Current philosophy preserves narrow single-line file/count/action visibility and retained draft/state on fold. Retain original width/fold evidence; new native host render/resize and integration are not claimed. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。"
+          "sourceDigest": "f3c2838296e157c17a343b19a51f706e27ff6fa23e788c470f91de542929c313",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-browser.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际浏览器工具在宽窗并排、窄窗覆盖，同一上边、下边、圆角和 inset；折叠恢复原会话草稿与再次打开的地址。共享 WorkbenchLayout 保持唯一布局 owner，不以裁掉正文来适配；Native 其他 Dock 生命周期仍需原始 Journey。"
         }
       },
       "confirmation": {
-        "by": "agent:pr198-merged-source-review",
-        "request": "Preserve this surface's recorded target: Conversation and tools share aligned card edges/insets, reserve 520px reading and 260px tools at 804px, otherwise full-width same-frame overlay; all actions remain whole. All four dedicated rendered/contract files match incoming; only unrelated feedback exports change. WorkbenchLayout and ConversationWorkspace remain the same owner and geometry. Current philosophy preserves narrow single-line file/count/action visibility and retained draft/state on fold. Retain original width/fold evidence; new native host render/resize and integration are not claimed. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance.",
-        "evidence": ".local/evidence/pr198-scoped-20261207/surface-admission-before.json retains both historical evidence sources and their old source digests; .local/evidence/pr198-scoped-20261207/cua-render/results.json; .local/evidence/pr198-scoped-20261207/geometry-render/observations.json; .local/evidence/pr198-scoped-20261207/consumer-render/observations.json; .local/evidence/pr198-scoped-20261207/agent-thread-render/results.json; .local/evidence/pr198-scoped-20261207/portal-render-final/evidence.json; viewed .local/evidence/pr198-scoped-20261207/merged-render-sheet-1.png and merged-render-sheet-2.png, Recovery failure/completion and CUA mirror. Scope: current shared rendering and source compatibility only. Full/native business Journeys remain UNPROVEN.",
-        "sourceDigest": "78d61cccccd1efee915a5cdf0df05e5395ed5b04d6880b7555617b4a7e22914c",
-        "feedbackId": "feedback-88d0f1ef60d2dcf0944574e1",
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-browser.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "f3c2838296e157c17a343b19a51f706e27ff6fa23e788c470f91de542929c313",
+        "feedbackId": "local-lark-integration-20261207-desktop-agent-workbench",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/client/common/ui-identity/interaction.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "babc6d3f195c8c3c0f0247179ad92c345582e706adf87452de00207432314fc7",
-          "judgment": "Preserve this surface's recorded target: Conversation and tools share aligned card edges/insets, reserve 520px reading and 260px tools at 804px, otherwise full-width same-frame overlay; all actions remain whole. All four dedicated rendered/contract files match incoming; only unrelated feedback exports change. WorkbenchLayout and ConversationWorkspace remain the same owner and geometry. Current philosophy preserves narrow single-line file/count/action visibility and retained draft/state on fold. Retain original width/fold evidence; new native host render/resize and integration are not claimed. Prototype admission to permit original-owner production verification only. No current screenshots, GUI interactions, native execution, external integrations, user acceptance or full-merge PASS. All inherited evidence retains its original source and limits. 本次再审只涉及 Computer Use 场景的三视图规则：角标不抢应用主体、macOS 菜单栏显示实际工具、镜像读取同一目标且失效清图。完整原呈现摘要与旧确认一致；以保存的索引字节重算全部哲学引用，与原快照精确一致，证明其他规则没有变化。该新增场景不改变本面的既有呈现合同，复用原证据，当前原生和全量证明仍按各自新运行结果判断。\nCurrent source compatibility was reviewed against the two merge parents. The shared controls retain one renderer and the original action owners. The current combined-source observations cover Computer Use controls, AvatarEdit 3px/240ms and reduced motion, cover 12px insets, curl 10px/12px and 6%-ink border, shared confirmation, request navigation, model/resource/tool controls, Agent thread navigation, global search, Network Disclosure, Bots and Lark.\nThe source audit records this surface's changed dependencies and own presentation paths. Unchanged own presentation retains its original behavioral obligations; shared dependency rendering supplies scoped compatibility evidence. New Recovery presentation follows the user's floating-failure choice. This Agent admission does not assert a rerun of this surface's complete business Journey, real account operations, native input or formal Acceptance."
+          "sourceDigest": "e04ddbeb0c4a820229ea1e7a64d8395e31901832c0f201cf65ff14fb48eb1708",
+          "judgment": "实际浏览器工具在宽窗并排、窄窗覆盖，同一上边、下边、圆角和 inset；折叠恢复原会话草稿与再次打开的地址。共享 WorkbenchLayout 保持唯一布局 owner，不以裁掉正文来适配；Native 其他 Dock 生命周期仍需原始 Journey。"
         }
       }
     },
@@ -1690,22 +2199,30 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "user:owner",
-        "request": "按公共规范使用浮层（推荐）",
-        "evidence": "/tmp/pt-pr198-checks-20261206/owner-scoped-20261207/recovery-render-3/results.json; viewed recovery-760-light-failure.png and recovery-1200-dark-completed.png; prototype fixtures only, no native encrypted operation proof; user answered the explicit Recovery operation-failure placement question",
-        "sourceDigest": "e4300774173416a934fe063c5694b12a7c78a9ac687a4818c9618ec8a1b62e06",
-        "feedbackId": "feedback-731364226db778c8f5e1c2bf",
-        "prototypeId": "ui-system"
+        "by": "agent:Trae_GPT6",
+        "request": "基于当前设计哲学、所读产品合同及实际原型渲染，放行当前共享呈现进入生产验证；不表示用户或 Native 验收通过。",
+        "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-recovery-acknowledged.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+        "sourceDigest": "5746fe6fc0d8b1c6e01da5abeb0de6d06469e0fbc02847b06a5cc4986d90bb15",
+        "feedbackId": "local-lark-integration-20261207-desktop-recovery",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/desktop/recovery-interaction-contract.md"
+          ],
+          "sourceDigest": "443e201793e9f06524a0a841048b5a17ec5aa8a3a8640ad2be214810b0545061",
+          "judgment": "实际生成后短语仍隐藏，未明确确认离线保存时上传禁用；勾选后才启用。两事实（上传、保护）保持分离，窄宽和浅深呈现已查看；未上传、未读取或记录原型短语，不以浏览器样例证明真实加密备份或恢复。"
+        }
       },
       "feedback": {
-        "id": "feedback-731364226db778c8f5e1c2bf",
-        "revision": 18,
-        "request": "恢复流程的操作失败使用公共右下可关闭浮层，进度和输入校验仍留在控件旁。",
-        "requestRef": "user:recovery-floating-feedback-choice",
+        "id": "local-lark-integration-20261207-desktop-recovery",
+        "revision": 21,
+        "request": "逐个本地分支合并：复核当前共享原型与合同，在实际回放后放行本候选的生产验证。",
+        "requestRef": "/tmp/peers-touch-show-integration-20261207/progress.md",
         "review": {
-          "sourceDigest": "e4300774173416a934fe063c5694b12a7c78a9ac687a4818c9618ec8a1b62e06",
-          "evidence": "/tmp/pt-pr198-checks-20261206/owner-scoped-20261207/recovery-render-3/results.json; viewed recovery-760-light-failure.png and recovery-1200-dark-completed.png; prototype fixtures only, no native encrypted operation proof",
-          "target": "公共右下可关闭浮层呈现操作失败；保留失败草稿、同一备份事实和控件旁进度；关闭、修正和提交完成按原作用域处理。"
+          "sourceDigest": "5746fe6fc0d8b1c6e01da5abeb0de6d06469e0fbc02847b06a5cc4986d90bb15",
+          "evidence": "/tmp/peers-touch-show-integration-20261207/ui-current/sheet-recovery-acknowledged.png (actually opened); /tmp/peers-touch-show-integration-20261207/lark-ui-current-all-replay.log (20 cases); /tmp/peers-touch-show-integration-20261207/lark-readers-settled-html-replay.log (4 cases); /tmp/peers-touch-show-integration-20261207/lark-auth-current-replay.log (4 cases). Prototype/source evidence only.",
+          "target": "实际生成后短语仍隐藏，未明确确认离线保存时上传禁用；勾选后才启用。两事实（上传、保护）保持分离，窄宽和浅深呈现已查看；未上传、未读取或记录原型短语，不以浏览器样例证明真实加密备份或恢复。"
         }
       }
     },
@@ -1778,9 +2295,14 @@ Intake 也可用 `--scope-paths <目标路径>` 定位唯一界面。缺失或�
 
 检查入口：`node tooling/scripts/review/ui-surface-authority.mjs context <目标路径>`、
 `digest`、`verify`。本地 review 和 CI 的 `review/run.sh` 使用同一守卫。
-本节覆盖 Desktop 完整 Search、Agent 请求导航、命令候选、Browser 和详情/线程的外框呈现；后者仅约束外框，
-不声称覆盖其内部业务内容。其余界面须逐面登记，不能从 Search
-的通过结果推导全项目已受到同样的机器保护。
+本节当前登记 30 个唯一界面 ID。历史父分支登记为 master 21 条与 local 14 条
+扣除共享 7 条；当前记录还包含后续补齐的界面。
+范围包括 Desktop Auth、Recovery、Cron、Network、Public Profile、Bots、Settings
+滚动、Profile 封面、Lark 绑定、Chat 编辑与内叶、Search、Agent Thread/请求导航/
+Browser/命令候选/Turn 阅读/Composer/会话工具/Workbench/工具卡/Hooks、四类文档
+阅读入口，以及 Dashboard Provider 设置。登记不等于当前源码准入或产品证明。
+详情/线程外框及投影映射不证明内部业务接线；其余界面仍须逐面登记，不能从
+Search 或某一宿主的通过结果推导全项目已受到同样保护。
 
 ## 5. 一级站点全屏预览
 

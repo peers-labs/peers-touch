@@ -359,6 +359,17 @@ export interface AgentTopicProjectionInvalidatedPayload {
   conversationId?: string;
 }
 
+/** A committed original Session Hook changed; only an authorized read follows. */
+export interface AgentHookRunInvalidatedPayload {
+  actorPtid: string;
+  stationPeerId: string;
+  sessionEpoch: number;
+  agentId: string;
+  runId: string;
+  conversationId: string;
+  sessionId: string;
+}
+
 export interface EventPayloadMap {
   [EVENT.AUTH_IDENTITY_CHANGED]: void;
   [EVENT.AUTH_SESSION_REVOKED]: SessionRevokedPayload;
@@ -366,6 +377,7 @@ export interface EventPayloadMap {
   [EVENT.NAVIGATION_REQUESTED]: NavigationLink;
   [EVENT.AGENT_BUILDER_STREAM_ENDED]: void;
   [EVENT.AGENT_TOPIC_PROJECTION_INVALIDATED]: AgentTopicProjectionInvalidatedPayload;
+  [EVENT.AGENT_HOOK_RUN_INVALIDATED]: AgentHookRunInvalidatedPayload;
   [EVENT.AGENT_TURN_STREAM_EVENT]: AgentTurnStreamEventPayload;
   [EVENT.AGENT_TURN_RECOVERY_RETRY_REQUESTED]: { conversationId: string };
   [EVENT.AGENT_TURN_ADMITTED]: {

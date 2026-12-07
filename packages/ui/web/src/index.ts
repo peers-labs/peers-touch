@@ -41,7 +41,7 @@ export { BrowserSurface } from './browser-surface';
 export type { BrowserSurfaceProps, BrowserSurfaceTab } from './browser-surface';
 export { resolveBrowserAddress } from './browser-address';
 export { AgentCommandSuggestions, matchingCommandSuggestions, useCommandSuggestions } from './command-suggestions';
-export type { CommandSuggestion } from './command-suggestions';
+export type { AgentCommandSuggestionsProps, CommandInspection, CommandSuggestion } from './command-suggestions';
 export * from './content';
 export * from './markdown';
 export * from './media';

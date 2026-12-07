@@ -17,11 +17,63 @@ import (
 )
 
 type artifactFileSource struct {
-	TurnID      string
-	ToolCallID  string
-	Body        []byte
-	Name        string
-	ContentType string
+	TurnID         string
+	ToolCallID     string
+	Body           []byte
+	Name           string
+	ContentType    string
+	ResourceBundle *model.ArtifactResourceBundle
+}
+
+// ValidateCapturedVersion binds a captured attachment to the selected immutable
+// version. Newer revisions never replace the selected body. This original owner
+// checks current Topic/Agent custody and real stored bytes in one transaction.
+func (s *LogicalArtifactService) ValidateCapturedVersion(
+	ctx context.Context, actorPTID, conversationID, versionID, digest string, selected []byte,
+) error {
+	db, err := s.getDB(ctx)
+	if err != nil {
+		return err
+	}
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var target persistence.Conversation
+		if err := tx.Where("id = ? AND actor_ptid = ? AND status <> ?", conversationID, actorPTID, "deleted").First(&target).Error; err != nil {
+			return artifactSourceConflict("captured version target Topic is unavailable to this actor", err)
+		}
+		// Owned documents can be inputs to another owned Topic. Resolve the
+		// source's real custody, then keep its original Conversation -> Artifact
+		// write/delete lock order without locking two Topics in opposite orders.
+		var source persistence.LogicalArtifact
+		if err := tx.Table("agent_logical_artifacts AS artifacts").Select("artifacts.*").
+			Joins("JOIN agent_artifact_versions AS versions ON versions.artifact_id = artifacts.id").
+			Joins("JOIN agent_conversations AS conversations ON conversations.id = artifacts.conversation_id").
+			Where("versions.id = ? AND artifacts.actor_ptid = ? AND conversations.actor_ptid = ? AND conversations.status <> ? AND artifacts.agent_id = conversations.agent_id",
+				versionID, actorPTID, actorPTID, "deleted").Take(&source).Error; err != nil {
+			return artifactSourceConflict("captured version source custody is unavailable to this actor", err)
+		}
+		var conversation persistence.Conversation
+		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+			Where("id = ? AND actor_ptid = ? AND status <> ?", source.ConversationID, actorPTID, "deleted").
+			First(&conversation).Error; err != nil {
+			return artifactSourceConflict("captured version source Topic is unavailable to this actor", err)
+		}
+		version, artifact, err := s.getOwnedVersionTx(tx, actorPTID, versionID)
+		if err != nil {
+			return err
+		}
+		if artifact.ConversationID != conversation.ID || artifact.AgentID != conversation.AgentID ||
+			digest != version.SHA256 || version.Size > 8*1024*1024 {
+			return artifactSourceConflict("captured version does not match its original Topic, Agent or digest", nil)
+		}
+		body, err := readArtifactVersionBodyTx(tx, version)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(body.Body, selected) || !utf8.Valid(body.Body) || bytes.IndexByte(body.Body, 0) >= 0 {
+			return artifactSourceConflict("captured attachment bytes differ from the original immutable version", nil)
+		}
+		return nil
+	})
 }
 
 func artifactSourceConflict(message string, cause error) error {
@@ -79,20 +131,39 @@ func (s *LogicalArtifactService) readArtifactFileSourceTx(
 	if hint := strings.TrimSpace(request.GetSourceToolCallId()); hint != "" && hint != row.ToolCallID {
 		return nil, artifactSourceConflict("the requested tool does not match the original file", nil)
 	}
-	var call persistence.ToolCall
-	if err := tx.Where("actor_id = ? AND conversation_id = ? AND turn_id = ? AND tool_call_id = ?",
-		actorPTID, conversation.ID, row.TurnID, row.ToolCallID).First(&call).Error; err != nil {
-		return nil, artifactSourceConflict("the original file has no matching tool receipt", err)
-	}
-	var batch persistence.ToolBatch
-	if err := tx.Where("id = ? AND actor_id = ? AND conversation_id = ? AND agent_id = ? AND turn_id = ?",
-		call.ToolBatchID, actorPTID, conversation.ID, conversation.AgentID, row.TurnID).First(&batch).Error; err != nil {
-		return nil, artifactSourceConflict("the original file has no matching producing batch", err)
-	}
-	if call.Status != persistence.ToolCallStatusSucceeded || !call.ResultPersisted ||
-		call.SideEffectReceipt == "" || row.ClientDeviceID == "" || call.TargetDeviceID != row.ClientDeviceID ||
-		(call.ToolName != "local_file_write" && call.ToolName != "local_file_edit") {
-		return nil, artifactSourceConflict("the original file has no settled successful device write receipt", nil)
+	nativeSource := turnArtifactToProto(&row).GetNativeSource()
+	if row.NativeSourceJSON != "" {
+		item, err := resolveNativeArtifactSourceTx(tx, actorPTID, conversation.ID, turnArtifactToProto(&row))
+		if err != nil || nativeSource.GetRole() != model.ToolArtifactRole_TOOL_ARTIFACT_ROLE_AFTER ||
+			item.Kind != "file_change" || item.Status != "completed" {
+			return nil, artifactSourceConflict("the produced native file has no original successful After observation", err)
+		}
+	} else {
+		var call persistence.ToolCall
+		if err := tx.Where("actor_id = ? AND conversation_id = ? AND turn_id = ? AND tool_call_id = ?",
+			actorPTID, conversation.ID, row.TurnID, row.ToolCallID).First(&call).Error; err != nil {
+			return nil, artifactSourceConflict("the original file has no matching tool receipt", err)
+		}
+		var batch persistence.ToolBatch
+		if err := tx.Where("id = ? AND actor_id = ? AND conversation_id = ? AND agent_id = ? AND turn_id = ?",
+			call.ToolBatchID, actorPTID, conversation.ID, conversation.AgentID, row.TurnID).First(&batch).Error; err != nil {
+			return nil, artifactSourceConflict("the original file has no matching producing batch", err)
+		}
+		isPatch := call.ToolName == "local_file_patch" && call.CapabilityID == "filesystem.patch"
+		if call.Status != persistence.ToolCallStatusSucceeded || !call.ResultPersisted ||
+			call.SideEffectReceipt == "" || row.ClientDeviceID == "" || call.TargetDeviceID != row.ClientDeviceID ||
+			(call.ToolName != "local_file_write" && call.ToolName != "local_file_edit" && !isPatch) {
+			return nil, artifactSourceConflict("the original file has no settled successful device write receipt", nil)
+		}
+		if isPatch {
+			artifact := turnArtifactToProto(&row)
+			if artifact.GetToolSource().GetRole() != model.ToolArtifactRole_TOOL_ARTIFACT_ROLE_AFTER {
+				return nil, artifactSourceConflict("a patch document requires its original After snapshot", nil)
+			}
+			if _, _, err := resolveToolArtifactReceipt(tx, actorPTID, conversation.ID, artifact); err != nil {
+				return nil, artifactSourceConflict("the patch After snapshot has no exact successful dispatch receipt", err)
+			}
+		}
 	}
 	if row.StationObjectRef == "" {
 		return nil, artifactSourceConflict("upload the original file before saving its version", nil)
@@ -112,12 +183,33 @@ func (s *LogicalArtifactService) readArtifactFileSourceTx(
 		uint64(len(body)) != row.Size || artifactBodySHA256(body) != row.SHA256 {
 		return nil, artifactSourceConflict("the original file size or hash changed after settlement", nil)
 	}
+	if row.NativeSourceJSON != "" && !toolArtifactObjectMatches(meta, actorPTID, turnArtifactToProto(&row)) {
+		return nil, artifactSourceConflict("the native original is no longer the matching private object", nil)
+	}
 	if !utf8.Valid(body) || bytes.IndexByte(body, 0) >= 0 || strings.TrimSpace(string(body)) == "" {
 		return nil, artifactSourceConflict("the original file is not a nonempty UTF-8 document", nil)
 	}
+	bundle := turnArtifactToProto(&row).GetResourceBundle()
+	if row.ResourceBundleJSON != "" && bundle == nil {
+		return nil, artifactSourceConflict("the original HTML bundle metadata is invalid", nil)
+	}
+	if contentType == "text/html" {
+		if bundle == nil {
+			// Existing device artifacts have no captured dependency reader.
+			// Self-contained HTML is still a complete immutable source.
+			bundle, err = s.selectEditedArtifactBundle(ctx, actorPTID, body, body, nil)
+			if err != nil {
+				return nil, err
+			}
+		} else if _, err := readArtifactBundle(ctx, reader, actorPTID, body, bundle); err != nil {
+			return nil, err
+		}
+	} else if bundle != nil {
+		return nil, artifactSourceConflict("a non-HTML document cannot claim an HTML bundle", nil)
+	}
 	return &artifactFileSource{
 		TurnID: row.TurnID, ToolCallID: row.ToolCallID, Body: body,
-		Name: row.Name, ContentType: contentType,
+		Name: row.Name, ContentType: contentType, ResourceBundle: bundle,
 	}, nil
 }
 
@@ -125,13 +217,14 @@ func (s *LogicalArtifactService) readArtifactFileSourceTx(
 // artifact ID. Display metadata is optional; material/source/base are exact.
 func artifactClaimPayloadHash(
 	req *model.ClaimArtifactVersionRequest,
-	targetID, bodyHash, contentType, sourceTurnID, sourceToolCallID string,
+	targetID, bodyHash, contentType, sourceTurnID, sourceToolCallID, bundleHash string,
 	createsArtifact bool,
 ) string {
 	payload := struct {
 		Conversation, Target, Base, Origin, Body, ContentType string
 		Turn, Message, Tool, Source, Feedback, Attachments    string
 		CreatesArtifact                                       bool
+		Bundle                                                string
 	}{
 		Conversation: strings.TrimSpace(req.GetConversationId()),
 		Target:       targetID, Base: strings.TrimSpace(req.GetExpectedBaseVersionId()),
@@ -139,6 +232,7 @@ func artifactClaimPayloadHash(
 		Turn: sourceTurnID, Message: strings.TrimSpace(req.GetSourceMessageId()), Tool: sourceToolCallID,
 		Source: strings.TrimSpace(req.GetSourceTurnArtifactId()), Feedback: strings.TrimSpace(req.GetFeedbackId()),
 		Attachments: encodeAttachmentRefs(req.GetAdoptedAttachmentRefs()), CreatesArtifact: createsArtifact,
+		Bundle: bundleHash,
 	}
 	encoded, _ := json.Marshal(payload)
 	return artifactBodySHA256(encoded)
@@ -150,14 +244,14 @@ func validateArtifactClaimReplay(
 	artifact *persistence.LogicalArtifact,
 	version *persistence.ArtifactVersion,
 	req *model.ClaimArtifactVersionRequest,
-	bodyHash, contentType, sourceTurnID, sourceToolCallID string,
+	bodyHash, contentType, sourceTurnID, sourceToolCallID, bundleHash string,
 ) error {
 	target := strings.TrimSpace(req.GetArtifactId())
 	if artifact.ActorPTID != actorPTID || artifact.ConversationID != conversation.ID ||
 		artifact.AgentID != conversation.AgentID || (target != "" && target != artifact.ID) ||
 		(target == "" && !version.ClaimCreatesArtifact) || version.ClaimPayloadHash == "" ||
 		version.ClaimPayloadHash != artifactClaimPayloadHash(
-			req, artifact.ID, bodyHash, contentType, sourceTurnID, sourceToolCallID, version.ClaimCreatesArtifact,
+			req, artifact.ID, bodyHash, contentType, sourceTurnID, sourceToolCallID, bundleHash, version.ClaimCreatesArtifact,
 		) {
 		return artifactSourceConflict("the claim identity belongs to different material, source, Topic or version base", nil)
 	}

@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from tooling.acceptance.core.errors import DriverError
 from tooling.acceptance.drivers.native.runtime import (
-    LocalMacOSRuntimeBinding, RemoteNativeDesktopRuntimeBinding,
+    LocalLinuxRuntimeBinding, LocalMacOSRuntimeBinding, RemoteNativeDesktopRuntimeBinding,
 )
 from tooling.acceptance.provisioners.native_actor_files import actor_file_request
 
@@ -98,6 +98,29 @@ class NativeActorFileTests(unittest.TestCase):
         self.binding = RemoteNativeDesktopRuntimeBinding(
             "synthetic-cell", "linux", "synthetic-gate", "source", self.cell,
         )
+
+    def test_local_linux_translates_original_security_errors_at_driver_boundary(self):
+        with patch("tooling.acceptance.drivers.native.runtime.sys.platform", "linux"), patch.dict(
+            os.environ, {"PT_ACCEPTANCE_EXECUTION_POLICY": "development"},
+        ), patch("tooling.acceptance.drivers.native.local_x11_session.LocalX11Session") as display:
+            display.return_value.display_name = ":owned"
+            binding = LocalLinuxRuntimeBinding()
+        binding._sessions_by_client["actor"] = SimpleNamespace(storage_root=str(self.storage))
+        target = self.root / "linux.md"
+        binding.create_native_fixture_file("actor", target, b"# Linux original\r\n")
+        self.assertEqual(binding.read_native_file("actor", target), b"# Linux original\r\n")
+        with self.assertRaisesRegex(DriverError, "bound actor"):
+            binding.read_native_file("actor", self.root.parent / "foreign")
+        link = self.root / "link"
+        link.symlink_to(target)
+        with self.assertRaisesRegex(DriverError, "symlinked path"):
+            binding.read_native_file("actor", link)
+        with self.assertRaisesRegex(DriverError, "original changed"):
+            binding.replace_native_fixture_file("actor", target, b"replacement", expected=b"wrong")
+        self.assertEqual(target.read_bytes(), b"# Linux original\r\n")
+        with self.assertRaises(FileExistsError):
+            binding.create_native_fixture_file("actor", target, b"replacement")
+        self.assertIsNone(binding.read_native_file("actor", self.root / "absent"))
 
     def test_byte_observation_and_exact_search_use_actor_storage(self):
         self.assertEqual(self.binding.read_native_file("actor", self.file), self.file.read_bytes())

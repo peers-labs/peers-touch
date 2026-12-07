@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { findExecutable } from './doctor.mjs';
 import { DevctlError, ERROR_CODES } from './errors.mjs';
 import { probeHttp, waitForHttp, waitForPort } from './health.mjs';
@@ -13,7 +14,8 @@ import {
   stopManagedProcess,
 } from './process-adapter.mjs';
 import { resolveProfile, runtimeEnvironment } from './profile.mjs';
-import { startStation } from './station.mjs';
+import { startStation, stationStatus } from './station.mjs';
+import { prepareNativeRuntime } from '../distribution/native-runtime.mjs';
 import {
   desktopInstallAdapter,
   desktopInstallSettingsForPlatform,
@@ -41,6 +43,31 @@ export function desktopViteReadinessUrl(webPort) {
 
 export function desktopViteEntryUrl(webPort) {
   return `http://127.0.0.1:${webPort}/src/main.tsx`;
+}
+
+const desktopRequire = createRequire(new URL('../../apps/desktop/package.json', import.meta.url));
+
+function desktopModuleImports(body, url) {
+  // Dependencies have been prepared before warming. Keep the existing Desktop
+  // parser lazy so dependency diagnosis itself still works without an install.
+  const ts = desktopRequire('typescript');
+  const source = ts.createSourceFile(url, body, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  if (source.parseDiagnostics.length) {
+    throw new DevctlError(ERROR_CODES.CHECK_FAILED, 'Desktop Vite module is invalid JavaScript', { url });
+  }
+  const imports = [];
+  const visit = node => {
+    let specifier;
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      specifier = node.moduleSpecifier;
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      specifier = node.arguments[0];
+    }
+    if (specifier && ts.isStringLiteralLike(specifier)) imports.push(specifier.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return imports;
 }
 
 export async function warmDesktopViteModuleGraph(
@@ -71,11 +98,12 @@ export async function warmDesktopViteModuleGraph(
       );
     }
     const body = await response.text();
-    const imports =
-      /(?:\bfrom\s*|\bimport\s*\(|\bimport\s*)["']([^"']+)["']/gu;
-    for (const match of body.matchAll(imports)) {
-      if (!match[1].startsWith('/')) continue;
-      const imported = new URL(match[1], url);
+    for (const specifier of desktopModuleImports(body, url)) {
+      // Optimized dependencies retain relative chunk imports. They belong to
+      // this same transformed graph; bare package names and remote URLs do not.
+      if (!specifier.startsWith('/') && !specifier.startsWith('./')
+        && !specifier.startsWith('../')) continue;
+      const imported = new URL(specifier, url);
       if (imported.origin === origin && !seen.has(imported.href)) {
         queue.push(imported.href);
       }
@@ -459,7 +487,7 @@ export function ensureDesktopGeneratedSources(
       { bash, modelBuildScript: values.modelBuildScript },
     );
   }
-  const result = runCommand(bash, [values.modelBuildScript], {
+  const result = runCommand(bash, [values.modelBuildScript, '--typescript-only'], {
     cwd: root,
     env: environment,
     encoding: 'utf8',
@@ -660,6 +688,43 @@ export async function desktopStatus(
   };
 }
 
+export async function ensureDesktopStation(
+  root,
+  resolved,
+  environment,
+  inspectStation = stationStatus,
+  launchStation = startStation,
+) {
+  if (!environment.PT_DEV_PROFILE_FILE) {
+    return launchStation(root, environment);
+  }
+  // The isolated client owns its state, not a second Station. The original
+  // Provisioner has already readied the machine-bound service.
+  const stationEnvironment = { ...environment };
+  for (const key of [
+    'PT_DEV_PROFILE_FILE',
+    'PT_DEV_PROFILE_FILE_AUTHORITY',
+    'PT_ACCEPTANCE_RUNTIME_PROFILE_ROOT',
+  ]) {
+    delete stationEnvironment[key];
+  }
+  const status = await inspectStation(root, stationEnvironment);
+  if (
+    status.profile !== resolved.reference.machineProfileName
+    || status.mode !== resolved.profile.PT_STATION_MODE
+    || status.url.replace(/\/+$/u, '') !== resolved.profile.PT_STATION_URL.replace(/\/+$/u, '')
+    || !status.health.ok
+    || (status.mode === 'local' && status.process.status !== 'running')
+  ) {
+    throw new DevctlError(
+      ERROR_CODES.CHECK_FAILED,
+      'Isolated Desktop requires its original machine-bound Station to be ready',
+      { profile: status.profile, mode: status.mode, url: status.url, processStatus: status.process.status },
+    );
+  }
+  return status;
+}
+
 export async function startDesktop(
   root,
   environment = process.env,
@@ -706,7 +771,7 @@ export async function startDesktop(
     runtimeEnv,
     values,
   );
-  await startStation(root, environment);
+  await ensureDesktopStation(root, resolved, environment);
   if (reconciliation.reused) {
     return {
       ...existing,
@@ -740,10 +805,12 @@ export async function startDesktop(
 
   fs.mkdirSync(runtimeIdentity.storageRoot, { recursive: true });
   runAppletBuild(root, pnpmCommand, runtimeEnv, values);
+  const nativeRuntime = prepareNativeRuntime(root, runtimeEnv);
   writeTauriOverride(values, resolved.reference.worktreeId);
 
   const childEnvironment = windowsDeveloperEnvironment({
     ...runtimeEnv,
+    PT_NATIVE_RUNTIME_HELPER: nativeRuntime.output,
     PT_PROFILE: runtimeIdentity.profile,
     // Profile Station is delivered through its own source-tagged channel so
     // the app can classify it as the environment tier. An externally supplied
@@ -918,15 +985,26 @@ export async function installDesktop(
   }
 
   fs.mkdirSync(values.stateDirectory, { recursive: true });
+  const nativeRuntime = prepareNativeRuntime(root, environment);
+  const config = desktopInstallTauriConfig(settings);
+  config.bundle = {
+    ...config.bundle,
+    resources: {
+      ...(JSON.parse(fs.readFileSync(path.join(root, 'apps', 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8')).bundle?.resources ?? {}),
+      ...(config.bundle?.resources ?? {}),
+      ...nativeRuntime.resources,
+    },
+  };
   fs.writeFileSync(
     values.configPath,
-    `${JSON.stringify(desktopInstallTauriConfig(settings), null, 2)}\n`,
+    `${JSON.stringify(config, null, 2)}\n`,
   );
   adapter.clean(root, settings);
   const buildEnvironment = {
     ...environment,
     CARGO_BUILD_JOBS: environment.CARGO_BUILD_JOBS ?? '1',
     PT_BUILD_SOURCE_COMMIT: sourceCommit,
+    PT_NATIVE_RUNTIME_HELPER: nativeRuntime.output,
   };
   const result = spawnSync(
     process.execPath,

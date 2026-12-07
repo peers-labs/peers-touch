@@ -35,12 +35,12 @@ export function AuthSurface({ model: m, intents: i, t, brand, feedback }: AuthSu
     return () => cancelAnimationFrame(frame);
   }, [m.focus?.target, m.focus?.sequence]);
   const availability = busy || m.pending ? { kind: 'disabled' as const, reason: t('authBusy') } : undefined;
-  const action = (id: AuthAction, label: string, primary = false, extra?: ReactNode) => (
+  const action = (id: AuthAction, label: string, primary = false, extra?: ReactNode, disabledReason?: string) => (
     <Button actionId={`auth.${id}`} data-auth-focus={id} density="comfortable"
       emphasis={primary ? 'primary' : 'quiet'} fullWidth contentAlign="center"
       availability={id === 'cancel' && m.view === 'approval'
         ? m.approvalBusy ? { kind: 'disabled', reason: t('submitPending') } : undefined
-        : availability} onActivate={() => i.onAction(id)}>
+        : availability ?? (disabledReason ? { kind: 'disabled', reason: disabledReason } : undefined)} onActivate={() => i.onAction(id)}>
       <span className="ptc-auth-action-content">{label}{extra}</span>
     </Button>
   );
@@ -137,9 +137,27 @@ export function AuthSurface({ model: m, intents: i, t, brand, feedback }: AuthSu
   const preview = candidate && (
     <div className="ptc-auth-station-detail">
       <div className="ptc-auth-station-detail-title"><Icon iconId="server" size={20} />
-        <strong title={candidate.name}>{candidate.name}</strong><span className="ptc-auth-dot" /></div>
+        <strong title={candidate.name}>{candidate.name}</strong><span className="ptc-auth-dot" data-online={candidate.online} /></div>
       <p className="ptc-auth-address" title={candidate.address}>{candidate.address}</p>
-      <p className="ptc-auth-detail-help">{t('connectionOnly')}</p>
+      <p className="ptc-auth-detail-help">{t(candidate.online ? 'connectionOnly' : 'offlineReason')}</p>
+    </div>
+  );
+  const suggestions = !!m.stationSuggestions?.length && (
+    <div className="ptc-auth-station-list">
+      <div className="ptc-auth-list-heading">{t('suggestedStations')}</div>
+      {m.stationSuggestions.map(suggestion => <Button key={suggestion.id}
+        actionId={`auth.suggestion.${suggestion.id}`} data-auth-focus={`suggestion.${suggestion.id}`}
+        className="ptc-auth-station-row" emphasis="quiet" density="comfortable" fullWidth contentAlign="start"
+        availability={availability ?? (suggestion.unavailableReason
+          ? { kind: 'disabled', reason: suggestion.unavailableReason } : undefined)}
+        onActivate={() => i.onStationSuggestion?.(suggestion.id)}>
+        <span className="ptc-auth-row-content">
+          <span className="ptc-auth-station-symbol"><Icon iconId="server" size={19} /></span>
+          <span className="ptc-auth-row-text"><strong title={suggestion.name}>{suggestion.name}</strong>
+            <span title={suggestion.address}>{suggestion.address}</span></span>
+          <span className="ptc-auth-row-state">{t('check')}</span><Icon iconId="chevron-right" size={15} />
+        </span>
+      </Button>)}
     </div>
   );
   let body: ReactNode;
@@ -221,7 +239,7 @@ export function AuthSurface({ model: m, intents: i, t, brand, feedback }: AuthSu
         {m.stations.map(station => <Button key={`${station.id}:${station.routeId ?? ''}`} actionId={`auth.station.${station.id}.${station.routeId ?? ''}`}
           data-auth-focus={`station.${station.id}`} className="ptc-auth-station-row"
           emphasis="quiet" density="comfortable" fullWidth contentAlign="start"
-          availability={!station.online ? { kind: 'disabled', reason: t('offlineReason') } : undefined}
+          availability={availability}
           onActivate={() => i.onStation(station.id, station.routeId)}>
           <span className="ptc-auth-row-content">
             <span className="ptc-auth-station-symbol"><Icon iconId="server" size={19} /></span>
@@ -233,7 +251,7 @@ export function AuthSurface({ model: m, intents: i, t, brand, feedback }: AuthSu
           </span>
         </Button>)}
         {!m.stations.length && <div className="ptc-auth-empty"><Icon iconId="server" size={24} /><strong>{t('emptyStations')}</strong><p>{t('emptyStationsHelp')}</p></div>}
-      </div><div className="ptc-auth-separated">{action('add-station', t('addStation'), false, <Icon iconId="plus" size={16} />)}</div></>; break;
+      </div>{suggestions}<div className="ptc-auth-separated">{action('add-station', t('addStation'), false, <Icon iconId="plus" size={16} />)}</div></>; break;
     case 'station-add':
       body = <div className="ptc-auth-form">
         <p className="ptc-auth-detail-help">{t('addressSourceHelp')}</p>
@@ -244,13 +262,15 @@ export function AuthSurface({ model: m, intents: i, t, brand, feedback }: AuthSu
           onActivate={() => i.onAction('check-station')}>
           <span className="ptc-auth-action-content">{m.pending ? <><Spin size="small" />{t('checking')}</> : t('check')}</span>
         </Button>
+        {suggestions}
       </div>; break;
     case 'station-preview':
       body = <>{preview}
         {(m.accounts.length > 0 || m.account) && m.station?.id && candidate?.id
           && candidate.id !== m.station.id && <p className="ptc-auth-detail-help">{t('changeCurrentStation')}</p>}
         {action(m.stations.some(s => s.id === candidate?.id && s.routeId === candidate?.routeId) ? 'use-station' : 'add-confirm',
-          t(m.stations.some(s => s.id === candidate?.id) ? 'useStation' : 'addConfirm'), true)}
+          t(m.stations.some(s => s.id === candidate?.id) ? 'useStation' : 'addConfirm'), true, undefined,
+          candidate?.online === false ? t('offlineReason') : undefined)}
         {!m.stations.some(s => s.id === candidate?.id) && action('edit-station', t('editAddress'))}
         {m.stations.some(s => s.id === candidate?.id) && candidate?.id !== m.station?.id &&
           action('remove-station', t('removeStation'))}

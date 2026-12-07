@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 )
 
@@ -19,10 +20,16 @@ func (h *ProviderHandlers) HandleGetRuntimeDefault(
 	}
 	resp := &model.GetRuntimeDefaultResponse{}
 	if found {
+		selection, err := persistence.UnmarshalExecutionSelection(row.ExecutionSelection)
+		if err != nil {
+			return nil, toHandlerError(errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+				"stored execution default is invalid", err))
+		}
 		resp.RuntimeDefault = &model.RuntimeDefault{
-			ProviderId: row.DefaultProviderID,
-			ModelId:    row.DefaultModelID,
-			Revision:   row.Revision,
+			ProviderId:         row.DefaultProviderID,
+			ModelId:            row.DefaultModelID,
+			Revision:           row.Revision,
+			ExecutionSelection: selection,
 		}
 	}
 	return resp, nil
@@ -35,6 +42,28 @@ func (h *ProviderHandlers) HandleSetRuntimeDefault(
 	actorPTID := subjectActorID(ctx)
 	providerID := strings.TrimSpace(req.GetProviderId())
 	modelID := strings.TrimSpace(req.GetModelId())
+	if selection := req.GetExecutionSelection(); selection != nil {
+		if providerID != "" || modelID != "" {
+			return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+				"typed execution selection cannot include a separate Provider/model selection", nil))
+		}
+		if _, err := h.admissionResolver.ResolveSelection(ctx, actorPTID, selection); err != nil {
+			return nil, toHandlerError(err)
+		}
+		row, err := h.runtimeDefaults.SetExecutionDefault(ctx, actorPTID, selection, req.GetExpectedRevision())
+		if err != nil {
+			return nil, toHandlerError(err)
+		}
+		stored, err := persistence.UnmarshalExecutionSelection(row.ExecutionSelection)
+		if err != nil {
+			return nil, toHandlerError(errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+				"stored execution default is invalid", err))
+		}
+		return &model.SetRuntimeDefaultResponse{RuntimeDefault: &model.RuntimeDefault{
+			ProviderId: row.DefaultProviderID, ModelId: row.DefaultModelID, Revision: row.Revision,
+			ExecutionSelection: stored,
+		}}, nil
+	}
 	if (providerID == "") != (modelID == "") {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
 			"provider_id and model_id must both be selected or both be cleared", nil))

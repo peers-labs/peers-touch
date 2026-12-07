@@ -1,3 +1,5 @@
+//go:build !windows
+
 package managed
 
 import (
@@ -14,14 +16,14 @@ import (
 
 func TestStationCatalogAndManualMachineInstallation(t *testing.T) {
 	manager := newManagerForTest(t.TempDir(), "")
-	if len(Specs()) != 4 {
+	if len(Specs()) != 5 {
 		t.Fatal("all four adapters must remain discoverable")
 	}
 	trae, err := manager.Start(context.Background(), "trae-cli")
 	if err != nil || trae.State != StateManualRequired || trae.JobID != "" || trae.ManualURL == "" {
 		t.Fatalf("manual adapter = %+v, %v", trae, err)
 	}
-	for _, id := range []string{"codex-cli", "cursor-cli", "claude-cli"} {
+	for _, id := range []string{"codex-cli", "cursor-cli", "claude-cli", "opencode-cli"} {
 		if snapshot := manager.Snapshot(id, ""); snapshot.State != StateMissing || !snapshot.InstallSupported {
 			t.Fatalf("fresh %s = %+v", id, snapshot)
 		}
@@ -205,7 +207,7 @@ func TestFailedUpgradePreservesPriorActivationAndExposesFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = activateTool(context.Background(), newInstallEnv(manager.Root()), spec, staging,
-		func(path string, _ *installEnv, _ Spec) error {
+		func(path string, _ *installEnv, _ Spec, _, _ string) error {
 			return os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0o755)
 		})
 	if err == nil {

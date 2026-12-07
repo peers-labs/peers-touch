@@ -293,10 +293,15 @@ Chat 会话预览绑定原 owner 在完整已加载主消息窗口中选中的�
 返回该映射。Desktop Vite 在启动、热更新及构建时检查确认，review/CI
 检查 adapter 结构、全宿主共享 CSS 边界及生命周期反例。
 
-后续可见调整须先改原型使用的共享 UI，再取得用户对该版本的确认；
-不能先改 Desktop DOM/CSS 后把原型同步成结果。原型可展示草稿，
-生产拒绝摘要不匹配的草稿。确认记录不等于原 Native Journey 或正式
-Acceptance 的通过证据。
+后续可见调整先通过现有 Intake 在原型中核对；需要调整时先改共享 UI，
+原型已正确时可保留并展示该目标。`ui-review` 绑定当前反馈轮次、原型 ID、
+源码摘要及实际渲染/交互证据；Agent 按设计哲学以 `ui-admit` 记录规则摘要和
+判断，真实用户确认以 `ui-confirm` 记录原话和证据。明确要求用户亲审时拒绝
+Agent 代替确认，不重复索要已有的同轮确认。生产接入须通过 `before-implement`；
+不能先改 Desktop DOM/CSS 后把原型同步成结果。原型可展示草稿，生产拒绝
+摘要不匹配的草稿。Agent 放行不等于用户验收，用户否决回同一 Intake 修订
+哲学、原型并复验。两种准入均不能替代原 Native Journey、UI-AC01/02/03
+或正式 Acceptance 的通过证据。
 
 - [ ] `registry.ts`：对应 GAP 转 implemented；双宿主切换完成后转 vetted 并登记 consumedBy。
 - [x] `catalogue.ts`：只登记本轮 `ui.comp.search-surface` 与实际模型、

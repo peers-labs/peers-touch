@@ -32,6 +32,8 @@ package persistence
 func AllModels() []interface{} {
 	return []interface{}{
 		&Agent{},
+		&AgentHook{},
+		&AgentHookRun{},
 		&AgentPackageImportReceipt{},
 		&CapabilityManifest{},
 		&CapabilityManifestCommand{},

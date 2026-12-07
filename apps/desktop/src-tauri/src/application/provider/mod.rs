@@ -62,6 +62,7 @@ pub struct RuntimeDefaultInput {
     pub model_id: String,
     #[serde(default)]
     pub expected_revision: i64,
+    pub execution_selection: Option<crate::contracts::AgentExecutionSelectionInput>,
 }
 
 pub fn runtime_default_get(station_client: &StationClient, token: &str) -> AppResult<StubPayload> {
@@ -83,6 +84,7 @@ pub fn runtime_default_get(station_client: &StationClient, token: &str) -> AppRe
             "providerId": value.provider_id,
             "modelId": value.model_id,
             "revision": value.revision,
+            "executionSelection": value.execution_selection.map(crate::contracts::AgentExecutionSelectionInput::from),
         }),
         None => json!({ "providerId": "", "modelId": "", "revision": 0 }),
     };
@@ -108,6 +110,7 @@ pub fn runtime_default_set(
         provider_id: input.provider_id,
         model_id: input.model_id,
         expected_revision: input.expected_revision,
+        execution_selection: input.execution_selection.map(Into::into),
     };
     let resp = match station_client.request_proto::<
         model::agent::SetRuntimeDefaultRequest,
@@ -127,6 +130,7 @@ pub fn runtime_default_set(
             "providerId": value.provider_id,
             "modelId": value.model_id,
             "revision": value.revision,
+            "executionSelection": value.execution_selection.map(crate::contracts::AgentExecutionSelectionInput::from),
         }),
         None => json!({ "providerId": "", "modelId": "", "revision": 0 }),
     };

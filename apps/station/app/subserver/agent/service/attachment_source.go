@@ -22,6 +22,20 @@ func validateAttachmentSource(source *model.AgentAttachmentSource, mimeType stri
 	if source == nil {
 		return nil
 	}
+	if version := source.GetLogicalArtifactVersionId(); version != "" {
+		if strings.TrimSpace(version) != version || len(version) > 128 ||
+			strings.IndexFunc(version, unicode.IsControl) >= 0 ||
+			source.GetWorkspaceRelativePath() != "" || source.GetSide() != 0 ||
+			source.GetSourceRevision() != "" || source.GetSourceArtifactId() != "" ||
+			source.GetStartLine() != 0 || source.GetEndLine() != 0 {
+			return fmt.Errorf("artifact version input requires its exact version without workspace or tool provenance")
+		}
+		if source.GetSourceSha256() != checksum || normalizedSHA256(checksum) != checksum ||
+			mimeType != "text/plain" || !utf8.Valid(body) || bytes.ContainsRune(body, 0) {
+			return fmt.Errorf("artifact version input requires its complete original UTF-8 bytes and digest")
+		}
+		return nil
+	}
 	relative := source.GetWorkspaceRelativePath()
 	if relative == "" || len(relative) > 4096 || path.IsAbs(relative) ||
 		path.Clean(relative) != relative || relative == "." || relative == ".." ||
@@ -80,6 +94,20 @@ func validateAttachmentSource(source *model.AgentAttachmentSource, mimeType stri
 		return fmt.Errorf("attachment bytes do not match the captured line range")
 	}
 	return nil
+}
+
+func (s *AttachmentAdmissionService) validateArtifactVersionSelection(
+	ctx context.Context, actor, conversation string, source *model.AgentAttachmentSource, selected []byte,
+) error {
+	if source.GetLogicalArtifactVersionId() == "" {
+		return nil
+	}
+	if s.turns == nil || s.turns.logicalArtifacts == nil {
+		return fmt.Errorf("original artifact version authority is unavailable")
+	}
+	return s.turns.logicalArtifacts.ValidateCapturedVersion(
+		ctx, actor, conversation, source.GetLogicalArtifactVersionId(), source.GetSourceSha256(), selected,
+	)
 }
 
 // Resolve through the original TurnArtifact and dispatch owners, then compare

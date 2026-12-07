@@ -8,6 +8,8 @@ package domain
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 )
 
 // ToolHandler is the execution function signature for a registered tool.
@@ -35,6 +37,7 @@ type ToolCallMeta struct {
 	ConversationID   string
 	TurnID           string
 	AuthorizedSkills map[string]AuthorizedSkillRef
+	HookInput        *model.AgentHookToolInput
 }
 
 type AuthorizedSkillRef struct {

@@ -144,7 +144,11 @@ func (s *EventStreamService) unsubscribe(agentID string, stream *EventStream) {
 
 	for i, st := range streams {
 		if st.ID == stream.ID {
-			s.streams[agentID] = append(streams[:i], streams[i+1:]...)
+			// A dispatcher may still hold this published list after releasing
+			// its read lock. Publish a replacement without moving its elements.
+			remaining := make([]*EventStream, 0, len(streams)-1)
+			remaining = append(remaining, streams[:i]...)
+			s.streams[agentID] = append(remaining, streams[i+1:]...)
 			stream.Close()
 			break
 		}

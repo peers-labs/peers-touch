@@ -3,12 +3,15 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -421,5 +424,184 @@ func TestProcessStopSuppressesBeforeDispatchAndBudgetCannotMultiply(t *testing.T
 	}
 	if err := svc.reserveProviderCounter(context.Background(), turn.ID, column, 8, maxAuxiliaryCallsExhaustedReason); err == nil {
 		t.Fatal("resource notifications minted an independent auxiliary budget")
+	}
+}
+
+func TestProcessQueueEditRejectsWithoutDamagingPromotion(t *testing.T) {
+	ctx := context.Background()
+	f := newProcessFixture(t)
+	if err := f.db.AutoMigrate(&persistence.RevisionCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if control := f.observe(t, f.exit()); control.NotificationDisposition != "admitted" {
+		t.Fatalf("process exit was not admitted: %+v", control)
+	}
+	var entry persistence.TurnQueueEntry
+	var turn persistence.AgentTurn
+	var conversation persistence.Conversation
+	if err := f.db.First(&entry, "conversation_id = ?", f.origin.ConversationID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.First(&turn, "id = ?", entry.AdmittedTurnID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.First(&conversation, "id = ?", entry.ConversationID).Error; err != nil {
+		t.Fatal(err)
+	}
+	response, err := f.admission.Edit(ctx, f.actorID, &model.EditQueuedTurnRequest{
+		ConversationId: entry.ConversationID, QueueEntryId: entry.ID,
+		UserInput: "replace the resource observation", IdempotencyKey: "process-text-edit",
+		ExpectedEntryRevision: entry.Revision, ExpectedConversationVersion: conversation.Version,
+	})
+	var biz *errcode.BizError
+	if response != nil || !errors.As(err, &biz) || biz.Code != errcode.AgentInvalidRequest {
+		t.Fatalf("process text edit was not explicitly refused: %+v %v", response, err)
+	}
+	var afterEntry persistence.TurnQueueEntry
+	var afterTurn persistence.AgentTurn
+	var afterConversation persistence.Conversation
+	if err := f.db.First(&afterEntry, "id = ?", entry.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.First(&afterTurn, "id = ?", turn.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.First(&afterConversation, "id = ?", conversation.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(entry, afterEntry) || !reflect.DeepEqual(turn, afterTurn) ||
+		!reflect.DeepEqual(conversation, afterConversation) {
+		t.Fatal("rejected edit changed the original queue, Turn or Conversation")
+	}
+	var commands int64
+	if err := f.db.Model(&persistence.RevisionCommand{}).Count(&commands).Error; err != nil {
+		t.Fatal(err)
+	}
+	if commands != 0 {
+		t.Fatal("rejected process edit created an idempotency command")
+	}
+	next, err := f.admission.AdmitNext(ctx, f.actorID, entry.ConversationID)
+	if err != nil || next == nil || next.Admission.GetTurnId() != turn.ID ||
+		next.Request.GetUserInput() != "" || next.Request.GetProcessSource() == nil {
+		t.Fatalf("rejected edit damaged the original FIFO promotion: %+v %v", next, err)
+	}
+}
+
+func TestProcessContinuationUsesCombinedProviderAllowance(t *testing.T) {
+	for _, exhausted := range []bool{false, true} {
+		t.Run(map[bool]string{false: "last-reservation", true: "exhausted"}[exhausted], func(t *testing.T) {
+			ctx := context.Background()
+			f := newProcessFixture(t)
+			if control := f.observe(t, f.exit()); control.NotificationDisposition != "admitted" {
+				t.Fatalf("process exit was not admitted: %+v", control)
+			}
+			var entry persistence.TurnQueueEntry
+			if err := f.db.First(&entry, "conversation_id = ?", f.origin.ConversationID).Error; err != nil {
+				t.Fatal(err)
+			}
+			var request model.ExecuteTurnRequest
+			if err := proto.Unmarshal(entry.RequestPayload, &request); err != nil {
+				t.Fatal(err)
+			}
+			var turn persistence.AgentTurn
+			var originAttempt persistence.TurnAttempt
+			if err := f.db.First(&turn, "id = ?", entry.AdmittedTurnID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := f.db.First(&originAttempt, "id = ?", f.identity.AttemptId).Error; err != nil {
+				t.Fatal(err)
+			}
+			attempt := persistence.TurnAttempt{
+				ID: "process-follow-attempt", TurnID: turn.ID, AttemptIndex: 1,
+				Status: string(domain.TurnStatusWaitingLocalTool), StartedAt: f.now,
+				RuntimeSnapshot: originAttempt.RuntimeSnapshot,
+			}
+			batch := persistence.ToolBatch{
+				ID: "process-follow-batch", ActorID: f.actorID, AgentID: turn.AgentID,
+				ConversationID: turn.ConversationID, TurnID: turn.ID, AttemptID: attempt.ID,
+				Iteration: 1, Status: persistence.ToolBatchStatusReadyForContinuation,
+			}
+			expires := f.now.Add(time.Minute)
+			claim := &persistence.ToolContinuation{
+				ID: "process-follow-continuation", TurnID: turn.ID, AttemptID: attempt.ID,
+				ToolBatchID: batch.ID, Status: persistence.ToolContinuationStatusClaimed,
+				LeaseID: "process-follow-lease", FencingToken: 1, LeaseExpiresAt: &expires,
+			}
+			for _, row := range []interface{}{&attempt, &batch, claim} {
+				if err := f.db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := f.db.Model(&turn).Update("status", string(domain.TurnStatusWaitingLocalTool)).Error; err != nil {
+				t.Fatal(err)
+			}
+			service := &TurnService{toolDispatch: f.service, compression: NewCompressionService()}
+			config, err := service.queuedTurnConfig(f.actorID, &request, turn.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			config.AttemptID, config.toolContinuation = attempt.ID, claim
+			config.RuntimeBudget = proto.Clone(request.GetRequestedBudget()).(*model.RuntimeBudget)
+			reservations := turn.ProcessProviderLimit - 1
+			if exhausted {
+				reservations++
+			}
+			for i := uint32(0); i < reservations; i++ {
+				class := providerDispatchAuxiliary
+				if i >= maxAuxiliaryProviderCalls {
+					class = providerDispatchRetry
+				}
+				if err := service.reserveProviderDispatch(ctx, config, class); err != nil {
+					t.Fatalf("reserve original sibling allowance: %v", err)
+				}
+			}
+			original := []domain.Message{{MessageID: "original-follow-receipt",
+				Role: domain.MessageRoleTool, Content: "original process read result"}}
+			got, err := service.commitContinuationProviderInput(ctx, config, &ProviderCallRequest{Messages: original})
+			if exhausted {
+				var biz *errcode.BizError
+				if !errors.As(err, &biz) || biz.Code != errcode.AgentToolBudgetExhausted || len(got) != 0 {
+					t.Fatalf("combined process allowance did not refuse continuation: %+v %v", got, err)
+				}
+			} else {
+				if err != nil || !reflect.DeepEqual(got, original) {
+					t.Fatalf("last permitted continuation lost its original input: %+v %v", got, err)
+				}
+				if _, err := service.commitContinuationProviderInput(ctx, config, &ProviderCallRequest{Messages: original}); err == nil {
+					t.Fatal("same continuation reservation was committed twice")
+				}
+			}
+			var after persistence.AgentTurn
+			var persistedClaim persistence.ToolContinuation
+			if err := f.db.First(&after, "id = ?", turn.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := f.db.First(&persistedClaim, "id = ?", claim.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			wantContinuations := uint32(1)
+			if exhausted {
+				wantContinuations = 0
+			}
+			if after.ProviderAttemptCount != turn.ProcessProviderLimit ||
+				after.ProviderContinuationCount != wantContinuations ||
+				persistedClaim.ProviderRequestEmitted == exhausted || claim.ProviderRequestEmitted == exhausted ||
+				after.UserInput != nil || !reflect.DeepEqual(after.ProcessSource, turn.ProcessSource) {
+				t.Fatalf("continuation changed original source or escaped its allowance: %+v %+v", after, persistedClaim)
+			}
+			var result persistence.ToolResult
+			var continuation persistence.ToolContinuation
+			if err := f.db.First(&result, "id = ?", f.result.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := f.db.First(&continuation, "id = ?", f.continuation.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(result.BoundedResult, f.result.BoundedResult) ||
+				result.PayloadHash != f.result.PayloadHash ||
+				!reflect.DeepEqual(continuation.ProviderResponse, f.continuation.ProviderResponse) {
+				t.Fatal("continuation budget changed the original process receipt")
+			}
+		})
 	}
 }

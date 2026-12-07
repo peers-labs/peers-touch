@@ -409,6 +409,7 @@ func loadDiagnosticToolCalls(
 			BindingRevision:            record.BindingRevision,
 			ReadinessSnapshotId:        record.ReadinessSnapID,
 			ApprovalId:                 record.ApprovalID,
+			ApprovalContext:            record.ApprovalContext,
 			DecisionId:                 record.DecisionID,
 			DecisionRevision:           record.DecisionRevision,
 			ExecutionClaimId:           record.ExecutionClaimID,
@@ -607,6 +608,8 @@ func diagnosticToolExecutionOwner(owner string) model.ToolExecutionOwner {
 		return model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION
 	case persistence.ToolOwnerClientCapability:
 		return model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY
+	case persistence.ToolOwnerNativeAgent:
+		return model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_NATIVE_AGENT
 	default:
 		return model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_UNSPECIFIED
 	}

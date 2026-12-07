@@ -49,6 +49,59 @@ class AgentImpactTests(unittest.TestCase):
             current=current,
         )
 
+    def test_cli_dependencies_keep_their_actual_layer(self):
+        anchor = "apps/station/app/subserver/agent/service/runtime_native_admission.go"
+        cases = [
+            ("apps/station/app/cmd/native-cli-runtime/main.go", "STATION_RUNTIME"),
+            ("apps/station/frame/core/config/config_autowired.go", "STATION_RUNTIME"),
+            ("apps/station/app/subserver/dashboard/handler_agent_hooks.go", "STATION_RUNTIME"),
+            ("apps/station/app/subserver/groupcall/endpoint_control.go", "STATION_RUNTIME"),
+            ("apps/station/app/subserver/social/application/feed_federation.go", "STATION_RUNTIME"),
+            ("apps/desktop/src-tauri/build.rs", "DESKTOP_HOST"),
+            ("apps/desktop/src/kernel/events/catalog.ts", "DESKTOP_UI"),
+            ("model/domain/provider_plugin/provider_plugin.proto", "SHARED_CONTRACT"),
+            ("apps/desktop/src/gen/proto/domain/provider_plugin/provider_plugin_pb.ts", "SHARED_CONTRACT"),
+            ("packages/client-chat-core/package.json", "SHARED_CONTRACT"),
+            ("tooling/distribution/native-runtime.mjs", "DESKTOP_HOST"),
+            ("tooling/acceptance/fixtures/chat_native_reset.py", "ACCEPTANCE_HARNESS"),
+            ("tooling/make/docker.mk", "ACCEPTANCE_HARNESS"),
+            ("tooling/devctl/desktop.mjs", "WORKFLOW_TOOLING"),
+            ("packages/prototypes/dashboard/station-dashboard/package.json", "DOCS_ONLY"),
+            ("docs/global/coding-guide/station/config.md", "DOCS_ONLY"),
+        ]
+        for path, layer in cases:
+            with self.subTest(path=path):
+                self.assertEqual(self.classify(path)["state"], "NOT_APPLICABLE")
+                result = self.classify(anchor, path)
+                self.assertEqual(result["classification"]["unclassifiedPaths"], [])
+                decisions = {row["path"]: row for row in result["classification"]["pathDecisions"]}
+                self.assertEqual(decisions[path]["impactClass"], layer)
+                self.assertIn("station", result["requirements"]["targetSelectors"])
+                if layer == "SHARED_CONTRACT":
+                    self.assertIn("desktop-native", result["requirements"]["targetSelectors"])
+                    self.assertIn("mobile", result["requirements"]["targetSelectors"])
+                if path.startswith("packages/prototypes/"):
+                    self.assertEqual(result["requirements"]["targetSelectors"], ["station"])
+                    self.assertIn("closureContractDigest", result["proof"]["dimensionsToRefresh"])
+
+    def test_unreviewed_dependency_neighbor_still_fails_closed(self):
+        result = self.classify(
+            "apps/station/app/subserver/agent/service/runtime_native_admission.go",
+            "apps/desktop/src/kernel/unreviewed.ts",
+        )
+        self.assertEqual(result["state"], "POLICY_REQUIRED")
+        self.assertTrue(result["classification"]["unclassifiedPaths"])
+
+    def test_provider_authority_knowledge_stays_with_agent_change(self) -> None:
+        result = self.classify(
+            "apps/station/app/subserver/agent/service/runtime_authority_service.go",
+            "docs/knowledge/invariants/provider-execution-owner-boundary.md",
+        )
+        self.assertEqual(result["state"], "DECIDED")
+        self.assertEqual(result["changeKinds"], ["DOCS_ONLY", "STATION_RUNTIME"])
+        self.assertEqual(result["classification"]["unclassifiedPaths"], [])
+        self.assertFalse(result["classification"]["ownershipSplitRequired"])
+
     def test_replay_contains_all_eighteen_forensic_commits(self) -> None:
         self.assertEqual(len(REPLAY["cases"]), 18)
         self.assertEqual(
@@ -166,6 +219,15 @@ class AgentImpactTests(unittest.TestCase):
     def test_core_chat_and_executor_paths_use_their_existing_owner(self) -> None:
         for path, owner in [
             ("apps/desktop/src/components/ChatInput.tsx", "DESKTOP_UI"),
+            ("apps/desktop/src/components/ModelServiceTab.tsx", "DESKTOP_UI"),
+            ("apps/desktop/src/hooks/useTopicModel.ts", "DESKTOP_UI"),
+            ("apps/desktop/src/services/chat-service.ts", "DESKTOP_UI"),
+            ("apps/desktop/src/store/chat.topicModelSelection.test.ts", "DESKTOP_UI"),
+            ("apps/desktop/src/store/provider.ts", "DESKTOP_UI"),
+            ("apps/desktop/src/utils/topicModelSelection.ts", "DESKTOP_UI"),
+            ("apps/desktop/src/utils/topicModelSelection.test.ts", "DESKTOP_UI"),
+            ("apps/desktop/src-tauri/src/interface/tauri_commands/provider.rs", "DESKTOP_HOST"),
+            ("apps/desktop/src-tauri/src/application/capability_authority.rs", "DESKTOP_HOST"),
             ("apps/desktop/src/components/messages/WorkspaceToolReadCard.tsx", "DESKTOP_UI"),
             ("apps/desktop/src/store/workspaceFs.test.ts", "DESKTOP_UI"),
             ("apps/desktop/src/storage/desktopAgentComposerDrafts.ts", "DESKTOP_UI"),

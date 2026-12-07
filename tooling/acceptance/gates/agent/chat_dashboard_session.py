@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import selectors
 import subprocess
+import time
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 from tooling.acceptance.gates.agent.native_agent_runner import REPO_ROOT, require
+
+CALL_TIMEOUT_SECONDS = 90
 
 
 class ChatDashboardSession:
@@ -19,6 +24,12 @@ class ChatDashboardSession:
         self.model_access_fixtures: dict[str, dict[str, Any]] = {}
         self.live_provider_fixtures: dict[str, dict[str, Any]] = {}
         self.personal_provider_policy_fixture: dict[str, Any] | None = None
+        self.native_cli_prepared = False
+        self.request_sequence = 0
+        self.pending_request: dict[str, Any] | None = None
+        self.response_buffer = b""
+        self.transport_error = ""
+        self.late_responses: list[dict[str, Any]] = []
 
     def start(self) -> None:
         self.process = subprocess.Popen(
@@ -29,6 +40,7 @@ class ChatDashboardSession:
         self.call("start", {
             "stationUrl": self.runner.station_url,
             "sourceCommit": self.runner.runtime_manifest["source"]["commit"],
+            "sourceWorkspaceDigest": self.runner.runtime_manifest["source"].get("workspaceDigest", ""),
             # Committed disposable Dashboard operator, not vendor credentials.
             "username": "peers", "password": "peers",
         })
@@ -37,19 +49,68 @@ class ChatDashboardSession:
         require(self.process is not None, "Dashboard Suite session is absent")
         require(self.process.stdin is not None and self.process.stdout is not None,
                 "Dashboard Suite transport is absent")
-        self.process.stdin.write(json.dumps({"action": action, "payload": payload or {}}) + "\n")
+        require(not self.transport_error, self.transport_error)
+        if self.pending_request is not None:
+            # A timeout does not cancel a mutation. Drain only its exact reply
+            # before another action, including restoration, may be submitted.
+            pending = self.pending_request
+            response = self._response(time.monotonic())
+            self._capture_response(pending["action"], response)
+            self.late_responses.append({
+                "requestId": pending["requestId"], "action": pending["action"],
+                "ok": response.get("ok") is True, "error": response.get("error"),
+            })
+        self.request_sequence += 1
+        self.pending_request = {"requestId": self.request_sequence, "action": action}
+        deadline = time.monotonic() + CALL_TIMEOUT_SECONDS
+        self.process.stdin.write(json.dumps({
+            **self.pending_request, "payload": payload or {},
+            "deadlineMs": int((time.time() + CALL_TIMEOUT_SECONDS) * 1000),
+        }) + "\n")
         self.process.stdin.flush()
-        with selectors.DefaultSelector() as selector:
-            selector.register(self.process.stdout, selectors.EVENT_READ)
-            require(bool(selector.select(90)), f"Dashboard {action} timed out")
-        response = json.loads(self.process.stdout.readline())
-        if response.get("ok") is not True and response.get("screenshot"):
-            self.runner.screenshots["dashboard-first-failure"] = base64.b64decode(
-                response["screenshot"], validate=True,
-            )
+        response = self._response(deadline)
+        self._capture_response(action, response)
         require(response.get("ok") is True,
                 response.get("error") or f"Dashboard {action} failed")
         return response.get("value")
+
+    def _response(self, deadline: float) -> dict[str, Any]:
+        require(self.process is not None and self.process.stdout is not None
+                and self.pending_request is not None, "Dashboard response has no pending request")
+        with selectors.DefaultSelector() as selector:
+            selector.register(self.process.stdout, selectors.EVENT_READ)
+            while b"\n" not in self.response_buffer:
+                require(bool(selector.select(max(0, deadline - time.monotonic()))),
+                        f"Dashboard {self.pending_request['action']} timed out; "
+                        "its response is pending and further dispatch is refused")
+                chunk = os.read(self.process.stdout.fileno(), 65536)
+                if not chunk:
+                    self.transport_error = "Dashboard transport closed with an unconfirmed response"
+                    require(False, self.transport_error)
+                self.response_buffer += chunk
+        line, self.response_buffer = self.response_buffer.split(b"\n", 1)
+        try:
+            response = json.loads(line)
+        except (ValueError, UnicodeDecodeError):
+            self.transport_error = "Dashboard transport returned an invalid response"
+            require(False, self.transport_error)
+        if (not isinstance(response, dict)
+                or type(response.get("requestId")) is not int
+                or response["requestId"] != self.pending_request["requestId"]):
+            self.transport_error = "Dashboard response identity differs; transport is quarantined"
+            require(False, self.transport_error)
+        self.pending_request = None
+        return response
+
+    def _capture_response(self, action: str, response: dict[str, Any]) -> None:
+        if response.get("screenshot"):
+            value = response.get("value")
+            provider_id = value.get("providerId", "") if isinstance(value, dict) else ""
+            capture = (f"dashboard-{action}-{provider_id}" if response.get("ok") is True
+                       else "dashboard-first-failure")
+            self.runner.screenshots[capture] = base64.b64decode(
+                response["screenshot"], validate=True,
+            )
 
     def api(self, route: str, body: dict[str, Any] | None = None) -> Any:
         """Fixture setup/readback only; UI obligations use named browser actions."""
@@ -74,6 +135,39 @@ class ChatDashboardSession:
     def delete_fixture(self, provider_id: str) -> None:
         provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
         self.api("provider/delete", {"provider_id": provider_id, "version": provider["version"]})
+
+    def create_native_cli_fixture(self, name: str) -> dict[str, Any]:
+        """Use the original native-account UI and the adapter's real discovery."""
+        adapter_id = self.runner.profile_env.get("PT_CLI_ADAPTER_ID", "trae-cli")
+        reference = self.runner.profile_env.get("PT_CLI_NATIVE_ACCOUNT_FILES_FILE", "")
+        require(bool(reference) and Path(reference).is_absolute() and Path(reference).is_file(),
+                "The selected Profile requires PT_CLI_NATIVE_ACCOUNT_FILES_FILE")
+        files = json.loads(Path(reference).read_text(encoding="utf-8"))
+        require(isinstance(files, list) and 0 < len(files) <= 8
+                and all(isinstance(file, dict) and isinstance(file.get("path"), str)
+                        and isinstance(file.get("source"), str)
+                        and Path(file["source"]).is_absolute()
+                        and Path(file["source"]).is_file() for file in files),
+                "The Profile's native account file references are invalid")
+        # The browser owns the actual created IDs even when account/discovery fails.
+        self.native_cli_prepared = True
+        result = self.call("create-native-cli", {
+            "adapterId": adapter_id, "name": name, "accountFiles": files,
+        })
+        require(isinstance(result, dict) and result.get("ready") is True
+                and result.get("credentialWriteOnly") is True
+                and bool(result.get("recordId")) and bool(result.get("modelIds"))
+                and result.get("receiver", {}).get("visible") is True
+                and result["receiver"].get("selectedName") == name
+                and result["receiver"].get("visibleModelCount") == len(result["modelIds"])
+                and result["receiver"].get("pendingAccountFiles") == 0,
+                "The original native CLI configuration is not ready")
+        access = self.api("access/get", {"provider_id": result["providerId"]})["access"]
+        self.api("access/set", {**access, "grants": [{
+            "actor_ptid": self.runner.actor_ptid, "all_actors": False,
+            "all_models": True, "model_id": "",
+        }]})
+        return result
 
     def prepare_personal_provider_policy(self) -> dict[str, Any]:
         """Temporarily enable the original owned-connection recovery fixture."""
@@ -297,6 +391,8 @@ class ChatDashboardSession:
             ("model access", self.restore_model_access),
             ("live providers", self.restore_live_providers),
             ("personal Provider policy", self.restore_personal_provider_policy),
+            ("native CLI profiles", lambda: self.call("cleanup-native-cli")
+             if self.native_cli_prepared else None),
         ):
             try:
                 restore()

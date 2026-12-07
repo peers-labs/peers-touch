@@ -161,7 +161,8 @@ class RuntimeSourceSnapshotTests(unittest.TestCase):
             "tooling.acceptance.drivers.native.runtime.source_identity",
             return_value=dict(self.source),
         ) as inspect:
-            binding = LocalMacOSRuntimeBinding()
+            with patch("tooling.acceptance.drivers.native.runtime.sys.platform", "darwin"):
+                binding = LocalMacOSRuntimeBinding()
             inspect.return_value = {**self.source, "workspaceDigest": "sha256:" + "d" * 64}
             with self.assertRaisesRegex(DriverError, "source changed"):
                 binding.runtime_identity()
@@ -171,7 +172,8 @@ class RuntimeSourceSnapshotTests(unittest.TestCase):
             "tooling.acceptance.drivers.native.runtime.source_identity",
             return_value=dict(self.source),
         ):
-            binding = LocalMacOSRuntimeBinding()
+            with patch("tooling.acceptance.drivers.native.runtime.sys.platform", "darwin"):
+                binding = LocalMacOSRuntimeBinding()
             with self.assertRaisesRegex(DriverError, "selected candidate worktree"):
                 binding._create_session("alice", {"worktree": "/unselected/worktree"}, {})
 

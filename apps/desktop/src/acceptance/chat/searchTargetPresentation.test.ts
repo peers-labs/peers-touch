@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { resolveDrawerAssembly } from '@peers-touch/ui';
+import { ChatLeafSurface } from '@peers-touch/ui-composite/chat';
 import { observeMessagingPresentation } from './searchTargetPresentation';
 import { formatChatMessageTime } from '../../components/chat/message/chatMessageModel';
 
@@ -25,8 +27,9 @@ function render() {
     <aside data-chat-thread-panel="open" data-chat-thread-root="root">${row(root, true)}${row(reply, true)}</aside>`;
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 30 } as DOMRect);
 }
-function renderLeaf() {
+function renderLeaf(width = 800) {
   render();
+  const pose = resolveDrawerAssembly(width, 300, 1, 1, 800);
   const pane = document.querySelector<HTMLElement>('section')!;
   const conversation = document.querySelector<HTMLElement>('[data-pt-conversation-item]')!;
   const panel = document.querySelector<HTMLElement>('aside')!;
@@ -36,8 +39,11 @@ function renderLeaf() {
     navigationProgress: '1', leafProgress: '1' });
   layout.innerHTML = `<div class="sc-catalog-guide" data-drawer-catalog="true" inert aria-hidden="true"></div>
     <div data-drawer-work="true" data-visible="true" aria-hidden="false">
-      <div class="sc-chat-work__body" inert aria-hidden="true"></div></div>
-    <div data-drawer-leaf data-visible="true" aria-hidden="false"></div>`;
+      ${renderToStaticMarkup(createElement('div', { className: 'sc-chat-work__body',
+        inert: !pose.workInteractive, 'aria-hidden': !pose.workInteractive }))}</div>
+    ${renderToStaticMarkup(createElement(ChatLeafSurface, { width: pose.leafWidth,
+      offset: pose.leafX, visible: true, interactive: true, docked: pose.leafDocked,
+      kind: 'thread', content: null }))}`;
   document.body.append(layout);
   layout.querySelector('[data-drawer-catalog]')!.append(conversation);
   layout.querySelector('.sc-chat-work__body')!.append(pane);
@@ -92,6 +98,33 @@ describe('original Chat display and formatter evidence (SOURCE_CHECK)', () => {
     expect(document.body.innerHTML).toBe(before);
     expect(document.activeElement).toBe(active);
   });
+  it('observes a real docked leaf with an interactive parent and retained catalog', () => {
+    const pose = resolveDrawerAssembly(1200, 300, 1, 1, 800);
+    expect(pose).toMatchObject({ leafDocked: true, workInteractive: true });
+    renderLeaf(1200);
+    const before = document.body.innerHTML, active = document.activeElement;
+    const result = observe();
+    if (!result.accepted) throw new Error(result.reason);
+    expect(result.inactiveTracks).toMatchObject({ main: 'interactive', catalog: 'inert' });
+    expect(result.conversation.name).toEqual({ status: 'acquired', value: 'Original Bob' });
+    expect(result.messages[0].timeEvidence.domState).toBe('mounted');
+    expect(result.threadRoot!.timeEvidence.domState).toBe('mounted');
+    expect(result.replies![0].timeEvidence.domState).toBe('mounted');
+    expect(document.body.innerHTML).toBe(before);
+    expect(document.activeElement).toBe(active);
+  });
+  it.each(['hidden-parent', 'inert-parent', 'hidden-time', 'missing-dock-marker', 'invalid-dock-marker'])(
+    'keeps ordinary visibility checks for the docked parent: %s', change => {
+      const layout = renderLeaf(1200);
+      const main = layout.querySelector<HTMLElement>('.sc-chat-work__body')!;
+      if (change === 'hidden-parent') main.hidden = true;
+      if (change === 'inert-parent') main.setAttribute('inert', '');
+      if (change === 'hidden-time') layout.querySelector<HTMLElement>('.sc-msg-time')!.hidden = true;
+      const leaf = layout.querySelector<HTMLElement>('[data-drawer-leaf]')!;
+      if (change === 'missing-dock-marker') leaf.removeAttribute('data-docked');
+      if (change === 'invalid-dock-marker') leaf.dataset.docked = 'invalid';
+      expect(observe().accepted).toBe(false);
+    });
   it.each(['moving-leaf', 'moving-work', 'no-side-panel', 'wrong-assembly', 'hidden-leaf',
     'inert-leaf', 'wrong-leaf-layout', 'wrong-catalog-layout', 'no-main-inert', 'no-catalog-inert',
     'no-main-hidden', 'no-catalog-hidden', 'hidden-pane', 'hidden-row', 'hidden-sender',

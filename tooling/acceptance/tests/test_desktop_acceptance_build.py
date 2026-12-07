@@ -43,7 +43,7 @@ class DesktopAcceptanceBuildTests(unittest.TestCase):
         self.tools.mkdir()
         self.git_environment = synthetic_git_environment()
         self.git_environment.pop("PT_ACCEPTANCE_PYTHON", None)
-        (self.root / ".gitignore").write_text(".local/\napps/desktop/dist/\n")
+        (self.root / ".gitignore").write_text(".local/\napps/desktop/dist/\ntooling/distribution/build/\n")
         (self.root / "Makefile").write_text(
             f"export PATH := {self.tools}:/usr/bin:/bin:$(PATH)\n"
             "acceptance-driver-build-environment:\n"
@@ -75,6 +75,7 @@ if app.exists():
     shutil.rmtree(app)
 (app / 'Contents/MacOS').mkdir(parents=True)
 (app / 'Contents/Resources/cua-driver').mkdir(parents=True)
+(app / 'Contents/Resources/native-runtime').mkdir(parents=True)
 with (app / 'Contents/Info.plist').open('wb') as stream:
     plistlib.dump({
         'CFBundleIdentifier': 'com.peers.touch.desktop.dev2',
@@ -83,6 +84,10 @@ with (app / 'Contents/Info.plist').open('wb') as stream:
 shutil.copyfile(root / '.local/compiler-binary', app / 'Contents/MacOS/actual-executable')
 (app / 'Contents/MacOS/actual-executable').chmod(0o755)
 (app / 'Contents/Resources/cua-driver/worker').write_bytes(b'original-worker')
+shutil.copy2(
+    root / 'tooling/distribution/build/native-runtime/linux-amd64/native-cli-runtime',
+    app / 'Contents/Resources/native-runtime/native-cli-runtime',
+)
 print('Bundling Observed Name.app (' + str(app) + ')', file=sys.stderr)
 """
         self.tool("pnpm", "if 'bundle' in sys.argv:\n"
@@ -122,6 +127,23 @@ print(json.dumps({
         )
 
     def tool(self, name: str, body: str, version: str = "1.0") -> None:
+        if name == "node":
+            body = """
+import json
+from pathlib import Path
+if '--eval' in sys.argv:
+    helper = (Path(ROOT) / 'tooling/distribution/build/native-runtime/linux-amd64/native-cli-runtime').resolve()
+    helper.parent.mkdir(parents=True, exist_ok=True)
+    material = Path(ROOT) / '.local/native-input'
+    helper.write_bytes(material.read_bytes() if material.exists() else b'original-native-helper')
+    helper.chmod(0o755)
+    print(json.dumps({
+        'output': str(helper), 'os': 'linux', 'arch': 'amd64',
+        'resources': {'../../../tooling/distribution/build/native-runtime/linux-amd64/native-cli-runtime':
+                      'native-runtime/native-cli-runtime'},
+    }))
+    raise SystemExit(0)
+""" + body
         path = self.tools / name
         path.write_text(
             f"#!{sys.executable}\nimport sys\n"
@@ -134,6 +156,23 @@ print(json.dumps({
 
     def count(self) -> int:
         return int((self.root / ".local/count").read_text())
+
+    def test_native_helper_target_bytes_and_bundle_map_participate_in_identity(self) -> None:
+        build = DesktopAcceptanceBuild(self.root)
+        build.ensure()
+        identity = build.observation["identity"]
+        helper = identity["nativeRuntimeHelper"]
+        helper_path = Path(helper["output"])
+        self.assertEqual(build.environment["PT_NATIVE_RUNTIME_HELPER"], str(helper_path))
+        self.assertEqual(helper["sha256"], file_digest(helper_path))
+        self.assertEqual(identity["localInputs"][str(helper_path)], helper["sha256"])
+        self.assertEqual(json.loads(identity["tauriConfig"])["bundle"]["resources"], helper["resources"])
+        build.ensure()
+        self.assertEqual(self.count(), 1)
+        (self.root / ".local/native-input").write_bytes(b"changed original helper")
+        build.ensure()
+        self.assertEqual(self.count(), 2)
+        self.assertNotEqual(build.observation["identity"]["nativeRuntimeHelper"]["sha256"], helper["sha256"])
 
     def test_macos_bundle_publication_and_closed_warm_reuse(self) -> None:
         prefix = "tooling.acceptance.provisioners.desktop_acceptance_build"

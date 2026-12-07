@@ -4,7 +4,7 @@ import { resolveModel, type AiCatalog } from '../../ai-catalog';
 import { carryDraftResources, draftId, emptyDraft, returnDirectionToDraft, submitResourceDirection, type ComposerDraft, type ConversationSession } from './composer-state';
 import { activeDraft, admitQueued, beginQueueEdit, changeActiveDraft, finishQueueEdit, reorderQueue } from './queue-state';
 import { extensionsForAgent } from '../profile/profile-data';
-import { requestForResult } from './result-state';
+import { resultRetry } from './result-state';
 import { OUTPUT_EXAMPLES, OUTPUT_EXAMPLE_TITLE } from './output-examples';
 import type { AttachmentView } from './types';
 import { WORKSPACE_CHOICES } from './composer-data';
@@ -261,16 +261,11 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
     forkResult: (messageId: string) => {
       if (topicId) setWorkspace(previous => forkTopic(previous, agentId, topicId, messageId, 'after'));
     },
+    retryUnavailable: (messageId: string) => resultRetry(session?.messages ?? [], messageId, catalog).unavailable,
     retryResult: (messageId: string) => update(current => {
-      const request = requestForResult(current.messages, messageId);
-      if (!request?.content?.trim()) return current;
-      const draft = structuredClone(request.requestDraft ?? {
-        ...emptyDraft(extensionIds), text: request.content, attachments: request.attachments ?? [],
-        modelId: current.messages.find(message => message.id === messageId)?.model ?? current.draft.modelId,
-      });
-      const selection = resolveModel(catalog, draft.modelId);
-      if (selection.unavailable) return current;
-      draft.modelId = selection.id;
+      const retry = resultRetry(current.messages, messageId, catalog);
+      if (retry.unavailable || !retry.draft) return current;
+      const draft = structuredClone(retry.draft);
       return { ...current, queue: [...current.queue, { id: draftId(), draft }] };
     }),
     feedback: (messageId: string, value: 'up' | 'down' | undefined) => update(current => ({

@@ -5,6 +5,7 @@ import { resolveI18nValue } from '../i18n/index';
 import {
   api,
   type AvailableModel,
+  type ExecutionSelection,
   type Agent,
   type AgentCapabilityPermissionKind,
   type AgentCreate,
@@ -35,6 +36,7 @@ interface AgentState extends RevalidationState {
   availableModels: AvailableModel[];
   defaultModel: string;
   defaultProviderId: string;
+  defaultExecutionSelection?: ExecutionSelection;
   agents: Agent[];
   applets: AppletInfo[];
   enabledAppletIds: string[];
@@ -244,6 +246,7 @@ export const useAgentStore = createDesktopStore<AgentState>('agent', (set, get) 
         availableModels: replaceEqualDeep(state.availableModels, models),
         defaultModel: runtimeDefault?.modelId || '',
         defaultProviderId: runtimeDefault?.providerId || '',
+        defaultExecutionSelection: runtimeDefault?.executionSelection,
         lastLoadedAt: Date.now(),
       }));
     } catch (error) {

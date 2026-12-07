@@ -1,11 +1,15 @@
 ARG BASE_IMAGE=ubuntu@sha256:33ceb71981b602c1a7443a53469e4dba065f7503eab3078a2d7a57a2ab987517
+ARG GO_VERSION=1.26.0
+FROM golang:${GO_VERSION} AS go-toolchain
 FROM ${BASE_IMAGE}
 
+COPY --from=go-toolchain /usr/local/go /usr/local/go
 ENV DEBIAN_FRONTEND=noninteractive
 ENV CARGO_HOME=/opt/cargo
 ENV COREPACK_HOME=/opt/corepack
 ENV RUSTUP_HOME=/opt/rustup
-ENV PATH=/opt/cargo/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV PATH=/opt/cargo/bin:/usr/local/go/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV GOTOOLCHAIN=local
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -141,6 +145,7 @@ RUN chmod 0755 /usr/local/bin/peers-touch-linux-cell \
     && pnpm --version \
     && rustc --version \
     && cargo --version \
+    && go version \
     && python3 -c 'import subprocess, sys; version = subprocess.check_output(["google-chrome", "--version"], text=True).strip(); print(version); sys.exit(version != "Google Chrome for Testing " + sys.argv[1])' "${CHROME_VERSION}" \
     && command -v setsid \
     && command -v xdg-mime \

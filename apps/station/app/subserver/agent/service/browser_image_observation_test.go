@@ -13,6 +13,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -206,5 +207,64 @@ func TestBrowserImageObservationUploadPendingAndNoHistoricalReuse(t *testing.T) 
 	observations, err = service.admitBrowserImageObservations(context.Background(), config, batch, messages)
 	if err != nil || len(observations) != 0 || reader.calls != 0 {
 		t.Fatal("a later batch reused a historical image")
+	}
+}
+
+func TestBrowserImageObservationBoundsDecodedPixelsAndRetainsOriginal(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		width, height int
+		reject        bool
+	}{
+		{"pixel-limit", 5000, 4000, false},
+		{"above-pixel-limit", 4096, 4883, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			db, service, config, batch, messages, reader := browserObservationFixture(t)
+			var encoded bytes.Buffer
+			if err := png.Encode(&encoded, image.NewGray(image.Rect(0, 0, test.width, test.height))); err != nil {
+				t.Fatal(err)
+			}
+			reader.body = encoded.Bytes()
+			reader.meta.Size = int64(len(reader.body))
+			reader.meta.Sha256 = fmt.Sprintf("%x", sha256.Sum256(reader.body))
+			config.RuntimeBudget.MaxAttachmentBytes = uint64(len(reader.body))
+			config.RuntimeCapabilities.Limits.AttachmentBytes = uint64(len(reader.body))
+			if err := db.Model(&persistence.TurnArtifact{}).Where("id = ?", "artifact-image").
+				Updates(map[string]interface{}{"size": reader.meta.Size, "sha256": reader.meta.Sha256}).Error; err != nil {
+				t.Fatal(err)
+			}
+			var beforeArtifact persistence.TurnArtifact
+			var beforeReceipt persistence.ToolResult
+			if err := db.First(&beforeArtifact, "id = ?", "artifact-image").Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.First(&beforeReceipt, "id = ?", "owned-receipt").Error; err != nil {
+				t.Fatal(err)
+			}
+			originalMessages := append([]domain.Message(nil), messages...)
+			observations, err := service.admitToolMediaObservations(context.Background(), config, batch, messages)
+			if test.reject {
+				if err == nil || len(observations) != 0 ||
+					!strings.Contains(err.Error(), "dimensions") {
+					t.Fatalf("oversized decoded PNG reached Provider admission: %+v %v", observations, err)
+				}
+			} else if err != nil || len(observations) != 1 ||
+				!bytes.Equal(observations[0].Media.Body, reader.body) {
+				t.Fatalf("pixel-limit PNG lost original authorized bytes: %+v %v", observations, err)
+			}
+			var afterArtifact persistence.TurnArtifact
+			var afterReceipt persistence.ToolResult
+			if err := db.First(&afterArtifact, "id = ?", beforeArtifact.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.First(&afterReceipt, "id = ?", beforeReceipt.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(beforeArtifact, afterArtifact) ||
+				!reflect.DeepEqual(beforeReceipt, afterReceipt) || !reflect.DeepEqual(messages, originalMessages) {
+				t.Fatal("PNG validation discarded or rewrote original artifact, receipt or context")
+			}
+		})
 	}
 }

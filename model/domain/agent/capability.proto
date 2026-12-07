@@ -3,6 +3,7 @@ syntax = "proto3";
 package peers_touch.model.agent.v1;
 
 import "domain/agent/agent.proto";
+import "domain/agent/execution_selection.proto";
 import "domain/agent/turn_stream.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -670,6 +671,8 @@ message AgentCommandCapabilityItem {
   CapabilityDisplayMetadata display_metadata = 8;
   CapabilityReadinessState readiness = 9;
   string reason_code = 10;
+  // Actual methods of this binding, resolved by the original tool catalog.
+  repeated string tool_names = 11;
 }
 
 message AgentCommandCapabilitySnapshot {
@@ -688,6 +691,7 @@ message GetAgentCommandCapabilitySnapshotRequest {
   optional string client_capability_session_id = 3;
   string provider_id = 4;
   string model_id = 5;
+  ExecutionSelection execution_selection = 6;
 }
 
 message GetAgentCommandCapabilitySnapshotResponse {
@@ -721,6 +725,7 @@ message GetCapabilityReadinessRequest {
   optional string client_capability_session_id = 3;
   string provider_id = 4;
   string model_id = 5;
+  ExecutionSelection execution_selection = 6;
 }
 
 message GetCapabilityReadinessResponse {

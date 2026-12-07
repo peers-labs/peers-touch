@@ -66,6 +66,37 @@ func (s *ToolDispatchService) clientExecutionControlsTx(
 		if err := tx.Where("id = ? AND actor_id = ?", call.ID, actorPTID).First(&call).Error; err != nil {
 			return nil, notFoundToolError("current execution tool call", err)
 		}
+		input, err := decodeAgentHookToolInput(call.HookInput)
+		if err != nil {
+			return nil, err
+		}
+		if state.GetExecutionJoined() {
+			if input == nil || !proto.Equal(input, envelope.GetHookInput()) ||
+				call.FencingToken != state.GetFencingToken() ||
+				call.DispatchSequence != state.GetDispatchSequence() || call.PayloadHash != state.GetPayloadHash() {
+				return nil, unauthorizedToolRequest("joined Hook execution differs from its original dispatch")
+			}
+			var receipts int64
+			if err := tx.Model(&persistence.ToolReceiptAttempt{}).Where(
+				"request_id = ? AND tool_call_id = ? AND fencing_token = ? AND payload_hash = ? AND accepted = ? AND status IN ?",
+				state.GetRequestId(), call.ToolCallID, call.FencingToken, call.PayloadHash, true,
+				[]string{
+					model.ClientCapabilityReceiptStatus_CLIENT_CAPABILITY_RECEIPT_STATUS_APPLIED.String(),
+					model.ClientCapabilityReceiptStatus_CLIENT_CAPABILITY_RECEIPT_STATUS_FAILED.String(),
+					model.ClientCapabilityReceiptStatus_CLIENT_CAPABILITY_RECEIPT_STATUS_RECONCILED_UNKNOWN.String(),
+				}).Count(&receipts).Error; err != nil {
+				return nil, internalToolError("read original Hook terminal receipt", err)
+			}
+			if receipts == 0 {
+				return nil, invalidToolState("joined Hook execution requires its accepted terminal receipt")
+			}
+			if err := tx.Model(&persistence.ToolCall{}).Where(
+				"id = ? AND fencing_token = ? AND dispatch_sequence = ? AND payload_hash = ? AND client_execution_joined_at IS NULL",
+				call.ID, call.FencingToken, call.DispatchSequence, call.PayloadHash).
+				Update("client_execution_joined_at", now).Error; err != nil {
+				return nil, internalToolError("record original Hook device join", err)
+			}
+		}
 		reason := ""
 		switch {
 		case outbox.InvalidatedAt != nil || call.FencingToken != state.GetFencingToken() ||
@@ -75,6 +106,9 @@ func (s *ToolDispatchService) clientExecutionControlsTx(
 			reason = "turn_" + turn.Status
 		case call.Status != persistence.ToolCallStatusPrepared && call.Status != persistence.ToolCallStatusDispatchCommitted:
 			reason = "tool_" + call.Status
+		}
+		if reason == "" && input != nil {
+			reason = s.hookToolCallerStopReason(input.HookRunId)
 		}
 		if reason == "" && (state.GetStdoutTotalBytes() > call.StdoutTotalBytes ||
 			state.GetStderrTotalBytes() > call.StderrTotalBytes) {

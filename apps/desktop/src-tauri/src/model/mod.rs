@@ -299,6 +299,13 @@ pub mod agent {
     pub use v1::*;
 }
 
+pub mod provider_plugin {
+    pub mod v1 {
+        include!(concat!(env!("OUT_DIR"), "/peers.provider_plugin.v1.rs"));
+    }
+    pub use v1::*;
+}
+
 pub mod key_exchange {
     pub use messaging_core::proto::key_exchange::*;
 }

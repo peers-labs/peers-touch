@@ -198,6 +198,16 @@
         "apps/station/app/subserver/agent/service/provider_service.go",
         "apps/station/app/subserver/agent/service/turn_service.go",
         "apps/station/app/subserver/agent/service/orchestration_service.go"
+      ],
+      "retained_regions": [
+        {
+          "path": "apps/station/app/subserver/agent/service/provider_config_service.go",
+          "start": "^func newProviderRecord\\(req ProviderCreateRequest\\) \\*persistence\\.AgentProvider \\{",
+          "end": "^\\}",
+          "pattern": "\\t\\tprovider\\.RuntimeKind = cp\\.RuntimeKind",
+          "disposition": "retained-nonbinding-config",
+          "reason": "Catalog metadata initializes a Provider record; runtime admission remains owned by the capability authority."
+        }
       ]
     },
     {
@@ -295,6 +305,32 @@
         "apps/desktop/src-tauri/src/contracts.rs",
         "apps/desktop/src-tauri/src/application/agent_turn",
         "apps/station/app/subserver/agent"
+      ],
+      "retained_regions": [
+        {
+          "path": "apps/desktop/src/services/loginApproval.ts",
+          "start": "^export interface PendingLoginApproval \\{",
+          "end": "^\\}",
+          "pattern": "  platform: 'desktop' \\| 'android' \\| 'ios';",
+          "disposition": "retained-station-service",
+          "reason": "Auth login approval identifies the claimant device; it is not an Agent Turn platform claim."
+        },
+        {
+          "path": "apps/desktop/src/services/loginApproval.ts",
+          "start": "^export interface CreateLoginApprovalInput \\{",
+          "end": "^\\}",
+          "pattern": "  platform: 'desktop' \\| 'android' \\| 'ios';",
+          "disposition": "retained-station-service",
+          "reason": "Auth owns this device approval input independently of Agent execution."
+        },
+        {
+          "path": "apps/desktop/src/components/shell/LoginApprovalDialogHost.test.tsx",
+          "start": "^function pendingApproval\\(",
+          "end": "^\\}",
+          "pattern": "    platform: 'desktop',",
+          "disposition": "test-fixture",
+          "reason": "The fixture supplies the original Auth approval device metadata."
+        }
       ]
     },
     {
@@ -310,6 +346,24 @@
         "apps/desktop/src-tauri/src/application/agent_orchestration",
         "apps/desktop/src-tauri/src/application/desktop_executor_worker",
         "apps/station/app/subserver/agent/handler/turn_handler.go"
+      ],
+      "retained_regions": [
+        {
+          "path": "apps/desktop/src/services/desktop_api.ts",
+          "start": "^export interface ProviderDetail extends ProviderListItem \\{",
+          "end": "^\\}",
+          "pattern": "  cli_command: string;",
+          "disposition": "retained-nonbinding-config",
+          "reason": "Read-only Provider administration detail retains its display metadata; Turn inputs cannot select commands."
+        },
+        {
+          "path": "apps/desktop/src/services/desktop_api.ts",
+          "start": "^function mapAIChatProviderToDetail\\(item: any\\): ProviderDetail \\{",
+          "end": "^\\}",
+          "pattern": "    cli_command: String\\(item\\.cli_command \\|\\| ''\\),",
+          "disposition": "retained-nonbinding-config",
+          "reason": "This mapper projects Provider detail metadata and cannot dispatch an Agent Turn."
+        }
       ]
     },
     {
@@ -634,6 +688,15 @@
       ]
     },
     {
+      "id": "station-mcp-private-record-loader",
+      "closures": ["C13-OPERATION"],
+      "disposition": "retained-station-service",
+      "pattern": "\\bloadMcpServerRecord\\b",
+      "paths": [
+        "apps/station/app/subserver/agent/service/mcp_server_service.go"
+      ]
+    },
+    {
       "id": "client-mcp-projection-consumers",
       "closures": ["C13-OPERATION"],
       "disposition": "deleted-authority",
@@ -699,7 +762,8 @@
       "disposition": "test-fixture",
       "pattern": "useMCPStore",
       "paths": [
-        "apps/desktop/src/store/mcp.test.ts"
+        "apps/desktop/src/store/mcp.test.ts",
+        "apps/desktop/src/runtimes/agentCapabilityRuntime.selection.test.ts"
       ]
     },
     {

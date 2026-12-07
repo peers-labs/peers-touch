@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/peers-labs/peers-touch/station/app/infrastructure/pluginruntime"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginruntime"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"

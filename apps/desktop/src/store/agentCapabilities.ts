@@ -23,8 +23,10 @@ import {
   RustCommandException,
   type AgentCapabilitySessionList,
   type AgentTypedErrorPayload,
+  type ExecutionSelection,
 } from '../services/desktop_api';
 import { log } from '../utils/logger';
+import { sameExecutionSelection } from '../utils/topicModelSelection';
 import { createDesktopStore } from './createDesktopStore';
 import {
   beginMutation,
@@ -38,6 +40,7 @@ export interface AgentCapabilityReadinessInput {
   clientCapabilitySessionId?: string;
   providerId?: string;
   modelId?: string;
+  executionSelection?: ExecutionSelection;
 }
 
 export type AgentCommandCapabilityProjectionState =
@@ -100,6 +103,7 @@ export interface AgentCapabilityState extends RevalidationState {
     agentId: string,
     readinessInput?: AgentCapabilityReadinessInput,
   ) => Promise<void>;
+  invalidateReadiness: (agentId: string) => void;
   upsertBinding: (
     intent: UpsertAgentCapabilityBindingIntent,
   ) => Promise<AgentCapabilityBinding>;
@@ -285,20 +289,43 @@ export const useAgentCapabilityStore = createDesktopStore<AgentCapabilityState>(
       }
     },
 
+    invalidateReadiness: (agentId) => {
+      nextAgentLoadSequence(agentId);
+      set((state) => ({
+        readinessByAgentId: { ...state.readinessByAgentId, [agentId]: undefined },
+        commandSnapshotsByAgentId: { ...state.commandSnapshotsByAgentId, [agentId]: undefined },
+        commandSnapshotStateByAgentId: {
+          ...state.commandSnapshotStateByAgentId, [agentId]: 'unavailable',
+        },
+      }));
+    },
+
     loadAgent: async (agentId, readinessInput = {}) => {
       requireIntentValue(agentId, 'agentId');
       const previousInput = get().readinessInputByAgentId[agentId] ?? {};
+      const suppliesSelection = ['providerId', 'modelId', 'executionSelection']
+        .some((key) => Object.prototype.hasOwnProperty.call(readinessInput, key));
+      const supplied = (key: keyof AgentCapabilityReadinessInput) =>
+        Object.prototype.hasOwnProperty.call(readinessInput, key);
       const effectiveInput = {
         runtimeSnapshotId:
-          readinessInput.runtimeSnapshotId ?? previousInput.runtimeSnapshotId,
+          supplied('runtimeSnapshotId') || suppliesSelection
+            ? readinessInput.runtimeSnapshotId : previousInput.runtimeSnapshotId,
         clientCapabilitySessionId:
-          readinessInput.clientCapabilitySessionId
-          ?? previousInput.clientCapabilitySessionId,
+          supplied('clientCapabilitySessionId')
+            ? readinessInput.clientCapabilitySessionId : previousInput.clientCapabilitySessionId,
         providerId:
-          readinessInput.providerId ?? previousInput.providerId,
+          suppliesSelection ? readinessInput.providerId : previousInput.providerId,
         modelId:
-          readinessInput.modelId ?? previousInput.modelId,
+          suppliesSelection ? readinessInput.modelId : previousInput.modelId,
+        executionSelection:
+          suppliesSelection ? readinessInput.executionSelection : previousInput.executionSelection,
       };
+      const inputChanged = previousInput.runtimeSnapshotId !== effectiveInput.runtimeSnapshotId
+        || previousInput.clientCapabilitySessionId !== effectiveInput.clientCapabilitySessionId
+        || previousInput.providerId !== effectiveInput.providerId
+        || previousInput.modelId !== effectiveInput.modelId
+        || !sameExecutionSelection(previousInput.executionSelection, effectiveInput.executionSelection);
       const epoch = projectionEpoch;
       const sequence = nextAgentLoadSequence(agentId);
       set((state) => ({
@@ -309,6 +336,13 @@ export const useAgentCapabilityStore = createDesktopStore<AgentCapabilityState>(
           ...state.readinessInputByAgentId,
           [agentId]: effectiveInput,
         },
+        ...(inputChanged ? {
+          readinessByAgentId: { ...state.readinessByAgentId, [agentId]: undefined },
+          commandSnapshotsByAgentId: { ...state.commandSnapshotsByAgentId, [agentId]: undefined },
+          commandSnapshotStateByAgentId: {
+            ...state.commandSnapshotStateByAgentId, [agentId]: 'unavailable' as const,
+          },
+        } : {}),
       }));
       try {
         const [bindingsResult, readinessResult, commandSnapshotResult] =
@@ -319,16 +353,18 @@ export const useAgentCapabilityStore = createDesktopStore<AgentCapabilityState>(
             runtime_snapshot_id: effectiveInput.runtimeSnapshotId,
             client_capability_session_id:
               effectiveInput.clientCapabilitySessionId,
-            provider_id: effectiveInput.providerId,
-            model_id: effectiveInput.modelId,
+            provider_id: effectiveInput.executionSelection ? undefined : effectiveInput.providerId,
+            model_id: effectiveInput.executionSelection ? undefined : effectiveInput.modelId,
+            execution_selection: effectiveInput.executionSelection,
           }),
           api.readAgentCommandCapabilitySnapshot({
             agent_id: agentId,
             runtime_snapshot_id: effectiveInput.runtimeSnapshotId,
             client_capability_session_id:
               effectiveInput.clientCapabilitySessionId,
-            provider_id: effectiveInput.providerId,
-            model_id: effectiveInput.modelId,
+            provider_id: effectiveInput.executionSelection ? undefined : effectiveInput.providerId,
+            model_id: effectiveInput.executionSelection ? undefined : effectiveInput.modelId,
+            execution_selection: effectiveInput.executionSelection,
           }),
         ]);
         if (!isCurrentAgentLoad(agentId, sequence, epoch)) return;

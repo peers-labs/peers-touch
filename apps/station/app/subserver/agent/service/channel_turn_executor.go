@@ -73,7 +73,7 @@ func (a *ChannelTurnExecutor) EnsureConversation(
 		return nil
 	}
 	_, err := a.convs.CreateConversationWithID(
-		ctx, conversationID, agentID, actorPTID, title, "", "", "",
+		ctx, conversationID, agentID, actorPTID, title, "", "", "", nil,
 	)
 	if err != nil && errors.Is(err, gorm.ErrDuplicatedKey) {
 		return nil

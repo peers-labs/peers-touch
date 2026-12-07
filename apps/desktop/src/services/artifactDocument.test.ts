@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { artifactDocumentLanguage, artifactVersionExportName, parseArtifactTable } from './artifactDocument';
+import { artifactDocumentLanguage, artifactVersionExportName } from './artifactDocument';
+import { parseArtifactTable } from '@peers-touch/ui-composite/document-reader';
 
 describe('original document presentation', () => {
   it('reads quoted delimiters, escaped quotes and multiline UTF-8 cells without evaluating content', () => {
@@ -15,5 +16,7 @@ describe('original document presentation', () => {
     expect(artifactVersionExportName('renamed.md', 2, 'text/csv')).toBe('renamed-v2.csv');
     expect(artifactDocumentLanguage('events.jsonl')).toBe('jsonl');
     expect(artifactDocumentLanguage('handler.rs')).toBe('rust');
+    expect(artifactDocumentLanguage('renamed.txt', 'text/html')).toBe('html');
+    expect(artifactVersionExportName('renamed.txt', 2, 'text/html')).toBe('renamed-v2.html');
   });
 });

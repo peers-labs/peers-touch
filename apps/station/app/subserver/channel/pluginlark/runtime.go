@@ -22,9 +22,9 @@ import (
 	larkdrive "github.com/larksuite/oapi-sdk-go/v3/service/drive/v1"
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 
+	"github.com/peers-labs/peers-touch/packages/sdk/go/pluginrpc"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	larkauth "github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginlark/auth"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
 )
 
 // CredentialFetcher returns in-memory credentials provisioned by the host.
@@ -281,7 +281,7 @@ func (r *Runtime) Deliver(ctx context.Context, req *model.DeliveryRequest) (*mod
 	br, ok := r.bindings[req.GetBindingId()]
 	r.mu.Unlock()
 	if !ok {
-		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeRetryableDelivery, Message: "binding not started"}
+		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeBusy, Message: "binding not started"}
 	}
 
 	messageType, content, err := deliveryContent(req)
@@ -369,7 +369,7 @@ func (r *Runtime) FetchResource(
 	cached, ok := r.resources[cacheKey]
 	r.mu.Unlock()
 	if br == nil {
-		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeRetryableDelivery, Message: "binding not started"}
+		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeBusy, Message: "binding not started"}
 	}
 	if !ok {
 		resourceType := req.GetKind()
@@ -385,17 +385,17 @@ func (r *Runtime) FetchResource(
 				Build(),
 		)
 		if err != nil {
-			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeRetryableDelivery, Message: err.Error()}
+			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeBusy, Message: err.Error()}
 		}
 		if !response.Success() {
-			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodePermanentDelivery, Message: response.Msg}
+			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeRejected, Message: response.Msg}
 		}
 		body, err := io.ReadAll(io.LimitReader(response.File, 32*1024*1024+1))
 		if err != nil {
-			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeRetryableDelivery, Message: err.Error()}
+			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeBusy, Message: err.Error()}
 		}
 		if len(body) > 32*1024*1024 {
-			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodePermanentDelivery, Message: "resource exceeds 32 MiB limit"}
+			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeRejected, Message: "resource exceeds 32 MiB limit"}
 		}
 		cached = cachedResource{
 			body: body, fileName: response.FileName,
@@ -461,7 +461,7 @@ func (r *Runtime) UploadResource(
 	br, ok := r.bindings[req.GetBindingId()]
 	if !ok {
 		return nil, &pluginrpc.RPCError{
-			Code: pluginrpc.CodeRetryableDelivery, Message: "binding not started",
+			Code: pluginrpc.CodeBusy, Message: "binding not started",
 		}
 	}
 	key := req.GetBindingId() + ":" + req.GetUploadId()
@@ -593,7 +593,7 @@ func (r *Runtime) SyncAutomationTrigger(
 	br, ok := r.bindings[req.GetBindingId()]
 	if !ok {
 		return nil, &pluginrpc.RPCError{
-			Code: pluginrpc.CodeRetryableDelivery, Message: "binding not started",
+			Code: pluginrpc.CodeBusy, Message: "binding not started",
 		}
 	}
 	key := req.GetBindingId() + ":" + req.GetAutomationId()

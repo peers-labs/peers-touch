@@ -33,6 +33,16 @@ type federationPortTest struct {
 	calls int
 }
 
+type stationHookPortTest struct {
+	agentservice.StationAgentHookManagement
+	calls int
+}
+
+func (p *stationHookPortTest) ListStationAgentHooks(context.Context) (*model.ListAgentHooksResponse, error) {
+	p.calls++
+	return &model.ListAgentHooksResponse{}, nil
+}
+
 func (p *federationPortTest) ListManagedFederations(context.Context) (*federationpb.ListFederationsResponse, error) {
 	p.calls++
 	return &federationpb.ListFederationsResponse{}, nil
@@ -65,8 +75,9 @@ func TestAIControlPlaneRequiresLiveAdministratorJWT(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := &aiPortTest{}
+	hookPort := &stationHookPortTest{}
 	federationPort := &federationPortTest{}
-	h := &dashboardHandler{sub: &subServer{authSvc: auth, aiSvc: port, federationSvc: federationPort}}
+	h := &dashboardHandler{sub: &subServer{authSvc: auth, aiSvc: port, agentHooks: hookPort, federationSvc: federationPort}}
 	invoke := func(route server.Handler, token string) int {
 		t.Helper()
 		headers := map[string]string{"Content-Type": "application/json"}
@@ -113,6 +124,19 @@ func TestAIControlPlaneRequiresLiveAdministratorJWT(t *testing.T) {
 			t.Fatalf("unauthenticated %s status = %d", route.Name(), got)
 		}
 	}
+	hookRoutes := h.agentHookHandlers()
+	if len(hookRoutes) != 4 {
+		t.Fatalf("Hook control plane registration count = %d", len(hookRoutes))
+	}
+	for _, route := range hookRoutes {
+		if got := invoke(route, ""); got != 401 {
+			t.Fatalf("unauthenticated %s status = %d", route.Name(), got)
+		}
+	}
+	hookList := findDashboardHandler(t, hookRoutes, "dashboard-agent-hooks-list")
+	if got := invoke(hookList, login.Token); got != 200 || hookPort.calls != 1 {
+		t.Fatalf("administrator cannot reach original Hook owner: %d", got)
+	}
 	federationRoutes := h.federationHandlers()
 	if len(federationRoutes) != 6 {
 		t.Fatalf("Federation control plane registration count = %d", len(federationRoutes))
@@ -141,6 +165,9 @@ func TestAIControlPlaneRequiresLiveAdministratorJWT(t *testing.T) {
 	if got := invoke(list, actorToken.Value); got != 401 || port.calls != 1 {
 		t.Fatalf("actor JWT gained management authority: %d", got)
 	}
+	if got := invoke(hookList, actorToken.Value); got != 401 || hookPort.calls != 1 {
+		t.Fatalf("Actor JWT gained Station Hook authority: %d", got)
+	}
 	if got := invoke(federationList, actorToken.Value); got != 401 || federationPort.calls != 1 {
 		t.Fatalf("actor JWT gained Federation governance authority: %d", got)
 	}
@@ -155,11 +182,17 @@ func TestAIControlPlaneRequiresLiveAdministratorJWT(t *testing.T) {
 	if got := invoke(list, forged.Value); got != 401 {
 		t.Fatalf("forged JWT gained management authority: %d", got)
 	}
+	if got := invoke(hookList, forged.Value); got != 401 {
+		t.Fatalf("forged JWT gained Station Hook authority: %d", got)
+	}
 	if err := db.Model(&domain.DashboardAdmin{}).Where("id = ?", login.Admin.ID).Update("role", "viewer").Error; err != nil {
 		t.Fatal(err)
 	}
 	if got := invoke(list, login.Token); got != 403 || port.calls != 1 {
 		t.Fatalf("stale elevated role survived a role change: %d", got)
+	}
+	if got := invoke(hookList, login.Token); got != 403 || hookPort.calls != 1 {
+		t.Fatalf("stale elevated role survived Station Hook management: %d", got)
 	}
 	if got := invoke(federationList, login.Token); got != 403 {
 		t.Fatalf("stale elevated role survived Federation governance: %d", got)
@@ -172,6 +205,9 @@ func TestAIControlPlaneRequiresLiveAdministratorJWT(t *testing.T) {
 	}
 	if got := invoke(list, login.Token); got != 401 || port.calls != 1 {
 		t.Fatalf("revoked administrator session retained management authority: %d", got)
+	}
+	if got := invoke(hookList, login.Token); got != 401 || hookPort.calls != 1 {
+		t.Fatalf("revoked session retained Station Hook authority: %d", got)
 	}
 	if got := invoke(federationList, login.Token); got != 401 {
 		t.Fatalf("revoked session retained Federation governance authority: %d", got)

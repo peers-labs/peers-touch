@@ -224,6 +224,17 @@ impl<'a> CapabilityStationTransport<'a> {
         limit: u32,
         executions: Vec<ClientCapabilityExecutionState>,
     ) -> Result<PullClientCapabilityRequestsResponse, String> {
+        self.pull_with_native_pipes(capability_session_id, after_sequence, limit, executions, Vec::new())
+    }
+
+    pub(super) fn pull_with_native_pipes(
+        &self,
+        capability_session_id: &str,
+        after_sequence: u64,
+        limit: u32,
+        executions: Vec<ClientCapabilityExecutionState>,
+        native_runtime_pipes: Vec<crate::model::agent::NativeRuntimePipeObservation>,
+    ) -> Result<PullClientCapabilityRequestsResponse, String> {
         let mut request = PullClientCapabilityRequestsRequest {
             capability_session_id: capability_session_id.to_string(),
             device_id: self.device_id.to_string(),
@@ -233,6 +244,7 @@ impl<'a> CapabilityStationTransport<'a> {
             executions,
             process_observations: crate::application::terminal::background::observations(
                 self.actor_ptid, capability_session_id),
+            native_runtime_pipes,
         };
         request.command_proof = Some(self.sign_command(
             ClientCapabilityCommandDomain::PullRequests,
@@ -396,6 +408,7 @@ impl<'a> CapabilityStationTransport<'a> {
             command_proof: None,
             executions: Vec::new(),
             process_observations: Vec::new(),
+            native_runtime_pipes: Vec::new(),
         };
         request.command_proof = Some(self.sign_command(
             ClientCapabilityCommandDomain::PullRequests,
@@ -539,13 +552,17 @@ fn request_without_revoke_proof(
     canonical
 }
 
-impl ReceiptReporter for CapabilityStationTransport<'_> {
-    fn submit(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
+impl CapabilityStationTransport<'_> {
+    pub(super) fn submit_receipt(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
         if receipt.recovery_proof.is_some() {
             self.submit_recovery(receipt)?;
         } else {
             self.submit_active(receipt)?;
         }
+        Ok(())
+    }
+
+    pub(super) fn upload_artifacts(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
         // The signed receipt owns creation of the original artifact row. Only
         // after it is accepted can the existing private upload owner link bytes.
         // A failure keeps this receipt in the original recovery outbox.
@@ -561,6 +578,7 @@ impl ReceiptReporter for CapabilityStationTransport<'_> {
                     conversation_id: artifact.conversation_id.clone(),
                     expected_browser_source: artifact.browser_source.as_ref().map(Message::encode_to_vec).unwrap_or_default(),
                     expected_tool_source: artifact.tool_source.as_ref().map(Message::encode_to_vec).unwrap_or_default(),
+                    expected_native_source: Vec::new(),
                     byte_offset: None, byte_limit: None,
                 },
                 self.token,
@@ -573,6 +591,13 @@ impl ReceiptReporter for CapabilityStationTransport<'_> {
             }
         }
         Ok(())
+    }
+}
+
+impl ReceiptReporter for CapabilityStationTransport<'_> {
+    fn submit(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
+        self.submit_receipt(receipt)?;
+        self.upload_artifacts(receipt)
     }
 }
 

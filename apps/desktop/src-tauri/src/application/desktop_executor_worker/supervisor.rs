@@ -650,7 +650,7 @@ struct ActiveWorker {
     ledger: Option<ReceiptLedger>,
     resources: Option<ResourceRegistry>,
     executor: Option<Arc<LocalCapabilityExecutor>>,
-    workspace_root: Option<PathBuf>,
+    workspace_root: Option<workspace_grants::WorkspaceRoot>,
     pull_cursor: u64,
     surface: ClientSurface,
     paused: bool,
@@ -658,6 +658,7 @@ struct ActiveWorker {
     mcp_projection_epoch: u64,
     plugin_projection_epoch: u64,
     execution: Option<WorkerExecution>,
+    native_executions: HashMap<String, super::native_execution::NativeExecution>,
     lease_gate: Arc<Mutex<()>>,
     live_revision: Arc<AtomicU64>,
     live_revoked: Arc<AtomicBool>,
@@ -678,37 +679,54 @@ struct LiveReceiptReporter<'a> {
     gate: &'a Mutex<()>,
     revision: &'a AtomicU64,
     revoked: &'a AtomicBool,
+    control: &'a Arc<crate::application::tools::shell_process::ExecutionControl>,
 }
 
 impl ReceiptReporter for LiveReceiptReporter<'_> {
     fn submit(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
         if receipt.status == ClientCapabilityReceiptStatus::Prepared as i32 {
-            return self.context.transport()?.submit(receipt);
+            let transport = self.context.transport()?;
+            transport.submit(receipt)?;
+            if self.envelope.hook_input.is_some() {
+                // Use the original signed control projection after PREPARED
+                // and before the original durable effect latch.
+                let state = execution_state(self.envelope, self.control);
+                let response = transport.pull_with_executions(
+                    &self.envelope.capability_session_id,
+                    self.envelope.dispatch_sequence, 1, vec![state.clone()],
+                )?;
+                crate::application::terminal::background::apply_controls(
+                    &self.context.actor_ptid, &response.process_controls)?;
+                if response.execution_controls.len() != 1 {
+                    return Err("CLIENT_CAPABILITY_HOOK_CONTROL_MISSING".into());
+                }
+                // The caller already holds the original preparation gate.
+                apply_execution_controls(&state, self.control, None, response.execution_controls)?;
+            }
+            return Ok(());
         }
-        let _submission = self.gate.lock().map_err(|_| "capability lease gate poisoned")?;
+        let transport = self.context.transport()?;
         let mut outbound = receipt.clone();
-        if outbound.recovery_proof.is_none() && (self.revoked.load(Ordering::Acquire)
-            || self.revision.load(Ordering::Acquire) != self.envelope.capability_lease_revision)
         {
-            super::recovery_signer::sign_terminal_recovery(
-                &self.context.signing_key_id, &self.context.signing_key, self.envelope, &mut outbound,
-            )?;
+            let _submission = self.gate.lock().map_err(|_| "capability lease gate poisoned")?;
+            if outbound.recovery_proof.is_none() && (self.revoked.load(Ordering::Acquire)
+                || self.revision.load(Ordering::Acquire) != self.envelope.capability_lease_revision)
+            {
+                super::recovery_signer::sign_terminal_recovery(
+                    &self.context.signing_key_id, &self.context.signing_key, self.envelope, &mut outbound,
+                )?;
+            }
+            transport.submit_receipt(&outbound)?;
         }
-        self.context.transport()?.submit(&outbound)
+        // Accepted originals can transfer while the execution lease renews.
+        // Upload errors still retain the original receipt in its recovery outbox.
+        transport.upload_artifacts(&outbound)
     }
 }
 
 impl WorkerExecution {
     fn state(&self) -> ClientCapabilityExecutionState {
-        ClientCapabilityExecutionState {
-            request_id: self.envelope.request_id.clone(),
-            tool_call_id: self.envelope.tool_call_id.clone(),
-            fencing_token: self.envelope.fencing_token,
-            dispatch_sequence: self.envelope.dispatch_sequence,
-            payload_hash: self.envelope.payload_hash.clone(),
-            stdout_total_bytes: self.control.stdout_bytes.load(Ordering::Acquire),
-            stderr_total_bytes: self.control.stderr_bytes.load(Ordering::Acquire),
-        }
+        execution_state(&self.envelope, &self.control)
     }
 }
 
@@ -726,6 +744,7 @@ impl Drop for ActiveWorker {
                 tracing::error!("owned capability execution panicked during shutdown");
             }
         }
+        self.native_executions.clear();
         crate::application::terminal::background::shutdown(
             &self.context.actor_ptid, &self.lease.capability_session_id);
     }
@@ -786,6 +805,7 @@ impl ActiveWorker {
                     &context.device_id,
                     desired_root,
                 )?;
+                let root = workspace_grants::WorkspaceRoot::open(&root)?;
                 let grants = workspace_grants::build_workspace_grants(&lease, &root)?;
                 workspace_grants::register_workspace_grants(
                     registry,
@@ -809,6 +829,7 @@ impl ActiveWorker {
             live_expiry: Arc::new(AtomicI64::new(lease_expiry_ms(&lease)?)),
             lease_gate: Arc::new(Mutex::new(())),
             execution: None,
+            native_executions: HashMap::new(),
             ledger,
             resources,
             context,
@@ -870,7 +891,8 @@ impl ActiveWorker {
                 &self.context.device_id,
             )?,
         };
-        let previous = self.workspace_root.replace(next.clone());
+        let next_root = workspace_grants::WorkspaceRoot::open(&next)?;
+        let previous = self.workspace_root.replace(next_root);
         if let Err(error) = self.refresh_workspace_grants() {
             self.workspace_root = previous;
             return Err(error);
@@ -949,9 +971,25 @@ impl ActiveWorker {
         self.reconcile_computer_resources();
         if self.execution.as_ref().is_some_and(|execution| execution.thread.is_finished()) {
             let execution = self.execution.take().expect("observed owned execution");
+            let mut state = execution.state();
             let outcome = execution.thread.join()
                 .map_err(|_| "CLIENT_CAPABILITY_EXECUTION_THREAD_PANICKED".to_string())?;
             outcome?;
+            if execution.envelope.hook_input.is_some() {
+                state.execution_joined = true;
+                let response = self.transport()?.pull_with_executions(
+                    &self.lease.capability_session_id, self.pull_cursor, 1, vec![state.clone()],
+                )?;
+                if response.execution_controls.len() != 1
+                    || !response.execution_controls[0].execution.as_ref().is_some_and(|confirmed| {
+                        confirmed.execution_joined && same_execution_state(confirmed, &state)
+                    })
+                {
+                    return Err("CLIENT_CAPABILITY_HOOK_JOIN_UNCONFIRMED".into());
+                }
+                crate::application::terminal::background::apply_controls(
+                    &self.context.actor_ptid, &response.process_controls)?;
+            }
             self.pull_cursor = advance_pull_cursor(
                 self.pull_cursor, execution.envelope.dispatch_sequence, execution.last_sequence,
             )?;
@@ -960,28 +998,18 @@ impl ActiveWorker {
             return Ok(());
         }
 
-        let response = self.transport()?.pull_with_executions(
+        let response = self.transport()?.pull_with_native_pipes(
             &self.lease.capability_session_id,
             self.pull_cursor,
             1,
             self.execution.as_ref().map(|execution| vec![execution.state()]).unwrap_or_default(),
+            self.native_executions.values().map(|execution| execution.observation()).collect(),
         )?;
+        self.apply_native_pipes(response.native_runtime_pipes)?;
         crate::application::terminal::background::apply_controls(
             &self.context.actor_ptid, &response.process_controls)?;
         if let Some(execution) = self.execution.as_ref() {
-            for control in response.execution_controls {
-                let Some(state) = control.execution else {
-                    return Err("CLIENT_CAPABILITY_EXECUTION_CONTROL_INVALID".to_string());
-                };
-                if !same_execution_state(&state, &execution.state()) {
-                    return Err("CLIENT_CAPABILITY_EXECUTION_CONTROL_SCOPE_MISMATCH".to_string());
-                }
-                if control.stop_requested {
-                    let _admission = self.lease_gate.lock()
-                        .map_err(|_| "capability lease gate poisoned")?;
-                    execution.control.cancelled.store(true, Ordering::Release);
-                }
-            }
+            apply_execution_controls(&execution.state(), &execution.control, Some(&self.lease_gate), response.execution_controls)?;
             return Ok(());
         }
         let response_last_sequence = response.last_sequence;
@@ -1028,11 +1056,11 @@ impl ActiveWorker {
                 }
                 let reporter_envelope = running_envelope.clone();
                 let reporter = LiveReceiptReporter { context: &context, envelope: &reporter_envelope,
-                    gate: &gate, revision: &revision, revoked: &revoked };
+                    gate: &gate, revision: &revision, revoked: &revoked, control: &running_control };
                 let fenced = FencedExecutor::new(
                     recovery_lease.as_ref().unwrap_or(&execution_lease), &ledger, &resources,
                     &context.signing_key_id, &context.signing_key, executor.as_ref(), &reporter)
-                    .with_live_execution(running_control, &revision, &revoked)
+                    .with_live_execution(running_control.clone(), &revision, &revoked)
                     .with_live_admission(&gate, &expiry);
                 fenced.consume_with_scenario_hook(running_envelope, &mut |barrier, _| {
                     if barrier == ACCEPTANCE_BARRIER_PREPARED_BEFORE_EFFECT
@@ -1075,6 +1103,50 @@ impl ActiveWorker {
         self.refresh_workspace_grants()
     }
 
+    fn apply_native_pipes(&mut self, frames: Vec<crate::model::agent::NativeRuntimePipeFrame>) -> Result<(), String> {
+        use super::native_execution::{helper_path, NativeExecution, MAX_PIPES};
+        let mut seen = HashSet::new();
+        // One response may retire eight old pipes while announcing eight new
+        // invocations. Retired stop frames do not occupy the execution limit.
+        if frames.len() > MAX_PIPES * 2 {
+            return Err("NATIVE_DEVICE_PIPE_LIMIT_EXCEEDED".into());
+        }
+        let mut retiring = 0;
+        let mut starting = 0;
+        for frame in &frames {
+            if frame.pipe_id.is_empty() || !seen.insert(frame.pipe_id.clone()) {
+                return Err("NATIVE_DEVICE_PIPE_ID_INVALID".into());
+            }
+            let known = self.native_executions.contains_key(&frame.pipe_id);
+            retiring += usize::from(known && frame.stop_requested);
+            starting += usize::from(!known && !frame.stop_requested);
+        }
+        if self.native_executions.len() - retiring + starting > MAX_PIPES {
+            return Err("NATIVE_DEVICE_PIPE_LIMIT_EXCEEDED".into());
+        }
+        for frame in frames.iter().filter(|frame| frame.stop_requested) {
+            self.native_executions.remove(&frame.pipe_id);
+        }
+        for frame in frames.into_iter().filter(|frame| !frame.stop_requested) {
+            if let Some(execution) = self.native_executions.get(&frame.pipe_id) {
+                if let Err(error) = execution.apply(&frame) {
+                    execution.cancel();
+                    return Err(error);
+                }
+                continue;
+            }
+            if self.native_executions.len() >= MAX_PIPES {
+                return Err("NATIVE_DEVICE_PIPE_LIMIT_EXCEEDED".into());
+            }
+            let execution = NativeExecution::start(frame.clone(), &self.lease,
+                self.resources.as_ref().ok_or("CLIENT_CAPABILITY_RESOURCE_REGISTRY_UNAVAILABLE")?,
+                helper_path(self.context.app.as_ref())?, self.lease_gate.clone(),
+                self.live_revoked.clone(), self.live_expiry.clone(), now_unix_ms())?;
+            self.native_executions.insert(frame.pipe_id, execution);
+        }
+        Ok(())
+    }
+
     fn revoke(&mut self, reason: ClientCapabilityLeaseRevokeReason) -> Result<(), String> {
         {
             let _admission = self.lease_gate.lock()
@@ -1104,6 +1176,7 @@ impl ActiveWorker {
             execution.thread.join()
                 .map_err(|_| "CLIENT_CAPABILITY_EXECUTION_THREAD_PANICKED".to_string())??;
         }
+        self.native_executions.clear();
         let _admission = self.lease_gate.lock()
             .map_err(|_| "capability lease gate poisoned")?;
         self.live_expiry.store(expiry, Ordering::Release);
@@ -1124,6 +1197,39 @@ impl ActiveWorker {
             &self.context.signing_key,
         )
     }
+}
+
+fn execution_state(
+    envelope: &ClientCapabilityRequest,
+    control: &crate::application::tools::shell_process::ExecutionControl,
+) -> ClientCapabilityExecutionState {
+    ClientCapabilityExecutionState {
+        request_id: envelope.request_id.clone(), tool_call_id: envelope.tool_call_id.clone(),
+        fencing_token: envelope.fencing_token, dispatch_sequence: envelope.dispatch_sequence,
+        payload_hash: envelope.payload_hash.clone(),
+        stdout_total_bytes: control.stdout_bytes.load(Ordering::Acquire),
+        stderr_total_bytes: control.stderr_bytes.load(Ordering::Acquire),
+        execution_joined: false,
+    }
+}
+
+fn apply_execution_controls(
+    expected: &ClientCapabilityExecutionState,
+    control: &crate::application::tools::shell_process::ExecutionControl,
+    gate: Option<&Mutex<()>>,
+    controls: Vec<crate::model::agent::ClientCapabilityExecutionControl>,
+) -> Result<(), String> {
+    for instruction in controls {
+        let state = instruction.execution.ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_INVALID")?;
+        if !same_execution_state(&state, expected) {
+            return Err("CLIENT_CAPABILITY_EXECUTION_CONTROL_SCOPE_MISMATCH".into());
+        }
+        if instruction.stop_requested {
+            let _admission = gate.map(|gate| gate.lock().map_err(|_| "capability lease gate poisoned")).transpose()?;
+            control.cancelled.store(true, Ordering::Release);
+        }
+    }
+    Ok(())
 }
 
 fn same_execution_state(left: &ClientCapabilityExecutionState, right: &ClientCapabilityExecutionState) -> bool {
@@ -1209,7 +1315,9 @@ fn run_supervisor(
                 "client capability worker snapshot publication failed"
             );
         }
-        thread::sleep(POLL_INTERVAL);
+        thread::sleep(if workers.values().any(|worker| !worker.native_executions.is_empty()) {
+            Duration::from_millis(20)
+        } else { POLL_INTERVAL });
     }
     stop_all(
         &mut workers,
@@ -2272,7 +2380,7 @@ fn token_digest(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
 
-fn now_unix_ms() -> i64 {
+pub(super) fn now_unix_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -2283,6 +2391,338 @@ fn now_unix_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::station_runtime::client::{
+        ReplayPolicy, StationRequest, StationRequestBody, StationRequestExecutor,
+        StationResponse, StationTransportError, StationTransportPolicy, TrafficClass,
+    };
+    use crate::model::agent::{
+        CompleteTurnArtifactUploadResponse, ListTurnArtifactsResponse, PrepareTurnArtifactUploadResponse,
+        PullClientCapabilityRequestsResponse, RenewClientCapabilityLeaseResponse,
+        SubmitClientCapabilityReceiptRequest, SubmitClientCapabilityReceiptResponse,
+        ToolArtifactRole, ToolArtifactSource, TurnArtifact, TurnArtifactKind, TurnArtifactLocator,
+    };
+    use prost::Message;
+
+    struct HookControlTransport {
+        prepared: AtomicBool,
+        joined: AtomicBool,
+        cleanup: Arc<AtomicBool>,
+    }
+
+    impl StationRequestExecutor for HookControlTransport {
+        fn execute(&self, request: StationRequest) -> Result<StationResponse, StationTransportError> {
+            let StationRequestBody::Bytes(bytes) = request.body else {
+                panic!("original device command requires its protobuf body");
+            };
+            let body = match request.path_and_query.as_str() {
+                "/sub-agent/agent/capability/receipt" => {
+                    let submitted = SubmitClientCapabilityReceiptRequest::decode(bytes.as_slice()).unwrap();
+                    assert!(submitted.command_proof.is_some());
+                    assert_eq!(submitted.receipt.unwrap().status, ClientCapabilityReceiptStatus::Prepared as i32);
+                    self.prepared.store(true, Ordering::Release);
+                    SubmitClientCapabilityReceiptResponse { accepted: true, ..Default::default() }.encode_to_vec()
+                }
+                "/sub-agent/agent/capability/requests/pull" => {
+                    let pull = crate::model::agent::PullClientCapabilityRequestsRequest::decode(bytes.as_slice()).unwrap();
+                    assert!(pull.command_proof.is_some());
+                    assert_eq!(pull.capability_session_id, "hook-session");
+                    assert_eq!(pull.device_id, "device-1");
+                    assert_eq!(pull.executions.len(), 1);
+                    let state = pull.executions[0].clone();
+                    assert_eq!(state.request_id, "hook-request");
+                    assert_eq!(state.tool_call_id, "hook-tool");
+                    assert_eq!(state.payload_hash, "hook-payload");
+                    if state.execution_joined {
+                        assert!(self.cleanup.load(Ordering::Acquire), "join cannot precede real process cleanup");
+                        assert!(!self.joined.swap(true, Ordering::AcqRel), "joined execution must not replay work");
+                    } else {
+                        assert!(self.prepared.load(Ordering::Acquire), "original control must follow PREPARED acknowledgement");
+                    }
+                    PullClientCapabilityRequestsResponse {
+                        execution_controls: vec![crate::model::agent::ClientCapabilityExecutionControl {
+                            execution: Some(state), stop_requested: true, reason: "hook_caller_cancelled".into(),
+                        }], ..Default::default()
+                    }.encode_to_vec()
+                }
+                path => panic!("unexpected Hook device transport: {path}"),
+            };
+            Ok(StationResponse {
+                status: 200, headers: Default::default(), body: Box::new(std::io::Cursor::new(body)),
+            })
+        }
+        fn active_scope(&self) -> Option<StationRequestScope> {
+            Some(StationRequestScope { station_peer_id: "station-a".into(), lifecycle_generation: 7 })
+        }
+        fn active_station_peer_id(&self) -> Option<String> { Some("station-a".into()) }
+        fn active_endpoint_origin(&self) -> Option<String> { None }
+    }
+
+    fn hook_device_envelope() -> ClientCapabilityRequest {
+        ClientCapabilityRequest {
+            request_id: "hook-request".into(), tool_call_id: "hook-tool".into(),
+            capability_session_id: "hook-session".into(), target_device_id: "device-1".into(),
+            dispatch_sequence: 1, fencing_token: 2, payload_hash: "hook-payload".into(),
+            capability_lease_revision: 1,
+            hook_input: Some(crate::model::agent::AgentHookToolInput {
+                hook_run_id: "original-hook".into(), action_kind: "command".into(),
+                payload_json: br#"{"event":"PreToolUse"}"#.to_vec(),
+            }), ..Default::default()
+        }
+    }
+
+    #[test]
+    fn hook_device_prepared_reads_original_stop_before_effect_without_relocking_gate() {
+        let mut worker = test_worker("station-a", 7);
+        let transport = Arc::new(HookControlTransport {
+            prepared: AtomicBool::new(false), joined: AtomicBool::new(false),
+            cleanup: Arc::new(AtomicBool::new(false)),
+        });
+        worker.context.station_client = StationClient::new(transport.clone());
+        worker.context.station_client.set_device_id(worker.context.device_id.clone());
+        let envelope = hook_device_envelope();
+        let control = Arc::new(crate::application::tools::shell_process::ExecutionControl::default());
+        let receipt = ClientCapabilityReceipt { status: ClientCapabilityReceiptStatus::Prepared as i32, ..Default::default() };
+        let _preparation = worker.lease_gate.lock().unwrap();
+        LiveReceiptReporter {
+            context: &worker.context, envelope: &envelope, gate: &worker.lease_gate,
+            revision: &worker.live_revision, revoked: &worker.live_revoked, control: &control,
+        }.submit(&receipt).unwrap();
+        assert!(control.cancelled.load(Ordering::Acquire));
+        assert!(transport.prepared.load(Ordering::Acquire));
+        assert!(!transport.joined.load(Ordering::Acquire));
+        assert!(!worker.live_revoked.load(Ordering::Acquire));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hook_device_original_control_kills_real_process_then_reports_join_once() {
+        let mut worker = test_worker("station-a", 7);
+        worker.lease = test_lease("hook-session", "hook-lease", 1, now_unix_ms() + 120_000);
+        let cleanup = Arc::new(AtomicBool::new(false));
+        let transport = Arc::new(HookControlTransport {
+            prepared: AtomicBool::new(true), joined: AtomicBool::new(false), cleanup: cleanup.clone(),
+        });
+        worker.context.station_client = StationClient::new(transport.clone());
+        worker.context.station_client.set_device_id(worker.context.device_id.clone());
+        let envelope = hook_device_envelope();
+        let control = Arc::new(crate::application::tools::shell_process::ExecutionControl::default());
+        control.bind_execution_deadline(5_000, 0).unwrap();
+        let running = control.clone();
+        let thread = thread::spawn(move || {
+            let output = crate::application::tools::shell_process::spawn_shell(
+                "/bin/sh", &["-c".into(), "printf ready; sleep 30".into()],
+                std::path::Path::new("/tmp"), tools::ShellMode::FullAccess, 5_000, Some(running),
+            ).map_err(|error| error.to_string())?;
+            assert_eq!(output["cancelled"], true);
+            assert_eq!(output["cleanup_confirmed"], true);
+            cleanup.store(true, Ordering::Release);
+            Ok(ConsumeOutcome { receipt: ClientCapabilityReceipt::default(), duplicate: false, side_effect_executed: true })
+        });
+        worker.execution = Some(WorkerExecution { envelope, last_sequence: 1, control: control.clone(), thread });
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while control.stdout_bytes.load(Ordering::Acquire) == 0 {
+            assert!(std::time::Instant::now() < deadline, "actual original process did not start");
+            thread::yield_now();
+        }
+        let state = worker.execution.as_ref().unwrap().state();
+        let response = worker.transport().unwrap().pull_with_executions("hook-session", 0, 1, vec![state.clone()]).unwrap();
+        apply_execution_controls(&state, &control, Some(&worker.lease_gate), response.execution_controls).unwrap();
+        while !worker.execution.as_ref().unwrap().thread.is_finished() {
+            assert!(std::time::Instant::now() < deadline, "owned process did not cancel and join");
+            thread::yield_now();
+        }
+        worker.tick(&Mutex::new(HashMap::new())).unwrap();
+        assert!(transport.joined.load(Ordering::Acquire));
+        assert_eq!(worker.pull_cursor, 1);
+        assert!(worker.execution.is_none());
+        worker.tick(&Mutex::new(HashMap::new())).unwrap();
+        assert!(!worker.live_revoked.load(Ordering::Acquire));
+    }
+
+    struct BlockedArtifactUpload {
+        gate: Arc<Mutex<()>>,
+        artifact: TurnArtifact,
+        receipt: Mutex<Option<ClientCapabilityReceipt>>,
+        renewed: ClientCapabilityLease,
+        upload_origin: String,
+        completed: AtomicBool,
+    }
+
+    impl StationRequestExecutor for BlockedArtifactUpload {
+        fn execute(&self, request: StationRequest) -> Result<StationResponse, StationTransportError> {
+            let body = match request.path_and_query.as_str() {
+                "/sub-agent/agent/capability/receipt" => {
+                    assert!(self.gate.try_lock().is_err(), "receipt acceptance must hold the gate");
+                    let StationRequestBody::Bytes(bytes) = request.body else {
+                        panic!("signed receipt must use a protobuf body");
+                    };
+                    let submitted = SubmitClientCapabilityReceiptRequest::decode(bytes.as_slice()).unwrap();
+                    assert!(submitted.command_proof.is_some());
+                    *self.receipt.lock().unwrap() = submitted.receipt;
+                    SubmitClientCapabilityReceiptResponse { accepted: true, ..Default::default() }.encode_to_vec()
+                }
+                "/sub-agent/agent/turn/artifact/list" => ListTurnArtifactsResponse {
+                    artifacts: vec![self.artifact.clone()],
+                }.encode_to_vec(),
+                "/sub-agent/agent/turn/artifact/upload/prepare" => {
+                    assert!(self.receipt.lock().unwrap().is_some(), "upload must follow accepted receipt");
+                    PrepareTurnArtifactUploadResponse {
+                        artifact: Some(self.artifact.clone()),
+                        upload_endpoint: "/sub-oss/upload".into(),
+                        complete_endpoint: "/sub-agent/agent/turn/artifact/upload/complete".into(),
+                    }.encode_to_vec()
+                }
+                "/sub-oss/upload" => {
+                    assert_eq!(request.traffic_class, TrafficClass::Bulk);
+                    assert_eq!(request.timeout, StationTransportPolicy::TurnExecution.timeout());
+                    assert_eq!(request.replay_policy, ReplayPolicy::Never);
+                    let StationRequestBody::Reader { reader, content_length } = request.body else {
+                        panic!("original upload must retain its streaming reader");
+                    };
+                    let response = reqwest::blocking::Client::builder().timeout(Duration::from_secs(20))
+                        .build().unwrap()
+                        .post(format!("{}/sub-oss/upload", self.upload_origin))
+                        .headers(request.headers)
+                        .body(reqwest::blocking::Body::sized(reader, content_length))
+                        .send().unwrap();
+                    let status = response.status().as_u16();
+                    let headers = response.headers().clone();
+                    let body = response.bytes().unwrap().to_vec();
+                    return Ok(StationResponse {
+                        status, headers, body: Box::new(std::io::Cursor::new(body)),
+                    });
+                }
+                "/sub-agent/agent/turn/artifact/upload/complete" => {
+                    self.completed.store(true, Ordering::Release);
+                    let mut artifact = self.artifact.clone();
+                    artifact.locator.as_mut().unwrap().station_object_ref = "private/original".into();
+                    CompleteTurnArtifactUploadResponse { artifact: Some(artifact) }.encode_to_vec()
+                }
+                "/sub-agent/agent/capability/lease/renew" => RenewClientCapabilityLeaseResponse {
+                    lease: Some(self.renewed.clone()), ..Default::default()
+                }.encode_to_vec(),
+                "/sub-agent/agent/capability/requests/pull" => PullClientCapabilityRequestsResponse::default().encode_to_vec(),
+                path => panic!("unexpected receipt upload request: {path}"),
+            };
+            Ok(StationResponse {
+                status: 200, headers: Default::default(), body: Box::new(std::io::Cursor::new(body)),
+            })
+        }
+
+        fn active_scope(&self) -> Option<StationRequestScope> {
+            Some(StationRequestScope { station_peer_id: "station-a".into(), lifecycle_generation: 7 })
+        }
+        fn active_station_peer_id(&self) -> Option<String> { Some("station-a".into()) }
+        fn active_endpoint_origin(&self) -> Option<String> { None }
+    }
+
+    #[test]
+    fn terminal_artifact_bulk_http_delay_releases_gate_for_renewal_and_polling() {
+        for fail in [false, true] {
+            let mut worker = test_worker("station-a", 7);
+            worker.context.actor_ptid = format!("ptid:person:upload-{}", ulid::Ulid::new());
+            worker.lease = test_lease("session", "lease", 1, now_unix_ms() + 30_000);
+            worker.lease.ptid = worker.context.actor_ptid.clone();
+            worker.lease.device_id = worker.context.device_id.clone();
+            worker.live_revision.store(1, Ordering::Release);
+            let mut renewed = worker.lease.clone();
+            renewed.lease_revision = 2;
+            let original = b"exact original tool output\r\n";
+            let registry = ResourceRegistry::open(&worker.context.actor_ptid, &worker.context.device_id).unwrap();
+            let local = registry.store_tool_artifact(original, "stdout.log", "text/plain", ToolArtifactSource {
+                conversation_id: "topic".into(), device_id: worker.context.device_id.clone(),
+                turn_id: "turn".into(), tool_call_id: "call".into(),
+                request_id: "request".into(), attempt_id: "attempt".into(),
+                capability_session_id: "session".into(), fencing_token: 7,
+                role: ToolArtifactRole::Output as i32,
+            }).unwrap();
+            let artifact = TurnArtifact {
+                artifact_id: local.artifact_ref.clone(), conversation_id: "topic".into(),
+                turn_id: "turn".into(), tool_call_id: "call".into(),
+                name: local.name.clone(), mime_type: local.mime_type.clone(),
+                size: local.size, sha256: local.sha256.clone(), tool_source: local.tool_source.clone(),
+                kind: TurnArtifactKind::File as i32,
+                locator: Some(TurnArtifactLocator {
+                    client_local_ref: local.artifact_ref.clone(),
+                    client_device_id: worker.context.device_id.clone(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let receipt = ClientCapabilityReceipt {
+                status: ClientCapabilityReceiptStatus::Applied as i32,
+                artifacts: vec![artifact.clone()], ..Default::default()
+            };
+            let (entered, upload_entered) = mpsc::sync_channel(1);
+            let (release_upload, release) = mpsc::sync_channel(1);
+            let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+            let upload_origin = format!("http://{}", server.server_addr());
+            let http = thread::spawn(move || {
+                let mut request = server.recv_timeout(Duration::from_secs(15)).unwrap().unwrap();
+                assert_eq!(request.url(), "/sub-oss/upload");
+                assert_eq!(request.method(), &tiny_http::Method::Post);
+                let length = request.body_length().unwrap();
+                let content_type = request.headers().iter()
+                    .find(|header| header.field.equiv("Content-Type")).unwrap().value.to_string();
+                assert!(content_type.starts_with("multipart/form-data; boundary="));
+                let mut wire = Vec::new();
+                request.as_reader().read_to_end(&mut wire).unwrap();
+                assert_eq!(wire.len(), length);
+                assert_eq!(wire.windows(original.len()).filter(|part| *part == original).count(), 1);
+                let fields = String::from_utf8(wire).unwrap();
+                for expected in [
+                    "name=\"bucket\"\r\n\r\npersonal\r\n",
+                    "name=\"visibility\"\r\n\r\nprivate\r\n",
+                    "filename=\"stdout.log\"\r\nContent-Type: text/plain\r\n",
+                ] {
+                    assert!(fields.contains(expected), "multipart original scope or MIME changed");
+                }
+                entered.send(()).unwrap();
+                release.recv_timeout(Duration::from_secs(5)).unwrap();
+                request.respond(tiny_http::Response::from_string(if fail {
+                    "original upload unavailable"
+                } else {
+                    r#"{"key":"private/original"}"#
+                }).with_status_code(if fail { 503 } else { 200 })).unwrap();
+            });
+            let transport = Arc::new(BlockedArtifactUpload {
+                gate: worker.lease_gate.clone(), artifact, receipt: Mutex::new(None),
+                renewed, upload_origin, completed: AtomicBool::new(false),
+            });
+            worker.context.station_client = StationClient::new(transport.clone());
+            worker.context.station_client.set_device_id(worker.context.device_id.clone());
+            let context = worker.context.clone();
+            let gate = worker.lease_gate.clone();
+            let revision = worker.live_revision.clone();
+            let revoked = worker.live_revoked.clone();
+            let control = Arc::new(crate::application::tools::shell_process::ExecutionControl::default());
+            let envelope = ClientCapabilityRequest { capability_lease_revision: 1, ..Default::default() };
+            let (progress, progressed) = mpsc::sync_channel(1);
+            thread::scope(|scope| {
+                let upload = scope.spawn(|| LiveReceiptReporter {
+                    context: &context, envelope: &envelope, gate: &gate,
+                    revision: &revision, revoked: &revoked, control: &control,
+                }.submit(&receipt));
+                upload_entered.recv_timeout(Duration::from_secs(15)).unwrap();
+                let renewal = scope.spawn(|| {
+                    worker.renew().unwrap();
+                    worker.transport().unwrap().pull("session", 0, 1).unwrap();
+                    progress.send(()).unwrap();
+                });
+                let made_progress = progressed.recv_timeout(Duration::from_secs(2)).is_ok();
+                release_upload.send(()).unwrap();
+                renewal.join().unwrap();
+                let result = upload.join().unwrap();
+                assert!(made_progress, "artifact upload blocked the supervisor's renewal and polling");
+                assert_eq!(result.is_err(), fail, "upload failures must reach the original outbox");
+            });
+            http.join().unwrap();
+            assert_eq!(worker.live_revision.load(Ordering::Acquire), 2);
+            assert_eq!(transport.receipt.lock().unwrap().as_ref(), Some(&receipt));
+            assert_eq!(transport.completed.load(Ordering::Acquire), !fail);
+            assert_eq!(registry.read_tool_artifact(&local).unwrap(), original);
+        }
+    }
 
     fn test_lease(
         capability_session_id: &str,
@@ -2336,6 +2776,7 @@ mod tests {
             mcp_projection_epoch: 1,
             plugin_projection_epoch: 1,
             execution: None,
+            native_executions: HashMap::new(),
             lease_gate: Arc::new(Mutex::new(())),
             live_revision: Arc::new(AtomicU64::new(0)),
             live_revoked: Arc::new(AtomicBool::new(false)),
@@ -2350,6 +2791,26 @@ mod tests {
         let candidate = test_worker("station-a", 7).context.clone();
 
         assert!(worker.same_identity(&candidate));
+    }
+
+    #[test]
+    fn native_pipe_batch_validates_capacity_and_duplicates_before_launch() {
+        let mut worker = test_worker("station-a", 7);
+        let frame = |index| crate::model::agent::NativeRuntimePipeFrame {
+            pipe_id: format!("pipe-{index}"), ..Default::default()
+        };
+        let error = worker.apply_native_pipes((0..9).map(frame).collect()).unwrap_err();
+        assert_eq!(error, "NATIVE_DEVICE_PIPE_LIMIT_EXCEEDED");
+        assert!(worker.native_executions.is_empty());
+        let error = worker.apply_native_pipes(vec![frame(1), frame(1)]).unwrap_err();
+        assert_eq!(error, "NATIVE_DEVICE_PIPE_ID_INVALID");
+        assert!(worker.native_executions.is_empty());
+        worker.apply_native_pipes((0..8).map(|index| {
+            let mut frame = frame(index);
+            frame.stop_requested = true;
+            frame
+        }).collect()).unwrap();
+        assert!(worker.native_executions.is_empty());
     }
 
     #[test]

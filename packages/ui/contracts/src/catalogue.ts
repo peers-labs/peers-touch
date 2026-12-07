@@ -3797,7 +3797,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "statePolicy": "closed→opening→open→closing；presentation不等于business pending；dirty关闭向owner请求。",
     "invalidCombinations": "pointer开强制focus、非modaltrap、点击外部丢草稿、global portal跨native window。",
     "lifecycleAndCleanup": "portal scope与window绑定；scroll/resize监听清理；关闭不终止已提交业务。",
-    "accessibility": "pointer开不抢焦点，keyboard开进入；Escape关闭回trigger；非modal不trap；touch短任务可Sheet；reader标题。",
+    "accessibility": "pointer开不抢焦点，keyboard开进入；Escape关闭回trigger；鼠标浮层外的输入保留自身Escape处理，浮层同时关闭；非modal不trap；touch短任务可Sheet；reader标题。",
     "variantAxes": [
       "purpose=info/short-task；默认 info，长输入用Dialog/Drawer。",
       "modality=nonmodal；默认固定，modal任务用Dialog。",
@@ -4129,6 +4129,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "accessibility": "iframe/renderer有标题，keyboard能进出；不focus trap；touch滚动有界；reader有源与限制。",
     "variantAxes": [
       "network=blocked/allowlist；默认 blocked。",
+      "resources=inline/embedded；embedded 仅允许 data: 依赖，仍禁止外部网络和脚本。",
       "scripts=blocked/approved-sandbox；默认 blocked。",
       "handoff=preview/external-open；默认 preview不执行宿主能力。"
     ],
@@ -5652,14 +5653,14 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     ],
     "evidenceStatus": "UNPROVEN",
     "implementationStatus": "PRESENTATION_IMPLEMENTED",
-    "ownerBoundary": "Conversation owner supplies prompt identity, summary and measured scrolling; UI owns bounded ticks, lens, preview and keyboard list.",
-    "anatomy": "ListTrigger/TickRail/PromptPreview/VirtualList/ConversationIndexTarget",
+    "ownerBoundary": "Conversation owner supplies prompt identity, summary and measured scrolling; UI owns one compact track, bounded dots and shared keyboard list selection.",
+    "anatomy": "CompactTrack/VirtualList/ConversationIndexTarget",
     "statePolicy": "Pointer previews without navigating; explicit activation navigates; close and Topic replacement release transient state.",
     "invalidCombinations": "Tool events as tasks, all-history DOM, independent floating positioning, smooth jumps through unmeasured messages.",
     "lifecycleAndCleanup": "Cancel pending pointer frame on unmount; list mounts only while open; message owner cancels highlight timer on Topic replacement.",
     "accessibility": "Named list trigger and vertical slider; Arrow/Home/End/Page/Enter/Space; active descendant follows visible keyboard row.",
     "variantAxes": ["input=pointer/keyboard/touch", "availability=enabled/disabled"],
-    "geometryAndMotion": "64 ticks maximum; 56px rows; 336px list; transform-only lens; reduced motion removes transitions.",
+    "geometryAndMotion": "24 dots maximum at4px; 36–216px compact track; 34px rows; 408px list; transform-only current highlight; reduced motion removes transitions.",
     "extremeData": "Empty, one item, 1000+ items, long prompt, attachment-only prompt, narrow clip frame, dark theme.",
     "publicContractFields": "items/activeId/onNavigate/label/listLabel/disabled"
   }

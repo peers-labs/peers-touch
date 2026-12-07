@@ -1,6 +1,7 @@
 """Independent oracle checks; these do not establish Native product proof."""
 
 import base64
+import copy
 import json
 import subprocess
 import tempfile
@@ -201,6 +202,210 @@ class ProcessNotificationOracleTests(unittest.TestCase):
         ):
             with self.subTest(options=options), self.assertRaises(AssertionError):
                 self.execute(**options)
+
+
+class ProcessStopOracleTests(unittest.TestCase):
+    def execute(self, call_change=None, row_change=None, original_change=None,
+                forbidden_notification=False, remains_running=False, output_change=None,
+                readback_delay=None):
+        device = "original-device"
+        identity = {
+            "session_id": "original-session", "execution_id": "original-execution",
+            "conversation_id": "conversation", "turn_id": "start",
+            "attempt_id": "original-attempt", "tool_call_id": "call-start",
+            "request_id": "original-request", "device_id": device,
+            "capability_session_id": "original-lease", "capability_lease_revision": "2",
+            "fencing_token": "3", "dispatch_sequence": "4",
+            "worker_generation": "original-generation", "resource_ref": "original-resource",
+        }
+        script = "import time; print('process-ready', flush=True); time.sleep(120)"
+        arguments = [
+            {"command": "python3", "args": ["-u", "-c", script], "timeout_ms": 60000},
+            {"session_id": identity["session_id"], "cursor": 0, "max_bytes": 8192},
+            {"session_id": identity["session_id"], "cursor": 0, "max_bytes": 8192,
+             "timeout_ms": 50},
+            {"session_id": identity["session_id"]},
+        ]
+        turns, calls = [], []
+        for index, operation in enumerate(("start", "read", "wait", "stop")):
+            output = {"process_identity": identity, "status": "running"}
+            if index:
+                output.update({"exit_code": None, "chunk_b64": base64.b64encode(b"process-ready").decode()})
+            if output_change and index == output_change[0]:
+                output.update(output_change[1])
+            call = {
+                "toolCallId": f"call-{operation}", "toolName": f"local_process_{operation}",
+                "redactedArguments": json.dumps(arguments[index]), "executionOwner": coding.DESKTOP_OWNER,
+                "targetDeviceId": device, "status": coding.SUCCEEDED,
+                "sideEffectReceiptId": f"receipt-{operation}", "dispatchCommittedAt": {"seconds": "1"},
+                "result": json.dumps({"output": output}),
+            }
+            if call_change and index == call_change[0]:
+                call.update(call_change[1])
+            calls.append(call)
+            turns.append({
+                "state": "completed", "turnId": operation, "conversationId": "conversation",
+                "readback": {
+                    "diagnostics": {"replay": {"toolCalls": [call]}},
+                    "traces": {"entries": [{"turn": {"turn_id": operation}}]},
+                },
+            })
+        projected_identity = {
+            parts[0] + "".join(part.title() for part in parts[1:]): value
+            for key, value in identity.items() for parts in [key.split("_")]
+        }
+        row = {
+            "sessionId": identity["session_id"], "conversationId": "conversation",
+            "turnId": "start", "deviceId": device, "command": "python3", "args": arguments[0]["args"],
+            "status": 3, "endedAt": {"seconds": "2"}, "notificationDisposition": "suppressed",
+            "notificationTurnId": "", "processIdentity": projected_identity,
+            "processObservation": {
+                "identity": projected_identity, "status": 3, "sequence": "3",
+                "notificationSuppressed": True, "observedAt": {"seconds": "2"},
+            },
+        }
+        if row_change:
+            for key, value in row_change.items():
+                if key == "processObservation":
+                    row[key].update(value)
+                else:
+                    row[key] = value
+        original = {**calls[0], **(original_change or {})}
+        entries = [{"turn": {"turn_id": turn["turnId"]}} for turn in turns]
+        if forbidden_notification:
+            entries.append({"turn": {"turn_id": "forbidden-notification"}})
+        evidence = {
+            "terminalSessions": [row], "traces": {"entries": entries},
+            "messages": {"messages": [{"turnId": turn["turnId"], "role": "assistant"} for turn in turns]},
+            "diagnostics": {"replay": {"toolCalls": [original]}},
+        }
+        pending = copy.deepcopy(evidence)
+        pending_row = pending["terminalSessions"][0]
+        pending_row.update({"status": 1, "endedAt": None})
+        pending_row["processObservation"].update({"status": 1, "notificationSuppressed": False})
+        runner = SimpleNamespace(journey_evidence={}, station_readback={}, assertions=[])
+
+        def require(value, message):
+            if not value:
+                raise AssertionError(message)
+
+        def wait_until(predicate, label, *, timeout):
+            self.assertEqual(label, "original process termination and notification suppression")
+            self.assertEqual(timeout, 30)
+            for _ in range(3):
+                result = predicate()
+                if result is not None:
+                    return result
+            raise TimeoutError("original process remained running")
+
+        from tooling.acceptance.gates.agent import native_agent_runner as native
+        clock = [0.0]
+        readbacks = iter([pending, pending if remains_running else evidence,
+                          pending if remains_running else evidence])
+
+        def readback(_runner, _turn, *, timeout):
+            self.assertGreater(timeout, 0)
+            self.assertEqual(timeout, 30 - clock[0])
+            value = next(readbacks)
+            if readback_delay is not None:
+                clock[0] += readback_delay
+            return value
+
+        with patch.object(coding, "_send_and_read", side_effect=turns), \
+                patch.object(coding, "_turn_evidence", side_effect=readback), \
+                patch.object(coding.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(native.WAIT_TICK, "wait"):
+            coding._stop_process(
+                runner, device,
+                native.wait_until if readback_delay is not None else wait_until, require,
+            )
+        return runner
+
+    def test_async_stop_waits_for_original_worker_termination_and_suppression(self):
+        runner = self.execute()
+        self.assertEqual(runner.journey_evidence["processLifecycle"]["observedStatus"], 3)
+        self.assertIsNone(runner.journey_evidence["processLifecycle"]["observedExitCode"])
+        self.assertTrue(runner.journey_evidence["processLifecycle"]["notificationSuppressed"])
+        self.assertIn("processStop", runner.station_readback)
+
+    def test_each_operation_requires_the_original_tool_and_arguments(self):
+        for index in range(4):
+            for change in (
+                {"toolName": "local_shell_exec"},
+                {"redactedArguments": json.dumps({"session_id": "foreign-session"})},
+                {"targetDeviceId": "foreign-device"}, {"sideEffectReceiptId": ""},
+            ):
+                with self.subTest(index=index, change=change), self.assertRaises(AssertionError):
+                    self.execute(call_change=(index, change))
+
+    def test_running_resource_cannot_pass_as_stop_success(self):
+        with self.assertRaises(TimeoutError):
+            self.execute(remains_running=True)
+
+    def test_stop_cannot_fabricate_exit_zero_for_a_signalled_process(self):
+        with self.assertRaisesRegex(AssertionError, "fabricated an exit code"):
+            self.execute(output_change=(3, {"status": "killed", "exit_code": 0}))
+        self.execute(output_change=(3, {"status": "killed", "exit_code": None}))
+
+    def test_exact_arguments_do_not_treat_boolean_or_float_as_integer(self):
+        for change in (
+            {"session_id": "original-session", "cursor": False, "max_bytes": 8192},
+            {"session_id": "original-session", "cursor": 0, "max_bytes": 8192.0},
+        ):
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                self.execute(call_change=(1, {"redactedArguments": json.dumps(change)}))
+
+    def test_terminal_fact_and_suppression_are_independent_requirements(self):
+        for change in (
+            {"notificationDisposition": "pending"}, {"notificationTurnId": "forbidden"},
+            {"processObservation": {"notificationSuppressed": False}},
+            {"status": 4, "processObservation": {"status": 4}},
+            {"processObservation": {"status": 1}}, {"endedAt": None},
+            {"processObservation": {"sequence": "0"}}, {"deviceId": "foreign-device"},
+            {"args": ["-c", "different-command"]}, {"processIdentity": {"sessionId": "foreign"}},
+            {"processObservation": {"identity": {"sessionId": "foreign"}}},
+        ):
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                self.execute(row_change=change)
+
+    def test_notification_and_original_receipt_mutation_remain_refused(self):
+        for options in (
+            {"forbidden_notification": True}, {"original_change": {"result": "changed"}},
+            {"original_change": {"sideEffectReceiptId": "changed"}},
+            {"call_change": (3, {"sideEffectReceiptId": "receipt-start"})},
+        ):
+            with self.subTest(options=options), self.assertRaises(AssertionError):
+                self.execute(**options)
+
+    def test_final_readback_retains_all_original_dispatch_facts(self):
+        for change in (
+            {"targetDeviceId": "foreign-device"}, {"executionOwner": 0},
+            {"status": 0}, {"dispatchCommittedAt": None},
+            {"dispatchCommittedAt": {"seconds": "99"}},
+        ):
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                self.execute(original_change=change)
+
+    def test_slow_readback_cannot_cross_or_extend_original_deadline(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as native
+
+        for delay in (30, 119):
+            with self.subTest(delay=delay), self.assertRaisesRegex(
+                native.JourneyError, "timed out.*exceeded its deadline",
+            ):
+                self.execute(readback_delay=delay)
+        self.execute(readback_delay=10)
+
+    def test_remaining_budget_reaches_existing_native_harness(self):
+        runner = SimpleNamespace(harness=Mock(return_value={"observed": True}))
+        result = command._turn_evidence(
+            runner, {"turnId": "start", "conversationId": "conversation"}, timeout=7.5,
+        )
+        self.assertEqual(result, {"observed": True})
+        runner.harness.assert_called_once_with(
+            "getFoundationTurnEvidence",
+            {"turnId": "start", "conversationId": "conversation"}, timeout=7.5,
+        )
 
 
 class CodingOracleTests(unittest.TestCase):

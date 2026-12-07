@@ -20,34 +20,35 @@ import (
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 )
 
-type ProviderConfigService struct{}
+type ProviderConfigService struct {
+	runtimeModels *RuntimeModelCatalog
+	db            *gorm.DB
+}
 
 func NewProviderConfigService() *ProviderConfigService {
 	return &ProviderConfigService{}
 }
 
 type ProviderCreateRequest struct {
-	Scope             string
-	ActorPTID         string
-	ProviderID        string
-	DisplayName       string
-	BaseURL           string
-	Protocol          string
-	ConfigJSON        []byte
-	CLIAdapterID      string
-	BackendProviderID string
+	Scope        string
+	ActorPTID    string
+	ProviderID   string
+	DisplayName  string
+	BaseURL      string
+	Protocol     string
+	ConfigJSON   []byte
+	CLIAdapterID string
 }
 
 type ProviderUpdateRequest struct {
-	Scope             string
-	ActorPTID         string
-	ProviderID        string
-	Version           int64
-	DisplayName       *string
-	BaseURL           *string
-	Enabled           *bool
-	ConfigJSON        []byte
-	BackendProviderID *string
+	Scope       string
+	ActorPTID   string
+	ProviderID  string
+	Version     int64
+	DisplayName *string
+	BaseURL     *string
+	Enabled     *bool
+	ConfigJSON  []byte
 }
 
 type ProviderDeleteRequest struct {
@@ -128,9 +129,6 @@ func (s *ProviderConfigService) Materialize(ctx context.Context, req ProviderUpd
 	if req.Enabled != nil {
 		record.Enabled = *req.Enabled
 	}
-	if req.BackendProviderID != nil {
-		record.BackendProviderID = *req.BackendProviderID
-	}
 	if err := s.validateCLIProfile(ctx, record); err != nil {
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "invalid CLI profile", err)
 	}
@@ -144,8 +142,8 @@ func (s *ProviderConfigService) Materialize(ctx context.Context, req ProviderUpd
 		"id": record.ID, "scope": record.Scope, "actor_ptid": record.ActorPTID, "name": record.Name,
 		"display_name": record.DisplayName, "base_url": record.BaseURL, "config": record.Config,
 		"source_type": record.SourceType, "runtime_kind": record.RuntimeKind, "cli_command": record.CliCommand,
-		"cli_adapter_id": record.CLIAdapterID, "backend_provider_id": record.BackendProviderID,
-		"protocol": record.Protocol, "enabled": record.Enabled, "version": int64(1),
+		"cli_adapter_id": record.CLIAdapterID,
+		"protocol":       record.Protocol, "enabled": record.Enabled, "version": int64(1),
 		"access_revision": int64(0), "created_at": now, "updated_at": now,
 	})
 	if result.Error != nil {
@@ -196,20 +194,19 @@ func validateProviderConfiguration(providerID string, raw []byte) error {
 
 func newProviderRecord(req ProviderCreateRequest) *persistence.AgentProvider {
 	provider := &persistence.AgentProvider{
-		ID:                uuid.New().String(),
-		Scope:             requestProviderOwner(req.Scope, req.ActorPTID).Scope,
-		ActorPTID:         req.ActorPTID,
-		Name:              req.ProviderID,
-		DisplayName:       req.DisplayName,
-		BaseURL:           req.BaseURL,
-		Config:            req.ConfigJSON,
-		SourceType:        "custom",
-		RuntimeKind:       "http",
-		Protocol:          req.Protocol,
-		Enabled:           true,
-		Version:           1,
-		CLIAdapterID:      req.CLIAdapterID,
-		BackendProviderID: req.BackendProviderID,
+		ID:           uuid.New().String(),
+		Scope:        requestProviderOwner(req.Scope, req.ActorPTID).Scope,
+		ActorPTID:    req.ActorPTID,
+		Name:         req.ProviderID,
+		DisplayName:  req.DisplayName,
+		BaseURL:      req.BaseURL,
+		Config:       req.ConfigJSON,
+		SourceType:   "custom",
+		RuntimeKind:  "http",
+		Protocol:     req.Protocol,
+		Enabled:      true,
+		Version:      1,
+		CLIAdapterID: req.CLIAdapterID,
 	}
 
 	catalogID := req.ProviderID
@@ -235,6 +232,9 @@ func newProviderRecord(req ProviderCreateRequest) *persistence.AgentProvider {
 		if provider.Protocol == "" {
 			provider.Protocol = cp.Protocol
 		}
+		if req.CLIAdapterID != "" {
+			provider.Protocol = cp.Protocol
+		}
 	}
 
 	return provider
@@ -253,7 +253,7 @@ func providerUpdateIsNoop(provider *persistence.AgentProvider, req ProviderUpdat
 	if req.Enabled != nil && *req.Enabled != provider.Enabled {
 		return false
 	}
-	if req.BackendProviderID != nil && *req.BackendProviderID != provider.BackendProviderID {
+	if len(req.ConfigJSON) > 0 && provider.RuntimeKind == providerRuntimeCLI && provider.LegacyBackendProviderID != "" {
 		return false
 	}
 	if len(req.ConfigJSON) > 0 && !canonicalJSONEqual(provider.Config, req.ConfigJSON) {
@@ -322,27 +322,17 @@ func (s *ProviderConfigService) Update(ctx context.Context, req ProviderUpdateRe
 			fmt.Sprintf("version conflict: current=%d, submitted=%d", provider.Version, req.Version), nil)
 	}
 	proposed := provider
-	if req.BackendProviderID != nil {
-		proposed.BackendProviderID = *req.BackendProviderID
-	}
 	if req.BaseURL != nil {
 		proposed.BaseURL = *req.BaseURL
 	}
 	if req.ConfigJSON != nil {
 		proposed.Config = req.ConfigJSON
+		if provider.RuntimeKind == providerRuntimeCLI {
+			proposed.LegacyBackendProviderID = ""
+		}
 	}
 	if err := s.validateCLIProfile(ctx, &proposed); err != nil {
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "invalid CLI profile", err)
-	}
-
-	// A configuration save that changes no effective field must remain a
-	// no-op. Provider version participates in the pinned conversation
-	// runtime authority, so unconditional bumps wedged every bound
-	// conversation after an identical re-configuration.
-	if providerUpdateIsNoop(&provider, req) {
-		logger.Infof(ctx, "provider update unchanged, keeping version: actor_ptid=%s, provider=%s, version=%d",
-			req.ActorPTID, req.ProviderID, provider.Version)
-		return &provider, nil
 	}
 
 	// A configuration save that changes no effective field must remain a
@@ -372,8 +362,10 @@ func (s *ProviderConfigService) Update(ctx context.Context, req ProviderUpdateRe
 	if req.ConfigJSON != nil {
 		updates["config"] = req.ConfigJSON
 	}
-	if req.BackendProviderID != nil {
-		updates["backend_provider_id"] = *req.BackendProviderID
+	if req.ConfigJSON != nil && provider.RuntimeKind == providerRuntimeCLI {
+		// A deliberate native configuration save retires the legacy binding
+		// under the same record/version CAS. It never resolves its source.
+		updates["backend_provider_id"] = ""
 	}
 
 	result := db.WithContext(ctx).
@@ -458,6 +450,9 @@ func (s *ProviderConfigService) Delete(ctx context.Context, req ProviderDeleteRe
 }
 
 func (s *ProviderConfigService) getDB(ctx context.Context) (*gorm.DB, error) {
+	if s.db != nil {
+		return s.db.WithContext(ctx), nil
+	}
 	db, err := store.GetRDS(ctx, store.WithRDSDBName("agent"))
 	if err != nil {
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,

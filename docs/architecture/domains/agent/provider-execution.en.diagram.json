@@ -1,0 +1,41 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.provider-execution.en",
+  "module": "agent",
+  "viewpoint": "runtime-topology",
+  "layout": "topology",
+  "output": "provider-execution.en.svg",
+  "title": "Two Agent execution paths",
+  "canvas": {"width": 1580, "height": 780},
+  "edgeMeaning": "Dispatch arrows: green model calls, blue CLI execution",
+  "scene": {
+    "zones": [
+      {"id": "clients", "title": "Desktop / Mobile / Applet", "x": 44, "y": 280, "width": 210, "height": 180, "tone": "muted"},
+      {"id": "station", "title": "Station · one Agent domain", "x": 280, "y": 120, "width": 970, "height": 480, "tone": "neutral"},
+      {"id": "upstream", "title": "External model services", "x": 1270, "y": 120, "width": 280, "height": 480, "tone": "external"},
+      {"id": "management", "title": "Existing resource / artifacts", "x": 280, "y": 630, "width": 970, "height": 112, "tone": "muted"}
+    ],
+    "instances": [
+      {"id": "consumer", "role": "clients", "x": 64, "y": 330, "width": 170, "height": 80, "title": "Actor request", "caption": "Unified selection", "tone": "muted"},
+      {"id": "client", "role": "station", "x": 310, "y": 330, "width": 220, "height": 80, "title": "Agent service", "caption": "Turn · one event stream", "tone": "neutral"},
+      {"id": "runner", "role": "station", "x": 600, "y": 210, "width": 260, "height": 80, "title": "Peers Runner", "caption": "Approval · tools · model loop", "tone": "primary"},
+      {"id": "provider", "role": "station", "x": 950, "y": 210, "width": 260, "height": 80, "title": "Model Provider", "caption": "Generate · one model call", "tone": "primary"},
+      {"id": "runtime", "role": "station", "x": 600, "y": 450, "width": 260, "height": 80, "title": "Agent Runtime", "caption": "Resources · session · outputs", "tone": "secondary"},
+      {"id": "cli", "role": "station", "x": 950, "y": 450, "width": 260, "height": 80, "title": "CLI provider / agent", "caption": "Native loop and model config", "tone": "secondary"},
+      {"id": "http-api", "role": "upstream", "x": 1290, "y": 210, "width": 240, "height": 80, "title": "Model API", "caption": "One HTTP generation", "tone": "external"},
+      {"id": "cli-api", "role": "upstream", "x": 1290, "y": 450, "width": 240, "height": 80, "title": "Model API", "caption": "Configured by CLI provider", "tone": "external"},
+      {"id": "resources", "role": "management", "x": 310, "y": 670, "width": 430, "height": 56, "title": "Rules · Skills · Hooks · workspace", "caption": null, "tone": "muted"},
+      {"id": "process", "role": "management", "x": 780, "y": 670, "width": 430, "height": 56, "title": "Artifacts · versions · feedback", "caption": null, "tone": "muted"}
+    ],
+    "relations": [
+      {"from": "consumer", "to": "client", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "primary", "via": []},
+      {"from": "client", "to": "runner", "fromAnchor": "top", "toAnchor": "left", "label": "Peers run", "style": "primary", "via": [{"x": 420, "y": 250}]},
+      {"from": "client", "to": "runtime", "fromAnchor": "bottom", "toAnchor": "left", "label": "CLI run", "style": "secondary", "via": [{"x": 420, "y": 490}]},
+      {"from": "runner", "to": "provider", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "primary", "via": []},
+      {"from": "provider", "to": "http-api", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "primary", "via": []},
+      {"from": "runtime", "to": "cli", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "secondary", "via": []},
+      {"from": "cli", "to": "cli-api", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "secondary", "via": []}
+    ]
+  }
+}

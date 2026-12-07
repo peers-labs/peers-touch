@@ -1,0 +1,14 @@
+{
+  "canonicalSpec": "docs/architecture/domains/agent/provider-resources.zh.diagram.json",
+  "locale": "zh",
+  "status": "设计已确认 · 完整 CLI 接入待实施",
+  "intro": "图展示支持原生会话的首次执行：先固定 Turn 身份、准备获准资源，再提交输入启动；原生会话 ID 随真实事件返回后补入。执行结束后回收成果，再提交 Agent Turn 完成状态。",
+  "notes": [
+    "输入覆盖项目 AGENTS.md、Profile 规则、完整 Skills、Memory/Knowledge、附件、已有成果和工作区。不同资源仍由原 Owner 持版本和授权。",
+    "提供方负责原生 loader 与资源格式。已发送、已复制、实际载入和实际执行是不同事实；无法回读时不宣称资源已采用。",
+    "资源准备不要求提前取得原生 session ID。预建会话是可选能力；回执必须匹配执行器、配置、Turn 与 epoch，没有 session 能力时不伪造 ID。",
+    "成果事件只建立候选。真实内容、依赖和摘要核对成功后，才进入现有 Artifact 版本与反馈链；Peers Runner 也使用同一成果 Owner。",
+    "缺文件、越界或内容变化保持未回收/冲突状态，不创建空壳成功卡片。普通文件变化和日志不自动成为正式成果。",
+    "Conversation 按执行器、目标和配置版本保存绑定，A → B → A 重新校验后以新 epoch 恢复 A。取消可中断任意步骤；只清理所属临时资源，保留恢复所需和已回收成果。"
+  ]
+}

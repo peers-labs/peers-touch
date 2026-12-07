@@ -84,6 +84,10 @@ func (s *TurnAdmissionService) Edit(
 		if err := proto.Unmarshal(entry.RequestPayload, &input); err != nil {
 			return admissionInternal("decode queued turn for edit", err)
 		}
+		if input.GetProcessSource() != nil {
+			return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+				"process observations have immutable input and cannot be edited as user text", nil)
+		}
 		input.UserInput = request.GetUserInput()
 		nextPayload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&input)
 		if err != nil {

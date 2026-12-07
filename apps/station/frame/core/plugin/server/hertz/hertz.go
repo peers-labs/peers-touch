@@ -41,6 +41,10 @@ type Server struct {
 
 	lock    sync.RWMutex
 	started bool
+	stopped bool
+	stopErr error
+	runDone chan struct{}
+	runErr  error
 }
 
 // NewServer constructs a Hertz server.
@@ -54,6 +58,11 @@ func NewServer(opts ...option.Option) *Server {
 
 // Init initializes base server and Hertz engine.
 func (s *Server) Init(opts ...option.Option) error {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	if s.stopped {
+		return errors.New("hertz server is stopped")
+	}
 	err := s.BaseServer.Init(opts...)
 	if err != nil {
 		return err
@@ -117,21 +126,22 @@ func (s *Server) Handle(h server.Handler) error {
 	return nil
 }
 
-// Start starts base server and spins Hertz.
+// Start starts base server and the Hertz listener. Station owns process signals.
 func (s *Server) Start(ctx context.Context, opts ...option.Option) error {
 	s.lock.Lock()
 	defer s.lock.Unlock()
+	if s.stopped {
+		return errors.New("hertz server is stopped")
+	}
 	if s.started {
 		log.Errorf(ctx, "server already started!")
 		return nil
 	}
 
-	ctx, cancel := context.WithCancel(ctx)
 	s.Options().Apply(opts...)
 	err := s.BaseServer.Start()
 	if err != nil {
 		log.Errorf(ctx, "warmup baseServer error: %v", err)
-		cancel()
 		return err
 	}
 
@@ -147,7 +157,6 @@ func (s *Server) Start(ctx context.Context, opts ...option.Option) error {
 
 	s.hertz.OnShutdown = append(s.hertz.OnShutdown, func(hertzCtx context.Context) {
 		log.Infof(hertzCtx, "shutdown hertz")
-		cancel()
 	})
 
 	for _, handler := range s.Options().Handlers {
@@ -196,8 +205,17 @@ func (s *Server) Start(ctx context.Context, opts ...option.Option) error {
 		}
 	}
 
-	go s.hertz.Spin()
+	s.runDone = make(chan struct{})
+	go func() {
+		s.runErr = s.hertz.Run()
+		close(s.runDone)
+	}()
 	select {
+	case <-s.runDone:
+		if s.runErr == nil {
+			return errors.New("hertz listener exited during startup")
+		}
+		return fmt.Errorf("hertz listener exited during startup: %w", s.runErr)
 	// wait for server to start
 	// TODO maybe need a better way to wait for server to start
 	case <-time.After(time.Second * 3):
@@ -241,28 +259,43 @@ func CORSMiddleware() app.HandlerFunc {
 
 // Stop shuts down base server and Hertz engine.
 func (s *Server) Stop(ctx context.Context) error {
-	// Add fresh shutdown context with longer timeout
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	if s.stopped {
+		return s.stopErr
+	}
+	defer func() {
+		s.started = false
+		s.stopped = true
+	}()
+
+	// Use a fresh shutdown budget even when the runtime context is canceled.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	// First stop base server components
-	if err := s.BaseServer.Stop(shutdownCtx); err != nil {
-		return err
+	if s.BaseServer != nil {
+		s.stopErr = s.BaseServer.Stop(shutdownCtx)
 	}
-
-	// Then stop Hertz server with proper error handling
-	if err := s.hertz.Engine.Close(); err != nil {
-		return fmt.Errorf("hertz engine close error: %w", err)
+	if s.hertz == nil {
+		return s.stopErr
 	}
-
-	// Wait for server to actually stop with new context
-	select {
-	case <-shutdownCtx.Done():
-		if errors.Is(shutdownCtx.Err(), context.DeadlineExceeded) {
-			return fmt.Errorf("server shutdown timed out after 5s")
+	if s.hertz.IsRunning() {
+		err := s.hertz.Shutdown(shutdownCtx)
+		if err != nil || shutdownCtx.Err() != nil {
+			s.stopErr = errors.Join(s.stopErr, err, shutdownCtx.Err(), s.hertz.Close())
 		}
-		return nil
+	} else {
+		s.stopErr = errors.Join(s.stopErr, s.hertz.Close())
 	}
+	if s.runDone != nil {
+		select {
+		case <-s.runDone:
+			s.stopErr = errors.Join(s.stopErr, s.runErr)
+		case <-shutdownCtx.Done():
+			s.stopErr = errors.Join(s.stopErr, shutdownCtx.Err())
+		}
+	}
+	return s.stopErr
 }
 
 // Name returns the server identifier.
@@ -443,6 +476,11 @@ func (r *hertzResponse) SetHeader(key, value string) {
 
 func (r *hertzResponse) Write(b []byte) (int, error) {
 	r.prepareStreaming()
+	if r.streaming {
+		// The chunk writer retains bytes until Flush, but Response.Write and
+		// its net/http adapter expose io.Writer's caller-owned buffer contract.
+		b = bytes.Clone(b)
+	}
 	return r.ctx.Write(b)
 }
 
