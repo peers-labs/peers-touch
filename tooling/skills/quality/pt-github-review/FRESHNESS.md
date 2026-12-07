@@ -26,6 +26,14 @@ covered_docs:
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
 
+## 2026-12-07 Home Path Detection Boundary Review
+
+The portability rule now distinguishes user-home roots from relative path
+components such as `big-a/home/nginx/`. Real macOS, Linux and Windows roots,
+including file URLs, remain blocked; the macOS Shared exclusion is unchanged.
+The fixture-tree regression exercises both permitted and rejected paths.
+This corrects detection without changing the user-home portability policy.
+
 ## 2026-12-07 Skill Responsibility Groups Review
 
 Reviewed the nine-group navigation and the removal of AGENTS' duplicate Skill
