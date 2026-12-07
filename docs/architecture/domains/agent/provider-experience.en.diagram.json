@@ -1,0 +1,34 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.provider-experience.en",
+  "module": "agent",
+  "viewpoint": "runtime-topology",
+  "layout": "topology",
+  "output": "provider-experience.en.svg",
+  "title": "Separate setup, one Agent conversation experience",
+  "canvas": {"width": 1580, "height": 820},
+  "edgeMeaning": "Arrows: configuration and event projections, not execution",
+  "scene": {
+    "zones": [
+      {"id": "config", "title": "Settings · existing authority", "x": 44, "y": 130, "width": 400, "height": 620, "tone": "muted"},
+      {"id": "agent", "title": "Station · one Agent owner", "x": 490, "y": 130, "width": 480, "height": 620, "tone": "neutral"},
+      {"id": "client", "title": "Desktop / Mobile", "x": 1000, "y": 130, "width": 536, "height": 620, "tone": "neutral"}
+    ],
+    "instances": [
+      {"id": "http", "role": "config", "x": 74, "y": 220, "width": 340, "height": 80, "title": "Model connections", "caption": "Vendor · API key · endpoint · model", "tone": "primary"},
+      {"id": "cli", "role": "config", "x": 74, "y": 430, "width": 340, "height": 80, "title": "CLI Agent", "caption": "Supplier · install · native login", "tone": "secondary"},
+      {"id": "hooks", "role": "config", "x": 74, "y": 620, "width": 340, "height": 80, "title": "Agent → Hooks · one entry", "caption": "Global inheritance · Agent selection", "tone": "state"},
+      {"id": "catalog", "role": "agent", "x": 525, "y": 330, "width": 410, "height": 80, "title": "One authorized execution catalog", "caption": "Kind + record ID · existing owners", "tone": "neutral"},
+      {"id": "events", "role": "agent", "x": 525, "y": 620, "width": 410, "height": 80, "title": "One Turn and durable event stream", "caption": "Text · tools · approvals · output · Hooks", "tone": "state"},
+      {"id": "select", "role": "client", "x": 1035, "y": 330, "width": 466, "height": 80, "title": "One execution selector", "caption": "HTTP or CLI · applies next Turn", "tone": "neutral"},
+      {"id": "timeline", "role": "client", "x": 1035, "y": 620, "width": 466, "height": 80, "title": "One execution timeline", "caption": "Shared UI · real states · explicit limits", "tone": "state"}
+    ],
+    "relations": [
+      {"from": "http", "to": "catalog", "fromAnchor": "right", "toAnchor": "top", "label": null, "style": "primary", "via": [{"x": 730, "y": 260}]},
+      {"from": "cli", "to": "catalog", "fromAnchor": "right", "toAnchor": "bottom", "label": null, "style": "secondary", "via": [{"x": 730, "y": 470}]},
+      {"from": "catalog", "to": "select", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "primary", "via": []},
+      {"from": "events", "to": "timeline", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "event", "via": []}
+    ]
+  }
+}

@@ -1,11 +1,10 @@
 # ─── Go Tooling (Station) ────────────────────────────────────────
 
-.PHONY: fmt import vet check format style lint test-unit test-coverage lark-assertion-provider
+.PHONY: fmt import vet check format style lint test-unit test-coverage lark-plugin-tsp
 
-# Optional private SDK adapter; public Station/plugin builds do not depend on it.
-lark-assertion-provider:
-	@mkdir -p .local/bin
-	cd apps/station/lark-tsp-provider && GOWORK=off go build -o "$(CURDIR)/.local/bin/lark-tsp-provider" .
+# Optional plugin package; the official SDK is linked into the plugin backend.
+lark-plugin-tsp:
+	LARK_PLUGIN_TSP=1 /bin/bash tooling/plugins/build-lark-plugin.sh "$(if $(OUT),$(OUT),$(CURDIR)/build/plugins/lark)" "$(CURDIR)/apps/station/app"
 
 fmt:
 	cd apps/station/app && go fmt ./...

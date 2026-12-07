@@ -121,6 +121,7 @@ message ToolApprovalRequiredPayload {
   uint64 decision_revision = 8;
   google.protobuf.Timestamp expires_at = 9;
   string payload_hash = 10;
+  string approval_context = 11;
 }
 
 message ToolApprovalDecisionPayload {

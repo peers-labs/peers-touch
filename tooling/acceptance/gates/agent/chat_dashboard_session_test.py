@@ -3,11 +3,106 @@
 from __future__ import annotations
 
 import unittest
+import io
+import json
+import os
 from copy import deepcopy
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tooling.acceptance.gates.agent.chat_dashboard_session import ChatDashboardSession
+
+
+class DashboardTransportTests(unittest.TestCase):
+    def session(self):
+        read_fd, write_fd = os.pipe()
+        output = os.fdopen(read_fd, "rb", buffering=0)
+        self.addCleanup(output.close)
+        self.addCleanup(os.close, write_fd)
+        requests = []
+        responder = [None]
+
+        class Input(io.StringIO):
+            def write(inner, value):
+                request = json.loads(value)
+                requests.append(request)
+                if responder[0] is not None:
+                    response = responder[0](request)
+                    os.write(write_fd, json.dumps(response).encode() + b"\n")
+                return super().write(value)
+
+        session = ChatDashboardSession(SimpleNamespace(screenshots={}))
+        session.process = SimpleNamespace(stdin=Input(), stdout=output)
+        return session, write_fd, requests, responder
+
+    def test_timeout_refuses_cleanup_dispatch_until_original_response_is_drained(self):
+        session, _, requests, _ = self.session()
+        original = {"revision": "7", "grants": []}
+        session.model_access_fixtures["provider"] = {"original": original}
+        with patch("tooling.acceptance.gates.agent.chat_dashboard_session.CALL_TIMEOUT_SECONDS", 0.002):
+            with self.assertRaisesRegex(Exception, "response is pending"):
+                session.call("mutation")
+        with self.assertRaisesRegex(Exception, "further dispatch is refused"):
+            session.call("cleanup-native-cli")
+        self.assertEqual([request["action"] for request in requests], ["mutation"])
+        self.assertIs(session.model_access_fixtures["provider"]["original"], original)
+        self.assertEqual(session.pending_request, {"requestId": 1, "action": "mutation"})
+
+    def test_late_success_cannot_be_credited_to_failed_cleanup(self):
+        session, write_fd, requests, responder = self.session()
+        with patch("tooling.acceptance.gates.agent.chat_dashboard_session.CALL_TIMEOUT_SECONDS", 0.002):
+            with self.assertRaises(Exception):
+                session.call("mutation")
+        os.write(write_fd, b'{"requestId":1,"ok":true,"value":{"created":true}}\n')
+        responder[0] = lambda request: {
+            "requestId": request["requestId"], "ok": False, "error": "cleanup conflict",
+        }
+        with self.assertRaisesRegex(Exception, "cleanup conflict"):
+            session.call("cleanup-native-cli")
+        self.assertEqual([request["requestId"] for request in requests], [1, 2])
+        self.assertEqual(session.late_responses, [{
+            "requestId": 1, "action": "mutation", "ok": True, "error": None,
+        }])
+        self.assertIsNone(session.pending_request)
+
+    def test_partial_response_keeps_original_deadline_and_bytes(self):
+        session, write_fd, requests, responder = self.session()
+        os.write(write_fd, b'{"requestId":1,"ok":')
+        with patch("tooling.acceptance.gates.agent.chat_dashboard_session.CALL_TIMEOUT_SECONDS", 0.002):
+            with self.assertRaisesRegex(Exception, "response is pending"):
+                session.call("mutation")
+        self.assertEqual(session.response_buffer, b'{"requestId":1,"ok":')
+        os.write(write_fd, b'true,"value":null}\n')
+        responder[0] = lambda request: {
+            "requestId": request["requestId"], "ok": True, "value": {"cleaned": True},
+        }
+        self.assertEqual(session.call("cleanup"), {"cleaned": True})
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(session.response_buffer, b"")
+
+    def test_foreign_response_quarantines_transport_before_further_mutation(self):
+        session, _, requests, responder = self.session()
+        responder[0] = lambda request: {"requestId": request["requestId"] + 1, "ok": True}
+        with self.assertRaisesRegex(Exception, "identity differs"):
+            session.call("mutation")
+        with self.assertRaisesRegex(Exception, "quarantined"):
+            session.call("cleanup")
+        self.assertEqual(len(requests), 1)
+        self.assertIsNotNone(session.pending_request)
+
+    def test_failed_cleanup_reply_preserves_fixture_and_transport_for_retry(self):
+        session, _, requests, responder = self.session()
+        session.native_cli_prepared = True
+        responder[0] = lambda request: {
+            "requestId": request["requestId"], "ok": False, "error": "cleanup conflict",
+        }
+        original_process = session.process
+        with self.assertRaisesRegex(Exception, "cleanup conflict"):
+            session.stop()
+        self.assertIs(session.process, original_process)
+        self.assertTrue(session.native_cli_prepared)
+        self.assertFalse(session.process.stdin.closed)
+        self.assertEqual([request["action"] for request in requests], ["cleanup-native-cli"])
 
 
 class DashboardRestorationTests(unittest.TestCase):
@@ -193,6 +288,95 @@ class PersonalProviderPolicyTests(unittest.TestCase):
             session.restore_personal_provider_policy()
         self.assertIsNotNone(session.personal_provider_policy_fixture)
         self.assertTrue(policy["personal_providers_enabled"])
+
+
+class ModelGrantReuseTests(unittest.TestCase):
+    def session(self):
+        session = ChatDashboardSession(SimpleNamespace(actor_ptid="suite-actor"))
+        provider = {
+            "enabled": True,
+            "models": [{"id": name, "enabled": True} for name in ("model", "other-model")],
+        }
+        access = {
+            "provider_id": "provider", "revision": "7",
+            "grants": [{
+                "actor_ptid": "original-actor", "all_actors": False,
+                "model_id": "model", "all_models": False,
+            }],
+        }
+
+        def api(action, payload):
+            if action == "provider/get":
+                return {"provider": deepcopy(provider)}
+            if action == "credential/status":
+                return {"status": {"configured": True}}
+            if action == "access/get":
+                return {"access": deepcopy(access)}
+            self.assertEqual(action, "access/set")
+            self.assertEqual(payload["revision"], access["revision"])
+            access["grants"] = deepcopy(payload["grants"])
+            access["revision"] = str(int(access["revision"]) + 1)
+            return {}
+
+        session.api = Mock(side_effect=api)
+        return session, access
+
+    def test_repeated_actor_model_grant_reuses_one_mutation_and_one_restore_owner(self):
+        session, access = self.session()
+        original = deepcopy(access)
+        session.grant_existing_model("provider", "model")
+        fixture = session.model_access_fixtures["provider"]
+        # Server ordering is not a change to the original access authority.
+        access["grants"].reverse()
+        session.grant_existing_model("provider", "model")
+        self.assertIs(session.model_access_fixtures["provider"], fixture)
+        self.assertEqual(access["revision"], "8")
+        self.assertEqual(sum(call.args[0] == "access/set"
+                             for call in session.api.call_args_list), 1)
+        session.restore_model_access()
+        self.assertEqual(access["grants"], original["grants"])
+        self.assertEqual(access["revision"], "9")
+        self.assertEqual(session.model_access_fixtures, {})
+
+    def test_foreign_revision_grant_actor_or_model_refuses_reuse_without_mutation(self):
+        for change in ("revision", "grants", "actor", "model"):
+            with self.subTest(change=change):
+                session, access = self.session()
+                session.grant_existing_model("provider", "model")
+                fixture = session.model_access_fixtures["provider"]
+                if change == "revision":
+                    access["revision"] = "9"
+                elif change == "grants":
+                    access["grants"] = access["grants"][:1]
+                elif change == "actor":
+                    session.runner.actor_ptid = "other-actor"
+                requested = "other-model" if change == "model" else "model"
+                with self.assertRaisesRegex(Exception, "grant reuse refused"):
+                    session.grant_existing_model("provider", requested)
+                self.assertIs(session.model_access_fixtures["provider"], fixture)
+                self.assertEqual(sum(call.args[0] == "access/set"
+                                     for call in session.api.call_args_list), 1)
+
+    def test_lost_grant_acknowledgement_reuses_observed_mutation_and_restores_it(self):
+        session, access = self.session()
+        original = deepcopy(access)
+        original_api = session.api.side_effect
+
+        def lost_response(action, payload):
+            result = original_api(action, payload)
+            if action == "access/set":
+                raise RuntimeError("lost acknowledgement")
+            return result
+
+        session.api.side_effect = lost_response
+        with self.assertRaisesRegex(RuntimeError, "lost acknowledgement"):
+            session.grant_existing_model("provider", "model")
+        session.api.side_effect = original_api
+        session.grant_existing_model("provider", "model")
+        self.assertEqual(access["revision"], "8")
+        session.restore_model_access()
+        self.assertEqual(access["grants"], original["grants"])
+        self.assertEqual(session.model_access_fixtures, {})
 
 
 if __name__ == "__main__":

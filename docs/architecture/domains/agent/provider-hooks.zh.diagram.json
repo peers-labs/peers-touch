@@ -1,0 +1,43 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.provider-hooks.zh",
+  "module": "agent",
+  "viewpoint": "dynamic-flow",
+  "layout": "sequence",
+  "output": "provider-hooks.zh.svg",
+  "title": "Agent 生命周期与 Hook 触发顺序",
+  "canvas": {"width": 1680, "height": 1120},
+  "edgeMeaning": "从上到下是一轮正常执行；工具已授权、无需人工审批；会话开始与关闭在本轮之外",
+  "scene": {
+    "participants": [
+      {"id": "loop", "title": "Agent 执行循环", "tone": "primary"},
+      {"id": "model", "title": "模型", "tone": "neutral"},
+      {"id": "hooks", "title": "Agent Hooks", "tone": "state"},
+      {"id": "tool", "title": "工具执行", "tone": "secondary"},
+      {"id": "timeline", "title": "同一时间线", "tone": "neutral"}
+    ],
+    "messages": [
+      {"from": "loop", "to": "hooks", "label": "UserPromptSubmit · 用户输入", "at": 1, "style": "primary"},
+      {"from": "hooks", "to": "loop", "label": "允许输入；附获准上下文", "at": 2, "style": "return"},
+      {"from": "loop", "to": "model", "label": "模型调用", "at": 3, "style": "primary"},
+      {"from": "model", "to": "loop", "label": "返回工具请求", "at": 4, "style": "return"},
+      {"from": "loop", "to": "hooks", "label": "PreToolUse · 工具执行前", "at": 5, "style": "primary"},
+      {"from": "hooks", "to": "loop", "label": "允许调用；仍须有效授权", "at": 6, "style": "return"},
+      {"from": "loop", "to": "tool", "label": "已授权，实际执行工具", "at": 7, "style": "secondary"},
+      {"from": "tool", "to": "loop", "label": "返回真实成功结果", "at": 8, "style": "return"},
+      {"from": "loop", "to": "hooks", "label": "PostToolUse · 工具成功后", "at": 9, "style": "event"},
+      {"from": "hooks", "to": "loop", "label": "观察结果；附后续上下文", "at": 10, "style": "return"},
+      {"from": "loop", "to": "model", "label": "追加工具结果与上下文，继续调用", "at": 11, "style": "primary"},
+      {"from": "model", "to": "loop", "label": "返回答复，准备正常结束", "at": 12, "style": "return"},
+      {"from": "loop", "to": "hooks", "label": "Stop · 结束前判定", "at": 13, "style": "primary"},
+      {"from": "hooks", "to": "loop", "label": "允许结束", "at": 14, "style": "return"},
+      {"from": "loop", "to": "timeline", "label": "提交本轮完成状态；保留会话", "at": 15, "style": "event"}
+    ],
+    "fragments": [
+      {"kind": "region", "label": "输入", "startAt": 1, "endAt": 3, "tone": "primary"},
+      {"kind": "region", "label": "工具循环", "startAt": 4, "endAt": 11, "tone": "secondary"},
+      {"kind": "region", "label": "停止判定", "startAt": 12, "endAt": 15, "tone": "primary"}
+    ]
+  }
+}

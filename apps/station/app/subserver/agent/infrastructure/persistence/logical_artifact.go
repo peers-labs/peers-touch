@@ -1,6 +1,10 @@
 package persistence
 
-import "time"
+import (
+	"time"
+
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
+)
 
 // LogicalArtifact connects the immutable versions of one task result
 // (TW-D3). Rows are never version-bearing themselves; current_version_id
@@ -40,6 +44,7 @@ type ArtifactVersion struct {
 	IdempotencyKey        string    `gorm:"not null;type:varchar(100);default:'';index"`
 	SourceToolCallID      string    `gorm:"not null;type:varchar(100);default:'';index"`
 	SourceTurnArtifactID  string    `gorm:"not null;type:varchar(64);default:'';index"`
+	ResourceBundleJSON    string    `gorm:"not null;type:text;default:''"`
 	ClaimPayloadHash      string    `gorm:"not null;type:varchar(64);default:''"`
 	ClaimCreatesArtifact  bool      `gorm:"not null;default:false"`
 	CreatedBy             string    `gorm:"not null;type:text"`
@@ -56,6 +61,8 @@ type ArtifactVersionBody struct {
 	ContentType string    `gorm:"not null;type:varchar(100)"`
 	Body        []byte    `gorm:"not null;type:bytea"`
 	CreatedAt   time.Time `gorm:"not null;autoCreateTime"`
+	// Read projection only. Resource bytes stay in the existing OSS owner.
+	ResourceBodies []*model.ArtifactResourceBody `gorm:"-"`
 }
 
 func (ArtifactVersionBody) TableName() string { return "agent_artifact_version_bodies" }

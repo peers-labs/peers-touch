@@ -6,6 +6,18 @@ import type { AgentAttachmentSourceInput } from './desktop_api';
 export function parseAgentAttachmentSource(value: unknown): AgentAttachmentSourceInput | null {
   try {
     const source = fromJson(AgentAttachmentSourceSchema, value as JsonValue);
+    if (source.logicalArtifactVersionId) {
+      if (!/^[0-9a-f]{64}$/.test(source.sourceSha256)
+        || source.logicalArtifactVersionId.trim() !== source.logicalArtifactVersionId
+        || source.logicalArtifactVersionId.length > 128 || /[\u0000-\u001f\u007f]/.test(source.logicalArtifactVersionId)
+        || source.workspaceRelativePath || source.side !== AgentAttachmentSourceSide.UNSPECIFIED
+        || source.sourceRevision || source.sourceArtifactId || source.startLine || source.endLine) return null;
+      return {
+        workspace_relative_path: '', source_sha256: source.sourceSha256,
+        side: 'AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED', source_revision: '',
+        start_line: 0, end_line: 0, logical_artifact_version_id: source.logicalArtifactVersionId,
+      };
+    }
     const toolSnapshot = source.side === AgentAttachmentSourceSide.BEFORE || source.side === AgentAttachmentSourceSide.AFTER;
     if (!source.workspaceRelativePath || !/^[0-9a-f]{64}$/.test(source.sourceSha256)
       || ![AgentAttachmentSourceSide.WORKTREE, AgentAttachmentSourceSide.BASE,

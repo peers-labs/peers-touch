@@ -2,7 +2,7 @@
 // Build-time generator for the architecture diagram readers.
 //
 // Source of truth:  apps/official-site/architecture/<slug>.<locale>.json
-//                   (archify candidate JSON, authored and reviewed in git)
+//                   (Archify candidate or canonical repository spec reference)
 // Generated output: apps/official-site/public/architecture-assets/<slug>.<locale>.html
 //                   (self-contained readers, gitignored; Astro copies public/ into dist/)
 //
@@ -16,12 +16,16 @@ import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { discoverDiagramSpecs, renderDiagram } from '../../../tooling/scripts/architecture/diagram-render.mjs';
+import { renderProviderReader, renderProviderReview } from './provider-reader.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, '..');
 const sourceDir = join(appRoot, 'architecture');
 const outputDir = join(appRoot, 'public', 'architecture-assets');
 const archifyBin = join(appRoot, 'tools', 'archify', 'bin', 'archify.mjs');
+const canonicalSpecs = new Map(discoverDiagramSpecs().map(spec => [spec.source, spec]));
+const providerReview = [];
 
 const SLUGS = [
   'product-world',
@@ -35,6 +39,10 @@ const SLUGS = [
   'crypto',
   'secret-provisioning',
   'agent-execution',
+  'provider-plugins',
+  'provider-contract',
+  'provider-experience',
+  'provider-hooks',
   'applet-runtime',
   'contracts',
   'deployment',
@@ -47,6 +55,7 @@ const SLUGS = [
   'journey-cross-station',
   'journey-send-verdict',
   'journey-agent-execution',
+  'journey-agent-resources',
   'journey-realtime-call',
   'journey-group-call',
 ];
@@ -89,12 +98,25 @@ try {
     'workflow',
     'dataflow',
     'lifecycle',
+    'class',
   ]);
   for (const locale of LOCALES) {
     for (const slug of SLUGS) {
       const candidate = JSON.parse(
         readFileSync(join(sourceDir, `${slug}.${locale}.json`), 'utf8'),
       );
+      if (candidate.canonicalSpec) {
+        const spec = canonicalSpecs.get(candidate.canonicalSpec);
+        if (!spec || candidate.locale !== locale || !Array.isArray(candidate.notes)) {
+          throw new Error(`${slug}.${locale}: invalid canonical diagram reference`);
+        }
+        writeFileSync(join(outputDir, `${slug}.${locale}.html`),
+          renderProviderReader(candidate, spec));
+        writeFileSync(join(outputDir, spec.output), renderDiagram(spec));
+        if (locale === 'zh') providerReview.push({ candidate, spec });
+        rendered += 1;
+        continue;
+      }
       const diagramType = candidate.diagram_type || 'architecture';
       if (!supportedTypes.has(diagramType)) {
         throw new Error(
@@ -122,6 +144,8 @@ try {
 } finally {
   rmSync(tmpDir, { recursive: true, force: true });
 }
+writeFileSync(join(outputDir, 'provider-design-review.zh.html'),
+  renderProviderReview(providerReview));
 
 process.stdout.write(
   `rendered ${rendered} architecture readers -> public/architecture-assets\n`,

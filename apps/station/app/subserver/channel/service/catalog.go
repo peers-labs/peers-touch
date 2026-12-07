@@ -11,9 +11,9 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/peers-labs/peers-touch/station/app/infrastructure/pluginruntime"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginpkg"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginruntime"
 )
 
 // Lifecycle states.
@@ -52,8 +52,9 @@ type Catalog struct {
 	installer *pluginpkg.Installer
 	handshake time.Duration
 
-	mu      sync.Mutex
-	running map[string]*pluginruntime.State
+	mu          sync.Mutex
+	lifecycleMu sync.Mutex
+	running     map[string]*pluginruntime.State
 
 	// hostMethods are attached to every freshly started process so plugin
 	// -> host RPCs (inboundEvent/connectionStatus/getCredential) work after
@@ -96,7 +97,7 @@ func (c *Catalog) RunningState(id string) *pluginruntime.State {
 }
 
 // ImportFromDirectory installs and registers a plugin from a local directory.
-// It starts disabled; call Enable separately so a bad import never starts a process.
+// A new plugin starts disabled; re-import preserves its existing runtime intent.
 func (c *Catalog) ImportFromDirectory(ctx context.Context, src string) (PluginView, error) {
 	pkg, err := c.installer.ImportDirectory(src)
 	if err != nil {
@@ -145,7 +146,12 @@ func (c *Catalog) register(_ context.Context, pkg *pluginpkg.InstalledPackage) (
 		return PluginView{}, fmt.Errorf("lookup plugin: %w", err)
 	default:
 		record.UpdatedAt = now
-		if err := c.db.Save(&record).Error; err != nil {
+		// Package metadata cannot overwrite the operator's enable/disable
+		// choice or the lifecycle observations owned by mark and recovery.
+		if err := c.db.Model(&existing).Select(
+			"name", "version", "provider_kind", "description", "root_dir", "exec_path",
+			"capabilities", "protocol_min", "protocol_max", "installed_at", "updated_at",
+		).Updates(&record).Error; err != nil {
 			return PluginView{}, fmt.Errorf("update plugin registration: %w", err)
 		}
 	}
@@ -177,6 +183,8 @@ func (c *Catalog) Get(id string) (PluginView, error) {
 // Enable spawns the plugin process, completes the initialize handshake, and
 // marks it active. A failed handshake marks the record failed.
 func (c *Catalog) Enable(ctx context.Context, id string) (PluginView, error) {
+	c.lifecycleMu.Lock()
+	defer c.lifecycleMu.Unlock()
 	record, err := c.load(id)
 	if err != nil {
 		return PluginView{}, err
@@ -205,6 +213,8 @@ func (c *Catalog) Enable(ctx context.Context, id string) (PluginView, error) {
 		pluginID := id
 		hostHandler := handler
 		state.OnMethod(method, func(callCtx context.Context, params json.RawMessage) (any, error) {
+			callCtx, cancel := context.WithTimeout(callCtx, 3*time.Second)
+			defer cancel()
 			return hostHandler(
 				pluginruntime.WithPluginIdentity(callCtx, pluginID),
 				params,
@@ -223,6 +233,8 @@ func (c *Catalog) Enable(ctx context.Context, id string) (PluginView, error) {
 
 // Disable stops the process and marks the record disabled.
 func (c *Catalog) Disable(_ context.Context, id string) (PluginView, error) {
+	c.lifecycleMu.Lock()
+	defer c.lifecycleMu.Unlock()
 	c.mu.Lock()
 	state, ok := c.running[id]
 	delete(c.running, id)

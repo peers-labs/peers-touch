@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,11 +14,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 )
 
-func TestExecutorCancellationTerminatesProcessGroup(t *testing.T) {
+func TestRunProcessCancellationTerminatesProcessGroup(t *testing.T) {
 	root := t.TempDir()
 	childPIDPath := filepath.Join(root, "child.pid")
 	commandPath := writeExecutable(t, root, "provider", `#!/bin/sh
@@ -27,21 +26,14 @@ child_pid=$!
 printf '%s\n' "$child_pid" > "$1"
 wait "$child_pid"
 `)
-	executor := NewExecutor(&WorkspaceManager{BaseDir: filepath.Join(root, "workspaces")})
-	executor.Timeout = 5 * time.Second
-	executor.TerminationGrace = 20 * time.Millisecond
-
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		_, err := executor.Execute(ctx, &ExecuteRequest{
-			ActorPTID: "actor-1",
-			Command:   []string{commandPath, childPIDPath},
-			Messages: []domain.Message{
-				{Role: domain.MessageRoleUser, Content: "hello"},
-			},
-		}, nil)
+		_, err := RunProcess(ctx, ProcessRequest{
+			Command: []string{commandPath, childPIDPath}, Workspace: root,
+			Environment: os.Environ(), Timeout: 5 * time.Second, TerminationGrace: 20 * time.Millisecond,
+		}, func(_ context.Context, stdout io.Reader) error { _, err := io.Copy(io.Discard, stdout); return err })
 		result <- err
 	}()
 
@@ -96,11 +88,17 @@ wait
 `)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	command := exec.CommandContext(ctx, commandPath, childPIDPath)
-	PrepareCommand(command)
-	defer CleanupCommand(command)
 	result := make(chan error, 1)
-	go func() { _, err := command.CombinedOutput(); result <- err }()
+	go func() {
+		_, err := RunProcess(ctx, ProcessRequest{
+			Command: []string{commandPath, childPIDPath}, Workspace: root,
+			Environment: os.Environ(), TerminationGrace: 20 * time.Millisecond,
+		}, func(_ context.Context, stdout io.Reader) error {
+			_, err := io.Copy(io.Discard, stdout)
+			return err
+		})
+		result <- err
+	}()
 	deadline := time.Now().Add(time.Second)
 	for {
 		if _, err := os.Stat(childPIDPath); err == nil {
@@ -124,7 +122,7 @@ wait
 	waitForProcessExit(t, childPID, time.Second)
 }
 
-func TestExecutorNormalExitTerminatesRemainingProcessGroup(t *testing.T) {
+func TestRunProcessNormalExitTerminatesRemainingProcessGroup(t *testing.T) {
 	root := t.TempDir()
 	childPIDPath := filepath.Join(root, "child.pid")
 	commandPath := writeExecutable(t, root, "provider", `#!/bin/sh
@@ -133,21 +131,16 @@ child_pid=$!
 printf '%s\n' "$child_pid" > "$1"
 printf '%s\n' '{"type":"done","content":"complete"}'
 `)
-	executor := NewExecutor(&WorkspaceManager{BaseDir: filepath.Join(root, "workspaces")})
-	executor.TerminationGrace = 20 * time.Millisecond
-
-	result, err := executor.Execute(context.Background(), &ExecuteRequest{
-		ActorPTID: "actor-1",
-		Command:   []string{commandPath, childPIDPath},
-		Messages: []domain.Message{
-			{Role: domain.MessageRoleUser, Content: "hello"},
-		},
-	}, nil)
+	var output strings.Builder
+	_, err := RunProcess(context.Background(), ProcessRequest{
+		Command: []string{commandPath, childPIDPath}, Workspace: root,
+		Environment: os.Environ(), TerminationGrace: 20 * time.Millisecond,
+	}, func(_ context.Context, stdout io.Reader) error { _, err := io.Copy(&output, stdout); return err })
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if result.Content != "complete" {
-		t.Fatalf("Execute() content = %q, want complete", result.Content)
+	if !strings.Contains(output.String(), "complete") {
+		t.Fatalf("RunProcess() output = %q", output.String())
 	}
 
 	childPID := readProcessID(t, childPIDPath)
@@ -159,9 +152,16 @@ printf '%s\n' '{"type":"done","content":"complete"}'
 
 func TestSuperviseProcessStopsGraceWaitWhenProcessCompletes(t *testing.T) {
 	command := exec.Command("sh", "-c", "trap '' TERM; sleep 30")
-	configureProcessGroup(command)
+	group, err := prepareRunProcessGroup(command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer group.close()
 	if err := command.Start(); err != nil {
 		t.Fatalf("start process: %v", err)
+	}
+	if err := group.attach(command.Process); err != nil {
+		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		_ = killProcessGroup(command.Process)
@@ -170,9 +170,9 @@ func TestSuperviseProcessStopsGraceWaitWhenProcessCompletes(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	processDone := make(chan struct{})
-	supervisorDone := superviseProcess(
+	supervisorDone := superviseRunProcessGroup(
 		ctx,
-		command.Process,
+		group,
 		processDone,
 		2*time.Second,
 	)

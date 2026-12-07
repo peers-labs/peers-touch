@@ -461,6 +461,19 @@ SIGINT 记录为 `OWNER_INTERRUPTED`，不归类为 timeout。Gate 内中断先�
 和结果发布；初始化或发布中断通过相同独立停止 owner 保存完整范围。
 所有路径保留现有预算，停止下游调度。Launcher 的输出回调仅在其真实
 终止检查完成后报告 process cleanup；中断本身不证明远端资源已释放。
+Launcher 在非主线程串行读取 stdout/stderr，接收 SIGINT 和工作时限的主线程
+等待结果。子进程启动后，仅在线程启动的短临界区暂存 SIGINT/SIGALRM
+的可调用处理器通知；在修改处理器前登记恢复动作，读取 Owner 确定后恢复
+原处理器并交付通知。该窗口不改变 OS signal mask，原忽略/默认处理行为
+也不改变。其他线程收到的信号仍经过同一 Python 处理器。取消前尚未启动
+读取时，原 cleanup owner 接管并启动读取。取消后仍由原 Launcher 终止
+进程，并在原 cleanup 尾部内等待输出读取完成；读取未完成时不得并发重试
+`communicate`，超时后的重试也在非主线程内执行。这样主线程中断
+不会丢掉管道已读出、尚未写入 Python 缓冲的字节。只有进程终止、后代确认
+和输出读取均完成后才能报告 process cleanup 通过。
+cleanup 期间的再次中断会强制终止，并在同一剩余尾部内完成输出读取；
+原 cleanup deadline 到期直接保持失败，不得捕获该期限后再使用
+Launcher 的局部期限延长等待。
 Provisioner 与 Runtime Cell 的嵌套 Launcher 清理失败保留原 typed exception。
 Runner 将其单独记入 `provisioningProcessCleanup`，继续反向清理已取得资源；
 Environment/Cell 清理成功不能将总清理改记为通过。即使没有 Session 或

@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
+import plistlib
 from pathlib import Path
 import subprocess
 import shutil
@@ -18,6 +19,58 @@ from tooling.acceptance.input_owners import installed_inputs
 
 
 class InstalledInputsTest(unittest.TestCase):
+    def test_application_bundle_closes_all_files_modes_and_safe_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp).resolve() / "Observed.app"
+            (app / "Contents/MacOS").mkdir(parents=True)
+            binary = app / "Contents/MacOS/actual"
+            binary.write_bytes(b"exact-executable")
+            binary.chmod(0o755)
+            info = {
+                "CFBundleIdentifier": "com.peers.touch.desktop.dev2",
+                "CFBundleExecutable": "actual", "CFBundlePackageType": "APPL",
+            }
+            with (app / "Contents/Info.plist").open("wb") as stream:
+                plistlib.dump(info, stream)
+            cache = app / "Contents/Resources/node_modules/.vite"
+            cache.mkdir(parents=True)
+            content = cache / "resource"
+            content.write_bytes(b"resource")
+            link = app / "Contents/Resources/resource-link"
+            link.symlink_to("node_modules/.vite/resource")
+            descriptor = installed_inputs.application_bundle_input(app)
+            installed_inputs.verify_application_bundle(descriptor, binary)
+            for mutation in ("bytes", "mode", "extra", "missing", "link"):
+                before = content.read_bytes()
+                mode = content.stat().st_mode & 0o777
+                if mutation == "bytes":
+                    content.write_bytes(b"changed")
+                elif mutation == "mode":
+                    content.chmod(0o600)
+                elif mutation == "extra":
+                    (app / "extra").mkdir()
+                elif mutation == "missing":
+                    link.unlink()
+                else:
+                    link.unlink()
+                    link.symlink_to(binary)
+                with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                    installed_inputs.verify_application_bundle(descriptor, binary)
+                content.write_bytes(before)
+                content.chmod(mode)
+                if (app / "extra").exists():
+                    (app / "extra").rmdir()
+                if not link.is_symlink():
+                    link.symlink_to("node_modules/.vite/resource")
+                elif mutation == "link":
+                    link.unlink()
+                    link.symlink_to("node_modules/.vite/resource")
+            for executable in ("../escape", "", ".", "nested/path"):
+                with (app / "Contents/Info.plist").open("wb") as stream:
+                    plistlib.dump({**info, "CFBundleExecutable": executable}, stream)
+                with self.subTest(executable=executable), self.assertRaises(ValueError):
+                    installed_inputs.application_bundle_input(app)
+
     def test_git_template_bytes_and_selection_are_material(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

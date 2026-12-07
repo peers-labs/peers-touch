@@ -416,14 +416,11 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
                 },
             }
         )
-        if live_upstream:
-            self.forward_live_request(live_upstream, request_body, request_number)
-            return
-        if (self.fixture.reject_invalid_credentials_with_401
+        if (not live_upstream and self.fixture.reject_invalid_credentials_with_401
             and self.headers.get("Authorization") != f"Bearer {self.fixture.api_key}"):
             self.send_error(401, "Credential revoked")
             return
-        if (
+        if not live_upstream and (
             payload.get("stream") is not True
             or (
                 not self.fixture.terminal_only
@@ -443,6 +440,9 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
             if not response_gate.wait(timeout=self.fixture.response_gate_timeout_seconds):
                 self.send_error(504)
                 return
+        if live_upstream:
+            self.forward_live_request(live_upstream, request_body, request_number)
+            return
         if self.fixture.disconnect_requests and not follow_up:
             self.connection.shutdown(socket.SHUT_RDWR)
             self.connection.close()

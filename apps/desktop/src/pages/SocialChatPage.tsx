@@ -340,9 +340,9 @@ export function SocialChatPage() {
       {/* Unified 300px rail: Segmented 消息/联系人 header lives inside
           ChatSessionList; contacts render in the same rail and open
           conversations directly. */}
-      <div className="sc-catalog-guide" data-drawer-catalog data-drawn={pose.catalogInteractive}
-        inert={!pose.catalogInteractive || !!assembly.leaf || assembly.leafProgress > 0 || (assembly.open && assembly.navigation < 1)}
-        aria-hidden={!pose.catalogInteractive || !!assembly.leaf || assembly.leafProgress > 0 || (assembly.open && assembly.navigation < 1)}>
+      <div className="sc-catalog-guide" data-drawer-catalog data-drawn={pose.catalogDrawn}
+        inert={!pose.catalogInteractive}
+        aria-hidden={!pose.catalogInteractive}>
       <ChatSessionList
         compact={compactRail}
         toolsCompact={pose.catalogToolsCompact}

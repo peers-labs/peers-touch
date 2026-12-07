@@ -7,20 +7,32 @@ owns:
   - apps/desktop/src-tauri/src/application/tools/
   - apps/desktop/src-tauri/src/application/terminal/
   - apps/desktop/src-tauri/src/application/desktop_executor_worker/fenced_executor.rs
+  - apps/desktop/src-tauri/src/application/desktop_executor_worker/local_executor.rs
+  - apps/desktop/src-tauri/src/application/desktop_executor_worker/supervisor.rs
+  - apps/desktop/src-tauri/src/application/computer_use/
+  - apps/desktop/src-tauri/build.rs
+  - apps/desktop/src-tauri/src/interface/tauri_commands/computer_use.rs
+  - apps/desktop/src/services/computerUseControl.ts
   - apps/desktop/src-tauri/src/application/plugins/
   - apps/desktop/src/components/composer/WorkspaceSelector
   - apps/desktop/src/components/messages/ToolCallCard.tsx
   - apps/desktop/src/components/messages/AssistantMessage.resources.test.tsx
   - apps/station/app/subserver/agent/service/builtin_tool_contracts
+  - apps/station/app/subserver/agent/service/capability_backfill_service.go
   - apps/station/app/subserver/agent/service/authorized_capability_set.go
   - apps/station/app/subserver/agent/service/terminal_process
   - apps/station/app/subserver/agent/service/review_service.go
   - apps/station/app/subserver/agent/service/review_credential_test.go
+  - apps/station/app/subserver/agent/service/provider_anthropic
+  - apps/station/app/subserver/agent/service/prompt_caching_service.go
   - apps/station/app/subserver/agent/service/turn_admission_process.go
   - apps/station/app/subserver/agent/service/turn_process_source.go
   - apps/station/app/subserver/agent/service/plugin_capability_adapter.go
   - tooling/acceptance/gates/agent/workspace_coding_journey
   - tooling/acceptance/gates/agent/workspace_command_journey.py
+  - tooling/acceptance/gates/agent/computer_use_journey.py
+  - tooling/acceptance/provisioners/windows_desktop_broker.py
+  - tooling/scripts/computer-use/
 referenced-by: []
 related:
   - ../../architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md
@@ -34,8 +46,9 @@ review-cadence: on-change
 
 ## What must hold
 
-[UT-D01–UT-D04](../../architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md)
-govern the directory, file operations, background resources and plugin adapters.
+[UT-D01–UT-D05](../../architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md)
+govern the directory, file operations, background resources, plugin adapters
+and native computer use.
 Changes MUST preserve those original execution owners. A declaration, installed
 package or lifecycle observation MUST NOT become another permission owner or
 another Tool execution path.
@@ -115,8 +128,162 @@ matching result IDs; a disallowed or repeated call ID fails before another
 side effect. XML text cannot become an alternate Review tool protocol.
 Actor/Agent/Turn metadata, the original registry dispatcher, auxiliary budget,
 deadline and nudge outcomes remain with their existing owners.
+Selected CLI reviews use the original Runtime owner and an invocation-scoped
+MCP transport. They MUST retain the Turn's immutable Provider record,
+configuration/adapter versions, requesting Actor and Agent. Current access is
+rechecked before launch and every native tool call. A recreated same-named
+Provider is not that record. CLI reviews MUST NOT lease another HTTP model,
+resume the foreground session, parse XML or redispatch completed actions.
+Native wire request IDs retain real result correlation. Duplicate IDs,
+malformed batches, disallowed tools and exhausted limits fail before additional
+side effects; a failed channel cannot admit subsequent writes. Timeout and
+channel/workspace cleanup failures remain failed Review outcomes, including
+when the execution context has expired.
+Numeric request identity MUST match the SDK's interpreted integer. Normalize
+equivalent zero spellings for replay/cancellation; reject integers outside the
+SDK's lossless float64 range before dispatch.
+MCP SDK callbacks MUST restore the admitted Review and HTTP-request lifetime;
+SDK context detachment must not permit late dispatch. Close drains admitted
+requests and callbacks before workspace cleanup and outcome capture. A
+noncooperative callback produces a bounded cleanup failure, not a claim that
+all work was joined. SDK HTTP/JSON-RPC rejection latches channel failure;
+discovery is connected only after a successful tools/list exchange.
+Native Review and Generate share a client request-ID ownership namespace.
+Duplicate or pre-cancelled calls cannot cancel another admitted invocation;
+cancellation uses the invocation's cloned identity.
+Every selected model adapter must preserve that native contract in both plain
+and cached requests. Anthropic uses tool_use and tool_result blocks with the
+original IDs; cached requests annotate those same blocks, not a second text
+projection. Malformed native response input is a format failure, not a request
+to retry or rotate a valid credential. Stream fragments never dispatch tools;
+only fully stopped, validated blocks become pending calls.
+Complete malformed envelopes and field types receive that same format verdict;
+transport truncation and cancellation retain their original errors.
+Content blocks require an explicit nonempty canonical type before tool selection.
+Missing/null/empty types and null blocks invalidate the complete batch before
+any sibling executes; typed non-tool blocks remain forward compatible.
+Stream block starts use the same check before accepting a block.
+Response and history validate the same canonical call identity before execution, without
+trimming IDs between a call and its result. `message_stop` ends block acceptance;
+active blocks or later mutations cannot repair an invalid terminal sequence.
+Anthropic's ordered text blocks retain request-local system/resource input at
+its original position in both cache modes. They never move a verified exit
+observation into the opening prompt or create a durable user message.
+
+The Desktop consumer of Cua's Swift bridges must link the macOS system runtime
+search path `/usr/lib/swift` through its original `build.rs`. The official worker
+already declares that path; its runpaths do not propagate to the consuming
+Desktop executable or test binary. Verify both without injected `DYLD_*`
+variables; a successful compilation cannot prove that either executable loads.
+
+An unbundled `acceptance-webdriver` executable can have no Tauri resource
+directory. Its host must resolve the prepared worktree worker before checking
+the same manifest and binary digest. Debug builds share that rule; packaged
+builds retain their bundle directory and cannot select a worktree worker.
+An existing bundled manifest remains authoritative even when invalid.
+
+Computer Use changes must also preserve UT-D05's resource boundary. A native
+window reference belongs to the original Turn attempt; another attempt cannot
+reuse it to deliver input. Review screenshot delivery through the original
+receipt and artifact transport, then compare its bytes with the next live
+model request. A description or an uploaded filename cannot prove that path.
+The native result converter must place typed text and resource references in
+`output.contents`, where the original Station continuation validates them.
+Top-level typed contents can leave a successful screenshot receipt and stored
+bytes while preventing the next model request. Fix the converter's envelope;
+do not add another Station reader or bypass original source validation.
+The control window only projects the original native resource. Automatic
+appearance must preserve OS focus; hiding must retain the original task.
+Local worker retirement and Station cancellation remain separate observations.
+The complete control projection belongs to its native session, Turn and attempt.
+Polling, native events and command responses may retain completion or cancellation
+acknowledgement only for that same identity. A new task in the same conversation
+replaces those fields. A recoverable tool refusal leaves the native resource
+controllable; Stop remains available until resource retirement or original task
+settlement. Missing resources and the last action's unavailable result are not
+the same state.
+Native registry readers must collect strong bridge owners before releasing
+`BRIDGES`, then inspect and drop them outside that lock. Filtering an upgraded
+weak owner under the registry can synchronously run its last-reference shutdown.
+Mirror capture and cached-frame reads retain that same original bridge and
+session before acquiring attachment or view locks. Final eligibility reads the
+retained session directly; another weak upgrade inside publication can trigger
+shutdown that attempts to clear the already-locked view.
+A missing acknowledgement cannot authorize a new worker for the retired scope,
+and an unknown action outcome cannot become an automatic input retry.
+Pause proof must observe another original ToolCall waiting while the native
+resource's last admitted call remains unchanged. The resource snapshot records
+that call only after the original receipt-start callback succeeds, under the
+same lock that acknowledges pause. This observation cannot settle a ToolCall
+or become another Task state. Keyboard-control proof reads actual OS focus
+before posting keys; it must not activate the control inside its focus check.
+Native key posting can return before the window processes the event. During
+control navigation, observe each trusted key-down and key-up and let default
+focus traversal settle before posting the next key. Reading Resume while a
+previous Tab remains queued can send Enter to Stop. The original Journey must
+retain native Tab/Enter, its navigation bound and the task-state assertion;
+event observation must not focus an element or manufacture an activation.
+Establish the editor baseline while the original request recorder holds the
+first matching live request, then release that unchanged request to the vendor.
+Checking only after Send races model execution and cannot establish a
+before-appearance baseline. The request barrier must time out explicitly;
+it cannot substitute a model response or admit native actions.
+That baseline must also use the Native adapter's actual window stack to prove
+the editor's input point belongs to the editor. A foreground PID alone cannot
+detect a main document window that remains above it. Apply Acceptance design
+§4.12's ordinary window-tier rule at the Desktop initializer rather than
+changing native Tool input or restoring focus inside the oracle.
+Document geometry reads retain the original discovered PID and window number.
+A second document in the same editor process must not make the owned fixture
+ambiguous or redirect its observation. An absent or duplicate exact match
+remains a failure; the Journey never closes another document to prepare itself.
+Windows focus probes run through the original broker's console-free
+`pythonw.exe` from the selected Python installation. A temporary console can
+become the reported foreground process and exit before the next observation.
+Reject a missing console-free interpreter before allocating a probe; do not
+restore focus to hide probe interference.
+
+The shared keyboard schemas and original native converter must expose Cua's
+per-call `delivery_mode`, with background as the default and foreground only
+when explicitly requested. Windows posted Ctrl+A/Ctrl+S can insert literal
+`a`/`s` without updating the modifier state seen by an application's
+accelerators. Observation of that effect permits a caller-selected foreground
+chord through the existing Cua system-input route; it never permits an
+automatic fallback or replay of an unknown outcome.
+Before image-delivery assertions, require the original Turn to have completed.
+Retain the original live request audit even on failure. A Turn stopped by a
+repeated-call budget has no continuation for its last screenshot; reporting
+that as changed image bytes hides the actual native-input failure.
+
+The worker producer must use the same project-selected compiler that it records
+in the binary manifest. Passing an absolute Cargo manifest path does not require
+changing the command's working directory. Entering the dependency checkout can
+activate its own `rust-toolchain.toml`, silently change the compiler and attempt
+an installation in an immutable build image. Keep compiler selection with the
+project build owner and consume the pinned upstream lockfile.
+The SDK's dependency closure is smaller than the worker executable's closure.
+A sparse source cache prepared only for the SDK cannot qualify the worker.
+Retain the pinned worker's path dependencies and embedded assets from that
+same commit, including shared home, telemetry and agent-setup crates and their
+bundled skills. Those shared crates declare Rust 1.95; the native image must
+select a compatible compiler before becoming immutable.
 
 ## How to verify
+
+- The original Rust Computer Use suite includes barrier-controlled last-owner
+  retirement during registry snapshot collection and mirror publication. Both
+  must finish within the bound and reap the original pipe worker. The native
+  Journey separately reads the actual menu-bar title before and after an
+  unchanged admitted ToolCall; a renderer state or paused title cannot prove
+  the current running tool.
+- `computer_use_journey_test.NativeQueuedKeyboardTests` reproduces delayed
+  native key delivery, missing key-up and Enter arriving at the wrong control.
+  The original native CUA Journey must still resume the same paused task with
+  actual Tab/Enter after explicit reopen.
+- Desktop `computerUseControl.test.tsx` drives the original control subscription
+  through two tasks in one conversation, native events and control replies.
+  `ComputerUseSurface.test.tsx` checks usable Stop after a recoverable refusal
+  in both task and floating presentation, and its absence without a session.
 
 - `python3 packages/agent-tool-contracts/generate.py --check` checks the
   Station projection against the only authored builtin asset.
@@ -171,6 +338,17 @@ deadline and nudge outcomes remain with their existing owners.
   the original trace-list shape. Pending output must wait; duplicate Turns,
   nonempty protocol user input, changed resource output or exit and altered
   original receipts must fail.
+- Run `workspace_coding_journey_test.ProcessStopOracleTests`. Start/read/wait/stop
+  must retain each original method and arguments. A successful Stop receipt
+  may still report running; the original Station resource must subsequently
+  retain the worker's killed-tree observation and notification suppression.
+  Running/unknown state, unsuppressed observation, a notification Turn, foreign
+  identity or changed original start result cannot pass. This controlled
+  regression remains source evidence; the original native Journey proves the
+  real process lifecycle.
+  Final start readback must retain its original device, execution owner,
+  success and dispatch timestamp. The same absolute Stop deadline bounds each
+  native readback; a result arriving at or after it cannot pass or extend it.
 - Run `TestReviewRateLimitPreservesCredentialForNextAuthorizedCall`. The
   original Review performs a real HTTP 429 exchange, retains its failure and
   the credential, and the next authorized call uses that same credential.
@@ -179,3 +357,54 @@ deadline and nudge outcomes remain with their existing owners.
   calls, registered schemas, result linkage, original actor metadata and
   single execution. Mixed disallowed batches and repeated IDs must fail
   before additional writes, with the original Review failure retained.
+- Run the original `agent-computer-use-native-e2e` Journey through
+  `acceptance-run.py` with the qualified native Runtime Cell. Require actual
+  editor bytes, original screenshot hashes in live model input, the same Turn
+  through pause/hide/reopen/resume and separate local/Station stop outcomes.
+  During pause, retain a pending original call and verify unchanged admission.
+  Compare editor focus before automatic appearance and after it, then use real
+  keyboard navigation after explicit reopen.
+  Compilation and prototype screenshots do not establish these assertions.
+- Run the original Rust `application::computer_use::tools::tests` suite.
+  The media regression checks the complete native result envelope, exact PNG
+  bytes and original artifact source retained by the resource registry.
+  Keyboard delivery checks background defaults, explicit foreground
+  forwarding, invalid modes and foreign window refusal.
+- Run `computer_use_journey_test.NativeImageTerminalFailureTests`; the
+  failed Turn must retain its actual request audit and terminal reason
+  without claiming screenshot delivery.
+- Run `node tooling/scripts/computer-use/prepare-driver.mjs --profile dev`
+  through the existing native build owner. The recorded compiler and target
+  must match that owner's selected toolchain; a dependency's toolchain override
+  must not trigger an installation in the immutable runtime image.
+- Run `TestCLIReviewNativeMemorySkillAndAuthority`. Independent CLI/plugin
+  executables using the public SDK and official MCP client must write Memory,
+  create and patch Skill through original owners, retain review provenance,
+  consume the original auxiliary budget and release private workspaces.
+  Revocation/configuration changes, foreign tool requests, exhausted budget and
+  a deadline must retain failures without HTTP fallback or foreground replay.
+  This is native channel evidence, not live vendor or client Journey proof.
+- Run `TestNativeToolsPreservesWireIdentityAndRefusesReplay` for exact MCP
+  response IDs, original owner results, wrong tokens, duplicate calls,
+  malformed batches and exhausted limits. Run the SDK `TestNativeReview*`
+  tests with race detection and goleak for declarations, actual results and
+  cancellation of the original task.
+- Run `TestReviewAnthropicNativeToolCallsPreserveOriginalExecutionAndLinkage`
+  and `TestAnthropicStreamNativeToolCalls`. Both cache modes must execute the
+  original Memory/Skill owners once, retain provenance and result IDs, and
+  refuse malformed or disallowed batches before writes. Incomplete streams
+  and consumer cancellation cannot return completed tool requests.
+- The same Review test rejects numeric/missing/padded/colliding IDs, malformed
+  envelopes and invalid JSON with one request/reservation and zero writes.
+  Mixed valid calls plus missing/null/empty block types or null blocks must
+  retain a failed Review with zero Memory/Skill writes in both cache modes.
+  Malformed-only blocks must make one request/reservation without retry.
+  The stream test stops malformed blocks without later input deltas and must
+  return a typed format error with no completed calls. Explicit typed non-tool
+  blocks remain accepted in HTTP and streaming paths.
+  `TestAnthropicResponseTransportTruncationPreservesCause` distinguishes a
+  failed HTTP body from a malformed complete envelope.
+- `TestAnthropicStreamNativeToolCalls` rejects early/duplicate terminal events
+  and post-stop block changes. `TestProcessSourceProviderInputFollowsHistoryBeforeCurrentToolPairs`
+  checks the exact verified exit input after history and before current read
+  results through both plain and cached Anthropic HTTP requests.

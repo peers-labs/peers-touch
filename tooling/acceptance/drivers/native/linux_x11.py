@@ -369,7 +369,8 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
         for entry in Path(f"/proc/{process_id}/environ").read_bytes().split(b"\0"):
             key, separator, value = entry.partition(b"=")
             if separator and key in {
-                b"HOME", b"XDG_RUNTIME_DIR", b"DBUS_SESSION_BUS_ADDRESS", b"PT_ACTOR_ROOT",
+                b"HOME", b"XDG_CONFIG_HOME", b"XDG_DATA_HOME", b"XDG_RUNTIME_DIR",
+                b"DBUS_SESSION_BUS_ADDRESS", b"PT_ACTOR_ROOT",
             }:
                 environment[key.decode()] = value.decode()
         root = Path(environment.get("PT_ACTOR_ROOT", ""))

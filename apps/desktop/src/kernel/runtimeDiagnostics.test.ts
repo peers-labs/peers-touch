@@ -64,13 +64,50 @@ describe('native diagnostic observations', () => {
     expect(result).toBe(failure);
     const native = nativeInvoke.mock.calls.find(([command]) => command === 'chat_send')!;
     expect(native[1]).toBe(args);
-    expect(native[2]?.headers).toMatchObject({ 'existing-header': 'kept' });
+    expect(new Headers(native[2]?.headers).get('existing-header')).toBe('kept');
     const records = nativeInvoke.mock.calls.filter(([command]) => command === 'runtime_diagnostics_record');
     expect(JSON.stringify(records)).not.toContain(args.input.privateText);
     const observations = records.map(([, payload]) => (payload as { input: Record<string, unknown> }).input);
     expect(observations[0].operationId).toBe(observations[1].operationId);
     expect(observations[0].commandId).toBe(observations[1].commandId);
     expect(observations[1]).toMatchObject({ kind: 'command_completed', outcome: 'rejected' });
+  });
+
+  it.each([
+    { label: 'object', headers: { 'existing-header': 'kept' } },
+    { label: 'Headers', headers: new Headers({ 'existing-header': 'kept' }) },
+    { label: 'tuples', headers: [['existing-header', 'kept']] as [string, string][] },
+    { label: 'prototype-named object', headers: JSON.parse('{"__proto__":"kept"}') as Record<string, string> },
+    { label: 'prototype-named Headers', headers: new Headers([['__proto__', 'kept']]) },
+    { label: 'prototype-named tuples', headers: [['__proto__', 'kept']] as [string, string][] },
+  ])('retains caller headers supplied as $label while diagnostics are installed', async ({ headers }) => {
+    install();
+    const args = { input: { message: 'original' } };
+    const result = { ok: true };
+    nativeInvoke.mockImplementation(async command => command === 'chat_send' ? result : undefined);
+    expect(await diagnosticInvoke('chat_send', args, { headers })).toBe(result);
+    const native = nativeInvoke.mock.calls.find(([command]) => command === 'chat_send')!;
+    expect(native[1]).toBe(args);
+    const forwarded = new Headers(native[2]?.headers);
+    const callerHeader = Object.getOwnPropertyDescriptor(headers, '__proto__')
+      || new Headers(headers).has('__proto__') ? '__proto__' : 'existing-header';
+    expect(forwarded.get(callerHeader)).toBe('kept');
+    expect(forwarded.get('0')).toBeNull();
+    expect(forwarded.get('x-peers-operation-id')).toBeTruthy();
+    expect(forwarded.get('x-peers-command-id')).toBeTruthy();
+    const caller = Symbol.iterator in Object(headers) ? new Headers(headers) : new Headers(Object.entries(headers));
+    expect(caller.get(callerHeader)).toBe('kept');
+  });
+
+  it('preserves the original no-options invocation and explicit diagnostic bypass', async () => {
+    const args = { input: { message: 'original' } };
+    nativeInvoke.mockResolvedValueOnce('before-install');
+    expect(await diagnosticInvoke('chat_send', args)).toBe('before-install');
+    expect(nativeInvoke).toHaveBeenLastCalledWith('chat_send', args);
+    install();
+    nativeInvoke.mockClear();
+    await diagnosticInvoke('runtime_diagnostics_read', args);
+    expect(nativeInvoke).toHaveBeenCalledExactlyOnceWith('runtime_diagnostics_read', args);
   });
 
   it('links only the active event and never borrows a recent click for background commands', async () => {

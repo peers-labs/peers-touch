@@ -1,9 +1,9 @@
 # Station Dockerfile — multi-stage build
 # Build: from project root, e.g. docker build -f tooling/docker/station.Dockerfile .
 
-ARG BUILDER_IMAGE=golang:1.24.6@sha256:8d9e57c5a6f2bede16fe674c16149eee20db6907129e02c4ad91ce5a697a4012
+ARG BUILDER_IMAGE=golang:1.26-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0
 ARG BASE_IMAGE=ubuntu:22.04@sha256:0a9887931b0e38af2e3487ed39e29436b0535c4f3f52e57745baaf79d1898956
-ARG GO_VERSION=1.24.6
+ARG GO_VERSION=1.26.0
 
 # ─── Stage 1: Builder ─────────────────────────────────────────────────────────
 FROM ${BUILDER_IMAGE} AS builder
@@ -43,6 +43,7 @@ COPY apps/station/frame/core/plugin/native/go.mod apps/station/frame/core/plugin
 COPY apps/station/frame/core/plugin/store/rds/postgres/go.mod apps/station/frame/core/plugin/store/rds/postgres/go.sum ./station/frame/core/plugin/store/rds/postgres/
 COPY apps/station/frame/core/plugin/store/rds/sqlite/go.mod apps/station/frame/core/plugin/store/rds/sqlite/go.sum ./station/frame/core/plugin/store/rds/sqlite/
 COPY apps/applets/ ./applets/
+COPY packages/sdk/go/go.mod packages/sdk/go/go.sum /packages/sdk/go/
 
 WORKDIR /src/station/app
 RUN go mod download
@@ -53,9 +54,12 @@ WORKDIR /src
 COPY apps/station/app/ ./station/app/
 COPY apps/station/frame/ ./station/frame/
 COPY apps/applets/ ./applets/
+COPY packages/sdk/go/ /packages/sdk/go/
 COPY tooling/plugins/build-lark-plugin.sh ./tooling/plugins/build-lark-plugin.sh
 
-RUN /src/tooling/plugins/build-lark-plugin.sh \
+ARG LARK_PLUGIN_TSP=0
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    LARK_PLUGIN_TSP="${LARK_PLUGIN_TSP}" /src/tooling/plugins/build-lark-plugin.sh \
     /out/plugins/lark \
     /src/station/app
 

@@ -186,6 +186,51 @@ func (f toolDispatchFixture) seedTurnAuthority(
 	}
 }
 
+// Direct-model recovery uses the same admitted message/call pair as production.
+// A ToolCall record or receipt alone cannot supply model history.
+func (f toolDispatchFixture) seedContinuationToolInput(t *testing.T, proposal ToolBatchProposal) {
+	t.Helper()
+	entries := make([]toolCallEntry, 0, len(proposal.Calls))
+	for _, call := range proposal.Calls {
+		entries = append(entries, toolCallEntry{ProviderCallID: call.ToolCallID,
+			ToolName: call.ToolName, Arguments: string(call.Arguments)})
+	}
+	calls, err := marshalProviderToolCalls(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Transaction(func(tx *gorm.DB) error {
+		var turn persistence.AgentTurn
+		if err := tx.First(&turn, "id = ?", proposal.TurnID).Error; err != nil {
+			return err
+		}
+		input := stringValue(turn.UserInput)
+		if input == "" {
+			input = "continue the original task"
+		}
+		userID, assistantID, branch := generateID("msg"), generateID("msg"), "original-"+proposal.TurnID
+		for index, content := range []string{input, "original tool request"} {
+			sequence, err := nextMessageSeqTx(tx, proposal.ConversationID)
+			if err != nil {
+				return err
+			}
+			message := &persistence.AgentMessage{ID: userID, ConversationID: proposal.ConversationID,
+				TurnID: &proposal.TurnID, Role: string(domain.MessageRoleUser), Status: "completed",
+				Content: &content, BranchID: &branch, Seq: sequence, CreatedAt: f.now, UpdatedAt: f.now}
+			if index == 1 {
+				message.ID, message.Role, message.ParentMessageID, message.ToolCallsJSON =
+					assistantID, string(domain.MessageRoleAssistant), &userID, calls
+			}
+			if err := tx.Create(message).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (f toolDispatchFixture) signRequest(
 	t *testing.T,
 	request proto.Message,
@@ -3322,15 +3367,24 @@ func TestToolDispatchServiceDeleteAfterStationClaimPausesAtDispatchCommit(t *tes
 	go func() {
 		executed <- turnService.executeReadyStationTools(context.Background())
 	}()
-	if _, err := scenarios.WaitBarrier(
-		context.Background(),
-		fixture.actorID,
-		&model.WaitCapabilityAcceptanceBarrierRequest{
-			ScenarioHandle: prepared.GetScenarioHandle(),
-			Barrier:        capabilityBarrierDeleteDispatchRace,
-		},
-	); err != nil {
-		t.Fatalf("wait dispatch-first binding-delete barrier: %v", err)
+	barrierCtx, stopBarrier := context.WithCancel(context.Background())
+	defer stopBarrier()
+	barrierReached := make(chan error, 1)
+	go func() {
+		_, err := scenarios.WaitBarrier(barrierCtx, fixture.actorID,
+			&model.WaitCapabilityAcceptanceBarrierRequest{
+				ScenarioHandle: prepared.GetScenarioHandle(),
+				Barrier:        capabilityBarrierDeleteDispatchRace,
+			})
+		barrierReached <- err
+	}()
+	select {
+	case err := <-barrierReached:
+		if err != nil {
+			t.Fatalf("wait dispatch-first binding-delete barrier: %v", err)
+		}
+	case err := <-executed:
+		t.Fatalf("Station execution ended before binding-delete barrier: %v", err)
 	}
 	select {
 	case err := <-executed:
@@ -4630,6 +4684,7 @@ func TestTurnServiceResumeReadyToolContinuation(t *testing.T) {
 	authority.AttemptID = attempt.ID
 	authority.ToolBatchID = "batch-1"
 	authority.Calls[0].ToolCallID = "tool-call-1"
+	fixture.seedContinuationToolInput(t, authority)
 	if _, err := fixture.service.ProposeAuthorizedBatch(
 		context.Background(),
 		authority,
@@ -4751,6 +4806,7 @@ func TestTurnServiceResumeCommittedContinuationAfterBindingDeletion(t *testing.T
 	authority.Provider = "test-provider"
 	authority.Model = "test-model"
 	resolver := fixture.seedPinnedRuntimeAuthority(t, authority, 0)
+	fixture.seedContinuationToolInput(t, authority)
 	if _, err := fixture.service.ProposeAuthorizedBatch(
 		context.Background(),
 		authority,
@@ -5030,6 +5086,7 @@ func TestTurnServiceLifecycleCancellationPreservesResumedContinuation(t *testing
 			t.Fatalf("seed %s: %v", name, err)
 		}
 	}
+	fixture.seedContinuationToolInput(t, authority)
 	if _, err := fixture.service.ProposeAuthorizedBatch(
 		context.Background(),
 		authority,

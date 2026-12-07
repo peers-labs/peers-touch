@@ -60,9 +60,14 @@ count. Desktop `chatRuntime` consumes live, recovery and visible-history facts
 into one headless scope-bound projection. Snapshot body never replaces ordered
 text. Repeated delivery is idempotent; incomplete new records remain loading or
 unavailable. Only verified eventless history uses an explained legacy view.
-Markdown and code actions bind segment bytes; copy/export bind row order;
+Markdown and code actions bind segment bytes; export binds row order;
 feedback and artifact versions bind persistent message IDs. The U06 temporary
 comparison stream and flag are removed during this cutover.
+
+The user confirmed on 2026-12-05 that ordinary Copy writes only the final
+answer, while Export retains the entire Turn in original event order. This
+updates the Copy action above; ordered reading, recovery and the immutable
+event ledger keep their existing owners.
 
 ## MCA-D01: Station Owns The Canonical Single-Agent Kernel
 

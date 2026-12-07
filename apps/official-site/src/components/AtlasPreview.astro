@@ -1,5 +1,7 @@
 ---
 import ArchitectureDiagram from './ArchitectureDiagram.astro';
+import providerOwnership from '../../../../docs/architecture/domains/agent/provider-ownership.en.diagram.json';
+import providerResources from '../../../../docs/architecture/domains/agent/provider-resources.en.diagram.json';
 
 interface Props {
   locale: 'en' | 'zh';
@@ -34,6 +36,8 @@ const copy = zh
         ['crypto', '整体加密架构', '端到端内容、传输链路、静态与部署密钥三层分治；每层复用唯一加密底层，不重复造。'],
         ['secret-provisioning', '部署密钥配给安全管道', 'Bridge 等 Class B 密钥的五段密文/明文边界，以及目标主机 root 这一显式信任边界。'],
         ['agent-execution', 'Agent 执行架构', 'Session 与 Turn 的权威归 Agent Domain；具体落在 Station 还是 Client Capability，显式声明。'],
+        ['provider-plugins', 'Model Provider 与 CLI Agent（设计修订）', '模型调用与原生执行分开；资源和成果使用已有 Owner，CLI 内部模型连接归提供方。'],
+        ['provider-contract', '资源、执行与成果的职责', '项目规则、Skills、工作区、原生接入与 Artifacts 各有唯一 Owner，模型接口保持最小。'],
         ['applet-runtime', 'Applet 运行时架构', 'Lynx 沙箱、类型化 Bridge、带权限的 Host Capability Gateway 与 Station Service。'],
         ['contracts', '共享契约底座', 'Proto 是唯一语义真源，TS、Rust、Go 的 Binding 都由它派生，本身不是在线服务。'],
         ['deployment', '运行时与部署拓扑', 'Client 的安装形态、Station 与 Relay 的互斥角色、状态 Provider 与外部服务。'],
@@ -48,11 +52,12 @@ const copy = zh
         ['journey-cross-station', '跨 Station 的持久社交投递', '源站 Accepted、目标站 Committed、接收设备 Visible，是三个不同的完成时刻。'],
         ['journey-send-verdict', '发送准入与送达判定', '同一发送意图只准入一条消息；Accepted 不是送达，回执给事实、60 秒/24 小时视野给可升级的本地判断。'],
         ['journey-agent-execution', '执行位置显式的 Agent Turn', '权威始终留在 Agent Domain，执行时明确派发给 Station Adapter 或 Client Capability。'],
+        ['journey-agent-resources', 'CLI 资源交付与成果回收', '按版本和授权交付原生资源，读取真实输出并进入已有 Artifact 版本、查看和反馈链。'],
         ['journey-realtime-call', '一对一音视频通话', '呼叫与协商走 SSE 密封信封，DTLS-SRTP 媒体端到端直连、TURN 兜底，信令与媒体分离。'],
         ['journey-group-call', '群组音视频通话', 'Home Station 校验成员并换取 LiveKit Token，媒体单点上行、由 SFU 分发，房间事件仍走 SSE。'],
       ],
       evidenceTitle: '证据边界',
-      evidence: '全部架构图都锁定在源码快照 9f32b700。在节点检视器里可以直接跳到该 Revision 的对应源码行。它能证明结构与职责划分，但不等于生产部署、业务 Journey 或多节点运行已经通过当前验收。',
+      evidence: 'Model Provider / CLI 三张图来自 Agent 模块已确认的 canonical spec，CLI 职责收敛、资源交付和 Hooks 已有源码实现。Agent 执行图和共享契约图保留 cf1b76a0，其余图保留 9f32b700。生成 HTML 展示结构与职责；真实厂商执行、原生 Journey 与正式验收须由各自的当前源码证据证明。',
     }
   : {
       title: 'A multicenter product on one open network.',
@@ -80,6 +85,8 @@ const copy = zh
         ['crypto', 'Cryptography architecture', 'Three layers — end-to-end content, transport, and at-rest/deployment secrets — each reusing one crypto substrate.'],
         ['secret-provisioning', 'Deployment secret provisioning pipeline', 'The five ciphertext/plaintext stages for Class B secrets like the bridge key, with the host root as an explicit trust boundary.'],
         ['agent-execution', 'Agent execution architecture', 'Agent Domain owns sessions and turns while placement explicitly selects Station or Client Capability.'],
+        ['provider-plugins', 'Model Provider and CLI Agent (design amendment)', 'Model calls and native execution stay separate. Existing services own resources and artifacts; CLI providers own model configuration.'],
+        ['provider-contract', 'Resource, execution and artifact owners', 'Project rules, Skills, workspace resources, native loading and Artifacts have distinct owners; the model contract stays minimal.'],
         ['applet-runtime', 'Applet runtime architecture', 'Lynx sandbox, typed Bridge, permissioned Host Capability Gateway and Station service.'],
         ['contracts', 'Shared contract substrate', 'Proto owns semantics; TS, Rust and Go bindings are derived artifacts, not online services.'],
         ['deployment', 'Runtime and deployment topology', 'Client installs, exclusive Station/Relay roles, state providers and external services.'],
@@ -94,11 +101,12 @@ const copy = zh
         ['journey-cross-station', 'Durable cross-Station social delivery', 'Accepted at source, committed at target and visible on receiver device are distinct boundaries.'],
         ['journey-send-verdict', 'Send admission and the delivery verdict', 'One intent admits one message; acceptance is not delivery. Receipts supply facts and 60s/24h horizons supply revocable local judgment.'],
         ['journey-agent-execution', 'Agent turn with explicit execution placement', 'Agent Domain retains authority while dispatching a Station adapter or Client Capability.'],
+        ['journey-agent-resources', 'CLI resource handoff and artifact intake', 'Deliver authorized versions, collect actual output bytes and enter the existing artifact version and feedback chain.'],
         ['journey-realtime-call', '1:1 voice and video calls', 'Ringing and negotiation use sealed SSE envelopes while DTLS-SRTP media flows end-to-end directly with TURN fallback; signaling and media stay separate.'],
         ['journey-group-call', 'Group voice and video calls', 'The Home Station verifies membership and mints a LiveKit token; media uploads once to the SFU for distribution, while room events stay on SSE.'],
       ],
       evidenceTitle: 'Evidence boundary',
-      evidence: 'Every diagram is bound to pinned source snapshot 9f32b700. Node inspectors link to verified source lines at that revision. This proves structure and responsibility, not production deployment, business Journey acceptance or multi-node runtime proof.',
+      evidence: 'The three Model Provider / CLI views consume accepted canonical Agent specs. CLI consolidation, resource handoff and Hooks have source implementations. Agent execution and shared-contract views retain cf1b76a0; other views retain 9f32b700. Readers show structure and responsibilities; live vendor execution, native Journeys and formal acceptance each require current-source evidence.',
     };
 
 /* SVG viewBox artboards of the generated readers; frame geometry is
@@ -115,8 +123,10 @@ const DIAGRAM_VIEWBOX: Record<string, [number, number]> = {
   crypto: [1248, 682],
   'secret-provisioning': [1302, 482],
   'agent-execution': [1300, 492],
+  'provider-plugins': [1580, 780],
+  'provider-contract': [providerOwnership.canvas.width, providerOwnership.canvas.height],
   'applet-runtime': [1300, 472],
-  contracts: [1018, 542],
+  contracts: [1388, 542],
   deployment: [1108, 546],
   'release-burn-flow': [953, 1009],
   'bootstrap-meta-layers': [1180, 626],
@@ -127,6 +137,7 @@ const DIAGRAM_VIEWBOX: Record<string, [number, number]> = {
   'journey-cross-station': [1085, 688],
   'journey-send-verdict': [1053, 888],
   'journey-agent-execution': [1067, 688],
+  'journey-agent-resources': [providerResources.canvas.width, providerResources.canvas.height],
   'journey-realtime-call': [920, 882],
   'journey-group-call': [1085, 801],
 };

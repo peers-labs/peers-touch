@@ -585,7 +585,7 @@ export function installAcceptanceHarness(): void {
         backupExists: recovery.exists,
         restoring: recovery.restoring,
         loading: recovery.loading,
-        error: recovery.error,
+        error: recovery.statusError ?? recovery.operationError?.message ?? null,
       };
     },
 

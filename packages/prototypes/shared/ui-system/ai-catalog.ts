@@ -14,6 +14,8 @@ export interface AiCatalog {
 export const modelKey = (providerId: string, modelId: string) => JSON.stringify([providerId, modelId]);
 
 export const INITIAL_PROVIDERS: Provider[] = [
+  { id: 'ark', name: 'Ark', kind: 'direct', enabled: true, apiKey: 'prototype-key', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    models: [{ id: 'doubao-seed-2.1-pro', name: 'Doubao Seed 2.1 Pro (Ark endpoint)', kind: 'chat', enabled: true }] },
   { id: 'openai', name: 'OpenAI-compatible', kind: 'direct', enabled: true, apiKey: 'sk-proj-xxxxxxxxxxxxxxxx', baseUrl: 'https://api.openai.com/v1',
     models: [
       { id: 'gpt-5.4', name: 'gpt-5.4', kind: 'chat', enabled: true },
@@ -34,7 +36,7 @@ export const INITIAL_PROVIDERS: Provider[] = [
 export function chatModels(providers: readonly Provider[]) {
   return providers.flatMap(provider => provider.models.filter(model => model.kind === 'chat')
     .map(model => ({
-      id: modelKey(provider.id, model.id), label: model.name, provider: provider.name,
+      id: modelKey(provider.id, model.id), modelId: model.id, label: model.name, provider: provider.name, providerId: provider.id,
       usable: provider.enabled && model.enabled,
     })));
 }

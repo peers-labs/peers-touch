@@ -10,7 +10,7 @@ import (
 func TestKeylessCreationChecksStationBeforeCreating(t *testing.T) {
 	fake := &fakeFeishu{assertionOnly: true}
 	manager, _ := newTestManager(t, fake)
-	manager.cfg.CheckServiceIdentity = func() error { return errors.New("Station identity not configured") }
+	manager.cfg.CheckServiceIdentity = func(context.Context) error { return errors.New("Station identity not configured") }
 	start, err := manager.Start(context.Background(), "", "", "feishu")
 	if err != nil {
 		t.Fatal(err)
@@ -20,7 +20,7 @@ func TestKeylessCreationChecksStationBeforeCreating(t *testing.T) {
 	if ready.StationAssertionConfigured {
 		t.Fatal("missing deployment configuration reported ready")
 	}
-	if err := manager.Continue(context.Background(), start.SessionID, "", "Keyless app"); err == nil {
+	if err := manager.Continue(context.Background(), start.SessionID, "", "Keyless app", ""); err == nil {
 		t.Fatal("creation ignored missing Station identity")
 	}
 	if fake.has("/developers/v1/app/create") {
@@ -71,7 +71,7 @@ func TestAccountLoginDoesNotCreateOrFetchSecret(t *testing.T) {
 	if opened != 0 || fake.has("/developers/v1/callback/switch/cli_test") {
 		t.Fatal("account-only login established WS or changed callback mode")
 	}
-	if err := manager.Continue(context.Background(), start.SessionID, "cli_other_account", ""); err == nil {
+	if err := manager.Continue(context.Background(), start.SessionID, "cli_other_account", "", ""); err == nil {
 		t.Fatal("cross-account app selection was accepted")
 	}
 	if fake.has("/developers/v1/app/create") {
@@ -88,7 +88,7 @@ func TestAccountAssertionPolicyNeverFetchesSecret(t *testing.T) {
 	}
 	t.Cleanup(func() { manager.Cancel(start.SessionID) })
 	waitForAccount(t, manager, start.SessionID)
-	if err := manager.Continue(context.Background(), start.SessionID, "", "Keyless app"); err != nil {
+	if err := manager.Continue(context.Background(), start.SessionID, "", "Keyless app", ""); err != nil {
 		t.Fatal(err)
 	}
 	done := waitForProvisioningResult(t, manager, start.SessionID)
@@ -109,7 +109,7 @@ func TestReauthorizedAccountMustManageRetainedApp(t *testing.T) {
 	}
 	t.Cleanup(func() { manager.Cancel(start.SessionID) })
 	waitForAccount(t, manager, start.SessionID)
-	if err := manager.Continue(context.Background(), start.SessionID, "", "App"); err == nil {
+	if err := manager.Continue(context.Background(), start.SessionID, "", "App", ""); err == nil {
 		t.Fatal("re-login allowed an app outside the current account's permissions")
 	}
 	if fake.has("/developers/v1/app/create") || fake.has("/developers/v1/secret/cli_other_account") {
@@ -126,7 +126,7 @@ func TestExistingAccountAppCheckDoesNotModifyApp(t *testing.T) {
 	}
 	t.Cleanup(func() { manager.Cancel(start.SessionID) })
 	waitForAccount(t, manager, start.SessionID)
-	if err := manager.Continue(context.Background(), start.SessionID, "cli_test", "ignored"); err != nil {
+	if err := manager.Continue(context.Background(), start.SessionID, "cli_test", "ignored", ""); err != nil {
 		t.Fatal(err)
 	}
 	done := waitForProvisioningResult(t, manager, start.SessionID)
@@ -149,5 +149,66 @@ func TestConsoleAccountJSONPrecisionAndMissingIdentity(t *testing.T) {
 		if _, err := parseConsoleAccount(html); err == nil {
 			t.Fatalf("accepted missing account: %q", html)
 		}
+	}
+}
+
+func TestAccountRoutingCorrectsSavedPlatformWithoutChangingConsole(t *testing.T) {
+	for _, test := range []struct {
+		name, tenantDomain, initialRegion, initialWS, wantRegion, wantWS string
+	}{
+		{"feishu-through-shared-console", "bytedance.feishu.cn", "lark", defaultLarkWSBase, "feishu", defaultFeishuWSBase},
+		{"international-enterprise", "enterprise.larksuite.com", "feishu", defaultFeishuWSBase, "lark", defaultLarkWSBase},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake := &fakeFeishu{tenantDomain: test.tenantDomain}
+			manager, server := newTestManager(t, fake)
+			manager.cfg.WSBase = test.initialWS
+			var savedRegion string
+			start, err := manager.Start(context.Background(), "", "", test.initialRegion, StartOptions{
+				OnAccount: func(_ []byte, region string) error { savedRegion = region; return nil },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { manager.Cancel(start.SessionID) })
+			ready := waitForAccount(t, manager, start.SessionID)
+			if ready.AccountSnapshot.Region != test.wantRegion || savedRegion != test.wantRegion {
+				t.Fatalf("enterprise routing was not projected and persisted: %+v, saved=%s", ready.AccountSnapshot, savedRegion)
+			}
+			manager.mu.Lock()
+			session := manager.sessions[start.SessionID]
+			manager.mu.Unlock()
+			session.mu.Lock()
+			config := session.cfg
+			session.mu.Unlock()
+			if config.WSBase != test.wantWS || config.OpenBase != server.URL {
+				t.Fatalf("API routing changed the authenticated console or retained the wrong platform: %+v", config)
+			}
+		})
+	}
+}
+
+func TestAccountRoutingRejectsUnrelatedEnterpriseDomain(t *testing.T) {
+	fake := &fakeFeishu{tenantDomain: "enterprise.feishu.cn.example"}
+	manager, _ := newTestManager(t, fake)
+	start, err := manager.Start(context.Background(), "", "", "feishu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { manager.Cancel(start.SessionID) })
+	var result *PollResult
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		result = manager.Poll(context.Background(), start.SessionID)
+		if result.Status == StatusError || result.Status == StatusAccountReady {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if result.Status != StatusError || result.Account != nil {
+		t.Fatalf("unrecognized enterprise domain was treated as a routable account: %+v", result)
+	}
+	if fake.has("/developers/v1/app/create") || fake.has("/developers/v1/secret/cli_test") {
+		t.Fatal("unsupported enterprise routing continued application setup")
 	}
 }

@@ -285,6 +285,71 @@ the explicit rules in §6.
 
 ### 2.3 ConversationRuntimeBinding
 
+#### Execution space and input resources — review candidate
+
+Extend the original binding with a single `execution_space_ref`. The resource
+owner keeps canonical paths private; the public projection carries a display
+name, kind (`workspace`, `worktree`, `task_directory`, `sandbox`), execution
+device and binding status. Creation validates and commits it with the original
+Conversation/runtime binding. Only this execution-space identity is immutable
+within that Conversation. Session ID, epoch and private session home retain the
+original reset lifecycle. The executor's cwd resolves from the fixed space,
+not the private home. Reset cleanup removes only owned session data; selected
+projects and resource directories are never cleanup targets.
+
+Turn input owns a separate ordered `resource_refs` collection:
+
+| Field | Meaning |
+|---|---|
+| `ref_id` | Opaque resource-owner reference |
+| `kind` | Directory, file, immutable attachment or connector resource |
+| `source_id` | Original device/resource registry or plugin source instance |
+| `display_name` | User-visible name, not an execution locator |
+| `version` | Captured resource version when the source supports it |
+| `read_extent` | Selected directory/subtree or connector scope; never shell/write authority |
+
+The original device ResourceRegistry is extended with an actor/device-owned
+stable input-reference record, separate from its existing session grants.
+Multiple directories may coexist. The record retains canonical identity and
+selected read extent privately. Short-lived read tickets pin input ref, actor,
+source device/connector, extent, generation and expiry. Renewal requires exact
+source identity and current permission; it cannot expand extent. Worker teardown
+retires tickets while saved input intent survives. Revocation retires access
+independently; missing/redirected roots or an unavailable device retain the
+selection with a typed unreadable result.
+
+The user can select a directory repeatedly for different Turns. Selection pins
+its identity and read extent; directory content is resolved at context assembly
+through the original registered resource-read channel,
+and the ContextLedger records the actual included snapshot. Uploaded attachments
+retain their existing immutable bytes and upload lifecycle.
+
+The queue's original revision command updates text and resource references
+atomically with the pre-bound Turn input. Its deterministic hash covers the
+complete edit. Same-key replay returns the original response; changed bytes,
+stale revisions or promotion reject the edit and retain the local draft.
+Unchanged attachments, FIFO sequence, Turn ID and execution binding survive.
+New read tickets are checked against the original actor/device resource owner.
+Original execution-grant equality remains unchanged; resource tickets do not
+join or relax that captured execution anchor.
+
+Running changes extend the original typed Turn direction with resource refs,
+input revision and an applied snapshot. They retain its exact attempt/batch/
+iteration, idempotency, withdrawal and continuation fencing. Admission is limited
+to Direct `running_tool` / `settled`; pre-dispatch amendment retains its separate
+original guard. External, consumed, blocked and unknown-effect boundaries return
+typed unavailable, preserving resources for explicit queue/follow-up. Accepted
+direction and applied direction are distinct durable states.
+A resource selected for a finished Turn creates a new
+branch/follow-up input with a source Turn reference. Neither path mutates
+already assembled context, tool receipts or historical attribution.
+
+Plugin menu descriptors are a projection of the existing capability inventory:
+`family_id`, localized label/icon, ordered action IDs, action kind and original
+source/binding/readiness IDs. They own no credentials or lifecycle state.
+Installation provenance remains in the existing package/catalog store; Agent
+binding remains Station-owned.
+
 ```protobuf
 message ConversationRuntimeBinding {
   RuntimeKind runtime_kind = 1;
@@ -425,6 +490,11 @@ ordered reader content.
 
 ### 2.7 RuntimeSnapshot
 
+`provider_record_id`、`provider_adapter_version`、`provider_runtime_kind`
+随 Provider 配置版本一起在准入时冻结，属于 attempt 的完整 hash。
+后台 CLI Review 使用这些字段重新检查原执行器和当前授权；不能从同名
+Provider 或当前 Topic 默认重建旧 Turn 的身份。
+
 ```protobuf
 message RuntimeSnapshot {
   RuntimeKind runtime_kind = 1;
@@ -437,6 +507,11 @@ message RuntimeSnapshot {
   string external_session_id = 8;
   uint64 external_session_epoch = 9;
   string thinking_mode = 10;
+  RuntimeBudget budget = 11;
+  ToolApprovalRecoverySnapshot tool_approval_recovery = 12;
+  string provider_record_id = 13;
+  string provider_adapter_version = 14;
+  string provider_runtime_kind = 15;
 }
 ```
 
@@ -731,9 +806,13 @@ Admitted attachment checksums use `sha256:<hex>`; `source_sha256` remains the
 bare full-snapshot digest, which can differ from a selected range's checksum.
 The existing Topic Runtime clears the file projection on teardown; Session,
 workspace and file-open generations reject retired reads and uploads.
-File paste/drop uses that same attachment staging. The Desktop webview disables
-Tauri's native drop interception so user-dropped `File` bytes reach the Composer's
-HTML file event; no renderer-supplied absolute path becomes filesystem authority.
+File paste/drop uses that same attachment staging. Linux enables Tauri's original
+native drop events because WebKitGTK may expose no DOM Files. The shared composer
+adapter reads original bytes under that drop's per-file asset grants only for a
+visible, enabled composer hit, then passes Files to the existing draft owner.
+Other platforms retain their DOM File path with native interception disabled.
+Topic/account/reset/unmount generations reject late reads; no renderer-supplied
+absolute path becomes filesystem authority or grants arbitrary-path access.
 Request and unresolved-question drafts are local Station/Actor-scoped intents,
 not new conversation or wait authorities.
 Request history is derived from admitted user messages, retaining their actual
@@ -1117,6 +1196,16 @@ and new attempt commit atomically, retaining every previous snapshot. The
 candidate keeps current resolver provenance and must pass the ordinary strict
 authority check before dispatch. Historical attempts without a fingerprint
 cannot admit a credential repair.
+External HTTP plugins do not use the builtin endpoint fingerprint: their
+configuration and installed adapter version may change execution behavior.
+Until the plugin invocation owner supplies a secret-free behavior identity,
+plugin revision changes cannot qualify as credential-only repair.
+
+An attempt rejected before runtime admission retains its terminal error but
+has no runtime snapshot. A subsequent Retry takes model identity and credential
+repair evidence from the newest integrity-checked, runtime-admitted attempt
+of that same owned Turn. An empty rejected attempt cannot become the runtime
+authority or hide a corrupt admitted snapshot.
 
 An attempt rejected before runtime admission retains its terminal error but
 has no runtime snapshot. A subsequent Retry takes model identity and credential

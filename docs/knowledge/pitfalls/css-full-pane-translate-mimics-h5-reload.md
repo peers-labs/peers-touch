@@ -59,6 +59,28 @@ pointer event is absent. Independent window, keyboard and draft checks run
 before this capability boundary. Never add mouse fallbacks to the production
 resizer or spoof pointer capture to turn that Driver gap into product proof.
 
+## Docked leaf disables the catalogue (2026-12-03)
+
+Opening Details in a wide Native window removed Messages/People and all
+conversation rows from the accessibility tree. Closing Details immediately
+restored them. Both `SocialChatPage` and the canonical prototype independently
+made the catalogue inert whenever any leaf existed, even after a wide leaf
+had docked. The resizer repeated the same unconditional exclusion.
+
+The shared allocator now distinguishes catalogue drawing from input:
+`catalogDrawn` keeps a complete visible rail painted; `catalogInteractive`
+allows a settled wide dock and pauses a covering leaf or guide travel.
+The controller also fences the opening intent before the first guide frame.
+Both hosts and the shared resizer consume that single input verdict.
+Do not derive catalogue inertness from leaf existence in a host.
+
+Verify Details and Thread in a wide window: switch Messages/People, select
+another conversation and adjust the separator. A covering leaf must still
+pause input while retaining the visible catalogue; closing it restores input.
+`narrowLayoutAlignment.test.ts` checks the dock threshold, both journey
+endpoints and shared host consumption. Inspect the actual Native accessibility
+tree as well as clicks; a visible rail does not establish input eligibility.
+
 ## Thread anchor consumed during inert travel
 
 The original Native search Journey found a loaded, visible thread reply with

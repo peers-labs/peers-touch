@@ -2,7 +2,7 @@
 
 > **Status**: active
 > **Version**: v1.7
-> **Created**: 2026-04-11 | **Updated**: 2026-11-02
+> **Created**: 2026-04-11 | **Updated**: 2026-12-02
 > **Owner**: Peers-Touch Agent Team
 > **Module**: `apps/station/app/subserver/agent/`, `apps/desktop/src-tauri/src/application/agent_turn/`, `apps/desktop/src-tauri/src/application/mcp/`
 
@@ -47,7 +47,7 @@ WebView renderer、Desktop Rust、Station 的 Agent 能力边界、设计目标�
 | [modern-chat-agent/](./modern-chat-agent/) | **Modern Chat Agent accepted product + architecture** — LobeHub benchmark disposition、产品旅程/状态/验收，以及 Station 单一真源下跨 Desktop/未来 Mobile 的单 Agent 内核；当前最小交付由 Minimum Usable Agent Chat Plan 管理 |
 | [agent-usability-depth/design.md](./agent-usability-depth/design.md) | **execution-active（2026-10-27）** — 参考客户端可用性水平的整体实现设计：V01–V06 任务执行深度（预算/写执行/Skill 资源/队列/恢复/产物）与 V07–V14 能力供给面真实化（Knowledge/Memory/MCP/Provider/Cron/Lark/Bot/身份）；实施 Plan 与逐条证据见 [execution-plans/20261025-agent-usability-depth](./execution-plans/20261025-agent-usability-depth/plan.md)（TD-J01…J05 原生 Journey 仍 UNPROVEN） |
 | [agent-canvas-orchestration.md](./agent-canvas-orchestration.md) | **当前 Agent 编排正式设计** — 以 Agent Canvas 为入口、GoalKeeper 为目标锚点、EngineMatcher/RunPlan/AutonomyController 为运行内核的多 Agent 编排架构 |
-| [provider-station-ownership/](./provider-station-ownership/) | **Provider Station Ownership** — Station 是所有 AI Provider 的唯一执行者和配置所有者；Desktop/Mobile 是编辑入口 + SSE 消费端；per-actor 凭证隔离；版本号防脑裂 |
+| [provider-station-ownership/](./provider-station-ownership/) | **Model Provider 与 CLI Agent 已确认设计** — 沿用统一管理与选择入口；一次模型调用与原生执行分开；Hooks 使用同一生命周期合同；资源/成果接入既有 Owner，完整执行能力尚待实施 |
 | [agent-lobehub-blueprint.md](./agent-lobehub-blueprint.md) | **当前 Agent 重构正式设计** — 以 LobeHub 为蓝本的 UI/UX、Tool、MCP、Skill、后端能力映射与目标架构 |
 | [lobehub-parity-mindmap.source.md](./lobehub-parity-mindmap.source.md) | **历史 LobeHub 能力对标账本源** — 保留 BOM/Spec/Plan/Gate/Evidence/Traceability 输入；当前产品合同以 `modern-chat-agent/` 为准 |
 | [modern-chat-agent/prototype/](./modern-chat-agent/prototype/) | **Modern Chat Agent 产品原型** — Peers-owned 产品状态、交互、MCA traceability 与 Owner confirmation gate |

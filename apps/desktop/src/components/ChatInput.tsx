@@ -11,10 +11,9 @@ import {
 } from 'react';
 import { Flexbox } from 'react-layout-kit';
 import { ActionIcon, Tag, toast } from '@lobehub/ui';
-import { Dropdown, theme } from 'antd';
-import type { MenuProps } from 'antd';
-import { AlertTriangle, ChevronDown, ChevronUp, Clock3, Image as ImageIcon, RefreshCw, ServerCog } from 'lucide-react';
-import { Alert as PtAlert, Button as PtButton, TextArea, TextField, useCommandSuggestions, type CommandSuggestion } from '@peers-touch/ui';
+import { theme } from 'antd';
+import { AlertTriangle, Clock3, RefreshCw, ServerCog } from 'lucide-react';
+import { Alert as PtAlert, Button as PtButton, TextArea, useCommandSuggestions, type CommandSuggestion } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { useChatStore, type ChatComposerAttachment } from '../store/chat';
 import { useAgentStore } from '../store/agent';
@@ -35,22 +34,15 @@ import {
   AGENT_ATTACHMENT_ACCEPT,
   useAgentAttachmentDrafts,
 } from './composer/useAgentAttachmentDrafts';
-import {
-  modelMenuIconStyle,
-  modelMenuItemStyle,
-  modelMenuLabelStyle,
-  modelMenuTextStyle,
-} from './composer/modelPickerLayout';
+import { AgentModelPicker } from './composer/ComposerModelPicker';
 import { useMentionTrigger } from './chat/composer/useMentionTrigger';
 import { MentionPopup } from './chat/MentionPopup';
 import { MentionTagBar } from './chat/MentionTag';
 import {
   isAgentAttachmentRejectedError,
-  type AvailableModel,
   type Agent,
   type AgentTurnAdmissionIntent,
 } from '../services/desktop_api';
-import { ProviderIcon } from './settings/ProviderIcon';
 import { selectAgentCapabilityWarning } from './composer/agentCapabilityWarning';
 import { removeRejectedInlineReferences } from './composer/invalidReferenceRecovery';
 import { SendControl } from './composer/SendControl';
@@ -58,6 +50,7 @@ import { WorkspaceSelector } from './composer/WorkspaceSelector';
 import { log } from '../utils/logger';
 import { CapabilityReadinessState, type AgentCapabilityBinding } from '../gen/proto/domain/agent/capability_pb';
 import { AgentCommandPalette } from './agent/AgentCommandPalette';
+import { localAgentCommand, projectCommandInspection, type LocalAgentCommand } from './agent/agentCommandInspection';
 import { createStationAgentTopic } from '../services/openAgentChatSession';
 import { CurrentTurnDirectionControl, TurnDirectionTray } from './chat/TurnDirectionControls';
 import { readWorkspaceAttachment } from '../services/agentAttachments';
@@ -119,16 +112,11 @@ export interface ChatInputProps {
   minHeight?: number;
 }
 
-function modelMenuKey(model: AvailableModel): string {
-  return `${encodeURIComponent(model.provider_id || '')}/${encodeURIComponent(model.id)}`;
-}
-
 export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: ChatInputProps) {
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
-  const [modelSearch, setModelSearch] = useState('');
   const [creatingTopic, setCreatingTopic] = useState(false);
+  const [localView, setLocalView] = useState<LocalAgentCommand | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropTargetRef = useRef<HTMLDivElement>(null);
   const isComposingRef = useRef(false);
@@ -208,6 +196,10 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         )
       : 'unavailable'
   ));
+  useEffect(() => { setLocalView(null); }, [currentSessionKey, selectedAgentName]);
+  const commandInspection = localView
+    ? projectCommandInspection(localView, commandSnapshot, commandProjectionState, t)
+    : undefined;
 
   // Mention (@) system — wires the standalone mention store/popup/trigger into
   // the live agent composer. Aligns Peers @mention with LobeHub composer-level
@@ -306,6 +298,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     }
     const frame = requestAnimationFrame(() => {
       if (useChatStore.getState().currentSessionKey !== composerFill.sessionKey) return;
+      setLocalView(null);
       setInput((current) => composerFill.append
         ? `${current}${current && !/\s$/.test(current) ? '\n' : ''}${composerFill.text}`
         : composerFill.text);
@@ -403,7 +396,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     const request = state.composerModelSelection;
     if (!request || request.sessionKey !== state.currentSessionKey) return;
     consumeComposerModelSelection(request.nonce);
-    setModelSearch('');
     setModelDropdownOpen(true);
   }), [consumeComposerModelSelection]);
 
@@ -419,6 +411,9 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
 
   const handleSend = useCallback((admissionIntent?: AgentTurnAdmissionIntent) => {
     const text = input.trim();
+    const command = localAgentCommand(input);
+    if (command) { setLocalView(command); return; }
+    if (localView) return;
     const latestAgentState = useAgentStore.getState();
     const latestAgent = latestAgentState.agents.find(
       (agent) => agent.name === latestAgentState.selectedAgent,
@@ -459,10 +454,11 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         );
       },
     });
-  }, [input, readyAttachments, uploading, failed, sendMessage, toComposerAttachments, acceptDrafts, clearMentions, rejectDraft]);
+  }, [input, localView, readyAttachments, uploading, failed, sendMessage, toComposerAttachments, acceptDrafts, clearMentions, rejectDraft]);
 
   // Scan the draft for "@" triggers whenever it changes, driving the popup.
   const handleInputChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>) => {
+    setLocalView(null);
     requestHistory.reset();
     const value = event.target.value;
     // #region debug-point Q:context-overflow-native-input
@@ -506,18 +502,45 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   ], [commandProjectionState, commandSnapshot, t]);
   const commandSuggestions = useCommandSuggestions(input, commandCandidates, command => {
     if (command.id === 'clear') void clearToStationTopic();
+    else if (command.id === 'help' || command.id === 'tools' || command.id === 'skills') setLocalView(command.id);
     else setInput(`/${command.token} `);
     requestAnimationFrame(() => textareaRef.current?.focus());
   });
+  const selectCommand = (command: CommandSuggestion) => {
+    if (!localView) { commandSuggestions.select(command); return; }
+    if (localView === 'help' || !selectedAgentData || command.disabled) return;
+    const state = useAgentCapabilityStore.getState();
+    if (selectAgentCommandCapabilityProjectionState(state, selectedAgentData.id) !== 'ready') return;
+    const item = state.commandSnapshotsByAgentId[selectedAgentData.id]?.items.find(
+      item => item.capabilityId === command.id && item.capabilityVersion === command.version,
+    );
+    if (!item || item.readiness !== CapabilityReadinessState.READY) return;
+    const token = command.token.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!token) return;
+    setLocalView(null);
+    setInput(`/${token} `);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
 
+  const dismissCommandInspection = useCallback(() => {
+    setLocalView(null);
+    commandSuggestions.dismiss();
+    textareaRef.current?.focus();
+  }, [commandSuggestions.dismiss]);
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (commandSuggestions.onKeyDown(event)) return;
+    const native = event.nativeEvent as unknown as { isComposing?: boolean; keyCode?: number };
+    if (event.key === 'Enter' && (isComposingRef.current || native.isComposing || native.keyCode === 229)) return;
+    if (localView) {
+      if (event.key === 'Escape') { event.preventDefault(); dismissCommandInspection(); return; }
+      if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault(); return;
+      }
+    }
+    if (!localView && commandSuggestions.onKeyDown(event)) return;
     // Let the mention popup consume navigation keys while it is open.
     if (mentionKeyDown(event)) return;
     if (requestHistory.handleKeyDown(event)) return;
     if (event.key !== 'Enter') return;
-    const native = event.nativeEvent as unknown as { isComposing?: boolean; keyCode?: number };
-    if (isComposingRef.current || native.isComposing || native.keyCode === 229) return;
     if (event.shiftKey) return;
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
@@ -532,7 +555,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     }
     event.preventDefault();
     handleSend();
-  }, [commandSuggestions.onKeyDown, handleSend, mentionKeyDown, requestHistory.handleKeyDown]);
+  }, [localView, dismissCommandInspection, commandSuggestions.onKeyDown, handleSend, mentionKeyDown, requestHistory.handleKeyDown]);
 
   const clearToStationTopic = useCallback(async () => {
     if (!selectedAgentData || creatingTopic) return;
@@ -577,13 +600,17 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const handlePickWorkspaceFile = useCallback(async (path: string, root: string) => {
     const key = useChatStore.getState().currentSessionKey;
     const epoch = useSessionStore.getState().sessionEpoch;
+    const inputScope = getInputScope();
     const { file, source } = await readWorkspaceAttachment(path, root);
-    if (key !== useChatStore.getState().currentSessionKey || epoch !== useSessionStore.getState().sessionEpoch) {
+    if (inputScope !== getInputScope()
+      || key !== useChatStore.getState().currentSessionKey || epoch !== useSessionStore.getState().sessionEpoch) {
       throw new Error('chat.input.workspaceChanged');
     }
     addFiles([file], source);
-    requestAnimationFrame(() => textareaRef.current?.focus());
-  }, [addFiles]);
+    requestAnimationFrame(() => {
+      if (inputScope === getInputScope()) textareaRef.current?.focus();
+    });
+  }, [addFiles, getInputScope]);
 
   const handleDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
     const files = Array.from(event.dataTransfer.files);
@@ -593,7 +620,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, [addFiles]);
 
-  const currentModelKey = modelInfo ? modelMenuKey(modelInfo) : currentModelId;
   const sendDisabled =
     (!input.trim() && readyAttachments.length === 0)
     || uploading
@@ -614,114 +640,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const readinessReasonKey = selectedAgentSaveState === 'saving'
     ? 'checking'
     : composerReadiness.state;
-
-  const modelMenu = useMemo<MenuProps>(() => {
-    const search = modelSearch.trim().toLowerCase();
-    const groups = new Map<string, AvailableModel[]>();
-    for (const model of availableModels) {
-      if (!model.enabled) continue;
-      if (search) {
-        const name = (model.display_name || model.id).toLowerCase();
-        const provider = (model.provider_name || model.provider_id || '').toLowerCase();
-        if (!name.includes(search) && !provider.includes(search)) continue;
-      }
-      const key = model.provider_name || model.provider_id || 'Other';
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)!.push(model);
-    }
-    return {
-      selectedKeys: inherited ? ['account-default'] : currentModelKey ? [currentModelKey] : [],
-      style: { maxHeight: 320, minHeight: 320, overflowY: 'auto', padding: '4px 0', border: 'none', boxShadow: 'none', borderRadius: 0, background: 'transparent' },
-      items: [
-        {
-          key: 'account-default',
-          label: <span data-pt-agent-model-inherit>{t('chat.model.followDefault')}</span>,
-        },
-        { type: 'divider' },
-        ...Array.from(groups.entries()).map(([provider, items]) => ({
-        key: `group-${provider}`,
-        type: 'group' as const,
-        label: (
-          <Flexbox horizontal align="center" gap={6}>
-            <ProviderIcon
-              providerId={items[0]?.provider_id || ''}
-              providerName={provider}
-              size={14}
-            />
-            <span style={{ fontSize: 11, color: token.colorTextTertiary, fontWeight: 500 }}>
-              {provider}
-            </span>
-          </Flexbox>
-        ),
-        children: items.map((model) => ({
-          key: modelMenuKey(model),
-          style: modelMenuItemStyle,
-          label: (
-            <Flexbox
-              data-pt-agent-model-provider={model.provider_id}
-              data-pt-agent-model-id={model.id}
-              horizontal
-              align="center"
-              gap={8}
-              style={modelMenuLabelStyle}
-            >
-              <span style={modelMenuIconStyle}>
-                <ProviderIcon
-                  providerId={model.provider_id || ''}
-                  providerName={model.provider_name}
-                  size={18}
-                />
-              </span>
-              <span title={model.display_name || model.id} style={modelMenuTextStyle}>
-                {model.display_name || model.id}
-              </span>
-            </Flexbox>
-          ),
-        })),
-        })),
-      ],
-      onClick: ({ key }) => {
-        if (key === 'account-default') {
-          setSelectedModel('', '');
-          setModelDropdownOpen(false);
-          setModelSearch('');
-          return;
-        }
-        const next = availableModels.find((model) => modelMenuKey(model) === key);
-        if (next) {
-          setSelectedModel(next.id, next.provider_id);
-          setModelDropdownOpen(false);
-          setModelSearch('');
-        }
-      },
-    };
-  }, [availableModels, currentModelKey, inherited, setSelectedModel, token.colorTextTertiary, modelSearch, t]);
-
-  const dropdownRender = useCallback((menu: React.ReactNode) => (
-    <div
-      style={{
-        background: token.colorBgElevated,
-        borderRadius: 12,
-        boxShadow: '0 8px 24px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)',
-        overflow: 'hidden',
-        width: 260,
-      }}
-    >
-      <div style={{ padding: '10px 12px' }}>
-        <TextField
-          ref={searchInputRef}
-          aria-label={t('chat.model.search', 'Search models...')}
-          placeholder={t('chat.model.search', 'Search models...')}
-          value={modelSearch}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => setModelSearch(e.target.value)}
-          appearance="search"
-          density="compact"
-          autoFocus
-        />
-      </div>
-      {menu}
-    </div>
-  ), [modelSearch, t, token.colorBgElevated]);
 
   return (
     <section
@@ -891,7 +809,8 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}>
         {showMentionPopup && <MentionPopup onSelect={handleMentionSelect} />}
         <AgentCommandPalette items={commandSuggestions.items} activeIndex={commandSuggestions.activeIndex}
-          label={t('chat.input.commands.title')} onSelect={commandSuggestions.select} />
+          label={t('chat.input.commands.title')} inspection={commandInspection} onSelect={selectCommand}
+          onDismissInspection={dismissCommandInspection} />
         <TextArea
           data-pt-agent-composer-input
           ref={textareaRef}
@@ -916,19 +835,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       <Flexbox horizontal align="center" gap={8}>
         <Flexbox horizontal align="center" gap={8}>
           <ComposerAddMenu onPickAttachment={handlePickImages} onPickWorkspaceFile={handlePickWorkspaceFile} />
-          <ActionIcon
-            data-pt-agent-composer-attachment-choose
-            icon={ImageIcon}
-            onClick={handlePickImages}
-            title={t('chat.input.uploadFile')}
-            size={{ blockSize: 30, size: 15 }}
-            style={{
-              borderRadius: 8,
-              border: 'none',
-              background: 'transparent',
-              color: token.colorTextSecondary,
-            }}
-          />
           <WorkspaceSelector
             agentId={selectedAgentData?.id}
             agentVersion={selectedAgentData?.version}
@@ -937,64 +843,10 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
 
         <div style={{ flex: 1, minWidth: 8 }} />
 
-        <div style={{ minWidth: 0, display: 'flex', justifyContent: 'flex-end', overflow: 'hidden' }}>
-          <Dropdown
-            menu={modelMenu}
-            trigger={['click']}
-            placement="topRight"
-            arrow={false}
-            open={modelDropdownOpen}
-            onOpenChange={(open) => {
-              setModelDropdownOpen(open);
-              if (!open) setModelSearch('');
-              if (open) setTimeout(() => searchInputRef.current?.focus(), 50);
-            }}
-            dropdownRender={dropdownRender}
-            overlayStyle={{ padding: 0, border: 'none', borderRadius: 12, boxShadow: 'none' }}
-          >
-            <button
-              data-pt-agent-model-picker
-              data-pt-agent-model-inherited={inherited}
-              data-pt-agent-selected-provider={currentProviderId}
-              data-pt-agent-selected-model={currentModelId}
-              title={unavailableReason
-                ? t(`chat.model.unavailable.${unavailableReason}`)
-                : inherited ? t('chat.model.followDefault') : `${providerLabel} / ${modelLabel}`}
-              type="button"
-              style={{
-                height: 28,
-                border: 0,
-                background: 'transparent',
-                color: token.colorTextSecondary,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                fontSize: 13,
-                cursor: 'pointer',
-                padding: '0 4px',
-                maxWidth: '100%',
-                lineHeight: 1,
-                borderRadius: 6,
-              }}
-            >
-              {modelInfo && (
-              <span style={modelMenuIconStyle}>
-                <ProviderIcon
-                  providerId={modelInfo.provider_id || ''}
-                  providerName={modelInfo.provider_name}
-                  size={16}
-                />
-              </span>
-              )}
-            <span title={modelLabel} style={{ ...modelMenuTextStyle, lineHeight: 1 }}>
-              {inherited ? t('chat.model.inheritedSelection', { model: modelLabel }) : modelLabel}
-            </span>
-              {modelDropdownOpen
-                ? <ChevronUp size={12} color={COMPOSER_COLORS.textTertiary} style={{ flexShrink: 0 }} />
-                : <ChevronDown size={12} color={COMPOSER_COLORS.textTertiary} style={{ flexShrink: 0 }} />
-              }
-            </button>
-          </Dropdown>
+        <div style={{ minWidth: 0, display: 'flex', justifyContent: 'flex-end' }}>
+          <AgentModelPicker models={availableModels} modelId={currentModelId} providerId={currentProviderId}
+            inherited={inherited} unavailableReason={unavailableReason ?? null}
+            open={modelDropdownOpen} onOpenChange={setModelDropdownOpen} onSelect={setSelectedModel} />
         </div>
 
         <Flexbox horizontal align="center" gap={8} justify="flex-end">

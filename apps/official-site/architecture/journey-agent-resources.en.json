@@ -1,0 +1,14 @@
+{
+  "canonicalSpec": "docs/architecture/domains/agent/provider-resources.en.diagram.json",
+  "locale": "en",
+  "status": "Accepted target · full CLI integration pending",
+  "intro": "First execution with native sessions: pin the Turn and prepare authorized resources, then submit input. Bind the native session ID when its real event arrives. Collect artifacts after the native run and then complete the Agent Turn.",
+  "notes": [
+    "Inputs include project AGENTS.md, Profile rules, complete Skills, Memory/Knowledge, attachments, existing artifacts and workspace resources. Existing owners retain versions and grants.",
+    "The provider owns native loaders and formats. Sending, copying, loading and executing are different facts; no native readback means adoption is not proven.",
+    "Preparation does not require a native session ID. Pre-creation is optional; receipts must match executor, config, Turn and epoch. Sessionless execution never invents an ID.",
+    "Output events establish candidates only. Actual bytes, dependencies and digests must pass collection before entering the existing version and feedback chain. Peers Runner uses the same artifact owner.",
+    "Missing files, path escapes and changed content remain uncollected or conflicted. Ordinary file changes and logs do not automatically become formal artifacts.",
+    "Conversation retains bindings per executor, target and config. A → B → A revalidates A and resumes with a new epoch. Cancellation may interrupt any step; retain resume resources and collected artifacts."
+  ]
+}

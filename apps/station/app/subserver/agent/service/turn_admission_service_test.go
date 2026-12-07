@@ -70,7 +70,7 @@ func testAdmissionSelection(request *model.ExecuteTurnRequest) *TurnModelSelecti
 	if provider == "" && modelID == "" {
 		provider, modelID = "provider-1", "model-1"
 	}
-	return &TurnModelSelection{provider, modelID, modelSelectionExplicit}
+	return &TurnModelSelection{ProviderID: provider, ModelID: modelID, Source: modelSelectionExplicit}
 }
 
 func newTurnAdmissionServiceWithDB(db *gorm.DB) *TurnAdmissionService {

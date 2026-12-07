@@ -7,15 +7,23 @@ import (
 
 // TurnAttempt is one execution attempt under an immutable AgentTurn.
 type TurnAttempt struct {
-	ID                  string `gorm:"primaryKey;type:varchar(36)"`
-	TurnID              string `gorm:"not null;type:varchar(36);uniqueIndex:idx_turn_attempt_index,priority:1;index"`
-	AttemptIndex        uint32 `gorm:"not null;uniqueIndex:idx_turn_attempt_index,priority:2"`
-	Status              string `gorm:"not null;type:varchar(20)"`
-	ErrorCode           string `gorm:"not null;type:varchar(100);default:''"`
-	ProviderRequestRef  string `gorm:"not null;type:text;default:''"`
-	ReadinessSnapshotID string `gorm:"not null;type:varchar(100);default:''"`
-	RuntimeSnapshot     []byte `gorm:"type:bytea;column:runtime_snapshot"`
-	RuntimeSnapshotHash string `gorm:"not null;type:varchar(64);default:''"`
+	// Pinned by the original Turn owner after resolving its actual workspace.
+	// This records execution provenance without rewriting RuntimeSnapshot.
+	NativeExecutionLocation     []byte `gorm:"type:bytea"`
+	NativeExecutionLocationHash string `gorm:"not null;type:varchar(64);default:''"`
+	// Private invocation recovery capabilities stay with this original
+	// attempt. They must not enter RuntimeSnapshot or public projections.
+	NativeRecoveries     []byte `gorm:"type:bytea"`
+	NativeRecoveriesHash string `gorm:"not null;type:varchar(64);default:''"`
+	ID                   string `gorm:"primaryKey;type:varchar(36)"`
+	TurnID               string `gorm:"not null;type:varchar(36);uniqueIndex:idx_turn_attempt_index,priority:1;index"`
+	AttemptIndex         uint32 `gorm:"not null;uniqueIndex:idx_turn_attempt_index,priority:2"`
+	Status               string `gorm:"not null;type:varchar(20)"`
+	ErrorCode            string `gorm:"not null;type:varchar(100);default:''"`
+	ProviderRequestRef   string `gorm:"not null;type:text;default:''"`
+	ReadinessSnapshotID  string `gorm:"not null;type:varchar(100);default:''"`
+	RuntimeSnapshot      []byte `gorm:"type:bytea;column:runtime_snapshot"`
+	RuntimeSnapshotHash  string `gorm:"not null;type:varchar(64);default:''"`
 	// ProviderConnectionFingerprint anchors effective non-secret connection
 	// behavior for a later explicit credential repair on this original turn.
 	ProviderConnectionFingerprint string `gorm:"not null;type:varchar(64);default:''"`

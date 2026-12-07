@@ -2,15 +2,82 @@
 
 import base64
 import hashlib
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tooling.acceptance.core.errors import DriverError
-from tooling.acceptance.drivers.native.runtime import RemoteNativeDesktopRuntimeBinding
+from tooling.acceptance.drivers.native.runtime import (
+    LocalLinuxRuntimeBinding, LocalMacOSRuntimeBinding, RemoteNativeDesktopRuntimeBinding,
+)
 from tooling.acceptance.provisioners.native_actor_files import actor_file_request
+
+
+class LocalMacOSActorFileTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name).resolve() / "actor"
+        self.storage = self.root / "storage"
+        self.storage.mkdir(parents=True)
+        with patch("sys.platform", "darwin"), patch.dict(os.environ, {
+            "PT_ACCEPTANCE_NATIVE_DEV": "1",
+            "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "semantic-nonintrusive",
+            "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "shared-user-session",
+        }):
+            self.binding = LocalMacOSRuntimeBinding()
+        self.binding._sessions_by_client["actor"] = SimpleNamespace(storage_root=str(self.storage))
+
+    def test_creates_and_reads_exact_fixture_bytes_inside_bound_actor(self):
+        target = self.root / "document.txt"
+        content = b"native fixture\x00\xff"
+        self.binding.create_native_fixture_file("actor", target, content)
+        self.assertEqual(self.binding.read_native_file("actor", target), content)
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        self.assertIsNone(self.binding.read_native_file("actor", self.root / "absent"))
+
+    def test_refuses_existing_file_and_foreign_or_symlink_paths(self):
+        target = self.root / "document.txt"
+        self.binding.create_native_fixture_file("actor", target, b"original")
+        with self.assertRaises(FileExistsError):
+            self.binding.create_native_fixture_file("actor", target, b"replacement")
+        link = self.root / "link"
+        link.symlink_to(target)
+        for path in (self.root.parent / "foreign", self.storage / ".." / "file", link):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    self.binding.create_native_fixture_file("actor", path, b"unexpected")
+                with self.assertRaises(ValueError):
+                    self.binding.read_native_file("actor", path)
+        self.assertEqual(target.read_bytes(), b"original")
+
+    def test_refuses_file_operations_without_a_bound_actor(self):
+        for action in (
+            lambda: self.binding.read_native_file("other", self.root / "absent"),
+            lambda: self.binding.create_native_fixture_file("other", self.root / "absent", b"data"),
+        ):
+            with self.assertRaises(DriverError):
+                action()
+        self.assertFalse((self.root / "absent").exists())
+
+    def test_resolves_bound_root_alias_before_choosing_a_fixture_path(self):
+        alias = self.root.parent / "actor-alias"
+        alias.symlink_to(self.root, target_is_directory=True)
+        self.binding._sessions_by_client["actor"].storage_root = str(alias / "storage")
+        root = self.binding.native_actor_root("actor")
+        self.assertEqual(root, self.root)
+        self.binding.create_native_fixture_file("actor", root / "document.txt", b"canonical")
+        self.assertEqual((self.root / "document.txt").read_bytes(), b"canonical")
+
+    def test_rejects_oversized_fixture_before_creating_a_file(self):
+        target = self.root / "document.txt"
+        with patch("tooling.acceptance.provisioners.native_actor_files.MAX_FILE_BYTES", 4):
+            with self.assertRaises(ValueError):
+                self.binding.create_native_fixture_file("actor", target, b"large")
+        self.assertFalse(target.exists())
 
 
 class NativeActorFileTests(unittest.TestCase):
@@ -31,6 +98,29 @@ class NativeActorFileTests(unittest.TestCase):
         self.binding = RemoteNativeDesktopRuntimeBinding(
             "synthetic-cell", "linux", "synthetic-gate", "source", self.cell,
         )
+
+    def test_local_linux_translates_original_security_errors_at_driver_boundary(self):
+        with patch("tooling.acceptance.drivers.native.runtime.sys.platform", "linux"), patch.dict(
+            os.environ, {"PT_ACCEPTANCE_EXECUTION_POLICY": "development"},
+        ), patch("tooling.acceptance.drivers.native.local_x11_session.LocalX11Session") as display:
+            display.return_value.display_name = ":owned"
+            binding = LocalLinuxRuntimeBinding()
+        binding._sessions_by_client["actor"] = SimpleNamespace(storage_root=str(self.storage))
+        target = self.root / "linux.md"
+        binding.create_native_fixture_file("actor", target, b"# Linux original\r\n")
+        self.assertEqual(binding.read_native_file("actor", target), b"# Linux original\r\n")
+        with self.assertRaisesRegex(DriverError, "bound actor"):
+            binding.read_native_file("actor", self.root.parent / "foreign")
+        link = self.root / "link"
+        link.symlink_to(target)
+        with self.assertRaisesRegex(DriverError, "symlinked path"):
+            binding.read_native_file("actor", link)
+        with self.assertRaisesRegex(DriverError, "original changed"):
+            binding.replace_native_fixture_file("actor", target, b"replacement", expected=b"wrong")
+        self.assertEqual(target.read_bytes(), b"# Linux original\r\n")
+        with self.assertRaises(FileExistsError):
+            binding.create_native_fixture_file("actor", target, b"replacement")
+        self.assertIsNone(binding.read_native_file("actor", self.root / "absent"))
 
     def test_byte_observation_and_exact_search_use_actor_storage(self):
         self.assertEqual(self.binding.read_native_file("actor", self.file), self.file.read_bytes())
@@ -58,6 +148,13 @@ class NativeActorFileTests(unittest.TestCase):
         for path in (self.root.parent / "foreign", self.storage / ".." / "file", link):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 actor_file_request(self.root, "read", str(path))
+
+    def test_rejects_junction_before_reading_or_creating_a_fixture(self):
+        with patch.object(Path, "is_junction", return_value=True, create=True):
+            for operation in ("read", "write"):
+                with self.subTest(operation=operation), self.assertRaises(ValueError):
+                    actor_file_request(self.root, operation, str(self.file))
+        self.assertEqual(self.file.read_bytes(), b"\x89PNG\x00original")
 
     def test_fault_cannot_overwrite_a_file_created_during_absence(self):
         with self.assertRaises(ValueError):

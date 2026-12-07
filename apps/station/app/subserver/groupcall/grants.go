@@ -83,7 +83,6 @@ func grantFromWire(w *realtime.GroupCallEndpointGrant, side string) (endpointGra
 
 type mediaSessionOwner interface {
 	WithMediaSessionFence(context.Context, string, string, string, func(*gorm.DB, session.MediaSession) error) error
-	MediaSessionActive(context.Context, string, string, string, string) (bool, error)
 }
 
 func currentMediaSessionOwner() (mediaSessionOwner, error) {
@@ -94,15 +93,15 @@ func currentMediaSessionOwner() (mediaSessionOwner, error) {
 	return owner, nil
 }
 
-// issueHome retains the original Session and Actor Device locks until Authority
-// issuance finishes. Grant commits use the media owner's own transaction so a
-// conservative tombstone survives a failed permission mutation.
+// issueHome creates the Home grant under the original Session and Device
+// fences. Authority then consumes that monotonic authorization under its own
+// Conversation fence, without nesting two permission transactions locally.
 func (s *subServer) issueHome(ctx context.Context, subject *coreauth.Subject, group, authority, federation string, epoch uint64) (*JoinResponse, error) {
 	owner, err := currentMediaSessionOwner()
 	if err != nil {
 		return nil, err
 	}
-	var result *JoinResponse
+	var g endpointGrant
 	err = owner.WithMediaSessionFence(ctx, subject.SessionID, subject.ID, s.federation.LocalStationPeerID(),
 		func(tx *gorm.DB, binding session.MediaSession) error {
 			if err := actorpersistence.RequireActiveDeviceForMutation(tx,
@@ -113,32 +112,36 @@ func (s *subServer) issueHome(ctx context.Context, subject *coreauth.Subject, gr
 			if _, err := rand.Read(nonce); err != nil {
 				return err
 			}
-			g := endpointGrant{
+			g = endpointGrant{
 				GrantID: hex.EncodeToString(nonce), Side: grantHome, ConversationID: group,
 				ActorPTID: subject.ID, DeviceID: binding.DeviceID, SessionID: binding.SessionID,
 				Home: s.federation.LocalStationPeerID(), Authority: authority,
 				FederationID: federation, AuthorityEpoch: epoch, ExpiresAt: binding.ExpiresAt,
 				Status: grantIssued, CreatedAt: time.Now().UTC(),
 			}
-			if err := s.db.WithContext(ctx).Create(&g).Error; err != nil {
-				return err
-			}
-			var issueErr error
-			result, issueErr = s.issueAtAuthority(ctx, g)
-			if issueErr != nil {
-				// Deny future admissions even if remote issuance completed but its
-				// response was lost. No token ever enters this durable row.
-				revokeErr := s.revokeHome(ctx, s.db.Where("grant_id = ? AND side = ?", g.GrantID, grantHome))
-				return errors.Join(issueErr, revokeErr)
-			}
-			return nil
+			return s.db.WithContext(ctx).Create(&g).Error
 		})
-	return result, err
+	if err == nil {
+		var result *JoinResponse
+		result, err = s.issueAtAuthority(ctx, g)
+		if err == nil {
+			return result, nil
+		}
+	}
+	if g.GrantID != "" {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		// Even a failed permission commit or lost Authority response must leave
+		// a durable denial. No token enters this row.
+		err = errors.Join(err, s.revokeHome(cleanup,
+			s.db.Where("grant_id = ? AND side = ?", g.GrantID, grantHome)))
+	}
+	return nil, err
 }
 
-func (s *subServer) authorizeHome(ctx context.Context, expected endpointGrant) (bool, error) {
+func (s *subServer) authorizeHome(ctx context.Context, db *gorm.DB, expected endpointGrant) (bool, error) {
 	var current endpointGrant
-	err := s.db.WithContext(ctx).Where("grant_id = ? AND side = ?", expected.GrantID, grantHome).Take(&current).Error
+	err := db.WithContext(ctx).Where("grant_id = ? AND side = ?", expected.GrantID, grantHome).Take(&current).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
 	}
@@ -149,13 +152,11 @@ func (s *subServer) authorizeHome(ctx context.Context, expected endpointGrant) (
 		!sameGrant(current, expected) {
 		return false, nil
 	}
-	owner, err := currentMediaSessionOwner()
-	if err != nil {
-		return false, err
-	}
-	// The Home tombstone, committed under the permission owner's fence, is the
-	// monotonic media authorization. Do not take permission row locks here.
-	return owner.MediaSessionActive(ctx, current.SessionID, current.ActorPTID, current.DeviceID, current.Home)
+	// Only the original Session/Device fences may create this binding. Every
+	// permission reduction tombstones it before confirmed ejection; expiry is
+	// bounded by the Session. Reading permission storage here would invert the
+	// permission -> media ordering during same-Station admission.
+	return true, nil
 }
 
 func sameGrant(a, b endpointGrant) bool {
@@ -286,7 +287,7 @@ func (s *subServer) admit(ctx context.Context, room, identity, sid string) error
 				(g.ParticipantSID != "" && g.ParticipantSID != sid) {
 				return fmt.Errorf("group media grant is no longer admissible")
 			}
-			allowed, err := s.checkHome(ctx, g)
+			allowed, err := s.checkHome(ctx, tx, g)
 			if err != nil {
 				return err
 			}
@@ -311,7 +312,7 @@ func (s *subServer) admit(ctx context.Context, room, identity, sid string) error
 			if g.Status == grantRevoked || g.ParticipantSID != sid || !g.ExpiresAt.After(time.Now()) {
 				return fmt.Errorf("group media admission was revoked")
 			}
-			allowed, err := s.checkHome(ctx, g)
+			allowed, err := s.checkHome(ctx, tx, g)
 			if err != nil {
 				return err
 			}

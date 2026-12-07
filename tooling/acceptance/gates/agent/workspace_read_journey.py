@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 
 from markdown_it import MarkdownIt
 
+from tooling.acceptance.drivers.native import NativeKey
+
 if TYPE_CHECKING:
     from tooling.acceptance.gates.agent.native_agent_runner import AgentNativeJourney
 
@@ -151,6 +153,32 @@ def _native_tool_readback(
     require: Any,
 ) -> dict[str, dict[str, Any]]:
     group = f'[data-pt-agent-tool-call-group="{result["turnId"]}"]'
+    folded = runner.driver.execute_script(
+        "const record = document.querySelector(arguments[0])?.closest('[data-turn-record]');"
+        "return Boolean(record && !record.open);", group,
+    ) is True
+    if not folded:
+        return _disclosed_native_tool_readback(runner, result, phase, require)
+    require(not any(row.get("status") == FAILED for row in _read_receipts(result)),
+            "Failed read record hid its reason before user disclosure")
+    summary = (
+        f'[data-pt-agent-turn-id="{result["turnId"]}"][data-pt-turn-tail="true"]'
+        ' [data-turn-record] summary'
+    )
+    runner.click_visible(summary, f"expand {phase} process record")
+    try:
+        return _disclosed_native_tool_readback(runner, result, phase, require)
+    finally:
+        runner.click_visible(summary, f"restore {phase} folded process record")
+
+
+def _disclosed_native_tool_readback(
+    runner: AgentNativeJourney,
+    result: dict[str, Any],
+    phase: str,
+    require: Any,
+) -> dict[str, dict[str, Any]]:
+    group = f'[data-pt-agent-tool-call-group="{result["turnId"]}"]'
     receipts = _read_receipts(result)
     failed_receipts = [row for row in receipts if row.get("status") == FAILED]
     toggle = f"{group} [data-pt-agent-tool-call-group-toggle]"
@@ -186,7 +214,7 @@ def _native_tool_readback(
             const error = item?.querySelector('[data-pt-agent-tool-error]');
             const read = item?.querySelector('[data-pt-agent-tool="workspace-read"]');
             return {
-              name: item?.querySelector('.sc-tool-item__name')?.textContent,
+              name: item?.querySelector('.ptc-agent-tool-call-name')?.textContent,
               label: item?.querySelector('button')?.innerText,
               blocks: [...(item?.querySelectorAll('pre') ?? [])].map(pre => pre.textContent),
               error: error?.getAttribute('data-pt-agent-tool-error'),
@@ -219,15 +247,30 @@ def _send_and_read(
     on_progress: Any = None,
     before_observe: Any = None,
 ) -> dict[str, Any]:
+    from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
+
     previous = (runner.runtime_snapshot().get("operation") or {}).get("turnId") or ""
     runner.set_input_value(COMPOSER, prompt, "workspace read request")
     runner.journey_evidence["requestStarted"] = True
     runner.click_visible(SEND, "send workspace read request")
+
+    def callback_once(callback, *args):
+        try:
+            callback(*args)
+        except JourneyError:
+            raise
+        except Exception as error:
+            # Callbacks can deliver native input. The observation waiter's
+            # read retries must never replay an action with an unknown outcome.
+            raise JourneyError(
+                f"{phase} callback failed: {type(error).__name__}: {error}"
+            ) from error
+
     def observe():
         if before_observe is not None:
-            before_observe()
+            callback_once(before_observe)
         if on_progress is not None:
-            on_progress(runner.runtime_snapshot())
+            callback_once(on_progress, runner.runtime_snapshot())
         return _observe_turn(runner, previous, require)
 
     snapshot = wait_until(
@@ -795,9 +838,13 @@ def run_workspace_read(
         and source.get("start_line") == 0 and source.get("end_line") == 0,
         "Station changed the original searched file's admitted identity or source",
     )
-    runner.click_visible(
-        '[data-action-id="conversation.index.list"]',
-        "open original request list after reading the tool results",
+    runner.driver.execute_script(
+        "document.querySelector('.pt-conversation-index-rail').focus();",
+    )
+    runner.press_native_key(NativeKey.ARROW_DOWN)
+    runner.wait_visible_element(
+        ".pt-conversation-index-list [role=listbox]",
+        "same rail opens the original request list after reading tool results",
     )
     runner.click_visible(
         f'[data-pt-conversation-index-item="{user["messageId"]}"]',

@@ -11,6 +11,8 @@ import { loginApprovalActions } from '../../runtimes/loginApprovalRuntime';
 import { useLoginController, type LoginPageProps } from './useLoginController';
 import type { SessionUser } from './types';
 import { avatarAssets, avatarAssetKey } from '../../services/avatarAssets';
+import { changeLanguage } from '../../i18n';
+import { useStationSuggestions } from './useStationSuggestions';
 
 const emptyDrafts: Record<AuthField, string> = {
   email: '', password: '', name: '', pin: '', confirmPin: '', address: '', inviteCode: '',
@@ -35,13 +37,14 @@ function accountModel(account: SessionUser): AuthAccount {
 export function useLoginSurface(props: LoginPageProps) {
   const c = useLoginController(props);
   const { i18n, t: runtimeTranslate } = useTranslation('auth');
-  const language = i18n.resolvedLanguage?.startsWith('zh') ? 'zh' : 'en';
+  const language = i18n.language?.startsWith('zh') ? 'zh' : 'en';
   const t = authTranslate(language);
   const [drafts, setDrafts] = useState(emptyDrafts);
   const [stationView, setStationView] = useState<AuthView | null>(null);
   const [candidate, setCandidate] = useState<AuthStation>();
   const [probeCandidates, setProbeCandidates] = useState<AuthStation[]>([]);
   const checkedStationInput = useRef('');
+  const checkedStationSeed = useRef<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const [notice, setNotice] = useState<AuthSurfaceModel['notice']>();
@@ -56,6 +59,9 @@ export function useLoginSurface(props: LoginPageProps) {
     id: entry.station_peer_id, name: entry.display_name || t('chooseStation'),
     routeId: route.route_id, address: route.endpoint_origin, online: route.health === 'available',
   })));
+  const suggestionCatalog = useStationSuggestions(JSON.stringify([
+    c.stationRegistry.activeStationPeerId, c.stationRegistry.entries,
+  ]));
   const station = stations.find(s => s.id === c.stationRegistry.activeStationPeerId
     && s.routeId === c.stationRegistry.entries.find(e => e.station_peer_id === s.id)?.active_route_id);
   const currentAccount = c.loginState === 'logged_out' || c.loginState === 'pin_recovery_auth'
@@ -147,9 +153,13 @@ export function useLoginSurface(props: LoginPageProps) {
   };
   const chooseStation = async (add: boolean) => {
     if (!candidate) return;
+    if (!candidate.online) throw new Error(t('offlineReason'));
     const changed = !!station?.id && station.id !== candidate.id;
     stationChanged.current = changed;
-    if (add) await api.stationAdd(checkedStationInput.current, candidate.id);
+    if (add) {
+      if (checkedStationSeed.current) await api.stationAdd(checkedStationInput.current, candidate.id, checkedStationSeed.current);
+      else await api.stationAdd(checkedStationInput.current, candidate.id);
+    }
     const listed = await api.stationList();
     const entry = listed.entries.find(e => e.station_peer_id === candidate.id);
     const route = entry?.routes.find(r => r.route_id === candidate.routeId);
@@ -159,6 +169,18 @@ export function useLoginSurface(props: LoginPageProps) {
     if (add || firstStation) {
       setStationView('station-added');
     } else returnFromStations(changed);
+  };
+  const probeStation = async (input: string, seedId?: string) => {
+    const result = seedId ? await api.stationProbe(input, seedId) : await api.stationProbe(input);
+    const candidates = result.stations.map(s => ({
+      id: s.station_peer_id, routeId: s.route_id, name: s.display_name || t('chooseStation'),
+      address: s.endpoint_origin, online: true,
+    }));
+    if (!candidates.length) throw new Error(t('stationError'));
+    checkedStationInput.current = input;
+    checkedStationSeed.current = seedId;
+    setProbeCandidates(candidates); setCandidate(candidates[0]);
+    setStationView(candidates.length === 1 ? 'station-preview' : 'stations');
   };
   const submit = async () => {
     if (['pin', 'relink-pin', 'set-pin'].includes(view)) {
@@ -180,7 +202,7 @@ export function useLoginSurface(props: LoginPageProps) {
     }
   };
   const onAction = (action: AuthAction) => {
-    if (action === 'toggle-language') { void i18n.changeLanguage(language === 'zh' ? 'en' : 'zh'); return; }
+    if (action === 'toggle-language') { void changeLanguage(language === 'zh' ? 'en' : 'zh-CN'); return; }
     if (action === 'cancel' || action === 'back') {
       if (approvedWaiting) { void loginApprovalActions.cancelClaimant(); return; }
       if (['opening', 'waiting', 'initializing', 'error'].includes(c.authState) && c.connectProvider) {
@@ -212,15 +234,7 @@ export function useLoginSurface(props: LoginPageProps) {
     } else if (action === 'check-station') void perform(async () => {
       const input = drafts.address.trim();
       if (!input) { error('addressInvalid', undefined, 'address'); return; }
-      const result = await api.stationProbe(input);
-      const candidates = result.stations.map(s => ({
-        id: s.station_peer_id, routeId: s.route_id, name: s.display_name || t('chooseStation'),
-        address: s.endpoint_origin, online: true,
-      }));
-      if (!candidates.length) throw new Error(t('stationError'));
-      checkedStationInput.current = input;
-      setProbeCandidates(candidates); setCandidate(candidates[0]);
-      setStationView(candidates.length === 1 ? 'station-preview' : 'stations');
+      await probeStation(input);
     });
     else if (action === 'use-station' || action === 'add-confirm') void perform(() => chooseStation(!!probeCandidates.length));
     else if (action === 'remove-station') void perform(async () => {
@@ -244,8 +258,17 @@ export function useLoginSurface(props: LoginPageProps) {
       if (account) void perform(() => c.handleSelectAccount(account));
     },
     onStation: (id, routeId) => {
+      if (pendingRef.current) return;
       const chosen = [...probeCandidates, ...stations].find(s => s.id === id && s.routeId === routeId);
       if (chosen) { setCandidate(chosen); setStationView('station-preview'); }
+    },
+    onStationSuggestion: id => {
+      if (pendingRef.current) return;
+      const suggestion = suggestionCatalog.suggestions.find(s => s.id === id);
+      if (!suggestion) return;
+      if (!suggestion.actionable) { error('suggestionUnavailable'); return; }
+      setDrafts(d => ({ ...d, address: suggestion.canonicalOrigin }));
+      void perform(() => probeStation(suggestion.canonicalOrigin, suggestion.seedId));
     },
     onProvider: (provider: AuthProvider) => {
       const found = c.providers.find(p => p.id === provider);
@@ -261,11 +284,18 @@ export function useLoginSurface(props: LoginPageProps) {
     view, signinMode: c.tab, accounts: accounts.map(accountModel),
     account: currentAccount ? accountModel(currentAccount) : undefined,
     stations: probeCandidates.length && view === 'stations' ? probeCandidates : stations,
-    station, stationCandidate: candidate, firstStation, reauth: !!c.expiredAccount,
+    station, stationCandidate: candidate,
+    stationSuggestions: probeCandidates.length ? [] : suggestionCatalog.suggestions.map(s => ({
+      id: s.id, name: s.displayName, address: s.canonicalOrigin,
+      unavailableReason: s.actionable ? undefined : t('suggestionUnavailable'),
+    })),
+    firstStation, reauth: !!c.expiredAccount,
     drafts, oauth: { provider: c.connectProvider?.id as AuthProvider | undefined, phase: c.authState },
     pending: pending || c.pinLoading || c.pinRevoked || c.relinkPinLoading || c.pinSetLoading
       || c.recoveryNewPinLoading || c.gateLoading || approvedWaiting,
-    notice: notice ?? (runtimeError ? { key: view === 'pin' ? 'pinError'
+    notice: notice ?? (stationViews.has(view) && suggestionCatalog.error
+      ? { key: 'stationError', tone: 'error', detail: suggestionCatalog.error }
+      : runtimeError ? { key: view === 'pin' ? 'pinError'
       : c.authError ? 'oauthStationError' : c.providersLoadError ? 'providersUnavailable' : 'formError', tone: 'error', detail: runtimeError } : undefined),
     focus, language, nativeChrome: !props.embedded,
     canGoBack: !pending && (stationViews.has(view) || !!c.expiredAccount || view !== 'signin'

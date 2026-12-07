@@ -52,9 +52,13 @@ describe('Agent workbench ownership contract', () => {
   });
 
   it('keeps the conversation focused on Topic content and current-topic search', () => {
-    expect(chatSource).toContain('data-pt-agent-conversation-header');
+    expect(chatSource).not.toContain('data-pt-agent-conversation-header');
+    expect(chatSource).toContain('<WorkbenchRail');
     expect(chatSource).toContain('highlightedMessageId={highlightedMessageId}');
-    expect(messageListSource).toContain('virtualizer.scrollToIndex(messageIndex');
+    expect(messageListSource).toContain('const locateMessage = useCallback((id: string');
+    expect(messageListSource).toContain('const index = messages.findIndex(message => message.id === id)');
+
+    expect(messageListSource).toContain('virtualizer.scrollToIndex(index');
     expect(chatSource).toContain('<TurnQueueTray />');
     expect(chatSource).not.toContain('ChatTerminalPanel');
     expect(chatSource).not.toContain('TerminalToggleButton');

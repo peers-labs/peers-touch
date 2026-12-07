@@ -103,8 +103,10 @@ Existing topics retain the runtime/config snapshot they actually used.
 
 **Capabilities**: P01, P04, P05, P09
 
-1. Typing `/` or activating the command control opens one keyboard-operable
-   Commands & Skills palette.
+1. A matching command prefix opens suggestions inside the composer without moving
+   typing focus. A lone `/`, an unknown command or a path remains ordinary text.
+   There is no separate slash toolbar control. Selecting a local command or
+   submitting its exact name opens the corresponding local inspection.
 2. `/help` explains the deterministic command set locally.
 3. `/tools` and `/skills` show the selected Agent's versioned Station snapshot,
    including readiness and unavailable state, without starting a model Turn.
@@ -168,6 +170,51 @@ Timeout or disconnect remains visible and retryable; it never becomes success.
 5. Failure preserves text and unaffected attachments.
 
 Unsupported local device capabilities are absent or explicitly unavailable.
+
+### MCA-J06A: Choose Execution Space And Turn Resources — review candidate
+
+1. Creating a Conversation exposes workspace, worktree, task directory and
+   provided sandbox choices. Confirming the initial choice binds the execution
+   space; the Conversation thereafter shows its name as read-only.
+2. `+` opens one compact list of plugin families. General owns file/directory
+   selection, upload, recent context and binding. Each third party contributes
+   one family with its own available actions.
+3. The resource picker explicitly identifies the target: current draft, a pending
+   Turn, a running Turn direction or a new branch from a finished Turn. Choosing
+   resources never changes the execution space or permission mode.
+4. Selected resources appear immediately above the input as compact chips with
+   type, truncated name and remove control. Full identity is available on demand.
+   Adding or replacing a directory does not upload its entire tree.
+5. Pending changes save into the original queue entry. A stale or promoted
+   entry preserves the editor and explains the conflict. Direct additions at a
+   supported tool boundary show accepted-pending until consumed, with withdrawal
+   available. External, consumed, blocked or unknown-effect boundaries name the
+   unavailability and offer an explicit queue/follow-up with resources retained.
+   Pre-dispatch amendment uses its original guard. A finished Turn opens a new branch;
+   its historical resources and answer stay intact.
+6. Missing read access names the affected resource and offers retry/reselect.
+   Plugin binding or authorization returns to the same target with text and
+   resource selection retained; cancelled authorization never looks connected.
+   Returning from authorization is separate from confirmed binding/readiness.
+7. Send captures that Turn's selected resources. Subsequent resource changes
+   affect their explicit target only. A source result for an older selection
+   cannot overwrite newer intent.
+
+The first useful result is an explicit resource chip on the intended Turn,
+without changing where Agent executes. File/directory selection takes at most
+four decisions from `+`; changing a pending input reuses the existing editor.
+Menus, picker, chips and read-only space summary must work by keyboard and at
+narrow widths, in both themes. Opening/closing overlays restores focus and does
+not shift the surrounding writing surface.
+
+Craft: the request is the main subject. Resource chips belong to the content
+edge above writing; `+`, access and model remain the action baseline. The one
+signature is visible per-Turn resource ownership. Inherit north-star tokens,
+compact menus, borderless lists and shared overlay motion. Reject duplicate
+plugin popovers, execution-directory options in Access, oversized helper blocks
+and family names derived from transport protocols. Prototype data demonstrates
+selection and recovery; filesystem authority, OAuth and Station persistence
+remain production proof obligations.
 
 ### MCA-J07: Cancel, Disconnect, And Recover
 

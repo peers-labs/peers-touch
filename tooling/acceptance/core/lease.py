@@ -13,9 +13,10 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Sequence
+from typing import IO, TYPE_CHECKING, Callable, Sequence
 
 from .provisioning import utc_now
+from .drivers.launcher import ObservedNativeTermination
 from tooling.acceptance.remote_platform import RemotePlatform
 
 if TYPE_CHECKING:
@@ -157,6 +158,251 @@ class ProfileLease:
             self.release()
         except Exception:
             pass
+
+
+def macos_console_resource() -> str:
+    import hashlib
+    import platform
+    return "macos-gui-session-" + hashlib.sha256(
+        f"{platform.node()}:{os.getuid()}".encode(),
+    ).hexdigest()[:16]
+
+
+def native_console_lease_path(resource: str) -> Path:
+    return Path("/tmp/peers-touch-console-leases") / f"{resource}.lock"
+
+
+class NativeConsoleLease(ProfileLease):
+    """One machine console, held by its existing Runtime Cell until cleanup."""
+
+    @classmethod
+    def recover_orphaned(cls, reference: object) -> dict:
+        """Close an exact actorless record only after its original owner exits."""
+        resource = macos_console_resource()
+        if (
+            not isinstance(reference, dict)
+            or reference.get("resource") != resource
+            or not isinstance(reference.get("owner"), str)
+            or not reference["owner"].strip()
+            or not isinstance(reference.get("leaseId"), str)
+            or not reference["leaseId"]
+            or type(reference.get("pid")) is not int
+            or reference["pid"] <= 0
+            or any(type(reference.get(key)) is not int for key in ("device", "inode"))
+        ):
+            raise ValueError("Exact original native console reference is required")
+        path = native_console_lease_path(resource)
+        with path.open("r+", encoding="utf-8") as handle:
+            if not _try_file_lock(handle):
+                raise ProfileLeaseUnavailable(resource, "original OS lock is still held")
+            try:
+                stat = os.fstat(handle.fileno())
+                identity = (stat.st_dev, stat.st_ino)
+                if identity != (reference["device"], reference["inode"]):
+                    raise ProfileLeaseUnavailable(resource, "original file identity changed")
+                record = json.load(handle)
+                if (
+                    not isinstance(record, dict)
+                    or record.get("reference") != reference
+                    or record.get("state") not in {"ACTIVE", "CLEANUP_FAILED"}
+                    or record.get("actors") != {}
+                ):
+                    raise ProfileLeaseUnavailable(resource, "original actorless cleanup is unconfirmed")
+                try:
+                    os.kill(reference["pid"], 0)
+                except ProcessLookupError:
+                    pass
+                except OSError as error:
+                    raise ProfileLeaseUnavailable(resource, "original owner exit is unconfirmed") from error
+                else:
+                    raise ProfileLeaseUnavailable(resource, "original owner is still alive")
+                current = path.stat()
+                if (current.st_dev, current.st_ino) != identity:
+                    raise ProfileLeaseUnavailable(resource, "original path identity changed")
+                recovered = {
+                    **record,
+                    "state": "CLEANED",
+                    "recovery": {
+                        "previousState": record["state"],
+                        "recoveredAt": utc_now(),
+                        "recoveredByPid": os.getpid(),
+                    },
+                }
+
+                def persist(value: dict) -> None:
+                    handle.seek(0)
+                    json.dump(value, handle, sort_keys=True)
+                    handle.truncate()
+                    handle.flush()
+                    os.fsync(handle.fileno())
+
+                try:
+                    persist(recovered)
+                except BaseException:
+                    # A failed durable write cannot certify cleanup.
+                    persist(record)
+                    raise
+                return recovered
+            finally:
+                _unlock_file(handle)
+
+    def __init__(self, owner: str, expires_at: float) -> None:
+        super().__init__(macos_console_resource(), owner)
+        # Profile/worktree overrides cannot split the physical input console.
+        self.path = native_console_lease_path(self.resource)
+        self.expires_at = expires_at
+        self.reference: dict = {}
+        self._actors: dict[str, dict] = {}
+        self._actor_cleanup: dict[str, Callable[[], None]] = {}
+        self._cleanup_state = "ACTIVE"
+
+    def _persist(self) -> None:
+        if self._handle is None:
+            raise RuntimeError("Native console cleanup no longer owns its lock")
+        encoded = json.dumps({
+            "reference": self.reference, "state": self._cleanup_state, "actors": self._actors,
+        }, sort_keys=True)
+        self._handle.seek(0)
+        self._handle.write(encoded)
+        self._handle.truncate()
+        self._handle.flush()
+        os.fsync(self._handle.fileno())
+
+    def acquire(self) -> None:
+        if self._handle is not None:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.touch(exist_ok=True)
+        handle = self.path.open("r+", encoding="utf-8")
+        if not _try_file_lock(handle):
+            handle.seek(0)
+            existing = handle.read()
+            handle.close()
+            raise ProfileLeaseUnavailable(self.resource, existing)
+        handle.seek(0)
+        existing = handle.read()
+        if existing:
+            try:
+                prior = json.loads(existing)
+            except ValueError:
+                prior = {}
+            if not isinstance(prior, dict) or prior.get("state") != "CLEANED" or prior.get("actors") != {}:
+                _unlock_file(handle)
+                handle.close()
+                raise ProfileLeaseUnavailable(self.resource, "native cleanup unconfirmed")
+        self._handle = handle
+        import secrets
+        stat = os.fstat(self._handle.fileno())
+        self.reference = {
+            "resource": self.resource, "owner": self.owner, "pid": os.getpid(),
+            "leaseId": secrets.token_hex(16), "expiresAt": self.expires_at,
+            "device": stat.st_dev, "inode": stat.st_ino,
+        }
+        self._cleanup_state = "ACTIVE"
+        self._actors = {}
+        self._persist()
+
+    def begin_actor(self, *, cleanup: Callable[[], None] | None = None) -> str:
+        """Persist the launch obligation before spawning the original child."""
+        import secrets
+        actor = secrets.token_hex(16)
+        self._actors[actor] = {"pid": None}
+        self._persist()
+        if cleanup is not None:
+            self._actor_cleanup[actor] = cleanup
+        return actor
+
+    def bind_actor(self, actor: str, process_id: int) -> None:
+        if self._actors.get(actor) != {"pid": None} or type(process_id) is not int or process_id <= 0:
+            raise RuntimeError("Native console original launch identity changed")
+        self._actors[actor] = {"pid": process_id}
+        self._persist()
+
+    def finish_actor(self, actor: str, process: object | None) -> None:
+        original = self._actors.get(actor)
+        if original is None:
+            raise RuntimeError("Native console original launch is missing")
+        if process is None:
+            if original["pid"] is not None:
+                raise RuntimeError("Native console actor exit is unconfirmed")
+        else:
+            if getattr(process, "pid", None) != original["pid"]:
+                raise RuntimeError("Native console original child exit is unconfirmed")
+            observation = process.poll()
+            if not (
+                type(observation) is int
+                or (type(observation) is ObservedNativeTermination
+                    and observation.process_id == original["pid"])
+            ):
+                raise RuntimeError("Native console original child exit is unconfirmed")
+        del self._actors[actor]
+        try:
+            self._persist()
+        except BaseException:
+            self._actors[actor] = original
+            raise
+        self._actor_cleanup.pop(actor, None)
+
+    def quarantine(self) -> None:
+        self._cleanup_state = "CLEANUP_FAILED"
+        self._persist()
+
+    def release(self) -> None:
+        if self._handle is None:
+            return
+        try:
+            for actor in tuple(self._actors):
+                cleanup = self._actor_cleanup.get(actor)
+                if cleanup is not None:
+                    cleanup()
+        except BaseException:
+            self.quarantine()
+            raise
+        if self._actors:
+            self.quarantine()
+            raise RuntimeError("Native console still owns an unconfirmed original child")
+        self._cleanup_state = "CLEANED"
+        self._persist()
+        super().release()
+
+    def __del__(self) -> None:
+        # Interpreter/GC cleanup cannot certify resource cleanup. Preserve a
+        # durable fence when the physical flock disappears with its holder.
+        try:
+            if self._handle is not None:
+                self.quarantine()
+                ProfileLease.release(self)
+        except Exception:
+            pass
+
+
+def verify_native_console_lease(reference: object) -> None:
+    """Borrow only a matching, live OS lock; metadata alone grants no input."""
+    import fcntl
+    if not isinstance(reference, dict) or reference.get("resource") != macos_console_resource():
+        raise RuntimeError("Native console lease resource is missing or foreign")
+    path = native_console_lease_path(reference["resource"])
+    try:
+        with path.open("r+", encoding="utf-8") as handle:
+            stat = os.fstat(handle.fileno())
+            if (stat.st_dev, stat.st_ino) != (reference.get("device"), reference.get("inode")):
+                raise RuntimeError("Native console lease inode changed")
+            record = json.load(handle)
+            if record.get("state") == "CLEANED":
+                raise RuntimeError("Native console lease is no longer held")
+            if record.get("reference") != reference or record.get("state") != "ACTIVE" or reference.get("expiresAt", 0) <= time.time():
+                raise RuntimeError("Native console lease is changed or expired")
+            if type(reference.get("pid")) is not int or reference["pid"] <= 0:
+                raise RuntimeError("Native console lease holder is invalid")
+            os.kill(reference["pid"], 0)
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            raise RuntimeError("Native console lease is no longer held")
+    except (OSError, ValueError) as error:
+        raise RuntimeError("Native console lease cannot be verified") from error
 
 
 def _remote_git_source_lease_payload(resource: str) -> tuple[str, str]:

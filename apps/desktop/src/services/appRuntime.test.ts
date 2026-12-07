@@ -1,7 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({
   exportDiagnostics: vi.fn(),
+  channel: {
+    id: 'channel', scope: 'app' as const, install: vi.fn(),
+    teardown: vi.fn(), bootstrap: vi.fn(async (_actor: string | null) => {}),
+  },
   runtime: (id: string, bootstrap = async (_actor: string | null) => {}) => ({
     id, scope: 'session' as const, install: vi.fn(), teardown: vi.fn(), bootstrap,
   }),
@@ -21,6 +25,7 @@ vi.mock('../store/stationConnection', () => ({ initStationConnectionStore: vi.fn
 vi.mock('../kernel/hostPolicy', () => ({ getDesktopHostPolicy: () => ({ nativeSocialEnabled: false }) }));
 vi.mock('../runtimes/searchRuntime', () => ({ searchRuntime: fixture.runtime('search') }));
 vi.mock('../runtimes/settingsRuntime', () => ({ settingsRuntime: fixture.runtime('settings') }));
+vi.mock('../runtimes/channelRuntime', () => ({ channelRuntime: fixture.channel }));
 vi.mock('../runtimes/deviceLinkRuntime', () => ({ deviceLinkRuntime: fixture.runtime('device-link') }));
 vi.mock('../runtimes/loginApprovalRuntime', () => ({ loginApprovalRuntime: fixture.runtime('login-approval') }));
 vi.mock('../runtimes/socialRuntime', () => ({ socialRuntime: fixture.runtime('social') }));
@@ -47,20 +52,37 @@ vi.mock('../runtimes/chatRuntime', () => ({
 }));
 
 import { installIdleRuntimes, tearDownSessionRuntimes } from '../kernel/boot';
-import { _resetRuntimeRegistryForTests } from '../kernel/runtime';
+import { listRuntimes } from '../kernel/runtime';
 import { toolRuntime } from '../runtimes/toolRuntime';
 import { ToolCallStatus } from '../gen/proto/domain/agent/agent_pb';
 import {
-  CRITICAL_SESSION_RUNTIME_IDS, installAuthenticatedCriticalRuntimes, teardownAppRuntime,
+  CRITICAL_SESSION_RUNTIME_IDS, installAuthenticatedCriticalRuntimes,
+  installDeferredAppRuntimeProjections, teardownAppRuntime,
 } from './appRuntime';
 
+beforeEach(() => vi.clearAllMocks());
 afterEach(() => {
   tearDownSessionRuntimes();
   teardownAppRuntime();
-  _resetRuntimeRegistryForTests();
+  // appRuntime keeps its registration flag for the module lifetime. Preserve
+  // that same registry between cases while releasing its installed resources.
 });
 
 describe('authenticated Agent recovery boot', () => {
+  it('installs the channel projection after critical startup and releases it through the app owner', async () => {
+    await installAuthenticatedCriticalRuntimes('actor-a');
+    expect(listRuntimes('app').map(runtime => runtime.id)).toContain('channel');
+    expect(CRITICAL_SESSION_RUNTIME_IDS).not.toContain('channel');
+    expect(fixture.channel.install).not.toHaveBeenCalled();
+    expect(fixture.channel.bootstrap).not.toHaveBeenCalled();
+    await installDeferredAppRuntimeProjections('actor-a');
+    await installDeferredAppRuntimeProjections('actor-a');
+    expect(fixture.channel.install).toHaveBeenCalledTimes(1);
+    expect(fixture.channel.bootstrap).toHaveBeenCalledExactlyOnceWith(null);
+    teardownAppRuntime();
+    teardownAppRuntime();
+    expect(fixture.channel.teardown).toHaveBeenCalledTimes(1);
+  });
   it('retains an original waiting approval across critical and idle bootstrap', async () => {
     fixture.exportDiagnostics.mockResolvedValue({
       replay: {

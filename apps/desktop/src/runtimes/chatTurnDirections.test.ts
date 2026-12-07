@@ -10,18 +10,21 @@ const mocks = vi.hoisted(() => ({
   chat: {
     currentSessionKey: 'topic', messages: [{ turnId: 'turn' }],
     composerDrafts: { topic: 'use the revised rule' } as Record<string, string>,
+    composerDraftRevisions: {} as Record<string, number>,
     composerAttachments: {} as Record<string, unknown[]>,
     turnQueues: {} as Record<string, { entries: Array<{ admitted_turn_id: string }> }>,
     operations: {} as Record<string, unknown>,
     setComposerDraft: vi.fn(),
   },
   listeners: new Set<() => void>(),
+  projectionEpoch: 0,
   list: vi.fn(), submit: vi.fn(), cancel: vi.fn(),
   saved: [] as unknown[],
   write: vi.fn(), read: vi.fn(),
 }));
 vi.mock('../store/session', () => ({ useSessionStore: { getState: () => mocks.session } }));
 vi.mock('../store/chat', () => ({
+  getChatProjectionEpoch: () => mocks.projectionEpoch,
   useChatStore: { getState: () => mocks.chat, subscribe: (listener: () => void) => {
     mocks.listeners.add(listener);
     return () => mocks.listeners.delete(listener);
@@ -61,6 +64,8 @@ describe('original Turn direction projection', () => {
     mocks.chat.currentSessionKey = 'topic';
     mocks.chat.messages = [{ turnId: 'turn' }];
     mocks.chat.composerDrafts = { topic: 'use the revised rule' };
+    mocks.chat.composerDraftRevisions = {};
+    mocks.projectionEpoch = 0;
     mocks.chat.composerAttachments = {};
     mocks.chat.operations = {};
     mocks.chat.turnQueues = {};
@@ -99,6 +104,53 @@ describe('original Turn direction projection', () => {
     mocks.chat.composerDrafts.topic = 'a newer unsent requirement';
     pending.resolve(accepted(request));
     expect(await work).toBe(true);
+    expect(mocks.chat.setComposerDraft).not.toHaveBeenCalled();
+  });
+
+  it.each(['edit-back', 'reset', 'new-target'])('preserves an identical draft after %s while submit is pending', async action => {
+    const pending = deferred<ReturnType<typeof accepted>>();
+    mocks.submit.mockReturnValueOnce(pending.promise);
+    owner.bootstrap();
+    await settle();
+    const work = owner.submit();
+    await settle();
+    const request = mocks.submit.mock.calls[0][0];
+    if (action === 'edit-back') {
+      mocks.chat.composerDrafts.topic = 'temporary edit';
+      mocks.chat.composerDraftRevisions.topic = 1;
+      mocks.chat.composerDrafts.topic = request.text;
+      mocks.chat.composerDraftRevisions.topic = 2;
+    }
+    if (action === 'reset') {
+      mocks.projectionEpoch += 1;
+      mocks.chat.composerDraftRevisions = {};
+    }
+    if (action === 'new-target') {
+      mocks.chat.operations = { topic: { sessionKey: 'topic', turnId: 'next', runState: 'streaming' } };
+      owner.reconcile();
+      await settle();
+    }
+    pending.resolve(accepted(request));
+    expect(await work).toBe(true);
+    expect(mocks.chat.setComposerDraft).not.toHaveBeenCalled();
+    expect(mocks.chat.composerDrafts.topic).toBe(request.text);
+    expect(mocks.saved).toEqual(expect.arrayContaining([
+      expect.objectContaining({ confirmed: true, request: expect.objectContaining({ text: request.text }) }),
+    ]));
+  });
+
+  it('does not clear identical composer text when explicitly checking an older original request', async () => {
+    mocks.submit.mockRejectedValueOnce(new Error('lost response'));
+    owner.bootstrap();
+    await settle();
+    expect(await owner.submit()).toBe(false);
+    const original = mocks.submit.mock.calls[0][0];
+    mocks.chat.operations = { topic: { sessionKey: 'topic', turnId: 'next', runState: 'streaming' } };
+    owner.reconcile();
+    await settle();
+    expect(await owner.submit(turnDirectionKey('topic', 'turn'))).toBe(true);
+    expect(mocks.submit.mock.calls[1][0]).toEqual(original);
+    expect(mocks.chat.composerDrafts.topic).toBe(original.text);
     expect(mocks.chat.setComposerDraft).not.toHaveBeenCalled();
   });
 

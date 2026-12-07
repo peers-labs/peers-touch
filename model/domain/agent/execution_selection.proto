@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package peers_touch.model.agent.v1;
+
+option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model;model";
+
+enum ExecutionSelectionKind {
+  EXECUTION_SELECTION_KIND_UNSPECIFIED = 0;
+  EXECUTION_SELECTION_KIND_MODEL = 1;
+  EXECUTION_SELECTION_KIND_CLI = 2;
+}
+
+// A resource reference, not a display name or execution authorization.
+// The record UUID stays unchanged when a connection is renamed. Admission
+// separately freezes its configuration revision and revalidates current access.
+message ExecutionSelection {
+  ExecutionSelectionKind kind = 1;
+  string record_id = 2;
+  // Platform model ID for MODEL; the provider's native model option for CLI.
+  string model_id = 3;
+  // Required for CLI. A single-target configuration has an explicit default
+  // target; this is neither the Local Dev Profile nor an execution placement.
+  string target_id = 4;
+}

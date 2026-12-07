@@ -25,12 +25,14 @@ func externalRuntimeResetPayloadHash(
 		ExpectedVersion      uint64 `json:"expected_version"`
 		IdempotencyKey       string `json:"idempotency_key"`
 		DestructiveConfirmed bool   `json:"destructive_confirmed"`
+		NativeBindingKey     string `json:"native_binding_key,omitempty"`
 	}{
 		ActorPTID:            strings.TrimSpace(actorPTID),
 		ConversationID:       strings.TrimSpace(request.GetConversationId()),
 		ExpectedVersion:      request.GetExpectedConversationVersion(),
 		IdempotencyKey:       strings.TrimSpace(request.GetClientIdempotencyKey()),
 		DestructiveConfirmed: request.GetDestructiveConfirmed(),
+		NativeBindingKey:     strings.TrimSpace(request.GetNativeBindingKey()),
 	})
 	sum := sha256.Sum256(encoded)
 	return hex.EncodeToString(sum[:])
@@ -96,6 +98,11 @@ func externalRuntimeConversationToProto(
 			conversation.RuntimeBinding,
 		).(*model.ConversationRuntimeBinding)
 	}
+	if conversation.ExecutionSelection != nil {
+		result.ExecutionSelection = proto.Clone(
+			conversation.ExecutionSelection,
+		).(*model.ExecutionSelection)
+	}
 	return result
 }
 
@@ -124,6 +131,11 @@ func externalRuntimeConversationFromProto(
 		result.RuntimeBinding = proto.Clone(
 			conversation.GetRuntimeBinding(),
 		).(*model.ConversationRuntimeBinding)
+	}
+	if conversation.GetExecutionSelection() != nil {
+		result.ExecutionSelection = proto.Clone(
+			conversation.GetExecutionSelection(),
+		).(*model.ExecutionSelection)
 	}
 	if conversation.GetCreatedAt() != nil {
 		result.CreatedAt = conversation.GetCreatedAt().AsTime()

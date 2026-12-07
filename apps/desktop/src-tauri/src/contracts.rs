@@ -919,6 +919,8 @@ pub struct AgentAttachmentSourceInput {
     pub end_line: u32,
     #[serde(default)]
     pub source_artifact_id: String,
+    #[serde(default)]
+    pub logical_artifact_version_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -972,6 +974,7 @@ pub struct AgentExecuteTurnInput {
     pub requested_budget: Option<AgentRuntimeBudgetInput>,
     pub provider: Option<String>,
     pub model: Option<String>,
+    pub execution_selection: Option<AgentExecutionSelectionInput>,
     pub workspace_mode: Option<String>,
     pub allowed_roots: Option<Vec<String>>,
     pub effort: Option<String>,
@@ -994,6 +997,29 @@ pub enum AgentTurnAdmissionIntent {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTurnStreamCancelInput {
     pub turn_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentComputerUsePauseInput {
+    pub session_ref: String,
+    pub paused: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentComputerUseStopInput {
+    pub session_ref: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentComputerUseReturnInput {
+    pub conversation_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentComputerUseExpandInput {
+    pub expanded: bool,
+    pub expected_revision: u64,
+    pub intent: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1072,6 +1098,14 @@ pub struct AgentTurnArtifactListInput {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentNativeArtifactCaptureInput {
+    pub conversation_id: String,
+    pub turn_id: String,
+    pub attempt_id: String,
+    pub original_event_seq: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTurnArtifactInput {
     pub artifact_id: String,
     #[serde(default)]
@@ -1080,6 +1114,8 @@ pub struct AgentTurnArtifactInput {
     pub expected_browser_source: Vec<u8>,
     #[serde(default)]
     pub expected_tool_source: Vec<u8>,
+    #[serde(default)]
+    pub expected_native_source: Vec<u8>,
     #[serde(default)]
     pub byte_offset: Option<u64>,
     #[serde(default)]
@@ -1118,12 +1154,41 @@ pub struct AgentConversationGetInput {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentExecutionSelectionInput {
+    pub kind: i32,
+    pub record_id: String,
+    #[serde(default)]
+    pub model_id: String,
+    #[serde(default)]
+    pub target_id: String,
+}
+
+impl From<AgentExecutionSelectionInput> for crate::model::agent::ExecutionSelection {
+    fn from(value: AgentExecutionSelectionInput) -> Self {
+        Self {
+            kind: value.kind, record_id: value.record_id,
+            model_id: value.model_id, target_id: value.target_id,
+        }
+    }
+}
+
+impl From<crate::model::agent::ExecutionSelection> for AgentExecutionSelectionInput {
+    fn from(value: crate::model::agent::ExecutionSelection) -> Self {
+        Self {
+            kind: value.kind, record_id: value.record_id,
+            model_id: value.model_id, target_id: value.target_id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentConversationCreateInput {
     pub agent_id: String,
     pub title: Option<String>,
     pub description: Option<String>,
     pub model_name: Option<String>,
     pub provider_id: Option<String>,
+    pub execution_selection: Option<AgentExecutionSelectionInput>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1134,6 +1199,7 @@ pub struct AgentConversationUpdateInput {
     pub description: Option<String>,
     pub model_name: Option<String>,
     pub provider_id: Option<String>,
+    pub execution_selection: Option<AgentExecutionSelectionInput>,
     pub meta: Option<HashMap<String, String>>,
     pub active_branch_message_id: Option<String>,
 }
@@ -1438,6 +1504,7 @@ pub struct AgentToolDecisionIntentInput {
     pub approval_id: String,
     pub tool_call_id: String,
     pub decision_id: String,
+    #[serde(deserialize_with = "deserialize_tool_decision_revision")]
     pub expected_revision: u64,
     pub approved: bool,
     pub idempotency_key: String,
@@ -1445,6 +1512,50 @@ pub struct AgentToolDecisionIntentInput {
     pub answer: String,
     #[serde(default)]
     pub recovery: Option<AgentToolApprovalRecoveryIntentInput>,
+}
+
+fn deserialize_tool_decision_revision<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Revision { Decimal(String), Number(u64) }
+    match Revision::deserialize(deserializer)? {
+        Revision::Decimal(value) => value.parse::<u64>()
+            .ok().filter(|revision| revision.to_string() == value)
+            .ok_or_else(|| serde::de::Error::custom("revision must be a canonical uint64")),
+        Revision::Number(value) if value <= 9_007_199_254_740_991 => Ok(value),
+        _ => Err(serde::de::Error::custom("numeric revision exceeds the safe transport range")),
+    }
+}
+
+#[cfg(test)]
+mod tool_decision_revision_tests {
+    use super::AgentToolDecisionIntentInput;
+
+    fn parse(revision: serde_json::Value) -> Result<AgentToolDecisionIntentInput, serde_json::Error> {
+        serde_json::from_value(serde_json::json!({
+            "approval_id": "original-approval", "tool_call_id": "original-call",
+            "decision_id": "original-decision", "expected_revision": revision,
+            "approved": true, "idempotency_key": "original-decision",
+        }))
+    }
+
+    #[test]
+    fn preserves_original_uint64_without_numeric_rounding() {
+        assert_eq!(parse(serde_json::json!("18446744073709551615")).unwrap().expected_revision, u64::MAX);
+        assert_eq!(parse(serde_json::json!("9007199254740993")).unwrap().expected_revision, 9_007_199_254_740_993);
+        assert_eq!(parse(serde_json::json!(0)).unwrap().expected_revision, 0);
+    }
+
+    #[test]
+    fn refuses_noncanonical_and_rounded_decision_revisions() {
+        for value in [
+            serde_json::json!(9_007_199_254_740_993_u64), serde_json::json!(-1),
+            serde_json::json!(1.5), serde_json::json!("01"), serde_json::json!("+1"),
+            serde_json::json!(" 1"), serde_json::json!("-1"), serde_json::json!("18446744073709551616"),
+        ] {
+            assert!(parse(value).is_err());
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

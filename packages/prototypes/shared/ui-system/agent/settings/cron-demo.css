@@ -1,0 +1,9 @@
+/* Preview frame layout; controls remain owned by the shared toolbar. */
+.cron-demo {
+  width: 100%;
+  max-width: 860px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: var(--pt-space-lg);
+  background: var(--pt-surface);
+}

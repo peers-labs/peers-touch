@@ -39,6 +39,9 @@ func newFakeLarkServer(t *testing.T, pushEvent []byte) *fakeLarkServer {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/callback/ws/endpoint", s.handleEndpoint)
 	mux.HandleFunc("/ws", s.handleWS)
+	mux.HandleFunc("/open-apis/bot/v3/info", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"code":0,"bot":{"app_name":"Plugin bot","open_id":"ou_plugin","tenant_key":"tenant","avatar_url":"https://cdn.example/plugin-bot.png"}}`))
+	})
 	mux.HandleFunc("/open-apis/im/v1/messages", s.handleSend)
 	mux.HandleFunc("/open-apis/auth/v3/tenant_access_token/internal", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

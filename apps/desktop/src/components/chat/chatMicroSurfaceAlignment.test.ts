@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const chatCss = readFileSync(new URL('../../ui/chat.css', import.meta.url), 'utf8');
-const northstarCss = readFileSync(new URL('../../ui/northstar.css', import.meta.url), 'utf8');
+const botsCss = readFileSync(new URL('../../../../../packages/ui/composite/src/bots/bots.css', import.meta.url), 'utf8');
 const overlaySource = readFileSync(
   new URL('./message/ChatMessageActionOverlay.tsx', import.meta.url),
   'utf8',
@@ -107,15 +107,16 @@ describe('voice note transport (north-star .sk-voice-* parity)', () => {
   });
 });
 
-describe('bot credential curl (north-star .sk-bot-curl parity)', () => {
+describe('bot credential curl shared owner', () => {
   it('renders the hairline-bordered 11.5/1.6 quiet code block', () => {
-    const curl = rule(northstarCss, '.sc-bots-curl');
+    const curl = rule(botsCss, '.ptc-bots-curl');
     expect(curl).toContain('padding: 10px 12px');
-    expect(curl).toContain('border-radius: 8px');
+
+    expect(curl).toContain('border-radius: var(--pt-radius-sm)');
     expect(curl).toContain('font-size: 11.5px');
     expect(curl).toContain('line-height: 1.6');
     expect(curl).toContain(
-      'border: 1px solid color-mix(in srgb, var(--pt-text) 6%, transparent)',
+      'border: 1px solid var(--pt-border)',
     );
     expect(curl).toContain('background: var(--pt-subtle)');
   });

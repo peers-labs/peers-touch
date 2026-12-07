@@ -21,6 +21,8 @@ pub struct StationDiscoveryInput {
     pub input: String,
     #[serde(default)]
     pub expected_station_peer_id: Option<String>,
+    #[serde(default)]
+    pub seed_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -302,7 +304,7 @@ pub(crate) fn station_add_with_state(
     input: StationDiscoveryInput,
     state: &AppState,
 ) -> AppResult<StubPayload> {
-    let endpoint = match discover(&input.input, state) {
+    let endpoint = match discover(&input, state) {
         Ok(endpoint) => endpoint,
         Err(error) => return error,
     };
@@ -342,7 +344,7 @@ pub(crate) fn station_probe_with_state(
     input: StationDiscoveryInput,
     state: &AppState,
 ) -> AppResult<StubPayload> {
-    let endpoint = match discover(&input.input, state) {
+    let endpoint = match discover(&input, state) {
         Ok(endpoint) => endpoint,
         Err(error) => return error,
     };
@@ -352,18 +354,39 @@ pub(crate) fn station_probe_with_state(
 }
 
 fn discover(
-    input: &str,
+    input: &StationDiscoveryInput,
     state: &AppState,
 ) -> Result<station_discovery::VerifiedEndpoint, AppResult<StubPayload>> {
-    if input.trim().is_empty() {
+    if input.input.trim().is_empty() {
         return Err(AppResult::fail(ErrorCode::InvalidArgument, "input is required", None));
     }
-    station_discovery::discover_station_input(input, |scope, message| {
+    let sign = |scope, message: &[u8]| {
         state
             .station
             .sign_transport_identity_proof(scope, message)
             .map(|proof| (proof.public_key, proof.signature))
-    }).map_err(discovery_error)
+    };
+    if let Some(seed_id) = &input.seed_id {
+        let material = state.x_config.suggestion_material(seed_id.trim()).map_err(|error| {
+            AppResult::fail(
+                ErrorCode::Conflict,
+                "Station suggestion expired or changed. Refresh setup or check the address again.",
+                Some(serde_json::json!({ "code": error.code })),
+            )
+        })?;
+        let endpoint = station_discovery::discover_station_public_material(&material, sign)
+            .map_err(discovery_error)?;
+        if endpoint.canonical_origin != input.input.trim().trim_end_matches('/') {
+            return Err(AppResult::fail(
+                ErrorCode::Conflict,
+                "Station suggestion address changed. Check the suggestion again.",
+                Some(serde_json::json!({ "code": "station_suggestion_changed" })),
+            ));
+        }
+        Ok(endpoint)
+    } else {
+        station_discovery::discover_station_input(&input.input, sign).map_err(discovery_error)
+    }
 }
 
 fn station_probe_result(endpoint: &station_discovery::VerifiedEndpoint) -> AppResult<StubPayload> {
@@ -488,6 +511,50 @@ pub(crate) fn binding_error(error: StationBindingError) -> AppResult<StubPayload
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_suggestion_refusal_never_falls_back_to_unverified_input_or_mutates_registry() {
+        let config_dir = std::env::temp_dir()
+            .join(format!("station-suggestion-test-{}", uuid::Uuid::new_v4()));
+        let station = crate::application::station_runtime::StationRuntime::start(&config_dir)
+            .expect("test Station runtime");
+        let layout = crate::infrastructure::storage::StorageLayout {
+            app_name: "station-suggestion-test".into(),
+            root_source: "test".into(),
+            root: config_dir.clone(),
+            dirs: Default::default(),
+        };
+        let i18n = crate::infrastructure::i18n::I18nService::new(&config_dir);
+        let state = AppState::new(layout, i18n, station);
+        let before = serde_json::to_value(state.station.registry().list()).unwrap();
+        let binding = serde_json::to_value(state.station.binding().state()).unwrap();
+        for add in [false, true] {
+            let input = StationDiscoveryInput {
+                input: "ptc1:malformed-unverified-fallback".into(),
+                expected_station_peer_id: Some("previewed-station".into()),
+                seed_id: Some("missing-seed".into()),
+            };
+            let result = if add {
+                station_add_with_state(input, &state)
+            } else {
+                station_probe_with_state(input, &state)
+            };
+            assert!(!result.ok);
+            let error = result.error.unwrap();
+            assert_eq!(error.code, ErrorCode::Conflict);
+            assert_eq!(
+                error.details.unwrap()["code"],
+                "x_config_snapshot_unavailable",
+                "signed suggestion failure must not enter the unverified address parser",
+            );
+            assert_eq!(serde_json::to_value(state.station.registry().list()).unwrap(), before);
+            assert_eq!(serde_json::to_value(state.station.binding().state()).unwrap(), binding);
+        }
+        drop(state);
+        if config_dir.exists() {
+            std::fs::remove_dir_all(config_dir).unwrap();
+        }
+    }
 
     #[test]
     fn station_binding_complete_requires_authenticated_session() {

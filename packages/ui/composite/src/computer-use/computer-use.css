@@ -1,0 +1,150 @@
+.ptc-computer-control {
+  box-sizing: border-box;
+  display: inline-flex;
+  padding: var(--pt-space-xxs);
+  color: var(--pt-text);
+  font-family: var(--pt-font);
+  height: 36px;
+  align-items: flex-start;
+}
+.ptc-computer-task {
+  display: flex;
+  align-items: center;
+  gap: var(--pt-space-xs);
+  min-width: 0;
+}
+.pt-overlay.ptc-computer-menu[data-density=compact] { width: 224px; }
+.ptc-computer-menu__content {
+  max-height: max(0px, calc(100vh - 64px));
+  overflow: auto;
+}
+.ptc-computer-control[data-native-viewport=true] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 36px;
+  align-items: flex-start;
+}
+.ptc-computer-control[data-native-viewport=true][data-menu-above=true] { top: auto; bottom: 0; }
+.ptc-computer-menu__context,
+.ptc-computer-menu__status,
+.ptc-computer-menu__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pt-space-xxs);
+  min-width: 0;
+}
+.ptc-computer-menu__context > .pt-text { display: block; }
+.ptc-computer-menu__status { margin: var(--pt-space-xs) 0; }
+.ptc-computer-menu__detail {
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.ptc-computer-menu__actions { align-items: stretch; gap: var(--pt-space-xxs); }
+.ptc-computer-control__indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pt-secondary);
+}
+.ptc-computer-control[data-state="running"] .ptc-computer-control__indicator {
+  background: var(--pt-accent);
+  animation: ptc-computer-working 1.6s ease-in-out infinite;
+}
+.ptc-computer-control[data-state="paused"] .ptc-computer-control__indicator,
+.ptc-computer-control[data-state="pausing"] .ptc-computer-control__indicator {
+  background: var(--pt-warning);
+}
+.ptc-computer-control[data-state="unavailable"] .ptc-computer-control__indicator,
+.ptc-computer-control[data-state="stop_unconfirmed"] .ptc-computer-control__indicator {
+  background: var(--pt-danger);
+}
+.ptc-computer-mirror {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 420px;
+  box-sizing: border-box;
+  background: var(--pt-raised);
+  color: var(--pt-text);
+  border-radius: var(--pt-radius-lg);
+  box-shadow: var(--pt-shadow-float);
+  font-family: var(--pt-font);
+}
+.ptc-computer-mirror[data-native-viewport=true] {
+  height: 100vh;
+  width: 100vw;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ptc-computer-mirror__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--pt-space-sm);
+  padding: var(--pt-space-sm);
+  min-width: 0;
+}
+.ptc-computer-mirror__header > .ptc-computer-menu__context { flex: 1; }
+.ptc-computer-mirror__header > .pt-text { flex: none; }
+.ptc-computer-mirror__viewport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pt-canvas);
+}
+.ptc-computer-mirror__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.ptc-computer-mirror__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--pt-space-xs);
+  padding: var(--pt-space-md);
+  text-align: center;
+  overflow-wrap: anywhere;
+  max-height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+}
+.ptc-computer-mirror__sample {
+  flex: 1;
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--pt-space-md);
+  overflow: auto;
+}
+.ptc-computer-mirror__sample pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.6;
+}
+.ptc-computer-mirror__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pt-space-xs);
+  padding: var(--pt-space-sm);
+}
+@keyframes ptc-computer-working { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) {
+  .ptc-computer-control__indicator { animation: none !important; }
+}
+.ptc-computer-task { flex-wrap: wrap; padding: var(--pt-space-xxs); }
+.ptc-computer-task__status { margin-left: auto; }
+.pt-overlay.ptc-computer-permissions[data-density=compact] { width: 280px; }
+.ptc-computer-permissions__content,
+.ptc-computer-permissions__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pt-space-xs);
+}

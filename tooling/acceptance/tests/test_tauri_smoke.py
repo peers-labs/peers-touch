@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import subprocess
 import tempfile
 import unittest
@@ -11,7 +12,10 @@ from selenium.webdriver.remote.command import Command
 from selenium.webdriver.remote.webelement import WebElement
 
 from tooling.acceptance.core import AppLaunchMetadata, AppLauncher
+from tooling.acceptance.core.drivers.launcher import ObservedNativeTermination
+from tooling.acceptance.drivers.native.macos_application import MacOSApplicationProcess
 from tooling.acceptance.drivers.tauri import (
+    LocalTauriLauncher,
     MakeDesktopLauncher,
     TauriDriver,
     TauriSession,
@@ -37,7 +41,116 @@ class TauriSmokePortTests(unittest.TestCase):
                     resolve_smoke_port(port)
 
 
+class MacOSApplicationLifecycleTests(unittest.TestCase):
+    def test_public_callback_binds_actual_identity_and_typed_exit(self) -> None:
+        descriptor = {
+            "path": "/synthetic/Observed.app", "identifier": "com.peers.touch.desktop.dev2",
+            "executablePath": "/synthetic/Observed.app/Contents/MacOS/actual",
+        }
+        app = Mock()
+        app.processIdentifier.return_value = 2345
+        app.bundleIdentifier.return_value = descriptor["identifier"]
+        app.bundleURL.return_value.path.return_value = descriptor["path"]
+        app.executableURL.return_value.path.return_value = descriptor["executablePath"]
+        app.isTerminated.return_value = False
+        workspace, configuration, loop = Mock(), Mock(), Mock()
+        reply = []
+        workspace.openApplicationAtURL_configuration_completionHandler_.side_effect = (
+            lambda url, config, callback: reply.append(callback)
+        )
+        def deliver(*args):
+            if reply:
+                reply.pop()(app, None)
+        loop.runMode_beforeDate_.side_effect = deliver
+        appkit, foundation = Mock(), Mock()
+        appkit.NSWorkspace.sharedWorkspace.return_value = workspace
+        appkit.NSWorkspaceOpenConfiguration.configuration.return_value = configuration
+        foundation.NSRunLoop.currentRunLoop.return_value = loop
+        library = Mock()
+        library.responsibility_get_pid_responsible_for_pid.return_value = 2345
+        with patch.dict(sys.modules, {"AppKit": appkit, "Foundation": foundation}), patch(
+            "tooling.acceptance.drivers.native.macos_application.ctypes.CDLL",
+            return_value=library,
+        ):
+            process = MacOSApplicationProcess(descriptor, {"PT_PROFILE": "three"})
+            process.start(1)
+            self.assertEqual(process.identity["responsibleProcessId"], 2345)
+            configuration.setCreatesNewApplicationInstance_.assert_called_once_with(True)
+            configuration.setAllowsRunningApplicationSubstitution_.assert_called_once_with(False)
+            configuration.setActivates_.assert_called_once_with(False)
+            self.assertIsNone(process.poll())
+            process.terminate()
+            self.assertIsNone(process.poll())
+            app.isTerminated.return_value = True
+            self.assertEqual(process.wait(1), ObservedNativeTermination(2345))
+
+    def test_unknown_public_launch_reply_is_never_fabricated_exit(self) -> None:
+        appkit, foundation = Mock(), Mock()
+        clock = [0.0]
+        foundation.NSRunLoop.currentRunLoop.return_value.runMode_beforeDate_.side_effect = (
+            lambda *args: clock.__setitem__(0, clock[0] + 0.1)
+        )
+        with patch.dict(sys.modules, {"AppKit": appkit, "Foundation": foundation}), patch(
+            "tooling.acceptance.drivers.native.macos_application.time.monotonic",
+            side_effect=lambda: clock[0],
+        ):
+            process = MacOSApplicationProcess({"path": "/synthetic.app"}, {})
+            with self.assertRaises(subprocess.TimeoutExpired):
+                process.start(0.5)
+            self.assertIsNone(process.pid)
+            self.assertFalse(process.spawn_refused)
+            self.assertIsNone(process.poll())
+
+
 class TauriSessionLifecycleTests(unittest.TestCase):
+    def test_native_pending_launch_retains_actor_until_original_callback_cleanup(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        with tempfile.TemporaryDirectory() as tmp:
+            lease = NativeConsoleLease("pending-app", time.time() + 30)
+            lease.path = Path(tmp) / "console.lock"
+            lease.acquire()
+            launcher = LocalTauriLauncher(
+                app_binary="/synthetic/app", console_lease=lease,
+                storage_root=str(Path(tmp) / "storage"),
+            )
+            launcher._console_actor = lease.begin_actor(cleanup=launcher.stop)
+            child = Mock(pid=None, spawn_refused=False)
+            child.poll.return_value = None
+            child.terminate.side_effect = subprocess.TimeoutExpired("pending", 5)
+            launcher._process = child
+            with self.assertRaisesRegex(Exception, "original process exit unconfirmed"):
+                launcher.stop()
+            self.assertIs(launcher._process, child)
+            self.assertEqual(lease._actors[launcher._console_actor], {"pid": None})
+            child.pid = 2345
+            child.terminate.side_effect = None
+            child.poll.return_value = ObservedNativeTermination(2345)
+            launcher.stop()
+            self.assertEqual(lease._actors, {})
+            lease.release()
+
+    def test_local_kill_timeout_keeps_original_process_and_storage_for_retry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = Path(tmp) / "actor-storage"
+            storage.mkdir()
+            launcher = LocalTauriLauncher(app_binary="/synthetic/app", storage_root=str(storage))
+            launcher._owns_storage_root = True
+            child = Mock(pid=2345)
+            child.poll.return_value = None
+            child.wait.side_effect = subprocess.TimeoutExpired("synthetic", 3)
+            launcher._process = child
+            with self.assertRaisesRegex(Exception, "original process exit unconfirmed"):
+                launcher.stop()
+            self.assertIs(launcher._process, child)
+            self.assertEqual(launcher.metadata.process_id, 2345)
+            self.assertTrue(storage.is_dir())
+            child.poll.return_value = -9
+            child.wait.side_effect = None
+            launcher.stop()
+            self.assertIsNone(launcher._process)
+            self.assertFalse(storage.exists())
+
     def test_session_final_stop_releases_preserved_state_and_keeps_launch_pid(self) -> None:
         for preserve in (False, True):
             with self.subTest(preserve=preserve), tempfile.TemporaryDirectory() as tmp:
@@ -259,7 +372,7 @@ class MakeDesktopLauncherProfileTests(unittest.TestCase):
             self.assertIn(b"renderer ready", captured)
             self.assertNotIn(b"unrelated private log", captured)
             self.assertLess(len(captured), 1_000_200)
-            self.assertEqual(launcher.managed_runtime_log_bytes(), b"")
+            self.assertEqual(launcher.managed_runtime_log_bytes(), captured)
 
     def test_runtime_profile_uses_canonical_devctl_resolution(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

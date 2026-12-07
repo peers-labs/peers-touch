@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1580 780" width="1580" height="780"
+  role="img" aria-labelledby="title-agent.provider-execution.en">
+<style>
+  .canvas { fill: #111418; }
+  .headerRule { stroke: #30363d; stroke-width: 1; }
+  .title { fill: #f4f7fa; font: 600 30px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .viewpoint { fill: #8c98a4; font: 600 13px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .boundary { fill: none; stroke: #69737d; stroke-width: 1.5; stroke-dasharray: 7 6; }
+  .boundaryTitle { fill: #aeb7c0; font: 600 14px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .zone { fill: #171b20; stroke: #343b43; stroke-width: 1.4; }
+  .zone-primary { fill: #152019; stroke: #55d98d; }
+  .zone-secondary { fill: #141d25; stroke: #65b8ff; }
+  .zone-state { fill: #211d14; stroke: #e0b35a; }
+  .zone-external { fill: #191b1e; stroke: #7c8792; stroke-dasharray: 6 5; }
+  .zone-muted { fill: #14171b; stroke: #2c3239; }
+  .zoneTitle { fill: #aeb7c0; font: 600 15px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .node { fill: #1b2026; stroke: #49525c; stroke-width: 1.4; }
+  .node-primary { fill: #17231b; stroke: #55d98d; stroke-width: 1.8; }
+  .node-secondary { fill: #16212b; stroke: #65b8ff; }
+  .node-state { fill: #252116; stroke: #e0b35a; }
+  .node-external { fill: #1a1d21; stroke: #7c8792; }
+  .node-muted { fill: #161a1f; stroke: #343b43; }
+  .nodeTitle { fill: #f0f3f6; font: 600 18px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .nodeCaption { fill: #9da8b3; font: 400 13px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .edge { fill: none; stroke: #55d98d; stroke-width: 2; stroke-linejoin: round; }
+  .edge-secondary { stroke: #65b8ff; }
+  .edge-return { stroke: #a6b0ba; stroke-dasharray: 6 5; }
+  .edge-event { stroke: #e0b35a; stroke-dasharray: 3 4; }
+  .edge-feedback { stroke: #d48787; stroke-dasharray: 7 5; }
+  .edgeLabelBox { fill: #111418; stroke: #30363d; stroke-width: 1; }
+  .edgeLabel { fill: #d7dde3; font: 500 13px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .band { fill: #171b20; }
+  .band-primary { fill: #142019; }
+  .band-secondary { fill: #141d25; }
+  .band-state { fill: #201c14; }
+  .band-muted { fill: #14171b; }
+  .bandRule { stroke: #30363d; stroke-width: 1; }
+  .bandTitle { fill: #8f9aa5; font: 600 14px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .lifeline { stroke: #48515a; stroke-width: 1.3; stroke-dasharray: 5 6; }
+  .fragment { fill: #151a1f; stroke: #3b444d; stroke-width: 1; }
+  .fragment-primary { fill: #142019; stroke: #3d7555; }
+  .fragment-secondary { fill: #141d25; stroke: #416884; }
+  .fragmentLabel { fill: #aeb7c0; font: 600 12px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .matrixHead { fill: #181d22; stroke: #343b43; stroke-width: 1; }
+  .matrixCell { fill: #14181d; stroke: #2d343c; stroke-width: 1; }
+  .matrixOwner { fill: #17301f; stroke: #55d98d; stroke-width: 1.4; }
+  .matrixText { fill: #d8dee4; font: 500 14px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .matrixOwnerText { fill: #7fe7a8; font: 700 13px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .guard { fill: #151a1f; stroke: #59636e; stroke-width: 1; }
+  .guard-primary { stroke: #55d98d; }
+  .guard-secondary { stroke: #65b8ff; }
+  .guard-state { stroke: #e0b35a; }
+  .guardLine { stroke: #59636e; stroke-width: 1; stroke-dasharray: 3 4; }
+  .guardText { fill: #b4bec8; font: 500 13px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+</style>
+<defs>
+  <marker id="arrow-primary" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#55d98d"/>
+  </marker>
+  <marker id="arrow-secondary" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#65b8ff"/>
+  </marker>
+  <marker id="arrow-return" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#a6b0ba"/>
+  </marker>
+  <marker id="arrow-event" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#e0b35a"/>
+  </marker>
+  <marker id="arrow-feedback" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#d48787"/>
+  </marker>
+</defs>
+<title id="title-agent.provider-execution.en">Two Agent execution paths</title>
+<rect class="canvas" width="1580" height="780"/>
+<text class="title" x="44" y="48">Two Agent execution paths</text>
+<text class="viewpoint" x="1536" y="46" text-anchor="end">RUNTIME-TOPOLOGY</text>
+<line class="headerRule" x1="44" y1="72" x2="1536" y2="72"/>
+<rect class="zone zone-muted" x="44" y="280" width="210" height="180" rx="7"/>
+<text class="zoneTitle" x="58" y="307">Desktop / Mobile / Applet</text>
+<rect class="zone zone-neutral" x="280" y="120" width="970" height="480" rx="7"/>
+<text class="zoneTitle" x="294" y="147">Station · one Agent domain</text>
+<rect class="zone zone-external" x="1270" y="120" width="280" height="480" rx="7"/>
+<text class="zoneTitle" x="1284" y="147">External model services</text>
+<rect class="zone zone-muted" x="280" y="630" width="970" height="112" rx="7"/>
+<text class="zoneTitle" x="294" y="657">Existing resource / artifacts</text>
+<path class="edge edge-primary" d="M 234 370 L 310 370" marker-end="url(#arrow-primary)"/>
+<path class="edge edge-primary" d="M 420 330 L 420 250 L 600 250" marker-end="url(#arrow-primary)"/>
+<rect class="edgeLabelBox" x="468.24" y="235" width="83.52000000000001" height="24" rx="4"/>
+<text class="edgeLabel" x="510" y="252" text-anchor="middle">Peers run</text>
+<path class="edge edge-secondary" d="M 420 410 L 420 490 L 600 490" marker-end="url(#arrow-secondary)"/>
+<rect class="edgeLabelBox" x="475.52" y="475" width="68.96000000000001" height="24" rx="4"/>
+<text class="edgeLabel" x="510" y="492" text-anchor="middle">CLI run</text>
+<path class="edge edge-primary" d="M 860 250 L 950 250" marker-end="url(#arrow-primary)"/>
+<path class="edge edge-primary" d="M 1210 250 L 1290 250" marker-end="url(#arrow-primary)"/>
+<path class="edge edge-secondary" d="M 860 490 L 950 490" marker-end="url(#arrow-secondary)"/>
+<path class="edge edge-secondary" d="M 1210 490 L 1290 490" marker-end="url(#arrow-secondary)"/>
+<rect class="node node-muted" x="64" y="330" width="170" height="80" rx="6"/>
+<text class="nodeTitle" x="78" y="361">Actor request</text>
+<text class="nodeCaption" x="78" y="393">Unified selection</text>
+<rect class="node node-neutral" x="310" y="330" width="220" height="80" rx="6"/>
+<text class="nodeTitle" x="324" y="361">Agent service</text>
+<text class="nodeCaption" x="324" y="393">Turn · one event stream</text>
+<rect class="node node-primary" x="600" y="210" width="260" height="80" rx="6"/>
+<text class="nodeTitle" x="614" y="241">Peers Runner</text>
+<text class="nodeCaption" x="614" y="273">Approval · tools · model loop</text>
+<rect class="node node-primary" x="950" y="210" width="260" height="80" rx="6"/>
+<text class="nodeTitle" x="964" y="241">Model Provider</text>
+<text class="nodeCaption" x="964" y="273">Generate · one model call</text>
+<rect class="node node-secondary" x="600" y="450" width="260" height="80" rx="6"/>
+<text class="nodeTitle" x="614" y="481">Agent Runtime</text>
+<text class="nodeCaption" x="614" y="513">Resources · session · outputs</text>
+<rect class="node node-secondary" x="950" y="450" width="260" height="80" rx="6"/>
+<text class="nodeTitle" x="964" y="481">CLI provider / agent</text>
+<text class="nodeCaption" x="964" y="513">Native loop and model config</text>
+<rect class="node node-external" x="1290" y="210" width="240" height="80" rx="6"/>
+<text class="nodeTitle" x="1304" y="241">Model API</text>
+<text class="nodeCaption" x="1304" y="273">One HTTP generation</text>
+<rect class="node node-external" x="1290" y="450" width="240" height="80" rx="6"/>
+<text class="nodeTitle" x="1304" y="481">Model API</text>
+<text class="nodeCaption" x="1304" y="513">Configured by CLI provider</text>
+<rect class="node node-muted" x="310" y="670" width="430" height="56" rx="6"/>
+<text class="nodeTitle" x="324" y="701">Rules · Skills · Hooks · workspace</text>
+<rect class="node node-muted" x="780" y="670" width="430" height="56" rx="6"/>
+<text class="nodeTitle" x="794" y="701">Artifacts · versions · feedback</text>
+</svg>

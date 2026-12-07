@@ -14,7 +14,7 @@ import {
 import { uiSurfaceAuthorityPlugin } from './ui-surface-vite.mjs';
 import { scan } from './primitive-layer-guard.mjs';
 import { DESIGN_PHILOSOPHY, philosophySourceDigest } from './ui-surface-philosophy.mjs';
-import { cssImports, parseSource, sourceChecker, sourceImports } from './ui-surface-source.mjs';
+import { cssImports, parseSource, resolveImport, sourceChecker, sourceImports, withCurrentSource } from './ui-surface-source.mjs';
 
 const require = createRequire(new URL('../../../apps/desktop/package.json', import.meta.url));
 const { build, createServer } = await import(pathToFileURL(require.resolve('vite')));
@@ -117,6 +117,43 @@ test('real production Vite build accepts the confirmed shared surface', async t 
   assert.ok(result.output.some(item => item.type === 'chunk' && item.code.includes('approved')));
 });
 
+test('bundle admission compares equivalent path separators without accepting missing or unrendered entries', async t => {
+  const f = fixture(t);
+  const result = await build(f.vite(false));
+  const bundle = Object.fromEntries(result.output.map(item => [item.fileName, item.type === 'chunk'
+    ? { ...item, modules: Object.fromEntries(Object.entries(item.modules)
+      .map(([id, value]) => [`${id.replaceAll('/', '\\')}?fixture=windows`, value])) }
+    : item]));
+  const plugin = uiSurfaceAuthorityPlugin(f.root);
+  plugin.buildStart();
+  assert.doesNotThrow(() => plugin.generateBundle({}, bundle));
+  const entry = `${path.join(f.root, f.surface.production.entryChain[0]).replaceAll('/', '\\')}?fixture=windows`;
+  const chunk = Object.values(bundle).find(item => item.type === 'chunk' && entry in item.modules);
+  assert.ok(chunk);
+  const original = chunk.modules[entry];
+  chunk.modules[entry] = { ...original, renderedLength: 0 };
+  assert.throws(() => plugin.generateBundle({}, bundle), /UI_SURFACE_ENTRY_NOT_BUNDLED/);
+  delete chunk.modules[entry];
+  chunk.modules[`${entry.split('?')[0]}.other?fixture=windows`] = original;
+  assert.throws(() => plugin.generateBundle({}, bundle), /UI_SURFACE_ENTRY_NOT_BUNDLED/);
+});
+
+test('declared slot projections use the existing surface admission without becoming adapters', t => {
+  const f = fixture(t);
+  f.write('apps/desktop/src/reading.ts', 'export const reading = [];');
+  f.surface.production.contextPaths = ['apps/desktop/src/reading.ts'];
+  f.save();
+  assert.equal(surfaceContext(f.root, ['apps/desktop/src/reading.ts'])[0].productionAdmitted, false);
+  f.approveSynthetic();
+  const [context] = surfaceContext(f.root, ['apps/desktop/src/reading.ts']);
+  assert.deepEqual(context.roles, ['production-projection']);
+  assert.equal(context.productionAdmitted, true);
+  assert.equal(verifySurfaceAuthority(f.root).length, 1);
+  f.surface.production.contextPaths.push('../outside');
+  f.save();
+  assert.throws(() => readSurfaceLedger(f.root), /UI_SURFACE_OWNER_INVALID/);
+});
+
 test('prototype-first edit renders as a draft; production build and module load reject it', async t => {
   const f = fixture(t);
   const production = await createServer(f.vite());
@@ -139,6 +176,23 @@ test('prototype-first edit renders as a draft; production build and module load 
   await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_REQUIRED/);
   f.approveSynthetic();
   await build(f.vite());
+});
+
+test('prebundled module requests recheck current source after an earlier successful request', async t => {
+  const f = fixture(t);
+  f.write('node_modules/.vite/deps/linked.js', 'export const linked = true;');
+  const server = await createServer(f.vite());
+  t.after(() => server.close());
+  await server.listen();
+  const port = server.httpServer.address().port;
+  const url = `http://127.0.0.1:${port}/node_modules/.vite/deps/linked.js`;
+  assert.equal((await fetch(url)).status, 200);
+  f.write('packages/ui/example/surface/surface.css', '.ptc-example { border-radius: 30px; }');
+  const refused = await fetch(url);
+  assert.equal(refused.status, 409);
+  assert.match(await refused.text(), /UI_SURFACE_CONFIRMATION_STALE/);
+  f.approveSynthetic();
+  assert.equal((await fetch(url)).status, 200);
 });
 
 test('changing confirmed presentation or prototype data invalidates old approval', async t => {
@@ -218,6 +272,22 @@ function rewritePreservingMetadata(f, relative, text) {
   fs.utimesSync(full, before.atime, before.mtime);
 }
 
+test('the current multi-surface source working set stays warm without trusting metadata', t => {
+  const f = fixture(t);
+  const files = Array.from({ length: 160 }, (_, index) =>
+    `apps/desktop/src/working-set/source-${index}.ts`);
+  for (const relative of files) f.write(relative, 'export const value = 1;');
+  const originals = files.map(relative => parseSource(f.root, relative));
+  for (const [index, relative] of files.entries()) {
+    assert.equal(parseSource(f.root, relative), originals[index]);
+  }
+  const originalChecker = sourceChecker(originals[0]);
+  rewritePreservingMetadata(f, files[0], 'export const value = 2;');
+  const changed = parseSource(f.root, files[0]);
+  assert.notEqual(changed, originals[0]);
+  assert.notEqual(sourceChecker(changed), originalChecker);
+});
+
 test('warm source parsing and binding reject same-size edits with unchanged timestamps', t => {
   const f = fixture(t);
   verifySurfaceAuthority(f.root);
@@ -277,6 +347,60 @@ test('warm CSS import discovery reads changed content and isolates caller mutati
   assert.deepEqual(cssImports(before.replace('./a.css', './b.css'), relative), ['./b.css']);
   assert.throws(() => cssImports('.surface {', relative), /Unclosed block/);
   assert.deepEqual(cssImports(before, relative), ['./a.css']);
+});
+
+test('workspace CSS package imports remain external while local CSS is followed', t => {
+  const f = fixture(t);
+  f.write('packages/ui/example/surface/surface.css',
+    '@import "@peers-touch/client-chat-core/src/attachmentPreview.css"; @import "local.css";');
+  f.write('packages/ui/example/surface/local.css', '.local { color: red; }');
+  f.approveSynthetic();
+  verifySurfaceAuthority(f.root);
+  fs.unlinkSync(path.join(f.root, 'packages/ui/example/surface/local.css'));
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_SOURCE_MISSING/);
+});
+test('one read-only admission shares equivalent import paths but the next reads current files', t => {
+  const f = fixture(t);
+  const target = 'apps/desktop/src/Adapter';
+  const full = path.join(f.root, target);
+  const originalExists = fs.existsSync;
+  let lookups = 0;
+  fs.existsSync = function countedExists(file) {
+    if (file === full) lookups += 1;
+    return originalExists(file);
+  };
+  try {
+    withCurrentSource(f.root, () => {
+      assert.equal(resolveImport(f.root, 'apps/desktop/src/first.ts', './Adapter'),
+        f.surface.production.adapter);
+      assert.equal(resolveImport(f.root, 'apps/desktop/src/second.ts', './Adapter?import'),
+        f.surface.production.adapter);
+    });
+    assert.equal(lookups, 1, 'same normalized dependency should be resolved once per admission');
+    f.write(target, '// new higher-priority source');
+    assert.equal(withCurrentSource(f.root, () =>
+      resolveImport(f.root, 'apps/desktop/src/first.ts', './Adapter')), target);
+    assert.ok(lookups > 1, 'a new admission must resolve and check the current dependency');
+  } finally {
+    fs.existsSync = originalExists;
+  }
+});
+
+test('warm CSS imports retain current declarations and resolve current dependency files', t => {
+  const f = fixture(t);
+  const relative = 'packages/ui/example/surface/surface.css';
+  const original = "@import './theme-a.css';";
+  f.write(relative, original);
+  f.write('packages/ui/example/surface/theme-a.css', '.ptc-example { color: red; }');
+  f.approveSynthetic();
+  verifySurfaceAuthority(f.root);
+  verifySurfaceAuthority(f.root);
+  rewritePreservingMetadata(f, relative, "@import './theme-b.css';");
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_SOURCE_MISSING/);
+  f.write(relative, original);
+  assert.equal(verifySurfaceAuthority(f.root).length, 1);
+  fs.unlinkSync(path.join(f.root, 'packages/ui/example/surface/theme-a.css'));
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_SOURCE_MISSING/);
 });
 
 test('warm style facts remain bound to current AST and dedicated host role', t => {
@@ -387,6 +511,47 @@ test('HMR rechecks confirmation; bundle admission rejects source drift and missi
   assert.throws(() => plugin.generateBundle({}, {}), /UI_SURFACE_ENTRY_NOT_BUNDLED/);
 });
 
+test('real Vite bundle admission selects the actual host and retains missing-consumer refusal', async t => {
+  const f = fixture(t);
+  const dashboard = structuredClone(f.surface);
+  dashboard.id = 'dashboard-surface';
+  dashboard.feedback.id = 'dashboard-initial';
+  dashboard.production = {
+    ...dashboard.production,
+    adapter: 'apps/station/dashboard/Adapter.tsx',
+    entryChain: ['apps/station/dashboard/entry.ts', 'apps/station/dashboard/Adapter.tsx'],
+  };
+  f.write(dashboard.production.adapter, f.adapter);
+  f.write(dashboard.production.entryChain[0], "import { Adapter } from './Adapter'; console.log(Adapter());");
+  dashboard.feedback.review.sourceDigest = surfaceSourceDigest(f.root, dashboard);
+  dashboard.confirmation.sourceDigest = dashboard.feedback.review.sourceDigest;
+  dashboard.confirmation.feedbackId = dashboard.feedback.id;
+  const save = () => f.write(SURFACE_LEDGER, `\`\`\`json ui-surface-authority\n${JSON.stringify({
+    schemaVersion: 1, surfaces: [f.surface, dashboard],
+  })}\n\`\`\``);
+  save();
+  for (const surface of [f.surface, dashboard]) {
+    await build({
+      ...f.vite(), root: path.dirname(path.join(f.root, surface.production.entryChain[0])),
+      build: {
+        write: false, minify: false,
+        rollupOptions: { input: path.join(f.root, surface.production.entryChain[0]) },
+      },
+    });
+  }
+  dashboard.status = 'drafting';
+  dashboard.confirmation = null;
+  save();
+  await build({ ...f.vite(), root: path.join(f.root, 'apps/desktop/src') });
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  f.write(f.surface.production.entryChain[0],
+    "import { Adapter } from './Adapter'; if (false) console.log(Adapter());");
+  f.approveSynthetic();
+  save();
+  await assert.rejects(build({ ...f.vite(), root: path.join(f.root, 'apps/desktop/src') }),
+    /UI_SURFACE_ENTRY_NOT_BUNDLED/);
+});
+
 test('ledger rejects duplicate authorities, unsafe paths and agent-generated confirmation', t => {
   const f = fixture(t);
   const original = fs.readFileSync(path.join(f.root, SURFACE_LEDGER), 'utf8');
@@ -473,9 +638,23 @@ test('protected hook objects cannot escape to mutation through aliases or helper
     "const classes = hooks.classNames; classes.panel = 'private-panel';",
     "Object.assign(hooks, {classNames:{panel:'private-panel'}});",
   ]) {
+    f.write(f.surface.production.adapter, source.replace('MUTATION', ''));
+    verifySurfaceAuthority(f.root);
+    verifySurfaceAuthority(f.root);
     f.write(f.surface.production.adapter, source.replace('MUTATION', mutation));
     assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_HOOKS_INVALID/);
   }
+});
+
+test('warm Hook facts retain the current protected class contract', t => {
+  const f = fixture(t);
+  f.write(f.surface.production.adapter, f.adapter.replace('<Surface />',
+    '<Surface hooks={{classNames:{panel:"legacy-example-panel"}}} />'));
+  verifySurfaceAuthority(f.root);
+  verifySurfaceAuthority(f.root);
+  f.surface.protectedClasses = ['ptc-'];
+  f.save();
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_HOOKS_INVALID/);
 });
 
 test('dedicated CSS imports without dot prefixes are hashed and invalidate confirmation', async t => {

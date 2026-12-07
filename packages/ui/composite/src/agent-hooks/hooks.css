@@ -1,0 +1,28 @@
+.ptc-agent-hooks { min-width: 0; }
+.ptc-agent-hooks-panel { min-width: 0; min-height: 320px; }
+.ptc-agent-hooks-version { white-space: nowrap; flex-shrink: 0; }
+.ptc-agent-hooks-dialog {
+  height: min(760px, calc(100dvh - 32px));
+  display: flex;
+  flex-direction: column;
+}
+.ptc-agent-hooks-dialog .pt-dialog-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+.ptc-agent-hooks-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pt-space-md, 16px);
+}
+.ptc-agent-hooks-editor-status {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+}
+.ptc-agent-hooks .pt-list-row-text { min-width: 0; }
+.ptc-agent-hooks .pt-text { overflow-wrap: anywhere; }

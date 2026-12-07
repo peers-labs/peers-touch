@@ -17,6 +17,7 @@ from tooling.acceptance.drivers.native.base import (
     NativeControlSnapshot,
     NativeDesktopObservation,
     NativeDesktopAdapter,
+    LocalNativeInputIdentity,
     NativeFileChooserSnapshot,
     NativeInputMode,
     NativeKey,
@@ -31,6 +32,10 @@ from tooling.acceptance.drivers.native.macos_operator_probe import (
     OPERATOR_FOCUS_STABILITY_INTERVAL_SECONDS,
     OPERATOR_FOCUS_STABILITY_TIMEOUT_SECONDS,
     control_fields,
+)
+from tooling.acceptance.drivers.native.macos_documents import (
+    native_document_windows,
+    native_window_document,
 )
 
 
@@ -293,7 +298,7 @@ result = {
         copied_boolean(front_window, "AXMain") if front_window else False
     ),
     "focusedWindow": (
-        copied_boolean(front_window, "AXFocused") if front_window else False
+        reads.window_is_focused(application, front_window)
     ),
     "actualFrontmostPid": (
         int(frontmost_app.processIdentifier()) if frontmost_app else -1
@@ -443,6 +448,8 @@ core_foundation.CFArrayCreate.restype = CFRef
 core_foundation.CFRetain.argtypes = [CFRef]
 core_foundation.CFRetain.restype = CFRef
 core_foundation.CFRelease.argtypes = [CFRef]
+core_foundation.CFEqual.argtypes = [CFRef, CFRef]
+core_foundation.CFEqual.restype = ctypes.c_bool
 reads = (
     None if sys.argv[1] == "observation-scope" else AXReadSession(
         application_services, core_foundation,
@@ -747,6 +754,21 @@ def read_control(process_id, *, deadline=None, focus_refs=None):
                 "value": copied_text(focused, "AXValue", deadline=deadline) if focused else "",
                 "windowCount": len(windows), "sheetCount": sheet_count,
             })
+            # AXFocusedUIElement can still name a control in the controller
+            # window after keyboard focus has returned to the main WebView.
+            # General restoration readback must verify the relation, without
+            # adding reads or changing identity in the scoped frozen observer.
+            control_window = copy_attribute(
+                focused, "AXWindow", deadline=deadline,
+            ) if focused else None
+            try:
+                result["controlWindowMatchesFocused"] = bool(
+                    control_window and window
+                    and core_foundation.CFEqual(control_window, window)
+                )
+            finally:
+                if control_window:
+                    core_foundation.CFRelease(control_window)
         result.update({
             "frontmost": copied_boolean(
                 application, "AXFrontmost", deadline=deadline, required=focus_state == "no-value",
@@ -754,9 +776,9 @@ def read_control(process_id, *, deadline=None, focus_refs=None):
             "mainWindow": copied_boolean(
                 window, "AXMain", deadline=deadline, required=focus_state == "no-value",
             ) if window else False,
-            "focusedWindow": copied_boolean(
-                window, "AXFocused", deadline=deadline, required=focus_state == "no-value",
-            ) if window else False,
+            "focusedWindow": reads.window_is_focused(
+                application, window, deadline=deadline, required=focus_state == "no-value",
+            ),
             "actualFrontmostPid": frontmost_pid(),
         })
         if focus_refs is not None:
@@ -820,6 +842,14 @@ except Exception as error:
         },
     }}
 print(json.dumps(result))
+"""
+
+_STATUS_ITEM_PROBE = _NATIVE_AX_SUPPORT + r"""
+from tooling.acceptance.drivers.native.macos_status_items import status_item
+reads = AXReadSession(
+    application_services, core_foundation, deadline=time.monotonic() + 2.5,
+)
+print(json.dumps(status_item(globals(), int(sys.argv[1]), sys.argv[2], sys.argv[3])))
 """
 
 _FILE_CHOOSER_SELECTION_PROBE = _NATIVE_AX_SUPPORT + r"""
@@ -1364,8 +1394,13 @@ class MacOSNativeDesktopAdapter(NativeDesktopAdapter):
     def __init__(
         self,
         input_mode: NativeInputMode = NativeInputMode.SEMANTIC_NON_INTRUSIVE,
+        *,
+        input_identity: LocalNativeInputIdentity | None = None,
     ) -> None:
         self._input_mode = input_mode
+        self._local_input_identity = input_identity or LocalNativeInputIdentity.capture(input_mode)
+        if self._local_input_identity.mode is not input_mode:
+            raise DriverError("macOS adapter input identity does not match its mode")
         self._operator_scope = None
 
     @property
@@ -1375,6 +1410,43 @@ class MacOSNativeDesktopAdapter(NativeDesktopAdapter):
     @property
     def platform(self) -> str:
         return "macos"
+
+    def window_ids(self, *, process_id: int | None = None, title: str = "") -> tuple[str, ...]:
+        if process_id is not None:
+            process_id = self._validated_process_id(process_id)
+        elif not title:
+            raise DriverError("Native window enumeration requires an owner or title")
+        return tuple(row["id"] for row in native_document_windows(include_auxiliary=True) if (
+            (process_id is None or row["pid"] == process_id)
+            and (not title or title in row["title"])
+        ))
+
+    def copy_window_text(self, window_id: str) -> bytes:
+        # AX reads preserve exact document bytes without focus or clipboard changes.
+        return native_window_document(_NATIVE_AX_SUPPORT, window_id, "read")["text"].encode("utf-8")
+
+    def close_window(self, window_id: str) -> None:
+        self.require_exclusive_input("close macOS native document window")
+        native_window_document(_NATIVE_AX_SUPPORT, window_id, "close")
+
+    def open_file_to_process(self, process_id: int, path: str) -> None:
+        self.require_exclusive_input("open macOS native file")
+        process_id = self._validated_process_id(process_id)
+        if not self.window_ids(process_id=process_id):
+            raise DriverError("Native file open requires a visible actor process")
+        selected = Path(path)
+        if (
+            not selected.is_absolute() or ".." in selected.parts or not selected.is_file()
+            or any(item.is_symlink() for item in (selected, *selected.parents))
+        ):
+            raise DriverError("Native file open requires an absolute regular file")
+        try:
+            subprocess.run(
+                ("/usr/bin/open", "--", str(selected)),
+                capture_output=True, text=True, check=True, timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise DriverError("macOS native file open failed") from error
 
     @staticmethod
     def _native_observation(
@@ -1524,11 +1596,63 @@ class MacOSNativeDesktopAdapter(NativeDesktopAdapter):
         process_id: int,
         point: tuple[float, float],
     ) -> None:
+        self.require_exclusive_input("position macOS main window")
         process_id = self._validated_process_id(process_id)
         x, y = (float(value) for value in point)
         if not all(math.isfinite(value) for value in (x, y)):
             raise DriverError("macOS main-window position is invalid")
         self._accessibility(process_id, "position", json.dumps((x, y)))
+
+    def change_document_window(
+        self,
+        process_id: int,
+        title: str,
+        *,
+        position: tuple[float, float] | None = None,
+        size: tuple[float, float] | None = None,
+        minimized: bool | None = None,
+    ) -> None:
+        self.require_exclusive_input("change macOS document window")
+        process_id = self._validated_process_id(process_id)
+        if not isinstance(title, str) or not title:
+            raise DriverError("macOS document window title is required")
+        commands = []
+        for name, value in (("position", position), ("size", size)):
+            if value is None:
+                continue
+            if len(value) != 2 or not all(math.isfinite(float(part)) for part in value):
+                raise DriverError(f"macOS document window {name} is invalid")
+            if name == "size" and any(float(part) <= 0 for part in value):
+                raise DriverError("macOS document window size is invalid")
+            commands.append(f"set {name} of targetWindow to {{{float(value[0])}, {float(value[1])}}}")
+        if minimized is not None:
+            if type(minimized) is not bool:
+                raise DriverError("macOS document window minimized state is invalid")
+            commands.insert(0, 'set value of attribute "AXMinimized" of targetWindow to '
+                            + ("true" if minimized else "false"))
+        if not commands:
+            raise DriverError("macOS document window change is empty")
+        script = f"""
+tell application "System Events"
+  set targetProcess to first application process whose unix id is {process_id}
+  set matchingWindows to windows of targetProcess whose name is {json.dumps(title, ensure_ascii=False)}
+  if (count of matchingWindows) is not 1 then error "document window identity is ambiguous"
+  set targetWindow to item 1 of matchingWindows
+  {chr(10).join(commands)}
+end tell
+"""
+        try:
+            completed = subprocess.run(
+                ("osascript", "-e", script), capture_output=True, text=True,
+                check=False, timeout=10,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise DriverError("macOS document-window change timed out") from error
+        if completed.returncode:
+            raise DriverError(
+                "macOS document-window change failed: "
+                f"{completed.stderr.strip() or completed.stdout.strip()}"
+            )
 
     def status_item_snapshot(
         self,
@@ -1539,73 +1663,64 @@ class MacOSNativeDesktopAdapter(NativeDesktopAdapter):
         process_id = self._validated_process_id(process_id)
         if not expected_help or "\t" in expected_help or "\n" in expected_help:
             raise DriverError("macOS status-item help text is invalid")
-        script = f"""
-        tell application "System Events"
-          set targetProcess to first application process whose unix id is {process_id}
-          set targetItem to missing value
-          repeat with targetBar in menu bars of targetProcess
-            repeat with candidateItem in menu bar items of targetBar
-              try
-                if help of candidateItem is {json.dumps(expected_help)} then
-                  set targetItem to candidateItem
-                  exit repeat
-                end if
-              end try
-            end repeat
-            if targetItem is not missing value then exit repeat
-          end repeat
-          if targetItem is missing value then error "status item not found"
-          set itemTitle to ""
-          try
-            set itemTitle to title of targetItem as text
-          end try
-          set itemPosition to position of targetItem
-          set itemSize to size of targetItem
-          set menuTitles to ""
-          if (count of menus of targetItem) > 0 then
-            repeat with targetMenuItem in menu items of menu 1 of targetItem
-              try
-                set menuTitle to title of targetMenuItem as text
-                if menuTitle is not "" then
-                  if menuTitles is not "" then set menuTitles to menuTitles & "|"
-                  set menuTitles to menuTitles & menuTitle
-                end if
-              end try
-            end repeat
-          end if
-          return (role of targetItem as text) & tab & ¬
-            (subrole of targetItem as text) & tab & itemTitle & tab & ¬
-            (help of targetItem as text) & tab & ¬
-            (item 1 of itemPosition as text) & tab & ¬
-            (item 2 of itemPosition as text) & tab & ¬
-            (item 1 of itemSize as text) & tab & ¬
-            (item 2 of itemSize as text) & tab & menuTitles
-        end tell
-        """
-        output = self._run_osascript(script, "status-item inspection")
-        fields = output.split("\t")
-        if len(fields) != 9:
-            raise DriverError(
-                "macOS status-item inspection returned an invalid shape"
-            )
+        value = self._run_status_item(process_id, expected_help)
         try:
-            position = (float(fields[4]), float(fields[5]))
-            size = (float(fields[6]), float(fields[7]))
-        except ValueError as error:
-            raise DriverError(
-                "macOS status-item geometry is invalid"
-            ) from error
+            if set(value) != {"role", "subrole", "title", "help", "position", "size", "menuItems"}:
+                raise ValueError("invalid status-item fields")
+            if value["role"] != "AXMenuBarItem" or value["help"] != expected_help:
+                raise ValueError("status-item identity changed")
+            if any(not isinstance(value[key], str) for key in ("role", "subrole", "title", "help")):
+                raise ValueError("invalid status-item text")
+            if any(not isinstance(value[key], list) or len(value[key]) != 2
+                   for key in ("position", "size")):
+                raise ValueError("invalid status-item geometry")
+            position, size = tuple(value["position"]), tuple(value["size"])
+            if any(type(number) not in (int, float) or not math.isfinite(number)
+                   for number in (*position, *size)) or any(number < 0 for number in size):
+                raise ValueError("invalid status-item geometry")
+            if not isinstance(value["menuItems"], list) or any(
+                not isinstance(title, str) for title in value["menuItems"]
+            ):
+                raise ValueError("invalid status-item menu")
+        except (ValueError, TypeError, KeyError) as error:
+            raise DriverError("macOS status-item inspection returned an invalid shape") from error
         return MacOSStatusItemSnapshot(
-            role=fields[0],
-            subrole=fields[1],
-            title=fields[2],
-            help=fields[3],
+            role=value["role"],
+            subrole=value["subrole"],
+            title=value["title"],
+            help=value["help"],
             position=position,
             size=size,
-            menu_items=tuple(
-                item for item in fields[8].split("|") if item
-            ),
+            menu_items=tuple(value["menuItems"]),
         )
+
+    @staticmethod
+    def _run_status_item(process_id: int, help_text: str, menu_title: str = "") -> dict:
+        try:
+            completed = subprocess.run(
+                (sys.executable, "-c", _STATUS_ITEM_PROBE, str(process_id), help_text, menu_title),
+                capture_output=True, text=True, check=True, timeout=3,
+            )
+            value = json.loads(completed.stdout)
+            if not isinstance(value, dict):
+                raise ValueError("status-item response is not an object")
+            return value
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            detail = getattr(error, "stderr", "") or ""
+            raise DriverError(
+                f"macOS status-item operation failed: {detail.strip() or type(error).__name__}"
+            ) from error
+
+    def press_status_item_menu(
+        self, process_id: int, *, expected_help: str, menu_item_title: str,
+    ) -> None:
+        self.require_exclusive_input("press macOS status-item menu action")
+        process_id = self._validated_process_id(process_id)
+        for value in (expected_help, menu_item_title):
+            if not value or "\n" in value or "\t" in value:
+                raise DriverError("macOS status-item action text is invalid")
+        if self._run_status_item(process_id, expected_help, menu_item_title) != {"pressed": True}:
+            raise DriverError("macOS status-item action returned an invalid result")
 
     def window_state(self, process_id: int) -> dict[str, object]:
         process_id = self._validated_process_id(process_id)
@@ -1637,31 +1752,9 @@ class MacOSNativeDesktopAdapter(NativeDesktopAdapter):
         menu_item_title: str,
         timeout_seconds: float = 10.0,
     ) -> dict[str, object]:
-        process_id = self._validated_process_id(process_id)
-        for value in (expected_help, menu_item_title):
-            if not value or "\n" in value:
-                raise DriverError("macOS status-item action text is invalid")
-        script = f"""
-        tell application "System Events"
-          set targetProcess to first application process whose unix id is {process_id}
-          set targetItem to missing value
-          repeat with targetBar in menu bars of targetProcess
-            repeat with candidateItem in menu bar items of targetBar
-              try
-                if help of candidateItem is {json.dumps(expected_help)} then
-                  set targetItem to candidateItem
-                  exit repeat
-                end if
-              end try
-            end repeat
-            if targetItem is not missing value then exit repeat
-          end repeat
-          if targetItem is missing value then error "status item not found"
-          click targetItem
-          click menu item {json.dumps(menu_item_title)} of menu 1 of targetItem
-        end tell
-        """
-        self._run_osascript(script, "status-item Show action")
+        self.press_status_item_menu(
+            process_id, expected_help=expected_help, menu_item_title=menu_item_title,
+        )
         return self._wait_for_window_count(
             process_id,
             expected_visible=True,

@@ -50,13 +50,17 @@ func bindAutowiredValue(ctx context.Context, obj reflect.Value, path ...string) 
 		if v.OverflowInt(n) {
 			log.Errorf(ctx, "bindAutowiredValue can't assign value due to %s-overflow", v.Kind())
 		}
-		v.SetInt(n)
+		if v.Int() != n {
+			v.SetInt(n)
+		}
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		n := uint64(value.Int(0))
 		if v.OverflowInt(int64(n)) {
 			log.Errorf(ctx, "bindAutowiredValue can't assign value due to %s-overflow", v.Kind())
 		}
-		v.SetUint(n)
+		if v.Uint() != n {
+			v.SetUint(n)
+		}
 	case reflect.String:
 		valTmp := value.String("")
 		if len(valTmp) == 0 {
@@ -66,27 +70,33 @@ func bindAutowiredValue(ctx context.Context, obj reflect.Value, path ...string) 
 				valTmp = ""
 			}
 		}
-		v.SetString(valTmp)
+		if v.String() != valTmp {
+			v.SetString(valTmp)
+		}
 	case reflect.Bool:
-		v.SetBool(value.Bool(false))
+		n := value.Bool(false)
+		if v.Bool() != n {
+			v.SetBool(n)
+		}
 		// supports string only now
 	case reflect.Slice, reflect.Array:
 		// listPeers struct arrays using JSON scanning
 		if v.Type().Elem().Kind() == reflect.Struct {
 			target := reflect.New(v.Type()).Interface()
 			if err := value.Scan(target); err == nil {
-				v.Set(reflect.ValueOf(target).Elem())
+				setAutowiredValueIfChanged(v, reflect.ValueOf(target).Elem())
 			} else {
 				log.Errorf(ctx, "failed to scan struct array: %v", err)
 			}
 		} else {
 			values := value.StringSlice([]string{})
-			v.Set(reflect.MakeSlice(reflect.SliceOf(v.Type().Elem()), len(values), len(values)))
+			candidate := reflect.MakeSlice(reflect.SliceOf(v.Type().Elem()), len(values), len(values))
 			for idx, val := range values {
 				nvalue := reflect.Indirect(reflect.New(v.Type().Elem()))
 				nvalue.SetString(val)
-				v.Index(idx).Set(nvalue)
+				candidate.Index(idx).Set(nvalue)
 			}
+			setAutowiredValueIfChanged(v, candidate)
 		}
 	case reflect.Struct:
 		// Iterate over the struct fields
@@ -102,7 +112,7 @@ func bindAutowiredValue(ctx context.Context, obj reflect.Value, path ...string) 
 					log.Warnf(ctx, "%s is not standard RFC3339 format", valTmp)
 					break
 				}
-				v.Set(reflect.ValueOf(t))
+				setAutowiredValueIfChanged(v, reflect.ValueOf(t))
 			}
 
 			break
@@ -124,16 +134,25 @@ func bindAutowiredValue(ctx context.Context, obj reflect.Value, path ...string) 
 			// listPeers all map types with JSON unmarshal
 			target := reflect.New(v.Type()).Interface()
 			if err := value.Scan(target); err == nil {
-				v.Set(reflect.ValueOf(target).Elem())
+				setAutowiredValueIfChanged(v, reflect.ValueOf(target).Elem())
 			} else {
 				log.Errorf(ctx, "failed to bind map: %v", err)
 			}
 		} else {
 			// Fallback to string map handling
 			var tempMap map[string]string
-			v.Set(reflect.ValueOf(value.StringMap(tempMap)))
+			setAutowiredValueIfChanged(v, reflect.ValueOf(value.StringMap(tempMap)))
 		}
 	default:
 		log.Warnf(ctx, "unsupported type: %s of %s", v.Kind().String(), v.String())
+	}
+}
+
+// The source watcher can refresh an unchanged value while consumers retain it.
+// Build composite candidates off to the side and leave published values alone
+// when their contents have not changed.
+func setAutowiredValueIfChanged(value, candidate reflect.Value) {
+	if !reflect.DeepEqual(value.Interface(), candidate.Interface()) {
+		value.Set(candidate)
 	}
 }

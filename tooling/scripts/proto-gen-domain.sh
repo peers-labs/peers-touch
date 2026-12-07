@@ -11,6 +11,13 @@ if [[ ! "$DOMAIN" =~ ^[a-z][a-z0-9_]*$ ]]; then
 fi
 PROTO_ROOT="$PROJECT_ROOT/model"
 GO_PLUGIN="$(go env GOPATH)/bin/protoc-gen-go"
+if [[ "$DOMAIN" == "provider_plugin" || "$DOMAIN" == "runtime_plugin" ]]; then
+  protoc --plugin="protoc-gen-go=$GO_PLUGIN" \
+    --go_out="$PROJECT_ROOT/packages/sdk/go" \
+    --go_opt=module=github.com/peers-labs/peers-touch/packages/sdk/go \
+    -I"$PROTO_ROOT" "$PROTO_ROOT/domain/$DOMAIN/"*.proto
+  exit 0
+fi
 DESKTOP_ES="$PROJECT_ROOT/apps/desktop/node_modules/.bin/protoc-gen-es"
 MOBILE_ES="$PROJECT_ROOT/apps/mobile/node_modules/.bin/protoc-gen-es"
 for executable in protoc "$GO_PLUGIN" "$DESKTOP_ES" "$MOBILE_ES"; do
@@ -30,10 +37,14 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/go" "$STAGE/desktop" "$STAGE/mobile"
 protoc --plugin="protoc-gen-go=$GO_PLUGIN" --go_out="$STAGE/go" \
   --go_opt=module=github.com/peers-labs/peers-touch/station -I"$PROTO_ROOT" "${PROTOS[@]}"
+TS_PROTOS=("${PROTOS[@]}")
+if [[ "$DOMAIN" == "agent" ]]; then
+  TS_PROTOS+=("$PROTO_ROOT/domain/provider_plugin/provider_plugin.proto")
+fi
 protoc --plugin="protoc-gen-es=$DESKTOP_ES" --es_out="$STAGE/desktop" \
-  --es_opt=target=ts -I"$PROTO_ROOT" "${PROTOS[@]}"
+  --es_opt=target=ts -I"$PROTO_ROOT" "${TS_PROTOS[@]}"
 protoc --plugin="protoc-gen-es=$MOBILE_ES" --es_out="$STAGE/mobile" \
-  --es_opt=target=ts -I"$PROTO_ROOT" "${PROTOS[@]}"
+  --es_opt=target=ts -I"$PROTO_ROOT" "${TS_PROTOS[@]}"
 for consumer in go desktop mobile; do
   case "$consumer" in
     go) DESTINATION="$PROJECT_ROOT/apps/station";;

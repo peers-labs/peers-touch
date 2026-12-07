@@ -1,0 +1,43 @@
+const zh = {
+  station: '当前 Station', unnamed: '名称未提供', address: '接入地址',
+  relayAddress: 'Relay 接入地址',
+  details: '技术详情', stationId: 'Station Peer ID', federationId: '联邦 ID',
+  connection: '连接情况', realtime: '实时消息通道', route: 'Station 接入方式',
+  direct: '直连', relay: 'Relay 中继', noRoute: '尚未建立',
+  verified: '路径最近验证', success: '路径历史成功', noTime: '尚无记录',
+  federations: '可用联邦', enabled: '服务已启用', disabled: '服务未启用', unknown: '尚未确认',
+  connected: '已连接', disconnected: '未连接',
+  loading: '正在读取…', noStation: '尚未绑定 Station', noFederations: '尚无可用联邦',
+  noStationHelp: '登录完成后，这里会显示当前 Station。',
+  noFederationsHelp: '当前 Station 尚未为此账号提供联邦。',
+  autoUpdate: '信息自动更新', federationHelp: '由 Station 提供；启用不代表实时连通。',
+  failed: '读取失败，将自动重试', stale: '更新失败，显示上次信息；将自动重试。',
+  copy: '复制', copied: '已复制', copyFailed: '复制失败，请选择文字复制。',
+  historyHelp: '路径时间是历史记录，不代表最近一条消息的结果。',
+  binding: {
+    unbound: '未绑定', connecting: '正在连接', access_gate: '等待登录',
+    bound: '已绑定', switching: '正在切换', failed: '绑定失败',
+  } as Record<string, string>,
+};
+const en: typeof zh = {
+  station: 'Current Station', unnamed: 'Name not provided', address: 'Access endpoint',
+  relayAddress: 'Relay endpoint',
+  details: 'Technical details', stationId: 'Station Peer ID', federationId: 'Federation ID',
+  connection: 'Connection', realtime: 'Realtime message channel', route: 'Station connection type',
+  direct: 'Direct', relay: 'Relay', noRoute: 'Not established',
+  verified: 'Route last verified', success: 'Historical route success', noTime: 'No record yet',
+  federations: 'Available federations', enabled: 'Service enabled', disabled: 'Service disabled', unknown: 'Not confirmed',
+  connected: 'Connected', disconnected: 'Disconnected',
+  loading: 'Reading…', noStation: 'No Station bound', noFederations: 'No available federations',
+  noStationHelp: 'Your current Station will appear here after sign-in.',
+  noFederationsHelp: 'This Station has not provided a federation for this account.',
+  autoUpdate: 'Updates automatically', federationHelp: 'Provided by Station; enabled does not mean reachable.',
+  failed: 'Read failed. Retrying automatically.', stale: 'Update failed. Showing the previous observation; retrying automatically.',
+  copy: 'Copy', copied: 'Copied', copyFailed: 'Copy failed. Select the text to copy it.',
+  historyHelp: 'Route timestamps are historical records, not the outcome of your latest message.',
+  binding: {
+    unbound: 'Not bound', connecting: 'Connecting', access_gate: 'Waiting for sign-in',
+    bound: 'Bound', switching: 'Switching', failed: 'Binding failed',
+  },
+};
+export const networkCopy = (locale: string) => locale.startsWith('zh') ? zh : en;

@@ -1,4 +1,89 @@
 import type { ConversationMessage, ToolCallView } from './types';
+import { resolveModel, type AiCatalog } from '../../ai-catalog';
+
+/** Copy follows the same answer parts as the visible message. */
+export function resultAnswerText(message: ConversationMessage): string {
+  return message.parts
+    ? message.parts.flatMap(part => part.kind === 'text' && part.phase === 'answer' ? [part.text] : []).join('\n\n')
+    : message.content ?? '';
+}
+
+/** Export original records without aggregating tools or inferring event order. */
+export function resultTurnExport(message: ConversationMessage): string {
+  const json = (value: unknown) => {
+    const text = JSON.stringify(value, null, 2);
+    const fence = '`'.repeat(Math.max(3, ...Array.from(text.matchAll(/`+/g), match => match[0].length + 1)));
+    return `${fence}json\n${text}\n${fence}`;
+  };
+  const tool = (value: ToolCallView) => `## Tool: ${value.title}\n\n${json(value)}`;
+  const records = message.parts
+    ? message.parts.map(part => {
+      switch (part.kind) {
+        case 'text': return part.text;
+        case 'thought': return `## Thought\n\n${part.text}`;
+        case 'tool': return tool(part.tool);
+        case 'references': return `## References\n\n${json(part.entries)}`;
+        case 'notice': return `## Notice\n\n${json(part)}`;
+      }
+    })
+    : [
+      'This prototype message has no recorded event order.',
+      ...(message.thinking !== undefined ? [`## Thought\n\n${message.thinking}`] : []),
+      ...(message.tools ?? []).map(tool),
+      ...(message.attribution ? [`## References\n\n${json(message.attribution)}`] : []),
+      message.content ?? '',
+    ];
+  return [
+    `# Turn ${message.turnId}`,
+    json({ id: message.id, status: message.status, timestamp: message.timestamp, model: message.model }),
+    ...records,
+    ...(message.typedError ? [`## Error\n\n${json(message.typedError)}`] : []),
+    ...(message.attachments?.length || message.outputs?.length
+      ? [`## Resources\n\n${json({ attachments: message.attachments, outputs: message.outputs })}`] : []),
+  ].join('\n\n');
+}
+
+/** Copy follows the same answer parts as the visible message. */
+export function resultAnswerText(message: ConversationMessage): string {
+  return message.parts
+    ? message.parts.flatMap(part => part.kind === 'text' && part.phase === 'answer' ? [part.text] : []).join('\n\n')
+    : message.content ?? '';
+}
+
+/** Export original records without aggregating tools or inferring event order. */
+export function resultTurnExport(message: ConversationMessage): string {
+  const json = (value: unknown) => {
+    const text = JSON.stringify(value, null, 2);
+    const fence = '`'.repeat(Math.max(3, ...Array.from(text.matchAll(/`+/g), match => match[0].length + 1)));
+    return `${fence}json\n${text}\n${fence}`;
+  };
+  const tool = (value: ToolCallView) => `## Tool: ${value.title}\n\n${json(value)}`;
+  const records = message.parts
+    ? message.parts.map(part => {
+      switch (part.kind) {
+        case 'text': return part.text;
+        case 'thought': return `## Thought\n\n${part.text}`;
+        case 'tool': return tool(part.tool);
+        case 'references': return `## References\n\n${json(part.entries)}`;
+        case 'notice': return `## Notice\n\n${json(part)}`;
+      }
+    })
+    : [
+      'This prototype message has no recorded event order.',
+      ...(message.thinking !== undefined ? [`## Thought\n\n${message.thinking}`] : []),
+      ...(message.tools ?? []).map(tool),
+      ...(message.attribution ? [`## References\n\n${json(message.attribution)}`] : []),
+      message.content ?? '',
+    ];
+  return [
+    `# Turn ${message.turnId}`,
+    json({ id: message.id, status: message.status, timestamp: message.timestamp, model: message.model }),
+    ...records,
+    ...(message.typedError ? [`## Error\n\n${json(message.typedError)}`] : []),
+    ...(message.attachments?.length || message.outputs?.length
+      ? [`## Resources\n\n${json({ attachments: message.attachments, outputs: message.outputs })}`] : []),
+  ].join('\n\n');
+}
 
 export interface ResultFileChange {
   path: string;
@@ -31,4 +116,12 @@ export function requestForResult(messages: readonly ConversationMessage[], messa
   if (index < 0) return undefined;
   const turnId = messages[index].turnId;
   return messages.slice(0, index).reverse().find(message => message.role === 'user' && message.turnId === turnId);
+}
+
+/** Historical display labels cannot authorize a new request or today's defaults. */
+export function resultRetry(messages: readonly ConversationMessage[], messageId: string, catalog: AiCatalog) {
+  const draft = requestForResult(messages, messageId)?.requestDraft;
+  const unavailable = !draft?.text.trim() ? 'missing-context' as const
+    : !draft.modelId ? 'unset' as const : resolveModel(catalog, draft.modelId).unavailable;
+  return { draft, unavailable };
 }

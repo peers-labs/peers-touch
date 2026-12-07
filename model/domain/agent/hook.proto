@@ -1,0 +1,164 @@
+syntax = "proto3";
+
+package peers_touch.model.agent.v1;
+
+import "domain/agent/execution_selection.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model;model";
+
+// Agent owns event names and decisions; adapters only translate native events.
+message AgentHookMatcher {
+  repeated string tool_names = 1;
+  map<string, string> task_attributes = 2;
+  repeated string executor_record_ids = 3;
+}
+
+message AgentHookAction {
+  // command/http use an authorized capability, not an arbitrary host process.
+  // model uses one authorized model call, with no tools.
+  string kind = 1;
+  string capability_id = 2;
+  string tool_name = 3;
+  bytes arguments_json = 4;
+  ExecutionSelection model_selection = 5;
+  string prompt = 6;
+  uint32 timeout_ms = 7;
+}
+
+message AgentHookDefinition {
+  string name = 1;
+  bool enabled = 2;
+  string event = 3;
+  AgentHookMatcher matcher = 4;
+  repeated AgentHookAction actions = 5;
+  int32 order = 6;
+  // deny or continue; observation events allow only continue.
+  string failure_policy = 7;
+  bool global = 8;
+  bool required = 9;
+}
+
+message AgentHookRule {
+  string hook_id = 1;
+  string owner_kind = 2;
+  string owner_ptid = 3;
+  uint64 version = 4;
+  AgentHookDefinition definition = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message AgentHookSelection {
+  bool inherit_global = 1;
+  repeated string hook_ids = 2;
+}
+
+// Fixed in the original attempt snapshot, including complete action definitions.
+message AgentHookSnapshot {
+  string agent_id = 1;
+  uint64 agent_version = 2;
+  repeated AgentHookRule rules = 3;
+}
+
+message ListAgentHooksRequest {}
+message ListAgentHooksResponse { repeated AgentHookRule rules = 1; }
+message PutAgentHookRequest {
+  string hook_id = 1;
+  uint64 expected_version = 2;
+  AgentHookDefinition definition = 3;
+}
+message PutAgentHookResponse { AgentHookRule rule = 1; }
+message DeleteAgentHookRequest {
+  string hook_id = 1;
+  uint64 expected_version = 2;
+}
+message DeleteAgentHookResponse { bool deleted = 1; }
+message SetAgentHookSelectionRequest {
+  string agent_id = 1;
+  uint64 expected_agent_version = 2;
+  AgentHookSelection selection = 3;
+}
+message SetAgentHookSelectionResponse {
+  uint64 agent_version = 1;
+  AgentHookSelection selection = 2;
+}
+
+message AgentHookPayload {
+  string protocol_version = 1;
+  string event = 2;
+  string event_id = 3;
+  string ptid = 4;
+  string agent_id = 5;
+  string conversation_id = 6;
+  string session_id = 7;
+  // Session events may omit Turn/attempt; never invent them.
+  string turn_id = 8;
+  string attempt_id = 9;
+  ExecutionSelection execution_selection = 10;
+  repeated string workspace_refs = 11;
+  string input = 12;
+  string tool_call_id = 13;
+  string tool_name = 14;
+  bytes arguments_json = 15;
+  bytes result_json = 16;
+  string error_code = 17;
+  string sub_session_id = 18;
+  string close_reason = 19;
+  map<string, string> task_attributes = 20;
+  // Original bounded native callback, without connection credentials. Native
+  // extension data cannot replace any host-owned common identity above.
+  bytes native_extension_json = 21;
+}
+
+message AgentHookOutcome {
+  string decision = 1;
+  string reason = 2;
+  string additional_context = 3;
+}
+
+message AgentHookRun {
+  string run_id = 1;
+  string hook_id = 2;
+  uint64 hook_version = 3;
+  uint32 action_index = 4;
+  string conversation_id = 5;
+  string session_id = 6;
+  string turn_id = 7;
+  string attempt_id = 8;
+  string event_id = 9;
+  string event = 10;
+  string execution_location = 11;
+  string native_invocation_id = 12;
+  // started/completed/denied/failed/timed_out/cancelled/not_executed/unknown.
+  string status = 13;
+  AgentHookOutcome outcome = 14;
+  string error_code = 15;
+  google.protobuf.Timestamp started_at = 16;
+  google.protobuf.Timestamp ended_at = 17;
+  uint64 sequence = 18;
+  // Actor-scoped readback of the original capability ToolCall. Decisions use
+  // SubmitToolApprovalDecision; this projection creates no new approval.
+  AgentHookToolCall tool_call = 19;
+}
+
+// Kept independent of agent.proto, which imports this Hook contract.
+message AgentHookToolCall {
+  string tool_call_id = 1;
+  string tool_name = 2;
+  string redacted_arguments = 3;
+  string status = 4;
+  string approval_id = 5;
+  string decision_id = 6;
+  uint64 decision_revision = 7;
+  string execution_owner = 8;
+  google.protobuf.Timestamp expires_at = 9;
+  string error_code = 10;
+}
+
+message ListAgentHookRunsRequest {
+  string agent_id = 1;
+  string conversation_id = 2;
+  string hook_id = 3;
+  uint32 limit = 4;
+}
+message ListAgentHookRunsResponse { repeated AgentHookRun runs = 1; }

@@ -18,7 +18,9 @@ import (
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 )
 
-type ModelConfigService struct{}
+type ModelConfigService struct {
+	db *gorm.DB
+}
 
 func NewModelConfigService() *ModelConfigService {
 	return &ModelConfigService{}
@@ -226,9 +228,6 @@ func (s *ModelConfigService) Create(ctx context.Context, req ModelCreateRequest)
 			First(&provider, "name = ?", req.ProviderID).Error; err != nil {
 			return err
 		}
-		if provider.BackendProviderID != "" {
-			return invalidCLIProfile("model definitions belong to the referenced connection")
-		}
 		var count int64
 		if err := owner.Query(tx.Model(&persistence.AgentModel{})).
 			Where("provider_id = ? AND model_id = ?", req.ProviderID, req.ModelID).Count(&count).Error; err != nil {
@@ -336,9 +335,6 @@ func (s *ModelConfigService) Update(ctx context.Context, req ModelUpdateRequest)
 			First(&provider, "name = ?", req.ProviderID).Error; err != nil {
 			return err
 		}
-		if provider.BackendProviderID != "" {
-			return invalidCLIProfile("model definitions belong to the referenced connection")
-		}
 		result := tx.Model(&model).Where("version = ?", req.Version).Updates(updates)
 		if result.Error != nil {
 			return result.Error
@@ -367,6 +363,9 @@ func (s *ModelConfigService) Update(ctx context.Context, req ModelUpdateRequest)
 }
 
 func (s *ModelConfigService) getDB(ctx context.Context) (*gorm.DB, error) {
+	if s.db != nil {
+		return s.db.WithContext(ctx), nil
+	}
 	db, err := store.GetRDS(ctx, store.WithRDSDBName("agent"))
 	if err != nil {
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,

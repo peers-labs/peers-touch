@@ -38,6 +38,7 @@ pub(super) fn local_tool_name(capability_id: &str, tool_name: &str) -> Option<St
                 && tool["name"] == tool_name
                 && tool["executionOwner"] == "desktop-rust"
                 && tool["category"] != "browser"
+                && tool["category"] != "computer"
         })
         .and_then(|tool| tool["name"].as_str())
         .map(str::to_owned)

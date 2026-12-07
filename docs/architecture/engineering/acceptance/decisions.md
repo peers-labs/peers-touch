@@ -1816,8 +1816,9 @@ focus or HID delivery.
   identify those objects. A present control requires its role and actual CF
   reference. The only admitted absent-control state is `AXErrorNoValue`
   (-25212) from `AXFocusedUIElement`, without a returned object, plus a readable
-  actual `AXFocusedWindow` and typed frontmost/main/focused flags. The application
-  must remain frontmost and that window focused. Two fresh samples must confirm
+  actual `AXFocusedWindow`, typed frontmost/main flags and CFEqual agreement
+  with a fresh application AXFocusedWindow reference. The application must remain
+  frontmost and that window focused. Two fresh samples must confirm
   absence and the same window via `CFEqual`; `AXMainWindow` cannot supply this
   state. Unsupported attributes, null-success replies, permissions/read errors,
   expiry, missing windows and unknown states fail closed. The shared AX reader
@@ -1890,10 +1891,12 @@ focus or HID delivery.
   receive caller PID zero or a chooser target while querying another frontmost
   application; the caller PID cannot identify the failed AX recipient.
   Original status, read duration, deadline and code origin remain unchanged.
-  Window focus flags come from the application's actual `AXFocusedWindow`.
+  `focusedWindow` compares the observed window with the application's actual
+  `AXFocusedWindow` using CFEqual. It never reads AXFocused from a window.
   General observation and present-control observation retain the existing
   `AXMainWindow` fallback on explicit optional absence. Absent-control
   qualification requires `AXFocusedWindow` directly and never uses that fallback.
+  A main-window fallback cannot report focusedWindow=true.
   `AXWindows` enumeration order never identifies the focused window.
   Both reads consume the same focus deadline. Operator scope owns their copied
   CF references until comparison/replacement or final close; general control
@@ -1953,12 +1956,48 @@ focus or HID delivery.
   The shared picker uses the visible trigger and real panel, checks closure
   and fixture identity, and leaves product and receiver oracles with the Gate.
   Qualification is equipment evidence, not product proof.
+  Status-item reads resolve the exact process's current `AXExtrasMenuBar`
+  through the shared AX reader. System Events can retain the earlier menu-bar
+  tree after a task adds another item; that cached tree cannot establish
+  current presence or absence. Selection requires one matching native item,
+  its role, help text and actual geometry. Menu actions re-resolve that item
+  and its enabled menu entry, then send each `AXPress` once within the original
+  bounded operation. Failed reads, ambiguous targets and unknown action replies
+  remain failures; there is no AppleScript or global-click fallback. Read-only
+  inspection does not activate the app. Pressing a native menu requires the
+  existing exclusive-input admission.
+  AppKit can keep the opening `AXPress` pending while it tracks the menu.
+  The Driver sends that press once with its own retained reference, observes
+  the same status item's `AXSelected` and menu children during the call, and
+  selects one enabled exact entry. Persistently bound closed-menu children
+  alone cannot authorize selection. Both action replies must succeed before
+  the original operation deadline; failures do not authorize another press.
 - `exclusive-native-input` is the only mode allowed to use AppKit activation,
   CoreGraphics HID events, native hover/drag, permission sheets, physical-focus
   assertions or a file-panel mechanism without separately qualified
   process-scoped non-interference.
-- A local exclusive run is admitted only with an explicit
-  `isolated-gui-session` declaration. A shared user session fails closed.
+- Formal local exclusive runs require an explicit `isolated-gui-session`.
+  Development may use the current shared console only when the operator has
+  explicitly authorized native input for that run. The Runner supplies
+  `development` policy and the caller records that authorization in
+  `PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION`. Keep the actual
+  `shared-user-session` identity, hold the console lease, and report only
+  `FUNCTIONAL_CHECK`; this exception cannot supply formal isolated proof.
+  Missing authorization or Acceptance policy fails before input.
+  The console's existing lock record retains each qualifier launch obligation
+  and its original child until exit is confirmed. Failed cleanup keeps the
+  held lease and Cell `CLEANUP_FAILED` state. An unfinished record continues
+  to fence acquisition after its holder exits; a free flock or expired lease
+  cannot establish cleanup. Retry uses the retained original child, and a
+  fresh process cannot erase unresolved cleanup or signal a numeric PID.
+  An interrupted owner that launched no remaining actors can be recovered
+  through `acceptance-cell.py recover-console --cell desktop-macos-native
+  --console-reference <original-reference.json>`. The lease owner requires
+  the complete original reference, matching file device/inode, a free OS
+  lock, confirmed original owner exit, and an explicitly empty actor map.
+  It retains that reference and records recovery in the existing lock file.
+  Unknown actors, live owners, identity drift and failed durable writes keep
+  the console fenced; expiry alone never permits recovery.
 - Remote runtime cells may retain exclusive native input because their
   graphical session is owned by the cell lease.
 - Semantic evidence may prove the product Journey and receiver-visible result.

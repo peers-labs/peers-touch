@@ -176,9 +176,9 @@ func resolveRuntimeHome(root, ref string) (string, error) {
 }
 
 func ensurePrivateDirectory(path string) (bool, error) {
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if err == nil {
-		if !info.IsDir() {
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return false, fmt.Errorf("runtime home is not a directory")
 		}
 		return false, os.Chmod(path, 0o700)

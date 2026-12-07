@@ -3,6 +3,7 @@ package provisioning
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -36,6 +37,7 @@ type fakeFeishu struct {
 	wsOpened     int
 	wsClosed     int
 	wsBeforeMode bool
+	tenantDomain string
 }
 
 func (f *fakeFeishu) record(path string) {
@@ -86,7 +88,11 @@ func (f *fakeFeishu) handler() http.Handler {
 
 	mux.HandleFunc("/app", func(w http.ResponseWriter, r *http.Request) {
 		http.SetCookie(w, &http.Cookie{Name: "lark_oapi_csrf_token", Value: "server-signed-csrf-cookie", Path: "/"})
-		_, _ = io.WriteString(w, `<html><script>window.csrfToken="csrf-123";window.user = {"id":"dev-1","displayName":"Developer","tenantId":"tenant-1","tenantName":"Enterprise"};</script></html>`)
+		domain := f.tenantDomain
+		if domain == "" {
+			domain = "enterprise.feishu.cn"
+		}
+		_, _ = fmt.Fprintf(w, `<html><script>window.csrfToken="csrf-123";window.user = {"id":"dev-1","displayName":"Developer","tenantId":"tenant-1","tenantName":"Enterprise","suiteFullDomain":%q,"tenantGeo":"cn","geo":"my"};</script></html>`, domain)
 	})
 
 	mux.HandleFunc("/developers/v1/", func(w http.ResponseWriter, r *http.Request) {
@@ -178,9 +184,14 @@ func (f *fakeFeishu) handler() http.Handler {
 		case p == "/developers/v1/app_version/list/cli_test":
 			f.mu.Lock()
 			created := f.versionCreated
+			awaitingReview := f.review && f.committed
 			f.mu.Unlock()
 			if !created {
 				write(`{"code":0,"data":{"versions":[]}}`)
+				return
+			}
+			if awaitingReview {
+				write(`{"code":0,"data":{"versions":[{"versionId":"ver-1","appVersion":"0.0.1","versionStatus":1}]}}`)
 				return
 			}
 			write(`{"code":0,"data":{"versions":[{"versionId":"ver-1","appVersion":"0.0.1","versionStatus":2}]}}`)
@@ -228,11 +239,12 @@ func newTestManager(t *testing.T, fake *fakeFeishu) (*Manager, *httptest.Server)
 	t.Cleanup(server.Close)
 
 	cfg := Config{
-		WWWBase:              server.URL,
-		OpenBase:             server.URL,
-		DefaultAppName:       "Peers Assistant",
-		consoleSleep:         func(time.Duration) {},
-		CheckServiceIdentity: func() error { return nil },
+		WWWBase:               server.URL,
+		OpenBase:              server.URL,
+		DefaultAppName:        "Peers Assistant",
+		consoleSleep:          func(time.Duration) {},
+		CheckServiceIdentity:  func(context.Context) error { return nil },
+		ResolveAuthentication: resolveTestAuthentication,
 		wsEstablish: func(ctx context.Context, appID, appSecret string) (func(), error) {
 			fake.mu.Lock()
 			fake.wsOpened++
@@ -265,7 +277,7 @@ func waitForProvisioningResult(
 	for time.Now().Before(deadline) {
 		result := manager.Poll(context.Background(), sessionID)
 		if result.Status == StatusAccountReady {
-			if err := manager.Continue(context.Background(), sessionID, "", "Peers Assistant"); err != nil {
+			if err := manager.Continue(context.Background(), sessionID, "", "Peers Assistant", ""); err != nil {
 				t.Fatal(err)
 			}
 			continue
@@ -460,6 +472,63 @@ func TestManager_ReviewRequired(t *testing.T) {
 	}
 }
 
+func TestManagerApprovedReleaseRetryRetainsTheSubmittedVersion(t *testing.T) {
+	fake := &fakeFeishu{review: true}
+	manager, _ := newTestManager(t, fake)
+	ctx := context.Background()
+	var savedVersion string
+	start, err := manager.Start(ctx, "Peers Assistant", "", "feishu", StartOptions{
+		OnIdentity: func(bot *BotSummary) error {
+			if bot.ReleaseVersionID != "" {
+				if fake.has("/developers/v1/publish/commit/cli_test/ver-1") {
+					t.Error("release identity was saved after submission")
+				}
+				savedVersion = bot.ReleaseVersionID
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.Poll(ctx, start.SessionID)
+	manager.Poll(ctx, start.SessionID)
+	manager.Poll(ctx, start.SessionID)
+	review := waitForProvisioningResult(t, manager, start.SessionID)
+	if review.Status != StatusReviewRequired || review.Bot.ReleaseVersionID != "ver-1" || savedVersion != "ver-1" {
+		t.Fatalf("submitted release identity was lost: %+v, saved=%s", review, savedVersion)
+	}
+	before := map[string]int{}
+	for _, path := range []string{
+		"/developers/v1/app/create", "/developers/v1/app_version/create/cli_test",
+		"/developers/v1/publish/commit/cli_test/ver-1", "/developers/v1/scope/update/cli_test",
+		"/developers/v1/callback/switch/cli_test", "/developers/v1/event/update/cli_test",
+	} {
+		before[path] = fake.count(path)
+	}
+	fake.mu.Lock()
+	fake.review = false
+	fake.mu.Unlock()
+	resumed, err := manager.Start(ctx, "Peers Assistant", "", "feishu", StartOptions{
+		AppID: review.Bot.AppID, PreviousSessionID: start.SessionID,
+	})
+	if err != nil || resumed.SessionID != start.SessionID {
+		t.Fatalf("resume: %+v, %v", resumed, err)
+	}
+	ready := waitForProvisioningResult(t, manager, start.SessionID)
+	if ready.Status != StatusSuccess || ready.Bot.ReleaseVersionID != savedVersion {
+		t.Fatalf("approved release did not become ready: %+v", ready)
+	}
+	for path, count := range before {
+		if got := fake.count(path); count == 0 || got != count {
+			t.Errorf("retry repeated configuration or submission: %s = %d, before %d", path, got, count)
+		}
+	}
+	if before["/developers/v1/app_version/create/cli_test"] != 1 || before["/developers/v1/publish/commit/cli_test/ver-1"] != 1 {
+		t.Fatal("setup created or submitted more than one release")
+	}
+}
+
 func TestManager_PollDoesNotBlockAndCancelStopsProvisioning(t *testing.T) {
 	gate := make(chan struct{})
 	fake := &fakeFeishu{createGate: gate}
@@ -484,7 +553,7 @@ func TestManager_PollDoesNotBlockAndCancelStopsProvisioning(t *testing.T) {
 		t.Fatalf("third poll = %s", result.Status)
 	}
 	waitForAccount(t, manager, start.SessionID)
-	if err := manager.Continue(context.Background(), start.SessionID, "", "Peers Assistant"); err != nil {
+	if err := manager.Continue(context.Background(), start.SessionID, "", "Peers Assistant", ""); err != nil {
 		t.Fatal(err)
 	}
 	startedAt = time.Now()

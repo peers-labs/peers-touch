@@ -79,7 +79,10 @@ for file in $GO_PROTO_FILES; do
         GO_PACKAGE="${BASH_REMATCH[1]}"
         GO_PACKAGE="${GO_PACKAGE%%;*}"
 
-        if [[ "$GO_PACKAGE" == "$STATION_MODULE_PREFIX"* ]]; then
+        if [[ "$GO_PACKAGE" == "github.com/peers-labs/peers-touch/packages/sdk/go/"* ]]; then
+            GO_MODULE="github.com/peers-labs/peers-touch/packages/sdk/go"
+            GO_PROTO_OUT="$PROJECT_ROOT/packages/sdk/go"
+        elif [[ "$GO_PACKAGE" == "$STATION_MODULE_PREFIX"* ]]; then
             REL_GO_DIR="${GO_PACKAGE#$STATION_MODULE_PREFIX}"
             FILE_NAME=$(basename "$file")
             GO_FILE_NAME="${FILE_NAME%.proto}.pb.go"

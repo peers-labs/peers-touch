@@ -32,6 +32,8 @@ Document Owner管原文；UI Code renderer管高亮。人员映射：OWNER_UNASS
 - wrap=no-wrap/wrap；默认 no-wrap可横滚。
 - lines=hidden/shown；默认 hidden，复制不含行号。
 - height=full/collapsible；默认 full，长代码可collapsible。
+- appearance=默认片段/editor；editor用于工作区域中的直接源码阅读，保持行号和原文
+  复制，不重复宿主的文件名，也不另画一块代码卡片。
 
 禁止：高亮执行代码、复制行号、非法语言崩整页、纯色语法声称代码正确。
 

@@ -3,6 +3,8 @@
 import copy
 import hashlib
 import json
+import plistlib
+import shutil
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +13,7 @@ from unittest.mock import patch
 from tooling.acceptance.core.errors import DriverError
 from tooling.acceptance.core.runtime_cell import runtime_source_matches
 from tooling.acceptance.drivers.native.runtime import LocalMacOSRuntimeBinding
+from tooling.acceptance.input_owners.installed_inputs import application_bundle_input
 
 
 class RuntimeSourceSnapshotTests(unittest.TestCase):
@@ -46,18 +49,31 @@ class RuntimeSourceSnapshotTests(unittest.TestCase):
             binary.parent.mkdir()
             binary.write_bytes(b"candidate-binary")
             binary.chmod(0o755)
+            app = root / ".local/Observed.app"
+            (app / "Contents/MacOS").mkdir(parents=True)
+            shutil.copy2(binary, app / "Contents/MacOS/actual")
+            with (app / "Contents/Info.plist").open("wb") as stream:
+                plistlib.dump({
+                    "CFBundleIdentifier": "com.peers.touch.desktop.dev2",
+                    "CFBundleExecutable": "actual", "CFBundlePackageType": "APPL",
+                }, stream)
             manifest = {
                 "artifactKind": "acceptance-runtime-cell-manifest",
                 "cellId": "desktop-macos-native", "gateId": "synthetic-native",
                 "runId": "prepared-cell", "state": "LEASED",
                 "lease": {"ownerRunId": "prepared-cell"},
                 "platform": {"os": "macos"},
-                "nativeAdapter": {"inputMode": "semantic-nonintrusive"},
+                "nativeAdapter": {
+                    "inputMode": "semantic-nonintrusive", "inputIsolated": False,
+                    "executionPolicy": "acceptance", "operatorAuthorizationRef": "",
+                    "consoleLeaseRef": None,
+                },
                 "source": {
                     **self.source, "mode": "local-worktree",
                     "artifactKind": "acceptance-binary",
                     "canonicalRoot": str(root), "binaryPath": str(binary),
                     "binarySha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+                    "applicationBundle": application_bundle_input(app),
                 },
             }
             manifest_path = root / "cell.json"
@@ -101,6 +117,7 @@ class RuntimeSourceSnapshotTests(unittest.TestCase):
                     ("commit", "foreign"), ("workspaceDigest", "clean"),
                     ("binarySha256", "d" * 64), ("canonicalRoot", "/foreign"),
                     ("binaryPath", ""), ("binaryPath", str(root / "foreign")),
+                    ("applicationBundle", None),
                 ):
                     rejected = copy.deepcopy(manifest)
                     rejected["source"][field] = value
@@ -121,6 +138,10 @@ class RuntimeSourceSnapshotTests(unittest.TestCase):
                     with self.subTest(field=field), self.assertRaises(DriverError):
                         LocalMacOSRuntimeBinding()
                 manifest_path.write_text(json.dumps(manifest))
+                (app / "extra").write_bytes(b"unattested")
+                with self.assertRaisesRegex(DriverError, "bundle identity"):
+                    LocalMacOSRuntimeBinding()
+                (app / "extra").unlink()
                 binary.write_bytes(b"replacement")
                 with self.assertRaisesRegex(DriverError, "binary changed"):
                     binding.binary_identity()
@@ -140,7 +161,8 @@ class RuntimeSourceSnapshotTests(unittest.TestCase):
             "tooling.acceptance.drivers.native.runtime.source_identity",
             return_value=dict(self.source),
         ) as inspect:
-            binding = LocalMacOSRuntimeBinding()
+            with patch("tooling.acceptance.drivers.native.runtime.sys.platform", "darwin"):
+                binding = LocalMacOSRuntimeBinding()
             inspect.return_value = {**self.source, "workspaceDigest": "sha256:" + "d" * 64}
             with self.assertRaisesRegex(DriverError, "source changed"):
                 binding.runtime_identity()
@@ -150,7 +172,8 @@ class RuntimeSourceSnapshotTests(unittest.TestCase):
             "tooling.acceptance.drivers.native.runtime.source_identity",
             return_value=dict(self.source),
         ):
-            binding = LocalMacOSRuntimeBinding()
+            with patch("tooling.acceptance.drivers.native.runtime.sys.platform", "darwin"):
+                binding = LocalMacOSRuntimeBinding()
             with self.assertRaisesRegex(DriverError, "selected candidate worktree"):
                 binding._create_session("alice", {"worktree": "/unselected/worktree"}, {})
 

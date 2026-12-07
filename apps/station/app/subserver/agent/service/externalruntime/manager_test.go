@@ -23,12 +23,14 @@ if [ "$action" = "start" ]; then
   printf '%s\n' '{"type":"session.started","session_id":"session-1"}'
   printf '%s\n' '{"type":"activity","activity":{"id":"activity-1","kind":"command","status":"completed","title":"Inspect workspace"}}'
   printf '%s\n' '{"type":"text.delta","content":"first"}'
+  printf '%s\n' '{"type":"turn.completed"}'
   exit 0
 fi
 if [ "$action" = "resume" ]; then
   cat >/dev/null
   printf '%s\n' "{\"type\":\"session.started\",\"session_id\":\"$session\"}"
   printf '%s\n' '{"type":"text.delta","content":"follow-up"}'
+  printf '%s\n' '{"type":"turn.completed"}'
   exit 0
 fi
 if [ "$action" = "reset" ]; then
@@ -93,6 +95,8 @@ exit 2
 		t.Fatalf("activities = %#v", activities)
 	}
 
+	var restored []string
+	var restoreActivities []ActivityKind
 	resumed, err := manager.Execute(
 		context.Background(),
 		ExecuteRequest{
@@ -106,11 +110,11 @@ exit 2
 			Prompt:           "follow up",
 		},
 		nil,
-		func(_ context.Context, _ string) error {
-			t.Fatal("resume must not persist a replacement session")
+		func(_ context.Context, id string) error {
+			restored = append(restored, id)
 			return nil
 		},
-		nil,
+		func(kind ActivityKind) { restoreActivities = append(restoreActivities, kind) },
 	)
 	if err != nil {
 		t.Fatalf("Execute(resume) error = %v", err)
@@ -118,6 +122,10 @@ exit 2
 	if resumed.SessionID != result.SessionID ||
 		resumed.Content != "follow-up" {
 		t.Fatalf("Execute(resume) result = %+v", resumed)
+	}
+	if !reflect.DeepEqual(restored, []string{result.SessionID}) ||
+		!reflect.DeepEqual(restoreActivities, []ActivityKind{ActivityProcessStarted, ActivitySessionResumed}) {
+		t.Fatal("actual resume lost or duplicated its original observation", restored, restoreActivities)
 	}
 
 	if err := manager.Cleanup(context.Background(), CleanupRequest{
@@ -229,6 +237,25 @@ printf '%s\n' '{"type":"session.started","session_id":"session-1"}'
 	)
 	if !IsFailureKind(err, FailureOutput) {
 		t.Fatalf("Execute() error = %v, want output_failed", err)
+	}
+}
+
+func TestManagerRejectsZeroExitWithoutTaskCompletion(t *testing.T) {
+	root := t.TempDir()
+	script := writeExecutable(t, root, "session-runtime", `#!/bin/sh
+cat >/dev/null
+printf '%s\n' '{"type":"session.started","session_id":"session-1"}'
+printf '%s\n' '{"type":"text.delta","content":"partial answer"}'
+exit 0
+`)
+	manager := newTestManager(t, root, script)
+	homeRef, _ := RuntimeHomeRef("ptid:person:alice", "conversation-1", 1)
+	result, err := manager.Execute(context.Background(), ExecuteRequest{
+		ActorPTID: "ptid:person:alice", AgentID: "agent-1", ConversationID: "conversation-1",
+		RuntimeProfileID: "modern-chat-agent-v1", RuntimeHomeRef: homeRef, SessionEpoch: 1, Prompt: "hello",
+	}, nil, func(context.Context, string) error { return nil }, nil)
+	if result != nil || !IsFailureKind(err, FailureOutput) {
+		t.Fatalf("incomplete native task became success: result=%+v, error=%v", result, err)
 	}
 }
 

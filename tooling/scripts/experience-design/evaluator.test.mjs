@@ -58,6 +58,17 @@ test('clean case is ready for independent review, never passed', (t) => {
   assertExpectedCalibration(result, bundle.experienceCase.expected);
 });
 
+test('an unsupported selected platform remains an action finding', (t) => {
+  const bundle = createFixtureBundle({
+    mutate: ({ contract }) => {
+      contract.actions[0].allowedPlatformAdapters.desktop = [];
+    },
+  });
+  const result = evaluateBundle(t, bundle);
+  assert.ok(ruleIds(result).includes('ED-ACTION-001'));
+  assert.notEqual(result.disposition, 'ready-for-independent-review');
+});
+
 test('semantic repetition is concept-scoped rather than lexical', (t) => {
   const bundle = createFixtureBundle({
     calibration: 'negative',

@@ -115,6 +115,10 @@ export function extensionsForAgent(agentId: string): ExtensionRecord[] {
 
 /** The lazy catalog: capabilities available to bind but not yet bound. */
 export const EXTENSION_CATALOG: readonly CatalogEntry[] = [
+  { capabilityId: 'mcp.lark-resources', familyId: 'lark', kind: 'mcp', name: '飞书',
+    description: '官方插件候选：授权后选择文档和联系人，原型数据' },
+  { capabilityId: 'mcp.github-resources', familyId: 'github', kind: 'mcp', name: 'GitHub',
+    description: '官方插件候选：授权后选择仓库和 Issue，原型数据' },
   { capabilityId: 'skill.coverage-audit', kind: 'skill', name: 'coverage-audit', description: '逐需求核对验收证据与覆盖缺口' },
   { capabilityId: 'skill.proto-review', kind: 'skill', name: 'proto-review', description: 'proto-first 变更审查与字段兼容性检查' },
   { capabilityId: 'skill.i18n-lint', kind: 'skill', name: 'i18n-lint', description: '硬编码文案与缺失 locale 键扫描' },

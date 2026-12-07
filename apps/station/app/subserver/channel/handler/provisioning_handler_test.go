@@ -37,6 +37,7 @@ type fakeProvisioningManager struct {
 	startCalls    int
 	pollCalls     int
 	continueCalls int
+	continueErr   error
 	onPoll        func()
 }
 
@@ -59,9 +60,49 @@ func (f *fakeProvisioningManager) Poll(_ context.Context, _ string) *provisionin
 	return f.poll
 }
 
-func (f *fakeProvisioningManager) Continue(_ context.Context, _, _, _ string) error {
+func (f *fakeProvisioningManager) Continue(_ context.Context, _, _, _, _ string) error {
 	f.continueCalls++
-	return nil
+	return f.continueErr
+}
+
+func TestContinuationFailureRetainsAccountAvatarAndReadableReason(t *testing.T) {
+	manager := &fakeProvisioningManager{
+		start: &provisioning.QRStart{SessionID: "account-session"},
+		poll: &provisioning.PollResult{Status: provisioning.StatusAccountReady,
+			AccountSnapshot: provisioning.AccountSnapshot{Account: &provisioning.Account{
+				Name: "Developer", AvatarURL: "https://cdn.example/avatar.png",
+			}}},
+		continueErr: fmt.Errorf("Station service identity is not configured"),
+	}
+	h, _ := newConfirmFixture(t, manager)
+	start, err := h.HandleStart(actorCtx(), &model.StartChannelProvisioningRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	poll := &model.PollChannelProvisioningRequest{JobId: start.JobId, SessionId: start.SessionId}
+	if _, err := h.HandlePoll(actorCtx(), poll); err != nil {
+		t.Fatal(err)
+	}
+	request := &model.ContinueChannelProvisioningRequest{JobId: start.JobId, SessionId: start.SessionId, AppName: "App"}
+	if _, err := h.HandleContinue(actorCtx(), request); err == nil {
+		t.Fatal("accepted missing service identity")
+	}
+	for range 2 {
+		view, err := h.HandlePoll(actorCtx(), poll)
+		if err != nil || view.Status != "account_ready" || view.ErrorMessage != manager.continueErr.Error() ||
+			view.Account.GetAvatarUrl() != "https://cdn.example/avatar.png" {
+			t.Fatalf("continuation failure was not recoverable: %+v %v", view, err)
+		}
+	}
+	manager.continueErr = nil
+	if _, err := h.HandleContinue(actorCtx(), request); err != nil {
+		t.Fatal(err)
+	}
+	manager.poll.Status = provisioning.StatusProcessing
+	view, err := h.HandlePoll(actorCtx(), poll)
+	if err != nil || view.Status != "provisioning" || view.ErrorMessage != "" {
+		t.Fatalf("retry did not clear the retained error: %+v %v", view, err)
+	}
 }
 
 func TestProvisioningContinueRequiresActorAndCurrentSession(t *testing.T) {
@@ -166,8 +207,9 @@ func newConfirmFixtureDB(t *testing.T, manager *fakeProvisioningManager) (*handl
 	}
 	secrets := secret.NewService(db, testKEK{})
 	bindings := channelsvc.NewBindingService(db, secrets)
+	runtime := newAuthenticationPluginHost(t, db, bindings, secrets)
 	coordinator := channelsvc.NewProvisioningCoordinator(
-		db, manager, secrets, bindings, nil,
+		db, manager, secrets, bindings, runtime,
 	)
 	return handler.NewProvisioningHandlers(coordinator), bindings, db
 }
@@ -311,6 +353,7 @@ func TestProvisioningHandlers_StartAndPoll(t *testing.T) {
 			ConsoleURL: "https://open.feishu.cn/app/cli_x",
 			Bot: &provisioning.BotSummary{
 				AppID: "cli_x", AppName: "Peers Assistant",
+				AvatarURL:           "https://cdn.example/bot.png",
 				ConsoleURL:          "https://open.feishu.cn/app/cli_x",
 				OwnerProviderUserID: "ou_owner",
 				PublishedOnline:     true,
@@ -337,6 +380,14 @@ func TestProvisioningHandlers_StartAndPoll(t *testing.T) {
 		poll.Bot.OwnerProviderUserId != "ou_owner" ||
 		!poll.Bot.PublishedOnline {
 		t.Fatalf("unexpected poll response: %+v", poll)
+	}
+	if poll.Bot.AvatarUrl != "https://cdn.example/bot.png" {
+		t.Fatal("poll lost Bot avatar")
+	}
+	manager.poll = &provisioning.PollResult{Status: provisioning.StatusNotFound}
+	poll, err = h.HandlePoll(ctx, &model.PollChannelProvisioningRequest{JobId: start.JobId})
+	if err != nil || poll.Bot == nil || poll.Bot.AvatarUrl != "https://cdn.example/bot.png" {
+		t.Fatal("durable job lost avatar after the in-memory session ended")
 	}
 }
 

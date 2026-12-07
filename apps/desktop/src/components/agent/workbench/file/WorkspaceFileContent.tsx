@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ActionGroup, Alert, Button, CodeBlock, Field, NumberField, Segmented } from '@peers-touch/ui';
+import { ActionGroup, Alert, Button, CodeBlock, Collapsible, Field, NumberField, Segmented } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
-import { ArtifactTextReader } from '../../ArtifactTextReader';
+import { ArtifactDocumentReader } from '../../ArtifactDocumentReader';
 import { useWorkspaceFsStore, type OpenedFile } from '../../../../store/workspaceFs';
 import { selectedCodeLines, workspaceDiffLines } from '../../../../services/workspaceSource';
 import type { WorkspaceLineSelection } from '../../../../services/agentAttachments';
@@ -26,6 +26,14 @@ export function WorkspaceFileContent({ opened }: { opened: OpenedFile }) {
       : side === 'base' && !opened.baseRevision ? t('chat.input.sourceBaseUnavailable') : '';
   return (
     <div>
+      <div data-pt-workspace-file-content>
+        <ArtifactDocumentReader body={opened.content} name={opened.path} editor
+
+          onSelectionChange={selected => {
+            setSelection(selected); setSide(opened.side); setFromDiff(false);
+          }} />
+      </div>
+      <Collapsible title={t('chat.input.sourceActions')} keepMounted={false}>
       <ActionGroup label={t('chat.input.sourceActions')}>
         <Button actionId="workspace.file.attach" label={t('chat.input.attachWholeFile')} emphasis="quiet"
           availability={staging ? { kind: 'disabled', reason: t('chat.input.attachmentUploading') } : undefined}
@@ -78,12 +86,7 @@ export function WorkspaceFileContent({ opened }: { opened: OpenedFile }) {
         </ActionGroup>}
         </div>
       )}
-      <div data-pt-workspace-file-content>
-        <ArtifactTextReader body={opened.content} name={opened.path}
-          onSelectionChange={(selected) => {
-            setSelection(selected); setSide(opened.side); setFromDiff(false);
-          }} />
-      </div>
+      </Collapsible>
     </div>
   );
 }

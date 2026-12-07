@@ -9,7 +9,7 @@ import (
 	"time"
 
 	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
+	larkauth "github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginlark/auth"
 )
 
 type CapabilityCheck struct {
@@ -21,6 +21,7 @@ type CapabilityCheck struct {
 type ApplicationValidation struct {
 	Valid        bool
 	AppName      string
+	AvatarURL    string
 	BotOpenID    string
 	TenantKey    string
 	ConsoleURL   string
@@ -33,6 +34,19 @@ func ValidateApplication(
 	credential larkauth.Credential,
 	domain, region string,
 ) ApplicationValidation {
+	if domain == "" && region == "" {
+		for _, candidate := range []struct{ domain, region string }{
+			{"https://open.feishu.cn", "feishu"},
+			{"https://open.larksuite.com", "lark"},
+		} {
+			result := ValidateApplication(ctx, credential, candidate.domain, candidate.region)
+			// Once the app identity is established, any messaging failure belongs
+			// to that platform and must not trigger a second platform attempt.
+			if result.Valid || result.BotOpenID != "" || candidate.region == "lark" {
+				return result
+			}
+		}
+	}
 	result := ApplicationValidation{
 		ConsoleURL: developerConsoleURL(credential.AppID, region),
 	}
@@ -61,6 +75,7 @@ func ValidateApplication(
 		Msg  string `json:"msg"`
 		Bot  struct {
 			AppName   string `json:"app_name"`
+			AvatarURL string `json:"avatar_url"`
 			OpenID    string `json:"open_id"`
 			TenantKey string `json:"tenant_key"`
 		} `json:"bot"`
@@ -74,6 +89,7 @@ func ValidateApplication(
 		return result
 	}
 	result.AppName = bot.Bot.AppName
+	result.AvatarURL = bot.Bot.AvatarURL
 	result.BotOpenID = bot.Bot.OpenID
 	result.TenantKey = bot.Bot.TenantKey
 	result.Checks = append(result.Checks, CapabilityCheck{

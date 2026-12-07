@@ -3,46 +3,55 @@
   "status": "active",
   "product_area": "agent",
   "owners": [
-    "apps/station/app/subserver/agent/catalog/providers.default.yaml",
+    "apps/station/app/subserver/dashboard/web/src/pages/AIPage.tsx",
+    "packages/ui/composite/src/ai-provider-settings",
     "apps/station/app/subserver/agent/service/cli",
     "apps/station/app/subserver/agent/service/provider_service.go",
     "apps/station/app/subserver/agent/service/turn_service.go",
+    "apps/station/app/subserver/agent/service/external_runtime_service.go",
+    "apps/station/app/subserver/agent/service/runtime_native_bindings.go",
+    "apps/station/app/subserver/agent/service/agent_hooks.go",
+    "apps/station/app/subserver/agent/service/review_service.go",
     "apps/desktop/src/store/agent.ts",
     "apps/desktop/src/store/chat.ts"
   ],
   "truth_sources": [
-    "Station built-in Provider catalog",
+    "Station authorized execution-choice catalog and original native credential owner",
     "Station Agent and conversation persistence",
     "Station Turn event and terminal message persistence"
   ],
   "visible_surfaces": [
     {"type": "api", "route": "/sub-agent/provider/list"},
     {"type": "sse", "route": "/agent/chat/stream"},
-    {"type": "dom", "selector": "[data-pt-agent-selected-provider=\"trae-cli\"]"},
+    {"type": "dom", "selector": "[data-pt-agent-selected-provider]"},
     {"type": "dom", "selector": "[data-pt-agent-message=\"assistant\"]"}
   ],
   "required_gates": ["agent-cli-provider-primary-native-e2e"],
   "acceptance": {
     "service": [
-      "the built-in trae-cli Provider and default chat model are discoverable without an HTTP endpoint or API key",
-      "creating an Agent bound to trae-cli persists the Provider and model identity in Station",
-      "sending from an empty topic invokes the CLI adapter and emits at least one durable provider delta",
+      "a temporary configuration of the installed CLI accepts write-only native account files through the original Dashboard and discovers actual native model options",
+      "the authorized choice carries execution kind, record UUID, native model and target; consumer catalogs expose no management credentials or configuration",
+      "sending from an empty topic invokes Agent Runtime and emits durable native execution deltas",
       "Station persists one user message, one completed Assistant message, and their shared Turn identity",
       "restarting the native client restores the same Agent, conversation, and completed response from Station",
-      "a missing built-in CLI binary persists one failed Assistant with RUNTIME_UNAVAILABLE and cli_binary_missing without a completed Assistant"
+      "A to B to A retains distinct native session bindings in the same Conversation and resumes A's original session",
+      "revoking the original native credential excludes the configuration and rejects its selection while retaining completed history",
+      "Hook management and readiness, turnless manual approval, selected-CLI Memory/Skill Review, resource delivery, immutable artifact recovery, cancellation and reset/delete follow their existing owners"
     ],
     "visible": [
-      "the native Agent composer exposes trae-cli and default as its selected runtime",
+      "the native Agent composer exposes the actual granted CLI configuration and native model",
       "the empty topic is visible before the first send",
       "the streamed Assistant response becomes visible and terminal",
       "the same terminal Assistant response remains visible after a native process restart",
-      "the missing CLI binary failure is visible with the typed runtime-unavailable reason"
+      "native model selection and Send are driven through real client controls",
+      "credential revocation retains the visible Conversation and its completed responses"
     ]
   },
   "negative": [
-    "the CLI Provider journey must not require or mutate an HTTP Provider credential",
-    "the one-shot CLI adapter must remain a Station-owned DIRECT_MODEL transport rather than an EXTERNAL_AGENT session",
+    "the CLI journey must not use or mutate an HTTP Provider credential",
+    "complete CLI tasks use Agent Runtime and must not return to the removed one-shot Model Backend path",
     "a missing, failing, or empty CLI response must fail the Turn and must not fabricate a completed Assistant message",
-    "the Gate must fail closed when provider deltas, Station readback, restart restoration, or cleanup evidence is missing"
+    "the Gate must fail closed when required lifecycle, native deltas, Station readback, restart restoration, or cleanup evidence is missing",
+    "fixture cleanup owns only the current sample's business data and actual returned CLI configuration IDs"
   ]
 }

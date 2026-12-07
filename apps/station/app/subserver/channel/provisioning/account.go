@@ -26,6 +26,7 @@ func parseConsoleAccount(html string) (*Account, error) {
 	account := &Account{
 		UserID: asString(user["id"]), Name: asString(user["displayName"]),
 		TenantID: asString(user["tenantId"]), TenantName: asString(user["tenantName"]),
+		AvatarURL: asString(user["avatar"]), TenantDomain: asString(user["suiteFullDomain"]),
 	}
 	if account.Name == "" {
 		account.Name = asString(user["name"])
@@ -58,7 +59,19 @@ func (d *developerClient) accountSnapshot(ctx context.Context) (AccountSnapshot,
 	if err != nil {
 		return AccountSnapshot{}, err
 	}
-	return AccountSnapshot{Account: d.account, Applications: apps, TenantAssertionEnabled: enabled}, nil
+	// The console may redirect a Feishu tenant to larkoffice.com. Public API
+	// routing belongs to the enterprise, not that shared console or user geo.
+	domain := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d.account.TenantDomain), "."))
+	var region string
+	switch {
+	case domain == "feishu.cn" || strings.HasSuffix(domain, ".feishu.cn"):
+		region = "feishu"
+	case domain == "larksuite.com" || strings.HasSuffix(domain, ".larksuite.com"):
+		region = "lark"
+	default:
+		return AccountSnapshot{}, fmt.Errorf("developer account enterprise domain is unavailable or unsupported; reload the account")
+	}
+	return AccountSnapshot{Account: d.account, Applications: apps, TenantAssertionEnabled: enabled, Region: region}, nil
 }
 
 func (d *developerClient) manageableApplications(ctx context.Context) ([]Application, error) {
@@ -105,19 +118,26 @@ func (d *developerClient) manageableApplications(ctx context.Context) ([]Applica
 	}
 }
 
-// Follow the console's exact exclusive-private_key_jwt rule. Unknown or failed
-// policy reads cannot authorize fetching a secret.
-func (d *developerClient) assertionOnly(ctx context.Context, appID string) (bool, error) {
+// Read policy through the developer session; interpretation belongs to the plugin.
+func (d *developerClient) authenticationMethods(ctx context.Context, appID string) ([]string, error) {
 	resp, err := d.postJSON(ctx, "/tenant_app/auth_info/get", map[string]any{"clientId": appID})
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if respCode(resp) != 0 {
-		return false, fmt.Errorf("read app authentication policy: %s", respSummary(resp))
+		return nil, fmt.Errorf("read app authentication policy: %s", respSummary(resp))
 	}
 	methods, ok := respData(resp)["AppAuthMethods"].([]any)
 	if !ok || len(methods) == 0 {
-		return false, fmt.Errorf("app authentication policy is missing; retry the app check")
+		return nil, fmt.Errorf("app authentication policy is missing; retry the app check")
 	}
-	return len(methods) == 1 && methods[0] == "private_key_jwt", nil
+	names := make([]string, 0, len(methods))
+	for _, value := range methods {
+		name, ok := value.(string)
+		if !ok || name == "" {
+			return nil, fmt.Errorf("app authentication policy is invalid")
+		}
+		names = append(names, name)
+	}
+	return names, nil
 }

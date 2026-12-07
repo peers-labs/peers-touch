@@ -324,6 +324,7 @@ func (s *LogicalArtifactService) ClaimVersion(
 		// Resolve bytes: either a persisted assistant message or the
 		// explicit request body (human edit / import).
 		var body []byte
+		var bundle *model.ArtifactResourceBundle
 		sourceName := ""
 		contentType := strings.TrimSpace(req.GetContentType())
 		if contentType == "" {
@@ -343,6 +344,7 @@ func (s *LogicalArtifactService) ClaimVersion(
 			sourceName = source.Name
 			sourceTurnID = source.TurnID
 			sourceToolCallID = source.ToolCallID
+			bundle = source.ResourceBundle
 		} else if sourceMessageID != "" {
 			var message persistence.AgentMessage
 			if findErr := tx.
@@ -375,7 +377,11 @@ func (s *LogicalArtifactService) ClaimVersion(
 					return targetErr
 				}
 				var base persistence.ArtifactVersion
-				if err := tx.Where("id = ? AND artifact_id = ?", target.CurrentVersion, target.ID).First(&base).Error; err != nil {
+				baseID := req.GetExpectedBaseVersionId()
+				if baseID == "" {
+					baseID = target.CurrentVersion
+				}
+				if err := tx.Where("id = ? AND artifact_id = ?", baseID, target.ID).First(&base).Error; err != nil {
 					return artifactSourceConflict("the original edit base is unavailable", err)
 				}
 				contentType = base.ContentType
@@ -383,6 +389,42 @@ func (s *LogicalArtifactService) ClaimVersion(
 		}
 		if strings.TrimSpace(string(body)) == "" {
 			return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "artifact version body is empty", nil)
+		}
+		if contentType == "text/html" && bundle == nil {
+			var baseBody []byte
+			var baseBundle *model.ArtifactResourceBundle
+			if origin == model.ArtifactVersionOrigin_ARTIFACT_VERSION_ORIGIN_HUMAN_EDIT && req.GetArtifactId() != "" {
+				target, err := s.getOwnedArtifactTx(tx, actorID, req.GetArtifactId())
+				if err != nil {
+					return err
+				}
+				baseID := req.GetExpectedBaseVersionId()
+				if baseID == "" {
+					baseID = target.CurrentVersion
+				}
+				var base persistence.ArtifactVersion
+				if err := tx.Where("id = ? AND artifact_id = ?", baseID, target.ID).First(&base).Error; err != nil {
+					return artifactSourceConflict("the original HTML edit base is unavailable", err)
+				}
+				stored, err := readArtifactVersionBodyTx(tx, &base)
+				if err != nil {
+					return err
+				}
+				baseBody, baseBundle = stored.Body, decodeArtifactBundle(base.ResourceBundleJSON)
+				if base.ResourceBundleJSON != "" && baseBundle == nil {
+					return artifactSourceConflict("the original HTML edit bundle is invalid", nil)
+				}
+			} else {
+				baseBody = body
+			}
+			bundle, err = s.selectEditedArtifactBundle(ctx, actorID, body, baseBody, baseBundle)
+			if err != nil {
+				return err
+			}
+		}
+		bundleJSON, err := encodeArtifactBundle(bundle)
+		if err != nil {
+			return err
 		}
 		hash := artifactBodySHA256(body)
 
@@ -399,7 +441,7 @@ func (s *LogicalArtifactService) ClaimVersion(
 				}
 				if replayErr := validateArtifactClaimReplay(
 					actorID, conversation, &existingArtifact, &existing, req,
-					hash, contentType, sourceTurnID, sourceToolCallID,
+					hash, contentType, sourceTurnID, sourceToolCallID, bundle.GetSha256(),
 				); replayErr != nil {
 					return replayErr
 				}
@@ -476,14 +518,20 @@ func (s *LogicalArtifactService) ClaimVersion(
 		if artifact.CurrentVersion != "" {
 			var currentBody persistence.ArtifactVersionBody
 			if findErr := tx.Where("version_id = ?", artifact.CurrentVersion).First(&currentBody).Error; findErr == nil {
-				if artifactBodySHA256(currentBody.Body) == hash {
+				if artifactBodySHA256(currentBody.Body) == hash && currentBody.ContentType == contentType {
 					var current persistence.ArtifactVersion
 					if loadErr := tx.Where("id = ?", artifact.CurrentVersion).First(&current).Error; loadErr != nil {
 						return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "load unchanged current version", loadErr)
 					}
-					savedArtifact = *artifact
-					savedVersion = current
-					return nil
+					currentBundle := decodeArtifactBundle(current.ResourceBundleJSON)
+					if current.ResourceBundleJSON != "" && currentBundle == nil {
+						return artifactSourceConflict("the current resource bundle metadata is invalid", nil)
+					}
+					if currentBundle.GetSha256() == bundle.GetSha256() {
+						savedArtifact = *artifact
+						savedVersion = current
+						return nil
+					}
 				}
 			} else if !errors.Is(findErr, gorm.ErrRecordNotFound) {
 				return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "read current version body", findErr)
@@ -508,9 +556,10 @@ func (s *LogicalArtifactService) ClaimVersion(
 			IdempotencyKey:        idempotencyKey,
 			SourceToolCallID:      sourceToolCallID,
 			SourceTurnArtifactID:  sourceArtifactID,
+			ResourceBundleJSON:    bundleJSON,
 			ClaimCreatesArtifact:  strings.TrimSpace(req.GetArtifactId()) == "",
 			ClaimPayloadHash: artifactClaimPayloadHash(req, artifact.ID, hash, contentType,
-				sourceTurnID, sourceToolCallID, strings.TrimSpace(req.GetArtifactId()) == ""),
+				sourceTurnID, sourceToolCallID, bundle.GetSha256(), strings.TrimSpace(req.GetArtifactId()) == ""),
 			CreatedBy: actorID,
 			CreatedAt: now,
 		}
@@ -960,19 +1009,45 @@ func (s *LogicalArtifactService) GetVersionBody(
 	var version persistence.ArtifactVersion
 	var body persistence.ArtifactVersionBody
 	err = db.Transaction(func(tx *gorm.DB) error {
-		v, _, versionErr := s.getOwnedVersionTx(tx, actorID, versionID)
+		// Follow the existing write/delete lock order: Topic before artifact.
+		// An actor-owned orphan row cannot supply another Agent's version.
+		var source persistence.LogicalArtifact
+		if err := tx.Table("agent_logical_artifacts AS artifacts").Select("artifacts.*").
+			Joins("JOIN agent_artifact_versions AS versions ON versions.artifact_id = artifacts.id").
+			Joins("JOIN agent_conversations AS topics ON topics.id = artifacts.conversation_id").
+			Where("versions.id = ? AND artifacts.actor_ptid = ? AND topics.actor_ptid = ? AND topics.status <> ? AND artifacts.agent_id = topics.agent_id",
+				versionID, actorID, actorID, "deleted").First(&source).Error; err != nil {
+			return artifactSourceConflict("the immutable version's Topic and Agent custody are unavailable", err)
+		}
+		var topic persistence.Conversation
+		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+			Where("id = ? AND actor_ptid = ? AND agent_id = ? AND status <> ?",
+				source.ConversationID, actorID, source.AgentID, "deleted").First(&topic).Error; err != nil {
+			return artifactSourceConflict("the immutable version's Topic custody changed", err)
+		}
+		v, artifact, versionErr := s.getOwnedVersionTx(tx, actorID, versionID)
 		if versionErr != nil {
 			return versionErr
 		}
-		version = *v
-		if findErr := tx.Where("version_id = ?", version.ID).First(&body).Error; findErr != nil {
-			if errors.Is(findErr, gorm.ErrRecordNotFound) {
-				return errcode.New(errcode.AgentNotFound, http.StatusNotFound, "artifact version body not found", findErr)
-			}
-			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "load artifact version body", findErr)
+		if artifact.ConversationID != topic.ID || artifact.AgentID != topic.AgentID {
+			return artifactSourceConflict("the immutable version's Agent source changed", nil)
 		}
-		if body.SHA256 != version.SHA256 {
-			return errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict, "artifact version body digest mismatch", nil)
+		version = *v
+		stored, err := readArtifactVersionBodyTx(tx, v)
+		if err != nil {
+			return err
+		}
+		body = *stored
+		bundle := decodeArtifactBundle(v.ResourceBundleJSON)
+		if v.ResourceBundleJSON != "" && bundle == nil {
+			return artifactSourceConflict("the immutable HTML bundle metadata is invalid", nil)
+		}
+		if v.ContentType == "text/html" && bundle == nil {
+			return artifactSourceConflict("the HTML version has no immutable bundle identity", nil)
+		}
+		body.ResourceBodies, err = readArtifactBundle(ctx, s.artifactBundleReader(), actorID, body.Body, bundle)
+		if err != nil {
+			return err
 		}
 		return nil
 	})
@@ -980,6 +1055,21 @@ func (s *LogicalArtifactService) GetVersionBody(
 		return nil, nil, err
 	}
 	return &version, &body, nil
+}
+
+func readArtifactVersionBodyTx(tx *gorm.DB, version *persistence.ArtifactVersion) (*persistence.ArtifactVersionBody, error) {
+	var body persistence.ArtifactVersionBody
+	if err := tx.Where("version_id = ?", version.ID).First(&body).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound, "artifact version body not found", err)
+		}
+		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "load artifact version body", err)
+	}
+	if body.SHA256 != version.SHA256 || artifactBodySHA256(body.Body) != version.SHA256 ||
+		uint64(len(body.Body)) != version.Size || body.ContentType != version.ContentType {
+		return nil, artifactSourceConflict("artifact version body differs from its immutable metadata", nil)
+	}
+	return &body, nil
 }
 
 func (s *LogicalArtifactService) ListFeedback(
@@ -1142,6 +1232,7 @@ func artifactVersionToProto(row *persistence.ArtifactVersion) *model.ArtifactVer
 		AdoptedAttachmentRefs: decodeAttachmentRefs(row.AdoptedAttachmentRefs),
 		SourceToolCallId:      row.SourceToolCallID,
 		SourceTurnArtifactId:  row.SourceTurnArtifactID,
+		ResourceBundle:        decodeArtifactBundle(row.ResourceBundleJSON),
 		CreatedBy:             row.CreatedBy,
 		CreatedAt:             timestamppb.New(row.CreatedAt),
 	}

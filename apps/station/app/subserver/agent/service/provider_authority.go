@@ -238,13 +238,17 @@ func (s *ProviderConfigService) ListEffective(ctx context.Context, actorPTID str
 }
 
 func (s *ProviderConfigService) ResolveForActor(ctx context.Context, actorPTID, providerID, modelID string) (*persistence.AgentProvider, error) {
+	return s.resolveForActor(ctx, actorPTID, providerID, modelID, false)
+}
+
+func (s *ProviderConfigService) resolveForActor(ctx context.Context, actorPTID, providerID, modelID string, catalogOnly bool) (*persistence.AgentProvider, error) {
 	providers, err := s.ListEffective(ctx, actorPTID)
 	if err != nil {
 		return nil, err
 	}
 	for i := range providers {
 		if providers[i].Name == providerID {
-			if err := s.Authorize(ctx, actorPTID, &providers[i], modelID); err != nil {
+			if err := s.authorize(ctx, actorPTID, &providers[i], modelID, catalogOnly); err != nil {
 				return nil, err
 			}
 			return &providers[i], nil
@@ -255,6 +259,10 @@ func (s *ProviderConfigService) ResolveForActor(ctx context.Context, actorPTID, 
 }
 
 func (s *ProviderConfigService) Authorize(ctx context.Context, actorPTID string, provider *persistence.AgentProvider, modelID string) error {
+	return s.authorize(ctx, actorPTID, provider, modelID, false)
+}
+
+func (s *ProviderConfigService) authorize(ctx context.Context, actorPTID string, provider *persistence.AgentProvider, modelID string, catalogOnly bool) error {
 	if err := ActorProviderOwner(actorPTID).Validate(); err != nil {
 		return err
 	}
@@ -282,18 +290,8 @@ func (s *ProviderConfigService) Authorize(ctx context.Context, actorPTID string,
 	if !provider.Enabled {
 		return errcode.New(errcode.AgentProviderDisabled, http.StatusForbidden, "provider is disabled", nil)
 	}
-	if provider.BackendProviderID != "" {
-		backend, err := s.CLIBackend(ctx, provider)
-		if err != nil {
-			return err
-		}
-		effective, err := s.ResolveForActor(ctx, actorPTID, backend.Name, modelID)
-		if err != nil {
-			return err
-		}
-		if effective.ID != backend.ID {
-			return errcode.New(errcode.AgentSecurityViolation, http.StatusForbidden, "model connection is not the effective owner", nil)
-		}
+	if provider.LegacyBackendProviderID != "" && !catalogOnly {
+		return errcode.NewRuntimeUnavailable("external_agent", "native_configuration_required")
 	}
 	if owner.Scope == ProviderScopeActor {
 		if owner.ActorPTID != actorPTID {
@@ -309,6 +307,8 @@ func (s *ProviderConfigService) Authorize(ctx context.Context, actorPTID string,
 		Where("provider_record_id = ? AND (all_actors = ? OR actor_ptid = ?)", provider.ID, true, actorPTID)
 	if modelID != "" {
 		query = query.Where("all_models = ? OR model_id = ?", true, modelID)
+	} else if !catalogOnly {
+		query = query.Where("all_models = ?", true)
 	}
 	var count int64
 	if err := query.Count(&count).Error; err != nil {
@@ -321,7 +321,17 @@ func (s *ProviderConfigService) Authorize(ctx context.Context, actorPTID string,
 }
 
 func (s *ProviderConfigService) CanUse(ctx context.Context, actorPTID string, provider *persistence.AgentProvider, modelID string) (bool, error) {
-	err := s.Authorize(ctx, actorPTID, provider, modelID)
+	return s.canUse(ctx, actorPTID, provider, modelID, false)
+}
+
+// Catalog visibility requires a matching Actor grant without authorizing an
+// unspecified execution model. Each model is still checked separately.
+func (s *ProviderConfigService) canListModels(ctx context.Context, actorPTID string, provider *persistence.AgentProvider) (bool, error) {
+	return s.canUse(ctx, actorPTID, provider, "", true)
+}
+
+func (s *ProviderConfigService) canUse(ctx context.Context, actorPTID string, provider *persistence.AgentProvider, modelID string, catalogOnly bool) (bool, error) {
+	err := s.authorize(ctx, actorPTID, provider, modelID, catalogOnly)
 	var denied *errcode.BizError
 	if errors.As(err, &denied) && denied.HTTPStatus == http.StatusForbidden {
 		return false, nil

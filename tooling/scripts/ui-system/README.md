@@ -82,6 +82,18 @@ boards without those elements.
 The battery is mutation-tested: injecting a stretched switch or a raw file
 input must fail the gate.
 
+Normal search height follows the pointer policy: the normal control height
+for fine pointers, with the comfortable minimum for coarse pointers. The
+focused CSS-and-oracle regression uses the public control tokens and checks
+both supported sizes plus an incorrectly enlarged frame:
+
+```sh
+python3 tooling/scripts/ui-system/craft_battery_search_test.py
+```
+
+This check requires Playwright Chromium and Node. It does not prove React
+interaction, native input or a business Journey.
+
 ## Gate ④ Signature craft — product argument & Peers identity
 
 Taste, hierarchy and the product argument require a reasoned review of actual

@@ -3,7 +3,7 @@
 // vertical hairline. This is north-star frame grammar #2 — "Chrome 分区靠材质，
 // 不靠发丝线"; a border between chrome columns reads as a backend tile frame.
 // Chat's catalogue/reading roles follow north-star frame grammar #2,
-// accepted 2026-11-16; Settings retains its subtle/surface role mapping.
+// accepted 2026-11-16; Settings uses white groups on the paper reading field.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -74,28 +74,28 @@ describe('level-2 chrome columns use their catalogue material without a vertical
   });
 });
 
-describe('level-3 content fields are the brightest surface', () => {
+describe('level-3 content fields keep their accepted reading and group materials', () => {
   it('keeps the conversation on the reading material', () => {
     expect(rule(chatCss, '.sc-conversation')).toContain(
       'background: var(--pt-reading)',
     );
   });
 
-  it('keeps the single settings scroll field on surface white', () => {
+  it('keeps the single settings scroll field on the reading material', () => {
     // The outer pane is the only level-3 surface; the stacked provider detail
     // is transparent so it reads on that same field instead of painting a
-    // second nested white box.
+    // second nested field.
     expect(rule(northstarCss, '.sc-settings__scroll')).toContain(
-      'background: var(--pt-surface)',
+      'background: var(--pt-reading)',
     );
     expect(rule(northstarCss, '.sc-provider-layout__detail')).toContain(
       'background: transparent',
     );
   });
 
-  it('recesses inset cards to subtle so they still read on the white field', () => {
+  it('keeps settings groups white and provider insets subtle', () => {
     expect(rule(northstarCss, '.sc-settings-card')).toContain(
-      'background: var(--pt-subtle)',
+      'background: var(--pt-surface)',
     );
     expect(rule(northstarCss, '.sc-provider-card')).toContain(
       'background: var(--pt-subtle)',

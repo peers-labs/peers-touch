@@ -181,14 +181,16 @@
       "required_gates": [
         "desktop-check",
         "chat-contact-message-resilience-e2e",
-        "chat-native-current-profile-two-client-e2e"
+        "chat-native-current-profile-two-client-e2e",
+        "agent-workspace-order-native-e2e"
       ],
       "synthetic_paths": [
         "apps/desktop/src/pages/SocialChatPage.tsx",
         "apps/desktop/src/components/chat/ChatSessionList.tsx",
         "apps/desktop/src/components/chat/ChatMessageArea.tsx",
         "apps/desktop/src/store/socialChat.ts",
-        "tooling/acceptance/gates/chat/drawer_layout.py"
+        "tooling/acceptance/gates/chat/drawer_layout.py",
+        "tooling/acceptance/gates/chat/native_transcript_policy.py"
       ],
       "evidence": {
         "truth_sources": [
@@ -203,12 +205,14 @@
         "proven_by": [
           "desktop-check",
           "chat-contact-message-resilience-e2e",
-          "chat-native-current-profile-two-client-e2e"
+          "chat-native-current-profile-two-client-e2e",
+          "agent-workspace-order-native-e2e"
         ],
         "proven_scope": [
           "Desktop chat pages, components, store and service APIs type-check together",
           "Chat visible surface keeps compile-time contract with the Desktop messaging bridge",
-          "Current source-bound native cells prove peer-bound Direct-open recovery rather than a tab switch or toast-only fallback"
+          "Current source-bound native cells prove peer-bound Direct-open recovery rather than a tab switch or toast-only fallback",
+          "U07 on desktop-linux-native proves shared transcript activity-only scrollbar paint through native Saved Messages input and scrolling"
         ],
         "unproven_scope": [
           "Runtime cells without a current source-bound contact-message resilience Gate",

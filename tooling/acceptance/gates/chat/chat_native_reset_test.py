@@ -799,7 +799,12 @@ class DisposableAcceptanceTargetTest(unittest.TestCase):
             database = root / "station.db"
             wal = Path(f"{database}-wal")
             shm = Path(f"{database}-shm")
-            for path in (database, wal, shm):
+            media = Path(f"{database}.groupcall")
+            media_wal = Path(f"{media}-wal")
+            media_shm = Path(f"{media}-shm")
+            unrelated = root / "other-profile.db.groupcall"
+            unrelated.write_text("retained", encoding="utf-8")
+            for path in (database, wal, shm, media, media_wal, media_shm):
                 path.write_text("stale", encoding="utf-8")
             environment = {
                 "PT_ACCEPTANCE_RUNTIME_KIND": "local-source",
@@ -828,13 +833,13 @@ class DisposableAcceptanceTargetTest(unittest.TestCase):
             self.assertFalse(database.exists())
             self.assertFalse(wal.exists())
             self.assertFalse(shm.exists())
+            self.assertFalse(media.exists())
+            self.assertFalse(media_wal.exists())
+            self.assertFalse(media_shm.exists())
+            self.assertEqual(unrelated.read_text(encoding="utf-8"), "retained")
             self.assertEqual(run.call_count, 2)
-            self.assertEqual(run.call_args_list[0].args[0][-1], "station")
-            self.assertTrue(
-                str(run.call_args_list[1].args[0][-1]).endswith(
-                    "station-dev.sh"
-                )
-            )
+            self.assertEqual(run.call_args_list[0].args[0], ["make", "station-stop"])
+            self.assertEqual(run.call_args_list[1].args[0], ["make", "station"])
 
     @patch.dict(
         os.environ,

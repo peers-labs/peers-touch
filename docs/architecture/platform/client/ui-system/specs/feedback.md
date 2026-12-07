@@ -22,7 +22,8 @@
 
 ### 意图、选择与边界
 
-影响当前意图的局部消息。字段组保存失败内联；权限不足显示下一步；可忽略提示可关闭；系统故障才用全局条。相邻选择：短暂完成用 Toast；整页阻断用 Result。
+字段或字段组的校验与说明。过程错误使用右下反馈浮层，功能不可用使用顶部反馈浮层；
+两者都能关闭，不插入列表或表单。整页没有可读内容时用 Result，恢复入口仍归业务 Owner。
 
 来源公共值逐项归属见 [符号处置](../public-symbol-dispositions.md#ui.spec.alert)；Provider、聚合入口和子槽位不是额外的独立控件。
 
@@ -787,13 +788,19 @@ specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、
 
 ### 意图、选择与边界
 
-不需决策的短暂反馈。复制成功、保存已完成；undo 仅在真实可撤销时。相邻选择：需处理的错误用 InlineAlert/RecoveryState；批准不用 toast。
+同一窗口的浮层反馈。过程结果与错误放右下，功能不可用放顶部居中；
+复制、保存成功可自动消失，错误保持到恢复或关闭。批准使用确认对话框。
+确认操作失败同样使用右下浮层，保留原对话框和输入；取消该确认时收起对应错误。
+Host 通过现有 OverlayHost 挂载在 modal 的 inert 背景之外。
+宿主可在外部 portal，或向 FeedbackHost 传入 portalTarget；两种方式消费同一 OverlayHost，
+不另建浮层栈。
 
 来源公共值逐项归属见 [符号处置](../public-symbol-dispositions.md#ui.spec.toast)；Provider、聚合入口和子槽位不是额外的独立控件。
 
 ### Anatomy 与状态所有权
 
-Message/Severity/optionalUndo/Dismiss；ToastHost同window有序队列。
+Message/Severity/RecoveryAction/Dismiss；同一 FeedbackChannel 和 ToastHost 按语义分配位置，
+不建立第二套队列或状态 owner。
 
 UI Owner管Host/队列；Domain Owner管反馈事实和undo。人员映射：OWNER_UNASSIGNED。
 
@@ -802,6 +809,8 @@ UI Owner管Host/队列；Domain Owner管反馈事实和undo。人员映射：OWN
 - importance=transient/persistent；默认 transient；需决策转Alert/Permission。
 - action=none/undo；默认 none，undo需真实期限。
 - dedupe=message-scope；默认同对象同意图合并。
+- category=process/function；默认 process。错误使用 duration=0，并有关闭按钮。
+- dedupeKey 标识同一未解决错误；关闭后相同 id/key 不再弹出，恢复时 resolveNotice 解除去重。
 
 禁止：重要失败仅短暂toast、秒数是假undo、不同window共用错host、关闭即业务取消。
 
@@ -845,7 +854,9 @@ polite为默认，紧急错误按importance；hover/focus停自动消失；触�
 
 ### 图形、几何与动效
 
-同一锚定host，normal进出；timer独立于motion；多条有界而非叠满。 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
+两个位置由同一 Host 渲染，固定在视口边缘并与边缘保持统一间距；
+出现、关闭和文案变化均不移动正文或按钮。窄窗口允许长文换行，关闭按钮完整可见。
+轮廓引用 [资产/动效提案](../icon-motion-spec.md)。
 
 ### 极端数据与生命周期
 
@@ -864,4 +875,3 @@ messageId/scope/message/importance/dedupeKey/undoDescriptor/expiry。这是语�
 反例至少包括本项所有禁止组合；极端数据使用本项边界，再叠加总入口的主题、文字放大、RTL、输入模式和 reduced-motion 条件。生命周期验证本项资源释放与身份切换，不只验证默认截图。
 
 specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、原生或业务 Journey PASS。业务事实与 receiver 侧结果仍需对应业务 Gate。
-

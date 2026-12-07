@@ -55,12 +55,90 @@ class UnifiedClientSharedSemanticsTest(unittest.TestCase):
         with self.source_copy() as root:
             source = (
                 root
-                / "apps/desktop/src/components/moments/MomentComposer.tsx"
+                / "apps/mobile/src/services/gateways/momentMediaGateway.ts"
             )
             source.write_text(
                 source.read_text(encoding="utf-8").replace(
                     "clientMediaEncryptionDescriptorFromAttachment",
                     "localMediaDescriptorCodec",
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(GateError, "bypasses canonical"):
+                shared_semantics.validate_shared_semantics(root)
+
+    def test_desktop_composer_bypassing_media_owner_fails_closed(self) -> None:
+        with self.source_copy() as root:
+            source = (
+                root
+                / "apps/desktop/src/components/moments/MomentComposer.tsx"
+            )
+            source.write_text(
+                source.read_text(encoding="utf-8").replace(
+                    "decideComposerImageAttachments",
+                    "localComposerImageAttachments",
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(GateError, "bypasses canonical"):
+                shared_semantics.validate_shared_semantics(root)
+
+    def test_private_moment_bypassing_native_owner_fails_closed(self) -> None:
+        with self.source_copy() as root:
+            source = root / "apps/desktop/src/store/moments.ts"
+            source.write_text(
+                source.read_text(encoding="utf-8").replace(
+                    "usePrivateMomentsStore.getState().publishMoment",
+                    "localPublishMoment",
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(GateError, "bypasses canonical"):
+                shared_semantics.validate_shared_semantics(root)
+
+    def test_retired_composer_encryption_owner_fails_closed(self) -> None:
+        with self.source_copy() as root:
+            source = (
+                root
+                / "apps/desktop/src/components/moments/composerMediaDecision.ts"
+            )
+            source.write_text(
+                source.read_text(encoding="utf-8")
+                + "\nconst upload = api.ossUploadAttachmentSocialEncrypted;\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(GateError, "duplicate local"):
+                shared_semantics.validate_shared_semantics(root)
+
+    def test_public_attachment_descriptor_fails_closed(self) -> None:
+        with self.source_copy() as root:
+            source = (
+                root
+                / "apps/desktop/src/components/moments/composerMediaDecision.ts"
+            )
+            source.write_text(
+                source.read_text(encoding="utf-8").replace(
+                    "sizeBytes: BigInt(",
+                    "mediaEncryption: { key: 'local-key' }, sizeBytes: BigInt(",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(GateError, "duplicate local"):
+                shared_semantics.validate_shared_semantics(root)
+
+    def test_private_publish_call_bypassing_native_fails_closed(self) -> None:
+        with self.source_copy() as root:
+            source = root / "apps/desktop/src/store/privateMoments.ts"
+            source.write_text(
+                source.read_text(encoding="utf-8").replace(
+                    "privateMomentsNative.publish({",
+                    "localPlaintextPublish({",
                 ),
                 encoding="utf-8",
             )

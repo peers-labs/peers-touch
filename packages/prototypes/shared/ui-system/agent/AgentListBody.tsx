@@ -123,8 +123,8 @@ function AgentRow({
           {agent.avatarMode === 'emoji' ? agent.avatarValue : undefined}
         </AgentAvatar>
         <span className="pa-row__text">
-          <Text strong truncate className="pa-row__title">{agent.name}</Text>
-          <Text tone="secondary" truncate className="pa-row__desc">{agent.description}</Text>
+          <Text strong truncate title={agent.name} className="pa-row__title">{agent.name}</Text>
+          <Text tone="secondary" truncate title={agent.description} className="pa-row__desc">{agent.description}</Text>
         </span>
         {agent.status === 'disabled'
           ? <Tag tone="warning">{t('agent.status.disabled')}</Tag>

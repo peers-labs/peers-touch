@@ -3,6 +3,8 @@ include!("../../../packages/x-config-core/dist-build.rs");
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod native_runtime_build;
+
 const AGENT_V2_PROTO_FILES: &[&str] = &[
     "domain/agent/agent.proto",
     "domain/agent/agent_config.proto",
@@ -17,6 +19,11 @@ const AGENT_V2_PROTO_FILES: &[&str] = &[
 
 fn main() {
     emit_source_commit();
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        // Cua's Swift bridges resolve their concurrency runtime from the OS.
+        println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
+    }
+    native_runtime_build::bind();
     peers_distribution_emit_env();
     sync_playwright_capability();
     tauri_build::build();
@@ -178,9 +185,20 @@ fn compile_protos() {
         println!("cargo:rerun-if-changed={}", pf.display());
     }
 
+    let provider_plugin_proto = proto_root.join("domain/provider_plugin/provider_plugin.proto");
+    println!("cargo:rerun-if-changed={}", provider_plugin_proto.display());
+    prost_build::Config::new()
+        .extern_path(".peers_touch.model.common.v1", "crate::model::common")
+        .compile_protos(&[provider_plugin_proto], &[&proto_root])
+        .expect("Failed to compile provider plugin proto");
+
     prost_build::Config::new()
         .extern_path(".peers_touch.model.chat.v1", "crate::model::chat")
         .extern_path(".peers_touch.model.common.v1", "crate::model::common")
+        .extern_path(
+            ".peers.provider_plugin.v1",
+            "crate::model::provider_plugin::v1",
+        )
         .compile_protos(&proto_files, &[&proto_root])
         .expect("Failed to compile proto files");
 }

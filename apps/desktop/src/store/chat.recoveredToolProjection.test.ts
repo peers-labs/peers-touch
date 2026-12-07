@@ -12,7 +12,7 @@ vi.mock('../storage/desktopAgentChatCache', () => ({
 
 import { api } from '../services/desktop_api';
 import { toolRuntime } from '../runtimes/toolRuntime';
-import { useChatStore } from './chat';
+import { cachedMessageToChatMessage, useChatStore } from './chat';
 
 const conversationId = 'conversation-1';
 const turnId = 'turn-1';
@@ -54,6 +54,7 @@ describe('recovered turn tool projection', () => {
           approvalId: 'approval-1',
           decisionId: 'decision-1',
           decisionRevision: 1,
+          approvalContext: 'Original permission context from the recovery stream',
         },
       },
     );
@@ -65,7 +66,27 @@ describe('recovered turn tool projection', () => {
       status: 'approval_required',
       pending: true,
       approvalId: 'approval-1',
+      approvalContext: 'Original permission context from the recovery stream',
     });
+  });
+
+  it('restores the bound approval explanation from the original chat cache', () => {
+    const message = cachedMessageToChatMessage({
+      messageId: 'original-assistant', conversationId, turnId, role: 'assistant',
+      status: 'completed', content: '', seq: 2,
+      createdAt: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T00:00:00Z',
+      toolCallsJson: JSON.stringify([{ id: toolCallId, name: 'original-method',
+        status: 'approval_required', approval_id: 'original-approval', decision_revision: '18446744073709551615',
+        approval_context: 'Original cached permission explanation' }]),
+    });
+    expect(message.toolCalls?.[0]).toMatchObject({
+      id: toolCallId, approvalId: 'original-approval', approvalContext: 'Original cached permission explanation',
+      decisionRevision: '18446744073709551615',
+    });
+    toolRuntime.reduceToolCalls(message.toolCalls, { event: 'tool_call',
+      data: { toolCallId, turnId, toolName: 'original-method' } });
+    expect(toolRuntime.getProjection(toolCallId)?.approvalContext).toBe('Original cached permission explanation');
+    expect(toolRuntime.getProjection(toolCallId)?.decisionRevision).toBe('18446744073709551615');
   });
 
   it('retains the original terminal error when another FIFO branch hides its terminal row', async () => {

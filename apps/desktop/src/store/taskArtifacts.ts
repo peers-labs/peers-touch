@@ -1,4 +1,5 @@
 import { create } from '@bufbuild/protobuf';
+import { verifyOriginalArtifact } from '@peers-touch/client-chat-core';
 import {
   ArtifactFeedbackKind,
   ClaimArtifactVersionResponseSchema,
@@ -7,6 +8,7 @@ import {
   type ArtifactCheck,
   type ArtifactFeedback,
   type ArtifactVersion,
+  type ArtifactResourceBody,
   type ClaimArtifactVersionResponse,
   type GetArtifactVersionBodyResponse,
   type ListArtifactAcceptancesResponse,
@@ -25,7 +27,7 @@ import { log } from '../utils/logger';
 import { createDesktopStore } from './createDesktopStore';
 import { useSessionStore } from './session';
 import { useChatStore } from './chat';
-import type { ChatFileArtifact } from './chatArtifacts';
+import { artifactScope, type ChatFileArtifact } from './chatArtifacts';
 
 export interface PendingFeedbackRef {
   feedbackId: string;
@@ -74,6 +76,7 @@ interface TaskArtifactsState {
   claimedMessageIdsByConversation: Record<string, string[]>;
   versionsByArtifact: Record<string, ArtifactVersion[]>;
   bodyByVersion: Record<string, string>;
+  resourcesByVersion: Record<string, ArtifactResourceBody[]>;
   feedbackByArtifact: Record<string, ArtifactFeedback[]>;
   checksByArtifact: Record<string, ArtifactCheck[]>;
   acceptancesByArtifact: Record<string, ArtifactAcceptance[]>;
@@ -183,10 +186,17 @@ function fetchVersionBody(versionId: string): Promise<void> {
   const scope = captureArtifactSession();
   const request = api
     .getTaskArtifactVersionBody(versionId)
-    .then((response: GetArtifactVersionBodyResponse) => {
+    .then(async (response: GetArtifactVersionBodyResponse) => {
+      scope.assert();
+      if (!response.version || response.version.versionId !== versionId) {
+        throw new Error('the selected original version is unavailable');
+      }
+      await verifyOriginalArtifact(new TextEncoder().encode(response.body), response.version.size,
+        response.version.sha256, response.version.resourceBundle, response.resources);
       scope.assert();
       useTaskArtifactStore.setState((state) => ({
         bodyByVersion: { ...state.bodyByVersion, [versionId]: response.body },
+        resourcesByVersion: { ...state.resourcesByVersion, [versionId]: response.resources },
       }));
     })
     .finally(() => {
@@ -213,6 +223,7 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
     claimedMessageIdsByConversation: {},
     versionsByArtifact: {},
     bodyByVersion: {},
+    resourcesByVersion: {},
     feedbackByArtifact: {},
     checksByArtifact: {},
     acceptancesByArtifact: {},
@@ -449,7 +460,7 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
       const key = await fileClaimKey(source, artifactId, base, pending?.feedbackId);
       scope.assert();
       if (!source.stationObjectRef) {
-        await api.uploadAgentTurnArtifact(source.id);
+        await api.uploadAgentTurnArtifact(source.id, artifactScope(source, source.conversationId));
         scope.assert();
       }
       const response = await api.claimTaskArtifactVersion({
@@ -495,6 +506,11 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
         // derives its stored MIME from the extension, so the exported name
         // must agree with that contract while the original bytes stay exact.
         new File([bytes], `${sourceName}-v${version.seq}-${version.versionId}.txt`, { type: 'text/plain' }),
+        {
+          workspace_relative_path: '', source_sha256: version.sha256,
+          side: 'AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED', source_revision: '',
+          start_line: 0, end_line: 0, logical_artifact_version_id: version.versionId,
+        },
       );
       scope.assert();
       const chat = useChatStore.getState();
@@ -678,6 +694,7 @@ export const useTaskArtifactStore = createDesktopStore<TaskArtifactsState>(
       claimedMessageIdsByConversation: {},
       versionsByArtifact: {},
       bodyByVersion: {},
+      resourcesByVersion: {},
       feedbackByArtifact: {},
       checksByArtifact: {},
       acceptancesByArtifact: {},

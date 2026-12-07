@@ -19,5 +19,5 @@
     "messaging.cards",
     "messaging.groups"
   ],
-  "protocol": {"min": 3, "max": 3}
+  "protocol": {"min": 4, "max": 4}
 }

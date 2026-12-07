@@ -45,12 +45,23 @@ explicit binding to that stable Profile. A target never borrows a non-stable
 Profile's reset policy. The target is frozen into lease validation and inherited
 command projection; admission is repeated after locking and before mutation.
 
+Local-source reset stays within the active Profile and exact slot loopback
+origin. It cannot borrow another Profile's local runtime or grant remote
+deployment. Its original reset lease freezes current workspace bytes as well
+as branch and HEAD. The Fixture consumes Machine Dev's workspace runtime paths
+and checks the live executable, configuration and build digest before mutation.
+
 Acceptance Station equipment calls this operation through native `devctl`
 readiness/deploy. Equipment completes before the Suite retains its remote
 source lease; source/runtime/protocol attestation then runs under that retained
 lease. This prevents nested source-lock deadlock and closes the readiness-to-use
 race. Equipment is bounded by the caller's deadline; its logs and errors are
 observations, while product oracles remain business-owned.
+An isolated Acceptance Desktop owns its client state directory only. It reads
+the original machine-bound Station status and requires the same Profile, mode
+and origin; it never provisions a Station under the client directory. Desktop
+source preparation generates only its TypeScript bindings. Shared Go generation
+finishes before exact-source runtime attestation.
     The policy never replaces capabilities, exact reset scope,
     leases, topology validation, or source identity.
 11. **One read-only development projection**: Workflow Snapshot joins each

@@ -34,6 +34,7 @@ type mcpRuntimeConfig struct {
 	Env       map[string]string
 	URL       string
 	Headers   map[string]string
+	hookInput *model.AgentHookToolInput
 }
 
 type discoveredMcpTool struct {
@@ -61,6 +62,7 @@ func executeMcpRuntimeTool(
 	config mcpRuntimeConfig,
 	toolName string,
 	arguments json.RawMessage,
+	input *model.AgentHookToolInput,
 ) (string, error) {
 	if err := validateMcpRuntimeConfig(config); err != nil {
 		return "", err
@@ -71,10 +73,23 @@ func executeMcpRuntimeTool(
 			return "", fmt.Errorf("decode MCP tool arguments: %w", err)
 		}
 	}
-	response, err := callMcpRuntime(ctx, config, "tools/call", map[string]interface{}{
+	params := map[string]interface{}{
 		"name":      strings.TrimSpace(toolName),
 		"arguments": decoded,
-	})
+	}
+	if input != nil {
+		if input.ActionKind != "http" || config.Transport == model.McpTransport_MCP_TRANSPORT_STDIO ||
+			input.HookRunId == "" || !json.Valid(input.PayloadJson) || len(input.PayloadJson) > 1<<20 {
+			return "", hookRequestError("HTTP Hook input requires its original HTTP capability transport")
+		}
+		// The original arguments remain schema-owned. MCP request metadata
+		// carries the common event; the same action ID survives lost replies.
+		params["_meta"] = map[string]interface{}{"peersTouchHook": map[string]interface{}{
+			"hookRunId": input.HookRunId, "payload": json.RawMessage(input.PayloadJson),
+		}}
+		config.hookInput = input
+	}
+	response, err := callMcpRuntime(ctx, config, "tools/call", params)
 	if err != nil {
 		return "", err
 	}
@@ -260,6 +275,9 @@ func postMcpJSON(
 	}
 	for key, value := range config.Headers {
 		request.Header.Set(key, value)
+	}
+	if body, ok := payload.(map[string]interface{}); ok && body["method"] == "tools/call" && config.hookInput != nil {
+		request.Header.Set("Idempotency-Key", config.hookInput.HookRunId)
 	}
 	response, err := client.Do(request)
 	if err != nil {

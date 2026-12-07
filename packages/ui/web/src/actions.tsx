@@ -10,8 +10,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   emphasis?: Emphasis;
   tone?: ActionTone;
   density?: Density;
-  /** Identity image is the complete control, without a second button frame. */
-  appearance?: 'control' | 'identity';
+  /** Identity owns the image hit area; composer carries the writing control role. */
+  appearance?: 'control' | 'identity' | 'composer';
   behavior?: ActionBehavior;
   availability?: Availability;
   execution?: ActionExecution;
@@ -46,6 +46,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-label={props['aria-label'] ?? label}
       aria-describedby={reason ? `${reasonId} ${props['aria-describedby'] ?? ''}`.trim() : props['aria-describedby']}
       title={reason ?? props.title}
+      onKeyDown={event => {
+        if (!allowed && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+          event.preventDefault();
+          return;
+        }
+        props.onKeyDown?.(event);
+      }}
       onClick={event => {
         if (!allowed) { event.preventDefault(); return; }
         (onActivate ?? onClick)?.(event);
@@ -72,7 +79,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
 }, ref) {
   if (!label.trim()) throw new Error('IconButton requires a visible or accessible action label.');
   return <Button {...props} ref={ref} label={undefined} aria-label={label} title={props.title ?? label}
-    data-appearance={appearance}
+    appearance={appearance}
     className={`pt-icon-button ${className}`}><Icon iconId={iconId} size={iconSize} /></Button>;
 });
 export interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> { emphasis?: 'inline' | 'quiet'; truncate?: boolean }

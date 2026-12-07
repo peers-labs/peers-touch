@@ -37,3 +37,21 @@ describe.each([['en', en], ['zh-CN', zh]] as const)('original source labels in %
     expect(host.textContent).toContain('summary.md:3–3');
   });
 });
+
+it('retains the original readable filename when an immutable version has no workspace side', () => {
+  const draft: AgentAttachmentDraft = {
+    id: 'original-attachment', name: 'report-v1-original.txt', mimeType: 'text/plain',
+    size: 32, previewUrl: null, status: 'ready', progress: 100,
+    source: {
+      logical_artifact_version_id: 'original-v1', source_sha256: 'a'.repeat(64),
+      workspace_relative_path: '', side: 'AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED',
+      source_revision: '', start_line: 0, end_line: 0,
+    },
+  };
+  const host = document.createElement('div');
+  host.innerHTML = renderToStaticMarkup(<AttachmentStage drafts={[draft]} onRemove={() => undefined} />);
+  expect(host.querySelector('[title="report-v1-original.txt"]')?.textContent).toBe('report-v1-original.txt');
+  expect(host.querySelector('[data-pt-agent-attachment-source-side]')).toBeNull();
+  expect(host.textContent).toContain('32 B');
+  expect(host.textContent).not.toContain('undefined');
+});

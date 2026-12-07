@@ -20,12 +20,12 @@
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Accordion, ActionGroup, AgentAvatar, Alert, AudioPlayer, Autocomplete, Avatar, AvatarGroup,
+  Accordion, ActionGroup, AgentAvatar, Alert, AudioPlayer, Autocomplete, Avatar, AvatarEdit, AvatarGroup,
   Badge, Block, BrandMark, Breadcrumb, Button, CalendarView, CallControl, Card, Carousel, Center, Checkbox,
   CheckboxGroup, CodeBlock, CodeDiff, CodeEditor, CodeSnippet, Collapsible, ColorPicker, summarizeCodeDiff,
   ColorSwatches, CommandPalette, CommandPicker, ConfirmAction, ContextMenu, ConversationIndex, ConversationIndexTarget, CopyButton, DataTable,
   DateField, DateRangeField, DateTimeField, DateTimeRangeField, Descriptions, DiagramPreview,
-  Dialog, Divider, DownloadButton, Drawer, EmojiArtwork, EmojiPicker, Empty, FeedbackHost, Field, FieldFrame,
+  Dialog, Divider, DownloadButton, Drawer, EmojiArtwork, EmojiPicker, Empty, Field, FieldFrame,
   FileDropzone, FilePicker, FileTypeGlyph, Flex, FloatingPanel, Form, FormField, FormFooter,
   FormGroup, Grid, GroupAvatar, GuideStep, Heading, HighlightText, HtmlPreview, Icon, IconButton,
   Image, ImageChoice, ImageGrid, IdentityCard, IdentityTrigger, FollowButton, InlineEdit, Layout, Link, List, ListItem, ListItemMeta, ListRow, ListSection,
@@ -38,12 +38,13 @@ import {
   RichTextEditor, ScrollArea, SearchField, SecretValue, SectionNav, Segmented, Select, Sheet,
   ShortcutField, ShortcutHint, SideNav, Skeleton, SlashCommandMenu, Slider, Spin, SplitButton,
   Statistic, Steps, SurfaceFade, Switch, Tabs, Tag, Text, TextArea, TextField, TimeField, Toggle,
-  ToggleGroup, Tooltip, Tree, TreeSelect, VideoPlayer, ViewErrorBoundary, VirtualList,
+  ToggleGroup, Tooltip, Tree, TreeSelect, VideoPlayer, ViewErrorBoundary, VirtualList, WorkbenchLayout,
   createFeedbackChannel, geometry, useFormController,
 } from '@peers-touch/ui';
 import type { Availability, ResourceView } from '@peers-touch/ui';
 import { CAPABILITIES, CATEGORIES, type CapabilityRecord } from './registry';
 import { identityCopy } from './identity/identity-copy';
+import { FeedbackPreview } from './FeedbackPreview';
 
 export type SampleCondition = 'normal' | 'long' | 'disabled';
 export interface Ctx {
@@ -123,6 +124,9 @@ function InputStage({ c, id }: StageProps) {
       <TextField appearance="search" reveal density="comfortable" value={query} onValueChange={setQuery}
         disabled={c.disabled} aria-label="局部搜索" leading={<Icon iconId="search" size={18} />}
         placeholder={c.L('搜索联系人', '按姓名搜索已添加的联系人')} />
+      <TextField appearance="search" reveal density="normal" value={query} onValueChange={setQuery}
+        disabled={c.disabled} aria-label="标准高度局部搜索" leading={<Icon iconId="search" size={16} />}
+        placeholder={c.L('搜索任务', '按名称或说明搜索当前列表中的任务')} />
       <div style={{ height: 28, fontSize: 16, fontWeight: 600 }}>
         <TextField framing="inline-edit" characterCount maxLength={30}
           style={{ height: '100%' }}
@@ -179,7 +183,7 @@ function SelectionStage({ c, id }: StageProps) {
   const [checks, setChecks] = useState<string[]>(['mention']);
   const [radio, setRadio] = useState('warm');
   const [on, setOn] = useState(true);
-  const [choice, setChoice] = useState('5m');
+  const [choice, setChoice] = useState<string | undefined>('5m');
   const [seg, setSeg] = useState('all');
   const [toggles, setToggles] = useState<string[]>(['push']);
   const [image, setImage] = useState('cover-a');
@@ -200,10 +204,12 @@ function SelectionStage({ c, id }: StageProps) {
       label={c.L('消息通知', '在联邦连接与本机通道上同时开启提及提醒')} />;
     case 'Select': return <div style={{ width: '100%', minWidth: 0 }}>
       <Field label="表单选择">
-        <Select value={choice} onValueChange={v => setChoice(String(v))} disabled={c.disabled} aria-label="表单自动锁定"
+        <Select value={choice} onValueChange={v => setChoice(typeof v === 'string' ? v : undefined)} disabled={c.disabled}
+          clearable clearLabel="清空选择" placeholder="选择锁定时间" aria-label="表单自动锁定"
           options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: c.L('5 分钟后', '5 分钟后自动锁定并保留当前未保存的配置草稿和任务上下文') }, { value: 'never', label: '永不' }]} />
       </Field>
-      <Select value={choice} onValueChange={v => setChoice(String(v))} disabled={c.disabled} appearance="ghost" aria-label="行内自动锁定"
+      <Select value={choice} onValueChange={v => setChoice(typeof v === 'string' ? v : undefined)} disabled={c.disabled}
+        clearable clearLabel="清空选择" placeholder="选择锁定时间" appearance="ghost" aria-label="行内自动锁定"
         options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: c.L('5 分钟后', '5 分钟后自动锁定并保留草稿') }, { value: 'never', label: '永不' }]} />
     </div>;
     case 'Segmented': return <Segmented value={seg} onValueChange={v => setSeg(String(v))}
@@ -255,7 +261,7 @@ function OverlayStage({ c, id }: StageProps) {
     case 'Dialog': return <>
       <Button actionId="el.dialog" emphasis="primary" availability={c.unavailable} onActivate={() => setDialog(true)}>打开对话框</Button>
       <Dialog open={dialog} title="加入联邦" description="输入对端站公开地址。" onDismiss={() => setDialog(false)}
-        footer={<><Button actionId="el.dialog.cancel" emphasis="quiet" onActivate={() => setDialog(false)}>取消</Button>
+        footer={<><Button actionId="el.dialog.cancel" emphasis="secondary" onActivate={() => setDialog(false)}>取消</Button>
           <Button actionId="el.dialog.ok" emphasis="primary" onActivate={() => setDialog(false)}>建立连接</Button></>}>
         <TextField defaultValue="https://" aria-label="站点地址" /></Dialog></>;
     case 'Drawer': return <>
@@ -318,9 +324,23 @@ function FeedbackStage({ c, id }: StageProps) {
     case 'createFeedbackChannel': return <>
       <ActionGroup label="反馈演示">
         <Button actionId="el.fb.toast" emphasis="secondary" onActivate={() => channel.notify({ id: `t${Date.now()}`, message: '已保存到本机', tone: 'success' })}>轻提示</Button>
+        <Button actionId="el.fb.function" emphasis="secondary" onActivate={() => channel.notify({
+          id: 'function-error', category: 'function', duration: 0, tone: 'warning', dedupeKey: 'read-failed',
+          dismissLabel: '关闭提醒', message: c.L('动态暂时无法读取，请稍后重试。', '动态暂时无法读取。现有内容和草稿已保留，请检查连接后重试。'),
+        })}>功能错误</Button>
+        <Button actionId="el.fb.process" emphasis="secondary" onActivate={() => channel.notify({
+          id: 'process-error', category: 'process', duration: 0, tone: 'danger', dedupeKey: 'publish-failed',
+          dismissLabel: '关闭提醒', message: '发布未完成，草稿已保留。',
+        })}>过程错误</Button>
+        <Button actionId="el.fb.resolve" emphasis="secondary" onActivate={() => {
+          channel.resolveNotice('function-error'); channel.resolveNotice('process-error');
+        }}>恢复成功</Button>
         <Button actionId="el.fb.confirm" tone="danger" emphasis="secondary"
           onActivate={() => channel.requestConfirmation({ title: '断开站点？', description: '需要重新配对。', confirmLabel: '断开', onConfirm: () => undefined })}>二次确认</Button>
-      </ActionGroup><FeedbackHost channel={channel} /></>;
+        <Button actionId="el.fb.confirm-failure" emphasis="secondary"
+          onActivate={() => channel.requestConfirmation({ title: '保存设置？', description: '失败时保留当前设置，可重试。',
+            confirmLabel: '保存', cancelLabel: '取消', onConfirm: () => { throw new Error('保存未完成，当前设置已保留。'); } })}>确认失败</Button>
+      </ActionGroup><FeedbackPreview channel={channel} /></>;
     default: return null;
   }
 }
@@ -370,6 +390,7 @@ function NavStage({ id, c }: StageProps) {
   const [nav, setNav] = useState('general');
   const [treeNode, setTreeNode] = useState('privacy');
   const [disclosed, setDisclosed] = useState(false);
+  const [titleActivated, setTitleActivated] = useState(false);
   const [draft, setDraft] = useState('');
   switch (id) {
     case 'Tabs': return <Tabs items={[
@@ -378,12 +399,19 @@ function NavStage({ id, c }: StageProps) {
     case 'Accordion': return <Accordion style={{ width: '100%' }} defaultExpanded={['q1']} items={[
       { id: 'q1', title: c.L('什么是联邦身份？', '什么是联邦身份，以及不同设备之间如何保持同一个身份与配置？'), content: <Text tone="secondary">一对本地密钥与站点句柄。</Text> },
       { id: 'q2', title: '离线时消息去哪？', content: <Text tone="secondary">暂存于对端站，上线后投递。</Text> }]} />;
-    case 'Collapsible': return <Collapsible style={{ width: '100%' }} open={disclosed} onOpenChange={setDisclosed}
+    case 'Collapsible': return <div style={{ width: '100%' }}>
+      <Collapsible open={disclosed} onOpenChange={setDisclosed}
       motion="height" density="compact" appearance="inline"
       title={c.L('高级选项', '高级选项：收起后保留当前未保存的配置，不影响正在执行的任务')}>
       <Field label="配置草稿"><TextField aria-label="折叠配置草稿" value={draft} onValueChange={setDraft}
         disabled={c.disabled} placeholder="收起再展开，内容保留" /></Field>
-    </Collapsible>;
+      </Collapsible>
+      <Collapsible title={c.L('文件属性', '文件属性：标题打开文件，箭头展开补充信息')}
+        triggerProps={{ disabled: c.disabled }} onTitleActivate={() => setTitleActivated(true)}>
+        <Text tone="secondary">Markdown · 8.2 KB</Text>
+      </Collapsible>
+      {titleActivated && <Text role="status">文件已打开（示例）</Text>}
+    </div>;
     case 'Breadcrumb': return <Breadcrumb items={[{ id: 'b1', label: '设置', href: '#' }, { id: 'b2', label: '网络' }, { id: 'b3', label: '联邦' }]} />;
     case 'Steps': return <Steps items={[
       { id: 's1', title: '核验', state: 'completed' }, { id: 's2', title: '配对', state: 'current' }, { id: 's3', title: '完成', state: 'pending' }]} />;
@@ -431,7 +459,12 @@ function LayoutStage({ id }: { id: string }) {
         <Card appearance="plain" heading="组内内容"><Text>共享父级表面，不增加一层边框。</Text></Card>
       </Flex></Card>;
     case 'Divider': return <Divider />;
-    case 'ScrollArea': return <ScrollArea maxHeight={84}><Flex gap={6}>{Array.from({ length: 5 }, (_, i) => <Box key={i}>滚动行 {i + 1}</Box>)}</Flex></ScrollArea>;
+    case 'ScrollArea': return <Flex gap={8}>
+      <ScrollArea maxHeight={84} scrollbarVisibility="activity" aria-label="溢出内容，操作时显示滚动条">
+        <Flex gap={6}>{Array.from({ length: 5 }, (_, i) => <Box key={i}>滚动行 {i + 1}</Box>)}</Flex>
+      </ScrollArea>
+      <ScrollArea maxHeight={84} scrollbarVisibility="activity" aria-label="短内容，无滚动条"><Box>只有一行</Box></ScrollArea>
+    </Flex>;
     case 'Layout':
     case 'Header': return <div style={{ height: 168 }}><Layout header={<Box tone="primary">头部</Box>} sidebar={<Box>侧栏</Box>}>
       <div style={{ height: '100%', display: 'grid', placeItems: 'center' }}><Box>主区</Box></div></Layout></div>;
@@ -455,9 +488,26 @@ function LayoutStage({ id }: { id: string }) {
     default: return null;
   }
 }
+function WorkbenchLayoutStage({ c }: { c: Ctx }) {
+  const [width, setWidth] = useState(260);
+  return <div style={{ display: 'flex', width: '100%', height: 220 }}>
+    <WorkbenchLayout preferredWidth={width} panel={geometry => (
+      <ResizablePanel size={geometry.size} minimum={geometry.minimum} maximum={geometry.maximum}
+        defaultSize={260} resizeEdge="start" label="调整工作板宽度" onSizeChange={setWidth}>
+        <Text>{c.L('文件工作板', '文件工作板 · 保持完整名称和一致的上下边界')}</Text>
+        <Button actionId="el.workbench.open" label="打开文件" availability={c.unavailable} />
+      </ResizablePanel>
+    )}>
+      <Text>{c.L('会话阅读区', '会话阅读区 · 窄容器覆盖，宽容器保留独立阅读空间')}</Text>
+    </WorkbenchLayout>
+  </div>;
+}
 const LAYOUT_IDS = ['Flex', 'Center', 'Grid', 'Block', 'Card', 'Divider', 'ScrollArea', 'Layout', 'Header',
   'ResizablePanel', 'OverflowToolbar', 'OverflowHint', 'SurfaceFade'];
-const LAYOUT: Record<string, Renderer> = Object.fromEntries(LAYOUT_IDS.map(id => [id, () => <LayoutStage id={id} />]));
+const LAYOUT: Record<string, Renderer> = {
+  ...Object.fromEntries(LAYOUT_IDS.map(id => [id, () => <LayoutStage id={id} />])),
+  WorkbenchLayout: c => <WorkbenchLayoutStage c={c} />,
+};
 
 /* ── content ──────────────────────────────────────────────────────────── */
 function ContentStage({ id, c }: { id: string; c: Ctx }) {
@@ -478,8 +528,14 @@ function ContentStage({ id, c }: { id: string; c: Ctx }) {
       <ListRow label="自动锁定" description="无操作一段时间后自动锁定。" control={<Select appearance="ghost" aria-label="自动锁定" value="5m"
         onValueChange={() => undefined} options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: '5 分钟后' }, { value: 'never', label: '永不' }]} />} />
     </ListSection>;
-    case 'ListRow': return <ListRow label="在线状态" description="让与你聊天的人看到你在线。"
-      control={<Switch checked aria-label="在线状态" onCheckedChange={() => undefined} />} />;
+    case 'ListRow': return <Flex direction="column" gap={8}>
+      <ListRow label="在线状态" description={c.L('让与你聊天的人看到你在线。', '让与你聊天的人看到你在线，当前偏好也适用于已加入的会话。')}
+        control={<Switch checked aria-label="在线状态" onCheckedChange={() => undefined} />} />
+      <ListRow iconAlign="start" icon={<AgentAvatar name="Build Bot" size={36} />}
+        label={c.L('Build Bot', 'Build Bot · 构建与发布结果通知')}
+        description={c.L('接收构建结果和发布通知。', '接收构建结果和发布通知，并保留程序标识、投递状态及关联 Agent 的说明。')}
+        control={<Switch checked disabled={!!c.unavailable} aria-label="启用 Build Bot" onCheckedChange={() => undefined} />} />
+    </Flex>;
     default: return null;
   }
 }
@@ -632,6 +688,11 @@ const IDENTITY: Record<string, Renderer> = {
   BrandMark: () => <BrandMark brandId="github" size={24} label="GitHub" />,
   /* Identity discipline: own tile carries pine, every other tile is ink. */
   Avatar: () => <><Avatar name="林晚" size={44} background="#2f6a50" /><Avatar name="陈屿" size={32} background="#3d434a" /><Avatar size={40} fallback={<Icon iconId="bot" />} /></>,
+  AvatarEdit: ({condition}) => <AvatarEdit label="更换头像"
+    action={<FilePicker iconOnly iconId="edit" label={condition === 'long' ? '更换当前账号的头像图片' : '更换头像'}
+      accept="image/*" disabled={condition === 'disabled'} onFiles={() => {}} />}>
+    <Avatar name="林晚" size={64} />
+  </AvatarEdit>,
   AvatarGroup: () => <AvatarGroup><Avatar name="周禾" size={32} background="#3d434a" /><Avatar name="苏禾" size={32} background="#3d434a" /><Avatar size={32} fallback="+3" /></AvatarGroup>,
   IdentityCard: c => <IdentityCardStage c={c} />,
   IdentityTrigger: c => <IdentityCardStage c={c} trigger />,
@@ -800,7 +861,7 @@ const WIDE = new Set<string>([
   'VirtualList', 'Pagination', 'Descriptions', 'Statistic', 'Tabs', 'Accordion', 'Collapsible',
   'Breadcrumb', 'Steps', 'SideNav', 'SectionNav', 'PageHeader', 'Grid', 'Block', 'Card', 'Divider',
   'ConversationIndex',
-  'ScrollArea', 'Layout', 'Header', 'ResizablePanel', 'ResizableNavigationRail', 'OverflowHint',
+  'ScrollArea', 'Layout', 'Header', 'ResizablePanel', 'WorkbenchLayout', 'ResizableNavigationRail', 'OverflowHint',
   'SurfaceFade', 'Paragraph', 'ListSection', 'ListRow', 'Image', 'ImageViewer', 'HtmlPreview',
   'ImageGrid', 'Lightbox', 'IdentityCard',
   'MomentCard', 'MomentAuthor', 'MomentTrustMeta', 'MomentReactionBar',

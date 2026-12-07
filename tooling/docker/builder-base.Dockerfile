@@ -1,12 +1,12 @@
 # Go Builder Base — pre-built image with Go SDK + build essentials.
 # Build once per architecture, then `station.Dockerfile` uses it as base.
 #
-#   docker build -f tooling/docker/builder-base.Dockerfile -t peers-station-builder:go1.24.6 .
+#   docker build -f tooling/docker/builder-base.Dockerfile -t peers-station-builder:go1.26.0 .
 #
 # This image rarely changes (only on Go version bump or base OS update).
 
 ARG BASE_IMAGE=ubuntu:22.04@sha256:0a9887931b0e38af2e3487ed39e29436b0535c4f3f52e57745baaf79d1898956
-ARG GO_VERSION=1.24.6
+ARG GO_VERSION=1.26.0
 
 FROM ${BASE_IMAGE}
 

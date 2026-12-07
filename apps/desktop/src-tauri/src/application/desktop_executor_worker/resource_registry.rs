@@ -162,6 +162,38 @@ impl ResourceRegistry {
         capability_id: &str,
         now_ms: i64,
     ) -> Result<LocalResource, String> {
+        self.resolve_kind(reference, capability_session_id, capability_id, now_ms, None)
+    }
+
+    /// Resolve a reusable original workspace grant and retain its actual
+    /// directory. A claim, path-only historical digest or replacement root
+    /// cannot authorize native execution.
+    pub(crate) fn resolve_workspace(
+        &self,
+        reference: &ClientResourceRef,
+        capability_session_id: &str,
+        capability_id: &str,
+        now_ms: i64,
+    ) -> Result<super::workspace_grants::WorkspaceRoot, String> {
+        let resource = self.resolve_kind(
+            reference, capability_session_id, capability_id, now_ms, Some(RESOURCE_KIND_GRANT),
+        )?;
+        let root = super::workspace_grants::WorkspaceRoot::open(std::path::Path::new(&resource.locator))?;
+        if root.integrity_hash() != resource.integrity_hash {
+            return Err("CLIENT_WORKSPACE_ROOT_CHANGED".into());
+        }
+        root.verify()?;
+        Ok(root)
+    }
+
+    fn resolve_kind(
+        &self,
+        reference: &ClientResourceRef,
+        capability_session_id: &str,
+        capability_id: &str,
+        now_ms: i64,
+        kind: Option<&str>,
+    ) -> Result<LocalResource, String> {
         validate_wire_scope(
             reference,
             &self.actor_ptid,
@@ -174,7 +206,7 @@ impl ResourceRegistry {
             .connection()?
             .query_row(
                 "SELECT actor_ptid, device_id, capability_session_id, capability_id,
-                        permission_grant_id, integrity_hash, locator, expires_at_ms
+                        permission_grant_id, integrity_hash, locator, expires_at_ms, kind
                  FROM client_resource_refs
                  WHERE resource_ref = ?1
                    AND capability_session_id = ?2
@@ -190,6 +222,7 @@ impl ResourceRegistry {
                         row.get::<_, String>(5)?,
                         row.get::<_, String>(6)?,
                         row.get::<_, i64>(7)?,
+                        row.get::<_, String>(8)?,
                     ))
                 },
             )
@@ -203,6 +236,7 @@ impl ResourceRegistry {
             || record.4 != reference.permission_grant_id
             || record.5 != reference.integrity_hash
             || record.7 <= now_ms
+            || kind.is_some_and(|expected| record.8 != expected)
         {
             return Err("CLIENT_RESOURCE_REF_SCOPE_MISMATCH".to_string());
         }
@@ -673,6 +707,101 @@ fn now_unix_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_workspace_requires_original_grant_scope_and_directory_identity() {
+        use super::super::workspace_grants::WorkspaceRoot;
+        let path = std::env::temp_dir().join(format!("peers-native-workspace-{}", ulid::Ulid::new()));
+        let workspace = path.join("project");
+        std::fs::create_dir_all(&workspace).unwrap();
+        let registry = ResourceRegistry::open_test(&path.join("registry.sqlite3"), "ptid:person:test", "device-a").unwrap();
+        let original = WorkspaceRoot::open(&workspace).unwrap();
+        let future = now_unix_ms() + 60_000;
+        let reference = ClientResourceRef {
+            resource_ref: "wks-original".into(), ptid: "ptid:person:test".into(),
+            device_id: "device-a".into(), capability_session_id: "session-original".into(),
+            capability_id: "filesystem.read".into(), permission_grant_id: "grant-original".into(),
+            integrity_hash: original.integrity_hash().into(),
+            expires_at: Some(prost_types::Timestamp { seconds: future / 1000, nanos: 0 }),
+        };
+        let register = |kind: &str, hash: &str| {
+            registry.register(RegisterResource {
+                opaque_ref: &reference.resource_ref, capability_session_id: &reference.capability_session_id,
+                capability_id: &reference.capability_id, permission_grant_id: &reference.permission_grant_id,
+                integrity_hash: hash, locator: original.path().to_str().unwrap(), expires_at_ms: future,
+                resource_kind: kind,
+            }).unwrap();
+        };
+        let resolve = |value: &ClientResourceRef| registry.resolve_workspace(
+            value, &reference.capability_session_id, &reference.capability_id, now_unix_ms(),
+        );
+        register(RESOURCE_KIND_GRANT, original.integrity_hash());
+        let resolved = resolve(&reference).unwrap();
+        assert_eq!(resolved.path(), original.path());
+        std::fs::write(workspace.join("task.txt"), "retain user data").unwrap();
+        resolved.verify().unwrap();
+        // Per-envelope cleanup cannot retire the reusable native root.
+        registry.delete(&reference.resource_ref, &reference.capability_session_id, &reference.capability_id).unwrap();
+        resolve(&reference).unwrap();
+        for field in ["actor", "device", "session", "capability", "grant", "digest", "expiry"] {
+            let mut forged = reference.clone();
+            match field {
+                "actor" => forged.ptid = "ptid:person:other".into(),
+                "device" => forged.device_id = "other-device".into(),
+                "session" => forged.capability_session_id = "other-session".into(),
+                "capability" => forged.capability_id = "filesystem.write".into(),
+                "grant" => forged.permission_grant_id = "other-grant".into(),
+                "digest" => forged.integrity_hash = "other-root".into(),
+                "expiry" => forged.expires_at = Some(prost_types::Timestamp { seconds: 1, nanos: 0 }),
+                _ => unreachable!(),
+            }
+            assert!(resolve(&forged).is_err(), "accepted changed {field}");
+        }
+        // A one-envelope file claim never grants an entire native workspace.
+        register(RESOURCE_KIND_CLAIM, original.integrity_hash());
+        assert!(resolve(&reference).is_err());
+        register(RESOURCE_KIND_GRANT, "historical-path-only-digest");
+        let mut historical = reference.clone();
+        historical.integrity_hash = "historical-path-only-digest".into();
+        assert_eq!(resolve(&historical).unwrap_err(), "CLIENT_WORKSPACE_ROOT_CHANGED");
+        register(RESOURCE_KIND_GRANT, original.integrity_hash());
+        registry.delete_session_grants(&reference.capability_session_id).unwrap();
+        assert!(resolve(&reference).is_err());
+        assert_eq!(std::fs::read_to_string(workspace.join("task.txt")).unwrap(), "retain user data");
+        drop((resolved, original, registry));
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn native_workspace_same_path_replacement_cannot_use_the_old_grant() {
+        use super::super::workspace_grants::{self, WorkspaceRoot};
+        let path = std::env::temp_dir().join(format!("peers-native-workspace-{}", ulid::Ulid::new()));
+        let workspace = path.join("project");
+        std::fs::create_dir_all(&workspace).unwrap();
+        let registry = ResourceRegistry::open_test(&path.join("registry.sqlite3"), "ptid:person:test", "device-a").unwrap();
+        let root = WorkspaceRoot::open(&workspace).unwrap();
+        let lease = crate::model::agent::ClientCapabilityLease {
+            ptid: "ptid:person:test".into(), device_id: "device-a".into(),
+            capability_session_id: "session-original".into(),
+            expires_at: Some(prost_types::Timestamp { seconds: now_unix_ms() / 1000 + 60, nanos: 0 }),
+            capabilities: vec![crate::model::agent::ClientCapability {
+                capability_id: "filesystem.read".into(),
+                constraints: Some(crate::model::agent::CapabilityConstraints {
+                    allowed_resource_kinds: vec!["workspace".into()], ..Default::default()
+                }), ..Default::default()
+            }], ..Default::default()
+        };
+        let grants = workspace_grants::build_workspace_grants(&lease, &root).unwrap();
+        workspace_grants::register_workspace_grants(&registry, &lease.capability_session_id, &grants).unwrap();
+        std::fs::rename(&workspace, path.join("original")).unwrap();
+        std::fs::create_dir(&workspace).unwrap();
+        assert!(workspace_grants::build_workspace_grants(&lease, &root).is_err(), "renewal reassigned the old root");
+        assert_eq!(registry.resolve_workspace(&grants[0].reference, &lease.capability_session_id,
+            "filesystem.read", now_unix_ms()).unwrap_err(), "CLIENT_WORKSPACE_ROOT_CHANGED");
+        drop((root, registry));
+        std::fs::remove_dir_all(path).unwrap();
+    }
 
     #[test]
     fn resource_grants_are_scoped_per_capability_session() {

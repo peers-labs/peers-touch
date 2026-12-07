@@ -1,0 +1,273 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1620 1100" width="1620" height="1100"
+  role="img" aria-labelledby="title-agent.provider-ownership.en">
+<style>
+  .canvas { fill: #111418; }
+  .headerRule { stroke: #30363d; stroke-width: 1; }
+  .title { fill: #f4f7fa; font: 600 30px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .viewpoint { fill: #8c98a4; font: 600 13px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .boundary { fill: none; stroke: #69737d; stroke-width: 1.5; stroke-dasharray: 7 6; }
+  .boundaryTitle { fill: #aeb7c0; font: 600 14px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .zone { fill: #171b20; stroke: #343b43; stroke-width: 1.4; }
+  .zone-primary { fill: #152019; stroke: #55d98d; }
+  .zone-secondary { fill: #141d25; stroke: #65b8ff; }
+  .zone-state { fill: #211d14; stroke: #e0b35a; }
+  .zone-external { fill: #191b1e; stroke: #7c8792; stroke-dasharray: 6 5; }
+  .zone-muted { fill: #14171b; stroke: #2c3239; }
+  .zoneTitle { fill: #aeb7c0; font: 600 15px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .node { fill: #1b2026; stroke: #49525c; stroke-width: 1.4; }
+  .node-primary { fill: #17231b; stroke: #55d98d; stroke-width: 1.8; }
+  .node-secondary { fill: #16212b; stroke: #65b8ff; }
+  .node-state { fill: #252116; stroke: #e0b35a; }
+  .node-external { fill: #1a1d21; stroke: #7c8792; }
+  .node-muted { fill: #161a1f; stroke: #343b43; }
+  .nodeTitle { fill: #f0f3f6; font: 600 18px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .nodeCaption { fill: #9da8b3; font: 400 13px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .edge { fill: none; stroke: #55d98d; stroke-width: 2; stroke-linejoin: round; }
+  .edge-secondary { stroke: #65b8ff; }
+  .edge-return { stroke: #a6b0ba; stroke-dasharray: 6 5; }
+  .edge-event { stroke: #e0b35a; stroke-dasharray: 3 4; }
+  .edge-feedback { stroke: #d48787; stroke-dasharray: 7 5; }
+  .edgeLabelBox { fill: #111418; stroke: #30363d; stroke-width: 1; }
+  .edgeLabel { fill: #d7dde3; font: 500 13px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .band { fill: #171b20; }
+  .band-primary { fill: #142019; }
+  .band-secondary { fill: #141d25; }
+  .band-state { fill: #201c14; }
+  .band-muted { fill: #14171b; }
+  .bandRule { stroke: #30363d; stroke-width: 1; }
+  .bandTitle { fill: #8f9aa5; font: 600 14px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .lifeline { stroke: #48515a; stroke-width: 1.3; stroke-dasharray: 5 6; }
+  .fragment { fill: #151a1f; stroke: #3b444d; stroke-width: 1; }
+  .fragment-primary { fill: #142019; stroke: #3d7555; }
+  .fragment-secondary { fill: #141d25; stroke: #416884; }
+  .fragmentLabel { fill: #aeb7c0; font: 600 12px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .matrixHead { fill: #181d22; stroke: #343b43; stroke-width: 1; }
+  .matrixCell { fill: #14181d; stroke: #2d343c; stroke-width: 1; }
+  .matrixOwner { fill: #17301f; stroke: #55d98d; stroke-width: 1.4; }
+  .matrixText { fill: #d8dee4; font: 500 14px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .matrixOwnerText { fill: #7fe7a8; font: 700 13px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .guard { fill: #151a1f; stroke: #59636e; stroke-width: 1; }
+  .guard-primary { stroke: #55d98d; }
+  .guard-secondary { stroke: #65b8ff; }
+  .guard-state { stroke: #e0b35a; }
+  .guardLine { stroke: #59636e; stroke-width: 1; stroke-dasharray: 3 4; }
+  .guardText { fill: #b4bec8; font: 500 13px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+</style>
+<defs>
+  <marker id="arrow-primary" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#55d98d"/>
+  </marker>
+  <marker id="arrow-secondary" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#65b8ff"/>
+  </marker>
+  <marker id="arrow-return" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#a6b0ba"/>
+  </marker>
+  <marker id="arrow-event" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#e0b35a"/>
+  </marker>
+  <marker id="arrow-feedback" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#d48787"/>
+  </marker>
+</defs>
+<title id="title-agent.provider-ownership.en">Resource and artifact ownership</title>
+<rect class="canvas" width="1620" height="1100"/>
+<text class="title" x="44" y="48">Resource and artifact ownership</text>
+<text class="viewpoint" x="1576" y="46" text-anchor="end">AUTHORITY-MAP</text>
+<line class="headerRule" x1="44" y1="72" x2="1576" y2="72"/>
+<rect class="matrixHead" x="44" y="96" width="256" height="64"/>
+<text class="matrixText" x="62" y="134">STATE / DECISION</text>
+<rect class="matrixHead" x="300" y="96" width="212.66666666666666" height="64"/>
+<text class="matrixText" x="406.3333333333333" y="134" text-anchor="middle">Agent service</text>
+<rect class="matrixHead" x="512.6666666666666" y="96" width="212.66666666666666" height="64"/>
+<text class="matrixText" x="619" y="134" text-anchor="middle">Peers Runner</text>
+<rect class="matrixHead" x="725.3333333333333" y="96" width="212.66666666666666" height="64"/>
+<text class="matrixText" x="831.6666666666666" y="134" text-anchor="middle">Model Provider</text>
+<rect class="matrixHead" x="938" y="96" width="212.66666666666666" height="64"/>
+<text class="matrixText" x="1044.3333333333333" y="134" text-anchor="middle">Agent Runtime</text>
+<rect class="matrixHead" x="1150.6666666666665" y="96" width="212.66666666666666" height="64"/>
+<text class="matrixText" x="1256.9999999999998" y="134" text-anchor="middle">CLI provider</text>
+<rect class="matrixHead" x="1363.3333333333333" y="96" width="212.66666666666666" height="64"/>
+<text class="matrixText" x="1469.6666666666665" y="134" text-anchor="middle">Resource / artifact</text>
+<rect class="matrixHead" x="44" y="160" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="189.88888888888889">Conversation / Turn history</text>
+<rect class="matrixOwner" x="300" y="160" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="406.3333333333333" cy="177.88888888888889" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="406.3333333333333" y="202.88888888888889" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="512.6666666666666" y="160" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="160" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="160" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="160" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1363.3333333333333" y="160" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="209.77777777777777" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="239.66666666666666">Turn resource snapshot</text>
+<rect class="matrixOwner" x="300" y="209.77777777777777" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="406.3333333333333" cy="227.66666666666666" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="406.3333333333333" y="252.66666666666666" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="512.6666666666666" y="209.77777777777777" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="209.77777777777777" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="209.77777777777777" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="209.77777777777777" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1363.3333333333333" y="209.77777777777777" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="259.55555555555554" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="289.44444444444446">Selection / durable events</text>
+<rect class="matrixOwner" x="300" y="259.55555555555554" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="406.3333333333333" cy="277.44444444444446" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="406.3333333333333" y="302.44444444444446" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="512.6666666666666" y="259.55555555555554" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="259.55555555555554" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="259.55555555555554" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="259.55555555555554" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1363.3333333333333" y="259.55555555555554" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="309.33333333333337" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="339.2222222222223">Hook rules / run records</text>
+<rect class="matrixOwner" x="300" y="309.33333333333337" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="406.3333333333333" cy="327.2222222222223" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="406.3333333333333" y="352.2222222222223" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="512.6666666666666" y="309.33333333333337" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="309.33333333333337" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="309.33333333333337" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="309.33333333333337" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1363.3333333333333" y="309.33333333333337" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="359.1111111111111" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="389">Native Hook integration</text>
+<rect class="matrixCell" x="300" y="359.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="359.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="359.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="359.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="1150.6666666666665" y="359.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1256.9999999999998" cy="377" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1256.9999999999998" y="402" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="1363.3333333333333" y="359.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="408.8888888888889" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="438.7777777777778">Peers model and tool loop</text>
+<rect class="matrixCell" x="300" y="408.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="512.6666666666666" y="408.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="619" cy="426.7777777777778" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="619" y="451.7777777777778" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="725.3333333333333" y="408.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="408.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="408.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1363.3333333333333" y="408.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="458.6666666666667" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="488.5555555555556">One normalized model call</text>
+<rect class="matrixCell" x="300" y="458.6666666666667" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="458.6666666666667" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="725.3333333333333" y="458.6666666666667" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="831.6666666666666" cy="476.5555555555556" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="831.6666666666666" y="501.5555555555556" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="938" y="458.6666666666667" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="458.6666666666667" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1363.3333333333333" y="458.6666666666667" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="508.44444444444446" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="538.3333333333334">Native CLI model / tool loop</text>
+<rect class="matrixCell" x="300" y="508.44444444444446" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="508.44444444444446" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="508.44444444444446" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="508.44444444444446" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="1150.6666666666665" y="508.44444444444446" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1256.9999999999998" cy="526.3333333333334" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1256.9999999999998" y="551.3333333333334" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="1363.3333333333333" y="508.44444444444446" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="558.2222222222222" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="588.1111111111111">CLI model config / accounts</text>
+<rect class="matrixCell" x="300" y="558.2222222222222" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="558.2222222222222" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="558.2222222222222" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="558.2222222222222" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="1150.6666666666665" y="558.2222222222222" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1256.9999999999998" cy="576.1111111111111" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1256.9999999999998" y="601.1111111111111" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="1363.3333333333333" y="558.2222222222222" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="608" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="637.8888888888889">Native rules / Skill loading</text>
+<rect class="matrixCell" x="300" y="608" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="608" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="608" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="608" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="1150.6666666666665" y="608" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1256.9999999999998" cy="625.8888888888889" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1256.9999999999998" y="650.8888888888889" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="1363.3333333333333" y="608" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="657.7777777777778" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="687.6666666666667">Native session binding</text>
+<rect class="matrixCell" x="300" y="657.7777777777778" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="657.7777777777778" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="657.7777777777778" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="938" y="657.7777777777778" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1044.3333333333333" cy="675.6666666666667" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1044.3333333333333" y="700.6666666666667" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="1150.6666666666665" y="657.7777777777778" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1363.3333333333333" y="657.7777777777778" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="707.5555555555555" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="737.4444444444445">Resource receipt / cancel</text>
+<rect class="matrixCell" x="300" y="707.5555555555555" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="707.5555555555555" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="707.5555555555555" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="938" y="707.5555555555555" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1044.3333333333333" cy="725.4444444444445" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1044.3333333333333" y="750.4444444444445" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="1150.6666666666665" y="707.5555555555555" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1363.3333333333333" y="707.5555555555555" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="757.3333333333334" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="787.2222222222223">Workspace files / bytes</text>
+<rect class="matrixCell" x="300" y="757.3333333333334" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="757.3333333333334" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="757.3333333333334" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="757.3333333333334" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="757.3333333333334" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="1363.3333333333333" y="757.3333333333334" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1469.6666666666665" cy="775.2222222222223" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1469.6666666666665" y="800.2222222222223" text-anchor="middle">OWNER</text>
+<rect class="matrixHead" x="44" y="807.1111111111111" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="837">Skill catalog / versions</text>
+<rect class="matrixCell" x="300" y="807.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="807.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="807.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="807.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="807.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="1363.3333333333333" y="807.1111111111111" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1469.6666666666665" cy="825" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1469.6666666666665" y="850" text-anchor="middle">OWNER</text>
+<rect class="matrixHead" x="44" y="856.8888888888889" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="886.7777777777778">Read-write grants / leases</text>
+<rect class="matrixCell" x="300" y="856.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="856.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="856.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="856.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="856.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="1363.3333333333333" y="856.8888888888889" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1469.6666666666665" cy="874.7777777777778" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1469.6666666666665" y="899.7777777777778" text-anchor="middle">OWNER</text>
+<rect class="matrixHead" x="44" y="906.6666666666666" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="936.5555555555555">Native changes / output refs</text>
+<rect class="matrixCell" x="300" y="906.6666666666666" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="906.6666666666666" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="906.6666666666666" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="906.6666666666666" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="1150.6666666666665" y="906.6666666666666" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1256.9999999999998" cy="924.5555555555555" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1256.9999999999998" y="949.5555555555555" text-anchor="middle">OWNER</text>
+<rect class="matrixCell" x="1363.3333333333333" y="906.6666666666666" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixHead" x="44" y="956.4444444444445" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="986.3333333333334">Artifact bytes / versions</text>
+<rect class="matrixCell" x="300" y="956.4444444444445" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="956.4444444444445" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="956.4444444444445" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="956.4444444444445" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="956.4444444444445" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="1363.3333333333333" y="956.4444444444445" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1469.6666666666665" cy="974.3333333333334" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1469.6666666666665" y="999.3333333333334" text-anchor="middle">OWNER</text>
+<rect class="matrixHead" x="44" y="1006.2222222222223" width="256" height="49.77777777777778"/>
+<text class="matrixText" x="62" y="1036.111111111111">View / feedback / acceptance</text>
+<rect class="matrixCell" x="300" y="1006.2222222222223" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="512.6666666666666" y="1006.2222222222223" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="725.3333333333333" y="1006.2222222222223" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="938" y="1006.2222222222223" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixCell" x="1150.6666666666665" y="1006.2222222222223" width="212.66666666666666" height="49.77777777777778"/>
+<rect class="matrixOwner" x="1363.3333333333333" y="1006.2222222222223" width="212.66666666666666" height="49.77777777777778"/>
+<circle cx="1469.6666666666665" cy="1024.111111111111" r="6" fill="#55d98d"/>
+<text class="matrixOwnerText" x="1469.6666666666665" y="1049.111111111111" text-anchor="middle">OWNER</text>
+</svg>

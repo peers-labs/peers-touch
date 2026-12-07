@@ -7,6 +7,7 @@ owns:
   - apps/desktop/src-tauri/Cargo.toml
   - apps/mobile/src-tauri/Cargo.toml
   - tooling/scripts/cargo-cache.sh
+  - tooling/scripts/windows-desktop-build.ps1
 related:
   - docs/global/local-dev-environment.md
 detected: 2026-10-16
@@ -54,6 +55,28 @@ The repository ships the following Rust build defaults:
    `RUSTC_WRAPPER` exports to the Makefile or build scripts — the env
    var overrides `rustc-wrapper` and bypasses the wrapper's
    `SCCACHE_DIR` / `SCCACHE_CACHE_SIZE` configuration.
+
+   The native Windows build cannot execute this POSIX script: Cargo reports
+   Win32 error 193 before invoking the compiler. Its existing build owner writes
+   one cache-local Cargo configuration with an empty `build.rustc-wrapper` and
+   passes that file through Cargo's `--config` option to both the official Cua
+   worker producer and Desktop build. This selects plain rustc on Windows;
+   POSIX builds retain the shared cache owner. Verify the generated configuration
+   with a real Windows Cargo metadata/build invocation before the native Journey.
+
+   Before compiling the Windows Cua worker, install the selected MSVC toolset's
+   **C++ x64/x86 Spectre-mitigated libraries** through Visual Studio Installer
+   (component `Microsoft.VisualStudio.Component.VC.Runtimes.x86.x64.Spectre`).
+   The pinned worker's `msvc_spectre_libs` dependency refuses to build without
+   these libraries. Verify that the selected toolset's `lib/spectre/x64`
+   directory contains the libraries, then rerun the original worker producer.
+
+   The optional WebDriver plugin and Tauri's Wry backend must use compatible
+   WebView2 COM bindings. Tauri 2.12.2 uses `webview2-com` 0.39; the official
+   `tauri-plugin-wdio-webdriver` 1.5.1 release supports that version, while 1.3.0
+   fails with incompatible COM types. Update the plugin and its lockfile entry
+   together. Before the native Journey, compile the locked plugin on Windows
+   through the selected MSVC environment and the native Cargo configuration.
 
 ### Per-developer aggressive overrides (optional, personal only)
 

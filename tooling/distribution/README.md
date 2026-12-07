@@ -46,6 +46,16 @@ sh install.sh uninstall --version <installed-tag> --purge --confirm-purge <proje
 
 Desktop 一期输出 universal macOS dmg、Windows x64 NSIS、Linux x64 AppImage/deb。OS 安装包没有代码签名：Gatekeeper、SmartScreen 和企业策略可能阻止安装，不能承诺统一的放行操作。Linux AppImage 需可执行权限；锁定 updater `2.0.0` 的 deb 内更新行为尚未实测，deb 用户使用手动安装升级。
 
+Desktop 构建先由 `native-runtime.mjs` 编译原 Go `native-cli-runtime`，再把同目标
+helper 放入包内的 `native-runtime/`。开发和本地安装入口复用这一步；开发程序
+只在编译时固定 helper 的位置，安装包从自身资源目录读取。该步骤不安装厂商
+CLI；厂商程序仍由原安装服务放在获准项目的私有运行目录。构建失败的完整输出
+保存在 helper 旁的 `.build.log`，不能拿旧 helper 继续打包。
+跨目标构建使用 `CARGO_BUILD_TARGET`，同一目标传给 Go 构建和 Tauri。
+macOS 通用包设为 `universal-apple-darwin`，先编译两种架构的 helper，
+再由 `lipo` 合并。Rust 构建脚本核对 helper 的实际 OS 和 CPU，目标不符时
+拒绝构建。目标选择及二进制检查已有源码测试，通用包仍需 macOS 实机验证。
+
 更新包必须由 Tauri minisign 签名，公钥烘焙进客户端。当前公钥为空，发布前检查会拒绝：发布操作者需提供真实公钥并显式批准对应配置，私钥仅保存于 GitHub Secret。丢失私钥时不可无声明替换信任根，需另行设计轮换或重新安装。
 
 稳定清单入口为 GitHub `/releases/latest/download/latest.json`，包地址固定 tag。候选或公开但验收未通过的版本不会晋级 latest。

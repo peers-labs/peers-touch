@@ -15,6 +15,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 )
@@ -37,6 +38,7 @@ type turnEventSubscription struct {
 }
 
 type ConversationService struct {
+	hookOwner          *TurnService
 	subscriptionsMu    sync.Mutex
 	subscriptions      map[string]map[*turnEventSubscription]struct{}
 	actorSubscriptions map[string]int
@@ -331,7 +333,7 @@ func (s *ConversationService) GetConversation(ctx context.Context, ptid, convers
 	return conversation, nil
 }
 
-func (s *ConversationService) CreateConversation(ctx context.Context, agentID, ptid, title, description, modelName, providerID string) (*domain.Conversation, error) {
+func (s *ConversationService) CreateConversation(ctx context.Context, agentID, ptid, title, description, modelName, providerID string, selection *model.ExecutionSelection) (*domain.Conversation, error) {
 	db, err := s.getDB(ctx)
 	if err != nil {
 		return nil, err
@@ -345,17 +347,22 @@ func (s *ConversationService) CreateConversation(ctx context.Context, agentID, p
 	if title == "" {
 		title = "New Chat"
 	}
+	providerID, modelName, encoded, err := authorizeConversationSelection(ctx, ptid, providerID, modelName, selection)
+	if err != nil {
+		return nil, err
+	}
 
 	now := time.Now()
 	row := &persistence.Conversation{
-		ID:         generateID("conv"),
-		AgentID:    agentID,
-		ActorPTID:  ptid,
-		Title:      title,
-		ProviderID: firstNonEmpty(providerID, ""),
-		Status:     string(domain.ConversationStatusActive),
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		ID:                 generateID("conv"),
+		AgentID:            agentID,
+		ActorPTID:          ptid,
+		Title:              title,
+		ProviderID:         firstNonEmpty(providerID, ""),
+		ExecutionSelection: encoded,
+		Status:             string(domain.ConversationStatusActive),
+		CreatedAt:          now,
+		UpdatedAt:          now,
 	}
 	if description != "" {
 		row.Description = &description
@@ -363,13 +370,21 @@ func (s *ConversationService) CreateConversation(ctx context.Context, agentID, p
 	if modelName != "" {
 		row.ModelName = &modelName
 	}
+	var hooks []*persistence.AgentHookRun
 	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := getVisibleAgentForConversationTx(tx, ptid, agentID); err != nil {
 			return err
 		}
-		return tx.Create(row).Error
+		if err := tx.Create(row).Error; err != nil {
+			return err
+		}
+		hooks, err = s.prepareAgentSessionHooksTx(tx, row, "SessionStart", "")
+		return err
 	}); err != nil {
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to create conversation", err)
+	}
+	if err := s.executeAgentSessionHooks(ctx, hooks); err != nil {
+		return nil, err
 	}
 	logger.Infof(ctx, "conversation created: conv_id=%s agent_id=%s ptid=%s", row.ID, agentID, ptid)
 	conversation, conversionErr := persistenceConversationToDomain(row)
@@ -380,7 +395,7 @@ func (s *ConversationService) CreateConversation(ctx context.Context, agentID, p
 	return conversation, nil
 }
 
-func (s *ConversationService) CreateConversationWithID(ctx context.Context, conversationID, agentID, ptid, title, description, modelName, providerID string) (*domain.Conversation, error) {
+func (s *ConversationService) CreateConversationWithID(ctx context.Context, conversationID, agentID, ptid, title, description, modelName, providerID string, selection *model.ExecutionSelection) (*domain.Conversation, error) {
 	db, err := s.getDB(ctx)
 	if err != nil {
 		return nil, err
@@ -389,7 +404,7 @@ func (s *ConversationService) CreateConversationWithID(ctx context.Context, conv
 	agentID = strings.TrimSpace(agentID)
 	ptid = strings.TrimSpace(ptid)
 	if conversationID == "" {
-		return s.CreateConversation(ctx, agentID, ptid, title, description, modelName, providerID)
+		return s.CreateConversation(ctx, agentID, ptid, title, description, modelName, providerID, selection)
 	}
 	if agentID == "" || ptid == "" {
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "agent_id and ptid are required", nil)
@@ -398,16 +413,21 @@ func (s *ConversationService) CreateConversationWithID(ctx context.Context, conv
 	if title == "" {
 		title = "New Chat"
 	}
+	providerID, modelName, encoded, err := authorizeConversationSelection(ctx, ptid, providerID, modelName, selection)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now()
 	row := &persistence.Conversation{
-		ID:         conversationID,
-		AgentID:    agentID,
-		ActorPTID:  ptid,
-		Title:      title,
-		ProviderID: firstNonEmpty(providerID, ""),
-		Status:     string(domain.ConversationStatusActive),
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		ID:                 conversationID,
+		AgentID:            agentID,
+		ActorPTID:          ptid,
+		Title:              title,
+		ProviderID:         firstNonEmpty(providerID, ""),
+		ExecutionSelection: encoded,
+		Status:             string(domain.ConversationStatusActive),
+		CreatedAt:          now,
+		UpdatedAt:          now,
 	}
 	if description != "" {
 		row.Description = &description
@@ -415,13 +435,21 @@ func (s *ConversationService) CreateConversationWithID(ctx context.Context, conv
 	if modelName != "" {
 		row.ModelName = &modelName
 	}
+	var hooks []*persistence.AgentHookRun
 	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := getVisibleAgentForConversationTx(tx, ptid, agentID); err != nil {
 			return err
 		}
-		return tx.Create(row).Error
+		if err := tx.Create(row).Error; err != nil {
+			return err
+		}
+		hooks, err = s.prepareAgentSessionHooksTx(tx, row, "SessionStart", "")
+		return err
 	}); err != nil {
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to create conversation", err)
+	}
+	if err := s.executeAgentSessionHooks(ctx, hooks); err != nil {
+		return nil, err
 	}
 	logger.Infof(ctx, "conversation created with id: conv_id=%s agent_id=%s ptid=%s", row.ID, agentID, ptid)
 	conversation, conversionErr := persistenceConversationToDomain(row)
@@ -443,6 +471,7 @@ func (s *ConversationService) UpdateConversation(
 	providerID *string,
 	meta map[string]string,
 	activeBranchMessageID *string,
+	selection *model.ExecutionSelection,
 ) (*domain.Conversation, error) {
 	db, err := s.getDB(ctx)
 	if err != nil {
@@ -464,11 +493,26 @@ func (s *ConversationService) UpdateConversation(
 	if description != "" {
 		updates["description"] = description
 	}
-	if (modelName == nil) != (providerID == nil) {
+	if selection != nil {
+		modelProjection, providerProjection := "", ""
+		if modelName != nil {
+			modelProjection = *modelName
+		}
+		if providerID != nil {
+			providerProjection = *providerID
+		}
+		provider, modelID, encoded, err := authorizeConversationSelection(
+			ctx, ptid, providerProjection, modelProjection, selection)
+		if err != nil {
+			return nil, err
+		}
+		updates["model_name"] = optionalString(modelID)
+		updates["provider_id"] = provider
+		updates["execution_selection"] = encoded
+	} else if (modelName == nil) != (providerID == nil) {
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
 			"model_name and provider_id must replace the Topic override together", nil)
-	}
-	if modelName != nil {
+	} else if modelName != nil {
 		model := strings.TrimSpace(*modelName)
 		provider := strings.TrimSpace(*providerID)
 		if (model == "") != (provider == "") {
@@ -477,6 +521,7 @@ func (s *ConversationService) UpdateConversation(
 		}
 		updates["model_name"] = optionalString(model)
 		updates["provider_id"] = provider
+		updates["execution_selection"] = nil
 	}
 	if len(meta) > 0 {
 		var row persistence.Conversation
@@ -567,6 +612,15 @@ func (s *ConversationService) ArchiveConversation(ctx context.Context, ptid, con
 	if ptid == "" || conversationID == "" || expectedVersion == 0 {
 		return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "ptid, conversation_id and expected_version are required", nil)
 	}
+	if permanent {
+		var runtime *ExternalRuntimeService
+		if s.hookOwner != nil {
+			runtime = s.hookOwner.externalRuntime
+		}
+		return s.DeleteConversations(ctx, ptid, []ConversationDeletionTarget{
+			{ConversationID: conversationID, ExpectedVersion: expectedVersion},
+		}, runtime)
+	}
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var conversation persistence.Conversation
 		if queryErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -588,12 +642,6 @@ func (s *ConversationService) ArchiveConversation(ctx context.Context, ptid, con
 			)
 		}
 		status := string(domain.ConversationStatusArchived)
-		if permanent {
-			if dependencyErr := rejectConversationDeletionDependencies(tx, conversation.ID); dependencyErr != nil {
-				return dependencyErr
-			}
-			status = string(domain.ConversationStatusDeleted)
-		}
 		if updateErr := tx.Model(&conversation).Updates(map[string]interface{}{
 			"status":     status,
 			"updated_at": time.Now(),
@@ -630,34 +678,29 @@ func (s *ConversationService) RestoreConversation(
 			nil,
 		)
 	}
-	result := db.WithContext(ctx).Model(&persistence.Conversation{}).
-		Where(
-			"id = ? AND actor_ptid = ? AND version = ? AND status = ?",
-			conversationID,
-			ptid,
-			expectedVersion,
-			string(domain.ConversationStatusArchived),
-		).
-		Updates(map[string]interface{}{
-			"status":     string(domain.ConversationStatusActive),
-			"updated_at": time.Now(),
-			"version":    gorm.Expr("version + 1"),
-		})
-	if result.Error != nil {
-		return nil, errcode.New(
-			errcode.AgentInternal,
-			http.StatusInternalServerError,
-			"failed to restore conversation",
-			result.Error,
-		)
+	var hooks []*persistence.AgentHookRun
+	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row persistence.Conversation
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND actor_ptid = ? AND version = ? AND status = ?",
+				conversationID, ptid, expectedVersion, string(domain.ConversationStatusArchived)).
+			First(&row).Error; err != nil {
+			return errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+				"conversation is not archived or version changed", err)
+		}
+		row.Status = string(domain.ConversationStatusActive)
+		row.Version++
+		row.UpdatedAt = time.Now()
+		if err := tx.Save(&row).Error; err != nil {
+			return err
+		}
+		hooks, err = s.prepareAgentSessionHooksTx(tx, &row, "SessionStart", "")
+		return err
+	}); err != nil {
+		return nil, err
 	}
-	if result.RowsAffected != 1 {
-		return nil, errcode.New(
-			errcode.AgentInvalidSourceState,
-			http.StatusConflict,
-			"conversation is not archived or version changed",
-			nil,
-		)
+	if err := s.executeAgentSessionHooks(ctx, hooks); err != nil {
+		return nil, err
 	}
 	return s.GetConversation(ctx, ptid, conversationID)
 }
@@ -1523,6 +1566,16 @@ func persistenceConversationToDomain(row *persistence.Conversation) (*domain.Con
 		return nil, err
 	}
 	c.RuntimeBinding = binding
+	selection, err := persistence.UnmarshalExecutionSelection(row.ExecutionSelection)
+	if err != nil {
+		return nil, err
+	}
+	if selection != nil {
+		if err := ValidateExecutionSelection(selection); err != nil {
+			return nil, err
+		}
+	}
+	c.ExecutionSelection = selection
 	return c, nil
 }
 

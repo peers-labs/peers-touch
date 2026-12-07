@@ -17,8 +17,10 @@ describe('agent-roster single Station truth', () => {
   });
 
   it('bots settings binds agents from the Station roster', () => {
-    const source = read('./BotsSettings.tsx');
-    expect(source).toContain('api.listAgents()');
+    expect(read('./BotsSettings.tsx')).toContain('useBotsSettings()');
+    const source = read('./useBotsSettings.ts');
+    expect(source).toMatch(/useSettingsStore\(s\s*=>\s*s\.agents\)/);
+    expect(source).toContain('useSettingsStore.getState().loadAgents()');
   });
 
   it('lark connection panels read agents from the settings store roster', () => {
@@ -39,6 +41,7 @@ describe('agent-roster single Station truth', () => {
   it('no binding surface keeps a hardcoded agent option list', () => {
     for (const relativePath of [
       './BotsSettings.tsx',
+      './useBotsSettings.ts',
       './channels/LarkChannelsSettings.tsx',
       './channels/ChannelManagementPanels.tsx',
       './AgentGrowthTab.tsx',
