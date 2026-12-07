@@ -91,9 +91,9 @@ func (s *subServer) Init(ctx context.Context, opts ...option.Option) error {
 		return fmt.Errorf("initialize groupcall: Conversation media fence is unavailable")
 	}
 	s.authorityFence = fence
-	s.db = rds
-	if err := rds.AutoMigrate(&endpointGrant{}, &invitationDecision{}); err != nil {
-		return fmt.Errorf("initialize groupcall grant persistence: %w", err)
+	s.db, err = groupCallDatabase(ctx, rds)
+	if err != nil {
+		return err
 	}
 
 	// Wire up the LiveKit adapter as the RoomProvider.

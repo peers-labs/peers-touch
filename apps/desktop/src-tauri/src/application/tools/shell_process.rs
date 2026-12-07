@@ -1,6 +1,6 @@
 use super::{ShellMode, ToolError};
 use serde_json::{json, Value};
-use crate::model::agent::ToolArtifactRole;
+use crate::model::agent::{AgentHookToolInput, ToolArtifactRole};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -10,7 +10,11 @@ use std::time::{Duration, Instant};
 
 #[cfg(windows)]
 #[path = "windows_process_job.rs"]
-mod windows_process_job;
+pub(crate) mod windows_process_job;
+
+#[cfg(windows)]
+#[path = "windows_pipe.rs"]
+mod windows_pipe;
 
 /// Observations and a stop signal owned by one admitted dispatch. A stop
 /// cannot grant execution or change the immutable request/fencing tuple.
@@ -23,6 +27,8 @@ pub(crate) struct ExecutionControl {
     applied_receipt_check: OnceLock<Box<dyn Fn() -> bool + Send + Sync>>,
     applied_receipt_observed: OnceLock<()>,
     output_capture: Mutex<Option<Arc<dyn ToolOutputCapture>>>,
+    command_input: OnceLock<Vec<u8>>,
+    http_hook_input: OnceLock<AgentHookToolInput>,
 }
 
 pub(crate) trait ToolOutputCapture: Send + Sync {
@@ -32,6 +38,26 @@ pub(crate) trait ToolOutputCapture: Send + Sync {
 }
 
 impl ExecutionControl {
+    pub(crate) fn bind_http_hook_input(&self, input: AgentHookToolInput) -> Result<(), String> {
+        if input.action_kind != "http" || input.hook_run_id.is_empty()
+            || input.payload_json.is_empty() || input.payload_json.len() > 1024 * 1024 {
+            return Err("CLIENT_HOOK_HTTP_INPUT_INVALID".into());
+        }
+        self.http_hook_input.set(input).map_err(|_| "CLIENT_HOOK_HTTP_INPUT_ALREADY_BOUND".into())
+    }
+
+    pub(crate) fn http_hook_input(&self) -> Option<&AgentHookToolInput> {
+        self.http_hook_input.get()
+    }
+
+    pub(crate) fn bind_command_input(&self, input: &[u8]) -> Result<(), String> {
+        if input.is_empty() || input.len() > 1024 * 1024 {
+            return Err("CLIENT_HOOK_COMMAND_INPUT_INVALID".into());
+        }
+        self.command_input.set(input.to_vec())
+            .map_err(|_| "CLIENT_HOOK_COMMAND_INPUT_ALREADY_BOUND".into())
+    }
+
     /// The fence supplies a read of the original immutable receipt, not a
     /// second lifecycle flag. A completed start releases dispatch cancellation;
     /// the resource retains its own Stop, deadline and shutdown controls.
@@ -101,12 +127,17 @@ pub(crate) struct ProcessTree {
     #[cfg(unix)]
     pid: u32,
     #[cfg(windows)]
-    job: Option<windows_process_job::ProcessJob>,
+    job: Option<Arc<windows_process_job::ProcessJob>>,
     stopped: bool,
     cleanup_deadline: Option<Instant>,
 }
 
 impl ProcessTree {
+    #[cfg(windows)]
+    pub(crate) fn native_job_custody(&self) -> Arc<windows_process_job::ProcessJob> {
+        self.job.as_ref().expect("original command Job retained").clone()
+    }
+
     pub fn spawn(mut command: Command) -> std::io::Result<Self> {
         #[cfg(unix)]
         {
@@ -194,8 +225,8 @@ impl ProcessTree {
         {
             // The kernel retains membership after the leader exits. Closing
             // this non-inherited handle also kills members if termination fails.
-            if let Some(job) = self.job.take() {
-                job.stop();
+            if let Some(job) = self.job.as_ref() {
+                job.stop_until(deadline).map_err(|error| format!("stop command Job: {error}"))?;
             }
         }
         if self.child.try_wait().map_err(|error| error.to_string())?.is_none() {
@@ -339,6 +370,10 @@ impl PipeBudget {
 pub(crate) struct OwnedPipe<T> {
     inner: T,
     budget: Arc<PipeBudget>,
+    #[cfg(unix)]
+    fd: std::os::fd::RawFd,
+    #[cfg(windows)]
+    windows: Option<windows_pipe::PipeIo>,
 }
 
 #[cfg(unix)]
@@ -349,22 +384,54 @@ impl<T: std::os::fd::AsRawFd> OwnedPipe<T> {
         if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
             return Err(std::io::Error::last_os_error());
         }
-        Ok(Self { inner, budget })
+        Ok(Self { inner, budget, fd })
     }
 }
 
 #[cfg(not(unix))]
 impl<T> OwnedPipe<T> {
     pub fn new(inner: T, budget: Arc<PipeBudget>) -> std::io::Result<Self> {
-        Ok(Self { inner, budget })
+        Ok(Self {
+            inner, budget,
+            #[cfg(windows)]
+            windows: None,
+        })
     }
 }
 
 impl<T: Read> Read for OwnedPipe<T> {
     fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
         loop {
-            let remaining = self.budget.check()?;
-            match self.inner.read(bytes) {
+            let remaining = match self.budget.check() {
+                Ok(remaining) => remaining,
+                Err(error) => {
+                    #[cfg(unix)]
+                    if error.kind() == std::io::ErrorKind::TimedOut && !bytes.is_empty() {
+                        // Persisting bytes already read can outlast the pipe
+                        // tail. Credit only actual EOF on the same nonblocking
+                        // descriptor: no open writer, unread bytes or error.
+                        let mut descriptor = libc::pollfd {
+                            fd: self.fd, events: libc::POLLIN, revents: 0,
+                        };
+                        let mut unread = 0_i32;
+                        if unsafe { libc::poll(&mut descriptor, 1, 0) } == 1
+                            && descriptor.revents & libc::POLLHUP != 0
+                            && descriptor.revents & (libc::POLLERR | libc::POLLNVAL) == 0
+                            && unsafe { libc::ioctl(self.fd, libc::FIONREAD, &mut unread) } == 0
+                            && unread == 0
+                            && matches!(self.inner.read(bytes), Ok(0))
+                        {
+                            return Ok(0);
+                        }
+                    }
+                    return Err(error);
+                }
+            };
+            #[cfg(windows)]
+            let result = windows_pipe::perform(&mut self.windows, &self.budget, || self.inner.read(bytes));
+            #[cfg(not(windows))]
+            let result = self.inner.read(bytes);
+            match result {
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                     std::thread::sleep(remaining.min(Duration::from_millis(5)));
                 }
@@ -378,7 +445,11 @@ impl<T: Write> Write for OwnedPipe<T> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         loop {
             let remaining = self.budget.check()?;
-            match self.inner.write(bytes) {
+            #[cfg(windows)]
+            let result = windows_pipe::perform(&mut self.windows, &self.budget, || self.inner.write(bytes));
+            #[cfg(not(windows))]
+            let result = self.inner.write(bytes);
+            match result {
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                     std::thread::sleep(remaining.min(Duration::from_millis(5)));
                 }
@@ -389,7 +460,10 @@ impl<T: Write> Write for OwnedPipe<T> {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.budget.check()?;
-        self.inner.flush()
+        #[cfg(windows)]
+        { windows_pipe::perform(&mut self.windows, &self.budget, || self.inner.flush()) }
+        #[cfg(not(windows))]
+        { self.inner.flush() }
     }
 }
 
@@ -472,6 +546,7 @@ pub(crate) fn spawn_shell(
     let mut cmd = Command::new(command);
     cmd.args(raw_args)
         .current_dir(cwd)
+        .stdin(if control.command_input.get().is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut process = ProcessTree::spawn(cmd).map_err(|error| {
@@ -501,6 +576,23 @@ pub(crate) fn spawn_shell(
     let stderr_control = control.clone();
     let stderr_thread =
         std::thread::spawn(move || drain(stderr, output_cap, &stderr_control, true));
+    let input_thread = if let Some(input) = control.command_input.get() {
+        let mut stdin = OwnedPipe::new(
+            process.child.stdin.take().ok_or_else(|| ToolError::execution_failed("stdin pipe missing"))?,
+            pipe_budget.clone(),
+        ).map_err(|error| ToolError::execution_failed(format!("configure stdin pipe: {error}")))?;
+        let input = input.clone();
+        let input_control = control.clone();
+        Some(std::thread::spawn(move || -> Result<(), String> {
+            for chunk in input.chunks(4096) {
+                if input_control.cancelled.load(Ordering::Acquire) {
+                    return Err("command input cancelled".into());
+                }
+                stdin.write_all(chunk).map_err(|error| error.to_string())?;
+            }
+            stdin.flush().map_err(|error| error.to_string())
+        }))
+    } else { None };
     let mut timed_out;
     let mut cancelled;
     let mut wait_error = None;
@@ -529,6 +621,7 @@ pub(crate) fn spawn_shell(
     let cleanup_deadline = Instant::now() + CLEANUP_TAIL;
     pipe_budget.close_by(cleanup_deadline);
     let cleanup = process.cleanup_until(cleanup_deadline);
+    let input_complete = input_thread.map_or(true, |thread| matches!(thread.join(), Ok(Ok(()))));
     let stdout = stdout_thread
         .join()
         .map_err(|_| ToolError::execution_failed("stdout capture panicked"))?
@@ -546,6 +639,8 @@ pub(crate) fn spawn_shell(
         error
     } else if !cleanup_confirmed {
         "command cleanup or complete output unconfirmed"
+    } else if !input_complete {
+        "command input incomplete"
     } else if exit_code != 0 {
         "non-zero exit code"
     } else {
@@ -564,6 +659,7 @@ pub(crate) fn spawn_shell(
         "timed_out": timed_out, "cancelled": cancelled, "failure_reason": failure_reason,
         "cleanup_confirmed": cleanup_confirmed,
         "stdout_complete": stdout.complete, "stderr_complete": stderr.complete,
+        "input_complete": input_complete,
         "artifacts": artifacts,
     }))
 }
@@ -571,6 +667,100 @@ pub(crate) fn spawn_shell(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn completed_output_capture_delay_does_not_erase_original_pipe_eof() {
+        struct DelayedCapture;
+        impl ToolOutputCapture for DelayedCapture {
+            fn append(&self, stderr: bool, bytes: &[u8]) -> Result<(), String> {
+                assert!(!stderr);
+                assert_eq!(bytes, b"{\"decision\":\"allow\"}\n");
+                // The original artifact sink can spend longer than the pipe
+                // cleanup tail persisting bytes already read from the child.
+                std::thread::sleep(CLEANUP_TAIL * 2);
+                Ok(())
+            }
+
+            fn finish(&self, _: bool) -> Result<Option<Value>, String> {
+                Ok(None)
+            }
+
+            fn resource(&self, _: &str, _: &str, _: ToolArtifactRole, _: &[u8]) -> Result<Value, String> {
+                Err("this proof only captures the original command stream".into())
+            }
+        }
+        let control = Arc::new(ExecutionControl::default());
+        control.bind_execution_deadline(5000, 0).unwrap();
+        control.bind_command_input(b"{\"decision\":\"allow\"}\n").unwrap();
+        control.retain_output(Arc::new(DelayedCapture)).unwrap();
+        let result = spawn_shell(
+            "/bin/cat", &[], Path::new("/tmp"), ShellMode::FullAccess, 5000, Some(control),
+        ).unwrap();
+        assert_eq!(result["stdout"], "{\"decision\":\"allow\"}\n");
+        assert_eq!(result["exit_code"], 0);
+        assert_eq!(result["input_complete"], true);
+        assert_eq!(result["stdout_complete"], true, "original output: {result}");
+        assert_eq!(result["stderr_complete"], true);
+        assert_eq!(result["cleanup_confirmed"], true);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn expired_output_budget_refuses_unread_bytes_and_keeps_cancellation() {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", "printf unread"]).stdout(Stdio::piped());
+        let mut process = ProcessTree::spawn(command).unwrap();
+        process.reap_until(Instant::now() + Duration::from_secs(2)).unwrap();
+        let budget = PipeBudget::new(Instant::now());
+        let mut output = OwnedPipe::new(process.child.stdout.take().unwrap(), budget).unwrap();
+        let mut bytes = [0; 16];
+        assert_eq!(output.read(&mut bytes).unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        let mut original = Vec::new();
+        output.inner.read_to_end(&mut original).unwrap();
+        assert_eq!(original, b"unread", "expired proof consumed unconfirmed bytes");
+        assert_eq!(output.read(&mut bytes).unwrap(), 0);
+        output.budget.cancelled.store(true, Ordering::Release);
+        assert_eq!(output.read(&mut bytes).unwrap_err().kind(), std::io::ErrorKind::ConnectionAborted);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hook_stdin_uses_original_command_and_preserves_exact_bytes() {
+        let control = Arc::new(ExecutionControl::default());
+        control.bind_execution_deadline(5000, 0).unwrap();
+        let input = br#"{"event":"PreToolUse","value":"$(touch forbidden) `false`","id":9007199254740993}"#;
+        control.bind_command_input(input).unwrap();
+        assert!(control.bind_command_input(b"changed").is_err());
+        let output = spawn_shell("/bin/cat", &[], Path::new("/tmp"), ShellMode::FullAccess, 5000, Some(control)).unwrap();
+        assert_eq!(output["stdout"].as_str().unwrap().as_bytes(), input);
+        assert_eq!(output["exit_code"], 0);
+        assert_eq!(output["input_complete"], true);
+        assert_eq!(output["cleanup_confirmed"], true);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hook_stdin_cancellation_joins_original_command_and_writer() {
+        let control = Arc::new(ExecutionControl::default());
+        control.bind_execution_deadline(5000, 0).unwrap();
+        control.bind_command_input(&vec![b'x'; 1024 * 1024]).unwrap();
+        let running = control.clone();
+        let thread = std::thread::spawn(move || spawn_shell(
+            "/bin/sh", &["-c".into(), "printf ready; sleep 30".into()],
+            Path::new("/tmp"), ShellMode::FullAccess, 5000, Some(running),
+        ));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while control.stdout_bytes.load(Ordering::Acquire) == 0 {
+            assert!(Instant::now() < deadline, "original command did not start");
+            std::thread::yield_now();
+        }
+        control.cancelled.store(true, Ordering::Release);
+        let output = thread.join().unwrap().unwrap();
+        assert_eq!(output["cancelled"], true);
+        assert_eq!(output["input_complete"], false);
+        assert_eq!(output["cleanup_confirmed"], true);
+    }
 
     #[cfg(unix)]
     #[test]

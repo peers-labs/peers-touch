@@ -176,6 +176,9 @@ func main() {
 		writeJSON(w, res)
 	})
 
+	// The original provisioner owns the non-TTY duplex execution as well.
+	mux.Handle("/v1/sandboxes/exec-stream", sandboxprov.ExecStreamHandler(backend))
+
 	// POST /v1/ptys/open
 	mux.HandleFunc("/v1/ptys/open", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

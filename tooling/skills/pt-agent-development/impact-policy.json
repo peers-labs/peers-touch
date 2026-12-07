@@ -24,7 +24,15 @@
     "runtimeProfileDigest"
   ],
   "moduleId": "agent",
-  "moduleDependencies": [],
+  "moduleDependencies": [
+    "api-ownership",
+    "chat-group-calling",
+    "cross-client-runtime",
+    "local-dev-control-plane",
+    "release-distribution",
+    "station-access-lifecycle",
+    "ui-system"
+  ],
   "ownershipRuleIds": [
     "agent-acceptance-driver",
     "station-agent-runtime",
@@ -298,6 +306,7 @@
         "apps/desktop/src-tauri/src/application/desktop_executor_worker/**",
         "apps/desktop/src-tauri/src/application/agents/**",
         "apps/desktop/src-tauri/src/application/capability_operation/**",
+        "apps/desktop/src-tauri/src/application/capability_authority.rs",
         "apps/desktop/src-tauri/src/application/mcp/**",
         "apps/desktop/src-tauri/src/application/provider/**",
         "apps/desktop/src-tauri/src/application/skills_market/**",
@@ -307,7 +316,8 @@
         "apps/desktop/src-tauri/src/application/workspace/**",
         "apps/desktop/src-tauri/src/application/audit/**",
         "apps/desktop/src-tauri/src/interface/tauri_commands/agent*.rs",
-        "apps/desktop/src-tauri/src/interface/tauri_commands/agents.rs"
+        "apps/desktop/src-tauri/src/interface/tauri_commands/agents.rs",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/provider.rs"
       ],
       "impactClass": "DESKTOP_HOST"
     },
@@ -339,6 +349,7 @@
         "apps/desktop/src/components/settings/*skill*.ts",
         "apps/desktop/src/components/settings/*skill*.tsx",
         "apps/desktop/src/components/ChatInput.tsx",
+        "apps/desktop/src/components/ModelServiceTab.tsx",
         "apps/desktop/src/components/composer/**",
         "apps/desktop/src/components/messages/**",
         "apps/desktop/src/components/portal/**",
@@ -351,6 +362,7 @@
         "apps/desktop/src/components/**/*Agent*.tsx",
         "apps/desktop/src/diagnostics/agent*.ts",
         "apps/desktop/src/hooks/*Agent*.ts",
+        "apps/desktop/src/hooks/useTopicModel.ts",
         "apps/desktop/src/pages/**/*Agent*.ts",
         "apps/desktop/src/pages/**/*Agent*.tsx",
         "apps/desktop/src/runtimes/agent*.ts",
@@ -359,6 +371,7 @@
         "apps/desktop/src/runtimes/toolRuntime.ts",
         "apps/desktop/src/runtimes/toolRuntime.test.ts",
         "apps/desktop/src/services/desktop_api.ts",
+        "apps/desktop/src/services/chat-service.ts",
         "apps/desktop/src/services/api.test.ts",
         "apps/desktop/src/store/chat.ts",
         "apps/desktop/src/store/chatArtifacts*.ts",
@@ -367,6 +380,8 @@
         "apps/desktop/src/store/taskArtifacts*.ts",
         "apps/desktop/src/store/workspaceFs*.ts",
         "apps/desktop/src/store/chat.admissionRecovery.test.ts",
+        "apps/desktop/src/store/chat.topicModelSelection.test.ts",
+        "apps/desktop/src/store/provider.ts",
         "apps/desktop/src/store/chat.turnQueueBinding.test.ts",
         "apps/desktop/src/store/streaming/handler.ts",
         "apps/desktop/src/store/streaming/handler.*.test.ts",
@@ -381,7 +396,9 @@
         "apps/desktop/src/services/toolWorkspacePresentation*.ts",
         "apps/desktop/src/services/workspaceSource*.ts",
         "apps/desktop/src/storage/desktopAgent*.ts",
-        "apps/desktop/src/store/agent*.ts"
+        "apps/desktop/src/store/agent*.ts",
+        "apps/desktop/src/utils/topicModelSelection.ts",
+        "apps/desktop/src/utils/topicModelSelection.test.ts"
       ],
       "impactClass": "DESKTOP_UI"
     },
@@ -402,6 +419,8 @@
       "patterns": [
         "docs/architecture/engineering/architecture-governance/architecture-modules.json",
         "docs/knowledge/README.md",
+        "docs/knowledge/invariants/unified-tool-owner-boundaries.md",
+        "docs/knowledge/invariants/provider-execution-owner-boundary.md",
         "docs/knowledge/pitfalls/agent-terminal-upload-recovery-after-renewal.md",
         "docs/architecture/platform/station/object-storage.md",
         "docs/client/desktop/runtime-projections.md",
@@ -485,6 +504,325 @@
       "proofDimensionsToRefresh": [
         "closureContractDigest"
       ]
+    },
+    {
+      "id": "agent-builder-profile-dependency",
+      "patterns": ["tooling/make/docker.mk"],
+      "impactClass": "ACCEPTANCE_HARNESS",
+      "requiresSeparateTaskFromProduct": true,
+      "addTargetSelectors": ["acceptance-runtime-reprovision"],
+      "replaceProofDimensionsExpectedToChange": ["runtimeProfileDigest"]
+    },
+    {
+      "id": "agent-chat-fixture-dependency",
+      "patterns": [
+        "tooling/acceptance/fixtures/chat_native_reset.py",
+        "tooling/acceptance/gates/chat/chat_native_reset_test.py"
+      ],
+      "impactClass": "ACCEPTANCE_HARNESS",
+      "requiresSeparateTaskFromProduct": true
+    },
+    {
+      "id": "agent-dependency-owner-documentation",
+      "patterns": [
+        "docs/architecture/domains/chat/calling/group/data-model.md",
+        "docs/architecture/domains/chat/calling/group/decisions.md",
+        "docs/architecture/domains/chat/calling/group/design.md",
+        "docs/architecture/domains/chat/calling/group/integration.md",
+        "docs/architecture/engineering/api-governance/station-api-capabilities.yaml",
+        "docs/architecture/engineering/local-dev/design.md",
+        "docs/architecture/engineering/prototypes/README.md",
+        "docs/architecture/engineering/toolchain/design.md",
+        "docs/architecture/platform/client/ui-system/specs/media.md",
+        "docs/context/implementation-reports/20261206-cli-hook-retained-review.md",
+        "docs/context/implementation-reports/20261206-cli-native-retained-review.md",
+        "docs/context/implementation-reports/20261206-cli-provider-retained-review.md",
+        "docs/context/implementation-reports/20261206-cli-retained-render.json",
+        "docs/context/implementation-reports/20261206-cli-tool-card-retained-review.md",
+        "docs/global/coding-guide/station/config.md",
+        "docs/global/coding-guide/station/store.md",
+        "docs/global/local-dev-environment.md",
+        "docs/knowledge/invariants/desktop-vite-entry-readiness.md",
+        "docs/knowledge/invariants/logical-artifact-original-source.md",
+        "docs/knowledge/invariants/profile-id-owns-reset-policy.md",
+        "docs/knowledge/invariants/provider-plugin-contract-and-process-owner.md",
+        "docs/knowledge/pitfalls/agent-artifact-placement-and-cold-tool-location.md",
+        "docs/knowledge/pitfalls/autowired-unchanged-value-rewrite.md",
+        "docs/knowledge/pitfalls/event-stream-unsubscribe-mutates-published-list.md",
+        "docs/knowledge/pitfalls/hertz-shutdown-signal-and-deadline.md",
+        "docs/knowledge/pitfalls/hertz-sse-writer-retains-caller-buffer.md",
+        "docs/knowledge/pitfalls/media-independent-commit-on-single-connection-sqlite.md",
+        "docs/knowledge/pitfalls/native-review-omits-completed-item-history.md",
+        "docs/knowledge/pitfalls/native-review-optional-mcp-startup.md",
+        "docs/knowledge/pitfalls/receipt-recovery-reenters-single-connection-store.md",
+        "docs/knowledge/pitfalls/station-health-before-startup-hooks.md",
+        "docs/knowledge/pitfalls/turn-shutdown-double-signal-owner.md",
+        "docs/knowledge/playbooks/desktop-debug-runtime-with-qualified-chooser.md",
+        "docs/station/subserver-standard.md",
+        "packages/sdk/go/README.md",
+        "packages/ui/composite/src/agent-tool-call/README.md",
+        "tooling/distribution/README.md"
+      ],
+      "impactClass": "DOCS_ONLY"
+    },
+    {
+      "id": "agent-desktop-projection-dependency",
+      "patterns": [
+        "apps/desktop/src/kernel/events/catalog.ts",
+        "apps/desktop/src/kernel/events/types.ts",
+        "apps/desktop/src/modules/agent-hooks.ts",
+        "apps/desktop/src/modules/index.ts",
+        "apps/desktop/src/pages/SettingsPage.tsx",
+        "apps/desktop/src/runtimes/settingsRuntime.test.ts",
+        "apps/desktop/src/runtimes/settingsRuntime.ts",
+        "apps/desktop/src/services/desktop_api.modelCapabilities.test.ts",
+        "apps/desktop/src/services/toolDecisionRevision.ts",
+        "apps/desktop/src/store/chat.recoveredToolProjection.test.ts",
+        "apps/desktop/src/store/settings.ts",
+        "apps/desktop/src/store/settingsHooks.test.ts",
+        "apps/desktop/src/store/settingsHooks.ts",
+        "apps/desktop/src/store/streaming/orderedTurnReading.test.ts",
+        "apps/desktop/src/store/streaming/orderedTurnReading.ts",
+        "apps/desktop/src/ui/chat.css",
+        "apps/desktop/vite.config.ts"
+      ],
+      "impactClass": "DESKTOP_UI"
+    },
+    {
+      "id": "agent-groupcall-runtime-dependency",
+      "patterns": [
+        "apps/station/app/subserver/groupcall/endpoint_control.go",
+        "apps/station/app/subserver/groupcall/grants.go",
+        "apps/station/app/subserver/groupcall/persistence.go",
+        "apps/station/app/subserver/groupcall/persistence_test.go",
+        "apps/station/app/subserver/groupcall/subserver.go"
+      ],
+      "impactClass": "STATION_RUNTIME"
+    },
+    {
+      "id": "agent-native-build-producer-dependency",
+      "patterns": [
+        "tooling/distribution/native-runtime.mjs",
+        "tooling/distribution/native-runtime.test.mjs",
+        "tooling/distribution/package.mjs"
+      ],
+      "impactClass": "DESKTOP_HOST"
+    },
+    {
+      "id": "agent-native-host-composition-dependency",
+      "patterns": [
+        "apps/desktop/src-tauri/build.rs",
+        "apps/desktop/src-tauri/native_runtime_build.rs",
+        "apps/desktop/src-tauri/src/application/skills/mod.rs",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/mod.rs",
+        "apps/desktop/src-tauri/src/main.rs"
+      ],
+      "impactClass": "DESKTOP_HOST"
+    },
+    {
+      "id": "agent-prototype-contract-dependency",
+      "patterns": [
+        "packages/prototypes/dashboard/station-dashboard/package.json",
+        "packages/prototypes/dashboard/station-dashboard/src/AIProviderSettingsPrototype.tsx",
+        "packages/prototypes/dashboard/station-dashboard/src/DashboardPrototype.tsx",
+        "packages/prototypes/shared/ui-system/agent/agent.css",
+        "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+        "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx",
+        "packages/prototypes/shared/ui-system/agent/conversation/ToolCallBody.tsx",
+        "packages/prototypes/shared/ui-system/agent/conversation/ToolCallView.tsx",
+        "packages/prototypes/shared/ui-system/agent/conversation/TurnTimeline.tsx",
+        "packages/prototypes/shared/ui-system/agent/conversation/output-examples.ts",
+        "packages/prototypes/shared/ui-system/agent/conversation/output-originals.ts",
+        "packages/prototypes/shared/ui-system/agent/conversation/types.ts",
+        "packages/prototypes/shared/ui-system/package.json",
+        "packages/prototypes/shared/ui-system/settings/SettingsFeature.tsx",
+        "packages/prototypes/shared/ui-system/settings/sections/AgentHooksSection.tsx",
+        "packages/prototypes/shared/ui-system/settings/sections/hook-preview.ts"
+      ],
+      "impactClass": "DOCS_ONLY",
+      "proofDimensionsToRefresh": ["closureContractDigest"]
+    },
+    {
+      "id": "agent-provider-runtime-sdk-contract",
+      "patterns": [
+        "model/domain/provider_plugin/provider_plugin.proto",
+        "model/domain/runtime_plugin/runtime_plugin.proto",
+        "packages/sdk/go/provider/v1/client.go",
+        "packages/sdk/go/provider/v1/contract.go",
+        "packages/sdk/go/provider/v1/model_validation_test.go",
+        "packages/sdk/go/provider/v1/native_review_test.go",
+        "packages/sdk/go/provider/v1/provider_plugin.pb.go",
+        "packages/sdk/go/provider/v1/server.go",
+        "packages/sdk/go/provider/v1/validation.go",
+        "packages/sdk/go/provider/v1/validation_test.go",
+        "packages/sdk/go/runtime/v1/activity.go",
+        "packages/sdk/go/runtime/v1/approval.go",
+        "packages/sdk/go/runtime/v1/approval_test.go",
+        "packages/sdk/go/runtime/v1/client.go",
+        "packages/sdk/go/runtime/v1/contract.go",
+        "packages/sdk/go/runtime/v1/contract_test.go",
+        "packages/sdk/go/runtime/v1/directory_test.go",
+        "packages/sdk/go/runtime/v1/hooks.go",
+        "packages/sdk/go/runtime/v1/hooks_test.go",
+        "packages/sdk/go/runtime/v1/inputs.go",
+        "packages/sdk/go/runtime/v1/inputs_test.go",
+        "packages/sdk/go/runtime/v1/output.go",
+        "packages/sdk/go/runtime/v1/output_test.go",
+        "packages/sdk/go/runtime/v1/runtime_plugin.pb.go",
+        "packages/sdk/go/runtime/v1/server.go",
+        "packages/sdk/go/runtime/v1/session_input_test.go",
+        "packages/sdk/go/runtime/v1/skills.go",
+        "packages/sdk/go/runtime/v1/skills_test.go",
+        "packages/sdk/go/runtime/v1/tool_channel_test.go"
+      ],
+      "impactClass": "SHARED_CONTRACT",
+      "addTargetSelectors": ["station", "desktop-native", "mobile"]
+    },
+    {
+      "id": "agent-runtime-review-tooling-dependency",
+      "patterns": [
+        "tooling/devctl/desktop.mjs",
+        "tooling/devctl/dev-up.mjs",
+        "tooling/devctl/process-adapter.mjs",
+        "tooling/devctl/station.mjs",
+        "tooling/devctl/test/desktop.test.mjs",
+        "tooling/devctl/test/process-adapter.test.mjs",
+        "tooling/devctl/test/station.test.mjs",
+        "tooling/scripts/review/hard-rules.sh",
+        "tooling/scripts/review/hard_rules_test.py",
+        "tooling/scripts/review/ui-surface-adapters.mjs",
+        "tooling/scripts/review/ui-surface-authority.mjs",
+        "tooling/scripts/review/ui-surface-authority.test.mjs",
+        "tooling/scripts/review/ui-surface-philosophy.mjs",
+        "tooling/scripts/review/ui-surface-source.mjs",
+        "tooling/scripts/review/ui-surface-styles.mjs",
+        "tooling/scripts/review/ui-surface-vite.mjs"
+      ],
+      "impactClass": "WORKFLOW_TOOLING"
+    },
+    {
+      "id": "agent-shared-build-contract",
+      "patterns": [
+        "apps/desktop/src/gen/proto/domain/provider_plugin/provider_plugin_pb.ts",
+        "apps/desktop/src/gen/proto/domain/runtime_plugin/runtime_plugin_pb.ts",
+        "apps/mobile/src/gen/proto/domain/provider_plugin/provider_plugin_pb.ts",
+        "go.work",
+        "go.work.sum",
+        "pnpm-lock.yaml",
+        "tooling/scripts/proto-gen-domain.sh"
+      ],
+      "impactClass": "SHARED_CONTRACT",
+      "addTargetSelectors": ["station", "desktop-native", "mobile"]
+    },
+    {
+      "id": "agent-shared-client-presentation-dependency",
+      "patterns": [
+        "packages/client-chat-core/package.json",
+        "packages/client-chat-core/src/index.ts",
+        "packages/client-chat-core/src/originalArtifact.ts",
+        "packages/client-chat-core/src/originalHtmlPreview.ts",
+        "packages/client-chat-core/tests/original-artifact.test.mjs",
+        "packages/locales/en/dashboard.json",
+        "packages/locales/zh-CN/dashboard.json",
+        "packages/ui/composite/package.json",
+        "packages/ui/composite/src/agent-hooks/HookManagementSurface.test.tsx",
+        "packages/ui/composite/src/agent-hooks/HookManagementSurface.tsx",
+        "packages/ui/composite/src/agent-hooks/HookRuleEditor.tsx",
+        "packages/ui/composite/src/agent-hooks/HookRunList.tsx",
+        "packages/ui/composite/src/agent-hooks/definition.ts",
+        "packages/ui/composite/src/agent-hooks/hooks.css",
+        "packages/ui/composite/src/agent-hooks/index.ts",
+        "packages/ui/composite/src/agent-hooks/locales.ts",
+        "packages/ui/composite/src/agent-hooks/types.ts",
+        "packages/ui/composite/src/agent-tool-call/ToolCallSurface.test.tsx",
+        "packages/ui/composite/src/agent-tool-call/ToolCallSurface.tsx",
+        "packages/ui/composite/src/agent-tool-call/index.ts",
+        "packages/ui/composite/src/agent-tool-call/locales.ts",
+        "packages/ui/composite/src/agent-tool-call/tool-call.css",
+        "packages/ui/composite/src/agent-tool-call/tool-call.types.ts",
+        "packages/ui/composite/src/agent/NativeActivityRecordSurface.tsx",
+        "packages/ui/composite/src/agent/index.ts",
+        "packages/ui/composite/src/ai-provider-settings/AIProviderSettingsSurface.tsx",
+        "packages/ui/composite/src/ai-provider-settings/index.ts",
+        "packages/ui/composite/src/ai-provider-settings/native-account-input.ts",
+        "packages/ui/composite/src/ai-provider-settings/settings.css",
+        "packages/ui/composite/src/ai-provider-settings/settings.types.ts",
+        "packages/ui/composite/src/document-reader/DocumentReaderSurface.test.tsx",
+        "packages/ui/composite/src/document-reader/DocumentReaderSurface.tsx",
+        "packages/ui/composite/src/document-reader/document-reader.css",
+        "packages/ui/composite/src/document-reader/index.ts",
+        "packages/ui/composite/src/search/GlobalSearchSurface.tsx",
+        "packages/ui/contracts/src/catalogue.ts",
+        "packages/ui/web/src/media.tsx",
+        "packages/ui/web/src/overlays.tsx",
+        "packages/ui/web/test/tooltip.test.tsx"
+      ],
+      "impactClass": "SHARED_CONTRACT",
+      "addTargetSelectors": ["station", "desktop-native", "mobile"]
+    },
+    {
+      "id": "agent-social-runtime-dependency",
+      "patterns": [
+        "apps/station/app/subserver/social/application/feed_federation.go",
+        "apps/station/app/subserver/social/application/feed_federation_test.go"
+      ],
+      "impactClass": "STATION_RUNTIME"
+    },
+    {
+      "id": "agent-station-management-dependency",
+      "patterns": [
+        "apps/station/app/subserver/dashboard/handler_agent_hooks.go",
+        "apps/station/app/subserver/dashboard/handler_ai_test.go",
+        "apps/station/app/subserver/dashboard/subserver.go",
+        "apps/station/app/subserver/dashboard/web/dist/assets/index-BXWYxpdf.js",
+        "apps/station/app/subserver/dashboard/web/dist/assets/index-Wxd_IF-N.css",
+        "apps/station/app/subserver/dashboard/web/dist/assets/index-XYSNVYtn.css",
+        "apps/station/app/subserver/dashboard/web/dist/assets/index-ypQUM-Az.js",
+        "apps/station/app/subserver/dashboard/web/dist/index.html",
+        "apps/station/app/subserver/dashboard/web/package.json",
+        "apps/station/app/subserver/dashboard/web/src/api/ai.ts",
+        "apps/station/app/subserver/dashboard/web/src/api/native-account-input.test.ts",
+        "apps/station/app/subserver/dashboard/web/src/components/AIModelEditor.tsx",
+        "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettings.tsx",
+        "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettingsAdapter.tsx"
+      ],
+      "impactClass": "STATION_RUNTIME"
+    },
+    {
+      "id": "agent-station-process-storage-dependency",
+      "patterns": [
+        "apps/station/app/cmd/native-cli-runtime/main.go",
+        "apps/station/app/cmd/workspace-sandbox-provisionerd/main.go",
+        "apps/station/app/conf/store.sqlite.yml",
+        "apps/station/app/internal/sandboxprov/docker_client.go",
+        "apps/station/app/internal/sandboxprov/exec_stream.go",
+        "apps/station/app/internal/sandboxprov/exec_stream_http.go",
+        "apps/station/app/internal/sandboxprov/exec_stream_http_test.go",
+        "apps/station/app/internal/sandboxprov/exec_stream_test.go",
+        "apps/station/app/internal/sandboxprov/oci_cli_backend.go",
+        "apps/station/app/internal/sandboxprov/oci_cli_backend_test.go",
+        "apps/station/app/subserver/app_meta/handler.go",
+        "apps/station/app/subserver/app_meta/handler_test.go",
+        "apps/station/frame/core/auth/config.go",
+        "apps/station/frame/core/auth/config_concurrency_test.go",
+        "apps/station/frame/core/config/autowired_unchanged_race_test.go",
+        "apps/station/frame/core/config/config_autowired.go",
+        "apps/station/frame/core/facility/session/db_store.go",
+        "apps/station/frame/core/option/option.go",
+        "apps/station/frame/core/option/root_options_concurrency_test.go",
+        "apps/station/frame/core/plugin/native/node/native.go",
+        "apps/station/frame/core/plugin/native/node/native_start_test.go",
+        "apps/station/frame/core/plugin/native/store/native.go",
+        "apps/station/frame/core/plugin/native/store/sqlite_fence_test.go",
+        "apps/station/frame/core/plugin/native/subserver/turn/turn.go",
+        "apps/station/frame/core/plugin/native/subserver/turn/turn_test.go",
+        "apps/station/frame/core/plugin/server/hertz/hertz.go",
+        "apps/station/frame/core/plugin/server/hertz/hertz_buffer_ownership_test.go",
+        "apps/station/frame/core/plugin/server/hertz/hertz_lifecycle_test.go",
+        "apps/station/frame/touch/actor/device_signing_key_store.go",
+        "apps/station/frame/touch/actor/device_signing_key_transaction_test.go"
+      ],
+      "impactClass": "STATION_RUNTIME"
     }
   ],
   "failureSignals": {

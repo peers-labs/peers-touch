@@ -89,6 +89,7 @@ type execCreateBody struct {
 	Cmd          []string `json:"Cmd"`
 	WorkingDir   string   `json:"WorkingDir,omitempty"`
 	User         string   `json:"User,omitempty"`
+	Env          []string `json:"Env,omitempty"`
 }
 
 type execCreateResponse struct {
@@ -103,13 +104,17 @@ type execInspectResponse struct {
 
 // execCreate creates a TTY-backed exec instance in the container.
 func (c *dockerClient) execCreate(ctx context.Context, container string, cmd []string, cwd, user string) (string, error) {
+	return c.execCreateWithConfig(ctx, container, execCreateBody{
+		AttachStdin: true, AttachStdout: true, AttachStderr: true,
+		Tty: true, Cmd: cmd, WorkingDir: cwd, User: user,
+	})
+}
+
+func (c *dockerClient) execCreateWithConfig(ctx context.Context, container string, body execCreateBody) (string, error) {
 	var resp execCreateResponse
 	err := c.doJSON(ctx, http.MethodPost,
 		fmt.Sprintf("/%s/containers/%s/exec", c.version, container),
-		execCreateBody{
-			AttachStdin: true, AttachStdout: true, AttachStderr: true,
-			Tty: true, Cmd: cmd, WorkingDir: cwd, User: user,
-		}, &resp)
+		body, &resp)
 	if err != nil {
 		return "", err
 	}
@@ -123,11 +128,20 @@ func (c *dockerClient) execCreate(ctx context.Context, container string, cmd []s
 // Tty:true the stream is raw bytes (no 8-byte multiplexed header): output
 // from the PTY and input to it share this one connection.
 func (c *dockerClient) execStart(ctx context.Context, execID string) (net.Conn, error) {
+	return c.execStartStream(ctx, execID, true)
+}
+
+func (c *dockerClient) execStartStream(ctx context.Context, execID string, tty bool) (net.Conn, error) {
 	conn, err := c.dialer(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("dial docker socket: %w", err)
 	}
-	payload := `{"Detach":false,"Tty":true}`
+	stopStart := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stopStart()
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
+	payload := fmt.Sprintf(`{"Detach":false,"Tty":%t}`, tty)
 	// Docker hijacks exec/start on the endpoint itself (no Upgrade headers);
 	// adding Upgrade:tcp makes the daemon take a different path and can drop
 	// stdin. A plain POST returns 200 followed by the raw bidirectional stream.
@@ -154,6 +168,7 @@ func (c *dockerClient) execStart(ctx context.Context, execID string) (net.Conn, 
 		conn.Close()
 		return nil, fmt.Errorf("exec start -> %d: %s", status.StatusCode, strings.TrimSpace(string(raw)))
 	}
+	_ = conn.SetDeadline(time.Time{})
 	// For a hijacked stream (101 or raw-stream 200) the response body IS the
 	// bidirectional PTY connection; it must NOT be closed here or the exec
 	// dies immediately. After a 101 the remainder of the buffered reader (if
@@ -183,6 +198,13 @@ func (c *dockerClient) execInspect(ctx context.Context, execID string) (*execIns
 type prefixConn struct {
 	net.Conn
 	prefix []byte
+}
+
+func (p *prefixConn) CloseWrite() error {
+	if conn, ok := p.Conn.(interface{ CloseWrite() error }); ok {
+		return conn.CloseWrite()
+	}
+	return fmt.Errorf("docker stream does not support stdin half-close")
 }
 
 func (p *prefixConn) Read(b []byte) (int, error) {

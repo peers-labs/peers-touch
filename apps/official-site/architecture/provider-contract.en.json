@@ -1,0 +1,12 @@
+{
+  "canonicalSpec": "docs/architecture/domains/agent/provider-ownership.en.diagram.json",
+  "locale": "en",
+  "status": "Accepted target · implementation pending",
+  "intro": "Resource sources, native execution and artifact versions have separate owners. The CLI provider owns native configuration; existing services handle handoff and collection.",
+  "notes": [
+    "Model Backend requires Describe and Generate; checks and discovery are optional. Project instructions, Skill packages and artifact services do not enter the model interface.",
+    "Runtime owns resource handoff, session bindings and cancellation. The CLI provider owns native Skill loading, instructions, model connections and output references.",
+    "Resource / artifact summarizes existing Skill, Workspace, Capability and Artifact services, each with its existing owner. It is not another general interface.",
+    "Artifacts enter immutable versions after actual content collection. A successful CLI exit does not imply artifact validation or acceptance."
+  ]
+}

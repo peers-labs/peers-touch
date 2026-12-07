@@ -621,6 +621,9 @@ func MigrateFencedClientExecution(db *gorm.DB) error {
 		if err := migrateToolCallColumns(tx); err != nil {
 			return err
 		}
+		if err := migrateToolBatchConsumerIndex(tx); err != nil {
+			return err
+		}
 		if err := migrateToolDispatchOutboxColumns(tx); err != nil {
 			return err
 		}

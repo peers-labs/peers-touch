@@ -2,8 +2,8 @@
 
 status: active
 owner: architecture
-last_verified_at: 2026-12-05
-covered_docs_hash: 01e971b155d2cf757fd968bd38aee69d2166181b91e5628db5a059d86b5f8944
+last_verified_at: 2026-12-07
+covered_docs_hash: aba55bb903f15f09b51ad2f7a5ace331703e204132620f1be34478d82d4096a7
 
 covered_docs:
   - AGENTS.md
@@ -43,6 +43,25 @@ reject checkpoint results and preserve every original field and output.
 The covered-document fingerprint records this rule review; it grants no
 publication authorization or product proof.
 
+## 2026-12-07 Combined Covered-Document Rule Review
+
+The independent reviewer inspected all fourteen changed covered documents
+against both merge parents and checked their agreement with the current Review
+Skill. The executor compared all 130 covered files with that reviewed inventory;
+no current byte differed. The fingerprint above records that scoped rule review.
+It does not establish complete integration review, passing original standards,
+product verification or delivery admission. The review bodies below retain
+their original parent scope.
+
+Historical pins: master `563a753649932382738a0571c8cf1b9388e32c38`
+recorded `2026-12-05` and
+`ff4e4d3f0d69fadaf5b473c17bae07aa7ef769d0fe4b99ab9a8b67d11e394936`;
+local `0d67f8bc36c4391f0ab78a45183acd017c9d0bcf` recorded `2026-12-06`
+and `3d8afd80f2dd28a7ac8ba09c9b6dc235fb3dda119a36ae303598d5d786aa25ff`.
+The current rule review retains exact source/range identity, Runner-owned scope,
+original assertions, native qualification and checkpoint/delivery separation.
+No weaker review rule or additional admission path is introduced.
+
 ## 2026-12-05 Station Projection and Operation Target Review
 
 Reviewed the covered changes in `docs/client/desktop/runtime-projections.md`
@@ -60,7 +79,61 @@ default engine in every source context. Scan failure blocks review through
 `secret-scan-error`; it cannot become evidence that no credentials were found.
 These changes do not complete the missing source-bound Integration review.
 
+## 2026-12-06 CLI Runtime Contract Reconciliation
+
+Reviewed all eight changed covered documents against the existing review rules.
+The local Linux, reset, Desktop submission and transactional storage contracts
+retain the boundaries recorded on December 4. The shared reader now names
+`DocumentReaderSurface` and `ArtifactDocumentReader`; its original resource
+authority and byte checks remain required.
+
+The configuration guide now requires unchanged refreshes to preserve published
+values and composite candidates to be constructed before publication. It
+explicitly leaves actual live changes subject to consumer synchronization.
+The knowledge index adds the original-owner configuration, Hertz SSE buffer
+lifetime and native Review history pitfalls. Their regressions establish those
+specific defects; they do not establish a separate GC crash's cause or replace
+the original native Journey. Native Review still saves a Skill only when the
+completed evidence warrants one.
+
+Existing source-of-truth, operational-knowledge and Acceptance review rules
+already require these checks. No review rule or fixture changes are needed.
+This refresh records the reviewed upstream bytes only. The CLI cancellation
+Journey remains incomplete, and local development evidence cannot establish
+formal Linux Cell, other-platform or committed-source delivery proof.
+
+## 2026-12-04 Local CLI Development Contract Review
+
+Reviewed the six changed covered contracts for Acceptance, Local Dev, Desktop
+projections and Station storage. The local Linux path retains the original
+Runner, Native binding, Make startup, exact workspace digest and reverse cleanup.
+Its suite-owned virtual display is development evidence only; it cannot establish
+the formal Xorg Cell qualification or replace committed-source delivery proof.
+Local reset remains bound to the active non-stable Profile, exact loopback
+origin, original lease and live process identity. Isolated Desktop state cannot
+create another Station, and shared generation precedes runtime attestation.
+
+The shared document reader retains original artifact authority and byte checks.
+Send waits on the existing Topic model mutation while preserving the submitted
+Topic, Agent, idempotency key, draft revision and attachments. Rejected or retired
+work admits no Turn; a Topic switch cannot redirect the submitted input.
+Station reads and authorization use the owning transaction, persisted runtime
+times use UTC, and native artifact storage releases the Agent transaction before
+OSS work, then revalidates and commits metadata and events together.
+
+Existing review rules already require these source, ownership and proof
+boundaries. No new Skill rule, fixture or knowledge entry is needed for this
+metadata refresh; original regressions and the same Native Journey remain
+required. The reviewed hash records rule freshness, not CLI product completion.
+
 ## 2026-12-03 Acceptance Entry and Scope Review
+
+Reviewed the cancellation correction in `execution-budget.md`: one output
+reader retains original process bytes, callable Python signal owners are
+deferred during reader startup and restored before notification, and cleanup
+keeps its original deadline. Independent correction review and original
+consumer assertions support this change. The covered document set and the
+freshness check remain unchanged.
 
 Reviewed principle 9/10, D-20, the current Acceptance entries and execution-budget
 scope. The Runner owns the requested Gate set; Plans are optional declarations,
@@ -73,6 +146,10 @@ general execution rule.
 
 The Review Skill and submit entry now pass explicit Plan/range inputs, retain
 integration freshness checks, and use the original Gap Detector for proof.
+Local reviews verify the selected Git root and endpoints without requiring a
+Plan, task or persisted workflow binding. Explicit task input uses the existing
+checksum-protected atomic snapshot and revision/CAS; event sourcing is not a
+review prerequisite. Concrete runtime capability and lease checks remain.
 Independent CLI regressions cover staging, path overrides, frozen baselines,
 empty scope and Make forwarding. Mobile mapping changes preserve native runtime
 proof obligations and give the existing Swift packaging tests their own source
@@ -135,12 +212,63 @@ approval or formal Native proof.
 
 ## Freshness Contract
 
+Rechecked the rebase's original-evidence, checkpoint and source-bound UI
+admission rules. Both original review histories remain below. The compact
+request rail replaces only the accepted magnifier/list-trigger presentation;
+its original Native Suite retains request identity, first/middle/last landing,
+focus, bounded mounts, window containment, frame limits and fixture cleanup.
+Rendered checks retain both 34px row measurements and malformed-geometry
+rejections after the actual reveal animation finishes. Current prototype
+admission records Agent judgment against the present philosophy, not user or
+Native acceptance. The original checkpoint verifier and separate final
+candidate review remain required. This coverage pin adds no product proof.
+
 Reviewed the hard-rule scope against original-evidence preservation. Dated
 historical records retain source paths; current documentation remains
 portable. Vendor classification is reused for debug and silent-error checks
 while secret detection remains active. Fixture-tree regressions exercise
 historical and current documents, authored minified code, vendor secrets and
 protocol stdout. Original historical records and ECharts bytes are preserved.
+
+Reviewed the latest incoming Topic revision contract: accepted version, update
+time and complete override advance together through the existing selected Topic
+runtime; older, foreign and retired observations cannot replace them. Native
+updates preserve omitted fields and explicitly supplied empty values; Station
+owns their mutation semantics. Current owner tests
+and original bilateral assertions remain required. The command opening change
+does not retire local help or versioned tools/skills inspection without a Turn.
+One request rail and its revealed virtual list share the selected original ID.
+Native action and clipboard cleanup failures remain separately visible, with
+the original input failure first. Focused regressions are local evidence; the
+complete existing Native Journeys remain delivery obligations.
+Reviewed the incoming reasoning burst correction at the original reading owner.
+Text and unchanged-row events share the existing paint-budget buffer while
+retaining every event and sequence. Changed rows, attempt/lifecycle changes,
+terminal events and replay fences flush it. The additive burst test verifies
+one publication, all eighty reasoning events and subsequent text/terminal
+closure; it does not replace the original ordering or native continuity proof.
+
+Reviewed the twelve covered-document deltas in the Provider/Agent integration.
+The local checkpoint retains the complete delivery manifest and all original
+local assertions; only committed-source Journeys may follow the merge commit.
+UI feedback uses the existing prototype ledger and its source-bound admission,
+without a required Task or another state owner. The current review Skill already
+checks both contracts and their original rejection tests.
+
+The native changes distinguish explicit absent AX controls from read errors,
+restore per-call Harness timeouts, and retain the Linux Cell's native input,
+clipboard permission, independent SSH/source lease and display ownership.
+Existing native/provisioner tests remain the proof owners; platform fixtures
+cannot establish current-source Native qualification.
+
+Desktop contracts keep ordered Turn reading, queue and draft storage, artifacts,
+workspace reads, Topic model selection and Search observations in their existing
+Runtime/Store owners with identity and generation fences. The reviewed Search
+and Agent regressions exercise those boundaries. The local-dev Git setup still
+uses the reviewed central transport definition, while the documentation and
+knowledge indexes only link their existing owners. No additional review rule,
+generic fixture or duplicate knowledge entry is required. This review refreshes
+the existing policy binding; it supplies no Native Journey or delivery proof.
 
 Reviewed the integration checkpoint's committed-source dependency against the
 existing Development Workflow. The same verifier retains the complete manifest,

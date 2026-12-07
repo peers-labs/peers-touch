@@ -12,7 +12,7 @@ const render = (count: number) => renderToStaticMarkup(
 describe('bounded conversation index rendering', () => {
   it('never mounts the full task list or one tick per task at rest', () => {
     const html = render(2000);
-    expect(html.match(/class="pt-conversation-index-tick"/g)).toHaveLength(64);
+    expect(html.match(/class="pt-conversation-index-tick"/g)).toHaveLength(24);
     expect(html).not.toContain('role="option"');
     expect(html).toContain('aria-valuemax="2000"');
     expect(html).toContain('data-current="true"');
@@ -20,7 +20,7 @@ describe('bounded conversation index rendering', () => {
   it('keeps a single task keyboard reachable without invalid geometry', () => {
     const html = render(1);
     expect(html).toContain('aria-valuenow="1"');
-    expect(html).toContain('top:50%');
+    expect(html).toContain('--pt-index-height:36px');
     expect(html).not.toMatch(/NaN|Infinity/);
   });
   it('omits navigation for an empty conversation', () => {

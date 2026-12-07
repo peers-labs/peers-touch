@@ -1,0 +1,62 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.provider-ownership.zh",
+  "module": "agent",
+  "viewpoint": "authority-map",
+  "layout": "matrix",
+  "output": "provider-ownership.zh.svg",
+  "title": "资源、执行与成果各有唯一归属",
+  "canvas": {"width": 1620, "height": 1100},
+  "edgeMeaning": null,
+  "scene": {
+    "owners": [
+      {"id": "agent", "title": "Agent 服务"},
+      {"id": "runner", "title": "Peers Runner"},
+      {"id": "provider", "title": "Model Provider"},
+      {"id": "runtime", "title": "Agent Runtime"},
+      {"id": "cli", "title": "CLI 提供方"},
+      {"id": "resource", "title": "既有资源/成果 Owner"}
+    ],
+    "concerns": [
+      {"id": "conversation", "title": "Conversation / Turn / 历史"},
+      {"id": "snapshot", "title": "本轮资源选择与上下文快照"},
+      {"id": "selection", "title": "统一选择与持久事件"},
+      {"id": "hook-config", "title": "Hook 规则与运行记录"},
+      {"id": "native-hooks", "title": "原生 Hook 接入"},
+      {"id": "peers-loop", "title": "Peers 模型与工具循环"},
+      {"id": "model-call", "title": "一次模型调用与结果归一"},
+      {"id": "cli-loop", "title": "CLI 原生模型与工具循环"},
+      {"id": "cli-model", "title": "CLI 内部模型连接与账号"},
+      {"id": "native-resources", "title": "原生规则、Skills 接入方式"},
+      {"id": "session", "title": "对话与原生会话的关联"},
+      {"id": "handoff", "title": "资源交付回执与取消"},
+      {"id": "workspace", "title": "工作区文件与资源字节"},
+      {"id": "skills", "title": "Peers Skill 目录与版本"},
+      {"id": "permission", "title": "资源读写权限与执行租约"},
+      {"id": "file-event", "title": "原生文件变化与输出引用"},
+      {"id": "artifact", "title": "Artifact 内容与不可变版本"},
+      {"id": "feedback", "title": "成果查看、反馈、检查与接受"}
+    ],
+    "assignments": [
+      {"concern": "conversation", "owner": "agent"},
+      {"concern": "snapshot", "owner": "agent"},
+      {"concern": "selection", "owner": "agent"},
+      {"concern": "hook-config", "owner": "agent"},
+      {"concern": "native-hooks", "owner": "cli"},
+      {"concern": "peers-loop", "owner": "runner"},
+      {"concern": "model-call", "owner": "provider"},
+      {"concern": "cli-loop", "owner": "cli"},
+      {"concern": "cli-model", "owner": "cli"},
+      {"concern": "native-resources", "owner": "cli"},
+      {"concern": "session", "owner": "runtime"},
+      {"concern": "handoff", "owner": "runtime"},
+      {"concern": "workspace", "owner": "resource"},
+      {"concern": "skills", "owner": "resource"},
+      {"concern": "permission", "owner": "resource"},
+      {"concern": "file-event", "owner": "cli"},
+      {"concern": "artifact", "owner": "resource"},
+      {"concern": "feedback", "owner": "resource"}
+    ]
+  }
+}

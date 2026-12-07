@@ -23,6 +23,8 @@ owns:
   - apps/station/app/subserver/agent/service/terminal_process
   - apps/station/app/subserver/agent/service/review_service.go
   - apps/station/app/subserver/agent/service/review_credential_test.go
+  - apps/station/app/subserver/agent/service/provider_anthropic
+  - apps/station/app/subserver/agent/service/prompt_caching_service.go
   - apps/station/app/subserver/agent/service/turn_admission_process.go
   - apps/station/app/subserver/agent/service/turn_process_source.go
   - apps/station/app/subserver/agent/service/plugin_capability_adapter.go
@@ -126,6 +128,47 @@ matching result IDs; a disallowed or repeated call ID fails before another
 side effect. XML text cannot become an alternate Review tool protocol.
 Actor/Agent/Turn metadata, the original registry dispatcher, auxiliary budget,
 deadline and nudge outcomes remain with their existing owners.
+Selected CLI reviews use the original Runtime owner and an invocation-scoped
+MCP transport. They MUST retain the Turn's immutable Provider record,
+configuration/adapter versions, requesting Actor and Agent. Current access is
+rechecked before launch and every native tool call. A recreated same-named
+Provider is not that record. CLI reviews MUST NOT lease another HTTP model,
+resume the foreground session, parse XML or redispatch completed actions.
+Native wire request IDs retain real result correlation. Duplicate IDs,
+malformed batches, disallowed tools and exhausted limits fail before additional
+side effects; a failed channel cannot admit subsequent writes. Timeout and
+channel/workspace cleanup failures remain failed Review outcomes, including
+when the execution context has expired.
+Numeric request identity MUST match the SDK's interpreted integer. Normalize
+equivalent zero spellings for replay/cancellation; reject integers outside the
+SDK's lossless float64 range before dispatch.
+MCP SDK callbacks MUST restore the admitted Review and HTTP-request lifetime;
+SDK context detachment must not permit late dispatch. Close drains admitted
+requests and callbacks before workspace cleanup and outcome capture. A
+noncooperative callback produces a bounded cleanup failure, not a claim that
+all work was joined. SDK HTTP/JSON-RPC rejection latches channel failure;
+discovery is connected only after a successful tools/list exchange.
+Native Review and Generate share a client request-ID ownership namespace.
+Duplicate or pre-cancelled calls cannot cancel another admitted invocation;
+cancellation uses the invocation's cloned identity.
+Every selected model adapter must preserve that native contract in both plain
+and cached requests. Anthropic uses tool_use and tool_result blocks with the
+original IDs; cached requests annotate those same blocks, not a second text
+projection. Malformed native response input is a format failure, not a request
+to retry or rotate a valid credential. Stream fragments never dispatch tools;
+only fully stopped, validated blocks become pending calls.
+Complete malformed envelopes and field types receive that same format verdict;
+transport truncation and cancellation retain their original errors.
+Content blocks require an explicit nonempty canonical type before tool selection.
+Missing/null/empty types and null blocks invalidate the complete batch before
+any sibling executes; typed non-tool blocks remain forward compatible.
+Stream block starts use the same check before accepting a block.
+Response and history validate the same canonical call identity before execution, without
+trimming IDs between a call and its result. `message_stop` ends block acceptance;
+active blocks or later mutations cannot repair an invalid terminal sequence.
+Anthropic's ordered text blocks retain request-local system/resource input at
+its original position in both cache modes. They never move a verified exit
+observation into the opening prompt or create a durable user message.
 
 The Desktop consumer of Cua's Swift bridges must link the macOS system runtime
 search path `/usr/lib/swift` through its original `build.rs`. The official worker
@@ -295,6 +338,17 @@ select a compatible compiler before becoming immutable.
   the original trace-list shape. Pending output must wait; duplicate Turns,
   nonempty protocol user input, changed resource output or exit and altered
   original receipts must fail.
+- Run `workspace_coding_journey_test.ProcessStopOracleTests`. Start/read/wait/stop
+  must retain each original method and arguments. A successful Stop receipt
+  may still report running; the original Station resource must subsequently
+  retain the worker's killed-tree observation and notification suppression.
+  Running/unknown state, unsuppressed observation, a notification Turn, foreign
+  identity or changed original start result cannot pass. This controlled
+  regression remains source evidence; the original native Journey proves the
+  real process lifecycle.
+  Final start readback must retain its original device, execution owner,
+  success and dispatch timestamp. The same absolute Stop deadline bounds each
+  native readback; a result arriving at or after it cannot pass or extend it.
 - Run `TestReviewRateLimitPreservesCredentialForNextAuthorizedCall`. The
   original Review performs a real HTTP 429 exchange, retains its failure and
   the credential, and the next authorized call uses that same credential.
@@ -323,3 +377,34 @@ select a compatible compiler before becoming immutable.
   through the existing native build owner. The recorded compiler and target
   must match that owner's selected toolchain; a dependency's toolchain override
   must not trigger an installation in the immutable runtime image.
+- Run `TestCLIReviewNativeMemorySkillAndAuthority`. Independent CLI/plugin
+  executables using the public SDK and official MCP client must write Memory,
+  create and patch Skill through original owners, retain review provenance,
+  consume the original auxiliary budget and release private workspaces.
+  Revocation/configuration changes, foreign tool requests, exhausted budget and
+  a deadline must retain failures without HTTP fallback or foreground replay.
+  This is native channel evidence, not live vendor or client Journey proof.
+- Run `TestNativeToolsPreservesWireIdentityAndRefusesReplay` for exact MCP
+  response IDs, original owner results, wrong tokens, duplicate calls,
+  malformed batches and exhausted limits. Run the SDK `TestNativeReview*`
+  tests with race detection and goleak for declarations, actual results and
+  cancellation of the original task.
+- Run `TestReviewAnthropicNativeToolCallsPreserveOriginalExecutionAndLinkage`
+  and `TestAnthropicStreamNativeToolCalls`. Both cache modes must execute the
+  original Memory/Skill owners once, retain provenance and result IDs, and
+  refuse malformed or disallowed batches before writes. Incomplete streams
+  and consumer cancellation cannot return completed tool requests.
+- The same Review test rejects numeric/missing/padded/colliding IDs, malformed
+  envelopes and invalid JSON with one request/reservation and zero writes.
+  Mixed valid calls plus missing/null/empty block types or null blocks must
+  retain a failed Review with zero Memory/Skill writes in both cache modes.
+  Malformed-only blocks must make one request/reservation without retry.
+  The stream test stops malformed blocks without later input deltas and must
+  return a typed format error with no completed calls. Explicit typed non-tool
+  blocks remain accepted in HTTP and streaming paths.
+  `TestAnthropicResponseTransportTruncationPreservesCause` distinguishes a
+  failed HTTP body from a malformed complete envelope.
+- `TestAnthropicStreamNativeToolCalls` rejects early/duplicate terminal events
+  and post-stop block changes. `TestProcessSourceProviderInputFollowsHistoryBeforeCurrentToolPairs`
+  checks the exact verified exit input after history and before current read
+  results through both plain and cached Anthropic HTTP requests.

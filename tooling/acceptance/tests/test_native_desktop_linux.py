@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shlex
 import socket
 import subprocess
 import sys
@@ -610,6 +611,123 @@ class NativeDesktopLinuxMouseBoundsTest(unittest.TestCase):
             stack = self.adapter.window_stack_at_point((1941.0, 177.0))
             self.assertIn("outside screen 1280x720", stack.error)
             windows.assert_not_called()
+
+
+class NativeDesktopLinuxBinaryEquipmentTest(unittest.TestCase):
+    def setUp(self) -> None:
+        from tooling.acceptance.provisioners.native_desktop_linux import NativeDesktopLinuxProvisioner
+
+        self.provisioner = NativeDesktopLinuxProvisioner.__new__(NativeDesktopLinuxProvisioner)
+        self.provisioner.profile = SimpleNamespace(
+            identity="computer-use-cua", cache_root="cache", cargo_registry_index="sparse+https://index.crates.io/",
+            image_ref="synthetic-image",
+        )
+        self.provisioner.contract = SimpleNamespace(cell_id="desktop-linux-native")
+        self.provisioner.deploy_values = {"PT_DEPLOY_PATH": "source"}
+        self.provisioner._prepare_remote_build_paths = mock.Mock()
+        self.provisioner.transport = mock.Mock()
+        self.helper = {
+            "os": "linux", "arch": "amd64",
+            "output": "/workspace/run/lib/peers-touch-desktop/native-runtime/native-cli-runtime",
+            "resources": {
+                "../../../tooling/distribution/build/native-runtime/linux-amd64/native-cli-runtime":
+                    "native-runtime/native-cli-runtime",
+            },
+            "sha256": "a" * 64,
+        }
+
+    def build(self, output: str) -> str:
+        self.provisioner.transport.run_argv.side_effect = (
+            subprocess.CompletedProcess([], 0, "1000\n", ""),
+            subprocess.CompletedProcess([], 0, "1000\n", ""),
+            subprocess.CompletedProcess([], 0, output, ""),
+        )
+        return self.provisioner._build_binary(
+            remote_source=Path("/remote/source"), run_root=Path("/remote/run"),
+            build_container_name="pt-acceptance-computer-use-cua-build",
+            artifact_kind="acceptance-binary",
+        )
+
+    def test_build_binds_copied_canonical_helper_before_cargo(self) -> None:
+        digest = self.build("PT_NATIVE_RUNTIME_HELPER " + json.dumps(self.helper) + "\n" + "b" * 64 + "  desktop\n")
+        self.assertEqual(digest, "b" * 64)
+        self.assertEqual(self.provisioner._native_runtime_helper, self.helper)
+        argv = self.provisioner.transport.run_argv.call_args.args[0]
+        self.assertEqual(argv[argv.index("--name") + 1], "pt-acceptance-computer-use-cua-build")
+        words = shlex.split(argv[-1])
+        script = words[words.index("--eval") + 1]
+        self.assertIn("prepareNativeRuntime", script)
+        self.assertIn("nativeRuntimeResource(process.cwd(),'linux','x64')", script)
+        self.assertIn("original.equals(copy)", script)
+        completed = subprocess.run(
+            ["node", "--input-type=module", "--check"], input=script,
+            text=True, capture_output=True, timeout=10,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertLess(words.index("--eval"), words.index("cargo"))
+        self.assertIn("PT_NATIVE_RUNTIME_HELPER=" + self.helper["output"], words)
+
+    def test_missing_or_foreign_helper_cannot_publish_build_identity(self) -> None:
+        from tooling.acceptance.core.errors import ProvisioningError
+
+        for metadata in (None, {**self.helper, "arch": "arm64"},
+                         {**self.helper, "output": "/foreign/helper"},
+                         {**self.helper, "sha256": "invalid"}):
+            with self.subTest(metadata=metadata):
+                output = "" if metadata is None else "PT_NATIVE_RUNTIME_HELPER " + json.dumps(metadata) + "\n"
+                with self.assertRaises(ProvisioningError):
+                    self.build(output + "b" * 64 + "  desktop\n")
+
+
+class NativeDesktopLinuxManifestContainerTest(unittest.TestCase):
+    def setUp(self) -> None:
+        from tooling.acceptance.provisioners.native_desktop_linux import NativeDesktopLinuxProvisioner
+        from tooling.acceptance.core import RuntimeCellContract, RUNTIME_CELLS_DIR
+
+        self.provisioner = NativeDesktopLinuxProvisioner.__new__(NativeDesktopLinuxProvisioner)
+        self.provisioner.contract = RuntimeCellContract.from_yaml(RUNTIME_CELLS_DIR / "desktop-linux-native.yaml")
+        self.provisioner.profile = SimpleNamespace(
+            identity="computer-use-cua", name="synthetic-profile", display=":199", webdriver_port=19500,
+        )
+        self.provisioner.target = SimpleNamespace(host="cell.example", known_hosts_file="")
+        self.provisioner.transport = mock.Mock()
+        self.provisioner.transport.run_argv.return_value = subprocess.CompletedProcess(
+            [], 0, "Ubuntu 24.04\nx86_64\n", "",
+        )
+
+    def manifest(self, container: str):
+        from datetime import datetime, timezone
+
+        with mock.patch(
+            "tooling.acceptance.provisioners.native_desktop_linux.subprocess.run",
+            return_value=SimpleNamespace(stdout="pinned synthetic host key"),
+        ):
+            return self.provisioner._manifest(
+                gate_id="runtime-cell-preflight", run_id="synthetic-run",
+                expires_at=datetime.now(timezone.utc),
+                host={"distribution": "Debian", "kernel": "6.1", "architecture": "x86_64"},
+                source=SimpleNamespace(commit="c" * 40, remote_source_digest="d" * 64, remote_checkout_clean=True),
+                image_digest="e" * 64, binary_sha256="f" * 64, artifact_kind="acceptance-binary",
+                container_name=container, ready={"webkitVersion": "4.1"},
+                adapter={"input": True, "focus": True, "pointOwnership": True, "screenshot": True},
+                webdriver_local_port=19500,
+            )
+
+    def test_custom_container_readback_retains_separate_contract_identity(self) -> None:
+        manifest = self.manifest("pt-acceptance-computer-use-cua")
+        self.assertEqual(manifest.cell_id, "desktop-linux-native")
+        self.assertEqual(manifest.platform.distribution, "Ubuntu 24.04")
+        self.assertEqual(
+            self.provisioner.transport.run_argv.call_args.args[0][:3],
+            ("docker", "exec", "pt-acceptance-computer-use-cua"),
+        )
+
+    def test_foreign_container_is_refused_before_any_readback(self) -> None:
+        from tooling.acceptance.core.errors import ProvisioningError
+
+        with self.assertRaisesRegex(ProvisioningError, "owned Profile identity"):
+            self.manifest("pt-acceptance-desktop-linux-native")
+        self.provisioner.transport.run_argv.assert_not_called()
 
 
 if __name__ == "__main__":

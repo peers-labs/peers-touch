@@ -11,9 +11,10 @@ pub(super) fn document_mime(name: &str) -> Option<&'static str> {
         "yaml" | "yml" => "application/yaml",
         "toml" => "application/toml",
         "xml" => "application/xml",
+        "html" | "htm" => "text/html",
         "txt" | "log" | "go" | "rs" | "js" | "jsx" | "ts" | "tsx" | "mjs" | "cjs"
         | "py" | "rb" | "java" | "kt" | "swift" | "c" | "h" | "cpp" | "hpp" | "cs"
-        | "sh" | "bash" | "sql" | "css" | "scss" | "html" | "htm" | "vue" | "svelte"
+        | "sh" | "bash" | "sql" | "css" | "scss" | "vue" | "svelte"
         | "ini" | "conf" => "text/plain",
         _ => return None,
     })
@@ -56,7 +57,7 @@ mod tests {
     #[test]
     fn documents_are_inert_text_with_real_format_and_encoding() {
         assert_eq!(document_mime("ledger.csv"), Some("text/csv"));
-        assert_eq!(document_mime("script.html"), Some("text/plain"));
+        assert_eq!(document_mime("script.html"), Some("text/html"));
         assert_eq!(document_mime("report.DOCX"), None);
         assert!(validate_document("原始内容".as_bytes()).is_ok());
         assert!(validate_document(&[0xff]).is_err());

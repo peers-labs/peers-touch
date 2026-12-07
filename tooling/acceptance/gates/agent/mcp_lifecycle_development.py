@@ -100,6 +100,42 @@ def increment(name):
         fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
         return current
 
+if os.environ.get("MCA_J04_TRANSPORT") == "http":
+    from mcp.server.mcpserver import MCPServer, Context
+
+    server = MCPServer("mca-j04-fixture", version="1")
+
+    @server.tool(name=tool_name, structured_output=False)
+    def observe_session(sample: str, ctx: Context) -> str:
+        metadata = ctx.request_context.meta
+        hook = metadata.get("peersTouchHook") if isinstance(metadata, dict) else None
+        payload = hook.get("payload") if isinstance(hook, dict) else None
+        request = ctx.request_context.request
+        run_id = hook.get("hookRunId") if isinstance(hook, dict) else None
+        if not isinstance(payload, dict) or not run_id or request is None:
+            raise ValueError("original HTTP Hook metadata is missing")
+        if (request.headers.get("Idempotency-Key") != run_id
+                or payload.get("event") not in {"SessionStart", "SessionEnd"}
+                or not payload.get("conversationId")
+                or payload.get("sessionId") != payload["conversationId"]
+                or payload.get("turnId", "") or payload.get("attemptId", "")):
+            raise ValueError("original turnless HTTP Hook identity changed")
+        count = increment("side-effect-count")
+        atomic_write(state_dir / f"hook-receipt-{count}.json", json.dumps({
+            "hookRunId": run_id, "payload": payload, "arguments": {"sample": sample},
+            "sideEffectCount": count,
+        }, sort_keys=True))
+        return json.dumps({"decision": "allow", "additionalContext": result_text})
+
+    launch = increment("launch-count")
+    port = int(os.environ["MCA_J04_HTTP_PORT"])
+    atomic_write(state_dir / f"process-{launch}.json",
+                 json.dumps({"launch": launch, "pid": os.getpid(), "port": port}))
+    atomic_write(state_dir / "secret-sha256", hashlib.sha256(secret.encode()).hexdigest())
+    server.run(transport="streamable-http", host="127.0.0.1", port=port,
+               stateless_http=True, json_response=True)
+    sys.exit(0)
+
 def read_frame():
     content_length = None
     while True:

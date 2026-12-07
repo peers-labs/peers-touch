@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	runtimev1 "github.com/peers-labs/peers-touch/packages/sdk/go/runtime/v1"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/catalog"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
@@ -68,6 +69,9 @@ func (s *ProviderManagementService) VerifyModel(ctx context.Context, req *model.
 	if providerOwner(provider) != StationProviderOwner() {
 		return nil, errcode.New(errcode.AgentSecurityViolation, http.StatusForbidden, "verification requires a shared provider", nil)
 	}
+	if provider.RuntimeKind != "http" {
+		return nil, errcode.NewRuntimeIncompatibleCapability("model-verification", "native_agent_requires_runtime_execution")
+	}
 	if s.calls == nil {
 		return nil, errcode.New(errcode.AgentProviderFailed, http.StatusServiceUnavailable, "model verification is unavailable", nil)
 	}
@@ -96,6 +100,9 @@ func (s *ProviderManagementService) VerifyModel(ctx context.Context, req *model.
 func NewProviderManagementService(providers *ProviderConfigService, models *ModelConfigService,
 	credentials *CredentialConfigService, runtimeModels *RuntimeModelCatalog,
 	discovery *ProviderModelDiscoveryService, installer *managed.Manager) *ProviderManagementService {
+	if providers != nil && runtimeModels != nil {
+		providers.runtimeModels = runtimeModels
+	}
 	return &ProviderManagementService{providers: providers, models: models, credentials: credentials,
 		runtimeModels: runtimeModels, discovery: discovery, installer: installer}
 }
@@ -211,20 +218,26 @@ func (s *ProviderManagementService) project(ctx context.Context, owner ProviderO
 		info.RuntimeConfig = EffectiveProviderRuntimeConfig(cp, record)
 		info.DefaultRuntimeConfig = DefaultProviderRuntimeConfig(cp)
 		info.AdapterCapabilities = &model.ProviderAdapterCapabilities{
-			ModelDiscovery:      len(cp.ModelCatalogArgv) > 0,
+			ModelDiscovery:      len(cp.ModelCatalogArgv) > 0 || cp.Discovery == "plugin",
 			StartupArgs:         cp.SupportsConfiguration("startup-args"),
 			Environment:         cp.SupportsConfiguration("environment"),
 			ConfigurableTimeout: cp.SupportsConfiguration("timeout"),
 			RuntimeCapabilities: append([]string(nil), cp.Capabilities...),
-			BackendProtocols:    append([]string(nil), cp.BackendProtocols...),
+		}
+		if adapter, ok := runtimeAdapters.resolve(cp.Protocol); ok {
+			info.AdapterCapabilities.ModelDiscovery = runtimev1.HasCapability(adapter.descriptor, "native_models")
 		}
 		if cp.RuntimeKind == providerRuntimeCLI {
 			info.CliAdapterId = cp.ID
+			info.NativeAccountPaths = providercli.NativeAccountPaths(cp.ID)
+			if adapter, ok := runtimeAdapters.resolve(cp.Protocol); ok {
+				info.NativeAccountPaths = append([]string(nil), adapter.descriptor.GetNativeAccountPaths()...)
+			}
 		}
 	}
 	if record != nil {
 		info.Id, info.Enabled, info.Version = record.Name, record.Enabled, record.Version
-		info.RecordId, info.CliAdapterId, info.BackendProviderId = record.ID, record.CLIAdapterID, record.BackendProviderID
+		info.RecordId, info.CliAdapterId = record.ID, record.CLIAdapterID
 		if record.DisplayName != "" {
 			info.Name = record.DisplayName
 		}
@@ -240,20 +253,21 @@ func (s *ProviderManagementService) project(ctx context.Context, owner ProviderO
 		if ProviderCredentialConfigured(record) {
 			info.CredentialStatus = "configured"
 		}
-		if record.BackendProviderID != "" {
-			info.ShowApiKey = false
-			if backend, err := s.providers.CLIBackend(ctx, record); err == nil && ProviderCredentialConfigured(backend) {
-				info.CredentialStatus = "configured"
-				info.BaseUrl = backend.BaseURL
+		if record.RuntimeKind == providerRuntimeCLI {
+			// The effective catalog carries this configuration's public ID.
+			// Account paths belong to its installed adapter, as at import/launch.
+			info.NativeAccountPaths = providerNativeAccountPaths(record)
+			if reason := nativeAccountReadiness(record, cp); reason != "" {
+				info.CredentialStatus = reason
 			}
+		}
+		if record.LegacyBackendProviderID != "" {
+			info.CredentialStatus = "native_configuration_required"
 		}
 	}
 	persisted, err := s.models.ListOwned(ctx, owner, info.Id)
 	if err != nil {
 		return nil, err
-	}
-	if record != nil && record.BackendProviderID != "" {
-		persisted = nil
 	}
 	if cp == nil {
 		cp = &catalog.CatalogProvider{ID: info.Id}
@@ -262,9 +276,14 @@ func (s *ProviderManagementService) project(ctx context.Context, owner ProviderO
 	if record != nil {
 		hidden = parseHiddenModels(record.HiddenModels)
 	}
-	effective, err := ResolveEffectiveProviderModels(cp, persisted, hidden)
-	if err != nil {
-		return nil, err
+	var effective []EffectiveProviderModel
+	if info.RuntimeKind == providerRuntimeCLI {
+		effective = resolveNativeModelOptions(cp, persisted, hidden)
+	} else {
+		effective, err = ResolveEffectiveProviderModels(cp, persisted, hidden)
+		if err != nil {
+			return nil, err
+		}
 	}
 	for _, item := range effective {
 		projected := &model.ProviderModelInfo{Id: item.ID, DisplayName: item.DisplayName, Type: item.Type,
@@ -307,7 +326,7 @@ func (s *ProviderManagementService) Create(ctx context.Context, owner ProviderOw
 	_, err := s.providers.Create(ctx, ProviderCreateRequest{Scope: owner.Scope, ActorPTID: owner.ActorPTID,
 		ProviderID: req.GetProviderId(), DisplayName: req.GetDisplayName(), BaseURL: req.GetBaseUrl(),
 		Protocol: req.GetProtocol(), ConfigJSON: config,
-		CLIAdapterID: req.GetCliAdapterId(), BackendProviderID: req.GetBackendProviderId()})
+		CLIAdapterID: req.GetCliAdapterId()})
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +348,7 @@ func (s *ProviderManagementService) Update(ctx context.Context, owner ProviderOw
 	}
 	update := ProviderUpdateRequest{Scope: owner.Scope, ActorPTID: owner.ActorPTID,
 		ProviderID: req.GetProviderId(), Version: req.GetVersion(), DisplayName: req.DisplayName,
-		BaseURL: req.BaseUrl, Enabled: req.Enabled, ConfigJSON: config, BackendProviderID: req.BackendProviderId}
+		BaseURL: req.BaseUrl, Enabled: req.Enabled, ConfigJSON: config}
 	var err error
 	if req.GetVersion() == 0 {
 		_, err = s.providers.Materialize(ctx, update)
@@ -451,7 +470,7 @@ func persistedModelProto(record *persistence.AgentModel) *model.AgentModelInfo {
 
 func (s *ProviderManagementService) SetCredential(ctx context.Context, owner ProviderOwner, req *model.SetCredentialRequest) (*model.SetCredentialResponse, error) {
 	status, err := s.credentials.Set(ctx, CredentialSetRequest{Scope: owner.Scope, ActorPTID: owner.ActorPTID,
-		ProviderID: req.GetProviderId(), APIKey: req.GetApiKey()})
+		ProviderID: req.GetProviderId(), APIKey: req.GetApiKey(), Credential: req.GetCredential(), NativeAccount: req.GetNativeAccount()})
 	if err != nil {
 		return nil, err
 	}
@@ -476,7 +495,7 @@ func (s *ProviderManagementService) CredentialStatus(ctx context.Context, owner 
 }
 
 func credentialStatusProto(status *CredentialStatusResponse) *model.CredentialStatusInfo {
-	return &model.CredentialStatusInfo{ProviderId: status.ProviderID, Configured: status.Configured, Status: status.Status, Version: status.Version}
+	return &model.CredentialStatusInfo{ProviderId: status.ProviderID, Configured: status.Configured, Status: status.Status, Version: status.Version, Kind: status.Kind}
 }
 
 func (s *ProviderManagementService) Policy(ctx context.Context) (*model.GetProviderPolicyResponse, error) {
@@ -573,10 +592,6 @@ func (s *ProviderManagementService) Discover(ctx context.Context, owner Provider
 	cp := providerCatalog(record)
 	if cp == nil {
 		return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound, "provider not found", nil)
-	}
-	if record.BackendProviderID != "" {
-		info, err := s.Get(ctx, owner, providerID)
-		return &model.DiscoverProviderModelsResponse{Models: info.GetProvider().GetModels(), ObservedAt: timestamppb.Now()}, err
 	}
 	_, observed, err := s.discovery.Discover(ctx, owner.ActorPTID, cp, record)
 	if err != nil {

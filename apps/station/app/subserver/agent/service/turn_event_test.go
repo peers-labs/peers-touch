@@ -86,6 +86,57 @@ func TestEmitTurnEventPersistsWithoutLiveSink(t *testing.T) {
 	}
 }
 
+func TestEmitTurnEventPreservesApprovalRevisionAcrossLiveAndPersistedJSON(t *testing.T) {
+	db := openConversationAuthorityDB(t, "turn_event_revision")
+	now := time.Now()
+	if err := db.Create(&persistence.Conversation{
+		ID: "conv_revision", AgentID: "agent_1", ActorPTID: "actor_1",
+		Title: "Approval revision", Status: "active", CreatedAt: now, UpdatedAt: now,
+	}).Error; err != nil {
+		t.Fatalf("seed conversation: %v", err)
+	}
+	if err := db.Create(&persistence.AgentTurn{
+		ID: "turn_revision", ConversationID: "conv_revision", AgentID: "agent_1",
+		Status: string(domain.TurnStatusWaitingLocalTool), StartedAt: now,
+	}).Error; err != nil {
+		t.Fatalf("seed turn: %v", err)
+	}
+	var live TurnEvent
+	svc := TurnService{convService: NewConversationService()}
+	for _, revision := range []uint64{9007199254740993, ^uint64(0)} {
+		if err := svc.emitTurnEvent(context.Background(), &TurnConfig{
+			AgentID: "agent_1", ConversationID: "conv_revision",
+			EventSink: func(_ context.Context, event TurnEvent) { live = event },
+		}, "turn_revision", TurnEvent{
+			Type: "tool_approval_required", ToolCallID: "tool_1",
+			ApprovalID: "approval_1", DecisionRevision: revision,
+		}); err != nil {
+			t.Fatalf("publish approval: %v", err)
+		}
+		var stored persistence.TurnEvent
+		if err := db.Order("event_seq DESC").First(&stored, "turn_id = ?", "turn_revision").Error; err != nil {
+			t.Fatalf("read original event: %v", err)
+		}
+		liveJSON, err := json.Marshal(live)
+		if err != nil {
+			t.Fatalf("encode live event: %v", err)
+		}
+		for _, payload := range [][]byte{liveJSON, []byte(stored.Payload)} {
+			var decoded map[string]any
+			if err := json.Unmarshal(payload, &decoded); err != nil {
+				t.Fatalf("decode event: %v", err)
+			}
+			var restored TurnEvent
+			if err := json.Unmarshal(payload, &restored); err != nil {
+				t.Fatalf("restore original event: %v", err)
+			}
+			if _, ok := decoded["decisionRevision"].(string); !ok || restored.DecisionRevision != revision {
+				t.Fatalf("approval revision lost: decoded=%v restored=%d expected=%d", decoded["decisionRevision"], restored.DecisionRevision, revision)
+			}
+		}
+	}
+}
+
 func TestTurnServiceSaveTurnTraceUpsertsByTurn(t *testing.T) {
 	db := openConversationAuthorityDB(t, "turn_trace_upsert")
 	if err := db.AutoMigrate(&persistence.TurnTrace{}); err != nil {

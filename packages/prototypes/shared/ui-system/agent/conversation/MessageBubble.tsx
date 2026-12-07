@@ -11,6 +11,9 @@ import { TurnTimeline } from './TurnTimeline';
 import { OutputCollection } from './OutputCollection';
 import { TurnPresentation } from './TurnPresentation';
 import type { ConversationMessage, SourceFeedbackAction } from './types';
+import type { resultRetry } from './result-state';
+
+type RetryUnavailable = ReturnType<typeof resultRetry>['unavailable'];
 
 function formatTurnDuration(t: Translate, durationMs: number | undefined) {
   if (durationMs === undefined) return undefined;
@@ -32,7 +35,7 @@ export function MessageBubble({
   message,
   onClarificationAnswered,
   onFork,
-  onRetry, onFeedback, onFollowUp,
+  onRetry, retryUnavailable, onFeedback, onFollowUp,
   onOpenLocation,
   onOpenUrl,
   onSourceFeedback,
@@ -41,6 +44,7 @@ export function MessageBubble({
   onClarificationAnswered?: (toolId: string, answer: string) => void;
   onFork?: () => void;
   onRetry?: () => void;
+  retryUnavailable?: RetryUnavailable;
   onFeedback?: (value: 'up' | 'down' | undefined) => void;
   onFollowUp?: (text: string) => void;
   onOpenLocation?: (path: string) => void;
@@ -53,7 +57,7 @@ export function MessageBubble({
     <AssistantBubble
       message={message}
       onClarificationAnswered={onClarificationAnswered}
-      onFork={onFork} onRetry={onRetry} onFeedback={onFeedback} onFollowUp={onFollowUp}
+      onFork={onFork} onRetry={onRetry} retryUnavailable={retryUnavailable} onFeedback={onFeedback} onFollowUp={onFollowUp}
       onOpenLocation={onOpenLocation}
       onOpenUrl={onOpenUrl}
       onSourceFeedback={onSourceFeedback}
@@ -125,7 +129,7 @@ function UserBubble({ message, onFork, onOpenUrl }: {
 function AssistantBubble({
   message,
   onClarificationAnswered,
-  onFork, onRetry, onFeedback, onFollowUp,
+  onFork, onRetry, retryUnavailable, onFeedback, onFollowUp,
   onOpenLocation,
   onOpenUrl,
   onSourceFeedback,
@@ -134,6 +138,7 @@ function AssistantBubble({
   onClarificationAnswered?: (toolId: string, answer: string) => void;
   onFork?: () => void;
   onRetry?: () => void;
+  retryUnavailable?: RetryUnavailable;
   onFeedback?: (value: 'up' | 'down' | undefined) => void;
   onFollowUp?: (text: string) => void;
   onOpenLocation?: (path: string) => void;
@@ -240,7 +245,7 @@ function AssistantBubble({
 
         {message.outputs && <OutputCollection outputs={message.outputs} />}
 
-        <ResultView message={message} onFork={onFork} onRetry={onRetry}
+        <ResultView message={message} onFork={onFork} onRetry={onRetry} retryUnavailable={retryUnavailable}
           onFeedback={onFeedback} onFollowUp={onFollowUp} />
       </div>
     </div>

@@ -786,6 +786,12 @@ func (s *stubFileService) ListMyFiles(_ context.Context, _ string, _ ossservice.
 func (s *stubFileService) ReadOwnedFile(_ context.Context, _, _ string, _ uint64) (*ossmodel.FileMeta, []byte, error) {
 	panic("admin upload should not call ReadOwnedFile")
 }
+func (s *stubFileService) OpenOwnedFile(_ context.Context, _, _ string, _ uint64) (*ossmodel.FileMeta, io.ReadCloser, error) {
+	panic("admin upload should not call OpenOwnedFile")
+}
+func (s *stubFileService) ReadOwnedFileRange(_ context.Context, _, _ string, _, _ uint64) (*ossmodel.FileMeta, []byte, error) {
+	panic("admin upload should not call ReadOwnedFileRange")
+}
 
 // stubProvider hands the OSSService a minimal FileServiceProvider.
 // We bake in a sentinel `MaxFileSize` so the handler-side check

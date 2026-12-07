@@ -51,7 +51,7 @@ ADDITIONAL_OPERATIONS = {
     "turn.queue-visible": ("conversation", "conversation-send-stop"),
     "turn.queue-serial-successor": ("conversation", "conversation-send-stop"),
     "conversation.index.list": ("layout", "workspace-task-index"),
-    "conversation.index.lens": ("layout", "workspace-task-index"),
+    "conversation.index.reveal": ("layout", "workspace-task-index"),
     "conversation.index.locate": ("layout", "workspace-task-index"),
     "conversation.index.bounded": ("layout", "workspace-task-index"),
 }

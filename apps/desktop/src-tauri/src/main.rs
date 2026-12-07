@@ -41,7 +41,7 @@ pub mod peers_touch {
 }
 
 use interface::tauri_commands::{
-    account, actor, admin, agent_events, agent_growth, agent_logical_artifact,
+    account, actor, admin, agent_events, agent_growth, agent_hooks, agent_logical_artifact,
     agent_orchestration, agent_turn, agent_workspace, agent_workspace_fs, agents,
     applets, auth, bot, capability_authority, channels, computer_use, conversation, cron, crypto,
     desktop_capture, evaluation, federation, frontend_log, frontend_telemetry, home, host_events,
@@ -831,11 +831,17 @@ fn main() {
             agent_turn::agent_turn_direction_submit,
             agent_turn::agent_turn_direction_list,
             agent_turn::agent_turn_direction_cancel,
+            agent_hooks::agent_hooks_list,
+            agent_hooks::agent_hooks_put,
+            agent_hooks::agent_hooks_delete,
+            agent_hooks::agent_hooks_selection,
+            agent_hooks::agent_hooks_runs,
             agent_turn::agent_turn_trace_list,
             agent_turn::agent_turn_trace_get,
             agent_turn::agent_turn_diagnostics_export,
             agent_turn::agent_turn_attributions_get,
             agent_turn::agent_turn_artifact_list,
+            agent_turn::agent_turn_artifact_retry,
             agent_turn::agent_turn_artifact_upload,
             agent_turn::agent_turn_artifact_open_local,
             agent_turn::agent_turn_artifact_download,

@@ -68,6 +68,7 @@ type subServer struct {
 	nodesSvc      *application.NodesService
 	ossSvc        *application.OSSService
 	aiSvc         agentservice.ProviderManagementPort
+	agentHooks    agentservice.StationAgentHookManagement
 	federationSvc federationdomain.ManagementPort
 
 	// Infrastructure repositories (DDD infrastructure layer)
@@ -220,6 +221,11 @@ func (s *subServer) Start(ctx context.Context, opts ...option.Option) error {
 				s.aiSvc = provider.ProviderManagement()
 			}
 			if provider, ok := sub.(interface {
+				AgentHookManagement() agentservice.StationAgentHookManagement
+			}); ok {
+				s.agentHooks = provider.AgentHookManagement()
+			}
+			if provider, ok := sub.(interface {
 				FederationManagement() federationdomain.ManagementPort
 			}); ok {
 				s.federationSvc = provider.FederationManagement()
@@ -300,6 +306,7 @@ func (s *subServer) Handlers() []server.Handler {
 	h := &dashboardHandler{sub: s}
 	handlers := h.handlers()
 	handlers = append(handlers, h.aiHandlers()...)
+	handlers = append(handlers, h.agentHookHandlers()...)
 	handlers = append(handlers, h.federationHandlers()...)
 
 	// Append embedded static file serving handlers (SPA, assets, favicon).

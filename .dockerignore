@@ -2,6 +2,7 @@
 # Station Dockerfile needs:
 # - apps/station/{app,frame}
 # - apps/applets official service modules that Station go.mod may replace
+# - packages/sdk/go public plugin contracts used by Station
 # - tooling/docker/entrypoint.sh
 
 # Exclude everything we don't need
@@ -10,6 +11,10 @@ apps/desktop
 apps/mobile
 apps/oauth2-client
 packages
+!packages/sdk
+packages/sdk/*
+!packages/sdk/go
+!packages/sdk/go/**
 model
 docs
 tooling/scripts

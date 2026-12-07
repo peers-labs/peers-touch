@@ -222,7 +222,7 @@ export function stopManagedProcess(stateDirectory, service, timeoutMs = 5_000) {
     }
   }
 
-  if (inspectProcess(managed.record.pid)) {
+  if (!waitForExit(managed.record.pid, timeoutMs)) {
     throw new DevctlError(
       ERROR_CODES.PROCESS_IDENTITY_MISMATCH,
       `Managed process did not stop: ${service}`,

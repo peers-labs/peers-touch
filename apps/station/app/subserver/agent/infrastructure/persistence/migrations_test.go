@@ -799,6 +799,9 @@ func TestMigrateFencedClientExecutionFailsClosedForLegacyAuthority(t *testing.T)
 		);
 		CREATE TABLE agent_tool_batches (
 			id TEXT PRIMARY KEY,
+			turn_id TEXT NOT NULL,
+			attempt_id TEXT NOT NULL,
+			iteration INTEGER NOT NULL,
 			status TEXT NOT NULL,
 			settled_at DATETIME,
 			updated_at DATETIME NOT NULL
@@ -814,8 +817,8 @@ func TestMigrateFencedClientExecutionFailsClosedForLegacyAuthority(t *testing.T)
 		INSERT INTO agent_client_capability_leases
 			(session_id, actor_id, device_id, revoked_at, updated_at)
 		VALUES ('session-legacy', 'actor-1', 'device-1', NULL, ?);
-		INSERT INTO agent_tool_batches (id, status, settled_at, updated_at)
-		VALUES ('batch-legacy', ?, NULL, ?);
+		INSERT INTO agent_tool_batches (id, turn_id, attempt_id, iteration, status, settled_at, updated_at)
+		VALUES ('batch-legacy', 'turn-legacy', 'attempt-legacy', 1, ?, NULL, ?);
 		INSERT INTO agent_tool_calls
 			(id, tool_call_id, tool_batch_id, fencing_token, status, error_code, deadline, ended_at, updated_at)
 		VALUES ('call-row-legacy', 'call-legacy', 'batch-legacy', 7, ?, '', ?, NULL, ?);

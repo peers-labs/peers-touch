@@ -46,6 +46,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-label={props['aria-label'] ?? label}
       aria-describedby={reason ? `${reasonId} ${props['aria-describedby'] ?? ''}`.trim() : props['aria-describedby']}
       title={reason ?? props.title}
+      onKeyDown={event => {
+        if (!allowed && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+          event.preventDefault();
+          return;
+        }
+        props.onKeyDown?.(event);
+      }}
       onClick={event => {
         if (!allowed) { event.preventDefault(); return; }
         (onActivate ?? onClick)?.(event);

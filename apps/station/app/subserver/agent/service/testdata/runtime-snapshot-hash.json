@@ -1,0 +1,122 @@
+[
+  {
+    "name": "minimal-cli",
+    "hash": "0f3db69957ad51f7301d05313556d691dd8d9b0c8b72b80e05e1670a01dcc315",
+    "snapshot": {
+      "provider_record_id": "original-record",
+      "provider_config_version": "7",
+      "execution_selection": {
+        "kind": "EXECUTION_SELECTION_KIND_CLI",
+        "record_id": "original-record",
+        "target_id": "default"
+      }
+    }
+  },
+  {
+    "name": "complete-cli",
+    "hash": "63b10d25023ea0bd72c22dcc21e713ccda660afe5eaceff191bf2a4f0518641d",
+    "snapshot": {
+      "runtime_kind": "RUNTIME_KIND_EXTERNAL_AGENT",
+      "provider_id": "original-provider",
+      "model_id": "original-model",
+      "runtime_profile_id": "original-profile",
+      "provider_record_id": "original-record",
+      "provider_adapter_version": "1",
+      "provider_runtime_kind": "cli",
+      "provider_config_version": "7",
+      "agent_config_version": "3",
+      "external_session_id": "original-session",
+      "external_session_epoch": "9007199254740993",
+      "thinking_mode": "auto",
+      "capabilities": {
+        "snapshot_id": "excluded-by-production-projection",
+        "input": {"text": true, "image": true, "file": true},
+        "output": {"text": true, "structured": true},
+        "runtime": {"streaming": true, "prompt_cache": true, "external_resume": true},
+        "agentic": {"native_tools": true, "local_bridge": true},
+        "limits": {
+          "context_tokens": "131072",
+          "output_tokens": "8192",
+          "attachment_count": 8,
+          "attachment_bytes": "18446744073709551615"
+        },
+        "resolution": [
+          {"capability_id": "text", "resolution": "RUNTIME_CAPABILITY_RESOLUTION_NATIVE"},
+          {"capability_id": "file", "resolution": "RUNTIME_CAPABILITY_RESOLUTION_BRIDGED", "reason_code": "bridge"},
+          {"capability_id": "image", "resolution": "RUNTIME_CAPABILITY_RESOLUTION_DEGRADED", "reason_code": "limited"},
+          {"capability_id": "audio", "resolution": "RUNTIME_CAPABILITY_RESOLUTION_REJECTED", "reason_code": "unavailable"},
+          {"capability_id": "unknown"}
+        ],
+        "provenance": {
+          "discovery_source": "CLI <>& 中文\u2028\u2029",
+          "source_version": "1",
+          "observed_at": "2026-12-06T01:27:55.123456789Z"
+        }
+      },
+      "budget": {
+        "max_attempts": 16,
+        "max_agent_steps": 32,
+        "max_tool_calls": 8,
+        "wall_time_ms": "120000",
+        "max_input_tokens": "8192",
+        "max_output_tokens": "2048",
+        "max_cost": 0.0000001
+      },
+      "tool_approval_recovery": {
+        "source_attempt_id": "original-attempt",
+        "tool_batch_id": "original-batch",
+        "decision_id": "original-decision",
+        "denied_tools": [
+          {"tool_call_id": "original-call", "tool_name": "memory", "capability_id": "memory"}
+        ],
+        "feedback_message_ids": ["original-feedback"]
+      },
+      "execution_selection": {
+        "kind": "EXECUTION_SELECTION_KIND_CLI",
+        "record_id": "original-record",
+        "model_id": "original-model",
+        "target_id": "default"
+      },
+      "hook_snapshot": {
+        "agent_id": "agent",
+        "agent_version": "3",
+        "rules": [
+          {
+            "hook_id": "original-hook",
+            "owner_kind": "station",
+            "owner_ptid": "actor",
+            "version": "2",
+            "updated_at": "2026-12-06T01:27:55.000000001Z",
+            "definition": {
+              "name": "original hook",
+              "enabled": true,
+              "event": "SessionEnd",
+              "failure_policy": "continue",
+              "matcher": {"task_attributes": {"z": "last", "a": "first"}},
+              "actions": [
+                {
+                  "kind": "model",
+                  "arguments_json": "e30=",
+                  "model_selection": {"kind": "EXECUTION_SELECTION_KIND_MODEL", "record_id": "original-http", "model_id": "original-model"},
+                  "timeout_ms": 1000
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "present-default-messages",
+    "hash": "3cad4e65fd622829442cb6f687b6ad2ecff439492961c32baeb9d752443cb586",
+    "snapshot": {
+      "runtime_kind": "RUNTIME_KIND_DIRECT_MODEL",
+      "capabilities": {},
+      "budget": {"max_cost": 0},
+      "tool_approval_recovery": {},
+      "hook_snapshot": {},
+      "execution_selection": {}
+    }
+  }
+]

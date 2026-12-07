@@ -103,8 +103,10 @@ Existing topics retain the runtime/config snapshot they actually used.
 
 **Capabilities**: P01, P04, P05, P09
 
-1. Typing `/` or activating the command control opens one keyboard-operable
-   Commands & Skills palette.
+1. A matching command prefix opens suggestions inside the composer without moving
+   typing focus. A lone `/`, an unknown command or a path remains ordinary text.
+   There is no separate slash toolbar control. Selecting a local command or
+   submitting its exact name opens the corresponding local inspection.
 2. `/help` explains the deterministic command set locally.
 3. `/tools` and `/skills` show the selected Agent's versioned Station snapshot,
    including readiness and unavailable state, without starting a model Turn.

@@ -255,13 +255,16 @@ Desktop Shell
   suggestions never deletes `/`, moves focus away from typing, or selects a
   capability. Tools and skills are shown only for an explicit command in that
   category. Dismissal preserves the draft and does not reopen until it changes.
-- The pending queue is a stack of independent bordered single-line cards, not
-  a grey panel with repeated text. Each card shows one waiting glyph, the
-  message summary on a single ellipsis line, and hover/focus-revealed edit,
+- The pending queue is a borderless, fill-less list inside the composer card,
+  never a stack of boxes. Each row shows one waiting glyph, the
+  message summary on a single ellipsis line, and always-visible edit,
   pause-start (first entry) and delete actions; a compact `Queue · N` header
   with the expand chevron appears only for multiple entries and the collapsed
-  default shows the first card. Actions stay visible on touch pointers and
-  while the queue is paused. The workbench add menu stays compact (≤220px),
+  default shows the first row. Actions use uniform 16px line icons on one
+  shared baseline with relaxed spacing, including touch and paused states.
+  Rows have no border, fill, blur or shadow at rest; hover adds only the
+  Material Elevation contract's quiet wash. The workbench add menu stays compact
+  (≤220px),
   narrower than its host panel and clamped inside the viewport by the overlay
   positioning owner.
 - Attachments remain bound to the owning Agent/topic before send and become readable message metadata after send; they must not disappear merely because the file chooser closed.

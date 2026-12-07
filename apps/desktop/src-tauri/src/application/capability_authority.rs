@@ -3,6 +3,7 @@ use reqwest::Method;
 use serde::Deserialize;
 
 use crate::application::station_runtime::client::{self as station_client, StationClient};
+use crate::contracts::AgentExecutionSelectionInput;
 use crate::error::{AppResult, ErrorCode};
 use crate::model::agent;
 
@@ -116,6 +117,35 @@ pub struct CapabilityReadinessInput {
     pub provider_id: Option<String>,
     #[serde(default, alias = "model_id")]
     pub model_id: Option<String>,
+    #[serde(default, alias = "execution_selection")]
+    pub execution_selection: Option<AgentExecutionSelectionInput>,
+}
+
+impl From<CapabilityReadinessInput> for agent::GetCapabilityReadinessRequest {
+    fn from(input: CapabilityReadinessInput) -> Self {
+        Self {
+            agent_id: input.agent_id.trim().to_string(),
+            runtime_snapshot_id: input.runtime_snapshot_id.unwrap_or_default(),
+            client_capability_session_id: input.client_capability_session_id,
+            provider_id: input.provider_id.unwrap_or_default(),
+            model_id: input.model_id.unwrap_or_default(),
+            execution_selection: input.execution_selection.map(Into::into),
+        }
+    }
+}
+
+impl From<CapabilityReadinessInput> for agent::GetAgentCommandCapabilitySnapshotRequest {
+    fn from(input: CapabilityReadinessInput) -> Self {
+        let request = agent::GetCapabilityReadinessRequest::from(input);
+        Self {
+            agent_id: request.agent_id,
+            runtime_snapshot_id: request.runtime_snapshot_id,
+            client_capability_session_id: request.client_capability_session_id,
+            provider_id: request.provider_id,
+            model_id: request.model_id,
+            execution_selection: request.execution_selection,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -207,13 +237,7 @@ pub fn readiness(
     request::<_, agent::GetCapabilityReadinessResponse>(
         station_client,
         READINESS_PATH,
-        &agent::GetCapabilityReadinessRequest {
-            agent_id: input.agent_id.trim().to_string(),
-            runtime_snapshot_id: input.runtime_snapshot_id.unwrap_or_default(),
-            client_capability_session_id: input.client_capability_session_id,
-            provider_id: input.provider_id.unwrap_or_default(),
-            model_id: input.model_id.unwrap_or_default(),
-        },
+        &agent::GetCapabilityReadinessRequest::from(input),
         token,
         "agent.capabilityReadinessFailed",
     )
@@ -227,13 +251,7 @@ pub fn command_snapshot(
     request::<_, agent::GetAgentCommandCapabilitySnapshotResponse>(
         station_client,
         COMMAND_SNAPSHOT_PATH,
-        &agent::GetAgentCommandCapabilitySnapshotRequest {
-            agent_id: input.agent_id.trim().to_string(),
-            runtime_snapshot_id: input.runtime_snapshot_id.unwrap_or_default(),
-            client_capability_session_id: input.client_capability_session_id,
-            provider_id: input.provider_id.unwrap_or_default(),
-            model_id: input.model_id.unwrap_or_default(),
-        },
+        &agent::GetAgentCommandCapabilitySnapshotRequest::from(input),
         token,
         "agent.commandCapabilitySnapshotFailed",
     )
@@ -738,8 +756,42 @@ mod tests {
 
     use super::{
         decode_request, CapabilityBindingUpsertInput, CapabilityManifestListInput,
-        EncodedRequestInput,
+        CapabilityReadinessInput, EncodedRequestInput,
     };
+
+    #[test]
+    fn readiness_requests_keep_native_execution_identity() {
+        for input_key in ["execution_selection", "executionSelection"] {
+            let value = serde_json::json!({
+                "agent_id": " agent-1 ",
+                "client_capability_session_id": "session-1",
+                input_key: {
+                    "kind": 2, "record_id": "original-record",
+                    "target_id": "default"
+                }
+            });
+            let readiness = agent::GetCapabilityReadinessRequest::from(
+                serde_json::from_value::<CapabilityReadinessInput>(value.clone()).unwrap(),
+            );
+            let command = agent::GetAgentCommandCapabilitySnapshotRequest::from(
+                serde_json::from_value::<CapabilityReadinessInput>(value).unwrap(),
+            );
+            let readiness = agent::GetCapabilityReadinessRequest::decode(
+                readiness.encode_to_vec().as_slice(),
+            ).unwrap();
+            let command = agent::GetAgentCommandCapabilitySnapshotRequest::decode(
+                command.encode_to_vec().as_slice(),
+            ).unwrap();
+            assert_eq!(readiness.agent_id, "agent-1");
+            assert_eq!(readiness.client_capability_session_id.as_deref(), Some("session-1"));
+            assert!(readiness.provider_id.is_empty() && readiness.model_id.is_empty());
+            assert_eq!(command.execution_selection, readiness.execution_selection);
+            let selected = readiness.execution_selection.unwrap();
+            assert_eq!(selected.record_id, "original-record");
+            assert_eq!(selected.target_id, "default");
+            assert!(selected.model_id.is_empty());
+        }
+    }
 
     #[test]
     fn capability_inputs_accept_camel_case() {

@@ -1,0 +1,45 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.provider-resources.en",
+  "module": "agent",
+  "viewpoint": "dynamic-flow",
+  "layout": "sequence",
+  "output": "provider-resources.en.svg",
+  "title": "CLI resources and artifact collection",
+  "canvas": {"width": 1680, "height": 1180},
+  "edgeMeaning": "Prepare, start, receive native ID, collect outputs",
+  "scene": {
+    "participants": [
+      {"id": "agent", "title": "Agent service", "tone": "primary"},
+      {"id": "resource", "title": "Resource Owner", "tone": "state"},
+      {"id": "runtime", "title": "Agent Runtime", "tone": "secondary"},
+      {"id": "cli", "title": "CLI provider", "tone": "secondary"},
+      {"id": "artifact", "title": "Artifact Owner", "tone": "state"}
+    ],
+    "messages": [
+      {"from": "agent", "to": "resource", "label": "Select rules / Skills / files", "at": 1, "style": "primary"},
+      {"from": "resource", "to": "agent", "label": "Versions / bytes / grants", "at": 2, "style": "return"},
+      {"from": "agent", "to": "runtime", "label": "Pin Turn / epoch / binding", "at": 3, "style": "primary"},
+      {"from": "runtime", "to": "resource", "label": "Prepare authorized resources", "at": 4, "style": "primary"},
+      {"from": "resource", "to": "runtime", "label": "Preparation / grant receipt", "at": 5, "style": "return"},
+      {"from": "runtime", "to": "cli", "label": "Submit input; start execution", "at": 6, "style": "secondary"},
+      {"from": "cli", "to": "runtime", "label": "Native session event / ID", "at": 7, "style": "event"},
+      {"from": "runtime", "to": "agent", "label": "Verify identity; bind session", "at": 8, "style": "event"},
+      {"from": "cli", "to": "runtime", "label": "Progress / output candidates", "at": 9, "style": "event"},
+      {"from": "cli", "to": "runtime", "label": "Native run ends; keep session", "at": 10, "style": "return"},
+      {"from": "runtime", "to": "resource", "label": "Read authorized output / deps", "at": 11, "style": "primary"},
+      {"from": "resource", "to": "runtime", "label": "Bytes / MIME / size / digest", "at": 12, "style": "return"},
+      {"from": "runtime", "to": "artifact", "label": "Import verified output / deps", "at": 13, "style": "secondary"},
+      {"from": "artifact", "to": "agent", "label": "Artifact ID / version / events", "at": 14, "style": "event"},
+      {"from": "runtime", "to": "agent", "label": "Commit Agent Turn / artifacts", "at": 15, "style": "event"},
+      {"from": "runtime", "to": "cli", "label": "Clean Turn; keep resume state", "at": 16, "style": "secondary"}
+    ],
+    "fragments": [
+      {"kind": "region", "label": "Prepare", "startAt": 1, "endAt": 5, "tone": "primary"},
+      {"kind": "region", "label": "Execute", "startAt": 6, "endAt": 10, "tone": "secondary"},
+      {"kind": "region", "label": "Collect", "startAt": 11, "endAt": 14, "tone": "primary"},
+      {"kind": "region", "label": "Finish", "startAt": 15, "endAt": 16, "tone": "secondary"}
+    ]
+  }
+}

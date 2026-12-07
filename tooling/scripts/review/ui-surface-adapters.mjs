@@ -4,6 +4,7 @@ import {
 const tag = node => node.tagName.getText();
 const styleAudits = new WeakMap();
 const adapterAudits = new WeakMap();
+const hookAudits = new WeakMap();
 
 function verifyChain(root, host) {
   for (let i = 0; i < host.entryChain.length - 1; i++) {
@@ -73,6 +74,8 @@ function hookObject(node, checker, relative, references) {
 }
 
 function verifyHooks(expression, checker, surface, relative) {
+  const protectedClasses = JSON.stringify(surface.protectedClasses);
+  if (hookAudits.get(expression) === protectedClasses) return;
   const references = new Map();
   for (const attribute of expression.attributes.properties) {
     if (ts.isJsxSpreadAttribute(attribute)) reject('UI_SURFACE_HOOKS_INVALID', `${relative}: spread props`);
@@ -100,6 +103,12 @@ function verifyHooks(expression, checker, surface, relative) {
       }
     }
   }
+  // Inline hook literals have no const binding that can escape. Only scan
+  // identifiers when hookObject actually registered a referenced declaration.
+  if (references.size === 0) {
+    hookAudits.set(expression, protectedClasses);
+    return;
+  }
   visit(expression.getSourceFile(), node => {
     if (!ts.isIdentifier(node)) return;
     const allowed = references.get(checker.getSymbolAtLocation(node));
@@ -107,6 +116,7 @@ function verifyHooks(expression, checker, surface, relative) {
       reject('UI_SURFACE_HOOKS_INVALID', `${relative}: hook object escapes its declaration and shared prop`);
     }
   });
+  hookAudits.set(expression, protectedClasses);
 }
 
 function verifyAdapter(root, surface, host) {

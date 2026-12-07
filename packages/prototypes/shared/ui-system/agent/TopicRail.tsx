@@ -531,7 +531,7 @@ function TopicRow({
     <Icon iconId="hash" size={14} className="pa-topic-row__glyph" />
   );
   const title = (
-    <Text truncate className="pa-topic-row__title">{topic.title}</Text>
+    <Text truncate title={topic.title} className="pa-topic-row__title">{topic.title}</Text>
   );
 
   // Rename owns an inline field inside a plain layout container: the

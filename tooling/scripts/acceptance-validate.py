@@ -2154,9 +2154,17 @@ def validate_gate_catalog(
     *,
     acceptance_root: Path | None = None,
 ) -> None:
-    environment_root = (
-        acceptance_root or REPO_ROOT / "tooling" / "acceptance"
-    ) / "environments"
+    root = acceptance_root or REPO_ROOT / "tooling" / "acceptance"
+    environment_root = root / "environments"
+    registry_path = root / "registry.yaml"
+    if registry_path.is_file():
+        rules = load(registry_path).get("rules", [])
+        rule_ids: set[str] = set()
+        for rule in rules:
+            rule_id = rule.get("id")
+            require(isinstance(rule_id, str) and rule_id.strip(), "impact rule id is required")
+            require(rule_id not in rule_ids, f"duplicate impact rule id: {rule_id}")
+            rule_ids.add(rule_id)
     allowed_environments = BUILTIN_GATE_ENVIRONMENTS | {
         path.stem for path in environment_root.glob("*.yaml") if path.is_file()
     }

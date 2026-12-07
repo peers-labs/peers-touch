@@ -3,11 +3,106 @@
 from __future__ import annotations
 
 import unittest
+import io
+import json
+import os
 from copy import deepcopy
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tooling.acceptance.gates.agent.chat_dashboard_session import ChatDashboardSession
+
+
+class DashboardTransportTests(unittest.TestCase):
+    def session(self):
+        read_fd, write_fd = os.pipe()
+        output = os.fdopen(read_fd, "rb", buffering=0)
+        self.addCleanup(output.close)
+        self.addCleanup(os.close, write_fd)
+        requests = []
+        responder = [None]
+
+        class Input(io.StringIO):
+            def write(inner, value):
+                request = json.loads(value)
+                requests.append(request)
+                if responder[0] is not None:
+                    response = responder[0](request)
+                    os.write(write_fd, json.dumps(response).encode() + b"\n")
+                return super().write(value)
+
+        session = ChatDashboardSession(SimpleNamespace(screenshots={}))
+        session.process = SimpleNamespace(stdin=Input(), stdout=output)
+        return session, write_fd, requests, responder
+
+    def test_timeout_refuses_cleanup_dispatch_until_original_response_is_drained(self):
+        session, _, requests, _ = self.session()
+        original = {"revision": "7", "grants": []}
+        session.model_access_fixtures["provider"] = {"original": original}
+        with patch("tooling.acceptance.gates.agent.chat_dashboard_session.CALL_TIMEOUT_SECONDS", 0.002):
+            with self.assertRaisesRegex(Exception, "response is pending"):
+                session.call("mutation")
+        with self.assertRaisesRegex(Exception, "further dispatch is refused"):
+            session.call("cleanup-native-cli")
+        self.assertEqual([request["action"] for request in requests], ["mutation"])
+        self.assertIs(session.model_access_fixtures["provider"]["original"], original)
+        self.assertEqual(session.pending_request, {"requestId": 1, "action": "mutation"})
+
+    def test_late_success_cannot_be_credited_to_failed_cleanup(self):
+        session, write_fd, requests, responder = self.session()
+        with patch("tooling.acceptance.gates.agent.chat_dashboard_session.CALL_TIMEOUT_SECONDS", 0.002):
+            with self.assertRaises(Exception):
+                session.call("mutation")
+        os.write(write_fd, b'{"requestId":1,"ok":true,"value":{"created":true}}\n')
+        responder[0] = lambda request: {
+            "requestId": request["requestId"], "ok": False, "error": "cleanup conflict",
+        }
+        with self.assertRaisesRegex(Exception, "cleanup conflict"):
+            session.call("cleanup-native-cli")
+        self.assertEqual([request["requestId"] for request in requests], [1, 2])
+        self.assertEqual(session.late_responses, [{
+            "requestId": 1, "action": "mutation", "ok": True, "error": None,
+        }])
+        self.assertIsNone(session.pending_request)
+
+    def test_partial_response_keeps_original_deadline_and_bytes(self):
+        session, write_fd, requests, responder = self.session()
+        os.write(write_fd, b'{"requestId":1,"ok":')
+        with patch("tooling.acceptance.gates.agent.chat_dashboard_session.CALL_TIMEOUT_SECONDS", 0.002):
+            with self.assertRaisesRegex(Exception, "response is pending"):
+                session.call("mutation")
+        self.assertEqual(session.response_buffer, b'{"requestId":1,"ok":')
+        os.write(write_fd, b'true,"value":null}\n')
+        responder[0] = lambda request: {
+            "requestId": request["requestId"], "ok": True, "value": {"cleaned": True},
+        }
+        self.assertEqual(session.call("cleanup"), {"cleaned": True})
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(session.response_buffer, b"")
+
+    def test_foreign_response_quarantines_transport_before_further_mutation(self):
+        session, _, requests, responder = self.session()
+        responder[0] = lambda request: {"requestId": request["requestId"] + 1, "ok": True}
+        with self.assertRaisesRegex(Exception, "identity differs"):
+            session.call("mutation")
+        with self.assertRaisesRegex(Exception, "quarantined"):
+            session.call("cleanup")
+        self.assertEqual(len(requests), 1)
+        self.assertIsNotNone(session.pending_request)
+
+    def test_failed_cleanup_reply_preserves_fixture_and_transport_for_retry(self):
+        session, _, requests, responder = self.session()
+        session.native_cli_prepared = True
+        responder[0] = lambda request: {
+            "requestId": request["requestId"], "ok": False, "error": "cleanup conflict",
+        }
+        original_process = session.process
+        with self.assertRaisesRegex(Exception, "cleanup conflict"):
+            session.stop()
+        self.assertIs(session.process, original_process)
+        self.assertTrue(session.native_cli_prepared)
+        self.assertFalse(session.process.stdin.closed)
+        self.assertEqual([request["action"] for request in requests], ["cleanup-native-cli"])
 
 
 class DashboardRestorationTests(unittest.TestCase):

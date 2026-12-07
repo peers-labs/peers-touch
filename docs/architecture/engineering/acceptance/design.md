@@ -708,6 +708,17 @@ cleanup:
   container isolation。
 - 最终 `PROVEN` 要求 clean commit、remote source digest、binary SHA-256 与运行进程
   identity 一致；dirty source 只允许诊断并保持 `PARTIAL/UNPROVEN`。
+- 本机开发验证由 Runner 将选定的 development 策略交给原 Provisioner；
+  服务记录保留实际 HEAD 和完整 workspace digest。仅有 `dirty` 标记或远端
+  未提交源码不能准入，development 记录也不能成为正式 proof。
+  本机 Station 的原启动 Owner 在编译前后核对同一摘要，并让实际运行进程
+  通过版本接口回报；缺失或不同的运行摘要拒绝准入，不能用当前目录替旧进程作证。
+- 明确选择本机 Linux 开发验证时，原 Native Runtime Binding 复用本地
+  Make 启动、源码身份、服务绑定与反向清理。它为整个 Suite 创建独立
+  Xvfb/Openbox 会话，验证实际显示与所持进程，所有客户端仅使用该显示。
+  文件准备和读取限制在已绑定客户端的目录内。该路径只接受 development
+  策略，记录虚拟显示身份；它不能替代 D-15 的正式 Xorg Cell 资格或产生
+  Linux 平台的正式证明。
 - Remote proof 只接受 Git 可寻址 clean commit。未提交修改不进入远端 source sync，
   也不得通过 rsync/tar overlay 绕过 source identity。
 - 每个 cell 必须独占 GUI session lease。同一 session 的并发 Gate fail closed。

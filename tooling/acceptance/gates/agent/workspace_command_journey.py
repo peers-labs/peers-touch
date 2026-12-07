@@ -72,10 +72,13 @@ def _matches_shell_command(call, command, args):
     return type(timeout) is int and limits["minimum"] <= timeout <= limits["maximum"]
 
 
-def _turn_evidence(runner, turn):
-    return runner.harness("getFoundationTurnEvidence", {
+def _turn_evidence(runner, turn, *, timeout=None):
+    payload = {
         "turnId": turn["turnId"], "conversationId": turn["conversationId"],
-    })
+    }
+    if timeout is None:
+        return runner.harness("getFoundationTurnEvidence", payload)
+    return runner.harness("getFoundationTurnEvidence", payload, timeout=timeout)
 
 
 def _read_calls(runner, turn):
@@ -135,17 +138,17 @@ def _verify_tool_card_motion(runner, item, require):
           const message = row.closest('[data-pt-agent-message="assistant"]');
           const diag = message?.querySelector('.sc-diag');
           const groupRoot = row.closest('[data-pt-agent-tool-call-group]');
-          const name = row.querySelector('.sc-tool-item__name');
+          const name = row.querySelector('.ptc-agent-tool-call-name');
           const x = element => element?.getBoundingClientRect().left;
           const visual = {
             authorX: x(message?.querySelector('.sc-assistant-message__name')),
             diagnosticX: x(diag?.querySelector('.sc-diag__title')),
-            toolX: x(name), bodyX: x(row.querySelector('.sc-tool-item__body')),
+            toolX: x(name), bodyX: x(row.querySelector('.ptc-agent-tool-call-body')),
             singleDisclosure: group === toggle,
             groupBorder: getComputedStyle(groupRoot).borderTopWidth,
             groupBackground: getComputedStyle(groupRoot).backgroundColor,
             diagnosticBorder: diag ? getComputedStyle(diag).borderTopWidth : null,
-            outcomeBackground: getComputedStyle(row.querySelector('.sc-tool-item__outcome')).backgroundColor,
+            outcomeBackground: getComputedStyle(row.querySelector('.ptc-agent-tool-call-status')).backgroundColor,
           };
           const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
           let scroller = toggle.parentElement;

@@ -7,6 +7,11 @@ peers:
           enable: true
           default: true
           dsn: "file:/tmp/peers-touch-local.db?_fk=1&_journal_mode=WAL&_busy_timeout=10000"
+        - name: groupcall
+          driver: sqlite
+          enable: true
+          default: false
+          dsn: "file:/tmp/peers-touch-local.db.groupcall?_fk=1&_journal_mode=WAL&_busy_timeout=10000"
         - name: sqlite
           driver: sqlite
           enable: true

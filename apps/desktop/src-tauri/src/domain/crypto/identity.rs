@@ -25,6 +25,7 @@ pub fn ed25519_verifying_to_x25519_public(
 // OS keyring / filesystem persistence
 // ---------------------------------------------------------------------------
 
+#[cfg(not(test))]
 const CRYPTO_SERVICE: &str = "peers-touch.desktop.crypto";
 const ACTOR_IDENTITY_ROOT_ENV: &str = "PEERS_ACTOR_IDENTITY_ROOT";
 const STORAGE_ROOT_ENV: &str = "PEERS_STORAGE_ROOT";
@@ -93,13 +94,32 @@ fn identity_file(identity_key_ref: &str) -> Option<PathBuf> {
     identity_file_root().get().map(|root| {
         root.join("identity-keys")
             .join(identity_key_file_name(identity_key_ref))
-    })
+    }).or_else(|| test_identity_file(identity_key_ref))
 }
 
+#[cfg(not(test))]
+fn test_identity_file(_identity_key_ref: &str) -> Option<PathBuf> {
+    None
+}
+
+#[cfg(test)]
+fn test_identity_file(identity_key_ref: &str) -> Option<PathBuf> {
+    Some(std::env::temp_dir()
+        .join(format!("peers-touch-test-identity-{}", std::process::id()))
+        .join("identity-keys")
+        .join(identity_key_file_name(identity_key_ref)))
+}
+
+#[cfg(not(test))]
 fn keyring_entry(identity_key_ref: &str) -> Result<keyring::Entry, CryptoError> {
     let user = format!("identity-key:{identity_key_ref}");
     keyring::Entry::new(CRYPTO_SERVICE, &user)
         .map_err(|e| CryptoError::KeyringAccess(e.to_string()))
+}
+
+#[cfg(test)]
+fn keyring_entry(_identity_key_ref: &str) -> Result<keyring::Entry, CryptoError> {
+    panic!("identity tests must not access the OS keychain");
 }
 
 #[cfg(unix)]
@@ -158,6 +178,7 @@ pub fn store_identity_key(identity_key_ref: &str, seed: &[u8; 32]) -> Result<(),
     Ok(())
 }
 
+#[cfg(not(test))]
 fn load_keyring_identity(identity_key_ref: &str) -> Result<Option<IdentityKeyPair>, CryptoError> {
     let entry = keyring_entry(identity_key_ref)?;
     match entry.get_password() {
@@ -168,6 +189,11 @@ fn load_keyring_identity(identity_key_ref: &str) -> Result<Option<IdentityKeyPai
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(e) => Err(CryptoError::KeyringAccess(e.to_string())),
     }
+}
+
+#[cfg(test)]
+fn load_keyring_identity(_identity_key_ref: &str) -> Result<Option<IdentityKeyPair>, CryptoError> {
+    Ok(None)
 }
 
 pub fn load_identity_key(identity_key_ref: &str) -> Result<Option<IdentityKeyPair>, CryptoError> {
@@ -460,6 +486,18 @@ mod tests {
         assert!(load_scoped_identity_key("actor:test", &path)
             .expect("missing scoped identity")
             .is_none());
+    }
+
+    #[test]
+    fn test_identity_carrier_preserves_seed_after_cache_eviction_and_delete() {
+        let _guard = crate::infrastructure::storage::test_storage_env_lock();
+        let reference = format!("actor:test-isolation:{}", ulid::Ulid::new());
+        assert!(load_identity_key(&reference).unwrap().is_none());
+        store_identity_key(&reference, &[23; 32]).unwrap();
+        identity_cache().lock().unwrap().remove(&reference);
+        assert_eq!(load_identity_key(&reference).unwrap().unwrap().seed_bytes(), [23; 32]);
+        delete_identity_key(&reference).unwrap();
+        assert!(load_identity_key(&reference).unwrap().is_none());
     }
 
     #[test]

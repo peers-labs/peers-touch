@@ -45,6 +45,129 @@ const approvalRequired = {
 };
 
 describe('toolRuntime projection authority', () => {
+  it('preserves full uint64 approval CAS through original decision submission and native ACK', async () => {
+    const revision = '9007199254740993';
+    toolRuntime.consume({ ...approvalRequired, data: {
+      ...approvalRequired.data, decisionRevision: revision,
+      approvalContext: 'Original large revision approval',
+    } });
+    submitAgentToolDecision.mockResolvedValue({
+      accepted: true, approval_id: 'approval-1', tool_call_id: 'tool-call-1',
+      decision_id: 'decision-generated-1', approved: true,
+      idempotency_key: 'decision-generated-1', payload_hash: 'original',
+      decision_revision: 9007199254740994,
+      decision_revision_decimal: '9007199254740994',
+    });
+    await toolRuntime.submitDecision('tool-call-1', true);
+    expect(submitAgentToolDecision).toHaveBeenCalledWith(expect.objectContaining({
+      approval_id: 'approval-1', expected_revision: revision,
+    }));
+    expect(toolRuntime.getProjection('tool-call-1')).toMatchObject({
+      decisionRevision: '9007199254740994', status: 'approved',
+      approvalContext: 'Original large revision approval',
+    });
+  });
+
+  it('rejects rounded or noncanonical approval revisions and compares exact decimal versions numerically', () => {
+    const original = reduceToolProjection({}, { ...approvalRequired, data: {
+      ...approvalRequired.data, decisionRevision: '9007199254740993',
+    } });
+    for (const revision of [9007199254740992, '09007199254740993', '18446744073709551616', '-1']) {
+      expect(reduceToolProjection(original, { ...approvalRequired, data: {
+        ...approvalRequired.data, decisionRevision: revision,
+      } })).toBe(original);
+    }
+    const newer = reduceToolProjection(original, { ...approvalRequired, data: {
+      ...approvalRequired.data, decisionRevision: '10000000000000000',
+    } });
+    expect(newer['tool-call-1'].decisionRevision).toBe('10000000000000000');
+    expect(reduceToolProjection(newer, { ...approvalRequired, data: {
+      ...approvalRequired.data, decisionRevision: '9007199254740993',
+    } })).toBe(newer);
+  });
+
+  it('resolves newer cross-width decimal revisions and refuses an older presentation', () => {
+    const source = {
+      id: 'tool-call-1', name: 'filesystem.read', args: '{}',
+      status: 'approval_required' as const, pending: true,
+      decisionRevision: '9007199254740993',
+    };
+    const projection: ToolProjection = {
+      toolCallId: source.id, toolName: source.name, turnId: 'turn-1',
+      arguments: source.args, status: 'approved', pending: false,
+      decisionRevision: '10000000000000000',
+    };
+    const resolved = resolveToolCallProjection(source, projection);
+    expect(resolved).toMatchObject({
+      id: source.id, name: source.name, status: 'approved',
+      decisionRevision: '10000000000000000',
+    });
+    expect(resolveToolCallProjection(resolved, {
+      ...projection, status: 'approval_required', pending: true,
+      decisionRevision: source.decisionRevision,
+    })).toBe(resolved);
+  });
+
+  it('fills the original terminal device across decimal widths without replacing receipt bytes', () => {
+    const source = {
+      id: 'file-call', name: 'local_file_edit', args: '{"path":"summary.md"}',
+      result: '{"path":"summary.md","bytes":"original"}',
+      status: 'success' as const, pending: false,
+      decisionRevision: '9007199254740993',
+    };
+    const projection: ToolProjection = {
+      toolCallId: source.id, toolName: source.name, turnId: 'turn-1',
+      arguments: '{"path":"[REDACTED]"}', result: '{"bytes":"diagnostic"}',
+      status: 'success', pending: false, decisionRevision: '10000000000000000',
+      executionOwner: ToolExecutionOwner.CLIENT_CAPABILITY, targetDeviceId: 'device-1',
+    };
+    expect(resolveToolCallProjection(source, projection)).toEqual({
+      ...source, executionOwner: projection.executionOwner, targetDeviceId: 'device-1',
+    });
+    const newer = { ...source, decisionRevision: projection.decisionRevision };
+    expect(resolveToolCallProjection(newer, {
+      ...projection, decisionRevision: source.decisionRevision,
+    })).toBe(newer);
+  });
+
+  it('refuses cached approval with a missing or rounded revision until authoritative diagnostics restore it', async () => {
+    for (const revision of [undefined, 9007199254740992, '09007199254740993']) {
+      toolRuntime.reset();
+      const source = {
+        id: 'tool-call-1', name: 'filesystem.read', args: '{}',
+        status: 'approval_required' as const, pending: true,
+        approvalId: 'approval-1', decisionRevision: revision,
+      };
+      toolRuntime.reduceToolCalls([source], {
+        event: 'progress',
+        data: { turnId: 'turn-1', toolCallId: source.id },
+      });
+      expect(toolRuntime.getProjection(source.id)).toBeUndefined();
+      await expect(toolRuntime.submitDecision(source.id, true))
+        .rejects.toThrow('agent.toolDecisionUnavailable');
+      expect(submitAgentToolDecision).not.toHaveBeenCalled();
+    }
+    exportAgentTurnDiagnostics.mockResolvedValue({
+      replay: {
+        turnId: 'turn-1',
+        toolCalls: [{
+          toolCallId: 'tool-call-1', toolName: 'filesystem.read',
+          status: AgentToolCallStatus.WAITING_APPROVAL,
+          approvalId: 'approval-1', decisionRevision: 18446744073709551615n,
+        }],
+      },
+    });
+    await toolRuntime.reconcileMessages([{
+      turnId: 'turn-1', toolCalls: [{
+        id: 'tool-call-1', name: 'filesystem.read', status: 'approval_required',
+        pending: true, approvalId: 'approval-1',
+      }],
+    }]);
+    expect(toolRuntime.getProjection('tool-call-1')).toMatchObject({
+      status: 'approval_required', decisionRevision: '18446744073709551615',
+    });
+  });
+
   it('keeps signed execution counters on their original tool and rejects stale progress', () => {
     let state: ToolProjectionState = {};
     for (const id of ['call-1', 'call-2']) {
@@ -204,6 +327,7 @@ describe('toolRuntime projection authority', () => {
           errorCode: '',
           executionOwner: ToolExecutionOwner.CLIENT_CAPABILITY,
           approvalPolicy: 'manual',
+          approvalContext: 'Original native PermissionRequest context',
           manifestId: 'filesystem.read',
           manifestVersion: '1',
           bindingId: 'binding-1',
@@ -237,6 +361,7 @@ describe('toolRuntime projection authority', () => {
       payloadHash: 'payload-1',
       executionOwner: ToolExecutionOwner.CLIENT_CAPABILITY,
       approvalPolicy: 'manual',
+      approvalContext: 'Original native PermissionRequest context',
       manifestId: 'filesystem.read',
       manifestVersion: '1',
       bindingId: 'binding-1',
@@ -244,6 +369,35 @@ describe('toolRuntime projection authority', () => {
       readinessSnapshotId: 'readiness-1',
       targetDeviceId: 'device-1',
     });
+  });
+
+  it('retains the original approval context through decision and settlement without borrowing another approval', () => {
+    const waiting = reduceToolProjection({}, { ...approvalRequired, data: {
+      ...approvalRequired.data, approvalContext: 'Original permission explanation',
+    } });
+    expect(resolveToolCallProjection({ id: 'tool-call-1', name: 'filesystem.read' },
+      waiting['tool-call-1']).approvalContext).toBe('Original permission explanation');
+    const approved = reduceToolProjection(waiting, { event: 'tool_approval_decision', data: {
+      toolCallId: 'tool-call-1', decisionId: 'decision-1', decisionRevision: 1, approved: true,
+    } });
+    const completed = reduceToolProjection(approved, { event: 'tool_result', data: {
+      toolCallId: 'tool-call-1', content: 'original result',
+    } });
+    expect(completed['tool-call-1'].approvalContext).toBe('Original permission explanation');
+    const replacement = reduceToolProjection(waiting, { ...approvalRequired, data: {
+      ...approvalRequired.data, approvalId: 'another-approval', decisionRevision: 2,
+    } });
+    expect(replacement['tool-call-1'].approvalContext).toBeUndefined();
+  });
+
+  it('retains equal approval rows but publishes newly recovered original context', () => {
+    const state = reduceToolProjection({}, approvalRequired);
+    const prior = state['tool-call-1'];
+    expect(reconcileToolProjectionState(state, [{ ...prior }])).toBe(state);
+    const recovered = reconcileToolProjectionState(state, [{ ...prior, approvalContext: 'Recovered explanation' }]);
+    expect(recovered).not.toBe(state);
+    expect(recovered['tool-call-1'].approvalContext).toBe('Recovered explanation');
+    expect(reconcileToolProjectionState(recovered, [{ ...recovered['tool-call-1'] }])).toBe(recovered);
   });
 
   it('hydrates a live approval proposal from authoritative Turn diagnostics', async () => {

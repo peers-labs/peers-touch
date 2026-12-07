@@ -1439,3 +1439,5 @@ export * from './attachmentFileType.js';
 export * from './attachmentPreview.js';
 export * from './imagePreviewGeometry.js';
 export * from './chatImageObjectUrlCache.js';
+export * from './originalArtifact.js';
+export * from './originalHtmlPreview.js';

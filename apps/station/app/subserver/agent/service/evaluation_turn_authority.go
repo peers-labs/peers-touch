@@ -24,12 +24,7 @@ func (s *TurnService) resolveTurnRuntimeSnapshot(
 				nil,
 			)
 		}
-		return s.admissionResolver.Resolve(
-			ctx,
-			config.ActorID,
-			config.Provider,
-			config.Model,
-		)
+		return s.resolveSelectedRuntime(ctx, config)
 	}
 	pinned := proto.Clone(config.PinnedRuntimeSnapshot).(*model.RuntimeSnapshot)
 	if pinned.GetRuntimeKind() != model.RuntimeKind_RUNTIME_KIND_DIRECT_MODEL ||
@@ -67,6 +62,7 @@ func (s *TurnService) resolveTurnRuntimeSnapshot(
 		ProviderID:            pinned.GetProviderId(),
 		ModelID:               pinned.GetModelId(),
 		ProviderConfigVersion: pinned.GetProviderConfigVersion(),
+		ExecutionSelection:    cloneExecutionSelection(pinned.GetExecutionSelection()),
 		Capabilities: proto.Clone(
 			pinned.GetCapabilities(),
 		).(*model.RuntimeCapabilitySnapshot),

@@ -1,0 +1,29 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: false
+  modules-download-mode: readonly
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - bodyclose
+    - sqlclosecheck
+    - rowserrcheck
+    - noctx
+    - contextcheck
+    - fatcontext
+  settings:
+    govet:
+      enable:
+        - lostcancel
+    staticcheck:
+      checks:
+        - "SA*"
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

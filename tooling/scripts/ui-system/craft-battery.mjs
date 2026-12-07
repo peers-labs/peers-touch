@@ -319,6 +319,17 @@ export function craftBatterySource(rootSelector) {
       }
     });
 
+    // Composer actions use the writing radius with the IconButton's zero inset.
+    root.querySelectorAll('.pt-icon-button[data-appearance="composer"]').forEach(el => {
+      if (!visible(el)) return;
+      const s = cs(el);
+      const radius = parseFloat(s.getPropertyValue('--pt-composer-radius'));
+      if (!Number.isFinite(radius) ||
+          Math.abs(parseFloat(s.borderTopLeftRadius) - radius) > 0.5 ||
+          Math.abs(parseFloat(s.paddingLeft)) > 0.5)
+        flag('composer-action-geometry', describe(el));
+    });
+
     // Writing insets must survive the embedded primitive's specificity.
     root.querySelectorAll('.sk-composer-input, [data-pt-text-input="chat-composer"]').forEach(input => {
       if (!visible(input)) return;
@@ -820,8 +831,12 @@ export function craftBatterySource(rootSelector) {
       }
     }
     for (const row of document.querySelectorAll('.pt-conversation-index-row')) {
-      if (visible(row) && Math.abs(box(row).height - 34) > .5)
-        flag('conversation-index-row-height', describe(row), { height: box(row).height });
+      if (!visible(row)) continue;
+      const height = box(row).height;
+      const layoutHeight = row.offsetHeight;
+      if (!Number.isFinite(height) || !Number.isFinite(layoutHeight) ||
+          Math.abs(height - 34) > .5 || Math.abs(layoutHeight - 34) > .5)
+        flag('conversation-index-row-height', describe(row), { height, layoutHeight });
     }
 
     return {

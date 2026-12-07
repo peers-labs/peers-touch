@@ -413,7 +413,8 @@ func (s *TurnService) commitContinuationProviderInput(ctx context.Context, confi
 				return invalidToolState("continuation dispatch budget is unavailable")
 			}
 			result := tx.Model(&persistence.AgentTurn{}).
-				Where(fmt.Sprintf("id = ? AND %s < ?", column), config.TurnID, limit).
+				Where(fmt.Sprintf("id = ? AND %s < ? AND (process_source IS NULL OR "+
+					"provider_attempt_count < process_provider_limit)", column), config.TurnID, limit).
 				Updates(map[string]interface{}{
 					"provider_attempt_count": gorm.Expr("provider_attempt_count + 1"),
 					column:                   gorm.Expr(column + " + 1"),

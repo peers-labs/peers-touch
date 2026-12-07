@@ -39,7 +39,7 @@
 | 安装/登录有独立模态：CliInstallGuideModal、CliLoginModal；错误信封可判定「需要安装 / 需要登录」 | `web/src/components/CliInstallGuideModal.tsx`、`CliLoginModal.tsx`、`utils/cliInstallGuide.ts`（`cliInstallGuideFromError`/`cliLoginRequiredFromError`） |
 | 运行时配置三层：**Executor / Model / Thinking effort / Fallback**；模型从属于执行器（`getRuntimeModels` 发现） | `RuntimeConfigSelector.tsx`、`dialogueRuntimeModelSelection.ts`、`services/codingApi.ts getRuntimeModels` |
 | 持久化两级：Agent Profile 存默认；会话内 composer 的 runtime pill 可覆盖当前 session（`setDialogueSessionRuntimeConfig`） | `components/ChatInput.tsx` L6709-6778；`pages/AgentProfilePage.tsx`；`services/dialogueRuntimeApi.ts` |
-| 部分执行器走「provider profile」托管凭据（LLMBox 配额在侧栏可见），其余使用 CLI 自身登录态 | `useDialogueRuntimeModelDiscovery.ts` L82-166（`dialogueCodingExecutorUsesProviderProfiles`/`SupportsLLMBoxProvider`） |
+| 部分执行器走「provider profile」托管凭据，其余使用 CLI 自身登录态 | `useDialogueRuntimeModelDiscovery.ts` L82-166（`dialogueCodingExecutorUsesProviderProfiles`） |
 | 普通界面只呈现「终端图标 + 模型名 + effort(High) + ⌄」，Executor/Fallback 在点开后的层级里 | live 截图 + `ChatInput.tsx` 运行时弹层 |
 
 ## 4. Peers 目标模型
@@ -114,7 +114,7 @@ executors:
 2. **P0 普通界面瘦身**：Profile Runtime 只留质量档位；composer pill 文案改为「自动/更强（由 <模型> 驱动，高级可见模型名）」；错误卡接入 bootstrap 态。
 3. **P1 多执行器自动发现 + 能力门控**：claude-code/traex 等已装即用；附件/plan 能力按矩阵启用。
 4. **P1 会话级覆盖与 Agent 默认持久化**（两级配置合同）。
-5. **P2 托管凭据通道（LLMBox 式 provider profile）**：免登录开箱即用的配额体验。
+5. **P2 托管凭据通道（provider profile）**：免登录开箱即用的配额体验。
 6. **P2 高级模式**：执行器/模型/fallback/直连 provider 收敛到开发者设置。
 
 ## 6. 对原型的影响（待本设计确认后再改原型）

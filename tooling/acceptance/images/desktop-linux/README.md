@@ -4,7 +4,7 @@ This image provides the supported userland for `desktop-linux-native`:
 
 - Ubuntu 24.04 base pinned by OCI digest.
 - WebKitGTK 4.1 and the Tauri Linux build dependencies.
-- Node, pnpm, Rust 1.95.0, Cargo, Python, and protobuf build tools. The pinned
+- Node, pnpm, Go 1.26.0, Rust 1.95.0, Cargo, Python, and protobuf build tools. The pinned
   Cua worker's shared crates require Rust 1.95; the image selects that compiler
   for both the worker and Desktop before the immutable build starts.
 - Chrome for Testing with a pinned version and archive SHA-256, installed under
@@ -61,6 +61,12 @@ The native binary build prepares the pinned official Cua worker through the
 same producer used by Desktop development before Cargo consumes its resources.
 Its verified worker and manifest are copied into the run's native resource
 directory before source cleanup; the launched app reads that resource pair.
+The same build invokes the canonical Go native runtime producer for Linux amd64.
+It copies the original helper into the run's `lib/peers-touch-desktop/native-runtime`
+directory before Cargo binds that exact executable against its target. The
+producer records the copied SHA-256 and target in the Cell's owned state.
+Container identity is passed from readiness to manifest readback, retaining the
+same Profile-selected container throughout its lifecycle.
 Persistent Git and build caches are outside run directories and are never
 mounted into source identity checks. The pinned pnpm payload lives in the
 immutable image under `COREPACK_HOME`; mutable XDG cache state cannot replace

@@ -1,0 +1,13 @@
+.ptc-ai-settings { min-width: 0; padding: 16px; max-width: 1040px; margin: 0 auto; background: var(--pt-canvas); }
+.ptc-ai-settings-form { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+.ptc-ai-settings > [role="alert"], .ptc-ai-settings > [role="status"] { margin-bottom: 16px; }
+.ptc-ai-settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; }
+.ptc-ai-settings-credential { margin-top: 24px; }
+.ptc-ai-settings-input { padding-top: 12px; min-height: 210px; }
+.ptc-ai-settings-input > label { display: block; margin-bottom: 8px; }
+.ptc-ai-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.ptc-ai-settings-files { padding: 0; margin: 8px 0; list-style: none; }
+.ptc-ai-settings-files > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+@media (max-width: 640px) {
+  .ptc-ai-settings-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

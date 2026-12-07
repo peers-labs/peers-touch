@@ -46,7 +46,7 @@ func buildEchoPackage(t *testing.T) string {
 		t.Skip("subprocess tests unix-only")
 	}
 	_, thisFile, _, _ := runtime.Caller(0)
-	echoSrc := filepath.Join(filepath.Dir(thisFile), "..", "pluginruntime", "testdata", "echo", "main.go")
+	echoSrc := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "infrastructure", "pluginruntime", "testdata", "echo", "main.go")
 
 	src := filepath.Join(t.TempDir(), "echo-pkg", "bin")
 	if err := os.MkdirAll(src, 0o700); err != nil {

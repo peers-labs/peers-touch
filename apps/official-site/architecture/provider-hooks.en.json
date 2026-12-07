@@ -1,0 +1,14 @@
+{
+  "canonicalSpec": "docs/architecture/domains/agent/provider-hooks.en.diagram.json",
+  "locale": "en",
+  "status": "Accepted design · Agent Hooks implemented in source; native acceptance pending",
+  "intro": "One Agent lifecycle vocabulary: input submission, tool gates and results, then the stop decision. This Turn succeeds without a manual approval request; session open and close occur outside it.",
+  "notes": [
+    "Agent → Hooks manages rules, inheritance, Agent selection and run records. Names, payloads and decisions share one contract; adapters translate native protocols.",
+    "SessionStart follows session creation or actual resumption. UserPromptSubmit occurs before each input. Finishing a Turn keeps the session; SessionEnd records actual closure.",
+    "PreToolUse still requires authorization. PermissionRequest occurs only for actual approval requests. Denial never executes the tool; actual success or failure emits PostToolUse or PostToolUseFailure.",
+    "Stop decides before Turn completion. Blocking Stop continues the same Turn. Cancellation or deadline may interrupt any step and cannot be blocked by the normal stop decision.",
+    "PreCompact precedes compaction; SubagentStart / SubagentStop follow child-agent lifecycle. Observation cannot undo completed effects. Artifact checks retain their existing contract.",
+    "Each action has one executor. Replay reads only. Unsupported required gates reject startup; timeout, cancellation, skips and unknown effects remain distinct, with no automatic side-effect retry."
+  ]
+}

@@ -44,21 +44,35 @@ func (s *FeedLogService) ConfigureFederation(signer delivery.Signer, pull FeedPu
 
 func (s *FeedLogService) ChangeSubscription(ctx context.Context, tx delivery.Transaction,
 	subscriber, author string, enabled bool) error {
+	home, authorHome, err := s.resolveSubscriptionStations(ctx, subscriber, author)
+	if err != nil {
+		return err
+	}
+	return s.changeSubscriptionAtStations(ctx, tx, subscriber, author, home, authorHome, enabled)
+}
+
+func (s *FeedLogService) resolveSubscriptionStations(ctx context.Context,
+	subscriber, author string) (string, string, error) {
 	home, err := s.actors.ResolveActorHomeStationPeerID(ctx, subscriber)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	if home != s.localStation {
-		return domain.ErrFeedWriter
+		return "", "", domain.ErrFeedWriter
 	}
 	authorHome, err := s.actors.ResolveActorHomeStationPeerID(ctx, author)
+	return home, authorHome, err
+}
+
+func (s *FeedLogService) changeSubscriptionAtStations(ctx context.Context, tx delivery.Transaction,
+	subscriber, author, home, authorHome string, enabled bool) error {
+	row, duplicate, err := s.store.SetSubscriptionTx(ctx, tx.DB(), author, subscriber,
+		authorHome, home, enabled, 0)
 	if err != nil {
 		return err
 	}
-	row, duplicate, err := s.store.SetSubscriptionTx(ctx, tx.DB(), author, subscriber,
-		authorHome, home, enabled, 0)
-	if err != nil || duplicate || authorHome == home {
-		return err
+	if duplicate || authorHome == home {
+		return nil
 	}
 	return s.enqueue(ctx, tx, authorHome, delivery.PayloadKindSocialPublicFeedSubscription,
 		&model.FeedSubscription{AuthorPtid: author, ChainId: row.ChainID,
@@ -304,9 +318,19 @@ func (s *FeedLogService) ProcessFederation(ctx context.Context) error {
 		firstError = err
 	}
 	for _, change := range changes {
+		// Actor Identity owns a separate repository. Resolve its routes before
+		// holding the SQLite transaction's sole connection; the relationship
+		// owner still rechecks the current follow state under its original lock.
+		home, authorHome, err := s.resolveSubscriptionStations(ctx, change.SubscriberPTID, change.AuthorPTID)
+		if err != nil {
+			if firstError == nil {
+				firstError = err
+			}
+			continue
+		}
 		if err := s.store.Execute(ctx, func(tx delivery.Transaction) error {
 			return s.store.ReconcileGraphChange(ctx, tx, change, func(enabled bool) error {
-				return s.ChangeSubscription(ctx, tx, change.SubscriberPTID, change.AuthorPTID, enabled)
+				return s.changeSubscriptionAtStations(ctx, tx, change.SubscriberPTID, change.AuthorPTID, home, authorHome, enabled)
 			})
 		}); err != nil && firstError == nil {
 			firstError = err

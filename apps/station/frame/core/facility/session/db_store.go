@@ -178,6 +178,12 @@ func (s *DBStore) Set(ctx context.Context, sessionID string, sess *Session) erro
 			if existing.Revoked {
 				return ErrSessionRevoked
 			}
+			if record.ExpiresAt.Before(existing.ExpiresAt) {
+				if err := revokeMediaForSessions(tx.Model(&SessionRecord{}).
+					Where("session_id = ?", existing.SessionID)); err != nil {
+					return err
+				}
+			}
 		case !errors.Is(err, gorm.ErrRecordNotFound):
 			return err
 		}

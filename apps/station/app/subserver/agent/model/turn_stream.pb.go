@@ -958,6 +958,7 @@ type ToolApprovalRequiredPayload struct {
 	DecisionRevision uint64                 `protobuf:"varint,8,opt,name=decision_revision,json=decisionRevision,proto3" json:"decision_revision,omitempty"`
 	ExpiresAt        *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	PayloadHash      string                 `protobuf:"bytes,10,opt,name=payload_hash,json=payloadHash,proto3" json:"payload_hash,omitempty"`
+	ApprovalContext  string                 `protobuf:"bytes,11,opt,name=approval_context,json=approvalContext,proto3" json:"approval_context,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1058,6 +1059,13 @@ func (x *ToolApprovalRequiredPayload) GetExpiresAt() *timestamppb.Timestamp {
 func (x *ToolApprovalRequiredPayload) GetPayloadHash() string {
 	if x != nil {
 		return x.PayloadHash
+	}
+	return ""
+}
+
+func (x *ToolApprovalRequiredPayload) GetApprovalContext() string {
+	if x != nil {
+		return x.ApprovalContext
 	}
 	return ""
 }
@@ -1603,7 +1611,7 @@ const file_domain_agent_turn_stream_proto_rawDesc = "" +
 	"\x11ToolResultPayload\x12 \n" +
 	"\ftool_call_id\x18\x01 \x01(\tR\n" +
 	"toolCallId\x12\x16\n" +
-	"\x06result\x18\x02 \x01(\tR\x06result\"\x80\x03\n" +
+	"\x06result\x18\x02 \x01(\tR\x06result\"\xab\x03\n" +
 	"\x1bToolApprovalRequiredPayload\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x1b\n" +
@@ -1620,7 +1628,8 @@ const file_domain_agent_turn_stream_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12!\n" +
 	"\fpayload_hash\x18\n" +
-	" \x01(\tR\vpayloadHash\"\x94\x03\n" +
+	" \x01(\tR\vpayloadHash\x12)\n" +
+	"\x10approval_context\x18\v \x01(\tR\x0fapprovalContext\"\x94\x03\n" +
 	"\x1bToolApprovalDecisionPayload\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12 \n" +

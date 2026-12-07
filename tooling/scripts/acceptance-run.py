@@ -3343,6 +3343,7 @@ def main() -> int:
                                 service_profiles=service_profiles,
                                 catalog_bindings=args.all_gates,
                             )
+                            provisioner.execution_policy = args.execution_policy
                             provisioner.bind_evidence_run(gate_run)
                             authority_environment = execute_stage(
                                 execution, "fixture-authority",

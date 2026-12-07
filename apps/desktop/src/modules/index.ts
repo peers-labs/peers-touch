@@ -12,6 +12,7 @@ import './channels';
 import './bots';
 import './cron';
 import './agentGrowth';
+import './agent-hooks';
 import './command-menu';
 import './discover';
 import './knowledge';

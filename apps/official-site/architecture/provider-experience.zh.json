@@ -1,0 +1,13 @@
+{
+  "canonicalSpec": "docs/architecture/domains/agent/provider-experience.zh.diagram.json",
+  "locale": "zh",
+  "status": "设计已确认 · 保留统一入口，补齐执行能力",
+  "intro": "模型连接与 CLI Agent 分别配置；Agent 会话从同一个获准目录选择执行方式，结果进入同一 Turn 和时间线。Hooks 只有一个配置入口。",
+  "notes": [
+    "模型连接内置 OpenAI、Anthropic、Google Gemini、DeepSeek、Ark、Ollama、OpenRouter、Mistral、Groq、Together 和 Cohere。目录项不等于真实厂商已连接。",
+    "CLI 入口提供 Codex、Claude Code、OpenCode、TRAE 和 Cursor；内部模型、账号和协议由提供方配置。",
+    "现有列表已包含获准 HTTP 与 CLI 条目。执行器 record ID 沿用原 provider 记录 UUID 和 Grant，默认与会话覆盖沿原 Owner 保存，名称不作为身份。",
+    "切换只影响下一 Turn。Conversation 保留各执行器绑定，A → B → A 以新 epoch 恢复 A；原生 ID 可以不变，旧事件仍属于旧 epoch。",
+    "同一时间线显示正文、思考、工具、审批、Diff、Artifacts 和 Hook 结果。不支持的操作给出具体原因，不编造事件或 usage。"
+  ]
+}

@@ -488,6 +488,11 @@ events remain durable. App and browser use the same vocabulary.
 Page switching, hidden windows, restart, and dropped SSE do not change Station
 lifecycle.
 
+EventStreamService publishes stable recipient lists: cancelling a subscription
+replaces the list without moving elements already held by an active dispatcher.
+An in-flight delivery may finish on its original list; later dispatches use the
+remaining recipients, preserving their order.
+
 Generic Station business errors retain their original code and plain-text reason
 in both terminal events and persisted message errors, with explicit terminal and
 non-retryable flags. A missing localization key does not erase those diagnostic
@@ -857,6 +862,12 @@ verified key over deterministic protobuf bytes with the domain separator
 `peers-touch/agent/tool-receipt-recovery/v1`. Station loads actor/device identity
 from the persisted credential and resolves the current verified key itself;
 request/header identity is never trusted.
+The original DeviceStore resolves that key through the receipt's active
+authority transaction, with a read lock retained until settlement commits.
+It rejects a non-transaction handle or a different authority connection pool.
+It must not reacquire the shared Station pool from inside that transaction:
+the SQLite runtime intentionally provides one connection. Revoked, rotated,
+unverified and malformed keys still reject before result or nonce mutation.
 
 The recovery nonce is consumed by compare-and-swap on the first valid terminal
 receipt digest. Replaying the same credential, nonce, and digest returns the

@@ -513,11 +513,11 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
         "provider_id": f"profile-fixture-{runner.runtime_manifest['runId'].lower()}",
     })["provider"]["base_url"]
     model_id = "ep-20260623145021-n4xdm"
+    offset = len(provider.snapshot())
     server = ThreadingHTTPServer(("127.0.0.1", 0), LoginPage)
     worker = Thread(target=server.serve_forever, daemon=True)
     worker.start()
     tab_id, request_id, turn = None, None, None
-    offset = len(provider.snapshot())
     try:
         url = f"http://127.0.0.1:{server.server_port}{path}"
         tab_id = open_browser_tab(runner, url)
@@ -550,8 +550,12 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
                 runtime = runner.runtime_snapshot()
                 current = runtime.get("operation") or {}
                 return current if current.get("turnId") and current["turnId"] != prior_turn \
-                    and runtime["currentSessionKey"] == topic else None
+                    and current.get("conversationId") == topic and runtime["currentSessionKey"] == topic else None
             turn = wait_until(admitted, "original Browser task is admitted", timeout=15)
+            admitted_turn = turn_diagnostics(runner, turn)
+            require(admitted_turn.get("turnId") == turn["turnId"]
+                    and admitted_turn.get("conversationId") == topic and admitted_turn.get("agentId") == agent,
+                    "The admitted Browser task belongs to a different Topic or Agent")
             runner.station_readback["browserHandoffIdentity"] = {
                 "agentId": agent, "conversationId": topic, "turnId": turn["turnId"],
                 "runId": runner.runtime_manifest["runId"], "title": runner.station_agent(agent)["title"],
@@ -560,8 +564,8 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
                 "real model's durable browser handoff", attributes=("data-pt-agent-browser-handoff",), timeout=90)
             request_id = question["attributes"]["data-pt-agent-browser-handoff"]
             runtime = runner.runtime_snapshot()
-            turn = runtime["operation"]
-            require(turn["turnId"] != prior_turn and runtime["currentSessionKey"] == topic,
+            require((runtime.get("operation") or {}).get("turnId") == turn["turnId"]
+                    and runtime["currentSessionKey"] == topic,
                     "The browser wait was created outside the original Topic")
             waiting = capture_call(runner, topic, turn["turnId"], request_id)
             runner.station_readback["browserHandoffIdentity"] = {
@@ -698,10 +702,50 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
             ])
     except Exception as error:
         runner.journey_evidence["browserHandoffFirstFailure"] = str(error)
-        runner.station_readback["browserHandoffFailureSnapshot"] = runner.runtime_snapshot()
-        if turn:
-            runner.station_readback["browserHandoffFailureTurn"] = turn_diagnostics(runner, turn)
-        runner.dom_evidence["browserHandoffFailure"] = runner.driver.execute_script("""
+        collect_browser_handoff_failure(runner, turn)
+        raise
+    finally:
+        primary = sys.exception()
+        cleanup_errors: list[Exception] = []
+        def cleanup(key: str, action: Any) -> None:
+            try:
+                action()
+            except Exception as error:
+                cleanup_errors.append(error)
+                runner.station_readback.setdefault("browserHandoffCleanupErrors", []).append({
+                    "action": key, "type": type(error).__name__, "error": str(error),
+                })
+
+        runner.station_readback.setdefault("browserHandoff", {}).update({
+            "nativeLoginAccepted": logins,
+            "nativeLoginDiagnostics": login_diagnostics,
+            "serverSubmissions": submissions,
+        })
+        handoff = runner.station_readback["browserHandoff"]
+        cleanup("provider-readback", lambda: handoff.update(providerRequests=provider.snapshot()[offset:]))
+        cleanup("runtime-readback", lambda: handoff.update(operation=runner.runtime_snapshot().get("operation")))
+        cleanup("upstream-reset", lambda: setattr(provider.server, "live_upstream_url", None))
+        cleanup("original-task", lambda: cleanup_browser_handoff_task(runner, agent, topic, turn, request_id))
+        if tab_id:
+            cleanup("original-tab", lambda: close_browser_tab(runner, topic, tab_id))
+        cleanup("site-shutdown", server.shutdown)
+        cleanup("site-close", server.server_close)
+        cleanup("site-worker-join", lambda: worker.join(timeout=5))
+        cleanup("site-worker-stopped", lambda: require(
+            not worker.is_alive(), "The isolated handoff/login site did not stop"))
+        if cleanup_errors:
+            if primary is not None:
+                for error in cleanup_errors:
+                    primary.add_note(f"Browser handoff cleanup: {type(error).__name__}: {error}")
+            else:
+                raise ExceptionGroup("Browser handoff cleanup failed", cleanup_errors)
+
+
+def collect_browser_handoff_failure(runner: AgentNativeJourney, turn: dict[str, Any] | None) -> None:
+    """Attempt each observation without replacing the original Journey failure."""
+    observations = [
+        (runner.station_readback, "browserHandoffFailureSnapshot", runner.runtime_snapshot),
+        (runner.dom_evidence, "browserHandoffFailure", lambda: runner.driver.execute_script("""
           const selectors = [
             '[data-pt-agent-browser-handoff]', '[data-pt-agent-message-id]',
             '[data-pt-agent-ordered-reading]', '[data-pt-agent-tool-call]',
@@ -721,39 +765,45 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
               .map(el => ({ className: el.className, top: el.scrollTop,
                 height: el.clientHeight, contentHeight: el.scrollHeight })),
           };
-        """)
-        runner.screenshots["handoff-first-failure-before-cleanup"] = runner.driver.get_screenshot_as_png()
-        raise
-    finally:
-        runner.station_readback.setdefault("browserHandoff", {}).update({
-            "providerRequests": provider.snapshot()[offset:], "nativeLoginAccepted": logins,
-            "nativeLoginDiagnostics": login_diagnostics,
-            "serverSubmissions": submissions, "operation": runner.runtime_snapshot().get("operation"),
-        })
-        provider.server.live_upstream_url = None
+        """)),
+        (runner.screenshots, "handoff-first-failure-before-cleanup", runner.driver.get_screenshot_as_png),
+    ]
+    if turn:
+        observations.insert(1, (runner.station_readback, "browserHandoffFailureTurn",
+                               lambda: turn_diagnostics(runner, turn)))
+    errors = []
+    for target, key, observe in observations:
         try:
-            if tab_id:
-                terminal = (runner.runtime_snapshot().get("operation") or {}).get("status") in {"completed", "failed", "cancelled"}
-                if turn and not terminal:
-                    try:
-                        require(request_id is not None, "No Browser wait is available for an end decision")
-                        runner.click_visible('[data-pt-agent-browser-control="end"]', "end only this failed test's pending task")
-                        wait_until(lambda: turn is not None and turn_diagnostics(runner, turn).get("status")
-                                   in {11, 12, 13, 14},
-                                   "original task settles after its explicit end decision", timeout=20)
-                    except Exception as error:
-                        runner.station_readback["browserHandoffCleanupDecisionError"] = str(error)
-                        require(turn is not None and turn["conversationId"] == topic,
-                                "Failed Browser cleanup lost its owned original Turn")
-                        original = turn_diagnostics(runner, turn)
-                        require(original["agentId"] == agent and original["turnId"] == turn["turnId"],
-                                "Failed Browser cleanup found a different task owner")
-                        cancel_browser_fixture_turn(runner, turn["turnId"])
-                        wait_until(lambda: turn_diagnostics(runner, turn).get("status") in {11, 12, 13, 14},
-                                   "failed owned Browser task cancelled through the original owner", timeout=20)
-                close_browser_tab(runner, topic, tab_id)
-        finally:
-            server.shutdown()
-            server.server_close()
-            worker.join(timeout=5)
-            require(not worker.is_alive(), "The isolated handoff/login site did not stop")
+            target[key] = observe()
+        except Exception as error:
+            target.pop(key, None)
+            errors.append({"readback": key, "type": type(error).__name__, "error": str(error)})
+    runner.station_readback["browserHandoffDiagnosticErrors"] = errors
+
+
+def cleanup_browser_handoff_task(
+    runner: AgentNativeJourney, agent: str, topic: str,
+    turn: dict[str, Any] | None, request_id: str | None,
+) -> None:
+    if not turn:
+        return
+    require(turn.get("conversationId") == topic, "Failed Browser cleanup lost its owned original Turn")
+    original = turn_diagnostics(runner, turn)
+    require(original.get("agentId") == agent and original.get("turnId") == turn["turnId"]
+            and original.get("conversationId") == topic, "Failed Browser cleanup found a different task owner")
+    if original.get("status") in {11, 12, 13, 14}:
+        return
+    try:
+        current = runner.runtime_snapshot().get("operation") or {}
+        require(request_id is not None and current.get("turnId") == turn["turnId"],
+                "No original Browser wait is available for an end decision")
+        runner.click_visible(
+            f'[data-pt-agent-browser-handoff="{request_id}"] [data-pt-agent-browser-control="end"]',
+            "end only this failed test's pending task")
+        wait_until(lambda: turn_diagnostics(runner, turn).get("status") in {11, 12, 13, 14},
+                   "original task settles after its explicit end decision", timeout=20)
+    except Exception as error:
+        runner.station_readback["browserHandoffCleanupDecisionError"] = str(error)
+        cancel_browser_fixture_turn(runner, turn["turnId"])
+        wait_until(lambda: turn_diagnostics(runner, turn).get("status") in {11, 12, 13, 14},
+                   "failed owned Browser task cancelled through the original owner", timeout=20)

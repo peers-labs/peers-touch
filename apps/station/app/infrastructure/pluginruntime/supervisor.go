@@ -1,0 +1,151 @@
+// Package pluginruntime owns Station's shared external-plugin process lifecycle.
+package pluginruntime
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"sync"
+	"time"
+
+	"github.com/peers-labs/peers-touch/packages/sdk/go/pluginrpc"
+)
+
+type ProcessConfig struct {
+	ExecPath         string
+	Args             []string
+	HandshakeTimeout time.Duration
+	StopGrace        time.Duration
+	// Env replaces the inherited process environment when non-nil.
+	Env []string
+	Dir string
+}
+
+type HostMethodHandler = pluginrpc.RequestHandler
+
+type State struct {
+	cfg     ProcessConfig
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	stdout  io.ReadCloser
+	peer    *pluginrpc.Peer
+	exited  chan struct{}
+	mu      sync.Mutex
+	exitErr error
+	info    pluginrpc.InitializeResult
+}
+
+var (
+	ErrNotRunning = errors.New("plugin process is not running")
+	ErrHandshake  = errors.New("plugin handshake failed")
+)
+
+func Start(parent context.Context, cfg ProcessConfig) (*State, error) {
+	if err := parent.Err(); err != nil {
+		return nil, err
+	}
+	if cfg.HandshakeTimeout <= 0 {
+		cfg.HandshakeTimeout = 10 * time.Second
+	}
+	if cfg.StopGrace <= 0 {
+		cfg.StopGrace = 5 * time.Second
+	}
+	cmd := exec.Command(cfg.ExecPath, cfg.Args...)
+	cmd.Env, cmd.Dir = cfg.Env, cfg.Dir
+	configureProcessGroup(cmd)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		_ = stdin.Close()
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
+		return nil, err
+	}
+	s := &State{cfg: cfg, cmd: cmd, stdin: stdin, stdout: stdout, exited: make(chan struct{})}
+	s.peer = pluginrpc.NewPeer(stdout, stdin, 8)
+	go func() {
+		_ = s.peer.Serve(context.Background())
+		_ = s.kill()
+	}()
+	go func() {
+		err := cmd.Wait()
+		_ = stdin.Close()
+		_ = stdout.Close()
+		s.mu.Lock()
+		s.exitErr = err
+		s.mu.Unlock()
+		close(s.exited)
+	}()
+	ctx, cancel := context.WithTimeout(parent, cfg.HandshakeTimeout)
+	defer cancel()
+	raw, err := s.Call(ctx, pluginrpc.MethodInitialize, pluginrpc.InitializeParams{
+		ProtocolMin: pluginrpc.ProtocolMin, ProtocolMax: pluginrpc.ProtocolMax, HostName: "peers-touch-station",
+	})
+	if err == nil {
+		err = json.Unmarshal(raw, &s.info)
+	}
+	if err == nil && (s.info.Protocol < pluginrpc.ProtocolMin || s.info.Protocol > pluginrpc.ProtocolMax) {
+		err = fmt.Errorf("unsupported plugin protocol %d", s.info.Protocol)
+	}
+	if err != nil {
+		_ = s.kill()
+		<-s.exited
+		// Remote error messages are not trusted diagnostics or credential-safe.
+		return nil, ErrHandshake
+	}
+	return s, nil
+}
+
+func (s *State) Info() pluginrpc.InitializeResult                  { return s.info }
+func (s *State) OnMethod(method string, handler HostMethodHandler) { s.peer.Handle(method, handler) }
+func (s *State) InvalidFrames() int64                              { return s.peer.InvalidFrames() }
+func (s *State) Exited() <-chan struct{}                           { return s.exited }
+func (s *State) ExitError() error {
+	<-s.exited
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.exitErr
+}
+func (s *State) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	select {
+	case <-s.exited:
+		return nil, ErrNotRunning
+	default:
+	}
+	return s.peer.Call(ctx, method, params)
+}
+func (s *State) Health(ctx context.Context) (pluginrpc.HealthResult, error) {
+	raw, err := s.Call(ctx, pluginrpc.MethodHealth, struct{}{})
+	var result pluginrpc.HealthResult
+	if err == nil {
+		err = json.Unmarshal(raw, &result)
+	}
+	return result, err
+}
+func (s *State) Stop() error {
+	select {
+	case <-s.exited:
+		return nil
+	default:
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.StopGrace)
+	defer cancel()
+	_, _ = s.Call(ctx, pluginrpc.MethodShutdown, struct{}{})
+	_ = s.stdin.Close()
+	select {
+	case <-s.exited:
+	case <-ctx.Done():
+		_ = s.kill()
+		<-s.exited
+	}
+	return nil
+}

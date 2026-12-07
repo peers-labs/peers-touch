@@ -1,17 +1,15 @@
 import type { RuntimeDescriptor } from '../kernel/runtime';
 import { eventBus } from '../kernel/events/bus';
 import { EVENT } from '../kernel/events/catalog';
-import type { AgentTopicProjectionInvalidatedPayload } from '../kernel/events/types';
+import type { AgentHookRunInvalidatedPayload, AgentTopicProjectionInvalidatedPayload } from '../kernel/events/types';
 import {
   api,
   streamAgentEvents,
   type AgentCapabilitySessionList,
   type AgentEventStreamPayload,
+  type ExecutionSelection,
 } from '../services/desktop_api';
-import {
-  resolveAvailableModelSelection,
-  useAgentStore,
-} from '../store/agent';
+import { useAgentStore } from '../store/agent';
 import { useAgentTopicStore } from '../store/agentTopics';
 import { useChatStore } from '../store/chat';
 import { createAgentDraftKey } from '../store/agentDraft';
@@ -26,6 +24,7 @@ import { useSkillStore } from '../store/skill';
 import { useToolStore } from '../store/tool';
 import { useSessionStore } from '../store/session';
 import { log } from '../utils/logger';
+import { resolveTopicModelSelection, sameExecutionSelection } from '../utils/topicModelSelection';
 
 const CAPABILITY_RECONCILE_INTERVAL_MS = 60_000;
 const SESSION_WARMUP_INTERVAL_MS = 1_000;
@@ -54,6 +53,7 @@ let warmupTimer: ReturnType<typeof setTimeout> | null = null;
 let warmupAttempts = 0;
 let warmupIntervalMs = SESSION_WARMUP_INTERVAL_MS;
 let fullLoadInFlight: Promise<void> | null = null;
+let pendingFullLoadReason: string | null = null;
 let runtimeUnsubscribers: Array<() => void> = [];
 const authorityStreams = new Map<string, AbortController>();
 
@@ -66,6 +66,7 @@ export interface AgentCapabilityRuntimeSelection {
   agentId: string;
   providerId: string;
   modelId: string;
+  executionSelection?: ExecutionSelection;
 }
 
 function capabilitySessionExpiresAtMs(session: CapabilitySession): number {
@@ -201,12 +202,16 @@ export async function reconcileAgentCapabilityProjection(
         nextAgentIndex += 1;
         try {
           await authorityStore.loadAgent(agentIds[index], {
+            runtimeSnapshotId: undefined,
             clientCapabilitySessionId,
             providerId: runtimeSelection?.agentId === agentIds[index]
               ? runtimeSelection.providerId
               : undefined,
             modelId: runtimeSelection?.agentId === agentIds[index]
               ? runtimeSelection.modelId
+              : undefined,
+            executionSelection: runtimeSelection?.agentId === agentIds[index]
+              ? runtimeSelection.executionSelection
               : undefined,
           });
         } catch (error) {
@@ -289,20 +294,21 @@ async function runFullCapabilityLoad(
       .getTopicsForAgent(selectedAgent.id)
       .find((topic) => topic.key === useChatStore.getState().currentSessionKey)
     : undefined;
-  const modelSelection = resolveAvailableModelSelection(
+  const modelSelection = resolveTopicModelSelection(
     agentState.availableModels,
     selectedTopic?.model_override ?? '',
     selectedTopic?.provider_override ?? '',
     agentState.defaultModel,
     agentState.defaultProviderId,
+    selectedTopic?.execution_selection,
+    agentState.defaultExecutionSelection,
   );
   const runtimeSelection = selectedAgent
-    && modelSelection.providerId
-    && modelSelection.modelId
     ? {
         agentId: selectedAgent.id,
         providerId: modelSelection.providerId,
         modelId: modelSelection.modelId,
+        executionSelection: modelSelection.executionSelection,
       }
     : undefined;
   const agentIds = selectedAgent?.id.trim() ? [selectedAgent.id.trim()] : [];
@@ -318,13 +324,29 @@ async function runFullCapabilityLoad(
   );
 }
 
-// Full projection loads are identical work: overlapping triggers (periodic
-// timer, selection events, authority invalidation arriving during an ongoing
-// load) join the in-flight run instead of stacking duplicate IPC storms.
+// Overlapping triggers share one flight. An invalidation received during that
+// read requires one trailing read of the latest selection.
 function requestFullCapabilityLoad(reason: string): Promise<void> {
-  if (fullLoadInFlight) return fullLoadInFlight;
+  if (fullLoadInFlight) {
+    pendingFullLoadReason = reason;
+    return fullLoadInFlight;
+  }
   const generation = runtimeGeneration;
-  const inFlight = runFullCapabilityLoad(reason, generation);
+  const inFlight = (async () => {
+    let nextReason: string | null = reason;
+    let failure: unknown;
+    do {
+      pendingFullLoadReason = null;
+      try {
+        await runFullCapabilityLoad(nextReason, generation);
+        failure = undefined;
+      } catch (error) {
+        failure = error;
+      }
+      nextReason = pendingFullLoadReason;
+    } while (installed && generation === runtimeGeneration && nextReason);
+    if (failure !== undefined) throw failure;
+  })();
   const guard: Promise<void> = inFlight
     .catch((error) => {
       log.warn('agentCapabilityRuntime', 'capability projection load failed', {
@@ -415,6 +437,10 @@ function syncAuthorityStreams(agentIds: readonly string[]): void {
           actorPtid, stationPeerId, sessionEpoch, agentId,
         });
         if (invalidation) eventBus.publish(EVENT.AGENT_TOPIC_PROJECTION_INVALIDATED, invalidation);
+        const hookInvalidation = hookInvalidationFromAgentEvent(payload, {
+          actorPtid, stationPeerId, sessionEpoch, agentId,
+        });
+        if (hookInvalidation) eventBus.publish(EVENT.AGENT_HOOK_RUN_INVALIDATED, hookInvalidation);
         const changedAgentId = authorityEventAgentId(payload);
         if (changedAgentId !== agentId || !installed) return;
         void requestFullCapabilityLoad('authority-invalidated').catch((error) => {
@@ -438,6 +464,26 @@ function syncAuthorityStreams(agentIds: readonly string[]): void {
     );
     authorityStreams.set(agentId, controller);
   }
+}
+
+export function hookInvalidationFromAgentEvent(
+  payload: AgentEventStreamPayload,
+  scope: Pick<AgentHookRunInvalidatedPayload, 'actorPtid' | 'stationPeerId' | 'sessionEpoch' | 'agentId'>,
+): AgentHookRunInvalidatedPayload | null {
+  if (payload.event !== 'agent.hook.run.invalidated' || payload.agentId !== scope.agentId ||
+    payload.data.event_type !== payload.event || payload.data.actor_ptid !== scope.actorPtid ||
+    payload.data.agent_id !== scope.agentId) return null;
+  const body = payload.data.payload;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const event = body as Record<string, unknown>;
+  const runId = typeof event.run_id === 'string' ? event.run_id.trim() : '';
+  const conversationId = typeof event.conversation_id === 'string' ? event.conversation_id.trim() : '';
+  const sessionId = typeof event.session_id === 'string' ? event.session_id.trim() : '';
+  if (!runId || !conversationId || sessionId !== conversationId) return null;
+  const metadata = payload.data.metadata;
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata) ||
+    (metadata as Record<string, unknown>).agent_id !== scope.agentId) return null;
+  return { ...scope, runId, conversationId, sessionId };
 }
 
 function clearAuthorityStreams(): void {
@@ -465,6 +511,12 @@ function clearReconcileTimer(): void {
 function installProjectionInvalidation(): void {
   if (runtimeUnsubscribers.length > 0) return;
   const reconcile = (reason: string) => {
+    if (!installed) return;
+    if (['agent-or-default-model-selection', 'topic-model-selection', 'topic-selection'].includes(reason)) {
+      const agent = useAgentStore.getState().agents
+        .find((entry) => entry.name === useAgentStore.getState().selectedAgent);
+      if (agent) useAgentCapabilityStore.getState().invalidateReadiness(agent.id);
+    }
     void requestFullCapabilityLoad(reason).catch((error) => {
       log.warn('agentCapabilityRuntime', 'event reconciliation failed', {
         reason,
@@ -492,6 +544,7 @@ function installProjectionInvalidation(): void {
         state.selectedAgent !== previous.selectedAgent
         || state.defaultModel !== previous.defaultModel
         || state.defaultProviderId !== previous.defaultProviderId
+        || !sameExecutionSelection(state.defaultExecutionSelection, previous.defaultExecutionSelection)
       ) {
         reconcile('agent-or-default-model-selection');
       }
@@ -507,6 +560,7 @@ function installProjectionInvalidation(): void {
         state.activeAgentId !== previous.activeAgentId
         || current?.provider_override !== prior?.provider_override
         || current?.model_override !== prior?.model_override
+        || !sameExecutionSelection(current?.execution_selection, prior?.execution_selection)
       ) {
         reconcile('topic-model-selection');
       }
@@ -541,23 +595,22 @@ export const agentCapabilityRuntime: RuntimeDescriptor = {
     installProjectionInvalidation();
   },
   teardown() {
-    useProviderStore.getState().reset();
-    useAgentStore.setState({ availableModels: [], defaultModel: '', defaultProviderId: '' });
-    useAgentStore.setState({ profileDraftsByAgentId: {}, saveStateByAgentId: {} });
-    if (!installed) {
-      useAgentCapabilityStore.getState().reset();
-      return;
-    }
+    installed = false;
     runtimeGeneration += 1;
     clearReconcileTimer();
     clearCapabilitySessionWarmup();
     clearProjectionInvalidation();
     clearAuthorityStreams();
     fullLoadInFlight = null;
+    pendingFullLoadReason = null;
+    useProviderStore.getState().reset();
+    useAgentStore.setState({
+      availableModels: [], defaultModel: '', defaultProviderId: '', defaultExecutionSelection: undefined,
+    });
+    useAgentStore.setState({ profileDraftsByAgentId: {}, saveStateByAgentId: {} });
     useAgentCapabilityStore.getState().reset();
     useAgentConnectorStore.getState().reset();
     useMCPStore.getState().reset();
-    installed = false;
   },
   async bootstrap(actorId) {
     if (!actorId) return;

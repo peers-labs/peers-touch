@@ -12,11 +12,20 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const mocks = vi.hoisted(() => ({
   controller: {} as Record<string, any>,
-  api: { stationProbe: vi.fn(), stationAdd: vi.fn(), stationList: vi.fn() },
+  api: { stationProbe: vi.fn(), stationAdd: vi.fn(), stationList: vi.fn(), stationLocalCandidates: vi.fn() },
+  projection: { suggestions: [] } as Record<string, any>,
+  projectionListeners: new Set<() => void>(),
   cancelClaimant: vi.fn(),
 }));
 vi.mock('./useLoginController', () => ({ useLoginController: () => mocks.controller }));
 vi.mock('../../services/desktop_api', () => ({ api: mocks.api }));
+vi.mock('../../services/xConfig', () => ({
+  getXConfigProjection: () => mocks.projection,
+  subscribeXConfigProjection: (listener: () => void) => {
+    mocks.projectionListeners.add(listener);
+    return () => mocks.projectionListeners.delete(listener);
+  },
+}));
 vi.mock('../../services/avatarAssets', () => ({
   avatarAssets: { subscribe: () => () => {}, getSnapshot: () => null, request: () => {} },
   avatarAssetKey: () => '',
@@ -54,6 +63,8 @@ async function field(name: Parameters<typeof surface.intents.onField>[0], value:
 beforeEach(async () => {
   vi.clearAllMocks();
   await i18n.changeLanguage('zh-CN');
+  mocks.projection = { suggestions: [] };
+  mocks.api.stationLocalCandidates.mockResolvedValue({ candidates: [] });
   const route = { route_id: 'route-home', endpoint_origin: 'https://home.example', health: 'available' };
   const entry = { station_peer_id: 'home', display_name: 'Home', active_route_id: route.route_id, routes: [route] };
   const methods = Object.fromEntries([
@@ -95,6 +106,97 @@ describe('login adapter business intents', () => {
     await act(async () => container.querySelector<HTMLButtonElement>('[data-action-id="auth.language"]')!.click());
     expect(container.querySelector('h1')?.textContent).toBe('Sign in to your account');
     expect(container.querySelector('[data-action-id="auth.language"]')?.textContent).toBe('中');
+  });
+  async function suggestion(actionable = true) {
+    mocks.projection = { suggestions: [{ seed_id: 'signed-team', kind: 'direct_station',
+      canonical_origin: 'https://team.example', display_name: 'Team', actionable }] };
+    await act(async () => mocks.projectionListeners.forEach(listener => listener()));
+    await act(async () => root.render(<Host renderSurface />));
+  }
+  async function click(id: string) {
+    const button = container.querySelector<HTMLButtonElement>(`[data-action-id="${id}"]`);
+    expect(button).not.toBeNull();
+    await act(async () => button!.click());
+  }
+  it('projects configured suggestions on first use and preserves signed seed through preview and confirmation', async () => {
+    mocks.controller.gateStage = 'station_setup';
+    mocks.controller.stationRegistry.entries = [];
+    mocks.controller.stationRegistry.activeStationPeerId = '';
+    mocks.api.stationList.mockResolvedValue({ entries: [] });
+    mocks.api.stationProbe.mockResolvedValue({ stations: [{
+      station_peer_id: 'team', route_id: 'team-route', endpoint_origin: 'https://team.example', display_name: 'Team',
+    }] });
+    await suggestion();
+    expect(surface.model.view).toBe('station-add');
+    await click('auth.suggestion.signed-team');
+    expect(mocks.api.stationProbe).toHaveBeenCalledWith('https://team.example', 'signed-team');
+    expect(surface.model.view).toBe('station-preview');
+    expect(mocks.api.stationAdd).not.toHaveBeenCalled();
+    expect(mocks.controller.stationRegistry.selectRoute).not.toHaveBeenCalled();
+    const entry = { station_peer_id: 'team', routes: [{ route_id: 'team-route' }] };
+    mocks.api.stationList.mockResolvedValue({ entries: [entry] });
+    await click('auth.add-confirm');
+    expect(mocks.api.stationAdd).toHaveBeenCalledWith('https://team.example', 'team', 'signed-team');
+    expect(mocks.controller.stationRegistry.selectRoute).toHaveBeenCalledWith(entry, entry.routes[0]);
+  });
+  it.each(['signed identity invalid', 'suggestion expired'])('retains registry and drafts after %s discovery refusal', async reason => {
+    const original = structuredClone(mocks.controller.stationRegistry.entries);
+    mocks.api.stationProbe.mockRejectedValue(new Error(reason));
+    await suggestion(); await action('add-station');
+    await click('auth.suggestion.signed-team');
+    expect(surface.model.view).toBe('station-add');
+    expect(surface.model.drafts.address).toBe('https://team.example');
+    expect(surface.model.notice?.detail).toBe(reason);
+    expect(mocks.controller.stationRegistry.entries).toEqual(original);
+    expect(mocks.api.stationAdd).not.toHaveBeenCalled();
+    expect(mocks.controller.stationRegistry.selectRoute).not.toHaveBeenCalled();
+  });
+  it('refuses an expired catalog suggestion and reacts to current signed projection updates', async () => {
+    await suggestion(false); await action('stations');
+    expect(container.querySelector('[data-action-id="auth.suggestion.signed-team"]')?.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => surface.intents.onStationSuggestion?.('signed-team'));
+    expect(mocks.api.stationProbe).not.toHaveBeenCalled();
+    expect(surface.model.notice?.key).toBe('suggestionUnavailable');
+    await suggestion(true);
+    expect(container.querySelector('[data-action-id="auth.suggestion.signed-team"]')?.getAttribute('aria-disabled')).not.toBe('true');
+  });
+  it('keeps verified selection and saved entries when signed identity changes after preview', async () => {
+    const original = structuredClone(mocks.controller.stationRegistry.entries);
+    mocks.api.stationProbe.mockResolvedValue({ stations: [{
+      station_peer_id: 'team', route_id: 'team-route', endpoint_origin: 'https://team.example',
+    }] });
+    mocks.api.stationAdd.mockRejectedValueOnce(new Error('Station identity changed after preview'));
+    await suggestion(); await action('stations'); await click('auth.suggestion.signed-team');
+    await click('auth.add-confirm');
+    expect(surface.model.view).toBe('station-preview');
+    expect(surface.model.notice?.detail).toBe('Station identity changed after preview');
+    expect(mocks.controller.stationRegistry.entries).toEqual(original);
+    expect(mocks.controller.stationRegistry.activeStationPeerId).toBe('home');
+    expect(mocks.controller.stationRegistry.selectRoute).not.toHaveBeenCalled();
+  });
+  it('allows offline inspection and removal while refusing activation and preserving failed removal', async () => {
+    const entry = { station_peer_id: 'offline', display_name: 'Offline', active_route_id: 'offline-route',
+      routes: [{ route_id: 'offline-route', endpoint_origin: 'https://offline.example', health: 'unavailable' }] };
+    mocks.controller.stationRegistry.entries.push(entry);
+    mocks.controller.stationRegistry.handleRemove.mockRejectedValueOnce(new Error('Could not save registry'))
+      .mockImplementationOnce(async () => {
+        mocks.controller.stationRegistry.entries = mocks.controller.stationRegistry.entries.filter((e: any) => e !== entry);
+      });
+    await act(async () => root.render(<Host renderSurface />));
+    await action('stations'); await click('auth.station.offline.offline-route');
+    expect(surface.model.view).toBe('station-preview');
+    expect(container.querySelector('[data-action-id="auth.use-station"]')?.getAttribute('aria-disabled')).toBe('true');
+    await action('use-station');
+    expect(mocks.controller.stationRegistry.selectRoute).not.toHaveBeenCalled();
+    await click('auth.remove-station');
+    expect(surface.model.view).toBe('station-preview');
+    expect(surface.model.notice?.detail).toBe('Could not save registry');
+    expect(mocks.controller.stationRegistry.entries).toContain(entry);
+    await click('auth.remove-station');
+    expect(surface.model.view).toBe('stations');
+    expect(container.querySelector('[data-action-id="auth.station.offline.offline-route"]')).toBeNull();
+    await click('auth.station.home.route-home');
+    expect(container.querySelector('[data-action-id="auth.remove-station"]')).toBeNull();
   });
   it('checks a Station without saving or switching; confirmation binds the verified identity', async () => {
     mocks.api.stationProbe.mockResolvedValue({ canonical_origin: 'https://new.example',
