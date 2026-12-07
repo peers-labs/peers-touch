@@ -209,6 +209,8 @@ func TestExternalRuntimeResumeFailurePreservesBindingAndRequiresReset(t *testing
 		"ptid:person:owner",
 		"conversation-1",
 		model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT,
+		nil,
+		"",
 	)
 	if !errors.As(err, &bizErr) ||
 		bizErr.Code != errcode.AgentRuntimeResumeUnavailable {
@@ -378,78 +380,6 @@ func TestExternalRuntimeResetSerializesConcurrentIdempotentReplay(t *testing.T) 
 	manager.mu.Unlock()
 	if cleanupCallCount != 1 {
 		t.Fatalf("concurrent cleanup calls = %d, want 1", cleanupCallCount)
-	}
-}
-
-func TestPrepareConversationDeletionCleansExternalRuntimeExactlyOnce(t *testing.T) {
-	db := openExternalRuntimeServiceDB(t, "delete-cleanup")
-	seedExternalRuntimeConversation(t, db, "conversation-1", "session-old", 3, 8)
-	manager := &externalRuntimeManagerStub{available: true}
-	service := NewExternalRuntimeService(db, manager, nil, nil)
-
-	version, err := service.PrepareConversationDeletion(
-		context.Background(),
-		"ptid:person:owner",
-		"conversation-1",
-		8,
-	)
-	if err != nil {
-		t.Fatalf("prepare conversation deletion: %v", err)
-	}
-	if version != 9 || len(manager.cleanupCalls) != 1 {
-		t.Fatalf("prepare result version=%d cleanup=%+v", version, manager.cleanupCalls)
-	}
-
-	replayedVersion, err := service.PrepareConversationDeletion(
-		context.Background(),
-		"ptid:person:owner",
-		"conversation-1",
-		8,
-	)
-	if err != nil {
-		t.Fatalf("replay conversation deletion preparation: %v", err)
-	}
-	if replayedVersion != version || len(manager.cleanupCalls) != 1 {
-		t.Fatalf(
-			"replay version=%d cleanup=%+v",
-			replayedVersion,
-			manager.cleanupCalls,
-		)
-	}
-}
-
-func TestPrepareConversationDeletionPreservesBindingAfterCleanupFailure(
-	t *testing.T,
-) {
-	db := openExternalRuntimeServiceDB(t, "delete-cleanup-failure")
-	seedExternalRuntimeConversation(t, db, "conversation-1", "session-old", 2, 5)
-	manager := &externalRuntimeManagerStub{
-		available:  true,
-		cleanupErr: &externalruntime.ExecutionError{Kind: externalruntime.FailureCleanup},
-	}
-	service := NewExternalRuntimeService(db, manager, nil, nil)
-
-	if _, err := service.PrepareConversationDeletion(
-		context.Background(),
-		"ptid:person:owner",
-		"conversation-1",
-		5,
-	); err == nil {
-		t.Fatal("cleanup failure unexpectedly allowed deletion")
-	}
-	binding := loadExternalRuntimeBinding(t, db, "conversation-1")
-	if binding.GetState() !=
-		model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_CLEANUP_FAILED ||
-		binding.GetExternalSessionId() != "session-old" ||
-		binding.GetExternalSessionEpoch() != 2 {
-		t.Fatalf("cleanup failure mutated the old binding: %+v", binding)
-	}
-	var row persistence.Conversation
-	if err := db.Where("id = ?", "conversation-1").First(&row).Error; err != nil {
-		t.Fatalf("load conversation after cleanup failure: %v", err)
-	}
-	if row.Status == string(domain.ConversationStatusDeleted) {
-		t.Fatal("cleanup failure deleted the conversation")
 	}
 }
 

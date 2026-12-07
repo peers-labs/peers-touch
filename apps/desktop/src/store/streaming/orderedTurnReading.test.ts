@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentTurnSourceDelivery } from '../../services/desktop_api';
 import {
-  consumeTurnReading, emptyTurnReading, orderedReadingText, reconcileTurnReading,
+  consumeTurnReading, emptyTurnReading, orderedReadingText, reconcileTurnReading, splitTurnReading,
 } from './orderedTurnReading';
 
 function event(sequence: number, eventType: string, data: Record<string, unknown> = {}, attemptId = 'a1'): AgentTurnSourceDelivery {
@@ -18,6 +18,38 @@ function snapshot(firstSequence: number, sequence: number, eventCount: number, a
 }
 
 describe('Station ordered reading projection', () => {
+  it('retains one original native item through progress, completion and late capture without making a ToolCall', () => {
+    const activity = (status: string, captureSource = 0, pending = false) => ({
+      result: JSON.stringify({ id: 'native-item', kind: 'command_execution', title: 'Command', status,
+        capture_source_seq: captureSource, native_item: {
+          method: 'exec/item.completed', params: 'exact-original-base64',
+          outputs: pending ? [{ reference: 'original-output', error: 'missing' }] : [],
+        } }),
+      ...(pending ? { error: 'native_output_capture_pending' } : {}),
+    });
+    const deliveries = [
+      event(1, 'text', { text: 'Before' }),
+      event(2, 'external_activity', activity('running')),
+      event(3, 'text', { text: 'After start' }),
+      event(4, 'external_activity', activity('completed', 0, true)),
+      event(5, 'done'),
+      event(6, 'external_activity', activity('completed', 4)),
+    ];
+    const record = reconcileTurnReading(emptyTurnReading(), deliveries, snapshot(1, 6, 6));
+    expect(record.rows.map(row => row.kind)).toEqual(['text', 'external_activity', 'text']);
+    expect(record.rows[1]).toMatchObject({
+      itemId: 'native-item', attemptId: 'a1', status: 'completed', sequence: 2,
+      lastSequence: 6, originalEventSeq: 4, capturePending: false,
+    });
+    expect(record.events.get(4)?.rawPayload).toEqual(deliveries[3].rawPayload);
+    expect(record.terminal).toBe(true);
+    expect(orderedReadingText(record.rows, [])).not.toContain('Tool:');
+    const pending = deliveries.slice(0, 5).reduce(consumeTurnReading, emptyTurnReading());
+    expect(pending.rows[1]).toMatchObject({ capturePending: true, status: 'completed', originalEventSeq: 4 });
+    const foreign = event(7, 'external_activity', activity('failed', 1));
+    expect(consumeTurnReading(record, foreign).rows).toEqual(record.rows);
+    expect(consumeTurnReading(record, event(7, 'external_activity', activity('declined'), 'foreign'))).toBe(record);
+  });
   const deliveries = [
     event(8, 'progress', { stage: 'turn_started' }),
     event(9, 'tool_call', { toolName: 'read', toolCallId: 'r' }),
@@ -48,6 +80,59 @@ describe('Station ordered reading projection', () => {
     const incomplete = deliveries.filter((item) => item.sequence !== 8);
     expect(reconcileTurnReading(emptyTurnReading(), incomplete, snapshot(8, 16, 9)).phase).toBe('unavailable');
   });
+
+  it('folds intermediate text and tools without losing them or repeating the final answer', () => {
+    const record = reconcileTurnReading(emptyTurnReading(), deliveries, snapshot(8, 16, 9));
+    const original = JSON.stringify(record.rows);
+    const { process, answer } = splitTurnReading(record.rows);
+    expect(answer).toMatchObject({ kind: 'text', text: 'Final.', sequence: 15 });
+    expect(process.map(row => row.sequence)).toEqual([9, 10, 11, 13, 14]);
+    expect(process[2]).toMatchObject({ kind: 'text', text: 'Between tools.' });
+    expect(JSON.stringify(record.rows)).toBe(original);
+    const pending = splitTurnReading(record.rows.slice(0, -1));
+    expect(pending.answer).toBeUndefined();
+    expect(pending.process).toHaveLength(5);
+    expect(splitTurnReading([])).toEqual({ process: [], answer: undefined });
+  });
+
+  it.each(['before done', 'after done'])('retains the answer when a new native item arrives %s', timing => {
+    const native = {
+      result: JSON.stringify({
+        id: 'late-native-item', kind: 'file_change', title: 'Changed file', status: 'completed',
+      }),
+    };
+    const deliveries = [
+      event(1, 'text', { text: 'Final answer' }),
+      ...(timing === 'after done'
+        ? [event(2, 'done'), event(3, 'external_activity', native)]
+        : [event(2, 'external_activity', native), event(3, 'done')]),
+    ];
+    const live = deliveries.reduce(consumeTurnReading, emptyTurnReading());
+    const replay = reconcileTurnReading(emptyTurnReading(), deliveries, snapshot(1, 3, 3));
+    for (const record of [live, replay]) {
+      const original = JSON.stringify(record.rows);
+      const { process, answer } = splitTurnReading(record.rows);
+      expect(answer).toBe(record.rows[0]);
+      expect(answer).toMatchObject({ kind: 'text', text: 'Final answer', sequence: 1 });
+      expect(process).toEqual([record.rows[1]]);
+      expect(process[0]).toMatchObject({ kind: 'external_activity', itemId: 'late-native-item' });
+      expect(record.terminal).toBe(true);
+      expect(orderedReadingText(record.rows, [])).toMatch(/Final answer[\s\S]*Changed file/);
+      expect(JSON.stringify(record.rows)).toBe(original);
+    }
+  });
+
+  it('keeps text before an intervening ToolCall in process when a native item follows', () => {
+    const record = [
+      event(1, 'text', { text: 'Before the tool' }),
+      event(2, 'tool_call', { toolCallId: 'read-call', toolName: 'read' }),
+      event(3, 'external_activity', {
+        result: JSON.stringify({ id: 'native-item', kind: 'file_change', status: 'completed' }),
+      }),
+    ].reduce(consumeTurnReading, emptyTurnReading());
+    expect(splitTurnReading(record.rows)).toEqual({ process: record.rows, answer: undefined });
+  });
+
 
   it('deduplicates exact rows and rejects a contradictory sequence', () => {
     const record = deliveries.reduce(consumeTurnReading, emptyTurnReading());

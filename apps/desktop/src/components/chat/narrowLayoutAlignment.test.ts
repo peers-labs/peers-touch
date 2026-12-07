@@ -6,6 +6,7 @@ import { tokenVariables } from '../../../../../packages/ui/tokens/src/index';
 const page = readFileSync(new URL('../../pages/SocialChatPage.tsx', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../../ui/chat.css', import.meta.url), 'utf8');
 const resizer = readFileSync(new URL('../../../../../packages/ui/web/src/drawer-resizer.tsx', import.meta.url), 'utf8');
+const prototype = readFileSync(new URL('../../../../../packages/prototypes/shared/ui-system/chat/ChatFeature.tsx', import.meta.url), 'utf8');
 const prototypeCss = readFileSync(new URL('../../../../../packages/prototypes/shared/ui-system/chat/chat.css', import.meta.url), 'utf8');
 
 describe('continuous drawer frame allocation', () => {
@@ -102,6 +103,26 @@ describe('continuous drawer frame allocation', () => {
     }
   });
 
+  it('restores catalogue input at a docked leaf stop and pauses it during either guide journey', () => {
+    for (const preferred of [160, 300, 360]) {
+      const dockAt = preferred + drawerPolicy.work.reading + drawerPolicy.leaf.width;
+      const docked = resolveDrawerAssembly(dockAt, preferred, 1, 1);
+      expect(docked.catalogInteractive).toBe(true);
+      expect(docked.catalogDrawn).toBe(true);
+      const covered = resolveDrawerAssembly(dockAt - 1, preferred, 1, 1);
+      expect(covered.catalogInteractive).toBe(false);
+      expect(covered.catalogDrawn).toBe(true);
+      for (const progress of [.01, .5, .99]) {
+        expect(resolveDrawerAssembly(dockAt, preferred, 1, progress).catalogInteractive).toBe(false);
+        expect(resolveDrawerAssembly(dockAt, preferred, progress, 0).catalogInteractive).toBe(false);
+      }
+      expect(resolveDrawerAssembly(dockAt - 1, preferred, 1, 0).catalogInteractive).toBe(true);
+      expect(resolveDrawerAssembly(dockAt - 1, preferred, 0, 0).catalogInteractive).toBe(true);
+    }
+    expect(resolveDrawerAssembly(63, 300, 0, 0).catalogDrawn).toBe(false);
+    expect(resolveDrawerAssembly(63, 300, 0, 0).catalogInteractive).toBe(false);
+  });
+
   it('keeps every unconstrained guide journey monotonic and within the stops', () => {
     let previous = 0;
     for (let frame = 0; frame <= 1000; frame++) {
@@ -122,6 +143,19 @@ describe('continuous drawer frame allocation', () => {
 });
 
 describe('native host admission', () => {
+  it('uses one catalogue input policy for the prototype, native rail and shared resizer', () => {
+    for (const host of [page, prototype]) {
+      const catalogue = host.slice(host.indexOf('data-drawer-catalog'), host.indexOf('data-drawer-catalog') + 250);
+      expect(catalogue).toContain('data-drawn={pose.catalogDrawn}');
+      expect(catalogue).toContain('inert={!pose.catalogInteractive}');
+      expect(catalogue).toContain('aria-hidden={!pose.catalogInteractive}');
+      expect(catalogue).not.toContain('assembly.leaf');
+    }
+    const availability = resizer.slice(resizer.indexOf('const available'), resizer.indexOf('useLayoutEffect', resizer.indexOf('const available')));
+    expect(availability).toContain('assembly.pose.catalogInteractive');
+    expect(availability).not.toContain('assembly.leaf');
+  });
+
   it('uses the same shared controller and preserves selection on presentation Back', () => {
     expect(page).toContain('useDrawerAssembly');
     expect(page).not.toContain('useMediaQuery');

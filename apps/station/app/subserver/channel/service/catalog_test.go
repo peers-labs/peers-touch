@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,7 +46,7 @@ func buildEchoPackage(t *testing.T) string {
 		t.Skip("subprocess tests unix-only")
 	}
 	_, thisFile, _, _ := runtime.Caller(0)
-	echoSrc := filepath.Join(filepath.Dir(thisFile), "..", "pluginruntime", "testdata", "echo", "main.go")
+	echoSrc := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "infrastructure", "pluginruntime", "testdata", "echo", "main.go")
 
 	src := filepath.Join(t.TempDir(), "echo-pkg", "bin")
 	if err := os.MkdirAll(src, 0o700); err != nil {
@@ -76,6 +77,40 @@ func newCatalog(t *testing.T) (*channelsvc.Catalog, string) {
 		t.Fatal(err)
 	}
 	return channelsvc.NewCatalog(openDB(t), installer), installRoot
+}
+
+func TestConcurrentEnableStartsOnlyOnePlugin(t *testing.T) {
+	catalog, _ := newCatalog(t)
+	if _, err := catalog.ImportFromDirectory(context.Background(), buildEchoPackage(t)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = catalog.Disable(context.Background(), "echo") })
+	results := make(chan error, 2)
+	var workers sync.WaitGroup
+	for range 2 {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			_, err := catalog.Enable(context.Background(), "echo")
+			results <- err
+		}()
+	}
+	workers.Wait()
+	close(results)
+	success, alreadyRunning := 0, 0
+	for err := range results {
+		switch err {
+		case nil:
+			success++
+		case channelsvc.ErrAlreadyEnabled:
+			alreadyRunning++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if success != 1 || alreadyRunning != 1 || catalog.RunningState("echo") == nil {
+		t.Fatalf("concurrent starts: success=%d already-running=%d", success, alreadyRunning)
+	}
 }
 
 func TestImportEnableDisable(t *testing.T) {
@@ -171,6 +206,48 @@ func TestRecoverActiveRestartsEnabled(t *testing.T) {
 	view, _ := catalogB.Get("echo")
 	if view.Lifecycle != "active" {
 		t.Fatalf("expected recovery to active, got %+v", view)
+	}
+}
+
+func TestReimportPreservesStartupRecoveryIntent(t *testing.T) {
+	source := buildEchoPackage(t)
+	for _, enabled := range []bool{true, false} {
+		t.Run(fmt.Sprintf("enabled=%t", enabled), func(t *testing.T) {
+			ctx := context.Background()
+			db := openDB(t)
+			installer, err := pluginpkg.NewInstaller(filepath.Join(t.TempDir(), "installed"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			catalog := channelsvc.NewCatalog(db, installer)
+			if _, err := catalog.ImportFromDirectory(ctx, source); err != nil {
+				t.Fatal(err)
+			}
+			lifecycle := "disabled"
+			if enabled {
+				lifecycle = "active"
+			}
+			// Persist the pre-restart user choice with no surviving process.
+			if err := db.Model(&persistence.ChannelPlugin{}).Where("id = ?", "echo").
+				Updates(map[string]any{"enabled": enabled, "lifecycle": lifecycle}).Error; err != nil {
+				t.Fatal(err)
+			}
+			restarted := channelsvc.NewCatalog(db, installer)
+			t.Cleanup(func() { _, _ = restarted.Disable(ctx, "echo") })
+			view, err := restarted.ImportFromDirectory(ctx, source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if view.Enabled != enabled || view.Lifecycle != lifecycle {
+				t.Fatalf("re-import lost persisted runtime intent: %+v", view)
+			}
+			if failures := restarted.RecoverActive(ctx); len(failures) != 0 {
+				t.Fatal(failures)
+			}
+			if running := restarted.RunningState("echo") != nil; running != enabled {
+				t.Fatalf("recovered process=%t, persisted enabled=%t", running, enabled)
+			}
+		})
 	}
 }
 

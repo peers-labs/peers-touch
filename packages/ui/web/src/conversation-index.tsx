@@ -1,6 +1,7 @@
+/// <reference lib="es2022.intl" />
 import {
   forwardRef, useEffect, useId, useMemo, useRef, useState,
-  type CSSProperties, type HTMLAttributes, type KeyboardEvent,
+  type CSSProperties, type HTMLAttributes, type KeyboardEvent, type RefObject,
 } from 'react';
 import { VirtualList } from './data';
 import { Popover } from './overlays';
@@ -20,6 +21,12 @@ export interface ConversationIndexProps {
   disabled?: boolean;
 }
 const ROW_HEIGHT = 34;
+const summarySegments = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+/** The visual summary is bounded; the destination keeps the original text. */
+function requestSummary(label: string): string {
+  const characters = Array.from(summarySegments.segment(label), item => item.segment);
+  return characters.length > 25 ? `${characters.slice(0, 25).join('')}...` : label;
+}
 const clamp = (index: number, count: number) => Math.max(0, Math.min(count - 1, index));
 function nextIndex(event: KeyboardEvent, index: number, count: number): number | null {
   switch (event.key) {
@@ -33,20 +40,21 @@ function nextIndex(event: KeyboardEvent, index: number, count: number): number |
   }
 }
 function IndexList({
-  items, activeId, onNavigate, label, onEnter, onLeave,
+  items, activeId, onNavigate, label, selected, onSelect, listRef, onEnter, onLeave,
 }: Pick<ConversationIndexProps, 'items' | 'activeId' | 'onNavigate' | 'label'> & {
+  selected: number; onSelect: (index: number) => void;
+  listRef: RefObject<HTMLDivElement | null>;
   onEnter: () => void; onLeave: () => void;
 }) {
   const listId = useId();
-  const [cursor, setCursor] = useState(() => Math.max(0, items.findIndex(item => item.id === activeId)));
-  const selected = clamp(cursor, items.length);
-  return <div className="pt-conversation-index-list" onPointerEnter={onEnter} onPointerLeave={onLeave}>
+  return <div ref={listRef} className="pt-conversation-index-list" onPointerEnter={onEnter} onPointerLeave={onLeave}>
     <VirtualList items={items} itemKey={item => item.id} rowHeight={ROW_HEIGHT}
       height={Math.min(408, items.length * ROW_HEIGHT)} scrollToIndex={selected}
       role="listbox" tabIndex={0} aria-label={label} aria-activedescendant={`${listId}-${selected}`}
       onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
         const next = nextIndex(event, selected, items.length);
-        if (next !== null) { event.preventDefault(); setCursor(next); }
+        if (next !== null) { event.preventDefault(); onSelect(next); }
         else if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault(); onNavigate(items[selected].id);
         }
@@ -55,9 +63,9 @@ function IndexList({
         id={`${listId}-${index}`} aria-selected={index === selected}
         aria-setsize={items.length} aria-posinset={index + 1}
         data-pt-conversation-index-item={item.id} data-current={item.id === activeId || undefined}
-        className="pt-conversation-index-row" title={item.label}
-        onPointerMove={() => setCursor(index)} onClick={() => onNavigate(item.id)}>
-        <span className="pt-conversation-index-row-text">{item.label}</span>
+        className="pt-conversation-index-row" title={item.label} aria-label={item.label}
+        onPointerMove={() => onSelect(index)} onClick={() => onNavigate(item.id)}>
+        <span className="pt-conversation-index-row-text">{requestSummary(item.label)}</span>
       </button>} />
   </div>;
 }
@@ -66,8 +74,11 @@ export function ConversationIndex({
   items, activeId, onNavigate, label, listLabel, disabled = false,
 }: ConversationIndexProps) {
   const [open, setOpen] = useState(false);
+  const [inputMode, setInputMode] = useState<'pointer' | 'keyboard'>('pointer');
   const [cursor, setCursor] = useState<number | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restoringFocus = useRef(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const count = items.length;
   const activeIndex = Math.max(0, items.findIndex(item => item.id === activeId));
   const ticks = useMemo(() => {
@@ -87,14 +98,25 @@ export function ConversationIndex({
     closeTimer.current = setTimeout(() => { closeTimer.current = null; setOpen(false); }, 160);
   };
   useEffect(() => cancelClose, []);
-  const navigate = (id: string) => { cancelClose(); setOpen(false); setCursor(null); onNavigate(id); };
+  const navigate = (id: string) => {
+    cancelClose();
+    restoringFocus.current = listRef.current?.contains(document.activeElement) ?? false;
+    setOpen(false); setCursor(null); onNavigate(id);
+  };
   if (!count) return null;
   const selected = clamp(cursor ?? activeIndex, count);
   return <nav className="pt-conversation-index" aria-label={label}
     data-pt-conversation-index data-count={count} data-disabled={disabled || undefined}>
-    <Popover open={open} onOpenChange={value => { cancelClose(); setOpen(value && !disabled); }}
-      placement="right" label={listLabel} className="pt-conversation-index-popover"
+    <Popover open={open} onOpenChange={value => {
+      cancelClose();
+      if (!value) restoringFocus.current = listRef.current?.contains(document.activeElement) ?? false;
+      setOpen(value && !disabled);
+      if (!value) setCursor(null);
+    }}
+      placement="right" label={listLabel} className="pt-conversation-index-popover" inputMode={inputMode}
+
       content={<IndexList items={items} activeId={activeId} label={listLabel}
+        selected={selected} onSelect={setCursor} listRef={listRef}
         onNavigate={navigate} onEnter={cancelClose} onLeave={leave} />}>
       <div className="pt-conversation-index-rail" role="slider" tabIndex={disabled ? -1 : 0}
         aria-label={label} aria-orientation="vertical" aria-disabled={disabled || undefined}
@@ -102,11 +124,20 @@ export function ConversationIndex({
         aria-valuetext={items[selected].label}
         data-pt-conversation-index-target={items[selected].id}
         style={{ '--pt-index-height': `${Math.max(36, Math.min(216, ticks.length * 14 + 16))}px` } as CSSProperties}
-        onPointerEnter={reveal} onPointerLeave={leave} onFocus={reveal}
+        onPointerEnter={() => { restoringFocus.current = false; setInputMode('pointer'); reveal(); }}
+        onPointerLeave={leave}
+
+        onBlur={() => { restoringFocus.current = false; }}
+        onFocus={() => {
+          if (restoringFocus.current) { restoringFocus.current = false; return; }
+          reveal();
+        }}
         onKeyDown={event => {
-          if (disabled) return;
+          if (disabled || event.nativeEvent.isComposing) return;
           const next = nextIndex(event, selected, count);
-          if (next !== null) { event.preventDefault(); reveal(); setCursor(next); }
+          if (next !== null) {
+            event.preventDefault(); setInputMode('keyboard'); reveal(); setCursor(next);
+          }
           else if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault(); navigate(items[selected].id);
           } else if (event.key === 'Escape') { setOpen(false); setCursor(null); }

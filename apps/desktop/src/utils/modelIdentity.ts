@@ -8,7 +8,7 @@ export function availableModelIdentityKey(model: AvailableModel): string {
   return modelIdentityKey(model.provider_id, model.id);
 }
 
-export function parseModelIdentityKey(value: string): ModelRef | undefined {
+export function parseModelIdentityKey(value: string, models: AvailableModel[] = []): ModelRef | undefined {
   try {
     const parsed = JSON.parse(value);
     if (
@@ -17,7 +17,7 @@ export function parseModelIdentityKey(value: string): ModelRef | undefined {
       && typeof parsed[0] === 'string'
       && typeof parsed[1] === 'string'
       && parsed[0]
-      && parsed[1]
+      && (parsed[1] || findAvailableModel(models, { provider: parsed[0], model: parsed[1] }))
     ) {
       return { provider: parsed[0], model: parsed[1] };
     }
@@ -31,7 +31,17 @@ export function findAvailableModel(
   models: AvailableModel[],
   reference?: Partial<ModelRef>,
 ): AvailableModel | undefined {
-  if (!reference?.provider || !reference.model) return undefined;
+  if (!reference?.provider || typeof reference.model !== 'string') return undefined;
+  if (!reference.model) {
+    const matches = models.filter(model => {
+      const execution = model.execution_selection;
+      return model.provider_id === reference.provider && model.id === ''
+        && model.enabled && (!model.type || model.type === 'chat')
+        && execution?.kind === 2 && execution.record_id && execution.target_id
+        && execution.model_id === '';
+    });
+    return matches.length === 1 ? matches[0] : undefined;
+  }
   return models.find(
     (model) =>
       model.provider_id === reference.provider

@@ -3,6 +3,8 @@ syntax = "proto3";
 package peers_touch.model.agent.v1;
 
 import "google/protobuf/timestamp.proto";
+import "domain/provider_plugin/provider_plugin.proto";
+import "domain/agent/execution_selection.proto";
 
 option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model;model";
 
@@ -20,6 +22,23 @@ message ProviderRuntimeConfig {
   map<string, string> environment = 3;
   int32 timeout_seconds = 4;
   string global_prompt = 5;
+  string target_id = 6;
+}
+
+// An explicit native login/configuration package owned by the original
+// executor record. Bytes are write-only and use the existing credential vault.
+// Paths are adapter-approved paths relative to private CLI state, never HOME
+// locations on the Station host.
+message NativeAccountFile {
+  string path = 1;
+  bytes content = 2;
+}
+message NativeAccount {
+  string adapter_id = 1;
+  string target_id = 2;
+  repeated NativeAccountFile files = 3;
+  int64 expires_at = 4;
+  string record_id = 5;
 }
 
 message ProviderAdapterCapabilities {
@@ -28,7 +47,8 @@ message ProviderAdapterCapabilities {
   bool environment = 3;
   bool configurable_timeout = 4;
   repeated string runtime_capabilities = 5;
-  repeated string backend_protocols = 6;
+  reserved 6;
+  reserved "backend_protocols";
 }
 
 message ProviderModelInfo {
@@ -135,9 +155,11 @@ message AgentProviderInfo {
   ProviderResourceOwner owner = 27;
   // Installation/execution identity; independent of the named profile ID.
   string cli_adapter_id = 28;
-  // Immutable record identity of a same-owner HTTP connection.
-  string backend_provider_id = 29;
+  reserved 29;
+  reserved "backend_provider_id";
   string record_id = 30;
+  // Accepted native account paths, for file pickers. No account bytes.
+  repeated string native_account_paths = 31;
 }
 
 // InstallProviderRequest starts an administrator-authorized Station CLI install.
@@ -189,6 +211,7 @@ message CredentialStatusInfo {
   bool configured = 2;
   string status = 3;
   int64 version = 4;
+  string kind = 5;
 }
 
 message CredentialResolveInfo {
@@ -262,6 +285,14 @@ message AvailableModelInfo {
   bool enabled = 6;
   int32 context_window = 7;
   ModelCapabilityConfig capabilities = 8;
+  ExecutionSelection execution_selection = 9;
+  ProviderResourceOwner owner = 10;
+  int64 config_version = 11;
+  string readiness_reason = 12;
+  // Supported by the current Agent integration for this exact authorized
+  // execution record. Observation and synchronous blocking are separate facts.
+  repeated string hook_events = 13;
+  repeated string blocking_hook_events = 14;
 }
 
 message CreateProviderRequest {
@@ -271,7 +302,8 @@ message CreateProviderRequest {
   string protocol = 4;
   bytes config_json = 5;
   string cli_adapter_id = 6;
-  string backend_provider_id = 7;
+  reserved 7;
+  reserved "backend_provider_id";
   ProviderRuntimeConfig runtime_config = 8;
 }
 message CreateProviderResponse { AgentProviderInfo provider = 1; }
@@ -286,7 +318,8 @@ message UpdateProviderRequest {
   reserved 7;
   reserved "key_vaults";
   ProviderRuntimeConfig runtime_config = 8;
-  optional string backend_provider_id = 9;
+  reserved 9;
+  reserved "backend_provider_id";
 }
 message UpdateProviderResponse { AgentProviderInfo provider = 1; }
 
@@ -325,6 +358,8 @@ message UpdateModelResponse { AgentModelInfo model = 1; }
 message SetCredentialRequest {
   string provider_id = 1;
   string api_key = 2;
+  peers.provider_plugin.v1.Credential credential = 3;
+  NativeAccount native_account = 4;
 }
 message SetCredentialResponse { CredentialStatusInfo status = 1; }
 
@@ -347,6 +382,9 @@ message RuntimeDefault {
   string provider_id = 1;
   string model_id = 2;
   int64 revision = 3;
+  // The execution default shares this row's revision. The provider/model pair
+  // remains the independent single-model default consumed by QuickCompletion.
+  ExecutionSelection execution_selection = 4;
 }
 
 message GetRuntimeDefaultRequest {}
@@ -356,5 +394,6 @@ message SetRuntimeDefaultRequest {
   string provider_id = 1;
   string model_id = 2;
   int64 expected_revision = 3;
+  ExecutionSelection execution_selection = 4;
 }
 message SetRuntimeDefaultResponse { RuntimeDefault runtime_default = 1; }

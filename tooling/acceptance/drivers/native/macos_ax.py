@@ -171,6 +171,24 @@ class AXReadSession:
                 return AXAttributeNoValue(name)
             raise
 
+    def window_is_focused(
+        self, application: _REF, window: _REF | None, *,
+        deadline: float | None = None, required: bool = False,
+    ) -> bool:
+        """Compare the application's focused window with the observed AX object."""
+        focused = self.copy_attribute(
+            application, "AXFocusedWindow", deadline=deadline, required=required,
+        )
+        try:
+            if not focused or not window:
+                return False
+            self.cf.CFEqual.argtypes = [_REF, _REF]
+            self.cf.CFEqual.restype = ctypes.c_bool
+            return bool(self.cf.CFEqual(focused, window))
+        finally:
+            if focused:
+                self.cf.CFRelease(focused)
+
     def _one_shot(
         self, element: _REF, operation: str, invoke: Callable[[], int],
     ) -> None:

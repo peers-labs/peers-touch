@@ -1,0 +1,32 @@
+.pt-workbench-layout {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  gap: 8px;
+  padding: 8px;
+  box-sizing: border-box;
+  background: var(--pt-surface);
+  container: workbench-layout / inline-size;
+}
+.pt-workbench-reading,
+.pt-workbench-frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--pt-radius-lg);
+  background: var(--pt-reading);
+  box-shadow: var(--pt-shadow-soft);
+}
+.pt-workbench-reading { flex: 1; overflow: hidden; position: relative; container: workbench-reading / inline-size; }
+.pt-workbench-frame { flex: 0 0 auto; position: relative; z-index: 30; }
+.pt-workbench-frame > .pt-resizable { border-radius: inherit; max-width: 100%; }
+.pt-workbench-frame > .pt-resizable > .pt-resizable-body { border-radius: inherit; overflow: hidden; }
+.pt-workbench-layout[data-workbench-layout=overlay] > .pt-workbench-frame {
+  position: absolute;
+  inset-block: 8px;
+  right: 8px;
+  max-width: calc(100% - 16px);
+}

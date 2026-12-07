@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/peers-labs/peers-touch",
-      "revision": "9f32b700debdc370f11b7043fd7e1ed93a05a309",
+      "revision": "cf1b76a06b4acba8e1483f928dc9848dbf8d1822",
       "provider": "github",
       "link_mode": "web"
     },
@@ -141,7 +141,7 @@
       "id": "station-runtime",
       "type": "backend",
       "label": "Station Runtime",
-      "sublabel": "provider adapters · tools",
+      "sublabel": "ProviderService · tools",
       "tag": "server execution",
       "pos": [
         860,
@@ -186,8 +186,8 @@
     {
       "id": "providers",
       "type": "external",
-      "label": "External Providers",
-      "sublabel": "model · tool · service",
+      "label": "Registered Providers",
+      "sublabel": "built-in / plugin · HTTP / CLI",
       "tag": "adapter boundary",
       "pos": [
         1090,
@@ -306,7 +306,7 @@
       "dot": "cyan",
       "title": "Single durable owner",
       "items": [
-        "Agent Domain owns sessions, memory references, turn state and recovery cursor."
+        "Agent Domain owns sessions, memory references, turn state and recovery cursor. ProviderService dispatches built-in and plugin adapters."
       ]
     },
     {

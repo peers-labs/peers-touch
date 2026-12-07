@@ -43,6 +43,14 @@ One Suite Runtime report binds:
 - lifecycle events and reuse metrics;
 - a terminal cleanup result.
 
+Windows Cell release terminates the registered actor's process tree with the
+system `taskkill /T /F` before stopping and unregistering its interactive task.
+A parent-only forced exit can leave a private native worker alive, locking the
+resource executable needed by the next build. Keep the existing bounded
+live-process check and fail cleanup when the registered actor remains alive.
+Windows can retain a terminated process record while a handle is held; check
+`HasExited` rather than treating that record as a live process.
+
 Scenario-owned state must remain available until the Suite owner has captured
 the required UI action and receiver-visible assertion. Scenarios must not clear
 client state before returning; the Suite owner performs inter-scenario reset
@@ -79,6 +87,11 @@ Shared live models are configured through the authenticated Dashboard owner;
 personal Provider creation cannot configure Station-managed models. Read the
 Provider revision after setting its credential, then grant the actual Suite
 actor through the existing grant owner and reconcile its selectable projection.
+Later live-image probes reuse that same actor/model grant through its original
+owner. Reuse checks the complete grant set and its expected revision before
+returning; a different actor, model or external access change must fail without
+another mutation. The existing cleanup owner retains the original pre-mutation
+snapshot, including when the first grant response was lost.
 Provider-neutral live fixtures use automatic thinking; explicit modes require
 the selected model's declared support.
 Tool-generated file delivery reads the immutable AFTER original through the
@@ -139,6 +152,7 @@ Journey whose product assertion is restart behavior.
 ```bash
 python3 -m unittest tooling.acceptance.tests.test_suite_runtime
 python3 -m unittest tooling.acceptance.tests.test_mobile_simulator_provisioner.MobileSimulatorProvisionerTests
+python3 -m unittest tooling.acceptance.gates.agent.chat_dashboard_session_test.ModelGrantReuseTests
 python3 tooling/scripts/acceptance-pipeline-audit-test.py
 python3 tooling/scripts/acceptance-pipeline-audit.py \
   --plan <plan.md> \

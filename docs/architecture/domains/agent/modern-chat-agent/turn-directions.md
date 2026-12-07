@@ -17,6 +17,17 @@ unavailable. An exact repeated request returns its original record even after
 the boundary closes. A changed payload with the same key fails. Withdrawal
 preserves the text and admission identity.
 
+Resource-direction review candidate: extend this same typed payload with
+resource references and input revision. Selection, accepted-pending and
+boundary-applied snapshot remain distinct. Resource-only submission must be
+supported explicitly rather than encoded as hidden text. The original Direct
+boundary guard, withdrawal and continuation fence remain unchanged. An
+unavailable boundary preserves selected resources and names the reason; only
+the user's explicit queue/follow-up choice changes their target. External
+runtime directions are not promised without an accepted original runtime
+contract. Directory identity and fresh read tickets follow the original
+resource owner extension in `design.md` §7.0 and `data-model.md` §2.3.
+
 Before the original continuation Provider dispatch, authority checks run
 through the existing execution path. A Turn-first transaction checks the
 current boundary and continuation lease, validates the actual input including

@@ -1,22 +1,15 @@
 ARG BASE_IMAGE=ubuntu@sha256:33ceb71981b602c1a7443a53469e4dba065f7503eab3078a2d7a57a2ab987517
+ARG GO_VERSION=1.26.0
+FROM golang:${GO_VERSION} AS go-toolchain
 FROM ${BASE_IMAGE}
 
-ARG NODE_VERSION=24.10.0
-ARG NODE_SHA256=2642f4428869aca32443660fd71b3918e2be1277a899bdcaeb64c93b54b5af17
-ARG NODE_DIST_URL=https://nodejs.org/dist
-ARG PNPM_VERSION=9.12.0
-ARG RUST_TOOLCHAIN=1.94.0
-ARG RUSTUP_INIT_SHA256=20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c
-ARG RUSTUP_DIST_SERVER=https://static.rust-lang.org
-ARG RUSTUP_UPDATE_ROOT=https://static.rust-lang.org/rustup
-ARG USER_ID=1000
-ARG USER_GROUP_ID=1000
-
+COPY --from=go-toolchain /usr/local/go /usr/local/go
 ENV DEBIAN_FRONTEND=noninteractive
 ENV CARGO_HOME=/opt/cargo
 ENV COREPACK_HOME=/opt/corepack
 ENV RUSTUP_HOME=/opt/rustup
-ENV PATH=/opt/cargo/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV PATH=/opt/cargo/bin:/usr/local/go/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV GOTOOLCHAIN=local
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -69,6 +62,11 @@ RUN apt-get update \
         zenity \
     && rm -rf /var/lib/apt/lists/*
 
+ARG NODE_VERSION=24.10.0
+ARG NODE_SHA256=2642f4428869aca32443660fd71b3918e2be1277a899bdcaeb64c93b54b5af17
+ARG NODE_DIST_URL=https://nodejs.org/dist
+ARG PNPM_VERSION=9.12.0
+
 RUN set -eu; \
     archive="node-v${NODE_VERSION}-linux-x64.tar.xz"; \
     curl --retry 3 --connect-timeout 10 --max-time 180 -fsSLO \
@@ -79,6 +77,11 @@ RUN set -eu; \
     corepack enable; \
     corepack prepare "pnpm@${PNPM_VERSION}" --activate; \
     chmod -R a+rX "${COREPACK_HOME}"
+
+ARG RUST_TOOLCHAIN=1.95.0
+ARG RUSTUP_INIT_SHA256=20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c
+ARG RUSTUP_DIST_SERVER=https://static.rust-lang.org
+ARG RUSTUP_UPDATE_ROOT=https://static.rust-lang.org/rustup
 
 RUN set -eu; \
     export RUSTUP_DIST_SERVER RUSTUP_UPDATE_ROOT; \
@@ -106,7 +109,7 @@ RUN apt-get update \
 
 RUN set -eu; \
     archive=/tmp/chrome-linux64.zip; \
-    curl --retry 3 --connect-timeout 10 --max-time 180 -fsSL \
+    curl --retry 3 --connect-timeout 10 --max-time 360 -fsSL \
       "${CHROME_DIST_URL}/${CHROME_VERSION}/linux64/chrome-linux64.zip" \
       --output "${archive}"; \
     printf '%s  %s\n' "${CHROME_SHA256}" "${archive}" | sha256sum -c -; \
@@ -118,6 +121,9 @@ RUN set -eu; \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends mousepad fonts-noto-cjk python3-pil \
     && rm -rf /var/lib/apt/lists/*
+
+ARG USER_ID=1000
+ARG USER_GROUP_ID=1000
 
 RUN groupadd --gid "${USER_GROUP_ID}" ptacceptance \
     && useradd \
@@ -139,6 +145,7 @@ RUN chmod 0755 /usr/local/bin/peers-touch-linux-cell \
     && pnpm --version \
     && rustc --version \
     && cargo --version \
+    && go version \
     && python3 -c 'import subprocess, sys; version = subprocess.check_output(["google-chrome", "--version"], text=True).strip(); print(version); sys.exit(version != "Google Chrome for Testing " + sys.argv[1])' "${CHROME_VERSION}" \
     && command -v setsid \
     && command -v xdg-mime \

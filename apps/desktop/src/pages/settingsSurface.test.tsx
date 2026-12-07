@@ -24,6 +24,7 @@ vi.mock('../applets/registry', () => ({ hasSettingsPanel: () => false, getApplet
 vi.mock('../components/common/LanguageSwitcher', () => ({ LanguageSwitcher: () => null }));
 vi.mock('../components/settings/ChatStorageSettings', () => ({ ChatStorageSettings: () => null }));
 vi.mock('../components/settings/RecoverySettings', () => ({ RecoverySettings: () => null }));
+vi.mock('../components/settings/NetworkSettings', () => ({ NetworkSettings: () => <span data-network-adapter /> }));
 vi.mock('../kernel/usePrefetch', () => ({ usePrefetch: () => undefined }));
 vi.mock('./useActiveSettingsStore', () => ({ useActiveSettingsSlice: () => ({}) }));
 
@@ -80,5 +81,6 @@ describe('Settings surface composition', () => {
     expect(html).not.toContain('data-settings-section="federation"');
     expect(html).not.toContain('data-rendered-settings-panel="providers"');
     expect(html).not.toContain('data-rendered-settings-panel="federation"');
+    expect(html).not.toContain('data-network-adapter');
   });
 });

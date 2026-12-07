@@ -10,6 +10,7 @@ export interface LarkBindingDraft {
   appId: string;
   appSecret: string;
   authentication: LarkAuthentication;
+  avatarDataUrl: string;
 }
 export interface LarkBindingModel {
   open: boolean;
@@ -21,14 +22,14 @@ export interface LarkBindingModel {
   error?: string;
   qrValue?: string;
   expiresLabel?: string;
-  appIdentity?: { appId: string; name: string };
+  appIdentity?: { appId: string; name: string; avatarUrl?: string };
   consoleUrl?: string;
   serviceIdentity?: { name: string; ready: boolean };
   validation?: { valid: boolean; detail: string };
   steps?: Array<{ id: string; label: string; state: 'pending' | 'active' | 'complete' | 'failed' }>;
   preview?: boolean;
   entry?: 'account' | 'direct';
-  account?: { name: string; tenantName: string };
+  account?: { name: string; tenantName: string; avatarUrl?: string };
   applications?: Array<{ appId: string; name: string }>;
   assertionEnabled?: boolean;
   stationAssertionConfigured?: boolean;
@@ -39,6 +40,8 @@ export interface LarkBindingSurfaceProps {
     onMode: (mode: LarkAppMode) => void;
     onField: <K extends keyof LarkBindingDraft>(field: K, value: LarkBindingDraft[K]) => void;
     onAction: (action: LarkBindingAction) => void;
+    onAvatarFiles: (files: readonly File[]) => void;
+    onAvatarRejected: () => void;
   };
   locale: 'zh' | 'en';
 }

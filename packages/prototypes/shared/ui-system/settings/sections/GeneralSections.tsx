@@ -13,13 +13,13 @@
  * and settings observe the same values; PIN auto-lock minutes stay local.
  */
 import { useState } from 'react';
-import { Bell, Eye, KeyRound, Lock, Upload } from 'lucide-react';
-import { Button, CopyButton, Dialog, Field, ListRow, ListSection, Select, Segmented, Switch, TextArea, TextField } from '@peers-touch/ui';
+import { Bell, Eye, Lock } from 'lucide-react';
+import { Button, Field, ListRow, ListSection, Select, Segmented, Switch, TextField, type FeedbackChannel } from '@peers-touch/ui';
 import {
   makeTranslate, setPrefs, usePrefs,
   type DensityMode, type NotificationPrefs, type Prefs, type ThemeMode, type Translate,
 } from '../../prefs';
-import { SettingsSection } from '../SettingsPrimitives';
+import { RecoveryPrototype } from './RecoveryPrototype';
 import '../settings.css';
 
 const HEADING_ICON = 14;
@@ -68,7 +68,7 @@ export function NotificationsSection() {
 
 /* ── Privacy & Security (desktop PrivacySection) ──────────────────────── */
 
-export function PrivacySection() {
+export function PrivacySection({ feedback }: { feedback: FeedbackChannel }) {
   const { t, prefs } = useGeneralPrefs();
   const [autoLock, setAutoLock] = useState('5m');
   const privacy = prefs.privacy;
@@ -112,118 +112,7 @@ export function PrivacySection() {
             data-privacy="readReceipts" onCheckedChange={() => flip('readReceipts')} />} />
       </ListSection>
 
-      <RecoveryBlock />
-    </>
-  );
-}
-
-/* ── Account recovery (24-word phrase; prototype-local state) ─────────── */
-
-const WORD_POOL = [
-  'river', 'maple', 'mint', 'harbor', 'lantern', 'bridge', 'cedar', 'atlas',
-  'meadow', 'quartz', 'willow', 'anchor', 'ember', 'garden', 'compass', 'linden',
-  'osprey', 'pebble', 'summit', 'creek', 'bicycle', 'shelf', 'paper', 'fennel',
-];
-function generatePhrase(): string[] {
-  return Array.from({ length: 24 }, () => WORD_POOL[Math.floor(Math.random() * WORD_POOL.length)]);
-}
-
-function RecoveryBlock() {
-  const { t, prefs } = useGeneralPrefs();
-  const [phrase, setPhrase] = useState<string[] | null>(null);
-  const [generating, setGenerating] = useState(false);
-  const [backupExists, setBackupExists] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [lastBackup, setLastBackup] = useState('');
-  const [restoreOpen, setRestoreOpen] = useState(false);
-  const [restoring, setRestoring] = useState(false);
-  const [restored, setRestored] = useState(false);
-  const [phraseInput, setPhraseInput] = useState('');
-
-  const generate = () => {
-    setGenerating(true);
-    window.setTimeout(() => { setPhrase(generatePhrase()); setGenerating(false); }, 500);
-  };
-  const createBackup = () => {
-    if (!phrase) return;
-    setCreating(true);
-    window.setTimeout(() => {
-      setCreating(false); setBackupExists(true); setRestored(false);
-      setLastBackup(new Date().toLocaleString(prefs.locale === 'en' ? 'en-US' : 'zh-CN', {
-        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-      }));
-    }, 600);
-  };
-  const confirmRestore = () => {
-    setRestoring(true);
-    window.setTimeout(() => {
-      setRestoring(false); setRestoreOpen(false); setRestored(true); setPhraseInput('');
-    }, 700);
-  };
-
-  return (
-    <>
-      <SettingsSection icon={KeyRound} title={t('security.title')} subtitle={t('security.subtitle')}
-        extra={
-          <Button actionId="security.restore-open" emphasis="quiet" density="compact"
-            label={t('security.restoreOpen')}
-            onActivate={() => { setRestored(false); setRestoreOpen(true); }} />
-        }
-        footer={<Button actionId="security.backup-create" emphasis="primary" leading={<Upload size={14} />}
-          label={t('security.createBackup')} execution={creating ? 'pending' : 'idle'}
-          availability={!phrase || creating
-            ? { kind: 'disabled', reason: phrase ? t('security.creating') : t('security.generateFirst') }
-            : undefined}
-          onActivate={createBackup} />}>
-        {/* Backup status is one quiet label/value row, never a nested warning
-            callout: "no backup yet" is the default empty state, not a fault.
-            A small status dot is the only tone; no triangle, no inset rail. */}
-        <ListRow label={t('security.backupStatus')} description={t('security.noBackupDesc')}
-          control={
-            <span className={`sk-recovery-state${backupExists ? ' is-backed' : ''}`} data-recovery-state={backupExists ? 'backed' : 'none'}>
-              <i className="sk-recovery-dot" aria-hidden="true" />
-              {backupExists ? t('security.lastBackup', { time: lastBackup }) : t('security.noBackupTitle')}
-            </span>
-          } />
-        {restored && (
-          <ListRow data-recovery-restored label={t('security.restoredTitle')} description={t('security.restoredDesc')} />
-        )}
-
-        <ListRow layout="stacked" label={t('security.keyLabel')} description={t('security.keyDesc')}
-          control={
-            phrase ? (
-              <div className="sk-recovery-phrase">
-                <ol data-phrase-words={phrase.length}>
-                  {phrase.map((word, index) => <li key={`${word}-${index}`}><em>{index + 1}</em>{word}</li>)}
-                </ol>
-                <CopyButton actionId="security.copy-phrase" text={phrase.join(' ')}
-                  label={t('security.copyPhrase')} copiedLabel={t('account.copied')} />
-              </div>
-            ) : (
-              <Button actionId="security.generate" emphasis="secondary" leading={<KeyRound size={14} />}
-                label={t('security.generate')} execution={generating ? 'pending' : 'idle'} onActivate={generate} />
-            )
-          } />
-      </SettingsSection>
-
-      <Dialog open={restoreOpen} onDismiss={() => setRestoreOpen(false)} title={t('security.dialogTitle')}
-        width={460} closeLabel={t('common.close')}
-        footer={
-          <>
-            <Button actionId="security.restore-cancel" emphasis="quiet" label={t('common.cancel')}
-              onActivate={() => { setRestoreOpen(false); setPhraseInput(''); }} />
-            <Button actionId="security.restore-confirm" emphasis="primary" label={t('security.restoreConfirm')}
-              execution={restoring ? 'pending' : 'idle'}
-              availability={phraseInput.trim().split(/\s+/).length !== 24
-                ? { kind: 'disabled', reason: t('security.need24') }
-                : undefined}
-              onActivate={confirmRestore} />
-          </>
-        }>
-        <TextArea framing="embedded" aria-label={t('security.inputAria')} minimumRows={5}
-          className="sk-restore-input" placeholder={t('security.inputPlaceholder')}
-          value={phraseInput} onValueChange={setPhraseInput} data-restore-value={phraseInput} />
-      </Dialog>
+      <RecoveryPrototype feedback={feedback} />
     </>
   );
 }

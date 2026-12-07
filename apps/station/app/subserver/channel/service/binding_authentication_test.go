@@ -2,12 +2,9 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
-	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/infrastructure/persistence"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/secret"
 )
@@ -26,20 +23,12 @@ func authBindingInput(appID, appSecret string) CreateBindingInput {
 	}
 }
 
-func testAssertionProvider(identity string) larkauth.ProviderForApp {
-	return func(context.Context, string) (larkcore.ClientAssertionProvider, string, error) {
-		return larkauth.TokenProviderFunc(func(context.Context, string) (*larkcore.Token, error) {
-			return &larkcore.Token{Value: "test-short-lived-assertion"}, nil
-		}), identity, nil
-	}
-}
-
 func TestBindingAssertionPersistsIdentityWithoutSecretAndSurvivesServiceRestart(t *testing.T) {
 	db := automationTestDB(t)
 	bindings := NewBindingService(db, nil)
-	bindings.SetAssertionProvider(testAssertionProvider("service.psm"))
 	input := authBindingInput("cli_assertion", "")
-	input.Authentication = larkauth.Assertion
+	input.Authentication = model.ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_CLIENT_ASSERTION
+	input.ServiceIdentity = "service.psm"
 	view, err := bindings.Create(context.Background(), input)
 	if err != nil {
 		t.Fatal(err)
@@ -49,19 +38,14 @@ func TestBindingAssertionPersistsIdentityWithoutSecretAndSurvivesServiceRestart(
 	if count != 0 {
 		t.Fatal("Assertion must not persist a credential or token")
 	}
-	if view.Authentication != larkauth.Assertion || view.ServiceIdentity != "service.psm" {
+	if view.Authentication != input.Authentication || view.ServiceIdentity != "service.psm" {
 		t.Fatalf("identity: %+v", view)
 	}
 
 	restarted := NewBindingService(db, nil)
-	restarted.SetAssertionProvider(testAssertionProvider("service.psm"))
 	credential, err := restarted.CredentialForBinding(context.Background(), view.ID)
-	if err != nil || credential.AppSecret != "" || credential.Credential.Provider == nil {
+	if err != nil || credential.AppSecret != "" || credential.ServiceIdentity != "service.psm" {
 		t.Fatalf("restart credential: %+v, %v", credential, err)
-	}
-	restarted.SetAssertionProvider(testAssertionProvider("other.psm"))
-	if _, err := restarted.CredentialForBinding(context.Background(), view.ID); err == nil {
-		t.Fatal("identity drift must require revalidation")
 	}
 }
 
@@ -70,7 +54,9 @@ func TestBindingAuthenticationRotationIsAtomicAndKeepsBusinessConfiguration(t *t
 	vault := secret.NewService(db, bindingAuthKEK{})
 	bindings := NewBindingService(db, vault)
 	ctx := context.Background()
-	original, err := bindings.Create(ctx, authBindingInput("cli_original", "original-secret"))
+	input := authBindingInput("cli_original", "original-secret")
+	input.AvatarURL = "https://cdn.example/original.png"
+	original, err := bindings.Create(ctx, input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,18 +73,30 @@ func TestBindingAuthenticationRotationIsAtomicAndKeepsBusinessConfiguration(t *t
 		t.Fatalf("failed replacement changed the credential: %v", err)
 	}
 	after, _ := bindings.GetRecord(ctx, original.ID)
-	if after.CredentialSecretID != before.CredentialSecretID || after.ProviderAppID != before.ProviderAppID {
+	if after.CredentialSecretID != before.CredentialSecretID || after.ProviderAppID != before.ProviderAppID || after.AvatarURL != before.AvatarURL {
 		t.Fatal("failed rotation changed identity")
 	}
 
-	bindings.SetAssertionProvider(testAssertionProvider("service.psm"))
-	appID, mode := "cli_new", larkauth.Assertion
-	view, rotated, err := bindings.Update(ctx, "actor", original.ID, UpdateInput{ProviderAppID: &appID, Authentication: &mode})
+	identity := "service.psm"
+	appID, mode := "cli_new", model.ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_CLIENT_ASSERTION
+	view, rotated, err := bindings.Update(ctx, "actor", original.ID, UpdateInput{ProviderAppID: &appID, Authentication: &mode, ServiceIdentity: &identity})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !rotated || view.Authentication != mode || view.ProviderAppID != appID {
 		t.Fatalf("rotation: %+v", view)
+	}
+	if view.AvatarURL != "" {
+		t.Fatal("replacement retained the previous Bot avatar")
+	}
+	avatarURL := "https://cdn.example/current.png"
+	if err := bindings.SetConnectionIdentity(ctx, original.ID, "ou_current", "tenant", avatarURL); err != nil {
+		t.Fatal(err)
+	}
+	restarted := NewBindingService(db, vault)
+	readback, err := restarted.Get(ctx, "actor", original.ID)
+	if err != nil || readback.AvatarURL != avatarURL {
+		t.Fatal("Bot avatar did not survive service reconstruction")
 	}
 	if view.AgentID != original.AgentID || view.Name != original.Name || view.Description != original.Description || view.IsDefault != original.IsDefault || view.AccessMode != original.AccessMode {
 		t.Fatal("application replacement must preserve business settings")
@@ -106,9 +104,9 @@ func TestBindingAuthenticationRotationIsAtomicAndKeepsBusinessConfiguration(t *t
 	if _, err := vault.Get(ctx, "actor", secret.PurposeChannel, before.CredentialSecretID); err == nil {
 		t.Fatal("replaced Secret was not removed")
 	}
-	mode, replacement = larkauth.Secret, "new-secret"
+	mode, replacement = model.ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_APP_SECRET, "new-secret"
 	view, _, err = bindings.Update(ctx, "actor", original.ID, UpdateInput{Authentication: &mode, AppSecret: &replacement})
-	if err != nil || view.ServiceIdentity != "" {
+	if err != nil || view.ServiceIdentity != "" || view.AvatarURL != avatarURL {
 		t.Fatalf("switch back: %v", err)
 	}
 	credential, err = bindings.CredentialForBinding(ctx, original.ID)
@@ -135,10 +133,7 @@ func TestBindingInvalidAuthenticationDoesNotModifyCredentials(t *testing.T) {
 	if _, _, err := bindings.Update(ctx, "actor", view.ID, UpdateInput{Authentication: &invalid, AppSecret: &replacement}); err == nil {
 		t.Fatal("unknown authentication must fail")
 	}
-	bindings.SetAssertionProvider(func(context.Context, string) (larkcore.ClientAssertionProvider, string, error) {
-		return nil, "", fmt.Errorf("identity unavailable")
-	})
-	mode := larkauth.Assertion
+	mode := model.ChannelAppAuthentication_CHANNEL_APP_AUTHENTICATION_CLIENT_ASSERTION
 	if _, _, err := bindings.Update(ctx, "actor", view.ID, UpdateInput{Authentication: &mode}); err == nil {
 		t.Fatal("missing identity must fail")
 	}

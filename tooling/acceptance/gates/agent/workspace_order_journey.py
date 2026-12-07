@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import secrets
 from threading import Event
 from time import monotonic
@@ -13,12 +14,16 @@ from tooling.acceptance.gates.agent.workspace_artifact_journey import (
 from tooling.acceptance.gates.agent.workspace_read_journey import (
     COMPOSER, DESKTOP_OWNER, READ_TOOL, SUCCEEDED, _has_file_bytes, _read_result, _send_and_read, _workspace_ref,
 )
+from tooling.acceptance.gates.chat.native_transcript_policy import (
+    prove_message_actions, prove_saved_messages_scroll, prove_scroll, prove_structural_borders,
+)
 
 if TYPE_CHECKING:
     from tooling.acceptance.gates.agent.native_agent_runner import AgentNativeJourney
 
 LIST_TOOL = "local_workspace_list"
 MARKERS = ("核对说明甲", "查找说明乙", "最终结论")
+TRANSCRIPT = '[data-pt-agent-conversation] .pt-scrollarea[role="region"]'
 
 
 def ordered_facts(deliveries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -60,15 +65,17 @@ def _reader(runner: AgentNativeJourney, turn_id: str) -> dict[str, Any] | None:
         return {
           phase: panel.dataset.ptAgentOrderedReadingState,
           attemptId: panel.dataset.ptAgentOrderedReadingAttempt,
-          rows: [...panel.querySelectorAll('li[data-pt-agent-ordered-reading-kind]')]
+          recordOpen: panel.querySelector('[data-turn-record]')?.open ?? false,
+          rows: [...panel.querySelectorAll('li[data-pt-agent-ordered-reading-kind], [data-pt-agent-ordered-reading-answer]')]
             .map(node => ({
               kind: node.dataset.ptAgentOrderedReadingKind,
               sequence: Number(node.dataset.ptAgentOrderedReadingSequence),
               lastSequence: Number(node.dataset.ptAgentOrderedReadingLastSequence),
               callId: node.dataset.ptAgentOrderedReadingCall || null,
               text: node.dataset.ptAgentOrderedReadingKind === 'tool_call'
-                ? node.querySelector('.sc-tool-item__name')?.innerText ?? ''
+                ? node.querySelector('.ptc-agent-tool-call-name')?.innerText ?? ''
                 : node.innerText,
+
             })),
         };
         """,
@@ -77,6 +84,8 @@ def _reader(runner: AgentNativeJourney, turn_id: str) -> dict[str, Any] | None:
 
 
 def _matches(actual: dict[str, Any], facts: list[dict[str, Any]], require: Any, *, partial=False):
+    if "recordOpen" in actual:
+        require(actual["recordOpen"] is False, "Process record did not start folded")
     rows = actual["rows"]
     require(bool(rows) and (partial or len(rows) == len(facts)), "Default reader lost or added rows")
     require(len(rows) <= len(facts), "Default reader duplicated a visible event")
@@ -94,39 +103,58 @@ def _matches(actual: dict[str, Any], facts: list[dict[str, Any]], require: Any, 
         )
 
 
+def _hover_message(runner, selector):
+    from selenium.webdriver.common.by import By
+    from tooling.acceptance.drivers.native.base import MouseAction
+    from tooling.acceptance.drivers.native.element_click import NativeElementClick
+
+    adapter = runner.runtime_binding.native_adapter
+    element = runner.driver.find_element(By.CSS_SELECTOR, selector)
+    point = NativeElementClick(adapter, lambda: runner.tauri_driver.process_id).target_point(
+        runner.driver, element.id,
+    )
+    adapter.post_mouse((MouseAction.MOVE,), point)
+
+
 def _verify_reader_actions(runner, turn, facts, calls, wait_until, require):
     message = (
         f'[data-pt-agent-message="assistant"][data-pt-agent-turn-id="{turn["turnId"]}"]'
         '[data-pt-turn-tail="true"]'
     )
+    _hover_message(runner, message)
     runner.click_visible(f'{message} [data-pt-message-action="copy"]', "copy default ordered reading")
     copied = runner.driver.execute_async_script(
         "const done = arguments[arguments.length - 1];"
         "navigator.clipboard.readText().then(done, error => done({error: String(error)}));"
     )
     require(isinstance(copied, str), "Native copy did not write readable bytes")
+    expected_answer = facts[-1]["text"] if facts and facts[-1]["kind"] == "text" else ""
+    require(copied == expected_answer, "Native copy differs from the visible final answer")
+    runner.click_visible(f'{message} [data-pt-message-actions-more]', "open default reading actions")
+    runner.click_visible('[role="menuitem"][data-action-id="export"]', "export default ordered reading")
+    def read_export():
+        value = runner.driver.execute_async_script(
+            "const done = arguments[arguments.length - 1];"
+            "navigator.clipboard.readText().then(done, () => done(null));"
+        )
+        return value if isinstance(value, str) and value.startswith("# Assistant Response\n\n") else None
+
+    exported = wait_until(read_export, "exported ordered reading bytes")
     cursor = 0
     for row in facts:
         token = row["text"] if row["kind"] == "text" else (
             f'**Tool: {row["toolName"]}**' if row["kind"] == "tool_call"
             else f'Result ({row["toolName"]}):'
         )
-        found = copied.find(token, cursor)
-        require(found >= cursor, "Copied reading lost the original visible order or text bytes")
+        found = exported.find(token, cursor)
+        require(found >= cursor, "Export lost the retained process order or final answer")
         cursor = found + len(token)
-    runner.click_visible(f'{message} [data-pt-message-actions-more]', "open default reading actions")
-    runner.click_visible('[role="menuitem"][data-action-id="export"]', "export default ordered reading")
-    expected_export = f"# Assistant Response\n\n{copied}"
-
-    def read_export():
-        value = runner.driver.execute_async_script(
-            "const done = arguments[arguments.length - 1];"
-            "navigator.clipboard.readText().then(done, () => done(null));"
-        )
-        return value if value == expected_export else None
-
-    exported = wait_until(read_export, "exported ordered reading bytes")
-    require(exported == f"# Assistant Response\n\n{copied}", "Export disagrees with native copied reading")
+    runner.click_visible(f'{message} [data-turn-record] summary', "expand original process record")
+    require(runner.driver.execute_script(
+        "const record = document.querySelector(arguments[0]);"
+        "return record?.open && getComputedStyle(record).borderBottomWidth === '1px';",
+        f'{message} [data-turn-record]',
+    ), "Expanded process lacks its structural divider")
     for call in calls:
         selector = f'{message} [data-pt-agent-tool-call="{call["toolCallId"]}"]'
         require(len(runner.driver.find_elements("css selector", selector)) == 1,
@@ -161,8 +189,9 @@ def _verify_attempt_and_code(runner, root, wait_until, require):
         runner.profile_env["PT_STATION_DEPLOY_ENV"], artifact_prefix="u07-attempt-reading",
     )
     endpoint = runner.minimum_provider_bridge.start(fixture.port, runner.runtime_manifest["runId"])
-    runner.dashboard = ChatDashboardSession(runner)
-    runner.dashboard.start()
+    if getattr(runner, "dashboard", None) is None:
+        runner.dashboard = ChatDashboardSession(runner)
+        runner.dashboard.start()
     provider_id, model_id, display = f"u07-attempt-{secrets.token_hex(6)}", "u07-reading", "U07 原件读取"
     runner.dashboard.create_fixture(provider_id, display, endpoint, fixture.api_key, {
         "model_id": model_id, "display_name": display, "enabled": True, "context_window": 8192,
@@ -239,6 +268,7 @@ def _verify_attempt_and_code(runner, root, wait_until, require):
         "observedWaitMs": round((monotonic() - failure_observed_at) * 1000),
         "source": "original failed attempt typed error",
     }
+    _hover_message(runner, message)
     runner.click_visible(f'{message} [data-pt-message-action="retry"]', "retry the same failed Turn")
 
     def retried():
@@ -450,6 +480,9 @@ def _verify_long_reading(runner, fixture, original_marker, wait_until, require):
             "scope": "native 200-entry Markdown stream; not the separate reducer's 200 tool rows",
         }
         runner.screenshots["default-reader-long-turn"] = runner.driver.get_screenshot_as_png()
+        runner.journey_evidence["transcriptPolicy"]["agentLong"] = prove_scroll(
+            runner, TRANSCRIPT, "agent-long", wait_until, require, overflow=True,
+        )
     finally:
         runner.driver.execute_script("""
           window.__ptU07LongReading?.observer.disconnect();
@@ -489,7 +522,83 @@ def _verify_account_reading(runner, original_turn, wait_until, require):
     require(reading["attemptId"], "The restored native reading lacks its attempt identity")
 
 
+def run_workspace_file_links(runner: AgentNativeJourney, wait_until: Any, require: Any) -> None:
+    """Incremental U07 slice: actual read receipt, answer links and native File Dock."""
+    root = runner.run_root / "u07-file-links"
+    root.mkdir()
+    name = f"purchase-{secrets.token_hex(5)}.txt"
+    content = f"本轮采购记录：{secrets.token_hex(8)}\n"
+    (root / name).write_text(content, encoding="utf-8")
+    root = _stage_workspace(runner, root)
+    def prepare_live_model():
+        runner.step("prepare_existing_live_model_access", runner.configure_provider)
+        return {"providerId": runner.provider_id, "modelId": runner.model_id}
+
+    device = prepare_artifact_workspace(
+        runner, root, wait_until, require, include_write=False,
+        setup_model=prepare_live_model, thinking_mode="auto",
+    )
+    turn = _send_and_read(
+        runner, f"必须实际用 local_file_read 读取 {name}，然后只回答一句 Markdown：已核对 [{name}]({name})。不要修改文件。",
+        "answer-file-links", wait_until, require, terminal_timeout=120,
+    )
+    require(turn["state"] == "completed", "File links require an actual completed Turn")
+    require(_has_file_bytes(turn, f"{_workspace_ref(root, runner.actor_ptid, device['device_id'])}/{name}", content),
+            "The original device did not read the actual fixture bytes")
+    message = f'[data-pt-agent-message="assistant"][data-pt-agent-turn-id="{turn["turnId"]}"][data-pt-turn-tail="true"]'
+    inline = f'{message} [data-turn-answer] a[data-pt-mention="{name}"]'
+    reference = f'{message} [data-pt-agent-file-reference]'
+    runner.wait_visible_element(inline, "actual receipt-bound answer href")
+    runner.driver.execute_script("document.querySelector(arguments[0]).scrollIntoView({block:'center'})", reference)
+    runner.wait_visible_element(reference, "same file below the final answer")
+    facts = runner.driver.execute_script("""
+      const node = document.querySelector(arguments[0]);
+      const record = node.querySelector('[data-turn-record]');
+      const answer = node.querySelector('[data-turn-answer]');
+      const result = node.querySelector('[data-pt-agent-result-references]');
+      const summary = record?.querySelector('summary');
+      return {
+        duration: summary?.querySelector('.pt-turn-transcript__duration')?.textContent,
+        trailingChevron: !!summary?.querySelector('.pt-turn-transcript__duration + .pt-turn-transcript__chevron'),
+        summary: summary?.textContent, folded: !record?.open,
+        divider: record && getComputedStyle(record).borderBottomColor,
+        belowAnswer: !!(answer.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING),
+        inline: answer.querySelector('a')?.getAttribute('href'),
+        result: result.querySelector('a')?.getAttribute('href'),
+        count: result.querySelectorAll('a').length
+      };
+    """, message)
+    require(facts["duration"] and facts["trailingChevron"] and facts["folded"]
+            and "Turn record" not in facts["summary"] and "Turn 记录" not in facts["summary"],
+            "The native disclosure does not show only real working time and trailing chevron")
+    require(facts["divider"] == "rgb(47, 106, 80)" and facts["belowAnswer"]
+            and facts["inline"] == facts["result"] and facts["count"] == 1,
+            "The native answer/reference layout lost its pine divider or original href")
+    runner.screenshots["five-blocks-native-folded"] = runner.driver.get_screenshot_as_png()
+    for selector, label in ((inline, "answer"), (reference, "deliverable")):
+        runner.driver.execute_script("document.querySelector(arguments[0]).scrollIntoView({block:'center'})", selector)
+        runner.click_visible(selector, f"open original native file from {label}")
+        preview = wait_until(lambda: runner.driver.execute_script("""
+          const node = document.querySelector('[data-pt-workspace-file-content]');
+          return node?.getClientRects().length && node.textContent.includes(arguments[0])
+            ? node.textContent : null;
+        """, content.strip()), "current native file bytes in the original File Dock", timeout=30)
+        require(content.strip() in preview, "Native file navigation did not read the actual file")
+        runner.screenshots[f"five-blocks-native-{label}-file-open"] = runner.driver.get_screenshot_as_png()
+    runner.dom_evidence["fileLinks"] = facts
+    runner.assertions.append({"id": "U07-file-links", "status": "pass",
+        "detail": "Actual read receipt supplies identical answer/deliverable hrefs; both open current native bytes."})
+    if os.environ.get("PT_AGENT_WORKSPACE_ORDER_CASE") == "file-links":
+        runner.journey_evidence["verificationScope"] = "Incremental U07 file-links slice; prior unrelated U07 cases were not rerun."
+
+
 def run_workspace_order(runner: AgentNativeJourney, wait_until: Any, require: Any) -> None:
+    case = os.environ.get("PT_AGENT_WORKSPACE_ORDER_CASE", "").strip()
+    if case:
+        require(case == "file-links" and os.environ.get("PT_ACCEPTANCE_EXECUTION_POLICY") == "development",
+                "An incremental U07 slice requires explicit development policy and a known case")
+        run_workspace_file_links(runner, wait_until, require)
+        return
     # Shared Topic/window actions depend on the runner; load them only once the
     # original command entry has finished importing its Journey owners.
     from tooling.acceptance.gates.agent.chat_topic_scenarios import select_topic
@@ -505,9 +614,18 @@ def run_workspace_order(runner: AgentNativeJourney, wait_until: Any, require: An
     (root / "brief.md").write_text(source, encoding="utf-8")
     (catalog / expected_file).write_text("本轮只需要确认文件名。\n", encoding="utf-8")
     root = _stage_workspace(runner, root)
+
+    def prepare_live_model():
+        runner.step("prepare_existing_live_model_access", runner.configure_provider)
+        return {"providerId": runner.provider_id, "modelId": runner.model_id}
+
     device = prepare_artifact_workspace(
         runner, root, wait_until, require, include_list=True, include_write=False,
+        setup_model=prepare_live_model, thinking_mode="auto",
     )
+    runner.journey_evidence["transcriptPolicy"] = {"agentEmpty": prove_scroll(
+        runner, TRANSCRIPT, "agent-empty", wait_until, require, overflow=False,
+    )}
     streaming: dict[str, Any] = {}
     disconnected: dict[str, Any] = {}
     recovered: dict[str, Any] = {}
@@ -615,7 +733,7 @@ def run_workspace_order(runner: AgentNativeJourney, wait_until: Any, require: An
                "native window and actual listener to close", timeout=15)
     session.stop(preserve_state=True)
     runner.tauri_driver = runner.driver = None
-    runner.start(require_initial_route=False)
+    runner.start(require_initial_route=False, restore_session=False)
     if runner.runtime_snapshot().get("actorId") != runner.actor_ptid:
         runner.login()
     runner.navigate_and_configure()
@@ -628,6 +746,14 @@ def run_workspace_order(runner: AgentNativeJourney, wait_until: Any, require: An
     _matches(reopened, facts, require)
     require(reopened == terminal, "Reopening changed the complete reading or attempt identity")
     runner.screenshots["default-reader-reopened"] = runner.driver.get_screenshot_as_png()
+    message = (
+        f'[data-pt-agent-message="assistant"][data-pt-agent-turn-id="{turn["turnId"]}"]'
+        '[data-pt-turn-tail="true"]'
+    )
+    runner.journey_evidence["transcriptPolicy"]["actions"] = prove_message_actions(
+        runner, message, COMPOSER, wait_until, require,
+    )
+    runner.journey_evidence["transcriptPolicy"]["borders"] = prove_structural_borders(runner, require)
     _verify_reader_actions(runner, turn, facts, calls, wait_until, require)
     after = runner.harness("getWorkspaceOrderReplay", {
         "conversationId": turn["conversationId"], "turnId": turn["turnId"],
@@ -646,6 +772,10 @@ def run_workspace_order(runner: AgentNativeJourney, wait_until: Any, require: An
     }
     _verify_attempt_and_code(runner, root, wait_until, require)
     _verify_account_reading(runner, turn, wait_until, require)
+    runner.journey_evidence["transcriptPolicy"]["chat"] = prove_saved_messages_scroll(
+        runner, wait_until, require,
+    )
+    run_workspace_file_links(runner, wait_until, require)
     runner.assertions.extend([
         {"id": "U07-order", "status": "pass",
          "detail": "Default native live, terminal, transport-recovered and reopened reading match Station order."},
@@ -653,4 +783,6 @@ def run_workspace_order(runner: AgentNativeJourney, wait_until: Any, require: An
          "detail": "No comparison entry; the default reader retains the explanation between real tools."},
         {"id": "U07-attempt-account-actions", "status": "pass",
          "detail": "Native account and retried attempt isolate reading; original code actions and feedback retain exact bytes and message IDs."},
+        {"id": "U07-transcript-policy", "status": "pass",
+         "detail": "Native Chat and Agent scrolling shows only during activity without width change; message actions retain hover/focus access and structural borders."},
     ])

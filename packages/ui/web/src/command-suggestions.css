@@ -3,3 +3,10 @@
 .pt-command-suggestion:hover,.pt-command-suggestion[aria-selected=true]{background:var(--pt-subtle)}
 .pt-command-suggestion strong{font-size:12px;font-weight:500;white-space:nowrap}
 .pt-command-suggestion span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pt-muted);font-size:11px}
+.pt-command-suggestions{max-height:408px;overflow-y:auto}
+.pt-command-inspection-header{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;font-size:11px;color:var(--pt-muted)}
+.pt-command-inspection-header strong{color:var(--pt-text);font-size:12px}
+.pt-command-inspection-header span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-command-suggestion small{margin-inline-start:auto;white-space:nowrap;color:var(--pt-muted);font-size:10px}
+.pt-command-suggestion:disabled{opacity:.55;cursor:not-allowed}
+.pt-command-inspection-empty{margin:0;padding:8px;font-size:12px;color:var(--pt-muted)}

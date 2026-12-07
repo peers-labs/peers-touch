@@ -38,6 +38,15 @@ export function craftBatterySource(rootSelector) {
       const cls = (el.getAttribute('class') || '').split(/\\s+/).filter(Boolean).slice(0, 2).join('.');
       return (el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (id ? '#' + id : '')).slice(0, 80);
     };
+    // Entity avatars begin at the same top edge as their complete identity copy.
+    root.querySelectorAll('.pt-list-row[data-icon-align="start"]').forEach(row => {
+      if (!visible(row)) return;
+      const main = row.querySelector(':scope > .pt-list-row-main');
+      const icon = main?.querySelector(':scope > .pt-list-row-icon');
+      const text = main?.querySelector(':scope > .pt-list-row-text');
+      if (icon && text && Math.abs(box(icon).top - box(text).top) > 1)
+        flag('list-identity-top-alignment', describe(row), { iconTop: box(icon).top, textTop: box(text).top });
+    });
     // Plain cards share their parent surface, including when nested.
     root.querySelectorAll('.pt-card[data-appearance="plain"]').forEach(el => {
       if (!visible(el)) return;
@@ -70,6 +79,19 @@ export function craftBatterySource(rootSelector) {
       if (slash) return parseFloat(slash[1]);
       return rgbaAlpha(value);
     };
+    root.querySelectorAll('.sk-identity').forEach(identity => {
+      const cover = identity.querySelector('.ptc-profile-cover-frame');
+      const avatar = identity.querySelector('.sk-identity-avatar');
+      const image = avatar?.querySelector('.pt-avatar');
+      if (!cover || !avatar || !image || !visible(cover) || !visible(image)) return;
+      const firstShadow = cs(image).boxShadow.split(/,(?![^(]*[)])/)[0];
+      const spread = Math.max(0, parseFloat(firstShadow.match(/-?[0-9.]+px/g)?.[3] || '0'));
+      const leftGap = box(image).left - spread - box(cover).left;
+      if (leftGap < 7)
+        flag('profile-cover-avatar-left-edge-collision', describe(avatar), { leftGap });
+      if (box(image).top >= box(cover).bottom - 1)
+        flag('profile-cover-avatar-overlap-missing', describe(avatar), { avatarTop: box(image).top, coverBottom: box(cover).bottom });
+    });
     const choices = [...root.querySelectorAll('.pt-select-popover')];
     if (root.matches('.pt-select-popover')) choices.unshift(root);
     choices.forEach(choice => {
@@ -99,18 +121,53 @@ export function craftBatterySource(rootSelector) {
         flag('select-affordance-off-track', describe(trigger));
       if (rtl ? l.left < i.right - 1 : l.right > i.left + 1)
         flag('select-label-overlaps-affordance', describe(trigger));
+      const clear = trigger.closest('.pt-select')?.querySelector('[data-action-id="select.clear"]');
+      if (clear && visible(clear)) {
+        const c = box(clear);
+        if (trigger.contains(clear) || (rtl ? c.left < i.right : c.right > i.left)
+            || c.left < t.left || c.right > t.right
+            || Math.abs((c.top + c.bottom - t.top - t.bottom) / 2) > 1)
+          flag('select-clear-off-track', describe(trigger));
+      }
+      const listbox = document.getElementById(trigger.getAttribute('aria-controls'));
+      if (!listbox || !visible(listbox)) return;
+      const options = [...listbox.querySelectorAll('[role="option"]')].filter(visible);
+      const axes = new Map();
+      options.forEach(option => {
+        const os = cs(option), caption = option.querySelector('.pt-select-option-label');
+        if (['fontFamily','fontSize','fontWeight','fontStyle','lineHeight'].some(key => os[key] !== s[key]))
+          flag('select-option-font-drift', describe(trigger));
+        if (!caption) { flag('select-option-label-track-missing', describe(trigger)); return; }
+        const leading = option.querySelector('.pt-select-option-leading');
+        const key = leading ? Math.round(box(leading).width) : 0;
+        const edge = rtl ? box(caption).right : box(caption).left;
+        if (axes.has(key) && Math.abs(axes.get(key) - edge) > 1)
+          flag('select-option-label-axis-drift', describe(trigger));
+        axes.set(key, edge);
+      });
+      if (listbox.closest('.pt-select-popover')?.querySelector('[data-action-id="select.clear"]'))
+        flag('select-clear-menu-row', describe(trigger));
     });
     root.querySelectorAll('.pt-collapsible').forEach(disclosure => {
-      const trigger = disclosure.querySelector(':scope > .pt-collapsible-trigger');
+      const heading = disclosure.querySelector(':scope > .pt-collapsible-heading');
+      const trigger = heading?.querySelector(':scope > .pt-collapsible-trigger');
       if (!trigger || !visible(trigger)) return;
-      const indicator = trigger.querySelector('.pt-collapsible-indicator'), label = trigger.querySelector('.pt-collapsible-label');
+      const indicator = trigger.querySelector('.pt-collapsible-indicator');
+      const titleAction = heading.querySelector(':scope > .pt-collapsible-title-action');
+      const label = trigger.querySelector('.pt-collapsible-label') || titleAction;
       const panel = disclosure.querySelector(':scope > .pt-collapsible-panel');
       if (!indicator || !label) { flag('disclosure-content-tracks-missing', describe(trigger)); return; }
+      [heading, trigger, titleAction].filter(Boolean).forEach(control => {
+        if (visible(control) && (colorAlpha(cs(control).backgroundColor) > 0 || cs(control).backgroundImage !== 'none'))
+          flag('disclosure-heading-added-fill', describe(control));
+      });
       const i = box(indicator), l = box(label), t = box(trigger), s = cs(trigger);
       const rtl = s.direction === 'rtl', gap = parseFloat(s.columnGap);
       const titleGap = rtl ? i.left - l.right : l.left - i.right;
-      if (Math.abs(i.width - 14) > 1 || Math.abs(titleGap - gap) > 1 || s.textAlign !== 'start')
+      if (Math.abs(i.width - 14) > 1 || (!titleAction && Math.abs(titleGap - gap) > 1) || s.textAlign !== 'start')
         flag('disclosure-title-tracks', describe(trigger), { titleGap, gap, width: i.width });
+      if (Math.abs(parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) > 1)
+        flag('disclosure-heading-asymmetric-inset', describe(trigger));
       const expanded = disclosure.dataset.open === 'true';
       const motion = disclosure.dataset.disclosureMotion === 'height';
       // Height motion keeps the panel mounted during its exit. Its original
@@ -123,7 +180,7 @@ export function craftBatterySource(rootSelector) {
       // Inline disclosures place the indicator outside the prose column;
       // their panel follows the label/content edge, not that external glyph.
       const panelEdge = disclosure.dataset.appearance === 'inline'
-        ? (rtl ? l.right : l.left) : (rtl ? t.right : t.left);
+        ? (rtl ? l.right : l.left) : (rtl ? box(heading).right : box(heading).left);
       if (expanded && panel && visible(panel) && Math.abs((rtl ? box(panel).right : box(panel).left) - panelEdge) > 1)
         flag('disclosure-panel-edge', describe(trigger));
     });
@@ -134,6 +191,24 @@ export function craftBatterySource(rootSelector) {
     const dialogs = [...root.querySelectorAll('.pt-dialog')];
     if (root.matches('.pt-dialog')) dialogs.unshift(root);
     dialogs.forEach(dialog => {
+      if (!visible(dialog)) return;
+      const geometry = cs(dialog);
+      const radius = parseFloat(geometry.getPropertyValue('--pt-dialog-radius'));
+      if (Math.abs(parseFloat(geometry.borderTopLeftRadius) - radius) > .5)
+        flag('dialog-panel-radius', describe(dialog), { expected: radius, actual: geometry.borderTopLeftRadius });
+      dialog.querySelectorAll('.pt-dialog-header,.pt-dialog-footer').forEach(region => {
+        const s = cs(region);
+        if (parseFloat(s.borderTopWidth) || parseFloat(s.borderBottomWidth))
+          flag('dialog-decorative-divider', describe(region));
+      });
+      dialog.querySelectorAll('.pt-button:not(.pt-icon-button):not(.pt-select-trigger):not([data-appearance="identity"])').forEach(button => {
+        if (!visible(button)) return;
+        const s = cs(button), content = button.querySelector('.pt-button-content');
+        if (content && cs(content).color !== s.color)
+          flag('dialog-button-text-override', describe(button), { button: s.color, content: cs(content).color });
+        if (button.dataset.emphasis === 'secondary' && colorAlpha(s.backgroundColor) === 0)
+          flag('dialog-secondary-without-fill', describe(button));
+      });
       const background = cs(dialog).backgroundColor;
       if (!visible(dialog) || colorAlpha(background) < .99) return;
       const context = document.createElement('canvas').getContext('2d');
@@ -194,6 +269,15 @@ export function craftBatterySource(rootSelector) {
     });
     // Shared search motion never moves the field; focus tint is UI-owned.
     root.querySelectorAll('[data-appearance="search"]').forEach(el => {
+      if (visible(el) && el.classList.contains('pt-field-frame') && el.dataset.density === 'normal') {
+        const style = cs(el);
+        const normal = parseFloat(style.getPropertyValue('--pt-control-normal'));
+        const minimum = matchMedia('(pointer: coarse)').matches
+          ? parseFloat(style.getPropertyValue('--pt-control-comfortable')) : normal;
+        const expected = Math.max(normal, minimum);
+        if (Number.isFinite(expected) && Math.abs(box(el).height - expected) > 1)
+          flag('search-normal-control-height', describe(el), { actual: box(el).height, expected });
+      }
       if (!visible(el)) return;
       const s = cs(el);
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -209,7 +293,7 @@ export function craftBatterySource(rootSelector) {
     });
 
     // One writing dock; embedded inputs never acquire a second boundary.
-    root.querySelectorAll('[data-appearance="composer"]').forEach(el => {
+    root.querySelectorAll('.pt-field-frame[data-appearance="composer"]').forEach(el => {
       if (!visible(el)) return;
       const s = cs(el);
       if (Math.abs(parseFloat(s.borderTopLeftRadius) - 8) > 1 ||
@@ -225,6 +309,25 @@ export function craftBatterySource(rootSelector) {
           flag('composer-input-touch-height', describe(input), { height: box(input).height });
         if (box(input).right > box(el).right + 1) flag('composer-input-overflow', describe(input));
       });
+    });
+    root.querySelectorAll('.pt-icon-button[data-appearance="composer"]').forEach(el => {
+      if (!visible(el)) return;
+      const s = cs(el), bounds = box(el);
+      if (Math.abs(parseFloat(s.borderTopLeftRadius) - 8) > 1
+        || Math.abs(bounds.width - bounds.height) > 1) {
+        flag('composer-button-geometry', describe(el));
+      }
+    });
+
+    // Composer actions use the writing radius with the IconButton's zero inset.
+    root.querySelectorAll('.pt-icon-button[data-appearance="composer"]').forEach(el => {
+      if (!visible(el)) return;
+      const s = cs(el);
+      const radius = parseFloat(s.getPropertyValue('--pt-composer-radius'));
+      if (!Number.isFinite(radius) ||
+          Math.abs(parseFloat(s.borderTopLeftRadius) - radius) > 0.5 ||
+          Math.abs(parseFloat(s.paddingLeft)) > 0.5)
+        flag('composer-action-geometry', describe(el));
     });
 
     // Writing insets must survive the embedded primitive's specificity.
@@ -497,11 +600,24 @@ export function craftBatterySource(rootSelector) {
       const thumb = getComputedStyle(el, '::-webkit-scrollbar-thumb');
       const thumbAlpha = colorAlpha(thumb.backgroundColor);
       if (thumbAlpha > 0.4) flag('loud-scrollbar-thumb', describe(el), { thumb: thumb.backgroundColor, alpha: thumbAlpha });
+      if (el.dataset.scrollbarVisibility === 'activity') {
+        if (el.dataset.scrollbarActive !== 'true' && thumbAlpha > 0.01)
+          flag('idle-scrollbar-painted', describe(el), { thumb: thumb.backgroundColor });
+        if (CSS.supports('selector(::-webkit-scrollbar)') && (s.scrollbarWidth !== 'auto' || s.scrollbarColor !== 'auto'))
+          flag('activity-scrollbar-skin-overridden', describe(el), { width: s.scrollbarWidth, color: s.scrollbarColor });
+      }
     };
     root.querySelectorAll('*').forEach(el => {
       if (el.closest('.sk-theme')) quietScrollbarOn(el);
     });
     document.querySelectorAll('.prototype-portal-preview-body').forEach(quietScrollbarOn);
+    root.querySelectorAll('[data-pt-workbench-rail].pt-conversation-tools').forEach(el => {
+      const s = cs(el);
+      if (parseFloat(s.top) !== 16 || parseFloat(s.right) !== 16 || parseFloat(s.paddingTop) !== 4
+        || parseFloat(s.borderRadius) !== parseFloat(s.getPropertyValue('--pt-radius-lg'))
+        || s.boxShadow === 'none' || colorAlpha(s.backgroundColor) === 0)
+        flag('conversation-tools-not-floating', describe(el), { top: s.top, right: s.right, padding: s.padding, radius: s.borderRadius, shadow: s.boxShadow });
+    });
 
     // C17 — A floating layer (menu/popover/tooltip) is portaled OUTSIDE the
     // app frame (.sk-shell), so viewport clamping alone let a menu opened near
@@ -525,6 +641,18 @@ export function craftBatterySource(rootSelector) {
           }
         });
     })();
+
+    // Avatar editing reveals intent without adding resting chrome or changing
+    // the identity tile. Busy upload feedback is a separate, visible state.
+    root.querySelectorAll('.pt-avatar-edit').forEach(el => {
+      const action = el.querySelector(':scope > .pt-avatar-edit-action');
+      if (!action || el.dataset.busy === 'true') return;
+      const engaged = el.matches(':focus-within,:active')
+        || (matchMedia('(hover:hover)').matches && el.matches(':hover'));
+      const opacity = Number(getComputedStyle(action).opacity);
+      if (!engaged && opacity > 0.01) flag('avatar-edit-visible-at-rest', describe(el), { opacity });
+      if (getComputedStyle(action).position !== 'absolute') flag('avatar-edit-shifts-layout', describe(el));
+    });
 
     // C18 — A ghost Select inside a flat settings row is a quiet action: at
     // rest (closed, not hovered) it paints no fill and no visible border.
@@ -695,15 +823,20 @@ export function craftBatterySource(rootSelector) {
     for (const index of document.querySelectorAll('[data-pt-conversation-index]')) {
       if (!visible(index)) continue;
       const ticks = index.querySelectorAll('.pt-conversation-index-tick');
-      if (ticks.length > 64) flag('conversation-index-unbounded-ticks', describe(index), { count: ticks.length });
+      if (ticks.length > 24) flag('conversation-index-unbounded-ticks', describe(index), { count: ticks.length });
       for (const tick of ticks) {
-        if (Math.abs(tick.offsetHeight - 2) > .5)
-          flag('conversation-index-layout-changing-lens', describe(tick), { height: tick.offsetHeight });
+        if (Math.abs(tick.offsetHeight - 4) > .5 || Math.abs(tick.offsetWidth - 4) > .5)
+          flag('conversation-index-layout-changing-lens', describe(tick),
+            { height: tick.offsetHeight, width: tick.offsetWidth });
       }
     }
     for (const row of document.querySelectorAll('.pt-conversation-index-row')) {
-      if (visible(row) && Math.abs(box(row).height - 56) > .5)
-        flag('conversation-index-row-height', describe(row), { height: box(row).height });
+      if (!visible(row)) continue;
+      const height = box(row).height;
+      const layoutHeight = row.offsetHeight;
+      if (!Number.isFinite(height) || !Number.isFinite(layoutHeight) ||
+          Math.abs(height - 34) > .5 || Math.abs(layoutHeight - 34) > .5)
+        flag('conversation-index-row-height', describe(row), { height, layoutHeight });
     }
 
     return {

@@ -5,6 +5,7 @@ import hashlib
 import inspect
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -26,12 +27,14 @@ from tooling.acceptance.core import (
     RuntimeCellContract,
     RuntimeCellState,
 )
-from tooling.acceptance.core.errors import BlockedError, DriverError
+from tooling.acceptance.core.errors import BlockedError, DriverError, ProvisioningError
 from tooling.acceptance.core.runtime_cell import CellFileChooserIdentity
 from tooling.acceptance.drivers.native.base import (
+    LocalNativeInputIdentity,
     MouseAction,
     NativeControlSnapshot,
     NativeInputMode,
+    NativeInputIsolation,
     NativeOperatorObservation,
     NativeWindowBounds,
     NativeWindowSnapshot,
@@ -51,6 +54,80 @@ from tooling.acceptance.provisioners.native_desktop_macos import (
 
 
 class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
+    def test_shared_adapter_keeps_original_lease_after_ambient_identity_changes(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        from tooling.acceptance.drivers.native.base import NativeKey
+
+        for isolation in (None, "", " ", "shared-user-session"):
+            for loss in ("released", "expired"):
+                with self.subTest(isolation=isolation, loss=loss):
+                    lease = NativeConsoleLease("synthetic-adapter-input", time.time() + 30)
+                    lease.acquire()
+                    try:
+                        environment = {
+                            "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
+                            "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "synthetic:operator",
+                            "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": json.dumps(lease.reference),
+                        }
+                        if isolation is not None:
+                            environment["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"] = isolation
+                        with patch.dict(os.environ, environment, clear=True):
+                            adapter = MacOSNativeDesktopAdapter(NativeInputMode.EXCLUSIVE_NATIVE_INPUT)
+                            adapter.require_exclusive_input("verify admitted fixture")
+                            os.environ["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"] = "isolated-gui-session"
+                            os.environ["PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF"] = "null"
+                            if loss == "released":
+                                lease.release()
+                            clock = time.time() + (31 if loss == "expired" else 0)
+                            with patch(
+                                "tooling.acceptance.core.lease.time.time", return_value=clock,
+                            ), patch.object(adapter, "_event_frameworks") as events:
+                                with self.assertRaises(RuntimeError):
+                                    adapter.post_key(NativeKey.ENTER)
+                                with self.assertRaises(RuntimeError):
+                                    adapter.post_mouse((MouseAction.MOVE,), (10, 20))
+                                with patch("tooling.acceptance.drivers.native.macos.subprocess.run") as script:
+                                    with self.assertRaises(RuntimeError):
+                                        adapter.change_document_window(42, "isolated document",
+                                                                       minimized=False, position=(10, 20))
+                                    script.assert_not_called()
+                                events.assert_not_called()
+                    finally:
+                        lease.release()
+
+    def isolated_adapter(self) -> MacOSNativeDesktopAdapter:
+        # Synthetic OS-call fixtures declare their own isolated input contract.
+        # This identity is never evidence about the machine running the tests.
+        mode = NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+        return MacOSNativeDesktopAdapter(mode, input_identity=LocalNativeInputIdentity(
+            mode, NativeInputIsolation.ISOLATED_GUI_SESSION, "acceptance", "", "null",
+        ))
+
+    def test_document_geometry_is_bound_to_exact_pid_and_unique_title(self) -> None:
+        adapter = self.isolated_adapter()
+        with patch("tooling.acceptance.drivers.native.macos.subprocess.run",
+                   return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as script:
+            adapter.change_document_window(42, 'draft "one"', position=(10, 20),
+                                           size=(600, 400), minimized=False)
+        body = script.call_args.args[0][2]
+        self.assertEqual(script.call_args.kwargs["timeout"], 10)
+        self.assertIn("unix id is 42", body)
+        self.assertIn('whose name is "draft \\"one\\""', body)
+        self.assertIn("(count of matchingWindows) is not 1", body)
+        self.assertIn('attribute "AXMinimized"', body)
+        self.assertIn("set position", body)
+        self.assertNotIn("activate", body)
+
+    def test_document_change_timeout_is_bounded_and_not_replayed(self) -> None:
+        adapter = self.isolated_adapter()
+        with patch("tooling.acceptance.drivers.native.macos.subprocess.run",
+                   side_effect=subprocess.TimeoutExpired("osascript", 10)) as script:
+            with self.assertRaisesRegex(DriverError, "document-window change timed out"):
+                adapter.change_document_window(42, "isolated document", minimized=False,
+                                               position=(10, 20), size=(600, 400))
+        self.assertEqual(script.call_count, 1)
+        self.assertEqual(script.call_args.kwargs["timeout"], 10)
+
     def test_text_only_probe_keeps_operator_and_cleanup_without_chooser(self) -> None:
         identity = CellNonInterferenceIdentity(
             41, 41, 100.0, 200.0, 100.0, 200.0, "b" * 64, "b" * 64,
@@ -96,6 +173,14 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
         session.stop.assert_called_once()
 
     def setUp(self) -> None:
+        self.console_root = tempfile.TemporaryDirectory()
+        self.console_path_patch = patch(
+            "tooling.acceptance.core.lease.native_console_lease_path",
+            side_effect=lambda resource: Path(self.console_root.name) / f"{resource}.lock",
+        )
+        self.console_path_patch.start()
+        self.addCleanup(self.console_root.cleanup)
+        self.addCleanup(self.console_path_patch.stop)
         self.contract_path = (
             REPO_ROOT
             / "tooling"
@@ -155,11 +240,13 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                 ) as owner,
             ):
                 owner.return_value.ensure.return_value = binary
+                owner.return_value.application_bundle = {"path": "synthetic.app"}
                 source = lifecycle._source_identity()
 
         self.assertEqual(source.commit, commit)
         self.assertEqual(source.workspace_digest, snapshot["workspaceDigest"])
         self.assertFalse(source.remote_checkout_clean)
+        self.assertEqual(source.application_bundle, {"path": "synthetic.app"})
         self.assertEqual(
             source.binary_sha256,
             hashlib.sha256(b"exact-source-binary").hexdigest(),
@@ -223,6 +310,9 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             {
                 "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "isolated-gui-session",
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "",
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": "null",
             },
         ), patch(
             "tooling.acceptance.provisioners.native_desktop_macos."
@@ -254,7 +344,8 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             return_value=True,
         ):
             probes, webdriver_port = lifecycle._probe_native_adapter(
-                Mock(commit="probe", workspace_digest="clean", binary_sha256="a" * 64),
+                Mock(commit="probe", workspace_digest="clean", binary_sha256="a" * 64,
+                     application_bundle={"path": "synthetic.app"}),
                 "probe-run",
             )
 
@@ -265,6 +356,7 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
         self.assertTrue(probes.screenshot_probe)
         launcher_type.assert_called_once_with(
             app_binary=Path("/tmp/peers-touch-desktop"),
+            application_bundle={"path": "synthetic.app"},
             port=45123,
             profile="desktop-macos-native-probe",
             environment={
@@ -272,6 +364,9 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                 "PT_ACCEPTANCE_WINDOW_COUNT": "1",
                 "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "isolated-gui-session",
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "",
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": "null",
             },
         )
         adapter.position_main_window.assert_called_once_with(
@@ -495,7 +590,8 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             lifecycle, "_probe_file_chooser", side_effect=chooser_probe,
         ):
             probes, webdriver_port = lifecycle._probe_native_adapter(
-                Mock(commit="probe", workspace_digest="clean", binary_sha256="a" * 64),
+                Mock(commit="probe", workspace_digest="clean", binary_sha256="a" * 64,
+                     application_bundle={"path": "synthetic.app"}),
                 "probe-run",
             )
 
@@ -537,6 +633,7 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
         )
         launcher_type.assert_called_once_with(
             app_binary=Path("/tmp/peers-touch-desktop"),
+            application_bundle={"path": "synthetic.app"},
             port=45123,
             profile="desktop-macos-native-probe",
             environment={
@@ -548,6 +645,9 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": (
                     "shared-user-session"
                 ),
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "",
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": "null",
             },
         )
         session.semantic_hover.assert_called_once_with(hover)
@@ -1082,9 +1182,7 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
     def test_media_permission_targets_positive_webkit_action_by_process(
         self,
     ) -> None:
-        adapter = MacOSNativeDesktopAdapter(
-            NativeInputMode.EXCLUSIVE_NATIVE_INPUT
-        )
+        adapter = self.isolated_adapter()
         completed = Mock(returncode=0, stdout="pressed\n", stderr="")
 
         with patch.object(
@@ -1109,9 +1207,7 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
     def test_media_permission_survives_transient_frontmost_rejection(
         self,
     ) -> None:
-        adapter = MacOSNativeDesktopAdapter(
-            NativeInputMode.EXCLUSIVE_NATIVE_INPUT
-        )
+        adapter = self.isolated_adapter()
         completed = Mock(returncode=0, stdout="pressed\n", stderr="")
 
         with patch.object(
@@ -1129,9 +1225,7 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             )
 
     def test_media_permission_timeout_is_a_retryable_miss(self) -> None:
-        adapter = MacOSNativeDesktopAdapter(
-            NativeInputMode.EXCLUSIVE_NATIVE_INPUT
-        )
+        adapter = self.isolated_adapter()
 
         with patch.object(
             adapter,
@@ -1169,7 +1263,7 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
         frameworks.assert_not_called()
 
     def test_scroll_releases_created_event_when_pointer_delivery_fails(self) -> None:
-        adapter = MacOSNativeDesktopAdapter(NativeInputMode.EXCLUSIVE_NATIVE_INPUT)
+        adapter = self.isolated_adapter()
         graphics, foundation = Mock(), Mock()
         graphics.CGEventCreateScrollWheelEvent2.return_value = 73
         with patch.object(adapter, "_event_frameworks", return_value=(graphics, foundation)), \
@@ -1180,9 +1274,7 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
         graphics.CGEventPost.assert_not_called()
 
     def test_exclusive_adapter_keeps_native_input_available(self) -> None:
-        adapter = MacOSNativeDesktopAdapter(
-            NativeInputMode.EXCLUSIVE_NATIVE_INPUT
-        )
+        adapter = self.isolated_adapter()
         with patch(
             "tooling.acceptance.drivers.native.macos.subprocess.run",
             side_effect=(
@@ -1488,7 +1580,10 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
             ), patch(
                 "tooling.acceptance.provisioners.native_desktop_macos._file_sha256",
                 return_value=source.binary_sha256,
-            ):
+            ), patch.dict(os.environ, {
+                "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
+                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "isolated-gui-session",
+            }):
                 manifest = lifecycle.ready("synthetic-gate")
 
             self.assertEqual(manifest.state, RuntimeCellState.LEASED)
@@ -1526,6 +1621,156 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "probe failed"):
                     lifecycle.ready("synthetic-gate")
             self.assertFalse(lifecycle.state_path.exists())
+
+    def test_failed_qualifier_cleanup_preserves_owner_and_refuses_fresh_stop(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            lifecycle = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+            lease = Mock(reference={"resource": "synthetic-console", "owner": "fixture"})
+            session = Mock(process_id=2345)
+
+            def failure(*_args):
+                lifecycle._qualifier_session = session
+                lifecycle._qualifier_cleanup_failed = True
+                raise DriverError("original qualifier exit unconfirmed")
+
+            module = "tooling.acceptance.provisioners.native_desktop_macos."
+            with patch.dict(os.environ, {
+                "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
+                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": "shared-user-session",
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "synthetic:operator",
+            }, clear=True), patch(module + "sys.platform", "darwin"), patch(
+                module + "NativeConsoleLease", return_value=lease,
+            ), patch.object(lifecycle, "_source_identity"), patch.object(
+                lifecycle, "_host_identity", return_value=(Mock(), Mock(), Mock()),
+            ), patch.object(lifecycle, "_qualified_native_adapter", side_effect=failure):
+                with self.assertRaisesRegex(DriverError, "original qualifier"):
+                    lifecycle.ready("synthetic-gate")
+            lease.release.assert_not_called()
+            lease.quarantine.assert_called_once_with()
+            self.assertIs(lifecycle._qualifier_session, session)
+            self.assertEqual(lifecycle.status()["state"], RuntimeCellState.CLEANUP_FAILED.value)
+            fresh = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+            with self.assertRaisesRegex(Exception, "owner is unavailable"):
+                fresh.stop()
+            self.assertTrue(lifecycle.state_path.exists())
+            lifecycle.stop()
+            session.stop.assert_called_once_with()
+            lease.release.assert_called_once_with()
+            self.assertFalse(lifecycle.state_path.exists())
+
+    def test_padded_exclusive_mode_acquires_shared_ownership_before_qualification(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            lifecycle = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+            lease = Mock(reference={"resource": "synthetic-console", "owner": "fixture"})
+
+            def source_failure():
+                lease.acquire.assert_called_once_with()
+                raise RuntimeError("synthetic source failure before qualifier")
+
+            module = "tooling.acceptance.provisioners.native_desktop_macos."
+            with patch.dict(os.environ, {
+                "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": " exclusive-native-input ",
+                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": " shared-user-session ",
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "synthetic:operator",
+            }, clear=True), patch(
+                module + "sys.platform", "darwin",
+            ), patch(
+                module + "NativeConsoleLease", return_value=lease,
+            ), patch.object(
+                lifecycle, "_source_identity", side_effect=source_failure,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "synthetic source failure"):
+                    lifecycle.ready("synthetic-gate")
+                self.assertNotIn("PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF", os.environ)
+            lease.release.assert_called_once_with()
+            self.assertFalse(lifecycle.state_path.exists())
+
+    def test_original_cleanup_owner_survives_lease_or_state_finalization_failure(self) -> None:
+        for failure in ("lease", "state"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
+                lifecycle = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+                lifecycle._write_state({"state": RuntimeCellState.CLEANUP_FAILED.value})
+                session = Mock(process_id=1234)
+                lease = Mock()
+                lifecycle._qualifier_session = session
+                lifecycle._qualifier_cleanup_failed = True
+                lifecycle._console_lease = lease
+                if failure == "lease":
+                    lease.release.side_effect = [OSError("temporary lease fsync"), None]
+                    with self.assertRaises(OSError):
+                        lifecycle.stop()
+                else:
+                    with patch.object(Path, "unlink", side_effect=PermissionError("temporary unlink")):
+                        with self.assertRaises(PermissionError):
+                            lifecycle.stop()
+                self.assertIs(lifecycle._qualifier_session, session)
+                self.assertTrue(lifecycle.state_path.exists())
+                lifecycle.stop()
+                self.assertIsNone(lifecycle._qualifier_session)
+                self.assertFalse(lifecycle.state_path.exists())
+                self.assertEqual(session.stop.call_count, 2)
+
+    def test_gate_group_failure_after_qualification_keeps_console_fenced_until_owner_retry(self) -> None:
+        from tooling.acceptance.core import (
+            EphemeralLaunchCleanupFailed, GateLaunchSpec, GateProcessLauncher,
+        )
+        from tooling.acceptance.core.lease import (
+            NativeConsoleLease, ProfileLeaseUnavailable,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            lifecycle = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+            lifecycle._write_state({"state": RuntimeCellState.LEASED.value})
+            lease = NativeConsoleLease("synthetic-gate", time.time() + 30)
+            lease.acquire()
+            qualifier = lease.begin_actor()
+            qualified_process = Mock(pid=1234)
+            qualified_process.poll.return_value = 0
+            lease.bind_actor(qualifier, qualified_process.pid)
+            lease.finish_actor(qualifier, qualified_process)
+            self.assertEqual(lease._actors, {})
+            lifecycle._console_lease = lease
+            launcher = GateProcessLauncher(
+                console_lease=lifecycle.console_lease,
+                termination_timeout_seconds=1,
+            )
+            failure = EphemeralLaunchCleanupFailed(
+                "Gate process-group extinction could not be verified",
+                operation="gate_process",
+            )
+            with patch.object(
+                launcher, "_kill_remaining_process_group", side_effect=failure,
+            ):
+                with self.assertRaises(EphemeralLaunchCleanupFailed):
+                    launcher.run(GateLaunchSpec(
+                        argv=(sys.executable, "-c", "pass"),
+                        timeout_seconds=5, required_capabilities=(),
+                    ), None)
+                original = launcher._process
+                self.assertIsNotNone(original)
+                self.assertEqual(
+                    next(iter(lease._actors.values()))["pid"], original.pid,
+                )
+                with self.assertRaises(EphemeralLaunchCleanupFailed):
+                    lifecycle.stop()
+                self.assertEqual(
+                    lifecycle.status()["state"], RuntimeCellState.CLEANUP_FAILED.value,
+                )
+                self.assertIs(lifecycle.console_lease, lease)
+                self.assertIs(launcher._process, original)
+                with self.assertRaises(ProfileLeaseUnavailable):
+                    NativeConsoleLease("second-run", time.time() + 30).acquire()
+                fresh = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+                with self.assertRaisesRegex(ProvisioningError, "owner is unavailable"):
+                    fresh.stop()
+            # The lease retries the retained launcher, never a reconstructed PID owner.
+            lifecycle.stop()
+            self.assertIsNone(launcher._process)
+            self.assertEqual(lease._actors, {})
+            self.assertFalse(lifecycle.state_path.exists())
+            with NativeConsoleLease("second-run", time.time() + 30):
+                pass
 
 
 if __name__ == "__main__":

@@ -552,9 +552,9 @@ export function ChatFeature({ navigation, newChatSignal = 0, onUnreadTotal,
           assembly.back();
         }
       }}>
-      <div className="sk-catalog-guide" data-drawer-catalog data-drawn={pose.catalogInteractive}
-        inert={!pose.catalogInteractive || !!assembly.leaf || assembly.leafProgress > 0 || (assembly.open && assembly.navigation < 1)}
-        aria-hidden={!pose.catalogInteractive || !!assembly.leaf || assembly.leafProgress > 0 || (assembly.open && assembly.navigation < 1)}
+      <div className="sk-catalog-guide" data-drawer-catalog data-drawn={pose.catalogDrawn}
+        inert={!pose.catalogInteractive}
+        aria-hidden={!pose.catalogInteractive}
         style={{ width: pose.visibleCatalog }}>
       <ChatRail
         compact={pose.catalogRowsCompact}

@@ -9,6 +9,7 @@ export const EVENT = {
   AGENT_TURN_ADMITTED: 'agent.turn_admitted',
   AGENT_TURN_QUEUE_CANCELLED: 'agent.turn_queue_cancelled',
   AGENT_TOPIC_PROJECTION_INVALIDATED: 'agent.topic_projection_invalidated',
+  AGENT_HOOK_RUN_INVALIDATED: 'agent.hook_run_invalidated',
   EVALUATION_PROJECTION_INVALIDATED: 'agent.evaluation_projection_invalidated',
   GLOBAL_CONTEXT_UPDATED: 'global_context.updated',
   GLOBAL_CONTEXT_PIPELINE_STARTED: 'global_context.pipeline_started',

@@ -2,7 +2,7 @@
 import { act, createRef, type ContextType, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Popover, Tooltip } from '../src/overlays';
+import { Dialog, Popover, Tooltip } from '../src/overlays';
 import { OverlayContext } from '../src/provider';
 
 describe('Tooltip accessible description', () => {
@@ -41,6 +41,36 @@ describe('Tooltip accessible description', () => {
   function render(content: ReactNode) {
     act(() => root.render(<OverlayContext.Provider value={host}>{content}</OverlayContext.Provider>));
   }
+
+  it('cycles modal focus through visible controls and skips inert or covered content', () => {
+    const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(
+      [new DOMRect(0, 0, 30, 30)] as unknown as DOMRectList,
+    );
+    try {
+      render(<Dialog open title="Modal" onDismiss={vi.fn()}>
+        <div style={{ visibility: 'hidden' }}><button>Covered</button></div>
+        <div inert><button>Inert</button></div>
+        <button>First</button><button>Last</button>
+      </Dialog>);
+      const close = portal.querySelector<HTMLButtonElement>('[data-action-id="dialog.close"]')!;
+      const first = [...portal.querySelectorAll('button')].find(button => button.textContent === 'First')!;
+      const last = [...portal.querySelectorAll('button')].find(button => button.textContent === 'Last')!;
+      act(() => close.focus());
+      const press = (shiftKey = false) => act(() => document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true }),
+      ));
+      press();
+      expect(document.activeElement).toBe(first);
+      press();
+      expect(document.activeElement).toBe(last);
+      press();
+      expect(document.activeElement).toBe(close);
+      press(true);
+      expect(document.activeElement).toBe(last);
+    } finally {
+      rects.mockRestore();
+    }
+  });
 
   it('associates the visible tooltip with the focused control and preserves its original description', () => {
     const ref = createRef<HTMLButtonElement>();
@@ -94,5 +124,24 @@ describe('Tooltip accessible description', () => {
     expect(ref.current).toBe(button.parentElement);
     act(() => button.click());
     expect(portal.querySelector('.pt-popover')?.textContent).toBe('Options');
+  });
+
+  it('restores the declared Popover destination instead of overriding it with the trigger', () => {
+    const input = createRef<HTMLInputElement>();
+    const focus = vi.fn((target: HTMLElement | (() => HTMLElement | null)) => {
+      (typeof target === 'function' ? target() : target)?.focus();
+    });
+    host.restoreFocus = focus;
+    render(<>
+      <input ref={input} aria-label="Search" />
+      <Popover returnFocus={() => input.current} content={<span>Search scope</span>}>
+        <button>Information</button>
+      </Popover>
+    </>);
+    act(() => container.querySelector('button')!.click());
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(portal.querySelector('.pt-popover')).toBeNull();
+    expect(document.activeElement).toBe(input.current);
+    expect(focus).toHaveBeenCalled();
   });
 });

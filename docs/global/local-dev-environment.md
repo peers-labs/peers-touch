@@ -259,6 +259,13 @@ non-stable Profiles, reset still requires the workspace `station.reset`
 capability, the same exact command scope, matching tracked-clean remote
 topology and source identity, and the OS-held reset lease.
 
+Local-source Station reset uses the same lease owner. It requires the active
+non-stable Profile and its slot's exact loopback origin; it cannot target another
+Profile or grant remote deployment. Post-lock validation compares workspace
+bytes as well as Git HEAD. The Fixture resolves data and PID paths beneath
+Machine Dev's workspace runtime directory and verifies the original process,
+configuration and live build digest before resetting disposable state.
+
 Deploy/restart of an existing reviewed non-stable remote Profile is authorized
 by the Profile and workspace capability binding. It needs no separate Plan or
 chat grant. Stable selection defaults to `station.connect`; stable deploy or
@@ -450,6 +457,13 @@ After a normal commit, merge, rebase, or pull on the same branch, every command
 immediately uses the new Git HEAD without mutating the machine registration.
 Root or branch changes remain explicit binding changes. Runtime admission
 captures the current source and revalidates it after lock acquisition.
+
+For an operation on a different reviewed Station, set `PT_DEV_TARGET_PROFILE`
+or use `devctl station --target-profile`. Machine Dev returns the effective
+Profile in `profile.profile`; `binding.profile` remains the shared workspace
+registration. Acceptance resolves the same effective Profile and allocated
+ports. Set `PT_ACCEPTANCE_APPROVED_PROFILE` to that target when the selected
+business Gate declares an approved Profile. Neither setting rebinds the workspace.
 
 `make desktop` is self-preparing. It resolves ports,
 Station topology, and runtime settings from the selected Profile; resolve

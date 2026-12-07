@@ -7,6 +7,7 @@ import {
   toJson,
 } from '@bufbuild/protobuf';
 import { PreviewAgentDeletionResponseSchema } from '../gen/proto/domain/agent/agent_pb';
+import { ExecutionSelectionSchema } from '../gen/proto/domain/agent/execution_selection_pb';
 import type { JsonValue, Message as ProtoMessage } from '@bufbuild/protobuf';
 import type { GenMessage } from '@bufbuild/protobuf/codegenv2';
 import { log } from '../utils/logger';
@@ -75,6 +76,7 @@ import {
   CompleteTurnArtifactUploadResponseSchema,
   GetTurnAttributionsResponseSchema,
   ListTurnArtifactsResponseSchema,
+  RetryNativeArtifactCaptureResponseSchema,
   ListTurnFeedbackResponseSchema,
   QuickCompletionRequestSchema,
   QuickCompletionResponseSchema,
@@ -99,6 +101,15 @@ import {
   CancelTurnDirectionResponseSchema,
 } from '../gen/proto/domain/agent/agent_pb';
 import type { SubmitTurnDirectionRequest } from '../gen/proto/domain/agent/agent_pb';
+import {
+  ListAgentHooksRequestSchema, ListAgentHooksResponseSchema,
+  PutAgentHookRequestSchema, PutAgentHookResponseSchema,
+  DeleteAgentHookRequestSchema, DeleteAgentHookResponseSchema,
+  SetAgentHookSelectionRequestSchema, SetAgentHookSelectionResponseSchema,
+  ListAgentHookRunsRequestSchema, ListAgentHookRunsResponseSchema,
+  type PutAgentHookRequest, type DeleteAgentHookRequest,
+  type SetAgentHookSelectionRequest, type ListAgentHookRunsRequest,
+} from '../gen/proto/domain/agent/hook_pb';
 import {
   CreateTerminalSessionResponseSchema,
   UpdateTerminalSessionResponseSchema,
@@ -654,6 +665,26 @@ export const turnDirectionApi = {
   ),
 };
 
+export const agentHooksApi = {
+  list: () => invokeRustProtoRequest(
+    'agent_hooks_list', ListAgentHooksRequestSchema, ListAgentHooksResponseSchema,
+    create(ListAgentHooksRequestSchema),
+  ),
+  put: (request: PutAgentHookRequest) => invokeRustProtoRequest(
+    'agent_hooks_put', PutAgentHookRequestSchema, PutAgentHookResponseSchema, request,
+  ),
+  remove: (request: DeleteAgentHookRequest) => invokeRustProtoRequest(
+    'agent_hooks_delete', DeleteAgentHookRequestSchema, DeleteAgentHookResponseSchema, request,
+  ),
+  select: (request: SetAgentHookSelectionRequest) => invokeRustProtoRequest(
+    'agent_hooks_selection', SetAgentHookSelectionRequestSchema,
+    SetAgentHookSelectionResponseSchema, request,
+  ),
+  runs: (request: ListAgentHookRunsRequest) => invokeRustProtoRequest(
+    'agent_hooks_runs', ListAgentHookRunsRequestSchema, ListAgentHookRunsResponseSchema, request,
+  ),
+};
+
 async function invokeRustProtoRequest<
   TRequest extends ProtoMessage,
   TResponse extends ProtoMessage,
@@ -765,11 +796,13 @@ export interface AgentAttachmentSourceInput {
   workspace_relative_path: string;
   source_sha256: string;
   side: 'AGENT_ATTACHMENT_SOURCE_SIDE_WORKTREE' | 'AGENT_ATTACHMENT_SOURCE_SIDE_BASE'
-    | 'AGENT_ATTACHMENT_SOURCE_SIDE_BEFORE' | 'AGENT_ATTACHMENT_SOURCE_SIDE_AFTER';
+    | 'AGENT_ATTACHMENT_SOURCE_SIDE_BEFORE' | 'AGENT_ATTACHMENT_SOURCE_SIDE_AFTER'
+    | 'AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED';
   source_revision: string;
   start_line: number;
   end_line: number;
   source_artifact_id?: string;
+  logical_artifact_version_id?: string;
 }
 
 export interface AgentAttachmentRefInput {
@@ -974,6 +1007,7 @@ export interface Session {
   version?: number;
   model_override?: string;
   provider_override?: string;
+  execution_selection?: ExecutionSelection;
   created_at: string;
   updated_at: string;
   pinned?: boolean;
@@ -1062,6 +1096,9 @@ export interface Agent {
   chatConfig: string;
   isDefault: boolean;
   version: number;
+  /** Exact Station revision for Hook selection CAS; never rounded via JS number. */
+  hookAgentVersion?: string;
+  hook_selection?: { inheritGlobal?: boolean; hookIds?: string[] };
   createdAt: string;
   updatedAt: string;
 }
@@ -1235,6 +1272,25 @@ export interface ToolInfo {
   schema?: Record<string, unknown>;
 }
 
+export interface ExecutionSelection {
+  kind: number;
+  record_id: string;
+  model_id: string;
+  target_id: string;
+}
+
+function executionSelectionFromProto(
+  selection: ProtoAgentConversation['executionSelection'],
+): ExecutionSelection | undefined {
+  if (!selection) return undefined;
+  return {
+    kind: selection.kind,
+    record_id: selection.recordId,
+    model_id: selection.modelId,
+    target_id: selection.targetId,
+  };
+}
+
 export interface AvailableModel {
   id: string;
   display_name: string;
@@ -1251,6 +1307,9 @@ export interface AvailableModel {
   image_output?: boolean;
   video?: boolean;
   protocol_override?: string;
+  execution_selection?: ExecutionSelection;
+  hook_events?: string[];
+  blocking_hook_events?: string[];
 }
 
 interface AvailableModelWire {
@@ -1262,6 +1321,9 @@ interface AvailableModelWire {
   context_window?: unknown;
   enabled?: unknown;
   capabilities?: unknown;
+  execution_selection?: JsonValue;
+  hook_events?: string[];
+  blocking_hook_events?: string[];
 }
 
 export type ProviderInstallState =
@@ -1296,6 +1358,7 @@ export interface RuntimeDefaultSelection {
   providerId: string;
   modelId: string;
   revision: number;
+  executionSelection?: ExecutionSelection;
 }
 
 export interface ModelItem {
@@ -2679,7 +2742,7 @@ export interface AgentToolDecisionIntentInput {
   approval_id: string;
   tool_call_id: string;
   decision_id: string;
-  expected_revision: number;
+  expected_revision: number | string;
   approved: boolean;
   idempotency_key: string;
   answer?: string;
@@ -3822,6 +3885,7 @@ export interface AgentTurnStreamError extends Error {
 }
 
 export interface AgentToolDecisionIntentResponse {
+  decision_revision_decimal?: string;
   accepted: boolean;
   decision_revision: number;
   approval_id: string;
@@ -3853,6 +3917,7 @@ export interface AgentExecuteTurnInput {
   requested_budget?: AgentRuntimeBudgetInput;
   provider?: string;
   model?: string;
+  execution_selection?: ExecutionSelection;
   effort?: string;
   thinking_mode?: AgentThinkingMode;
   context_window_size?: number;
@@ -3978,6 +4043,7 @@ export interface AgentTurnArtifactInput {
   conversation_id?: string;
   expected_browser_source?: number[];
   expected_tool_source?: number[];
+  expected_native_source?: number[];
   byte_offset?: number;
   byte_limit?: number;
 }
@@ -4001,6 +4067,7 @@ export interface AgentCapabilityReadinessInput {
   client_capability_session_id?: string;
   provider_id?: string;
   model_id?: string;
+  execution_selection?: ExecutionSelection;
 }
 
 type SnakeCase<S extends string> =
@@ -4291,6 +4358,7 @@ export interface AgentConversation {
   description?: string;
   provider_id?: string;
   model_name?: string;
+  execution_selection?: ExecutionSelection;
   status: string;
   parent_id?: string;
   active_branch_message_id: string;
@@ -4300,6 +4368,7 @@ export interface AgentConversation {
     runtime_kind: number;
     provider_id: string;
     model_id: string;
+    execution_selection?: ExecutionSelection;
     runtime_profile_id: string;
     external_session_id: string;
     external_session_epoch: number;
@@ -4355,6 +4424,7 @@ export interface AgentConversationCreateInput {
   description?: string;
   model_name?: string;
   provider_id?: string;
+  execution_selection?: ExecutionSelection;
 }
 
 export interface AgentConversationMessagesInput {
@@ -4377,6 +4447,7 @@ export interface AgentConversationUpdateInput {
   description?: string;
   model_name?: string;
   provider_id?: string;
+  execution_selection?: ExecutionSelection;
   meta?: Record<string, string>;
   active_branch_message_id?: string;
 }
@@ -4442,6 +4513,7 @@ function agentConversationFromProto(
     description: conversation.description,
     provider_id: conversation.providerId,
     model_name: conversation.modelName,
+    execution_selection: executionSelectionFromProto(conversation.executionSelection),
     status: conversation.status,
     parent_id: conversation.parentId,
     active_branch_message_id: conversation.activeBranchMessageId,
@@ -4452,6 +4524,7 @@ function agentConversationFromProto(
           runtime_kind: binding.runtimeKind,
           provider_id: binding.providerId,
           model_id: binding.modelId,
+          execution_selection: executionSelectionFromProto(binding.executionSelection),
           runtime_profile_id: binding.runtimeProfileId,
           external_session_id: binding.externalSessionId,
           external_session_epoch: toRustUint64(
@@ -6103,6 +6176,12 @@ export const api = {
       { conversation_id: conversationId, turn_ids: turnIds ?? [] },
     ),
 
+  retryNativeArtifactCapture: (input: { conversationId: string; turnId: string; attemptId: string; originalEventSeq: number }) =>
+    invokeRustProto('agent_turn_artifact_retry', RetryNativeArtifactCaptureResponseSchema, {
+      conversation_id: input.conversationId, turn_id: input.turnId, attempt_id: input.attemptId,
+      original_event_seq: toRustUint64(input.originalEventSeq, 'original_event_seq'),
+    }),
+
   uploadAgentTurnArtifact: (artifactId: string, scope?: Omit<AgentTurnArtifactInput, 'artifact_id'>) =>
     invokeRustProto(
       'agent_turn_artifact_upload',
@@ -6126,7 +6205,9 @@ export const api = {
     invokeRustDataFromStatus<
       AgentTurnArtifactInput,
       { mime_type: string; base64: string; byte_offset?: number; next_byte_offset?: number | null;
-        total_size?: number; sha256?: string; range_sha256?: string }
+        total_size?: number; sha256?: string; range_sha256?: string;
+        resources?: { path: string; name: string; mime_type: string; size: string; sha256: string;
+          station_object_ref: string; base64: string }[] }
     >('agent_turn_artifact_preview', { artifact_id: artifactId, ...scope }),
 
   listAgentTurnFeedback: (turnId: string) =>
@@ -6388,6 +6469,12 @@ export const api = {
         type: String(model.type || ''),
         context_window: Number(model.context_window || 0),
         enabled: Boolean(model.enabled),
+        execution_selection: model.execution_selection == null ? undefined
+          : executionSelectionFromProto(fromJsonString(
+            ExecutionSelectionSchema, JSON.stringify(model.execution_selection),
+          )),
+        hook_events: model.hook_events,
+        blocking_hook_events: model.blocking_hook_events,
         streaming: modelCapabilityFlag(model, 'streaming'),
         function_call: modelCapabilityFlag(model, 'native-tools'),
         vision: modelCapabilityFlag(model, 'image-input'),
@@ -6416,14 +6503,15 @@ export const api = {
       'provider_runtime_default_get',
     ).then((r) => r.runtimeDefault),
 
-  setRuntimeDefault: (providerId: string, modelId: string, expectedRevision = 0) =>
+  setRuntimeDefault: (providerId: string, modelId: string, expectedRevision = 0, selection?: ExecutionSelection) =>
     invokeRustDataFromStatus<
-      { provider_id: string; model_id: string; expected_revision: number },
+      { provider_id: string; model_id: string; expected_revision: number; execution_selection?: ExecutionSelection },
       { runtimeDefault: RuntimeDefaultSelection }
     >('provider_runtime_default_set', {
-      provider_id: providerId,
-      model_id: modelId,
+      provider_id: selection ? '' : providerId,
+      model_id: selection ? '' : modelId,
       expected_revision: expectedRevision,
+      execution_selection: selection,
     }).then((r) => r.runtimeDefault),
 
   getProvider: (id: string, personal = false) =>
@@ -8102,6 +8190,8 @@ export const api = {
     region: string;
     authentication?: ChannelModel.ChannelAppAuthentication;
     jobId?: string;
+    restoreOnly?: boolean;
+    forceLogin?: boolean;
   }): Promise<ChannelProvisioningStart> =>
     invokeRustProtoRequest(
       'channels_start_provisioning',
@@ -8140,6 +8230,7 @@ export const api = {
 
   continueChannelProvisioning: (input: {
     sessionId: string; jobId: string; appId: string; appName: string;
+    avatarDataUrl?: string;
   }): Promise<ChannelModel.ContinueChannelProvisioningResponse> =>
     invokeRustProtoRequest(
       'channels_continue_provisioning',
@@ -9123,9 +9214,9 @@ export const api = {
   stationBindingComplete: () =>
     invokeRustDataFromStatus<void, StationBindingState>('station_binding_complete'),
 
-  stationAdd: (input: string, expectedStationPeerId?: string) =>
-    invokeRustDataFromStatus<{ input: string; expected_station_peer_id?: string }, StationDiscoveryResult>(
-      'station_add', { input, expected_station_peer_id: expectedStationPeerId }),
+  stationAdd: (input: string, expectedStationPeerId?: string, seedId?: string) =>
+    invokeRustDataFromStatus<{ input: string; expected_station_peer_id?: string; seed_id?: string }, StationDiscoveryResult>(
+      'station_add', { input, expected_station_peer_id: expectedStationPeerId, seed_id: seedId }),
 
   stationRemove: (stationPeerId: string) =>
     invokeRustDataFromStatus<
@@ -9137,8 +9228,8 @@ export const api = {
       }
     >('station_remove', { station_peer_id: stationPeerId }),
 
-  stationProbe: (input: string) =>
-    invokeRustDataFromStatus<{ input: string }, StationProbeResult>('station_probe', { input }),
+  stationProbe: (input: string, seedId?: string) =>
+    invokeRustDataFromStatus<{ input: string; seed_id?: string }, StationProbeResult>('station_probe', { input, seed_id: seedId }),
 
   clientMeta: () =>
     invokeRustDataFromStatus<void, ClientMeta>('client_meta'),

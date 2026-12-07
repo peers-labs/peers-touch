@@ -13,7 +13,7 @@ const FLAGSHIP: readonly ConversationMessage[] = [
     role: 'user',
     status: 'completed',
     timestamp: '09:41',
-    content: '在 dogfood worktree 里跑一遍 shell 闭环，并把变更摘要写进任务结果。',
+    content: '在 dogfood worktree 里跑一遍 shell 闭环，并把变更摘要写进任务结果。参考 [备份策略](https://example.org/backup-policy)。',
     attachments: [
       { id: 'att-1', name: 'acceptance-matrix.md', kind: 'file', sizeLabel: '8.2 KB' },
       { id: 'att-2', name: 'workspace-diagram.png', kind: 'image', sizeLabel: '146 KB' },
@@ -26,6 +26,7 @@ const FLAGSHIP: readonly ConversationMessage[] = [
     status: 'completed',
     timestamp: '09:42',
     model: 'Seed2.1-Pro',
+    turnDurationMs: 302000,
     thinking: '先确认工作目录授权，再执行只读检查；写操作必须落在已授权 worktree 内，输出按退出码判定成败。',
     thinkingDone: true,
     attribution: [
@@ -96,6 +97,7 @@ const FLAGSHIP: readonly ConversationMessage[] = [
     status: 'completed',
     timestamp: '09:59',
     model: 'Seed2.1-Pro',
+    turnDurationMs: 42000,
     tools: [
       {
         id: 'tool-shell-fail',
@@ -128,6 +130,7 @@ const FLAGSHIP: readonly ConversationMessage[] = [
     status: 'completed',
     timestamp: '10:12',
     model: 'Seed2.1-Pro',
+    turnDurationMs: 176000,
     tools: [
       {
         id: 'tool-clarify',
@@ -157,6 +160,7 @@ const FLAGSHIP: readonly ConversationMessage[] = [
     status: 'completed',
     timestamp: '10:16',
     model: 'Seed2.1-Pro',
+    turnDurationMs: 84000,
     tools: [
       {
         id: 'tool-clarify-done',
@@ -197,6 +201,7 @@ const FLAGSHIP: readonly ConversationMessage[] = [
     status: 'cancelled',
     timestamp: '10:31',
     model: 'Seed2.1-Pro',
+    turnDurationMs: 9000,
     tools: [
       {
         id: 'tool-cancelled',
@@ -243,25 +248,21 @@ const SHORT: readonly ConversationMessage[] = [
     status: 'completed',
     timestamp: '昨天',
     model: 'Seed2.1-Pro',
-    content: `本期周报草稿已整理，重点是 **Agent 与 Task 的职责、配置入口，以及任务结果的使用方式**。
+    turnDurationMs: 218000,
+    content: `本期周报草稿 agent-weekly.md 已整理，重点是 **Agent 与 Task 的职责、配置入口，以及任务结果的使用方式**。已核对 purchase-6af5d36066.txt。
 
 ### 本期决定
 
-- **Agent 负责配置，Task 负责执行。** 先创建助手，再在任务中对话、介入与查看成果。
-- 模型、知识与记忆进入 \`Settings → AI\`；Skills、MCP、Plugins、Hooks 按需展开。
-- 保留原任务列表、工作区目录和右侧工具轨。
+- **Agent 负责配置，Task 负责执行。**
+- 模型、知识与记忆进入 \`Settings → AI\`。
+- 保留工作区目录和右侧工具轨。
 
-### 用户如何使用结果
+下方文件可打开查看；消息工具支持复制、导出及后续处理。
 
-1. 直接阅读结论、依据与待办。
-2. 在下方查看文件变更，点击文件打开差异。
-3. 复制、导出结果，或从当前结果建立新分支继续处理。
-
-### 待办与验证边界
-
-- 接入真实模型与工具执行，再验证中断、恢复和持久化。
-- 本页是周报示例；下方文件内容用于演示变更查看，尚未写入真实工作区。`,
+本页为交互示例，尚未写入真实工作区。`,
     tools: [
+      { id: 'short-result-read', kind: 'file-read', title: '读取采购记录', status: 'completed',
+        path: 'purchase-6af5d36066.txt', readContent: '采购记录已核对', bytesRead: 24, readTruncated: false },
       { id: 'short-result-report', kind: 'file-write', title: '周报草稿', status: 'completed',
         path: 'docs/reports/agent-weekly.md', changeType: 'added', diffBefore: '',
         diffAfter: '# Agent 周报\n\n## 本期决定\n- Agent 配置，Task 执行。\n- AI 能力统一进入 Settings → AI。\n\n## 待办\n- 接入真实模型与工具执行。\n' },

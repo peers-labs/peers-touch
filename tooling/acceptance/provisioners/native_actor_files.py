@@ -12,16 +12,30 @@ from pathlib import Path
 MAX_FILE_BYTES = 32 * 1024 * 1024
 
 
+class ActorFilePathError(ValueError):
+    """The shared security owner retains a reason for local Driver mapping."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__("Native file must remain inside its actor root without symlinks or junctions")
+        self.reason = reason
+
+
+def contained_actor_file(root: Path, value: str) -> Path:
+    candidate = Path(value)
+    if (
+        not candidate.is_absolute() or candidate == root
+        or root not in candidate.parents or ".." in candidate.parts
+    ):
+        raise ActorFilePathError("outside-root")
+    if any(item.is_symlink() or getattr(item, "is_junction", lambda: False)()
+           for item in (candidate, *candidate.parents)):
+        raise ActorFilePathError("linked-path")
+    return candidate
+
+
 def actor_file_request(root: Path, operation: str, path: str, argument: str = "") -> dict:
     def contained(value: str) -> Path:
-        candidate = Path(value)
-        if (
-            not candidate.is_absolute() or candidate == root
-            or root not in candidate.parents or ".." in candidate.parts
-            or any(item.is_symlink() for item in (candidate, *candidate.parents))
-        ):
-            raise ValueError("Native file must remain inside its actor root without symlinks")
-        return candidate
+        return contained_actor_file(root, value)
 
     source = contained(path)
     if operation == "mkdir":

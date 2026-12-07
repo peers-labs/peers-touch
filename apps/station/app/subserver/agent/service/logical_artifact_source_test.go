@@ -255,7 +255,7 @@ func TestLogicalArtifactNamedDocumentPreservesFormatAndBytes(t *testing.T) {
 			_, edit, err := f.svc.ClaimVersion(context.Background(), f.row.ActorPTID, &model.ClaimArtifactVersionRequest{
 				ConversationId: f.row.ConversationID, ArtifactId: artifact.ID, ExpectedBaseVersionId: original.ID,
 				Origin: model.ArtifactVersionOrigin_ARTIFACT_VERSION_ORIGIN_HUMAN_EDIT,
-				Body: test.body + "\n", ClientIdempotencyKey: "edit-named-source",
+				Body:   test.body + "\n", ClientIdempotencyKey: "edit-named-source",
 			})
 			if err != nil || edit.ContentType != test.contentType || edit.ParentVersionID != original.ID {
 				t.Fatalf("edit lost the original format: %+v %v", edit, err)
@@ -363,6 +363,12 @@ func TestLogicalArtifactFeedbackRejectsStaleOrForeignBase(t *testing.T) {
 				t.Fatalf("pending feedback consumed on failure: %+v %v", preserved, err)
 			}
 			_, original, err := f.svc.GetVersionBody(ctx, f.row.ActorPTID, v1.ID)
+			if change == "wrong_target_topic" {
+				if err == nil {
+					t.Fatal("public version read ignored unavailable Topic custody")
+				}
+				original, err = readArtifactVersionBodyTx(f.db, v1)
+			}
 			if err != nil || artifactBodySHA256(original.Body) != v1.SHA256 {
 				t.Fatalf("original version changed: %v", err)
 			}

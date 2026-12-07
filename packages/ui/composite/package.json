@@ -9,8 +9,21 @@
     "./auth": "./src/auth/index.ts",
     "./chat": "./src/chat/index.ts",
     "./channels": "./src/channels/index.ts",
+    "./bots": "./src/bots/index.ts",
+    "./account": "./src/account/index.ts",
     "./profile": "./src/profile/index.ts",
     "./settings": "./src/settings/index.ts",
+    "./computer-use": "./src/computer-use/index.ts",
+    "./recovery": "./src/recovery/index.ts",
+    "./recovery/contract": "./src/recovery/recovery.types.ts",
+    "./network": "./src/network/index.ts",
+    "./cron-toolbar": "./src/cron-toolbar/index.ts",
+    "./agent": "./src/agent/index.ts",
+    "./agent-hooks": "./src/agent-hooks/index.ts",
+    "./agent-tool-call": "./src/agent-tool-call/index.ts",
+    "./ai-provider-settings": "./src/ai-provider-settings/index.ts",
+    "./document-reader": "./src/document-reader/index.ts",
+
     "./search.css": "./src/search/search.css"
   },
   "scripts": {
@@ -19,6 +32,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@peers-touch/client-chat-core": "workspace:*",
     "@peers-touch/ui": "workspace:*"
   },
   "peerDependencies": {

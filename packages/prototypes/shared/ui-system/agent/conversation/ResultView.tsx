@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import {
   Alert, Button, CodeDiff, CopyButton, Dialog, Flex, Icon, IconButton, ListRow, ListSection,
-  Menu, Text, summarizeCodeDiff,
+  Link, Menu, MessageActions, Text, summarizeCodeDiff,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
-import { resultFileChanges, type ResultFileChange } from './result-state';
+import { resultAnswerText, resultFileChanges, resultTurnExport, type ResultFileChange, type resultRetry } from './result-state';
+
 import type { ConversationMessage } from './types';
 
 /** A turn's deliverables and actions share its actual content and write receipts. */
-export function ResultView({ message, onRetry, onFork, onFeedback, onFollowUp }: {
+export function ResultView({ message, onRetry, retryUnavailable, onFork, onFeedback, onFollowUp }: {
   message: ConversationMessage;
   onRetry?: () => void;
+  retryUnavailable?: ReturnType<typeof resultRetry>['unavailable'];
   onFork?: () => void;
   onFeedback?: (value: 'up' | 'down' | undefined) => void;
   onFollowUp?: (text: string) => void;
@@ -19,6 +21,7 @@ export function ResultView({ message, onRetry, onFork, onFeedback, onFollowUp }:
   const [expanded, setExpanded] = useState(true);
   const [review, setReview] = useState<readonly ResultFileChange[] | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
+  const answer = resultAnswerText(message);
   const files = resultFileChanges(message.parts
     ? message.parts.flatMap(part => part.kind === 'tool' ? [part.tool] : [])
     : message.tools);
@@ -38,9 +41,7 @@ export function ResultView({ message, onRetry, onFork, onFeedback, onFollowUp }:
     </Flex>;
   };
   const exportResult = () => {
-    const content = [message.content ?? '', ...files.map(file =>
-      `\n## ${file.path}\n\n${file.before === undefined || file.after === undefined
-        ? t('agent.result.diffUnavailable') : `### ${t('agent.tool.before')}\n\`\`\`\n${file.before}\n\`\`\`\n\n### ${t('agent.tool.after')}\n\`\`\`\n${file.after}\n\`\`\``}`)].join('\n');
+    const content = resultTurnExport(message);
     const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url; anchor.download = `agent-result-${message.id}.md`;
@@ -66,26 +67,30 @@ export function ResultView({ message, onRetry, onFork, onFeedback, onFollowUp }:
           {expanded && files.map(file => {
             const name = file.path.split('/').pop()!;
             return <ListRow key={file.path} wrap="never" data-pt-result-file={file.path}
-              label={<Button actionId={actionId(`file.${file.path}`)} emphasis="quiet" contentAlign="start"
-                fullWidth density="compact" title={file.path} onActivate={() => setReview([file])}>
+              label={<Link href={`computer:///${file.path.split('/').map(encodeURIComponent).join('/')}`}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, width: '100%' }}
+                title={file.path} onClick={event => { event.preventDefault(); setReview([file]); }}>
                 <Text tone={file.kind === 'added' ? 'success' : file.kind === 'deleted' ? 'danger' : 'warning'}>
                   <Icon iconId={file.kind === 'added' ? 'file-plus-corner' : 'file-diff'} size={16} />
                 </Text>
-                <Text truncate className="pa-result__filename">{name}</Text>
-                <Text tone="muted" truncate className="pa-result__path">{file.path}</Text>
-              </Button>}
+                <Text truncate title={name} className="pa-result__filename">{name}</Text>
+                <Text tone="muted" truncate title={file.path} className="pa-result__path">{file.path}</Text>
+
+              </Link>}
               control={stats(file)} />;
           })}
           {totals.partial && <Text tone="muted" className="pa-result__note">{t('agent.result.partialCounts')}</Text>}
         </ListSection>
       )}
       {message.status !== 'streaming' && (
-        <Flex direction="row" align="center" gap={4} className="pa-result-actions"
+        <MessageActions className="pa-result-actions"
           role="group" aria-label={t('agent.result.actions')} data-pt-agent-result-actions={message.id}>
-          {message.content && <CopyButton actionId={actionId('copy')} text={message.content}
+          {answer && <CopyButton actionId={actionId('copy')} text={answer}
             iconOnly copiedLabel={t('agent.result.copied')} aria-label={t('agent.result.copy')} title={t('agent.result.copy')}
             emphasis="quiet" density="compact" onCopyError={() => setCopyFailed(true)} />}
           {onRetry && <IconButton actionId={actionId('retry')} iconId="rotate-cw" label={t('agent.result.retry')}
+            availability={retryUnavailable
+              ? { kind: 'disabled', reason: t(`agent.result.retryUnavailable.${retryUnavailable}`) } : undefined}
             emphasis="quiet" density="compact" onActivate={onRetry} />}
           {onFork && <IconButton actionId={actionId('fork')} iconId="git-branch" label={t('agent.result.fork')}
             emphasis="quiet" density="compact" onActivate={onFork} />}
@@ -105,7 +110,7 @@ export function ResultView({ message, onRetry, onFork, onFeedback, onFollowUp }:
               emphasis="quiet" density="compact" />
           </Menu>
           {message.feedback && <Text tone="muted" role="status">{t('agent.result.feedbackSaved')}</Text>}
-        </Flex>
+        </MessageActions>
       )}
       {copyFailed && <Alert tone="warning" title={t('agent.result.copyFailed')} />}
       {!!message.followUps?.length && onFollowUp && <Flex direction="row" gap={8} className="pa-msg__followups">

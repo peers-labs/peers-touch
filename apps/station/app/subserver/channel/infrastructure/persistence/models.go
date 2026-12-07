@@ -88,6 +88,7 @@ type ChannelBinding struct {
 	ConnectionState string `gorm:"column:connection_state;not null;default:'stopped';type:varchar(32)"`
 	LastError       string `gorm:"column:last_error;type:text"`
 	BotOpenID       string `gorm:"column:bot_open_id;not null;default:'';type:varchar(128)"`
+	AvatarURL       string `gorm:"column:avatar_url;not null;default:'';type:text"`
 	TenantKey       string `gorm:"column:tenant_key;not null;default:'';type:varchar(128)"`
 	LastHealthAt    *time.Time
 	CreatedAt       time.Time
@@ -338,10 +339,13 @@ type ChannelProvisioningJob struct {
 	SessionID           string `gorm:"column:session_id;not null;default:'';type:varchar(64);index:idx_channel_provision_session"`
 	Region              string `gorm:"not null;default:'feishu';type:varchar(32)"`
 	AppName             string `gorm:"column:app_name;not null;type:varchar(255)"`
+	AvatarURL           string `gorm:"column:avatar_url;not null;default:'';type:text"`
+	AvatarDataURL       string `gorm:"column:avatar_data_url;not null;default:'';type:text"`
 	AppDescription      string `gorm:"column:app_description;type:text"`
 	AppMode             string `gorm:"column:app_mode;not null;default:'managed';type:varchar(32)"`
 	Authentication      int32  `gorm:"not null;default:1"`
 	ProviderAppID       string `gorm:"column:provider_app_id;not null;default:'';type:varchar(128)"`
+	ReleaseVersionID    string `gorm:"column:release_version_id;not null;default:'';type:varchar(128)"`
 	OwnerProviderUserID string `gorm:"column:owner_provider_user_id;not null;default:'';type:varchar(128)"`
 	CredentialSecretID  string `gorm:"column:credential_secret_id;not null;default:'';type:varchar(64)"`
 	BindingID           string `gorm:"column:binding_id;not null;default:'';type:varchar(64)"`

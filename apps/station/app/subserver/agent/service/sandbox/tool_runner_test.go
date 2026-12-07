@@ -3,7 +3,6 @@ package sandbox
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -112,7 +111,7 @@ func TestToolRunnerShellAllowlist(t *testing.T) {
 	tr, fc := newToolRunnerFixture()
 	p := placementFor("wbox")
 	args, _ := json.Marshal(map[string]any{"command": "grep", "args": []string{"x", "f"}})
-	res, err := tr.RunTool(context.Background(), "a", "g", p, "local_shell_exec", args)
+	res, err := tr.RunTool(context.Background(), "a", "g", p, "local_shell_exec", args, nil)
 	if err != nil {
 		t.Fatalf("grep: %v", err)
 	}
@@ -120,7 +119,7 @@ func TestToolRunnerShellAllowlist(t *testing.T) {
 		t.Fatalf("grep exit = %d, want honest 1", res.ExitCode)
 	}
 	bad, _ := json.Marshal(map[string]any{"command": "bash", "args": []string{"-c", "rm -rf /"}})
-	_, err = tr.RunTool(context.Background(), "a", "g", p, "local_shell_exec", bad)
+	_, err = tr.RunTool(context.Background(), "a", "g", p, "local_shell_exec", bad, nil)
 	if bizErr(t, err).Code != errcode.AgentSandboxPermissionDenied {
 		t.Fatalf("non-allowlist command code=%v", bizErr(t, err).Code)
 	}
@@ -133,7 +132,7 @@ func TestToolRunnerWriteViaStdinAndDigest(t *testing.T) {
 	tr, fc := newToolRunnerFixture()
 	p := placementFor("wbox")
 	args, _ := json.Marshal(map[string]any{"path": "src/app.txt", "content": "hello"})
-	res, err := tr.RunTool(context.Background(), "a", "g", p, "local_file_write", args)
+	res, err := tr.RunTool(context.Background(), "a", "g", p, "local_file_write", args, nil)
 	if err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -164,12 +163,12 @@ func TestToolRunnerEditUniqueOccurrence(t *testing.T) {
 	p := placementFor("wbox")
 	// Two occurrences -> rejected without write.
 	amb, _ := json.Marshal(map[string]any{"path": "f.txt", "old_string": "fail", "new_string": "ok"})
-	if _, err := tr.RunTool(context.Background(), "a", "g", p, "local_file_edit", amb); bizErr(t, err).Code != errcode.AgentSandboxPermissionDenied {
+	if _, err := tr.RunTool(context.Background(), "a", "g", p, "local_file_edit", amb, nil); bizErr(t, err).Code != errcode.AgentSandboxPermissionDenied {
 		t.Fatalf("ambiguous edit code=%v", bizErr(t, err).Code)
 	}
 	// Unique occurrence -> rewritten via stdin; before/after sha differ.
 	okArgs, _ := json.Marshal(map[string]any{"path": "f.txt", "old_string": "fail and fail", "new_string": "ok and fail"})
-	res, err := tr.RunTool(context.Background(), "a", "g", p, "local_file_edit", okArgs)
+	res, err := tr.RunTool(context.Background(), "a", "g", p, "local_file_edit", okArgs, nil)
 	if err != nil {
 		t.Fatalf("edit: %v", err)
 	}
@@ -185,7 +184,7 @@ func TestToolRunnerRejectsNonSandboxPlacement(t *testing.T) {
 	tr, _ := newToolRunnerFixture()
 	bad := &model.ExecutionPlacement{Target: model.ExecutionTarget_EXECUTION_TARGET_DESKTOP_DEVICE}
 	args, _ := json.Marshal(map[string]any{"command": "ls"})
-	_, err := tr.RunTool(context.Background(), "a", "g", bad, "local_shell_exec", args)
+	_, err := tr.RunTool(context.Background(), "a", "g", bad, "local_shell_exec", args, nil)
 	if bizErr(t, err).Code != errcode.AgentSandboxExecutionTargetForbidden {
 		t.Fatalf("code=%v", bizErr(t, err).Code)
 	}
@@ -193,7 +192,7 @@ func TestToolRunnerRejectsNonSandboxPlacement(t *testing.T) {
 
 func TestToolRunnerUnknownTool(t *testing.T) {
 	tr, _ := newToolRunnerFixture()
-	_, err := tr.RunTool(context.Background(), "a", "g", placementFor("wbox"), "rm_rf", json.RawMessage(`{}`))
+	_, err := tr.RunTool(context.Background(), "a", "g", placementFor("wbox"), "rm_rf", json.RawMessage(`{}`), nil)
 	if bizErr(t, err).Code != errcode.AgentToolUnknown {
 		t.Fatalf("code=%v", bizErr(t, err).Code)
 	}
@@ -205,7 +204,7 @@ func TestRunAgentToolEnsuresSandboxAndAuditsPlacement(t *testing.T) {
 	res, err := tr.RunAgentTool(
 		context.Background(), "actor-1", "agent-1",
 		SandboxCapabilityShellAllowlist, "binding-1", 3,
-		"local_shell_exec", args,
+		"local_shell_exec", args, nil,
 	)
 	if err != nil {
 		t.Fatalf("run agent tool: %v", err)
@@ -236,9 +235,28 @@ func TestRunAgentToolEnsuresSandboxAndAuditsPlacement(t *testing.T) {
 func TestRunAgentToolRejectsUnroutableTool(t *testing.T) {
 	tr, _ := newToolRunnerFixture()
 	_, err := tr.RunAgentTool(context.Background(), "a", "g",
-		SandboxCapabilityFilesystemRead, "b", 1, "local_workspace_list", json.RawMessage(`{}`))
+		SandboxCapabilityFilesystemRead, "b", 1, "local_workspace_list", json.RawMessage(`{}`), nil)
 	if bizErr(t, err).Code != errcode.AgentToolUnknown {
 		t.Fatalf("code=%v", bizErr(t, err).Code)
+	}
+}
+
+func TestRunAgentToolHookInputUsesOriginalStdinWithoutChangingArguments(t *testing.T) {
+	tr, client := newToolRunnerFixture()
+	input := []byte(`{"event":"PreToolUse","input":"$(false)","id":9007199254740993}`)
+	args := json.RawMessage(`{"command":"ls","args":["-la"]}`)
+	if _, err := tr.RunAgentTool(context.Background(), "actor", "agent",
+		SandboxCapabilityShellAllowlist, "binding", 1, "local_shell_exec", args, input); err != nil {
+		t.Fatal(err)
+	}
+	if len(client.shellCalls) != 1 || client.shellCalls[0].Command != "ls" ||
+		len(client.shellCalls[0].Args) != 1 || client.shellCalls[0].Args[0] != "-la" ||
+		string(client.shellCalls[0].Stdin) != string(input) {
+		t.Fatal("original sandbox command substituted input or argv", client.shellCalls)
+	}
+	if _, err := tr.RunTool(context.Background(), "actor", "agent", placementFor("wbox"),
+		"local_shell_exec", args, make([]byte, (1<<20)+1)); err == nil {
+		t.Fatal("unbounded command input reached the provisioner")
 	}
 }
 
@@ -266,5 +284,3 @@ func TestSandboxCapabilityForTool(t *testing.T) {
 		t.Fatalf("desktop capability must not be classified as sandbox")
 	}
 }
-
-var _ = errors.New

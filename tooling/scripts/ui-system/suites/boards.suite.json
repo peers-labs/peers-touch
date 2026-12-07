@@ -274,7 +274,7 @@
     },
     {
       "id": "ui.prototype.eles.philosophy-constitution",
-      "title": "增量25：设计理念板承载自训练宪章五条与债务清单",
+      "title": "设计理念板承载自训练宪章七条、视觉锚点原则与债务清单",
       "level": "L3_DYNAMIC",
       "operations": [
         { "op": "click", "target": "[data-action-id='view.philosophy']" },
@@ -282,7 +282,8 @@
       ],
       "oracles": [
         { "id": "article", "type": "exists", "scope": "global", "target": "[data-philosophy]" },
-        { "id": "five-laws", "type": "count", "scope": "global", "target": "[data-law]", "equals": 5 },
+        { "id": "seven-laws", "type": "count", "scope": "global", "target": "[data-law]", "equals": 7 },
+        { "id": "visual-anchor-rule", "type": "textContains", "scope": "global", "target": "[data-law='7']", "contains": "视觉锚点" },
         { "id": "debt-list", "type": "exists", "scope": "global", "target": "[data-debt-list]" },
         { "id": "gap-first-rule", "type": "textContains", "scope": "global", "target": "[data-philosophy]", "contains": "先查库" }
       ],
@@ -303,9 +304,11 @@
         { "id": "agent-tab-gone", "type": "missing", "scope": "global", "target": "[data-phone-body] [data-action-id='mobile.tab.agent']" },
         { "id": "contacts-not-bottom-tab", "type": "missing", "scope": "global", "target": "[data-phone-body] [data-action-id='mobile.tab.contacts']" },
         { "id": "moments-is-tab", "type": "exists", "scope": "global", "target": "[data-phone-body] [data-action-id='mobile.tab.moments']" },
-        { "id": "messages-scopes", "type": "count", "scope": "global", "target": "[data-phone-body] .ma-chat-subnav button", "equals": 2 },
-        { "id": "contacts-top-scope", "type": "exists", "scope": "global", "target": "[data-phone-body] .ma-chat-subnav [data-action-id='segment.contacts']" },
-        { "id": "statusbar-in-flow-on-chats", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] .pt-mobile-statusbar", "prop": "position", "equals": "relative" },
+        { "id": "messages-scopes", "type": "count", "scope": "global", "target": "[data-phone-body] .ma-primary-scope button", "equals": 2 },
+        { "id": "contacts-top-scope", "type": "exists", "scope": "global", "target": "[data-phone-body] .ma-primary-scope [data-action-id='segment.contacts']" },
+        { "id": "chat-page-below-statusbar", "type": "edgesAlign", "scope": "global", "target": "[data-phone-body] [data-ma-page='chats']", "peer": "[data-phone-body] .ma-statusbar", "edge": "top", "inset": 54, "tolerance": 1 },
+        { "id": "chat-statusbar-height", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] .ma-statusbar", "prop": "height", "equals": "54px" },
+        { "id": "chat-not-me-home", "type": "attrAbsent", "scope": "global", "target": "[data-phone-body] .ma-root", "attr": "data-me-home" },
         { "id": "conversation-rows", "type": "count", "scope": "global", "target": "[data-phone-body] .ma-conv-item", "gte": 5 }
       ],
       "finalizers": []
@@ -317,7 +320,7 @@
       "operations": [
         { "op": "click", "target": "[data-action-id='view.mobile']" },
         { "op": "wait", "ms": 900 },
-        { "op": "click", "scope": "global", "target": "[data-phone-body] .ma-chat-subnav [data-action-id='segment.contacts']" },
+        { "op": "click", "scope": "global", "target": "[data-phone-body] .ma-primary-scope [data-action-id='segment.contacts']" },
         { "op": "wait", "ms": 300 },
         { "op": "click", "scope": "global", "target": "[data-phone-body] .ma-contact-group .ma-contact-row" },
         { "op": "wait", "ms": 300 },
@@ -337,14 +340,14 @@
       "operations": [
         { "op": "click", "target": "[data-action-id='view.mobile']" },
         { "op": "wait", "ms": 900 },
-        { "op": "click", "scope": "global", "target": "[data-phone-body] .ma-chat-subnav [data-action-id='segment.contacts']" },
+        { "op": "click", "scope": "global", "target": "[data-phone-body] .ma-primary-scope [data-action-id='segment.contacts']" },
         { "op": "click", "scope": "global", "target": "[data-phone-body] .ma-contact-friend:first-child .ma-contact-row" },
         { "op": "click", "scope": "global", "target": "[data-phone-body] [data-action-id='mobile.nav.back']" },
         { "op": "click", "scope": "global", "target": "[data-phone-body] [data-action-id='mobile.tab.moments']" },
         { "op": "click", "scope": "global", "target": "[data-phone-body] [data-action-id='mobile.tab.chats']" }
       ],
       "oracles": [
-        { "id": "contacts-selected", "type": "attr", "scope": "global", "target": "[data-phone-body] .ma-chat-subnav [data-action-id='segment.contacts']", "attr": "aria-pressed", "equals": "true" },
+        { "id": "contacts-selected", "type": "attr", "scope": "global", "target": "[data-phone-body] .ma-primary-scope [data-action-id='segment.contacts']", "attr": "aria-pressed", "equals": "true" },
         { "id": "contacts-visible", "type": "count", "scope": "global", "target": "[data-phone-body] .ma-contact-friend", "gte": 1 },
         { "id": "three-tabs", "type": "count", "scope": "global", "target": "[data-phone-body] .pt-mobile-tabbar button", "equals": 3 }
       ],
@@ -391,7 +394,7 @@
         { "op": "click", "scope": "global", "target": "[data-action-id='contact.add.confirm']" },
         { "op": "wait", "ms": 350 },
         { "op": "click", "scope": "global", "target": "[data-phone-body] [data-find-people-page] [aria-label='返回']" },
-        { "op": "click", "scope": "global", "target": "[data-phone-body] .ma-chat-subnav [data-action-id='segment.contacts']" },
+        { "op": "click", "scope": "global", "target": "[data-phone-body] .ma-primary-scope [data-action-id='segment.contacts']" },
         { "op": "wait", "ms": 350 }
       ],
       "oracles": [
@@ -457,19 +460,22 @@
       "operations": [
         { "op": "click", "target": "[data-action-id='view.mobile']" },
         { "op": "wait", "ms": 900 },
-        { "op": "click", "scope": "global", "target": "[data-phone-body] .ma-rail-header button[aria-label='搜索']" },
+        { "op": "click", "scope": "global", "target": "[data-phone-body] [data-action-id='ma.rail-search']" },
         { "op": "wait", "ms": 250 },
-        { "op": "type", "scope": "global", "target": "[data-phone-body] .ma-rail-search input", "value": "陈" },
+        { "op": "type", "scope": "global", "target": "[data-phone-body] .ma-primary-search input", "value": "陈" },
+        { "op": "wait", "ms": 200 },
+        { "op": "expect", "id": "morph-field-open", "oracle": { "type": "exists", "scope": "global", "target": "[data-phone-body] .ma-primary-search .pt-field-frame" } },
+        { "op": "expect", "id": "filtered-conversation", "oracle": { "type": "textContains", "scope": "global", "target": "[data-phone-body] .ma-conv-item:first-child", "contains": "陈屿" } },
+        { "op": "expect", "id": "filtered-row-count", "oracle": { "type": "count", "scope": "global", "target": "[data-phone-body] .ma-conv-item", "equals": 1 } },
+        { "op": "clickGlobal", "target": "[data-phone-body] [data-action-id='ma.rail-search-close']" },
         { "op": "wait", "ms": 200 }
       ],
       "oracles": [
-        { "id": "morph-field", "type": "exists", "scope": "global", "target": "[data-phone-body] .ma-rail-search .pt-field-frame" },
+        { "id": "search-morph-restored", "type": "exists", "scope": "global", "target": "[data-phone-body] .ma-primary-scope [data-action-id='segment.chats']" },
+        { "id": "unfiltered-rows-restored", "type": "count", "scope": "global", "target": "[data-phone-body] .ma-conv-item", "gte": 5 },
         { "id": "no-nav-page", "type": "missing", "scope": "global", "target": "[data-phone-body] .pt-mobile-navbar-title" }
       ],
-      "finalizers": [
-        { "op": "clickGlobal", "target": "[data-phone-body] .ma-search-cancel" },
-        { "op": "wait", "ms": 200 }
-      ]
+      "finalizers": []
     },
     {
       "id": "ui.prototype.eles.mobile-inline-comments",
@@ -640,8 +646,13 @@
         { "id": "avatar-chip-icon-only", "type": "attr", "scope": "global", "target": "[data-phone-body] .ma-hero-avatar-action .pt-file-picker", "attr": "data-icon-only", "equals": "true" },
         { "id": "no-fullbleed-cover-picker", "type": "missing", "scope": "global", "target": "[data-phone-body] [data-hero-cover] > .pt-file-picker" },
         { "id": "hero-cover-immersive", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] .pt-mobile-statusbar", "prop": "position", "equals": "absolute" },
-        { "id": "root-immersive-marker", "type": "attr", "scope": "global", "target": "[data-phone-body] .ma-root", "attr": "data-immersive", "equals": "" },
-        { "id": "hero-cover-height", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] [data-hero-cover]", "prop": "height", "equals": "188px" },
+        { "id": "root-me-home-marker", "type": "attr", "scope": "global", "target": "[data-phone-body] .ma-root", "attr": "data-me-home", "equals": "" },
+        { "id": "phone-content-width", "type": "computedStyle", "scope": "global", "target": "[data-phone-body]", "prop": "width", "equals": "390px" },
+        { "id": "hero-cover-derived-height-at-390", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] [data-hero-cover]", "prop": "height", "equals": "195px" },
+        { "id": "hero-cover-full-width", "type": "sameWidth", "scope": "global", "target": "[data-phone-body] [data-hero-cover]", "peer": "[data-phone-body] .ma-root", "tolerance": 1 },
+        { "id": "hero-cover-behind-statusbar", "type": "edgesAlign", "scope": "global", "target": "[data-phone-body] [data-hero-cover]", "peer": "[data-phone-body] .ma-statusbar", "edge": "top", "tolerance": 1 },
+        { "id": "avatar-below-cover-seam", "type": "edgesAlign", "scope": "global", "target": "[data-phone-body] [data-hero-cover]", "peer": "[data-phone-body] [data-hero-avatar]", "edge": "bottom", "inset": 34, "tolerance": 1 },
+        { "id": "avatar-height-for-symmetric-seam", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] [data-hero-avatar]", "prop": "height", "equals": "68px" },
         { "id": "hero-avatar", "type": "exists", "scope": "global", "target": "[data-phone-body] [data-hero-avatar] .pt-avatar" },
         { "id": "banner-slab-gone", "type": "missing", "scope": "global", "target": "[data-phone-body] .ma-profile-banner" },
         { "id": "identity-linye", "type": "textContains", "scope": "global", "target": "[data-phone-body] [data-hero-name]", "contains": "林野" },
@@ -677,7 +688,9 @@
         { "id": "ptid-row", "type": "textContains", "scope": "global", "target": "[data-phone-body] [data-credential='ptid']", "contains": "ptid:3f9a7c21" },
         { "id": "copy-ptid", "type": "exists", "scope": "global", "target": "[data-phone-body] [data-action-id='me.copy-ptid']" },
         { "id": "me-home-retained-hidden", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] [data-ma-page='settings']", "prop": "display", "equals": "none" },
-        { "id": "detail-statusbar-in-flow", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] .pt-mobile-statusbar", "prop": "position", "equals": "relative" },
+        { "id": "credentials-page-below-statusbar", "type": "edgesAlign", "scope": "global", "target": "[data-phone-body] [data-ma-detail]", "peer": "[data-phone-body] .ma-statusbar", "edge": "top", "inset": 54, "tolerance": 1 },
+        { "id": "credentials-statusbar-height", "type": "computedStyle", "scope": "global", "target": "[data-phone-body] .ma-statusbar", "prop": "height", "equals": "54px" },
+        { "id": "no-me-home-on-detail", "type": "attrAbsent", "scope": "global", "target": "[data-phone-body] .ma-root", "attr": "data-me-home" },
         { "id": "no-immersive-on-detail", "type": "attrAbsent", "scope": "global", "target": "[data-phone-body] .ma-root", "attr": "data-immersive" }
       ],
       "finalizers": [

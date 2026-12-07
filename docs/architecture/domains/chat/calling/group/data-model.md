@@ -41,6 +41,15 @@ Authority 持久化 endpoint grant/revocation，恢复后先 fail closed 再处�
 群成员与设备权限均由原 owner fence 管理；grant 不是第二份群成员事实源。
 撤销与签发锁顺序由原 owner 定义，禁止 callback 在 grant 锁内反向读取权限锁。
 
+GC-D06 要求 SQLite 媒体表位于独立文件和连接池。原权限事务回滚不回滚
+Home/Authority tombstone。Home grant 在 Session/Device fence 内创建；
+Authority 请求在该 fence 释放后发生。本机 Home 授权从当前媒体事务读取
+grant 完整绑定、撤销状态与失效时间，不嵌套 Session 查询。
+
+启动迁移完整保留两侧 grant、SID、ejected、状态和 invitation decision。
+目标提交成功后才在源事务移除旧表；源提交失败时下一次启动可幂等重试，
+不得用旧行覆盖目标已存在的状态。迁移尚未完成时不注册媒体撤销 port。
+
 ## 4. 类型映射
 
 Model 定义跨 Station 合同；Go handler 映射 authenticated Subject；

@@ -20,7 +20,7 @@ from typing import Any, Mapping, NamedTuple, Protocol, Sequence, cast
 from urllib.parse import urlsplit
 
 from tooling.acceptance.core._paths import REPO_ROOT
-from tooling.acceptance.core.evidence_store import ArtifactRef, EvidenceStore, source_identity
+from tooling.acceptance.core.evidence_store import ArtifactRef, EvidenceStore, source_identity, write_current_artifact
 from tooling.acceptance.core.errors import (
     BlockedError, ClientBindingError, DriverError, ProvisioningError,
 )
@@ -38,6 +38,7 @@ from tooling.acceptance.core.runtime_cell import (
     CellFileChooserIdentity, RuntimeCellLifecycle, runtime_source_matches,
 )
 from tooling.acceptance.drivers.native.base import (
+    LocalNativeInputIdentity,
     MouseAction,
     NativeControlSnapshot,
     NativeDesktopAdapter,
@@ -50,6 +51,8 @@ from tooling.acceptance.drivers.native.base import (
     NativeWindowSnapshot,
     NativeWindowStack,
     admit_local_native_input_mode,
+    local_native_input_authorization,
+    resolve_native_input_mode,
 )
 from tooling.acceptance.drivers.tauri import (
     LocalTauriLauncher,
@@ -309,6 +312,10 @@ class NativeDesktopRuntimeBinding(ABC):
     def input_mode(self) -> NativeInputMode:
         return self.native_adapter.input_mode
 
+    @property
+    def input_isolation(self) -> NativeInputIsolation:
+        return NativeInputIsolation.ISOLATED_GUI_SESSION
+
     def begin_file_chooser(self) -> NativeOperatorObservation | None:
         self.native_adapter.require_exclusive_input("select file through native chooser")
         return None
@@ -372,7 +379,13 @@ class NativeDesktopRuntimeBinding(ABC):
         }
         if self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT:
             environment["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"] = (
-                NativeInputIsolation.ISOLATED_GUI_SESSION.value
+                self.input_isolation.value
+            )
+            authorization = getattr(self, "_input_authorization", None) or local_native_input_authorization()
+            environment["PT_ACCEPTANCE_EXECUTION_POLICY"] = authorization["execution_policy"]
+            environment["PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION"] = authorization["operator_authorization"]
+            environment["PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF"] = json.dumps(
+                getattr(self, "_console_lease_ref", None),
             )
         relay_trust_service_id = station_service_id
         if station_service_id != "station-via-relay":
@@ -481,7 +494,18 @@ class NativeDesktopRuntimeBinding(ABC):
             self._sessions_by_client[client_id] = session
             return session
         except Exception:
-            session.stop()
+            try:
+                if isinstance(session.launcher, MakeDesktopLauncher):
+                    contents = session.launcher.managed_runtime_log_bytes()
+                    if session.log_path is not None and session.log_path.is_file():
+                        contents += b"\n=== make desktop ===\n" + session.log_path.read_bytes()[-1_000_000:]
+                    if contents:
+                        write_current_artifact(
+                            f"logs/native-launch-{client_id}-{generation}.log",
+                            contents, repo_root=REPO_ROOT,
+                        )
+            finally:
+                session.stop()
             raise
 
     def _relay_tls_trust_anchor(
@@ -1774,97 +1798,34 @@ class WindowsNativeDesktopRuntimeBinding(RemoteNativeDesktopRuntimeBinding):
         )
 
 
-class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
-    def __init__(self) -> None:
-        super().__init__()
-        if sys.platform != "darwin":
-            raise DriverError(
-                "desktop-macos-native requires a macOS orchestrator"
-            )
-        from tooling.acceptance.drivers.native.macos import (
-            MacOSNativeDesktopAdapter,
-        )
+class LocalDesktopRuntimeBinding(NativeDesktopRuntimeBinding):
+    """Shared local launch, source, file and cleanup ownership."""
 
-        self._use_make = os.environ.get(
-            "PT_ACCEPTANCE_NATIVE_DEV",
-            "",
-        ) == "1"
+    def __init__(
+        self, native_adapter: NativeDesktopAdapter, *, cell_id: str, use_make: bool,
+    ) -> None:
+        super().__init__()
+        self._cell_id = cell_id
+        self._platform_os = "macos" if native_adapter.platform == "darwin" else native_adapter.platform
+        self._use_make = use_make
         self._source_snapshot = source_identity(REPO_ROOT)
         self._binary: Path | None = None
         self._binary_sha256: str | None = None
+        self._application_bundle: dict[str, Any] | None = None
         self._prepared_cell: dict[str, Any] | None = None
         self._make_binary_hashes: dict[str, str] = {}
-        requested_input_mode = os.environ.get(
-            "PT_ACCEPTANCE_DESKTOP_INPUT_MODE"
-        )
-        self._native_adapter = MacOSNativeDesktopAdapter(
-            admit_local_native_input_mode(
-                requested_input_mode,
-                os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"),
-            )
-        )
+        self._native_adapter = native_adapter
         self._native_file_staging: tempfile.TemporaryDirectory[str] | None = None
         if not self._use_make:
             self._consume_prepared_binary()
 
     @property
     def cell_id(self) -> str:
-        return "desktop-macos-native"
+        return self._cell_id
 
     @property
     def native_adapter(self) -> NativeDesktopAdapter:
         return self._native_adapter
-
-    def begin_file_chooser(self) -> NativeOperatorObservation | None:
-        if self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT:
-            return super().begin_file_chooser()
-        self._verify_source_snapshot()
-        cell = self._prepared_cell
-        try:
-            if cell is None:
-                raise ProvisioningError("prepared Cell is missing")
-            qualifier = CellFileChooserIdentity.from_dict(
-                cell["nativeAdapter"].get("fileChooser"),
-            )
-            qualifier.validate(
-                cell_id=self.cell_id, run_id=cell["runId"], source=cell["source"],
-            )
-            if qualifier.backend != "macos-accessibility":
-                raise ProvisioningError("file chooser backend differs from this Driver")
-            if self._binary is None or _file_sha256(self._binary) != self._binary_sha256:
-                raise ProvisioningError("qualified executable changed")
-        except ProvisioningError as error:
-            raise BlockedError(
-                reason=f"Process-scoped native file chooser is unqualified: {error}",
-                resource="runtime-cell-file-chooser",
-                diagnostic=ResourceDiagnostic.observed(
-                    owner="local-macos-runtime-binding",
-                    resource="runtime-cell-file-chooser",
-                    expected={"capability": "process-scoped-file-chooser", "cellId": self.cell_id},
-                    observed={
-                        "inputMode": self.input_mode.value,
-                        "preparedCellPresent": cell is not None,
-                        "qualificationError": str(error),
-                    },
-                    recovery_action=(
-                        "Equip and qualify the real chooser in the current parent "
-                        "Runtime Cell. Do not infer this capability from a Profile "
-                        "or input-mode flag, or substitute physical input."
-                    ),
-                ),
-            ) from error
-        try:
-            expires_at = datetime.fromisoformat(cell["lease"]["expiresAt"])
-            if expires_at.tzinfo is None:
-                raise ValueError("Cell lease expiration has no timezone")
-            remaining = (expires_at - datetime.now(timezone.utc)).total_seconds()
-            if remaining <= 0:
-                raise ValueError("Cell lease expired")
-        except (KeyError, TypeError, ValueError) as error:
-            raise DriverError("Qualified Native Cell has no current lease lifetime") from error
-        return self.native_adapter.observe_operator(
-            deadline_monotonic=time.monotonic() + remaining,
-        )
 
     def _create_session(
         self,
@@ -1900,9 +1861,11 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
             )
         if _file_sha256(self._binary) != self._binary_sha256:
             raise DriverError("Native Acceptance binary changed after preparation")
+        self._verify_application_bundle()
         return TauriSession(
             LocalTauriLauncher(
                 app_binary=str(self._binary),
+                application_bundle=self._application_bundle,
                 port=int(client_spec["webdriver_port"]),
                 gateway_port=int(client_spec["gateway_port"]),
                 profile=str(client_spec["profile"]),
@@ -1926,8 +1889,12 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
             or cell.get("cellId") != self.cell_id or cell.get("state") != "LEASED"
             or not isinstance(lease, dict) or not cell.get("runId")
             or lease.get("ownerRunId") != cell["runId"]
-            or not isinstance(platform, dict) or platform.get("os") != "macos"
+            or not isinstance(platform, dict) or platform.get("os") != self._platform_os
             or not isinstance(adapter, dict) or adapter.get("inputMode") != self.input_mode.value
+            or adapter.get("inputIsolated") is not (self.input_isolation is NativeInputIsolation.ISOLATED_GUI_SESSION)
+            or adapter.get("executionPolicy") != self._input_authorization["execution_policy"]
+            or adapter.get("operatorAuthorizationRef") != self._input_authorization["operator_authorization"]
+            or adapter.get("consoleLeaseRef") != self._console_lease_ref
             or not runtime_source_matches(self._source_snapshot, source)
             or source.get("mode") != "local-worktree"
             or source.get("artifactKind") != "acceptance-binary"
@@ -1955,7 +1922,18 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
                 raise DriverError("Prepared file chooser qualification is invalid") from error
         self._binary = binary.resolve()
         self._binary_sha256 = source["binarySha256"]
+        self._application_bundle = source.get("applicationBundle")
+        self._verify_application_bundle()
         self._prepared_cell = cell
+
+    def _verify_application_bundle(self) -> None:
+        from tooling.acceptance.input_owners.installed_inputs import verify_application_bundle
+        try:
+            descriptor = verify_application_bundle(self._application_bundle, self._binary)
+            if not Path(descriptor["path"]).is_relative_to((REPO_ROOT / ".local").resolve()):
+                raise ValueError("application bundle is outside the selected worktree")
+        except (OSError, ValueError) as error:
+            raise DriverError(f"Prepared Native application bundle identity is invalid: {error}") from error
 
     def _expose_transport_endpoint(self, url: str) -> tuple[str, str]:
         return url, f"local-direct-{secrets.token_hex(8)}"
@@ -2008,6 +1986,108 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
             raise DriverError(f"Native file is missing: {resolved}")
         return _file_sha256(resolved)
 
+    def native_actor_root(self, actor: str) -> Path:
+        return super().native_actor_root(actor).resolve(strict=True)
+
+    def _actor_file_request(
+        self, actor: str, operation: str, path: Path, argument: str = "",
+    ) -> dict[str, Any]:
+        from tooling.acceptance.provisioners.native_actor_files import actor_file_request
+
+        self._verify_source_snapshot()
+        return actor_file_request(self.native_actor_root(actor), operation, str(path), argument)
+
+    def read_native_file(self, actor: str, path: Path) -> bytes | None:
+        result = self._actor_file_request(actor, "read", path)
+        if result.get("found") is False:
+            return None
+        if result.get("found") is not True:
+            raise DriverError("Native file read returned no presence evidence")
+        content = base64.b64decode(result["content"], validate=True)
+        if hashlib.sha256(content).hexdigest() != result.get("sha256"):
+            raise DriverError("Native actor file content digest mismatch")
+        return content
+
+    def create_native_fixture_file(self, actor: str, path: Path, content: bytes) -> None:
+        result = self._actor_file_request(actor, "write", path, json.dumps({
+            "content": base64.b64encode(content).decode("ascii"),
+        }))
+        if result.get("sha256") != hashlib.sha256(content).hexdigest():
+            raise DriverError("Native fixture write digest mismatch")
+        if self.read_native_file(actor, path) != content:
+            raise DriverError("Native fixture readback differs from its input")
+
+    def native_webdriver_listener_open(self, actor: str) -> bool:
+        self._verify_source_snapshot()
+        session = self._sessions_by_client.get(actor)
+        if session is None:
+            raise DriverError("Native listener observation requires its bound session")
+        return not _port_is_free(session.launcher.metadata.webdriver_port)
+
+    def list_native_files(self, actor: str, root: Path) -> tuple[Path, ...]:
+        result = self._actor_file_request(actor, "list", root)
+        return tuple(Path(path) for path in result["paths"])
+
+    def find_native_files(self, actor: str, root: Path, name: str) -> tuple[Path, ...]:
+        result = self._actor_file_request(actor, "find", root, name)
+        return tuple(Path(path) for path in result["paths"])
+
+    def replace_native_fixture_file(
+        self, actor: str, path: Path, content: bytes, *, expected: bytes,
+    ) -> None:
+        result = self._actor_file_request(actor, "replace", path, json.dumps({
+            "content": base64.b64encode(content).decode("ascii"),
+            "beforeSha256": hashlib.sha256(expected).hexdigest(),
+        }))
+        if result.get("sha256") != hashlib.sha256(content).hexdigest():
+            raise DriverError("Native fixture replacement digest mismatch")
+        if self.read_native_file(actor, path) != content:
+            raise DriverError("Native fixture readback differs from its replacement")
+
+    def stage_native_directory(self, actor: str, source: Path) -> Path:
+        if source.is_symlink() or not source.is_dir():
+            raise DriverError("Native directory fixture requires a real source directory")
+        source = source.resolve(strict=True)
+        entries = []
+        for entry in source.rglob("*"):
+            if len(entries) >= 10000 or entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                raise DriverError("Native directory fixture has invalid or excessive entries")
+            entries.append(entry)
+        entries.sort()
+        target = self.native_actor_root(actor) / f"fixture-{secrets.token_hex(12)}"
+        self._actor_file_request(actor, "mkdir", target)
+        total = 0
+        for entry in entries:
+            destination = target / entry.relative_to(source)
+            if entry.is_dir():
+                self._actor_file_request(actor, "mkdir", destination)
+                continue
+            if entry.is_file():
+                if entry.stat().st_size > 32 * 1024 * 1024:
+                    raise DriverError("Native directory fixture exceeded its file budget")
+                content = entry.read_bytes()
+                total += len(content)
+                if total > 32 * 1024 * 1024:
+                    raise DriverError("Native directory fixture exceeded its byte budget")
+                self.create_native_fixture_file(actor, destination, content)
+        return target
+
+    @contextmanager
+    def temporarily_remove_native_file(self, actor: str, path: Path):
+        original = self.read_native_file(actor, path)
+        if original is None:
+            raise DriverError("Native file fault requires the original file")
+        backup = path.with_name(f".{path.name}.{secrets.token_hex(12)}.retained")
+        self._actor_file_request(actor, "move", path, str(backup))
+        try:
+            if self.read_native_file(actor, path) is not None:
+                raise DriverError("Native file fault did not remove the selected original")
+            yield
+        finally:
+            self._actor_file_request(actor, "move", backup, str(path))
+            if self.read_native_file(actor, path) != original:
+                raise DriverError("Native file fault restoration changed the original bytes")
+
     def clone_actor_storage(
         self,
         source_actor: str,
@@ -2058,39 +2138,6 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
                 ) from error
             raise DriverError("Native actor storage clone failed") from error
 
-    def request_cooperative_activation(
-        self,
-        target: TauriSession,
-        sessions: Sequence[TauriSession],
-    ) -> bool:
-        self.native_adapter.require_exclusive_input(
-            "request cooperative macOS activation"
-        )
-        if target.process_id is None:
-            raise DriverError(
-                "Native activation target process is unavailable"
-            )
-        source = next(
-            (
-                session
-                for session in sessions
-                if session.process_id not in (None, target.process_id)
-                and bool(
-                    session.driver.execute_script(
-                        "return document.hasFocus()"
-                    )
-                )
-            ),
-            None,
-        )
-        if source is not None:
-            source.invoke_app_result(
-                "acceptance_yield_activation",
-                {"targetPid": target.process_id},
-            )
-        target.invoke_app_result("acceptance_request_activation")
-        return True
-
     def _verify_source_snapshot(self) -> None:
         if source_identity(REPO_ROOT) != self._source_snapshot:
             raise DriverError("Native candidate source changed after runtime preparation")
@@ -2135,6 +2182,7 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
             raise DriverError("Native Acceptance binary is unavailable")
         if _file_sha256(self._binary) != self._binary_sha256:
             raise DriverError("Native Acceptance binary changed after preparation")
+        self._verify_application_bundle()
         return {
             "path": str(self._binary),
             "sha256": self._binary_sha256,
@@ -2157,7 +2205,7 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
             "runId": os.environ.get("PT_ACCEPTANCE_RUN_ID", ""),
             "state": "LEASED",
             "platform": {
-                "os": "macos",
+                "os": self._platform_os,
                 "isolationKind": "local-process",
             },
             "source": {
@@ -2320,6 +2368,196 @@ class LocalMacOSRuntimeBinding(NativeDesktopRuntimeBinding):
         }
 
 
+class LocalMacOSRuntimeBinding(LocalDesktopRuntimeBinding):
+    def __init__(self) -> None:
+        if sys.platform != "darwin":
+            raise DriverError("desktop-macos-native requires a macOS orchestrator")
+        from tooling.acceptance.drivers.native.macos import MacOSNativeDesktopAdapter
+
+        identity = LocalNativeInputIdentity.capture(resolve_native_input_mode(
+            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE"),
+        ))
+        identity.require()
+        self._input_authorization = {
+            "execution_policy": identity.execution_policy,
+            "operator_authorization": identity.operator_authorization_ref,
+        }
+        self._input_isolation = identity.isolation
+        self._console_lease_ref = json.loads(identity.console_lease_json)
+        super().__init__(
+            MacOSNativeDesktopAdapter(identity.mode, input_identity=identity),
+            cell_id="desktop-macos-native",
+            use_make=os.environ.get("PT_ACCEPTANCE_NATIVE_DEV") == "1",
+        )
+
+    @property
+    def input_isolation(self) -> NativeInputIsolation:
+        return self._input_isolation
+
+    def binding_proof_evidence(self) -> dict[str, Any]:
+        evidence = super().binding_proof_evidence()
+        evidence["desktopInput"] = {
+            "mode": self.input_mode.value,
+            "isolation": self.input_isolation.value,
+            "executionPolicy": self._input_authorization["execution_policy"],
+            "operatorAuthorizationRef": self._input_authorization["operator_authorization"],
+            "consoleLeaseRef": self._console_lease_ref,
+        }
+        return evidence
+
+    def begin_file_chooser(self) -> NativeOperatorObservation | None:
+        if self.input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT:
+            return super().begin_file_chooser()
+        self._verify_source_snapshot()
+        cell = self._prepared_cell
+        try:
+            if cell is None:
+                raise ProvisioningError("prepared Cell is missing")
+            qualifier = CellFileChooserIdentity.from_dict(cell["nativeAdapter"].get("fileChooser"))
+            qualifier.validate(cell_id=self.cell_id, run_id=cell["runId"], source=cell["source"])
+            if qualifier.backend != "macos-accessibility":
+                raise ProvisioningError("file chooser backend differs from this Driver")
+            if self._binary is None or _file_sha256(self._binary) != self._binary_sha256:
+                raise ProvisioningError("qualified executable changed")
+        except ProvisioningError as error:
+            raise BlockedError(
+                reason=f"Process-scoped native file chooser is unqualified: {error}",
+                resource="runtime-cell-file-chooser",
+                diagnostic=ResourceDiagnostic.observed(
+                    owner="local-macos-runtime-binding",
+                    resource="runtime-cell-file-chooser",
+                    expected={"capability": "process-scoped-file-chooser", "cellId": self.cell_id},
+                    observed={
+                        "inputMode": self.input_mode.value,
+                        "preparedCellPresent": cell is not None,
+                        "qualificationError": str(error),
+                    },
+                    recovery_action=(
+                        "Equip and qualify the real chooser in the current parent "
+                        "Runtime Cell. Do not infer this capability from a Profile "
+                        "or input-mode flag, or substitute physical input."
+                    ),
+                ),
+            ) from error
+        try:
+            expires_at = datetime.fromisoformat(cell["lease"]["expiresAt"])
+            if expires_at.tzinfo is None:
+                raise ValueError("Cell lease expiration has no timezone")
+            remaining = (expires_at - datetime.now(timezone.utc)).total_seconds()
+            if remaining <= 0:
+                raise ValueError("Cell lease expired")
+        except (KeyError, TypeError, ValueError) as error:
+            raise DriverError("Qualified Native Cell has no current lease lifetime") from error
+        return self.native_adapter.observe_operator(deadline_monotonic=time.monotonic() + remaining)
+
+    def request_cooperative_activation(
+        self, target: TauriSession, sessions: Sequence[TauriSession],
+    ) -> bool:
+        self.native_adapter.require_exclusive_input("request cooperative macOS activation")
+        if target.process_id is None:
+            raise DriverError("Native activation target process is unavailable")
+        source = next(
+            (session for session in sessions
+             if session.process_id not in (None, target.process_id)
+             and bool(session.driver.execute_script("return document.hasFocus()"))),
+            None,
+        )
+        if source is not None:
+            source.invoke_app_result("acceptance_yield_activation", {"targetPid": target.process_id})
+        target.invoke_app_result("acceptance_request_activation")
+        return True
+
+
+class LocalLinuxRuntimeBinding(LocalDesktopRuntimeBinding):
+    """Local development only; formal Linux continues to use its remote Cell."""
+
+    def _actor_file_request(
+        self, actor: str, operation: str, path: Path, argument: str = "",
+    ) -> dict[str, Any]:
+        from tooling.acceptance.provisioners.native_actor_files import ActorFilePathError
+
+        try:
+            return super()._actor_file_request(actor, operation, path, argument)
+        except ActorFilePathError as error:
+            message = (
+                "Native file cannot use a symlinked path"
+                if error.reason == "linked-path"
+                else "Native file must remain inside its bound actor root"
+            )
+            raise DriverError(message) from error
+        except ValueError as error:
+            raise DriverError(str(error)) from error
+
+    def __init__(self) -> None:
+        if sys.platform != "linux" or os.environ.get("PT_ACCEPTANCE_EXECUTION_POLICY") != "development":
+            raise DriverError("Local Linux Native binding requires the development policy on Linux")
+        from tooling.acceptance.drivers.native.local_x11_session import LocalX11Session
+        from tooling.acceptance.drivers.native.linux_x11 import LinuxX11NativeDesktopAdapter
+
+        self._display = LocalX11Session()
+        try:
+            super().__init__(
+                LinuxX11NativeDesktopAdapter(self._display.display_name),
+                cell_id="desktop-linux-native", use_make=True,
+            )
+        except Exception:
+            self._display.close()
+            raise
+
+    def _create_session(
+        self, client_role: str, client_spec: Mapping[str, Any], environment: Mapping[str, str],
+    ) -> TauriSession:
+        actor_root = Path(str(client_spec["storage_root"])).parent.resolve()
+        actor_root.mkdir(parents=True, exist_ok=True)
+        config_root = actor_root / ".config"
+        config_root.mkdir(exist_ok=True)
+        # Native file opening belongs to this isolated actor. Do not consume
+        # the user's default editor or its existing process/session.
+        (config_root / "mimeapps.list").write_text(
+            "[Default Applications]\n"
+            "text/plain=org.xfce.mousepad.desktop;\n"
+            "text/markdown=org.xfce.mousepad.desktop;\n",
+            encoding="utf-8",
+        )
+        return super()._create_session(client_role, client_spec, {
+            **environment, **self._display.environment(),
+            "PT_ACTOR_ROOT": str(actor_root),
+            "XDG_CONFIG_HOME": str(config_root),
+            "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": NativeInputMode.EXCLUSIVE_NATIVE_INPUT.value,
+            "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": NativeInputIsolation.ISOLATED_GUI_SESSION.value,
+        })
+
+    def runtime_identity(self) -> dict[str, Any]:
+        result = super().runtime_identity()
+        result["platform"].update(self._display.identity())
+        result["executionPolicy"] = "development"
+        return result
+
+    def request_cooperative_activation(
+        self, target: TauriSession, sessions: Sequence[TauriSession],
+    ) -> bool:
+        # X11 activation is owned by the existing adapter, as in the remote binding.
+        del target, sessions
+        return False
+
+    def finalize_cleanup(
+        self, sessions: Sequence[TauriSession],
+        client_specs: Mapping[str, Mapping[str, Any]], *, timeout_seconds: float = 30,
+    ) -> dict[str, Any]:
+        try:
+            result = super().finalize_cleanup(sessions, client_specs, timeout_seconds=timeout_seconds)
+        except Exception:
+            if all(_pid_is_stopped(int(session.process_id or 0)) for session in sessions):
+                self._display.close()
+            raise
+        if result["processesReleased"]:
+            display = self._display.close()
+            result["display"] = display
+            result["processesReleased"] = display["released"]
+            result["cleanupErrors"].extend(display["errors"])
+        return result
+
+
 def _remove_paths(paths: Sequence[Path]) -> list[dict[str, str]]:
     errors: list[dict[str, str]] = []
     for path in paths:
@@ -2368,6 +2606,8 @@ def resolve_native_desktop_runtime(
     if cell_id == "desktop-macos-native":
         return LocalMacOSRuntimeBinding()
     if cell_id == "desktop-linux-native":
+        if os.environ.get("PT_ACCEPTANCE_NATIVE_LOCAL") == "1":
+            return LocalLinuxRuntimeBinding()
         return LinuxNativeDesktopRuntimeBinding(
             gate_id,
             source_commit,

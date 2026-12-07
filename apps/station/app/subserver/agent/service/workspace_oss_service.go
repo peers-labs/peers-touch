@@ -94,7 +94,7 @@ func (s *WorkspaceOSSService) CompleteArtifactUpload(
 	if err != nil || meta == nil || uint64(count) != row.Size || meta.Size != int64(row.Size) || digest != row.SHA256 {
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "uploaded OSS object does not match artifact", nil)
 	}
-	immutable := row.Kind == "image" || row.ToolSourceJSON != ""
+	immutable := row.Kind == "image" || row.ToolSourceJSON != "" || row.NativeSourceJSON != ""
 	if immutable && (meta.OwnerPTID != actorPTID ||
 		meta.Visibility != ossmodel.VisibilityPrivate || meta.DeletedAt != nil ||
 		(meta.ExpiresAt != nil && !meta.ExpiresAt.After(time.Now().UTC())) ||

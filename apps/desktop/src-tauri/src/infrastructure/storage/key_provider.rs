@@ -589,6 +589,7 @@ mod tests {
     #[test]
     fn migrates_legacy_default_profile_key_into_the_canonical_profile_store() {
         let _env = test_storage_env_lock();
+        let previous_home = std::env::var_os("HOME");
         let fixture = temp_dir("legacy-migration");
         let canonical_root = fixture.join("corpstable-app/data/secure-store");
         // The process-wide root binds once; this is the only test configuring it.
@@ -629,7 +630,11 @@ mod tests {
         );
 
         unsafe {
-            std::env::remove_var("HOME");
+            if let Some(home) = previous_home {
+                std::env::set_var("HOME", home);
+            } else {
+                std::env::remove_var("HOME");
+            }
         }
         let _ = fs::remove_dir_all(&fixture);
     }

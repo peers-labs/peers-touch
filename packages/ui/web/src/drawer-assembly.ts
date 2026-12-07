@@ -103,7 +103,12 @@ export function resolveDrawerAssembly(stage: number, preferred: number, navigati
     visibleCatalog,
     catalogRowsCompact: visibleCatalog < drawerPolicy.catalog.rows,
     catalogToolsCompact: visibleCatalog < drawerPolicy.catalog.tools,
-    catalogInteractive: visibleCatalog >= drawerPolicy.catalog.compact,
+    catalogDrawn: visibleCatalog >= drawerPolicy.catalog.compact,
+    // A settled dock leaves the catalogue available for the next task.
+    // Covered tasks and either guide's travel still suspend catalogue input.
+    catalogInteractive: visibleCatalog >= drawerPolicy.catalog.compact
+      && (navigation === 0 || navigation === 1)
+      && (leaf === 0 || (leafDocked && leaf === 1)),
     workToolsCompact: workContentWidth < drawerPolicy.work.compactTools,
     messageToolsBelow: workContentWidth < drawerPolicy.work.sideActionRail,
     // A narrow bay cannot pretend the remaining sliver is parallel work.

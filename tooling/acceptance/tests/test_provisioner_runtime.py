@@ -29,6 +29,7 @@ from tooling.acceptance.core import (
 )
 from tooling.acceptance.core._paths import ENVIRONMENTS_DIR
 from tooling.acceptance.core.provisioner import (
+    resolve_machine_profile_environment,
     resolve_reviewed_profile_environment,
 )
 from tooling.acceptance.core.provisioning import require_runtime_client_service
@@ -520,6 +521,7 @@ class ProfileResolutionTests(unittest.TestCase):
                     "workspaceId": "0" * 16,
                 },
                 "profile": {
+                    "profile": "two",
                     "profileFile": str(profile),
                     "sourceState": "tracked-clean",
                 },
@@ -583,6 +585,7 @@ class ProfileResolutionTests(unittest.TestCase):
                     "workspaceId": "0" * 16,
                 },
                 "profile": {
+                    "profile": "two",
                     "profileFile": str(profile),
                     "sourceState": "tracked-clean",
                 },
@@ -639,6 +642,7 @@ class ProfileResolutionTests(unittest.TestCase):
                     "workspaceId": "0" * 16,
                 },
                 "profile": {
+                    "profile": "two",
                     "profileFile": str(profile),
                     "sourceState": "tracked-clean",
                 },
@@ -693,6 +697,7 @@ class ProfileResolutionTests(unittest.TestCase):
                     "workspaceId": "0" * 16,
                 },
                 "profile": {
+                    "profile": "two",
                     "profileFile": str(profile),
                     "sourceState": "tracked-clean",
                 },
@@ -1926,7 +1931,7 @@ class ProvisionerBlockingTests(unittest.TestCase):
         self.assertFalse(agent_native_requires_disposable_fixture(gate_id))
         self.assertFalse(agent_native_requires_provider(gate_id))
 
-    def test_agent_cli_provider_uses_two_without_reset_or_http_credentials(self):
+    def test_agent_cli_provider_uses_two_with_initial_reset_without_http_credentials(self):
         gate_id = "agent-cli-provider-primary-native-e2e"
         provisioner = HomeStationProvisioner(
             EnvironmentContract(id="home-station")
@@ -1949,8 +1954,9 @@ class ProvisionerBlockingTests(unittest.TestCase):
         self.assertEqual(agent_profile_for_gate(gate_id), "two")
         self.assertEqual(client.profile, "two")
         self.assertIn("pt-agent-cli-provider-run-cli-provider", client.storage_root)
-        self.assertFalse(agent_native_requires_disposable_fixture(gate_id))
+        self.assertTrue(agent_native_requires_disposable_fixture(gate_id))
         self.assertFalse(agent_native_requires_provider(gate_id))
+        self.assertTrue(agent_native_requires_runtime_binding(gate_id))
 
     def test_remote_station_cli_process_audit_checks_only_process_argv0(self):
         transport = MagicMock()
@@ -2028,6 +2034,7 @@ class ProvisionerBlockingTests(unittest.TestCase):
         manifest = dataclasses.replace(
             provisioner._new_base_manifest(gate_id),
             profile_slot=2,
+            services={"station": self._station_attestation()},
         )
         actor_ref = {
             "artifactKind": "acceptance-artifact-ref",
@@ -2044,21 +2051,32 @@ class ProvisionerBlockingTests(unittest.TestCase):
             return_value=MagicMock(),
         ), patch(
             "tooling.acceptance.provisioners.home_station."
-            "persist_actor_manifest",
+            "produce_actor_manifest",
             return_value=(None, None, actor_ref),
-        ), patch.object(
-            provisioner,
-            "_agent_cli_provider_client",
-            return_value=MagicMock(),
+        ) as reset_fixture, patch.object(
+            provisioner, "_assert_client_ports_available",
         ):
-            provisioner._agent_native_manifest(
+            bound = provisioner._agent_native_manifest(
                 manifest,
                 gate_id=gate_id,
                 station_url="http://station.example:28080",
                 deployment_environment="station-two",
-                profile_env={"CHAT_NATIVE_DEMO_PASSWORD": "fixture-password"},
+                profile_env={
+                    "CHAT_NATIVE_DEMO_PASSWORD": "fixture-password",
+                    "CHAT_ACCEPTANCE_RESET": "1",
+                    "PT_STATION_MODE": "remote",
+                },
             )
 
+        self.assertTrue(reset_fixture.call_args.kwargs["reset_authorized"])
+        client = bound.clients[0]
+        self.assertEqual(client.id, "alice")
+        self.assertEqual(client.required_service_roles, ("station",))
+        service_id, service = require_runtime_client_service(
+            bound.to_dict(), client.id, "station",
+        )
+        self.assertEqual(service_id, "station")
+        self.assertEqual(service["endpoint"], "http://station.example:18080")
         with patch(
             "tooling.acceptance.provisioners.home_station."
             "audit_remote_station_cli_processes",
@@ -2143,6 +2161,38 @@ class ProvisionerBlockingTests(unittest.TestCase):
             "One profile is missing required credential",
         ):
             provisioner._export_profile_credential_refs({})
+
+    def test_home_profile_secrets_join_redaction_before_provisioning(self):
+        import base64
+        from urllib.parse import quote
+        from tooling.acceptance.core.redaction import redact_text_with_values
+
+        provisioner = HomeStationProvisioner(
+            EnvironmentContract.from_yaml(ENVIRONMENTS_DIR / "home-station.yaml")
+        )
+        profile_env = {
+            "CHAT_NATIVE_DEMO_PASSWORD": "opaque password/with spaces",
+            "PT_AGENT_PROVIDER_API_KEY": "opaque provider/value+without-token-prefix",
+        }
+        with patch.object(provisioner, "_resolve_active_profile",
+                          return_value=("three", Path("/unused"), 3, profile_env)) as resolve:
+            refs, prepared = provisioner.prepare_credentials()
+            # The runner captures this tuple before any child or artifact exists.
+            frozen = provisioner.resolved_credential_values
+            self.assertEqual(provisioner.prepare_credentials(), (refs, prepared))
+            resolve.assert_called_once_with()
+        self.assertIn("auto:uuid", refs)
+        self.assertIn(prepared["evidence-leak-canary"], frozen)
+        for name, value in profile_env.items():
+            self.assertIn(f"profile:{name}", refs)
+            self.assertIn(value, frozen)
+            for representation in (value, quote(value, safe=""),
+                                   base64.b64encode(value.encode()).decode()):
+                with self.subTest(name=name, representation=representation):
+                    self.assertNotIn(
+                        representation,
+                        redact_text_with_values(f"ordinary result: {representation}", frozen),
+                    )
 
     def test_agent_attachment_client_has_separate_runtime_identity(self):
         provisioner = HomeStationProvisioner(
@@ -3258,6 +3308,42 @@ class ProvisionerBlockingTests(unittest.TestCase):
             "source-identity:station-workspace",
         )
         allocate_clients.assert_not_called()
+
+
+class LocalMachineProfileResolutionTests(unittest.TestCase):
+    def test_validated_local_profile_projects_machine_runtime_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            profile = root / "profile.env"
+            profile.write_text(
+                "PT_DEV_PROFILE=cli-linux\nPT_STATION_MODE=local\n"
+                "PT_STATION_URL=http://127.0.0.1:18380\n",
+                encoding="utf-8",
+            )
+            resolution = {
+                "authority": "machine-control-plane",
+                "binding": {"profile": "cli-linux", "slot": 3},
+                "profile": {
+                    "profileFile": str(profile), "sourceState": "local",
+                    "stationMode": "local",
+                },
+                "ports": {"desktopAppGateway": 3330, "desktopAppWeb": 3510, "mobileWeb": 5473},
+                "workspaceStateRoot": str(root / "machine/workspaces/cli"),
+            }
+            def response(*_args, **_kwargs):
+                return subprocess.CompletedProcess([], 0, stdout=json.dumps(resolution), stderr="")
+            with patch.dict(os.environ, {}, clear=True), patch(
+                "tooling.acceptance.core.provisioner.subprocess.run", side_effect=response,
+            ):
+                name, _, slot, values = resolve_machine_profile_environment(root)
+                self.assertEqual((name, slot), ("cli-linux", 3))
+                self.assertEqual(values["PT_MACHINE_WORKSPACE_STATE_ROOT"], resolution["workspaceStateRoot"])
+                resolution["workspaceStateRoot"] = "relative/root"
+                with self.assertRaisesRegex(BlockedError, "state root"):
+                    resolve_machine_profile_environment(root)
+                resolution["profile"]["stationMode"] = "remote"
+                with self.assertRaisesRegex(BlockedError, "not authoritative"):
+                    resolve_machine_profile_environment(root)
 
 
 if __name__ == "__main__":

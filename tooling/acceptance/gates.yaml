@@ -1613,6 +1613,7 @@
       "timeout_seconds": 1200,
       "environment": "station-access-desktop-oauth-native",
       "provisioner": "station-access-desktop-oauth-native",
+      "runtimeCellCapabilities": [],
       "requiredRuntimeCells": [
         "desktop-macos-native"
       ],
@@ -1773,6 +1774,7 @@
         "acceptance-infra-validation",
         "acceptance-workflow-contract",
         "acceptance-runtime-provisioning-self",
+        "desktop-startup-motion-native-e2e",
         "desktop-command-dispatch-source",
         "desktop-command-dispatch-native-e2e",
         "desktop-primary-navigation-e2e",
@@ -2827,6 +2829,7 @@
         "acceptance-infra-validation",
         "acceptance-workflow-contract",
         "acceptance-runtime-provisioning-self",
+        "agent-workspace-order-native-e2e",
         "chat-contact-message-resilience-e2e",
         "chat-device-search-contract",
         "chat-device-search-native-e2e",
@@ -3019,13 +3022,22 @@
       "environment": "home-station",
       "provisioner": "home-station",
       "tier": "env-evidence",
-      "description": "Run the profile-two native CLI Provider journey: discover trae-cli without HTTP credentials, stream and persist a response, restore it after native restart, prove a missing CLI binary produces a visible Station-backed typed failure without a fabricated completion, and clean up.",
+      "description": "Run the original CLI Agent journey on the selected reviewed Profile, using native account configuration, actual execution choices, real client input, Conversation binding recovery, revocation and cleanup evidence.",
+      "e2e": {
+        "journeys": [{"id": "cli-provider-native", "uses": ["tooling/acceptance/gates/agent/native_agent_runner.py#AgentNativeJourney.run_cli_provider"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/provisioners/home_station.py#HomeStationProvisioner.provision", "purpose": "Prepare the selected Profile, original Station and isolated client", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/drivers/native/runtime.py#resolve_native_desktop_runtime", "purpose": "Resolve the existing Native binding and its platform-owned launch, input and cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/agent/native_agent_runner.py#AgentNativeJourney.start", "purpose": "Launch and bind the original Native Tauri runtime", "lifetime": "suite", "dependsOn": ["tooling/acceptance/provisioners/home_station.py#HomeStationProvisioner.provision", "tooling/acceptance/drivers/native/runtime.py#resolve_native_desktop_runtime"], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/agent/native_agent_runner.py#AgentNativeJourney.run_cli_provider", "purpose": "Drive the original CLI Provider product Journey and receiver assertions", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/native_agent_runner.py#AgentNativeJourney.start"], "invalidatedBy": ["source", "session", "oracle", "action-plan", "verification-mode"]}
+        ]
+      },
       "runtime_matrix": {
         "id": "agent-cli-provider-primary-native-matrix",
-        "version": "2026-09-29.2",
-        "sha256": "32e35baec617aeed3b9e0b6c62f8655e148456a725ddce580f04f0f7447a18a4",
-        "expected_tuple_count": 5,
-        "expected_assertion_count": 13
+        "version": "2026-12-05.1",
+        "sha256": "fd774c32c32321de78578c327afca2f4d01cec54053f7b27fefb45451d661d1d",
+        "expected_tuple_count": 13,
+        "expected_assertion_count": 30
       },
       "required_artifact_roles": [
         "receiver-dom",
@@ -3545,6 +3557,29 @@
       "tier": "env-evidence",
       "description": "U01 scoped native live text turn and same-Topic reentry; does not close the broader core chat loop."
     },
+    "agent-computer-use-native-e2e": {
+      "requiredRuntimeCells": ["desktop-macos-native", "desktop-linux-native", "desktop-windows-native"],
+      "runtimeCellCapabilities": [],
+      "e2e": {
+        "journeys": [{
+          "id": "agent-computer-use",
+          "uses": ["tooling/acceptance/gates/agent/computer_use_journey.py#run_computer_use"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/computer_use_journey.py#run_computer_use",
+          "purpose": "Edit a real native document with the live model, verify original screenshot delivery and task-scoped control",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "computer-use"],
+      "timeout_seconds": 1500,
+      "environment": "home-station",
+      "provisioner": "home-station",
+      "tier": "env-evidence",
+      "description": "Live-model native editor input, original screenshot delivery, scoped control and resource cleanup."
+    },
     "agent-workspace-read-native-e2e": {
       "requiredRuntimeCells": ["desktop-linux-native"],
       "e2e": {
@@ -3668,11 +3703,48 @@
           "ref": "tooling/acceptance/gates/agent/workspace_order_journey.py#run_workspace_order",
           "purpose": "Compare a real mixed text and tool turn with the same Station event sequence",
           "lifetime": "scenario",
-          "dependsOn": ["tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace"],
+          "dependsOn": [
+            "tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace",
+            "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_scroll",
+            "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_message_actions",
+            "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_structural_borders",
+            "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_saved_messages_scroll",
+            "tooling/acceptance/gates/agent/clarification_restore_journey.py#choose_fixture_model"
+          ],
           "invalidatedBy": ["source", "oracle", "action-plan"]
         }, {
           "ref": "tooling/acceptance/gates/agent/workspace_artifact_journey.py#prepare_artifact_workspace",
           "purpose": "Bind the temporary Agent to an isolated Standard workspace",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_scroll",
+          "purpose": "Observe scrollbar paint and stable width before, during and after native reader scrolling",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_message_actions",
+          "purpose": "Observe hidden, hovered and keyboard-focused message actions",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_structural_borders",
+          "purpose": "Check the floating toolbar frame and borderless locator and composer top edge",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/chat/native_transcript_policy.py#prove_saved_messages_scroll",
+          "purpose": "Send and read short and multiline Saved Messages in the same native client",
+          "lifetime": "scenario",
+          "dependsOn": ["tooling/acceptance/gates/chat/native_transcript_policy.py#prove_scroll"],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }, {
+          "ref": "tooling/acceptance/gates/agent/clarification_restore_journey.py#choose_fixture_model",
+          "purpose": "Select the exact Station model through the native composer and observe its selected tuple and visible name",
           "lifetime": "scenario",
           "dependsOn": [],
           "invalidatedBy": ["source", "oracle", "action-plan"]
@@ -3683,7 +3755,7 @@
       "environment": "home-station",
       "provisioner": "home-station",
       "tier": "env-evidence",
-      "description": "U07 default native reading, replay, account and attempt isolation, and original code/feedback identity."
+      "description": "U07 default native reading, replay, account/attempt isolation, original code/feedback identity and shared transcript scroll/action/border policy."
     },
     "agent-topic-isolation-native-e2e": {
     "requiredRuntimeCells": ["desktop-linux-native"],

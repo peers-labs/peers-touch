@@ -233,6 +233,15 @@ the queried process; it does not explain an OS refusal.
 
 ## Shared attribute failures cannot become stable empty focus
 
+文档读取同样复用 `macos_ax.AXReadSession`：先核对当前 CG 窗口 ID、PID
+和标题，再要求同一进程有唯一对应 AX 窗口及文本区。读取保留空字符串、
+换行与 Unicode，不操作剪贴板或焦点。失败、窗口消失和多个文本区均不得
+解释为文档为空。打开文件和关闭窗口保留独占输入门禁；共享会话不能
+通过补齐驱动接口取得原生键鼠资格。D-22 的操作者明确授权仅允许本次共享
+控制台开发验证，保持实际共享身份和 `FUNCTIONAL_CHECK`，不提供正式隔离资格。
+运行 `macos_documents_test` 核对身份、真实文件边界、原始文本、无输入读取
+及未授权共享会话提前拒绝。
+
 The shared reader previously mapped every AX status to `None`. Independent
 0.5-second attribute waits continued before the focus loop checked its
 one-second deadline. An actual first control read consumed 1.523542 seconds
@@ -316,19 +325,21 @@ Social product behavior.
 
 ## Focus flags belong to the focused window
 
-A live read of the operator returned two AXWindows: the first had no title
-and both AXMain/AXFocused false; the second had both flags true and matched
-the application's AXFocusedWindow and AXMainWindow. The shared control reader
-used the first enumerated window for those flags, even though its focused UI
-element belonged to the second. This proves an incorrect window observation,
-not the cause of a historical digest change whose field values were not saved.
+A live operator read exposed two AXWindows whose enumeration order differed
+from the application's focused window. A later TextEdit run had the correct
+frontmost PID, AXMain window and AXTextArea, but the window's AXFocused Boolean
+was absent. Treating that absence as false rejected a real focused editor.
 
 The original reader obtains AXFocusedWindow, falling back to AXMainWindow only
-on explicit optional absence. It retains the same deadline, status propagation
-and CF ownership. It never substitutes AXWindows[0]. Enumeration still supplies
-window/sheet counts, which do not define keyboard focus.
+on explicit optional absence. `AXReadSession.window_is_focused` compares the
+observed window with a fresh application AXFocusedWindow reference using
+CFEqual. It never reads AXFocused from a window. A main-window fallback supplies
+window metadata only; it cannot supply focusedWindow=true. Frontmost and AXMain
+retain their typed Boolean reads. Deadlines, status propagation and CF ownership
+remain unchanged. Enumeration supplies counts, which do not define focus.
 
 Run the original `test_native_observation_diagnostics` cases for both enumeration
 orders, absent focused/main windows and failed focus-window reads. Recheck the
-actual bounded observer, then the same current-source Native Journey. Preserve
+real AppKit same-title window regression and failed/changed focus rechecks,
+then the same current-source Native Journey. Preserve
 the frozen baseline, sticky mismatch, exact deadlines and owned cleanup.

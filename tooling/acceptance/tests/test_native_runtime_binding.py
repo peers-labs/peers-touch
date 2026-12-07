@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,12 +23,14 @@ from tooling.acceptance.drivers.native.base import (
     NativeInputMode,
     NativeKey,
     admit_local_native_input_mode,
+    local_native_input_authorization,
     resolve_native_input_mode,
 )
 from tooling.acceptance.drivers.native.runtime import (
     CloneStorageEntry,
     CloneStorageRoots,
     LinuxNativeDesktopRuntimeBinding,
+    LocalLinuxRuntimeBinding,
     LocalMacOSRuntimeBinding,
     NativeLaunchOptions,
     NativeStorageFixture,
@@ -41,6 +44,183 @@ from tooling.acceptance.drivers.tauri import (
     ProvisionedTauriLauncher,
     TauriSession,
 )
+
+def local_macos_binding_fixture() -> LocalMacOSRuntimeBinding:
+    # Exercise the real constructor and declared input policy on any test host.
+    # The platform override ends before source, launch and cleanup assertions.
+    with patch("tooling.acceptance.drivers.native.runtime.sys.platform", "darwin"):
+        return LocalMacOSRuntimeBinding()
+
+
+class LocalLinuxDevelopmentBindingTests(unittest.TestCase):
+    def test_formal_policy_refuses_local_linux_before_equipment(self) -> None:
+        with patch.dict(os.environ, {
+            "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+            "PT_ACCEPTANCE_NATIVE_LOCAL": "1",
+        }), patch(
+            "tooling.acceptance.drivers.native.local_x11_session.subprocess.Popen",
+        ) as launch:
+            with self.assertRaisesRegex(DriverError, "development policy"):
+                resolve_native_desktop_runtime(
+                    "desktop-linux-native", gate_id="synthetic", source_commit="synthetic",
+                )
+            launch.assert_not_called()
+
+    @unittest.skipUnless(
+        os.environ.get("PT_NATIVE_X11_SELF_TEST") == "1",
+        "opt in to isolated X11 equipment self-test",
+    )
+    def test_original_cleanup_error_still_releases_display_without_live_clients(self) -> None:
+        with patch.dict(os.environ, {"PT_ACCEPTANCE_EXECUTION_POLICY": "development"}):
+            binding = LocalLinuxRuntimeBinding()
+        self.addCleanup(binding._display.close)
+        identity = binding._display.identity()
+        with self.assertRaises(KeyError):
+            binding.finalize_cleanup([], {"synthetic": {}})
+        for key in ("xserverPid", "windowManagerPid", "sessionBusPid", "filePortalPid",
+                    "filePortalBackendPid", "keyringPid"):
+            with self.assertRaises(ProcessLookupError):
+                os.kill(identity[key], 0)
+
+    @unittest.skipUnless(
+        os.environ.get("PT_NATIVE_X11_SELF_TEST") == "1",
+        "opt in to isolated X11 equipment self-test",
+    )
+    def test_owned_display_files_and_cleanup_use_original_binding(self) -> None:
+        with patch.dict(os.environ, {"PT_ACCEPTANCE_EXECUTION_POLICY": "development"}):
+            binding = LocalLinuxRuntimeBinding()
+        self.addCleanup(binding.finalize_cleanup, [], {})
+        identity = binding._display.identity()
+        self.assertNotEqual(identity["display"], os.environ.get("DISPLAY"))
+        isolated_environment = binding._display.environment()
+        self.assertNotEqual(
+            isolated_environment["DBUS_SESSION_BUS_ADDRESS"],
+            os.environ.get("DBUS_SESSION_BUS_ADDRESS"),
+        )
+        runtime_root = Path(isolated_environment["XDG_RUNTIME_DIR"])
+        self.assertEqual(runtime_root.stat().st_mode & 0o777, 0o700)
+        self.assertTrue((runtime_root / "bus").is_socket())
+        self.assertGreater(identity["fileChooserVersion"], 0)
+        keyring_environment = dict(
+            entry.partition(b"=")[::2]
+            for entry in Path(f"/proc/{identity['keyringPid']}/environ").read_bytes().split(b"\0")
+            if entry.startswith((b"HOME=", b"XDG_DATA_HOME="))
+        )
+        keyring_home = Path(keyring_environment[b"HOME"].decode())
+        self.assertTrue(keyring_home.is_relative_to(runtime_root.parent))
+        self.assertNotEqual(str(keyring_home), os.environ.get("HOME"))
+        self.assertTrue(Path(keyring_environment[b"XDG_DATA_HOME"].decode()).is_relative_to(keyring_home))
+        self.assertEqual(binding.input_mode, NativeInputMode.EXCLUSIVE_NATIVE_INPUT)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            actor = root / "actor"
+            actor.mkdir()
+            storage = actor / "storage"
+            storage.mkdir()
+            binding._sessions_by_client["synthetic"] = Mock(storage_root=str(storage))
+            source = root / "source"
+            source.mkdir()
+            (source / "items.csv").write_bytes(b"item,amount\nalpha,7\n")
+            staged = binding.stage_native_directory("synthetic", source)
+            self.assertTrue(staged.is_relative_to(actor))
+            self.assertEqual(
+                binding.read_native_file("synthetic", staged / "items.csv"),
+                b"item,amount\nalpha,7\n",
+            )
+            with self.assertRaisesRegex(DriverError, "bound actor"):
+                binding.read_native_file("synthetic", source / "items.csv")
+            (staged / "foreign").symlink_to(source)
+            with self.assertRaisesRegex(DriverError, "symlinked path"):
+                binding.read_native_file("synthetic", staged / "foreign" / "items.csv")
+            (staged / "foreign").unlink()
+            with binding.temporarily_remove_native_file("synthetic", staged / "items.csv"):
+                self.assertIsNone(binding.read_native_file("synthetic", staged / "items.csv"))
+            self.assertEqual(
+                binding.read_native_file("synthetic", staged / "items.csv"),
+                b"item,amount\nalpha,7\n",
+            )
+            session = binding._create_session("synthetic", {
+                "worktree": str(Path.cwd()), "webdriver_port": 4457,
+                "gateway_port": 3170, "renderer_port": 3470,
+                "profile": "synthetic", "storage_root": str(storage),
+            }, {"DISPLAY": ":foreign", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/foreign"})
+            self.assertIsInstance(session.launcher, MakeDesktopLauncher)
+            self.assertEqual(session.launcher.environment["DISPLAY"], identity["display"])
+            self.assertEqual(
+                session.launcher.environment["DBUS_SESSION_BUS_ADDRESS"],
+                isolated_environment["DBUS_SESSION_BUS_ADDRESS"],
+            )
+            self.assertEqual(
+                session.launcher.environment["XDG_RUNTIME_DIR"], str(runtime_root),
+            )
+            self.assertEqual(session.launcher.environment["PT_ACTOR_ROOT"], str(actor.resolve()))
+            config = Path(session.launcher.environment["XDG_CONFIG_HOME"])
+            self.assertEqual(config, actor.resolve() / ".config")
+            self.assertIn("text/markdown=org.xfce.mousepad.desktop;",
+                          (config / "mimeapps.list").read_text())
+            self.assertEqual(
+                session.launcher.environment["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"],
+                "isolated-gui-session",
+            )
+        cleanup = binding.finalize_cleanup([], {})
+        self.assertTrue(cleanup["processesReleased"])
+        self.assertTrue(cleanup["display"]["released"])
+        self.assertFalse(runtime_root.exists())
+        for pid in cleanup["display"]["pids"]:
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
+
+    @unittest.skipUnless(
+        os.environ.get("PT_NATIVE_X11_SELF_TEST") == "1",
+        "opt in to isolated X11 equipment self-test",
+    )
+    def test_missing_file_chooser_reaps_all_started_session_services(self) -> None:
+        from tooling.acceptance.drivers.native.local_x11_session import LocalX11Session
+
+        processes = []
+        runtime_roots = []
+        original_launch = subprocess.Popen
+
+        def launch(*arguments, **options):
+            process = original_launch(*arguments, **options)
+            if options.get("start_new_session"):
+                processes.append(process)
+            runtime_path = Path(options["env"].get("XDG_RUNTIME_DIR", ""))
+            if runtime_path.parent.name.startswith("peers-native-x11-"):
+                runtime_roots.append(runtime_path)
+            return process
+
+        with patch(
+            "tooling.acceptance.drivers.native.local_x11_session.subprocess.Popen",
+            side_effect=launch,
+        ), patch.object(LocalX11Session, "_file_chooser_version", return_value=0):
+            with self.assertRaisesRegex(DriverError, "did not expose FileChooser"):
+                LocalX11Session()
+        self.assertEqual(len(processes), 6)
+        self.assertTrue(runtime_roots)
+        self.assertTrue(all(process.poll() is not None for process in processes))
+        self.assertTrue(all(not root.exists() for root in runtime_roots))
+
+    @unittest.skipUnless(
+        os.environ.get("PT_NATIVE_X11_SELF_TEST") == "1",
+        "opt in to isolated X11 equipment self-test",
+    )
+    def test_exited_portal_invalidates_identity_and_releases_remaining_services(self) -> None:
+        with patch.dict(os.environ, {"PT_ACCEPTANCE_EXECUTION_POLICY": "development"}):
+            binding = LocalLinuxRuntimeBinding()
+        self.addCleanup(binding._display.close)
+        identity = binding._display.identity()
+        backend = binding._display._bus_owners["org.freedesktop.impl.portal.desktop.gtk"]
+        backend.terminate()
+        backend.wait(timeout=3)
+        with self.assertRaisesRegex(DriverError, "no longer live"):
+            binding._display.environment()
+        cleanup = binding.finalize_cleanup([], {})
+        self.assertTrue(cleanup["processesReleased"])
+        self.assertIn(identity["sessionBusPid"], cleanup["display"]["pids"])
+        for pid in cleanup["display"]["pids"]:
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
 
 
 class SyntheticRemoteNativeLifecycle:
@@ -177,6 +357,44 @@ class SyntheticRemoteNativeLifecycle:
 
 
 class NativeDesktopAdapterInputTest(unittest.TestCase):
+    def test_prepared_macos_bundle_is_reobserved_before_launch_and_identity(self) -> None:
+        import plistlib
+        from tooling.acceptance.input_owners.installed_inputs import application_bundle_input
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            app = root / ".local/Observed.app"
+            (app / "Contents/MacOS").mkdir(parents=True)
+            binary = app / "Contents/MacOS/actual"
+            binary.write_bytes(b"current-source-executable")
+            binary.chmod(0o755)
+            with (app / "Contents/Info.plist").open("wb") as stream:
+                plistlib.dump({
+                    "CFBundleIdentifier": "com.peers.touch.desktop.dev2",
+                    "CFBundleExecutable": "actual", "CFBundlePackageType": "APPL",
+                }, stream)
+            binding = object.__new__(LocalMacOSRuntimeBinding)
+            binding._binary = binary
+            binding._binary_sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
+            binding._application_bundle = application_bundle_input(app)
+            binding._use_make = False
+            binding._source_snapshot = {"commit": "a" * 40, "workspaceDigest": "clean"}
+            spec = {
+                "worktree": str(root), "webdriver_port": 4445, "gateway_port": 3140,
+                "profile": "three", "storage_root": str(root / "storage"),
+            }
+            with patch("tooling.acceptance.drivers.native.runtime.REPO_ROOT", root), patch.object(
+                binding, "_verify_source_snapshot",
+            ):
+                binding._verify_application_bundle()
+                session = binding._create_session("alice", spec, {})
+                self.assertEqual(session.launcher.application_bundle, binding._application_bundle)
+                self.assertEqual(binding.binary_identity()["sha256"], binding._binary_sha256)
+                (app / "unexpected").write_bytes(b"unattested-resource")
+                with self.assertRaisesRegex(DriverError, "bundle identity is invalid"):
+                    binding._create_session("alice", spec, {})
+                with self.assertRaisesRegex(DriverError, "bundle identity is invalid"):
+                    binding.binary_identity()
+
     def test_native_input_mode_defaults_to_non_intrusive(self) -> None:
         self.assertEqual(
             resolve_native_input_mode(None),
@@ -195,7 +413,7 @@ class NativeDesktopAdapterInputTest(unittest.TestCase):
                 "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "semantic-nonintrusive",
             },
         ):
-            binding = LocalMacOSRuntimeBinding()
+            binding = local_macos_binding_fixture()
 
         self.assertEqual(
             binding.input_mode,
@@ -211,7 +429,7 @@ class NativeDesktopAdapterInputTest(unittest.TestCase):
         ), patch.object(
             LocalMacOSRuntimeBinding, "_consume_prepared_binary",
         ):
-            binding = LocalMacOSRuntimeBinding()
+            binding = local_macos_binding_fixture()
 
         self.assertEqual(
             binding.input_mode,
@@ -235,6 +453,62 @@ class NativeDesktopAdapterInputTest(unittest.TestCase):
             ),
             NativeInputMode.EXCLUSIVE_NATIVE_INPUT,
         )
+
+    def test_shared_console_requires_development_and_operator_authorization(self) -> None:
+        self.assertEqual(admit_local_native_input_mode(
+            "exclusive-native-input", "shared-user-session",
+            execution_policy="development", operator_authorization="user:current-mac-use",
+        ), NativeInputMode.EXCLUSIVE_NATIVE_INPUT)
+        for policy, authorization in (
+            ("acceptance", "user:current-mac-use"), ("development", ""), ("development", " "),
+        ):
+            with self.subTest(policy=policy, authorization=authorization):
+                with self.assertRaisesRegex(RuntimeError, "NATIVE_INPUT_ISOLATION_REQUIRED"):
+                    admit_local_native_input_mode(
+                        "exclusive-native-input", "shared-user-session",
+                        execution_policy=policy, operator_authorization=authorization,
+                    )
+        with self.assertRaisesRegex(RuntimeError, "NATIVE_INPUT_ISOLATION_REQUIRED"):
+            admit_local_native_input_mode(
+                "exclusive-native-input", "invented-session",
+                execution_policy="development", operator_authorization="user:current-mac-use",
+            )
+
+    def test_parent_policy_overrides_ambient_development_authorization(self) -> None:
+        with patch.dict(os.environ, {
+            "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
+            "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "user:current-mac-use",
+            "PT_ACCEPTANCE_E2E_PREFLIGHT": json.dumps({"executionPolicy": "acceptance"}),
+        }, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "NATIVE_INPUT_ISOLATION_REQUIRED"):
+                admit_local_native_input_mode(
+                    "exclusive-native-input", "shared-user-session",
+                    **local_native_input_authorization(),
+                )
+
+    def test_shared_local_binding_records_actual_isolation(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        import time
+        lease = NativeConsoleLease("binding-test", time.time() + 30)
+        lease.acquire()
+        self.addCleanup(lease.release)
+        with patch.dict(os.environ, {
+            "PT_ACCEPTANCE_NATIVE_DEV": "1",
+            "PT_ACCEPTANCE_EXECUTION_POLICY": "development",
+            "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": "exclusive-native-input",
+            "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": " shared-user-session ",
+            "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "user:current-mac-use",
+            "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": json.dumps(lease.reference),
+        }, clear=True), patch.object(
+            LocalMacOSRuntimeBinding.__bases__[0], "binding_proof_evidence", return_value={},
+        ):
+            binding = LocalMacOSRuntimeBinding()
+            evidence = binding.binding_proof_evidence()["desktopInput"]
+            self.assertEqual(evidence["isolation"], "shared-user-session")
+            self.assertEqual(evidence["executionPolicy"], "development")
+            self.assertEqual(evidence["operatorAuthorizationRef"], "user:current-mac-use")
+            from tooling.acceptance.core.redaction import redact_value
+            self.assertEqual(redact_value(evidence)["operatorAuthorizationRef"], "user:current-mac-use")
 
     def test_drag_mouse_posts_interpolated_drag_events_with_timing(self) -> None:
         adapter = Mock(spec=NativeDesktopAdapter)
@@ -1177,7 +1451,7 @@ class RemoteNativeDesktopRuntimeBindingTest(unittest.TestCase):
         with patch.object(
             LocalMacOSRuntimeBinding, "_consume_prepared_binary"
         ):
-            binding = LocalMacOSRuntimeBinding()
+            binding = local_macos_binding_fixture()
         with tempfile.TemporaryDirectory() as run_root:
             source_root = Path(run_root) / "bob1" / "storage"
             target_root = Path(run_root) / "bob2" / "storage"
@@ -1616,7 +1890,7 @@ class RemoteNativeDesktopRuntimeBindingTest(unittest.TestCase):
                 "os.environ",
                 {"PT_ACCEPTANCE_NATIVE_DEV": "1"},
             ):
-                binding = LocalMacOSRuntimeBinding()
+                binding = local_macos_binding_fixture()
                 session = binding._create_session(
                     "alice",
                     {
@@ -1771,7 +2045,7 @@ class RemoteNativeDesktopRuntimeBindingTest(unittest.TestCase):
             "os.environ",
             {"PT_ACCEPTANCE_NATIVE_DEV": "1"},
         ):
-            binding = LocalMacOSRuntimeBinding()
+            binding = local_macos_binding_fixture()
             session = binding._create_session(
                 "alice",
                 client,
@@ -1826,7 +2100,7 @@ class RemoteNativeDesktopRuntimeBindingTest(unittest.TestCase):
                 },
             )
             process = Mock(pid=1234)
-            process.poll.return_value = 0
+            process.poll.side_effect = [None, 0]
             response = Mock()
             resolved_profile = Mock(
                 returncode=0,
@@ -1848,7 +2122,9 @@ class RemoteNativeDesktopRuntimeBindingTest(unittest.TestCase):
             ), patch(
                 "tooling.acceptance.drivers.tauri.urllib.request.urlopen",
                 return_value=response,
-            ), patch.object(
+            ) as ready, patch(
+                "tooling.acceptance.drivers.tauri.time.sleep",
+            ) as waiting, patch.object(
                 launcher,
                 "_managed_process_pid",
                 return_value=5678,
@@ -1860,6 +2136,10 @@ class RemoteNativeDesktopRuntimeBindingTest(unittest.TestCase):
                 metadata = launcher.start()
 
             self.assertEqual(metadata.process_id, 9012)
+            waiting.assert_called_once_with(0.25)
+            ready.assert_called_once()
+            process.poll.side_effect = None
+            process.poll.return_value = 0
             owned_listener.assert_called_once_with(4476, 5678)
             runtime_profile = Path(
                 launcher._launch_environment["PT_DEV_PROFILE_FILE"]
@@ -1997,7 +2277,7 @@ class RemoteNativeDesktopRuntimeBindingTest(unittest.TestCase):
                 "os.environ",
                 {"PT_ACCEPTANCE_NATIVE_DEV": "1"},
             ):
-                binding = LocalMacOSRuntimeBinding()
+                binding = local_macos_binding_fixture()
             client_specs = {
                 "alice": {
                     "webdriver_port": 4445,
@@ -2052,7 +2332,7 @@ class RemoteNativeDesktopRuntimeBindingTest(unittest.TestCase):
                     session.process_id = 12345
                     session.log_path = None
                     with patch.dict("os.environ", {"PT_ACCEPTANCE_NATIVE_DEV": "1"}):
-                        binding = LocalMacOSRuntimeBinding()
+                        binding = local_macos_binding_fixture()
                     clock = [0.0]
 
                     def advance(seconds: float) -> None:
@@ -2080,7 +2360,7 @@ class RemoteNativeDesktopRuntimeBindingTest(unittest.TestCase):
                 "os.environ",
                 {"PT_ACCEPTANCE_NATIVE_DEV": "1"},
             ):
-                binding = LocalMacOSRuntimeBinding()
+                binding = local_macos_binding_fixture()
             client_specs = {
                 "alice": {
                     "webdriver_port": 4445,
@@ -2121,7 +2401,7 @@ class RemoteNativeDesktopRuntimeBindingTest(unittest.TestCase):
                 "os.environ",
                 {"PT_ACCEPTANCE_NATIVE_DEV": "1"},
             ):
-                binding = LocalMacOSRuntimeBinding()
+                binding = local_macos_binding_fixture()
                 binding._sessions_by_client["alice"] = session
                 with patch.object(
                     launcher,

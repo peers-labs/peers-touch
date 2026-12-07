@@ -28,6 +28,14 @@ Conversation 的原 authority repository 保存 membership/status/epoch 变更�
 及 deterministic protobuf request digest，不接受客户端自己指定 device/session。
 群状态通过 Home 的 allowlisted `group_call_status` 查询；SSE 只触发重新读取。
 
+GC-D06 的 SQLite 配置使用 `groupcall` RDS，文件位于原 Station database
+旁边，沿用 runtime 的配置和目录生命周期。groupcall 初始化迁移其旧表后
+绑定这个池；Session、Actor Identity、Conversation 继续使用原池。
+PostgreSQL 可使用原并发池。本机 admission 将当前媒体事务传给 Home 检查，
+Home 签发不在 Session fence 内嵌套 Authority/Conversation 事务。
+原 SQLite Store 为事务补充 `_txlock=immediate`，拒绝显式 deferred；
+Session Set 缩短期限时调用同一媒体撤销 port。
+
 SFU 的 conditional admission 要求见 [实现合同](./sfu-admission-contract.md)。
 已固定上游 v1.13.0 源码并在现有 SFU 的 StartSession/Update/Remove 入口增加
 同一 endpoint fence、SID 比较和新连接初始禁权。Station 先验证当前 SFU capability，

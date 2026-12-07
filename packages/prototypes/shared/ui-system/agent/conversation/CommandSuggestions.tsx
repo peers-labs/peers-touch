@@ -1,8 +1,6 @@
-import { AgentCommandSuggestions, type CommandSuggestion } from '@peers-touch/ui';
+import { AgentCommandSuggestions, type AgentCommandSuggestionsProps } from '@peers-touch/ui';
 
-export function CommandSuggestions({ items, activeIndex, label, onSelect }: {
-  items: readonly CommandSuggestion[]; activeIndex: number | null; label: string;
-  onSelect: (item: CommandSuggestion) => void;
-}) {
-  return <AgentCommandSuggestions items={items} activeIndex={activeIndex} label={label} onSelect={onSelect} />;
+export function CommandSuggestions({ items, activeIndex, label, onSelect, inspection, onDismissInspection }: AgentCommandSuggestionsProps) {
+  return <AgentCommandSuggestions items={items} activeIndex={activeIndex} label={label}
+    onSelect={onSelect} inspection={inspection} onDismissInspection={onDismissInspection} />;
 }

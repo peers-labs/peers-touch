@@ -218,6 +218,50 @@ class AgentV2OldPathsTest(unittest.TestCase):
         self.assertEqual(completed.returncode, 1)
         self.assertIn("unregistered-legacy-path", completed.stderr)
 
+    def test_retained_declaration_does_not_exempt_other_fields_or_turns(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "contract.ts"
+            source.write_text(
+                "interface ProviderDetail {\n  cli_command: string;\n"
+                "  rootfs_path: string;\n}\n"
+                "interface TurnInput {\n  cli_command: string;\n}\n",
+                encoding="utf-8",
+            )
+            fixture = root / "fixture.json"
+            fixture.write_text(json.dumps({
+                "schema": "agent-v2-old-paths/v1",
+                "allowed_dispositions": ["deleted-authority", "retained-nonbinding-config"],
+                "discovery": {"pattern": "cli_command|rootfs_path", "paths": [str(source)]},
+                "entries": [{
+                    "id": "turn-routing", "closures": ["C03"],
+                    "disposition": "deleted-authority",
+                    "pattern": "cli_command|rootfs_path", "paths": [str(source)],
+                    "retained_regions": [{
+                        "path": str(source), "start": "^interface ProviderDetail \\{",
+                        "end": "^\\}", "pattern": "  cli_command: string;",
+                        "disposition": "retained-nonbinding-config",
+                        "reason": "Provider display metadata only.",
+                    }],
+                }],
+            }), encoding="utf-8")
+            completed = self.run_script("--closure", "C03", "--fixture", str(fixture))
+            self.assertEqual(completed.returncode, 1, completed.stderr)
+            entry = json.loads(completed.stdout)["entries"][0]
+            self.assertEqual(entry["retainedMatches"], 1)
+            self.assertEqual(entry["matches"], 2)
+            self.assertIn("rootfs_path", completed.stderr)
+            self.assertIn(f"{source}:6:", completed.stderr)
+
+            source.write_text(
+                "interface ProviderDetail {\n  cli_command: string;\n}\n"
+                "interface ProviderDetail {\n  cli_command: string;\n}\n",
+                encoding="utf-8",
+            )
+            ambiguous = self.run_script("--closure", "C03", "--fixture", str(fixture))
+            self.assertNotEqual(ambiguous.returncode, 0)
+            self.assertIn("retained region start must be unique", ambiguous.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

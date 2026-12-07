@@ -3,6 +3,8 @@ import type { AgentTurnSourceDelivery } from '../../services/desktop_api';
 export type OrderedTurnReadingRow = { sequence: number; lastSequence: number } & (
   | { kind: 'text'; text: string }
   | { kind: 'tool_call' | 'tool_result'; toolName: string; callId: string }
+  | { kind: 'external_activity'; itemId: string; attemptId: string; activityKind: string;
+      status: string; title: string; detail?: string; originalEventSeq: number; capturePending: boolean }
 );
 
 export interface TurnReadingRecord {
@@ -31,6 +33,40 @@ function appendRow(
   delivery: AgentTurnSourceDelivery,
 ): OrderedTurnReadingRow[] {
   const { eventType, data } = delivery.rawPayload;
+  if (eventType === 'external_activity' && typeof data.result === 'string') {
+    let activity: Record<string, unknown>;
+    try {
+      const decoded: unknown = JSON.parse(data.result);
+      if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) return rows;
+      activity = decoded as Record<string, unknown>;
+    } catch { return rows; }
+    if (typeof activity.id !== 'string' || !activity.id
+      || typeof activity.kind !== 'string' || !activity.kind
+      || typeof activity.status !== 'string' || !activity.status) return rows;
+    const attemptId = readingAttemptId(delivery);
+    const index = rows.findIndex(row => row.kind === 'external_activity'
+      && row.itemId === activity.id && row.attemptId === attemptId);
+    const previous = index < 0 ? undefined : rows[index];
+    const captureSourceSeq = Number(activity.capture_source_seq ?? 0);
+    if (!Number.isSafeInteger(captureSourceSeq) || captureSourceSeq < 0
+      || (captureSourceSeq > 0 && (captureSourceSeq >= delivery.sequence
+        || previous?.kind !== 'external_activity' || previous.originalEventSeq !== captureSourceSeq))) return rows;
+    const original = activity.native_item;
+    const outputs = original && typeof original === 'object' && !Array.isArray(original)
+      ? (original as Record<string, unknown>).outputs : undefined;
+    const pending = Array.isArray(outputs) && outputs.length > 0
+      && (data.error === 'native_output_capture_pending'
+        || outputs.some(output => output && typeof output === 'object' && (output.error || output.bundle_error)));
+    const row: OrderedTurnReadingRow = {
+      kind: 'external_activity', itemId: activity.id, attemptId, activityKind: activity.kind,
+      status: activity.status, title: typeof activity.title === 'string' ? activity.title : activity.kind,
+      detail: typeof activity.detail === 'string' ? activity.detail : undefined,
+      originalEventSeq: captureSourceSeq || delivery.sequence,
+      capturePending: pending && ['completed', 'failed'].includes(activity.status),
+      sequence: previous?.sequence ?? delivery.sequence, lastSequence: delivery.sequence,
+    };
+    return index < 0 ? [...rows, row] : rows.map((existing, position) => position === index ? row : existing);
+  }
   if (eventType === 'text' && typeof data.text === 'string' && data.text) {
     const tail = rows[rows.length - 1];
     if (tail?.kind === 'text') {
@@ -160,10 +196,23 @@ export function orderedReadingText(
 ): string {
   return rows.map((row) => {
     if (row.kind === 'text') return row.text;
+    if (row.kind === 'external_activity') {
+      return `\n---\n${row.title} · ${row.status}${row.detail ? `\n${row.detail}` : ''}\n`;
+    }
     const tool = tools.find((item) => item.id === row.callId);
     if (row.kind === 'tool_call') {
       return `\n---\n**Tool: ${row.toolName}**${tool?.args ? `\nArguments: \`${tool.args}\`` : ''}\n`;
     }
     return `\nResult (${row.toolName}):\n${tool?.result ?? ''}\n`;
   }).join('\n');
+}
+
+/** Trailing model text remains the answer across later native activity updates. */
+export function splitTurnReading(rows: readonly OrderedTurnReadingRow[]) {
+  let answerIndex = rows.length - 1;
+  while (answerIndex >= 0 && rows[answerIndex].kind === 'external_activity') answerIndex -= 1;
+  const tail = rows[answerIndex];
+  const answer = tail?.kind === 'text' ? tail : undefined;
+  return { process: answer ? rows.filter((_, index) => index !== answerIndex) : rows.slice(), answer };
+
 }

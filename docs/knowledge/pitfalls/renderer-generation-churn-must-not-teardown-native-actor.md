@@ -21,8 +21,8 @@ review-cadence: on-change
 
 ## Symptom
 
-Under rapid account switching (the Social native Gates switch alice ↔ bob within
-seconds), two failures appeared even though every individual login succeeded:
+Successful authentication did not always preserve the active native runtime.
+Rapid account switching and background validation exposed these failures:
 
 - The private-Moments renderer repeatedly lost its native Secure Content lease
   right after a switch, attesting `AUTHENTICATION_REQUIRED` /
@@ -30,6 +30,9 @@ seconds), two failures appeared even though every individual login succeeded:
 - A login that was abandoned mid-flight later had its *binding failure* arrive;
   the rollback logout then destroyed the **newer** session the window had
   already rebound to, killing the current actor's live Secure Content runtime.
+- With a native control window open, successful background token validation
+  detached the active runtime and returned the main window to login. The
+  control window was borrowing the main window's original activation.
 
 Observed in `social-public-feed-native-e2e`: the fixture never got past
 `prepareAccountSwitch`, and a late `auth_logout` tore down the superseding
@@ -37,7 +40,7 @@ identity (`teardown_actor` trace attributed to an earlier `logout`).
 
 ## Root cause
 
-Two different lifetimes were collapsed onto one signal.
+Three transitions incorrectly removed an active authenticated runtime.
 
 1. The private-Moments **renderer projection** is regenerated on every
    renderer-generation advance. After unlock, Station identity can settle a few
@@ -50,6 +53,10 @@ Two different lifetimes were collapsed onto one signal.
    the window currently held. Under generation churn that is a different actor
    than the one whose binding failed. A late failure for an abandoned attempt
    must never fence a newer identity.
+3. Successful validation used the exclusive login binding path. Its
+   other-window check treated a borrowed control binding as another login,
+   tearing down the actor runtime and removing the control binding even
+   though the account, actor and token were unchanged.
 
 ## Mitigation
 
@@ -73,6 +80,11 @@ Two different lifetimes were collapsed onto one signal.
   `apps/desktop/src/store/session.ts` passes the login response's
   Actor and activation on the three binding-rollback paths; the explicit user logout
   stays unscoped.
+  Successful authentication of the same window with the same account, actor
+  and token retains its existing binding through the registry's nonexclusive
+  update. This preserves the original activation, publication fence and
+  borrowed control windows. A new window or changed authority still follows
+  the exclusive login and takeover path.
 - `apps/desktop/src-tauri/src/secure_content/mod.rs`: `teardown_actor` is
   `teardown_actor_with_source(&'static str)`; every production caller (account
   switch/unlock, logout, identity recovery, device revoke, renderer teardown)
@@ -93,6 +105,11 @@ Two different lifetimes were collapsed onto one signal.
   must not return; all teardowns go through `teardown_actor_with_source`.
 - Native product proof: `social-public-feed-native-e2e`,
   `social-cross-station-native-e2e`, `social-private-desktop-e2e`.
+- Rust `interface::tauri_commands::auth::tests` verifies repeated validation
+  with an original and borrowed control binding, unchanged activation and
+  publication fences, and refusal to reuse them for a changed account, actor,
+  token or another primary window. `agent-computer-use-native-e2e` verifies
+  the real editor and task controls through this background validation.
 
 ## How to detect a recurrence
 

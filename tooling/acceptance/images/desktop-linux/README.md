@@ -4,7 +4,9 @@ This image provides the supported userland for `desktop-linux-native`:
 
 - Ubuntu 24.04 base pinned by OCI digest.
 - WebKitGTK 4.1 and the Tauri Linux build dependencies.
-- Node, pnpm, Rust, Cargo, Python, and protobuf build tools.
+- Node, pnpm, Go 1.26.0, Rust 1.95.0, Cargo, Python, and protobuf build tools. The pinned
+  Cua worker's shared crates require Rust 1.95; the image selects that compiler
+  for both the worker and Desktop before the immutable build starts.
 - Chrome for Testing with a pinned version and archive SHA-256, installed under
   `/opt/chrome-for-testing` and exposed as `google-chrome` on the actor's PATH.
   The archive uses the npm distribution mirror; `CHROME_DIST_URL` may select
@@ -46,6 +48,25 @@ Actor WebDriver and gateway ports are allocated from the runtime-cell profile
 range, independently of the business runner's local logical ports. Actor launch
 fails before process creation when either remote port is already owned, so a
 persistent Desktop on the same host cannot be mistaken for a runtime-cell actor.
+Concurrent worktrees on one host select a distinct `PT_ACCEPTANCE_CELL_IDENTITY`
+in their Linux Cell Profile, alongside distinct `PT_ACCEPTANCE_CELL_RUNTIME_ROOT`,
+`PT_ACCEPTANCE_CELL_CACHE_ROOT`, display and port ranges. The identity determines
+both the runtime container (`pt-acceptance-<identity>`) and its build container.
+The Acceptance binary uses `com.peers.touch.acceptance.<identity>` as its
+application identifier, independently of development and installed clients.
+It defaults to `desktop-linux-native`; the platform contract and Gate selection
+stay `desktop-linux-native`. Each deployment descriptor also binds its own source
+directory. A task must never clean up another identity's containers or source.
+The native binary build prepares the pinned official Cua worker through the
+same producer used by Desktop development before Cargo consumes its resources.
+Its verified worker and manifest are copied into the run's native resource
+directory before source cleanup; the launched app reads that resource pair.
+The same build invokes the canonical Go native runtime producer for Linux amd64.
+It copies the original helper into the run's `lib/peers-touch-desktop/native-runtime`
+directory before Cargo binds that exact executable against its target. The
+producer records the copied SHA-256 and target in the Cell's owned state.
+Container identity is passed from readiness to manifest readback, retaining the
+same Profile-selected container throughout its lifecycle.
 Persistent Git and build caches are outside run directories and are never
 mounted into source identity checks. The pinned pnpm payload lives in the
 immutable image under `COREPACK_HOME`; mutable XDG cache state cannot replace

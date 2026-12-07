@@ -1180,6 +1180,45 @@ class LaunchContextProtocolTests(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "posix", "POSIX socketpair contract")
 class LaunchContextProcessTests(unittest.TestCase):
+    def test_console_obligation_is_closed_when_gate_spawn_fails(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "tooling.acceptance.core.lease.native_console_lease_path",
+            return_value=Path(directory) / "console.lock",
+        ):
+            with NativeConsoleLease("synthetic-spawn", time.time() + 30) as lease:
+                launcher = GateProcessLauncher(console_lease=lease)
+                with self.assertRaises(EphemeralLaunchBindFailed):
+                    launcher.run(GateLaunchSpec(
+                        argv=(str(Path(directory) / "absent"),),
+                        timeout_seconds=1, required_capabilities=(),
+                    ), None)
+                self.assertEqual(lease._actors, {})
+                self.assertIsNone(launcher._process)
+
+    def test_console_obligation_covers_normal_gate_and_timeout_extinction(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        for script, timeout in (("pass", 5), ("import time; time.sleep(30)", 0.05)):
+            with self.subTest(script=script), tempfile.TemporaryDirectory() as directory, patch(
+                "tooling.acceptance.core.lease.native_console_lease_path",
+                return_value=Path(directory) / "console.lock",
+            ):
+                with NativeConsoleLease("synthetic-gate", time.time() + 30) as lease:
+                    launcher = GateProcessLauncher(
+                        console_lease=lease, termination_timeout_seconds=1,
+                    )
+                    spec = GateLaunchSpec(
+                        argv=(sys.executable, "-c", script),
+                        timeout_seconds=timeout, required_capabilities=(),
+                    )
+                    if timeout < 1:
+                        with self.assertRaises(EphemeralLaunchTimeout):
+                            launcher.run(spec, None)
+                    else:
+                        self.assertEqual(launcher.run(spec, None).returncode, 0)
+                    self.assertEqual(lease._actors, {})
+                    self.assertIsNone(launcher._process)
+
     def test_bootstrap_rejects_non_socket_context_descriptor(self) -> None:
         read_descriptor, write_descriptor = os.pipe()
         try:
@@ -1198,7 +1237,7 @@ class LaunchContextProcessTests(unittest.TestCase):
         directory: str,
     ) -> tuple[Path, Path, Path]:
         venv_root = Path(directory) / "acceptance-venv"
-        venv.EnvBuilder(with_pip=False).create(venv_root)
+        venv.EnvBuilder(with_pip=False, symlinks=True).create(venv_root)
         executable = venv_root / "bin" / "python"
         site_packages = (
             venv_root

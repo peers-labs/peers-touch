@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,9 @@ from tooling.acceptance.core.redaction import redact_text, redact_value
 from tooling.acceptance.core.resource_diagnostic import ResourceDiagnostic
 from tooling.acceptance.input_owners.native_toolchain import macos_sdk_installation
 from tooling.acceptance.input_owners.rust_toolchain import rust_installation
+from tooling.acceptance.input_owners.installed_inputs import (
+    application_bundle_input, verify_application_bundle,
+)
 
 
 # One cold request includes compilation and three complete installed-input
@@ -37,7 +41,16 @@ from tooling.acceptance.input_owners.rust_toolchain import rust_installation
 DEFAULT_BUILD_SECONDS = 600.0
 BUILD_OWNER = "tooling/acceptance/provisioners/desktop_acceptance_build.py"
 BUILD_RESOURCE = "desktop-acceptance-binary"
-TAURI_CONFIG = '{"app":{"withGlobalTauri":true}}'
+# Theme observation uses Tauri's actual per-window appearance. This permission
+# is compiled only into the Acceptance executable, never the product capability.
+TAURI_CONFIG = json.dumps({"app": {
+    "withGlobalTauri": True,
+    "security": {"capabilities": [
+        "default",
+        {"identifier": "native-ui-observation", "windows": ["main"],
+         "permissions": ["core:window:allow-set-theme"]},
+    ]},
+}}, separators=(",", ":"))
 
 
 def file_digest(path: Path) -> str:
@@ -74,6 +87,9 @@ class DesktopAcceptanceBuild:
         self.observation: dict[str, Any] = {}
         self._ends = 0.0
         self._attempt: Path | None = None
+        self.application_bundle: dict[str, Any] | None = None
+        self.tauri_config = TAURI_CONFIG
+        self.native_helper: dict[str, Any] | None = None
 
     def _blocked(self, reason: str) -> BlockedError:
         return BlockedError(
@@ -176,6 +192,43 @@ class DesktopAcceptanceBuild:
         self.environment["PATH"] = os.pathsep.join(
             dict.fromkeys((str(Path(interpreter).parent), *exported["path"].split(os.pathsep)))
         )
+        self.observation["stage"] = "computer-use-worker"
+        self._run((
+            "node", "tooling/scripts/computer-use/prepare-driver.mjs",
+            "--profile", "dev",
+        ), stage="computer-use-worker")
+        self.observation["stage"] = "native-runtime-helper"
+        helper = json.loads(self._run((
+            "node", "--input-type=module", "--eval",
+            "import {prepareNativeRuntime} from './tooling/distribution/native-runtime.mjs';"
+            "process.stdout.write(JSON.stringify(prepareNativeRuntime(process.cwd())));",
+        ), stage="native-runtime-helper").stdout)
+        if (
+            not isinstance(helper, dict)
+            or not isinstance(helper.get("output"), str)
+            or not isinstance(helper.get("resources"), dict)
+            or not helper.get("os") or not helper.get("arch")
+        ):
+            raise self._blocked("Native runtime owner did not publish its helper target")
+        helper_path = Path(helper["output"])
+        if (
+            not helper_path.is_absolute()
+            or not helper_path.resolve().is_relative_to(
+                self.root / "tooling/distribution/build/native-runtime"
+            )
+            or not helper_path.is_file() or not os.access(helper_path, os.X_OK)
+        ):
+            raise self._blocked("Native runtime owner did not produce an executable helper")
+        resource_name = f"native-runtime/{helper_path.name}"
+        source_name = os.path.relpath(helper_path, self.root / "apps/desktop/src-tauri").replace(os.sep, "/")
+        if helper["resources"] != {source_name: resource_name}:
+            raise self._blocked("Native runtime resource mapping differs from its produced helper")
+        self.native_helper = helper
+        self.environment["PT_NATIVE_RUNTIME_HELPER"] = str(helper_path)
+        configuration = json.loads(TAURI_CONFIG)
+        configuration["bundle"] = {"resources": helper["resources"]}
+        self.tauri_config = json.dumps(configuration, separators=(",", ":"))
+        self.environment["TAURI_CONFIG"] = self.tauri_config
         tools = {}
         native_installations = {}
         if platform.system() == "Darwin":
@@ -231,19 +284,24 @@ class DesktopAcceptanceBuild:
         if platform.system() == "Darwin":
             tools["xcode"] = self._run(("xcodebuild", "-version")).stdout.strip()
             tools["developerDirectory"] = self._run(("xcode-select", "-p")).stdout.strip()
+            tools["codesign"] = {
+                "path": "/usr/bin/codesign",
+                "sha256": file_digest(Path("/usr/bin/codesign")),
+            }
         # Build-affecting ambient configuration is hashed, never serialized.
         build_environment = {
             name: value for name, value in self.environment.items()
             if name.startswith((
                 "CARGO_", "RUST", "TAURI_", "VITE_", "npm_config_", "PNPM_",
                 "CC_", "CXX_", "AR_", "CFLAGS_", "LDFLAGS_", "OPENSSL_",
-                "SCCACHE_", "PROTOC",
+                "SCCACHE_", "PROTOC", "GO",
             )) or name in {
                 "PATH", "NODE_OPTIONS", "NODE_ENV", "CC", "CXX", "AR",
                 "CFLAGS", "CXXFLAGS", "LDFLAGS", "SDKROOT", "DEVELOPER_DIR",
                 "MACOSX_DEPLOYMENT_TARGET", "RANLIB",
                 "PT_BUILD_SOURCE_COMMIT", "PT_DESKTOP_E2E", "PEERS_STATION_URL",
                 "PEERS_TOUCH_EXTERNAL_LYNX_APPLETS",
+                "PT_NATIVE_RUNTIME_HELPER",
             }
         }
         cargo_home = Path(self.environment.get("CARGO_HOME", str(Path.home() / ".cargo")))
@@ -252,7 +310,9 @@ class DesktopAcceptanceBuild:
             self.root / ".npmrc",
             self.root / "node_modules/.modules.yaml",
             self.root / "node_modules/.pnpm/lock.yaml",
+            helper_path,
         }
+        paths.update((self.root / ".local/tools/cua-driver").glob("*"))
         for directory in (self.root, self.root / "apps/desktop", self.root / "apps/desktop/src-tauri"):
             paths.update(directory.glob(".env*"))
             paths.update((directory / ".cargo").glob("config*"))
@@ -288,7 +348,10 @@ class DesktopAcceptanceBuild:
             "nativeInstallations": native_installations,
             "localInputs": local_inputs, "binary": str(self.binary),
             "appletInputs": applet_inputs,
-            "features": ["acceptance-webdriver"], "tauriConfig": TAURI_CONFIG,
+            "nativeRuntimeHelper": {
+                **helper, "sha256": file_digest(helper_path),
+            },
+            "features": ["acceptance-webdriver"], "tauriConfig": self.tauri_config,
         }
 
     @contextlib.contextmanager
@@ -344,6 +407,8 @@ class DesktopAcceptanceBuild:
 
     def _ready(self, *, reuse: str, stage: str) -> Path:
         self.observation.update(status="READY", reuse=reuse, stage=stage)
+        if self.application_bundle is not None:
+            self.observation["applicationBundle"] = self.application_bundle
         self.observation["durationSeconds"] = round(
             self.timeout - (self._ends - time.monotonic()), 6,
         )
@@ -351,6 +416,90 @@ class DesktopAcceptanceBuild:
         if time.monotonic() >= self._ends:
             raise self._blocked("Desktop build deadline expired during READY publication")
         return self.binary
+
+    def _verified_bundle(self, receipt: dict[str, Any]) -> bool:
+        if platform.system() != "Darwin":
+            return True
+        try:
+            self.application_bundle = verify_application_bundle(
+                receipt.get("applicationBundle"), self.binary,
+            )
+        except (OSError, ValueError):
+            self.application_bundle = None
+            return False
+        return True
+
+    def _bundle_application(self, executable: Path) -> dict[str, Any]:
+        completed = self._run((
+            "pnpm", "--dir", "apps/desktop", "exec", "tauri", "bundle",
+            "--debug", "--features", "acceptance-webdriver", "--bundles", "app",
+            "--config", self.tauri_config, "--ci", "--no-sign", "--no-binary-patching",
+        ), stage="application-bundle")
+        # Tauri publishes each actual artifact as `name.app (absolute/path.app)`.
+        # Neither the product name nor Cargo's target layout supplies this path.
+        paths = set(re.findall(
+            r"\(([^()\r\n]+\.app)\)", completed.stdout + "\n" + completed.stderr,
+        ))
+        if len(paths) != 1:
+            raise self._blocked("Tauri did not publish one unambiguous application bundle")
+        produced = Path(paths.pop())
+        descriptor = application_bundle_input(produced)
+        config = json.loads((self.root / "apps/desktop/src-tauri/tauri.conf.json").read_text())
+        expected_identifier = json.loads(TAURI_CONFIG).get("identifier", config.get("identifier"))
+        if descriptor["identifier"] != expected_identifier:
+            raise self._blocked("Tauri bundle identifier differs from its original configuration")
+        if descriptor["executableSha256"] != file_digest(executable):
+            raise self._blocked("Tauri bundle executable differs from Cargo's exact output")
+        helper = self.native_helper
+        if helper is None:
+            raise self._blocked("Native runtime helper identity is missing before bundling")
+        bundled_helper = produced / "Contents/Resources/native-runtime" / Path(helper["output"]).name
+        if (
+            not bundled_helper.is_file() or not os.access(bundled_helper, os.X_OK)
+            or file_digest(bundled_helper) != file_digest(Path(helper["output"]))
+        ):
+            raise self._blocked("Tauri bundle did not retain the original native runtime helper bytes")
+        # The linker's ad-hoc signature has no bound Info.plist. TCC can then
+        # attribute child access to the executable path rather than this app.
+        # Verify the original Cargo bytes before signing the complete package.
+        self._sign_application(produced, expected_identifier)
+        descriptor = application_bundle_input(produced)
+        directory = self.root / ".local/acceptance/apps"
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        destination = directory / produced.name
+        temporary = directory / f"{uuid.uuid4().hex}.app"
+        try:
+            shutil.copytree(produced, temporary, symlinks=True)
+            copied = application_bundle_input(temporary)
+            if copied["inventorySha256"] != descriptor["inventorySha256"]:
+                raise self._blocked("Application bundle changed during publication")
+            if destination.exists():
+                if destination.is_symlink():
+                    raise self._blocked("Application bundle publication destination is linked")
+                shutil.rmtree(destination)
+            os.replace(temporary, destination)
+            return application_bundle_input(destination)
+        finally:
+            if temporary.exists():
+                shutil.rmtree(temporary)
+
+    def _sign_application(self, bundle: Path, identifier: str) -> None:
+        self._run((
+            "/usr/bin/codesign", "--force", "--sign", "-", "--identifier",
+            identifier, str(bundle),
+        ), stage="application-signing")
+        self._run((
+            "/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle),
+        ), stage="application-signature-verification")
+        signature = self._run((
+            "/usr/bin/codesign", "-d", "--verbose=4", str(bundle),
+        ), stage="application-signature-identity")
+        details = signature.stdout + "\n" + signature.stderr
+        if (
+            f"Identifier={identifier}" not in details.splitlines()
+            or re.search(r"^Info\.plist entries=[1-9]\d*$", details, re.MULTILINE) is None
+        ):
+            raise self._blocked("Application signature does not bind its original bundle identity")
 
     def ensure(self) -> Path:
         started = time.monotonic()
@@ -377,6 +526,7 @@ class DesktopAcceptanceBuild:
                 self._attempt.mkdir(mode=0o700, parents=True)
                 self.observation["stage"] = "identity"
                 identity = self._identity()
+                self.application_bundle = None
                 self.observation["source"] = {
                     "commit": identity["commit"],
                     "workspaceDigest": identity["workspaceDigest"],
@@ -394,6 +544,7 @@ class DesktopAcceptanceBuild:
                     and receipt.get("binarySha256") == file_digest(self.binary)
                     and receipt.get("frontendOutputs") == self._frontend_outputs()
                     and bool(receipt.get("frontendOutputs"))
+                    and self._verified_bundle(receipt)
                 ):
                     return self._ready(reuse="VERIFIED_BUILD", stage="verified")
                 self.observation["reuse"] = "COLD_BUILD"
@@ -473,6 +624,13 @@ class DesktopAcceptanceBuild:
                         executable = Path(item["executable"])
                 if executable is None or not executable.is_file():
                     raise self._blocked("Cargo did not produce the Acceptance executable")
+                if platform.system() == "Darwin":
+                    self.observation["stage"] = "application-bundle"
+                    self.application_bundle = self._bundle_application(executable)
+                    # Signing is a producer-owned transformation. Launch and
+                    # receipt consumers must compare the signed bytes, not
+                    # the earlier linker-only executable.
+                    executable = Path(self.application_bundle["executablePath"])
                 self.observation["stage"] = "source-recheck"
                 if self._identity() != identity:
                     raise self._blocked("Desktop source or build inputs changed during build")
@@ -493,6 +651,10 @@ class DesktopAcceptanceBuild:
                     "identity": identity, "binarySha256": file_digest(self.binary),
                     "frontendOutputs": outputs,
                 }
+                if self.application_bundle is not None:
+                    verify_application_bundle(self.application_bundle, self.binary)
+                    receipt["applicationBundle"] = self.application_bundle
+                    self.observation["applicationBundle"] = self.application_bundle
                 self.observation["stage"] = "receipt-publication"
                 self._publish_receipt(receipt_path, receipt)
                 return self._ready(reuse="COLD_BUILD", stage="published")

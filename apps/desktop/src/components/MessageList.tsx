@@ -15,7 +15,7 @@ interface MessageListProps {
   onReadingMessageChange?: (id: string | null) => void;
 }
 export interface MessageListHandle {
-  locateMessage: (id: string) => void;
+  locateMessage: (id: string, options?: { focus?: boolean }) => void;
 }
 
 function scrollBounds(element: HTMLDivElement) {
@@ -125,7 +125,7 @@ export function MessageList({
     if (focus) focusDestination(index);
   }, [messages, virtualizer, focusDestination]);
   useImperativeHandle(navigationRef, () => ({
-    locateMessage: id => locateMessage(id, true),
+    locateMessage: (id, options) => locateMessage(id, options?.focus ?? true),
   }), [locateMessage]);
   useLayoutEffect(() => {
     if (!pendingFocus.current || locatedMessageId === null) return;

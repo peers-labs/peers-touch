@@ -69,14 +69,17 @@ Rules:
 
 ## 5. Feedback
 
-Feedback should be local first, global second.
+Feedback placement follows the failure's meaning and must preserve the current layout.
 
 Rules:
 
-- Prefer inline pending/success/error near the affected surface.
-- Use toast for completion that does not require follow-up.
+- Keep field validation and progress beside the affected control.
+- Show process errors (publication, upload, save, or recovery failures) in the bottom-right floating feedback layer.
+- Show function errors (a page or capability cannot be used) in the top floating feedback layer.
+- Both error layers have a close control and stay outside document flow. Closing hides the notice; it does not clear the error, cancel work, or remove data. The same unresolved error must not reappear on every background retry.
+- Use the same window-local FeedbackChannel and FeedbackHost for both placements. Completed operations use transient process notices.
 - Use modal confirmation only for destructive, irreversible, or policy-changing actions.
-- Do not use global alerts for routine feed refresh or reaction changes.
+- Do not insert routine refresh or command errors above lists or forms.
 
 ## 6. Recovery
 

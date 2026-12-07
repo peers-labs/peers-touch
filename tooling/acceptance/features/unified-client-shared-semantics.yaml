@@ -8,13 +8,18 @@
     "packages/client-storage/**",
     "apps/desktop/src/components/chat/chatPresentationPolicy.ts",
     "apps/mobile/src/pages/chat/chatPresentationPolicy.ts",
+    "apps/desktop/src/components/moments/MomentComposer.tsx",
+    "apps/desktop/src/components/moments/composerMediaDecision.ts",
+    "apps/desktop/src/store/moments.ts",
+    "apps/desktop/src/store/privateMoments.ts",
     "tooling/acceptance/gates/unified_client/shared_semantics.py"
   ],
   "truth_sources": [
     "CCR-D08 reuse-first capability placement",
     "CCR-D09 shared UI stops at policy-neutral entity semantics",
     "CCR-D10 every shared direct dependency is registered",
-    "CCR-D13 renderer-neutral TypeScript semantics use one client-* owner"
+    "CCR-D13 renderer-neutral TypeScript semantics use one client-* owner",
+    "SC-D10 private Social encryption hard-cuts to Native Secure Content"
   ],
   "visible_surfaces": [
     {
@@ -28,12 +33,14 @@
   "acceptance": {
     "architecture_assertions": [
       "Chat projection, wire codec, media descriptor codec, storage scope/reconciliation and capability admission each have one renderer-neutral owner",
-      "Desktop and Mobile are production consumers of the canonical client-* packages",
+      "Desktop and Mobile consume shared Chat and storage semantics; Mobile reads media descriptors through client-media-security, while Desktop private Moment publication hands local file intents to Native Secure Content",
+      "Source mappings retain the Desktop composer media decision and exact Native private publish call, and reject a renderer encryption wrapper or inline public media descriptor",
       "navigation, density, gesture, focus, safe-area, keyboard and window policy remain in Client Form shells",
       "Android and iOS do not fork Mobile React components, stores or route descriptors"
     ],
     "negative": [
       "the source Gate does not prove physical Android, signed iOS or Desktop native user journeys",
+      "source declaration and call-site checks do not prove media-routing behavior; production composer tests and Native Secure Content Journeys provide that proof",
       "a shared package must not import React, Tauri, antd, LobeUI or Zustand",
       "visual similarity alone does not authorize a universal cross-client component"
     ]

@@ -78,6 +78,52 @@ unresolved: list[str] = []
 inventory: list[dict[str, object]] = []
 covered_matches: set[str] = set()
 
+
+def retained_region_matches(entry: dict[str, object], matches: list[str]) -> set[str]:
+    """Recognize named nonbinding declarations without exempting their file."""
+    regions = entry.get("retained_regions", [])
+    if not isinstance(regions, list):
+        raise SystemExit("agent-v2-old-paths: retained_regions must be a list")
+    retained: set[str] = set()
+    for region in regions:
+        if not isinstance(region, dict) or set(region) != {
+            "path", "start", "end", "pattern", "disposition", "reason",
+        }:
+            raise SystemExit("agent-v2-old-paths: invalid retained region")
+        if region["disposition"] not in allowed - {"deleted-authority"}:
+            raise SystemExit("agent-v2-old-paths: invalid retained region disposition")
+        if not all(isinstance(region[key], str) and region[key].strip()
+                   for key in region):
+            raise SystemExit("agent-v2-old-paths: retained region values are required")
+        if not any(region["path"] == audited
+                   or region["path"].startswith(audited.rstrip("/") + "/")
+                   for audited in entry["paths"]):
+            raise SystemExit("agent-v2-old-paths: retained region must name an audited path")
+        try:
+            source = (root / region["path"]).read_text(encoding="utf-8")
+            starts = list(re.finditer(region["start"], source, re.MULTILINE))
+            if len(starts) != 1:
+                raise SystemExit("agent-v2-old-paths: retained region start must be unique")
+            end = re.search(region["end"], source[starts[0].end():], re.MULTILINE)
+            if end is None:
+                raise SystemExit("agent-v2-old-paths: retained region end is required")
+            first_line = source.count("\n", 0, starts[0].start()) + 1
+            last_line = source.count("\n", 0, starts[0].end() + end.end()) + 1
+            accepted_line = re.compile(region["pattern"])
+        except (OSError, re.error) as error:
+            raise SystemExit(f"agent-v2-old-paths: invalid retained region: {error}")
+        prefix = region["path"] + ":"
+        for match in matches:
+            if not match.startswith(prefix):
+                continue
+            line_number, separator, text = match[len(prefix):].partition(":")
+            if (separator and line_number.isdigit()
+                    and first_line <= int(line_number) <= last_line
+                    and accepted_line.fullmatch(text)):
+                retained.add(match)
+    return retained
+
+
 for entry in entries:
     if not isinstance(entry, dict):
         raise SystemExit("agent-v2-old-paths: entry must be an object")
@@ -139,21 +185,24 @@ for entry in entries:
         else []
     )
     covered_matches.update(matches)
+    retained = retained_region_matches(entry, matches)
+    forbidden_matches = [line for line in matches if line not in retained]
     inventory.append(
         {
             "id": entry_id,
             "closures": closures,
             "disposition": disposition,
-            "matches": len(matches),
+            "matches": len(forbidden_matches),
+            "retainedMatches": len(retained),
         }
     )
     if (
         mode == "closure"
         and requested.intersection(closures)
         and disposition == "deleted-authority"
-        and matches
+        and forbidden_matches
     ):
-        unresolved.extend(f"{entry_id}: {line}" for line in matches)
+        unresolved.extend(f"{entry_id}: {line}" for line in forbidden_matches)
 
 existing_discovery_paths = [
     path for path in discovery_paths if (root / path).exists()

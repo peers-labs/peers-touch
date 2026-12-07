@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Button,
   ConfirmAction,
   Drawer,
   Empty,
@@ -10,13 +9,13 @@ import {
   Spin,
   Tag,
   Text,
-  TextField,
   Tooltip,
   type Tone,
 } from '@peers-touch/ui';
 import { api, type CronJob, type CronRun } from '../../services/desktop_api';
 import { CronJobDrawer } from '../CronJobDrawer';
-import { SettingsContainer, SettingsPanelHeader } from './SettingsLayout';
+import { CronToolbar } from './CronToolbar';
+import { SettingsContainer } from './SettingsLayout';
 import { notifyError, notifySuccess } from '../../ui/feedback';
 
 function formatDuration(ms: number): string {
@@ -165,47 +164,25 @@ export function CronJobsSettings() {
 
   return (
     <SettingsContainer tier="standard">
-      <SettingsPanelHeader
-        title={t('cron.header.title')}
-        icon={<Icon iconId="clock" size={20} />}
-        extra={(
-          <>
-            <Tag tone="info">{t('cron.header.activeCount', { count: activeCount })}</Tag>
-            {pausedCount > 0 && <Tag>{t('cron.header.pausedCount', { count: pausedCount })}</Tag>}
-          </>
-        )}
-        actions={(
-          <>
-            <Button
-              actionId="cron-refresh"
-              leading={<Icon iconId="refresh-cw" size={14} />}
-              label={t('cron.header.refresh')}
-              onActivate={() => void loadJobs()}
-            />
-            <Button
-              actionId="cron-new"
-              emphasis="primary"
-              leading={<Icon iconId="plus" size={14} />}
-              label={t('cron.header.newJob')}
-              onActivate={() => {
-                setEditingJob(null);
-                setDrawerOpen(true);
-              }}
-            />
-          </>
-        )}
+      <CronToolbar
+        labels={{
+          title: t('cron.header.title'),
+          active: t('cron.header.activeCount', { count: activeCount }),
+          paused: pausedCount > 0 ? t('cron.header.pausedCount', { count: pausedCount }) : undefined,
+          search: t('common:common.action.search'),
+          searchPlaceholder: t('cron.search.placeholder'),
+          closeSearch: t('common:common.action.close'),
+          newJob: t('cron.header.newJob'),
+        }}
+        query={search}
+        onQueryChange={setSearch}
+        onCreate={() => {
+          setEditingJob(null);
+          setDrawerOpen(true);
+        }}
       />
 
       <div className="sc-cron-body">
-        <TextField
-          className="sc-cron-search"
-          clearable
-          leading={<Icon iconId="search" size={14} />}
-          placeholder={t('cron.search.placeholder')}
-          value={search}
-          onValueChange={setSearch}
-        />
-
         {loading ? (
           <div className="sc-cron-loading"><Spin /></div>
         ) : filteredJobs.length === 0 ? (
@@ -213,14 +190,6 @@ export function CronJobsSettings() {
             <Empty
               icon={<Icon iconId="calendar-clock" size={40} />}
               description={search ? t('cron.list.noMatchingJobs') : t('cron.list.noJobsYet')}
-              action={search ? undefined : (
-                <Button
-                  actionId="cron-create-first"
-                  emphasis="primary"
-                  label={t('cron.list.createFirst')}
-                  onActivate={() => setDrawerOpen(true)}
-                />
-              )}
             />
           </div>
         ) : (

@@ -1,35 +1,34 @@
+import type { RecoveryProblem } from '@peers-touch/ui-composite/recovery/contract';
 import { createDesktopStore } from './createDesktopStore';
 import { currentAuthenticatedActorPtid, useSessionStore } from './session';
 import { EVENT, eventBus } from '../kernel/events';
 import {
-  messagingRecoveryService,
-  type MessagingPendingRecoveryRevision,
-  type MessagingRecoveryBackupResult,
-  type MessagingRecoveryIdentity,
-  type MessagingProfileReadiness,
-  type MessagingRecoveryRestoreResult,
-  type MessagingRecoveryRevision,
+  messagingRecoveryService, MessagingRecoveryServiceError,
+  type MessagingPendingRecoveryRevision, type MessagingRecoveryBackupResult,
+  type MessagingRecoveryIdentity, type MessagingProfileReadiness,
+  type MessagingRecoveryRestoreResult, type MessagingRecoveryRevision,
 } from '../services/messaging-recovery-service';
 
 interface MessagingRecoveryState {
-  /**
-   * Typed engine readiness. `unknown` means no authenticated status read has
-   * landed yet; UI must never project the recovery gate before the first
-   * confirmed reading (normal activation passes through inactive briefly).
-   */
+  /** Unknown until an authenticated reading lands; never false-gate startup. */
   readiness: MessagingProfileReadiness | 'unknown';
+  scopeVersion: number;
+  statusKnown: boolean;
   identity: MessagingRecoveryIdentity | null;
   latest: MessagingRecoveryRevision | null;
   pending: MessagingPendingRecoveryRevision | null;
   exists: boolean;
+  protectionReady: boolean | null;
   loading: boolean;
   creating: boolean;
   restoring: boolean;
-  error: string | null;
+  statusError: string | null;
+  operationError: RecoveryProblem | null;
 }
 
 interface MessagingRecoveryActions {
   reset(): void;
+  clearRestoreError(): void;
   refresh(): Promise<void>;
   createRevision(recoveryPhrase: string): Promise<MessagingRecoveryBackupResult>;
   retryRevision(revisionId: string): Promise<MessagingRecoveryBackupResult>;
@@ -39,21 +38,15 @@ interface MessagingRecoveryActions {
 type MessagingRecoveryStore = MessagingRecoveryState & MessagingRecoveryActions;
 
 const initialState: MessagingRecoveryState = {
-  readiness: 'unknown',
-  identity: null,
-  latest: null,
-  pending: null,
-  exists: false,
-  loading: false,
-  creating: false,
-  restoring: false,
-  error: null,
+  readiness: 'unknown', scopeVersion: 0, statusKnown: false,
+  identity: null, latest: null, pending: null, exists: false, protectionReady: null,
+  loading: false, creating: false, restoring: false, statusError: null, operationError: null,
 };
 
 let scopeGeneration = 0;
 let statusSequence = 0;
 
-function currentScopeGuard(): () => boolean {
+export function currentRecoveryScopeGuard(): () => boolean {
   const actorPtid = currentAuthenticatedActorPtid();
   const sessionEpoch = useSessionStore.getState().sessionEpoch;
   const generation = scopeGeneration;
@@ -63,140 +56,145 @@ function currentScopeGuard(): () => boolean {
     && generation === scopeGeneration;
 }
 
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export const useMessagingRecoveryStore = createDesktopStore<MessagingRecoveryStore>(
   'messagingRecovery',
   (set, get) => {
     async function submitBackup(
       submit: () => Promise<MessagingRecoveryBackupResult>,
+      revisionId?: string,
     ): Promise<MessagingRecoveryBackupResult> {
       if (!currentAuthenticatedActorPtid()) throw new Error('authentication required');
       if (get().creating || get().restoring) throw new Error('recovery operation in progress');
-      const isCurrent = currentScopeGuard();
+      const isCurrent = currentRecoveryScopeGuard();
       statusSequence += 1;
-      set({ creating: true, loading: false, error: null });
+      set({ creating: true, loading: false, operationError: null });
       try {
         const result = await submit();
         if (!isCurrent()) return result;
         statusSequence += 1;
         set({
-          exists: true,
-          latest: result.backup,
+          exists: true, statusKnown: true, latest: result.backup,
+          protectionReady: result.recoveryPoolReady,
           pending: result.recoveryPoolReady ? null : {
-            revisionId: result.backup.revision,
-            recoveryEpoch: result.recoveryEpoch,
-            receiptVerified: true,
+            revisionId: result.backup.revision, recoveryEpoch: result.recoveryEpoch,
+            receiptVerified: true, issue: result.recoveryIssue,
           },
-          loading: false,
-          creating: false,
+          operationError: result.recoveryIssue ? {
+            operation: 'backup', ...result.recoveryIssue, revisionId: result.backup.revision,
+          } : null,
+          loading: false, creating: false, statusError: null,
         });
         return result;
       } catch (error) {
         if (isCurrent()) {
-          try { await get().refresh(); } catch { /* An unavailable Station leaves the last pending state intact. */ }
-          if (isCurrent()) {
-            set({ creating: false, error: error instanceof Error ? error.message : String(error) });
-          }
+          const native = error instanceof MessagingRecoveryServiceError ? error : null;
+          const pending = native?.pending ?? get().pending;
+          set({
+            creating: false, pending,
+            operationError: {
+              operation: 'backup', message: message(error), stage: native?.stage,
+              revisionId: pending?.revisionId ?? revisionId,
+            },
+          });
+          // Reconciliation may prove that this same operation completed.
+          // Set the failure first so it cannot be re-applied after that proof.
+          try { await get().refresh(); } catch { /* Last confirmed state is retained. */ }
         }
         throw error;
       }
     }
 
     return {
-    ...initialState,
+      ...initialState,
 
-    reset(): void {
-      scopeGeneration += 1;
-      set({ ...initialState });
-    },
-
-    async refresh(): Promise<void> {
-      if (!currentAuthenticatedActorPtid()) {
+      reset(): void {
         scopeGeneration += 1;
-        set({ ...initialState });
-        return;
-      }
-      const scopeCurrent = currentScopeGuard();
-      const sequence = ++statusSequence;
-      const isCurrent = () => scopeCurrent() && sequence === statusSequence;
-      set({ loading: true, error: null });
-      try {
-        const status = await messagingRecoveryService.status();
-        if (!isCurrent()) return;
-        set({
-          readiness: status.readiness,
-          identity: status.identity,
-          latest: status.latest,
-          pending: status.pending ?? null,
-          exists: status.exists,
-          loading: false,
-        });
-      } catch (error) {
-        if (isCurrent()) {
-          // A status read failure must not masquerade as a continuity
-          // conflict: keep readiness unknown so the shell never false-gates.
-          set({
-            readiness: 'unknown',
-            identity: null,
-            latest: null,
-            exists: false,
-            loading: false,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-        throw error;
-      }
-    },
-
-    createRevision(recoveryPhrase) {
-      return submitBackup(() => messagingRecoveryService.createRevision(recoveryPhrase));
-    },
-
-    retryRevision(revisionId) {
-      return submitBackup(() => messagingRecoveryService.retryRevision(revisionId));
-    },
-
-    async restoreLatest(recoveryPhrase): Promise<MessagingRecoveryRestoreResult> {
-      if (!currentAuthenticatedActorPtid()) throw new Error('authentication required');
-      const isCurrent = currentScopeGuard();
-      set({ restoring: true, error: null });
-      try {
-        const result = await messagingRecoveryService.restoreLatest(recoveryPhrase);
-        if (!isCurrent()) return result;
-        if (
-          result.actorPtid !== currentAuthenticatedActorPtid()
-          || !result.profileId?.trim()
-          || !result.stationPeerId?.trim()
-          || !result.deviceId?.trim()
-        ) throw new Error('messaging recovery activation binding is invalid');
-        eventBus.publish(EVENT.MESSAGING_PROFILE_ACTIVATED, {
-          actorPtid: result.actorPtid,
-          sessionEpoch: useSessionStore.getState().sessionEpoch,
-          profileId: result.profileId,
-          stationPeerId: result.stationPeerId,
-          endpointId: result.deviceId,
-        });
         statusSequence += 1;
-        const status = await messagingRecoveryService.status();
-        if (!isCurrent()) return result;
-        set({
-          identity: status.identity,
-          exists: status.exists,
-          latest: status.latest,
-          pending: status.pending ?? null,
-          loading: false,
-          restoring: false,
-        });
-        return result;
-      } catch (error) {
-        if (isCurrent()) {
+        set({ ...initialState, scopeVersion: scopeGeneration });
+      },
+
+      clearRestoreError(): void {
+        if (get().operationError?.operation === 'restore') set({ operationError: null });
+      },
+
+      async refresh(): Promise<void> {
+        if (!currentAuthenticatedActorPtid()) { get().reset(); return; }
+        const scopeCurrent = currentRecoveryScopeGuard();
+        const sequence = ++statusSequence;
+        const isCurrent = () => scopeCurrent() && sequence === statusSequence;
+        set({ loading: true });
+        try {
+          const status = await messagingRecoveryService.status();
+          if (!isCurrent()) return;
+          const old = get();
+          const pending = status.pending ? {
+            ...status.pending,
+            issue: status.recoveryIssue ?? (old.pending?.revisionId === status.pending.revisionId
+              ? old.pending.issue : undefined),
+          } : null;
+          const completed = old.operationError?.operation === 'backup'
+            && old.operationError.revisionId === status.latest?.revision
+            && !pending && status.protectionReady === true;
           set({
-            restoring: false,
-            error: error instanceof Error ? error.message : String(error),
+            readiness: status.readiness, statusKnown: true,
+            identity: status.identity, latest: status.latest, pending, exists: status.exists,
+            protectionReady: status.protectionReady ?? (
+              old.latest?.revision === status.latest?.revision ? old.protectionReady : null),
+            statusError: status.recoveryIssue?.message ?? null,
+            operationError: completed ? null : old.operationError,
+            loading: false,
           });
+        } catch (error) {
+          if (isCurrent()) set({ loading: false, statusError: message(error) });
+          throw error;
         }
-        throw error;
-      }
-    },
+      },
+
+      createRevision(recoveryPhrase) {
+        return submitBackup(() => messagingRecoveryService.createRevision(recoveryPhrase));
+      },
+
+      retryRevision(revisionId) {
+        return submitBackup(() => messagingRecoveryService.retryRevision(revisionId), revisionId);
+      },
+
+      async restoreLatest(recoveryPhrase): Promise<MessagingRecoveryRestoreResult> {
+        if (!currentAuthenticatedActorPtid()) throw new Error('authentication required');
+        if (get().creating || get().restoring) throw new Error('recovery operation in progress');
+        if (get().pending) throw new Error('Finish the pending backup before restoring');
+        const isCurrent = currentRecoveryScopeGuard();
+        statusSequence += 1;
+        set({ restoring: true, loading: false, operationError: null });
+        let result: MessagingRecoveryRestoreResult;
+        try {
+          result = await messagingRecoveryService.restoreLatest(recoveryPhrase);
+          if (!isCurrent()) return result;
+          if (result.actorPtid !== currentAuthenticatedActorPtid()
+            || !result.profileId?.trim() || !result.stationPeerId?.trim() || !result.deviceId?.trim()) {
+            throw new Error('messaging recovery activation binding is invalid');
+          }
+          eventBus.publish(EVENT.MESSAGING_PROFILE_ACTIVATED, {
+            actorPtid: result.actorPtid, sessionEpoch: useSessionStore.getState().sessionEpoch,
+            profileId: result.profileId, stationPeerId: result.stationPeerId, endpointId: result.deviceId,
+          });
+          if (!isCurrent()) return result;
+          set({ operationError: null });
+        } catch (error) {
+          if (isCurrent()) set({
+            restoring: false, operationError: { operation: 'restore', message: message(error) },
+          });
+          throw error;
+        }
+        // Restore has committed. A subsequent status failure is a read problem,
+        // never a reason to repeat the destructive restore command.
+        try { await get().refresh(); } catch { /* Separate status feedback owns this failure. */ }
+        if (isCurrent()) set({ restoring: false });
+        return result;
+      },
     };
   },
 );

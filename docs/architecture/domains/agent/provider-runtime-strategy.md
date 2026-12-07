@@ -1,127 +1,33 @@
 # Provider Runtime Strategy
 
-> Status: ACCEPTED
-> Updated: 2026-10-18
+Status: accepted. Owner: Agent domain. Updated: 2026-12-02.
 
-## 1. Decision
+Model Provider 的边界是一次模型调用，完整 CLI Agent 的边界是原生任务执行。
+Peers Runner 调用 Model Provider 并组织工具循环；Agent Runtime 接入外部 CLI，
+由 CLI 执行原生循环。Conversation、Turn、权限和持久事件仍由 Agent 服务拥有。
 
-Station owns Provider registration, configuration, credentials, model catalogs,
-runtime admission, CLI process execution, and output normalization.
+分类依据是责任，不是 HTTP 或子进程。只包装一次模型调用的 CLI 可实现 Model
+Backend；Codex、Claude、OpenCode、TRAE 这类完整 Agent 不进入模型生成接口。
 
-Desktop Rust is a typed transport adapter. It must not execute Provider CLIs,
-parse CLI output, maintain a second Provider registry, or infer a model's
-Provider from a bare model ID.
+CLI 的内部 HTTP 模型连接、账号与模型选择由提供方管理，Agent Runtime 不绑定
+我们的模型连接或建立转发器。Runtime 交付获准的 `AGENTS.md`、Skills、资料及
+工作区引用，提供方负责原生接入。真实输出进入既有 Artifact 服务，和
+Peers Runner 共用成果身份、版本、反馈与查看路径。
 
-## 2. Runtime Kinds
+配置页分别管理模型连接与 CLI Agent；会话从一个获准目录选择 HTTP 模型或
+CLI 配置，使用同一时间线。Agent Hooks 只有一个配置入口和规则 Owner，
+使用同一生命周期事件表，执行器映射真实触发点与判定。会话开始/关闭与每轮输入
+分别触发，工具执行前后按真实结果触发，正常结束在提交完成状态前经过 `Stop`；
+切换执行方式只影响后续 Turn，重放不重复执行工具或 Hook。
 
-### Direct
+完整提案见 [设计与架构图](provider-station-ownership/design.md)，
+[数据合同](provider-station-ownership/data-model.md) 和
+[源码接入](provider-station-ownership/integration.md)。HTTP 最小 SDK 已存在，
+CLI Runtime、统一目录、会话绑定、资源、Hook 与成果已沿原 Owner 接入，
+完整 CLI 的旧模型包装和 backend 转发已退出。本机 Linux 原生产品 Journey
+尚未完整通过；源码与合同检查不代替真实执行证明。
 
-Direct providers use Station-owned protocol adapters and actor-scoped
-credentials. Their models are actor-scoped persisted records and support custom
-create, update, enable, and remove operations.
-
-### CLI
-
-CLI providers are registered Station adapters.
-
-The catalog declares:
-
-- structured execution argv;
-- optional structured model-discovery argv;
-- default model and timeout;
-- workspace policy;
-- client-configurable runtime fields;
-- adapter capability facts.
-
-Station verifies the registered executable, applies actor-scoped typed runtime
-configuration, executes in the approved Agent workspace, bounds process lifetime
-and output, and maps failures to typed runtime errors.
-
-Arbitrary executable paths, shell templates, and free-form command strings are
-not client inputs.
-
-## 3. CLI Runtime Configuration
-
-`ProviderRuntimeConfig` is the only mutable CLI configuration contract:
-
-```text
-default_model
-startup_args[]
-environment{KEY: VALUE}
-timeout_seconds
-```
-
-Station validates configuration against `ProviderAdapterCapabilities`.
-Station-owned environment keys and secret-like environment entries are
-rejected. Credentials remain in Station credential storage.
-
-## 4. Model Discovery
-
-Model discovery is an explicit Station operation:
-
-```text
-DiscoverProviderModels(provider_id)
-  -> registered model_catalog_argv
-  -> bounded process execution
-  -> provider-specific normalized metadata
-  -> atomic actor-scoped runtime catalog replacement
-  -> Provider detail + runtime admission
-```
-
-The runtime catalog key is `(actor_ptid, provider_id)`. One actor's CLI profile
-must never replace another actor's catalog.
-
-Discovery preserves:
-
-- stable model ID and display name;
-- description and context window;
-- input/runtime capabilities;
-- default and supported reasoning levels;
-- supported/visible filtering and source priority.
-
-Failed discovery preserves the last valid snapshot. CLI models are read-only:
-no manual add/edit/delete, per-model toggle, hidden-model override, or bulk
-toggle is legal.
-
-## 5. Model Identity
-
-The canonical identity is `(provider_id, model_id)`.
-
-- Settings defaults persist both fields.
-- Agent profile and conversation selection persist both fields.
-- Composer, Cron, and every picker compare both fields.
-- A legacy bare model ID may resolve only when exactly one available model has
-  that ID. Ambiguous IDs fail closed to the configured composite default.
-
-## 6. Client Projection
-
-Settings renders one mixed Provider list and one selected schema:
-
-- Direct schema: API key, Base URL, check, and custom model CRUD.
-- CLI schema: enabled state, typed runtime config, check, restore defaults,
-  save, read-only registered command/workspace/capabilities, and read-only model
-  catalog with capability-driven Refresh.
-
-AI / Models owns only the global default selector. It does not duplicate the
-Provider model directory.
-
-## 7. Failure Semantics
-
-- Missing registered binary: Provider check reports unavailable with install
-  guidance.
-- Invalid runtime config: update fails before persistence.
-- Discovery timeout, invalid output, or process failure: request fails and the
-  previous catalog remains authoritative.
-- Disabled Provider or unavailable adapter: runtime admission fails before
-  execution.
-- Ambiguous model ID: no Provider is selected by list order.
-
-## 8. Verification
-
-- Station CLI parser/executor and process-termination tests.
-- Actor-scoped runtime catalog isolation test.
-- Provider handler mutation rejection tests for CLI models.
-- Runtime admission tests over discovered catalogs.
-- Desktop transport, schema, and composite-identity tests.
-- Exact-source Native Journey for check, discovery, save/restore, Provider
-  disable fallback, composer selection, and one real CLI turn.
+CLI 执行器保留原有记录与授权，完整任务只分派到 Runtime；旧模型包装、平台
+backend 绑定和转发退出完整 CLI 链。资源与执行身份在提交输入前准备，原生
+session ID 按真实回执补入。Conversation 保存各执行器的可恢复绑定，切回时
+分配新 epoch，原生恢复身份与事件归属分别约束。

@@ -414,6 +414,26 @@
       ]
     },
     {
+      "id": "desktop-native-transcript-policy",
+      "features": ["agent-chat-production", "desktop-chat-surface"],
+      "when": {"paths": [
+        "packages/ui/web/src/layout.tsx",
+        "packages/ui/web/src/scrollarea.css",
+        "packages/ui/web/src/turn-transcript.tsx",
+        "packages/ui/web/src/turn-transcript.css",
+        "apps/desktop/src/components/chat/ChatMessageArea.tsx",
+        "apps/desktop/src/components/messages/MessageActionBar.tsx",
+        "apps/desktop/src/components/messages/TurnAttribution.tsx",
+        "apps/desktop/src/components/messages/TurnPresentation.tsx",
+        "apps/desktop/src/components/messages/turnDuration*",
+        "apps/desktop/src/components/messages/turnFileReferences*",
+        "apps/desktop/src/ui/chat.css",
+        "tooling/acceptance/gates/chat/native_transcript_policy.py",
+        "tooling/acceptance/gates/agent/clarification_restore_journey.py"
+      ]},
+      "require": ["agent-workspace-order-native-e2e"]
+    },
+    {
       "id": "agent-chat-production-bounded-contract",
       "features": ["agent-chat-production"],
       "when": {"paths": [
@@ -439,8 +459,23 @@
         "agent-browser-screenshot-scope-native-development", "agent-browser-dock-input-native-development",
         "agent-skill-zip-scope-native-development", "agent-context-compaction-native-development",
         "agent-delete-scope-native-development", "agent-window-close-restore-native-development",
-        "agent-workspace-stop-native-e2e"
+        "agent-workspace-stop-native-e2e", "agent-computer-use-native-e2e"
       ]
+    },
+    {
+      "id": "agent-computer-use",
+      "features": ["agent-computer-use"],
+      "when": {"paths": [
+        "apps/desktop/src-tauri/src/application/computer_use/**",
+        "apps/desktop/src-tauri/src/interface/tauri_commands/computer_use.rs",
+        "apps/desktop/src/components/agent/computer-use/**",
+        "apps/desktop/src/services/computerUseControl.ts",
+        "packages/ui/composite/src/computer-use/**",
+        "tooling/scripts/computer-use/**",
+        "tooling/acceptance/features/agent-computer-use.yaml",
+        "tooling/acceptance/gates/agent/computer_use_journey.py"
+      ]},
+      "require": ["agent-computer-use-native-e2e"]
     },
     {
       "id": "oauth2-client-vercel-publication",
@@ -673,6 +708,11 @@
           "apps/desktop/src/components/common/LanguageSwitcher.tsx",
           "apps/desktop/src/components/shellPrimitiveAlignment.test.ts",
           "apps/desktop/src/pages/login/**",
+          "apps/desktop/src/hooks/useWindowSurface.ts",
+          "apps/desktop/src-tauri/src/application/window_sizing.rs",
+          "apps/desktop/src-tauri/src/application/window_frame.rs",
+          "apps/desktop/src-tauri/src/application/window_presentation.rs",
+          "tooling/acceptance/gates/station_access/desktop_loading_motion*.py",
           "apps/desktop/src/services/accessGate.ts",
           "apps/desktop/src/store/oauth2.test.ts",
           "apps/desktop/src/store/session.ts",
@@ -1333,6 +1373,9 @@
           "apps/desktop/src/components/chat/message/chatMessage*",
           "apps/desktop/src/components/chat/message/messageAction*",
           "apps/desktop/src/components/chat/message/messageReaction*",
+          "apps/desktop/src/components/messages/MessageActionBar.tsx",
+          "apps/desktop/src/components/messages/TurnPresentation.tsx",
+          "apps/desktop/src/components/messages/UserMessage.tsx",
           "apps/desktop/src/pages/SocialChatPage*",
           "apps/desktop/src/views/OnboardingView.tsx",
           "apps/desktop/src/runtimes/chat*",
@@ -3254,7 +3297,8 @@
           "apps/desktop/src/services/identityPipeline.ts",
           "apps/desktop/src/store/chat.ts",
           "apps/desktop/src/store/chatOperationEvent.test.ts",
-          "apps/desktop/src/store/session.ts"
+          "apps/desktop/src/store/session.ts",
+          "tooling/acceptance/gates/agent/native_agent_runner.py"
         ]
       },
       "require": [
@@ -4032,36 +4076,6 @@
         "station-agent-unit",
         "desktop-check",
         "agent-workspace-e2e"
-      ]
-    },
-    {
-      "id": "agent-stream-resilience",
-      "features": [
-        "agent-stream-resilience"
-      ],
-      "when": {
-        "paths": [
-          "apps/station/app/subserver/agent/**/turn_handler*",
-          "apps/station/app/subserver/agent/**/live_resume*",
-          "apps/desktop/src-tauri/src/application/agent_turn/mod.rs",
-          "apps/desktop/src/components/AgentSidebar.tsx",
-          "apps/desktop/src/components/messages/AssistantMessage.tsx",
-          "apps/desktop/src/components/messages/ThinkingBlock.tsx",
-          "apps/desktop/src/kernel/identityRuntime.ts",
-          "apps/desktop/src/services/desktop_api.ts",
-          "apps/desktop/src/services/eventStream*",
-          "apps/desktop/src/services/identityHandlers.ts",
-          "apps/desktop/src/services/identityPipeline.ts",
-          "apps/desktop/src/store/chat.ts",
-          "apps/desktop/src/store/chatOperationEvent.test.ts",
-          "apps/desktop/src/store/session.ts",
-          "tooling/acceptance/gates/agent/native_agent_runner.py"
-        ]
-      },
-      "require": [
-        "station-agent-unit",
-        "desktop-check",
-        "agent-stream-resilience-e2e"
       ]
     },
     {

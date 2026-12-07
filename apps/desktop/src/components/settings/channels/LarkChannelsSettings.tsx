@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Button, Dialog, IconButton, Select, TextArea } from '@peers-touch/ui';
+import { AgentAvatar, BrandMark, Button, Dialog, Empty, Flex, IconButton, ListRow, ListSection, Select, Spin, Tag, Text, TextArea } from '@peers-touch/ui';
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,7 +11,6 @@ import {
   MessageSquareText,
   Pause,
   Play,
-  Plus,
   RefreshCw,
   Route,
   Settings2,
@@ -97,81 +96,69 @@ function Collection({
       defaultValue: "Couldn't load connections. Retrying automatically.",
     })
     : error ?? '';
-  if (loading && bindings.length === 0) {
-    return (
-      <main className="pt-channel-main pt-channel-loading">
-        <RefreshCw className="is-spinning" size={20} />
-        <span>{t('channels.v2.loading')}</span>
-      </main>
-    );
-  }
-  if (error && bindings.length === 0) {
-    return (
-      <main className="pt-channel-main pt-channel-load-error">
-        <CircleAlert size={24} />
-        <h2>{t('channels.v2.loadError.title')}</h2>
-        <p>{errorMessage}</p>
+  return (
+    <ListSection
+      inset
+      aria-label={t('channels.v2.page.title')}
+      toolbar={bindings.length > 0
+        ? <Text tone="muted">{t('channels.v2.collection.title', { count: bindings.length })}</Text>
+        : undefined}
+      actions={
         <Button
-          actionId="channel-load-retry"
-          emphasis="primary"
+          actionId={bindings.length > 0 ? 'channel-add' : 'channel-create'}
+          emphasis="secondary"
           density="compact"
-          leading={<RefreshCw size={15} />}
-          label={t('channels.v2.loadError.retry')}
-          onActivate={onRetry}
-        />
-      </main>
-    );
-  }
-  if (bindings.length === 0) {
-    return (
-      <main className="pt-channel-main pt-channel-empty">
-        <span className="pt-channel-lark-mark"><MessageSquareText size={28} /></span>
-        <h2>{t('channels.v2.empty.title')}</h2>
-        <p>{t('channels.v2.empty.description')}</p>
-        <Button
-          actionId="channel-create"
-          emphasis="primary"
-          density="compact"
-          trailing={<ArrowRight size={16} />}
-          label={t('channels.v2.empty.action')}
+          leading={<BrandMark brandId="lark" size={16} />}
+          label={t('channels.v2.page.add')}
           onActivate={(event) => onCreate(event.currentTarget)}
         />
-        {error ? <p className="pt-channel-error" role="alert">{errorMessage}</p> : null}
-      </main>
-    );
-  }
-  return (
-    <main className="pt-channel-main">
-      <header className="pt-channel-collection-title">
-        <div>
-          <span className="pt-channel-kicker">{t('channels.v2.collection.kicker')}</span>
-          <h2>{t('channels.v2.collection.title', { count: bindings.length })}</h2>
-          <p>{t('channels.v2.collection.description')}</p>
-        </div>
-      </header>
+      }
+    >
+      {loading && bindings.length === 0 ? (
+        <Empty description={<Spin label={t('channels.v2.loading')} />} />
+      ) : error && bindings.length === 0 ? (
+        <Empty
+          description={<Flex direction="column" gap={8}>
+            <Text strong>{t('channels.v2.loadError.title')}</Text>
+            <Text tone="secondary">{errorMessage}</Text>
+          </Flex>}
+          action={<Button
+            actionId="channel-load-retry"
+            emphasis="secondary"
+            density="compact"
+            leading={<RefreshCw size={15} />}
+            label={t('channels.v2.loadError.retry')}
+            onActivate={onRetry}
+          />}
+        />
+      ) : bindings.length === 0 ? (
+        <Empty description={<Flex direction="column" gap={8}>
+          <Text strong>{t('channels.v2.empty.title')}</Text>
+          <Text tone="secondary">{t('channels.v2.empty.description')}</Text>
+        </Flex>} />
+      ) : <>
       {error ? (
         <div className="pt-channel-notice is-warning" role="alert">
           <CircleAlert size={16} />
           <span>{errorMessage}</span>
         </div>
       ) : null}
-      <div className="pt-channel-connections">
         {bindings.map((binding) => (
           <button
             type="button"
-            className="pt-channel-connection-row"
+            className="sc-lark-connection"
             key={binding.bindingId}
             onClick={() => onSelect(binding.bindingId)}
           >
-            <span className="pt-channel-lark-mark is-row">
-              <MessageSquareText size={18} />
-            </span>
-            <span className="pt-channel-row-copy">
-              <span>
-                <b>{binding.name}</b>
-                {binding.isDefault ? <em>{t('channels.v2.default')}</em> : null}
-              </span>
-              <small>
+            <ListRow
+              iconAlign="start"
+              icon={<AgentAvatar name={binding.name} source={binding.avatarUrl || undefined} size={28} />}
+              label={<Flex direction="row" align="center" gap={8}>
+
+                <Text strong truncate title={binding.name}>{binding.name}</Text>
+                {binding.isDefault ? <Tag>{t('channels.v2.default')}</Tag> : null}
+              </Flex>}
+              description={<Text tone="muted">
                 {binding.appMode === 'custom'
                   ? t('channels.v2.customApp')
                   : t('channels.v2.managedApp')}
@@ -181,14 +168,16 @@ function Collection({
                     name: channelAgentLabel(agents, binding.agentId),
                   })
                   : t('channels.v2.collection.noResponder')}
-              </small>
-            </span>
-            <ChannelStatus binding={binding} />
-            <ChevronRight size={17} aria-hidden="true" />
+              </Text>}
+              control={<Flex direction="row" align="center" gap={8}>
+                <ChannelStatus binding={binding} />
+                <ChevronRight size={17} aria-hidden="true" />
+              </Flex>}
+            />
           </button>
         ))}
-      </div>
-    </main>
+      </>}
+    </ListSection>
   );
 }
 
@@ -217,12 +206,14 @@ function ConfirmDeleteDialog({
         <>
           <Button
             actionId="channel-delete-cancel"
+            emphasis="secondary"
             density="compact"
             label={t('channels.v2.cancel')}
             onActivate={onCancel}
           />
           <Button
             actionId="channel-delete-confirm"
+            emphasis="primary"
             tone="danger"
             density="compact"
             execution={busy ? 'pending' : 'idle'}
@@ -362,9 +353,7 @@ function Detail({
         <header className="pt-channel-workspace__header">
           <div className="pt-channel-workspace__identity">
             <div className="pt-channel-workspace__marks">
-              <span className="pt-channel-lark-mark is-compact">
-                <MessageSquareText size={18} />
-              </span>
+              <AgentAvatar name={binding.name} source={binding.avatarUrl || undefined} size={44} />
             </div>
             <div>
               <span className="pt-channel-kicker">{t('channels.v2.detail.kicker')}</span>
@@ -643,7 +632,6 @@ function Detail({
 }
 
 export function LarkChannelsSettings() {
-  const { t } = useTranslation('channels');
   const bindings = useChannelStore((state) => state.bindings);
   const phase = useChannelStore((state) => state.phase);
   const error = useChannelStore((state) => state.error);
@@ -682,23 +670,6 @@ export function LarkChannelsSettings() {
   return (
     <SettingsContainer tier="standard">
       <section className="pt-channel" data-testid="lark-product">
-      <header className="pt-channel-page-header">
-        <div>
-          <span className="pt-channel-kicker">{t('channels.v2.page.kicker')}</span>
-          <h1>{t('channels.v2.page.title')}</h1>
-        </div>
-        {!creating && bindings.length > 0 ? (
-          <Button
-            actionId="channel-add"
-            emphasis="primary"
-            density="compact"
-            leading={<Plus size={14} />}
-            label={t('channels.v2.page.add')}
-            onActivate={(event) => openCreate(event.currentTarget)}
-          />
-        ) : null}
-      </header>
-
       {selectedBinding ? (
         <Detail
           binding={selectedBinding}

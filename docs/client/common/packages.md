@@ -19,7 +19,7 @@ next-review: 2027-10-27
 | `packages/station-libp2p-http/` | Portable Rust transport | Station + Desktop Rust + Mobile Rust |
 | `packages/station-trust/` | Portable Rust trust core | Desktop Rust + Mobile Rust |
 | `packages/client-chat-core/` | Shared TypeScript core: Chat projection, selector, wire codec, capability admission, storage reconciliation/retry | Desktop + Mobile |
-| `packages/client-media-security/` | Shared TypeScript core: media descriptor codec and cryptographic processing | Desktop + Mobile |
+| `packages/client-media-security/` | TypeScript media descriptor codec and cryptographic processing | Mobile media reader |
 | `packages/client-storage/` | Shared TypeScript core: storage domain, scope, envelope and repository contracts | Desktop + Mobile |
 | `packages/applet-contract/` | Shared applet contract | Applet hosts and SDK |
 | `packages/applet-kernel/` | Shared applet kernel | Applet hosts |

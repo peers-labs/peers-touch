@@ -12,13 +12,27 @@
       "packages/prototypes/shared/ui-system/settings/SettingsFeature.tsx",
       "packages/prototypes/shared/ui-system/settings/SettingsPrimitives.tsx",
       "packages/prototypes/shared/ui-system/settings/sections/AccountSection.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/PublicProfilePrototype.tsx",
+      "packages/ui/composite/src/account/PublicProfileSurface.tsx",
+      "packages/ui/composite/src/account/public-profile.css",
+      "packages/ui/composite/src/account/index.ts",
       "packages/prototypes/shared/ui-system/settings/sections/GeneralSections.tsx",
-      "packages/prototypes/shared/ui-system/settings/sections/NetworkSections.tsx",
+      "packages/prototypes/shared/ui-system/settings/NetworkPrototype.tsx",
+      "packages/prototypes/shared/ui-system/settings/network-preview.ts",
+      "packages/ui/composite/src/network/NetworkSurface.tsx",
+      "packages/ui/composite/src/network/network.css",
+      "packages/ui/composite/src/network/network.copy.ts",
+      "packages/ui/composite/src/network/network.types.ts",
       "packages/prototypes/shared/ui-system/settings/sections/AiSections.tsx",
       "packages/prototypes/shared/ui-system/settings/sections/McpSection.tsx",
       "packages/prototypes/shared/ui-system/settings/sections/McpServerDialog.tsx",
       "packages/prototypes/shared/ui-system/settings/sections/mcp-config.ts",
       "packages/prototypes/shared/ui-system/settings/sections/ChannelsSections.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/BotsPrototype.tsx",
+      "packages/ui/composite/src/bots/BotsSurface.tsx",
+      "packages/ui/composite/src/bots/bots.types.ts",
+      "packages/ui/composite/src/bots/bots.copy.ts",
+      "packages/ui/composite/src/bots/bots.css",
       "packages/prototypes/shared/ui-system/settings/sections/LarkBindingPrototype.tsx",
       "packages/ui/composite/src/channels/LarkBindingSurface.tsx",
       "packages/ui/composite/src/channels/lark-binding.css",
@@ -152,7 +166,7 @@
           "id": "rail-buttons",
           "type": "count",
           "target": ".sk-rail .sk-rail-icon",
-          "equals": 5
+          "equals": 6
         },
         {
           "id": "rail-active-filled",
@@ -169,12 +183,39 @@
           "equals": "rgb(47, 106, 80)"
         },
         {
-          "id": "rail-action-stays-ink",
+          "id": "local-add-is-quiet",
           "type": "computedStyle",
           "scope": "global",
           "target": ".sk-moments-subbar .sk-subbar-add",
           "prop": "backgroundColor",
-          "equals": "rgb(26, 29, 32)"
+          "equals": "rgba(0, 0, 0, 0)"
+        },
+        {
+          "id": "local-add-quiet-role",
+          "type": "attr",
+          "target": ".sk-moments-subbar .sk-subbar-add",
+          "attr": "data-emphasis",
+          "equals": "quiet"
+        },
+        {
+          "id": "local-add-whole-control",
+          "type": "computedStyle",
+          "target": ".sk-moments-subbar .sk-subbar-add",
+          "prop": "width",
+          "equals": "36px"
+        },
+        {
+          "id": "local-add-height",
+          "type": "computedStyle",
+          "target": ".sk-moments-subbar .sk-subbar-add",
+          "prop": "height",
+          "equals": "36px"
+        },
+        {
+          "id": "exact-navigation-controls",
+          "type": "count",
+          "target": ".sk-rail [data-global-search-trigger], .sk-rail [data-rail-target='chat'], .sk-rail [data-rail-target='agent'], .sk-rail [data-rail-target='moments'], .sk-rail [data-action-id='nav.notifications'], .sk-rail [data-rail-target='settings']",
+          "equals": 6
         },
         {
           "id": "rail-inactive-transparent",
@@ -297,7 +338,7 @@
     },
     {
       "id": "ui.prototype.north-star.global-search-open",
-      "title": "增量24：点左轨搜索钮唤起 overlay——输入聚焦、最近/直达两组、封闭域边界、触发器 expanded，Esc 关闭",
+      "title": "左轨搜索浮层：输入聚焦、最近与直达两组，不常驻底部提示和操作栏，Esc 关闭",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -337,10 +378,16 @@
           "gte": 3
         },
         {
-          "id": "boundary-hint",
-          "type": "exists",
+          "id": "no-permanent-boundary-footer",
+          "type": "missing",
           "scope": "global",
           "target": ".sk-search-boundary"
+        },
+        {
+          "id": "no-permanent-action-footer",
+          "type": "missing",
+          "scope": "global",
+          "target": ".sk-search-footer"
         },
         {
           "id": "no-results-when-empty",
@@ -423,7 +470,7 @@
     },
     {
       "id": "ui.prototype.north-star.global-search-query-groups",
-      "title": "增量24：输入“书架”命中邻居/会话/消息/动态多分组，无功能组，命中高亮，封闭域提示常驻",
+      "title": "输入“书架”命中 Peers 邻居、会话、消息与动态，命中高亮，不常驻底部提示",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -491,10 +538,23 @@
           "gte": 3
         },
         {
-          "id": "boundary-hint",
-          "type": "exists",
+          "id": "no-permanent-boundary-footer",
+          "type": "missing",
           "scope": "global",
           "target": ".sk-search-boundary"
+        },
+        {
+          "id": "no-permanent-action-footer",
+          "type": "missing",
+          "scope": "global",
+          "target": ".sk-search-footer"
+        },
+        {
+          "id": "only-peer-domain-result-types",
+          "type": "count",
+          "scope": "global",
+          "target": "[data-search-result]:not([data-search-result='person']):not([data-search-result='conversation']):not([data-search-result='message']):not([data-search-result='moment'])",
+          "equals": 0
         }
       ],
       "finalizers": [
@@ -1066,11 +1126,39 @@
           "target": ".sk-composer textarea"
         },
         {
-          "id": "composer-lead-aligns-stream",
+          "id": "composer-left-inset",
           "type": "edgesAlign",
           "target": ".sk-composer",
-          "peer": ".sk-msg-stream",
+          "peer": ".sk-composer-zone",
           "edge": "left",
+          "inset": 8,
+          "tolerance": 1
+        },
+        {
+          "id": "composer-right-inset",
+          "type": "edgesAlign",
+          "target": ".sk-composer",
+          "peer": ".sk-composer-zone",
+          "edge": "right",
+          "inset": 8,
+          "tolerance": 1
+        },
+        {
+          "id": "composer-top-inset",
+          "type": "edgesAlign",
+          "target": ".sk-composer",
+          "peer": ".sk-composer-zone",
+          "edge": "top",
+          "inset": 8,
+          "tolerance": 1
+        },
+        {
+          "id": "composer-bottom-inset",
+          "type": "edgesAlign",
+          "target": ".sk-composer",
+          "peer": ".sk-composer-zone",
+          "edge": "bottom",
+          "inset": 8,
           "tolerance": 1
         },
         {
@@ -1143,7 +1231,7 @@
     },
     {
       "id": "ui.prototype.north-star.composer-expand-grow",
-      "title": "输入框：展开即抬高书写区（空内容也有效），收起回落；发送键是圆角矩形非正圆",
+      "title": "输入框展开抬高书写区，收起回落；发送键使用公共 composer 圆角",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -1160,6 +1248,7 @@
         },
         {
           "op": "expect",
+          "id": "collapsed-pressed-false",
           "oracle": {
             "id": "collapsed-pressed-false",
             "type": "attr",
@@ -1178,6 +1267,7 @@
         },
         {
           "op": "expect",
+          "id": "expanded-pressed-true",
           "oracle": {
             "id": "expanded-pressed-true",
             "type": "attr",
@@ -1188,6 +1278,7 @@
         },
         {
           "op": "expect",
+          "id": "expanded-tall",
           "oracle": {
             "id": "expanded-tall",
             "type": "attr",
@@ -1203,9 +1294,21 @@
           "id": "send-not-circle",
           "type": "computedStyle",
           "scope": "global",
-          "target": ".sk-composer .pt-icon-button",
+          "target": "[data-action-id='sk.send-message']",
           "prop": "borderRadius",
-          "equals": "12px"
+          "equals": "8px"
+        },
+        {
+          "id": "send-composer-appearance",
+          "type": "attr",
+          "target": "[data-action-id='sk.send-message']",
+          "attr": "data-appearance",
+          "equals": "composer"
+        },
+        {
+          "id": "send-rounded-square",
+          "type": "roundedSquareAll",
+          "target": "[data-action-id='sk.send-message']"
         }
       ],
       "finalizers": [
@@ -2313,7 +2416,7 @@
     },
     {
       "id": "ui.prototype.north-star.chat-reflows-under-squeeze",
-      "title": "极端窄宽（560/400）：会话单栏回流填满，不横向溢出、不裁剪气泡与状态，资料侧拉满幅",
+      "title": "窄窗口（560/400）：保留有限目录与工作湾，工具可达、详情占满工作湾，返回后消息完整",
       "level": "L3_DYNAMIC",
       "operations": [
         { "op": "click", "target": "[data-rail-target='chat']" },
@@ -2322,11 +2425,12 @@
         { "op": "viewport", "width": 560, "height": 860 },
         { "op": "expect",
           "oracle": {
-            "id": "single-pane-fills-at-560",
+            "id": "finite-catalog-and-minimum-work-at-560",
             "type": "edgesAlign",
             "target": ".sk-chat-main",
             "peer": ".sk-chat-feature",
             "edge": "left",
+            "inset": 296,
             "tolerance": 2
           }
         },
@@ -2343,17 +2447,22 @@
         { "op": "expect",
           "oracle": {
             "id": "no-overflow-at-560",
-            "type": "overflow",
-            "target": ".sk-chat-feature"
+            "type": "widthSweep",
+            "from": 560, "to": 560, "step": 1, "height": 860,
+            "noOverflow": [".sk-msg-stream", ".sk-composer"],
+            "computedStyles": [
+              { "target": ".sk-chat-main", "prop": "width", "equals": "200px" }
+            ]
           }
         },
-        { "op": "click", "target": "[data-action-id='chat.open-info']" },
+        { "op": "click", "target": "[data-action-id='chat.tools']" },
+        { "op": "clickGlobal", "target": "[data-action-id='chat.open-info']" },
         { "op": "wait", "ms": 300 },
         { "op": "expect",
           "oracle": {
             "id": "detail-sheet-full-bleed-at-560",
             "type": "edgesAlign",
-            "target": ".sk-side-sheet",
+            "target": "[data-drawer-leaf]",
             "peer": ".sk-chat-main",
             "edge": "left",
             "tolerance": 2
@@ -2363,10 +2472,19 @@
         { "op": "expect",
           "oracle": {
             "id": "no-overflow-at-400",
-            "type": "overflow",
-            "target": ".sk-chat-feature"
+            "type": "widthSweep",
+            "from": 400, "to": 400, "step": 1, "height": 860,
+            "noOverflow": [".sk-side-body"],
+            "computedStyles": [
+              { "target": ".sk-chat-main", "prop": "width", "equals": "200px" }
+            ]
           }
         },
+        { "op": "expect", "id": "detail-stays-in-work-bay-at-400",
+          "oracle": { "type": "containedIn", "target": ".sk-side-sheet", "owner": ".sk-chat-main" }
+        },
+        { "op": "click", "target": "[data-action-id='chat.info-close']" },
+        { "op": "wait", "ms": 300 },
         { "op": "expect",
           "oracle": {
             "id": "self-avatar-inside-pane-at-400",
@@ -3878,7 +3996,7 @@
     },
     {
       "id": "ui.prototype.north-star.detail-panel-dismiss-outside",
-      "title": "增量48：资料侧拉页点作用域外关闭，点内部不关，信息钮可再次切换",
+      "title": "资料面板：停靠时消息区可操作，覆盖时父任务不可操作，关闭后可重开",
       "level": "L3_DYNAMIC",
       "operations": [
         { "op": "click", "target": "[data-rail-target='chat']" },
@@ -3887,22 +4005,45 @@
         { "op": "wait", "ms": 200 },
         { "op": "click", "target": "[data-profile-members]" },
         {
-          "op": "expect",
-          "oracle": { "id": "stays-on-inside-press", "type": "exists", "target": "[data-detail-panel]" }
+          "op": "expect", "id": "stays-on-inside-press",
+          "oracle": { "type": "visible", "target": "[data-detail-panel]" }
         },
         { "op": "click", "target": ".sk-msg-stream" },
         {
-          "op": "expect",
-          "oracle": { "id": "hides-on-outside-press", "type": "missing", "target": "[data-detail-panel]" }
+          "op": "expect", "id": "dock-survives-outside-press",
+          "oracle": { "type": "visible", "target": "[data-detail-panel]" }
         },
+        { "op": "expect", "id": "docked-parent-interactive", "oracle": {
+          "type": "attr", "target": ".sk-work-task", "attr": "aria-hidden", "equals": "false"
+        }},
         { "op": "click", "target": "[data-action-id='chat.open-info']" },
+        { "op": "waitFor", "target": "[data-drawer-leaf][data-visible='false']", "state": "hidden" },
+        { "op": "expect", "id": "closed-leaf-inaccessible", "oracle": {
+          "type": "attr", "target": "[data-drawer-leaf]", "attr": "aria-hidden", "equals": "true"
+        }},
+        { "op": "click", "target": "[data-action-id='chat.open-info']" },
+        { "op": "wait", "ms": 220 },
         {
-          "op": "expect",
-          "oracle": { "id": "reopens-via-trigger", "type": "exists", "target": "[data-detail-panel]" }
-        }
+          "op": "expect", "id": "reopens-via-trigger",
+          "oracle": { "type": "visible", "target": "[data-detail-panel]" }
+        },
+        { "op": "viewport", "width": 800, "settle": 250 },
+        { "op": "expect", "id": "covered-parent-inaccessible", "oracle": {
+          "type": "attr", "target": ".sk-work-task", "attr": "aria-hidden", "equals": "true"
+        }},
+        { "op": "expect", "id": "compressed-cover", "oracle": {
+          "type": "attr", "target": "[data-drawer-leaf]", "attr": "data-docked", "equals": "false"
+        }},
+        { "op": "click", "target": "[data-rail-target='chat']" },
+        { "op": "waitFor", "target": "[data-drawer-leaf][data-visible='false']", "state": "hidden" },
+        { "op": "expect", "id": "outside-scope-dismisses-cover", "oracle": {
+          "type": "attr", "target": "[data-drawer-leaf]", "attr": "aria-hidden", "equals": "true"
+        }},
+        { "op": "click", "target": "[data-action-id='chat.open-info']" },
+        { "op": "wait", "ms": 220 }
       ],
       "oracles": [
-        { "id": "lifecycle-passes", "type": "exists", "target": "[data-detail-panel]" }
+        { "id": "lifecycle-passes", "type": "visible", "target": "[data-detail-panel]" }
       ],
       "finalizers": [
         { "op": "click", "target": "[data-action-id='chat.info-close']" }
@@ -3963,7 +4104,7 @@
           "oracle": {
             "id": "plain-icons",
             "type": "count",
-            "target": "[data-detail-panel] .sk-detail-icon",
+            "target": "[data-detail-panel] .sk-detail-icon, [data-detail-panel] .ptc-chat-text > svg",
             "gte": 5
           }
         },
@@ -4023,8 +4164,8 @@
         {
           "id": "hero-name-editable",
           "type": "attr",
-          "target": "[data-profile-edit-name]",
-          "attr": "data-profile-edit-name",
+          "target": "[data-action-id='profile.edit-name']",
+          "attr": "data-chat-group-name-edit",
           "equals": "true"
         },
         {
@@ -4072,7 +4213,7 @@
         {
           "id": "nickname-row",
           "type": "exists",
-          "target": "[data-profile-nickname]"
+          "target": ".ptc-chat-text[data-kind='nickname']"
         },
         {
           "id": "background-entry",
@@ -4105,7 +4246,7 @@
         {
           "id": "switches-are-pills",
           "type": "computedStyle",
-          "target": "[data-detail-panel] .pt-switch",
+          "target": "[data-detail-panel] .pt-switch-track",
           "prop": "borderRadius",
           "equals": "999px",
           "all": true
@@ -4137,7 +4278,7 @@
     },
     {
       "id": "ui.prototype.north-star.profile-group-rename",
-      "title": "增量44：Hero 群名内联编辑（非弹窗），Enter 后头部/资料/列表同步",
+      "title": "群名公共编辑框：Enter 后头部、资料和列表同步",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -4154,7 +4295,7 @@
         },
         {
           "op": "click",
-          "target": "[data-profile-edit-name]"
+          "target": "[data-action-id='profile.edit-name']"
         },
         {
           "op": "wait",
@@ -4163,7 +4304,7 @@
         {
           "op": "type",
           "scope": "global",
-          "target": "input[data-group-name-input]",
+          "target": "input[data-chat-group-name-editor]",
           "value": "小区生活圈（新书架）"
         },
         {
@@ -4180,7 +4321,7 @@
           "id": "inline-editor-closed",
           "type": "missing",
           "scope": "global",
-          "target": "input[data-group-name-input]"
+          "target": "input[data-chat-group-name-editor]"
         },
         {
           "id": "header-updated",
@@ -4191,7 +4332,7 @@
         {
           "id": "hero-updated",
           "type": "textContains",
-          "target": "[data-profile-edit-name]",
+          "target": ".ptc-chat-text[data-kind='group-name'] .ptc-chat-text__identity",
           "contains": "新书架"
         },
         {
@@ -4231,7 +4372,7 @@
         {
           "op": "type",
           "scope": "global",
-          "target": "input[data-nickname-input]",
+          "target": "input[data-chat-group-nickname-editor]",
           "value": "野哥"
         },
         {
@@ -4253,7 +4394,7 @@
         {
           "id": "row-value-saved",
           "type": "textContains",
-          "target": "[data-profile-nickname] .sk-setting-value",
+          "target": ".ptc-chat-text[data-kind='nickname'] .ptc-chat-text__value",
           "contains": "野哥"
         }
       ],
@@ -7065,11 +7206,11 @@
           "target": ".sk-scope-search"
         },
         {
-          "id": "add-tile-fixed-38",
+          "id": "add-tile-fixed-36",
           "type": "computedStyle",
           "target": ".sk-subbar-add",
           "prop": "width",
-          "equals": "38px"
+          "equals": "36px"
         },
         {
           "id": "compose-icon-only",
@@ -9406,10 +9547,10 @@
           "target": ".sk-settings-groups.pt-segmented"
         },
         {
-          "id": "five-groups",
+          "id": "four-groups",
           "type": "count",
           "target": ".sk-settings-groups .pt-button",
-          "equals": 5
+          "equals": 4
         },
         {
           "id": "group-target-canonical-height",
@@ -9469,7 +9610,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-groups",
-      "title": "增量23：五个分组的二级分区数量与真身 IA 一致（5/3/8/2/7）",
+      "title": "设置保持四个组；高级包含只读Network，不保留独立网络管理组",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -9482,7 +9623,7 @@
         },
         {
           "op": "click",
-          "target": "[data-settings-group='network']"
+          "target": "[data-settings-group='advanced']"
         },
         {
           "op": "wait",
@@ -9604,7 +9745,7 @@
         { "op": "click", "target": "[data-pt-agent-profile-back]" }
       ],
       "oracles": [
-        { "id": "return-to-original-task", "type": "textContains", "target": ".pa-conversation__heading", "contains": "dogfood real worktree" },
+        { "id": "return-to-original-task", "type": "textContains", "target": "[data-action-id='agent.topic.select.topic-dogfood'][aria-current='page']", "contains": "dogfood real worktree" },
         { "id": "composer-draft-retained", "type": "textContains", "target": "[data-pt-agent-composer-input]", "contains": "Profile ownership regression draft" }
       ],
       "finalizers": []
@@ -9640,7 +9781,7 @@
         { "op": "press", "key": "Escape" },
         { "op": "expect", "id": "cancel-preview", "oracle": { "type": "textEquals", "target": "[data-reorder-item]:last-child .pa-composer-queue__text", "equals": "等待 B" } },
         { "op": "click", "target": "[data-reorder-item]:last-child [data-action-id^='queue.run-now.']" },
-        { "op": "expect", "id": "run-immediately", "oracle": { "type": "textContains", "target": "[data-pt-agent-message='user']:nth-last-child(2) .pa-msg__text", "contains": "等待 B" } },
+        { "op": "expect", "id": "run-immediately", "oracle": { "type": "textContains", "target": "[data-pt-agent-message='user']:has(.pa-msg__markdown :text-is('等待 B')) .pa-msg__markdown", "contains": "等待 B" } },
         { "op": "expect", "id": "remaining-order", "oracle": { "type": "textEquals", "target": "[data-reorder-item]:first-child .pa-composer-queue__text", "equals": "等待 C" } },
         { "op": "click", "target": "[data-reorder-item]:last-child [data-action-id^='queue.edit.']" },
         { "op": "expect", "id": "main-composer-editor", "oracle": { "type": "textEquals", "target": "[data-pt-agent-composer-input]", "equals": "等待 A" } },
@@ -9674,12 +9815,12 @@
         { "op": "click", "target": "[data-rail-target='agent']" },
         { "op": "click", "target": "[data-action-id='agent.roster.select.agent-assistant']" },
         { "op": "click", "target": "[data-action-id='agent.topic.select.topic-writing']" },
-        { "op": "expect", "id": "rich-result", "oracle": { "type": "textContains", "target": ".pa-msg__markdown", "contains": "本期决定" } },
+        { "op": "expect", "id": "rich-result", "oracle": { "type": "textContains", "target": "[data-pt-agent-message-id='m-short-2'] .pa-msg__markdown", "contains": "本期决定" } },
         { "op": "expect", "id": "file-rows", "oracle": { "type": "count", "target": "[data-pt-result-file]", "equals": 3 } },
         { "op": "click", "target": "[data-action-id='agent.result.collapse.m-short-2']" },
         { "op": "expect", "id": "collapsed", "oracle": { "type": "count", "target": "[data-pt-result-file]", "equals": 0 } },
         { "op": "click", "target": "[data-action-id='agent.result.collapse.m-short-2']" },
-        { "op": "click", "target": "[data-pt-result-file='docs/reports/agent-weekly.md'] button" },
+        { "op": "click", "target": "[data-pt-result-file='docs/reports/agent-weekly.md'] a[href]" },
         { "op": "waitFor", "target": "[data-pt-agent-result-review] .pt-code-diff", "scope": "global" },
         { "op": "expect", "id": "actual-diff", "oracle": { "type": "textContains", "target": "[data-pt-agent-result-review] .pt-code-diff", "contains": "Agent 周报", "scope": "global" } },
         { "op": "click", "target": "[data-action-id='dialog.close']", "scope": "global" },
@@ -9694,7 +9835,7 @@
       ],
       "oracles": [
         { "id": "result-actions", "type": "count", "target": "[data-pt-agent-result-actions='m-short-2'] button", "equals": 7 },
-        { "id": "body-without-shadow", "type": "computedStyle", "target": ".pa-msg__bubble--assistant", "prop": "boxShadow", "equals": "none" },
+        { "id": "body-without-shadow", "type": "computedStyle", "target": "[data-pt-agent-message-id='m-short-2'] .pa-msg__bubble--assistant", "prop": "boxShadow", "equals": "none" },
         { "id": "shared-grammar", "type": "craftBattery" }
       ],
       "finalizers": []
@@ -9757,7 +9898,7 @@
     },
     {
       "id": "ui.prototype.north-star.settings-account",
-      "title": "增量23：账号=身份/公开资料/关系；安静复制钮、标签回车添加、链接增删、黑名单展开与解除",
+      "title": "账号：紧凑公开资料、多行简介、公共标签选择、链接增删；保留身份与关系",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -9769,8 +9910,13 @@
           "ms": 150
         },
         {
+          "op": "click",
+          "target": ".ptc-public-profile [role='combobox'][aria-label='标签']"
+        },
+        {
           "op": "type",
-          "target": ".sk-tag-input",
+          "scope": "global",
+          "target": "[aria-label='标签: search']",
           "value": "夜跑"
         },
         {
@@ -9779,11 +9925,33 @@
         },
         {
           "op": "click",
-          "target": "[data-action-id='account.link-add']"
+          "target": "[data-action-id='settings.account.bio']"
+        },
+        {
+          "op": "type",
+          "target": "[data-action-id='settings.account.bio']",
+          "value": "喜欢分享生活中的小事。\n也喜欢把邻居连接起来。"
+        },
+        {
+          "op": "click",
+          "target": "[data-action-id='account-add-link']"
         },
         {
           "op": "wait",
           "ms": 100
+        },
+        {
+          "op": "expect",
+          "id": "link-added",
+          "oracle": {
+            "type": "count",
+            "target": ".ptc-public-profile__link",
+            "equals": 2
+          }
+        },
+        {
+          "op": "click",
+          "target": "[data-action-id='account-remove-link-1']"
         }
       ],
       "oracles": [
@@ -9797,14 +9965,43 @@
           "type": "computedStyle",
           "target": ".sk-identity-avatar",
           "prop": "marginTop",
-          "contains": "-38px"
+          "equals": "-38px"
         },
         {
           "id": "identity-avatar-white-ring",
           "type": "computedStyle",
           "target": ".sk-identity-avatar .pt-avatar",
           "prop": "boxShadow",
-          "contains": "0px0px0px4px"
+          "contains": "rgb(255,255,255)0px0px0px2px"
+        },
+        {
+          "id": "identity-avatar-white-border",
+          "type": "computedStyle",
+          "target": ".sk-identity-avatar .pt-avatar",
+          "prop": "borderColor",
+          "equals": "rgb(255, 255, 255)"
+        },
+        {
+          "id": "identity-avatar-equal-border-widths",
+          "type": "computedStyle",
+          "target": ".sk-identity-avatar .pt-avatar",
+          "prop": "borderWidth",
+          "equals": "2px"
+        },
+        {
+          "id": "identity-avatar-solid-border",
+          "type": "computedStyle",
+          "target": ".sk-identity-avatar .pt-avatar",
+          "prop": "borderStyle",
+          "equals": "solid"
+        },
+        {
+          "id": "identity-avatar-top-border-width",
+          "type": "computedStyle",
+          "target": ".sk-identity-avatar .pt-avatar",
+
+          "prop": "borderTopWidth",
+          "equals": "2px"
         },
         {
           "id": "identity-banner-height",
@@ -9842,7 +10039,7 @@
         {
           "id": "identity-avatar-camera-contained",
           "type": "containedIn",
-          "target": ".sk-identity-avatar-action",
+          "target": ".sk-identity-avatar > .pt-avatar-edit-action",
           "owner": ".sk-identity-avatar",
           "tolerance": 0
         },
@@ -9854,15 +10051,15 @@
         },
         {
           "id": "tag-added",
-          "type": "count",
-          "target": ".sk-tag-editor .pt-tag",
-          "equals": 3
+          "type": "textContains",
+          "target": ".ptc-public-profile [role='combobox'][aria-label='标签']",
+          "contains": "夜跑"
         },
         {
           "id": "link-restored",
           "type": "count",
-          "target": ".sk-link-row",
-          "equals": 2
+          "target": ".ptc-public-profile__link",
+          "equals": 1
         },
         {
           "id": "blocked-collapsed",
@@ -9924,7 +10121,7 @@
           "id": "avatar-edit-hidden-at-rest",
           "oracle": {
             "type": "computedStyle",
-            "target": ".sk-identity-avatar-action",
+            "target": ".sk-identity-avatar > .pt-avatar-edit-action",
             "prop": "opacity",
             "equals": "0"
           }
@@ -9956,7 +10153,7 @@
         {
           "id": "avatar-edit-uses-pencil",
           "type": "attr",
-          "target": ".sk-identity-avatar-action svg path:first-child",
+          "target": ".sk-identity-avatar > .pt-avatar-edit-action svg path:first-child",
           "attr": "d",
           "contains": "21.174"
         }
@@ -10043,13 +10240,48 @@
       "title": "恢复卡片：未生成密钥的禁用按钮保留内部下边距",
       "level": "L3_DYNAMIC",
       "operations": [
-        { "op": "click", "target": "[data-rail-target='settings']" },
-        { "op": "click", "target": "[data-settings-group='general']" },
-        { "op": "click", "target": "[data-settings-section='privacy']" }
+        {
+          "op": "click",
+          "target": "[data-rail-target='settings']"
+        },
+        {
+          "op": "click",
+          "target": "[data-settings-group='general']"
+        },
+        {
+          "op": "click",
+          "target": "[data-settings-section='privacy']"
+        }
       ],
       "oracles": [
-        { "id": "initial-backup-disabled", "type": "attr", "target": "[data-action-id='security.backup-create']", "attr": "aria-disabled", "equals": "true" },
-        { "id": "card-edge-containment", "type": "craftBattery" }
+        {
+          "id": "initial-backup-disabled",
+          "type": "attr",
+          "target": "[data-recovery-backup-create]",
+          "attr": "aria-disabled",
+          "equals": "true"
+        },
+        {
+          "id": "card-edge-containment",
+          "type": "craftBattery"
+        },
+        {
+          "id": "initial-upload-neutral",
+          "type": "attr",
+          "target": "[data-recovery-upload]",
+          "attr": "data-tone",
+          "equals": "neutral"
+        },
+        {
+          "id": "initial-restore-disabled",
+          "type": "disabled",
+          "target": "[data-recovery-restore-open]"
+        },
+        {
+          "id": "no-default-warning-callout",
+          "type": "missing",
+          "target": "[data-recovery-surface] .pt-alert"
+        }
       ]
     },
     {
@@ -10062,53 +10294,138 @@
           "target": "[data-rail-target='settings']"
         },
         {
-          "op": "wait",
-          "ms": 150
+          "op": "click",
+          "target": "[data-settings-group='general']"
         },
         {
           "op": "click",
           "target": "[data-settings-section='privacy']"
         },
         {
-          "op": "wait",
-          "ms": 150
-        },
-        {
           "op": "clickGlobal",
           "target": "[data-privacy='pinLock']"
         },
         {
-          "op": "wait",
-          "ms": 100
+          "op": "click",
+          "target": "[data-recovery-generate]"
+        },
+        {
+          "op": "expect",
+          "id": "unsaved-backup-disabled",
+          "oracle": {
+            "type": "disabled",
+            "target": "[data-recovery-backup-create]"
+          }
         },
         {
           "op": "click",
-          "target": "[data-action-id='security.generate']"
+          "target": "[data-action-id='recovery-reveal']"
         },
         {
-          "op": "wait",
-          "ms": 700
+          "op": "waitFor",
+          "target": "[data-recovery-phrase]",
+          "state": "visible",
+          "timeout": 4000
+        },
+        {
+          "op": "expect",
+          "id": "phrase-24",
+          "oracle": {
+            "type": "count",
+            "target": "[data-recovery-phrase] [data-recovery-word]",
+            "equals": 24
+          }
         },
         {
           "op": "click",
-          "target": "[data-action-id='security.backup-create']"
+          "target": "[data-action-id='recovery-reveal']"
         },
         {
-          "op": "wait",
-          "ms": 800
+          "op": "expect",
+          "id": "phrase-hidden-before-backup",
+          "oracle": {
+            "type": "missing",
+            "target": "[data-recovery-phrase]"
+          }
+        },
+        {
+          "op": "click",
+          "target": "[data-recovery-saved]"
+        },
+        {
+          "op": "expect",
+          "id": "saved-acknowledged",
+          "oracle": {
+            "type": "attr",
+            "target": "[data-recovery-saved]",
+            "attr": "aria-checked",
+            "equals": "true"
+          }
+        },
+        {
+          "op": "click",
+          "target": "[data-recovery-backup-create]"
+        },
+        {
+          "op": "waitFor",
+          "target": "[data-recovery-upload][data-tone='success']",
+          "state": "visible",
+          "timeout": 4000
+        },
+        {
+          "op": "waitFor",
+          "target": "[data-recovery-protection][data-tone='success']",
+          "state": "visible",
+          "timeout": 4000
+        },
+        {
+          "op": "expect",
+          "id": "backup-created",
+          "oracle": {
+            "type": "textContains",
+            "target": "[data-recovery-upload]",
+            "contains": "已上传"
+          }
+        },
+        {
+          "op": "expect",
+          "id": "backup-state-success-color",
+          "oracle": {
+            "type": "computedStyle",
+            "scope": "global",
+            "target": "[data-recovery-upload][data-tone='success']",
+            "prop": "color",
+            "equals": "rgb(31, 125, 82)"
+          }
+        },
+        {
+          "op": "expect",
+          "id": "protection-confirmed",
+          "oracle": {
+            "type": "attr",
+            "target": "[data-recovery-protection]",
+            "attr": "data-tone",
+            "equals": "success"
+          }
+        },
+        {
+          "op": "expect",
+          "id": "no-pending-backup-progress",
+          "oracle": {
+            "type": "missing",
+            "target": "[data-recovery-backup-progress]"
+          }
         },
         {
           "op": "expect",
           "id": "generated-backup-card-edge",
-          "oracle": { "type": "craftBattery" }
+          "oracle": {
+            "type": "craftBattery"
+          }
         },
         {
           "op": "clickGlobal",
           "target": "[aria-label='自动锁定']"
-        },
-        {
-          "op": "wait",
-          "ms": 200
         },
         {
           "op": "expect",
@@ -10125,6 +10442,34 @@
         {
           "op": "press",
           "key": "Escape"
+        },
+        {
+          "op": "clickGlobal",
+          "target": "[data-recovery-restore-open]"
+        },
+        {
+          "op": "waitFor",
+          "target": "[data-recovery-restore-input]",
+          "state": "visible",
+          "timeout": 4000,
+          "scope": "global"
+        },
+        {
+          "op": "type",
+          "scope": "global",
+          "target": "[data-recovery-restore-input]",
+          "value": "a b c d e f g h i j k l m n o p q r s t u v w x"
+        },
+        {
+          "op": "clickGlobal",
+          "target": "[data-recovery-restore-submit]"
+        },
+        {
+          "op": "waitFor",
+          "target": "[data-recovery-restored]",
+          "state": "visible",
+          "timeout": 4000,
+          "scope": "global"
         }
       ],
       "oracles": [
@@ -10139,61 +10484,35 @@
           "target": "[aria-label='自动锁定']"
         },
         {
-          "id": "phrase-24",
-          "type": "count",
-          "target": "[data-phrase-words] li",
-          "equals": 24
-        },
-        {
-          "id": "backup-created",
-          "type": "textContains",
-          "target": ".sk-recovery-state",
-          "contains": "最近备份"
-        },
-        {
-          "id": "backup-state-backed-pine",
-          "type": "computedStyle",
-          "scope": "global",
-          "target": ".sk-recovery-state.is-backed .sk-recovery-dot",
-          "prop": "backgroundColor",
-          "equals": "rgb(47, 106, 80)"
-        },
-        {
           "id": "no-nested-warning-callout",
           "type": "missing",
           "scope": "global",
-          "target": ".sk-settings-section:has(.sk-recovery-state) .pt-alert"
+          "target": "[data-recovery-surface] .pt-alert"
         },
         {
           "id": "restore-entry-in-section-toolbar",
           "type": "exists",
           "scope": "global",
-          "target": ".pt-list-toolbar [data-action-id='security.restore-open']"
+          "target": ".ptc-recovery-heading [data-recovery-restore-open][data-emphasis='quiet']"
+        },
+        {
+          "id": "restore-committed-visible",
+          "type": "visible",
+          "target": "[data-recovery-restored]"
+        },
+        {
+          "id": "restore-form-retired",
+          "type": "missing",
+          "scope": "global",
+          "target": "[data-recovery-restore-input]"
+        },
+        {
+          "id": "phrase-retired-after-restore",
+          "type": "missing",
+          "target": "[data-recovery-phrase]"
         }
       ],
       "finalizers": [
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='security.restore-open']"
-        },
-        {
-          "op": "wait",
-          "ms": 200
-        },
-        {
-          "op": "type",
-          "scope": "global",
-          "target": "textarea.sk-restore-input",
-          "value": "a b c d e f g h i j k l m n o p q r s t u v w x"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='security.restore-confirm']"
-        },
-        {
-          "op": "wait",
-          "ms": 900
-        },
         {
           "op": "clickGlobal",
           "target": "[data-privacy='pinLock']"
@@ -10592,8 +10911,8 @@
       ]
     },
     {
-      "id": "ui.prototype.north-star.settings-station-devices",
-      "title": "增量23：网络›你的站点——站点连接态、已授权设备分页（6台/页5）、QR 关联真实追加",
+      "id": "ui.prototype.north-star.settings-network",
+      "title": "高级›Network：当前Station、连接情况与可用联邦只读可见",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -10606,7 +10925,7 @@
         },
         {
           "op": "click",
-          "target": "[data-settings-group='network']"
+          "target": "[data-settings-group='advanced']"
         },
         {
           "op": "wait",
@@ -10614,7 +10933,7 @@
         },
         {
           "op": "click",
-          "target": "[data-settings-section='station']"
+          "target": "[data-settings-section='network']"
         },
         {
           "op": "wait",
@@ -10623,58 +10942,30 @@
       ],
       "oracles": [
         {
-          "id": "connected",
+          "id": "bound",
           "type": "textContains",
-          "target": "[data-station-binding]",
-          "contains": "已连接"
+          "target": "[data-network-group='station']",
+          "contains": "已绑定"
         },
         {
-          "id": "five-rows-first-page",
+          "id": "three-readonly-groups",
           "type": "count",
-          "target": "[data-device-count] tbody tr",
-          "equals": 5
+          "target": "[data-network-group]",
+          "equals": 3
         },
         {
-          "id": "pager-present",
-          "type": "exists",
-          "target": "[data-device-pager]"
+          "id": "no-management-controls",
+          "type": "missing",
+          "target": ".ptc-network input, .ptc-network [role='switch'], [data-action-id='federation.add-open']"
         },
         {
-          "id": "pager-total-six",
+          "id": "enabled-is-not-online",
           "type": "textContains",
-          "target": "[data-device-pager]",
-          "contains": "共 6 台设备"
+          "target": "[data-network-group='federations']",
+          "contains": "启用不代表实时连通"
         }
       ],
       "finalizers": [
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='device.link-start']"
-        },
-        {
-          "op": "wait",
-          "ms": 200
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='device.link-simulate']"
-        },
-        {
-          "op": "wait",
-          "ms": 200
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='device.link-allow']"
-        },
-        {
-          "op": "wait",
-          "ms": 1000
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='device.link-done']"
-        },
         {
           "op": "clickGlobal",
           "target": "[data-settings-group='general']"
@@ -10682,8 +10973,8 @@
       ]
     },
     {
-      "id": "ui.prototype.north-star.settings-discovery",
-      "title": "增量23：网络›发现——可被发现开关、各联邦可见性、联系范围三分段",
+      "id": "ui.prototype.north-star.settings-network-disclosure",
+      "title": "Network：技术详情默认折叠，联邦启用状态不暗示实时连通",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -10696,7 +10987,7 @@
         },
         {
           "op": "click",
-          "target": "[data-settings-group='network']"
+          "target": "[data-settings-group='advanced']"
         },
         {
           "op": "wait",
@@ -10704,7 +10995,7 @@
         },
         {
           "op": "click",
-          "target": "[data-settings-section='discovery']"
+          "target": "[data-settings-section='network']"
         },
         {
           "op": "wait",
@@ -10713,23 +11004,62 @@
       ],
       "oracles": [
         {
-          "id": "master-switch",
+          "id": "details-collapsed",
           "type": "attr",
-          "target": "[data-discovery='master']",
-          "attr": "aria-checked",
-          "equals": "true"
+          "target": "[aria-label='当前 Station · 技术详情']",
+          "attr": "aria-expanded",
+          "equals": "false"
         },
         {
-          "id": "three-fed-switches",
+          "id": "two-available-contexts",
           "type": "count",
-          "target": "[data-discovery-federations] .pt-switch",
-          "equals": 3
+          "target": "[data-network-group='federations'] button[aria-expanded]",
+          "equals": 2
         },
         {
-          "id": "reach-three",
-          "type": "count",
-          "target": "[aria-label='谁可以联系你'] [data-action-id^='segment.']",
-          "equals": 3
+          "id": "federation-body-font",
+          "type": "computedStyle",
+          "target": ".ptc-network__identity-text",
+          "prop": "fontSize",
+          "all": true,
+          "equals": "14px"
+        },
+        {
+          "id": "federation-row-alignment",
+          "type": "widthSweep",
+          "from": 520,
+          "to": 1280,
+          "step": 190,
+          "noOverflow": [".ptc-network", ".ptc-network__identity"],
+          "singleLine": [".ptc-network__identity-text", ".ptc-network__identity .pt-tag"],
+          "align": [
+            {
+              "target": "[data-network-group='federations'] .pt-collapsible-indicator",
+              "peer": "[data-network-group='federations'] .pt-list-body",
+              "edge": "left", "inset": 15, "tolerance": 1
+            },
+            {
+              "target": "[data-network-group='federations'] .pt-collapsible-indicator",
+              "peer": ".ptc-network__identity-text",
+              "edge": "top", "inset": 2.45, "tolerance": 1
+            },
+            {
+              "target": ".ptc-network__identity-text",
+              "peer": ".ptc-network__identity .pt-tag",
+              "edge": "top", "inset": 1.65, "tolerance": 1
+            }
+          ]
+        },
+        {
+          "id": "explicit-station-connection-type",
+          "type": "textContains",
+          "target": "[data-network-route='direct']",
+          "contains": "直连"
+        },
+        {
+          "id": "no-independent-network-group",
+          "type": "missing",
+          "target": "[data-settings-group='network']"
         }
       ],
       "finalizers": [
@@ -10740,28 +11070,27 @@
       ]
     },
     {
-      "id": "ui.prototype.north-star.settings-federation-leave",
-      "title": "联邦退出：公共确认弹窗，取消保留原列表和已展开详情",
+      "id": "ui.prototype.north-star.settings-network-copy",
+      "title": "Network：展开Station技术详情并复制ID，详情与原列表保留",
       "level": "L3_DYNAMIC",
       "operations": [
         { "op": "click", "target": "[data-rail-target='settings']" },
-        { "op": "click", "target": "[data-settings-group='network']" },
-        { "op": "click", "target": "[data-settings-section='federation']" },
-        { "op": "click", "target": ".sk-federation-list [role='button']:first-child" },
-        { "op": "click", "target": "[data-leave-federation]" },
-        { "op": "clickGlobal", "target": "[data-action-id='federation.leave-cancel']" }
+        { "op": "click", "target": "[data-settings-group='advanced']" },
+        { "op": "click", "target": "[data-settings-section='network']" },
+        { "op": "click", "target": "[aria-label='当前 Station · 技术详情']" },
+        { "op": "click", "target": "[data-action-id='network-copy-Station Peer ID']" },
+        { "op": "wait", "ms": 150 }
       ],
       "oracles": [
-        { "id": "membership-retained", "type": "count", "target": ".sk-federation-list [role='button']", "equals": 3 },
-        { "id": "detail-retained", "type": "exists", "target": ".sk-federation-detail" },
-        { "id": "confirmation-closed", "type": "missing", "scope": "global", "target": "[data-leave-confirm]" },
-        { "id": "shared-grammar", "type": "craftBattery" }
+        { "id": "contexts-retained", "type": "count", "target": "[data-network-group='federations'] button[aria-expanded]", "equals": 2 },
+        { "id": "detail-retained", "type": "attr", "target": "[aria-label='当前 Station · 技术详情']", "attr": "aria-expanded", "equals": "true" },
+        { "id": "copy-feedback", "type": "textContains", "target": "[data-action-id='network-copy-Station Peer ID']", "contains": "已复制" }
       ],
       "finalizers": []
     },
     {
-      "id": "ui.prototype.north-star.settings-federation",
-      "title": "增量23：网络›联邦——3 种子卡可展开、加入新联邦校验后变 4 张",
+      "id": "ui.prototype.north-star.settings-network-federation",
+      "title": "Network：联邦名称与启用状态可见，展开可复制完整联邦ID",
       "level": "L3_DYNAMIC",
       "operations": [
         {
@@ -10774,7 +11103,7 @@
         },
         {
           "op": "click",
-          "target": "[data-settings-group='network']"
+          "target": "[data-settings-group='advanced']"
         },
         {
           "op": "wait",
@@ -10782,7 +11111,7 @@
         },
         {
           "op": "click",
-          "target": "[data-settings-section='federation']"
+          "target": "[data-settings-section='network']"
         },
         {
           "op": "wait",
@@ -10790,50 +11119,28 @@
         },
         {
           "op": "click",
-          "target": "[data-action-id='federation.add-open']"
+          "target": "[aria-label='Peers 社区 · 技术详情']"
         },
         {
           "op": "wait",
           "ms": 150
         },
-        {
-          "op": "wait",
-          "ms": 100
-        },
-        {
-          "op": "type",
-          "target": "[data-fed-endpoint]",
-          "scope": "global",
-          "value": "https://neigh.example.com"
-        },
-        {
-          "op": "wait",
-          "ms": 200
-        },
-        {
-          "op": "click",
-          "scope": "global",
-          "target": "[data-action-id='federation.join-confirm']"
-        },
-        {
-          "op": "wait",
-          "ms": 200
-        }
+        { "op": "wait", "ms": 100 }
       ],
       "oracles": [
         {
-          "id": "four-federations",
+          "id": "two-contexts-retained",
           "type": "count",
           "scope": "global",
-          "target": ".sk-settings-item",
-          "equals": 4
+          "target": "[data-network-group='federations'] button[aria-expanded]",
+          "equals": 2
         },
         {
-          "id": "new-host",
+          "id": "full-id",
           "type": "textContains",
           "scope": "global",
-          "target": ".sk-federation-list",
-          "contains": "neigh.example.com"
+          "target": "[data-network-group='federations']",
+          "contains": "federation-preview-peers-community"
         }
       ],
       "finalizers": [
@@ -11401,41 +11708,44 @@
         { "op": "expect", "id": "bots-use-shared-row", "oracle": { "type": "count", "scope": "global", "target": "[data-bot].pt-list-row", "equals": 2 } },
         { "op": "expect", "id": "bots-no-duplicate-heading", "oracle": { "type": "missing", "scope": "global", "target": ".sk-settings-scroll .pt-list-heading" } },
         { "op": "expect", "id": "one-toolbar-divider", "oracle": { "type": "computedStyle", "scope": "global", "target": "[data-bot='bot-build']", "prop": "borderTopWidth", "equals": "0px" } },
-        { "op": "expect", "id": "build-active", "oracle": { "type": "textContains", "scope": "global", "target": "[data-bot='bot-build']", "contains": "运行中" } },
+        { "op": "expect", "id": "build-active", "oracle": { "type": "textContains", "scope": "global", "target": "[data-bot='bot-build']", "contains": "已启用" } },
         { "op": "expect", "id": "release-disabled", "oracle": { "type": "textContains", "scope": "global", "target": "[data-bot='bot-release']", "contains": "已停用" } },
 
-        { "op": "clickGlobal", "target": "[data-action-id='bot.create-open']" },
+        { "op": "expect", "id": "no-manual-refresh", "oracle": { "type": "missing", "scope": "global", "target": "[data-action-id='bots-refresh']" } },
+        { "op": "clickGlobal", "target": "[data-action-id='bots-create-open']" },
         { "op": "wait", "ms": 200 },
         { "op": "type", "scope": "global", "target": "[data-bot-name]", "value": "Nightly Bot" },
-        { "op": "expect", "id": "create-confirm-enabled", "oracle": { "type": "enabled", "scope": "global", "target": "[data-action-id='bot.create-confirm']" } },
-        { "op": "clickGlobal", "target": "[data-action-id='bot.create-confirm']" },
+        { "op": "expect", "id": "create-confirm-enabled", "oracle": { "type": "enabled", "scope": "global", "target": "[data-action-id='bots-create-submit']" } },
+        { "op": "clickGlobal", "target": "[data-action-id='bots-create-submit']" },
         { "op": "wait", "ms": 200 },
         { "op": "expect", "id": "credential-dialog-shown", "oracle": { "type": "exists", "scope": "global", "target": "[data-bot-credential]" } },
-        { "op": "expect", "id": "credential-ingress-path", "oracle": { "type": "attr", "scope": "global", "target": "[data-bot-cred-ingress]", "attr": "value", "equals": "/v1/message-publishing/program/nightly-bot" } },
+        { "op": "expect", "id": "credential-ingress-path", "oracle": { "type": "attr", "scope": "global", "target": "[data-bot-cred-ingress]", "attr": "value", "equals": "/message-ingress/program/nightly-bot" } },
         { "op": "expect", "id": "credential-secret-masked", "oracle": { "type": "attr", "scope": "global", "target": "[data-bot-cred-secret]", "attr": "type", "equals": "password" } },
-        { "op": "expect", "id": "credential-curl-has-path", "oracle": { "type": "textContains", "scope": "global", "target": "[data-bot-cred-curl]", "contains": "/v1/message-publishing/program/nightly-bot" } },
-        { "op": "expect", "id": "credential-curl-has-bearer", "oracle": { "type": "textContains", "scope": "global", "target": "[data-bot-cred-curl]", "contains": "ptb_" } },
-        { "op": "clickGlobal", "target": "[data-action-id='bot.cred-reveal']" },
+        { "op": "expect", "id": "credential-curl-has-path", "oracle": { "type": "textContains", "scope": "global", "target": "[data-bot-cred-curl]", "contains": "/message-ingress/program/nightly-bot" } },
+        { "op": "expect", "id": "credential-curl-has-secret-variable", "oracle": { "type": "textContains", "scope": "global", "target": "[data-bot-cred-curl]", "contains": "$BOT_SECRET" } },
+        { "op": "clickGlobal", "target": "[data-action-id='bot-secret-reveal']" },
         { "op": "wait", "ms": 100 },
         { "op": "expect", "id": "credential-secret-revealed", "oracle": { "type": "attr", "scope": "global", "target": "[data-bot-cred-secret]", "attr": "type", "equals": "text" } },
-        { "op": "clickGlobal", "target": "[data-action-id='bot.cred-done']" },
+        { "op": "clickGlobal", "target": "[data-action-id='bot-credential-done']" },
         { "op": "wait", "ms": 150 },
         { "op": "expect", "id": "credential-dialog-closed", "oracle": { "type": "missing", "scope": "global", "target": "[data-bot-credential]" } },
 
-        { "op": "clickGlobal", "target": ".sk-bot-row:last-child [data-action-id$='.rotate']" },
+        { "op": "clickGlobal", "target": ".ptc-bots-row:last-child [data-action-id^='bot-manage-']" },
+        { "op": "clickGlobal", "target": "[role='menuitem'][data-action-id^='bot-rotate-open-']" },
         { "op": "wait", "ms": 150 },
         { "op": "expect", "id": "rotate-dialog-shown", "oracle": { "type": "textContains", "scope": "global", "target": ".pt-dialog-body", "contains": "Nightly Bot" } },
-        { "op": "clickGlobal", "target": "[data-action-id='bot.rotate-confirm']" },
+        { "op": "clickGlobal", "target": "[data-action-id='bots-rotate-confirm']" },
         { "op": "wait", "ms": 150 },
         { "op": "expect", "id": "new-secret-dialog-shown", "oracle": { "type": "exists", "scope": "global", "target": "[data-bot-credential]" } },
         { "op": "expect", "id": "rotate-has-no-ingress", "oracle": { "type": "missing", "scope": "global", "target": "[data-bot-cred-ingress]" } },
-        { "op": "clickGlobal", "target": "[data-action-id='bot.cred-done']" },
+        { "op": "clickGlobal", "target": "[data-action-id='bot-credential-done']" },
         { "op": "wait", "ms": 150 },
 
-        { "op": "clickGlobal", "target": ".sk-bot-row:last-child [data-action-id$='.revoke']" },
+        { "op": "clickGlobal", "target": ".ptc-bots-row:last-child [data-action-id^='bot-manage-']" },
+        { "op": "clickGlobal", "target": "[role='menuitem'][data-action-id^='bot-revoke-trigger-']" },
         { "op": "wait", "ms": 150 },
         { "op": "expect", "id": "revoke-dialog-shown", "oracle": { "type": "textContains", "scope": "global", "target": ".pt-dialog-body", "contains": "Nightly Bot" } },
-        { "op": "clickGlobal", "target": "[data-action-id='bot.revoke-confirm']" },
+        { "op": "clickGlobal", "target": "[data-action-id='bots-revoke-confirm']" },
         { "op": "wait", "ms": 150 }
       ],
       "oracles": [
@@ -11443,16 +11753,16 @@
           "id": "bot-actions-share-baseline",
           "type": "edgesAlign",
           "scope": "global",
-          "target": "[data-action-id='bot.bot-build.rotate']",
-          "peer": "[data-action-id='bot.bot-build.revoke']",
-          "edge": "top"
+          "target": "[data-action-id='bot-manage-bot-build']",
+          "peer": "[data-action-id='bot-manage-bot-release']",
+          "edge": "right"
         },
         {
           "id": "bot-rows-fluid-at-any-width",
           "type": "widthSweep",
           "from": 700, "to": 2880, "step": 24, "height": 900,
           "noOverflow": [".sk-settings-scroll"],
-          "singleLine": [".sk-bot-row .pt-tag", ".sk-bot-title .pt-text", ".sk-bot-meta code"]
+          "singleLine": [".ptc-bots-row .pt-tag", ".ptc-bots-title .pt-text", ".ptc-bots-meta code"]
         },
         {
           "id": "three-bots-after-create",
@@ -11465,14 +11775,14 @@
           "id": "new-row-revoked",
           "type": "textContains",
           "scope": "global",
-          "target": ".sk-bot-row:last-child",
+          "target": ".ptc-bots-row:last-child",
           "contains": "已吊销"
         },
         {
           "id": "revoked-row-has-no-actions",
           "type": "count",
           "scope": "global",
-          "target": ".sk-bot-row:last-child .sk-bot-actions > *",
+          "target": ".ptc-bots-row:last-child .ptc-bots-actions > *",
           "equals": 0
         }
       ],
@@ -11522,22 +11832,56 @@
           "op": "wait",
           "ms": 150
         },
-        { "op": "expect", "id": "lark-account-login-before-app", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding input[aria-label='应用名称']" } },
+        { "op": "expect", "id": "lark-account-login-before-app", "oracle": { "type": "disabled", "scope": "global", "target": ".ptc-lark-binding input[aria-label='应用名称']" } },
+        { "op": "expect", "id": "lark-combined-login-height", "oracle": { "type": "computedStyle", "scope": "global", "target": ".ptc-lark-binding-dialog", "prop": "height", "equals": "480px" } },
+        { "op": "expect", "id": "lark-login-content-starts-at-top", "oracle": { "type": "computedStyle", "scope": "global", "target": ".ptc-lark-binding", "prop": "justifyContent", "equals": "flex-start" } },
+        { "op": "expect", "id": "lark-login-preserves-app-fields", "oracle": { "type": "visible", "scope": "global", "target": ".ptc-lark-binding-fields" } },
+        { "op": "expect", "id": "lark-login-disables-app-source", "oracle": { "type": "disabled", "scope": "global", "target": "[data-action-id='segment.existing']" } },
+        { "op": "expect", "id": "lark-login-disables-submit", "oracle": { "type": "disabled", "scope": "global", "target": "[data-action-id='lark-binding.continue']" } },
         { "op": "clickGlobal", "target": "[data-action-id='lark-binding.begin']" },
         { "op": "expect", "id": "lark-login-qr", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='wait_scan']" } },
-        { "op": "expect", "id": "lark-qr-in-anchored-popover", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding-qr.pt-popover svg[role='img']" } },
+        { "op": "expect", "id": "lark-qr-in-dialog-companion", "oracle": { "type": "exists", "scope": "global", "target": ".pt-dialog-companion .ptc-lark-binding-qr-content svg[role='img']" } },
         { "op": "wait", "ms": 150 },
-        { "op": "expect", "id": "lark-qr-parent-bottom", "oracle": { "type": "anchoredTo", "scope": "global", "target": ".ptc-lark-binding-qr", "owner": ".ptc-lark-binding-dialog", "align": "bottom", "tolerance": 1 } },
-        { "op": "expect", "id": "lark-login-retains-form", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding [aria-label='平台']" } },
+        { "op": "expect", "id": "lark-qr-content-height", "oracle": { "type": "computedStyle", "scope": "global", "target": ".ptc-lark-binding-dialog", "prop": "height", "equals": "480px" } },
+        { "op": "expect", "id": "lark-qr-parent-bottom", "oracle": { "type": "anchoredTo", "scope": "global", "target": ".pt-dialog-companion", "owner": ".ptc-lark-binding-dialog", "align": "bottom", "tolerance": 1 } },
+        { "op": "expect", "id": "lark-qr-parent-top", "oracle": { "type": "anchoredTo", "scope": "global", "target": ".pt-dialog-companion", "owner": ".ptc-lark-binding-dialog", "align": "top", "tolerance": 1 } },
+        { "op": "expect", "id": "lark-login-retains-form", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding-dialog .ptc-lark-binding-account" } },
+        { "op": "press", "key": "Escape" },
+        { "op": "expect", "id": "lark-escape-retains-login", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='wait_scan']" } },
+        { "op": "expect", "id": "lark-escape-returns-focus", "oracle": { "type": "focusVisible", "scope": "global", "target": "[data-action-id='lark-binding.show-qr']" } },
+        { "op": "press", "key": "Enter" },
+        { "op": "expect", "id": "lark-reopens-qr", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding-qr-content svg[role='img']" } },
         { "op": "expect", "id": "lark-no-separate-login-stage", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-stage" } },
-        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
+        { "op": "expect", "id": "lark-login-feedback-keeps-geometry", "oracle": {
+          "type": "geometryStableAcross", "scope": "global",
+          "target": ".ptc-lark-binding-dialog",
+          "peers": [".pt-dialog-companion", ".ptc-lark-binding-dialog .pt-dialog-header", ".ptc-lark-binding-dialog .pt-dialog-footer"],
+          "tolerance": 1, "sampleFrames": true,
+          "steps": ["[data-action-id='lark-binding.preview-advance']"]
+        } },
         { "op": "expect", "id": "lark-phone-confirmation", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='phone_confirm']" } },
-        { "op": "expect", "id": "lark-phone-hides-scanned-code", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-qr svg[role='img']" } },
-        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
+        { "op": "expect", "id": "lark-phone-hides-scanned-code", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-qr-content svg[role='img']" } },
+        { "op": "expect", "id": "lark-account-reading-keeps-geometry", "oracle": {
+          "type": "geometryStableAcross", "scope": "global",
+          "target": ".ptc-lark-binding-dialog",
+          "peers": [".pt-dialog-companion", ".ptc-lark-binding-dialog .pt-dialog-header", ".ptc-lark-binding-dialog .pt-dialog-footer"],
+          "tolerance": 1, "sampleFrames": true,
+          "steps": ["[data-action-id='lark-binding.preview-advance']"]
+        } },
         { "op": "expect", "id": "lark-reading-account", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='account_loading']" } },
         { "op": "clickGlobal", "target": "[data-action-id='lark-binding.preview-advance']" },
         { "op": "expect", "id": "lark-account-ready-before-creation", "oracle": { "type": "exists", "scope": "global", "target": "[data-ui-surface='lark-binding'][data-phase='account_ready']" } },
-        { "op": "expect", "id": "lark-account-closes-popover", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-qr" } },
+        { "op": "expect", "id": "lark-account-closes-companion", "oracle": { "type": "missing", "scope": "global", "target": ".pt-dialog-companion" } },
+        { "op": "expect", "id": "lark-account-above-source", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding-dialog .pt-dialog-description .ptc-lark-binding-account + [aria-label='应用来源']" } },
+        { "op": "expect", "id": "lark-no-duplicate-account-back", "oracle": { "type": "missing", "scope": "global", "target": "[data-action-id='lark-binding.back']" } },
+        { "op": "expect", "id": "lark-avatar-public-corner-picker", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding-bot-avatar .pt-file-picker[data-icon-only='true'] input[type='file']" } },
+        { "op": "expect", "id": "lark-avatar-edit-contained", "oracle": { "type": "containedIn", "scope": "global", "target": ".ptc-lark-binding-bot-avatar > .pt-avatar-edit-action", "owner": ".ptc-lark-binding-bot-avatar" } },
+
+        { "op": "expect", "id": "lark-default-has-no-reset", "oracle": { "type": "missing", "scope": "global", "target": "[data-action-id='lark-binding.default-avatar']" } },
+        { "op": "setFiles", "scope": "global", "target": ".ptc-lark-binding-bot-avatar input[type='file']", "files": [{ "kind": "png", "name": "avatar.png" }] },
+        { "op": "waitFor", "scope": "global", "target": ".ptc-lark-binding-bot-avatar img" },
+        { "op": "setFiles", "scope": "global", "target": ".ptc-lark-binding-bot-avatar input[type='file']", "files": [] },
+        { "op": "expect", "id": "lark-avatar-cancel-retains-image", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding-bot-avatar img" } },
         {
           "op": "expect",
           "id": "lark-tabs-equal",
@@ -11557,6 +11901,7 @@
             "target": ".ptc-lark-binding-dialog",
             "peers": [
               ".ptc-lark-binding-dialog .pt-dialog-header",
+              ".ptc-lark-binding-dialog .ptc-lark-binding-account",
               ".ptc-lark-binding-dialog [aria-label='应用来源']",
               ".ptc-lark-binding-dialog .pt-dialog-footer"
             ],
@@ -11570,6 +11915,9 @@
             ]
           }
         },
+        { "op": "expect", "id": "lark-avatar-mode-switch-retains-image", "oracle": { "type": "exists", "scope": "global", "target": ".ptc-lark-binding-bot-avatar img" } },
+        { "op": "clickGlobal", "target": "[data-action-id='lark-binding.default-avatar']" },
+        { "op": "expect", "id": "lark-avatar-reset-restores-fallback", "oracle": { "type": "missing", "scope": "global", "target": ".ptc-lark-binding-bot-avatar img" } },
         {
           "op": "type",
           "scope": "global",
@@ -11913,7 +12261,7 @@
         },
         {
           "op": "clickGlobal",
-          "target": "[data-search-group='action'] [data-search-result='action']"
+          "target": "[data-command-palette] [data-search-group='action'] [data-search-row-key='action-settings'][data-search-result='function']"
         },
         {
           "op": "wait",

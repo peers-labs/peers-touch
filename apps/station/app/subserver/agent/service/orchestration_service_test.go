@@ -5178,6 +5178,7 @@ func openResumeCollaborationTaskDB(t *testing.T, name string) *gorm.DB {
                                   meta text,
                                   active_branch_message_id text NOT NULL DEFAULT '',
                                   runtime_binding blob,
+                                  execution_selection blob,
                                   queued_turn_count integer NOT NULL DEFAULT 0,
                                   version integer NOT NULL DEFAULT 1,
                                   created_at datetime NOT NULL,

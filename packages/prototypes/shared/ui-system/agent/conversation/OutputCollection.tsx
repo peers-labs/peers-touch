@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert, AudioPlayer, Button, CodeBlock, Collapsible, DiagramPreview, Dialog, FileTypeGlyph,
-  Flex, HtmlPreview, Image, ListRow, ListSection, Markdown, Spin, Text, Tree, VideoPlayer,
+  Alert, AudioPlayer, Button, Collapsible, DiagramPreview, Dialog, FileTypeGlyph,
+  Flex, Image, ListRow, ListSection, Spin, Text, Tree, VideoPlayer,
   type TreeNode,
 } from '@peers-touch/ui';
 import type { OutputView } from './types';
+import { OutputDocumentReader } from './OutputDocumentReader';
+import { exportOriginalArtifact, originalArtifactSHA } from '@peers-touch/client-chat-core/original-artifact';
+import { outputOriginals } from './output-originals';
 
 /** The directory is an index of this result, never the entire workspace. */
 function outputTree(outputs: readonly OutputView[]): TreeNode[] {
@@ -30,13 +33,17 @@ function outputTree(outputs: readonly OutputView[]): TreeNode[] {
   return roots;
 }
 
-function download(output: OutputView) {
+async function download(output: OutputView) {
+  const bytes = new TextEncoder().encode(output.body ?? '');
+  const original = outputOriginals(output);
   const href = output.body !== undefined
-    ? URL.createObjectURL(new Blob([output.body], { type: output.mime }))
+    ? URL.createObjectURL(original.bundle
+      ? await exportOriginalArtifact(bytes, BigInt(bytes.length), await originalArtifactSHA(bytes), output.mime, original.bundle, original.resources)
+      : new Blob([output.body], { type: output.mime }))
     : output.resource.source;
   if (!href) return;
   const anchor = document.createElement('a');
-  anchor.href = href; anchor.download = output.name;
+  anchor.href = href; anchor.download = original.bundle ? `${output.name}.zip` : output.name;
   anchor.rel = 'noopener noreferrer';
   anchor.click();
   if (output.body !== undefined) window.setTimeout(() => URL.revokeObjectURL(href), 0);
@@ -52,6 +59,7 @@ export function OutputCollection({ outputs, title = '本轮产出' }: {
   const items = outputs.map(output => resolved[output.id] ?? output);
   const output = items.find(item => item.id === selected);
   const [pending, setPending] = useState<string>();
+  const [downloadError, setDownloadError] = useState<string>();
   useEffect(() => {
     if (!pending) return;
     // A local fixture re-fetch. It changes only resource availability, never Turn status.
@@ -71,14 +79,14 @@ export function OutputCollection({ outputs, title = '本轮产出' }: {
       title={`${title} · ${items.length}`}>
       {items.map(item => <ListRow key={item.id} wrap="never" data-pt-output={item.id}
         label={<Button actionId={`output.open.${item.id}`} emphasis="quiet" density="compact"
-          contentAlign="start" fullWidth onActivate={() => setSelected(item.id)}>
+          contentAlign="start" fullWidth title={`${item.name} · ${item.mime} · ${item.sizeLabel}`}
+          onActivate={() => setSelected(item.id)}>
           {item.presentation === 'image' && item.resource.state === 'available'
             ? <Image resource={item.resource} width={52} height={36} alt={item.name}
               fallback={<FileTypeGlyph filename={item.name} mimeType={item.mime} size={18} />} />
             : <FileTypeGlyph filename={item.name} mimeType={item.mime} size={18} />}
           <Text truncate>{item.name}</Text>
         </Button>}
-        description={`${item.mime} · ${item.sizeLabel}`}
         control={<Text tone={item.resource.state === 'available' ? 'muted' : 'warning'}>
           {item.resource.state === 'available'
             ? item.presentation === 'audio' ? '播放音频'
@@ -102,11 +110,12 @@ export function OutputCollection({ outputs, title = '本轮产出' }: {
         <Button actionId={`output.download.${output.id}`} label="下载文件"
           availability={output.resource.state !== 'available'
             ? { kind: 'disabled', reason: output.resource.failureReason ?? '文件尚未加载完成' } : undefined}
-          onActivate={() => download(output)} />
+          onActivate={() => { setDownloadError(undefined); void download(output).catch(cause => setDownloadError(String(cause))); }} />
         <Button actionId="output.close" label="返回回答" emphasis="quiet" onActivate={() => setSelected(undefined)} />
       </Flex>}>
       <Flex direction="column" gap={12} className="pa-output-preview" data-pt-output-preview={output.presentation}>
         <Text tone="muted">{output.path} · {output.mime} · {output.sizeLabel}</Text>
+        {downloadError && <Alert tone="warning" title="下载失败，原始内容仍然保留" description={downloadError} />}
         {pending === output.id ? <Spin label="正在重新获取示例文件" />
           : output.resource.state !== 'available' ? <>
             {output.resource.state === 'loading' && <Spin label="正在加载文件" />}
@@ -125,13 +134,9 @@ function OutputBody({ output }: { output: OutputView }) {
     case 'image': return <Image resource={output.resource} preview previewLabel="放大图片" loadingLabel="正在加载图片" />;
     case 'audio': return <AudioPlayer resource={output.resource} label="播放音频示例" />;
     case 'video': return <VideoPlayer resource={output.resource} label="播放视频示例" />;
-    case 'html': return <HtmlPreview html={output.body ?? ''} label="隔离的 HTML 预览" height={340} />;
-    case 'markdown': return <Markdown content={output.body ?? ''}
-      features={{ math: true, footnotes: true, diagrams: true, alerts: true }} />;
+    case 'html': case 'markdown': return <OutputDocumentReader key={output.id} output={output} />;
     case 'diagram': return <DiagramPreview source={output.body ?? ''} label="执行与产出流程" />;
-    case 'code': case 'data': return <CodeBlock code={output.body ?? ''}
-      language={output.mime === 'application/json' ? 'json' : output.mime === 'text/csv' ? 'csv' : 'typescript'} />;
-    case 'text': return <Text className="pa-output-text">{output.body}</Text>;
+    case 'code': case 'data': case 'text': return <OutputDocumentReader key={output.id} output={output} />;
     case 'download': return <Alert variant="inline" tone="info"
       title={output.mime === 'application/pdf' ? 'PDF 文件可下载后查看' : '此类型提供文件下载'}
       description="这里没有内置预览；文件内容和类型保持原样。" />;

@@ -8,6 +8,7 @@ owns:
   - apps/desktop/src/components/ChatInput.tsx
   - apps/desktop/src/components/composer/SendControl.tsx
   - apps/station/app/subserver/agent/service/turn_service.go
+  - apps/station/app/subserver/agent/service/turn_runtime_budget_test.go
   - apps/station/app/subserver/agent/service/turn_evidence_service.go
   - apps/station/app/subserver/agent/service/turn_evidence_test.go
   - apps/station/app/subserver/agent/service/error_classifier_service.go
@@ -72,12 +73,29 @@ its parent authority. Settlement advances the selected head only when that head
 still equals the terminal message's parent. Selecting another sibling while the
 turn runs must not detach the admitted user message or switch the user back.
 
+The native editor Journey exposed a completed final observation followed by an
+empty failed answer: a matching call count at its limit was treated as a reason
+to terminate before the next model response. Apply the admission boundary in
+`modern-chat-agent/design.md` §10; retain the original counters and reject an
+over-limit matching proposal rather than declaring its preceding receipt
+terminal.
+
 Default reading is the `chatRuntime`-owned attempt-scoped event projection.
 The folded final message retains final-response bytes/ID for artifact and
 feedback identity; its body and snapshot text cannot replace ordered reading.
 Live and recovery source envelopes retain the Station and Session-epoch fence.
 History completeness requires the authorized first/last/count snapshot.
 Only verified eventless history has an explained legacy view.
+
+Trailing native activity updates retain the last model text as the answer when
+the last non-native reading row is text. An intervening ToolCall/result still
+keeps preceding text in process. Splitting never reorders or mutates the original
+rows; late native items remain in the process/export sequence.
+
+Tool presentation compares canonical decision revisions numerically with BigInt
+before applying status or device enrichment. A newer decimal revision crossing
+a digit boundary must not be rejected by string ordering. Same-terminal device
+enrichment retains the original receipt arguments/result bytes.
 
 The reading runtime consumes every original sequence before publishing UI state.
 Live text publication is bounded to a 16 ms paint budget; tool, attempt, terminal
@@ -177,6 +195,11 @@ Turn/diagnostic/history and Provider request readback before validation.
 
 ## How to verify
 
+- `TestToolLoopBudgetAllowsContinuationAtIdenticalBound` retains a permitted
+  continuation, rejects the next matching call without changing its counters,
+  and permits a different call. The existing total-bound and pre-dispatch
+  budget regressions must still pass. The original native Computer Use Journey
+  must complete its final answer after observing the saved editor state.
 - `TestToolDecisionRecovery*` checks explicit admission, exact replay, invalid
   source/version/authority, transaction rollback, old-scan fencing, original
   denial feedback and a restarted worker's single dispatch. The original native

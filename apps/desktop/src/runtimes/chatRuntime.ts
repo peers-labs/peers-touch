@@ -120,6 +120,11 @@ let persistence:
 let persistenceChain: Promise<void> = Promise.resolve();
 const recoverySubscriptions = new Map<string, RecoverySubscription>();
 const readingOwner = createChatTurnReadingOwner();
+
+/** Artifact recapture appends original events without admitting another Turn. */
+export function refreshAgentTurnReading(conversationId: string, turnId: string): void {
+  readingOwner.refreshTurn(conversationId, turnId);
+}
 const directionsOwner = createChatTurnDirectionsOwner();
 export const submitCurrentTurnDirection = (originalKey?: string) => directionsOwner.submit(originalKey);
 export const withdrawCurrentTurnDirection = (directionId: string, recordKey?: string) => directionsOwner.withdraw(directionId, recordKey);

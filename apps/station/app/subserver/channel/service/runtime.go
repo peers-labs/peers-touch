@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -15,10 +14,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/infrastructure/persistence"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/larkauth"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginruntime"
+	"github.com/peers-labs/peers-touch/packages/sdk/go/pluginrpc"
+	channelrpc "github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
+	"github.com/peers-labs/peers-touch/station/app/infrastructure/pluginruntime"
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/secret"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -75,10 +74,10 @@ func NewRuntimeHost(db *gorm.DB, catalog *Catalog, bindings *BindingService, sec
 		restart:    defaultRestartConfig(),
 		supervised: make(map[string]context.CancelFunc),
 	}
-	catalog.OnHostMethod(pluginrpc.MethodInboundEvent, h.handleInbound)
-	catalog.OnHostMethod(pluginrpc.MethodConnectionStatus, h.handleConnectionStatus)
-	catalog.OnHostMethod(pluginrpc.MethodGetCredential, h.handleGetCredential)
-	catalog.OnHostMethod(pluginrpc.MethodCardAction, h.handleCardAction)
+	catalog.OnHostMethod(channelrpc.MethodInboundEvent, h.handleInbound)
+	catalog.OnHostMethod(channelrpc.MethodConnectionStatus, h.handleConnectionStatus)
+	catalog.OnHostMethod(channelrpc.MethodGetCredential, h.handleGetCredential)
+	catalog.OnHostMethod(channelrpc.MethodCardAction, h.handleCardAction)
 	catalog.SetCrashObserver(h.onPluginCrashed)
 	return h
 }
@@ -122,7 +121,7 @@ func (h *RuntimeHost) Deliver(
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	raw, err := state.Call(callCtx, pluginrpc.MethodDeliver, request)
+	raw, err := state.Call(callCtx, channelrpc.MethodDeliver, request)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +192,7 @@ func (h *RuntimeHost) FetchResource(
 	var mimeType = resource.GetMimeType()
 	for {
 		callCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		raw, callErr := state.Call(callCtx, pluginrpc.MethodResourceFetch, &model.ResourceFetchRequest{
+		raw, callErr := state.Call(callCtx, channelrpc.MethodResourceFetch, &model.ResourceFetchRequest{
 			BindingId: bindingID, MessageId: messageID,
 			ProviderKey: resource.GetProviderKey(), Kind: resource.GetKind(),
 			Offset: uint64(len(body)), MaxBytes: chunkSize,
@@ -258,7 +257,7 @@ func (h *RuntimeHost) UploadResource(
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	raw, err := state.Call(callCtx, pluginrpc.MethodResourceUpload, request)
+	raw, err := state.Call(callCtx, channelrpc.MethodResourceUpload, request)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +289,7 @@ func (h *RuntimeHost) SyncAutomationTrigger(
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	raw, err := state.Call(callCtx, pluginrpc.MethodAutomationSync, request)
+	raw, err := state.Call(callCtx, channelrpc.MethodAutomationSync, request)
 	if err != nil {
 		return err
 	}
@@ -365,7 +364,7 @@ func (h *RuntimeHost) StopBinding(ctx context.Context, bindingID string) error {
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	raw, err := state.Call(callCtx, pluginrpc.MethodBindingStop, &model.BindingStopRequest{
+	raw, err := state.Call(callCtx, channelrpc.MethodBindingStop, &model.BindingStopRequest{
 		BindingId: record.ID,
 	})
 	if err != nil {
@@ -413,7 +412,7 @@ func (h *RuntimeHost) startBindingOnProcess(ctx context.Context, record *persist
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	raw, err := state.Call(callCtx, pluginrpc.MethodBindingStart, &model.BindingStartRequest{
+	raw, err := state.Call(callCtx, channelrpc.MethodBindingStart, &model.BindingStartRequest{
 		BindingId:     record.ID,
 		ProviderKind:  record.ProviderKind,
 		ProviderAppId: record.ProviderAppID,
@@ -447,7 +446,7 @@ func (h *RuntimeHost) replayAutomationTriggers(
 	}
 	for _, automation := range automations {
 		callCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		raw, err := state.Call(callCtx, pluginrpc.MethodAutomationSync,
+		raw, err := state.Call(callCtx, channelrpc.MethodAutomationSync,
 			&model.SyncAutomationTriggerRequest{
 				BindingId: binding.ID, AutomationId: automation.ID,
 				TriggerType:  automation.TriggerType,
@@ -547,7 +546,7 @@ func (h *RuntimeHost) handleInbound(ctx context.Context, params json.RawMessage)
 	h.mu.Unlock()
 	if admitter == nil {
 		return nil, &pluginrpc.RPCError{
-			Code:    pluginrpc.CodeRetryableDelivery,
+			Code:    pluginrpc.CodeBusy,
 			Message: "turn admission not configured",
 		}
 	}
@@ -555,7 +554,7 @@ func (h *RuntimeHost) handleInbound(ctx context.Context, params json.RawMessage)
 		ctx, pluginruntime.PluginIdentity(ctx), &event,
 	)
 	if err != nil {
-		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeRetryableDelivery, Message: safeError(err)}
+		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeBusy, Message: safeError(err)}
 	}
 	return ack, nil
 }
@@ -575,7 +574,7 @@ func (h *RuntimeHost) handleConnectionStatus(ctx context.Context, params json.Ra
 	}
 	if report.GetBotOpenId() != "" || report.GetTenantKey() != "" {
 		if err := h.bindings.SetConnectionIdentity(
-			ctx, report.GetBindingId(), report.GetBotOpenId(), report.GetTenantKey(),
+			ctx, report.GetBindingId(), report.GetBotOpenId(), report.GetTenantKey(), report.GetAvatarUrl(),
 		); err != nil {
 			return nil, &pluginrpc.RPCError{Code: -32603, Message: err.Error()}
 		}
@@ -600,33 +599,10 @@ func (h *RuntimeHost) handleGetCredential(ctx context.Context, params json.RawMe
 		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "credential unavailable"}
 	}
 	logger.Infof(ctx, "[channel] credential issued binding=%s usage=%s", req.GetBindingId(), usage)
-	response := &model.CredentialResponse{AppId: payload.AppID, AppSecret: payload.AppSecret, Authentication: payload.Credential.Mode}
-	if payload.Credential.Mode == larkauth.Assertion {
-		record, err := h.bindings.GetRecord(ctx, req.GetBindingId())
-		if err != nil {
-			return nil, err
-		}
-		domain := record.Domain
-		if domain == "" {
-			domain = "https://open.feishu.cn"
-			if record.Region == "lark" {
-				domain = "https://open.larksuite.com"
-			}
-		}
-		u, err := url.Parse(domain)
-		if err != nil || u.Host == "" {
-			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "binding API domain is invalid"}
-		}
-		token, err := payload.Credential.Provider.RetrieveToken(ctx, u.Host)
-		if err != nil || token == nil || token.Value == "" {
-			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "Client Assertion is unavailable; check TSP binding and Station runtime identity"}
-		}
-		response.ClientAssertion = token.Value
-		if token.TargetInfo != nil {
-			response.TargetService, response.TargetPrefix = token.TargetInfo.TargetService, token.TargetInfo.TargetPrefix
-		}
-	}
-	return response, nil
+	return &model.CredentialResponse{
+		AppId: payload.AppID, AppSecret: payload.AppSecret,
+		Authentication: payload.Authentication, ServiceIdentity: payload.ServiceIdentity,
+	}, nil
 }
 
 func (h *RuntimeHost) handleCardAction(ctx context.Context, params json.RawMessage) (any, error) {
@@ -641,13 +617,13 @@ func (h *RuntimeHost) handleCardAction(ctx context.Context, params json.RawMessa
 	admitter := h.admitter
 	h.mu.Unlock()
 	if admitter == nil {
-		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeRetryableDelivery, Message: "action admission unavailable"}
+		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeBusy, Message: "action admission unavailable"}
 	}
 	ack, err := admitter.HandleCardAction(
 		ctx, pluginruntime.PluginIdentity(ctx), &action,
 	)
 	if err != nil {
-		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeRetryableDelivery, Message: safeError(err)}
+		return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeBusy, Message: safeError(err)}
 	}
 	return ack, nil
 }

@@ -19,7 +19,7 @@ import {
   Smartphone, Trash2, Users, Video,
 } from 'lucide-react';
 import {
-  Avatar, Button, Checkbox, Dialog, Empty, IconButton, Menu, QrCode, Switch, Tag,
+  Avatar, AvatarEdit, Button, Checkbox, Dialog, Empty, IconButton, Menu, QrCode, Switch, Tag,
   TextArea, TextField, Toggle, ReadingAnchor,
 } from '@peers-touch/ui';
 import type { CallKind } from './CallOverlay';
@@ -309,15 +309,13 @@ export function DetailSheet({ conversation, messages, people, active = true, doc
         {/* Identity hero — group avatar/name are inline-editable for managers */}
         <section className="sk-profile-hero" data-profile-identity>
           {isGroup ? (
-            <div className="sk-profile-avatar-box">
+            <AvatarEdit className="sk-profile-avatar-box" label={t('profile.changeAvatar')}
+              action={canManage && <IconButton iconId="camera" iconSize={12} density="compact"
+                actionId="profile.avatar-edit" label={t('profile.changeAvatar')}
+                onActivate={() => pickFile('avatar')} />}>
               <GroupAvatarComposite members={members} label={t('profile.groupAvatar')} size={72}
                 imageUrl={conversation.avatarImage} />
-              {canManage && (
-                <IconButton iconId="camera" iconSize={12} density="compact"
-                  className="sk-profile-camera" actionId="profile.avatar-edit"
-                  label={t('profile.changeAvatar')} onActivate={() => pickFile('avatar')} />
-              )}
-            </div>
+            </AvatarEdit>
           ) : (
             <Avatar name={isSelf ? VIEWER_NAME : conversation.name} background={conversation.tone} size={72}
               source={conversation.avatarImage}

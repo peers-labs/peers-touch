@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UIProvider } from '@peers-touch/ui';
+import { UIProvider, createFeedbackChannel } from '@peers-touch/ui';
 import { GlobalSearchOverlay } from './GlobalSearchOverlay';
 import { SettingsFeature, supportsSettingsDestination, type AiSettingsContent } from '../settings/SettingsFeature';
 import { SkillsSection } from '../settings/sections/AiSections';
@@ -27,6 +27,19 @@ afterEach(async () => {
 });
 
 describe('incoming commands through the original shared search surface', () => {
+  it('keeps sample source coverage readable and opens the shared explanation on demand', async () => {
+    await act(async () => root.render(<UIProvider><GlobalSearchOverlay open
+      onClose={() => {}} onNavigate={() => {}} /></UIProvider>));
+    const body = document.querySelector('.ptc-search-body')!;
+    expect(body.textContent).toContain(makeTranslate('zh-CN')('search.coverage.device'));
+    expect(document.querySelector('.sk-search-boundary')).toBeNull();
+    const info = document.querySelector<HTMLButtonElement>('.ptc-search-info')!;
+    expect(info).not.toBeNull();
+    await act(async () => info.click());
+    expect(document.querySelector('.ptc-search-popover')?.textContent)
+      .toContain(makeTranslate('zh-CN')('search.boundary'));
+  });
+
   it('renders typed commands in independent groups and opens the exact topic by keyboard', async () => {
     const navigate = vi.fn();
     await act(async () => root.render(<GlobalSearchOverlay open mode="commands"
@@ -39,6 +52,7 @@ describe('incoming commands through the original shared search surface', () => {
     expect([...document.querySelectorAll('[data-search-group]')].map(node => node.getAttribute('data-search-group')))
       .toEqual(['page', 'agent', 'topic', 'action']);
     expect(document.querySelector('[data-search-group="recent"]')).toBeNull();
+    expect(document.querySelector('.ptc-search-info')).toBeNull();
     const topic = document.querySelector<HTMLButtonElement>('[data-search-row-key="topic-t"]')!;
     expect(topic.getAttribute('data-search-result')).toBe('function');
     await act(async () => {
@@ -57,12 +71,12 @@ describe('incoming commands through the original shared search surface', () => {
     // jsdom does not implement layout; only make the addressable host visible.
     const rectangles = vi.spyOn(HTMLElement.prototype, 'getClientRects')
       .mockReturnValue([{}] as unknown as DOMRectList);
-    const props = { catalog: { providers: INITIAL_PROVIDERS, defaultModel: modelKey('openai', 'gpt-5.4') },
+    const props = { feedback: createFeedbackChannel(), catalog: { providers: INITIAL_PROVIDERS, defaultModel: modelKey('openai', 'gpt-5.4') },
       setProviders: vi.fn(), onDefaultModel: vi.fn(), aiContent: custom, onAnchorReady: ready };
-    await act(async () => root.render(<UIProvider><SettingsFeature {...props}
+    await act(async () => root.render(<UIProvider feedback={props.feedback}><SettingsFeature {...props}
       navigation={{ nonce: 1, group: 'ai', section: 'models' }} /></UIProvider>));
     expect(ready).not.toHaveBeenCalled();
-    await act(async () => root.render(<UIProvider><SettingsFeature {...props}
+    await act(async () => root.render(<UIProvider feedback={props.feedback}><SettingsFeature {...props}
       navigation={{ nonce: 2, group: 'ai', section: 'hooks' }} /></UIProvider>));
     expect(ready).toHaveBeenCalledExactlyOnceWith(2, document.querySelector('[data-search-settings-target="ai:hooks"]'));
     expect(document.querySelector('[data-custom-section="hooks"]')).not.toBeNull();

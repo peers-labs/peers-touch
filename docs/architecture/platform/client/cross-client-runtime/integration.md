@@ -138,7 +138,7 @@ Current Desktop/Mobile shared direct TypeScript packages:
 | Capability | Canonical package | Current shared semantics | Consumers |
 |---|---|---|---|
 | Chat/client headless semantics | `packages/client-chat-core/` | IM projection, wire codec, selector, composer admission, Chat Storage scope/reconciliation/retry | Desktop + Mobile |
-| Client media-security policy | `packages/client-media-security/` | media descriptor codec, chunked encryption/decryption and commitment validation | Desktop + Mobile |
+| Client media-security policy | `packages/client-media-security/` | media descriptor codec, chunked encryption/decryption and commitment validation | Mobile media reader |
 | Client storage contracts/helpers | `packages/client-storage/` | domain/scope registry, envelope codec, scoped keys and repositories | Desktop + Mobile |
 
 `ChatStorageProjectionRuntime` is the only owner of Chat Storage measurement,
@@ -150,7 +150,13 @@ not reimplement the state machine.
 Wire scalar/timestamp/bytes normalization is owned by `client-chat-core`.
 Desktop and Mobile DTO adapters may select different generated Model targets,
 but cannot maintain separate scalar codecs. Media encryption descriptor
-normalization is similarly owned by `client-media-security`.
+normalization for Mobile's media reader is owned by `client-media-security`.
+Under accepted SC-D10, Desktop private Moment publication sends local file
+intents to its Native Social adapter and `secure-content-core`; its renderer
+does not consume the retired media encryption descriptor writer. Public
+Desktop images remain Social plaintext uploads. The shared-semantics source
+Gate checks those consumer mappings; media behavior and Native delivery have
+separate production tests and Secure Content Journeys.
 
 Current visual package status:
 

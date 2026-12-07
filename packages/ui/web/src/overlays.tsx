@@ -89,7 +89,7 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   anchorPoint?: {x:number;y:number};
   placement?: OverlayPlacement;
   inputMode?: 'pointer' | 'keyboard';
-  onDismiss: (reason: DismissReason) => void;
+  onDismiss: (reason: DismissReason, preserveFocus?: boolean) => void;
   label?: string;
   labelledBy?: string;
   describedBy?: string;
@@ -207,20 +207,41 @@ function OverlayLayer({
       (inputFocus === 'explicit' && modal ? root.current :
         root.current?.querySelector<HTMLElement>('[autofocus]') ??
         (kind === 'sheet' ? root.current : null) ??
-        (modal ? root.current?.querySelector<HTMLElement>('input:not(:disabled),textarea:not(:disabled),select:not(:disabled)') : null) ??
+        (modal ? root.current?.querySelector<HTMLElement>('input:not(:disabled):not([type="file"]):not([type="hidden"]),textarea:not(:disabled),select:not(:disabled)') : null) ??
         root.current?.querySelector<HTMLElement>(focusable) ?? root.current)?.focus();
     }
     const keydown = (event: KeyboardEvent) => {
       if (!host.isTop(id) || kind === 'tooltip') return;
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss.current('escape'); }
+      if (event.key === 'Escape') {
+        const target = event.target as Node;
+        // A pointer preview can coexist with an independently focused input.
+        // Dismiss it without consuming that input's own Escape action.
+        const independentInput = target instanceof win.HTMLElement
+          && (target.matches('input,textarea,select') || target.isContentEditable)
+          && !root.current?.contains(target) && !anchor?.contains(target)
+          && !anchor?.closest('[data-focus-boundary]')?.contains(target);
+        if (modal || inputMode === 'keyboard' || !independentInput) {
+          event.preventDefault(); event.stopPropagation();
+        }
+        dismiss.current('escape', !modal && inputMode === 'pointer' && independentInput);
+      }
       if (event.key === 'Tab' && modal && root.current) {
         const nodes = [...root.current.querySelectorAll<HTMLElement>(focusable)]
-          .filter(node => node.getClientRects().length && node.tabIndex >= 0);
-        const first = nodes[0], last = nodes[nodes.length-1];
-        if (!first) { event.preventDefault(); root.current.focus(); return; }
-        if (event.shiftKey && (doc.activeElement === first || doc.activeElement === root.current)) {
-          event.preventDefault(); last?.focus();
-        } else if (!event.shiftKey && doc.activeElement === last) { event.preventDefault(); first.focus(); }
+          .filter(node => {
+            const visibility = win.getComputedStyle(node).visibility;
+            return node.getClientRects().length && node.tabIndex >= 0
+              && visibility !== 'hidden' && visibility !== 'collapse'
+              && !node.closest('[inert]');
+          });
+        event.preventDefault();
+        if (!nodes.length) { root.current.focus(); return; }
+        const current = nodes.findIndex(node => node === doc.activeElement);
+        const next = event.shiftKey
+          ? current <= 0 ? nodes.length - 1 : current - 1
+          : (current + 1) % nodes.length;
+        // Safari can otherwise skip native buttons when system keyboard
+        // navigation is disabled, leaving a modal before reaching its end.
+        nodes[next]?.focus({ preventScroll: true });
       }
     };
     const pointerdown = (event: PointerEvent) => {
@@ -298,7 +319,10 @@ function useTrigger(children: ReactNode, open: boolean, toggle: (value: boolean)
       }
     },
   });
-  return { trigger, anchor, inputMode: mode.current };
+  // A Tooltip/Badge wrapper anchors the layer; focus returns to its control.
+  const focusTrigger = () => anchor?.matches(focusable) ? anchor
+    : anchor?.querySelector<HTMLElement>(focusable) ?? anchor;
+  return { trigger, anchor, focusTrigger, inputMode: mode.current };
 }
 export interface PopoverProps {
   children: ReactNode; content: ReactNode;
@@ -308,16 +332,24 @@ export interface PopoverProps {
   positionAnchor?: HTMLElement | null;
   /** Compact content-sized surface, for short lists of choices. */
   density?: 'compact' | 'normal';
+  /** Controlled triggers may handle keys themselves while retaining Overlay focus ownership. */
+  inputMode?: 'pointer' | 'keyboard';
+  /** Resolve the host's intended focus destination through the existing Overlay owner. */
+  returnFocus?: () => HTMLElement | null;
 }
-export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, label, className, density }: PopoverProps) {
+export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, label, className, density, inputMode: controlledInputMode, returnFocus }: PopoverProps) {
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
-  const { trigger, anchor, inputMode } = useTrigger(children, open, toggle, 'popover');
+  const { trigger, anchor, focusTrigger, inputMode } = useTrigger(children, open, toggle, 'popover');
   const host = useOverlayHost();
   return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} positionAnchor={positionAnchor} placement={placement}
-    inputMode={inputMode} label={label} className={className} data-density={density} onDismiss={reason => {
+    inputMode={controlledInputMode ?? inputMode} returnFocus={returnFocus}
+    label={label} className={className} data-density={density} onDismiss={(reason, preserveFocus) => {
       toggle(false);
-      if (reason !== 'outside' && anchor) host.restoreFocus(anchor);
+      if (reason !== 'outside' && !preserveFocus && anchor) {
+        host.restoreFocus(returnFocus ? () => returnFocus() ?? focusTrigger() : focusTrigger);
+      }
+
     }}>{content}</OverlayLayer></>;
 }
 export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {
@@ -339,18 +371,18 @@ export function Menu({ actions, ...props }: MenuProps) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = props.open ?? localOpen;
   const toggle = (value: boolean) => { setLocalOpen(value); props.onOpenChange?.(value); };
-  const { trigger, anchor, inputMode } = useTrigger(props.children, open, toggle, 'menu');
+  const { trigger, anchor, focusTrigger, inputMode } = useTrigger(props.children, open, toggle, 'menu');
   const host = useOverlayHost();
   const close = (restore: boolean) => {
     toggle(false);
-    if (restore && anchor) host.restoreFocus(anchor);
+    if (restore && anchor) host.restoreFocus(focusTrigger);
   };
   const [active, setActive] = useState(0);
   const menu = useRef<HTMLDivElement>(null);
   const focus = (index: number) => { setActive(index); menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[index]?.focus(); };
   useEffect(() => { if (open) setActive(nextEnabledIndex(-1, 1, commands.length, i => commands[i].availability?.kind === 'disabled')); }, [open, actions]);
   return <>{trigger}<OverlayLayer open={open} kind="menu" anchor={anchor} inputMode={inputMode}
-    placement={props.placement} anchorPoint={props.anchorPoint} label={props.label} className={props.className} onDismiss={reason => close(reason !== 'outside')}>
+    placement={props.placement} anchorPoint={props.anchorPoint} label={props.label} className={props.className} onDismiss={(reason, preserveFocus) => close(reason !== 'outside' && !preserveFocus)}>
     {(() => {const content=<div ref={menu} onKeyDown={event => {
       let index = active;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp')
@@ -429,21 +461,26 @@ export interface DialogProps {
   width?: number | string; className?: string; style?: CSSProperties;
   closeLabel?: string; dismissOutside?: boolean; onOpenChange?: (open: boolean) => void;
   contentStyle?: CSSProperties;
+  /** Auxiliary card shares this Dialog's top and bottom edges and focus scope. */
+  companion?: ReactNode;
+  companionWidth?: number;
   /** Task-owned destination after successful navigation; null restores the source. */
   returnFocus?: () => HTMLElement | null;
 }
 export function Dialog({ title, description, footer, children, width = 520, closeLabel = 'Close',
-  onOpenChange, contentStyle, ...props }: DialogProps) {
+  onOpenChange, contentStyle, companion, companionWidth = 256, ...props }: DialogProps) {
   const titleId = useId(), descriptionId = useId();
   useEffect(() => { onOpenChange?.(props.open); }, [props.open, onOpenChange]);
   return <OverlayLayer {...props} kind="dialog" labelledBy={titleId} describedBy={description ? descriptionId : undefined}
-    style={{ width, ...props.style }}>
+    data-companion={companion ? 'true' : undefined}
+    style={{ width, ...(companion ? { '--pt-dialog-companion-width': `${companionWidth}px` } as CSSProperties : {}), ...props.style }}>
     <header className="pt-dialog-header"><h2 id={titleId}>{title}</h2>
       <IconButton actionId="dialog.close" iconId="close" label={closeLabel} emphasis="quiet"
         onActivate={() => props.onDismiss('close')} /></header>
     {description && <div id={descriptionId} className="pt-dialog-description">{description}</div>}
     <div className="pt-dialog-body" style={contentStyle}>{children}</div>
     {footer !== undefined && footer !== null && <footer className="pt-dialog-footer">{footer}</footer>}
+    {companion && <aside className="pt-dialog-companion">{companion}</aside>}
   </OverlayLayer>;
 }
 export interface DrawerProps extends DialogProps { side?: 'left' | 'right' | 'bottom'; extra?: ReactNode }

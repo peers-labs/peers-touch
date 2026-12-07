@@ -6,6 +6,8 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./original-artifact": "./src/originalArtifact.ts",
+    "./original-html-preview": "./src/originalHtmlPreview.ts",
     "./src/attachmentPreview.css": "./src/attachmentPreview.css",
     "./group-call": "./src/group-call/index.ts",
     "./group-call/livekit": "./src/group-call/livekitAdapter.ts"
@@ -13,22 +15,25 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc --noEmit -p tsconfig.json",
-    "test": "pnpm run build && node tests/im-projection-contract.test.mjs && node tests/storage-batch.test.mjs && node tests/shared-semantics.test.mjs && node --test tests/attachment-access.test.mjs tests/audio-source.test.mjs tests/image-preview-geometry.test.mjs tests/group-call.test.mjs tests/group-call-livekit.test.mjs && node tests/preview-rendering.test.mjs"
+    "test": "pnpm run build && node tests/im-projection-contract.test.mjs && node tests/storage-batch.test.mjs && node tests/shared-semantics.test.mjs && node --test tests/attachment-access.test.mjs tests/audio-source.test.mjs tests/image-preview-geometry.test.mjs tests/group-call.test.mjs tests/group-call-livekit.test.mjs && node tests/preview-rendering.test.mjs && node tests/original-artifact.test.mjs"
   },
   "dependencies": {
-    "livekit-client": "2.22.3",
     "@peers-touch/client-storage": "workspace:*",
     "@web-ppt/core": "0.4.5",
     "@xmldom/xmldom": "0.9.12",
     "@zip.js/zip.js": "2.24.0",
+    "css-tree": "3.2.1",
     "docx-preview": "0.4.1",
     "dompurify": "3.4.17",
     "image-size": "2.0.2",
     "linkedom": "0.18.12",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "pdfjs-dist": "6.4.299"
+    "livekit-client": "2.22.3",
+    "pdfjs-dist": "6.4.299",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@types/css-tree": "2.3.11",
+    "jsdom": "26.1.0",
     "typescript": "~5.9.3"
   }
 }

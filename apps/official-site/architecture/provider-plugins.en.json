@@ -1,0 +1,13 @@
+{
+  "canonicalSpec": "docs/architecture/domains/agent/provider-execution.en.diagram.json",
+  "locale": "en",
+  "status": "Accepted design · implemented in source; native acceptance pending",
+  "intro": "Model Provider performs one model call. A complete CLI Agent runs through Agent Runtime. The Agent service retains conversations, turns, history and durable events.",
+  "notes": [
+    "Green: Peers Runner approves and executes tools and issues the next Generate. Built-in HTTP adapters and independent model plugins use the same model contract.",
+    "Blue: the CLI provider owns its native loop and internal model connection. Runtime delivers authorized resources and handles session bindings, cancellation and output intake.",
+    "AGENTS.md, Skills, workspace files and Artifacts keep their existing Agent, Skill, Workspace and Artifact owners. CLI execution does not create another resource or artifact store.",
+    "Complete CLI Agents retain record IDs and Grants and dispatch only to Runtime. Old Generate wrappers and platform backend bindings / forwarding leave this path; installation and supervision retain their owners.",
+    "The model SDK, CLI resource handoff and artifact intake have source implementations. Live vendor execution, native Journeys and formal acceptance require their own current-source evidence."
+  ]
+}

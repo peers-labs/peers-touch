@@ -29,6 +29,8 @@ const SOURCE_EXTENSIONS = new Set([
 ]);
 
 const GENERATED_PATTERNS = [
+  // The Station embeds this Vite build output; its authored inputs live in web/src.
+  /(?:^|\/)apps\/station\/app\/subserver\/dashboard\/web\/dist(?:\/|$)/,
   /(?:^|\/)generated(?:\/|$)/,
   /(?:^|\/)gen\/proto(?:\/|$)/,
   /\.generated(?:\.[^.]+)+$/,

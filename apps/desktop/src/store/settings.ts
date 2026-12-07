@@ -3,6 +3,7 @@ import { useSessionStore } from './session';
 import { api, type AccountIdentity, type Agent } from '../services/desktop_api';
 import { toolService, type ToolInfo } from '../services/tool-service';
 import { log } from '../utils/logger';
+import { createSettingsHooks, type SettingsHooksState } from './settingsHooks';
 import {
   DEFAULT_CHAT_SCREENSHOT_SHORTCUT,
   normalizeChatScreenshotShortcut,
@@ -21,6 +22,11 @@ let generation = 0;
 let chatPreferenceRevision = 0;
 let providerPreferenceRevision = 0;
 let shortcutEffects = Promise.resolve();
+export type AgentCatalogLoadResult =
+  | { status: 'loaded' }
+  | { status: 'failed'; error: string }
+  | { status: 'superseded' };
+let agentsFlight: { current: () => boolean; promise: Promise<AgentCatalogLoadResult> } | null = null;
 
 function captureOperation() {
   const observed = generation;
@@ -41,7 +47,7 @@ function registerChatScreenshotShortcut(shortcut: string, current: () => boolean
   });
 }
 
-interface SettingsState extends RevalidationState {
+interface SettingsState extends RevalidationState, SettingsHooksState {
   agents: Agent[];
   tools: ToolInfo[];
   /**
@@ -56,7 +62,7 @@ interface SettingsState extends RevalidationState {
 
   loadChatPreferences: () => Promise<void>;
   loadProviderPreferences: () => Promise<void>;
-  loadAgents: () => Promise<void>;
+  loadAgents: () => Promise<AgentCatalogLoadResult>;
   loadTools: () => Promise<void>;
   refreshActiveAccount: () => Promise<void>;
   setChatScreenshotShortcut: (shortcut: string) => void;
@@ -66,7 +72,8 @@ interface SettingsState extends RevalidationState {
   resetPersonalization: () => void;
 }
 
-export const useSettingsStore = createDesktopStore<SettingsState>('settings', (set) => ({
+export const useSettingsStore = createDesktopStore<SettingsState>('settings', (set, get) => ({
+  ...createSettingsHooks(set, get, captureOperation),
   agents: [],
   tools: [],
   activeAccount: null,
@@ -118,20 +125,31 @@ export const useSettingsStore = createDesktopStore<SettingsState>('settings', (s
   },
 
   loadAgents: async () => {
+    if (agentsFlight?.current()) return agentsFlight.promise;
     const operation = captureOperation();
     set({ loading: true, error: null });
-    try {
-      const agents = await api.listAgents();
-      if (!operation.current()) return;
-      set({ agents, lastLoadedAt: Date.now() });
-    } catch (e) {
-      if (!operation.current()) return;
-      const message = toStoreError(e);
-      log.error('settings', 'Failed to load agents', { error: message });
-      set({ error: message });
-    } finally {
-      if (operation.current()) set({ loading: false });
-    }
+    const flight = {
+      current: operation.current,
+      promise: (async (): Promise<AgentCatalogLoadResult> => {
+        try {
+          const agents = await api.listAgents();
+          if (!operation.current()) return { status: 'superseded' };
+          set({ agents, lastLoadedAt: Date.now() });
+          return { status: 'loaded' };
+        } catch (e) {
+          if (!operation.current()) return { status: 'superseded' };
+          const message = toStoreError(e);
+          log.error('settings', 'Failed to load agents', { error: message });
+          set({ error: message });
+          return { status: 'failed', error: message };
+        } finally {
+          if (operation.current()) set({ loading: false });
+        }
+      })(),
+    };
+    agentsFlight = flight;
+    try { return await flight.promise; }
+    finally { if (agentsFlight === flight) agentsFlight = null; }
   },
 
   loadTools: async () => {
@@ -235,6 +253,7 @@ export const useSettingsStore = createDesktopStore<SettingsState>('settings', (s
 
   resetPersonalization: () => {
     generation += 1;
+    get().resetHooks();
     set({
       agents: [],
       tools: [],

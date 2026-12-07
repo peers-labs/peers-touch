@@ -74,6 +74,7 @@ Enter/Space展开；可选header箭头/Home/End定位；隐藏内容inert；触�
 
 所有 header 共享 Collapsible 的起边 14px indicator / small gap / 左对齐可换行 title 轨；
 panel 与父内容起边一致、shared top inset；reduced 即时；不固定高度裁内容。
+标题在默认、悬停、按下和展开状态都保持透明，不绘制整行背景；沿用 Disclosure 的文字反馈与键盘焦点。
 Web 当前 `Accordion` 支持独立多开，使用 `items/expanded/defaultExpanded/onExpandedChange`
 及每项 `keepMounted`；single 模式仍为目标能力。页面不重复定义折叠 chrome。
 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)。
@@ -120,6 +121,8 @@ UI Owner管Disclosure；内容owner管状态。人员映射：OWNER_UNASSIGNED�
 - content=passive/interactive；默认 passive，interactive有焦点与draft政策。
 - `density="compact"` 用于密集详情行；`motion="height"` 显式启用局部高度过渡，其他调用保持即时显隐。
 - `appearance="inline"` 用于正文中的详情：标签和展开内容共用阅读起边，指示图标外悬一个图标槽。不增加面板填充、描边或额外内容缩进。
+- 提供 `onTitleActivate` 时，标题打开所指对象，旁边的箭头单独展开详情。
+  两者是相邻按钮；箭头通过标题获得可读名称，不形成嵌套按钮。
 
 禁止：关键错误默认藏、hover才展开、收起取消任务、无label chevron。
 
@@ -167,6 +170,8 @@ Enter/Space；aria-expanded/controls；panel隐藏退出Tab；触摸trigger；�
 
 chevron 使用自有 glyph，在起边占 14px 固定轨；title 左对齐、以 shared small gap 分隔，
 长标题换行。panel 与父内容起边一致，顶部使用 shared small inset；reduced 即时；
+默认、紧凑、内联及独立标题操作均保持透明，悬停和按下不增加整行底色。
+文字颜色、展开箭头和键盘焦点表达可操作性；左右内距相等，状态变化不移动标题。
 不整条 message 缩放。Web API 为 `title/open/defaultOpen/onOpenChange/keepMounted/triggerProps`，
 默认保留挂载；收起隐藏输入并返回子焦点，保留内容 owner 的草稿。
 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)。

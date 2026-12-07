@@ -66,9 +66,11 @@ export interface CollapsibleProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   /** A disclosure within continuous prose; no extra surface or content inset. */
   appearance?: 'inline';
   triggerProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'type' | 'aria-expanded' | 'aria-controls'>;
+  /** A receipt title can open its subject while the chevron still discloses details. */
+  onTitleActivate?: () => void;
 }
 export function Collapsible({ title, children, open: supplied, defaultOpen = false, onOpenChange,
-  keepMounted = true, motion, density, appearance, triggerProps = {}, className = '', ...props }: CollapsibleProps) {
+  keepMounted = true, motion, density, appearance, triggerProps = {}, onTitleActivate, className = '', ...props }: CollapsibleProps) {
   const [local, setLocal] = useState(defaultOpen), open = supplied ?? local;
   const [retained, setRetained] = useState(open);
   const id = useId(), trigger = useRef<HTMLButtonElement>(null);
@@ -107,9 +109,11 @@ export function Collapsible({ title, children, open: supplied, defaultOpen = fal
   const content = open || keepMounted || (motion && retained) ? children : null;
   return <div {...props} className={`pt-collapsible ${className}`} data-open={open}
     data-disclosure-motion={motion} data-density={density} data-appearance={appearance}>
+    <div className="pt-collapsible-heading" data-title-action={Boolean(onTitleActivate) || undefined}>
     <button {...triggerAttributes} ref={trigger} type="button"
       className={`pt-collapsible-trigger ${triggerClass}`}
       id={`${id}-trigger`} aria-expanded={open} aria-controls={`${id}-panel`}
+      aria-labelledby={onTitleActivate ? `${id}-title` : triggerAttributes['aria-labelledby']}
       onClick={event => {
         if (triggerAttributes['aria-disabled'] === true || triggerAttributes['aria-disabled'] === 'true') return;
         onClick?.(event);
@@ -118,8 +122,15 @@ export function Collapsible({ title, children, open: supplied, defaultOpen = fal
         onOpenChange?.(!open);
       }}>
       <span className="pt-collapsible-indicator" aria-hidden="true"><Icon iconId="chevron-right" size={14} /></span>
-      <span className="pt-collapsible-label">{title}</span>
+      {!onTitleActivate && <span className="pt-collapsible-label">{title}</span>}
     </button>
+    {onTitleActivate && <button id={`${id}-title`} type="button" className="pt-collapsible-title-action"
+      disabled={triggerAttributes.disabled} aria-disabled={triggerAttributes['aria-disabled']} title={triggerAttributes.title}
+      onClick={() => {
+        if (triggerAttributes['aria-disabled'] === true || triggerAttributes['aria-disabled'] === 'true') return;
+        onTitleActivate();
+      }}>{title}</button>}
+    </div>
     {(motion || open || keepMounted) && <div ref={panel} className="pt-collapsible-panel" id={`${id}-panel`}
       aria-labelledby={`${id}-trigger`} aria-hidden={motion && !open ? true : undefined}
       hidden={!motion && !open}

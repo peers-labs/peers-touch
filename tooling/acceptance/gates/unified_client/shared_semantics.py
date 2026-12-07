@@ -71,7 +71,22 @@ REQUIRED_CONSUMERS = {
         "clientWireTimestampMillis",
     ),
     Path("apps/desktop/src/components/moments/MomentComposer.tsx"): (
-        "clientMediaEncryptionDescriptorFromAttachment",
+        "decideComposerImageAttachments",
+        "uploadPreparedPublicImage",
+        "privateMomentPublishIntent",
+        "localFiles:",
+    ),
+    Path("apps/desktop/src/components/moments/composerMediaDecision.ts"): (
+        "export async function decideComposerImageAttachments",
+        "return { kind: 'local-files' }",
+        "return { kind: 'public-attachments'",
+    ),
+    Path("apps/desktop/src/store/moments.ts"): (
+        "usePrivateMomentsStore.getState().publishMoment",
+        "privateMomentPublishIntent(draft)",
+    ),
+    Path("apps/desktop/src/store/privateMoments.ts"): (
+        "privateMomentsNative.publish({",
     ),
     Path("apps/mobile/src/services/gateways/momentMediaGateway.ts"): (
         "clientMediaEncryptionDescriptorFromAttachment",
@@ -118,6 +133,15 @@ FORM_POLICY_FILES = {
     ),
 }
 FORBIDDEN_LOCAL_DECLARATIONS = {
+    Path("apps/desktop/src/components/moments/MomentComposer.tsx"): (
+        r"\bclientMediaEncryptionDescriptorFromAttachment\b",
+        r"\bossUploadAttachmentSocialEncrypted\b",
+    ),
+    Path("apps/desktop/src/components/moments/composerMediaDecision.ts"): (
+        r"\bclientMediaEncryptionDescriptorFromAttachment\b",
+        r"\bossUploadAttachmentSocialEncrypted\b",
+        r"""(?:\bmediaEncryption|['"]mediaEncryption['"])\s*:""",
+    ),
     Path("apps/desktop/src/runtimes/chatStorageRuntime.ts"): (
         r"class DesktopChatStorageRuntime\b",
         r"interface ChatStorageProjection\b",
@@ -157,6 +181,17 @@ CAPABILITY_IDS = {
     "client.chat.headless",
     "client.media-security.headless",
     "client.storage.headless",
+}
+CAPABILITY_CONSUMERS = {
+    "client.chat.headless": {
+        "apps/desktop/package.json", "apps/mobile/package.json",
+    },
+    "client.media-security.headless": {
+        "apps/mobile/package.json",
+    },
+    "client.storage.headless": {
+        "apps/desktop/package.json", "apps/mobile/package.json",
+    },
 }
 FORM_CAPABILITIES = {
     "client.chat.presentation.desktop": (
@@ -310,10 +345,7 @@ def validate_shared_semantics(root: Path = REPO_ROOT) -> dict[str, object]:
             continue
         consumers = set(capability.get("consumers", []))
         gates = set(capability.get("evidenceGates", []))
-        if consumers != {
-            "apps/desktop/package.json",
-            "apps/mobile/package.json",
-        }:
+        if consumers != CAPABILITY_CONSUMERS[capability_id]:
             invalid_capabilities.append(
                 f"{capability_id}:consumers={sorted(consumers)}"
             )
@@ -369,11 +401,13 @@ class UnifiedClientSharedSemanticsGate(AcceptanceGate):
         "CCR-D09",
         "CCR-D10",
         "CCR-D13",
+        "SC-D10",
     )
     spec = (
         "docs/architecture/platform/client/cross-client-runtime/design.md",
         "docs/architecture/platform/client/cross-client-runtime/integration.md",
         "docs/client/common/packages.md",
+        "docs/architecture/shared/security/secure-content/integration.md",
     )
 
     def run(self) -> dict[str, object]:
@@ -386,7 +420,7 @@ class UnifiedClientSharedSemanticsGate(AcceptanceGate):
         self.assert_condition(
             "desktop_mobile_consume_shared_semantics",
             result["productionConsumerFiles"] == len(REQUIRED_CONSUMERS),
-            "Desktop and Mobile consume the same projection, codec, and storage owners",
+            "Client call sites match shared Chat/storage, Mobile media codec, and Native private Moment ownership",
         )
         self.assert_condition(
             "presentation_policy_stays_in_form_shells",

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math/rand"
 	"net/http"
-	"net/http/cookiejar"
 	"strings"
 	"time"
 )
@@ -29,8 +28,7 @@ var loginHeaders = map[string]string{
 }
 
 func newHTTPClient() *http.Client {
-	jar, _ := cookiejar.New(nil)
-	return &http.Client{Jar: jar, Timeout: 30 * time.Second}
+	return &http.Client{Jar: newSessionJar(), Timeout: 30 * time.Second}
 }
 
 // initQR starts a QR login and returns the qrlogin token plus the flow key

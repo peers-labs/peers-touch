@@ -1487,10 +1487,21 @@ exclusive-native-input
 - `PT_ACCEPTANCE_NATIVE_DEV=1` 的 development session 在 mode 缺失时解析为
   `semantic-nonintrusive`；formal local runtime 在 mode 缺失时解析为
   `exclusive-native-input`，并继续执行 isolation admission。
-- 本机 `exclusive-native-input` 还必须携带
+- 正式本机 `exclusive-native-input` 还必须携带
   `PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION=isolated-gui-session`；缺失或其它值在
   app activation/HID mutation 前返回
   `NATIVE_INPUT_ISOLATION_REQUIRED/BLOCKED/UNPROVEN`。
+- 仅 `development` policy 可消费操作者对本次共享控制台原生输入的明确授权，
+  由 `PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION` 记录引用。该运行保留实际
+  `shared-user-session` 与控制台租约；`bindingProof.desktopInput` 记录模式、
+  会话类型、Runner policy 和授权引用。它只能产生开发 `FUNCTIONAL_CHECK`；
+  formal Acceptance 不消费此授权例外。
+- Cell 的 `nativeAdapter` 保存 `inputIsolated`、`executionPolicy`、
+  `operatorAuthorizationRef` 与 `consoleLeaseRef`。Runner 和 Binding 原样消费
+  这组身份，不从输入模式推断隔离。授权只保存非密钥引用。
+  本机共享控制台由原 Runtime Cell 在探针启动前取得机器级文件锁，并持有到
+  原生客户端停止和清理结束；Driver 输入与 Desktop 激活前检查同一锁的
+  资源、持有进程、原文件和有效期。丢失或过期后拒绝继续输入。
 - Remote Native Runtime Binding 由 cell GUI-session lease 提供 isolation，并把
   mode 与 isolation 传给目标 Desktop process。
 - Gate report 的 `runtime.desktopInputMode` 记录实际模式。
@@ -1576,6 +1587,12 @@ Identity and proof rules:
   凭据消费属于绑定构造，必须先于任何身份读回或客户端启动；两者继续复验
   同一源码与产物 bytes，不能通过首次启动补齐绑定状态。
   构建始终属于 parent Runtime Cell，child 不重新编译或从环境推导替代产物。
+  macOS 还要求 `applicationBundle`，包含实际包路径、应用标识、可执行路径、
+  executable SHA-256 和完整包清单 SHA-256。清单涵盖文件、目录权限位及安全的
+  包内相对链接。parent 与 child 分别观察完整包；包内 executable 必须与
+  `binarySha256` 对应的 Cargo 产物一致。缺失、额外文件、链接、权限位或 bytes
+  改变均不得沿用旧描述。原 launch metadata 另记实际进程及 responsibility PID；
+  该观测供权限归属核验，不由包清单推断。
 - `hostIdentitySha256` 与 `hostKeySha256` 用于身份核验，不持久化 literal SSH target。
 - local source、remote source 与 binary 三者 identity 不一致时不得进入
   `FIXTURE_READY`。

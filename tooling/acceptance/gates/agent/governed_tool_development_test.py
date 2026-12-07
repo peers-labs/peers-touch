@@ -22,7 +22,7 @@ from tooling.acceptance.gates.agent.governed_tool_development import (
     ROOT,
     evaluate_governed_tool,
 )
-from tooling.acceptance.gates.agent.native_agent_runner import wait_until
+from tooling.acceptance.gates.agent.native_agent_runner import AgentNativeJourney, JourneyError, wait_until
 
 
 def valid_journey() -> dict[str, object]:
@@ -70,6 +70,71 @@ def valid_provider_requests() -> list[dict[str, object]]:
     ]
 
 
+class ForeignSkillReadDenialTest(unittest.TestCase):
+    def runner(self, envelope):
+        runner = Mock()
+        runner.driver.execute_async_script.return_value = envelope
+        runner.invoke_readback_command = lambda *args, **kwargs: (
+            AgentNativeJourney.invoke_readback_command(runner, *args, **kwargs)
+        )
+        return runner
+
+    def denied_envelope(self):
+        return {"transportOk": True, "value": {"ok": False, "error": {
+            "code": "NOT_FOUND", "message": "skills_get failed",
+            "details": {"status": 404, "error_code": "AGENT_4004"},
+        }}}
+
+    def test_all_three_reads_require_original_skill_owner_rejections(self):
+        from tooling.acceptance.gates.agent.skill_zip_scope_journey import foreign_skill_read_denials
+
+        envelope = self.denied_envelope()
+        runner = self.runner(envelope)
+        denied = foreign_skill_read_denials(runner, "original-skill", "owner-agent")
+        self.assertEqual(set(denied), {"skills_get:2", "skills_versions:2", "skills_get:1"})
+        self.assertTrue(all(value == {"rejected": True, "error": envelope["value"]["error"]}
+                            for value in denied.values()))
+        self.assertEqual(
+            [(call.args[1], call.args[2]) for call in runner.driver.execute_async_script.call_args_list],
+            [
+                ("skills_get", {"library_scope": 2, "id": "original-skill"}),
+                ("skills_versions", {"library_scope": 2, "id": "original-skill"}),
+                ("skills_get", {"agent_id": "owner-agent", "library_scope": 1, "id": "original-skill"}),
+            ],
+        )
+
+    def test_transport_timeout_and_unavailable_invoke_cannot_prove_denial(self):
+        from tooling.acceptance.gates.agent.skill_zip_scope_journey import foreign_skill_read_denials
+
+        runner = self.runner(None)
+        runner.driver.execute_async_script.side_effect = TimeoutError("no authorization response")
+        with self.assertRaises(TimeoutError):
+            foreign_skill_read_denials(runner, "original-skill", "owner-agent")
+        for error in ("Tauri invoke unavailable", "lost transport", "NOT_FOUND AGENT_4004"):
+            with self.subTest(error=error), self.assertRaises(JourneyError):
+                foreign_skill_read_denials(
+                    self.runner({"transportOk": False, "error": error}), "original-skill", "owner-agent",
+                )
+
+    def test_unrelated_missing_route_auth_and_internal_errors_cannot_prove_denial(self):
+        from tooling.acceptance.gates.agent.skill_zip_scope_journey import foreign_skill_read_denials
+
+        for error in (
+            None, "AGENT_4004", {"code": "NOT_FOUND", "message": "no route"},
+            {"code": "UNAUTHORIZED", "details": {"status": 401, "error_code": "AGENT_4004"}},
+            {"code": "NOT_FOUND", "details": {"status": 404, "error_code": "unknown_route"}},
+            {"code": "INTERNAL_ERROR", "details": {"status": 500, "error_code": "AGENT_5000"}},
+        ):
+            with self.subTest(error=error), self.assertRaises(JourneyError):
+                foreign_skill_read_denials(self.runner({
+                    "transportOk": True, "value": {"ok": False, "error": error},
+                }), "original-skill", "owner-agent")
+        with self.assertRaises(JourneyError):
+            foreign_skill_read_denials(self.runner({
+                "transportOk": True, "value": {"ok": True, "data": {"status": "{}"}},
+            }), "original-skill", "owner-agent")
+
+
 class GovernedToolDevelopmentTest(unittest.TestCase):
     def test_live_forwarding_keeps_original_wire_and_omits_private_bytes_from_evidence(self) -> None:
         observed = []
@@ -96,6 +161,7 @@ class GovernedToolDevelopmentTest(unittest.TestCase):
         worker.start()
         fixture = OpenAIProviderFixture(terminal_content="script must never run")
         fixture.server.live_upstream_url = f"http://127.0.0.1:{upstream.server_port}/vendor"
+        fixture.server.response_gate = threading.Event()
         fixture.start()
         png = b"private test PNG bytes"
         image = base64.b64encode(png).decode()
@@ -113,13 +179,28 @@ class GovernedToolDevelopmentTest(unittest.TestCase):
             ],
         }
         encoded = json.dumps(payload, separators=(", ", ": ")).encode()
+        result = {}
+
+        def send_request() -> None:
+            try:
+                request = urllib.request.Request(
+                    f"http://127.0.0.1:{fixture.port}/v1/chat/completions", data=encoded,
+                    headers={"Authorization": "Bearer upstream-private-key", "Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    result["reply"] = response.read()
+            except Exception as error:
+                result["error"] = error
+
+        sender = threading.Thread(target=send_request, daemon=True)
         try:
-            request = urllib.request.Request(
-                f"http://127.0.0.1:{fixture.port}/v1/chat/completions", data=encoded,
-                headers={"Authorization": "Bearer upstream-private-key", "Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(request, timeout=5) as response:
-                self.assertEqual(response.read(), reply)
+            sender.start()
+            wait_until(lambda: fixture.snapshot(), "original request recorded before forwarding", timeout=2)
+            self.assertEqual(observed, [])
+            fixture.server.response_gate.set()
+            sender.join(timeout=5)
+            self.assertFalse(sender.is_alive())
+            self.assertEqual(result, {"reply": reply})
             self.assertEqual(observed, [{
                 "path": "/vendor/chat/completions",
                 "authorization": "Bearer upstream-private-key", "body": encoded,
@@ -140,11 +221,35 @@ class GovernedToolDevelopmentTest(unittest.TestCase):
             self.assertNotIn("upstream-private-key", json.dumps(evidence))
             self.assertNotIn("script must never run", json.dumps(evidence))
         finally:
+            fixture.server.response_gate.set()
+            sender.join(timeout=5)
             fixture.stop()
             upstream.shutdown()
             upstream.server_close()
             worker.join(timeout=5)
             self.assertFalse(worker.is_alive())
+
+    def test_live_request_barrier_timeout_does_not_forward_or_generate_a_reply(self) -> None:
+        fixture = OpenAIProviderFixture(terminal_content="script must never run")
+        fixture.server.live_upstream_url = "http://127.0.0.1:1/vendor"
+        fixture.server.response_gate = threading.Event()
+        fixture.server.response_gate_timeout_seconds = 0.05
+        fixture.start()
+        try:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{fixture.port}/v1/chat/completions",
+                data=json.dumps({"model": "live", "stream": True, "messages": []}).encode(),
+                headers={"Authorization": "Bearer upstream-private-key", "Content-Type": "application/json"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as raised:
+                urllib.request.urlopen(request, timeout=2)
+            self.assertEqual(raised.exception.code, 504)
+            evidence, = fixture.snapshot()
+            self.assertNotIn("upstreamStatus", evidence)
+            self.assertFalse(fixture.server.response_gate.is_set())
+            self.assertNotIn("script must never run", json.dumps(evidence))
+        finally:
+            fixture.stop()
 
     def test_skill_reply_uses_actual_versioned_tool_result(self) -> None:
         from tooling.acceptance.gates.agent.skill_zip_scope_journey import skill_reply

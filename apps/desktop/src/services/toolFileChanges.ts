@@ -62,3 +62,20 @@ export function readToolFileChanges(tool: ToolCallInfo): ToolFileChanges | undef
 function validCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
+
+/** Locations come from applied original receipts, never a comma-joined label. */
+export function readToolFileLocations(tool: ToolCallInfo): string[] {
+  if (tool.pending || !tool.result) return [];
+  let envelope: Record<string, unknown>;
+  try { envelope = object(JSON.parse(tool.result)); } catch { return []; }
+  if ((envelope.callId !== undefined && envelope.callId !== tool.id)
+    || (envelope.toolName !== undefined && envelope.toolName !== tool.name)) return [];
+  const output = object(envelope.output ?? envelope);
+  if (tool.name === 'local_file_patch' && ['success', 'error', 'cancelled'].includes(tool.status ?? '')) {
+    return Array.isArray(output.files) ? output.files.map(object)
+      .filter(file => file.status === 'applied' && typeof file.path === 'string' && file.path)
+      .map(file => file.path as string) : [];
+  }
+  if (!['local_file_write', 'local_file_edit'].includes(tool.name) || tool.status !== 'success') return [];
+  return typeof output.path === 'string' && output.path ? [output.path] : [];
+}

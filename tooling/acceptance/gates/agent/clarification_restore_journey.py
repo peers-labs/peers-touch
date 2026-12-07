@@ -39,7 +39,7 @@ def replay_decision(runner: AgentNativeJourney, request: dict[str, Any]) -> dict
 
 def question_presentation(runner: AgentNativeJourney, tool_id: str) -> dict[str, Any]:
     card = f'[data-pt-agent-tool-call="{tool_id}"]'
-    title = runner.wait_visible_element(f"{card} .sc-tool-item__name", "readable question title")
+    title = runner.wait_visible_element(f"{card} .ptc-agent-tool-call-name", "readable question title")
     require(title["text"] == "Answer a question", "Question title exposed an internal tool name")
     toggle = f"{card} [data-pt-agent-tool-governance-toggle]"
     closed = runner.wait_visible_element(toggle, "question technical details", attributes=("aria-expanded",))
@@ -69,9 +69,13 @@ def choose_fixture_model(runner: AgentNativeJourney, fixture: dict[str, str]) ->
         f'[data-pt-agent-model-provider="{fixture["providerId"]}"]'
         f'[data-pt-agent-model-id="{fixture["modelId"]}"]', "select the exact Station model",
     )
-    runner.wait_visible_element(
-        f'{picker} [title="{fixture["displayName"]}"]', "selected model on the composer",
+    selected = runner.wait_visible_element(
+        f'{picker}[data-pt-agent-selected-provider="{fixture["providerId"]}"]'
+        f'[data-pt-agent-selected-model="{fixture["modelId"]}"]',
+        "selected model on the composer",
     )
+    require(fixture["displayName"] in selected["text"],
+            "The selected composer model lost its visible display name")
 
 
 def remove_owned_failed_fixture(runner: AgentNativeJourney) -> None:

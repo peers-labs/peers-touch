@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import hashlib
 import os
 import re
 from typing import Any, Iterator
@@ -20,7 +21,7 @@ from tooling.acceptance.provisioners.remote_source_identity import reviewed_remo
 # arbitrary thousand-task product requirement.
 TASK_COUNT = 100
 RAIL = ".pt-conversation-index-rail"
-TRIGGER = '[data-action-id="conversation.index.list"]'
+LIST = ".pt-conversation-index-list [role=listbox]"
 
 
 def literal(value: str) -> str:
@@ -168,10 +169,41 @@ def destination(runner: AgentNativeJourney, ordinal: int) -> dict[str, Any] | No
           scrollTop:scroll.scrollTop,end});
         if ((Math.abs(delta)>3 && !clampedEnd) || !target.hasAttribute('data-located')
             || document.activeElement!==target) return null;
-        return {ordinal:arguments[0],topError:delta,clampedEnd,focused:document.activeElement===target,
+        if (message.getAttribute('data-pt-agent-message-id')!==arguments[1]) return null;
+        return {ordinal:arguments[0],messageId:arguments[1],topError:delta,clampedEnd,focused:document.activeElement===target,
           mountedRows:scroll.querySelectorAll('[data-index]').length};
-        """, ordinal,
+        """, ordinal, hashlib.md5(
+            f"{runner.dom_evidence['conversationIndexFixture']['topicId']}:{ordinal * 2 - 1}".encode()
+        ).hexdigest(),
     )
+
+
+def validate_destination(found: dict[str, Any]) -> None:
+    require(found["focused"] and found["mountedRows"] < 40,
+            "Task navigation lost destination focus or mounted the entire history")
+
+
+def keyboard_list_selection(runner: AgentNativeJourney) -> dict[str, Any]:
+    runner.driver.execute_script("document.querySelector(arguments[0]).focus();", RAIL)
+    runner.press_native_key(NativeKey.ARROW_DOWN)
+    runner.wait_visible_element(LIST, "keyboard opens the same request list")
+    wait_until(lambda: runner.driver.execute_script(
+        "const list=document.querySelector(arguments[0]);"
+        "return !!list && document.activeElement===list;",
+        LIST,
+    ), "Keyboard task list did not receive product-owned focus", timeout=5)
+    runner.press_native_key(NativeKey.HOME)
+    selected = runner.driver.execute_script(
+        """
+        const l=document.querySelector('.pt-conversation-index-list [role=listbox]');
+        const row=document.getElementById(l.getAttribute('aria-activedescendant'));
+        return {text:row?.textContent,count:l.querySelectorAll('[role=option]').length,
+          focused:document.activeElement===l};
+        """
+    )
+    require(selected["focused"] and "Task 1:" in selected["text"] and selected["count"] < 20,
+            "Keyboard task list is not bounded or lost selection")
+    return selected
 
 
 def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> dict[str, Any]:
@@ -225,25 +257,47 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
 
     mark("hover:middle")
     hover_rail(runner, .5)
-    preview = wait_until(lambda: runner.driver.execute_script(
+    runner.wait_visible_element(LIST, "same rail reveals the original request list")
+    capture("task-index-reveal")
+    preview = runner.driver.execute_script(
         """
-        const p=document.querySelector('.pt-conversation-index-tooltip');
+        const p=document.querySelector('.pt-conversation-index-list');
         const nav=document.querySelector('[data-pt-conversation-index]');
         if (!p) return null;
         const r=p.getBoundingClientRect(), rail=nav.querySelector('.pt-conversation-index-rail');
         const ticks=[...nav.querySelectorAll('.pt-conversation-index-tick')];
         return {text:p.textContent,ordinal:Number(rail.getAttribute('aria-valuenow')),
-          ticks:ticks.length,lens:ticks.filter(t=>t.hasAttribute('data-lens')).length,
+          ticks:ticks.length,tickHeights:ticks.map(t=>t.offsetHeight),
+          rows:[...p.querySelectorAll('[role=option]')].map(row=>({
+            height:row.getBoundingClientRect().height,layoutHeight:row.offsetHeight,
+            id:row.getAttribute('data-pt-conversation-index-item'),title:row.title})),
+          obsolete:!!document.querySelector('.pt-conversation-index-tooltip,[data-action-id="conversation.index.list"]'),
           within:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight};
         """
-    ), "real magnifier preview")
-    require(preview["within"] and 0 < preview["lens"] < preview["ticks"] <= 64,
-            "Magnifier preview or bounded tick rail is invalid")
-    require("Task " in preview["text"] and "Reply " in preview["text"],
-            "Magnifier lost original prompt or reply preview")
-    capture("task-index-lens")
+    )
+    require(preview and preview["within"] and 0 < preview["ticks"] <= 24
+            and all(abs(height - 4) <= .5 for height in preview["tickHeights"])
+            and not preview["obsolete"], "Compact request rail or revealed list is invalid")
+    require("Task " in preview["text"] and 0 < len(preview["rows"]) < 20
+            and all(row["id"] and row["title"] and abs(row["height"] - 34) <= .5
+                    and abs(row["layoutHeight"] - 34) <= .5 for row in preview["rows"]),
+            "Compact list lost original requests, bounded mounting or 34px geometry")
+    runner.driver.execute_script("document.querySelector(arguments[0]).focus();", LIST)
+    runner.press_native_key(NativeKey.HOME)
+    for _ in range(TASK_COUNT // 2 - 1):
+        runner.press_native_key(NativeKey.ARROW_DOWN)
+    middle_id = hashlib.md5(f"{fixture['topicId']}:{TASK_COUNT - 1}".encode()).hexdigest()
+    wait_until(lambda: runner.driver.execute_script(
+        "const row=document.querySelector('[data-pt-conversation-index-item=\"'+arguments[0]+'\"]');"
+        "return row?.getAttribute('aria-selected')==='true'"
+        " && document.querySelector(arguments[1]).dataset.ptConversationIndexTarget===arguments[0];",
+        middle_id, RAIL,
+    ), "rail and revealed list share the exact middle request")
+    preview["ordinal"] = TASK_COUNT // 2
     mark("locate:middle")
-    runner.click_visible(RAIL, "locate middle task from magnified rail")
+    runner.click_visible(
+        f'[data-pt-conversation-index-item="{middle_id}"]', "locate the original middle request",
+    )
     try:
         middle = wait_until(lambda: destination(runner, preview["ordinal"]),
                             "middle task aligns to the original request", timeout=15)
@@ -253,6 +307,7 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
         )
         capture("task-index-destination-failure")
         raise
+    validate_destination(middle)
     capture("task-index-middle")
     jumps = [middle]
     for key, ordinal in [(NativeKey.HOME, 1), (NativeKey.END, TASK_COUNT)] * 3:
@@ -262,25 +317,11 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
         runner.press_native_key(NativeKey.ENTER)
         found = wait_until(lambda: destination(runner, ordinal), "exact variable-height destination",
                            timeout=15)
-        require(found["focused"] and found["mountedRows"] < 40,
-                "Task navigation lost destination focus or mounted the entire history")
+        validate_destination(found)
         jumps.append(found)
     capture("task-index-last")
     mark("list:open")
-    runner.driver.execute_script("document.querySelector(arguments[0]).focus();", TRIGGER)
-    runner.press_native_key(NativeKey.ENTER)
-    runner.wait_visible_element(".pt-conversation-index-list [role=listbox]", "keyboard task list")
-    runner.press_native_key(NativeKey.HOME)
-    selected = runner.driver.execute_script(
-        """
-        const l=document.querySelector('.pt-conversation-index-list [role=listbox]');
-        const row=document.getElementById(l.getAttribute('aria-activedescendant'));
-        return {text:row?.textContent,count:l.querySelectorAll('[role=option]').length,
-          focused:document.activeElement===l};
-        """
-    )
-    require(selected["focused"] and "Task 1:" in selected["text"] and selected["count"] < 20,
-            "Keyboard task list is not bounded or lost selection")
+    selected = keyboard_list_selection(runner)
     capture("task-index-list")
     list_scrolls = []
     for key, ordinal in [(NativeKey.END, TASK_COUNT), (NativeKey.HOME, 1)] * 3:
@@ -313,12 +354,12 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
     hover_rail(runner, .98)
     wait_until(lambda: runner.driver.execute_script(
         """
-        const p=document.querySelector('.pt-conversation-index-tooltip');
+        const p=document.querySelector('.pt-conversation-index-list');
         if (!p) return false;const r=p.getBoundingClientRect();
         return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;
         """
-    ), "narrow magnifier remains within the viewport")
-    capture("task-index-narrow-lens")
+    ), "narrow request list remains within the viewport")
+    capture("task-index-narrow-list")
     phase("window-resize")
     resize(runner, 1440, "wide")
     performance = runner.driver.execute_script(
@@ -344,9 +385,9 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
             "Task index interaction stalled the Native rendering loop")
     visuals = history_visuals(runner, hover_rail)
     return {
-        "uiAction": "magnify, select and repeatedly locate original history tasks",
-        "receiverAssertion": f"{TASK_COUNT} tasks retain their original prompt, preview, aligned focus and bounded rendering",
-        "operationIds": ["conversation.index.list", "conversation.index.lens",
+        "uiAction": "reveal, select and repeatedly locate original history requests",
+        "receiverAssertion": f"{TASK_COUNT} tasks retain original request identity, aligned focus and bounded rendering",
+        "operationIds": ["conversation.index.list", "conversation.index.reveal",
                          "conversation.index.locate", "conversation.index.bounded"],
         "history": fixture, "preview": preview, "list": selected,
         "listScrolls": list_scrolls, "jumps": jumps,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AvailableModel } from '../services/desktop_api';
+import type { AvailableModel, ExecutionSelection } from '../services/desktop_api';
 import { resolveTopicModelSelection } from './topicModelSelection';
 
 const models: AvailableModel[] = ['a', 'b'].map((provider) => ({
@@ -35,5 +35,31 @@ describe('exact Topic model selection', () => {
       .toEqual({ modelId: '', providerId: '', inherited: true, unavailableReason: 'unset' });
     expect(resolveTopicModelSelection(models, '', '', 'removed', 'b'))
       .toEqual({ modelId: 'removed', providerId: 'b', inherited: true, unavailableReason: 'missing' });
+  });
+
+  it('retains original record identity across rename and refuses a same-named replacement', () => {
+    const execution: ExecutionSelection = { kind: 1, record_id: 'original', model_id: 'shared', target_id: '' };
+    const catalog = [{ ...models[0], provider_id: 'renamed', execution_selection: execution }];
+    expect(resolveTopicModelSelection(catalog, 'shared', 'a', '', '', execution)).toEqual({
+      modelId: 'shared', providerId: 'renamed', inherited: false, executionSelection: execution,
+    });
+    expect(resolveTopicModelSelection(
+      [{ ...models[0], execution_selection: { ...execution, record_id: 'replacement' } }],
+      'shared', 'a', 'shared', 'a', execution,
+    ).unavailableReason).toBe('missing');
+  });
+
+  it('inherits native CLI selection independently of the one-call model default', () => {
+    const execution: ExecutionSelection = { kind: 2, record_id: 'cli-record', model_id: '', target_id: 'default' };
+    const catalog = [{ ...models[0], id: '', provider_id: 'cli', execution_selection: execution }];
+    expect(resolveTopicModelSelection(catalog, '', '', 'shared', 'a', undefined, execution)).toEqual({
+      modelId: '', providerId: 'cli', inherited: true, executionSelection: execution,
+    });
+    for (const invalid of [{ ...execution, target_id: '' }, { ...execution, kind: 0 }]) {
+      expect(resolveTopicModelSelection(catalog, '', '', 'shared', 'a', invalid)
+        .unavailableReason).toBe('partial');
+    }
+    expect(resolveTopicModelSelection(catalog, '', '', 'shared', 'a',
+      { ...execution, target_id: 'other' }).unavailableReason).toBe('missing');
   });
 });

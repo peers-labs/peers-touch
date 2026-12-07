@@ -1,15 +1,39 @@
-import { useState } from 'react';
 import {
-  Alert, Collapsible, FileTypeGlyph, Flex, Icon, IconButton, Markdown, Tag, Text,
+  Alert, FileTypeGlyph, Flex, Icon, IconButton, Link, Markdown, Tag, Text, findMarkdownMentions,
 } from '@peers-touch/ui';
-import { makeTranslate, usePrefs, type Translate } from '../../prefs';
+import { makeTranslate, usePrefs } from '../../prefs';
+import type { Translate } from '../../prefs';
 import { ToolCallView } from './ToolCallView';
 import { ThinkingView } from './ThinkingView';
 import { TurnAttributionView } from './TurnAttributionView';
 import { ResultView } from './ResultView';
 import { TurnTimeline } from './TurnTimeline';
 import { OutputCollection } from './OutputCollection';
+import { TurnPresentation } from './TurnPresentation';
 import type { ConversationMessage, SourceFeedbackAction } from './types';
+import type { resultRetry } from './result-state';
+
+type RetryUnavailable = ReturnType<typeof resultRetry>['unavailable'];
+
+function formatTurnDuration(t: Translate, durationMs: number | undefined) {
+  if (durationMs === undefined) return undefined;
+  const totalSeconds = Math.max(0, Math.round(durationMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0
+    ? t('agent.turn.workedMinutes', { minutes, seconds })
+    : t('agent.turn.workedSeconds', { seconds });
+}
+
+function formatTurnDuration(t: Translate, durationMs: number | undefined) {
+  if (durationMs === undefined) return undefined;
+  const totalSeconds = Math.max(0, Math.round(durationMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0
+    ? t('agent.turn.workedMinutes', { minutes, seconds })
+    : t('agent.turn.workedSeconds', { seconds });
+}
 
 /**
  * One conversation row. User and assistant legs share the reading column
@@ -21,33 +45,41 @@ export function MessageBubble({
   message,
   onClarificationAnswered,
   onFork,
-  onRetry, onFeedback, onFollowUp,
+  onRetry, retryUnavailable, onFeedback, onFollowUp,
   onOpenLocation,
+  onOpenUrl,
   onSourceFeedback,
 }: {
   message: ConversationMessage;
   onClarificationAnswered?: (toolId: string, answer: string) => void;
   onFork?: () => void;
   onRetry?: () => void;
+  retryUnavailable?: RetryUnavailable;
   onFeedback?: (value: 'up' | 'down' | undefined) => void;
   onFollowUp?: (text: string) => void;
   onOpenLocation?: (path: string) => void;
+  onOpenUrl?: (url: string) => void;
   onSourceFeedback?: SourceFeedbackAction;
 }) {
-  if (message.role === 'user') return <UserBubble message={message} onFork={onFork} />;
+  if (message.role === 'user') return <UserBubble message={message} onFork={onFork} onOpenUrl={onOpenUrl} />;
   if (message.role === 'system') return <SystemNotice message={message} />;
   return (
     <AssistantBubble
       message={message}
       onClarificationAnswered={onClarificationAnswered}
-      onFork={onFork} onRetry={onRetry} onFeedback={onFeedback} onFollowUp={onFollowUp}
+      onFork={onFork} onRetry={onRetry} retryUnavailable={retryUnavailable} onFeedback={onFeedback} onFollowUp={onFollowUp}
       onOpenLocation={onOpenLocation}
+      onOpenUrl={onOpenUrl}
       onSourceFeedback={onSourceFeedback}
     />
   );
 }
 
-function UserBubble({ message, onFork }: { message: ConversationMessage; onFork?: () => void }) {
+function UserBubble({ message, onFork, onOpenUrl }: {
+  message: ConversationMessage;
+  onFork?: () => void;
+  onOpenUrl?: (url: string) => void;
+}) {
   const { t } = usePrefsTranslation();
   return (
     <div
@@ -73,6 +105,12 @@ function UserBubble({ message, onFork }: { message: ConversationMessage; onFork?
         )}
       </Flex>
       <div className="pa-msg__bubble pa-msg__bubble--user">
+        {!!message.requestDraft?.resources?.length && <Flex direction="row" gap={4} wrap="wrap">
+          {message.requestDraft.resources.map(resource => <Tag key={resource.id} tone="neutral" title={resource.detail}
+            data-pt-turn-resource={resource.id}>
+            <Icon iconId={resource.kind === 'directory' ? 'folder' : 'file'} size={12} /> {resource.name}
+          </Tag>)}
+        </Flex>}
         {message.attachments && message.attachments.length > 0 && (
           <div className="pa-msg__attachments">
             {message.attachments.map((attachment) => (
@@ -92,7 +130,7 @@ function UserBubble({ message, onFork }: { message: ConversationMessage; onFork?
             ))}
           </div>
         )}
-        <Text className="pa-msg__text">{message.content}</Text>
+        {message.content && <Markdown content={message.content} className="pa-msg__markdown" onOpenLink={onOpenUrl} />}
       </div>
     </div>
   );
@@ -101,26 +139,54 @@ function UserBubble({ message, onFork }: { message: ConversationMessage; onFork?
 function AssistantBubble({
   message,
   onClarificationAnswered,
-  onFork, onRetry, onFeedback, onFollowUp,
+  onFork, onRetry, retryUnavailable, onFeedback, onFollowUp,
   onOpenLocation,
+  onOpenUrl,
   onSourceFeedback,
 }: {
   message: ConversationMessage;
   onClarificationAnswered?: (toolId: string, answer: string) => void;
   onFork?: () => void;
   onRetry?: () => void;
+  retryUnavailable?: RetryUnavailable;
   onFeedback?: (value: 'up' | 'down' | undefined) => void;
   onFollowUp?: (text: string) => void;
   onOpenLocation?: (path: string) => void;
+  onOpenUrl?: (url: string) => void;
   onSourceFeedback?: SourceFeedbackAction;
 }) {
   const { t } = usePrefsTranslation();
   const streaming = message.status === 'streaming';
-  const toolViews = message.tools?.map(tool => <ToolCallView key={tool.id} tool={tool}
-    onClarificationAnswered={onClarificationAnswered} onOpenLocation={onOpenLocation}
-    onRecovery={onFollowUp} onSourceFeedback={onSourceFeedback} />);
-  const completedTools = message.tools?.length && message.tools.every(tool => tool.status === 'completed');
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const duration = formatTurnDuration(t, message.turnDurationMs);
+  const tools = message.parts
+    ? message.parts.flatMap(part => part.kind === 'tool' ? [part.tool] : [])
+    : message.tools ?? [];
+  const actionable = tools.filter(tool => tool.status === 'approval_required'
+    || (tool.kind === 'clarification' && tool.status === 'running' && !tool.clarification?.answer)
+    || (tool.status === 'failed' && !!tool.recoveryPrompt));
+  const actionableIds = new Set(actionable.map(tool => tool.id));
+  const renderTool = (tool: typeof tools[number]) => <ToolCallView key={tool.id} tool={tool}
+    onClarificationAnswered={onClarificationAnswered} onOpenLocation={onOpenLocation} onOpenUrl={onOpenUrl}
+    onRecovery={onFollowUp} onSourceFeedback={onSourceFeedback} />;
+  const processTools = tools.filter(tool => !actionableIds.has(tool.id));
+  const processParts = message.parts?.filter(part => (part.kind !== 'text' || part.phase !== 'answer')
+    && (part.kind !== 'tool' || !actionableIds.has(part.tool.id)));
+  const answerParts = message.parts?.filter(part => part.kind === 'text' && part.phase === 'answer');
+  const fileRefs = tools.filter(tool => tool.status === 'completed' && tool.path
+    && ['file-read', 'file-write'].includes(tool.kind) && !tool.readMissing);
+  const mentions = fileRefs.flatMap(tool => [...new Set([tool.path!.split('/').pop()!, tool.path!])].map(token => ({
+    token,
+    title: tool.path!,
+    href: `computer:///${tool.path!.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')}`,
+    onOpen: () => onOpenLocation?.(tool.path!),
+  })));
+  const referencedHrefs = new Set(findMarkdownMentions(
+    message.content ?? answerParts?.map(part => part.kind === 'text' ? part.text : '').join('') ?? '', mentions,
+  ).map(mention => mention.href));
+  const referencedReads = fileRefs.filter(tool => tool.kind === 'file-read'
+    && referencedHrefs.has(mentions.find(mention => mention.title === tool.path)!.href));
+  const hasProcess = !!(processParts?.length || (!message.parts
+    && (message.thinking || processTools.length || message.attribution?.length)));
   return (
     <div
       className="pa-msg pa-msg--assistant"
@@ -136,6 +202,10 @@ function AssistantBubble({
       </Flex>
 
       <div className="pa-msg__bubble pa-msg__bubble--assistant">
+        <TurnPresentation recordLabel={t('agent.turn.recordName')}
+          duration={duration}
+          status={streaming ? t('agent.message.streaming') : undefined}
+          process={hasProcess ? <>
         {!message.parts && message.attribution && (
           <TurnAttributionView entries={message.attribution} />
         )}
@@ -144,27 +214,35 @@ function AssistantBubble({
           <ThinkingView thinking={message.thinking} done={!!message.thinkingDone} />
         )}
 
-        {!message.parts && message.tools && message.tools.length > 0 && (
+        {!message.parts && processTools.length > 0 && (
           <div className="pa-msg__tools" data-pt-agent-tool-call-group>
-            {message.tools.length === 1 ? toolViews : <Collapsible keepMounted={false} motion="height" density="compact" appearance="inline"
-              open={!completedTools || detailsOpen} onOpenChange={setDetailsOpen}
-              title={t('agent.result.executionDetails', { count: message.tools.length })}
-              triggerProps={{ 'data-pt-result-details': message.id, 'aria-disabled': !completedTools || undefined } as React.ButtonHTMLAttributes<HTMLButtonElement>}>
-              {toolViews}
-            </Collapsible>}
+            {processTools.map(renderTool)}
           </div>
         )}
 
-        {message.parts && <TurnTimeline parts={message.parts} onClarificationAnswered={onClarificationAnswered}
-          onOpenLocation={onOpenLocation} onRecovery={onFollowUp} onSourceFeedback={onSourceFeedback} />}
-
+        {processParts && <TurnTimeline parts={processParts} onClarificationAnswered={onClarificationAnswered}
+          onOpenLocation={onOpenLocation} onOpenUrl={onOpenUrl} onRecovery={onFollowUp} onSourceFeedback={onSourceFeedback} />}
+        </> : undefined}
+          intervention={actionable.length ? <div className="pa-msg__tools" data-pt-agent-tool-intervention>
+            {actionable.map(renderTool)}
+          </div> : undefined}>
+        {answerParts && <TurnTimeline parts={answerParts} onOpenUrl={onOpenUrl} mentions={mentions} />}
         {!message.parts && message.content && (
-          <Markdown content={message.content} className="pa-msg__markdown" />
+          <Markdown content={message.content} className="pa-msg__markdown" onOpenLink={onOpenUrl} mentions={mentions} />
         )}
 
         {streaming && !message.content && message.thinkingDone && (
           <Text tone="muted" className="pa-msg__pending">{t('agent.message.streaming')}</Text>
         )}
+        </TurnPresentation>
+        {!!referencedReads.length && <div data-pt-agent-result-references>
+          {referencedReads.map(tool => <div key={tool.id}>
+            <Link href={mentions.find(mention => mention.title === tool.path)!.href} title={tool.path}
+              onClick={event => { event.preventDefault(); onOpenLocation?.(tool.path!); }}>
+              <Icon iconId="file" size={14} /> {tool.path!.split('/').pop()}
+            </Link>
+          </div>)}
+        </div>}
 
         {message.typedError && (
           <Alert
@@ -177,7 +255,7 @@ function AssistantBubble({
 
         {message.outputs && <OutputCollection outputs={message.outputs} />}
 
-        <ResultView message={message} onFork={onFork} onRetry={onRetry}
+        <ResultView message={message} onFork={onFork} onRetry={onRetry} retryUnavailable={retryUnavailable}
           onFeedback={onFeedback} onFollowUp={onFollowUp} />
       </div>
     </div>

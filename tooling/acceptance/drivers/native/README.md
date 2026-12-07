@@ -69,6 +69,22 @@ the exact displayed bytes and releases only those newly opened windows.
 These physical actions require exclusive input; Driver checks do not supply
 product proof or replace the Journey's visible actions.
 
+Windows document actions use the same exclusive session through its interactive
+broker. Window discovery returns visible HWNDs; copy and close require an HWND
+still present on that desktop. Copy clears stale text, sends actual Ctrl+A/C,
+normalizes Windows line endings, and restores the previous text clipboard.
+Opening uses the native file association after the broker verifies a live
+registered actor and a regular file below its storage parent. The shared actor
+file owner rejects symlinks and junctions for both fixture and document paths.
+The broker's file entry binds its own synced source root before dispatch, so
+the shared file owner remains importable outside the checkout without `PYTHONPATH`.
+Windows exposes storage paths with forward slashes so a remote orchestrator
+retains the correct parent when composing a fixture filename.
+Its source checkout disables automatic CRLF conversion and rebuilds the index
+before restoring tracked files, including an already-current commit. This
+discards cached stat matches that can retain old CRLF bytes. The build consumes
+the committed bytes used by source-bound UI authority digests.
+
 `macos_documents.py` owns bounded document scripting, process-scoped window and
 content observations, and operations on an exact disposable document path.
 The calling Gate owns the file/action identity, verified byte expectations,

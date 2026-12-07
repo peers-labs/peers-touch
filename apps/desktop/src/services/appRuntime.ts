@@ -8,6 +8,7 @@ import { initStationConnectionStore } from '../store/stationConnection';
 import { bootstrapRuntime, installRuntime, registerRuntime, teardownRuntime } from '../kernel/runtime';
 import { searchRuntime } from '../runtimes/searchRuntime';
 import { settingsRuntime } from '../runtimes/settingsRuntime';
+import { channelRuntime } from '../runtimes/channelRuntime';
 import { deviceLinkRuntime } from '../runtimes/deviceLinkRuntime';
 import { loginApprovalRuntime } from '../runtimes/loginApprovalRuntime';
 import { socialRuntime } from '../runtimes/socialRuntime';
@@ -44,6 +45,7 @@ export function registerKernelRuntimes(): void {
   registerRuntime(callRuntime);
   registerRuntime(searchRuntime);
   registerRuntime(settingsRuntime);
+  registerRuntime(channelRuntime);
   registerRuntime(deviceLinkRuntime);
   registerRuntime(federationRuntime);
   registerRuntime(homeRuntime);
@@ -61,6 +63,7 @@ export function registerKernelRuntimes(): void {
 }
 
 let installed = false;
+let stopStationConnection: (() => void) | undefined;
 let deferredInstalled = false;
 let deferredInstallInFlight: Promise<void> | null = null;
 let criticalInstallInFlight: {
@@ -70,6 +73,7 @@ let criticalInstallInFlight: {
 
 function deferredAppRuntimeIds(): string[] {
   return [
+    channelRuntime.id,
     deviceLinkRuntime.id,
     federationRuntime.id,
     ...(getDesktopHostPolicy().nativeSocialEnabled ? [momentsRuntime.id] : []),
@@ -114,7 +118,7 @@ export function installAppRuntime(): void {
   void installEventStreamBridge();
   void installSessionKickBridge();
 
-  initStationConnectionStore();
+  stopStationConnection = initStationConnectionStore();
 
   log.info('appRuntime', 'early runtime installed');
 }
@@ -173,6 +177,8 @@ export function teardownAppRuntime(): void {
   deferredInstalled = false;
   deferredInstallInFlight = null;
   criticalInstallInFlight = null;
+  stopStationConnection?.();
+  stopStationConnection = undefined;
 
   teardownRuntime(socialRuntime.id);
   teardownRuntime(xConfigRuntime.id);
@@ -181,6 +187,7 @@ export function teardownAppRuntime(): void {
   teardownRuntime(callRuntime.id);
   teardownRuntime(searchRuntime.id);
   teardownRuntime(settingsRuntime.id);
+  teardownRuntime(channelRuntime.id);
   teardownRuntime(deviceLinkRuntime.id);
   teardownRuntime(federationRuntime.id);
   teardownRuntime(homeRuntime.id);

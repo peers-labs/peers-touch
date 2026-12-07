@@ -5,6 +5,7 @@ import type { AvailableModel, ModelRef } from '../services/desktop_api';
 import { useTranslation } from 'react-i18next';
 import {
   availableModelIdentityKey,
+  findAvailableModel,
   modelIdentityKey,
   parseModelIdentityKey,
 } from '../utils/modelIdentity';
@@ -73,7 +74,7 @@ export function ModelSelect({
     );
   }, [models, t]);
 
-  const selectedKey = value?.provider && value.model
+  const selectedKey = value?.provider && (value.model || findAvailableModel(models, value))
     ? modelIdentityKey(value.provider, value.model)
     : undefined;
 
@@ -86,7 +87,7 @@ export function ModelSelect({
           onChange?.(undefined);
           return;
         }
-        onChange?.(parseModelIdentityKey(next));
+        onChange?.(parseModelIdentityKey(next, models));
       }}
       placeholder={effectivePlaceholder}
       style={{ minWidth: 200, ...style }}

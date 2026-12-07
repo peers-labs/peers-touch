@@ -1,6 +1,6 @@
 {
   "id": "agent-cli-provider-primary-native-matrix",
-  "version": "2026-09-29.2",
+  "version": "2026-12-05.1",
   "status": "reviewed",
   "gate": "agent-cli-provider-primary-native-e2e",
   "command_argv": [
@@ -12,13 +12,28 @@
   "environment": "home-station",
   "runtime": {
     "client": "native-tauri",
-    "profile": "two",
+    "profile": "selected-reviewed-profile",
     "service_binding": "services.station"
   },
   "rows": [
     {
+      "id": "native-configuration",
+      "actions": ["create-cli-profile-native-ui", "upload-native-account", "discover-native-models", "grant-suite-actor"],
+      "required_evidence": ["receiver-dom", "station-readback"]
+    },
+    {
       "id": "catalog-and-agent",
       "actions": ["discover-cli-provider", "create-agent", "select-agent"],
+      "required_evidence": ["receiver-dom", "station-readback"]
+    },
+    {
+      "id": "turnless-session-hooks",
+      "actions": ["create-session-start-hook-native", "select-original-ready-http-capability", "create-empty-conversation-once", "approve-original-turnless-session-start-native", "join-original-create", "create-session-end-hook-native", "delete-empty-conversation-once", "approve-original-turnless-session-end-native", "join-original-delete", "verify-zero-turn-and-exact-http-effects"],
+      "required_evidence": ["receiver-dom", "station-readback", "cleanup"]
+    },
+    {
+      "id": "hook-management-and-command",
+      "actions": ["open-original-hook-settings", "create-hook-native", "edit-hook-native", "select-hook-for-agent-native", "observe-ready-command", "approve-original-hook-tool-native", "delete-hook-native"],
       "required_evidence": ["receiver-dom", "station-readback"]
     },
     {
@@ -28,7 +43,27 @@
     },
     {
       "id": "stream-and-terminal",
-      "actions": ["observe-provider-delta", "persist-terminal-response"],
+      "actions": ["observe-native-runtime-delta", "persist-terminal-response"],
+      "required_evidence": ["receiver-dom", "station-readback"]
+    },
+    {
+      "id": "conversation-bindings",
+      "actions": ["select-cli-b-native", "send-cli-b-native", "return-to-cli-a-native", "resume-original-session"],
+      "required_evidence": ["receiver-dom", "station-readback"]
+    },
+    {
+      "id": "native-file-delivery",
+      "actions": ["read-cli-workspace-input", "write-cli-workspace-file-native", "open-original-native-artifact", "read-complete-immutable-bytes", "retain-private-station-copy", "save-original-through-native-dialog", "reopen-downloaded-file-in-system-editor"],
+      "required_evidence": ["receiver-dom", "station-readback"]
+    },
+    {
+      "id": "native-late-recapture",
+      "actions": ["write-native-html-with-missing-dependency", "observe-original-capture-failure", "restore-same-workspace-dependency", "retry-original-capture-native", "preserve-original-event-and-entry-bytes", "open-recovered-native-bundle"],
+      "required_evidence": ["receiver-dom", "station-readback"]
+    },
+    {
+      "id": "selected-cli-review",
+      "actions": ["accumulate-real-native-turn-history", "observe-original-automatic-review", "read-review-created-memory", "read-native-review-created-skill", "select-reviewed-agent-in-growth-settings", "observe-actual-review-results"],
       "required_evidence": ["receiver-dom", "station-readback"]
     },
     {
@@ -37,13 +72,18 @@
       "required_evidence": ["receiver-dom", "station-readback", "cleanup"]
     },
     {
-      "id": "typed-cli-failure",
-      "actions": ["select-missing-cli-provider", "send-message", "observe-typed-failure", "cleanup"],
+      "id": "cancellation-and-reset",
+      "actions": ["send-cli-input-native", "stop-original-turn-native", "retain-native-binding", "reset-original-runtime", "replay-reset", "retain-history"],
+      "required_evidence": ["receiver-dom", "station-readback", "cleanup"]
+    },
+    {
+      "id": "credential-revocation",
+      "actions": ["remove-native-credential-ui", "observe-catalog-exclusion", "reject-revoked-selection", "retain-history", "cleanup"],
       "required_evidence": ["receiver-dom", "station-readback", "cleanup"]
     }
   ],
-  "expected_tuple_count": 5,
-  "expected_assertion_count": 13,
+  "expected_tuple_count": 13,
+  "expected_assertion_count": 30,
   "unexpected_action": "reject",
   "missing_evidence": "reject"
 }

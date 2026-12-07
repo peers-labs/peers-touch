@@ -28,6 +28,7 @@ owns:
   - tooling/acceptance/gates/agent/native_agent_runner.py
   - tooling/acceptance/gates/agent/workspace_artifact_journey.py
   - tooling/acceptance/gates/agent/workspace_artifact_journey_test.py
+  - tooling/acceptance/gates/agent/workspace_order_journey.py
   - tooling/acceptance/gates/agent/chat_conversation_scenarios.py
   - tooling/acceptance/gates/agent/chat_conversation_scenarios_test.py
   - apps/desktop/src/pages/ChatPage.tsx
@@ -100,6 +101,14 @@ TCP proxy after signed discovery. Reaction proof binds the unique new
 message-scoped command, retained intent/outbox hash and ID, retry scheduling
 count, restored connection forwarding, automatic submission and both visible
 receivers. Successful submission retains the failure scheduling count.
+An Agent Journey that temporarily replaces the signed origin must restore the
+public origin and explicitly reconfigure its declared route on native reopen.
+U07 uses `start(require_initial_route=False, restore_session=False)` while
+preserving the same storage and Actor. The default preserved-session launch
+skips route configuration; it can restore a healthy Relay route when the
+manifest requires Direct, leaving the new client generation without binding
+proof. Keep that Direct identity check and the original Topic/Attempt comparison.
+Reprove the physical native close/reopen through the original U07 Gate.
 Encrypted TCP evidence cannot establish HTTP path or wire command hashes.
 The fault must begin after durable preparation. Metadata preparation performs
 queue drain and authoritative plan validation over the real route; arming the
@@ -418,6 +427,15 @@ process release, and records `localFixtureRootReleased`. Failed native release
 retains staging; failed local deletion remains a failed cleanup. The same
 regression covers successful deletion, untouched sibling data, native audit
 failure, a live process, and rejected local deletion.
+
+The macOS Binding creates and reads native fixture files through the existing
+`native_actor_files.actor_file_request` owner. Resolve the bound actor root
+before choosing a fixture path: macOS `/tmp` is a system symlink. Keep each
+requested path inside that canonical root, reject symlink targets and existing
+files on creation, and verify the write digest and original readback bytes.
+The Gate must not write directly around a missing Binding method. Run
+`LocalMacOSActorFileTests`; their result proves file operations, not native
+editor input or model behavior.
 
 Interrupted preserved-session restart must retain its missing-successor failure
 while still releasing run-owned state. TauriSession remembers the actual launch

@@ -18,6 +18,7 @@ export class ChatService {
       message_count: 0,
       model_override: conversation.model_name,
       provider_override: conversation.provider_id,
+      execution_selection: conversation.execution_selection,
       created_at: conversation.created_at,
       updated_at: conversation.updated_at,
       pinned: conversation.meta?.pinned === 'true',

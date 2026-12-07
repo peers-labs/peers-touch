@@ -365,6 +365,8 @@
   "settings.bots.stateRevoked": "已吊销",
   "settings.bots.changeAvatar": "更换头像",
   "settings.bots.avatarUpdated": "头像已更新",
+  "settings.bots.loadFailed": "机器人加载失败。",
+  "settings.bots.savedListReadFailed": "操作已保存，但列表更新失败。",
   "settings.bots.rotateSecret": "轮换 secret",
   "settings.bots.rotateTitle": "轮换 secret",
   "settings.bots.rotateConfirm": "立即轮换",

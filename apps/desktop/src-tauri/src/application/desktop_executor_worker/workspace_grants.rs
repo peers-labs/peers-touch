@@ -12,8 +12,12 @@ use crate::model::agent::{ClientCapability, ClientCapabilityLease, ClientResourc
 use prost_types::Timestamp;
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+#[path = "workspace_identity.rs"]
+mod identity;
+pub(crate) use identity::WorkspaceRoot;
 
 /// Grants remain valid for one lease window beyond the active lease; the
 /// worker re-declares on every register and renew.
@@ -112,13 +116,14 @@ pub(crate) fn provision_actor_workspace(
 /// require a workspace root.
 pub(crate) fn build_workspace_grants(
     lease: &ClientCapabilityLease,
-    workspace_root: &Path,
+    root: &WorkspaceRoot,
 ) -> Result<Vec<WorkspaceGrant>, String> {
     let expires_at = grant_expiry(lease)?;
     if timestamp_ms(&expires_at)? <= now_unix_ms() {
         return Err("resource grant expiry is not in the future".to_string());
     }
-    let locator = workspace_root
+    root.verify()?;
+    let locator = root.path()
         .to_str()
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| "agent workspace root is not valid UTF-8".to_string())?;
@@ -130,9 +135,7 @@ pub(crate) fn build_workspace_grants(
             locator.as_bytes(),
         ],
     );
-    let integrity_hash = hex::encode(Sha256::digest(
-        format!("{WORKSPACE_RESOURCE_KIND}\n{locator}").as_bytes(),
-    ));
+    let integrity_hash = root.integrity_hash().to_string();
 
     let mut grants = Vec::new();
     for capability in &lease.capabilities {
@@ -161,6 +164,7 @@ pub(crate) fn build_workspace_grants(
             .capability_id
             .cmp(&right.reference.capability_id)
     });
+    root.verify()?;
     Ok(grants)
 }
 
@@ -274,7 +278,10 @@ mod tests {
                 }).collect(),
             ..Default::default()
         };
-        let grants = build_workspace_grants(&lease, Path::new("/original/workspace")).unwrap();
+        let path = std::env::temp_dir().join(format!("peers-workspace-grants-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&path).unwrap();
+        let root = WorkspaceRoot::open(&path).unwrap();
+        let grants = build_workspace_grants(&lease, &root).unwrap();
         assert_eq!(grants.len(), 2);
         for grant in &grants {
             let projected = workspace_resource_ref(&lease.ptid, &lease.device_id,
@@ -288,5 +295,7 @@ mod tests {
                 &grant.reference.capability_id, "/other/workspace"));
         }
         assert_ne!(grants[0].reference.resource_ref, grants[1].reference.resource_ref);
+        drop(root);
+        fs::remove_dir(path).unwrap();
     }
 }

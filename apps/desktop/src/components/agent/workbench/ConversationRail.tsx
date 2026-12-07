@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ConversationWorkspace } from './ConversationWorkspace';
 import { ChatPage } from '../../../pages/ChatPage';
 import { AgentProfilePage } from '../../../pages/AgentProfilePage';
 import { useActiveAgentSlice } from '../useActiveAgentStores';
@@ -59,15 +60,8 @@ export function ConversationRail({
         background: 'var(--pt-reading)',
       }}
     >
-      <div
-        style={{
-          flex: 1,
-          minWidth: 0,
-          minHeight: 0,
-          position: 'relative',
-          display: 'flex',
-        }}
-      >
+      <ConversationWorkspace preferredWidth={panelWidth}
+        panel={currentSurface === 'chat' && panelOpen ? geometry => <WorkbenchPanel geometry={geometry} /> : undefined}>
         <div
           data-pt-agent-chat-frame
           aria-hidden={currentSurface !== 'chat'}
@@ -115,8 +109,7 @@ export function ConversationRail({
             <AtelierPlaceholder agentName={selectedAgent} />
           </div>
         )}
-        {currentSurface === 'chat' && <WorkbenchPanel />}
-      </div>
+      </ConversationWorkspace>
       {currentSurface === 'chat' && <PortalPanel artifactsOnly overlay={portalOverlay} />}
     </main>
   );

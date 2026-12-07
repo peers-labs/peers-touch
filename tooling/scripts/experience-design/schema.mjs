@@ -772,8 +772,11 @@ function validateContract(value, context) {
       assertStringArray(
         action.allowedPlatformAdapters[platform],
         `${itemContext}.allowedPlatformAdapters.${platform}`,
-        { min: 1, ids: true },
+        { ids: true },
       );
+    }
+    if (![...PLATFORMS].some((platform) => action.allowedPlatformAdapters[platform].length > 0)) {
+      fail('ED-CONTRACT-001', `${itemContext}.allowedPlatformAdapters must support at least one platform`);
     }
     assertReferenceArray(
       action.equivalentSurfaceIds,

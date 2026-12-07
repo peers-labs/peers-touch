@@ -9,6 +9,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -110,7 +111,7 @@ func revisionConversationToProto(conversation *domain.Conversation) *model.Conve
 	if conversation == nil {
 		return nil
 	}
-	return &model.Conversation{
+	result := &model.Conversation{
 		ConversationId:        conversation.ConversationID,
 		AgentId:               conversation.AgentID,
 		ActorPtid:             conversation.ActorPTID,
@@ -129,6 +130,10 @@ func revisionConversationToProto(conversation *domain.Conversation) *model.Conve
 		CreatedAt:             timestampOrNil(conversation.CreatedAt),
 		UpdatedAt:             timestampOrNil(conversation.UpdatedAt),
 	}
+	if conversation.ExecutionSelection != nil {
+		result.ExecutionSelection = proto.Clone(conversation.ExecutionSelection).(*model.ExecutionSelection)
+	}
+	return result
 }
 
 func revisionMessageToProto(message *domain.Message) *model.AgentMessage {

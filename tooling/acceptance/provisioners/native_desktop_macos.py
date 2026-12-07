@@ -43,7 +43,9 @@ from tooling.acceptance.core.errors import (
     ProvisioningError,
 )
 from tooling.acceptance.core.evidence_store import source_identity
+from tooling.acceptance.core.lease import NativeConsoleLease
 from tooling.acceptance.drivers.native.base import (
+    LocalNativeInputIdentity,
     MouseAction,
     NativeControlSnapshot,
     NativeInputIsolation,
@@ -51,6 +53,8 @@ from tooling.acceptance.drivers.native.base import (
     NativeOperatorObservation,
     NativeWindowStack,
     admit_local_native_input_mode,
+    local_native_input_authorization,
+    resolve_native_input_mode,
 )
 from tooling.acceptance.drivers.native.macos import MacOSNativeDesktopAdapter
 from tooling.acceptance.drivers.tauri import (
@@ -59,6 +63,7 @@ from tooling.acceptance.drivers.tauri import (
     resolve_smoke_port,
 )
 from .desktop_acceptance_build import DesktopAcceptanceBuild
+from tooling.acceptance.input_owners.installed_inputs import verify_application_bundle
 
 
 NATIVE_WINDOW_READY_TIMEOUT_SECONDS = 30.0
@@ -154,11 +159,18 @@ class NativeDesktopMacOSProvisioner:
             )
         self.source_root = source_root.resolve()
         self._acceptance_binary: Path | None = None
+        self._application_bundle: dict[str, Any] | None = None
         self._required_capabilities: tuple[str, ...] | None = None
         root = state_root or (
             REPO_ROOT / ".local" / "acceptance" / "runtime-cells"
         )
         self.state_path = root / f"{self.contract.cell_id}.json"
+        self._console_lease: NativeConsoleLease | None = None
+        self._input_identity: dict[str, Any] = {}
+        self._previous_console_ref: str | None = None
+        self._local_input_identity: LocalNativeInputIdentity | None = None
+        self._qualifier_session: TauriSession | None = None
+        self._qualifier_cleanup_failed = False
 
     def ready(
         self,
@@ -193,9 +205,13 @@ class NativeDesktopMacOSProvisioner:
                 resource=f"runtime-cell:{self.contract.cell_id}",
             )
 
-        admit_local_native_input_mode(
+        identity = LocalNativeInputIdentity.capture(resolve_native_input_mode(
             os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE"),
-            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"),
+        ))
+        admit_local_native_input_mode(
+            identity.mode.value, identity.isolation.value,
+            execution_policy=identity.execution_policy,
+            operator_authorization=identity.operator_authorization_ref,
         )
         run_id = (
             f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}-"
@@ -205,6 +221,13 @@ class NativeDesktopMacOSProvisioner:
             seconds=self.contract.lease_ttl_seconds
         )
         self._observation_deadline = time.monotonic() + self.contract.lease_ttl_seconds
+        self._local_input_identity = identity
+        self._input_identity = {
+            "input_isolated": identity.isolation is NativeInputIsolation.ISOLATED_GUI_SESSION,
+            "execution_policy": identity.execution_policy,
+            "operator_authorization_ref": identity.operator_authorization_ref,
+            "console_lease_ref": None,
+        }
         self._write_state(
             {
                 "cellId": self.contract.cell_id,
@@ -214,10 +237,23 @@ class NativeDesktopMacOSProvisioner:
             }
         )
         try:
+            if (identity.mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT
+                    and identity.isolation is NativeInputIsolation.SHARED_USER_SESSION):
+                self._console_lease = NativeConsoleLease(run_id, expires_at.timestamp())
+                self._console_lease.acquire()
+                self._input_identity["console_lease_ref"] = self._console_lease.reference
+                self._previous_console_ref = os.environ.get("PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF")
+                os.environ["PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF"] = json.dumps(self._console_lease.reference)
+                self._local_input_identity = replace(
+                    identity, console_lease_json=json.dumps(self._console_lease.reference, sort_keys=True),
+                )
             source = self._source_identity()
             platform_identity, transport, display = self._host_identity()
             adapter, webdriver_port = self._qualified_native_adapter(source, run_id)
+            adapter = replace(adapter, **self._input_identity)
             current = source_identity(self.source_root)
+            if source.application_bundle is not None:
+                verify_application_bundle(source.application_bundle, self._acceptance_binary)
             if (
                 current["commit"] != source.commit
                 or current["workspaceDigest"] != source.workspace_digest
@@ -265,7 +301,23 @@ class NativeDesktopMacOSProvisioner:
                 }
             )
             return manifest
-        except BaseException:
+        except BaseException as error:
+            if self._qualifier_cleanup_failed:
+                if self._console_lease is not None:
+                    self._console_lease.quarantine()
+                self._write_state({
+                    "cellId": self.contract.cell_id, "runId": run_id,
+                    "state": RuntimeCellState.CLEANUP_FAILED.value,
+                    "consoleLeaseRef": self._input_identity.get("console_lease_ref"),
+                    "qualifierPid": self._qualifier_session.process_id if self._qualifier_session else None,
+                    "error": str(error),
+                })
+                self._restore_console_environment()
+                raise
+            if self._console_lease is not None:
+                self._console_lease.release()
+                self._console_lease = None
+                self._restore_console_environment()
             self.state_path.unlink(missing_ok=True)
             raise
 
@@ -289,15 +341,47 @@ class NativeDesktopMacOSProvisioner:
         del tail
         return json.dumps(self.status(), indent=2, sort_keys=True)
 
+    @property
+    def console_lease(self) -> NativeConsoleLease | None:
+        return self._console_lease
+
     def stop(self) -> dict[str, Any]:
         previous = self.status()
+        if previous.get("state") == RuntimeCellState.CLEANUP_FAILED.value:
+            if self._qualifier_cleanup_failed:
+                if self._qualifier_session is None:
+                    raise ProvisioningError("Original native qualifier cleanup owner is unavailable; cleanup remains quarantined")
+                self._qualifier_session.stop()
+            elif self._console_lease is None:
+                raise ProvisioningError("Original native cleanup owner is unavailable; cleanup remains quarantined")
+        if self._console_lease is not None:
+            try:
+                self._console_lease.release()
+            except BaseException:
+                self._write_state({
+                    **previous,
+                    "state": RuntimeCellState.CLEANUP_FAILED.value,
+                })
+                raise
+            self._console_lease = None
+            self._restore_console_environment()
         self.state_path.unlink(missing_ok=True)
+        self._qualifier_session = None
+        self._qualifier_cleanup_failed = False
         return {
             "cellId": self.contract.cell_id,
             "state": RuntimeCellState.CLEANED.value,
             "previousState": previous.get("state"),
             "clean": not self.state_path.exists(),
         }
+
+    def _restore_console_environment(self) -> None:
+        key = "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF"
+        if os.environ.get(key) == json.dumps(self._input_identity.get("console_lease_ref")):
+            if self._previous_console_ref is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = self._previous_console_ref
 
     def _source_identity(self) -> CellSourceIdentity:
         source = source_identity(self.source_root)
@@ -321,6 +405,7 @@ class NativeDesktopMacOSProvisioner:
             binary_sha256=_file_sha256(binary),
             canonical_root=str(self.source_root.resolve()),
             binary_path=str(binary),
+            application_bundle=self._application_bundle,
         )
 
     def _build_acceptance_binary(self) -> Path:
@@ -329,7 +414,9 @@ class NativeDesktopMacOSProvisioner:
             self.source_root,
             binary=Path(override) if override else None,
         )
-        return build.ensure()
+        binary = build.ensure()
+        self._application_bundle = build.application_bundle
+        return binary
 
     def _host_identity(
         self,
@@ -405,9 +492,13 @@ class NativeDesktopMacOSProvisioner:
         source: CellSourceIdentity,
         run_id: str,
     ) -> tuple[CellAdapterIdentity, int]:
+        identity = self._local_input_identity or LocalNativeInputIdentity.capture(
+            resolve_native_input_mode(os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE")),
+        )
         input_mode = admit_local_native_input_mode(
-            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_MODE"),
-            os.environ.get("PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"),
+            identity.mode.value, identity.isolation.value,
+            execution_policy=identity.execution_policy,
+            operator_authorization=identity.operator_authorization_ref,
         )
         if self._acceptance_binary is None:
             raise BlockedError(
@@ -417,21 +508,23 @@ class NativeDesktopMacOSProvisioner:
         webdriver_port = resolve_smoke_port(0)
         launcher = LocalTauriLauncher(
             app_binary=self._acceptance_binary,
+            application_bundle=source.application_bundle,
             port=webdriver_port,
             profile=f"{self.contract.cell_id}-probe",
             environment={
                 "PT_ACCEPTANCE_WINDOW_SLOT": "0",
                 "PT_ACCEPTANCE_WINDOW_COUNT": "1",
                 "PT_ACCEPTANCE_DESKTOP_INPUT_MODE": input_mode.value,
-                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": (
-                    NativeInputIsolation.ISOLATED_GUI_SESSION.value
-                    if input_mode is NativeInputMode.EXCLUSIVE_NATIVE_INPUT
-                    else NativeInputIsolation.SHARED_USER_SESSION.value
-                ),
+                "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": identity.isolation.value,
+                "PT_ACCEPTANCE_EXECUTION_POLICY": identity.execution_policy,
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": identity.operator_authorization_ref,
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": identity.console_lease_json,
             },
+            **({"console_lease": self._console_lease} if self._console_lease is not None else {}),
         )
         session = TauriSession(launcher)
-        adapter = MacOSNativeDesktopAdapter(input_mode)
+        self._qualifier_session = session
+        adapter = MacOSNativeDesktopAdapter(input_mode, input_identity=identity)
         screenshot_root = Path(
             tempfile.mkdtemp(prefix="pt-macos-cell-probe-")
         )
@@ -469,10 +562,13 @@ class NativeDesktopMacOSProvisioner:
                 )
                 log_path = session.log_path
                 process_id = session.process_id
-                cleanup_errors = session.stop()
                 session_stopped = True
-                if cleanup_errors:
-                    raise ProvisioningError("Native qualifier cleanup failed")
+                try:
+                    session.stop()
+                    self._qualifier_session = None
+                except BaseException:
+                    self._qualifier_cleanup_failed = True
+                    raise
                 non_interference = operator.sample(
                     "owned-stop", target_process_id=process_id,
                 )
@@ -605,16 +701,23 @@ class NativeDesktopMacOSProvisioner:
             primary = sys.exc_info()
             try:
                 if not session_stopped:
-                    session.stop()
+                    session_stopped = True
+                    try:
+                        session.stop()
+                        self._qualifier_session = None
+                    except BaseException:
+                        self._qualifier_cleanup_failed = True
+                        raise
             finally:
                 try:
                     if operator is not None:
                         operator.__exit__(*primary)
                 finally:
-                    shutil.rmtree(screenshot_root, ignore_errors=True)
+                    if not self._qualifier_cleanup_failed:
+                        shutil.rmtree(screenshot_root, ignore_errors=True)
                     if log_path is None:
                         log_path = launcher.log_path
-                    if log_path is not None:
+                    if log_path is not None and not self._qualifier_cleanup_failed:
                         log_path.unlink(missing_ok=True)
 
     @classmethod

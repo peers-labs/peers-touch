@@ -7,7 +7,7 @@ description: >
   reports provide evidence, not a replacement for code reading and architectural
   judgment.
 stage: "DELIVER"
-requires: ["open PR"]
+requires: ["explicit PR, commit, git range, or supplied diff"]
 produces: ["review feedback or merge decision"]
 ---
 
@@ -26,7 +26,8 @@ constraints only; do not answer by saying they were read.
 3. **Findings first** - defects, missing evidence, and unresolved questions lead
    the response.
 4. **Fail closed on missing evidence** - invalid diff ranges, unavailable CI,
-   failed knowledge matching, or missing acceptance plans are review findings.
+   failed knowledge matching, or missing required evidence are review findings.
+   A missing optional Plan or task record is not a finding.
 5. **Escalate precisely** - humans handle only owner intent, product/security/
    privacy/compatibility/rollout tradeoffs that accepted sources cannot resolve,
    destructive/irreversible authorization, and hard-rule waivers.
@@ -37,10 +38,12 @@ constraints only; do not answer by saying they were read.
 
 Accept a PR number, PR URL, commit, explicit git range, or supplied diff.
 
-For a local target, first verify the persisted Worktree Binding under
-`AGENTS.md §13.5.1` from the bound root. Review must stop on
-`WORKTREE_IDENTITY_UNAVAILABLE` or `WORKTREE_IDENTITY_MISMATCH`; it must not
-repair identity by switching branches or creating/selecting another worktree.
+For a local target, verify the explicitly selected canonical Git root, current
+branch/HEAD and range endpoints. Read a Plan or task record only when the caller
+supplies its path or task ID. Persisted workflow records are optional; concrete
+runtime operations still require their existing Profile capability and lease.
+An unavailable or mismatched Git target blocks review. Do not repair it by
+switching branches or creating/selecting another worktree.
 
 For a PR:
 
@@ -244,8 +247,9 @@ verify:
 - status, handoff, worker result, and review verdict use current Git/runtime
   facts, explicit obligations, an explicit optional task ID, and fresh
   evidence rather than host identity or historical workflow stores;
-- optional task state is event-first, task-local, revisioned, corruption
-  isolated, and never used as write/runtime/review authority;
+- when a task ID is supplied, its state uses the existing checksum-protected
+  atomic snapshot with revision/CAS, isolates corruption, and never supplies
+  write/runtime/review authority;
 - TRAE integration changes only the explicitly selected root; Skills and Hook
   health are separate, Hook failure is advisory, and stored commands use an
   absolute interpreter with correct quoting;
@@ -373,6 +377,7 @@ Treat these as blocking unless the user explicitly asks for exploratory review:
 |---|---|
 | `debug-statement` | raw `console.log`, `print`, `println!`, `fmt.Println`, `debugPrint`, or equivalent debug output |
 | `secret-exposure` | hardcoded secrets, tokens, passwords, private keys, or credentials |
+| `secret-scan-error` | credential scanning failed; unavailable scanning cannot count as no credentials found |
 | `generated-file-edit` | manual edits to generated `.pb.go`, `.pb.dart`, prost `.rs`, or proto outputs |
 | `proto-first` | shared model or inter-app contract defined outside `model/domain/*.proto` |
 | `mock-api` | No mock frontend-backend collaborative APIs unless explicitly approved |

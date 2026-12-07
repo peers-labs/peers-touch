@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import subprocess
 import threading
 import time
 import unittest
@@ -18,6 +19,7 @@ from tooling.acceptance.gates.station_access.desktop_oauth_native_e2e import (
     DesktopOAuthNativeGate,
     LEGACY_ACCOUNT_LOGIN_PROVIDER_FIELD_SELECTOR,
     OAUTH_AVATAR_URL,
+    auth_anchor_samples_match_contract,
     auth_surface_geometry_matches_contract,
     find_people_scope_respects_client_boundary,
     is_native_tauri_url,
@@ -187,14 +189,79 @@ class DesktopOAuthNativeGateTest(unittest.TestCase):
         evidence["logo"] = None
         self.assertFalse(auth_surface_geometry_matches_contract(evidence))
 
+    def test_auth_layout_requires_the_fixed_anchor_and_token_contour(self) -> None:
+        for field, value in (("logoFilter", "none"), ("tokenContour", "drop-shadow(rgb(0, 0, 0) 0px 0px 8px)")):
+            with self.subTest(field=field):
+                evidence = self._auth_layout()
+                evidence[field] = value
+                self.assertFalse(auth_surface_geometry_matches_contract(evidence))
+        evidence = self._auth_layout()
+        evidence["logo"]["top"] = 72
+        self.assertFalse(auth_surface_geometry_matches_contract(evidence))
+
+    def test_anchor_samples_reject_intermediate_shift_and_missing_frames(self) -> None:
+        sample = {"x": 132, "y": 64, "width": 96, "height": 96,
+                  "viewportWidth": 360, "viewportHeight": 640}
+        self.assertTrue(auth_anchor_samples_match_contract([sample, dict(sample)]))
+        self.assertFalse(auth_anchor_samples_match_contract([sample]))
+        self.assertFalse(auth_anchor_samples_match_contract([sample, {}]))
+        for field in sample:
+            with self.subTest(field=field):
+                moved = {**sample, field: sample[field] + 2}
+                self.assertFalse(auth_anchor_samples_match_contract([sample, moved, sample]))
+
+    def test_actual_sampler_keeps_missing_intermediate_and_final_logo_frames(self) -> None:
+        scripts = {}
+        session = SimpleNamespace(
+            execute_script=lambda script: scripts.update(start=script),
+            execute_async_script=lambda script: scripts.update(finish=script),
+        )
+        DesktopOAuthNativeGate._start_auth_anchor_samples(session)
+        DesktopOAuthNativeGate._finish_auth_anchor_samples(session)
+        harness = r"""
+const vm = require('node:vm');
+const data = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+let missing = false, result, sequence = 0;
+const queue = [];
+const context = {
+  window: {}, innerWidth: 360, innerHeight: 640,
+  document: { querySelector: () => missing ? null : {
+    getBoundingClientRect: () => ({x:132,y:64,width:96,height:96}),
+  }},
+  requestAnimationFrame: callback => { queue.push({id:++sequence,callback}); return sequence; },
+  cancelAnimationFrame: id => { const index=queue.findIndex(row=>row.id===id); if(index>=0)queue.splice(index,1); },
+};
+vm.createContext(context);
+vm.runInContext(data.start, context);
+const frame = () => { const next = queue.shift(); if(next)next.callback(); };
+if (data.mode === 'intermediate') { missing=true; frame(); frame(); frame(); missing=false; }
+frame();
+if (data.mode === 'final') missing=true;
+context.finish = value => { result=value; };
+vm.runInContext('(function(){'+data.finish+'})(finish)', context);
+for(let index=0;result===undefined && index<10;index++)frame();
+if(result===undefined)throw new Error('Original sampler did not finish');
+process.stdout.write(JSON.stringify(result));
+"""
+        for mode in ("stable", "intermediate", "final"):
+            with self.subTest(mode=mode):
+                run = subprocess.run(["node", "-e", harness], input=json.dumps({**scripts, "mode": mode}),
+                                     text=True, capture_output=True, timeout=10, check=True)
+                samples = json.loads(run.stdout)
+                self.assertEqual(auth_anchor_samples_match_contract(samples), mode == "stable")
+                if mode != "stable":
+                    self.assertTrue(any(row.get("missingLogo") for row in samples))
+
     @staticmethod
     def _auth_layout() -> dict[str, object]:
         return {
-            "surface": {"left": 0, "right": 360, "bottom": 640, "centerX": 180},
-            "logo": {"width": 96, "height": 96, "centerX": 180,
+            "surface": {"top": 0, "left": 0, "right": 360, "bottom": 640, "centerX": 180},
+            "logo": {"top": 64, "width": 96, "height": 96, "centerX": 180,
                      "radius": "20px", "border": "0px", "shadow": "none"},
             "logoLoaded": True, "logoSrc": "tauri://localhost/assets/peers-app-icon-original.png",
             "logoAlt": "Peers", "logoFit": "contain", "tokenRadius": "20px",
+            "logoFilter": "drop-shadow(rgb(194, 192, 187) 0px 0px 1px)",
+            "tokenContour": "drop-shadow(rgb(194, 192, 187) 0px 0px 1px)",
             "language": {"left": 12, "height": 28, "centerY": 610, "fontSize": "12px"},
             "station": {"right": 348, "height": 28, "centerY": 610, "fontSize": "12px"},
             "back": {"right": 348}, "footer": {"bottom": 640},

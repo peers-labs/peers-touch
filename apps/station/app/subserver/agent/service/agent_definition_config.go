@@ -45,6 +45,11 @@ func normalizeAgentConfigJSON(raw string) (string, error) {
 			)
 		}
 	}
+	if _, exists := config[agentHookSelectionKey]; exists {
+		if _, err := readAgentHookSelection(raw); err != nil {
+			return "", err
+		}
+	}
 	normalized, err := json.Marshal(config)
 	if err != nil {
 		return "", errcode.New(

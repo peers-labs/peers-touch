@@ -36,6 +36,16 @@ canonical root, path and digest. Native child launch consumes that manifest,
 checks Gate/lease, platform/input mode, current source and executable bytes,
 and never invokes another build. Isolated child environments intentionally
 omit build-only host variables; their absence cannot trigger a child rebuild.
+macOS also consumes the original build receipt's closed application bundle.
+Launching its executable directly can leave macOS responsibility with the IDE;
+placing a binary in `Contents/MacOS` alone does not establish own-app permission.
+The original launcher uses NSWorkspace, retains the actual application callback,
+checks its bundle/executable identity and reads the responsibility PID.
+Package byte, mode, file-set or link drift must fail at both producer reuse and
+consumer launch. A pending callback remains an owned launch obligation.
+The exact retained application's observed termination can close that obligation;
+an accepted termination request cannot. macOS exposes no exit code for this
+launch, so cleanup uses a typed original-PID observation rather than a fake zero.
 Only new, unconfigured run-account profiles receive the committed avatar fixtures.
 Avatar initialization updates `touch_actor.icon` and its timestamp while
 advancing `touch_actor_meta.profile_revision` in the same transaction. Profile

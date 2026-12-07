@@ -285,6 +285,14 @@ fn station_agent_to_desktop(agent: Value) -> Value {
         "version".to_string(),
         normalize_station_i64(field("version", "version")),
     );
+    let version = field("version", "version");
+    desktop.insert(
+        "hookAgentVersion".to_string(),
+        Value::String(match &version {
+            Value::String(value) => value.clone(),
+            _ => version.as_i64().unwrap_or(0).to_string(),
+        }),
+    );
     desktop.insert("createdAt".to_string(), field("created_at", "createdAt"));
     desktop.insert("updatedAt".to_string(), field("updated_at", "updatedAt"));
     normalize_agent_value(Value::Object(desktop))
@@ -306,6 +314,7 @@ fn desktop_agent_config(data: &Value) -> String {
         "thinkingMode",
         "visibility",
         "version",
+        "hookAgentVersion",
         "createdAt",
         "updatedAt",
     ] {
@@ -1043,7 +1052,7 @@ mod tests {
             "version": "2",
             "identity_prompt": "You are precise.",
             "agent_config_prompt": "Use workspace conventions.",
-            "config_json": "{\"openingMessage\":\"Ready\"}"
+            "config_json": "{\"openingMessage\":\"Ready\",\"custom\":{\"enabled\":true,\"labels\":[\"keep\",\"all\"]},\"provider\":\"config-only\"}"
         }));
 
         assert_eq!(mapped["id"], "agent-1");
@@ -1061,11 +1070,30 @@ mod tests {
         assert_eq!(body["agent_id"], "agent-1");
         assert_eq!(body["visibility"], "private");
         assert_eq!(body["version"], 2);
+        assert_eq!(body["provider_id"], "ark");
+        assert_eq!(body["model_name"], "ep-model");
+        assert_eq!(body["effort"], "medium");
         assert_eq!(body["thinking_mode"], "disabled");
         assert_eq!(body["identity_prompt"], "You are precise.");
         assert_eq!(body["agent_config_prompt"], "Use workspace conventions.");
         let config: Value = serde_json::from_str(body["config_json"].as_str().unwrap()).unwrap();
-        assert_eq!(config["openingMessage"], "Ready");
+        assert_eq!(config, json!({
+            "avatar": "",
+            "backgroundColor": "",
+            "isolationEnabled": false,
+            "isolationMode": "shared",
+            "isolationRetentionDays": 7,
+            "workspaceMode": "agent",
+            "allowedRoots": "[]",
+            "tags": "",
+            "pinned": false,
+            "favorite": false,
+            "sortOrder": 0,
+            "openingMessage": "Ready",
+            "openingQuestions": "",
+            "isDefault": false,
+            "custom": {"enabled": true, "labels": ["keep", "all"]}
+        }));
     }
 
     #[test]

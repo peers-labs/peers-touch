@@ -15,7 +15,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/channel/model"
-	"github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
+	"github.com/peers-labs/peers-touch/packages/sdk/go/pluginrpc"
+	channelrpc "github.com/peers-labs/peers-touch/station/app/subserver/channel/pluginrpc"
 )
 
 func buildLarkPlugin(t *testing.T) string {
@@ -75,10 +76,10 @@ func TestLarkPluginBinaryEndToEnd(t *testing.T) {
 	h := &hostHarness{connected: make(chan struct{}, 4)}
 	peer := pluginrpc.NewPeer(stdoutR, stdinW, 8)
 	h.peer = peer
-	peer.Handle(pluginrpc.MethodGetCredential, func(_ context.Context, _ json.RawMessage) (any, error) {
+	peer.Handle(channelrpc.MethodGetCredential, func(_ context.Context, _ json.RawMessage) (any, error) {
 		return &model.CredentialResponse{AppId: "cli_test", AppSecret: "secret"}, nil
 	})
-	peer.Handle(pluginrpc.MethodInboundEvent, func(_ context.Context, params json.RawMessage) (any, error) {
+	peer.Handle(channelrpc.MethodInboundEvent, func(_ context.Context, params json.RawMessage) (any, error) {
 		var ev model.NormalizedInboundEvent
 		if err := protojson.Unmarshal(params, &ev); err != nil {
 			return nil, err
@@ -88,7 +89,7 @@ func TestLarkPluginBinaryEndToEnd(t *testing.T) {
 		h.mu.Unlock()
 		return &model.InboundAck{State: model.InboundAckState_INBOUND_ACK_STATE_ACCEPTED}, nil
 	})
-	peer.Handle(pluginrpc.MethodConnectionStatus, func(_ context.Context, params json.RawMessage) (any, error) {
+	peer.Handle(channelrpc.MethodConnectionStatus, func(_ context.Context, params json.RawMessage) (any, error) {
 		var report model.ConnectionStatusReport
 		if err := protojson.Unmarshal(params, &report); err != nil {
 			return nil, err
@@ -125,7 +126,7 @@ func TestLarkPluginBinaryEndToEnd(t *testing.T) {
 		t.Fatalf("bad handshake: %+v", info)
 	}
 
-	if _, err := peer.Call(ctx, pluginrpc.MethodBindingStart, &model.BindingStartRequest{
+	if _, err := peer.Call(ctx, channelrpc.MethodBindingStart, &model.BindingStartRequest{
 		BindingId:     "binding-1",
 		ProviderKind:  "lark",
 		ProviderAppId: "cli_test",
@@ -157,7 +158,7 @@ func TestLarkPluginBinaryEndToEnd(t *testing.T) {
 		return len(replies) >= 1
 	})
 
-	if _, err := peer.Call(ctx, pluginrpc.MethodDeliver, &model.DeliveryRequest{
+	if _, err := peer.Call(ctx, channelrpc.MethodDeliver, &model.DeliveryRequest{
 		DeliveryId:     "del-1",
 		BindingId:      "binding-1",
 		TargetChatId:   "oc_1",
@@ -180,7 +181,7 @@ func TestLarkPluginBinaryEndToEnd(t *testing.T) {
 		t.Fatalf("sent content mismatch: %q", deliveries[0].body)
 	}
 
-	if _, err := peer.Call(ctx, pluginrpc.MethodBindingStop, &model.BindingStopRequest{
+	if _, err := peer.Call(ctx, channelrpc.MethodBindingStop, &model.BindingStopRequest{
 		BindingId: "binding-1",
 	}); err != nil {
 		t.Fatalf("bindingStop: %v", err)

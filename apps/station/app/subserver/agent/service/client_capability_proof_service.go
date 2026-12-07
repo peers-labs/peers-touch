@@ -12,6 +12,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	touchmodel "github.com/peers-labs/peers-touch/station/frame/touch/model"
 	"google.golang.org/protobuf/proto"
+	"gorm.io/gorm"
 )
 
 const (
@@ -34,6 +35,13 @@ type VerifiedCapabilityCommand struct {
 type DeviceSigningKeyResolver interface {
 	ResolveSigningKey(
 		context.Context,
+		string,
+		string,
+		string,
+	) (*touchmodel.VerifiedActorDeviceSigningKey, error)
+	ResolveSigningKeyInTransaction(
+		context.Context,
+		*gorm.DB,
 		string,
 		string,
 		string,

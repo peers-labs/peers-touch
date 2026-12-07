@@ -6,6 +6,10 @@
   "owners": [
     "apps/desktop/src/index.css",
     "apps/desktop/src/pages/login/**",
+    "apps/desktop/src/hooks/useWindowSurface.ts",
+    "apps/desktop/src-tauri/src/application/window_sizing.rs",
+    "apps/desktop/src-tauri/src/application/window_frame.rs",
+    "apps/desktop/src-tauri/src/application/window_presentation.rs",
     "apps/desktop/src/services/accessGate.ts",
     "apps/desktop/src-tauri/src/application/station_binding/**",
     "apps/desktop/src-tauri/src/application/auth/**",
@@ -42,7 +46,8 @@
       "Desktop and Mobile leave the Access Gate only after the canonical decision is granted",
       "Desktop GitHub and Google actions expose opening, waiting, cancellation, initialization, success, and retry inside the original fixed-size provider action at wide and narrow window sizes",
       "native Desktop GitHub and Google login starts return an authorization URL and loopback session while the Access Gate is unauthenticated",
-      "a native Desktop OAuth callback restores the authenticated actor identity"
+      "a native Desktop OAuth callback restores the authenticated actor identity",
+      "native macOS Auth-to-Ready window motion keeps the original loading Logo at the painted content center and native scale, with a continuous background until destination paint"
     ]
   },
   "negative": [

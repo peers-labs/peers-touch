@@ -48,7 +48,6 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
-	providercli "github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 )
@@ -360,7 +359,6 @@ type ProviderService struct {
 	cachingService    *PromptCachingService
 	httpClient        *http.Client
 	providerTimeout   time.Duration
-	cliExecutor       *providercli.Executor
 	admissionResolver *RuntimeAdmissionResolver
 }
 
@@ -370,19 +368,12 @@ func NewProviderService(cachingService *PromptCachingService) *ProviderService {
 		cachingService:    cachingService,
 		httpClient:        &http.Client{},
 		providerTimeout:   providerHTTPTimeout,
-		cliExecutor:       providercli.NewExecutor(providercli.NewWorkspaceManager("")),
 		admissionResolver: NewRuntimeAdmissionResolver(NewProviderConfigService(), NewModelConfigService()),
 	}
 }
 
 func (s *ProviderService) SetAdmissionResolver(resolver *RuntimeAdmissionResolver) {
 	s.admissionResolver = resolver
-}
-
-// CLIExecutor exposes the CLI executor so wiring can attach the per-actor
-// managed runtime resolver.
-func (s *ProviderService) CLIExecutor() *providercli.Executor {
-	return s.cliExecutor
 }
 
 // ---------------------------------------------------------------------------
@@ -463,6 +454,9 @@ func (s *ProviderService) Call(ctx context.Context, req *ProviderCallRequest) (*
 			nil,
 		)
 	}
+	if provider.RuntimeKind != "http" {
+		return nil, errcode.NewRuntimeIncompatibleCapability("model-call", "native_agent_requires_runtime_execution")
+	}
 	if !ProviderRuntimeAdvertised(provider.RuntimeKind, provider.Protocol) {
 		return nil, errcode.NewRuntimeUnavailable(
 			runtimeKindForUnavailableProvider(provider.RuntimeKind),
@@ -486,7 +480,7 @@ func (s *ProviderService) Call(ctx context.Context, req *ProviderCallRequest) (*
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
 			"provider protocol is not supported by the active Agent profile", protocolErr)
 	}
-	if len(req.ToolObservations) > 0 && providerType != providerTypeOpenAI {
+	if len(req.ToolObservations) > 0 && !providerSupportsReceiptMedia(provider.Protocol) {
 		return nil, toolObservationError("the current adapter cannot consume receipt-bound media")
 	}
 	reasoningSupported := false
@@ -502,12 +496,6 @@ func (s *ProviderService) Call(ctx context.Context, req *ProviderCallRequest) (*
 	model := req.Model
 	if model == "" {
 		model = provider.CheckModel
-	}
-	if model == "" && providerType == providerRuntimeCLI {
-		model = EffectiveProviderRuntimeConfig(
-			providerCatalog(provider),
-			provider,
-		).GetDefaultModel()
 	}
 	thinkingMode, modeErr := normalizeThinkingMode(req.ThinkingMode)
 	if modeErr != nil {
@@ -564,90 +552,22 @@ func (s *ProviderService) Call(ctx context.Context, req *ProviderCallRequest) (*
 
 	// Step 5 — Dispatch under the provider-attempt deadline. The request
 	// context is the cancellation authority for the upstream HTTP operation.
+	adapter, available := providerAdapters.resolve(provider.Protocol)
+	if !available {
+		return nil, errcode.NewRuntimeUnavailable("direct_model", "provider_adapter_not_loaded")
+	}
+	invocation := providerInvocation{
+		provider: provider, request: req, model: model, baseURL: baseURL, apiKey: apiKey,
+		thinkingMode: string(dispatchThinkingMode), maxOutputTokens: maxOutputTokens,
+	}
+	// Adapter entry points receive the normalized, admitted thinking mode.
+	admittedRequest := *req
+	admittedRequest.ThinkingMode = dispatchThinkingMode
+	invocation.request = &admittedRequest
 	resp, err := s.callWithProviderDeadline(
 		ctx,
 		func(providerCtx context.Context) (*ProviderCallResponse, error) {
-			switch providerType {
-			case providerRuntimeCLI:
-				if len(req.Attachments) > 0 {
-					return nil, errcode.NewRuntimeIncompatibleCapability(
-						"attachments",
-						"cli_provider_does_not_support_binary_attachments",
-					)
-				}
-				return s.callCLI(providerCtx, provider, req, model)
-			case providerTypeOllama:
-				if baseURL == "" {
-					baseURL = "http://127.0.0.1:11434"
-				}
-				return s.callOllama(
-					providerCtx,
-					baseURL,
-					model,
-					req.SystemPrompt,
-					req.Messages,
-					req.Attachments,
-					dispatchThinkingMode,
-					maxOutputTokens,
-					req.Tools,
-					req.DeltaSink,
-				)
-
-			case providerTypeAnthropic:
-				if baseURL == "" {
-					baseURL = "https://api.anthropic.com"
-				}
-
-				// Apply prompt caching for Anthropic providers.
-				var cachingResult *PromptCachingResult
-				if s.cachingService != nil {
-					cachingResult = s.cachingService.Apply(
-						providerCtx,
-						req.SystemPrompt,
-						req.Messages,
-						providerType,
-					)
-				}
-
-				return s.callAnthropic(
-					providerCtx,
-					baseURL,
-					apiKey,
-					model,
-					req.SystemPrompt,
-					req.Messages,
-					req.Attachments,
-					cachingResult,
-					maxOutputTokens,
-					req.DeltaSink,
-				)
-
-			default:
-				// OpenAI-compatible is the default fallback.
-				if baseURL == "" {
-					return nil, errcode.New(
-						errcode.AgentProviderFailed,
-						http.StatusBadGateway,
-						"provider base_url is empty for openai-compatible provider",
-						nil,
-					)
-				}
-				return s.callOpenAI(
-					providerCtx,
-					baseURL,
-					apiKey,
-					model,
-					req.SystemPrompt,
-					req.Messages,
-					req.Attachments,
-					req.Effort,
-					dispatchThinkingMode,
-					maxOutputTokens,
-					req.Tools,
-					req.DeltaSink,
-					req.ToolObservations,
-				)
-			}
+			return adapter.call(providerCtx, s, invocation)
 		},
 	)
 
@@ -676,131 +596,6 @@ func (s *ProviderService) Call(ctx context.Context, req *ProviderCallRequest) (*
 		req.ProviderID, resp.Model, resp.InputTokens, resp.OutputTokens, resp.CacheHit)
 
 	return resp, nil
-}
-
-func (s *ProviderService) callCLI(
-	ctx context.Context,
-	provider *persistence.AgentProvider,
-	req *ProviderCallRequest,
-	model string,
-) (*ProviderCallResponse, error) {
-	if provider == nil || s.cliExecutor == nil {
-		return nil, errcode.NewRuntimeUnavailable(
-			"direct_model",
-			"cli_executor_unavailable",
-		)
-	}
-	registered := providerCatalog(provider)
-	if registered == nil ||
-		!strings.EqualFold(strings.TrimSpace(registered.RuntimeKind), providerRuntimeCLI) ||
-		!strings.EqualFold(strings.TrimSpace(registered.Protocol), providerRuntimeCLI) ||
-		len(registered.CLIArgv) == 0 {
-		return nil, errcode.NewRuntimeUnavailable(
-			"direct_model",
-			"cli_adapter_not_registered",
-		)
-	}
-	if len(req.Tools) > 0 {
-		return nil, errcode.NewRuntimeIncompatibleCapability(
-			"native-tools",
-			"cli_provider_does_not_support_native_tools",
-		)
-	}
-
-	runtimeConfig, err := readProviderRuntimeConfig(registered, provider)
-	if err != nil {
-		return nil, err
-	}
-	credentialOwner := provider
-	if provider.BackendProviderID != "" {
-		// Resolve again at dispatch so source deletion, disablement and grant
-		// withdrawal cannot reuse an earlier admission decision.
-		providers := NewProviderConfigService()
-		if err := providers.Authorize(ctx, req.UserID, provider, model); err != nil {
-			return nil, err
-		}
-		credentialOwner, err = providers.CLIBackend(ctx, provider)
-		if err != nil {
-			return nil, err
-		}
-	}
-	apiKey, credentialErr := providerCredentialAPIKey(credentialOwner)
-	if credentialErr != nil {
-		return nil, errcode.NewProviderCredentialMissing(provider.Name)
-	}
-	systemPrompt := req.SystemPrompt
-	if runtimeConfig.GlobalPrompt != "" {
-		systemPrompt = runtimeConfig.GlobalPrompt + "\n\n" + systemPrompt
-	}
-	result, err := s.cliExecutor.Execute(ctx, &providercli.ExecuteRequest{
-		ActorPTID:      req.UserID,
-		AgentID:        req.AgentID,
-		ConversationID: req.ConversationID,
-		Provider:       provider.Name,
-		Model:          model,
-		Effort:         req.Effort,
-		Command:        registered.CLIArgv,
-		StartupArgs:    runtimeConfig.GetStartupArgs(),
-		Environment:    runtimeConfig.GetEnvironment(),
-		Credentials:    cliCredentialEnvironment(registered, apiKey),
-		BackendURL:     credentialOwner.BaseURL,
-		Timeout: time.Duration(
-			runtimeConfig.GetTimeoutSeconds(),
-		) * time.Second,
-		SystemPrompt: systemPrompt,
-		Messages:     req.Messages,
-		AllowedRoots: req.AllowedRoots,
-	}, func(deltaCtx context.Context, delta providercli.Delta) error {
-		if req.DeltaSink == nil {
-			return nil
-		}
-		return req.DeltaSink(deltaCtx, ProviderDelta{
-			Type:    delta.Type,
-			Content: delta.Content,
-		})
-	})
-	if err != nil {
-		switch {
-		case providercli.IsFailureKind(err, providercli.FailureInvalidCommand):
-			return nil, errcode.New(
-				errcode.AgentInvalidRequest,
-				http.StatusBadRequest,
-				"CLI provider command is invalid",
-				err,
-			)
-		case providercli.IsFailureKind(err, providercli.FailureBinaryMissing):
-			return nil, errcode.NewRuntimeUnavailable(
-				"direct_model",
-				"cli_binary_missing",
-			)
-		case providercli.IsFailureKind(err, providercli.FailureTimeout):
-			deadline, ok := ctx.Deadline()
-			if !ok {
-				deadline = time.Now().UTC()
-			}
-			return nil, errcode.NewProviderTimeout(provider.Name, model, deadline)
-		case providercli.IsFailureKind(err, providercli.FailureExit):
-			return nil, errcode.NewRuntimeUnavailable(
-				"direct_model",
-				"cli_execution_failed",
-			)
-		case providercli.IsFailureKind(err, providercli.FailureEmptyResponse):
-			return nil, errcode.NewRuntimeUnavailable(
-				"direct_model",
-				"cli_empty_response",
-			)
-		default:
-			return nil, err
-		}
-	}
-
-	return &ProviderCallResponse{
-		Content:      result.Content,
-		Model:        model,
-		Provider:     provider.Name,
-		FinishReason: "stop",
-		Streamed:     result.Streamed,
-	}, nil
 }
 
 func validateExpectedProviderAuthority(
@@ -920,18 +715,11 @@ func providerThinkingControl(providerID string, modelID string) string {
 }
 
 func explicitProviderType(protocol string) (string, error) {
-	switch strings.ToLower(strings.TrimSpace(protocol)) {
-	case "openai-compatible", "openai":
-		return providerTypeOpenAI, nil
-	case providerTypeAnthropic:
-		return providerTypeAnthropic, nil
-	case providerTypeOllama:
-		return providerTypeOllama, nil
-	case providerRuntimeCLI:
-		return providerRuntimeCLI, nil
-	default:
+	adapter, ok := providerAdapters.resolve(protocol)
+	if !ok {
 		return "", fmt.Errorf("unsupported provider protocol %q", protocol)
 	}
+	return adapter.kind, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -940,7 +728,11 @@ func explicitProviderType(protocol string) (string, error) {
 
 func extractProviderConfig(provider *persistence.AgentProvider) (baseURL, apiKey string, err error) {
 	baseURL = effectiveHTTPProviderBaseURL(provider)
-	apiKey, err = providerCredentialAPIKey(provider)
+	if strings.HasPrefix(provider.Protocol, "plugin:") {
+		_, err = providerCredentialState(provider)
+	} else {
+		apiKey, err = providerCredentialAPIKey(provider)
+	}
 	return baseURL, strings.TrimSpace(apiKey), err
 }
 
@@ -1673,6 +1465,7 @@ func (s *ProviderService) callAnthropic(
 	baseURL, apiKey, model string,
 	systemPrompt string,
 	messages []domain.Message,
+	tools []*domain.ToolDefinition,
 	attachments []AdmittedAttachment,
 	cachingResult *PromptCachingResult,
 	maxOutputTokens int,
@@ -1687,6 +1480,13 @@ func (s *ProviderService) callAnthropic(
 		"model":      model,
 		"max_tokens": maxOutputTokens,
 	}
+	nativeTools, err := toAnthropicTools(tools)
+	if err != nil {
+		return nil, err
+	}
+	if len(nativeTools) != 0 {
+		body["tools"] = nativeTools
+	}
 
 	if cachingResult != nil && len(attachments) == 0 {
 		// Use cache-annotated system and messages from the caching service.
@@ -1698,7 +1498,10 @@ func (s *ProviderService) callAnthropic(
 		if systemPrompt != "" {
 			body["system"] = systemPrompt
 		}
-		apiMessages := s.toAnthropicMessages(messages)
+		apiMessages, err := toAnthropicMessages(messages)
+		if err != nil {
+			return nil, err
+		}
 		if err := applyAnthropicAttachments(apiMessages, attachments); err != nil {
 			return nil, err
 		}
@@ -1738,15 +1541,10 @@ func (s *ProviderService) callAnthropic(
 		}
 	}
 
-	limited := io.LimitReader(resp.Body, maxResponseBytes)
-
 	var data struct {
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-		Model      string `json:"model"`
-		StopReason string `json:"stop_reason"`
+		Content    []anthropicContentBlock `json:"content"`
+		Model      string                  `json:"model"`
+		StopReason string                  `json:"stop_reason"`
 		Usage      struct {
 			InputTokens          int `json:"input_tokens"`
 			OutputTokens         int `json:"output_tokens"`
@@ -1754,11 +1552,31 @@ func (s *ProviderService) callAnthropic(
 		} `json:"usage"`
 	}
 
-	if err := json.NewDecoder(limited).Decode(&data); err != nil {
+	// Finish the bounded transport read before classifying the native envelope.
+	// A truncated HTTP body retains its transport error; malformed complete JSON
+	// must not be retried as a transient provider failure.
+	responseBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil {
 		return nil, err
 	}
+	if len(responseBytes) > maxResponseBytes {
+		return nil, &providerResponseFormatError{message: "anthropic response exceeds size limit"}
+	}
+	if err := json.Unmarshal(responseBytes, &data); err != nil || len(data.Content) == 0 {
+		return nil, &providerResponseFormatError{message: "invalid anthropic response envelope"}
+	}
 
-	if len(data.Content) == 0 || strings.TrimSpace(data.Content[0].Text) == "" {
+	toolCalls, err := providerAnthropicToolCalls(data.Content)
+	if err != nil {
+		return nil, err
+	}
+	var content strings.Builder
+	for _, block := range data.Content {
+		if block.Type == "text" {
+			content.WriteString(block.Text)
+		}
+	}
+	if strings.TrimSpace(content.String()) == "" && len(toolCalls) == 0 {
 		return nil, errcode.New(errcode.AgentProviderFailed, http.StatusBadGateway,
 			"empty anthropic response", nil)
 	}
@@ -1766,7 +1584,8 @@ func (s *ProviderService) callAnthropic(
 	cacheHit := data.Usage.CacheReadInputTokens > 0
 
 	return &ProviderCallResponse{
-		Content:      data.Content[0].Text,
+		Content:      content.String(),
+		ToolCalls:    toolCalls,
 		Model:        data.Model,
 		InputTokens:  data.Usage.InputTokens,
 		OutputTokens: data.Usage.OutputTokens,
@@ -1814,8 +1633,17 @@ func (s *ProviderService) callAnthropicStream(
 	var finishReason string
 	var inputTokens int
 	var outputTokens int
+	var nativeTools anthropicStreamTools
 	scanner := bufio.NewScanner(io.LimitReader(resp.Body, maxResponseBytes))
 	scanner.Buffer(make([]byte, 0, 64*1024), maxResponseBytes)
+	unterminatedFrame := false
+	scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		advance, token, err := bufio.ScanLines(data, atEOF)
+		if token != nil {
+			unterminatedFrame = advance > 0 && data[advance-1] != '\n'
+		}
+		return advance, token, err
+	})
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, ":") {
@@ -1825,6 +1653,12 @@ func (s *ProviderService) callAnthropicStream(
 			continue
 		}
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if err := nativeTools.consume(data); err != nil {
+			if transportErr := scanner.Err(); unterminatedFrame && transportErr != nil {
+				return nil, transportErr
+			}
+			return nil, err
+		}
 		delta, parsedModel, parsedFinishReason, parsedInputTokens, parsedOutputTokens, ok := parseAnthropicStreamDelta(data)
 		if parsedModel != "" {
 			model = parsedModel
@@ -1851,13 +1685,18 @@ func (s *ProviderService) callAnthropicStream(
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(content.String()) == "" {
+	toolCalls, err := nativeTools.result()
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(content.String()) == "" && len(toolCalls) == 0 {
 		return nil, errcode.New(errcode.AgentProviderFailed, http.StatusBadGateway,
 			"empty anthropic stream response", nil)
 	}
 
 	return &ProviderCallResponse{
 		Content:      content.String(),
+		ToolCalls:    toolCalls,
 		Model:        model,
 		InputTokens:  inputTokens,
 		OutputTokens: outputTokens,
@@ -2231,45 +2070,6 @@ func orderedProviderToolCalls(calls map[int]*openAIToolCall) ([]ProviderToolCall
 		ordered = append(ordered, *calls[index])
 	}
 	return providerToolCalls(ordered)
-}
-
-// toAnthropicMessages converts domain messages to Anthropic's content-block
-// format required by the Messages API. Each message carries its content in
-// an array of typed blocks: [{"type":"text","text":"..."}].
-//
-// Changelog:
-// 2026-04-11 — Added: the previous code used toAPIMessages for non-cached
-//
-//	Anthropic calls, producing {"role","content":string} which is incompatible
-//	with the Anthropic Messages API's required content-block format (Bug 2).
-func (s *ProviderService) toAnthropicMessages(messages []domain.Message) []map[string]any {
-	out := make([]map[string]any, 0, len(messages))
-
-	for _, m := range messages {
-		content := strings.TrimSpace(m.Content)
-		if content == "" {
-			continue
-		}
-
-		role := "user"
-		switch m.Role {
-		case domain.MessageRoleAssistant:
-			role = "assistant"
-		case domain.MessageRoleTool:
-			role = "user"
-		default:
-			role = "user"
-		}
-
-		out = append(out, map[string]any{
-			"role": role,
-			"content": []any{
-				map[string]any{"type": "text", "text": content},
-			},
-		})
-	}
-
-	return out
 }
 
 func applyOllamaAttachments(

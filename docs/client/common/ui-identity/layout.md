@@ -42,6 +42,12 @@ Rules:
 
 ### 3.1 Symmetry And Repeated Row Tracks
 
+- Follow the [space-stability and visual-anchor principle](../../../architecture/platform/client/ui-system/prototype/self-training-methodology.md#2-自训练宪章硬规则).
+  A task flow declares its primary visual anchors and their containing frame.
+  At a fixed viewport, their position and size remain unchanged through loading,
+  state changes, failure, recovery, content growth and internal scrolling.
+  Arrange changing content within that common layout; do not recenter each phase
+  independently. Viewport changes apply one shared adaptation across all phases.
 - Same-purpose opposed insets are equal. Centered subjects and controls sit
   on the declared center axis; side-anchored surfaces inherit their source
   edge. Deliberate asymmetry requires a named content or platform reason.
@@ -60,7 +66,9 @@ Rules:
   change; they must not compress primary text into one-character columns.
 - Verification compares corresponding axes and opposed spacing within
   1 CSS pixel across wide/narrow, mixed action sets, multiline content,
-  metadata expansion and state transitions. Also inspect real screenshots
+  metadata expansion and state transitions. Compare each primary anchor's
+  x/y/width/height within 1 CSS pixel at a fixed viewport, including transition
+  frames and internal scrolling. Also inspect real screenshots
   for optical balance; do not encode literal screenshot coordinates.
 
 ### 3.2 Multi-phase overlay geometry

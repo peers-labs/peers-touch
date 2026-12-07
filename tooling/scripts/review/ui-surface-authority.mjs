@@ -3,7 +3,9 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifySurfaceAdapters } from './ui-surface-adapters.mjs';
-import { containedFile, readSourceFile, reject, surfaceSourceFiles, withSourceReadScope } from './ui-surface-source.mjs';
+import {
+  containedFile, readSource, reject, sourceContentDigest, surfaceSourceFiles, withCurrentSource,
+} from './ui-surface-source.mjs';
 import { verifySurfaceStyles } from './ui-surface-styles.mjs';
 import { philosophyReviewCurrent, validatePhilosophyReview } from './ui-surface-philosophy.mjs';
 
@@ -23,7 +25,7 @@ function exactKeys(value, keys, label) {
 export function readSurfaceLedger(root = sourceRoot, { optional = false, text } = {}) {
   const full = path.join(root, SURFACE_LEDGER);
   if (!fs.existsSync(full) && optional) return [];
-  const blocks = [...(text ?? fs.readFileSync(containedFile(root, SURFACE_LEDGER), 'utf8')).matchAll(marker)];
+  const blocks = [...(text ?? readSource(root, SURFACE_LEDGER, 'utf8')).matchAll(marker)];
   if (blocks.length !== 1) reject('UI_SURFACE_LEDGER_INVALID', 'expected one authority block');
   let ledger;
   try { ledger = JSON.parse(blocks[0][1]); }
@@ -57,7 +59,8 @@ export function readSurfaceLedger(root = sourceRoot, { optional = false, text } 
     }
     for (const [role, host] of Object.entries({ prototype: surface.prototype, production: surface.production })) {
       exactKeys(host, ['adapter', 'symbol', 'entryChain', 'allowedSlotTags',
-        ...(Object.hasOwn(host, 'resources') ? ['resources'] : [])], `${role} host`);
+        ...(Object.hasOwn(host, 'resources') ? ['resources'] : []),
+        ...(Object.hasOwn(host, 'contextPaths') ? ['contextPaths'] : [])], `${role} host`);
       if (host.resources !== undefined) {
         if (!Array.isArray(host.resources)) reject('UI_SURFACE_LEDGER_INVALID', `${role} resources`);
         for (const relative of host.resources) containedFile(root, relative);
@@ -67,6 +70,18 @@ export function readSurfaceLedger(root = sourceRoot, { optional = false, text } 
         reject('UI_SURFACE_LEDGER_INVALID', `${surface.id} ${role} chain`);
       }
       for (const relative of host.entryChain) containedFile(root, relative);
+      if (Object.hasOwn(host, 'contextPaths')) {
+        if (role !== 'production' || !Array.isArray(host.contextPaths)
+          || new Set(host.contextPaths).size !== host.contextPaths.length) {
+          reject('UI_SURFACE_LEDGER_INVALID', `${surface.id} projection context`);
+        }
+        for (const relative of host.contextPaths) {
+          if (typeof relative !== 'string' || !relative.startsWith('apps/')) {
+            reject('UI_SURFACE_OWNER_INVALID', String(relative));
+          }
+          containedFile(root, relative);
+        }
+      }
     }
     if (!surface.prototype.adapter.startsWith('packages/prototypes/')
       || !surface.production.adapter.startsWith('apps/')) {
@@ -129,13 +144,12 @@ export function readSurfaceLedger(root = sourceRoot, { optional = false, text } 
   return ledger.surfaces;
 }
 
-export function surfaceSourceDigest(root, surface) {
-  const files = surfaceSourceFiles(root, surface);
+export function surfaceSourceDigest(root, surface, discovery) {
+  const files = surfaceSourceFiles(root, surface, discovery);
   const { status, confirmation, feedback, ...contract } = surface;
   return digest({
     contract,
-    sources: files.map(relative => [relative, createHash('sha256')
-      .update(readSourceFile(root, relative)).digest('hex')]),
+    sources: files.map(relative => [relative, sourceContentDigest(root, relative)]),
   });
 }
 
@@ -148,6 +162,10 @@ export function surfaceContext(root, targets, { optional = false } = {}) {
       ['prototype-entry', surface.prototype.entryChain.slice(0, -1)],
       ['production-entry', surface.production.entryChain.slice(0, -1)],
       ['production-resource', surface.production.resources ?? []],
+      // A slot's business projection is not a presentation adapter. Explicit
+      // context maps it to the same review round without inventing an import
+      // chain or granting it a second rendering contract.
+      ['production-projection', surface.production.contextPaths ?? []],
     ].filter(([, paths]) => paths.some(relative => targets.some(target =>
       target === relative || target.startsWith(relative.endsWith('/') ? relative : `${relative}/`)
       || relative.startsWith(target.endsWith('/') ? target : `${target}/`))));
@@ -170,7 +188,7 @@ export function surfaceContext(root, targets, { optional = false } = {}) {
 }
 
 export function verifySurfaceAuthority(root = sourceRoot, { surfaceIds } = {}) {
-  return withSourceReadScope(() => verifyCurrentSurfaceAuthority(root, surfaceIds));
+  return withCurrentSource(root, () => verifyCurrentSurfaceAuthority(root, surfaceIds));
 }
 
 function verifyCurrentSurfaceAuthority(root, surfaceIds) {
@@ -178,8 +196,9 @@ function verifyCurrentSurfaceAuthority(root, surfaceIds) {
   if (surfaceIds && surfaces.length !== new Set(surfaceIds).size) reject('UI_SURFACE_UNKNOWN', surfaceIds.join(','));
   verifySurfaceAdapters(root, surfaces);
   verifySurfaceStyles(root, surfaces);
+  const discovery = { dependencyImports: new Map() };
   const results = surfaces.map(surface => {
-    const currentDigest = surfaceSourceDigest(root, surface);
+    const currentDigest = surfaceSourceDigest(root, surface, discovery);
     if (!['confirmed', 'landed'].includes(surface.status) || !surface.confirmation) {
       reject('UI_SURFACE_CONFIRMATION_REQUIRED', `${surface.id}: review the prototype and record user confirmation or philosophy-based Agent admission`);
     }

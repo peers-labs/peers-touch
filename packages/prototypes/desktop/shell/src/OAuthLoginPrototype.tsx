@@ -1,18 +1,43 @@
-import { useState } from 'react';
-import { Button, Segmented, UIProvider, northStarVariables } from '@peers-touch/ui';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Button, Segmented, UIProvider, createFeedbackChannel, northStarVariables } from '@peers-touch/ui';
 import { AuthBootPreview, authTranslate } from '@peers-touch/ui-composite/auth';
 import peersAppIcon from '../../../../../apps/desktop/src/assets/peers-app-icon.png';
 import { authScenarios, useAuthPrototype } from './auth/authPrototypeModel';
 import { AuthPrototypeSurface } from './auth/AuthPrototypeSurface';
 import './auth/authReview.css';
 
+/** A real viewport gives the unchanged feedback/overlay primitives their window boundary. */
+function AuthReviewWindow({ size, children }: { size: string; children: ReactNode }) {
+  const [previewDocument, setPreviewDocument] = useState<Document | null>(null);
+  useEffect(() => {
+    if (!previewDocument) return;
+    const styles = previewDocument.createElement('div');
+    previewDocument.head.append(styles);
+    const sync = () => styles.replaceChildren(...Array.from(
+      document.head.querySelectorAll('style, link[rel="stylesheet"]'),
+      element => element.cloneNode(true),
+    ));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true });
+    return () => { observer.disconnect(); styles.remove(); };
+  }, [previewDocument]);
+  return <iframe className="auth-review-window" data-size={size} data-pt-prototype-login-card
+    title="登录窗口预览" srcDoc="<!doctype html><html><head><style>html,body{height:100%;margin:0}body{overflow:hidden}</style></head><body></body></html>"
+    onLoad={event => setPreviewDocument(event.currentTarget.contentDocument)}>
+    {previewDocument && createPortal(children, previewDocument.body)}
+  </iframe>;
+}
+
 /** Mock-only driver. All product UI is owned by the shared AuthSurface. */
 export function OAuthLoginPrototype({ onComplete }: { onComplete: () => void }) {
   const { driver, dispatch, intents } = useAuthPrototype();
   const [dark, setDark] = useState(new URLSearchParams(window.location.search).get('theme') === 'dark');
-  const [narrow, setNarrow] = useState(false);
+  const [windowSize, setWindowSize] = useState<'standard' | 'narrow' | 'small'>('standard');
   const [failure, setFailure] = useState('oauthStationError');
   const [boot, setBoot] = useState(false);
+  const [feedback] = useState(createFeedbackChannel);
   const m = driver.model;
   const busy = ['opening', 'waiting', 'initializing'].includes(m.oauth.phase) || m.pending || m.view === 'registry';
   return (
@@ -20,18 +45,21 @@ export function OAuthLoginPrototype({ onComplete }: { onComplete: () => void }) 
       className="auth-review-root">
       <div className="auth-review" data-pt-prototype-auth>
         <div className="auth-review-stage">
-          <div className="auth-review-caption"><span>DESKTOP · AUTH</span><span>{narrow ? '320 × 440' : '360 × 640'}</span></div>
-          <div className="auth-review-window" data-narrow={narrow} data-pt-prototype-login-card>
+          <div className="auth-review-caption"><span>DESKTOP · AUTH</span><span>{windowSize === 'standard' ? '360 × 640' : windowSize === 'narrow' ? '320 × 640' : '320 × 440'}</span></div>
+          <AuthReviewWindow size={windowSize}>
+            <UIProvider theme={dark ? 'dark' : 'light'} feedback={feedback}
+              style={northStarVariables(dark ? 'dark' : 'light', { material: 'flat' })} className="auth-review-viewport">
             {boot ? <AuthBootPreview iconUrl={peersAppIcon} theme={dark ? 'dark' : 'light'} /> : <AuthPrototypeSurface model={m} intents={{
               ...intents, onAction: action => action === 'enter-app' ? onComplete() : intents.onAction(action),
-            }} t={authTranslate(m.language)} />}
-          </div>
+            }} t={authTranslate(m.language)} feedback={feedback} />}
+            </UIProvider>
+          </AuthReviewWindow>
           <p className="auth-review-stage-note">纸白表面 · 墨黑动作 · 松绿连接点</p>
         </div>
         <aside className="auth-review-tools" aria-label="原型评审工具">
-          <span className="auth-review-eyebrow">设计候选 · 01</span>
-          <h2>登录，从这里继续。</h2>
-          <p className="auth-review-description">账号、登录与 Station 共用一个窗口。每一步都能返回，输入留在原处。</p>
+          <span className="auth-review-eyebrow">登录体验 · 本轮候选</span>
+          <h2>先连接，再登录。</h2>
+          <p className="auth-review-description">按真实客户端能力核对层级、空间和恢复。检测只发现 Station；授权成功后再进入 PIN。服务响应由下面的工具模拟。</p>
           <div className="auth-review-tool-section">
             <h3>看一看</h3>
             <div className="auth-review-scenarios">
@@ -48,8 +76,9 @@ export function OAuthLoginPrototype({ onComplete }: { onComplete: () => void }) 
               <Segmented density="compact" label="明暗主题" value={dark ? 'dark' : 'light'}
                 options={[{ value: 'light', label: '亮色' }, { value: 'dark', label: '暗色' }]}
                 onValueChange={value => setDark(value === 'dark')} />
-              <Button actionId="review.size" density="compact" emphasis="quiet" aria-pressed={narrow}
-                onActivate={() => setNarrow(!narrow)}>{narrow ? '标准窗口' : '小窗口'}</Button>
+              <Segmented density="compact" label="窗口尺寸" value={windowSize}
+                options={[{ value: 'standard', label: '标准窗口' }, { value: 'narrow', label: '窄窗口' }, { value: 'small', label: '小窗口' }]}
+                onValueChange={setWindowSize} />
             </div>
           </div>
           <div className="auth-review-tool-section">

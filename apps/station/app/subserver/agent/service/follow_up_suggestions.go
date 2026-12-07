@@ -19,7 +19,7 @@ func (s *TurnService) generateFollowUpSuggestions(
 	trace *domain.TurnTrace,
 ) []string {
 	if config == nil || config.Depth > 0 || strings.TrimSpace(response) == "" ||
-		config.RuntimeBudget == nil || executionContextError(ctx) != nil {
+		config.RuntimeBudget == nil || executionContextError(ctx) != nil || isNativeCLISnapshot(config.PinnedRuntimeSnapshot) {
 		return nil
 	}
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= 2*time.Second {
@@ -29,21 +29,18 @@ func (s *TurnService) generateFollowUpSuggestions(
 	defer cancel()
 	providerReference := config.Provider
 	credentialID := ""
-	if !turnUsesCLIProvider(config) {
-		if s.credentialPool == nil {
-			return nil
-		}
-		credential, err := s.credentialPool.Lease(
-			ctx, config.ActorID, config.Provider, config.Model, domain.RotationRoundRobin,
-		)
-		if err != nil {
-			return nil
-		}
-		providerReference = credential.CredentialID
-		credentialID = credential.CredentialID
-		defer s.credentialPool.Release(context.WithoutCancel(ctx), credentialID)
+	if s.credentialPool == nil {
+		return nil
 	}
-	// Keep auxiliary CLI execution separate from the conversation session.
+	credential, err := s.credentialPool.Lease(
+		ctx, config.ActorID, config.Provider, config.Model, domain.RotationRoundRobin,
+	)
+	if err != nil {
+		return nil
+	}
+	providerReference = credential.CredentialID
+	credentialID = credential.CredentialID
+	defer s.credentialPool.Release(context.WithoutCancel(ctx), credentialID)
 	// Bound the transcript before runtime input-budget validation.
 	transcript, _ := json.Marshal(map[string]string{
 		"user":      boundedFollowUpText(userInput),

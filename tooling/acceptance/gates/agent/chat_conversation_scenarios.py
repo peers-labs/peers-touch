@@ -762,30 +762,26 @@ def follow_up(runner: AgentNativeJourney, agent_id: str, fixture: dict[str, str]
     runner.wait_visible_element(
         '[data-pt-agent-activity-toggle][aria-expanded="false"]', "activity keyboard collapse",
     )
-    search_trigger = (
-        '[data-pt-agent-conversation-header] '
-        f'[role="button"][aria-label="{agent_labels["agent.chat.search.open"]}"]'
-    )
+    search_trigger = '[data-pt-workbench-rail-item="search"]'
     runner.wait_visible_element(search_trigger, "named conversation search button")
-    header = runner.driver.execute_script(
+    rail = runner.driver.execute_script(
         """
-        const root = document.querySelector('[data-pt-agent-conversation-header]');
-        const title = root.querySelector('strong');
+        const root = document.querySelector('[data-pt-workbench-rail]');
         const trigger = document.querySelector(arguments[0]);
         const a = root.getBoundingClientRect(), b = trigger.getBoundingClientRect();
-        return {title: title.innerText, rightGap: a.right - b.right,
+        return {header: Boolean(document.querySelector('[data-pt-agent-conversation-header]')),
+                first: root.querySelector('button') === trigger, rightGap: a.right - b.right,
                 controls: [...root.querySelectorAll('button,[role="button"]')]
                   .map(e => e.title || e.getAttribute('aria-label') || e.innerText),
                 inputs: root.querySelectorAll('input').length};
         """, search_trigger,
     )
-    require(header["title"] and header["rightGap"] < 40 and header["inputs"] == 0,
-            "conversation header does not show Topic and right-aligned search")
+    require(not rail["header"] and rail["first"] and rail["rightGap"] < 40 and rail["inputs"] == 0,
+            "conversation must have one first-in-rail search and no duplicate title header")
     require(not runner.driver.execute_script(
-        "return [...document.querySelectorAll('[data-pt-agent-conversation-header] button,"
-        "[data-pt-agent-conversation-header] [role=\"button\"]')]"
+        "return [...document.querySelectorAll('[data-pt-workbench-rail] button')]"
         ".some(e => /export|share|subscribe|skill|quick/i.test(e.title || e.innerText));"
-    ), "conversation header exposes excluded actions")
+    ), "conversation rail exposes excluded actions")
     runner.click_visible(search_trigger, "search conversation content")
     runner.set_input_value(
         f'input[aria-label="{agent_labels["agent.chat.search.placeholder"]}"]',
@@ -794,20 +790,24 @@ def follow_up(runner: AgentNativeJourney, agent_id: str, fixture: dict[str, str]
     match = runner.wait_visible_element(
         '[data-pt-agent-search-match="active"]', "search navigates to actual message",
     )
-    for action in ("previous", "next", "close"):
-        runner.wait_visible_element(
-            '[data-pt-agent-conversation-header] [role="search"] '
-            f'[role="button"][aria-label="{agent_labels[f"agent.chat.search.{action}"]}"]',
-            f"named search {action} button",
-        )
-    runner.click_visible(
-        '[data-pt-agent-conversation-header] [role="search"] '
-        f'[role="button"][aria-label="{agent_labels["agent.chat.search.next"]}"]',
-        "next content match",
+    drawer = runner.driver.execute_script(
+        """
+        const panel=document.querySelector('.pt-conversation-search-drawer').getBoundingClientRect();
+        const button=document.querySelector(arguments[0]).getBoundingClientRect();
+        return {leftOfTrigger:panel.right<=button.left,
+          results:document.querySelectorAll('[data-pt-agent-search-result]').length};
+        """, search_trigger,
+    )
+    require(drawer["leftOfTrigger"] and drawer["results"] > 0,
+            "conversation search did not open a left-side drawer with real results")
+    runner.click_visible('[data-pt-agent-search-result]', "locate original search result")
+    runner.press_native_key(
+        NativeKey.ENTER,
+        selector=f'[data-pt-agent-search] input[aria-label="{agent_labels["agent.chat.search.placeholder"]}"]',
     )
     runner.click_visible(
-        '[data-pt-agent-conversation-header] [role="search"] '
-        f'[role="button"][aria-label="{agent_labels["agent.chat.search.close"]}"]',
+        '[data-pt-agent-search] '
+        f'button[aria-label="{agent_labels["agent.chat.search.close"]}"]',
         "close content search",
     )
     wait_until(lambda: runner.driver.execute_script(

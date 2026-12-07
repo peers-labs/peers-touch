@@ -57,12 +57,13 @@ services:
       context: ../..
       dockerfile: tooling/docker/station.Dockerfile
       args:
-        BUILDER_IMAGE: ${PEERS_STATION_BUILDER_IMAGE:-golang:1.24.6}
+        BUILDER_IMAGE: ${PEERS_STATION_BUILDER_IMAGE:-golang:1.26-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0}
         BASE_IMAGE: ${PEERS_STATION_BASE_IMAGE:-ubuntu:22.04}
         BUILD_COMMIT: ${PEERS_TOUCH_BUILD_COMMIT:-unknown}
         BUILD_LABEL: ${PEERS_TOUCH_BUILD_LABEL:-dev}
         BUILD_TIME: ${PEERS_TOUCH_BUILD_TIME:-unknown}
         SOCIAL_ACCEPTANCE: ${PT_SOCIAL_ACCEPTANCE_BUILD:-0}
+        LARK_PLUGIN_TSP: ${PT_CHANNEL_LARK_TSP_BUILD:-0}
     profiles: [station]
     # Reap orphaned CLI descendants after timeout or process-group teardown.
     init: true
@@ -73,6 +74,15 @@ services:
       # File paths must point inside an existing persistent or secret mount.
       PT_SECRET_KEK: ${PT_SECRET_KEK:-}
       PT_SECRET_KEK_FILE: ${PT_SECRET_KEK_FILE:-}
+      # Optional Lark plugin runtime identity; unused by public Secret builds.
+      PT_CHANNEL_LARK_APP_ID: ${PT_CHANNEL_LARK_APP_ID:-}
+      PT_CHANNEL_LARK_TEST_APP_ID: ${PT_CHANNEL_LARK_TEST_APP_ID:-}
+      PT_CHANNEL_LARK_PSM: ${PT_CHANNEL_LARK_PSM:-}
+      PT_CHANNEL_LARK_TSP_ENV: ${PT_CHANNEL_LARK_TSP_ENV:-}
+      PT_CHANNEL_LARK_TSP_RUNTIME: ${PT_CHANNEL_LARK_TSP_RUNTIME:-}
+      SEC_TOKEN_STRING: ${SEC_TOKEN_STRING:-}
+      SEC_TOKEN_PATH: ${SEC_TOKEN_PATH:-}
+      ZTI_AGENT_SOCKET_PATH: ${ZTI_AGENT_SOCKET_PATH:-}
       PEERS_AUTH_SECRET: ${PEERS_AUTH_SECRET:?PEERS_AUTH_SECRET is required}
       PEERS_OAUTH_BRIDGE_SECRET: ${PEERS_OAUTH_BRIDGE_SECRET:-}
       # Native (Mobile) Station-direct OAuth provider credentials. Empty by
@@ -90,6 +100,8 @@ services:
       # Shared managed CLI installations and private actor invocation state
       # live under the persistent volume.
       PEERS_AGENT_WORKSPACE_BASE: /app/data/agent-workspaces
+      # Independently built adapters live in the same persistent runtime volume.
+      PT_PROVIDER_PLUGINS: ${PT_PROVIDER_PLUGINS:-}
       # DSN points at the project's bridge-internal postgres service. Never
       # at the host. POSTGRES_DB / PEERS_DB_PASSWORD come from .env.<project>.
       PEERS_DB_DSN: host=postgres user=${POSTGRES_USER:-peers} password=${PEERS_DB_PASSWORD} dbname=${POSTGRES_DB:-peers_touch} port=5432 sslmode=disable TimeZone=Asia/Shanghai
@@ -183,6 +195,7 @@ services:
       # Key paths are projected into /app/data via the paths.docker.yml
       # overlay emitted by entrypoint.sh; peers.yml stays untouched.
       - peers_data:/app/data
+      - ${PT_CHANNEL_LARK_IDENTITY_DIR_MOUNT:-/dev/null}:/app/lark-runtime-identity:ro
       # Host-installed CLI providers (e.g. traecli). Bind-mount the REAL
       # binary (not a ~/.local/bin symlink — bind-mounting a symlink only
       # mounts the link itself) and its auth/config home so CLI providers

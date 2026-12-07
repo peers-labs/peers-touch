@@ -1,5 +1,6 @@
 import { createDesktopClientStorageRuntime } from './desktopClientStorage';
 import { log } from '../utils/logger';
+import type { ToolDecisionRevision } from '../services/toolDecisionRevision';
 
 export interface AgentQuestionDraftIdentity {
   actor: string;
@@ -7,7 +8,7 @@ export interface AgentQuestionDraftIdentity {
   epoch: number;
   topic: string;
   toolCall: string;
-  revision: number;
+  revision: ToolDecisionRevision;
   payloadHash: string;
 }
 export interface AgentQuestionDraft { answer: string; other: boolean }

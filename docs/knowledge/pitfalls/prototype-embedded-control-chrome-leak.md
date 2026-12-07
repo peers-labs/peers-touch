@@ -100,6 +100,19 @@ their clipping ancestors and hit-testable before clicking.
 
 ### Settings choice and phase surfaces
 
+The 2026-12-03 Lark screenshot showed that sharing a component name did not
+guarantee its appearance: the prototype still privately repainted Dialog
+while production inherited the older geometry. A broad account `span`
+selector also changed the primary button's text to secondary gray.
+Dialog geometry and its field/button recipe now live in peers-ui and
+the token package; the prototype override was removed. Account metadata
+selectors address only their direct text children. Cancel, Back and login
+entry use filled Secondary buttons; final commitment uses Primary.
+The battery rejects Dialog dividers, radius drift, unfilled Secondary
+actions and child text color overriding the Button. Exercise the actual
+portaled dialog as the battery root in both themes; compare prototype and
+native screenshots, not just imported component names.
+
 The follow-up MCP screenshot exposed a chevron stuck immediately after its
 short caption and a page-owned native disclosure marker. `space-between`
 on Select's outer Button did not align the two inner children because Button
@@ -108,6 +121,21 @@ the chevron's trailing track. Collapsible owns a controlled trigger/panel,
 shared leading glyph and wrapping title; Accordion uses the same owner.
 Settings AI navigation and MCP advanced forms compose Collapsible, with no
 native details/summary or page-owned disclosure chrome.
+
+Network 的折叠标题曾在悬停时画整行灰底，compact 按下和独立标题操作也存在同源填充。
+共享 Disclosure 现在保持透明，仅用文字、箭头与键盘焦点反馈；Accordion 复用同一规则。
+`disclosure-heading-added-fill` 与 `disclosure-heading-asymmetric-inset` 检查真实标题状态。
+探针沿当前 heading 查找触发器，不能继续用已退役的直属 trigger 选择器而静默跳过。
+复验默认、悬停、按下、展开、键盘焦点及长标题，覆盖普通、紧凑、内联和标题操作；
+注入一处旧灰底确认探针确实拒绝。左右内距相等，状态变化不得移动文字。
+
+账号身份卡的反馈是头像左边界与封面左边线重合，曾被误解成取消上下重叠。
+头像保留原来的 `-38px` 上边距和分隔外圈，仅沿横向内缩，具体几何引用
+[身份布局合同](../../architecture/platform/client/ui-system/prototype/north-star-frame.md)。
+`profile-cover-avatar-left-edge-collision` 比较头像外圈与图片区的真实左边线；
+`profile-cover-avatar-overlap-missing` 防止再次把头像整体下移。
+原型和生产宿主需分别覆盖空态、上传中、完成态，不能用取消上下重叠来掩盖左边界碰撞。
+移动端 Hero 的独立布局不由此探针判断。
 
 The battery checks actual caption/chevron edges, title/panel alignment and
 retired native settings markup. Check short/long values, both appearances,
@@ -196,6 +224,22 @@ craft battery measure the actual arrow edge and label bounds, including RTL.
 Check short/long/selected/empty values and expanded panels at wide and narrow
 sizes; never repair this through Settings-specific `.pt-*` overrides.
 
+The 2026-12-04 Lark detail exposed another shared Select defect: the selected
+check preceded its label, the compact trigger and portaled options inherited
+different typography, and Clear was rendered as an extra menu row. Select
+now places an independent clear action inside the field before the chevron,
+reserves its caption space, and puts option checks in a fixed trailing lane.
+The popup copies the live trigger font because its portal has a different
+ancestor. Controlled `undefined` is an empty value, not a fallback to a stale
+local selection. Component tests cover clearing, disabled and numeric-zero
+values, multi-select, keyboard activation and query reset. The existing craft
+battery checks clear geometry, option fonts, label axes and the retired menu
+row; verify field/ghost, long labels, both themes and narrow bounds.
+WebKit under-sized the flex option's intrinsic CJK width even when Chromium
+kept the short language label on one line. Option label and check now use
+explicit grid tracks; verify short language labels in WebKit as well as
+bounded long labels before the native installation.
+
 ### Embedded writing insets and expanded bounds
 
 The 2026-11-15 Desktop composer put its caret against the curved upper-left
@@ -248,6 +292,11 @@ Leading icons, action tracks and canonical-name metadata retain their geometry.
 Compare root and next-row rectangles before editing, after long input and after
 Escape, in both themes and narrow layouts. The craft battery also compares the
 focused frame to its retained slot and checks identical typography.
+
+Cron 的就地搜索曾把 36px 工具栏撑到 39px：普通输入的最小高度与纵向留白
+叠进了搜索外框。normal 搜索现在由公共外框使用同密度控件高度，内部输入只填充
+该框。`search-normal-control-height` 检查完整外框；复验展开、筛选、Escape 和关闭，
+对比工具栏与「+」按钮的矩形，不以 CSS 声明代替实测。
 
 ## Crosswalks
 

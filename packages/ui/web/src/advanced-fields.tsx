@@ -24,13 +24,13 @@ export function SearchField({query,onQueryChange,onSearch,label,pending,scope,su
   </div>;
 }
 export interface AutocompleteProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> {projection:QueryProjection<ChoiceOption>;onQueryChange:(query:string)=>void;
-  onSelect:(value:string)=>void;label:string;placeholder?:string;clearable?:boolean;}
-export function Autocomplete({projection,onQueryChange,onSelect,label,placeholder,clearable,...props}:AutocompleteProps) {
+  onSelect:(value:string)=>void;label:string;placeholder?:string;clearable?:boolean;clearLabel?:string;disabled?:boolean;}
+export function Autocomplete({projection,onQueryChange,onSelect,label,placeholder,clearable,clearLabel,disabled,...props}:AutocompleteProps) {
   const [open,setOpen]=useState(false),[active,setActive]=useState(-1),id=useId(),input=useRef<HTMLInputElement>(null);
-  const visible=open&&projection.state==='ready',options=projection.items;
+  const visible=!disabled&&open&&projection.state==='ready',options=projection.items;
   useEffect(()=>setActive(-1),[projection.queryId]);
-  const choose=(index:number)=>{const option=options[index];if(!option||option.availability?.kind==='disabled')return;onSelect(option.value);setOpen(false);restoreNavigationFocus(input.current);};
-  return <div {...props}><Field><TextField aria-label={label} placeholder={placeholder} clearable={clearable} onClear={()=>onQueryChange('')} ref={input} value={projection.query} role="combobox" aria-expanded={visible}
+  const choose=(index:number)=>{const option=options[index];if(disabled||!option||option.availability?.kind==='disabled')return;onSelect(option.value);setOpen(false);restoreNavigationFocus(input.current);};
+  return <div {...props}><Field><TextField aria-label={label} placeholder={placeholder} clearable={clearable} clearLabel={clearLabel} disabled={disabled} onClear={()=>{if(!disabled)onQueryChange('');}} ref={input} value={projection.query} role="combobox" aria-expanded={visible}
     aria-controls={`${id}-results`} aria-activedescendant={visible&&active>=0?`${id}-result-${active}`:undefined}
     onFocus={()=>setOpen(true)} onBlur={()=>setOpen(false)} onChange={event=>{setOpen(true);onQueryChange(event.target.value);}}
     aria-autocomplete="list" onKeyDown={event=>{

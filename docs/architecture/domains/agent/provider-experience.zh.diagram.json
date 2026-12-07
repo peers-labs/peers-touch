@@ -1,0 +1,34 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.provider-experience.zh",
+  "module": "agent",
+  "viewpoint": "runtime-topology",
+  "layout": "topology",
+  "output": "provider-experience.zh.svg",
+  "title": "配置入口分开，Agent 会话统一使用",
+  "canvas": {"width": 1580, "height": 820},
+  "edgeMeaning": "箭头表示配置或事件向用户的投影；执行循环见执行架构图",
+  "scene": {
+    "zones": [
+      {"id": "config", "title": "设置 · 复用既有管理与授权", "x": 44, "y": 130, "width": 400, "height": 620, "tone": "muted"},
+      {"id": "agent", "title": "Station · 同一个 Agent Owner", "x": 490, "y": 130, "width": 480, "height": 620, "tone": "neutral"},
+      {"id": "client", "title": "Desktop / Mobile · 同一会话体验", "x": 1000, "y": 130, "width": 536, "height": 620, "tone": "neutral"}
+    ],
+    "instances": [
+      {"id": "http", "role": "config", "x": 74, "y": 220, "width": 340, "height": 80, "title": "模型连接", "caption": "厂商 · API key · endpoint · 模型", "tone": "primary"},
+      {"id": "cli", "role": "config", "x": 74, "y": 430, "width": 340, "height": 80, "title": "CLI Agent", "caption": "提供方 · 安装 · 原生登录与配置", "tone": "secondary"},
+      {"id": "hooks", "role": "config", "x": 74, "y": 620, "width": 340, "height": 80, "title": "Agent → Hooks · 一个入口", "caption": "全局继承 · Agent 选择 · 规则版本", "tone": "state"},
+      {"id": "catalog", "role": "agent", "x": 525, "y": 330, "width": 410, "height": 80, "title": "统一获准执行目录", "caption": "类型 + record ID · 复用原资源身份", "tone": "neutral"},
+      {"id": "events", "role": "agent", "x": 525, "y": 620, "width": 410, "height": 80, "title": "同一 Turn 与持久事件流", "caption": "正文 · 工具 · 审批 · 成果 · Hook", "tone": "state"},
+      {"id": "select", "role": "client", "x": 1035, "y": 330, "width": 466, "height": 80, "title": "一个“执行方式”选择列表", "caption": "HTTP 模型与 CLI 配置 · 切换影响下一轮", "tone": "neutral"},
+      {"id": "timeline", "role": "client", "x": 1035, "y": 620, "width": 466, "height": 80, "title": "一个执行时间线", "caption": "同一组件 · 真实状态 · 不支持时明确提示", "tone": "state"}
+    ],
+    "relations": [
+      {"from": "http", "to": "catalog", "fromAnchor": "right", "toAnchor": "top", "label": null, "style": "primary", "via": [{"x": 730, "y": 260}]},
+      {"from": "cli", "to": "catalog", "fromAnchor": "right", "toAnchor": "bottom", "label": null, "style": "secondary", "via": [{"x": 730, "y": 470}]},
+      {"from": "catalog", "to": "select", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "primary", "via": []},
+      {"from": "events", "to": "timeline", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "event", "via": []}
+    ]
+  }
+}

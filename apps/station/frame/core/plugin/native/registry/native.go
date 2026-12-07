@@ -749,6 +749,10 @@ func (r *nativeRegistry) beforeRegister(ctx context.Context, registration *regis
 }
 
 func (r *nativeRegistry) bootstrap(ctx context.Context) {
+	// Own one backoff worker for this bootstrap lifecycle. Starting it from
+	// connectActiveBootstraps would leak a worker on every periodic refresh.
+	go r.retryBackoff(ctx)
+
 	ticker := time.NewTicker(r.extOpts.bootstrapRefreshInterval)
 	defer ticker.Stop()
 
@@ -804,8 +808,6 @@ func (r *nativeRegistry) connectActiveBootstraps(ctx context.Context) {
 			logger.Warnf(ctx, "[bootstrap] connect to %s failed: %v", pi.ID.String(), err)
 		}
 	}
-	rb := r.retryBackoff
-	go rb(ctx)
 }
 
 func (r *nativeRegistry) retryBackoff(ctx context.Context) {

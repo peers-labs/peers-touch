@@ -365,6 +365,8 @@
   "settings.bots.stateRevoked": "Revoked",
   "settings.bots.changeAvatar": "Change avatar",
   "settings.bots.avatarUpdated": "Avatar updated",
+  "settings.bots.loadFailed": "Could not load bots.",
+  "settings.bots.savedListReadFailed": "The change was saved, but the list could not be updated.",
   "settings.bots.rotateSecret": "Rotate secret",
   "settings.bots.rotateTitle": "Rotate secret",
   "settings.bots.rotateConfirm": "Rotate now",

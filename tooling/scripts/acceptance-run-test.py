@@ -986,6 +986,8 @@ class AcceptanceRunTest(unittest.TestCase):
             "gateId": "synthetic-gate",
             "nativeAdapter": {
                 "inputMode": "exclusive-native-input",
+                "inputIsolated": True, "executionPolicy": "acceptance",
+                "operatorAuthorizationRef": "",
             },
             "state": "LEASED",
         }
@@ -1056,6 +1058,8 @@ class AcceptanceRunTest(unittest.TestCase):
                 {
                     "nativeAdapter": {
                         "inputMode": "exclusive-native-input",
+                        "inputIsolated": True, "executionPolicy": "acceptance",
+                        "operatorAuthorizationRef": "",
                     }
                 }
             ),
@@ -1066,6 +1070,9 @@ class AcceptanceRunTest(unittest.TestCase):
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": (
                     "isolated-gui-session"
                 ),
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "",
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": "null",
             },
         )
         self.assertEqual(
@@ -1073,6 +1080,8 @@ class AcceptanceRunTest(unittest.TestCase):
                 {
                     "nativeAdapter": {
                         "inputMode": "semantic-nonintrusive",
+                        "inputIsolated": False, "executionPolicy": "acceptance",
+                        "operatorAuthorizationRef": "",
                     }
                 }
             ),
@@ -1083,12 +1092,33 @@ class AcceptanceRunTest(unittest.TestCase):
                 "PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION": (
                     "shared-user-session"
                 ),
+                "PT_ACCEPTANCE_EXECUTION_POLICY": "acceptance",
+                "PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION": "",
+                "PT_ACCEPTANCE_DESKTOP_CONSOLE_LEASE_REF": "null",
             },
         )
-        with self.assertRaisesRegex(RuntimeError, "invalid input mode"):
+        with self.assertRaisesRegex(RuntimeError, "incomplete native input identity"):
             module.runtime_cell_subprocess_environment(
                 {"nativeAdapter": {"inputMode": "unknown"}}
             )
+
+    def test_shared_input_identity_retains_authorization_and_current_console(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        import time
+        module = load_module()
+        with NativeConsoleLease("runner-input-test", time.time() + 30) as lease:
+            manifest = {"nativeAdapter": {
+                "inputMode": "exclusive-native-input", "inputIsolated": False,
+                "executionPolicy": "development", "operatorAuthorizationRef": "user:console-test",
+                "consoleLeaseRef": lease.reference,
+            }}
+            projected = module.runtime_cell_subprocess_environment(manifest, execution_policy="development")
+            self.assertEqual(projected["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"], "shared-user-session")
+            self.assertEqual(projected["PT_ACCEPTANCE_DESKTOP_OPERATOR_AUTHORIZATION"], "user:console-test")
+            with self.assertRaisesRegex(RuntimeError, "differs from the original Runner"):
+                module.runtime_cell_subprocess_environment(manifest, execution_policy="acceptance")
+        with self.assertRaisesRegex(RuntimeError, "no longer held"):
+            module.runtime_cell_subprocess_environment(manifest, execution_policy="development")
 
     def test_main_orders_environment_cell_gate_and_reverse_cleanup(
         self,
@@ -1151,6 +1181,8 @@ class AcceptanceRunTest(unittest.TestCase):
                     "gateId": "synthetic-native-gate",
                     "nativeAdapter": {
                         "inputMode": "exclusive-native-input",
+                        "inputIsolated": True, "executionPolicy": "acceptance",
+                        "operatorAuthorizationRef": "",
                     },
                     "state": "LEASED",
                 },
@@ -1374,6 +1406,8 @@ class AcceptanceRunTest(unittest.TestCase):
                     "gateId": "synthetic-context-gate",
                     "nativeAdapter": {
                         "inputMode": "exclusive-native-input",
+                        "inputIsolated": True, "executionPolicy": "acceptance",
+                        "operatorAuthorizationRef": "",
                     },
                     "state": "LEASED",
                 },
@@ -1851,6 +1885,8 @@ class AcceptanceRunTest(unittest.TestCase):
                     "gateId": "synthetic-context-gate",
                     "nativeAdapter": {
                         "inputMode": "exclusive-native-input",
+                        "inputIsolated": True, "executionPolicy": "acceptance",
+                        "operatorAuthorizationRef": "",
                     },
                     "state": "LEASED",
                 },
@@ -2019,6 +2055,76 @@ class AcceptanceRunTest(unittest.TestCase):
             "did not stop",
             str(captured_cleanup["gate_process_cleanup_error"]),
         )
+
+    def test_runner_shared_console_keeps_actual_gate_group_cleanup_owner(self) -> None:
+        import time
+        from tooling.acceptance.core.lease import NativeConsoleLease, ProfileLeaseUnavailable
+        from tooling.acceptance.provisioners.native_desktop_macos import NativeDesktopMacOSProvisioner
+
+        module = load_module()
+        captured_cleanup = {}
+        failure = EphemeralLaunchCleanupFailed(
+            "Gate process-group extinction could not be verified", operation="gate_process",
+        )
+        with tempfile.TemporaryDirectory() as tmp, mock.patch(
+            "tooling.acceptance.core.lease.native_console_lease_path",
+            return_value=Path(tmp) / "console.lock",
+        ):
+            root = Path(tmp)
+            lifecycle = NativeDesktopMacOSProvisioner(state_root=root / "cell")
+            lifecycle._write_state({"state": "LEASED"})
+            lease = NativeConsoleLease("synthetic-runner", time.time() + 30)
+            lease.acquire()
+            lifecycle._console_lease = lease
+            gates_path = root / "gates.json"
+            gates_path.write_text(json.dumps({"gates": {"synthetic-argv-gate": {
+                "argv": [sys.executable, "-c", "pass"],
+                "environment": "local", "tier": "ci-cheap",
+                "requiredRuntimeCells": ["desktop-macos-native"],
+            }}}))
+            manifest = {"nativeAdapter": {
+                "inputMode": "exclusive-native-input", "inputIsolated": False,
+                "executionPolicy": "development",
+                "operatorAuthorizationRef": "synthetic:operator",
+                "consoleLeaseRef": lease.reference,
+            }}
+            with (
+                mock.patch.dict(os.environ, {
+                    "PT_ACCEPTANCE_ARTIFACT_ROOT": str(root / "artifacts"),
+                }),
+                mock.patch.object(sys, "argv", [
+                    "acceptance-run.py", "--gates", str(gates_path),
+                    "--gate", "synthetic-argv-gate",
+                    "--runtime-cell", "desktop-macos-native",
+                    "--execution-policy", "development",
+                    "--work-item", "synthetic-console-cleanup",
+                ]),
+                mock.patch("tooling.acceptance.core.source_identity", return_value={
+                    "commit": "abc123", "workspaceDigest": "clean",
+                }),
+                mock.patch.object(module, "provision_runtime_cell", return_value=(
+                    lifecycle, manifest, None,
+                )),
+                mock.patch(
+                    "tooling.acceptance.core.GateProcessLauncher._kill_remaining_process_group",
+                    side_effect=failure,
+                ),
+                mock.patch.object(module, "persist_provisioner_cleanup_result",
+                                  side_effect=lambda **kw: captured_cleanup.update(kw) or {}),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                exit_code = module.main()
+            self.assertNotEqual(exit_code, 0)
+            self.assertEqual(captured_cleanup["gate_process_cleanup_status"], "failed")
+            self.assertEqual(captured_cleanup["runtime_cell_cleanup_status"], "failed")
+            self.assertEqual(lifecycle.status()["state"], "CLEANUP_FAILED")
+            self.assertEqual(len(lease._actors), 1)
+            with self.assertRaises(ProfileLeaseUnavailable):
+                NativeConsoleLease("second-run", time.time() + 30).acquire()
+            lifecycle.stop()
+            self.assertEqual(lease._actors, {})
+            with NativeConsoleLease("second-run", time.time() + 30):
+                pass
 
     def test_provisioning_process_cleanup_failure_stops_after_releasing_owned_resources(self) -> None:
         module = load_module()
@@ -2368,6 +2474,8 @@ class AcceptanceRunTest(unittest.TestCase):
                         "gateId": "synthetic-context-gate",
                         "nativeAdapter": {
                             "inputMode": "exclusive-native-input",
+                            "inputIsolated": True, "executionPolicy": "acceptance",
+                            "operatorAuthorizationRef": "",
                         },
                         "state": "LEASED",
                     },
@@ -2413,7 +2521,12 @@ class AcceptanceRunTest(unittest.TestCase):
                 ),
             )
         )
-        _, resolved = provisioner._resolve_credentials()
+        with mock.patch.object(
+            provisioner,
+            "_resolve_active_profile",
+            return_value=("synthetic", Path("/unused"), 0, {}),
+        ):
+            _, resolved = provisioner._resolve_credentials()
 
         with mock.patch.object(
             CredentialRef,

@@ -57,16 +57,90 @@ func TestPrivateEnvironmentRejectsOverridesAndDoesNotInheritAuthentication(t *te
 		values["XDG_CONFIG_HOME"] == "/station/config" {
 		t.Fatal("private CLI environment inherited Station state")
 	}
-	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "TMPDIR", "CODEX_HOME", "CLAUDE_CONFIG_DIR"} {
-		info, err := os.Stat(values[key])
-		if err != nil || info.Mode().Perm() != 0o700 {
+	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "TMPDIR", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "TRAE_HOME", "TRAECLI_HOME"} {
+		file, err := os.Open(values[key])
+		if err != nil {
+			t.Fatal(err)
+		}
+		permissionErr := CheckPrivatePermissions(file, 0700)
+		closeErr := file.Close()
+		if permissionErr != nil || closeErr != nil {
 			t.Fatalf("%s directory is not private: %v", key, err)
 		}
 	}
 	for _, key := range []string{"HOME", "TMPDIR", "XDG_CACHE_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR",
-		"CURSOR_CONFIG_DIR", "PATH", "BASH_ENV", "NODE_OPTIONS", "LD_PRELOAD", "NPM_CONFIG_USERCONFIG", "ANTHROPIC_API_KEY"} {
+		"CURSOR_CONFIG_DIR", "AGENT_CLI_CREDENTIAL_STORE", "PATH", "BASH_ENV", "NODE_OPTIONS", "LD_PRELOAD", "NPM_CONFIG_USERCONFIG", "ANTHROPIC_API_KEY"} {
 		if _, err := Build(ToolRoot(alice, "codex-cli"), nil, map[string]string{key: "override"}); err == nil {
 			t.Fatalf("reserved environment variable accepted: %s", key)
+		}
+	}
+}
+
+func TestNativeCursorCannotUseStationOSCredentialStore(t *testing.T) {
+	t.Setenv("AGENT_CLI_CREDENTIAL_STORE", "default")
+	values, err := BuildForAdapter(t.TempDir(), nil, nil, "cursor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, value := range values {
+		if strings.HasPrefix(value, "AGENT_CLI_CREDENTIAL_STORE=") {
+			count++
+			if value != "AGENT_CLI_CREDENTIAL_STORE=file" {
+				t.Fatal("native Cursor selected a shared or inherited keychain")
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatal("Cursor credential backend has no unique execution owner")
+	}
+}
+
+func TestPrivateEnvironmentRejectsReplacedNativeStateBeforeChangingPermissions(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.Chmod(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "codex")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Build(root, nil, nil); err == nil {
+		t.Fatal("environment preparation followed a replaced native state directory")
+	}
+	info, err := os.Stat(outside)
+	if err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatal("environment preparation modified a foreign directory")
+	}
+	alias := filepath.Join(t.TempDir(), "state")
+	if err := os.Symlink(outside, alias); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Build(alias, nil, nil); err == nil {
+		t.Fatal("environment preparation followed a replaced state root")
+	}
+}
+
+func TestNativeTraeAndCodexReadTheirOwnAccountState(t *testing.T) {
+	root := t.TempDir()
+	for _, adapter := range []string{"trae", "codex"} {
+		values, err := BuildForAdapter(root, nil, nil, adapter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env := map[string]string{}
+		for _, value := range values {
+			key, item, _ := strings.Cut(value, "=")
+			if _, duplicate := env[key]; duplicate {
+				t.Fatal("native environment contains duplicate aliases")
+			}
+			env[key] = item
+		}
+		expected := filepath.Join(root, "codex")
+		if adapter == "trae" {
+			expected = env["TRAECLI_HOME"]
+		}
+		if env["CODEX_HOME"] != expected {
+			t.Fatal("native account lookup points at another adapter's empty state")
 		}
 	}
 }

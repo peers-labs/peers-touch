@@ -62,7 +62,7 @@
         "integration": true
       },
       "requiredDocuments": ["README.md", "design.md", "decisions.md", "data-model.md", "module-layout.md", "integration.md"],
-      "decisionIds": ["GC-D01", "GC-D02", "GC-D03", "GC-D04", "GC-D05"],
+      "decisionIds": ["GC-D01", "GC-D02", "GC-D03", "GC-D04", "GC-D05", "GC-D06"],
       "governedPaths": [
         "docs/architecture/domains/chat/calling/group",
         "model/domain/realtime/group_call.proto",
@@ -1544,7 +1544,6 @@
             "packages/client-media-security/src/index.ts"
           ],
           "consumers": [
-            "apps/desktop/package.json",
             "apps/mobile/package.json"
           ],
           "allowedDependencies": [

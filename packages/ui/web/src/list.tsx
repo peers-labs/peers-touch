@@ -61,17 +61,19 @@ export function ListSection({ title, description, icon, inset = false, toolbar, 
 export interface ListRowProps extends HTMLAttributes<HTMLDivElement> {
   label: ReactNode;
   description?: ReactNode;
-  /** Optional semantic leading icon (trust/danger states); decorative use is forbidden. */
+  /** Optional leading identity or semantic icon; decorative use is forbidden. */
   icon?: ReactNode;
+  /** Align a leading identity with the top of its text block. Default center. */
+  iconAlign?: 'start' | 'center';
   /** The owning primitive: Switch, ghost Select, Button, Link, Tag … */
   control?: ReactNode;
   layout?: 'row' | 'stacked';
   /** Compact file/result rows retain their trailing counters in one line. */
   wrap?: 'auto' | 'never';
 }
-export function ListRow({ label, description, icon, control, children, layout = 'row', wrap = 'auto', className = '', ...props }: ListRowProps) {
+export function ListRow({ label, description, icon, iconAlign = 'center', control, children, layout = 'row', wrap = 'auto', className = '', ...props }: ListRowProps) {
   return (
-    <div {...props} className={`pt-list-row ${className}`} data-layout={layout} data-wrap={wrap}>
+    <div {...props} className={`pt-list-row ${className}`} data-layout={layout} data-wrap={wrap} data-icon-align={iconAlign}>
       <div className="pt-list-row-main">
         {icon && <span className="pt-list-row-icon" aria-hidden="true">{icon}</span>}
         <span className="pt-list-row-text">

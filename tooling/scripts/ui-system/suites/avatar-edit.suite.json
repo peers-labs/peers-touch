@@ -1,0 +1,77 @@
+{
+  "kind": "peers-ui-specimen-suite",
+  "capabilityId": "ui.spec.avatar",
+  "specRef": "docs/architecture/platform/client/ui-system/specs/identity.md#ui.spec.avataredit",
+  "specimen": {
+    "url": "/?site=frontend-eles&eles=directions",
+    "anchor": ".sk-shell",
+    "implementationRefs": [
+      "packages/ui/web/src/identity.tsx",
+      "packages/ui/web/src/styles.css",
+      "packages/ui/web/src/overlays.tsx",
+      "packages/ui/composite/src/bots/BotsSurface.tsx",
+      "packages/prototypes/shared/ui-system/settings/sections/AccountSection.tsx",
+      "packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx"
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "ui.spec.avatar.edit-disclosure",
+      "title": "头像编辑静息隐藏，悬停或键盘焦点显示，失焦后收起",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "expect", "id": "rest-hidden", "oracle": { "type": "computedStyle", "target": ".pt-avatar-edit-action", "prop": "opacity", "equals": "0" } },
+        { "op": "hover", "target": ".pt-avatar-edit" },
+        { "op": "wait", "ms": 140 },
+        { "op": "expect", "id": "hover-shows", "oracle": { "type": "computedStyle", "target": ".pt-avatar-edit-action", "prop": "opacity", "equals": "1" } },
+        { "op": "hover", "target": ".sk-identity-names" },
+        { "op": "focus", "target": ".pt-avatar-edit" },
+        { "op": "wait", "ms": 140 },
+        { "op": "expect", "id": "focus-shows", "oracle": { "type": "computedStyle", "target": ".pt-avatar-edit-action", "prop": "opacity", "equals": "1" } },
+        { "op": "focus", "target": "[data-settings-section='notifications']" },
+        { "op": "wait", "ms": 140 }
+      ],
+      "oracles": [
+        { "id": "blur-hides", "type": "computedStyle", "target": ".pt-avatar-edit-action", "prop": "opacity", "equals": "0" },
+        { "id": "rest-no-pointer-hit", "type": "computedStyle", "target": ".pt-avatar-edit-action", "prop": "pointer-events", "equals": "none" },
+        { "id": "same-avatar-width", "type": "computedStyle", "target": ".pt-avatar-edit", "prop": "width", "equals": "80px" },
+        { "id": "same-avatar-height", "type": "computedStyle", "target": ".pt-avatar-edit", "prop": "height", "equals": "80px" }
+      ]
+    },
+    {
+      "id": "ui.spec.avatar.create-dialog-rest",
+      "title": "新建Bot优先聚焦名称，头像编辑保持静息隐藏",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "click", "target": "[data-settings-group='channels']" },
+        { "op": "click", "target": "[data-settings-section='bots']" },
+        { "op": "click", "target": "[data-action-id='bots-create-open']" },
+        { "op": "wait", "ms": 180 }
+      ],
+      "oracles": [
+        { "id": "avatar-hidden-on-open", "type": "computedStyle", "scope": "global", "target": ".ptc-bots-draft-avatar .pt-avatar-edit-action", "prop": "opacity", "equals": "0" },
+        { "id": "name-field", "type": "exists", "scope": "global", "target": "[data-bot-name]" }
+      ]
+    },
+    {
+      "id": "ui.spec.avatar.group-disclosure",
+      "title": "群头像编辑静息隐藏，悬停显示且收在头像内角",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "click", "target": "[data-rail-target='chat']" },
+        { "op": "click", "target": ".sk-conv-row:first-child" },
+        { "op": "click", "target": "[data-action-id='chat.open-info']" },
+        { "op": "wait", "ms": 450 },
+        { "op": "expect", "id": "group-rest-hidden", "oracle": { "type": "computedStyle", "target": ".sk-profile-avatar-box .pt-avatar-edit-action", "prop": "opacity", "equals": "0" } },
+        { "op": "hover", "target": ".sk-profile-avatar-box" },
+        { "op": "wait", "ms": 140 }
+      ],
+      "oracles": [
+        { "id": "group-hover-shows", "type": "computedStyle", "target": ".sk-profile-avatar-box .pt-avatar-edit-action", "prop": "opacity", "equals": "1" },
+        { "id": "group-action-contained", "type": "containedIn", "target": ".sk-profile-avatar-box .pt-avatar-edit-action", "owner": ".sk-profile-avatar-box", "tolerance": 0 }
+      ]
+    }
+  ]
+}
