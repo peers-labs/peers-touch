@@ -6,12 +6,12 @@ owns:
   - AGENTS.md
   - docs/global/workflow.md
   - docs/architecture/engineering/development-workflow/
-  - tooling/skills/pt-dev-workflow/
-  - tooling/skills/pt-goal-orchestrator/
-  - tooling/skills/pt-context-anchor/
-  - tooling/skills/pt-execution-plan-guardian/
-  - tooling/skills/pt-completion-auditor/
-  - tooling/skills/pt-github-review/
+  - tooling/skills/workflow/pt-dev-workflow/
+  - tooling/skills/workflow/pt-goal-orchestrator/
+  - tooling/skills/workflow/pt-context-anchor/
+  - tooling/skills/workflow/pt-execution-plan-guardian/
+  - tooling/skills/quality/pt-completion-auditor/
+  - tooling/skills/quality/pt-github-review/
 referenced-by:
   - docs/architecture/engineering/development-workflow/decisions.md
 related:

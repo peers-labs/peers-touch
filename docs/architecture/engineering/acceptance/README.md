@@ -90,9 +90,9 @@ templates, validators, and intentional fixtures only.
   human and Agent operating guide.
 - [gate-execution-summary.md](../../../../tooling/acceptance/templates/gate-execution-summary.md):
   human summary template; formal status still comes from sealed evidence.
-- [pt-acceptance-engineering](../../../../tooling/skills/pt-acceptance-engineering/SKILL.md):
+- [pt-acceptance-engineering](../../../../tooling/skills/acceptance/pt-acceptance-engineering/SKILL.md):
   business injection and product proof.
-- [pt-acceptance-infra-engineering](../../../../tooling/skills/pt-acceptance-infra-engineering/SKILL.md):
+- [pt-acceptance-infra-engineering](../../../../tooling/skills/acceptance/pt-acceptance-infra-engineering/SKILL.md):
   Core, Runner, Evidence Store, and framework validation.
 
 ## Proposed And Historical Material

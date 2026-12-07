@@ -1,7 +1,7 @@
 # IDE 与 Agent 提示接入
 
 > **Status**: active
-> **Created**: 2026-09-19 | **Updated**: 2026-10-16
+> **Created**: 2026-09-19 | **Updated**: 2026-12-07
 > **Owner**: Platform Team
 
 ## 1. 接入目标
@@ -64,6 +64,27 @@ Hook 不能阻断，但可以留痕。`PreToolUse`/`PostToolUse` 归一化后保
   代码路径，结构上已覆盖但尚未做真机验证。
 
 ## 4. 安装与审计
+
+canonical 总入口是 `tooling/skills/`，项目源统一放在一层职责分组
+`<group>/pt-<name>/`：流程位于 `workflow/`，实现指引位于 `modules/`，
+设计、质量、验收、运行、交付、宿主适配和编写分别有独立分组。
+流程选择和阶段推进由原 workflow owner 负责，模块指南
+只补充代码入口、实现约束和验证要求。发现时使用现有控制工具的只读命令：
+
+```bash
+python3 tooling/scripts/agent-integration-control.py catalog --root "$PWD"
+```
+
+该动作只读取 frontmatter，返回名称、简介、路径与分组，不需要 `--host`、
+插件或 Hook，也不写宿主配置。匹配后由 Agent 阅读正文与必需引用。安装与审计
+为校验源码内容可计算完整 digest，这不代表把正文注入会话。
+
+安装支持第一层 Skill 和一层分组，宿主仍按 Skill 名称平铺符号链接。
+同名源或 canonical 源逃逸时拒绝安装。旧的本 worktree canonical 根链接在
+出现分组后转换为逐 Skill 链接；已移动 Skill 的旧链接只有在它指向本 worktree
+同名旧路径（第一层或一层分组）且旧源已删除时才自动重指。其他目标保留并报冲突。现有非项目
+第三方导入链接不参与 canonical 查询与投影。
+转换旧根投影时保留原先可访问的第三方入口链接，不读取其正文。
 
 复用现有 `make skills IDE=<host>` 入口。只更新明确选定 worktree 的 Skill 与项目配置，不写全局 Hook，不自动修改共享 workspace descriptor 或其他窗口。
 

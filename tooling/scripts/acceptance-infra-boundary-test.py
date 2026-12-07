@@ -18,7 +18,7 @@ def read(path: str) -> str:
 class AcceptanceInfraBoundaryTests(unittest.TestCase):
     def test_canonical_skill_declares_responsibility_firewall(self) -> None:
         skill = read(
-            "tooling/skills/pt-acceptance-infra-engineering/SKILL.md"
+            "tooling/skills/acceptance/pt-acceptance-infra-engineering/SKILL.md"
         )
 
         required_markers = (
@@ -49,10 +49,10 @@ class AcceptanceInfraBoundaryTests(unittest.TestCase):
 
     def test_acceptance_skills_have_disjoint_entrypoints(self) -> None:
         infra = read(
-            "tooling/skills/pt-acceptance-infra-engineering/SKILL.md"
+            "tooling/skills/acceptance/pt-acceptance-infra-engineering/SKILL.md"
         )
-        business = read("tooling/skills/pt-acceptance-engineering/SKILL.md")
-        god_view = read("tooling/skills/pt-god-view/SKILL.md")
+        business = read("tooling/skills/acceptance/pt-acceptance-engineering/SKILL.md")
+        god_view = read("tooling/skills/workflow/pt-god-view/SKILL.md")
 
         self.assertIn(
             "Business Domain onboarding, Gate implementation, product proof",
@@ -124,7 +124,7 @@ class AcceptanceInfraBoundaryTests(unittest.TestCase):
 
     def test_procedures_enforce_ownership_classification(self) -> None:
         procedures = read(
-            "tooling/skills/pt-acceptance-engineering/PROCEDURES.md"
+            "tooling/skills/acceptance/pt-acceptance-engineering/PROCEDURES.md"
         )
 
         self.assertIn("Responsibility Ownership Rule", procedures)
@@ -142,9 +142,9 @@ class AcceptanceInfraBoundaryTests(unittest.TestCase):
     def test_acceptance_execution_modes_do_not_auto_escalate(self) -> None:
         agents = read("AGENTS.md")
         workflow = read("docs/global/workflow.md")
-        development = read("tooling/skills/pt-dev-workflow/SKILL.md")
+        development = read("tooling/skills/workflow/pt-dev-workflow/SKILL.md")
         procedures = read(
-            "tooling/skills/pt-acceptance-engineering/PROCEDURES.md"
+            "tooling/skills/acceptance/pt-acceptance-engineering/PROCEDURES.md"
         )
 
         for source in (agents, workflow, development):
@@ -186,7 +186,7 @@ class AcceptanceInfraBoundaryTests(unittest.TestCase):
     def test_ownership_classification_table(self) -> None:
         """Verify that known paths classify correctly per the rule."""
         procedures = read(
-            "tooling/skills/pt-acceptance-engineering/PROCEDURES.md"
+            "tooling/skills/acceptance/pt-acceptance-engineering/PROCEDURES.md"
         )
 
         INFRA_PATHS = (

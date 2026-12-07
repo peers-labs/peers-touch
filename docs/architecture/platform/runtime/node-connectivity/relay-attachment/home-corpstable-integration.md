@@ -21,7 +21,7 @@ Upstream:
 
 - [Node Connectivity design](../design.md);
 - [Relay Attachment lifecycle](./README.md);
-- `tooling/skills/pt-local-dev-env/SKILL.md`;
+- `tooling/skills/runtime/pt-local-dev-env/SKILL.md`;
 - environment `peers-touch/home/README.md`, `peers-touch/corpstable/README.md`;
 - environment `big-a/home/nginx/conf.d/<home-edge>.locations.conf`.
 

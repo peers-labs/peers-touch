@@ -1297,7 +1297,7 @@ preferences would become repository content or host-specific state.
   coaching only. They cannot alter task intent, Plan scope, authorization,
   owner selection, execution, verification, Acceptance, or stop conditions.
 - Canonical `make skills` remains limited to repository-owned
-  `tooling/skills/pt-*` and supported host hooks; user overlays never enter
+  `tooling/skills/<group>/pt-*` and supported host hooks; user overlays never enter
   `.trae/skills`, `.cursor/skills`, or `.agents/skills`.
 - Overlay resources are treated as data. The host reads the resolved
   `SKILL.md` and never executes scripts or hooks shipped by an overlay.

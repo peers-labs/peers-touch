@@ -5,11 +5,11 @@ status: active
 owns:
   - docs/global/workflow.md
   - docs/architecture/engineering/development-workflow/
-  - tooling/skills/pt-dev-workflow/
-  - tooling/skills/pt-god-view/
-  - tooling/skills/pt-goal-orchestrator/
-  - tooling/skills/pt-execution-plan-guardian/
-  - tooling/skills/pt-context-anchor/
+  - tooling/skills/workflow/pt-dev-workflow/
+  - tooling/skills/workflow/pt-god-view/
+  - tooling/skills/workflow/pt-goal-orchestrator/
+  - tooling/skills/workflow/pt-execution-plan-guardian/
+  - tooling/skills/workflow/pt-context-anchor/
 referenced-by:
   - docs/architecture/engineering/development-workflow/decisions.md
 related:

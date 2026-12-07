@@ -4,7 +4,7 @@ title: Workflow status is read-only and task-local
 status: active
 owns:
   - tooling/scripts/local-dev/workflow-snapshot.mjs
-  - tooling/skills/pt-context-anchor/
+  - tooling/skills/workflow/pt-context-anchor/
 referenced-by:
   - docs/architecture/engineering/development-workflow/decisions.md
 related:
