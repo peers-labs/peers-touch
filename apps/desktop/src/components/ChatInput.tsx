@@ -777,7 +777,11 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         </Flexbox>
       )}
 
-      {readinessErrorKey && (
+      {/* The live model-resolution alert above already owns the
+          `chat.model.unavailable.*` cause; the send-time echo must not render
+          the same message a second time after a rejected send. */}
+      {readinessErrorKey
+        && !(unavailableReason && readinessErrorKey.startsWith('chat.model.unavailable.')) && (
         <div style={{ color: token.colorError, fontSize: 12 }}>
           {t(readinessErrorKey)}
         </div>
