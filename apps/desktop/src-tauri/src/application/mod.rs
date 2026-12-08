@@ -52,6 +52,7 @@ pub mod system;
 pub mod agent_browser_session;
 pub mod agent_terminal_session;
 pub mod browser;
+pub mod embedded_browser;
 pub mod terminal;
 pub mod tools;
 pub mod traffic_lights;

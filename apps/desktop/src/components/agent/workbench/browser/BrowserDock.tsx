@@ -5,6 +5,12 @@ import { useChatStore } from '../../../../store/chat';
 import { resolveBrowserDeviceId, useBrowserSessionsStore } from '../../../../store/browserSessions';
 import { useWorkbenchTabsStore } from '../../../../store/workbenchTabs';
 import { BrowserViewport } from './BrowserViewport';
+import { EmbeddedSpikeSlot } from './EmbeddedSpikeSlot';
+
+// Slice-0 D11 spike: host a real native WKWebView in the viewport instead of
+// the CDP screencast <img>. Flip off once the embedded host + debug bridge
+// replace the projection path in Slice 1/2.
+const EMBEDDED_SPIKE_ENABLED = true;
 
 export function BrowserDock() {
   const conversationId = useChatStore(state => state.currentSessionKey);
@@ -85,7 +91,9 @@ export function BrowserPanel({ conversationId, deviceId }: { conversationId: str
       await closeTab(conversationId, id);
       if (session?.tabs.length === 1) await removeSession(conversationId);
     })}
-    viewport={session && tab ? <BrowserViewport key={tab.tabId} sessionId={session.sessionId}
-      tabId={tab.tabId} frame={frameByTab[tab.tabId] ?? null} /> : undefined} />;
+    viewport={EMBEDDED_SPIKE_ENABLED
+      ? <EmbeddedSpikeSlot />
+      : session && tab ? <BrowserViewport key={tab.tabId} sessionId={session.sessionId}
+        tabId={tab.tabId} frame={frameByTab[tab.tabId] ?? null} /> : undefined} />;
 }
 const EMPTY_SESSIONS: never[] = [];
