@@ -77,6 +77,7 @@
   "chat.browserHandoff.resumed": "Browser returned; the original task continued.",
   "chat.model.followDefault": "Follow account default",
   "chat.model.inheritedSelection": "Account default · {{model}}",
+  "chat.model.cliAccountDefault": "CLI account default",
   "chat.model.unavailable.unset": "No account default selected. Select a Provider and model in Settings or choose one for this Topic.",
   "chat.model.unavailable.partial": "The saved selection is incomplete. Choose both a Provider and model, or follow the account default.",
   "chat.model.unavailable.missing": "The saved Provider/model is unavailable to this account. Restore its access in Settings or choose another model.",

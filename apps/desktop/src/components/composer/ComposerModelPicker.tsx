@@ -16,11 +16,22 @@ export function AgentModelPicker({ models, modelId, providerId, inherited, unava
   onSelect: (modelId: string, providerId: string) => void;
 }) {
   const { t } = useTranslation('chat');
-  const toChoice = (model: AvailableModel): ComposerModelChoice => ({
-    id: choiceKey(model), modelId: model.id, label: model.display_name || model.id,
-    providerId: model.provider_id || '', providerLabel: model.provider_name || model.provider_id || '',
-    icon: <ProviderIcon providerId={model.provider_id || ''} providerName={model.provider_name} size={16} />,
-  });
+  const toChoice = (model: AvailableModel): ComposerModelChoice => {
+    const providerLabel = model.provider_name || model.provider_id || '';
+    const directoryName = model.display_name || model.id;
+    // Station's native CLI directory injects an empty-id sentinel for the
+    // adapter's own default; deployed builds label it with the provider name,
+    // which duplicates the group header. Localize the sentinel unless the
+    // directory supplied a distinct name.
+    const label = !model.id && (!directoryName || directoryName === providerLabel)
+      ? t('chat.model.cliAccountDefault')
+      : directoryName;
+    return {
+      id: choiceKey(model), modelId: model.id, label,
+      providerId: model.provider_id || '', providerLabel,
+      icon: <ProviderIcon providerId={model.provider_id || ''} providerName={model.provider_name} size={16} />,
+    };
+  };
   const selected = models.find(model => model.id === modelId && (!providerId || model.provider_id === providerId));
   return <ComposerModelPicker choices={models.filter(model => model.enabled).map(toChoice)}
     value={selected ? choiceKey(selected) : JSON.stringify([providerId, modelId])}
