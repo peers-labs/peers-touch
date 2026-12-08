@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
 
 import {
   assertLinuxDesktopDependencies,
@@ -170,9 +171,13 @@ test('desktop install rejects invalid application identifiers', () => {
 
 test('desktop install builds only the macOS app bundle with dev overrides', () => {
   const settings = desktopInstallSettings({}, '/Users/example');
-  assert.deepEqual(desktopInstallTauriConfig(settings), {
+  const beforeBuildCommand = 'node ../../tooling/scripts/computer-use/prepare-driver.mjs --profile release && pnpm build';
+  assert.deepEqual(desktopInstallTauriConfig(settings, beforeBuildCommand), {
     productName: 'Peers Dev',
     identifier: 'com.peers.touch.desktop.dev',
+    build: {
+      beforeBuildCommand: `${beforeBuildCommand} --mode development`,
+    },
     plugins: {
       'deep-link': {
         desktop: {
@@ -539,6 +544,44 @@ test('desktop install atomically replaces the previous application', (t) => {
     ),
     false,
   );
+});
+
+test('macOS installation keeps one registered app, removes the build copy and preserves data', {
+  skip: process.platform !== 'darwin',
+}, (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-single-install-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sourcePath = path.join(root, 'build', 'Peers Dev.app');
+  const installPath = path.join(root, 'Applications', 'Peers Dev.app');
+  const contents = path.join(sourcePath, 'Contents');
+  fs.mkdirSync(path.join(contents, 'MacOS'), { recursive: true });
+  fs.copyFileSync('/usr/bin/true', path.join(contents, 'MacOS', 'peers-test'));
+  fs.writeFileSync(path.join(contents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>peers-test</string>
+<key>CFBundleIdentifier</key><string>com.peers.touch.desktop.dev</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>`);
+  const data = path.join(root, 'Library', 'Application Support', 'peers-touch', 'account.db');
+  fs.mkdirSync(path.dirname(data), { recursive: true });
+  fs.writeFileSync(data, 'existing-account-and-chat-data');
+  const registered = new Set([sourcePath]);
+  const installed = desktopInstallAdapter('darwin').install({
+    sourcePath,
+    settings: { installPath },
+    runCommand(command, args, options) {
+      if (!command.endsWith('/lsregister')) return spawnSync(command, args, options);
+      if (args[0] === '-u') registered.delete(args[1]);
+      else registered.add(args[1]);
+      return { status: 0 };
+    },
+  });
+  assert.equal(installed.installPath, installPath);
+  assert.equal(fs.existsSync(sourcePath), false);
+  assert.equal(fs.existsSync(path.join(installPath, 'Contents', 'MacOS', 'peers-test')), true);
+  assert.deepEqual([...registered], [installPath]);
+  assert.equal(fs.readFileSync(data, 'utf8'), 'existing-account-and-chat-data');
+  assert.equal(spawnSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', installPath]).status, 0);
 });
 
 test('desktop waits for the Vite dependency canary before launching Tauri', async () => {

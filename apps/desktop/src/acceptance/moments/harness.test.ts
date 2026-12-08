@@ -1532,11 +1532,17 @@ describe('Moments acceptance harness', () => {
       },
     });
 
+    privateState.publish = {
+      state: 'RECIPIENT_KEY_UNAVAILABLE',
+      errorCode: 'SOCIAL_PRIVATE_RECIPIENT_KEY_UNAVAILABLE',
+    };
     const result = await harness().snapshot();
 
     expect(result).toMatchObject({
       platform: 'native',
       authenticationState: 'AUTHENTICATED',
+      publishState: 'RECIPIENT_KEY_UNAVAILABLE',
+      publishErrorCode: 'SOCIAL_PRIVATE_RECIPIENT_KEY_UNAVAILABLE',
       bootIdentitySha256: 'd'.repeat(64),
       sessionGeneration: 11,
       nativeRuntimeIdentitySha256: 'd'.repeat(64),
@@ -1560,6 +1566,11 @@ describe('Moments acceptance harness', () => {
     );
     expect(result).not.toHaveProperty('processId');
     expect(result).not.toHaveProperty('bootId');
+    privateState.publish = { state: 'READY_PRIVATE' };
+    expect(await harness().snapshot()).toMatchObject({
+      publishState: 'READY_PRIVATE',
+      publishErrorCode: null,
+    });
     expect(invoke).toHaveBeenCalledWith(
       'social_private_moments_acceptance_runtime_identity',
       {

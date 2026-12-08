@@ -91,7 +91,14 @@ function bootSurfacePlugin() {
 const worktreeInfo = getWorktreeInfo()
 
 export default defineConfig(({ command, mode }) => ({
-  plugins: [uiSurfaceAuthorityPlugin(path.resolve(configDir, '../..')), bootSurfacePlugin(), react(), wasm(), appletDistPlugin()],
+  // Local development can build and install drafts. Formal packaging verifies
+  // current review records before building and checks the bundled UI structure.
+  plugins: [
+    ...(command === 'build' && mode !== 'development'
+      ? [uiSurfaceAuthorityPlugin(path.resolve(configDir, '../..'))]
+      : []),
+    bootSurfacePlugin(), react(), wasm(), appletDistPlugin(),
+  ],
   base: './',
   define: {
     __PT_DEV_WORKTREE__: JSON.stringify(worktreeInfo.worktreeName),

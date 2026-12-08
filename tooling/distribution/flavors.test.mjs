@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
@@ -16,6 +18,7 @@ import {
 } from "./flavors.mjs";
 import { buildManifest, manifestEnvironment } from "./build-manifest.mjs";
 import { tauriOverride } from "./package.mjs";
+import { desktopDevelopmentTauriConfig } from "./desktop-build.mjs";
 
 const registry = loadFlavorRegistry();
 const channels = loadChannelRegistry();
@@ -334,4 +337,53 @@ test("mobile override preserves oauth host/path and maps android version code", 
   assert.equal(oauth.host, "oauth");
   assert.deepEqual(oauth.path, ["/callback"]);
   assert.equal(override.bundle.android.versionCode, 10);
+});
+
+test("Desktop dev flavor selects development builds for each supported bundle", () => {
+  const manifest = buildManifest({
+    product: "desktop", flavor: "dev", version: "0.2.0",
+    commit: COMMIT, buildNumber: 10,
+  });
+  const committed = JSON.parse(fs.readFileSync("apps/desktop/src-tauri/tauri.conf.json", "utf8"));
+  for (const target of ["app", "dmg", "all", "nsis", "appimage"]) {
+    const override = tauriOverride("desktop", target, manifest);
+    assert.equal(override.identifier, "com.peers.touch.desktop.dev");
+    assert.equal(override.productName, "Peers Dev");
+    assert.equal(override.build.beforeBuildCommand, `${committed.build.beforeBuildCommand} --mode development`);
+    assert.equal(override.bundle.createUpdaterArtifacts, false);
+  }
+  for (const command of [undefined, {}, "pnpm build && other-command", "pnpm run other-build"]) {
+    assert.throws(() => desktopDevelopmentTauriConfig(command), { code: "desktop_build_command_invalid" });
+  }
+});
+
+test("Make and package CLI select the dev flavor through the existing Tauri entry", t => {
+  const parameters = ["PRODUCT=desktop", "FLAVOR=dev", "CHANNEL=corpstable", "TARGET=dmg"];
+  const command = execFileSync("make", ["-n", "package", ...parameters], { encoding: "utf8" });
+  assert.match(command, /--flavor "dev"/);
+  assert.doesNotMatch(command, /--trial\b/);
+  const artifacts = [
+    "tooling/distribution/build/desktop-dev-build-manifest.json",
+    "tooling/distribution/build/desktop-dev-tauri-override.json",
+  ];
+  const originals = artifacts.map(file => fs.existsSync(file) ? fs.readFileSync(file) : null);
+  t.after(() => artifacts.forEach((file, index) => {
+    if (originals[index] === null) fs.rmSync(file, { force: true });
+    else fs.writeFileSync(file, originals[index]);
+  }));
+  const plan = JSON.parse(execFileSync(process.execPath, [
+    "tooling/distribution/package.mjs", "--product", "desktop", "--flavor", "dev",
+    "--channel", "corpstable", "--target", "dmg", "--dry-run",
+  ], { encoding: "utf8" }));
+  assert.equal(plan.development, true);
+  assert.equal(plan.manifest.target, "dmg");
+  assert.equal(plan.manifest.channel, "corpstable");
+  assert.equal(plan.manifest.identifier, "com.peers.touch.desktop.dev");
+  assert.deepEqual(plan.manifest.x_config_origins, ["http://10.37.221.38:18082"]);
+  assert.ok(plan.command.cwd.endsWith("/apps/desktop"));
+  assert.deepEqual(plan.command.args.slice(0, 3), ["exec", "tauri", "build"]);
+  assert.equal(plan.command.args.at(-1), plan.overridePath);
+  const override = JSON.parse(fs.readFileSync(plan.overridePath, "utf8"));
+  assert.match(override.build.beforeBuildCommand, /&& pnpm build --mode development$/);
+  assert.equal(override.bundle.createUpdaterArtifacts, false);
 });
