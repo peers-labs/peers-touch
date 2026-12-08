@@ -1,6 +1,7 @@
 use openmls::key_packages::KeyPackageIn;
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
+use openmls_traits::storage::StorageProvider;
 use prost::Message;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -279,10 +280,7 @@ impl MlsGroupManager {
         let mut matched = None;
         for index in 0..pending.len() {
             let provider = &pending[index];
-            let welcome = MlsMessageIn::tls_deserialize(&mut Cursor::new(welcome_bytes))
-                .map_err(|e| format!("deserialize welcome: {e:?}"))?
-                .into_welcome()
-                .ok_or("message is not a Welcome")?;
+            let welcome = deserialize_welcome(welcome_bytes)?;
             let Ok(staged) =
                 StagedWelcome::new_from_welcome(provider, &mls_group_config, welcome, None)
             else {
@@ -535,10 +533,7 @@ impl MlsGroupManager {
             .build();
         let mut matched = None;
         for (index, provider) in providers.iter().enumerate() {
-            let welcome = MlsMessageIn::tls_deserialize(&mut Cursor::new(welcome_bytes))
-                .map_err(|e| format!("deserialize welcome: {e:?}"))?
-                .into_welcome()
-                .ok_or("message is not a Welcome")?;
+            let welcome = deserialize_welcome(welcome_bytes)?;
             let Ok(staged) = StagedWelcome::new_from_welcome(provider, &config, welcome, None)
             else {
                 continue;
@@ -808,9 +803,21 @@ impl MlsGroupManager {
         let session = sessions
             .get(conversation_id)
             .ok_or("no MLS session for this conversation")?;
-        let group_context = session
-            .group
-            .export_group_context()
+        // OpenMLS persists the exact committed context through its public
+        // StorageProvider contract. Do not enable test-utils to export it:
+        // that also enables eager backtrace collection in native MLS paths.
+        let context = session
+            .provider
+            .storage()
+            .group_context::<GroupId, GroupContext>(session.group.group_id())
+            .map_err(|e| format!("read public group context: {e:?}"))?
+            .ok_or("public group context is missing from storage")?;
+        if context.group_id() != session.group.group_id()
+            || context.epoch() != session.group.epoch()
+        {
+            return Err("stored public group context does not match live group".to_string());
+        }
+        let group_context = context
             .tls_serialize_detached()
             .map_err(|e| format!("serialize public group context: {e:?}"))?;
         let ratchet_tree = session
@@ -930,6 +937,15 @@ fn restore_join_provider_pool(state_bytes: &[u8]) -> Result<Vec<PeersMLSProvider
     Ok(restored)
 }
 
+fn deserialize_welcome(welcome_bytes: &[u8]) -> Result<Welcome, String> {
+    let message = MlsMessageIn::tls_deserialize(&mut Cursor::new(welcome_bytes))
+        .map_err(|e| format!("deserialize welcome: {e:?}"))?;
+    match message.extract() {
+        MlsMessageBodyIn::Welcome(welcome) => Ok(welcome),
+        _ => Err("message is not a Welcome".to_string()),
+    }
+}
+
 fn process_application_message(
     session: &mut MlsGroupSession,
     ciphertext: &[u8],
@@ -937,8 +953,8 @@ fn process_application_message(
     let mls_msg = MlsMessageIn::tls_deserialize(&mut Cursor::new(ciphertext))
         .map_err(|e| format!("deserialize message: {e:?}"))?;
     let protocol_msg = mls_msg
-        .into_protocol_message()
-        .ok_or("not a protocol message")?;
+        .try_into_protocol_message()
+        .map_err(|_| "not a protocol message".to_string())?;
     let processed = session
         .group
         .process_message(&session.provider, protocol_msg)
@@ -962,8 +978,8 @@ fn process_commit_on_session(
     let mls_msg = MlsMessageIn::tls_deserialize(&mut Cursor::new(commit_bytes))
         .map_err(|e| format!("deserialize commit: {e:?}"))?;
     let protocol_msg = mls_msg
-        .into_protocol_message()
-        .ok_or("commit is not a protocol message")?;
+        .try_into_protocol_message()
+        .map_err(|_| "commit is not a protocol message".to_string())?;
     let processed = session
         .group
         .process_message(&session.provider, protocol_msg)
@@ -1506,6 +1522,109 @@ mod tests {
             .expect("decrypt");
 
         assert_eq!(plaintext, b"hello group p3");
+    }
+
+    #[test]
+    fn public_head_requires_the_exact_committed_stored_context() {
+        let alice = MlsGroupManager::new();
+        let bob = MlsGroupManager::new();
+        alice
+            .actor_identity()
+            .init("ptid:test:alice", "alice-device")
+            .unwrap();
+        bob.actor_identity()
+            .init("ptid:test:bob", "bob-device")
+            .unwrap();
+        let conversation_id = "conv-public-context";
+        let created = alice
+            .create_group(
+                conversation_id,
+                &[member_key_package(
+                    "ptid:test:bob",
+                    "bob-device",
+                    bob.generate_key_package().unwrap(),
+                )],
+            )
+            .unwrap();
+        let initial_context = {
+            let pending = alice.pending_transitions.lock().unwrap();
+            let session = &pending.get(conversation_id).unwrap().session;
+            session
+                .provider
+                .storage()
+                .group_context::<GroupId, GroupContext>(session.group.group_id())
+                .unwrap()
+                .unwrap()
+        };
+        accept_genesis(&alice, conversation_id, &created);
+        bob.join_group(conversation_id, &created.welcome_bytes)
+            .unwrap();
+        let head = alice.public_head(conversation_id).unwrap();
+        assert_eq!(
+            head.group_context_sha256,
+            bob.public_head(conversation_id).unwrap().group_context_sha256
+        );
+        {
+            let sessions = alice.sessions.lock().unwrap();
+            let session = sessions.get(conversation_id).unwrap();
+            let context = session
+                .provider
+                .storage()
+                .group_context::<GroupId, GroupContext>(session.group.group_id())
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                head.group_context_sha256,
+                hex::encode(Sha256::digest(context.tls_serialize_detached().unwrap()))
+            );
+            session
+                .provider
+                .storage()
+                .delete_context(session.group.group_id())
+                .unwrap();
+        }
+        assert_eq!(
+            alice.public_head(conversation_id).unwrap_err(),
+            "public group context is missing from storage"
+        );
+        {
+            let sessions = alice.sessions.lock().unwrap();
+            let session = sessions.get(conversation_id).unwrap();
+            session
+                .provider
+                .storage()
+                .write_context(session.group.group_id(), &initial_context)
+                .unwrap();
+        }
+        assert_eq!(
+            alice.public_head(conversation_id).unwrap_err(),
+            "stored public group context does not match live group"
+        );
+        {
+            let (signer, credential) = alice.actor_identity().snapshot().unwrap();
+            let provider = PeersMLSProvider::new();
+            let foreign = MlsGroup::builder()
+                .ciphersuite(PEERS_CIPHERSUITE)
+                .with_group_id(GroupId::from_slice(b"foreign-conversation"))
+                .build(&provider, &signer, credential)
+                .unwrap();
+            let context = provider
+                .storage()
+                .group_context::<GroupId, GroupContext>(foreign.group_id())
+                .unwrap()
+                .unwrap();
+            let sessions = alice.sessions.lock().unwrap();
+            let session = sessions.get(conversation_id).unwrap();
+            session
+                .provider
+                .storage()
+                .write_context(session.group.group_id(), &context)
+                .unwrap();
+        }
+        assert_eq!(
+            alice.public_head(conversation_id).unwrap_err(),
+            "stored public group context does not match live group"
+        );
     }
 
     #[test]
