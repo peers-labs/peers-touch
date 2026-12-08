@@ -326,6 +326,17 @@ objc2 创建一个 WKWebView 加载 `https://www.baidu.com`，验证：① 编�
 能隐藏原生视图；⑤ 关闭后视图/数据仓释放。若②或④在打包环境不可行，触发 ED-01 反转条件
 （改 Tauri 子 WebView `unstable` 或升级壳技术栈决策），不继续大规模实现。Slice-0 证据回填本设计 §7。
 
+**Slice-0 结果（2026-12-08，提交 `a74c22fca`，打包包 23:28 真机 PASS）**：最高风险已退役——
+release 包内 objc2 WKWebView 作为 Tauri React WKWebView 同级子视图成功创建并直接渲染百度
+（窗口截图证据在 `.local/development/ui-batch-20261208/30/31/32-*.png`），`pgrep browser-sessions`
+为 0（无 CDP/Chrome 进程）；React ResizeObserver rect → `embedded_spike_set_bounds` → 左下翻转
+frame 对齐视口；关闭 Browser 标签触发槽位卸载与 `removeFromSuperview` 释放。实现约束：WKWebView 为
+`MainThreadOnly`，须 `WKWebView::alloc(mtm)` + `MainThreadOnly` trait；需 feature `WKWebViewConfiguration`
+与 `WKNavigation`；Tauri 命令须定义在模块根 `mod.rs`（子模块 `pub use` 不重导出 `__cmd__` 伴随项）。
+遗留到 Slice 1：窄面板（~375pt）下桌面站点（百度）固定宽度溢出，需定面板宽度/UA/滚动策略；
+导航委托、eval/Debug 桥、遮挡上报、快捷键、每会话数据隔离、原生 IME 交互 Journey 在 Slice 1/2 补齐。
+结论：不触发 ED-01 反转，进入 Slice 1。
+
 ## 11. Owner 范围澄清与双支柱合同（2026-12-08，accepted 方向）
 
 Owner 对内核路线的最终表述：**不需要与 opencode 的 Chromium 体系 1:1 对齐；需要的是场景覆盖——
