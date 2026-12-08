@@ -6,7 +6,6 @@ import (
 
 	pb "github.com/peers-labs/peers-touch/station/app/subserver/federation/pb"
 	"github.com/peers-labs/peers-touch/station/frame/core/signedlog"
-	"google.golang.org/protobuf/proto"
 )
 
 var (
@@ -20,7 +19,7 @@ type SignatureService struct{}
 func NewSignatureService() *SignatureService { return &SignatureService{} }
 
 func (s *SignatureService) SignActor(privateKey ed25519.PrivateKey, input *pb.ActorSignatureInput) ([]byte, error) {
-	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(input)
+	data, err := signedlog.Canonical(input)
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +27,7 @@ func (s *SignatureService) SignActor(privateKey ed25519.PrivateKey, input *pb.Ac
 }
 
 func (s *SignatureService) VerifyActor(publicKey ed25519.PublicKey, input *pb.ActorSignatureInput, signature []byte) error {
-	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(input)
+	data, err := signedlog.Canonical(input)
 	if err != nil {
 		return err
 	}
@@ -39,7 +38,7 @@ func (s *SignatureService) VerifyActor(publicKey ed25519.PublicKey, input *pb.Ac
 }
 
 func (s *SignatureService) SignStation(privateKey ed25519.PrivateKey, input *pb.StationSignatureInput) ([]byte, error) {
-	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(input)
+	data, err := signedlog.Canonical(input)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +46,7 @@ func (s *SignatureService) SignStation(privateKey ed25519.PrivateKey, input *pb.
 }
 
 func (s *SignatureService) VerifyStation(publicKey ed25519.PublicKey, input *pb.StationSignatureInput, signature []byte) error {
-	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(input)
+	data, err := signedlog.Canonical(input)
 	if err != nil {
 		return err
 	}
@@ -58,7 +57,7 @@ func (s *SignatureService) VerifyStation(publicKey ed25519.PublicKey, input *pb.
 }
 
 func (s *SignatureService) SignSequencer(privateKey ed25519.PrivateKey, input *pb.SequencerSignatureInput) ([]byte, error) {
-	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(input)
+	data, err := signedlog.Canonical(input)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +65,7 @@ func (s *SignatureService) SignSequencer(privateKey ed25519.PrivateKey, input *p
 }
 
 func (s *SignatureService) VerifySequencer(publicKey ed25519.PublicKey, input *pb.SequencerSignatureInput, signature []byte) error {
-	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(input)
+	data, err := signedlog.Canonical(input)
 	if err != nil {
 		return err
 	}

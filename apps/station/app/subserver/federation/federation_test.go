@@ -72,7 +72,20 @@ func (p *staticStationSigningKeyProvider) Current(
 
 func setupTestServices(t *testing.T) (*application.FederationService, *application.LedgerService, *infrastructure.Repos) {
 	t.Helper()
-	db := setupTestDB(t)
+	return setupTestServicesWithKey(t, setupTestDB(t), newStationTestKey(t))
+}
+
+func newStationTestKey(t *testing.T) *domain.StationSigningKey {
+	t.Helper()
+	publicKey, privateKey, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &domain.StationSigningKey{PublicKey: publicKey, PrivateKey: privateKey}
+}
+
+func setupTestServicesWithKey(t *testing.T, db *gorm.DB, key *domain.StationSigningKey) (*application.FederationService, *application.LedgerService, *infrastructure.Repos) {
+	t.Helper()
 	repos := infrastructure.NewRepos(db)
 
 	hashSvc := domain.NewHashService()
@@ -82,16 +95,7 @@ func setupTestServices(t *testing.T) (*application.FederationService, *applicati
 
 	policyRegistry := policy.NewRegistry()
 	policyRegistry.Register(policy.SingleAdmin, policy.NewSingleAdminPolicy())
-	stationPublicKey, stationPrivateKey, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatalf("generate Station signing key: %v", err)
-	}
-	stationKeys := &staticStationSigningKeyProvider{
-		key: &domain.StationSigningKey{
-			PublicKey:  stationPublicKey,
-			PrivateKey: stationPrivateKey,
-		},
-	}
+	stationKeys := &staticStationSigningKeyProvider{key: key}
 
 	ledgerSvc := application.NewLedgerService(
 		repos.Federation,
@@ -107,7 +111,7 @@ func setupTestServices(t *testing.T) (*application.FederationService, *applicati
 	fedSvc := application.NewFederationService(
 		repos.Federation,
 		repos.Membership,
-		repos.ActorRole,
+		repos.LocalActor,
 		ledgerSvc,
 		actorKeySvc,
 		stationKeys,
@@ -544,7 +548,7 @@ func TestFederationResolveViewUsesCanonicalHandleAndContext(t *testing.T) {
 			"federation-1",
 			&resolver.Resolved{
 				Envelope: envelope,
-				Locator: &locatorpb.ActorLocatorRecord{Seq: 74},
+				Locator:  &locatorpb.ActorLocatorRecord{Seq: 74},
 			},
 		)
 		if got, want := view.GetFederatedHandle(), "@alice@station.example"; got != want {
@@ -651,27 +655,16 @@ func TestSequencerCannotLeaveWithoutHandover(t *testing.T) {
 	if err != nil || len(federations) != 1 {
 		t.Fatalf("federations=%d err=%v", len(federations), err)
 	}
-	_, actorPrivateKey, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = fedSvc.LeaveFederation(
-		ctx,
-		&application.LeaveFederationInput{
-			FederationID:         federations[0].FederationID,
-			ActorPTID:            cfg.Stations[0].ActorPTID,
-			ActorFederatedHandle: cfg.Stations[0].FederatedHandle,
-			StationPeerID:        cfg.Stations[0].PeerID,
-			Reason:               "must hand over",
-			ActorPrivateKey:      actorPrivateKey,
-		},
+	_, err = fedSvc.ApproveLeaveAsSequencer(
+		ctx, federations[0].FederationID, cfg.Stations[0].ActorPTID,
+		cfg.Stations[0].FederatedHandle, cfg.Stations[0].PeerID, "must hand over",
 	)
 	if err == nil {
 		t.Fatal("sequencer leave without handover was accepted")
 	}
 }
 
-func TestLedgerProjectionCommitRollsBackEventAndHeadTogether(t *testing.T) {
+func TestLedgerInvalidProjectionDoesNotChangeEventAndHead(t *testing.T) {
 	ctx := context.Background()
 	fedSvc, ledgerSvc, repos := setupTestServices(t)
 	cfg := defaultTestnetSeedConfig()
@@ -692,7 +685,7 @@ func TestLedgerProjectionCommitRollsBackEventAndHeadTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, actorPrivateKey, err := ed25519.GenerateKey(nil)
+	actorPrivateKey, err := domain.NewActorKeyService(repos.ActorSigningKey).GetPrivateKey(ctx, creator.ActorPTID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -705,7 +698,7 @@ func TestLedgerProjectionCommitRollsBackEventAndHeadTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = ledgerSvc.AppendEventWithProjection(
+	_, err = ledgerSvc.AppendEvent(
 		ctx,
 		&application.AppendEventInput{
 			FederationID:         federation.FederationID,
@@ -715,10 +708,6 @@ func TestLedgerProjectionCommitRollsBackEventAndHeadTogether(t *testing.T) {
 			ActorFederatedHandle: creator.FederatedHandle,
 			StationPeerID:        creator.PeerID,
 			ActorPrivateKey:      actorPrivateKey,
-		},
-		domain.LedgerProjectionMutation{
-			MembershipStationPeerID: "missing-station",
-			MembershipStatus:        "left",
 		},
 	)
 	if err == nil {
@@ -1086,7 +1075,7 @@ func TestRemoteEventAdvancesHeadAndMembershipProjectionTogether(t *testing.T) {
 		replicaRepos.LedgerEvent,
 		replicaRepos.SyncCursor,
 		replicaRepos.Membership,
-		NewLedgerEventPublisher(replicaRepos.ActorRole),
+		NewLedgerEventPublisher(replicaRepos.LocalActor),
 		nil,
 		"node-b",
 	)

@@ -79,3 +79,15 @@ fn sealed_offer_is_authenticated_and_bounded() {
     assert!(unseal_offer(&key, &digest(plaintext), &corrupt).is_err());
     assert!(seal_offer(&key, &vec![0; 16 * 1024]).is_err());
 }
+
+#[test]
+fn device_recovery_low_order_hpke_receivers_cannot_receive_material() {
+    let mut one = [0; 32];
+    one[0] = 1;
+    let mut minus_one = [0xff; 32];
+    minus_one[0] = 0xec;
+    minus_one[31] = 0x7f;
+    for public in [[0; 32], one, minus_one] {
+        assert!(seal(&public, b"verified-approval-transcript", b"actor-seed").is_err());
+    }
+}

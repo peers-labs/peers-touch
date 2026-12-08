@@ -492,7 +492,7 @@ func (s *CanonicalService) ReplenishDirectOneTimePreKeys(
 		SignedPreKeyPublic:    make([]byte, domain.DirectSignedPreKeyPublicBytes),
 		SignedPreKeySignature: make([]byte, domain.DirectSignedPreKeySignatureLen),
 		OneTimePreKeys:        keys,
-		SupportedWireVersions: []uint32{0},
+		SupportedWireVersions: []uint32{domain.CurrentDirectWireVersion},
 	}
 	if err := bundle.Validate(replenishDirectOperation); err != nil {
 		return err

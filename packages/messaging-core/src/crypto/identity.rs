@@ -141,6 +141,27 @@ impl DeviceSigningKey {
         }
     }
 
+    /// Cross-sign the current certificate while retaining a persisted device seed.
+    pub fn cross_signed_from_seed<F>(
+        ik: &IdentityKeyPair,
+        device_id: &str,
+        device_seed: &[u8; 32],
+        certificate_bytes: F,
+    ) -> Self
+    where
+        F: FnOnce(&VerifyingKey) -> Vec<u8>,
+    {
+        let signing_key = SigningKey::from_bytes(device_seed);
+        let verifying_key = signing_key.verifying_key();
+        let cross_signature = ik.sign(&certificate_bytes(&verifying_key));
+        Self {
+            signing_key,
+            verifying_key,
+            cross_signature,
+            device_id: device_id.to_string(),
+        }
+    }
+
     pub fn verifying_key(&self) -> &VerifyingKey {
         &self.verifying_key
     }
@@ -224,7 +245,7 @@ pub fn fingerprint_hex(verifying_key: &VerifyingKey) -> String {
 }
 
 /// Compute a human-readable fingerprint for safety-number comparison.
-/// Returns a 60-digit numeric string grouped into 12 groups of 5 digits.
+/// Returns a 30-digit numeric string grouped into six groups of five digits.
 pub fn fingerprint_numeric(vk_a: &VerifyingKey, vk_b: &VerifyingKey) -> String {
     let mut h = Sha256::new();
     // Lexicographic ordering ensures both parties derive the same value.
@@ -238,7 +259,7 @@ pub fn fingerprint_numeric(vk_a: &VerifyingKey, vk_b: &VerifyingKey) -> String {
     h.update(second.as_bytes());
     let digest = h.finalize();
 
-    // Take 30 bytes (240 bits) and convert to 60 decimal digits via
+    // Take 30 bytes (240 bits) and convert to 30 decimal digits via
     // chunking into 5-byte (40-bit) groups → each yields 5 digits.
     let mut digits = String::with_capacity(72);
     for (i, chunk) in digest[..30].chunks(5).enumerate() {

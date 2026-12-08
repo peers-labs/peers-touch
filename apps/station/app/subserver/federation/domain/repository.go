@@ -59,31 +59,22 @@ type FederationRepository interface {
 	Create(ctx context.Context, record *FederationRecord) error
 	GetByID(ctx context.Context, federationID string) (*FederationRecord, error)
 	ListByStation(ctx context.Context, stationPeerID string) ([]*FederationRecord, error)
-	UpdateHead(ctx context.Context, federationID string, headHash []byte, headSeq uint64) error
-	UpdateStatus(ctx context.Context, federationID string, status string) error
 }
 
 type LedgerEventRepository interface {
-	Append(ctx context.Context, event *pb.LedgerEvent) error
 	GetBySeq(ctx context.Context, federationID string, seq uint64) (*pb.LedgerEvent, error)
 	ListRange(ctx context.Context, federationID string, fromSeq uint64, limit uint32) ([]*pb.LedgerEvent, error)
 	ListAll(ctx context.Context, federationID string) ([]*pb.LedgerEvent, error)
 	GetHead(ctx context.Context, federationID string) (*pb.LedgerEvent, error)
 }
 
-type LedgerProjectionMutation struct {
-	Membership              *MembershipRecord
-	MembershipStationPeerID string
-	MembershipStatus        string
-	FederationStatus        string
-}
-
 type LedgerEventCommitter interface {
+	// Commit returns inserted only after the transaction commits. Exact
+	// duplicates return false; rollback never reports an insertion.
 	Commit(
 		ctx context.Context,
 		event *pb.LedgerEvent,
-		mutation LedgerProjectionMutation,
-	) error
+	) (inserted bool, err error)
 }
 
 type StationSigningKey struct {
@@ -104,10 +95,14 @@ type MembershipRepository interface {
 }
 
 type ActorRoleRepository interface {
-	Upsert(ctx context.Context, record *ActorRoleRecord) error
 	GetByActor(ctx context.Context, federationID, actorPTID string) (*ActorRoleRecord, error)
 	ListByFederation(ctx context.Context, federationID string) ([]*ActorRoleRecord, error)
-	Revoke(ctx context.Context, federationID, actorPTID string) error
+}
+
+// LocalActors records Station-local recipients, never governance authority.
+type LocalActorRepository interface {
+	Register(ctx context.Context, federationID, actorPTID, stationPeerID string) error
+	List(ctx context.Context, federationID string) ([]string, error)
 }
 
 type StationRoleRepository interface {

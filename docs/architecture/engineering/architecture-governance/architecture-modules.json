@@ -48,6 +48,30 @@
   ],
   "modules": [
     {
+      "id": "federation-governance",
+      "root": "docs/architecture/domains/federation",
+      "status": "active",
+      "owner": "Architecture Team",
+      "characteristics": {
+        "protocol": true,
+        "stateMachine": true,
+        "persistence": true,
+        "ownership": true,
+        "moduleLayout": true,
+        "crossRuntime": true,
+        "integration": true
+      },
+      "requiredDocuments": ["README.md", "design.md", "decisions.md", "data-model.md", "module-layout.md", "integration.md"],
+      "decisionIds": ["D-01", "D-02", "D-03", "D-04", "D-05", "D-06", "D-07", "D-08", "D-09", "D-10", "D-11", "FH-D01", "FH-D02", "FH-D03", "FH-D04", "FH-D05", "FH-D06"],
+      "governedPaths": [
+        "docs/architecture/domains/federation",
+        "apps/station/app/subserver/federation",
+        "model/domain/federation/federation_ledger.proto"
+      ],
+      "capabilities": [],
+      "externalCapabilityRegistries": []
+    },
+    {
       "id": "chat-group-calling",
       "root": "docs/architecture/domains/chat/calling/group",
       "status": "active",
@@ -62,7 +86,7 @@
         "integration": true
       },
       "requiredDocuments": ["README.md", "design.md", "decisions.md", "data-model.md", "module-layout.md", "integration.md"],
-      "decisionIds": ["GC-D01", "GC-D02", "GC-D03", "GC-D04", "GC-D05", "GC-D06"],
+      "decisionIds": ["GC-D01", "GC-D02", "GC-D03", "GC-D04", "GC-D05"],
       "governedPaths": [
         "docs/architecture/domains/chat/calling/group",
         "model/domain/realtime/group_call.proto",
@@ -328,9 +352,9 @@
         "tooling/scripts/plan/planctl.test.mjs",
         "tooling/scripts/review/knowledge-match.sh",
         "tooling/scripts/review/skill-check.sh",
-        "tooling/skills/pt-architecture-design-methodology",
-        "tooling/skills/pt-github-review",
-        "tooling/skills/pt-plan-and-document"
+        "tooling/skills/design/pt-architecture-design-methodology",
+        "tooling/skills/quality/pt-github-review",
+        "tooling/skills/workflow/pt-plan-and-document"
       ],
       "capabilities": [
         {
@@ -498,15 +522,15 @@
         "tooling/scripts/local-dev/worktree-observation-store.test.mjs",
         "tooling/scripts/local-dev/worktree-observe.mjs",
         "tooling/scripts/plan/planctl.mjs",
-        "tooling/skills/pt-acceptance-gap-detector",
-        "tooling/skills/pt-agent-development",
-        "tooling/skills/pt-architecture-execution-methodology",
-        "tooling/skills/pt-completion-auditor",
-        "tooling/skills/pt-context-anchor",
-        "tooling/skills/pt-dev-runtime-handoff",
-        "tooling/skills/pt-dev-workflow",
-        "tooling/skills/pt-execution-plan-guardian",
-        "tooling/skills/pt-goal-orchestrator"
+        "tooling/skills/acceptance/pt-acceptance-gap-detector",
+        "tooling/skills/modules/pt-agent-development",
+        "tooling/skills/design/pt-architecture-execution-methodology",
+        "tooling/skills/quality/pt-completion-auditor",
+        "tooling/skills/workflow/pt-context-anchor",
+        "tooling/skills/runtime/pt-dev-runtime-handoff",
+        "tooling/skills/workflow/pt-dev-workflow",
+        "tooling/skills/workflow/pt-execution-plan-guardian",
+        "tooling/skills/workflow/pt-goal-orchestrator"
       ],
       "capabilities": [],
       "externalCapabilityRegistries": []
@@ -2097,9 +2121,9 @@
         "docs/client/common/interaction-design-methodology.md",
         "docs/client/common/ui-identity/grammar-bindings.json",
         "tooling/scripts/experience-design",
-        "tooling/skills/pt-product-design-methodology",
-        "tooling/skills/pt-prototype-design",
-        "tooling/skills/pt-quality-check"
+        "tooling/skills/design/pt-product-design-methodology",
+        "tooling/skills/design/pt-prototype-design",
+        "tooling/skills/quality/pt-quality-check"
       ],
       "capabilities": [
         {
@@ -2112,9 +2136,9 @@
             "tooling/scripts/experience-design"
           ],
           "consumers": [
-            "tooling/skills/pt-product-design-methodology/SKILL.md",
-            "tooling/skills/pt-prototype-design/SKILL.md",
-            "tooling/skills/pt-quality-check/SKILL.md"
+            "tooling/skills/design/pt-product-design-methodology/SKILL.md",
+            "tooling/skills/design/pt-prototype-design/SKILL.md",
+            "tooling/skills/quality/pt-quality-check/SKILL.md"
           ],
           "allowedDependencies": [
             "node.crypto",
@@ -2136,9 +2160,9 @@
             "tooling/scripts/experience-design"
           ],
           "consumers": [
-            "tooling/skills/pt-product-design-methodology/SKILL.md",
-            "tooling/skills/pt-prototype-design/SKILL.md",
-            "tooling/skills/pt-quality-check/SKILL.md"
+            "tooling/skills/design/pt-product-design-methodology/SKILL.md",
+            "tooling/skills/design/pt-prototype-design/SKILL.md",
+            "tooling/skills/quality/pt-quality-check/SKILL.md"
           ],
           "allowedDependencies": [
             "node.crypto",

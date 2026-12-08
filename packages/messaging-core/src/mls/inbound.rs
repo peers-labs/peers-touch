@@ -1749,7 +1749,13 @@ mod tests {
         let restarted_bob = Arc::new(MlsGroupManager::new());
         restarted_bob
             .actor_identity()
-            .init("ptid:bob", "bob-device")
+            .import(
+                "ptid:bob",
+                "bob-device",
+                &bob.actor_identity()
+                    .export("ptid:bob", "bob-device")
+                    .unwrap(),
+            )
             .unwrap();
         let restarted_processor = MlsTransitionProcessor::new(
             restarted_bob.clone(),

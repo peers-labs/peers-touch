@@ -135,7 +135,7 @@ pub fn key_exchange_upload_bundle(
             .zip(input.opk_pubs)
             .map(|(key_id, public_key)| kemodel::DirectOneTimePreKey { key_id, public_key })
             .collect(),
-        supported_wire_versions: vec![1],
+        supported_wire_versions: vec![messaging_core::crypto::double_ratchet::WIRE_VERSION],
     };
     match state.station.client().request_proto_for_device::<
         kemodel::UploadDirectKeyBundleRequest,

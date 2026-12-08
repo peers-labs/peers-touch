@@ -16,7 +16,7 @@ curve25519-dalek = "4"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 hex = "0.4"
 hkdf = "0.12"
-openmls = "0.8.1"
+openmls = "0.8.3"
 openmls_basic_credential = { version = "0.5.0", features = ["clonable"] }
 openmls_memory_storage = { version = "0.5.0", features = ["persistence"] }
 openmls_rust_crypto = "0.5.1"

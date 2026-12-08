@@ -33,6 +33,12 @@ func validate(message protoreflect.Message) error {
 	if len(message.GetUnknown()) != 0 {
 		return errors.New("signed_log_unknown_fields")
 	}
+	fields := message.Descriptor().Fields()
+	for i := 0; i < fields.Len(); i++ {
+		if fields.Get(i).IsMap() {
+			return errors.New("signed_log_map_field")
+		}
+	}
 	var err error
 	message.Range(func(field protoreflect.FieldDescriptor, value protoreflect.Value) bool {
 		if field.IsMap() {
@@ -58,6 +64,9 @@ func validate(message protoreflect.Message) error {
 // Decode requires one exact encoding, rejecting unknown fields, duplicate
 // singular fields, reordered fields and alternative varints.
 func Decode(wire []byte, message proto.Message) error {
+	if message == nil || !message.ProtoReflect().IsValid() {
+		return errors.New("signed_log_invalid_message")
+	}
 	if len(wire) > MaxMessageBytes {
 		return errors.New("signed_log_message_too_large")
 	}

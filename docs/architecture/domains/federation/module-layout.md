@@ -40,6 +40,21 @@ and are not Federation source directories.
 | `frame/touch/federation/` | resolver/profile projections | Ledger mutation |
 | Federation Acceptance Gates | governance and receiver-visible business semantics | runtime provisioning truth |
 
+Ledger validation is owned by
+`app/subserver/federation/domain/ledger_verifier.go`; authenticated membership and
+trust transitions live beside it in `ledger_projection.go`. Application services
+select local keys and orchestrate operations. `infrastructure/repos.go` repeats
+verification under the Federation row lock and persists the derived projections;
+callers cannot submit an independent projection mutation.
+`LedgerEventRepository` is read-only; unverified append and separate head-update
+ports have been removed. The shared domain ID generator uses locked ULID entropy
+so concurrent ledger creation does not race.
+The committer reports whether an event was newly inserted after transaction
+success. Sync uses that result to avoid duplicate publication; its cursor is a
+projection of the durable ledger, never an application authority. A short
+bounded page stays lagging, and the observed remote head hash must match the
+committed prefix before reporting healthy.
+
 ## 3. Dependency Direction
 
 ```text

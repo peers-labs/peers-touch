@@ -1,6 +1,9 @@
 pub mod enrollment;
-pub mod keys;
 
+pub use crate::crypto::identity::{
+    ed25519_verifying_to_x25519_public, fingerprint_hex, fingerprint_numeric, DeviceSigningKey,
+    IdentityKeyPair, X25519KeyPair,
+};
 pub use enrollment::{
     generate_device_identity_for_device_from_parts, generate_fresh_device_identity,
     generate_fresh_device_identity_for_device, is_stale_endpoint_error,
@@ -9,8 +12,4 @@ pub use enrollment::{
     DeviceEnrollmentRepository, DeviceEnrollmentTransport, FreshDeviceEnrollment,
     FreshDeviceIdentityState, INITIAL_ACTOR_IDENTITY_PROFILE_VERSION,
     MESSAGING_DEVICE_CERTIFICATE_FORMAT_VERSION,
-};
-pub use keys::{
-    ed25519_verifying_to_x25519_public, fingerprint_hex, fingerprint_numeric, DeviceSigningKey,
-    IdentityKeyPair, X25519KeyPair,
 };

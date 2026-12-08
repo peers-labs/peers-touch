@@ -18,23 +18,6 @@ import (
 	"gorm.io/gorm"
 )
 
-type legacyFederatedMLSKeyPackageClaimModel struct {
-	AuthorityStationID string    `gorm:"column:authority_station_id;primaryKey"`
-	AuthorityPlanID    string    `gorm:"column:authority_plan_id;primaryKey"`
-	TargetPTID         string    `gorm:"column:target_ptid;primaryKey"`
-	TargetDeviceID     string    `gorm:"column:target_device_id;primaryKey"`
-	HomeStationID      string    `gorm:"column:home_station_id;not null"`
-	PackageID          string    `gorm:"column:package_id;not null"`
-	KeyPackage         []byte    `gorm:"column:key_package;not null"`
-	KeyPackageSHA256   []byte    `gorm:"column:key_package_sha256;not null"`
-	PlanExpiresAt      time.Time `gorm:"column:plan_expires_at;not null"`
-	ClaimedAt          time.Time `gorm:"column:claimed_at;not null"`
-}
-
-func (*legacyFederatedMLSKeyPackageClaimModel) TableName() string {
-	return "federated_mls_key_package_claims"
-}
-
 type postgresStateError struct {
 	code string
 }
@@ -47,18 +30,17 @@ func (e postgresStateError) SQLState() string {
 	return e.code
 }
 
-func TestMigrateReplacesEmptyLegacyFederatedClaimIdentity(t *testing.T) {
+func TestMigrateCreatesCurrentFederatedClaimIdentity(t *testing.T) {
 	db := openCanonicalStoreDatabase(t)
-	if err := db.AutoMigrate(&legacyFederatedMLSKeyPackageClaimModel{}); err != nil {
-		t.Fatalf("migrate legacy claim schema: %v", err)
-	}
 	store, err := NewCanonicalStore(db)
 	if err != nil {
 		t.Fatalf("create canonical store: %v", err)
 	}
 
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate empty legacy claim schema: %v", err)
+	for run := 0; run < 2; run++ {
+		if err := store.Migrate(context.Background()); err != nil {
+			t.Fatalf("install current schema run %d: %v", run, err)
+		}
 	}
 
 	columnTypes, err := db.Migrator().ColumnTypes(
@@ -77,44 +59,6 @@ func TestMigrateReplacesEmptyLegacyFederatedClaimIdentity(t *testing.T) {
 		!primary["authority_station_id"] ||
 		!primary["request_id"] {
 		t.Fatalf("canonical claim primary key = %v", primary)
-	}
-}
-
-func TestMigrateRejectsNonEmptyLegacyFederatedClaimIdentity(t *testing.T) {
-	db := openCanonicalStoreDatabase(t)
-	if err := db.AutoMigrate(&legacyFederatedMLSKeyPackageClaimModel{}); err != nil {
-		t.Fatalf("migrate legacy claim schema: %v", err)
-	}
-	legacy := legacyFederatedMLSKeyPackageClaimModel{
-		AuthorityStationID: "station-1",
-		AuthorityPlanID:    "plan-1",
-		TargetPTID:         "ptid:target",
-		TargetDeviceID:     "device-1",
-		HomeStationID:      "station-2",
-		PackageID:          "package-1",
-		KeyPackage:         []byte("package"),
-		KeyPackageSHA256:   []byte("hash"),
-		PlanExpiresAt:      time.Unix(1_800_000_000, 0).UTC(),
-		ClaimedAt:          time.Unix(1_799_999_000, 0).UTC(),
-	}
-	if err := db.Create(&legacy).Error; err != nil {
-		t.Fatalf("seed legacy claim: %v", err)
-	}
-	store, err := NewCanonicalStore(db)
-	if err != nil {
-		t.Fatalf("create canonical store: %v", err)
-	}
-
-	if err := store.Migrate(context.Background()); err == nil {
-		t.Fatal("migration accepted a non-empty legacy claim schema")
-	}
-	var count int64
-	if err := db.Model(&legacyFederatedMLSKeyPackageClaimModel{}).
-		Count(&count).Error; err != nil {
-		t.Fatalf("count preserved legacy claims: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("legacy claim count = %d, want 1", count)
 	}
 }
 
@@ -158,6 +102,55 @@ func TestCanonicalDirectInventoryRequiresCompleteBundle(t *testing.T) {
 		domain.ErrorCodeNotFound,
 	) {
 		t.Fatalf("bundle without signed pre-key count error = %v", err)
+	}
+}
+
+func TestDirectFetchRejectsInvalidStoredVersionsWithoutConsumingKeys(t *testing.T) {
+	for _, versions := range []string{"", "0", "1", "2,garbage", "garbage,2", "2,1", "4294967296"} {
+		t.Run(versions, func(t *testing.T) {
+			device := domain.Endpoint{ActorPTID: "ptid:version-admission", DeviceID: "device-1"}
+			store := newCanonicalStoreForTest(t, device)
+			ctx := context.Background()
+			now := time.Unix(1_800_000_000, 0).UTC()
+			bundle := canonicalDirectBundle(device, 20)
+			bundle.OneTimePreKeys = []domain.DirectOneTimePreKey{
+				{KeyID: 1, PublicKey: bytes.Repeat([]byte{31}, 32)},
+				{KeyID: 2, PublicKey: bytes.Repeat([]byte{32}, 32)},
+			}
+			if err := store.UploadDirectBundle(ctx, bundle, now); err != nil {
+				t.Fatal(err)
+			}
+			setVersions := func(value string) {
+				t.Helper()
+				if err := store.db.Model(&IdentityKeyModel{}).
+					Where("actor_ptid = ? AND device_id = ?", device.ActorPTID, device.DeviceID).
+					Update("supported_versions", value).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			identity := testDestructiveReadIdentity("version-admission", device)
+			fetch := func() ([]domain.DirectKeyBundle, error) {
+				return store.FetchDirectBundles(ctx, identity, device.ActorPTID,
+					[]string{device.DeviceID}, now.Add(time.Second))
+			}
+			setVersions(versions)
+			if _, err := fetch(); !domain.IsCode(err, domain.ErrorCodeStaleMaterial) {
+				t.Fatalf("invalid stored versions error = %v", err)
+			}
+			count, err := store.CountDirectOneTimePreKeys(ctx, device)
+			if err != nil || count != int64(len(bundle.OneTimePreKeys)) {
+				t.Fatalf("rejected fetch changed key inventory: count=%d error=%v", count, err)
+			}
+			setVersions("2")
+			first, err := fetch()
+			if err != nil || len(first) != 1 || len(first[0].OneTimePreKeys) != 1 {
+				t.Fatalf("current-version retry failed: bundles=%+v error=%v", first, err)
+			}
+			replayed, err := fetch()
+			if err != nil || !reflect.DeepEqual(first, replayed) {
+				t.Fatalf("current receipt replay differs: error=%v", err)
+			}
+		})
 	}
 }
 
@@ -1018,7 +1011,7 @@ func canonicalDirectBundle(
 		SignedPreKeyID:        signedPreKeyID,
 		SignedPreKeyPublic:    bytes.Repeat([]byte{20}, 32),
 		SignedPreKeySignature: bytes.Repeat([]byte{21}, 64),
-		SupportedWireVersions: []uint32{0, 1},
+		SupportedWireVersions: []uint32{2},
 	}
 }
 
