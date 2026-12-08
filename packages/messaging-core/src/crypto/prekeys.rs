@@ -297,7 +297,7 @@ fn upload_request(
                     .encode(X25519KeyPair::from_private_bytes(*private_key).public_bytes()),
             })
             .collect(),
-        supported_wire_versions: vec![1],
+        supported_wire_versions: vec![super::double_ratchet::WIRE_VERSION],
     })
 }
 

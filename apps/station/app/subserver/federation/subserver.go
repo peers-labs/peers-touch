@@ -184,7 +184,7 @@ func (s *subServer) Init(ctx context.Context, _ ...option.Option) error {
 	s.federationSvc = application.NewFederationService(
 		repos.Federation,
 		repos.Membership,
-		repos.ActorRole,
+		repos.LocalActor,
 		s.ledgerSvc,
 		actorKeySvc,
 		stationKeys,
@@ -200,7 +200,7 @@ func (s *subServer) Init(ctx context.Context, _ ...option.Option) error {
 	s.membershipRepo = repos.Membership
 	s.stationRoleRepo = repos.StationRole
 
-	publisher := NewLedgerEventPublisher(repos.ActorRole)
+	publisher := NewLedgerEventPublisher(repos.LocalActor)
 	s.ledgerSvc.SetOnAppended(func(ctx context.Context, event *pb.LedgerEvent) {
 		if err := publisher.PublishToLocalActors(ctx, event); err != nil {
 			log.Warnf(ctx, "[federation] SSE publish failed for event %s: %v", event.EventId, err)

@@ -9,13 +9,13 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/internal/identity"
 	"github.com/peers-labs/peers-touch/station/app/subserver/federation/domain"
 	pb "github.com/peers-labs/peers-touch/station/app/subserver/federation/pb"
-	"google.golang.org/protobuf/proto"
+	"github.com/peers-labs/peers-touch/station/frame/core/signedlog"
 )
 
 type FederationService struct {
 	federationRepo domain.FederationRepository
 	membershipRepo domain.MembershipRepository
-	actorRoleRepo  domain.ActorRoleRepository
+	localActorRepo domain.LocalActorRepository
 	ledgerSvc      *LedgerService
 	actorKeySvc    *domain.ActorKeyService
 	stationKeys    domain.StationSigningKeyProvider
@@ -25,7 +25,7 @@ type FederationService struct {
 func NewFederationService(
 	federationRepo domain.FederationRepository,
 	membershipRepo domain.MembershipRepository,
-	actorRoleRepo domain.ActorRoleRepository,
+	localActorRepo domain.LocalActorRepository,
 	ledgerSvc *LedgerService,
 	actorKeySvc *domain.ActorKeyService,
 	stationKeys domain.StationSigningKeyProvider,
@@ -34,7 +34,7 @@ func NewFederationService(
 	return &FederationService{
 		federationRepo: federationRepo,
 		membershipRepo: membershipRepo,
-		actorRoleRepo:  actorRoleRepo,
+		localActorRepo: localActorRepo,
 		ledgerSvc:      ledgerSvc,
 		actorKeySvc:    actorKeySvc,
 		stationKeys:    stationKeys,
@@ -113,6 +113,10 @@ func (s *FederationService) EnsureDefaultFederation(
 }
 
 func (s *FederationService) CreateFederation(ctx context.Context, input *CreateFederationInput) (*domain.FederationRecord, error) {
+	if input == nil || input.ActorPTID == "" || input.StationPeerID == "" ||
+		input.StationName == "" || input.StationURL == "" || input.PolicyType != "single_admin" {
+		return nil, fmt.Errorf("Federation creation input is incomplete or unsupported")
+	}
 	federationID := identity.NewFederationID()
 
 	actorPub, actorPriv, err := s.actorKeySvc.GenerateKeyPair(ctx, input.ActorPTID)
@@ -155,49 +159,8 @@ func (s *FederationService) CreateFederation(ctx context.Context, input *CreateF
 		CreatorActorSigningPublicKey: actorPub,
 	}
 
-	payloadBytes, err := proto.MarshalOptions{Deterministic: true}.Marshal(payload)
+	payloadBytes, err := signedlog.Canonical(payload)
 	if err != nil {
-		return nil, err
-	}
-
-	record := &domain.FederationRecord{
-		FederationID:           federationID,
-		Name:                   input.Name,
-		Description:            input.Description,
-		Status:                 "active",
-		PolicyType:             input.PolicyType,
-		SequencerStationPeerID: input.StationPeerID,
-		GenesisHash:            make([]byte, 32),
-		HeadHash:               make([]byte, 32),
-		HeadSeq:                0,
-		CreatedByActorPTID:     input.ActorPTID,
-		CreatedByStationPeerID: input.StationPeerID,
-	}
-
-	if err := s.federationRepo.Create(ctx, record); err != nil {
-		return nil, err
-	}
-
-	membership := &domain.MembershipRecord{
-		FederationID:  federationID,
-		StationPeerID: input.StationPeerID,
-		StationName:   input.StationName,
-		StationURL:    input.StationURL,
-		Role:          "founder",
-		Status:        "active",
-	}
-	if err := s.membershipRepo.Upsert(ctx, membership); err != nil {
-		return nil, err
-	}
-
-	actorRole := &domain.ActorRoleRecord{
-		FederationID:         federationID,
-		ActorPTID:            input.ActorPTID,
-		ActorFederatedHandle: input.ActorFederatedHandle,
-		StationPeerID:        input.StationPeerID,
-		Role:                 "federation_owner",
-	}
-	if err := s.actorRoleRepo.Upsert(ctx, actorRole); err != nil {
 		return nil, err
 	}
 
@@ -214,6 +177,9 @@ func (s *FederationService) CreateFederation(ctx context.Context, input *CreateF
 		return nil, err
 	}
 
+	if err := s.localActorRepo.Register(ctx, federationID, input.ActorPTID, input.StationPeerID); err != nil {
+		return nil, err
+	}
 	updated, err := s.federationRepo.GetByID(ctx, federationID)
 	if err != nil {
 		return nil, err
@@ -227,6 +193,52 @@ func (s *FederationService) Replay(ctx context.Context, federationID string) (*d
 
 func (s *FederationService) GetFederation(ctx context.Context, federationID string) (*domain.FederationRecord, error) {
 	return s.federationRepo.GetByID(ctx, federationID)
+}
+
+type HandoverSequencerInput struct {
+	FederationID         string
+	CurrentStationPeerID string
+	Successor            domain.LedgerAuthority
+	Reason               string
+}
+
+// HandoverSequencer commits a current-authority-signed trust transfer. The
+// successor supplies public identities only; no private key crosses Stations.
+func (s *FederationService) HandoverSequencer(ctx context.Context, input *HandoverSequencerInput) (*pb.LedgerEvent, error) {
+	if input == nil {
+		return nil, fmt.Errorf("Sequencer handover input is required")
+	}
+	ledger, err := s.ledgerSvc.VerifiedLedger(ctx, input.FederationID)
+	if err != nil {
+		return nil, err
+	}
+	if input.CurrentStationPeerID != ledger.Authority.StationPeerID {
+		return nil, fmt.Errorf("only the current Sequencer can hand over")
+	}
+	privateKey, err := s.actorKeySvc.GetPrivateKey(ctx, ledger.Authority.ActorPTID)
+	if err != nil {
+		return nil, err
+	}
+	payload, err := signedlog.Canonical(&pb.SequencerChangedPayload{
+		OldSequencerStationPeerId:       ledger.Authority.StationPeerID,
+		NewSequencerStationPeerId:       input.Successor.StationPeerID,
+		Reason:                          input.Reason,
+		InitiatedByActorPtid:            ledger.Authority.ActorPTID,
+		InitiatedByActorFederatedHandle: ledger.Authority.ActorHandle,
+		NewSequencerStationPublicKey:    input.Successor.StationPublicKey,
+		NewActorPtid:                    input.Successor.ActorPTID,
+		NewActorFederatedHandle:         input.Successor.ActorHandle,
+		NewActorSigningPublicKey:        input.Successor.ActorPublicKey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.ledgerSvc.AppendEvent(ctx, &AppendEventInput{
+		FederationID: input.FederationID, EventType: pb.EventType_SEQUENCER_CHANGED,
+		PayloadBytes: payload, ActorPTID: ledger.Authority.ActorPTID,
+		ActorFederatedHandle: ledger.Authority.ActorHandle,
+		StationPeerID:        ledger.Authority.StationPeerID, ActorPrivateKey: privateKey,
+	})
 }
 
 type BootstrapFederationReplicaInput struct {
@@ -252,123 +264,18 @@ func (s *FederationService) BootstrapReplica(
 		len(input.Events) == 0 {
 		return fmt.Errorf("federation bootstrap input is incomplete")
 	}
-	if err := s.ledgerSvc.ValidateBootstrapEventsFromSequencer(
-		input.FederationID,
-		input.ExpectedSequencerStationPublicKey,
-		input.Events,
-	); err != nil {
-		return err
-	}
-	genesisEvent := input.Events[0]
-	if genesisEvent == nil ||
-		genesisEvent.Seq != 0 ||
-		genesisEvent.EventType != pb.EventType_FEDERATION_CREATED {
-		return fmt.Errorf("federation bootstrap must start with genesis")
-	}
-	genesis := &pb.FederationCreatedPayload{}
-	if err := proto.Unmarshal(genesisEvent.PayloadBytes, genesis); err != nil {
-		return fmt.Errorf("decode federation genesis: %w", err)
-	}
-	if genesis.FederationId != input.FederationID ||
-		genesis.SequencerStationPeerId == "" ||
-		genesis.SequencerStationPeerId !=
-			input.ExpectedSequencerStationPeerID ||
-		genesis.CreatorStationPeerId == "" ||
-		genesis.CreatorStationUrl == "" {
-		return fmt.Errorf("federation genesis routing is incomplete")
-	}
-
-	memberships := map[string]*domain.MembershipRecord{
-		genesis.CreatorStationPeerId: {
-			FederationID:  input.FederationID,
-			StationPeerID: genesis.CreatorStationPeerId,
-			StationName:   genesis.CreatorStationName,
-			StationURL:    genesis.CreatorStationUrl,
-			Role:          "founder",
-			Status:        "active",
-		},
-	}
-	for _, event := range input.Events[1:] {
-		switch event.EventType {
-		case pb.EventType_STATION_JOIN_APPROVED:
-			joined := &pb.StationJoinApprovedPayload{}
-			if err := proto.Unmarshal(event.PayloadBytes, joined); err != nil {
-				return fmt.Errorf("decode Federation join event: %w", err)
-			}
-			if joined.ApprovedStationPeerId == "" ||
-				joined.ApprovedStationUrl == "" ||
-				joined.ApprovedStationName == "" {
-				return fmt.Errorf("Federation join event routing is incomplete")
-			}
-			memberships[joined.ApprovedStationPeerId] = &domain.MembershipRecord{
-				FederationID:      input.FederationID,
-				StationPeerID:     joined.ApprovedStationPeerId,
-				StationName:       joined.ApprovedStationName,
-				StationURL:        joined.ApprovedStationUrl,
-				Role:              joined.Role,
-				Status:            "active",
-				ApprovedByEventID: event.EventId,
-			}
-		case pb.EventType_STATION_LEFT:
-			left := &pb.StationLeftPayload{}
-			if err := proto.Unmarshal(event.PayloadBytes, left); err != nil {
-				return fmt.Errorf("decode Federation leave event: %w", err)
-			}
-			member := memberships[left.LeavingStationPeerId]
-			if member == nil {
-				return fmt.Errorf("Federation leave targets an unknown Station")
-			}
-			member.Status = "left"
-		case pb.EventType_STATION_SUSPENDED:
-			suspended := &pb.StationSuspendedPayload{}
-			if err := proto.Unmarshal(event.PayloadBytes, suspended); err != nil {
-				return fmt.Errorf("decode Federation suspension event: %w", err)
-			}
-			member := memberships[suspended.TargetStationPeerId]
-			if member == nil {
-				return fmt.Errorf("Federation suspension targets an unknown Station")
-			}
-			member.Status = "suspended"
-		case pb.EventType_STATION_REMOVED:
-			removed := &pb.StationRemovedPayload{}
-			if err := proto.Unmarshal(event.PayloadBytes, removed); err != nil {
-				return fmt.Errorf("decode Federation removal event: %w", err)
-			}
-			member := memberships[removed.TargetStationPeerId]
-			if member == nil {
-				return fmt.Errorf("Federation removal targets an unknown Station")
-			}
-			member.Status = "removed"
-		}
-	}
-	localMembership := memberships[input.LocalStationPeerID]
-	if localMembership == nil || localMembership.Status != "active" {
-		return fmt.Errorf("local Station is not approved by the bootstrap ledger")
-	}
-
-	existing, err := s.federationRepo.GetByID(ctx, input.FederationID)
+	ledger, err := s.ledgerSvc.VerifyBootstrap(
+		input.FederationID, input.ExpectedSequencerStationPeerID,
+		input.ExpectedSequencerStationPublicKey, input.Events,
+	)
 	if err != nil {
 		return err
 	}
-	if existing == nil {
-		if err := s.federationRepo.Create(ctx, &domain.FederationRecord{
-			FederationID:           input.FederationID,
-			Name:                   genesis.Name,
-			Description:            genesis.Description,
-			Status:                 "active",
-			PolicyType:             genesis.PolicyType,
-			SequencerStationPeerID: genesis.SequencerStationPeerId,
-			GenesisHash:            genesisEvent.EventHash,
-			HeadHash:               make([]byte, 32),
-			HeadSeq:                0,
-			CreatedByActorPTID:     genesis.CreatorActorPtid,
-			CreatedByStationPeerID: genesis.CreatorStationPeerId,
-		}); err != nil {
-			return err
-		}
-	} else if existing.SequencerStationPeerID != genesis.SequencerStationPeerId {
-		return fmt.Errorf("federation bootstrap conflicts with local sequencer")
+	localMembership := ledger.Memberships[input.LocalStationPeerID]
+	if localMembership == nil || localMembership.Status != "active" || ledger.State.Status != "active" {
+		return fmt.Errorf("local Station is not approved by the bootstrap ledger")
 	}
+
 	if err := s.ledgerSvc.ImportBootstrapEvents(
 		ctx,
 		input.FederationID,
@@ -376,18 +283,7 @@ func (s *FederationService) BootstrapReplica(
 	); err != nil {
 		return err
 	}
-	for _, membership := range memberships {
-		if err := s.membershipRepo.Upsert(ctx, membership); err != nil {
-			return err
-		}
-	}
-	return s.actorRoleRepo.Upsert(ctx, &domain.ActorRoleRecord{
-		FederationID:         input.FederationID,
-		ActorPTID:            input.LocalActorPTID,
-		ActorFederatedHandle: input.LocalActorPTID,
-		StationPeerID:        input.LocalStationPeerID,
-		Role:                 "federation_member",
-	})
+	return s.localActorRepo.Register(ctx, input.FederationID, input.LocalActorPTID, input.LocalStationPeerID)
 }
 
 type ApproveJoinInput struct {
@@ -415,7 +311,11 @@ func (s *FederationService) ApproveJoinAsSequencer(
 	if federation == nil {
 		return nil, fmt.Errorf("federation not found")
 	}
-	actorPTID := federation.CreatedByActorPTID
+	ledger, err := s.ledgerSvc.VerifiedLedger(ctx, federationID)
+	if err != nil {
+		return nil, err
+	}
+	actorPTID := ledger.Authority.ActorPTID
 	privateKey, err := s.actorKeySvc.GetPrivateKey(ctx, actorPTID)
 	if err != nil {
 		return nil, err
@@ -426,7 +326,7 @@ func (s *FederationService) ApproveJoinAsSequencer(
 		JoiningStationName:           joiningStationName,
 		JoiningStationURL:            joiningStationURL,
 		ApproverActorPTID:            actorPTID,
-		ApproverActorFederatedHandle: actorPTID,
+		ApproverActorFederatedHandle: ledger.Authority.ActorHandle,
 		ApproverStationPeerID:        federation.SequencerStationPeerID,
 		ActorPrivateKey:              privateKey,
 	})
@@ -441,7 +341,7 @@ func (s *FederationService) ApproveJoin(ctx context.Context, input *ApproveJoinI
 		ApprovedStationUrl:             input.JoiningStationURL,
 		ApprovedStationName:            input.JoiningStationName,
 	}
-	payloadBytes, err := proto.MarshalOptions{Deterministic: true}.Marshal(payload)
+	payloadBytes, err := signedlog.Canonical(payload)
 	if err != nil {
 		return nil, err
 	}
@@ -454,7 +354,7 @@ func (s *FederationService) ApproveJoin(ctx context.Context, input *ApproveJoinI
 		Role:          "member_station",
 		Status:        "active",
 	}
-	event, err := s.ledgerSvc.AppendEventWithProjection(
+	event, err := s.ledgerSvc.AppendEvent(
 		ctx,
 		&AppendEventInput{
 			FederationID:         input.FederationID,
@@ -465,71 +365,12 @@ func (s *FederationService) ApproveJoin(ctx context.Context, input *ApproveJoinI
 			StationPeerID:        input.ApproverStationPeerID,
 			ActorPrivateKey:      input.ActorPrivateKey,
 		},
-		domain.LedgerProjectionMutation{Membership: membership},
 	)
 	if err != nil {
 		return nil, err
 	}
 	membership.ApprovedByEventID = event.EventId
 	return membership, nil
-}
-
-type LeaveFederationInput struct {
-	FederationID         string
-	ActorPTID            string
-	ActorFederatedHandle string
-	StationPeerID        string
-	Reason               string
-	ActorPrivateKey      ed25519.PrivateKey
-}
-
-func (s *FederationService) LeaveFederation(ctx context.Context, input *LeaveFederationInput) error {
-	federation, err := s.federationRepo.GetByID(ctx, input.FederationID)
-	if err != nil {
-		return err
-	}
-	if federation == nil {
-		return fmt.Errorf("federation not found")
-	}
-	if federation.SequencerStationPeerID == input.StationPeerID {
-		return fmt.Errorf(
-			"sequencer Station must hand over before leaving the Federation",
-		)
-	}
-
-	payload := &pb.StationLeftPayload{
-		LeavingStationPeerId:        input.StationPeerID,
-		LeavingActorPtid:            input.ActorPTID,
-		LeavingActorFederatedHandle: input.ActorFederatedHandle,
-		Reason:                      input.Reason,
-	}
-	payloadBytes, err := proto.MarshalOptions{Deterministic: true}.Marshal(payload)
-	if err != nil {
-		return err
-	}
-
-	_, err = s.ledgerSvc.AppendEvent(ctx, &AppendEventInput{
-		FederationID:         input.FederationID,
-		EventType:            pb.EventType_STATION_LEFT,
-		PayloadBytes:         payloadBytes,
-		ActorPTID:            input.ActorPTID,
-		ActorFederatedHandle: input.ActorFederatedHandle,
-		StationPeerID:        input.StationPeerID,
-		ActorPrivateKey:      input.ActorPrivateKey,
-	})
-	if err != nil {
-		return err
-	}
-
-	membership, err := s.membershipRepo.GetByStation(ctx, input.FederationID, input.StationPeerID)
-	if err != nil {
-		return err
-	}
-	if membership != nil {
-		membership.Status = "left"
-		return s.membershipRepo.Upsert(ctx, membership)
-	}
-	return nil
 }
 
 type ApproveLeaveInput struct {
@@ -559,7 +400,11 @@ func (s *FederationService) ApproveLeaveAsSequencer(
 	if federation == nil {
 		return nil, fmt.Errorf("federation not found")
 	}
-	actorPTID := federation.CreatedByActorPTID
+	ledger, err := s.ledgerSvc.VerifiedLedger(ctx, federationID)
+	if err != nil {
+		return nil, err
+	}
+	actorPTID := ledger.Authority.ActorPTID
 	privateKey, err := s.actorKeySvc.GetPrivateKey(ctx, actorPTID)
 	if err != nil {
 		return nil, err
@@ -571,7 +416,7 @@ func (s *FederationService) ApproveLeaveAsSequencer(
 		LeavingStationPeerID:         leavingStationPeerID,
 		Reason:                       reason,
 		ApproverActorPTID:            actorPTID,
-		ApproverActorFederatedHandle: actorPTID,
+		ApproverActorFederatedHandle: ledger.Authority.ActorHandle,
 		ApproverStationPeerID:        federation.SequencerStationPeerID,
 		ApproverActorPrivateKey:      privateKey,
 	})
@@ -610,11 +455,11 @@ func (s *FederationService) ApproveLeave(
 		LeavingActorFederatedHandle: input.LeavingActorFederatedHandle,
 		Reason:                      input.Reason,
 	}
-	payloadBytes, err := proto.MarshalOptions{Deterministic: true}.Marshal(payload)
+	payloadBytes, err := signedlog.Canonical(payload)
 	if err != nil {
 		return nil, err
 	}
-	event, err := s.ledgerSvc.AppendEventWithProjection(
+	event, err := s.ledgerSvc.AppendEvent(
 		ctx,
 		&AppendEventInput{
 			FederationID:         input.FederationID,
@@ -624,10 +469,6 @@ func (s *FederationService) ApproveLeave(
 			ActorFederatedHandle: input.ApproverActorFederatedHandle,
 			StationPeerID:        input.ApproverStationPeerID,
 			ActorPrivateKey:      input.ApproverActorPrivateKey,
-		},
-		domain.LedgerProjectionMutation{
-			MembershipStationPeerID: input.LeavingStationPeerID,
-			MembershipStatus:        "left",
 		},
 	)
 	if err != nil {
@@ -649,12 +490,12 @@ func (s *FederationService) DeleteFederation(ctx context.Context, input *DeleteF
 		ArchivedByActorPtid:            input.ActorPTID,
 		ArchivedByActorFederatedHandle: input.ActorFederatedHandle,
 	}
-	payloadBytes, err := proto.MarshalOptions{Deterministic: true}.Marshal(payload)
+	payloadBytes, err := signedlog.Canonical(payload)
 	if err != nil {
 		return err
 	}
 
-	_, err = s.ledgerSvc.AppendEventWithProjection(
+	_, err = s.ledgerSvc.AppendEvent(
 		ctx,
 		&AppendEventInput{
 			FederationID:         input.FederationID,
@@ -664,9 +505,6 @@ func (s *FederationService) DeleteFederation(ctx context.Context, input *DeleteF
 			ActorFederatedHandle: input.ActorFederatedHandle,
 			StationPeerID:        input.StationPeerID,
 			ActorPrivateKey:      input.ActorPrivateKey,
-		},
-		domain.LedgerProjectionMutation{
-			FederationStatus: "archived",
 		},
 	)
 	return err

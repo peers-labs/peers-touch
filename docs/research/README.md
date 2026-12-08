@@ -2,7 +2,7 @@
 
 > **Status**: active
 > **Version**: v1.0
-> **Created**: 2026-07-07 | **Updated**: 2026-07-07
+> **Created**: 2026-07-07 | **Updated**: 2026-12-08
 > **Owner**: Peers Touch Team
 
 ---
@@ -29,3 +29,4 @@
 |------|------|
 | [lobehub-engineering-infra.md](./lobehub-engineering-infra.md) | LobeHub 工程基建研究：E2E、质量门禁、插件/扩展机制、发布与自动化治理 |
 | [search-current-state-and-benchmarks.md](./search-current-state-and-benchmarks.md) | Search 现状（空 stub/独立资产/历史）与行业参照；范围已按 D-19 收窄为封闭域，公网/OS 资料仅历史调研 |
+| [element-screenshot-source-mapping-20261208.md](./element-screenshot-source-mapping-20261208.md) | Element 双端营销合成图来源映射：左侧 Element Web/Desktop 与 matrix-js-sdk 调用链，右侧 Element Pro for work / Element X iOS 与 Matrix Rust SDK，以及 ESS Pro 商业边界 |
