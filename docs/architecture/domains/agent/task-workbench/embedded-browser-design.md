@@ -325,3 +325,52 @@ objc2 创建一个 WKWebView 加载 `https://www.baidu.com`，验证：① 编�
 ② frame 翻转/Retina/分栏拖拽/窗口缩放/跨屏贴合；③ 原生中文 IME 与滚动/选择；④ 遮挡（React 模态）
 能隐藏原生视图；⑤ 关闭后视图/数据仓释放。若②或④在打包环境不可行，触发 ED-01 反转条件
 （改 Tauri 子 WebView `unstable` 或升级壳技术栈决策），不继续大规模实现。Slice-0 证据回填本设计 §7。
+
+## 11. Owner 范围澄清与双支柱合同（2026-12-08，accepted 方向）
+
+Owner 对内核路线的最终表述：**不需要与 opencode 的 Chromium 体系 1:1 对齐；需要的是场景覆盖——
+普通常见网页能打开；有 tool 给 Agent 使用来访问页面；具备 debug 网页能力，让 Agent 能查问题、改页面。
+扩展能力与渲染能力同样重要。** 据此锁定：
+
+- **不选 CEF、不换 Electron**：内核一致性不是目标；为「1:1 Chromium」承担 +170MB、签名/公证与三端
+  打包改造没有必要。macOS 用 WKWebView（与 Safari 同 WebKit，常见页面/登录/媒体兼容良好），
+  Windows 的 Tauri WebView2 本身即 Chromium；Linux WebKitGTK。
+- 架构按**两个同等重要的支柱**验收，缺一不可：
+  1. **渲染支柱（人类）**：面板内原生真实视图覆盖常见网页场景（打开/登录/导航/滚动/选择/IME/手势/媒体），
+     无投影、无帧延迟（§5、§10.3）。
+  2. **扩展/调试支柱（Agent）**：对**同一个内嵌实例**提供一等 Browser Debug Bridge，使 Agent 不仅能
+     navigate/click/type，还能**诊断与修改页面**并回读验证。
+
+### 11.1 Debug/扩展能力合同（`EmbeddedBrowserDebug`，后端无关 trait 的一部分）
+
+| 能力 | 合同（Agent 可依赖） | macOS WKWebView 实现 | 兜底/路由 |
+|---|---|---|---|
+| 导航/历史/标签 | navigate/back/forward/reload/tabs（§5.3/§10.2） | WKWebView 加载 + 导航委托 + 1:1 tab 视图 | CDP 后端 |
+| 结构观察 | `snapshot`：可访问性树/精简 DOM（ref 代数，沿用 SNAPSHOT_JS） | 注入序列化脚本 + `evaluateJavaScript`（异步结果用 `window.__peers` 回调二次读取，§10.4） | CDP `Accessibility/DOM` |
+| 执行脚本 | `evaluate(script, awaitPromise)`：返回 JSON；支持异步 | completionHandler + 回调桥处理 Promise | CDP `Runtime.evaluate` |
+| Console 诊断 | `console_messages`：log/warning/error + 来源 | 页面注入 console 钩子（包装 console + window.onerror）经事件缓冲回传；原生侧不依赖 WebKit 私有协议 | CDP `Runtime.consoleAPICalled`/`Log`（无头/远程） |
+| 网络诊断 | `network_requests`：URL/方法/状态/类型/耗时 | `WKNavigationDelegate` 导航级请求 + 注入 fetch/XHR 钩子覆盖页面内请求；资源级细节有限 | CDP `Network.*`（需要完整网络审计时路由 CDP 后端，同 session 无头） |
+| 元素定位/高亮 | `highlight(selector/ref)`、`get_bounding_box`、`get_attribute/input_value/is_checked` | 注入脚本加高亮 overlay（DOM 覆盖层，属于页面内修改，可撤销）+ getBoundingClientRect | CDP |
+| **改页面** | `mutate`：设置文本/属性/样式、插入/删除 DOM、注入 CSS、执行修复脚本；返回变更后快照 | 经 `evaluateJavaScript` 在页面上下文执行；所有变更记录为可回滚的 mutation 日志（便于「改完验证/撤销」） | CDP `DOM.*`/`Runtime` |
+| 拾取/设计模式 | element pick（鼠标悬停高亮、点击取 selector/ref）、Annotate/Design 式改 CSS | 注入拾取脚本 + 原生视图 `before-input`/点击观测（参考 opencode picker 状态机与 §10.1 活动检测） | CDP 拾取 |
+| 对话框 | alert/confirm/prompt 处理 | `WKUIDelegate` 运行 JS 面板委托 → 事件 + 自动/策略应答（§10.2） | CDP `Page.javascriptDialog*` |
+| 截图/产物 | `take_screenshot`（视口/元素）→ artifact + fresh-screenshot 门 | `WKSnapshotConfiguration`（§10.2 隐藏 tab 限制） | CDP Page.captureScreenshot |
+| 下载/文件 | 下载触发与保存 | WKDownload（macOS 11+）/导航委托 + 下载目录策略；能力有限时返回 typed 并路由 | CDP Browser.setDownloadBehavior |
+
+约束：
+
+- Debug 桥作用于**人类正在看的同一内嵌 tab**；Agent 的修改对人类可见（这正是「让 agent 确认能查问题、
+  改页面」的闭环），并受 D10 租约/审批与 untrusted-data 边界约束；人工持约时 Agent 写入按 §10.1 被拒。
+- 不允许为补齐 Debug 能力而在产品路径暗开第二个可见 Chrome；CDP 后端仅作为**同 session 的无头/远程/
+  高级审计**后端，由 trait 路由，且在 UI 上明确「后台调试引擎」状态。
+- 验收 Journey 必须包含一个真实「查问题→改页面→验证」闭环：例如打开一个含前端问题的本地/测试页，
+  Agent 读取 console/DOM 定位、用 mutate 修正样式/文本/脚本、重新 snapshot 确认、人类在面板看到结果。
+
+### 11.2 对切片计划的影响
+
+- Slice-0 仍为原生嵌入反转门（§10.7），但 spike 同时验证 `evaluateJavaScript` 双向桥与一次 DOM 读取/修改。
+- Slice 1（渲染支柱）：WKWebView 子视图 + 几何/遮挡/生命周期 + React 外壳导航 + 每会话数据隔离 + 快捷键。
+- Slice 2（扩展支柱）：`EmbeddedBrowserDebug` 桥（snapshot/evaluate/console/network/highlight/mutate/pick/
+  dialog/screenshot）+ 现有 6 个 Agent 工具接入 + 新增 debug 工具目录与 Capability 合同 + 租约互锁（§10.1）。
+- Slice 3：CDP 后端收敛为无头/远程/高级审计；知识 invariant 与 architecture-modules 登记同批更新；Win/Linux 平台实现。
+- 每个切片都以打包 macOS 运行时 Journey 为证据门；文档/测试/提交按簇落地。

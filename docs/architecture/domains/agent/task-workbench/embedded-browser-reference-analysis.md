@@ -88,3 +88,19 @@ Owner 明确：面板里的 Browser「要的是 browser 和访问网页没区别
    人类直接操作原生视图时 Agent 的观察需重新 snapshot/DOM 读取（沿用 design.md L75 的归还后重新观察）。
 5. 跨平台一致性分阶段：macOS 先交付 Owner 当前机器的完整体验；Windows/Linux 以同一
    `EmbeddedBrowserHost` trait 补平台实现，不在 macOS 切片里假装跨平台完成。
+
+## 5. 三家深读对照（2026-12-08，verified_fact）
+
+| 产品 | 壳/内核 | 面板浏览器载体 | Agent 与人类是否同一实例 | 关键证据 |
+|---|---|---|---|---|
+| **VS Code** | Electron（内置 Chromium） | 旧 **Simple Browser** 是 webview 内 `<iframe>`，受 X-Frame-Options/登录限制（Google/GitHub/StackOverflow 打不开、无法认证）；**2026-01 v1.109 推出新 Integrated Browser(Preview)**，改为真实内嵌浏览器，「browse any page, just as you would in a regular browser」，数据存储范围可选 global/workspace/in-memory | Agents 窗口目前「agent 还不能直接打开 integrated browser」（Preview 限制），可经命令/run menu/localhost 链接打开 | code.visualstudio.com/updates/v1_109；code.visualstudio.com/docs/agents/agents-window；Webview API 文档（webview≈受控 iframe） |
+| **Cursor** | Electron（内置 Chromium） | `cursor-ide-browser` 真实内嵌浏览器面板（CDP），有 Annotate/Design Mode；子 agent 的浏览器可经 Task 卡 “Show” 在 browser panel 打开同一浏览器 | 是：Agent 工具（navigate/click/type/screenshot/snapshot/Runtime.evaluate）经 CDP 驱动面板同一 WebContents | cursor.com/docs/release-notes；forum.cursor.com `Built-in Browser: CDP ... cursor-ide-browser + CDP`；Cursor CDP 性能讨论 |
+| **opencode** | Electron（`packages/desktop`，electron 类型 + 主进程插件宿主） | 内置 browser 是 GUI 插件 `packages/gui-plugins/src/browser/`：每个 tab `new electron.WebContentsView({ webPreferences:{ partition, contextIsolation:true, sandbox:true, webSecurity:true, focusOnNavigation:false } })`（chromium.ts:214-228），经宿主 `options.embeds.create(view, win)` 挂到面板并同步可见性（chromium.ts:555-560），`view.setBounds` 给几何（:554） | 是：对同一 `view.webContents` 建 CDP（`createCdp`，import devtools-protocol）供 Agent；CDP `Page.javascriptDialogOpening`→对话框状态机；`before-input-event` 在原生视图边界路由 Cmd+R/Escape/缩放/DevTools 拾取（:232-269）；网络经 `network.attach(contents)`；每 tab `partition` 做数据隔离 | 本地源码 `~/Documents/Projects/agent-repo/opencode/packages/gui-plugins/src/browser/chromium.ts`、`renderer.tsx`、`packages/plugin-browser/package.json`（"OpenCode's desktop browser plugin"）、`packages/gui-plugins/AGENTS.md` |
+
+**对 Peers 的直接映射**：opencode 的「`WebContentsView` 每 tab 一个真实视图 + 宿主 embed 几何/可见同步 +
+`setBounds` + 原生 `before-input-event` 快捷键路由 + 每会话 `partition` 数据隔离 + 同一 WebContents 上 CDP 给 Agent」
+与本设计 §5/§10 的合同逐条对应；唯一内核差异是 Peers 用 Tauri 系统 WKWebView（objc2 子 NSView）而非 Electron
+捆绑 Chromium，因此 Agent 桥用 WK `evaluateJavaScript`/快照替代 CDP（CDP 保留给无头/远程后端）。
+VS Code 从 iframe Simple Browser 迁移到真实 Integrated Browser 的官方理由（iframe 无法登录、被 X-Frame-Options
+拦截、体验不等同普通浏览器）与 Owner 对 Peers 的判定完全一致，构成「不要用 iframe/webview 套网页、要原生真实视图」
+的行业佐证。
