@@ -163,12 +163,16 @@ describe('original native control projection', () => {
     expect(native.invoke.mock.calls.filter(([name]) => name === 'agent_computer_use_request_permissions')).toHaveLength(1);
   });
 
-  it('keeps the missing-permission task entry visible and prevents duplicate authorization', async () => {
+  it('hides the idle task entry in chat (permissions live in Settings) and guards duplicate authorization', async () => {
     sessions = [];
     native.invoke.mockResolvedValue(reply({ available: false, sessions,
       macPermissions: { accessibility: false, screenRecording: false } }));
     await mount(true);
-    expect(container.querySelector('[data-action-id="computer.permissions"]')).not.toBeNull();
+    // The chat dock must not render a static Computer-use button even when
+    // grants are missing; the Settings card owns configuration and an active
+    // task surface owns contextual authorization.
+    expect(container.querySelector('[data-action-id="computer.permissions"]')).toBeNull();
+    expect(container.querySelector('[data-entity="computer-use"]')).toBeNull();
     let finish!: (result: object) => void;
     await mount();
     native.invoke.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
