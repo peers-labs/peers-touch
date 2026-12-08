@@ -88,6 +88,16 @@ export function ComputerUseSettingsSection() {
   const screenRecordingGranted = permissions?.screenRecording === true;
   const allGranted = accessibilityGranted && screenRecordingGranted;
 
+  // Native readiness reasons are stable codes; present the same localized
+  // guidance as the in-task Computer Use surface instead of the raw code.
+  const reasonText = error
+    ? error.includes('COMPUTER_OS_PERMISSION_REQUIRED')
+      ? t('agent.computerUse.permissionRequired')
+      : error.startsWith('COMPUTER_DRIVER_')
+        ? t('agent.computerUse.driverUnavailable')
+        : error
+    : null;
+
   return (
     <SettingsSection
       icon={<Icon iconId="monitor" size={18} />}
@@ -129,7 +139,7 @@ export function ComputerUseSettingsSection() {
           {t('agent.computerUse.settings.checking')}
         </Text>
       )}
-      {error && <Text tone="warning" className="pt-computer-perm-hint">{error}</Text>}
+      {reasonText && <Text tone="warning" className="pt-computer-perm-hint">{reasonText}</Text>}
     </SettingsSection>
   );
 }

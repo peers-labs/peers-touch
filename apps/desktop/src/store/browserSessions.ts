@@ -553,6 +553,16 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
   removeSession: async (conversationId) => {
     const sessionId = get().activeSessionByConversation[conversationId];
     if (!sessionId) return;
+    // Collect the session's tabs before dropping it so per-tab frames and
+    // address drafts are purged too. The conversationId key is the no-tab
+    // address-draft fallback used by the start surface; leaving it would make
+    // a reopened Browser show the previous URL with an empty viewport.
+    const removedSession = (get().sessionsByConversation[conversationId] ?? [])
+      .find((session) => session.sessionId === sessionId);
+    const purgedDraftKeys = new Set<string>([
+      conversationId,
+      ...(removedSession?.tabs ?? []).map((tab) => tab.tabId),
+    ]);
     for (const key of streamSizes.keys()) {
       if (key.startsWith(`${sessionId}:`)) {
         const [, tabId] = key.split(':');
@@ -569,16 +579,26 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
         error: error instanceof Error ? error.message : String(error),
       });
     }
-    set(() => ({
-      activeSessionByConversation: { ...get().activeSessionByConversation, [conversationId]: '' },
-      activeTabByConversation: { ...get().activeTabByConversation, [conversationId]: '' },
-      sessionsByConversation: {
-        ...get().sessionsByConversation,
-        [conversationId]: (get().sessionsByConversation[conversationId] ?? []).filter(
-          (session) => session.sessionId !== sessionId,
-        ),
-      },
-    }));
+    set((state) => {
+      const frameByTab = { ...state.frameByTab };
+      const addressDraftByTab = { ...state.addressDraftByTab };
+      for (const draftKey of purgedDraftKeys) {
+        delete frameByTab[draftKey];
+        delete addressDraftByTab[draftKey];
+      }
+      return {
+        activeSessionByConversation: { ...state.activeSessionByConversation, [conversationId]: '' },
+        activeTabByConversation: { ...state.activeTabByConversation, [conversationId]: '' },
+        frameByTab,
+        addressDraftByTab,
+        sessionsByConversation: {
+          ...state.sessionsByConversation,
+          [conversationId]: (state.sessionsByConversation[conversationId] ?? []).filter(
+            (session) => session.sessionId !== sessionId,
+          ),
+        },
+      };
+    });
     // A pending handoff survives worker teardown on Station. Restore that
     // original row immediately so the task can offer its replacement action.
     await get().initConversation(conversationId, get().deviceId);
