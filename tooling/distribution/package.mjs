@@ -3,6 +3,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { nativeRuntimeResource, nativeRuntimeTarget, prepareNativeRuntime } from "./native-runtime.mjs";
+import { verifySurfaceAuthority } from "../scripts/review/ui-surface-authority.mjs";
+import { desktopDevelopmentTauriConfig, isDevelopmentDesktopPackage } from "./desktop-build.mjs";
 
 import {
   DistributionError,
@@ -78,6 +80,11 @@ export function tauriOverride(product, target, manifest, helper) {
       .join("/");
     resources[manifestSource] = "build-manifest.json";
     override.bundle = { resources };
+    if (isDevelopmentDesktopPackage(manifest)) {
+      const development = desktopDevelopmentTauriConfig(committed.build?.beforeBuildCommand);
+      override.build = development.build;
+      Object.assign(override.bundle, development.bundle);
+    }
     return override;
   }
   const mobileDeepLinks = committed.plugins?.["deep-link"]?.mobile ?? [];
@@ -199,7 +206,14 @@ export function packageDistribution(options) {
     override,
   );
   const command = buildCommand(product, target, overridePath, helper?.rustTarget);
-  return { manifest, manifestPath, overridePath, command, helper };
+  return { manifest, manifestPath, overridePath, command, helper,
+    development: isDevelopmentDesktopPackage(manifest) };
+}
+
+export function verifyPackageReview(plan, repoRoot = REPO_ROOT) {
+  if (plan.manifest.product === "desktop" && !isDevelopmentDesktopPackage(plan.manifest)) {
+    return verifySurfaceAuthority(repoRoot, { host: "apps/desktop" });
+  }
 }
 
 function main() {
@@ -207,7 +221,8 @@ function main() {
   if (args.help) {
     process.stdout.write(
       "Usage: make package PRODUCT=<desktop|mobile> FLAVOR=<name> " +
-        "[TARGET=...] [CHANNEL=...] [REGION=...] [VERSION=...] [LABELS=k=v,...]\n",
+        "[TARGET=...] [CHANNEL=...] [REGION=...] [VERSION=...] [LABELS=k=v,...]\n" +
+        "Local development: make desktop-install or make package PRODUCT=desktop FLAVOR=dev TARGET=dmg\n",
     );
     return;
   }
@@ -226,6 +241,7 @@ function main() {
     `${JSON.stringify(
       {
         manifest: plan.manifest,
+        development: plan.development,
         environment: manifestEnvironment(plan.manifest),
         manifestPath: plan.manifestPath,
         overridePath: plan.overridePath,
@@ -238,6 +254,7 @@ function main() {
   if (args["dry-run"]) {
     return;
   }
+  verifyPackageReview(plan);
   if (plan.manifest.product === "desktop") {
     prepareNativeRuntime(REPO_ROOT, process.env, plan.helper);
   }

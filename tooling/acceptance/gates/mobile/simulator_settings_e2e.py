@@ -218,15 +218,17 @@ class SimulatorSettingsGate(AcceptanceGate):
             PEER_IOS_CLIENT,
             {PRIMARY_BINDING},
         )
-        ios_device = self._mapping(
-            binding.call_action(IOS_CLIENT, "settings.device.read"),
-            "iOS device settings",
+        # Device preferences live under Station + Actor, including their local
+        # device isolation. An unauthenticated read only returns defaults.
+        baseline_actor_ptid = self._authenticate(
+            binding,
+            PEER_IOS_CLIENT,
+            expected_station_peer_id=str(peer_ios.scope["activeStationPeerId"]),
         )
         peer_device = self._mapping(
             binding.call_action(PEER_IOS_CLIENT, "settings.device.read"),
             "peer iOS device settings",
         )
-        self._device_restore = dict(ios_device)
 
         actor_ptid = self._authenticate(
             binding,
@@ -235,13 +237,19 @@ class SimulatorSettingsGate(AcceptanceGate):
                 ios.scope["activeStationPeerId"]
             ),
         )
+        if baseline_actor_ptid != actor_ptid:
+            raise GateError("second simulator resolved a different actor")
+        ios_device = self._mapping(
+            binding.call_action(IOS_CLIENT, "settings.device.read"),
+            "iOS device settings",
+        )
         profile = self._mapping(
             binding.call_action(IOS_CLIENT, "settings.profile.read"),
             "iOS Profile",
         )
         if profile.get("actorPtid") != actor_ptid:
             raise GateError("iOS Profile readback changed actor identity")
-        self._profile_restore = {
+        original_profile = {
             field: profile.get(field) for field in PROFILE_FIELDS
         }
         changed_profile = self._changed_profile(profile, journey_id)
@@ -260,7 +268,6 @@ class SimulatorSettingsGate(AcceptanceGate):
             preferences[0],
             "Notification preference",
         )
-        self._notification_restore = dict(original_notification)
         changed_notification = {
             "category": self._positive_integer(
                 original_notification.get("category"),
@@ -277,6 +284,7 @@ class SimulatorSettingsGate(AcceptanceGate):
         changed_device = self._changed_device(ios_device)
 
         self._wait_for_mobile_write_admission(binding, IOS_CLIENT)
+        self._profile_restore = original_profile
         profile_update = self._mapping(
             binding.call_action(
                 IOS_CLIENT,
@@ -291,6 +299,7 @@ class SimulatorSettingsGate(AcceptanceGate):
             changed_profile,
         )
         self._wait_for_mobile_write_admission(binding, IOS_CLIENT)
+        self._notification_restore = dict(original_notification)
         notification_update = self._mapping(
             self._call_with_admission_diagnostics(
                 binding,
@@ -307,6 +316,10 @@ class SimulatorSettingsGate(AcceptanceGate):
             ),
             changed_notification,
         )
+        self._wait_for_mobile_write_admission(binding, IOS_CLIENT)
+        # Arm restoration immediately before a potentially committed mutation,
+        # so an ambiguous write failure still has an owned rollback.
+        self._device_restore = dict(ios_device)
         persisted_device = self._mapping(
             binding.call_action(
                 IOS_CLIENT,
@@ -328,6 +341,9 @@ class SimulatorSettingsGate(AcceptanceGate):
         if restarted_device != changed_device:
             raise GateError("iOS device settings did not survive restart")
 
+        # The next same-account login replaces this device's write admission.
+        # Restore its local preferences while this authenticated session owns it.
+        restored_device = self._restore_device_settings(binding)
         peer_actor_ptid = self._authenticate(
             binding,
             PEER_IOS_CLIENT,
@@ -335,7 +351,6 @@ class SimulatorSettingsGate(AcceptanceGate):
                 peer_ios.scope["activeStationPeerId"]
             ),
         )
-        self._restore_owner_client = PEER_IOS_CLIENT
         if peer_actor_ptid != actor_ptid:
             raise GateError("second simulator resolved a different actor")
         second_profile = self._mapping(
@@ -373,6 +388,8 @@ class SimulatorSettingsGate(AcceptanceGate):
             "notificationUpdate": notification_update,
             "notificationReadback": second_notifications,
             "deviceReadback": restarted_device,
+            "deviceOriginal": ios_device,
+            "deviceRestoreReadback": restored_device,
             "deviceIsolation": True,
             "sessionReplacementObserved": True,
             "bindingProofs": {
@@ -438,6 +455,9 @@ class SimulatorSettingsGate(AcceptanceGate):
             raise GateError(
                 f"{client_id} login returned the wrong actor or Station scope"
             )
+        # A granted login replaces the old session even if later runtime
+        # readiness fails. Shared preference cleanup must use the new owner.
+        self._restore_owner_client = client_id
         self._record("authenticated", client_id, actorIdentityMatched=True)
         minimum_generation = 0
         for attempt in (1, 2):
@@ -510,6 +530,33 @@ class SimulatorSettingsGate(AcceptanceGate):
             )
         raise GateError(f"{client_id} runtime graph is not ready")
 
+    def _restore_device_settings(
+        self,
+        binding: MobileSimulatorRuntimeBinding,
+    ) -> dict[str, Any]:
+        expected = self._device_restore
+        if expected is None:
+            raise GateError("device settings restoration has no owned mutation")
+        self._wait_for_mobile_write_admission(binding, IOS_CLIENT)
+        restored = self._mapping(
+            binding.call_action(IOS_CLIENT, "settings.device.update", expected),
+            "restored iOS device settings",
+        )
+        readback = self._mapping(
+            binding.call_action(IOS_CLIENT, "settings.device.read"),
+            "restored iOS device settings readback",
+        )
+        if restored != expected or readback != expected:
+            raise GateError("iOS device settings restoration did not converge")
+        self._device_restore = None
+        self.cleanup.append({
+            "clientId": IOS_CLIENT,
+            "resource": "device settings-restore",
+            "status": "passed",
+            "readbackMatched": True,
+        })
+        return readback
+
     def _cleanup(
         self,
         binding: MobileSimulatorRuntimeBinding | None,
@@ -541,6 +588,9 @@ class SimulatorSettingsGate(AcceptanceGate):
             if payload is None or client_id not in self._active_clients:
                 continue
             try:
+                if action == "settings.device.update":
+                    self._restore_device_settings(binding)
+                    continue
                 if action in {
                     "settings.profile.update",
                     "settings.notifications.update",
@@ -962,6 +1012,12 @@ class SimulatorSettingsGate(AcceptanceGate):
             {
                 "name": "settings:device-settings-stay-local-per-client",
                 "passed": journey.get("deviceIsolation") is True,
+            },
+            {
+                "name": "settings:authenticated-device-preferences-restored",
+                "passed": isinstance(journey.get("deviceOriginal"), Mapping)
+                and bool(journey.get("deviceOriginal"))
+                and journey.get("deviceRestoreReadback") == journey.get("deviceOriginal"),
             },
             {
                 "name": "settings:session-replacement-observed",
