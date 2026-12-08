@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { theme } from 'antd';
-import { ScrollArea } from '@peers-touch/ui';
+import { geometry, ScrollArea } from '@peers-touch/ui';
 import {
   AlertTriangle,
   Compass,
@@ -14,6 +14,7 @@ import { WindowDragRegion } from '../components/shell/WindowDragRegion';
 import { ChatInput } from '../components/ChatInput';
 import { MessageList, type MessageListHandle } from '../components/MessageList';
 import { projectConversationIndex } from '../components/chat/conversationIndexProjection';
+import { useConversationIndexSelection } from '../components/chat/useConversationIndexSelection';
 import { TurnQueueTray } from '../components/chat/TurnQueueTray';
 import { DocumentArtifactPanel } from '../components/agent/workbench/DocumentArtifactPanel';
 import { conversationContentWidth, CONVERSATION_DOCK_WIDTH, CONVERSATION_TOOL_LANE_WIDTH } from './conversationLayout';
@@ -23,6 +24,13 @@ import { ComputerUseTaskEntry } from '../components/agent/computer-use/ComputerU
 
 import { WorkbenchRail } from '../components/agent/workbench/WorkbenchRail';
 import { useWorkbenchTabsStore } from '../store/workbenchTabs';
+
+// User-initiated scroll keys release the explicit index pin so the rail goes
+// back to following the scroll-spy reading position.
+const SCROLL_INTENT_KEYS = new Set([
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'PageUp', 'PageDown', 'Home', 'End', ' ',
+]);
 
 export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: boolean }) {
   const { t } = useTranslation('agent');
@@ -44,6 +52,13 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageNavigationRef = useRef<MessageListHandle>(null);
   const [readingMessageId, setReadingMessageId] = useState<string | null>(null);
+  // Explicit index clicks pin the destination immediately; the scroll spy only
+  // regains ownership after the reader manually scrolls or switches topic.
+  const {
+    activeId: conversationIndexActiveId,
+    pinNavigation: pinConversationIndex,
+    releasePin: releaseConversationIndexPin,
+  } = useConversationIndexSelection(readingMessageId, currentSessionKey);
   // The floating WorkbenchRail is the collapsed launcher for the right work
   // area. Once the panel is open (tab strip / launcher / overlay), the rail
   // is its minimized state and must not be rendered as a duplicate entry.
@@ -163,11 +178,12 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
         style={{ width: 22, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
         <RequestIndex key={currentSessionKey}
-          items={conversationIndex} activeId={readingMessageId}
+          items={conversationIndex} activeId={conversationIndexActiveId}
           label={t('agent.chat.navigation.label')}
           listLabel={t('agent.chat.navigation.list')}
           onNavigate={id => {
             setSearchQuery('');
+            pinConversationIndex(id);
             messageNavigationRef.current?.locateMessage(id);
           }} />
       </div>}
@@ -180,6 +196,19 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
           flex: 1,
           minHeight: 0,
           boxSizing: 'border-box',
+        }}
+        onWheel={releaseConversationIndexPin}
+        onTouchMove={releaseConversationIndexPin}
+        onKeyDown={(event) => {
+          if (SCROLL_INTENT_KEYS.has(event.key)) releaseConversationIndexPin();
+        }}
+        onPointerDown={(event) => {
+          // Scrollbar drags produce scroll events without wheel/key events;
+          // only a press inside either gutter counts as a scroll intent.
+          const bounds = event.currentTarget.getBoundingClientRect();
+          const inVerticalGutter = event.clientX >= bounds.right - geometry.scrollbar.gutter;
+          const inHorizontalGutter = event.clientY >= bounds.bottom - geometry.scrollbar.gutter;
+          if (inVerticalGutter || inHorizontalGutter) releaseConversationIndexPin();
         }}
       >
         {messages.length === 0 ? (
