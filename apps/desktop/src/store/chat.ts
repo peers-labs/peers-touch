@@ -1578,6 +1578,16 @@ function hasActiveSessionOperation(
     .some(([, operation]) => isActiveOperation(operation));
 }
 
+const TERMINAL_CHAT_RUN_STATES = ['completed', 'failed', 'cancelled', 'interrupted'] as const;
+
+/** A turn operation has reached a terminal lifecycle phase. */
+export function isTerminalChatRunState(runState?: string | null): boolean {
+  return Boolean(
+    runState
+    && (TERMINAL_CHAT_RUN_STATES as readonly string[]).includes(runState),
+  );
+}
+
 // Resolve the live operation a recovered turn belongs to. Recovery must bind
 // to the existing optimistic row instead of minting a recovered-* id, otherwise
 // one turn renders as two assistant rows until the next server merge.
@@ -3360,6 +3370,19 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
               : completeOperationAtKey(state.operations, sendOperationKey);
             const anotherActive = hasActiveSessionOperation(nextOperations, resolvedSessionKey);
             const pendingQueue = get().turnQueues[resolvedSessionKey]?.entries.length ?? 0;
+            // A queued admission can close its transport while the turn still
+            // waits. Settle rows only after the owning operation is terminal,
+            // including persisted assistant IDs that replaced the optimistic ID.
+            const settledOperation = nextOperations[sendOperationKey];
+            const settled = !stillActive && isTerminalChatRunState(settledOperation?.runState);
+            const settleCompletedMessage = (message: ChatMessage): ChatMessage => (
+              settled
+              && matchesTurnMessage(message, 'assistant', assistantId, settledOperation?.turnId)
+              && message.loading
+                ? { ...message, loading: false, lastEventAt: Date.now() }
+                : message
+            );
+            const retainBuffer = anotherActive || pendingQueue > 0;
             return {
               isStreaming: isCurrent ? anotherActive || pendingQueue > 0 : state.isStreaming,
               streamingStartedAt: isCurrent && !anotherActive && pendingQueue === 0
@@ -3367,8 +3390,15 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
                 : state.streamingStartedAt,
               abortController: isCurrent && !anotherActive ? null : state.abortController,
               operations: nextOperations,
-              sessionBuffers: anotherActive || pendingQueue > 0
-                ? state.sessionBuffers
+              ...(isCurrent
+                ? { messages: state.messages.map(settleCompletedMessage) }
+                : {}),
+              sessionBuffers: retainBuffer
+                ? {
+                    ...state.sessionBuffers,
+                    [resolvedSessionKey]: (state.sessionBuffers[resolvedSessionKey] ?? [])
+                      .map(settleCompletedMessage),
+                  }
                 : clearBuffer(state.sessionBuffers, resolvedSessionKey),
             };
           });

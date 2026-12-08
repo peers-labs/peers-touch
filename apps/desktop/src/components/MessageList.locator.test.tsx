@@ -24,6 +24,9 @@ vi.mock('./MessageBubble', () => ({
   MessageBubble: ({ message }: { message: { content: string } }) => <p>{message.content}</p>,
 }));
 vi.mock('./chat/FollowUpChips', () => ({ FollowUpChips: () => null }));
+vi.mock('./messages/MessageArtifactPreviewDialog', () => ({
+  MessageArtifactPreviewDialog: () => null,
+}));
 vi.mock('@peers-touch/ui', () => ({
   geometry: { conversationIndex: { highlightDuration: 1600 } },
   ConversationIndexTarget: forwardRef<HTMLDivElement,

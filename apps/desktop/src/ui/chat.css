@@ -1555,6 +1555,165 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   white-space: nowrap;
   border-radius: 6px;
 }
+.sc-artifact-block__row-body.is-openable {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  transition: background-color 0.15s ease;
+}
+.sc-artifact-block__row-body.is-openable:hover {
+  background: color-mix(in srgb, var(--pt-text) 6%, transparent);
+}
+.sc-artifact-block__row-body.is-openable:focus-visible {
+  outline: 2px solid var(--pt-secondary);
+  outline-offset: 1px;
+}
+.sc-artifact-preview__footer { display: flex; justify-content: flex-end; gap: 8px; }
+.sc-artifact-preview__raw {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--pt-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pt-text) 3%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--pt-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-height: 56vh;
+  overflow: auto;
+}
+.sc-artifact-preview__raw.is-document {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 2;
+}
+.sc-artifact-preview__markdown { max-height: 56vh; overflow: auto; padding-inline: 4px; }
+
+/* Workbench Files dock — conversation-delivered files (fence artifacts plus
+   server TurnArtifacts). Compact rows share the artifact-block token rhythm. */
+.sc-file-dock-conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 2px 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--pt-border);
+}
+.sc-file-dock-conversation__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+}
+.sc-file-dock-conversation__head-icon { color: var(--pt-secondary); flex-shrink: 0; }
+.sc-file-dock-conversation__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pt-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-file-dock-conversation__count {
+  flex-shrink: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--pt-muted);
+  background: color-mix(in srgb, var(--pt-text) 6%, transparent);
+}
+.sc-file-dock-conversation__list { display: flex; flex-direction: column; gap: 2px; }
+.sc-file-dock-conversation__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 8px;
+  padding: 5px 6px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.sc-file-dock-conversation__row:hover {
+  background: color-mix(in srgb, var(--pt-text) 5%, transparent);
+  border-color: var(--pt-border);
+}
+.sc-file-dock-conversation__row:focus-visible {
+  outline: 2px solid var(--pt-secondary);
+  outline-offset: 1px;
+}
+.sc-file-dock-conversation__row-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--pt-secondary);
+}
+.sc-file-dock-conversation__row-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.sc-file-dock-conversation__row-name {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--pt-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-file-dock-conversation__row-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--pt-muted);
+}
+.sc-file-dock-conversation__lang {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--pt-secondary);
+  background: color-mix(in srgb, var(--pt-text) 6%, transparent);
+}
+.sc-file-dock-conversation__row-source {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-file-dock-conversation__row-chevron {
+  flex-shrink: 0;
+  color: var(--pt-muted);
+}
+.sc-file-dock-note {
+  margin: 4px 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--pt-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pt-text) 3%, transparent);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--pt-muted);
+  text-align: center;
+}
 
 /* Runtime reset confirm footer */
 .sc-reset-confirm__footer { display: flex; justify-content: flex-end; gap: 8px; }
