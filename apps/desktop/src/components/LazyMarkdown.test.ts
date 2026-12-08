@@ -9,6 +9,10 @@ const assistantSource = readFileSync(
   new URL('./messages/AssistantMessage.tsx', import.meta.url),
   'utf8',
 );
+const orderedReadingSource = readFileSync(
+  new URL('./messages/TurnOrderedReading.tsx', import.meta.url),
+  'utf8',
+);
 const userSource = readFileSync(
   new URL('./messages/UserMessage.tsx', import.meta.url),
   'utf8',
@@ -33,21 +37,28 @@ describe('chat markdown engine alignment (peers Markdown primitive)', () => {
     expect(wrapperSource).toContain('resolveImage');
   });
 
-  it('drives the assistant body with content/streaming and peers codeActions', () => {
-    expect(assistantSource).toContain('content={message.content}');
-    expect(assistantSource).toContain('streaming={message.loading}');
-    expect(assistantSource).toContain('codeActions={(block) =>');
+  it('wires the ordered reading body to type-adaptive peers codeActions', () => {
+    // The ordered turn reading owns the assistant markdown body and its code
+    // action set (AssistantMessage passes the export/run handlers down).
+    expect(assistantSource).toContain('onExportCode={handleExportCodeBlock}');
+    expect(assistantSource).toContain('onRunCode={handleRunCodeBlock}');
+    expect(orderedReadingSource).toContain('codeActions={(block) =>');
     // Code block action contracts survive the engine swap.
-    expect(assistantSource).toContain('actionId="code-block-export"');
-    expect(assistantSource).toContain('actionId="code-block-run"');
-    expect(assistantSource).toContain(
-      'handleExportCodeBlock(block.code, block.language)',
+    expect(orderedReadingSource).toContain('actionId="code-block-export"');
+    expect(orderedReadingSource).toContain('actionId="code-block-run"');
+    expect(orderedReadingSource).toContain(
+      'onExportCode(block.code, block.language)',
     );
-    expect(assistantSource).toContain(
-      'handleRunCodeBlock(block.code, block.language)',
+    expect(orderedReadingSource).toContain(
+      'onRunCode(block.code, block.language)',
     );
-    expect(assistantSource).not.toContain('actionsRender');
-    expect(assistantSource).not.toContain('componentProps');
+    // Actions adapt to output type: Run is gated to runnable languages and
+    // text-like fences get neutral Copy/Download labels (no Run on a poem).
+    expect(orderedReadingSource).toContain('isRunnableCodeLanguage(block.language)');
+    expect(orderedReadingSource).toContain('isTextLikeCodeLanguage(block.language)');
+    expect(orderedReadingSource).toContain('codeCopyLabel=');
+    expect(orderedReadingSource).not.toContain('actionsRender');
+    expect(orderedReadingSource).not.toContain('componentProps');
   });
 
   it('uses the peers content prop at every body call site', () => {

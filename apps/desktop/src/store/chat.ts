@@ -1030,7 +1030,11 @@ function artifactKindForLanguage(language: string): MessageArtifactKind {
   const normalized = language.trim().toLowerCase();
   if (normalized === 'mermaid' || normalized === 'plantuml' || normalized === 'dot') return 'diagram';
   if (['json', 'yaml', 'yml', 'toml', 'xml', 'csv'].includes(normalized)) return 'structured';
-  if (['markdown', 'md', 'mdx'].includes(normalized)) return 'document';
+  // Markdown and plain-text fences are documents (poems, notes, prose, .txt
+  // deliverables), not runnable code — otherwise the card reads "Code #1 · text".
+  if (['markdown', 'md', 'mdx', '', 'text', 'plaintext', 'plain-text', 'plain_text', 'txt'].includes(normalized)) {
+    return 'document';
+  }
   return 'code';
 }
 
