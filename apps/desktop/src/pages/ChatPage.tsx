@@ -9,6 +9,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Flexbox } from 'react-layout-kit';
 import { RequestIndex } from '../components/chat/RequestIndex';
+import { WindowDragRegion } from '../components/shell/WindowDragRegion';
 
 import { ChatInput } from '../components/ChatInput';
 import { MessageList, type MessageListHandle } from '../components/MessageList';
@@ -21,6 +22,7 @@ import { extractMessageArtifacts, useChatStore } from '../store/chat';
 import { ComputerUseTaskEntry } from '../components/agent/computer-use/ComputerUseTaskEntry';
 
 import { WorkbenchRail } from '../components/agent/workbench/WorkbenchRail';
+import { useWorkbenchTabsStore } from '../store/workbenchTabs';
 
 export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: boolean }) {
   const { t } = useTranslation('agent');
@@ -42,6 +44,10 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageNavigationRef = useRef<MessageListHandle>(null);
   const [readingMessageId, setReadingMessageId] = useState<string | null>(null);
+  // The floating WorkbenchRail is the collapsed launcher for the right work
+  // area. Once the panel is open (tab strip / launcher / overlay), the rail
+  // is its minimized state and must not be rendered as a duplicate entry.
+  const workbenchPanelOpen = useWorkbenchTabsStore((state) => state.panelOpen);
   const conversationIndex = useMemo(
     () => projectConversationIndex(messages, t('agent.chat.navigation.attachment')),
     [messages, t],
@@ -113,25 +119,46 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
         position: 'relative',
       }}
     >
-      <WorkbenchRail key={`search:${currentSessionKey}`}
-        searchOpen={searchOpen}
-        onSearchOpenChange={open => {
-          setSearchOpen(open);
-          if (!open) { setSearchQuery(''); setSearchIndex(0); }
-        }}
-        query={searchQuery} onQueryChange={query => { setSearchQuery(query); setSearchIndex(0); }}
-        results={searchResults.map(message => ({
-          id: message.id,
-          label: message.content || message.attachments?.map(item => item.filename).join(', ')
-            || extractMessageArtifacts(message).map(item => item.title).join(', '),
-        }))}
-        activeId={highlightedMessageId}
-        onLocate={id => {
-          const index = searchResults.findIndex(message => message.id === id);
-          if (index >= 0) setSearchIndex(index);
-          messageNavigationRef.current?.locateMessage(id, { focus: false });
-        }} />
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden', paddingRight: CONVERSATION_TOOL_LANE_WIDTH }}>
+      {/* The Agent reading surface has no visible header or top reservation,
+          but the macOS titlebar band still needs a native drag region. This
+          invisible out-of-flow strip is the drag target for the top edge;
+          the floating WorkbenchRail is a later positioned sibling and keeps
+          its own controls interactive. */}
+      <WindowDragRegion mode="self">
+        <div
+          aria-hidden="true"
+          data-pt-agent-top-drag-strip
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 28,
+            zIndex: 1,
+          }}
+        />
+      </WindowDragRegion>
+      {!workbenchPanelOpen && (
+        <WorkbenchRail key={`search:${currentSessionKey}`}
+          searchOpen={searchOpen}
+          onSearchOpenChange={open => {
+            setSearchOpen(open);
+            if (!open) { setSearchQuery(''); setSearchIndex(0); }
+          }}
+          query={searchQuery} onQueryChange={query => { setSearchQuery(query); setSearchIndex(0); }}
+          results={searchResults.map(message => ({
+            id: message.id,
+            label: message.content || message.attachments?.map(item => item.filename).join(', ')
+              || extractMessageArtifacts(message).map(item => item.title).join(', '),
+          }))}
+          activeId={highlightedMessageId}
+          onLocate={id => {
+            const index = searchResults.findIndex(message => message.id === id);
+            if (index >= 0) setSearchIndex(index);
+            messageNavigationRef.current?.locateMessage(id, { focus: false });
+          }} />
+      )}
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden', paddingRight: workbenchPanelOpen ? 0 : CONVERSATION_TOOL_LANE_WIDTH }}>
       {conversationIndex.length > 0 && <div
         style={{ width: 22, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
