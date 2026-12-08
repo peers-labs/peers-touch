@@ -1,13 +1,17 @@
 // TW-D6: device-held real browser sessions.
 //
-// The browser process is a single headless CDP host (managed
-// Chromium/Chrome with an isolated per-session user data dir) shared by two
-// control planes: the agent's structured tools (snapshot/click/fill) and the
-// human operator, whose panel renders a live CDP screencast and forwards
-// mouse/keyboard input through the CDP Input domain. There is no second
-// browser window and no headless/headful switching: both planes drive the
-// same Page. Page text and DOM stay untrusted data; agent element actions
-// remain gated by an observation generation.
+// Product rule: the browser ALWAYS runs locally on the user's device as a
+// real, visible Chromium/Chrome window (an isolated per-session user data
+// dir), never as a Station/remote browser and never as a cast-only surface.
+// The Station only persists session metadata; page content never crosses the
+// metadata boundary. Two control planes drive the same local Page over CDP:
+// the agent's structured tools (snapshot/click/fill) and the human operator,
+// who can use the real window directly; the in-workbench panel additionally
+// renders a live CDP screencast as the agent's observation stream and can
+// forward mouse/keyboard through the CDP Input domain. Headless is opt-in
+// (`PT_BROWSER_HEADLESS=1`) for CI/acceptance cells without a window server.
+// Page text and DOM stay untrusted data; agent element actions remain gated
+// by an observation generation.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -253,6 +257,8 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// Bare executable names resolved through `PATH` (Linux distributions and
+/// manually linked installs).
 const HOST_CANDIDATES: &[&str] = &[
     "google-chrome-stable",
     "google-chrome",
@@ -261,9 +267,79 @@ const HOST_CANDIDATES: &[&str] = &[
     "chrome",
 ];
 
-fn which_candidate(names: &[&str]) -> Option<PathBuf> {
-    let path_var = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path_var) {
+/// macOS app-bundle executable suffixes, relative to an Applications root.
+/// GUI-launched Tauri apps inherit a minimal `PATH` that does not include
+/// the bundle internals, so the standard `/Applications` locations must be
+/// probed explicitly (this was the "No verified browser host" regression on
+/// a normal Mac with Chrome installed).
+#[cfg(target_os = "macos")]
+const MAC_BUNDLE_BINARIES: &[&str] = &[
+    "Google Chrome.app/Contents/MacOS/Google Chrome",
+    "Chromium.app/Contents/MacOS/Chromium",
+    "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "Brave Browser.app/Contents/MacOS/Brave Browser",
+    "Arc.app/Contents/MacOS/Arc",
+];
+
+/// Standard absolute install locations that are not on the GUI `PATH`.
+fn standard_install_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut roots = vec![PathBuf::from("/Applications")];
+        if let Some(home) = std::env::var_os("HOME") {
+            roots.push(PathBuf::from(home).join("Applications"));
+        }
+        for root in roots {
+            for bundle in MAC_BUNDLE_BINARIES {
+                candidates.push(root.join(bundle));
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        candidates.extend([
+            "/usr/bin/google-chrome-stable",
+            "/usr/bin/google-chrome",
+            "/usr/bin/chromium",
+            "/usr/bin/chromium-browser",
+            "/opt/google/chrome/chrome",
+            "/snap/bin/chromium",
+        ].map(PathBuf::from));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut roots = vec![
+            PathBuf::from(r"C:\Program Files"),
+            PathBuf::from(r"C:\Program Files (x86)"),
+        ];
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            roots.push(PathBuf::from(local));
+        }
+        let suffixes = [
+            r"Google\Chrome\Application\chrome.exe",
+            r"Microsoft\Edge\Application\msedge.exe",
+        ];
+        for root in roots {
+            for suffix in suffixes {
+                candidates.push(root.join(suffix));
+            }
+        }
+    }
+
+    candidates
+}
+
+fn first_existing(paths: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    paths.into_iter().find(|path| path.is_file())
+}
+
+fn which_candidate_in(path_var: Option<&std::ffi::OsStr>, names: &[&str]) -> Option<PathBuf> {
+    let path_var = path_var?;
+    for dir in std::env::split_paths(path_var) {
         for name in names {
             let candidate = dir.join(name);
             if candidate.is_file() {
@@ -274,14 +350,28 @@ fn which_candidate(names: &[&str]) -> Option<PathBuf> {
     None
 }
 
-fn resolve_host_path() -> Option<PathBuf> {
-    if let Ok(forced) = std::env::var("PT_BROWSER_BIN") {
-        let path = PathBuf::from(forced.trim());
-        if !forced.trim().is_empty() && path.exists() {
+/// Pure-ish resolver kept separate from environment access so the precedence
+/// (explicit override → standard install locations → `PATH`) is unit-testable.
+fn resolve_host_path_inputs(
+    forced_bin: Option<&str>,
+    path_var: Option<&std::ffi::OsStr>,
+) -> Option<PathBuf> {
+    if let Some(forced) = forced_bin.map(str::trim).filter(|value| !value.is_empty()) {
+        let path = PathBuf::from(forced);
+        if path.is_file() {
             return Some(path);
         }
     }
-    which_candidate(HOST_CANDIDATES)
+    if let Some(path) = first_existing(standard_install_candidates()) {
+        return Some(path);
+    }
+    which_candidate_in(path_var, HOST_CANDIDATES)
+}
+
+fn resolve_host_path() -> Option<PathBuf> {
+    let forced = std::env::var("PT_BROWSER_BIN").ok();
+    let path_var = std::env::var_os("PATH");
+    resolve_host_path_inputs(forced.as_deref(), path_var.as_deref())
 }
 
 /// Probe the managed browser host. Capability advertisement must use this
@@ -321,30 +411,40 @@ pub(crate) fn host_info() -> HostInfo {
     }
 }
 
-/// The managed browser never needs an OS window: the human watches the
-/// screencast stream inside the workbench panel. Headless is therefore the
-/// only mode; PT_BROWSER_HEADLESS=0 opts into a headful process for local
-/// debugging of a session.
+/// Product default is a REAL local browser window the user can see and use
+/// (the in-panel screencast is only the agent observation stream). Headless
+/// is opt-in for CI/acceptance cells without a window server via
+/// `PT_BROWSER_HEADLESS=1`.
 fn default_headless() -> bool {
-    std::env::var("PT_BROWSER_HEADLESS").as_deref() != Ok("0")
+    headless_mode_from_env(std::env::var("PT_BROWSER_HEADLESS").ok().as_deref())
+}
+
+fn headless_mode_from_env(value: Option<&str>) -> bool {
+    matches!(value.map(str::trim), Some("1") | Some("true") | Some("yes"))
 }
 
 async fn launch_browser(data_dir: &Path, headless: bool) -> Result<Browser, BrowserError> {
     let host = resolve_host_path().ok_or_else(|| {
         BrowserError::unavailable("no managed Chromium/Chrome host found on this device")
     })?;
-    // with_head keeps the standard CDP attachment; headless=new is added as a
-    // host arg below and remains the same Chrome engine (screenshots/input
-    // behave identically). Arg keys are passed WITHOUT leading dashes.
-    // Headless Chrome ignores runtime window resizing, so launch at the fixed
-    // screencast surface size; the panel fits the frame with object-contain.
+    // with_head selects a visible browser by default; the headless branch adds
+    // `--headless=new` explicitly for CI cells. Arg keys are passed WITHOUT
+    // leading dashes. In headless mode Chrome ignores runtime window resizing,
+    // so launch at the fixed screencast surface size (the panel fits the frame
+    // with object-contain). In the default headful mode open a normal desktop
+    // window the user can see and operate directly.
+    let (window_width, window_height) = if headless {
+        (SURFACE_WIDTH, SURFACE_HEIGHT)
+    } else {
+        (DESKTOP_WINDOW_WIDTH, DESKTOP_WINDOW_HEIGHT)
+    };
     let mut builder = BrowserConfig::builder()
         .chrome_executable(host)
         .user_data_dir(data_dir)
         .no_sandbox()
         .with_head()
         .viewport(None)
-        .window_size(SURFACE_WIDTH, SURFACE_HEIGHT)
+        .window_size(window_width, window_height)
         .args([
             "no-first-run",
             "no-default-browser-check",
@@ -357,6 +457,11 @@ async fn launch_browser(data_dir: &Path, headless: bool) -> Result<Browser, Brow
         // headless=new renders the full browser pipeline off-screen: no OS
         // window is ever mapped, while CDP screenshots/input stay identical.
         builder = builder.arg(("headless", "new")).arg("disable-gpu");
+    } else {
+        // A real local window: start with a normal tab and let the window be
+        // raised/visible; the isolated profile keeps the user's main Chrome
+        // session untouched.
+        builder = builder.arg("new-window");
     }
     let config = builder
         .build()
@@ -1172,11 +1277,15 @@ pub(crate) async fn capture_screenshot(
 /// issuing a CDP round-trip per frame.
 const LOCATION_POLL_MS: u64 = 500;
 
-/// Fixed remote window/screencast surface. Headless Chrome ignores runtime
-/// bounds changes, so the browser launches at this size and the panel fits
-/// the frame using object-contain.
+/// Fixed screencast surface for the headless/CI mode. Headless Chrome ignores
+/// runtime bounds changes, so the browser launches at this size and the panel
+/// fits the frame using object-contain.
 const SURFACE_WIDTH: u32 = 480;
 const SURFACE_HEIGHT: u32 = 760;
+
+/// Size of the REAL local browser window in the default headful product mode.
+const DESKTOP_WINDOW_WIDTH: u32 = 1280;
+const DESKTOP_WINDOW_HEIGHT: u32 = 840;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1587,6 +1696,71 @@ mod tests {
         let script = super::element_action_js("e3", "el.click();");
         assert!(script.contains(r#"[data-pt-bref="e3"]"#));
         assert!(!script.contains("</script>"));
+    }
+
+    #[test]
+    fn headless_flag_is_opt_in_only() {
+        assert!(!super::headless_mode_from_env(None));
+        assert!(!super::headless_mode_from_env(Some("0")));
+        assert!(!super::headless_mode_from_env(Some("false")));
+        assert!(super::headless_mode_from_env(Some("1")));
+        assert!(super::headless_mode_from_env(Some(" true ")));
+        assert!(super::headless_mode_from_env(Some("yes")));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn standard_candidates_include_system_chrome_bundle() {
+        let candidates = super::standard_install_candidates();
+        assert!(candidates.iter().any(|path| {
+            path.starts_with("/Applications")
+                && path
+                    .to_string_lossy()
+                    .ends_with("Google Chrome.app/Contents/MacOS/Google Chrome")
+        }));
+        // User-level Applications root is also probed.
+        assert!(candidates.iter().any(|path| {
+            path.to_string_lossy().contains("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+        }));
+    }
+
+    #[test]
+    fn resolver_prefers_existing_forced_binary() {
+        let unique = format!(
+            "peers-browser-bin-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let forced = std::env::temp_dir().join(unique);
+        std::fs::write(&forced, b"fake chrome").unwrap();
+        let resolved = super::resolve_host_path_inputs(
+            Some(forced.to_str().unwrap()),
+            Some(std::ffi::OsStr::new("")),
+        );
+        assert_eq!(resolved.as_deref(), Some(forced.as_path()));
+        let _ = std::fs::remove_file(&forced);
+    }
+
+    #[test]
+    fn path_lookup_finds_named_executable_in_path_dir() {
+        let dir = std::env::temp_dir().join(format!(
+            "peers-browser-path-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let chrome = dir.join("chrome");
+        std::fs::write(&chrome, b"fake").unwrap();
+        let path_var = std::env::join_paths([&dir]).unwrap();
+        let found = super::which_candidate_in(Some(path_var.as_os_str()), super::HOST_CANDIDATES);
+        assert_eq!(found.as_deref(), Some(chrome.as_path()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
