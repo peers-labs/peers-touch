@@ -1179,7 +1179,7 @@
     "chat-native-group-mls-e2e": {
       "e2e": {
         "journeys": [{"id": "original-native-group-mls", "uses": ["tooling/acceptance/gates/chat/native_group_mls_runner.py#NativeGroupMlsGate.run"]}],
-        "implementations": [{"ref": "tooling/acceptance/gates/chat/native_group_mls_runner.py#NativeGroupMlsGate.run", "purpose": "Execute all original group creation, membership, MLS and encrypted receiver assertions", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]
+        "implementations": [{"ref": "tooling/acceptance/gates/chat/native_group_mls_runner.py#NativeGroupMlsGate.run", "purpose": "Execute all original group creation, membership, MLS and encrypted receiver assertions", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}, {"ref": "tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session", "purpose": "Consume the parent's exact-source Desktop executable and current Cell binding", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]}]
       },
       "command": "python3 -m tooling.acceptance.gates.chat.native_group_mls_runner",
       "timeout_seconds": 2400,
