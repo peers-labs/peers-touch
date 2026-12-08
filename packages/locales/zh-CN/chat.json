@@ -77,6 +77,7 @@
   "chat.browserHandoff.resumed": "浏览器已交还，原任务已继续。",
   "chat.model.followDefault": "跟随账号默认",
   "chat.model.inheritedSelection": "账号默认 · {{model}}",
+  "chat.model.cliAccountDefault": "CLI 账号默认",
   "chat.model.unavailable.unset": "尚未选择账号默认模型。请在设置中选择 Provider 和模型，或为当前 Topic 选择模型。",
   "chat.model.unavailable.partial": "已保存的模型选择不完整。请选择完整的 Provider 和模型，或跟随账号默认。",
   "chat.model.unavailable.missing": "当前账号无法使用已保存的 Provider 或模型。请在设置中恢复访问权限，或选择其他模型。",
