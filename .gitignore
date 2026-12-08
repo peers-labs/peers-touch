@@ -132,5 +132,6 @@ apps/official-site/public/architecture-assets/
 /.archify/
 /deliverables/
 /review-reports/
+/reports/
 /output/
 /tooling/distribution/build/
