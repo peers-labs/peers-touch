@@ -986,11 +986,14 @@ export async function installDesktop(
 
   fs.mkdirSync(values.stateDirectory, { recursive: true });
   const nativeRuntime = prepareNativeRuntime(root, environment);
-  const config = desktopInstallTauriConfig(settings);
+  const committed = JSON.parse(fs.readFileSync(
+    path.join(root, 'apps', 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8',
+  ));
+  const config = desktopInstallTauriConfig(settings, committed.build?.beforeBuildCommand);
   config.bundle = {
     ...config.bundle,
     resources: {
-      ...(JSON.parse(fs.readFileSync(path.join(root, 'apps', 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8')).bundle?.resources ?? {}),
+      ...(committed.bundle?.resources ?? {}),
       ...(config.bundle?.resources ?? {}),
       ...nativeRuntime.resources,
     },

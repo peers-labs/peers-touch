@@ -3,21 +3,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { runCli } from '../local-dev/dev-work.mjs';
 import {
-  SURFACE_LEDGER, readSurfaceLedger, surfaceSourceDigest, surfaceContext, verifySurfaceAuthority,
+  SURFACE_LEDGER, inspectSurfaceAuthority, readSurfaceLedger, surfaceIdsForHost,
+  surfaceSourceDigest, surfaceContext, verifySurfaceAuthority,
 } from './ui-surface-authority.mjs';
 import { uiSurfaceAuthorityPlugin } from './ui-surface-vite.mjs';
+import { verifyPackageReview } from '../../distribution/package.mjs';
 import { scan } from './primitive-layer-guard.mjs';
 import { DESIGN_PHILOSOPHY, philosophySourceDigest } from './ui-surface-philosophy.mjs';
 import { cssImports, parseSource, resolveImport, sourceChecker, sourceImports, withCurrentSource } from './ui-surface-source.mjs';
 
 const require = createRequire(new URL('../../../apps/desktop/package.json', import.meta.url));
-const { build, createServer } = await import(pathToFileURL(require.resolve('vite')));
+const { build, createServer, resolveConfig } = await import(pathToFileURL(require.resolve('vite')));
 
 function fixture(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pt-ui-surface-')));
@@ -154,7 +156,7 @@ test('declared slot projections use the existing surface admission without becom
   assert.throws(() => readSurfaceLedger(f.root), /UI_SURFACE_OWNER_INVALID/);
 });
 
-test('prototype-first edit renders as a draft; production build and module load reject it', async t => {
+test('drafts render in prototype and Desktop preview while strict review still rejects them', async t => {
   const f = fixture(t);
   const production = await createServer(f.vite());
   t.after(() => production.close());
@@ -167,13 +169,15 @@ test('prototype-first edit renders as a draft; production build and module load 
   t.after(() => prototype.close());
   const preview = await prototype.transformRequest('/packages/ui/example/surface/surface.css');
   assert.match(preview.code, /30px/);
-  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  await build(f.vite());
   const response = await fetch(`http://127.0.0.1:${port}/apps/desktop/src/entry.ts`);
-  assert.equal(response.status, 409);
-  assert.match(await response.text(), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Adapter/);
   f.surface.status = 'pending-review';
   f.save();
-  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  await build(f.vite());
   f.approveSynthetic();
   await build(f.vite());
 });
@@ -188,9 +192,13 @@ test('prebundled module requests recheck current source after an earlier success
   const url = `http://127.0.0.1:${port}/node_modules/.vite/deps/linked.js`;
   assert.equal((await fetch(url)).status, 200);
   f.write('packages/ui/example/surface/surface.css', '.ptc-example { border-radius: 30px; }');
+  assert.equal((await fetch(url)).status, 200);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_STALE/);
+  f.write('apps/desktop/src/override.css', '.ptc-example { color: red; }');
   const refused = await fetch(url);
   assert.equal(refused.status, 409);
-  assert.match(await refused.text(), /UI_SURFACE_CONFIRMATION_STALE/);
+  assert.match(await refused.text(), /UI_SURFACE_LOCAL_STYLE/);
+  fs.unlinkSync(path.join(f.root, 'apps/desktop/src/override.css'));
   f.approveSynthetic();
   assert.equal((await fetch(url)).status, 200);
 });
@@ -198,7 +206,8 @@ test('prebundled module requests recheck current source after an earlier success
 test('changing confirmed presentation or prototype data invalidates old approval', async t => {
   const f = fixture(t);
   f.write('packages/ui/example/surface/surface.css', '.ptc-example { border-radius: 30px; }');
-  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_STALE/);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_STALE/);
+  await build(f.vite());
   f.approveSynthetic();
   f.write(f.surface.prototype.adapter, `${f.adapter}\n// new prototype sample\n`);
   assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_STALE/);
@@ -207,7 +216,7 @@ test('changing confirmed presentation or prototype data invalidates old approval
   assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_STALE/);
 });
 
-test('UI implementation feedback blocks production until the unchanged prototype target is confirmed', async t => {
+test('UI implementation feedback blocks implementation admission while preview stays available', async t => {
   const f = fixture(t);
   const approvedDigest = surfaceSourceDigest(f.root, f.surface);
   f.surface.status = 'drafting';
@@ -217,10 +226,12 @@ test('UI implementation feedback blocks production until the unchanged prototype
   assert.equal(context.productionAdmitted, false);
   assert.match(context.nextAction, /UI feedback.*prototype.*user confirmation/);
   assert.match(context.nextAction, /Explicitly required user review cannot be replaced/);
-  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  await build(f.vite());
   f.surface.status = 'pending-review';
   f.save();
-  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  await build(f.vite());
   f.approveSynthetic();
   assert.equal(surfaceSourceDigest(f.root, f.surface), approvedDigest);
   await build(f.vite());
@@ -499,13 +510,13 @@ test('primitive guard recognizes ptc classes alongside pt classes', t => {
   assert.equal(result.totals.css, 2);
 });
 
-test('HMR rechecks confirmation; bundle admission rejects source drift and missing real consumers', t => {
+test('HMR reports pending review; bundle structure rejects source drift and missing real consumers', t => {
   const f = fixture(t);
   const plugin = uiSurfaceAuthorityPlugin(f.root);
   plugin.buildStart();
   f.write('packages/ui/example/surface/surface.css', '.ptc-example { border-radius: 30px; }');
-  assert.throws(() => plugin.handleHotUpdate(), /UI_SURFACE_CONFIRMATION_STALE/);
-  f.approveSynthetic();
+  assert.doesNotThrow(() => plugin.handleHotUpdate());
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_STALE/);
   assert.throws(() => plugin.generateBundle({}, {}), /UI_SURFACE_SOURCE_CHANGED_DURING_BUILD/);
   plugin.buildStart();
   assert.throws(() => plugin.generateBundle({}, {}), /UI_SURFACE_ENTRY_NOT_BUNDLED/);
@@ -544,6 +555,23 @@ test('real Vite bundle admission selects the actual host and retains missing-con
   save();
   await build({ ...f.vite(), root: path.join(f.root, 'apps/desktop/src') });
   assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  const desktopIds = surfaceIdsForHost(f.root, 'apps/desktop');
+  assert.deepEqual(desktopIds, [f.surface.id]);
+  assert.equal(verifyPackageReview({ manifest: { product: 'desktop', flavor: 'geek' } }, f.root).length, 1);
+  const execute = promisify(execFile);
+  const cli = new URL('./ui-surface-authority.mjs', import.meta.url).pathname;
+  const verified = await execute(process.execPath, [cli, 'verify', '--repo-root', f.root, '--host', 'apps/desktop']);
+  assert.deepEqual(JSON.parse(verified.stdout).result.map(surface => surface.id), desktopIds);
+  await assert.rejects(execute(process.execPath, [cli, 'verify', '--repo-root', f.root, '--host', 'apps/station/dashboard']),
+    error => /UI_SURFACE_CONFIRMATION_REQUIRED/.test(error.stderr));
+  await assert.rejects(execute(process.execPath, [cli, 'verify', '--repo-root', f.root, '--host', 'packages/ui']),
+    error => /UI_SURFACE_HOST_UNREGISTERED/.test(error.stderr));
+  await assert.rejects(execute(process.execPath, [cli, 'verify', '--repo-root', f.root, '--host']),
+    error => /UI_SURFACE_ARGUMENT_INVALID/.test(error.stderr));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-ui-outside-'));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  await assert.rejects(execute(process.execPath, [cli, 'verify', '--repo-root', f.root, '--host', outside]),
+    error => /UI_SURFACE_PATH_INVALID/.test(error.stderr));
   f.write(f.surface.production.entryChain[0],
     "import { Adapter } from './Adapter'; if (false) console.log(Adapter());");
   f.approveSynthetic();
@@ -586,7 +614,8 @@ test('P1 external dedicated presentation imports enter the digest and pre-edit m
   await build(f.vite());
   assert.equal(surfaceContext(f.root, [dependency])[0].id, f.surface.id);
   f.write(dependency, "export const label = 'unreviewed';");
-  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_STALE/);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_STALE/);
+  await build(f.vite());
 });
 
 test('P1 intermediate host cannot inject a style tag while retaining a real import', async t => {
@@ -664,7 +693,8 @@ test('dedicated CSS imports without dot prefixes are hashed and invalidate confi
   f.approveSynthetic();
   await build(f.vite());
   f.write('packages/ui/example/surface/external.css', '.ptc-example { color: red; }');
-  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_STALE/);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_STALE/);
+  await build(f.vite());
 });
 
 test('unquoted CSS import URLs outside the declared directory invalidate confirmation', async t => {
@@ -675,7 +705,8 @@ test('unquoted CSS import URLs outside the declared directory invalidate confirm
   await build(f.vite());
   assert.equal(surfaceContext(f.root, ['packages/ui/example/dedicated.css'])[0].id, f.surface.id);
   f.write('packages/ui/example/dedicated.css', '.ptc-example { color: red; }');
-  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_STALE/);
+  assert.throws(() => verifySurfaceAuthority(f.root), /UI_SURFACE_CONFIRMATION_STALE/);
+  await build(f.vite());
 });
 
 test('an export cannot impersonate a declared presentation file using a filename prefix', t => {
@@ -710,7 +741,8 @@ test('dev intake registers new UI feedback before edits, with no Plan or Task st
   assert.equal(result.confirmation, null);
   assert.equal(surfaceSourceDigest(f.root, result), before);
   assert.equal(fs.existsSync(path.join(f.root, '.dev-workflow')), false);
-  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  assert.throws(() => dev(f, 'before-implement', { surface: f.surface.id }), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  await build(f.vite());
 });
 
 test('dev feedback retries are idempotent; conflicting reuse and stale writers cannot overwrite', t => {
@@ -810,7 +842,11 @@ test('Agent admission rejects missing judgment, stale philosophy and impersonate
   f.write(DESIGN_PHILOSOPHY, '# Changed philosophy');
   assert.equal(surfaceContext(f.root, [f.surface.production.adapter])[0].productionAdmitted, false);
   assert.throws(() => dev(f, 'before-implement', { surface: f.surface.id }), /UI_SURFACE_PHILOSOPHY_STALE/);
-  assert.throws(() => uiSurfaceAuthorityPlugin(f.root).handleHotUpdate(), /UI_SURFACE_PHILOSOPHY_STALE/);
+  const warnings = t.mock.method(console, 'warn', () => {});
+  assert.doesNotThrow(() => uiSurfaceAuthorityPlugin(f.root).handleHotUpdate());
+  assert.match(String(warnings.mock.calls[0].arguments[0]), /UI_SURFACE_PHILOSOPHY_STALE/);
+  fs.unlinkSync(path.join(f.root, DESIGN_PHILOSOPHY));
+  assert.throws(() => inspectSurfaceAuthority(f.root), /UI_SURFACE_SOURCE_MISSING/);
 });
 
 test('user rejection revokes Agent admission; explicitly requested user review remains required', async t => {
@@ -821,7 +857,8 @@ test('user rejection revokes Agent admission; explicitly requested user review r
     request: 'Actual target fails the synthetic user expectation', 'request-ref': 'fixture://rejection',
   });
   assert.equal(rejected.confirmation, null);
-  await assert.rejects(build(f.vite()), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  assert.throws(() => dev(f, 'before-implement', { surface: f.surface.id }), /UI_SURFACE_CONFIRMATION_REQUIRED/);
+  await build(f.vite());
   const userOnly = fixture(t);
   assert.throws(() => agentAdmission(userOnly, {}, { 'require-user-confirmation': 'true' }),
     /UI_SURFACE_USER_CONFIRMATION_REQUIRED/);
@@ -868,4 +905,128 @@ test('concurrent dev intake writers preserve one winner and leave no lock or tas
   assert.equal(readSurfaceLedger(f.root)[0].feedback.revision, 2);
   assert.equal(fs.existsSync(path.join(f.root, `${SURFACE_LEDGER}.lock`)), false);
   assert.equal(fs.existsSync(path.join(f.root, '.dev-workflow')), false);
+});
+
+test('inspection reports pending review; release packaging rejects it while dev can build', async t => {
+  const f = fixture(t);
+  Object.assign(f.surface, agentAdmission(f));
+  f.write('packages/ui/example/surface/surface.css', '.ptc-example { border-radius: 30px; }');
+  f.write(DESIGN_PHILOSOPHY, '# Changed philosophy');
+  const inspection = inspectSurfaceAuthority(f.root);
+  assert.deepEqual(inspection.surfaces, [{ id: f.surface.id, sourceDigest: surfaceSourceDigest(f.root, f.surface) }]);
+  assert.deepEqual(inspection.reviewIssues.map(issue => issue.code),
+    ['UI_SURFACE_CONFIRMATION_STALE', 'UI_SURFACE_PHILOSOPHY_STALE']);
+  assert.throws(() => verifyPackageReview({ manifest: { product: 'desktop', flavor: 'geek' } }, f.root),
+    /UI_SURFACE_CONFIRMATION_STALE/);
+  assert.doesNotThrow(() => verifyPackageReview({ manifest: { product: 'desktop', flavor: 'dev' } }, f.root));
+  const execute = promisify(execFile);
+  const cli = fileURLToPath(new URL('./ui-surface-authority.mjs', import.meta.url));
+  const inspected = await execute(process.execPath, [cli, 'inspect', '--repo-root', f.root, '--host', 'apps/desktop']);
+  assert.deepEqual(JSON.parse(inspected.stdout), { ok: true, result: inspection });
+  await assert.rejects(execute(process.execPath, [cli, 'verify', '--repo-root', f.root, '--host', 'apps/desktop']),
+    error => /UI_SURFACE_CONFIRMATION_STALE/.test(error.stderr));
+  const warnings = t.mock.method(console, 'warn', () => {});
+  await build(f.vite());
+  const output = warnings.mock.calls.map(call => String(call.arguments[0])).join('\n');
+  assert.match(output, /pending review/);
+  assert.match(output, /UI_SURFACE_CONFIRMATION_STALE/);
+  assert.match(output, /UI_SURFACE_PHILOSOPHY_STALE/);
+  assert.equal(warnings.mock.calls.length, 1);
+  assert.throws(() => inspectSurfaceAuthority(f.root, { surfaceIds: ['unknown'] }), /UI_SURFACE_UNKNOWN/);
+  f.surface.confirmation.philosophyReview.judgment = '';
+  f.save();
+  assert.throws(() => inspectSurfaceAuthority(f.root), /UI_SURFACE_PHILOSOPHY_INVALID/);
+  await assert.rejects(execute(process.execPath, [cli, 'inspect', '--repo-root', f.root]),
+    error => /UI_SURFACE_PHILOSOPHY_INVALID/.test(error.stderr));
+});
+
+test('review warnings are deduplicated and reset only when the surface review resolves', t => {
+  const f = fixture(t);
+  const plugin = uiSurfaceAuthorityPlugin(f.root);
+  plugin.buildStart();
+  f.write('packages/ui/example/surface/surface.css', '.ptc-example { border-radius: 30px; }');
+  const warnings = t.mock.method(console, 'warn', () => {});
+  plugin.handleHotUpdate();
+  plugin.handleHotUpdate();
+  plugin.buildStart();
+  assert.throws(() => plugin.generateBundle({}, {}), /UI_SURFACE_ENTRY_NOT_BUNDLED/);
+  plugin.handleHotUpdate();
+  assert.equal(warnings.mock.calls.length, 1);
+  assert.match(String(warnings.mock.calls[0].arguments[0]), /UI_SURFACE_CONFIRMATION_STALE/);
+  f.approveSynthetic();
+  plugin.handleHotUpdate();
+  f.write('packages/ui/example/surface/surface.css', '.ptc-example { border-radius: 31px; }');
+  plugin.handleHotUpdate();
+  assert.equal(warnings.mock.calls.length, 2);
+});
+
+test('pending review cannot swallow real Vite path, adapter, or style failures', async t => {
+  for (const failure of ['symlink', 'adapter', 'style']) {
+    const f = fixture(t);
+    f.surface.status = 'drafting';
+    f.surface.confirmation = null;
+    f.save();
+    if (failure === 'symlink') {
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-ui-outside-'));
+      t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+      const original = path.join(f.root, f.surface.production.adapter);
+      const target = path.join(outside, 'Adapter.tsx');
+      fs.copyFileSync(original, target);
+      fs.unlinkSync(original);
+      fs.symlinkSync(target, original);
+    } else if (failure === 'adapter') {
+      f.write(f.surface.production.adapter, 'export function Adapter() { return <div />; }');
+    } else {
+      f.write('apps/desktop/src/override.css', '.ptc-example { color: red; }');
+    }
+    const code = failure === 'symlink' ? 'PATH_INVALID' : failure === 'adapter' ? 'ADAPTER_REIMPLEMENTED' : 'LOCAL_STYLE';
+    await assert.rejects(build(f.vite()), new RegExp(`UI_SURFACE_${code}`));
+  }
+});
+
+test('a real pending-review build still rejects missing shared output and changes during bundling', async t => {
+  const f = fixture(t);
+  f.surface.status = 'pending-review';
+  f.surface.confirmation = null;
+  f.save();
+  const config = f.vite();
+  config.plugins.push({
+    name: 'fixture-source-drift',
+    renderStart() { f.write(f.surface.prototype.adapter, `${f.adapter}\n// source changed during build`); },
+  });
+  await assert.rejects(build(config), /UI_SURFACE_SOURCE_CHANGED_DURING_BUILD/);
+  f.write(f.surface.production.entryChain[0], "import { Adapter } from './Adapter'; if (false) console.log(Adapter());");
+  await assert.rejects(build(f.vite()), /UI_SURFACE_ENTRY_NOT_BUNDLED/);
+});
+
+test('development frontend mode still produces an optimized production bundle', async t => {
+  const f = fixture(t);
+  f.surface.status = 'drafting';
+  f.surface.confirmation = null;
+  f.save();
+  f.write(f.surface.production.entryChain[0],
+    "import { Adapter } from './Adapter'; console.log(Adapter()); console.log(import.meta.env.MODE, import.meta.env.PROD);");
+  const result = await build({ ...f.vite(false), mode: 'development', build: { ...f.vite(false).build, minify: true } });
+  assert.ok(result.output.some(item => item.type === 'chunk' && item.code.includes('"development",!0')));
+});
+
+test('actual Desktop config skips UI authority for serving and local builds, and retains it for releases', async () => {
+  const root = fileURLToPath(new URL('../../../apps/desktop/', import.meta.url));
+  const configFile = path.join(root, 'vite.config.ts');
+  for (const [command, mode, expected] of [
+    ['serve', 'development', false],
+    ['serve', 'production', false],
+    ['build', 'development', false],
+    ['build', 'production', true],
+  ]) {
+    const config = await resolveConfig({ root, configFile, mode }, command);
+    assert.equal(config.plugins.some(plugin => plugin.name === 'peers-ui-surface-authority'),
+      expected, `${command} / ${mode}`);
+  }
+});
+
+test('submission inspects UI structure; formal release retains strict review verification', () => {
+  const run = fs.readFileSync(new URL('./run.sh', import.meta.url), 'utf8');
+  assert.match(run, /node tooling\/scripts\/review\/ui-surface-authority\.mjs inspect/);
+  assert.doesNotMatch(run, /node tooling\/scripts\/review\/ui-surface-authority\.mjs verify/);
 });

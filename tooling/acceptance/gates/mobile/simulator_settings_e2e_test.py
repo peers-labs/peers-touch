@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from tooling.acceptance.core import ArtifactRef
+from tooling.acceptance.core import ArtifactRef, GateError
 from tooling.acceptance.core.proof import assertions_pass
 from tooling.acceptance.gates.mobile.simulator_runtime_binding import (
     MobileSimulatorBindingActivation,
@@ -112,6 +112,8 @@ class _Binding:
             },
         }
         self.calls: list[tuple[str, str, object]] = []
+        self.authenticated_clients: set[str] = set()
+        self.active_client: str | None = None
         self.closed = False
 
     def create_bound_session(
@@ -127,6 +129,8 @@ class _Binding:
 
     def authenticate_fixture_actor(self, client_id: str) -> dict[str, object]:
         self.calls.append((client_id, "authenticate", None))
+        self.authenticated_clients.add(client_id)
+        self.active_client = client_id
         return {
             "preAuthenticationScope": {},
             "login": {
@@ -144,6 +148,12 @@ class _Binding:
         payload: object = None,
     ) -> object:
         self.calls.append((client_id, action, payload))
+        if action in {
+            "settings.profile.update",
+            "settings.notifications.update",
+            "settings.device.update",
+        } and self.active_client != client_id:
+            raise GateError("mobile.auth.sessionRequired")
         if action == "lifecycle.waitReady":
             return {
                 "phase": "ACTIVE",
@@ -188,6 +198,13 @@ class _Binding:
                 },
             }
         if action == "settings.device.read":
+            if client_id not in self.authenticated_clients:
+                return {
+                    "theme": "system",
+                    "fontSize": "medium",
+                    "compactMode": False,
+                    "mediaAutoDownload": True,
+                }
             return dict(self.devices[client_id])
         if action == "settings.device.update":
             assert isinstance(payload, dict)
@@ -266,6 +283,8 @@ class SimulatorSettingsGateTests(unittest.TestCase):
                 "mediaAutoDownload": False,
             },
             "deviceIsolation": True,
+            "deviceOriginal": {"theme": "light"},
+            "deviceRestoreReadback": {"theme": "light"},
             "sessionReplacementObserved": True,
             "bindingProofs": {
                 IOS_CLIENT: {"station-primary": _proof(IOS_CLIENT, "sp")},
@@ -292,6 +311,7 @@ class SimulatorSettingsGateTests(unittest.TestCase):
         self.assertIn(
             "settings:both-clients-closed-runtime-binding-proofs", names
         )
+        self.assertIn("settings:authenticated-device-preferences-restored", names)
 
     def test_settings_assertions_fail_closed_on_missing_observation(
         self,
@@ -299,6 +319,7 @@ class SimulatorSettingsGateTests(unittest.TestCase):
         gate = SimulatorSettingsGate(binding_factory=lambda: _Binding())  # type: ignore[arg-type]
         broken = self._valid_settings_journey()
         broken["deviceIsolation"] = False
+        broken["deviceRestoreReadback"] = {"theme": "dark"}
         broken["bindingProofs"] = {IOS_CLIENT: {"station-primary": {}}}
 
         assertions = gate._assertions_from_settings_evidence(
@@ -307,6 +328,7 @@ class SimulatorSettingsGateTests(unittest.TestCase):
         self.assertFalse(assertions_pass(assertions))
         failed = {item["name"] for item in assertions if not item["passed"]}
         self.assertIn("settings:device-settings-stay-local-per-client", failed)
+        self.assertIn("settings:authenticated-device-preferences-restored", failed)
         self.assertIn(
             "settings:both-clients-closed-runtime-binding-proofs", failed
         )
@@ -523,7 +545,9 @@ class SimulatorSettingsGateTests(unittest.TestCase):
         self.assertTrue(result["deviceIsolation"])
         self.assertTrue(result["sessionReplacementObserved"])
         self.assertEqual(binding.devices[PEER_IOS_CLIENT], original_peer_device)
-        self.assertNotEqual(binding.devices[IOS_CLIENT], original_ios_device)
+        self.assertNotEqual(result["deviceReadback"], original_ios_device)
+        self.assertEqual(binding.devices[IOS_CLIENT], original_ios_device)
+        self.assertEqual(result["deviceRestoreReadback"], original_ios_device)
         self.assertEqual(
             set(result["bindingProofs"][IOS_CLIENT]),
             {"station-primary", "station-secondary"},
@@ -534,7 +558,7 @@ class SimulatorSettingsGateTests(unittest.TestCase):
                 for call in binding.calls
                 if call[1] == "lifecycle.waitReady"
             ],
-            [IOS_CLIENT, PEER_IOS_CLIENT],
+            [PEER_IOS_CLIENT, IOS_CLIENT, PEER_IOS_CLIENT],
         )
 
         self.assertIsNone(gate._cleanup(binding))  # type: ignore[arg-type]
@@ -557,6 +581,64 @@ class SimulatorSettingsGateTests(unittest.TestCase):
         self.assertEqual(binding.notification, original_notification)
         self.assertEqual(binding.devices[IOS_CLIENT], original_ios_device)
         self.assertTrue(binding.closed)
+
+    def test_failed_authentication_does_not_write_unmutated_settings(self) -> None:
+        class FailedBinding(_Binding):
+            def authenticate_fixture_actor(self, client_id: str) -> dict[str, object]:
+                raise GateError("acceptance actor identity conflicts with retained device identity")
+
+        binding = FailedBinding()
+        gate = SimulatorSettingsGate(binding_factory=lambda: binding)  # type: ignore[arg-type]
+        with self.assertRaisesRegex(GateError, "identity conflicts"):
+            gate._run_journey(binding, "failed-auth")  # type: ignore[arg-type]
+        self.assertIsNone(gate._cleanup(binding))  # type: ignore[arg-type]
+        self.assertEqual([row for row in binding.calls if row[1].endswith(".update")], [])
+
+    def test_ambiguous_device_write_restores_authenticated_snapshot(self) -> None:
+        class FailedWriteBinding(_Binding):
+            failed = False
+
+            def call_action(self, client_id: str, action: str, payload: object = None) -> object:
+                value = super().call_action(client_id, action, payload)
+                if action == "settings.device.update" and not self.failed:
+                    self.failed = True
+                    raise GateError("response lost after committed preference write")
+                return value
+
+        binding = FailedWriteBinding()
+        binding.devices[IOS_CLIENT] = dict(binding.devices[PEER_IOS_CLIENT])
+        original = dict(binding.devices[IOS_CLIENT])
+        gate = SimulatorSettingsGate(binding_factory=lambda: binding)  # type: ignore[arg-type]
+        with self.assertRaisesRegex(GateError, "response lost"):
+            gate._run_journey(binding, "failed-write")  # type: ignore[arg-type]
+        self.assertIsNone(gate._cleanup(binding))  # type: ignore[arg-type]
+        self.assertEqual(binding.devices[IOS_CLIENT], original)
+        self.assertIsNone(gate._device_restore)
+
+    def test_peer_runtime_failure_uses_granted_replacement_session_for_cleanup(self) -> None:
+        class FailedPeerBinding(_Binding):
+            peer_logins = 0
+
+            def authenticate_fixture_actor(self, client_id: str) -> dict[str, object]:
+                if client_id == PEER_IOS_CLIENT:
+                    self.peer_logins += 1
+                return super().authenticate_fixture_actor(client_id)
+
+            def call_action(self, client_id: str, action: str, payload: object = None) -> object:
+                if action == "lifecycle.waitReady" and self.peer_logins == 2:
+                    raise GateError("peer runtime failed after granted login")
+                return super().call_action(client_id, action, payload)
+
+        binding = FailedPeerBinding()
+        original_devices = {key: dict(value) for key, value in binding.devices.items()}
+        original_profile = dict(binding.profile)
+        gate = SimulatorSettingsGate(binding_factory=lambda: binding)  # type: ignore[arg-type]
+        with self.assertRaisesRegex(GateError, "peer runtime failed"):
+            gate._run_journey(binding, "failed-peer")  # type: ignore[arg-type]
+        self.assertEqual(gate._restore_owner_client, PEER_IOS_CLIENT)
+        self.assertIsNone(gate._cleanup(binding))  # type: ignore[arg-type]
+        self.assertEqual(binding.devices, original_devices)
+        self.assertEqual(binding.profile["displayName"], original_profile["displayName"])
 
     def test_cleanup_reports_restore_failure_without_skipping_runtime_close(
         self,
@@ -593,6 +675,7 @@ class SimulatorSettingsGateTests(unittest.TestCase):
 
     def test_cleanup_refreshes_profile_revision_before_one_retry(self) -> None:
         binding = _Binding()
+        binding.authenticate_fixture_actor(PEER_IOS_CLIENT)
         gate = SimulatorSettingsGate(binding_factory=lambda: binding)  # type: ignore[arg-type]
         gate._active_clients.extend((IOS_CLIENT, PEER_IOS_CLIENT))
         gate._restore_owner_client = PEER_IOS_CLIENT

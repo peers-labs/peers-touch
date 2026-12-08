@@ -25,3 +25,15 @@ test('root README gives regular users an honest release installation path', () =
   assert.match(readme, /expected to return 404/u);
   assert.match(readme, /tooling\/distribution\/README\.md/u);
 });
+
+test('every Desktop release verifies its host review before the Tauri build', () => {
+  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8');
+  const desktop = workflow.split('  desktop-bundle:')[1].split('  desktop-manifest:')[0];
+  const install = desktop.indexOf('run: pnpm install --frozen-lockfile');
+  const verification = desktop.indexOf('run: node tooling/scripts/review/ui-surface-authority.mjs verify --host apps/desktop');
+  const build = desktop.indexOf('uses: tauri-apps/tauri-action@');
+  assert.ok(install >= 0 && verification > install && build > verification);
+  const step = desktop.slice(desktop.lastIndexOf('      - name:', verification), desktop.indexOf('      - name:', verification));
+  assert.doesNotMatch(step, /if:|continue-on-error:|--trial/);
+  assert.doesNotMatch(desktop, /PT_UI_SURFACE_POLICY|--mode (?:trial|development)/);
+});

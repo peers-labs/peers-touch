@@ -13,25 +13,18 @@ REGION ?=
 VERSION ?=
 LABELS ?=
 
-.PHONY: package package-dry-run
+DISTRIBUTION_ARGS = --product "$(PRODUCT)" --flavor "$(FLAVOR)" \
+	$(if $(TARGET),--target "$(TARGET)") \
+	$(if $(CHANNEL),--channel "$(CHANNEL)") \
+	$(if $(REGION),--region "$(REGION)") \
+	$(if $(VERSION),--version "$(VERSION)") \
+	$(if $(LABELS),--labels "$(LABELS)")
 
-package:
-	@node tooling/distribution/package.mjs \
-		--product "$(PRODUCT)" \
-		--flavor "$(FLAVOR)" \
-		$(if $(TARGET),--target "$(TARGET)") \
-		$(if $(CHANNEL),--channel "$(CHANNEL)") \
-		$(if $(REGION),--region "$(REGION)") \
-		$(if $(VERSION),--version "$(VERSION)") \
-		$(if $(LABELS),--labels "$(LABELS)")
+.PHONY: package package-dry-run review-ui-surfaces
 
-package-dry-run:
-	@node tooling/distribution/package.mjs \
-		--product "$(PRODUCT)" \
-		--flavor "$(FLAVOR)" \
-		--dry-run \
-		$(if $(TARGET),--target "$(TARGET)") \
-		$(if $(CHANNEL),--channel "$(CHANNEL)") \
-		$(if $(REGION),--region "$(REGION)") \
-		$(if $(VERSION),--version "$(VERSION)") \
-		$(if $(LABELS),--labels "$(LABELS)")
+package package-dry-run:
+	@node tooling/distribution/package.mjs $(DISTRIBUTION_ARGS) \
+		$(if $(filter package-dry-run,$@),--dry-run)
+
+review-ui-surfaces:
+	@node tooling/scripts/review/ui-surface-authority.mjs verify --host apps/desktop

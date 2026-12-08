@@ -86,7 +86,8 @@ class Gate(MixedSocialGate):
                 self.report.add_actor(self.runtime.actor_runtime(client_id))
             station_id = require_same_station(self.runtime)
             source = self.runtime.source_identity()
-            self._wait_for_mobile_private_prekeys(mobile_id)
+            self._prepare_desktop_private_keys(desktop_id)
+            evidence["mobileBackupInventory"] = self._wait_for_mobile_private_prekeys(mobile_id)
             self._wait_for_mobile_social_projection(mobile_id)
             session = self.runtime.desktop_session(desktop_id)
             if session is None:
@@ -242,14 +243,37 @@ return [...document.querySelectorAll('[data-acceptance-id="social-moment-card"]'
         field.clear()
         field.send_keys(text)
         ui.click('[data-acceptance-id="social-composer-publish"]', "prepare Desktop FRIENDS recipients")
-        self.runtime.wait_until(
-            lambda: self._desktop_moments_action(client_id, "snapshot").get("publishState") == "READY_PRIVATE",
+
+        terminal_states = {
+            "PRIVATE_UNSUPPORTED", "RECIPIENT_KEY_UNAVAILABLE",
+            "AUDIENCE_TOO_LARGE", "PUBLISH_FAILED",
+        }
+
+        def require_not_rejected(snapshot: dict[str, Any]) -> None:
+            state = snapshot.get("publishState")
+            if state in terminal_states:
+                raise GateError(
+                    f"Desktop FRIENDS publication rejected: state={state}, "
+                    f"code={snapshot.get('publishErrorCode')}"
+                )
+
+        def recipients_ready() -> dict[str, Any] | None:
+            snapshot = self._desktop_moments_action(client_id, "snapshot")
+            return snapshot if snapshot.get("publishState") in terminal_states | {"READY_PRIVATE"} else None
+
+        prepared = self.runtime.wait_until(
+            recipients_ready,
             "Desktop FRIENDS recipients ready", timeout_seconds=STEP_TIMEOUT,
         )
+        # The shared wait retries observation errors. Return an authoritative
+        # terminal snapshot from its predicate, then reject outside that catch.
+        require_not_rejected(prepared)
         ui.click('[data-acceptance-id="social-composer-publish"]', "publish Desktop FRIENDS Moment")
 
-        def published() -> str | None:
+        def published() -> dict[str, Any] | None:
             snapshot = self._desktop_moments_action(client_id, "snapshot")
+            if snapshot.get("publishState") in terminal_states:
+                return snapshot
             draft = snapshot.get("draft")
             if (
                 snapshot.get("publishState") != "IDLE"
@@ -257,8 +281,12 @@ return [...document.querySelectorAll('[data-acceptance-id="social-moment-card"]'
             ):
                 return None
             ids = matching_post_ids()
-            return str(ids[0]) if len(ids) == 1 and ids[0] not in before_ids else None
-        return self.runtime.wait_until(published, "Desktop published canonical post", timeout_seconds=STEP_TIMEOUT)
+            if len(ids) == 1 and ids[0] not in before_ids:
+                return {**snapshot, "canonicalPostId": str(ids[0])}
+            return None
+        result = self.runtime.wait_until(published, "Desktop published canonical post", timeout_seconds=STEP_TIMEOUT)
+        require_not_rejected(result)
+        return result["canonicalPostId"]
 
     def capture_desktop(self, client_id: str, label: str) -> dict[str, Any]:
         session = self.runtime.desktop_session(client_id)

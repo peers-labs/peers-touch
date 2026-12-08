@@ -148,6 +148,8 @@ jobs:
         run: choco install protoc --no-progress -y
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify Desktop UI review records
+        run: node tooling/scripts/review/ui-surface-authority.mjs verify --host apps/desktop
       - name: Require updater signing key
         shell: bash
         env:
