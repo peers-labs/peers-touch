@@ -3,7 +3,7 @@
 status: active
 owner: architecture
 last_verified_at: 2026-12-07
-covered_docs_hash: aba55bb903f15f09b51ad2f7a5ace331703e204132620f1be34478d82d4096a7
+covered_docs_hash: 9a693d780abe1c3ea918dfe950e473306df1b08afe7e97cc93e58d5c21ae2fca
 
 
 covered_docs:
@@ -26,6 +26,19 @@ covered_docs:
   - docs/global/coding-guide/mobile
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
+
+## 2026-12-07 Desktop Development Build Selection
+
+Reviewed the changed installation section in `docs/global/local-dev-environment.md`.
+The registered `dev` flavor selects one shared development build configuration;
+`make desktop-install` builds and installs it directly without UI review records,
+submit or Acceptance prerequisites. A dev installer uses the existing
+`make package PRODUCT=desktop FLAVOR=dev` entry. There is no separate trial
+build choice. Formal release retains strict review and its normal Acceptance
+chain. This update records the documentation delta; local installation does
+not claim formal product proof.
+The macOS installation owner also unregisters and removes its build copy,
+registers the installed copy, and preserves account, chat and WebView data.
 
 ## 2026-12-05 Complete Evidence Transport Review
 

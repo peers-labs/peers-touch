@@ -8322,6 +8322,46 @@ return value || null;
                 )
 
 
+def _retained_preset_actor_identity_seed(
+    manifest: RuntimeManifest | None,
+    environment_id: str,
+    station_peer_id: str,
+    actor_ptid: str,
+    actor: str,
+) -> bytes:
+    services = tuple(
+        service for service in manifest.services.values()
+        if service.service_kind == "station"
+        and service.runtime_identity == station_peer_id
+    ) if manifest is not None else ()
+    if len(services) != 1 or actor not in ACTOR_ACCOUNTS:
+        raise BlockedError(
+            reason="Retained Actor requires one attested Station",
+            resource=f"{environment_id}:actor-identity:{actor}",
+        )
+    identity = resolve_existing_preset_actor_identity(
+        station_url=services[0].endpoint,
+        station_peer_id=station_peer_id,
+        role=actor,
+        account=ACTOR_ACCOUNTS[actor],
+        password=ACTOR_PASSWORD,
+        device_policy="persistent-acceptance",
+    )
+    if identity.actor.ptid != actor_ptid:
+        raise BlockedError(
+            reason="Retained Actor differs from its Fixture",
+            resource=f"{environment_id}:actor-identity:{actor}",
+        )
+    seed = _read_private_seed(
+        _identity_key_path(Path(identity.fixture.root), station_peer_id, actor_ptid),
+        resource=f"fixture-identity:{actor}",
+    )
+    try:
+        return bytes(seed)
+    finally:
+        seed[:] = b"\x00" * len(seed)
+
+
 class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
     environment_id = STATION_LIFECYCLE_ENVIRONMENT_ID
     station_profile_keys = MOBILE_SOCIAL_STATION_PROFILE_KEYS
@@ -8600,6 +8640,11 @@ class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
             harness_actions=self._overlay_spec.harness_actions,
             harness_result_projector=self._project_lifecycle_harness_result,
             actor_manifest=self._actor_manifest_payload,
+            actor_identity_seed_provider=partial(
+                _retained_preset_actor_identity_seed,
+                self._manifest,
+                self.environment_id,
+            ),
             sensitive_values=self._raw_authority_values(),
         )
         context = EphemeralGateLaunchContext(
@@ -8708,25 +8753,28 @@ class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
                     binding.endpoint,
                     binding.deployment_environment,
                 )
-                reset_fixture(
-                    binding.deployment_environment,
-                    ("alice",),
-                    reset_authorized=True,
-                )
-                self.register_cleanup(
-                    f"actor-fixture:{service_id}",
-                    partial(
-                        self._reset_actor_fixture_target,
+                if gate_id == STATION_SETTINGS_GATE_ID:
+                    actor = resolve_existing_actor_identity(binding.endpoint, "alice")
+                else:
+                    reset_fixture(
+                        binding.deployment_environment,
+                        ("alice",),
+                        reset_authorized=True,
+                    )
+                    self.register_cleanup(
+                        f"actor-fixture:{service_id}",
+                        partial(
+                            self._reset_actor_fixture_target,
+                            binding.endpoint,
+                            binding.deployment_environment,
+                            reset_scope,
+                        ),
+                    )
+                    actor = resolve_actor_identity(
                         binding.endpoint,
                         binding.deployment_environment,
-                        reset_scope,
-                    ),
-                )
-                actor = resolve_actor_identity(
-                    binding.endpoint,
-                    binding.deployment_environment,
-                    "alice",
-                )
+                        "alice",
+                    )
                 stations[service_id] = {
                     "targetVerified": True,
                     "actors": [
@@ -8762,8 +8810,10 @@ class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
                     reset_scope
                 ),
                 "targetVerified": True,
-                "actors": ["alice"],
+                "actors": [] if gate_id == STATION_SETTINGS_GATE_ID else ["alice"],
+                "performed": gate_id != STATION_SETTINGS_GATE_ID,
             },
+            "actorContinuityPreserved": gate_id == STATION_SETTINGS_GATE_ID,
             "proofScope": {
                 key: list(value)
                 for key, value in overlay.proof_scope.items()
@@ -11328,33 +11378,9 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
     def _retained_actor_identity_seed(
         self, station_peer_id: str, actor_ptid: str, actor: str,
     ) -> bytes:
-        services = tuple(
-            service for service in self._manifest.services.values()
-            if service.service_kind == "station" and service.runtime_identity == station_peer_id
-        ) if self._manifest is not None else ()
-        if len(services) != 1 or actor not in ACTOR_ACCOUNTS:
-            raise BlockedError(
-                reason="Retained mixed Actor requires one attested Station",
-                resource=f"{self.environment_id}:actor-identity:{actor}",
-            )
-        identity = resolve_existing_preset_actor_identity(
-            station_url=services[0].endpoint, station_peer_id=station_peer_id,
-            role=actor, account=ACTOR_ACCOUNTS[actor], password=ACTOR_PASSWORD,
-            device_policy="persistent-acceptance",
+        return _retained_preset_actor_identity_seed(
+            self._manifest, self.environment_id, station_peer_id, actor_ptid, actor,
         )
-        if identity.actor.ptid != actor_ptid:
-            raise BlockedError(
-                reason="Retained mixed Actor differs from its Fixture",
-                resource=f"{self.environment_id}:actor-identity:{actor}",
-            )
-        seed = _read_private_seed(
-            _identity_key_path(Path(identity.fixture.root), station_peer_id, actor_ptid),
-            resource=f"fixture-identity:{actor}",
-        )
-        try:
-            return bytes(seed)
-        finally:
-            seed[:] = b"\x00" * len(seed)
 
     def _load_overlay(self) -> dict[str, Any]:
         overlay = super()._load_overlay()

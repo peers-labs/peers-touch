@@ -860,6 +860,7 @@ export function installAcceptanceHarness(): void {
         ...runtimeIdentity,
         draft: await draftEvidence(useMomentsStore.getState().composerDraft),
         publishState: privateState.publish.state,
+        publishErrorCode: privateState.publish.errorCode ?? null,
         privateProjectionCount: Object.keys(privateState.postsById).length,
       };
     },

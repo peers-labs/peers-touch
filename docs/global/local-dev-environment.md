@@ -482,9 +482,16 @@ Desktop development and product-proof runtime.
 `make desktop-install` uses one install orchestrator with a platform adapter.
 It prepares the same package, generated-source, applet, source-identity, build,
 installation and verification lifecycle on every supported platform.
+It selects the registered `dev` flavor and the frontend's `development` mode.
+Run this command to build and install locally; no UI review record, submit
+pipeline or Acceptance result is required. Formal release keeps its normal
+review and Acceptance chain. To produce a development installer instead, use
+`make package PRODUCT=desktop FLAVOR=dev TARGET=dmg` on macOS.
 
 - macOS builds only the Tauri `.app` bundle, ad-hoc signs and verifies it, then
-  atomically replaces `~/Applications/Peers Dev.app`.
+  atomically replaces `~/Applications/Peers Dev.app`. It unregisters and removes
+  the build copy and registers the installed app so Launchpad keeps one entry.
+  Account, chat and WebView data directories are preserved.
 - Linux builds only the Tauri AppImage and installs it without root:
   `${XDG_DATA_HOME:-$HOME/.local/share}/peers-touch/apps/peers-dev.AppImage`,
   `${PT_DESKTOP_INSTALL_BIN_DIR:-$HOME/.local/bin}/peers-dev`, the matching
