@@ -37,6 +37,20 @@ describe('chat code-block presentations', () => {
     expect(artifacts[0].messageId).toBe('msg-artifact-test');
   });
 
+  it('classifies plain-text fences (poems/notes/.txt) as documents, not code', () => {
+    const artifacts = extractMessageArtifacts(assistantMessage([
+      'Here is the text file content:',
+      '```text',
+      '静夜思',
+      '[唐] 李白',
+      '床前明月光，疑是地上霜。',
+      '```',
+    ].join('\n')));
+
+    expect(artifacts).toHaveLength(1);
+    expect(artifacts[0]).toMatchObject({ kind: 'document', language: 'text' });
+  });
+
   it('promotes long markdown answers into document artifacts with message provenance', () => {
     const content = [
       '# Product Brief',

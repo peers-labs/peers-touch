@@ -19,6 +19,7 @@ import { openTurnArtifact, turnArtifactHref } from './TurnArtifactBar';
 import { turnFileReferences } from './turnFileReferences';
 import { openToolFileLocation } from '../../services/workbenchLocations';
 import { formatTurnDuration } from './turnDuration';
+import { isRunnableCodeLanguage, isTextLikeCodeLanguage } from './codeLanguage';
 import { resolveToolCallProjection, toolRuntime } from '../../runtimes/toolRuntime';
 
 const EMPTY_ARTIFACTS: never[] = [];
@@ -76,14 +77,26 @@ export function TurnOrderedReading({
   const references = fileMentions.filter(file => referencedHrefs.has(file.href));
   const markdown = (text: string) => <div className="selectable">
     <Markdown content={text} streaming={!!message.loading} style={{ fontSize: 14 }} mentions={mentions}
-      codeActions={(block) => <span className="sc-code-actions">
-        <Button actionId="code-block-export" emphasis="quiet" density="compact"
-          leading={<Download size={14} />} label={t('chat.message.code.export')}
-          onActivate={() => onExportCode(block.code, block.language)} />
-        <Button actionId="code-block-run" emphasis="quiet" density="compact"
-          leading={<Play size={14} />} label={t('chat.message.code.run')}
-          onActivate={() => onRunCode(block.code, block.language)} />
-      </span>} />
+      codeCopyLabel={(block) => isTextLikeCodeLanguage(block.language)
+        ? t('chat.message.code.copyText')
+        : t('chat.message.code.copy')}
+      codeActions={(block) => {
+        // Action set follows output type (opencode-style per-language actions):
+        // plain-text fences (poems/notes/prose) are documents — copy/download
+        // only, never a "Run safely" prompt. Real code keeps export + run.
+        const textLike = isTextLikeCodeLanguage(block.language);
+        return <span className="sc-code-actions">
+          <Button actionId="code-block-export" emphasis="quiet" density="compact"
+            leading={<Download size={14} />}
+            label={textLike ? t('chat.message.code.exportText') : t('chat.message.code.export')}
+            onActivate={() => onExportCode(block.code, block.language)} />
+          {isRunnableCodeLanguage(block.language) && (
+            <Button actionId="code-block-run" emphasis="quiet" density="compact"
+              leading={<Play size={14} />} label={t('chat.message.code.run')}
+              onActivate={() => onRunCode(block.code, block.language)} />
+          )}
+        </span>;
+      }} />
   </div>;
   const actionable = tools.filter(tool => ['approval_required', 'denied', 'expired', 'unknown_side_effect'].includes(tool.status ?? ''));
   const hasProcess = process.length > 0 || !!message.turnAttribution || (legacy && tools.length > 0)
