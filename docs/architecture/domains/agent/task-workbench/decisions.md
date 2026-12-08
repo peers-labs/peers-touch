@@ -76,3 +76,24 @@ Codex thread idle、Turn completed、command exit 0、插件artifact marker和�
 真实Browser按设备attachment模型接入现有设备worker：Desktop browser host连接任务后授予能力，操作携带browser session、tabID和一次性snapshot ref，command/result具备关联、超时和断连恢复；account/task/控制租约及政策完整绑定。Playwright MCP或内置host只是实现候选，不能让MCP配置替代session/page/account回读。HTML预览归Portal，Computer Use按独立设备能力取证。插件是现有Skill/MCP/Connector/hooks的交付包，安装/登录/角色binding/有效目录/任务调用/停用卸载通过既有Capability authority/readiness管理，不新建工具注册表。
 
 Codex`disabledPluginIds`仅保存选择，不能当权限执行边界；installed或空appsNeedingAuth不作ready证据。配置与实际目录不符时阻断准入，不用隐藏菜单兜底。详细来源及链路见 [完整能力复审](./codex-source-review/capability-review.md)。
+
+## D11 工作台 Browser 改为面板内内嵌原生 WebView（proposed，2026-12-08）
+
+> 状态：`proposed`。Owner 2026-12-08 真机验收后明确要求面板 Browser「和访问网页没区别，不是系统浏览器的投影」，
+> 并选择产品路径不再弹出独立系统 Chrome；拓扑选择委托业界实践。本决策待架构评审 pass 与 Plan North Star 批准后转为 accepted。
+> 完整设计与证据：[embedded-browser-design.md](./embedded-browser-design.md)、[参考实现分析](./embedded-browser-reference-analysis.md)。
+
+选择：Desktop 工作台 Browser 的人类呈现面从「chromiumoxide CDP + `Page.startScreencast` JPEG 帧 `<img>` + 坐标输入转发」
+改为**面板视口内的原生内嵌浏览器**（macOS 先用已依赖的 objc2 WKWebView 子 NSView，React 测量视口矩形并经
+`embedded_browser_set_bounds` 同步 frame；Windows WebView2 / Linux WebKitGTK 经同一 `EmbeddedBrowserHost` trait 随后对齐）。
+Agent browser 工具改为经该 host 的导航/JS 观察/动作/快照桥驱动**同一内嵌 session/tab**，保留 D10 的
+task/turn/device/session/tab/租约/回执合同；chromiumoxide CDP 模块保留为无头 CI/验收、远程设备 attachment 与
+CDP 专属能力后端，不再作为 Desktop 产品面板的默认呈现，也不再为人工浏览弹出可见系统 Chrome。
+
+拒绝：继续优化 screencast 画质/延迟（本质仍是投影，Owner 已否决）；仅把人类面板换成内嵌 WebView 而 Agent 仍驱动
+独立 CDP Chrome（双引擎、人机不同实例，破坏 D10 共享 session 与人工接管租约）；引入 CEF/捆绑 Chromium
+（与 Tauri 系统 WebView 模型和体积约束冲突）。
+
+代价与反转条件：需自建 WKWebView 的 Agent 自动化桥，CDP 高级能力在 embedded 后端暂不全；原生视图几何/z-order/
+坐标系与崩溃恢复需打包运行时打磨；Win/Linux 需后续平台切片。若 WKWebView 桥无法满足 Agent 关键工具合同或嵌入在
+打包环境出现不可接受缺陷，先回到 Tauri 子 WebView（`unstable`）统一抽象；若仍不成立，升级 Owner 决策是否调整壳技术栈。
