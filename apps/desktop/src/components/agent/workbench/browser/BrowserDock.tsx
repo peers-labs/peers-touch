@@ -8,9 +8,12 @@ import { BrowserViewport } from './BrowserViewport';
 import { EmbeddedSpikeSlot } from './EmbeddedSpikeSlot';
 
 // Slice-0 D11 spike: host a real native WKWebView in the viewport instead of
-// the CDP screencast <img>. Flip off once the embedded host + debug bridge
-// replace the projection path in Slice 1/2.
-const EMBEDDED_SPIKE_ENABLED = true;
+// the CDP screencast <img>. It is a hardcoded baidu proof-of-gate, not a
+// usable browser, so it is opt-in only (`localStorage.peers.embeddedBrowserSpike
+// = '1'`). The product panel keeps the CDP BrowserViewport plus the PR #6 real
+// local Chrome window until Slice 1/2 replaces the projection path.
+const EMBEDDED_SPIKE_ENABLED = typeof window !== 'undefined'
+  && window.localStorage?.getItem('peers.embeddedBrowserSpike') === '1';
 
 export function BrowserDock() {
   const conversationId = useChatStore(state => state.currentSessionKey);
