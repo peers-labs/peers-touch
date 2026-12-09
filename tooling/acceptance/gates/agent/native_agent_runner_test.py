@@ -27,6 +27,53 @@ CLI_MATRIX = (
     / "tooling/acceptance/matrices/agent-cli-provider-primary-native.yaml"
 )
 
+class BrowserNativeCoordinateTests(unittest.TestCase):
+    def runner(self):
+        runner = mock.Mock()
+        runner.runtime_binding.native_adapter.content_origin.return_value = None
+        runner.tauri_driver.process_id = 314
+        runner.driver.get_window_rect.return_value = {
+            "x": 100, "y": 200, "width": 1200, "height": 840,
+        }
+        runner.driver.execute_script.return_value = True
+        stack = runner.runtime_binding.native_adapter.window_stack_at_point.return_value
+        stack.error = ""
+        stack.point_owned_by.return_value = True
+        return runner
+
+    def test_retina_window_rect_is_already_in_logical_points(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = self.runner()
+        box = {"shellWidth": 1200, "shellHeight": 800, "dpr": 2}
+        self.assertEqual(owner.native_content_origin(runner, box), (100, 240))
+
+    def test_embedded_pointer_does_not_scale_native_points_twice(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = self.runner()
+        box = {"kind": "embedded", "x": 20, "y": 100, "width": 600, "height": 400,
+               "naturalWidth": 600, "naturalHeight": 400, "dpr": 2,
+               "shellWidth": 1200, "shellHeight": 800}
+        owner.click_page_control(runner, box, {"x": 200, "y": 150})
+        adapter = runner.runtime_binding.native_adapter
+        adapter.window_stack_at_point.assert_called_once_with((320, 490))
+        self.assertEqual(adapter.post_mouse.call_args.args[1], (320, 490))
+
+    def test_other_process_cannot_receive_the_browser_pointer(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = self.runner()
+        adapter = runner.runtime_binding.native_adapter
+        adapter.window_stack_at_point.return_value.point_owned_by.return_value = False
+        box = {"kind": "embedded", "x": 20, "y": 100, "width": 600, "height": 400,
+               "naturalWidth": 600, "naturalHeight": 400, "dpr": 2,
+               "shellWidth": 1200, "shellHeight": 800}
+        with self.assertRaises(owner.JourneyError):
+            owner.click_page_control(runner, box, {"x": 200, "y": 150})
+        adapter.post_mouse.assert_not_called()
+
+
 class BrowserCloseDiagnosticTests(unittest.TestCase):
     def test_failed_diagnostics_do_not_block_owned_tab_cleanup(self):
         from tooling.acceptance.gates.agent import browser_dock_fixture as owner
@@ -1203,6 +1250,27 @@ class AgentCoreLifecycleRunnerTest(unittest.TestCase):
         geometry, focus = runner.driver.execute_script.call_args_list
         self.assertIs(geometry.args[1], focus.args[1])
         self.assertNotIn("element: candidate", geometry.args[0])
+
+    def test_native_keyboard_retina_fallback_uses_logical_window_rect(self):
+        from tooling.acceptance.drivers.native import NativeKey
+
+        runner, adapter, _ = self.keyboard_runner()
+        original = runner.driver.execute_script.side_effect
+
+        def retina(script, target):
+            result = original(script, target)
+            if isinstance(result, dict):
+                result["devicePixelRatio"] = 2
+            return result
+
+        runner.driver.execute_script.side_effect = retina
+        runner.driver.get_window_rect.return_value = {
+            "x": 100, "y": 200, "width": 800, "height": 640,
+        }
+        adapter.content_origin.return_value = None
+        runner.press_native_key(NativeKey.ENTER, selector="[data-pt-agent-activity-toggle]")
+        adapter.window_stack_at_point.assert_called_once_with((200, 290))
+        adapter.post_mouse.assert_not_called()
 
     def test_native_keyboard_rejects_another_actors_window_before_focusing(self):
         from tooling.acceptance.drivers.native import NativeKey

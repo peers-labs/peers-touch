@@ -3940,7 +3940,7 @@
       "description": "U22 original screenshot delivery and scoped recovery, with opt-in U23 live visual action and unsupported or historical image checks."
     },
     "agent-browser-dock-input-native-development": {
-      "requiredRuntimeCells": ["desktop-linux-native"],
+      "requiredRuntimeCells": ["desktop-linux-native", "desktop-macos-native"],
       "e2e": {
         "journeys": [{
           "id": "agent-browser-dock-input-baseline",
@@ -3948,7 +3948,7 @@
         }],
         "implementations": [{
           "ref": "tooling/acceptance/gates/agent/browser_dock_input_journey.py#run_browser_dock_input",
-          "purpose": "Verify native input, durable same-task handoff and same-origin tab replacement, human login, fresh-image live continuation, duplicate return and stale leases",
+          "purpose": "Verify native input and actual embedded viewport pixels where supported, durable same-task handoff and same-origin tab replacement, human login, fresh-image live continuation, duplicate return and stale leases",
           "lifetime": "scenario",
           "dependsOn": [],
           "invalidatedBy": ["source", "oracle", "action-plan"]
