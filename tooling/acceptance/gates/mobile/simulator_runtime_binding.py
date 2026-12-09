@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
+from tooling.acceptance.drivers.dom import observation_snapshot
 
 from tooling.acceptance.core import (
     ArtifactRef,
@@ -444,6 +445,23 @@ class MobileSimulatorRuntimeBinding:
             state_field="updated",
         )
 
+    def observe_rendered_state(
+        self, client_id: str, selector: str, expected_texts: list[str], timeout_seconds: float,
+    ) -> MobileDOMObservation:
+        self._require_identifier(client_id, "client")
+        response = self._client.invoke(
+            CAPABILITY_ID, "semantic_observation_start",
+            {"clientId": client_id, "selector": selector, "expectedTexts": expected_texts,
+             "timeoutSeconds": timeout_seconds},
+            timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
+        )
+        if set(response) != {"clientId", "observationId"} or response["clientId"] != client_id:
+            raise DriverError("Mobile rendered observation response has invalid identity")
+        observation_id = response["observationId"]
+        if not isinstance(observation_id, str) or not re.fullmatch(r"[0-9a-f]{32}", observation_id):
+            raise DriverError("Mobile rendered observation scope identity is invalid")
+        return MobileDOMObservation(self._client, client_id, observation_id)
+
     def authenticate_fixture_actor(
         self,
         client_id: str,
@@ -762,6 +780,52 @@ def validate_scope_projection(value: object) -> dict[str, Any]:
         raise DriverError("Mobile detail scope keys are invalid")
     _optional_text(navigation.get("overlayRouteId"), "overlayRouteId")
     return dict(scope)
+
+
+class MobileDOMObservation:
+    """Child handle for one parent-owned document observation."""
+
+    def __init__(self, client: Any, client_id: str, observation_id: str) -> None:
+        self._client = client
+        self._client_id = client_id
+        self._observation_id = observation_id
+        self._closed = False
+
+    def _invoke(self, operation: str) -> Mapping[str, Any]:
+        if self._closed:
+            raise DriverError("Mobile rendered observation is closed")
+        result = self._client.invoke(
+            CAPABILITY_ID, operation,
+            {"clientId": self._client_id, "observationId": self._observation_id},
+            timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
+        )
+        if result.get("clientId") != self._client_id:
+            raise DriverError("Mobile rendered observation client does not match")
+        return result
+
+    def read(self) -> dict[str, Any]:
+        result = self._invoke("semantic_observation_read")
+        if set(result) != {"clientId", "observation"}:
+            raise DriverError("Mobile rendered observation read has invalid shape")
+        return observation_snapshot(result["observation"])
+
+    def close(self) -> None:
+        if not self._closed:
+            result = self._invoke("semantic_observation_close")
+            if set(result) != {"clientId", "closed"} or result["closed"] is not True:
+                raise DriverError("Mobile rendered observation cleanup failed")
+            self._closed = True
+
+    def __enter__(self) -> MobileDOMObservation:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
+        try:
+            self.close()
+        except DriverError as cleanup_error:
+            if exc is None:
+                raise
+            exc.add_note(str(cleanup_error))
 
 
 def _runtime_identity(value: object) -> dict[str, str]:

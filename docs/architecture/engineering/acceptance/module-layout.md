@@ -232,6 +232,7 @@ tooling/acceptance/
 | `core/drivers/launcher.py` | 定义 launcher metadata、start/stop/alive 资源所有权契约 |
 | `core/fixtures/base.py` | BaseFixture 抽象基类，定义 setup/teardown/reset 接口 |
 | `drivers/tauri.py` | 纯 W3C client、local/provisioned launcher、TauriSession 与 non-intrusive semantic actions；只连接 local 或 forwarded loopback endpoint |
+| `drivers/dom.py` | 共享 DOM 可操作性、裁剪/命中/modal 判定及有界 receiver frame observation；不派发事件、不激活进程、不拥有业务 selector 或结果语义 |
 | `drivers/native/base.py` | Native input mode、isolation admission、focus、window stack、point ownership、screenshot、不可重置四字段 operator baseline、sticky failure 与显式 close/context 生命周期 |
 | `drivers/native/macos.py` | AppKit/CoreGraphics/Accessibility adapter；原 operator scope 入口、共享新 AX reads 与 exact-PID chooser owner；Home 仅匹配 sidebar AXStaticText；panel presence 与选择共用 AX finder；global input 只允许 explicit exclusive mode |
 | `drivers/native/macos_operator.py` | 原 macOS Driver 的 scope 子进程、CFEqual 比较/引用释放、两次 fresh reads、固定 deadline、私有有界管道协议与 reap；不缓存 native state、不授权操作、不产生产品资格 |

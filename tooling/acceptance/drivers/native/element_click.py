@@ -7,6 +7,7 @@ from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.remote.webelement import WebElement
 
 from tooling.acceptance.core.errors import DriverError
+from tooling.acceptance.drivers.dom import DOM_TARGET
 from tooling.acceptance.drivers.native.base import MouseAction, NativeDesktopAdapter
 
 
@@ -58,45 +59,8 @@ class NativeElementClick:
         driver: WebDriver, element_id: str, *, allow_scroll: bool,
     ) -> dict[str, float]:
         target = driver.execute_script(
-            """
-            const [element, allowScroll] = arguments;
-            if (!element.isConnected || element.matches(':disabled')) return null;
-            const style = getComputedStyle(element);
-            if (style.visibility !== 'visible' || style.display === 'none') return null;
-            const clips = value => /^(auto|scroll|hidden|clip)$/.test(value);
-            const visibleBounds = () => {
-              const rect = element.getBoundingClientRect();
-              let left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
-              let top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
-              for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-                const parentStyle = getComputedStyle(parent);
-                if (!clips(parentStyle.overflowX) && !clips(parentStyle.overflowY)) continue;
-                const box = parent.getBoundingClientRect();
-                const scaleX = parent.offsetWidth ? box.width / parent.offsetWidth : 1;
-                const scaleY = parent.offsetHeight ? box.height / parent.offsetHeight : 1;
-                if (clips(parentStyle.overflowX)) {
-                  const edge = box.left + parent.clientLeft * scaleX;
-                  left = Math.max(left, edge);
-                  right = Math.min(right, edge + parent.clientWidth * scaleX);
-                }
-                if (clips(parentStyle.overflowY)) {
-                  const edge = box.top + parent.clientTop * scaleY;
-                  top = Math.max(top, edge);
-                  bottom = Math.min(bottom, edge + parent.clientHeight * scaleY);
-                }
-              }
-              return right > left && bottom > top ? {left, right, top, bottom} : null;
-            };
-            let bounds = visibleBounds();
-            if (!bounds && allowScroll) {
-              element.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
-              bounds = visibleBounds();
-            }
-            if (!bounds) return null;
-            const x = (bounds.left + bounds.right) / 2, y = (bounds.top + bounds.bottom) / 2;
-            const hit = document.elementFromPoint(x, y);
-            if (!hit || (hit !== element && !element.contains(hit))) return null;
-            return {x, y, dpr: devicePixelRatio};
+            DOM_TARGET + """
+            return domTarget(arguments[0], {action: 'click', allowScroll: arguments[1]});
             """,
             WebElement(driver, element_id),
             allow_scroll,
