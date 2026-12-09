@@ -2,8 +2,8 @@
 
 status: active
 owner: architecture
-last_verified_at: 2026-12-07
-covered_docs_hash: 9a693d780abe1c3ea918dfe950e473306df1b08afe7e97cc93e58d5c21ae2fca
+last_verified_at: 2026-12-09
+covered_docs_hash: fb8930505f878981c5e02260f8553b41210ffc4be4f12a4e14f99cbd92b3c8b9
 
 
 covered_docs:
@@ -26,6 +26,18 @@ covered_docs:
   - docs/global/coding-guide/mobile
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
+
+## 2026-12-09 Native Observation and Interrupted Console Recovery
+
+Reviewed the changes since `c391514bd` in Acceptance `decisions.md`,
+`module-layout.md` and `operation-language-design.md`. Shared DOM qualification
+requires current unoccluded targets and bounded before-input receiver frames.
+Business owners retain Restore and typing semantics; supporting IPC or stream
+records cannot establish visible product proof. Interrupted console recovery
+requires the original reference and confirmed owner/actor exit, with durable
+cleanup before Cell retirement. Existing review requirements cover these
+boundaries. The updated hash records this source review; formal product proof
+still requires the original current-source Runner and qualified runtime.
 
 ## 2026-12-07 Desktop Development Build Selection
 
