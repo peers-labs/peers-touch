@@ -111,5 +111,56 @@ class InheritedLargeWindowSizeTest(unittest.TestCase):
                 self.assertNotIn("* scale", source)
 
 
+class ProfileFramePublicationTest(unittest.TestCase):
+    def test_open_leaf_does_not_qualify_previous_resize_allocation(self) -> None:
+        # Native R6: innerWidth was already 1280 and the stage had shrunk,
+        # while the shared allocation still described the preceding 1360 frame.
+        stale = {"progress": 1, "stage": {"width": 1276}, "allocatedWidth": 1356}
+        current = {**stale, "allocatedWidth": 1276}
+        self.assertFalse(drawer_layout.profile_geometry_current(stale))
+        self.assertTrue(drawer_layout.profile_geometry_current(current))
+
+    def test_frame_wait_consumes_later_publication(self) -> None:
+        from unittest.mock import Mock, patch
+
+        stale = {"progress": 1, "stage": {"width": 1276}, "allocatedWidth": 1356}
+        current = {**stale, "allocatedWidth": 1276}
+        observe = Mock(side_effect=(stale, stale, current))
+        with patch("tooling.acceptance.gates.chat.native_support.time.sleep"):
+            result = drawer_layout.wait_until(
+                lambda: value if drawer_layout.profile_geometry_current(value := observe()) else None,
+                "profile allocation publication", timeout=1, interval=.05,
+            )
+        self.assertIs(result, current)
+        self.assertEqual(observe.call_count, 3)
+
+    def test_current_allocation_does_not_hide_unreachable_controls(self) -> None:
+        value = {
+            "progress": 1, "stage": {"width": 1276}, "allocatedWidth": 1276,
+            "closeHit": False, "editorHit": False,
+        }
+        # Once the owner publishes, keep the failed hit state for the Gate's
+        # original assertions instead of silently polling until it disappears.
+        self.assertTrue(drawer_layout.profile_geometry_current(value))
+        self.assertFalse(value["closeHit"])
+
+    def test_leaf_travel_is_still_pending_on_current_frame(self) -> None:
+        self.assertFalse(drawer_layout.profile_geometry_current({
+            "progress": .8, "stage": {"width": 1276}, "allocatedWidth": 1276,
+        }))
+
+    def test_missing_nonfinite_or_empty_allocation_cannot_qualify(self) -> None:
+        for value in (
+            None, {}, {"progress": 1},
+            {"progress": 1, "stage": {"width": 1276}},
+            {"progress": 1, "stage": {"width": 1276}, "allocatedWidth": float("nan")},
+            {"progress": 1, "stage": {"width": float("inf")}, "allocatedWidth": 1276},
+            {"progress": 1, "stage": {"width": 0}, "allocatedWidth": 0},
+            {"progress": 1, "stage": {"width": True}, "allocatedWidth": True},
+        ):
+            with self.subTest(value=value):
+                self.assertFalse(drawer_layout.profile_geometry_current(value))
+
+
 if __name__ == "__main__":
     unittest.main()
