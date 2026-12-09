@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    authenticated_request_with_accept, bounded_bytes, fixed_url, transport_error,
+    authenticated_request_with_accept, fixed_url, transport_error,
     MAX_JSON_REQUEST_BYTES,
 };
 use crate::error::MobileResult;
@@ -55,7 +55,11 @@ impl AgentOperation {
         session: &AuthenticatedNativeSession,
         bytes: Vec<u8>,
     ) -> MobileResult<RequestBuilder> {
-        bounded_bytes(&bytes, MAX_JSON_REQUEST_BYTES, "agent")?;
+        // Generated protobuf requests with no set fields encode to zero bytes.
+        // Decode the original contract below; the transport only bounds size.
+        if bytes.len() > MAX_JSON_REQUEST_BYTES {
+            return Err(transport_error("agent", "body_size_invalid"));
+        }
         if matches!(self, Self::RuntimeDefault) {
             canonical::<wire::GetRuntimeDefaultRequest>(&bytes)?;
             return Ok(authenticated_request_with_accept(
@@ -254,6 +258,42 @@ fn decode<T: Message + Default>(bytes: &[u8]) -> MobileResult<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_original_agent_requests_are_valid_protobuf_on_their_fixed_routes() {
+        let client = Client::new();
+        let session = crate::runtime::oauth::session::tests::capability_session(
+            "https://station.example",
+        );
+        for (operation, path, method) in [
+            (AgentOperation::EnsurePersonalAssistant, "/agent/personal-assistant/ensure", Method::POST),
+            (AgentOperation::Models, "/agent/model/available", Method::POST),
+            (AgentOperation::RuntimeDefault, "/agent/provider/runtime-default", Method::GET),
+        ] {
+            let request = operation.request(&client, &session, Vec::new())
+                .expect("An empty generated request is valid protobuf")
+                .build().unwrap();
+            assert_eq!(request.method(), method);
+            assert_eq!(request.url().path(), format!("/sub-agent{path}"));
+            assert_eq!(request.headers()[reqwest::header::ACCEPT], "application/protobuf");
+            if method == Method::POST {
+                assert_eq!(request.headers()[reqwest::header::CONTENT_TYPE], "application/protobuf");
+                assert_eq!(request.body().and_then(reqwest::Body::as_bytes), Some(&[][..]));
+            }
+        }
+    }
+
+    #[test]
+    fn protobuf_agent_requests_still_reject_malformed_and_oversized_bodies() {
+        let client = Client::new();
+        let session = crate::runtime::oauth::session::tests::capability_session(
+            "https://station.example",
+        );
+        assert!(AgentOperation::Models.request(&client, &session, vec![0xff]).is_err());
+        assert!(AgentOperation::Models.request(
+            &client, &session, vec![0; MAX_JSON_REQUEST_BYTES + 1],
+        ).is_err());
+    }
 
     #[test]
     fn mobile_tool_view_requires_an_exact_session_and_cannot_name_writes_or_urls() {
