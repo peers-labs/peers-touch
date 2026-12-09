@@ -134,8 +134,7 @@ def prove_profile_layout(gate: Any) -> None:
     receiver = gate.clients["bob"]
     driver = client.driver
     original = driver.get_window_rect()
-    viewport = client.execute_script("return {width: innerWidth, height: innerHeight, scale: devicePixelRatio};")
-    scale = viewport["scale"]
+    viewport = client.execute_script("return {width: innerWidth, height: innerHeight};")
     evidence: dict[str, Any] = {"frames": []}
     gate.report.runtime["profileLayout"] = evidence
 
@@ -169,20 +168,20 @@ def prove_profile_layout(gate: Any) -> None:
 
     try:
         # A real control opens Details; small windows are reached while it is open.
-        driver.set_window_size(
-            original["width"] + round((1360 - viewport["width"]) * scale),
-            original["height"] + round((800 - viewport["height"]) * scale),
-        )
+        driver.set_window_size(*inherited_large_window_size(
+            original["width"], original["height"],
+            viewport["width"], viewport["height"], 1360, 800,
+        ))
         wait_until(lambda: client.execute_script("return innerWidth === 1360;"),
                    "wide native writing pane", timeout=10, interval=.05)
         client.semantic_click(client.find_element("[data-chat-detail-toggle]"))
         wait_until(lambda: (v := observe()) and v["progress"] == 1,
                    "native Details reaches its stop", timeout=10, interval=.05)
         for width in (1360, 1280, 1200, 1100, 900, 676):
-            driver.set_window_size(
-                original["width"] + round((width - viewport["width"]) * scale),
-                original["height"] + round((800 - viewport["height"]) * scale),
-            )
+            driver.set_window_size(*inherited_large_window_size(
+                original["width"], original["height"],
+                viewport["width"], viewport["height"], width, 800,
+            ))
             wait_until(lambda: client.execute_script("return innerWidth === arguments[0];", width),
                        f"native profile width {width}", timeout=10, interval=.05)
             value = wait_until(lambda: v if (v := observe()) and v["progress"] == 1 else None,
@@ -207,10 +206,10 @@ def prove_profile_layout(gate: Any) -> None:
             else:
                 gate.assert_condition("profile_compressed_parent_is_inert", value["bodyInert"])
         # Return to the dock and submit through the existing real composer owner.
-        driver.set_window_size(
-            original["width"] + round((1280 - viewport["width"]) * scale),
-            original["height"] + round((800 - viewport["height"]) * scale),
-        )
+        driver.set_window_size(*inherited_large_window_size(
+            original["width"], original["height"],
+            viewport["width"], viewport["height"], 1280, 800,
+        ))
         wait_until(lambda: (v := observe()) and v["docked"] and v["editorHit"] and not v["bodyInert"],
                    "writing restored beside Details", timeout=10, interval=.05)
         text = f"profile-open-send-{time.time_ns()}"
@@ -242,9 +241,7 @@ def prove_drawer_layout(gate: Any) -> None:
     client = gate.clients["bob"]
     driver = client.driver
     original = driver.get_window_rect()
-    viewport = client.execute_script("return {width: innerWidth, height: innerHeight, scale: devicePixelRatio};")
-    scale = viewport["scale"]
-    chrome = {axis: original[axis] - round(viewport[axis] * scale) for axis in ("width", "height")}
+    viewport = client.execute_script("return {width: innerWidth, height: innerHeight};")
     evidence: dict[str, Any] = {"inputMode": "semantic-nonintrusive", "frames": [], "pointer": []}
     gate.report.runtime["drawerLayout"] = evidence
 
@@ -258,7 +255,10 @@ def prove_drawer_layout(gate: Any) -> None:
         )
 
     def resize(width: int, height: int):
-        driver.set_window_size(round(width * scale) + chrome["width"], round(height * scale) + chrome["height"])
+        driver.set_window_size(*inherited_large_window_size(
+            original["width"], original["height"],
+            viewport["width"], viewport["height"], width, height,
+        ))
         wait_until(
             lambda: client.execute_script("return innerWidth === arguments[0] && innerHeight === arguments[1];", width, height),
             f"native {width}x{height} viewport", timeout=10, interval=.05,
