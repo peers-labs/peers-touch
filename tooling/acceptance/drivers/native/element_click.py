@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 from typing import Callable
 
@@ -46,7 +47,17 @@ class NativeElementClick:
             )
             stack = adapter.window_stack_at_point(point)
             if stack.error or not stack.point_owned_by(process_id):
-                raise DriverError("Native element click point is not owned by the launched Desktop")
+                detail = {
+                    "processId": process_id,
+                    "contentOrigin": list(origin),
+                    "viewportTarget": target,
+                    "screenPoint": list(point),
+                    "windowStack": stack.to_dict(),
+                }
+                raise DriverError(
+                    "Native element click point is not owned by the launched Desktop: "
+                    + json.dumps(detail, sort_keys=True),
+                )
             current = self._viewport_target(driver, element_id, allow_scroll=False)
             if current == target:
                 return point

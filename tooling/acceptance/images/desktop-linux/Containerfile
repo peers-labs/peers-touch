@@ -1,6 +1,6 @@
 ARG BASE_IMAGE=ubuntu@sha256:33ceb71981b602c1a7443a53469e4dba065f7503eab3078a2d7a57a2ab987517
-ARG GO_VERSION=1.26.0
-FROM golang:${GO_VERSION} AS go-toolchain
+ARG GO_IMAGE=golang@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0
+FROM ${GO_IMAGE} AS go-toolchain
 FROM ${BASE_IMAGE}
 
 COPY --from=go-toolchain /usr/local/go /usr/local/go
@@ -118,7 +118,12 @@ RUN set -eu; \
     chmod -R a+rX /opt/chrome-for-testing; \
     ln -s /opt/chrome-for-testing/chrome-linux64/chrome /usr/local/bin/google-chrome
 
-RUN apt-get update \
+ARG UBUNTU_MIRROR_URL=""
+
+RUN if [ -n "${UBUNTU_MIRROR_URL}" ]; then \
+        python3 -c 'import pathlib, re, sys; path = pathlib.Path("/etc/apt/sources.list.d/ubuntu.sources"); path.write_text(re.sub(r"(?m)^URIs: https?://(?:archive|security)\.ubuntu\.com/ubuntu/?$", "URIs: " + sys.argv[1], path.read_text()))' "${UBUNTU_MIRROR_URL}"; \
+    fi \
+    && apt-get update \
     && apt-get install -y --no-install-recommends mousepad fonts-noto-cjk python3-pil \
     && rm -rf /var/lib/apt/lists/*
 

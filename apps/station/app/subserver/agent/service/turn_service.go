@@ -5023,6 +5023,7 @@ func (s *TurnService) executeStationToolClaim(ctx context.Context, claim *persis
 					AgentID:          batch.AgentID,
 					ConversationID:   batch.ConversationID,
 					TurnID:           claim.TurnID,
+					ToolCallID:       claim.ToolCallID,
 					AuthorizedSkills: config.AuthorizedCapabilities.SkillRefs(),
 					HookInput:        hookInput,
 				},

@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -12,12 +14,154 @@ import (
 	"gorm.io/gorm"
 )
 
+type queuedSchedulingScope struct {
+	sessionID string
+	authority []byte
+	bindings  []byte
+}
+
+type preparedQueuedAdmission struct {
+	entry     persistence.TurnQueueEntry
+	request   *model.ExecuteTurnRequest
+	selection *TurnModelSelection
+	rejected  error
+}
+
+// Runtime preflight may read the original store. It must not acquire another
+// connection while holding the FIFO transaction on a single-connection owner.
+// Promotion revalidates this exact entry and all current authority under lock.
+func (s *TurnAdmissionService) prepareQueuedAdmission(
+	ctx context.Context, db *gorm.DB, actorID, conversationID string,
+) (*preparedQueuedAdmission, error) {
+	if _, err := loadAdmissionConversation(db.WithContext(ctx), actorID, conversationID, ""); err != nil {
+		return nil, err
+	}
+	var active int64
+	if err := db.WithContext(ctx).Model(&persistence.AgentTurn{}).
+		Where("conversation_id = ? AND status IN ?", conversationID,
+			[]string{string(domain.TurnStatusRunning), string(domain.TurnStatusWaitingLocalTool)}).
+		Count(&active).Error; err != nil {
+		return nil, err
+	}
+	if active > 0 {
+		return nil, nil
+	}
+	prepared := &preparedQueuedAdmission{request: &model.ExecuteTurnRequest{}}
+	err := db.WithContext(ctx).Table("agent_turn_queue AS queue").Select("queue.*").
+		Joins("JOIN agent_conversations AS conversation ON conversation.id = queue.conversation_id").
+		Where("queue.conversation_id = ? AND queue.status = ? AND conversation.actor_ptid = ?",
+			conversationID, queueStatusPending, actorID).
+		Order("queue.queue_sequence ASC").First(&prepared.entry).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := proto.Unmarshal(prepared.entry.RequestPayload, prepared.request); err != nil {
+		return nil, admissionInternal("decode queued preflight input", err)
+	}
+	if s.queueCapabilityAuthority != nil {
+		sessionID, err := s.queueCapabilityAuthority.ResolveQueuedCapabilityAuthority(
+			db.WithContext(ctx), actorID, prepared.entry.ClientCapabilitySessionID, prepared.entry.CapabilityAuthority)
+		prepared.rejected = err
+		if err == nil && sessionID != "" {
+			prepared.request.ClientCapabilitySessionId = &sessionID
+		}
+	}
+	if prepared.rejected == nil {
+		if s.requestPreflight == nil {
+			prepared.rejected = invalidModelSelection("turn admission preflight is unavailable", nil)
+		} else {
+			prepared.selection, prepared.rejected = s.requestPreflight(ctx, actorID, prepared.request)
+		}
+	}
+	return prepared, nil
+}
+
+// EnqueueScheduled uses the original FIFO and original model/Provider owner.
+// Provider/model preflight retains its original owner. Physical device
+// reauthorization remains AdmitNext, before any execution.
+func (s *TurnAdmissionService) EnqueueScheduled(
+	ctx context.Context, actorID string, request *model.ExecuteTurnRequest, captured, bindings []byte,
+) (*model.TurnAdmission, error) {
+	if actorID == "" || request.GetConversationId() == "" || request.GetAgentId() == "" ||
+		request.GetUserInput() == "" || request.GetClientIdempotencyKey() == "" ||
+		request.GetProcessSource() != nil {
+		return nil, invalidToolRequest("scheduled input scope is required")
+	}
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(request)
+	if err != nil {
+		return nil, admissionInternal("encode scheduled queue input", err)
+	}
+	db, err := s.getDB(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var admission *model.TurnAdmission
+	hash := sha256BytesHex(payload)
+	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		conversation, err := lockAdmissionConversation(tx, actorID, request.ConversationId, request.AgentId)
+		if err != nil {
+			return err
+		}
+		admission, err = findAdmissionReplay(tx, conversation, request.ClientIdempotencyKey, hash)
+		return err
+	})
+	if err != nil || admission != nil {
+		return admission, err
+	}
+	if s.requestPreflight == nil {
+		return nil, invalidModelSelection("turn admission preflight is unavailable", nil)
+	}
+	selection, err := s.requestPreflight(ctx, actorID, request)
+	if err != nil {
+		return nil, err
+	}
+	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		conversation, err := lockAdmissionConversation(tx, actorID, request.ConversationId, request.AgentId)
+		if err != nil {
+			return err
+		}
+		if replay, replayErr := findAdmissionReplay(tx, conversation, request.ClientIdempotencyKey, hash); replay != nil || replayErr != nil {
+			admission = replay
+			return replayErr
+		}
+		if err := validateSelectionAtAdmissionTx(tx, actorID, request, selection); err != nil {
+			return err
+		}
+		if err := validateScheduledBindings(tx, actorID, request.AgentId, bindings); err != nil {
+			return err
+		}
+		var pending int64
+		if err := tx.Model(&persistence.TurnQueueEntry{}).
+			Where("conversation_id = ? AND status = ?", conversation.ID, queueStatusPending).Count(&pending).Error; err != nil {
+			return err
+		}
+		frozen := proto.Clone(request).(*model.ExecuteTurnRequest)
+		frozen.Provider, frozen.Model = &selection.ProviderID, &selection.ModelID
+		frozen.ExecutionSelection = selection.execution()
+		frozenPayload, err := proto.MarshalOptions{Deterministic: true}.Marshal(frozen)
+		if err != nil {
+			return err
+		}
+		admission, err = s.enqueueTurnTx(tx, actorID, conversation, frozen, selection, hash,
+			frozenPayload, pending, s.now(), &queuedSchedulingScope{
+				sessionID: request.GetClientCapabilitySessionId(), authority: captured,
+				bindings: bindings,
+			})
+		return err
+	})
+	return admission, err
+}
+
 // enqueueTurnTx is the single FIFO writer for user and owned-resource inputs.
 // The caller holds lockAdmissionConversation. Promotion remains AdmitNext.
 func (s *TurnAdmissionService) enqueueTurnTx(
 	tx *gorm.DB, actorID string, conversation *persistence.Conversation,
 	request *model.ExecuteTurnRequest, selection *TurnModelSelection,
 	payloadHash string, frozenPayload []byte, pendingCount int64, now time.Time,
+	schedulingScope ...*queuedSchedulingScope,
 ) (*model.TurnAdmission, error) {
 	if pendingCount >= int64(turnQueueCapacity) {
 		return nil, errcode.NewQueueFull(conversation.ID, turnQueueCapacity)
@@ -29,7 +173,13 @@ func (s *TurnAdmissionService) enqueueTurnTx(
 	}
 	var authority []byte
 	var err error
-	if s.queueCapabilityAuthority != nil {
+	waitForDevice := len(schedulingScope) > 0 && schedulingScope[0].sessionID != ""
+	if waitForDevice {
+		authority = schedulingScope[0].authority
+		if len(authority) == 0 || s.queueCapabilityAuthority == nil {
+			return nil, invalidToolState("scheduled device has no captured original authority")
+		}
+	} else if s.queueCapabilityAuthority != nil {
 		authority, err = s.queueCapabilityAuthority.CaptureQueuedCapabilityAuthority(
 			tx, actorID, strings.TrimSpace(request.GetClientCapabilitySessionId()))
 		if err != nil {
@@ -70,6 +220,10 @@ func (s *TurnAdmissionService) enqueueTurnTx(
 		Status: queueStatusPending, AdmittedTurnID: turn.ID,
 		ClientCapabilitySessionID: strings.TrimSpace(request.GetClientCapabilitySessionId()),
 		CapabilityAuthority:       authority, CreatedAt: now, UpdatedAt: now,
+		WaitForDevice: waitForDevice,
+	}
+	if len(schedulingScope) > 0 {
+		entry.ScheduledBindingAuthority = schedulingScope[0].bindings
 	}
 	if err := tx.Create(entry).Error; err != nil {
 		return nil, admissionInternal("enqueue turn", err)

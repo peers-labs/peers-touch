@@ -7,6 +7,7 @@ import { ClarificationView } from './ClarificationView';
 import { OutputCollection } from './OutputCollection';
 import { SourceFeedback } from './SourceFeedback';
 import type { SourceFeedbackAction, ToolCallView as ToolModel } from './types';
+import { ScheduledWakePrototype } from '../settings/sections/ScheduledWakePrototype';
 
 /**
  * One tool call card. All production card families (shell / file / fetch /
@@ -29,7 +30,12 @@ export function ToolCallBody({
   renderTool?: (tool: ToolModel) => ReactNode;
 }) {
   const { t } = usePrefsTranslation();
+  const { locale } = usePrefs();
   return <>
+      {tool.scheduledWake && <ScheduledWakePrototype locale={locale}
+        name={tool.scheduledWake.name} schedule={tool.scheduledWake.schedule}
+        timezone={tool.scheduledWake.timezone} prompt={tool.scheduledWake.prompt}
+        conversation={tool.scheduledWake.conversation} action={tool.scheduledWake.action} confirmation />}
       {tool.kind === 'clarification' && tool.clarification && (
         <ClarificationView
           model={tool.clarification}
@@ -56,7 +62,7 @@ export function ToolCallBody({
         </Button>
       )}
 
-      {tool.kind === 'todo' && (
+      {tool.kind === 'todo' && !tool.scheduledWake && (
         <div className="pa-tool__row">
           <Icon iconId="list-checks" size={14} />
           <Text tone="secondary">{tool.path}</Text>

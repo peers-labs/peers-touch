@@ -52,6 +52,7 @@ func NewToolRegistryService(
 	r.registerDesktopLocalBuiltinTools()
 	r.registerClarificationTool()
 	r.registerDelegationTool()
+	r.RegisterScheduledJobTools(nil)
 
 	return r
 }

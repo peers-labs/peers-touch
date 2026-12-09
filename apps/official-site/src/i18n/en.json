@@ -10,7 +10,8 @@
     "architecture": "Architecture",
     "roadmap": "Roadmap",
     "community": "Community",
-    "github": "GitHub"
+    "github": "GitHub",
+    "docs": "Help"
   },
   "langSwitch": {
     "label": "Language",
@@ -265,5 +266,144 @@
   },
   "footer": {
     "rights": "Peers-Touch. Open, federated, and yours."
+  },
+  "docs": {
+    "index": {
+      "title": "Help Documentation",
+      "subtitle": "User-facing guides for every Peers-Touch feature: how to use it and where its boundaries are. Modules are filled in gradually; ones not yet available are clearly marked.",
+      "availableTag": "Available",
+      "comingTag": "Coming soon",
+      "readDoc": "Read guide",
+      "modules": [
+        {
+          "id": "agents",
+          "title": "Personal Agents",
+          "summary": "Pick models and tools, manage permissions, and work with an Agent in conversation.",
+          "available": true
+        }
+      ]
+    },
+    "modules": {
+      "agents": {
+        "title": "Personal Agents",
+        "lead": "An Agent works on data you own, uses tools and capabilities within the scope you grant, and keeps work moving inside the same conversation. This page is organized by capability chapters and will fill in over time.",
+        "chapters": {
+          "scheduled-tasks": {
+            "title": "Scheduled Tasks & Agent Watch",
+            "lead": "Hand “do it later” work to your Agent: say when and what in a conversation, confirm once, and the Agent continues the work inside the same conversation on time.",
+            "statusNote": "Currently available on Desktop only. Mobile will connect to the same task system in a later release.",
+            "sections": [
+              {
+                "heading": "What it is for",
+                "paragraphs": [
+                  "Two kinds of work fit well: one-off delayed actions, such as “check the remote branch in ten minutes and pull if it changed”, and recurring watch duties, such as “summarize yesterday's activity every morning at nine”.",
+                  "Your Station schedules and stores every task, so closing the desktop app never loses the task definition."
+                ]
+              },
+              {
+                "heading": "Creating a task: just say it in the conversation",
+                "paragraphs": [
+                  "There is no need to leave the conversation for a settings page. Describe the timing, frequency, and work in natural language and the Agent produces a confirmation card.",
+                  "The card lists the name, time or schedule, timezone, instruction, target conversation, and known execution location. Approve it or continue without the tool; rejection creates nothing. To adjust the task, ask the Agent to propose a change.",
+                  "Every Agent create, update, cancel, and immediate run requires your confirmation. Approving the schedule does not waive the usual permissions and confirmations for tools used during execution."
+                ]
+              },
+              {
+                "heading": "Three trigger types",
+                "list": [
+                  {
+                    "name": "Once (At)",
+                    "body": "Runs one time at a given instant, including phrases like “in ten minutes” or “tomorrow at 3pm”."
+                  },
+                  {
+                    "name": "Interval (Every)",
+                    "body": "Repeats on a fixed gap, such as hourly; the minimum interval is one minute."
+                  },
+                  {
+                    "name": "Cron",
+                    "body": "Calendar-based repeats using a standard cron expression, for example weekdays at 9am, interpreted in the timezone you choose."
+                  }
+                ]
+              },
+              {
+                "heading": "Where it runs: this device or a Station sandbox",
+                "paragraphs": [
+                  "Tasks retain the capabilities, workspace, and device bound to the original conversation and Agent. Known execution locations appear in the confirmation card and task details:"
+                ],
+                "table": {
+                  "headers": [
+                    "Execution location",
+                    "Best for",
+                    "When the desktop app is closed"
+                  ],
+                  "rows": [
+                    [
+                      "This device",
+                      "Work needing local files, the GUI, or local credentials",
+                      "Waits for the original device to return; changed devices, directories, or permissions produce a readable reason instead of moving the work to another computer"
+                    ],
+                    [
+                      "Station sandbox / host",
+                      "Unattended server-side work independent of this device",
+                      "The Station runs it as scheduled; results are kept and shown when you next open the app"
+                    ]
+                  ]
+                },
+                "paragraphs2": [
+                  "A device task is never silently moved into a sandbox: the two locations have different file and credential access, and execution location is a security boundary.",
+                  "If a device task waits longer than 24 hours for its device, the list shows a “waiting for device” notice, but the task is never cancelled automatically."
+                ]
+              },
+              {
+                "heading": "Wake-up behavior at trigger time",
+                "paragraphs": [
+                  "When a task fires, the Agent starts a new turn inside the original conversation, so the context stays continuous instead of opening an unfamiliar chat.",
+                  "While the app is running, the due-time notification restores its window and opens the target conversation. System notifications respect your preferences and OS permissions. In-app navigation still works when system notifications are unavailable.",
+                  "A fully closed app is never launched by the operating system. Station-side tasks still run, device-side tasks queue, and everything is reconciled on the next launch without replaying pop-ups."
+                ]
+              },
+              {
+                "heading": "Managing tasks",
+                "paragraphs": [
+                  "The Agent scheduling panel and settings page list every task with its next run, latest result, origin (from conversation or manual), execution location, and owning conversation.",
+                  "You can run a task now, pause and resume it, edit its schedule or instruction, or delete it. Every write requested by the Agent requires confirmation. Deletion retains the original conversation and run history. Recurring tasks keep a separate record for each run and show readable failure reasons."
+                ]
+              },
+              {
+                "heading": "Understanding task states",
+                "list": [
+                  {
+                    "name": "Pending confirmation",
+                    "body": "The Agent drafted a task and waits for approval or rejection; drafts left untouched for 24 hours expire automatically."
+                  },
+                  {
+                    "name": "Scheduled",
+                    "body": "The task is active and its next trigger time is shown."
+                  },
+                  {
+                    "name": "Running",
+                    "body": "The Agent has started executing. Work that has not started is pending; a busy conversation shows that it is waiting for the current work to finish."
+                  },
+                  {
+                    "name": "Waiting for device",
+                    "body": "A device task whose client is offline; it resumes when the device comes online and is not a failure."
+                  },
+                  {
+                    "name": "Needs attention",
+                    "body": "A failed run, a rejected draft, or an expired draft, with a readable reason in the conversation and list."
+                  }
+                ]
+              },
+              {
+                "heading": "Current limitations",
+                "paragraphs": [
+                  "No OS scheduled job launches a closed app. Mobile creation and management are not connected yet. Desktop system notifications use each platform's existing notification service; their appearance depends on system services and permissions."
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
   }
 }

@@ -53,6 +53,20 @@ const (
 	ToolRiskHigh   ToolRiskLevel = "high"
 )
 
+// normalizeToolCallRisk projects capability-manifest risk labels into the
+// bounded vocabulary stored by agent_tool_calls.risk_class. Capability
+// manifests may carry domain labels such as persistent-schedule-write; an
+// unknown label fails closed as high rather than overflowing the ToolCall
+// column or silently downgrading the write.
+func normalizeToolCallRisk(raw string) ToolRiskLevel {
+	switch ToolRiskLevel(raw) {
+	case ToolRiskLow, ToolRiskMedium, ToolRiskHigh:
+		return ToolRiskLevel(raw)
+	default:
+		return ToolRiskHigh
+	}
+}
+
 type AuthorizedToolProposal struct {
 	ToolCallID      string
 	ToolName        string
@@ -1193,6 +1207,9 @@ func (s *ToolDispatchService) proposeBatch(
 		if err := verifyAgentHookToolAdmissionTx(tx, proposal); err != nil {
 			return err
 		}
+		if err := validateScheduledTurnScope(tx, proposal.ActorID, proposal.AgentID, proposal.TurnID); err != nil {
+			return err
+		}
 
 		var lease *model.ClientCapabilityLease
 		authorizations := make(
@@ -1882,6 +1899,10 @@ func (s *ToolDispatchService) SubmitDecision(
 			"updated_at":            now,
 		}
 		var outcomeError *model.ErrorPayload
+		if isScheduledJobWriteTool(call.ToolName) && request.GetApproved() {
+			update["execution_deadline"] = now.Add(defaultToolDeadline)
+			update["reconciliation_deadline"] = now.Add(defaultToolDeadline + defaultReconciliationTTL)
+		}
 		if call.ToolName == clarificationToolName && request.GetApproved() {
 			update["clarification_answer"] = request.GetAnswer()
 		}
@@ -3806,6 +3827,15 @@ func (s *ToolDispatchService) proposeCallTx(
 	}
 	risk := authorization.Risk
 	policy := authorization.Policy
+	// Future scheduled actions always require this invocation's human decision.
+	// An AUTO binding cannot waive it; a DENY binding remains denied.
+	if isScheduledJobWriteTool(call.ToolName) && policy != ToolPolicyDeny {
+		if authorization.ExecutionOwner != model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION {
+			return ProposalDecision{}, invalidToolRequest("scheduled job tools must be Station-owned")
+		}
+		policy = ToolPolicyManual
+		deadline = now.Add(24 * time.Hour)
+	}
 	// A question always waits for a human, even when ordinary tools are automatic.
 	if call.ToolName == clarificationToolName {
 		if authorization.ExecutionOwner != model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION {
@@ -4140,7 +4170,7 @@ func resolveToolCapabilityAuthorizationTx(
 		BindingRevision:     binding.Revision,
 		ReadinessSnapshotID: snapshotID,
 		ExecutionOwner:      executionOwner,
-		Risk:                ToolRiskLevel(manifest.RiskClass),
+		Risk:                normalizeToolCallRisk(manifest.RiskClass),
 		Policy:              policy,
 		BoundedArguments:    boundedArguments,
 	}, nil

@@ -65,6 +65,10 @@ export interface ClarificationView {
 }
 
 export interface ToolCallView {
+  scheduledWake?: {
+    name: string; schedule?: string; timezone?: string; prompt?: string; conversation?: string;
+    action?: 'create' | 'update' | 'cancel' | 'trigger';
+  };
   id: string;
   kind: ToolKind;
   title: string;

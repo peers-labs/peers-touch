@@ -3135,12 +3135,26 @@
       "description": "Task management: create, assign, progress, complete, cancel, retry."
     },
     "agent-scheduler-e2e": {
-      "command": "python3 tooling/acceptance/gates/agent/native_agent_runner.py --journey scheduler",
-      "timeout_seconds": 300,
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "scheduled-session-wake",
+          "uses": ["tooling/acceptance/gates/agent/scheduled_wake_journey.py#run_scheduled_wake"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/scheduled_wake_journey.py#run_scheduled_wake",
+          "purpose": "Approve scheduling in the real Desktop and inspect original Station runs and conversation delivery",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "scheduler"],
+      "timeout_seconds": 1200,
       "environment": "home-station",
       "provisioner": "home-station",
       "tier": "env-evidence",
-      "description": "Scheduler: create, trigger, pause, resume, delete, cron."
+      "description": "Original ScheduledJob approval, same-conversation due execution, native wake, queue and cold-client history."
     },
     "agent-quick-completion-e2e": {
       "command": "python3 tooling/acceptance/gates/agent/native_agent_runner.py --journey quick-completion",

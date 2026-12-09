@@ -18,6 +18,7 @@
     "./recovery/contract": "./src/recovery/recovery.types.ts",
     "./network": "./src/network/index.ts",
     "./cron-toolbar": "./src/cron-toolbar/index.ts",
+    "./scheduled-wake": "./src/scheduled-wake/index.ts",
     "./agent": "./src/agent/index.ts",
     "./agent-hooks": "./src/agent-hooks/index.ts",
     "./agent-tool-call": "./src/agent-tool-call/index.ts",

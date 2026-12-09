@@ -3937,8 +3937,14 @@
       ],
       "when": {
         "paths": [
-          "apps/station/app/subserver/agent/**/scheduler*",
-          "apps/desktop/src/store/agentScheduler.ts"
+          "apps/station/app/subserver/agent/**/scheduled_job*",
+          "apps/station/app/subserver/agent/scheduled_notifications.go",
+          "apps/desktop/src-tauri/src/application/agent_scheduler/**",
+          "apps/desktop/src/components/settings/CronJobsSettings.tsx",
+          "apps/desktop/src/components/CronJobDrawer.tsx",
+          "apps/desktop/src/services/scheduledWakePresentation.ts",
+          "apps/desktop/src/services/serviceNotificationGate.ts",
+          "packages/ui/composite/src/scheduled-wake/**"
         ]
       },
       "require": [

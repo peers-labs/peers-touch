@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { openExistingAgentConversation } from '../services/openAgentChatSession';
 import { Badge, Empty, Icon, IconButton, Popover, Spin, Tooltip } from '@peers-touch/ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -105,6 +106,12 @@ export function NotificationBell() {
   }, []);
 
   const handleItemActivation = useCallback((item: NotificationData) => {
+    if (item.targetType === 'agent-conversation' && item.metadata?.agent_id && item.targetId) {
+      void openExistingAgentConversation(item.metadata.agent_id, item.targetId)
+        .then(() => { setOpen(false); if (item.status === 1) void markRead([item.id]); })
+        .catch(error => log.warn('NotificationBell', 'Agent conversation open failed', { id: item.id, error: String(error) }));
+      return;
+    }
     if (!isCommentMention(item)) return;
     openCommentMention(item);
     setOpen(false);

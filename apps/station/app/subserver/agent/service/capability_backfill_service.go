@@ -848,6 +848,9 @@ func capabilityToolManifestSeed(definition *domain.ToolDefinition) capabilityMan
 	requiredRuntimeCapabilities := []string{"native-tools"}
 	version := ""
 	switch {
+	case isScheduledJobWriteTool(definition.Name):
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+		riskClass = "persistent-schedule-write"
 	case definition.Name == clarificationToolName:
 		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
 	case definition.Name == "lark_workspace_write" ||

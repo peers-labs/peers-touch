@@ -122,8 +122,14 @@ class NativeElementTargetTests(unittest.TestCase):
                 stack = self.adapter.window_stack_at_point.return_value
                 stack.error = error
                 stack.point_owned_by.return_value = owned
-                with self.assertRaises(DriverError):
+                stack.to_dict.return_value = {"windows": [], "error": error}
+                with self.assertRaises(DriverError) as raised:
                     self.click(self.driver, "original-element")
+                detail = json.loads(str(raised.exception).split(": ", 1)[1])
+                self.assertEqual(detail["processId"], 712)
+                self.assertEqual(detail["contentOrigin"], [100, 200])
+                self.assertEqual(detail["screenPoint"], [140, 260])
+                self.assertEqual(detail["windowStack"]["error"], error)
                 self.adapter.post_mouse.assert_not_called()
 
     def test_missing_pid_or_invalid_geometry_never_receives_click(self) -> None:

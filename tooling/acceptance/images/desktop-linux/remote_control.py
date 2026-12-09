@@ -39,6 +39,7 @@ _ADAPTER_OPERATIONS = frozenset(
         "window_ids",
         "copy_window_text",
         "close_window",
+        "minimize_window",
         "open_file_to_process",
         "verify_focused_text",
         "window_stack_at_point",
@@ -96,6 +97,9 @@ elif operation == "copy_window_text":
     ).decode("ascii")}
 elif operation == "close_window":
     adapter.close_window(str(payload["windowId"]))
+    result = {}
+elif operation == "minimize_window":
+    adapter.minimize_window(str(payload["windowId"]))
     result = {}
 elif operation == "open_file_to_process":
     adapter.open_file_to_process(int(payload["processId"]), str(payload["path"]))

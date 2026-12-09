@@ -1,0 +1,328 @@
+---
+// Help center rendering shared by the docs index and module pages.
+// Content is fully dictionary-driven (src/i18n/{en,zh}.json -> docs) so the
+// same component serves both locales. Capabilities live as chapters inside
+// their owning product module (for example scheduled tasks under Personal
+// Agents), not as top-level modules of their own.
+import type { Locale } from '../i18n';
+
+interface DocModuleCard {
+  id: string;
+  title: string;
+  summary: string;
+  available: boolean;
+}
+
+interface DocSection {
+  heading: string;
+  paragraphs?: string[];
+  paragraphs2?: string[];
+  list?: Array<{ name: string; body: string }>;
+  table?: { headers: string[]; rows: string[][] };
+}
+
+interface DocChapter {
+  title: string;
+  lead: string;
+  statusNote: string;
+  sections: DocSection[];
+}
+
+interface DocModule {
+  title: string;
+  lead: string;
+  chapters: Record<string, DocChapter>;
+}
+
+interface Props {
+  locale: Locale;
+  mode: 'index' | 'module';
+  docs: {
+    index: {
+      title: string;
+      subtitle: string;
+      availableTag: string;
+      comingTag: string;
+      readDoc: string;
+      modules: DocModuleCard[];
+    };
+    modules: Record<string, DocModule>;
+  };
+  moduleId?: string;
+  moduleHref: (id: string) => string;
+}
+
+const { mode, docs, moduleId, moduleHref } = Astro.props;
+const index = docs.index;
+const moduleDoc = moduleId ? docs.modules[moduleId] : undefined;
+---
+
+{mode === 'index' && (
+  <section class="hd-page">
+    <div class="pt-shell">
+      <header class="hd-hero">
+        <h1>{index.title}</h1>
+        <p>{index.subtitle}</p>
+      </header>
+      <div class="hd-grid">
+        {index.modules.map((item) => (
+          <article class:list={{ 'hd-card': true, 'hd-card--locked': !item.available }}>
+            <div class="hd-card__head">
+              <h2>{item.title}</h2>
+              <span class:list={{ 'hd-badge': true, 'hd-badge--on': item.available }}>
+                {item.available ? index.availableTag : index.comingTag}
+              </span>
+            </div>
+            <p>{item.summary}</p>
+            {item.available ? (
+              <a class="pt-btn pt-btn--primary hd-card__cta" href={moduleHref(item.id)}>
+                {index.readDoc}
+              </a>
+            ) : (
+              <span class="hd-card__soon" aria-hidden="true">{index.comingTag}</span>
+            )}
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+)}
+
+{mode === 'module' && moduleDoc && (
+  <section class="hd-page">
+    <div class="pt-shell hd-article">
+      <a class="hd-back" href={moduleHref('')}>← {index.title}</a>
+      <header class="hd-article__head">
+        <h1>{moduleDoc.title}</h1>
+        <p class="hd-lead">{moduleDoc.lead}</p>
+      </header>
+      {Object.entries(moduleDoc.chapters).map(([chapterId, chapter]) => (
+        <article class="hd-chapter" id={chapterId}>
+          <header class="hd-chapter__head">
+            <h2>{chapter.title}</h2>
+            <p class="hd-lead hd-lead--chapter">{chapter.lead}</p>
+            <p class="hd-note">{chapter.statusNote}</p>
+          </header>
+          {chapter.sections.map((section) => (
+            <section class="hd-section">
+              <h3>{section.heading}</h3>
+              {section.paragraphs?.map((text) => <p>{text}</p>)}
+              {section.list && (
+                <ul class="hd-list">
+                  {section.list.map((entry) => (
+                    <li><strong>{entry.name}</strong><span>{entry.body}</span></li>
+                  ))}
+                </ul>
+              )}
+              {section.table && (
+                <div class="hd-table-wrap">
+                  <table class="hd-table">
+                    <thead>
+                      <tr>{section.table.headers.map((cell) => <th>{cell}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                      {section.table.rows.map((row) => (
+                        <tr>{row.map((cell) => <td>{cell}</td>)}</tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {section.paragraphs2?.map((text) => <p>{text}</p>)}
+            </section>
+          ))}
+        </article>
+      ))}
+    </div>
+  </section>
+)}
+
+<style>
+  .hd-page {
+    padding: var(--pt-space-2xl) 0 var(--pt-space-2xl);
+    color: var(--pt-text-primary);
+  }
+  .hd-hero {
+    max-width: 720px;
+    margin-bottom: var(--pt-space-xl);
+  }
+  .hd-hero h1 {
+    font-size: clamp(28px, 4vw, 42px);
+    line-height: 1.18;
+    margin: 0 0 var(--pt-space-sm);
+  }
+  .hd-hero p {
+    color: var(--pt-text-secondary);
+    font-size: 17px;
+    line-height: 1.7;
+    margin: 0;
+  }
+  .hd-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--pt-space-md);
+  }
+  .hd-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pt-space-xs);
+    background: var(--pt-surface-card);
+    border: 1px solid var(--pt-border-hairline);
+    border-radius: var(--pt-radius-lg);
+    padding: var(--pt-space-md);
+    box-shadow: var(--pt-shadow-soft);
+  }
+  .hd-card--locked {
+    opacity: 0.72;
+  }
+  .hd-card__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--pt-space-sm);
+  }
+  .hd-card__head h2 {
+    font-size: 19px;
+    margin: 0;
+  }
+  .hd-card p {
+    color: var(--pt-text-secondary);
+    font-size: 14.5px;
+    line-height: 1.65;
+    margin: 0;
+    flex: 1;
+  }
+  .hd-badge {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: var(--pt-radius-full);
+    background: var(--pt-canvas-3);
+    color: var(--pt-text-muted);
+  }
+  .hd-badge--on {
+    background: var(--pt-surface-subtle);
+    color: var(--pt-accent-strong);
+  }
+  .hd-card__cta {
+    align-self: flex-start;
+    margin-top: var(--pt-space-xs);
+  }
+  .hd-card__soon {
+    font-size: 13px;
+    color: var(--pt-text-muted);
+    margin-top: var(--pt-space-xs);
+  }
+  .hd-article {
+    max-width: 860px;
+  }
+  .hd-back {
+    display: inline-block;
+    color: var(--pt-accent-strong);
+    text-decoration: none;
+    font-size: 14px;
+    margin-bottom: var(--pt-space-lg);
+  }
+  .hd-back:hover {
+    text-decoration: underline;
+  }
+  .hd-article__head h1 {
+    font-size: clamp(26px, 3.4vw, 36px);
+    margin: 0 0 var(--pt-space-sm);
+  }
+  .hd-lead {
+    font-size: 17px;
+    line-height: 1.7;
+    color: var(--pt-text-secondary);
+    margin: 0 0 var(--pt-space-sm);
+  }
+  .hd-lead--chapter {
+    font-size: 16px;
+  }
+  .hd-note {
+    display: inline-block;
+    font-size: 13px;
+    color: var(--pt-accent-strong);
+    background: var(--pt-surface-subtle);
+    border-radius: var(--pt-radius-sm);
+    padding: 4px 10px;
+    margin: 0 0 var(--pt-space-lg);
+  }
+  .hd-chapter {
+    padding-top: var(--pt-space-lg);
+    border-top: 1px solid var(--pt-border-hairline);
+    margin-top: var(--pt-space-lg);
+  }
+  .hd-chapter__head h2 {
+    font-size: 24px;
+    margin: 0 0 var(--pt-space-xs);
+  }
+  .hd-section {
+    margin-bottom: var(--pt-space-lg);
+  }
+  .hd-section h3 {
+    font-size: 20px;
+    margin: 0 0 var(--pt-space-sm);
+  }
+  .hd-section p {
+    color: var(--pt-text-secondary);
+    line-height: 1.75;
+    margin: 0 0 var(--pt-space-sm);
+  }
+  .hd-list {
+    list-style: none;
+    padding: 0;
+    margin: var(--pt-space-sm) 0;
+    display: grid;
+    gap: var(--pt-space-sm);
+  }
+  .hd-list li {
+    background: var(--pt-canvas-2);
+    border: 1px solid var(--pt-border-hairline);
+    border-radius: var(--pt-radius-md);
+    padding: var(--pt-space-sm) var(--pt-space-md);
+  }
+  .hd-list strong {
+    display: block;
+    color: var(--pt-text-primary);
+    margin-bottom: 4px;
+  }
+  .hd-list span {
+    color: var(--pt-text-secondary);
+    line-height: 1.65;
+    font-size: 14.5px;
+  }
+  .hd-table-wrap {
+    overflow-x: auto;
+    margin: var(--pt-space-sm) 0;
+  }
+  .hd-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--pt-surface-card);
+    border-radius: var(--pt-radius-md);
+    overflow: hidden;
+    font-size: 14.5px;
+  }
+  .hd-table th,
+  .hd-table td {
+    text-align: left;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--pt-border-hairline);
+    vertical-align: top;
+    line-height: 1.6;
+  }
+  .hd-table th {
+    background: var(--pt-canvas-3);
+    color: var(--pt-text-primary);
+  }
+  .hd-table td {
+    color: var(--pt-text-secondary);
+  }
+  @media (max-width: 720px) {
+    .hd-page {
+      padding: var(--pt-space-lg) 0;
+    }
+  }
+</style>

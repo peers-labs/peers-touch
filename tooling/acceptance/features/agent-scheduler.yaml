@@ -3,37 +3,44 @@
   "status": "active",
   "product_area": "agent",
   "owners": [
-    "apps/station/app/subserver/agent/handler/scheduler_handler.go",
-    "apps/station/app/subserver/agent/service/scheduler_service.go",
-    "apps/desktop/src/store/agent.ts",
-    "apps/desktop/src/services/desktop_api.ts"
+    "apps/station/app/subserver/agent/service/scheduled_job_service.go",
+    "apps/station/app/subserver/agent/service/scheduled_job_tools.go",
+    "apps/station/app/subserver/agent/service/turn_admission_queue.go",
+    "apps/desktop/src-tauri/src/application/agent_scheduler/",
+    "apps/desktop/src/services/serviceNotificationGate.ts",
+    "apps/desktop/src/components/settings/CronJobsSettings.tsx"
   ],
-  "truth_sources": [
-    "running Station agent API",
-    "agent_scheduler_jobs table"
-  ],
+  "truth_sources": ["agent_scheduled_jobs", "agent_scheduled_job_runs", "original AgentTurn FIFO and Notification"],
   "visible_surfaces": [
-    {"type": "api", "route": "/agent/scheduler/start"},
-    {"type": "api", "route": "/agent/scheduler/stop"},
-    {"type": "api", "route": "/agent/scheduler/status"},
-    {"type": "api", "route": "/agent/scheduler/add-job"}
+    {"type": "ui", "route": "Desktop Agent scheduling approval and scheduled history"},
+    {"type": "api", "route": "/agent/scheduled-job/create"},
+    {"type": "api", "route": "/agent/scheduled-job/list"},
+    {"type": "api", "route": "/agent/scheduled-job/update"},
+    {"type": "api", "route": "/agent/scheduled-job/delete"},
+    {"type": "api", "route": "/agent/scheduled-job/runs"}
   ],
   "required_gates": ["agent-scheduler-e2e"],
   "acceptance": {
     "service": [
-      "start activates the agent scheduler and begins executing scheduled jobs",
-      "stop halts the scheduler gracefully, completing any in-progress job before stopping",
-      "status returns whether the scheduler is running, its next scheduled execution, and job queue depth",
-      "add-job registers a new scheduled job with cron expression, action type, and parameters"
+      "every Agent scheduling write consumes its original committed ToolDecisionCommand",
+      "due occurrences enqueue one original Turn in the bound conversation",
+      "busy conversations preserve FIFO and original devices wait offline without scope substitution",
+      "once, interval and IANA-zone cron persist across Station recovery",
+      "Notification retry never repeats the Turn or changes its terminal outcome"
     ],
     "visible": [
-      "scheduler status indicator shows running/stopped state in Desktop agent settings",
-      "scheduled jobs list shows next execution time and last result"
+      "approval presents name, instruction, time, timezone and target conversation",
+      "due-time wake restores only the running Desktop and opens its owned conversation",
+      "closed-client Station work and original history appear after reopening",
+      "cancel retains the original conversation and run history",
+      "history separates pending, waiting for original device, running and terminal outcomes"
     ]
   },
   "negative": [
-    "stopping the scheduler must not cancel an already-executing job mid-turn",
-    "add-job must reject invalid cron expressions with a descriptive error",
-    "the scheduler must not execute jobs when the agent has no valid provider credential"
+    "no task write before approval or after rejection",
+    "no new scheduler, execution worker, event connection or unread authority",
+    "no OS cold-launch, replacement device, changed workspace grant or expired permission replay",
+    "no admission-as-execution or duplicate occurrence after notification recovery",
+    "invalid time, cron, timezone or unowned conversation is rejected"
   ]
 }

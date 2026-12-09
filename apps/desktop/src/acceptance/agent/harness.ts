@@ -2,6 +2,7 @@ import { create, fromJson, toBinary, toJson } from '@bufbuild/protobuf';
 import type { Message as ProtoMessage } from '@bufbuild/protobuf';
 import type { GenMessage } from '@bufbuild/protobuf/codegenv2';
 import { browserJourneyApi } from './browserJourneyApi';
+import { prepareScheduledWakeFixture } from './scheduledWakeFixture';
 import { identityRuntime } from '../../kernel/identityRuntime';
 import { getIdleRuntimeInstallStatus } from '../../kernel/boot';
 import { reconcileRuntime } from '../../kernel/runtime';
@@ -33715,6 +33716,44 @@ export function installAcceptanceHarness(): void {
       };
     },
 
+    async setChatSuitePlainTopicModel({
+      providerId,
+      modelId,
+    }: {
+      providerId: string;
+      modelId: string;
+    }) {
+      await useAgentStore.getState().loadModels();
+      const key = useChatStore.getState().currentSessionKey;
+      await useAgentTopicStore.getState().setTopicModel(key, modelId, providerId);
+
+      // The composer picker automatically attaches the current Desktop execution
+      // selection to native-capable models. The scheduled-wake fixture is a
+      // remote HTTP model used for plain terminal Turns; a capability-session
+      // rotation can make that pinned execution tuple mismatch the latest
+      // projection. Remove the local Topic pin so the FIFO occupancy Turn uses
+      // the explicit remote Provider/model contract.
+      useAgentTopicStore.setState((state) => ({
+        topicsByAgentId: Object.fromEntries(
+          Object.entries(state.topicsByAgentId).map(([agentId, topics]) => [
+            agentId,
+            topics.map((topic) => (
+              topic.key === key ? { ...topic, execution_selection: undefined } : topic
+            )),
+          ]),
+        ),
+      }));
+
+      const available = useAgentStore.getState().availableModels;
+      const match = available.some(
+        (model) => model.provider_id === providerId && model.id === modelId && model.enabled,
+      );
+      if (!match) {
+        throw new Error('agent.acceptance.chatSuitePlainTopicModelUnavailable');
+      }
+      return { configured: true, key, providerId, modelId };
+    },
+
     async reconcileChatSuiteRosterProjection() {
       await useAgentStore.getState().loadAgents();
       return { reconciled: useAgentStore.getState().error === null };
@@ -33782,6 +33821,10 @@ export function installAcceptanceHarness(): void {
         api.listAgentCapabilityBindings(agentId),
       ]);
       return evidenceValue({ ...inventory, bindings });
+    },
+
+    async prepareScheduledWakeFixture(input: { agentId: string; sampleId: string }) {
+      return evidenceValue(await prepareScheduledWakeFixture(input));
     },
 
     async revokeWorkspaceWriteFixtureBinding({ agentId, turnId }: {

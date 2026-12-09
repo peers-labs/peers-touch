@@ -695,6 +695,10 @@ func (s *TurnAdmissionService) AdmitNext(
 	if err != nil {
 		return nil, err
 	}
+	prepared, err := s.prepareQueuedAdmission(ctx, db, actorID, conversationID)
+	if err != nil || prepared == nil {
+		return nil, err
+	}
 	now := s.now()
 	var admitted *AdmittedTurn
 	var rejected error
@@ -731,6 +735,10 @@ func (s *TurnAdmissionService) AdmitNext(
 			return admissionInternal("load next queued turn", findErr)
 		}
 		var request model.ExecuteTurnRequest
+		if entry.ID != prepared.entry.ID || entry.Revision != prepared.entry.Revision ||
+			entry.AdmissionPayloadHash != prepared.entry.AdmissionPayloadHash {
+			return nil // Queue edit/cancellation changed the head; retry its current input.
+		}
 		if decodeErr := proto.Unmarshal(entry.RequestPayload, &request); decodeErr != nil {
 			return admissionInternal("decode queued turn request", decodeErr)
 		}
@@ -740,31 +748,38 @@ func (s *TurnAdmissionService) AdmitNext(
 		if rejected == nil {
 			rejected = verifyQueuedModelSelectionTx(tx, actorID, &entry, &request)
 		}
+		if rejected == nil {
+			rejected = validateScheduledBindings(tx, actorID, entry.AgentID, entry.ScheduledBindingAuthority)
+		}
 		if rejected == nil && s.queueCapabilityAuthority != nil {
 			var selectedSessionID string
 			selectedSessionID, rejected = s.queueCapabilityAuthority.ResolveQueuedCapabilityAuthority(
 				tx, actorID, entry.ClientCapabilitySessionID, entry.CapabilityAuthority,
 			)
 			if rejected == nil && selectedSessionID != "" {
+				if selectedSessionID != prepared.request.GetClientCapabilitySessionId() {
+					return nil // A newer same-scope lease requires fresh runtime preflight.
+				}
 				request.ClientCapabilitySessionId = &selectedSessionID
 			}
 		}
-		if rejected == nil && s.requestPreflight == nil {
-			rejected = errcode.New(
-				errcode.AgentInvalidSourceState,
-				http.StatusConflict,
-				"turn admission preflight is unavailable",
-				nil,
-			)
-		} else if rejected == nil {
-			selection, preflightErr := s.requestPreflight(ctx, actorID, &request)
-			rejected = preflightErr
+		if entry.WaitForDevice && errors.Is(rejected, errQueuedDeviceOffline) {
+			// Preserve the original Turn, sequence, payload and scope.
+			rejected = nil
+			return nil
+		}
+		if rejected == nil {
+			selection := prepared.selection
+			rejected = prepared.rejected
 			if rejected == nil {
 				rejected = selection.validate()
 			}
 			if rejected == nil && (selection.ProviderID != request.GetProvider() || selection.ModelID != request.GetModel() ||
 				!proto.Equal(selection.execution(), request.GetExecutionSelection())) {
 				rejected = invalidModelSelection("queued model selection changed during reauthorization", nil)
+			}
+			if rejected == nil {
+				rejected = validateSelectionAtAdmissionTx(tx, actorID, &request, selection)
 			}
 		}
 		if rejected != nil {
@@ -1041,8 +1056,13 @@ func lockAdmissionConversation(
 	conversationID string,
 	agentID string,
 ) (*persistence.Conversation, error) {
-	query := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("id = ? AND actor_ptid = ?", strings.TrimSpace(conversationID), strings.TrimSpace(actorID))
+	return loadAdmissionConversation(tx.Clauses(clause.Locking{Strength: "UPDATE"}), actorID, conversationID, agentID)
+}
+
+func loadAdmissionConversation(
+	db *gorm.DB, actorID, conversationID, agentID string,
+) (*persistence.Conversation, error) {
+	query := db.Where("id = ? AND actor_ptid = ?", strings.TrimSpace(conversationID), strings.TrimSpace(actorID))
 	if strings.TrimSpace(agentID) != "" {
 		query = query.Where("agent_id = ?", strings.TrimSpace(agentID))
 	}
