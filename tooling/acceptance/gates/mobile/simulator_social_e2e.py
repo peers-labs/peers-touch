@@ -39,7 +39,7 @@ from tooling.acceptance.core import (
     require_runtime_service,
 )
 from tooling.acceptance.core.redaction import redact_text
-from tooling.acceptance.drivers.dom import DOMObservation, DOM_OBSERVE, DOM_TARGET
+from tooling.acceptance.drivers.dom import DOMObservation, DOM_OBSERVE, DOM_TARGET, observation_snapshot
 from tooling.acceptance.gates.chat.mixed_native_text import _exercise_typing
 from tooling.acceptance.gates.mobile.draft_restore import DraftRestoration, require_retained_drafts
 from tooling.acceptance.fixtures.chat_native_actors import ACTOR_PASSWORD
@@ -8425,6 +8425,22 @@ return {
                 directions = native_text.get(kind, {}) if isinstance(native_text, Mapping) else {}
                 for direction in ("forward", "reverse"):
                     text = directions.get(direction, {}) if isinstance(directions, Mapping) else {}
+                    try:
+                        typing = observation_snapshot(text.get("typingObservation"))
+                        typing_passed = (
+                            text.get("typingCleared") is True
+                            and typing["state"] == "cleared"
+                            and typing["visible"] is False
+                            and typing["matchedAtMs"] is not None
+                            and typing["clearedAtMs"] is not None
+                            and typing["samples"] > 0
+                        )
+                    except DriverError:
+                        typing_passed = False
+                    assertions.append({
+                        "name": f"{scenario}:{kind}:{direction}:fresh-visible-typing-start-and-clear",
+                        "passed": typing_passed,
+                    })
                     assertions.append({
                         "name": f"{scenario}:{kind}:{direction}:visible-text-receipt-and-draft",
                         "passed": (

@@ -2261,6 +2261,11 @@ process.stdout.write(JSON.stringify(result ?? null));
                 direction: {
                     "messageId": f"{kind}-{direction}",
                     "harnessSendUsed": False,
+                    "typingCleared": True,
+                    "typingObservation": {
+                        "state": "cleared", "matchedAtMs": 1, "clearedAtMs": 2,
+                        "visible": False, "samples": 3,
+                    },
                     "senderUi": {"messageVisible": True, "draftVisible": True},
                     "receiverUi": {"messageVisible": True, "draftVisible": True},
                     "senderReceipt": "read",
@@ -3092,7 +3097,10 @@ process.stdout.write(JSON.stringify({completedSnapshot,current,retried,events,cl
     def test_native_text_proof_rejects_projection_only_missing_reverse_and_draft_loss(self) -> None:
         for scenario in ("chat", "chat-contacts"):
             gate = SimulatorSocialGate(scenario)
-            for missing in ("receiver-dom", "reverse", "draft", "receipt", "harness-send"):
+            for missing in (
+                "receiver-dom", "reverse", "draft", "receipt", "harness-send",
+                "typing-start", "typing-clear", "typing-still-visible", "typing-order",
+            ):
                 with self.subTest(scenario=scenario, missing=missing):
                     text = self._native_chat_text()
                     row = text["group"]["reverse"]
@@ -3104,6 +3112,14 @@ process.stdout.write(JSON.stringify({completedSnapshot,current,retried,events,cl
                         row["receiverUi"]["draftVisible"] = False
                     elif missing == "receipt":
                         row["senderReceipt"] = "sent"
+                    elif missing == "typing-start":
+                        row["typingObservation"]["matchedAtMs"] = None
+                    elif missing == "typing-clear":
+                        row["typingObservation"]["clearedAtMs"] = None
+                    elif missing == "typing-still-visible":
+                        row["typingObservation"]["visible"] = True
+                    elif missing == "typing-order":
+                        row["typingObservation"]["clearedAtMs"] = 0
                     else:
                         row["harnessSendUsed"] = True
                     assertions = gate._assertions_from_social_evidence(
