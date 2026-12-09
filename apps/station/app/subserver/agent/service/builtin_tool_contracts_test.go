@@ -104,7 +104,7 @@ func TestBuiltinShellBindingExposesEveryOriginalProcessMethod(t *testing.T) {
 	registry := NewToolRegistryService(nil, nil)
 	manifest := capabilityToolManifestSeed(registry.Definitions([]string{"local_shell_exec"})[0]).manifest
 	names := capabilityManifestToolNames(manifest.SourceKind, manifest.ExecutionOwner,
-		manifest.CapabilityId, manifest.SourceInstanceId)
+		manifest.CapabilityId, manifest.SourceInstanceId, manifest.Version)
 	expected := []string{"local_process_read", "local_process_start", "local_process_stop", "local_process_wait", "local_shell_exec"}
 	if !slices.Equal(names, expected) {
 		t.Fatalf("authorized shell manifest hid process methods: got %v", names)
@@ -124,7 +124,7 @@ func TestBuiltinShellBindingExposesEveryOriginalProcessMethod(t *testing.T) {
 		t.Fatal("shell binding granted an unrelated filesystem capability")
 	}
 	if names := capabilityManifestToolNames(model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE,
-		manifest.ExecutionOwner, manifest.CapabilityId, "unregistered_shell"); !slices.Equal(names, []string{"unregistered_shell"}) {
+		manifest.ExecutionOwner, manifest.CapabilityId, "unregistered_shell", manifest.Version); !slices.Equal(names, []string{"unregistered_shell"}) {
 		t.Fatal("unknown source instance acquired builtin tools")
 	}
 }
@@ -142,7 +142,7 @@ func TestBuiltinComputerMethodsRetainSharedNativeManifest(t *testing.T) {
 		t.Run(primaryName, func(t *testing.T) {
 			primary := capabilityToolManifestSeed(registry.Definitions([]string{primaryName})[0]).manifest
 			names := capabilityManifestToolNames(primary.GetSourceKind(), primary.GetExecutionOwner(),
-				primary.GetCapabilityId(), primary.GetSourceInstanceId())
+				primary.GetCapabilityId(), primary.GetSourceInstanceId(), primary.GetVersion())
 			if !slices.Equal(names, expected) {
 				t.Fatalf("native binding hides original computer methods: got %v, want %v", names, expected)
 			}

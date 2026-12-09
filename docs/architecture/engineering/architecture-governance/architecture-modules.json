@@ -637,6 +637,9 @@
             "apps/desktop/src-tauri/src/application/agent_turn",
             "apps/desktop/src-tauri/src/application/desktop_executor_worker",
             "apps/desktop/src-tauri/src/application/browser",
+            "apps/desktop/src-tauri/src/application/embedded_browser",
+            "apps/desktop/src/components/agent/workbench/browser",
+            "packages/agent-tool-contracts",
             "apps/desktop/src-tauri/src/application/mcp"
           ],
           "allowedDependencies": [

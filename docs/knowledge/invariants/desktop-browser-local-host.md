@@ -1,7 +1,7 @@
 ---
 kind: invariant
 title: Desktop Browser runs as a real local window
-status: active
+status: superseded-by:desktop-embedded-browser.md
 owns:
   - apps/desktop/src-tauri/src/application/browser/
   - apps/desktop/src/store/browserSessions.ts
@@ -15,6 +15,9 @@ review-cadence: on-change
 ---
 
 # Desktop Browser runs as a real local window
+
+本条保留旧 CDP 产品路径的历史。Owner 已选择原生内嵌与同标签页调试；
+当前约束见 [desktop-embedded-browser.md](desktop-embedded-browser.md)。
 
 ## What must hold
 

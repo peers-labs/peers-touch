@@ -21,11 +21,11 @@
 5. [任务、会话和成果合同](./data-model.md)：TaskRun ↔ canonical Conversation ↔ Turn、事件、成果版本与接受。
 6. [复用、改造与删除](./integration.md)：既有建设去向、成组替换（R01–R07）与数据切换。
 7. [模块归属](./module-layout.md)：Model、Station、Rust worker、Desktop 各层文件归属。
-8. [关键决策](./decisions.md)：TW-D01–TW-D10 accepted 决策；D11（内嵌原生浏览器）为 `proposed`，待架构评审复核与 Plan North Star 批准。
+8. [关键决策](./decisions.md)：TW-D01–TW-D10 accepted 决策；D11 内嵌浏览器与同页 Debug 为 accepted direction，当前源码原生验收仍需完成。
 9. [验收矩阵](./acceptance-matrix.md)：操作实例、接收断言与真实验证要求。
 10. [替换总账](./replacement-inventory.md)：旧入口、合同、调用方与同次删除。
 11. [基准取舍](./benchmark-disposition.md) 与 [产品审查结论](./product-review.md)：外部机制取舍与终品审查记录。
-12. [内嵌真实浏览器设计](./embedded-browser-design.md)（`proposed`，D11）与[业界参考分析](./embedded-browser-reference-analysis.md)：把 Workbench Browser 从 CDP 截屏投影改为面板内原生 WebView、人机同一实例的目标架构（2026-12-08 Owner 定向，待评审与 Plan 批准）。
+12. [内嵌真实浏览器设计](./embedded-browser-design.md)与[业界参考分析](./embedded-browser-reference-analysis.md)：原生视图、几何/遮挡、同 session/tab 控制与 Debug 工具的当前合同和验收要求。
 
 ## 外部 runtime 证据
 

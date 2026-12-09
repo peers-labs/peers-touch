@@ -10970,6 +10970,8 @@ export interface BrowserTabMeta {
   title: string;
   canGoBack?: boolean;
   canGoForward?: boolean;
+  pageError?: string | null;
+  crashed?: boolean;
 }
 
 export type BrowserSessionStatus = 'active' | 'closed' | 'unknown';

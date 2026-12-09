@@ -8,9 +8,11 @@ const transport = vi.hoisted(() => ({
   browserStationRemove: vi.fn(),
 }));
 const chat = vi.hoisted(() => ({ draftPromotions: {} as Record<string, string> }));
+const events = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>());
 vi.mock('../services/desktop_api', () => transport);
 vi.mock('./chat', () => ({ useChatStore: { getState: () => chat } }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
+import { listen } from '@tauri-apps/api/event';
 import { useBrowserSessionsStore } from './browserSessions';
 
 const tab = { tabId: 'tab-a', generation: 1, title: 'Example', url: 'https://example.com/' };
@@ -28,6 +30,10 @@ function deferred<T>() {
 describe('browser draft ownership and tab lifecycle', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(listen).mockImplementation(async (name, handler) => {
+      events.set(name, handler as (event: { payload: unknown }) => void);
+      return () => {};
+    });
     chat.draftPromotions = {};
     useBrowserSessionsStore.setState({
       sessionsByConversation: {}, activeSessionByConversation: {}, activeTabByConversation: {},
@@ -40,6 +46,29 @@ describe('browser draft ownership and tab lifecycle', () => {
     transport.browserStationUpdate.mockResolvedValue(undefined);
     transport.browserWorkerRemove.mockResolvedValue(undefined);
     transport.browserStationRemove.mockResolvedValue(undefined);
+  });
+
+  it('retains hidden native page failures across tab selection and reconciles only recovered metadata', async () => {
+    const hidden = { ...tab, tabId: 'tab-hidden' };
+    const nativeLive = { ...live, engine: 'webkit/embedded', tabs: [tab, hidden] };
+    transport.browserWorkerList.mockResolvedValue([nativeLive]);
+    transport.browserStationList.mockResolvedValue([{ ...row, engine: nativeLive.engine }]);
+    await useBrowserSessionsStore.getState().probeHost();
+    await useBrowserSessionsStore.getState().initConversation('conv-a', 'device-a');
+    const event = events.get('peers-touch://browser-session-event');
+    expect(event).toBeTypeOf('function');
+    event!({ payload: { sessionId: live.sessionId, kind: 'meta', meta: {
+      ...nativeLive, tabs: [tab, { ...hidden, crashed: true, pageError: 'Reload this tab.' }],
+    } } });
+    expect(useBrowserSessionsStore.getState().activeTabByConversation['conv-a']).toBe(tab.tabId);
+    useBrowserSessionsStore.getState().selectTab('conv-a', hidden.tabId);
+    expect(useBrowserSessionsStore.getState().sessionsByConversation['conv-a'][0].tabs[1])
+      .toMatchObject({ crashed: true, pageError: 'Reload this tab.' });
+    event!({ payload: { sessionId: live.sessionId, kind: 'meta', meta: {
+      ...nativeLive, tabs: [tab, { ...hidden, crashed: false, pageError: null }],
+    } } });
+    expect(useBrowserSessionsStore.getState().sessionsByConversation['conv-a'][0].tabs[1])
+      .toMatchObject({ crashed: false, pageError: null });
   });
 
   it('retains the live draft page when Station only has an unbound registration', async () => {
