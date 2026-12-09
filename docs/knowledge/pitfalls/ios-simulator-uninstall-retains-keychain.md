@@ -16,6 +16,8 @@ owns:
   - tooling/acceptance/gates/agent/mobile_agent_journey_test.py
   - tooling/acceptance/provisioners/mobile_search.py
   - tooling/acceptance/provisioners/mobile_social_identity.py
+  - tooling/acceptance/provisioners/preset_actor.py
+  - tooling/acceptance/tests/test_preset_actor_identity.py
   - tooling/acceptance/gates/station_access/
   - tooling/acceptance/environments/chat-mixed-native.yaml
   - tooling/acceptance/environments/station-access-native.yaml
@@ -65,6 +67,14 @@ retained storage as fresh.
   seeds and refuses a different retained identity. Keep already affected
   devices and their data; an unrecoverable seed requires an explicitly created
   empty pair through Machine Dev, then stable seed reuse across Gates.
+- The preset Actor fixture owner initializes a protected identity once when the
+  canonical Access client verifies that Station has no Actor identity authority.
+  It derives the actual Ed25519 fingerprint, validates and syncs the private
+  staging fixture, and publishes the complete directory atomically. Concurrent
+  initial preparers consume the same published identity. An established
+  authority without its retained key still requires the matching reviewed
+  import; failed or invalid imports never fall back to generation. This
+  preparation does not overwrite a retained device key or prove enrollment.
 - Mobile Agent directory and Turn Suites consume that same parent identity
   capability before login. The Search provisioner binds Alice to its selected
   iOS session and Bob to its selected Android session. A foreign role, device,
@@ -142,6 +152,9 @@ The single-Station fixture regressions forbid global reset at preparation and
 cleanup. The relationship fixture regression runs its actual SQL against
 retained queue/device rows and an unrelated Actor pair, and verifies rollback
 when scoped cleanup is incomplete.
+Preset identity regressions derive real fingerprints and verify first
+publication, concurrent preparation, unchanged cross-Gate reuse, established
+authority refusal, and removal of staging after failed publication.
 The shared Messaging Journey regressions cover already-granted access without
 another login, reject missing/foreign retained sessions, and retain the
 original unauthenticated login and runtime activation checks.

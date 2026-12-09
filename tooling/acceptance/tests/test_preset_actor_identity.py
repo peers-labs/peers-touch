@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import errno
 import stat
 import copy
 import json
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
 from tooling.acceptance.core.errors import BlockedError
 from tooling.acceptance.provisioners.preset_actor import (
+    _identity_key_path,
+    _seed_fingerprint,
     actor_identity_fixture_root,
     actor_identity_key_name,
     ensure_preset_actor_identity_fixture,
@@ -115,6 +119,90 @@ class DisposablePresetDeviceTests(unittest.TestCase):
 
 
 class PresetActorIdentityFixtureTests(unittest.TestCase):
+    def test_initial_publication_failure_removes_staging_without_publishing_a_key(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PT_MESSAGE_PUBLISHING_ACTOR_IDENTITY_IMPORT_FILE": ""},
+        ), patch(
+            "tooling.acceptance.provisioners.preset_actor.os.rename",
+            side_effect=OSError(errno.EIO, "synthetic publication failure"),
+        ):
+            machine_root = Path(directory) / "fixtures"
+            with self.assertRaisesRegex(OSError, "publication failure"):
+                ensure_preset_actor_identity_fixture(
+                    role="alice", station_peer_id=STATION_PEER_ID,
+                    actor_ptid=ACTOR_PTID, actor_identity_fingerprint="",
+                    authority_state="absent", machine_root=machine_root,
+                )
+            identity = actor_identity_fixture_root(
+                STATION_PEER_ID, ACTOR_PTID, machine_root=machine_root,
+            )
+            self.assertFalse(identity.parent.exists())
+            self.assertEqual(list(identity.parent.parent.iterdir()), [])
+
+    def test_first_absent_authority_creates_one_protected_identity_and_reuses_it(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PT_MESSAGE_PUBLISHING_ACTOR_IDENTITY_IMPORT_FILE": ""},
+        ):
+            parameters = dict(
+                role="alice", station_peer_id=STATION_PEER_ID,
+                actor_ptid=ACTOR_PTID, actor_identity_fingerprint="",
+                authority_state="absent", machine_root=Path(directory) / "fixtures",
+            )
+            fixture = ensure_preset_actor_identity_fixture(**parameters)
+            key = _identity_key_path(Path(fixture.root), STATION_PEER_ID, ACTOR_PTID)
+            fingerprint = _seed_fingerprint(key, resource="fixture-identity:alice")
+            original = key.read_bytes()
+            with patch(
+                "tooling.acceptance.provisioners.preset_actor.os.urandom",
+                side_effect=AssertionError("retained identities must not be regenerated"),
+            ):
+                self.assertEqual(ensure_preset_actor_identity_fixture(**parameters), fixture)
+                parameters.update(
+                    authority_state="established",
+                    actor_identity_fingerprint=fingerprint,
+                )
+                self.assertEqual(ensure_preset_actor_identity_fixture(**parameters), fixture)
+            self.assertEqual(key.read_bytes(), original)
+            self.assertEqual(stat.S_IMODE(key.stat().st_mode), 0o600)
+            for path in Path(fixture.root).parent.rglob("*"):
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o700 if path.is_dir() else 0o600)
+
+    def test_missing_established_authority_never_generates_an_identity(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PT_MESSAGE_PUBLISHING_ACTOR_IDENTITY_IMPORT_FILE": ""},
+        ), patch(
+            "tooling.acceptance.provisioners.preset_actor.os.urandom",
+            side_effect=AssertionError("established authority requires its actual key"),
+        ):
+            with self.assertRaisesRegex(BlockedError, "one-time import"):
+                ensure_preset_actor_identity_fixture(
+                    role="alice", station_peer_id=STATION_PEER_ID,
+                    actor_ptid=ACTOR_PTID, actor_identity_fingerprint=FINGERPRINT,
+                    machine_root=Path(directory) / "fixtures",
+                )
+
+    def test_concurrent_initial_preparations_publish_the_same_retained_identity(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            "os.environ", {"PT_MESSAGE_PUBLISHING_ACTOR_IDENTITY_IMPORT_FILE": ""},
+        ):
+            parameters = dict(
+                role="alice", station_peer_id=STATION_PEER_ID,
+                actor_ptid=ACTOR_PTID, actor_identity_fingerprint="",
+                authority_state="absent", machine_root=Path(directory) / "fixtures",
+            )
+            with ThreadPoolExecutor(max_workers=4) as workers:
+                fixtures = list(workers.map(
+                    lambda _: ensure_preset_actor_identity_fixture(**parameters), range(4),
+                ))
+            self.assertTrue(all(fixture == fixtures[0] for fixture in fixtures))
+            actor_root = Path(fixtures[0].root).parent
+            self.assertEqual(list(actor_root.parent.iterdir()), [actor_root])
+            metadata = json.loads((actor_root / "fixture.json").read_text())
+            key = _identity_key_path(Path(fixtures[0].root), STATION_PEER_ID, ACTOR_PTID)
+            self.assertEqual(metadata["actorIdentityFingerprint"], _seed_fingerprint(
+                key, resource="fixture-identity:alice",
+            ))
+
     @staticmethod
     def _source(root: Path, *, mode: int = 0o600) -> Path:
         source = (
