@@ -668,3 +668,62 @@ TerminalSession 增加 execution_target+sandbox_ref；PTY/ring 在 sandbox 模�
 ### Consequences
 
 provisioner 需实现与 worker 等价的 PTY/ring/reconcile 能力。
+
+<a id="ws-d01"></a>
+
+## WS-D01: Agent Web Search 采用 Provider SPI，SearXNG 登记为免-key 外部搜索实体
+
+**Status**: accepted
+**Date**: 2026-12-09
+**Architecture**: [web-search.md](./web-search.md)
+**Operator guide**: [Station Web Search](../../../station/web-search.md)
+
+### Context
+
+Agent 需要“知识截止后的实时信息”（典型：查今天新闻）。既有 `web_fetch` 只能抓取已知精确 URL，
+不能发现来源；第一版 `web_search` 仅接 Tavily，依赖 `TAVILY_API_KEY`，而当前部署没有任何搜索 key。
+团队要求免费、开源、可自托管的方案，并要求把新增外部实体像 OpenMLS 一样在架构中一级登记，
+不能成为孤立代码。仓库另有 [Search 域](../search/README.md)（联邦社交封闭域检索），与公网检索不是同一能力。
+
+### Decision
+
+1. 在 Station Agent 内定义稳定的 `SearchProvider` SPI 与工厂注册中心（`search_provider.go`），
+   `web_search` 工具只依赖该接口；新增后端只需实现接口并自注册，不改工具 schema、服务或装配。
+   工具合同 `web_search` 进入 `packages/agent-tool-contracts/catalog.json`。
+2. 将 **SearXNG** 登记为外部可选实体 `EXT-SEARCH-SEARXNG`，提供 keyless、自托管的
+   `SearXNGProvider`（`PEERS_SEARXNG_BASE_URL`，默认本机 `127.0.0.1:8080`），作为**唯一随版本交付**的后端；
+   必须在 SearXNG 开启 JSON 格式。
+3. **不随版本交付任何需要 key 的搜索后端**：早期实现过 Tavily，但当前没有 key、不可用，按
+   “用不了的不保留”已删除其实现与测试；未来若需要，按同一 SPI 以独立插件文件加回，不影响核心。
+4. **不内置任何公共 SearXNG 实例**；base URL 只来自服务端配置，模型不能指定搜索后端，避免 SSRF。
+5. 搜索结果 URL 仍须经 `web_fetch` 的 SSRF 防护取正文；`web_search` 归类 `external-read`，
+   只读、可被 `run_tool_plan` 白名单嵌套。
+6. SearXNG 是可选实体：未配置/不可用只影响 `web_search`，不阻止 Station 启动或其他工具。
+
+> 同日修订：删除 Tavily 后，选择逻辑简化为 `PEERS_WEB_SEARCH_PROVIDER`（默认 `searxng`）
+> + 注册中心；`SearchProviderConfig` 保留 `APIKey` 等中性字段供未来 keyed 插件使用。
+
+### Rationale
+
+SearXNG 是 AGPL-3.0、无 key、无额度、可自托管的元搜索，聚合多引擎，与 Peers 的 Station
+自部署/去中心化拓扑一致；进程外 HTTP 集成避免 AGPL 代码链接进 Peers 二进制。Provider SPI
+保留未来接入 Ark 原生联网（复用模型 key）与商用搜索的自由，避免锁定。与 OpenMLS 同样遵循
+“外部成熟组件 + 显式登记 + 不私有 fork”，差异仅是 SearXNG 为独立服务，需要额外的部署与网络边界登记。
+
+### Alternatives Considered
+
+- **仅 Tavily/Exa/Brave 免费档**：仍需注册 key 与额度，不满足“无 key”。
+- **DuckDuckGo/DDGS 直连 HTML**：免 key 但依赖爬取、易限流封客户端，国内网络可达性差，仅作兜底。
+- **默认指向公共 SearXNG 实例**：多数关闭 JSON、限流且能看到全部查询，损害可信与隐私，拒绝作为默认。
+- **只做 Ark/豆包原生联网**：零新增部署、复用现有 Ark key，但 2026-07 后每月仅 500 次免费额度且需控制台开通；
+  列为 roadmap `ark-native` provider，不作为唯一免费方案。
+- **并入既有 Search 域**：该域是联邦社交内容的强类型封闭检索，合同与信任边界不同，合并会制造第二个 Search 架构。
+
+### Consequences
+
+- Station 操作员可零搜索 key，通过自托管 SearXNG 获得免费检索；未来 keyed/厂商原生后端以插件形式按需加入。
+- 新增一个可选部署实体与运维面（compose/settings/JSON/上游引擎可达性），用户文档必须覆盖。
+- 查询内容会发往操作员配置的 SearXNG；自托管时不经过第三方。
+- 当前已落地 SearXNG provider、插件注册中心、契约与 hermetic 测试，并验证真实 SearXNG 容器 JSON 契约；
+  真实上游命中依赖部署网络，在 Agent 沙箱内未取得结果（容器无出站路由），标记为部署后验证项。
+

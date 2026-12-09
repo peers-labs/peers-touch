@@ -157,5 +157,6 @@ func AllModels() []interface{} {
 		&EvaluationResult{},
 		&EvaluationRunEvent{},
 		&EvaluationCommand{},
+		&ToolArtifact{},
 	}
 }

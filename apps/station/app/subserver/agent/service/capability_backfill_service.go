@@ -890,7 +890,15 @@ func capabilityToolManifestSeed(definition *domain.ToolDefinition) capabilityMan
 		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
 		secretBoundary = "channel-requester"
 		riskClass = "external-write"
-	case definition.Name == "web_fetch":
+	case definition.Name == "mcp_list_resources", definition.Name == "mcp_read_resource":
+		riskClass = "external-read"
+	case definition.Name == "artifact_create":
+		riskClass = "agent-artifact"
+	case definition.Name == "run_tool_plan":
+		// The outer plan call is admitted once; nested steps are restricted to
+		// the read-only allowlist enforced by the guarded dispatcher.
+		riskClass = "tool-orchestration"
+	case definition.Name == "web_fetch", definition.Name == "web_search":
 		riskClass = "external-read"
 	case strings.HasPrefix(definition.Name, "lark_"):
 		secretBoundary = "channel-requester"

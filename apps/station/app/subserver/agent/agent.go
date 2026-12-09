@@ -202,6 +202,10 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	// Station-owned builtins must seed manifests on every boot so they can be
 	// bound and admitted like the runtime registry advertises them.
 	service.RegisterWebFetchTool(capabilityBackfillRegistry, service.NewWebFetchService())
+	service.RegisterWebSearchTool(capabilityBackfillRegistry, service.NewWebSearchService())
+	service.RegisterArtifactTool(capabilityBackfillRegistry, service.NewArtifactService(nil))
+	service.RegisterMCPResourcesTools(capabilityBackfillRegistry, service.NewMCPResourcesService(nil))
+	service.NewGuardedToolPlanExecutor(capabilityBackfillRegistry).RegisterToolPlanTool(capabilityBackfillRegistry)
 	service.RegisterTodoTools(capabilityBackfillRegistry, service.NewTodoService())
 	if _, err = service.NewCapabilityBackfillService(
 		rds,
@@ -492,6 +496,9 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	sessionSearchSvc := service.NewSessionSearchService()
 	service.RegisterSessionSearchTool(toolRegistrySvc, sessionSearchSvc)
 	service.RegisterWebFetchTool(toolRegistrySvc, service.NewWebFetchService())
+	service.RegisterWebSearchTool(toolRegistrySvc, service.NewWebSearchService())
+	service.RegisterArtifactTool(toolRegistrySvc, service.NewArtifactService(service.NewGORMArtifactStore(s.agentDB)))
+	service.NewGuardedToolPlanExecutor(toolRegistrySvc).RegisterToolPlanTool(toolRegistrySvc)
 	service.RegisterTodoTools(toolRegistrySvc, service.NewTodoService())
 
 	// Phase 6: Background Review — self-review with LLM after turn completion.
@@ -662,6 +669,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		toolRegistrySvc,
 	)
 	toolRegistrySvc.RegisterMcpManagementTools(mcpServerSvc)
+	service.RegisterMCPResourcesTools(toolRegistrySvc, service.NewMCPResourcesService(mcpServerSvc))
 	if err := mcpServerSvc.RestoreRegistry(context.Background()); err != nil {
 		logger.Errorf(context.Background(), "restore MCP tool registry: %v", err)
 	}
