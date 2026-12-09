@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
@@ -310,6 +311,115 @@ func TestBuiltinBackfillUpgradeKeepsImmutableOldManifestAndBinding(t *testing.T)
 	authority.db.First(&retained, "binding_id = ?", binding.BindingID)
 	if retained.CapabilityVersion != "1" || retained.Revision != 9 || !retained.Enabled {
 		t.Fatal("builtin upgrade silently changed client permission")
+	}
+}
+
+func TestBuiltinClipboardBackfillKeepsOriginalManifestAndConfiguredBinding(t *testing.T) {
+	for _, tool := range []struct{ name, description string }{
+		{"local_clipboard_read", "Read plain text from the Desktop clipboard after user approval."},
+		{"local_clipboard_write", "Write plain text into the Desktop clipboard after user approval."},
+	} {
+		for _, policy := range []string{"enabled", "disabled", "removed"} {
+			t.Run(tool.name+"/"+policy, func(t *testing.T) {
+				authority := newCapabilityAuthorityTestService(t, "clipboard-upgrade-"+tool.name+"-"+policy)
+				if err := authority.db.AutoMigrate(
+					&persistence.Skill{}, &persistence.AgentSkillBinding{},
+					&persistence.AgentKnowledgeBinding{}, &persistence.ClientCapabilityLease{},
+				); err != nil {
+					t.Fatal(err)
+				}
+				registry := NewToolRegistryService(nil, nil)
+				current := capabilityToolManifestSeed(registry.Definitions([]string{tool.name})[0]).manifest
+				old := proto.Clone(current).(*model.CapabilityManifest)
+				old.Version = "1"
+				old.DisplayMetadata.Description = tool.description
+				if _, err := authority.RegisterManifest(context.Background(), old); err != nil {
+					t.Fatal(err)
+				}
+				var original persistence.CapabilityManifest
+				if err := authority.db.First(&original, "capability_id = ? AND version = ?", old.CapabilityId, "1").Error; err != nil {
+					t.Fatal(err)
+				}
+				agent := persistence.Agent{ID: "old-agent", OwnerActorPTID: "ptid:person:old-user",
+					Name: "Original", Version: 2, ConfigJSON: `{"tools":["` + tool.name + `"]}`}
+				if err := authority.db.Create(&agent).Error; err != nil {
+					t.Fatal(err)
+				}
+				seed := bindingFromManifest("agent_config", agent.ID, agent, old, true)
+				if _, err := upsertBackfillBinding(authority.db, seed, authority.now()); err != nil {
+					t.Fatal(err)
+				}
+				var binding persistence.AgentCapabilityBinding
+				if err := authority.db.First(&binding, "ptid = ? AND agent_id = ? AND capability_id = ?",
+					agent.OwnerActorPTID, agent.ID, old.CapabilityId).Error; err != nil {
+					t.Fatal(err)
+				}
+				if policy == "disabled" {
+					// User-managed bindings use an original opaque ID, rather
+					// than the legacy config importer's deterministic ID.
+					if err := authority.db.Model(&persistence.AgentCapabilityBinding{}).
+						Where("binding_id = ?", binding.BindingID).
+						Update("binding_id", "original-native-binding").Error; err != nil {
+						t.Fatal(err)
+					}
+					binding.BindingID = "original-native-binding"
+				}
+				binding.Revision = 9
+				binding.AgentVersion = 1
+				binding.Enabled = policy == "enabled"
+				if policy == "removed" {
+					retired := time.Date(2026, time.October, 7, 5, 15, 45, 0, time.UTC)
+					binding.TombstonedAt = &retired
+				}
+				if err := authority.db.Save(&binding).Error; err != nil {
+					t.Fatal(err)
+				}
+				backfill := NewCapabilityBackfillService(authority.db, registry)
+				backfill.now = authority.now
+				for restart := range 2 {
+					if _, err := backfill.Run(context.Background()); err != nil {
+						t.Fatalf("startup %d conflicts with original clipboard authority: %v", restart, err)
+					}
+				}
+				var retained persistence.CapabilityManifest
+				if err := authority.db.First(&retained, "capability_id = ? AND version = ?", old.CapabilityId, "1").Error; err != nil {
+					t.Fatal(err)
+				}
+				if retained != original {
+					t.Fatal("clipboard upgrade rewrote the original immutable manifest")
+				}
+				var retainedBinding persistence.AgentCapabilityBinding
+				if err := authority.db.First(&retainedBinding, "binding_id = ?", binding.BindingID).Error; err != nil {
+					t.Fatal(err)
+				}
+				if retainedBinding.CapabilityVersion != binding.CapabilityVersion ||
+					retainedBinding.AgentVersion != binding.AgentVersion ||
+					retainedBinding.Revision != binding.Revision ||
+					retainedBinding.Enabled != binding.Enabled ||
+					retainedBinding.ApprovalPolicy != binding.ApprovalPolicy ||
+					!retainedBinding.UpdatedAt.Equal(binding.UpdatedAt) ||
+					(retainedBinding.TombstonedAt == nil) != (binding.TombstonedAt == nil) ||
+					(binding.TombstonedAt != nil && !retainedBinding.TombstonedAt.Equal(*binding.TombstonedAt)) {
+					t.Fatal("clipboard upgrade changed original binding, policy or tombstone")
+				}
+				var versions []persistence.CapabilityManifest
+				if err := authority.db.Where("capability_id = ?", old.CapabilityId).Find(&versions).Error; err != nil {
+					t.Fatal(err)
+				}
+				if len(versions) != 2 || current.Version != "2" {
+					t.Fatal("changed clipboard definition did not create a separate version")
+				}
+				var bindingCount int64
+				if err := authority.db.Model(&persistence.AgentCapabilityBinding{}).
+					Where("ptid = ? AND agent_id = ? AND capability_id = ?",
+						agent.OwnerActorPTID, agent.ID, old.CapabilityId).Count(&bindingCount).Error; err != nil {
+					t.Fatal(err)
+				}
+				if bindingCount != 1 {
+					t.Fatal("legacy config created another binding beside the original native policy")
+				}
+			})
+		}
 	}
 }
 
