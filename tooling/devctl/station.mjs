@@ -191,6 +191,64 @@ function commitsMatch(expected, actual) {
   return expected.startsWith(actual) || actual.startsWith(expected);
 }
 
+function remoteSourceIdentity(root, resolved, environment) {
+  const runtimeEnv = runtimeEnvironment(resolved, environment);
+  const python = findExecutable(runtimeEnv.PT_ACCEPTANCE_PYTHON || 'python3', runtimeEnv);
+  if (!python) {
+    throw new DevctlError(
+      ERROR_CODES.DEPENDENCY_MISSING,
+      'Python is required to identify the remote Station source',
+    );
+  }
+  const moduleRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const deployment = resolved.profile.PT_STATION_DEPLOY_ENV;
+  const result = spawnSync(python, [
+    '-c',
+    [
+      'import json, sys',
+      'sys.path.insert(0, sys.argv[1])',
+      'from tooling.acceptance.provisioners.remote_source_identity import resolve_remote_source_identity',
+      'sys.stdout.write(json.dumps(resolve_remote_source_identity(sys.argv[2])) + "\\n")',
+    ].join('; '),
+    moduleRoot,
+    deployment,
+  ], {
+    cwd: root,
+    env: runtimeEnv,
+    encoding: 'utf8',
+    timeout: 30_000,
+    windowsHide: true,
+  });
+  let identity;
+  if (result.status === 0) {
+    try {
+      identity = JSON.parse(result.stdout);
+    } catch {
+      // Unreadable identity cannot certify a reusable deployment.
+    }
+  }
+  if (
+    !Array.isArray(identity) || identity.length !== 3
+    || !/^[0-9a-f]{40,64}$/u.test(identity[0])
+    || !/^(?:clean|dirty)$/u.test(identity[1])
+    || !/^[0-9a-f]{64}$/u.test(identity[2])
+  ) {
+    throw new DevctlError(
+      ERROR_CODES.CHECK_FAILED,
+      'Cannot identify the remote Station deployment source',
+      { deployment, status: result.status, cause: result.error?.message },
+    );
+  }
+  if (identity[1] !== 'clean') {
+    throw new DevctlError(
+      ERROR_CODES.REMOTE_SOURCE_DIRTY,
+      'Remote Station deployment source is dirty',
+      { deployment, commit: identity[0] },
+    );
+  }
+  return { commit: identity[0], workspaceDigest: identity[1], protocolDigest: identity[2] };
+}
+
 export function prepareStationConfig(root, resolved) {
   const values = stationValues(resolved);
   const slot = Number(resolved.profile.PT_DEV_SLOT);
@@ -453,19 +511,25 @@ export async function startStation(root, environment = process.env) {
       && commitsMatch(expectedCommit, existing.build.commit)
       && environment.PT_STATION_RECREATE_RUNTIME !== 'true'
     ) {
-      return {
-        ...existing,
-        deployed: false,
-        delegated: true,
-        reused: true,
-      };
+      const deploymentSource = remoteSourceIdentity(root, resolved, environment);
+      if (commitsMatch(expectedCommit, deploymentSource.commit)) {
+        return {
+          ...existing,
+          deploymentSource,
+          deployed: false,
+          delegated: true,
+          reused: true,
+        };
+      }
     }
     runRemoteStationBridge(root, resolved, environment);
     await waitForHttp(values.healthUrl, { label: 'Remote Station' });
     const deployed = await stationStatus(root, environment);
+    const deploymentSource = remoteSourceIdentity(root, resolved, environment);
     if (
       !deployed.build?.ok
       || !commitsMatch(expectedCommit, deployed.build.commit)
+      || !commitsMatch(expectedCommit, deploymentSource.commit)
     ) {
       throw new DevctlError(
         ERROR_CODES.REMOTE_SOURCE_MISMATCH,
@@ -473,12 +537,14 @@ export async function startStation(root, environment = process.env) {
         {
           expectedCommit,
           observedCommit: deployed.build?.commit ?? null,
+          deploymentCommit: deploymentSource.commit,
           versionUrl: deployed.build?.url ?? null,
         },
       );
     }
     return {
       ...deployed,
+      deploymentSource,
       deployed: true,
       delegated: true,
       deployLogPath: values.remoteDeployLogPath,

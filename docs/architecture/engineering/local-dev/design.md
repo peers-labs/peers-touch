@@ -156,6 +156,14 @@ Remote deployment resolves exactly one Git-tracked, clean deploy definition
 directly from this repository. A `.local/deploy/envs/` copy is never topology
 authority.
 
+Station readiness checks the live build and the deployment checkout against
+the requested source commit. A matching live build can coexist with a checkout
+advanced by another Profile. Local Dev reads the checkout through the canonical
+remote source identity adapter before reuse and after deployment; a clean
+mismatch uses the existing deployment bridge, while dirty or unreadable
+identity refuses readiness. Acceptance separately retains the source lease and
+repeats its complete health, source and protocol attestation.
+
 Reset policy is derived after the selected directory name and
 `PT_DEV_PROFILE` value are proven identical:
 
