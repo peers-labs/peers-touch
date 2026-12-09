@@ -39,7 +39,8 @@ from tooling.acceptance.core import (
     require_runtime_service,
 )
 from tooling.acceptance.core.redaction import redact_text
-from tooling.acceptance.drivers.dom import DOM_OBSERVE, DOM_TARGET
+from tooling.acceptance.drivers.dom import DOMObservation, DOM_OBSERVE, DOM_TARGET
+from tooling.acceptance.gates.chat.mixed_native_text import _exercise_typing
 from tooling.acceptance.gates.mobile.draft_restore import DraftRestoration, require_retained_drafts
 from tooling.acceptance.fixtures.chat_native_actors import ACTOR_PASSWORD
 from tooling.acceptance.gates.mobile.messaging_journey import (
@@ -5608,6 +5609,9 @@ return {query: arguments[0], messageIds: rows.map(n => n.dataset.resourceId), co
                 text = f"native-text-{journey_id}-{kind}-{direction}"
                 draft = f"unsent-{journey_id}-{kind}-{direction}"
                 self._write_chat_composer_draft(receiver, draft)
+                typing = self._exercise_chat_native_typing(
+                    sender, receiver, text=text, label=f"{kind} {direction}",
+                )
                 self._write_chat_composer_draft(sender, text)
                 journey._wait_for_mobile_write_admission(
                     sender, f"{kind} {direction} native text sender",
@@ -5678,11 +5682,44 @@ return state === 'delivered' || state === 'read' ? state : null;
                     "conversationId": conversation_id, "messageId": message_id,
                     "plaintext": text, "senderUi": sender_ui, "receiverUi": receiver_ui,
                     "senderReceipt": receipt, "harnessSendUsed": False,
+                    "typingObservation": typing, "typingCleared": True,
                     "senderCapture": self._capture_client(artifacts, sender, f"{capture_id}-sender"),
                     "receiverCapture": self._capture_client(artifacts, receiver, f"{capture_id}-receiver"),
                 }
             result[kind] = directions
         return result
+
+    def _exercise_chat_native_typing(
+        self, sender: Any, receiver: Any, *, text: str, label: str,
+    ) -> dict[str, Any]:
+        selector = (
+            '.chat-thread-page:not([hidden], [inert], [hidden] *, [inert] *) '
+            '.chat-thread-header .header-title-stack'
+        )
+        # The reverse sender retains the draft deliberately checked above.
+        # Clear it through its composer, then require idle before arming a
+        # fresh receiver observation. Never attribute that old pulse to input.
+        self._write_chat_composer_draft(sender, "")
+        self._wait_for_value(
+            lambda: receiver.execute_script(DOM_TARGET + """
+const node = uniqueDOMTarget(arguments[0], {action: 'observe'});
+return Boolean(node) && !arguments[1].some(
+  text => (node.textContent || '').includes(text)
+);
+""", selector, ["Typing...", "正在输入..."]) or None,
+            f"{label} receiver typing idle",
+        )
+        return _exercise_typing(
+            write=lambda value: self._write_chat_composer_draft(sender, value),
+            observe=lambda: DOMObservation(
+                receiver, selector, ["Typing...", "正在输入..."], 30.0,
+            ),
+            # _wait_for_value accepts False as a value; typing requires True.
+            wait=lambda read, description: self._wait_for_value(
+                lambda: read() or None, description,
+            ),
+            text=text, direction=label,
+        )
 
     def run_chat_native_media(
         self, *, artifacts: ArtifactSession, sender_session: Any,

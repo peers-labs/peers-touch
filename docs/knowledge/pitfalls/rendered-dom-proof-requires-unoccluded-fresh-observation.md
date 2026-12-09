@@ -47,6 +47,13 @@ modal absence and preserves the exact existing draft identities. Never
 suppress the dialog, discard retained data, widen typing TTL or repeat sender
 input until a positive appears.
 
+The existing two-iOS native text Journey uses the same before-input helper in
+both Direct and Group directions. Its reverse sender retains the previously
+asserted draft, so the Journey clears that sender's composer and requires an
+idle receiver before arming the new observation. The Mobile value waiter accepts
+`False` as a result; boolean typing predicates must translate it to `None` to
+keep waiting. Missing start or clear fails before the normal message send.
+
 The native follow-up exposed a second boundary gap: the full public reliability
 snapshot includes a storage identifier named `key`. The generic secret-field
 refusal correctly rejects exporting that unqualified field. The Mobile business
