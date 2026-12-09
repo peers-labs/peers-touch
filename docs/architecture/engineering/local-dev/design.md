@@ -298,6 +298,26 @@ The canonical implementation is split by responsibility:
   scripts.
 
 This is one control plane, not a Secure Content lease implementation.
+The global registry lock protects document admission and atomic publication.
+Simulator inventory, provider creation, installation, native artifact reads
+and provider readback run outside that lock and the workspace lifecycle lock.
+The resource owner captures the relevant instance before observation, then
+revalidates it and the current operation/source in the original document
+transaction before publishing. Unrelated resource changes are merged from
+the latest document; a changed selected instance refuses stale publication.
+
+A creation has no physical UUID yet. Its persisted resource ID keys one
+preparation lock in the existing machine lease directory. Only retries of
+that preparation serialize across provider creation and publication. The next
+acquisition reclaims a crashed holder's metadata after checking PID and process
+start; the original persisted nonce lets the provider
+recover the exact device before considering another create. Once a UUID
+exists, the original physical lease remains mandatory for mutations. While
+an operation is running, adding or changing its Profile references is refused
+so an admitted install cannot acquire a new impact halfway through execution.
+Lock timeout diagnostics record the exact lock path and the holder's PID,
+process start and creation time, without copying command lines or secrets.
+
 `station.deploy` is keyed by the exact reviewed deploy-environment name.
 `station.reset` is keyed by the normalized HTTP(S) Station origin and the exact
 Fixture scope. Profile aliases of one origin share its lock; different origins

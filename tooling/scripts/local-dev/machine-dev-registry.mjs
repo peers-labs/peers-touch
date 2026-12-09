@@ -939,9 +939,10 @@ function sleep(milliseconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
 }
 
-function acquireRegistryLock(lockFile, timeoutMs = REGISTRY_LOCK_TIMEOUT_MS) {
+function acquireRegistryLock(lockFile, timeoutMs = REGISTRY_LOCK_TIMEOUT_MS, context = {}) {
   mkdirSync(path.dirname(lockFile), { recursive: true, mode: 0o700 });
-  const deadline = Date.now() + timeoutMs;
+  const started = Date.now();
+  const deadline = started + timeoutMs;
   while (true) {
     const temp = path.join(
       path.dirname(lockFile),
@@ -980,6 +981,7 @@ function acquireRegistryLock(lockFile, timeoutMs = REGISTRY_LOCK_TIMEOUT_MS) {
       try {
         metadata = JSON.parse(readFileSync(lockFile, 'utf8'));
       } catch (readError) {
+        if (readError?.code === 'ENOENT') continue;
         fail('MACHINE_REGISTRY_INVALID', 'registry lock metadata is invalid', {
           cause: String(readError),
         });
@@ -995,10 +997,36 @@ function acquireRegistryLock(lockFile, timeoutMs = REGISTRY_LOCK_TIMEOUT_MS) {
         continue;
       }
       if (Date.now() >= deadline) {
-        fail('MACHINE_REGISTRY_LOCKED', 'timed out acquiring registry lock');
+        fail(context.code ?? 'MACHINE_REGISTRY_LOCKED', 'timed out acquiring machine document lock', {
+          lockFile,
+          scope: context.scope ?? 'machine-registry',
+          resourceId: context.resourceId,
+          waitedMs: Date.now() - started,
+          holder: {
+            pid: metadata.pid,
+            processStart: metadata.processStart,
+            createdAt: metadata.createdAt,
+          },
+        });
       }
       sleep(50);
     }
+  }
+}
+
+// A persisted creation has no physical UUID yet. Exclude retries of that one
+// preparation without holding the machine-wide document or workspace lock.
+export function withMachineResourcePreparationLock(options, resourceId, operation) {
+  const id = requiredIdentifier(resourceId, 'preparation resourceId');
+  const release = acquireRegistryLock(
+    path.join(machineLeaseRoot(options.home), `resource-preparation-${id}.lock`),
+    options.lockTimeoutMs,
+    { code: 'RESOURCE_PREPARATION_BUSY', scope: 'resource-preparation', resourceId: id },
+  );
+  try {
+    return operation();
+  } finally {
+    release();
   }
 }
 
