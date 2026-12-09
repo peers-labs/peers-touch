@@ -111,17 +111,37 @@ python3 -m tooling.acceptance.gates.agent.external_plugin_journey --plugin llmbo
 
 资源/凭据缺失时 Gate 产生结构化 `BLOCKED`（退出 3），不得用 smoke/结构检查冒充功能证明。
 
+### 4.1 发现注册表（Agent 如何知道有哪些外源 Journey）
+
+主仓 `tooling/acceptance/external_journeys.yaml` 是所有外部注入 Journey 的**权威枚举目录**
+（JSON-in-YAML，与 `gates.yaml`/`domains/index.yaml` 同约定）。每条记录绑定
+`journeyId ↔ gateId ↔ 插件仓坐标 ↔ manifest 路径 ↔ 场景/环境 ↔ 基线证据`。
+Acceptance Agent 在 Step 1 范围盘点时必须运行：
+
+```bash
+python3 -m tooling.acceptance.gates.agent.external_plugin_journey --list
+```
+
+该命令读取注册表、校验每个 `gateId` 在 `gates.yaml` 中存在、解析外部 manifest 是否在本机
+可用、列出场景与必需环境变量就绪情况及插件仓 commit。即使某外部 checkout 不在本机
+（`manifestResolved=false`），条目仍会列出——这是环境/源码可用性缺口，不是覆盖缺失，
+从而保证多仓 Journey 不被遗漏。`pt-acceptance-engineering` 的 Required Source Pass 已把
+该注册表与本契约列为必读。注册表↔Gate 闭包由
+`external_plugin_journey_test.py` 守护。
+
 ## 5. 接入一个新的插件 Journey
 
 1. 在插件仓 `<plugin>/acceptance/` 编写 manifest + runner + README，提交并推送插件仓。
 2. 在主仓 `gates.yaml` 增加一个 Gate 条目，`argv` 固定调用通用适配器并传 `--plugin <plugin>`
    （无需新增 Python；若需要不同默认 scenario，加 `--scenario`）。
-3. 运行 `python3 -m py_compile tooling/acceptance/gates/agent/external_plugin_journey.py`、
-   `python3 -m tooling.acceptance.gates.agent.external_plugin_journey --plugin <plugin> --resolve-only`
-   与 `make acceptance-validate`（如该 Gate 纳入某 Domain 闭包）。
-4. 在具备真实 Station/凭据的 Profile 上执行 Gate，把 source-bound 证据留在插件仓；
+3. 在 `tooling/acceptance/external_journeys.yaml` 增加一条注册表记录（否则 `--list` 不可见），
+   并在 `external_plugin_journey_test.py` 的闭包测试覆盖下保持 gate 链接有效。
+4. 运行 `python3 -m py_compile tooling/acceptance/gates/agent/external_plugin_journey.py`、
+   `python3 -m tooling.acceptance.gates.agent.external_plugin_journey --list` 与
+   `--plugin <plugin> --resolve-only`，以及 `make acceptance-validate`（如该 Gate 纳入某 Domain 闭包）。
+5. 在具备真实 Station/凭据的 Profile 上执行 Gate，把 source-bound 证据留在插件仓；
    主仓 PR 描述引用插件仓 commit 与证据位置。
-5. 跨仓契约本身的演进（例如让 `e2e-execution-hook` 的 `implementations` 引用支持外部
+6. 跨仓契约本身的演进（例如让 `e2e-execution-hook` 的 `implementations` 引用支持外部
    manifest、把外部 Journey 纳入统一 Evidence Store）属于 Acceptance Infra 变更，
    由 `pt-acceptance-infra-engineering` 走独立设计/计划，不在业务插件 Journey 中私改核心语义。
 

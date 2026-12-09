@@ -36,6 +36,10 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_PLUGINS_HOME = REPO_ROOT.parent / "peers-plugins"
 POINTER_DIR = REPO_ROOT / "tooling" / "acceptance" / "evidence" / "external"
+# Canonical enumeration of Journeys owned by external plugin repositories.
+# The file uses the same JSON-in-.yaml convention as gates.yaml/domains/index.yaml.
+REGISTRY_PATH = REPO_ROOT / "tooling" / "acceptance" / "external_journeys.yaml"
+GATES_CATALOG_PATH = REPO_ROOT / "tooling" / "acceptance" / "gates.yaml"
 
 
 def _emit(result: dict[str, Any], stream=sys.stdout) -> None:
@@ -91,6 +95,71 @@ def select_scenario(manifest: dict[str, Any], scenario_id: str) -> dict[str, Any
     raise KeyError(f"scenario {scenario_id!r} not in manifest; available={available}")
 
 
+def load_registry(path: Path | None = None) -> dict[str, Any]:
+    """Load the committed external-journey registry (JSON content in .yaml)."""
+    registry_path = path or REGISTRY_PATH
+    with registry_path.open("r", encoding="utf-8") as handle:
+        registry = json.load(handle)
+    if not isinstance(registry, dict) or not isinstance(registry.get("externalJourneys"), list):
+        raise ValueError(f"invalid external journey registry: {registry_path}")
+    return registry
+
+
+def gate_ids() -> set[str]:
+    try:
+        with GATES_CATALOG_PATH.open("r", encoding="utf-8") as handle:
+            catalog = json.load(handle)
+        return set((catalog.get("gates") or {}).keys())
+    except (OSError, json.JSONDecodeError):
+        return set()
+
+
+def discover(registry: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Enumerate every registered external journey with resolution readiness.
+
+    This is the deterministic answer to "which injected journeys exist": the
+    Acceptance agent runs ``--list`` during scope inventory instead of being
+    told a plugin path. A registry entry is always listed even when its external
+    checkout/manifest is not present on this machine (``manifestResolved=false``),
+    so omission is visible rather than silent.
+    """
+    registry = registry or load_registry()
+    known_gates = gate_ids()
+    report: list[dict[str, Any]] = []
+    for entry in registry.get("externalJourneys", []):
+        plugin = str(entry.get("plugin") or "")
+        manifest_path = resolve_manifest(plugin, None)
+        manifest: dict[str, Any] | None = None
+        manifest_ok = False
+        scenario_ids: list[str] = []
+        if manifest_path.is_file():
+            try:
+                manifest = load_manifest(manifest_path)
+                manifest_ok = True
+                scenario_ids = [str(s.get("id")) for s in manifest.get("scenarios", []) if s.get("id")]
+            except (ValueError, json.JSONDecodeError, OSError):
+                manifest = None
+        plugin_repo_root = manifest_path.resolve().parents[2] if manifest_ok else None
+        required_env = list(entry.get("requiredEnv") or [])
+        report.append({
+            "journeyId": entry.get("journeyId"),
+            "gateId": entry.get("gateId"),
+            "gateRegistered": entry.get("gateId") in known_gates if entry.get("gateId") else False,
+            "plugin": plugin,
+            "ownerRepository": entry.get("ownerRepository"),
+            "manifest": str(manifest_path),
+            "manifestResolved": manifest_ok,
+            "scenarios": scenario_ids or list(entry.get("scenarios") or []),
+            "defaultScenario": entry.get("defaultScenario"),
+            "requiredEnv": required_env,
+            "envPresent": {name: bool(os.environ.get(name)) for name in required_env},
+            "pluginRepoCommit": _git_commit(plugin_repo_root) if plugin_repo_root else "unknown",
+            "status": entry.get("status", "active"),
+            "proof": entry.get("proof"),
+        })
+    return report
+
+
 def latest_run_dir(acceptance_dir: Path) -> Path | None:
     env_dir = os.environ.get("JOURNEY_EVIDENCE_DIR", "").strip()
     if env_dir:
@@ -139,7 +208,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=int, default=0, help="override scenario timeout seconds")
     parser.add_argument("--resolve-only", action="store_true",
                         help="resolve and print the injection plan without executing the runner")
+    parser.add_argument("--list", action="store_true",
+                        help="enumerate all registered external journeys with resolution readiness")
     args = parser.parse_args(argv)
+
+    if args.list:
+        try:
+            report = discover()
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            _emit({"status": "BLOCKED", "reason": f"external journey registry unreadable: {exc}",
+                   "registry": str(REGISTRY_PATH)}, sys.stderr)
+            return 3
+        print(json.dumps({"registry": str(REGISTRY_PATH), "journeys": report},
+                         ensure_ascii=False, indent=2))
+        missing_gate = [j["journeyId"] for j in report if not j["gateRegistered"]]
+        if missing_gate:
+            print(f"EXTERNAL_JOURNEY_REGISTRY_WARNING gates missing in gates.yaml: {missing_gate}",
+                  file=sys.stderr)
+        return 0
 
     started = time.monotonic()
     try:

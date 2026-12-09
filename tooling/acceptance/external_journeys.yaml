@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "description": "Canonical registry of Acceptance Journeys owned by external plugin repositories. The Acceptance agent MUST enumerate this registry during scope inventory (alongside tooling/acceptance/gates.yaml and domains/index.yaml) so injected cross-repo journeys are never missed. The main repository only provides the generic injection entry; journey steps, runners and evidence live in the owner repository. Discovery command: python3 -m tooling.acceptance.gates.agent.external_plugin_journey --list",
+  "discovery": {
+    "adapter": "tooling/acceptance/gates/agent/external_plugin_journey.py",
+    "listCommand": "python3 -m tooling.acceptance.gates.agent.external_plugin_journey --list",
+    "contractDoc": "docs/architecture/engineering/acceptance/external-plugin-journeys.md"
+  },
+  "externalJourneys": [
+    {
+      "journeyId": "llmbox-dashboard-managed-lifecycle",
+      "gateId": "agent-provider-llmbox-journey",
+      "plugin": "llmbox",
+      "ownerRepository": "shuxian/peers-plugins",
+      "repositoryUrl": "http://10.37.246.80:3000/shuxian/peers-plugins",
+      "manifest": "llmbox/acceptance/journey.manifest.json",
+      "resolutionOrder": [
+        "--manifest <path>",
+        "PEERS_PLUGIN_JOURNEY_MANIFEST",
+        "PEERS_PLUGINS_HOME/<plugin>/acceptance/journey.manifest.json",
+        "<peers-touch-checkout>/../peers-plugins/<plugin>/acceptance/journey.manifest.json"
+      ],
+      "defaultScenario": "panel-lifecycle",
+      "scenarios": [
+        "panel-lifecycle",
+        "data-plane"
+      ],
+      "requiredEnv": [
+        "DASHBOARD_USERNAME",
+        "DASHBOARD_PASSWORD"
+      ],
+      "optionalEnv": [
+        "STATION_BASE_URL",
+        "PLUGIN_ZIP",
+        "CHROME_BIN",
+        "CDP_PORT",
+        "JOURNEY_EVIDENCE_DIR",
+        "LLMBOX_ACTOR_PTID"
+      ],
+      "sourceOfTruth": "Plugin repository runner + source-bound evidence; the main-repo gate is only the injection entry and must not be treated as product proof.",
+      "proof": {
+        "baselineDate": "2026-12-09",
+        "baselineProfile": "two / pt-station-two @ 10.37.118.48",
+        "baselineResult": "FUNCTIONAL_PASS real-browser 17/17, 0 page errors; post-cycle 10 models + glm-5.3-flash generation",
+        "baselineEvidence": "llmbox/acceptance/evidence/baseline-20261209-profile-two/",
+        "pluginRepoCommit": "5dea120a883fada0316185ba9cd859256314d939",
+        "mainRepoMerge": "peers-touch PR #10 squash 8f7cb3ff9def"
+      },
+      "status": "active"
+    }
+  ]
+}
