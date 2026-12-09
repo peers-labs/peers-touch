@@ -9,11 +9,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import uuid
 from unittest.mock import Mock, patch
 
 from tooling.acceptance.core.errors import BlockedError
-from tooling.acceptance.core.lease import source_lease_guarded_argv
+from tooling.acceptance.core.lease import (
+    source_lease_guarded_argv, _remote_git_source_lease_script,
+)
 from tooling.acceptance.core.provisioner import EnvironmentProvisioner
 from tooling.acceptance.core.provisioning import EnvironmentContract
 from tooling.acceptance.transports.ssh import (
@@ -35,6 +36,7 @@ class SourceConnectionTests(unittest.TestCase):
             "target": ssh_target_identity(SshTarget("host.example", "runner")),
             "pid": 123, "controlPath": "/tmp/private-owner/control",
             "resource": "test-source", "owner": "test-owner",
+            "deployPath": "station",
         }
         lease = Mock(resource="test-source", connection_descriptor=descriptor)
         environment = {
@@ -72,6 +74,7 @@ class SourceConnectionTests(unittest.TestCase):
             "target": ssh_target_identity(SshTarget("host.example", "runner")),
             "pid": 123, "controlPath": "/tmp/private-owner/control",
             "resource": "test-source", "owner": "test-owner",
+            "deployPath": "station",
         }
         lease = Mock(resource="test-source", connection_descriptor=descriptor)
         lease.release.side_effect = lambda: setattr(lease, "connection_descriptor", None)
@@ -136,6 +139,7 @@ class SourceConnectionTests(unittest.TestCase):
             descriptor = {
                 "target": ssh_target_identity(target), "pid": os.getpid(),
                 "controlPath": str(control), "resource": "test-source", "owner": "test-owner",
+                "deployPath": "station",
             }
             environment = {SSH_CONNECTIONS_ENV: json.dumps([descriptor])}
             transport = SshTransport(target, connection_environment=environment)
@@ -158,39 +162,48 @@ class SourceConnectionTests(unittest.TestCase):
                 listener.close()
 
     def test_remote_guard_rechecks_real_lock_and_exact_owner_each_operation(self) -> None:
-        import fcntl
-
-        resource = "guard-test-" + uuid.uuid4().hex
-        root = Path.home() / ".cache/peers-touch/source-leases"
-        root.mkdir(parents=True, exist_ok=True)
-        path = root / (resource + ".lock")
-
-        def invoke(owner: str) -> subprocess.CompletedProcess[str]:
-            argv = source_lease_guarded_argv(
-                resource, owner, (sys.executable, "-c", "print('executed')"),
-            )
-            return subprocess.run(
-                [sys.executable, *argv[1:]], capture_output=True, text=True,
-                timeout=5, check=False,
+        with tempfile.TemporaryDirectory() as directory:
+            environment = {**os.environ, "HOME": directory}
+            resource = "guard-test"
+            holder = subprocess.Popen(
+                ["/bin/sh", "-c", _remote_git_source_lease_script(
+                    resource, "actual-owner", "runtime/repo",
+                )], env=environment, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             )
 
-        try:
-            with path.open("x+", encoding="utf-8") as handle:
-                handle.write("actual-owner\n")
-                handle.flush()
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            def invoke(owner: str, selected_resource=resource, deploy_path="runtime/repo"):
+                argv = source_lease_guarded_argv(
+                    selected_resource, owner, deploy_path,
+                    (sys.executable, "-c", "print('executed')"),
+                )
+                return subprocess.run(
+                    [sys.executable, *argv[1:]], env=environment,
+                    capture_output=True, text=True, timeout=5, check=False,
+                )
+
+            try:
+                self.assertEqual(holder.stdout.readline().strip(), "READY")
                 accepted = invoke("actual-owner")
                 self.assertEqual(accepted.returncode, 0, accepted.stderr)
                 self.assertEqual(accepted.stdout.strip(), "executed")
                 mismatch = invoke("other-owner")
                 self.assertEqual(mismatch.returncode, 74)
                 self.assertEqual(mismatch.stdout, "")
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                self.assertEqual(invoke("actual-owner", "sibling-environment").returncode, 74)
+                self.assertEqual(invoke("actual-owner", deploy_path="runtime/other").returncode, 74)
+                holder.stdin.close()
+                holder.wait(timeout=5)
                 released = invoke("actual-owner")
                 self.assertEqual(released.returncode, 74)
                 self.assertEqual(released.stdout, "")
-        finally:
-            path.unlink(missing_ok=True)
+            finally:
+                if holder.poll() is None:
+                    holder.terminate()
+                    holder.wait(timeout=5)
+                for stream in (holder.stdin, holder.stdout, holder.stderr):
+                    if stream is not None and not stream.closed:
+                        stream.close()
 
     def test_same_host_connections_require_exact_deployment_resource(self) -> None:
         target = SshTarget("host.example", "runner")
@@ -211,6 +224,7 @@ class SourceConnectionTests(unittest.TestCase):
                         "controlPath": str(control),
                         "resource": resource,
                         "owner": f"owner-{index}",
+                        "deployPath": f"runtime/{resource}",
                     })
 
                 scenarios = (
@@ -254,8 +268,8 @@ class SourceConnectionTests(unittest.TestCase):
                         self.assertEqual(command[command.index("-S") + 1], expected["controlPath"])
                         self.assertIn("ProxyCommand=false", command)
                         self.assertEqual(
-                            shlex.split(command[-1])[3:5],
-                            [expected["resource"], expected["owner"]],
+                            shlex.split(command[-1])[3:6],
+                            [expected["resource"], expected["owner"], expected["deployPath"]],
                         )
             finally:
                 for listener in listeners:
