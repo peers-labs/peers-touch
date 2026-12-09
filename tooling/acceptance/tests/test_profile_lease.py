@@ -554,6 +554,8 @@ class RemoteGitSourceLeaseTests(unittest.TestCase):
         self,
         home: str,
         owner: str,
+        resource: str = "station-three",
+        deploy_path: str = "runtime/repo",
     ) -> subprocess.Popen[str]:
         environment = os.environ.copy()
         environment["HOME"] = home
@@ -561,7 +563,7 @@ class RemoteGitSourceLeaseTests(unittest.TestCase):
             [
                 "/bin/sh",
                 "-c",
-                _remote_git_source_lease_script("station-three", owner),
+                _remote_git_source_lease_script(resource, owner, deploy_path),
             ],
             env=environment,
             stdin=subprocess.PIPE,
@@ -587,21 +589,21 @@ class RemoteGitSourceLeaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             first = self._start_lease(directory, "first-owner")
             try:
-                lease_path = (
+                lease_paths = list((
                     Path(directory)
                     / ".cache"
                     / "peers-touch"
                     / "source-leases"
-                    / "station-three.lock"
-                )
-                self.assertTrue(lease_path.is_file())
+                ).glob("*.lock"))
+                self.assertEqual(len(lease_paths), 1)
                 competing = subprocess.run(
                     [
                         "/bin/sh",
                         "-c",
                         _remote_git_source_lease_script(
-                            "station-three",
+                            "different-environment",
                             "second-owner",
+                            "runtime/repo",
                         ),
                     ],
                     env={**os.environ, "HOME": directory},
@@ -621,6 +623,28 @@ class RemoteGitSourceLeaseTests(unittest.TestCase):
 
             replacement = self._start_lease(directory, "replacement-owner")
             self._release_process(replacement)
+
+    def test_checkout_alias_contends_but_distinct_checkout_remains_independent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            (home / "runtime/repo").mkdir(parents=True)
+            (home / "alias").symlink_to(home / "runtime/repo", target_is_directory=True)
+            first = self._start_lease(directory, "first-owner")
+            try:
+                blocked = subprocess.run(
+                    ["/bin/sh", "-c", _remote_git_source_lease_script(
+                        "different-environment", "alias-owner", "alias",
+                    )],
+                    env={**os.environ, "HOME": directory},
+                    input="", capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(blocked.returncode, 73, blocked.stderr)
+                independent = self._start_lease(
+                    directory, "independent-owner", deploy_path="runtime/other",
+                )
+                self._release_process(independent)
+            finally:
+                self._release_process(first)
 
     def test_remote_script_process_exit_releases_source_lease(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
