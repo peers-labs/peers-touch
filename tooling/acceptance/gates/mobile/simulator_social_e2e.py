@@ -42,6 +42,7 @@ from tooling.acceptance.core.redaction import redact_text
 from tooling.acceptance.drivers.dom import DOMObservation, DOM_OBSERVE, DOM_TARGET, observation_snapshot
 from tooling.acceptance.gates.chat.mixed_native_text import _exercise_typing
 from tooling.acceptance.gates.mobile.draft_restore import DraftRestoration, require_retained_drafts
+from tooling.acceptance.gates.mobile.native_typing_diagnostics import observe_native_typing
 from tooling.acceptance.fixtures.chat_native_actors import ACTOR_PASSWORD
 from tooling.acceptance.gates.mobile.messaging_journey import (
     MobileMessagingJourney,
@@ -5608,9 +5609,16 @@ return {query: arguments[0], messageIds: rows.map(n => n.dataset.resourceId), co
             ):
                 text = f"native-text-{journey_id}-{kind}-{direction}"
                 draft = f"unsent-{journey_id}-{kind}-{direction}"
-                self._write_chat_composer_draft(receiver, draft)
-                typing = self._exercise_chat_native_typing(
-                    sender, receiver, text=text, label=f"{kind} {direction}",
+                def exercise():
+                    self._write_chat_composer_draft(receiver, draft)
+                    return self._exercise_chat_native_typing(
+                        sender, receiver, text=text, label=f"{kind} {direction}",
+                    )
+
+                typing = observe_native_typing(
+                    artifacts=artifacts, sessions=(sender, receiver),
+                    path=f"diagnostics/typing-{kind}-{direction}.json",
+                    exercise=exercise,
                 )
                 self._write_chat_composer_draft(sender, text)
                 journey._wait_for_mobile_write_admission(
