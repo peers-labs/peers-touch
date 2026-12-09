@@ -2533,6 +2533,104 @@ func (ScheduledJobScheduleKind) EnumDescriptor() ([]byte, []int) {
 	return file_domain_agent_agent_proto_rawDescGZIP(), []int{42}
 }
 
+type ScheduledJobConversationMode int32
+
+const (
+	ScheduledJobConversationMode_SCHEDULED_JOB_CONVERSATION_MODE_UNSPECIFIED     ScheduledJobConversationMode = 0
+	ScheduledJobConversationMode_SCHEDULED_JOB_CONVERSATION_MODE_ATTACH_EXISTING ScheduledJobConversationMode = 1
+	ScheduledJobConversationMode_SCHEDULED_JOB_CONVERSATION_MODE_DEDICATED       ScheduledJobConversationMode = 2
+)
+
+// Enum value maps for ScheduledJobConversationMode.
+var (
+	ScheduledJobConversationMode_name = map[int32]string{
+		0: "SCHEDULED_JOB_CONVERSATION_MODE_UNSPECIFIED",
+		1: "SCHEDULED_JOB_CONVERSATION_MODE_ATTACH_EXISTING",
+		2: "SCHEDULED_JOB_CONVERSATION_MODE_DEDICATED",
+	}
+	ScheduledJobConversationMode_value = map[string]int32{
+		"SCHEDULED_JOB_CONVERSATION_MODE_UNSPECIFIED":     0,
+		"SCHEDULED_JOB_CONVERSATION_MODE_ATTACH_EXISTING": 1,
+		"SCHEDULED_JOB_CONVERSATION_MODE_DEDICATED":       2,
+	}
+)
+
+func (x ScheduledJobConversationMode) Enum() *ScheduledJobConversationMode {
+	p := new(ScheduledJobConversationMode)
+	*p = x
+	return p
+}
+
+func (x ScheduledJobConversationMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ScheduledJobConversationMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_domain_agent_agent_proto_enumTypes[43].Descriptor()
+}
+
+func (ScheduledJobConversationMode) Type() protoreflect.EnumType {
+	return &file_domain_agent_agent_proto_enumTypes[43]
+}
+
+func (x ScheduledJobConversationMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ScheduledJobConversationMode.Descriptor instead.
+func (ScheduledJobConversationMode) EnumDescriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{43}
+}
+
+type ScheduledJobOrigin int32
+
+const (
+	ScheduledJobOrigin_SCHEDULED_JOB_ORIGIN_UNSPECIFIED ScheduledJobOrigin = 0
+	ScheduledJobOrigin_SCHEDULED_JOB_ORIGIN_MANUAL      ScheduledJobOrigin = 1
+	ScheduledJobOrigin_SCHEDULED_JOB_ORIGIN_AGENT       ScheduledJobOrigin = 2
+)
+
+// Enum value maps for ScheduledJobOrigin.
+var (
+	ScheduledJobOrigin_name = map[int32]string{
+		0: "SCHEDULED_JOB_ORIGIN_UNSPECIFIED",
+		1: "SCHEDULED_JOB_ORIGIN_MANUAL",
+		2: "SCHEDULED_JOB_ORIGIN_AGENT",
+	}
+	ScheduledJobOrigin_value = map[string]int32{
+		"SCHEDULED_JOB_ORIGIN_UNSPECIFIED": 0,
+		"SCHEDULED_JOB_ORIGIN_MANUAL":      1,
+		"SCHEDULED_JOB_ORIGIN_AGENT":       2,
+	}
+)
+
+func (x ScheduledJobOrigin) Enum() *ScheduledJobOrigin {
+	p := new(ScheduledJobOrigin)
+	*p = x
+	return p
+}
+
+func (x ScheduledJobOrigin) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ScheduledJobOrigin) Descriptor() protoreflect.EnumDescriptor {
+	return file_domain_agent_agent_proto_enumTypes[44].Descriptor()
+}
+
+func (ScheduledJobOrigin) Type() protoreflect.EnumType {
+	return &file_domain_agent_agent_proto_enumTypes[44]
+}
+
+func (x ScheduledJobOrigin) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ScheduledJobOrigin.Descriptor instead.
+func (ScheduledJobOrigin) EnumDescriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{44}
+}
+
 type ScheduledJobRunStatus int32
 
 const (
@@ -2572,11 +2670,11 @@ func (x ScheduledJobRunStatus) String() string {
 }
 
 func (ScheduledJobRunStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_domain_agent_agent_proto_enumTypes[43].Descriptor()
+	return file_domain_agent_agent_proto_enumTypes[45].Descriptor()
 }
 
 func (ScheduledJobRunStatus) Type() protoreflect.EnumType {
-	return &file_domain_agent_agent_proto_enumTypes[43]
+	return &file_domain_agent_agent_proto_enumTypes[45]
 }
 
 func (x ScheduledJobRunStatus) Number() protoreflect.EnumNumber {
@@ -2585,7 +2683,56 @@ func (x ScheduledJobRunStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ScheduledJobRunStatus.Descriptor instead.
 func (ScheduledJobRunStatus) EnumDescriptor() ([]byte, []int) {
-	return file_domain_agent_agent_proto_rawDescGZIP(), []int{43}
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{45}
+}
+
+type ScheduledJobPendingReason int32
+
+const (
+	ScheduledJobPendingReason_SCHEDULED_JOB_PENDING_REASON_UNSPECIFIED       ScheduledJobPendingReason = 0
+	ScheduledJobPendingReason_SCHEDULED_JOB_PENDING_REASON_CONVERSATION_BUSY ScheduledJobPendingReason = 1
+	ScheduledJobPendingReason_SCHEDULED_JOB_PENDING_REASON_DEVICE_OFFLINE    ScheduledJobPendingReason = 2
+)
+
+// Enum value maps for ScheduledJobPendingReason.
+var (
+	ScheduledJobPendingReason_name = map[int32]string{
+		0: "SCHEDULED_JOB_PENDING_REASON_UNSPECIFIED",
+		1: "SCHEDULED_JOB_PENDING_REASON_CONVERSATION_BUSY",
+		2: "SCHEDULED_JOB_PENDING_REASON_DEVICE_OFFLINE",
+	}
+	ScheduledJobPendingReason_value = map[string]int32{
+		"SCHEDULED_JOB_PENDING_REASON_UNSPECIFIED":       0,
+		"SCHEDULED_JOB_PENDING_REASON_CONVERSATION_BUSY": 1,
+		"SCHEDULED_JOB_PENDING_REASON_DEVICE_OFFLINE":    2,
+	}
+)
+
+func (x ScheduledJobPendingReason) Enum() *ScheduledJobPendingReason {
+	p := new(ScheduledJobPendingReason)
+	*p = x
+	return p
+}
+
+func (x ScheduledJobPendingReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ScheduledJobPendingReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_domain_agent_agent_proto_enumTypes[46].Descriptor()
+}
+
+func (ScheduledJobPendingReason) Type() protoreflect.EnumType {
+	return &file_domain_agent_agent_proto_enumTypes[46]
+}
+
+func (x ScheduledJobPendingReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ScheduledJobPendingReason.Descriptor instead.
+func (ScheduledJobPendingReason) EnumDescriptor() ([]byte, []int) {
+	return file_domain_agent_agent_proto_rawDescGZIP(), []int{46}
 }
 
 type Turn struct {
@@ -20519,7 +20666,7 @@ type ScheduledJob struct {
 	RuntimeOverride *ScheduledRuntimeOverride `protobuf:"bytes,10,opt,name=runtime_override,json=runtimeOverride,proto3" json:"runtime_override,omitempty"`
 	DeleteAfterRun  bool                      `protobuf:"varint,11,opt,name=delete_after_run,json=deleteAfterRun,proto3" json:"delete_after_run,omitempty"`
 	Enabled         bool                      `protobuf:"varint,12,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	// Dedicated conversation that owns every turn triggered by this job.
+	// Owned existing or dedicated conversation containing every triggered turn.
 	ConversationId string                 `protobuf:"bytes,13,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
 	NextDueAt      *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=next_due_at,json=nextDueAt,proto3" json:"next_due_at,omitempty"`
 	LastRunAt      *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=last_run_at,json=lastRunAt,proto3" json:"last_run_at,omitempty"`
@@ -20528,8 +20675,11 @@ type ScheduledJob struct {
 	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt      *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	Revision       uint64                 `protobuf:"varint,20,opt,name=revision,proto3" json:"revision,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	Origin         *ScheduledJobOrigin    `protobuf:"varint,22,opt,name=origin,proto3,enum=peers_touch.model.agent.v1.ScheduledJobOrigin,oneof" json:"origin,omitempty"`
+	// Read-only projection of the original capability/workspace owner.
+	ExecutionLocation *NativeExecutionLocation `protobuf:"bytes,23,opt,name=execution_location,json=executionLocation,proto3" json:"execution_location,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ScheduledJob) Reset() {
@@ -20709,6 +20859,20 @@ func (x *ScheduledJob) GetRevision() uint64 {
 	return 0
 }
 
+func (x *ScheduledJob) GetOrigin() ScheduledJobOrigin {
+	if x != nil && x.Origin != nil {
+		return *x.Origin
+	}
+	return ScheduledJobOrigin_SCHEDULED_JOB_ORIGIN_UNSPECIFIED
+}
+
+func (x *ScheduledJob) GetExecutionLocation() *NativeExecutionLocation {
+	if x != nil {
+		return x.ExecutionLocation
+	}
+	return nil
+}
+
 type ScheduledJobRun struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	RunId          string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -20718,12 +20882,14 @@ type ScheduledJobRun struct {
 	TurnId         string                 `protobuf:"bytes,5,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
 	Status         ScheduledJobRunStatus  `protobuf:"varint,6,opt,name=status,proto3,enum=peers_touch.model.agent.v1.ScheduledJobRunStatus" json:"status,omitempty"`
 	// "schedule" for due sweeps, "manual" for explicit trigger.
-	Trigger       string                 `protobuf:"bytes,7,opt,name=trigger,proto3" json:"trigger,omitempty"`
-	ErrorMessage  string                 `protobuf:"bytes,8,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
-	ScheduledFor  *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=scheduled_for,json=scheduledFor,proto3" json:"scheduled_for,omitempty"`
-	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
-	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
-	DurationMs    int64                  `protobuf:"varint,12,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	Trigger       string                    `protobuf:"bytes,7,opt,name=trigger,proto3" json:"trigger,omitempty"`
+	ErrorMessage  string                    `protobuf:"bytes,8,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	ScheduledFor  *timestamppb.Timestamp    `protobuf:"bytes,9,opt,name=scheduled_for,json=scheduledFor,proto3" json:"scheduled_for,omitempty"`
+	StartedAt     *timestamppb.Timestamp    `protobuf:"bytes,10,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	FinishedAt    *timestamppb.Timestamp    `protobuf:"bytes,11,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	DurationMs    int64                     `protobuf:"varint,12,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	PendingReason ScheduledJobPendingReason `protobuf:"varint,13,opt,name=pending_reason,json=pendingReason,proto3,enum=peers_touch.model.agent.v1.ScheduledJobPendingReason" json:"pending_reason,omitempty"`
+	CreatedAt     *timestamppb.Timestamp    `protobuf:"bytes,14,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -20842,6 +21008,20 @@ func (x *ScheduledJobRun) GetDurationMs() int64 {
 	return 0
 }
 
+func (x *ScheduledJobRun) GetPendingReason() ScheduledJobPendingReason {
+	if x != nil {
+		return x.PendingReason
+	}
+	return ScheduledJobPendingReason_SCHEDULED_JOB_PENDING_REASON_UNSPECIFIED
+}
+
+func (x *ScheduledJobRun) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
 type CreateScheduledJobRequest struct {
 	state           protoimpl.MessageState    `protogen:"open.v1"`
 	AgentId         string                    `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
@@ -20857,8 +21037,13 @@ type CreateScheduledJobRequest struct {
 	DeleteAfterRun  bool                      `protobuf:"varint,11,opt,name=delete_after_run,json=deleteAfterRun,proto3" json:"delete_after_run,omitempty"`
 	Enabled         bool                      `protobuf:"varint,12,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	IdempotencyKey  string                    `protobuf:"bytes,9,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Omitted/UNSPECIFIED retains the existing dedicated-conversation behavior.
+	ConversationMode     *ScheduledJobConversationMode `protobuf:"varint,14,opt,name=conversation_mode,json=conversationMode,proto3,enum=peers_touch.model.agent.v1.ScheduledJobConversationMode,oneof" json:"conversation_mode,omitempty"`
+	TargetConversationId *string                       `protobuf:"bytes,15,opt,name=target_conversation_id,json=targetConversationId,proto3,oneof" json:"target_conversation_id,omitempty"`
+	// Current signed client session, verified by Station. Never an executor override.
+	ClientCapabilitySessionId *string `protobuf:"bytes,16,opt,name=client_capability_session_id,json=clientCapabilitySessionId,proto3,oneof" json:"client_capability_session_id,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *CreateScheduledJobRequest) Reset() {
@@ -20978,6 +21163,27 @@ func (x *CreateScheduledJobRequest) GetEnabled() bool {
 func (x *CreateScheduledJobRequest) GetIdempotencyKey() string {
 	if x != nil {
 		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *CreateScheduledJobRequest) GetConversationMode() ScheduledJobConversationMode {
+	if x != nil && x.ConversationMode != nil {
+		return *x.ConversationMode
+	}
+	return ScheduledJobConversationMode_SCHEDULED_JOB_CONVERSATION_MODE_UNSPECIFIED
+}
+
+func (x *CreateScheduledJobRequest) GetTargetConversationId() string {
+	if x != nil && x.TargetConversationId != nil {
+		return *x.TargetConversationId
+	}
+	return ""
+}
+
+func (x *CreateScheduledJobRequest) GetClientCapabilitySessionId() string {
+	if x != nil && x.ClientCapabilitySessionId != nil {
+		return *x.ClientCapabilitySessionId
 	}
 	return ""
 }
@@ -23619,7 +23825,7 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x06_modelB\v\n" +
 	"\t_providerB\t\n" +
 	"\a_effortB\x0e\n" +
-	"\f_timeout_sec\"\xf4\x06\n" +
+	"\f_timeout_sec\"\xb0\b\n" +
 	"\fScheduledJob\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12\x12\n" +
@@ -23646,7 +23852,10 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"created_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1a\n" +
-	"\brevision\x18\x14 \x01(\x04R\brevision\"\x80\x04\n" +
+	"\brevision\x18\x14 \x01(\x04R\brevision\x12K\n" +
+	"\x06origin\x18\x16 \x01(\x0e2..peers_touch.model.agent.v1.ScheduledJobOriginH\x00R\x06origin\x88\x01\x01\x12b\n" +
+	"\x12execution_location\x18\x17 \x01(\v23.peers_touch.model.agent.v1.NativeExecutionLocationR\x11executionLocationB\t\n" +
+	"\a_origin\"\x99\x05\n" +
 	"\x0fScheduledJobRun\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x15\n" +
 	"\x06job_id\x18\x02 \x01(\tR\x05jobId\x12\x19\n" +
@@ -23663,7 +23872,10 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\vfinished_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x12\x1f\n" +
 	"\vduration_ms\x18\f \x01(\x03R\n" +
-	"durationMs\"\xa0\x04\n" +
+	"durationMs\x12\\\n" +
+	"\x0epending_reason\x18\r \x01(\x0e25.peers_touch.model.agent.v1.ScheduledJobPendingReasonR\rpendingReason\x129\n" +
+	"\n" +
+	"created_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xdf\x06\n" +
 	"\x19CreateScheduledJobRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -23678,7 +23890,13 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	" \x01(\v24.peers_touch.model.agent.v1.ScheduledRuntimeOverrideR\x0fruntimeOverride\x12(\n" +
 	"\x10delete_after_run\x18\v \x01(\bR\x0edeleteAfterRun\x12\x18\n" +
 	"\aenabled\x18\f \x01(\bR\aenabled\x12'\n" +
-	"\x0fidempotency_key\x18\t \x01(\tR\x0eidempotencyKey\"\x81\x01\n" +
+	"\x0fidempotency_key\x18\t \x01(\tR\x0eidempotencyKey\x12j\n" +
+	"\x11conversation_mode\x18\x0e \x01(\x0e28.peers_touch.model.agent.v1.ScheduledJobConversationModeH\x00R\x10conversationMode\x88\x01\x01\x129\n" +
+	"\x16target_conversation_id\x18\x0f \x01(\tH\x01R\x14targetConversationId\x88\x01\x01\x12D\n" +
+	"\x1cclient_capability_session_id\x18\x10 \x01(\tH\x02R\x19clientCapabilitySessionId\x88\x01\x01B\x14\n" +
+	"\x12_conversation_modeB\x19\n" +
+	"\x17_target_conversation_idB\x1f\n" +
+	"\x1d_client_capability_session_id\"\x81\x01\n" +
 	"\x1aCreateScheduledJobResponse\x12:\n" +
 	"\x03job\x18\x01 \x01(\v2(.peers_touch.model.agent.v1.ScheduledJobR\x03job\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\"\xfa\x05\n" +
@@ -24053,13 +24271,25 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"'SCHEDULED_JOB_SCHEDULE_KIND_UNSPECIFIED\x10\x00\x12$\n" +
 	" SCHEDULED_JOB_SCHEDULE_KIND_CRON\x10\x01\x12(\n" +
 	"$SCHEDULED_JOB_SCHEDULE_KIND_INTERVAL\x10\x02\x12$\n" +
-	" SCHEDULED_JOB_SCHEDULE_KIND_ONCE\x10\x03*\xd8\x01\n" +
+	" SCHEDULED_JOB_SCHEDULE_KIND_ONCE\x10\x03*\xb3\x01\n" +
+	"\x1cScheduledJobConversationMode\x12/\n" +
+	"+SCHEDULED_JOB_CONVERSATION_MODE_UNSPECIFIED\x10\x00\x123\n" +
+	"/SCHEDULED_JOB_CONVERSATION_MODE_ATTACH_EXISTING\x10\x01\x12-\n" +
+	")SCHEDULED_JOB_CONVERSATION_MODE_DEDICATED\x10\x02*{\n" +
+	"\x12ScheduledJobOrigin\x12$\n" +
+	" SCHEDULED_JOB_ORIGIN_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bSCHEDULED_JOB_ORIGIN_MANUAL\x10\x01\x12\x1e\n" +
+	"\x1aSCHEDULED_JOB_ORIGIN_AGENT\x10\x02*\xd8\x01\n" +
 	"\x15ScheduledJobRunStatus\x12(\n" +
 	"$SCHEDULED_JOB_RUN_STATUS_UNSPECIFIED\x10\x00\x12$\n" +
 	" SCHEDULED_JOB_RUN_STATUS_PENDING\x10\x01\x12$\n" +
 	" SCHEDULED_JOB_RUN_STATUS_RUNNING\x10\x02\x12$\n" +
 	" SCHEDULED_JOB_RUN_STATUS_SUCCESS\x10\x03\x12#\n" +
-	"\x1fSCHEDULED_JOB_RUN_STATUS_FAILED\x10\x04BKZIgithub.com/peers-labs/peers-touch/station/app/subserver/agent/model;modelb\x06proto3"
+	"\x1fSCHEDULED_JOB_RUN_STATUS_FAILED\x10\x04*\xae\x01\n" +
+	"\x19ScheduledJobPendingReason\x12,\n" +
+	"(SCHEDULED_JOB_PENDING_REASON_UNSPECIFIED\x10\x00\x122\n" +
+	".SCHEDULED_JOB_PENDING_REASON_CONVERSATION_BUSY\x10\x01\x12/\n" +
+	"+SCHEDULED_JOB_PENDING_REASON_DEVICE_OFFLINE\x10\x02BKZIgithub.com/peers-labs/peers-touch/station/app/subserver/agent/model;modelb\x06proto3"
 
 var (
 	file_domain_agent_agent_proto_rawDescOnce sync.Once
@@ -24073,7 +24303,7 @@ func file_domain_agent_agent_proto_rawDescGZIP() []byte {
 	return file_domain_agent_agent_proto_rawDescData
 }
 
-var file_domain_agent_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 44)
+var file_domain_agent_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 47)
 var file_domain_agent_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 238)
 var file_domain_agent_agent_proto_goTypes = []any{
 	(TurnStatus)(0),                                       // 0: peers_touch.model.agent.v1.TurnStatus
@@ -24119,587 +24349,595 @@ var file_domain_agent_agent_proto_goTypes = []any{
 	(ClientCapabilityLeaseRevokeReason)(0),                // 40: peers_touch.model.agent.v1.ClientCapabilityLeaseRevokeReason
 	(ClientCapabilityReceiptErrorCode)(0),                 // 41: peers_touch.model.agent.v1.ClientCapabilityReceiptErrorCode
 	(ScheduledJobScheduleKind)(0),                         // 42: peers_touch.model.agent.v1.ScheduledJobScheduleKind
-	(ScheduledJobRunStatus)(0),                            // 43: peers_touch.model.agent.v1.ScheduledJobRunStatus
-	(*Turn)(nil),                                          // 44: peers_touch.model.agent.v1.Turn
-	(*BrowserArtifactSource)(nil),                         // 45: peers_touch.model.agent.v1.BrowserArtifactSource
-	(*ToolArtifactSource)(nil),                            // 46: peers_touch.model.agent.v1.ToolArtifactSource
-	(*NativeArtifactSource)(nil),                          // 47: peers_touch.model.agent.v1.NativeArtifactSource
-	(*ToolResultResource)(nil),                            // 48: peers_touch.model.agent.v1.ToolResultResource
-	(*ToolResultContent)(nil),                             // 49: peers_touch.model.agent.v1.ToolResultContent
-	(*ToolResultContents)(nil),                            // 50: peers_touch.model.agent.v1.ToolResultContents
-	(*TurnArtifactLocator)(nil),                           // 51: peers_touch.model.agent.v1.TurnArtifactLocator
-	(*ArtifactResource)(nil),                              // 52: peers_touch.model.agent.v1.ArtifactResource
-	(*ArtifactResourceBundle)(nil),                        // 53: peers_touch.model.agent.v1.ArtifactResourceBundle
-	(*ArtifactResourceBody)(nil),                          // 54: peers_touch.model.agent.v1.ArtifactResourceBody
-	(*TurnArtifact)(nil),                                  // 55: peers_touch.model.agent.v1.TurnArtifact
-	(*ListTurnArtifactsRequest)(nil),                      // 56: peers_touch.model.agent.v1.ListTurnArtifactsRequest
-	(*ListTurnArtifactsResponse)(nil),                     // 57: peers_touch.model.agent.v1.ListTurnArtifactsResponse
-	(*RetryNativeArtifactCaptureRequest)(nil),             // 58: peers_touch.model.agent.v1.RetryNativeArtifactCaptureRequest
-	(*RetryNativeArtifactCaptureResponse)(nil),            // 59: peers_touch.model.agent.v1.RetryNativeArtifactCaptureResponse
-	(*GetTurnArtifactRequest)(nil),                        // 60: peers_touch.model.agent.v1.GetTurnArtifactRequest
-	(*GetTurnArtifactResponse)(nil),                       // 61: peers_touch.model.agent.v1.GetTurnArtifactResponse
-	(*PrepareTurnArtifactUploadRequest)(nil),              // 62: peers_touch.model.agent.v1.PrepareTurnArtifactUploadRequest
-	(*PrepareTurnArtifactUploadResponse)(nil),             // 63: peers_touch.model.agent.v1.PrepareTurnArtifactUploadResponse
-	(*CompleteTurnArtifactUploadRequest)(nil),             // 64: peers_touch.model.agent.v1.CompleteTurnArtifactUploadRequest
-	(*CompleteTurnArtifactUploadResponse)(nil),            // 65: peers_touch.model.agent.v1.CompleteTurnArtifactUploadResponse
-	(*GetTurnArtifactDownloadRequest)(nil),                // 66: peers_touch.model.agent.v1.GetTurnArtifactDownloadRequest
-	(*GetTurnArtifactDownloadResponse)(nil),               // 67: peers_touch.model.agent.v1.GetTurnArtifactDownloadResponse
-	(*LogicalArtifact)(nil),                               // 68: peers_touch.model.agent.v1.LogicalArtifact
-	(*ArtifactVersion)(nil),                               // 69: peers_touch.model.agent.v1.ArtifactVersion
-	(*ArtifactFeedback)(nil),                              // 70: peers_touch.model.agent.v1.ArtifactFeedback
-	(*ArtifactCheck)(nil),                                 // 71: peers_touch.model.agent.v1.ArtifactCheck
-	(*ArtifactAcceptance)(nil),                            // 72: peers_touch.model.agent.v1.ArtifactAcceptance
-	(*ClaimArtifactVersionRequest)(nil),                   // 73: peers_touch.model.agent.v1.ClaimArtifactVersionRequest
-	(*ClaimArtifactVersionResponse)(nil),                  // 74: peers_touch.model.agent.v1.ClaimArtifactVersionResponse
-	(*ListTaskArtifactsRequest)(nil),                      // 75: peers_touch.model.agent.v1.ListTaskArtifactsRequest
-	(*ListTaskArtifactsResponse)(nil),                     // 76: peers_touch.model.agent.v1.ListTaskArtifactsResponse
-	(*ListArtifactVersionsRequest)(nil),                   // 77: peers_touch.model.agent.v1.ListArtifactVersionsRequest
-	(*ListArtifactVersionsResponse)(nil),                  // 78: peers_touch.model.agent.v1.ListArtifactVersionsResponse
-	(*GetArtifactVersionBodyRequest)(nil),                 // 79: peers_touch.model.agent.v1.GetArtifactVersionBodyRequest
-	(*GetArtifactVersionBodyResponse)(nil),                // 80: peers_touch.model.agent.v1.GetArtifactVersionBodyResponse
-	(*SubmitArtifactFeedbackRequest)(nil),                 // 81: peers_touch.model.agent.v1.SubmitArtifactFeedbackRequest
-	(*SubmitArtifactFeedbackResponse)(nil),                // 82: peers_touch.model.agent.v1.SubmitArtifactFeedbackResponse
-	(*ListArtifactFeedbackRequest)(nil),                   // 83: peers_touch.model.agent.v1.ListArtifactFeedbackRequest
-	(*ListArtifactFeedbackResponse)(nil),                  // 84: peers_touch.model.agent.v1.ListArtifactFeedbackResponse
-	(*RecordArtifactCheckRequest)(nil),                    // 85: peers_touch.model.agent.v1.RecordArtifactCheckRequest
-	(*RecordArtifactCheckResponse)(nil),                   // 86: peers_touch.model.agent.v1.RecordArtifactCheckResponse
-	(*ListArtifactChecksRequest)(nil),                     // 87: peers_touch.model.agent.v1.ListArtifactChecksRequest
-	(*ListArtifactChecksResponse)(nil),                    // 88: peers_touch.model.agent.v1.ListArtifactChecksResponse
-	(*AcceptArtifactVersionRequest)(nil),                  // 89: peers_touch.model.agent.v1.AcceptArtifactVersionRequest
-	(*AcceptArtifactVersionResponse)(nil),                 // 90: peers_touch.model.agent.v1.AcceptArtifactVersionResponse
-	(*ListArtifactAcceptancesRequest)(nil),                // 91: peers_touch.model.agent.v1.ListArtifactAcceptancesRequest
-	(*ListArtifactAcceptancesResponse)(nil),               // 92: peers_touch.model.agent.v1.ListArtifactAcceptancesResponse
-	(*ToolCallRecord)(nil),                                // 93: peers_touch.model.agent.v1.ToolCallRecord
-	(*ProviderCallRecord)(nil),                            // 94: peers_touch.model.agent.v1.ProviderCallRecord
-	(*TurnTrace)(nil),                                     // 95: peers_touch.model.agent.v1.TurnTrace
-	(*ClassifiedErrorEvent)(nil),                          // 96: peers_touch.model.agent.v1.ClassifiedErrorEvent
-	(*CompressionEvent)(nil),                              // 97: peers_touch.model.agent.v1.CompressionEvent
-	(*DelegationResult)(nil),                              // 98: peers_touch.model.agent.v1.DelegationResult
-	(*Conversation)(nil),                                  // 99: peers_touch.model.agent.v1.Conversation
-	(*AgentThread)(nil),                                   // 100: peers_touch.model.agent.v1.AgentThread
-	(*CreateThreadRequest)(nil),                           // 101: peers_touch.model.agent.v1.CreateThreadRequest
-	(*CreateThreadResponse)(nil),                          // 102: peers_touch.model.agent.v1.CreateThreadResponse
-	(*ListThreadsRequest)(nil),                            // 103: peers_touch.model.agent.v1.ListThreadsRequest
-	(*ListThreadsResponse)(nil),                           // 104: peers_touch.model.agent.v1.ListThreadsResponse
-	(*ListThreadMessagesRequest)(nil),                     // 105: peers_touch.model.agent.v1.ListThreadMessagesRequest
-	(*ListThreadMessagesResponse)(nil),                    // 106: peers_touch.model.agent.v1.ListThreadMessagesResponse
-	(*Agent)(nil),                                         // 107: peers_touch.model.agent.v1.Agent
-	(*ListAgentsRequest)(nil),                             // 108: peers_touch.model.agent.v1.ListAgentsRequest
-	(*ListAgentsResponse)(nil),                            // 109: peers_touch.model.agent.v1.ListAgentsResponse
-	(*GetAgentRequest)(nil),                               // 110: peers_touch.model.agent.v1.GetAgentRequest
-	(*GetAgentResponse)(nil),                              // 111: peers_touch.model.agent.v1.GetAgentResponse
-	(*CreateAgentRequest)(nil),                            // 112: peers_touch.model.agent.v1.CreateAgentRequest
-	(*CreateAgentResponse)(nil),                           // 113: peers_touch.model.agent.v1.CreateAgentResponse
-	(*UpdateAgentRequest)(nil),                            // 114: peers_touch.model.agent.v1.UpdateAgentRequest
-	(*UpdateAgentResponse)(nil),                           // 115: peers_touch.model.agent.v1.UpdateAgentResponse
-	(*DeleteAgentRequest)(nil),                            // 116: peers_touch.model.agent.v1.DeleteAgentRequest
-	(*PreviewAgentDeletionRequest)(nil),                   // 117: peers_touch.model.agent.v1.PreviewAgentDeletionRequest
-	(*AgentDeletionImpact)(nil),                           // 118: peers_touch.model.agent.v1.AgentDeletionImpact
-	(*PreviewAgentDeletionResponse)(nil),                  // 119: peers_touch.model.agent.v1.PreviewAgentDeletionResponse
-	(*DeleteAgentResponse)(nil),                           // 120: peers_touch.model.agent.v1.DeleteAgentResponse
-	(*KnowledgeResource)(nil),                             // 121: peers_touch.model.agent.v1.KnowledgeResource
-	(*KnowledgeChunkReference)(nil),                       // 122: peers_touch.model.agent.v1.KnowledgeChunkReference
-	(*AgentMessage)(nil),                                  // 123: peers_touch.model.agent.v1.AgentMessage
-	(*ExecuteTurnRequest)(nil),                            // 124: peers_touch.model.agent.v1.ExecuteTurnRequest
-	(*ExecuteTurnResponse)(nil),                           // 125: peers_touch.model.agent.v1.ExecuteTurnResponse
-	(*TurnDirection)(nil),                                 // 126: peers_touch.model.agent.v1.TurnDirection
-	(*SubmitTurnDirectionRequest)(nil),                    // 127: peers_touch.model.agent.v1.SubmitTurnDirectionRequest
-	(*SubmitTurnDirectionResponse)(nil),                   // 128: peers_touch.model.agent.v1.SubmitTurnDirectionResponse
-	(*ListTurnDirectionsRequest)(nil),                     // 129: peers_touch.model.agent.v1.ListTurnDirectionsRequest
-	(*ListTurnDirectionsResponse)(nil),                    // 130: peers_touch.model.agent.v1.ListTurnDirectionsResponse
-	(*CancelTurnDirectionRequest)(nil),                    // 131: peers_touch.model.agent.v1.CancelTurnDirectionRequest
-	(*CancelTurnDirectionResponse)(nil),                   // 132: peers_touch.model.agent.v1.CancelTurnDirectionResponse
-	(*TurnTraceEntry)(nil),                                // 133: peers_touch.model.agent.v1.TurnTraceEntry
-	(*ListTurnTracesRequest)(nil),                         // 134: peers_touch.model.agent.v1.ListTurnTracesRequest
-	(*ListTurnTracesResponse)(nil),                        // 135: peers_touch.model.agent.v1.ListTurnTracesResponse
-	(*GetTurnTraceRequest)(nil),                           // 136: peers_touch.model.agent.v1.GetTurnTraceRequest
-	(*GetTurnTraceResponse)(nil),                          // 137: peers_touch.model.agent.v1.GetTurnTraceResponse
-	(*ClientCapabilitySession)(nil),                       // 138: peers_touch.model.agent.v1.ClientCapabilitySession
-	(*ListClientCapabilitySessionsRequest)(nil),           // 139: peers_touch.model.agent.v1.ListClientCapabilitySessionsRequest
-	(*ListClientCapabilitySessionsResponse)(nil),          // 140: peers_touch.model.agent.v1.ListClientCapabilitySessionsResponse
-	(*ListConversationsRequest)(nil),                      // 141: peers_touch.model.agent.v1.ListConversationsRequest
-	(*ListConversationsResponse)(nil),                     // 142: peers_touch.model.agent.v1.ListConversationsResponse
-	(*GetConversationRequest)(nil),                        // 143: peers_touch.model.agent.v1.GetConversationRequest
-	(*GetConversationResponse)(nil),                       // 144: peers_touch.model.agent.v1.GetConversationResponse
-	(*CreateConversationRequest)(nil),                     // 145: peers_touch.model.agent.v1.CreateConversationRequest
-	(*CreateConversationResponse)(nil),                    // 146: peers_touch.model.agent.v1.CreateConversationResponse
-	(*UpdateConversationRequest)(nil),                     // 147: peers_touch.model.agent.v1.UpdateConversationRequest
-	(*UpdateConversationResponse)(nil),                    // 148: peers_touch.model.agent.v1.UpdateConversationResponse
-	(*ArchiveConversationRequest)(nil),                    // 149: peers_touch.model.agent.v1.ArchiveConversationRequest
-	(*ArchiveConversationResponse)(nil),                   // 150: peers_touch.model.agent.v1.ArchiveConversationResponse
-	(*RestoreConversationRequest)(nil),                    // 151: peers_touch.model.agent.v1.RestoreConversationRequest
-	(*RestoreConversationResponse)(nil),                   // 152: peers_touch.model.agent.v1.RestoreConversationResponse
-	(*ListMessagesRequest)(nil),                           // 153: peers_touch.model.agent.v1.ListMessagesRequest
-	(*ListMessagesResponse)(nil),                          // 154: peers_touch.model.agent.v1.ListMessagesResponse
-	(*AgentDefinition)(nil),                               // 155: peers_touch.model.agent.v1.AgentDefinition
-	(*ConversationRuntimeBinding)(nil),                    // 156: peers_touch.model.agent.v1.ConversationRuntimeBinding
-	(*ConversationNativeRuntimeBinding)(nil),              // 157: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding
-	(*NativeExecutionLocation)(nil),                       // 158: peers_touch.model.agent.v1.NativeExecutionLocation
-	(*RuntimeCapability)(nil),                             // 159: peers_touch.model.agent.v1.RuntimeCapability
-	(*RuntimeInputCapabilities)(nil),                      // 160: peers_touch.model.agent.v1.RuntimeInputCapabilities
-	(*RuntimeOutputCapabilities)(nil),                     // 161: peers_touch.model.agent.v1.RuntimeOutputCapabilities
-	(*RuntimeExecutionCapabilities)(nil),                  // 162: peers_touch.model.agent.v1.RuntimeExecutionCapabilities
-	(*RuntimeAgenticCapabilities)(nil),                    // 163: peers_touch.model.agent.v1.RuntimeAgenticCapabilities
-	(*RuntimeCapabilityLimits)(nil),                       // 164: peers_touch.model.agent.v1.RuntimeCapabilityLimits
-	(*RuntimeCapabilityProvenance)(nil),                   // 165: peers_touch.model.agent.v1.RuntimeCapabilityProvenance
-	(*RuntimeCapabilitySnapshot)(nil),                     // 166: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot
-	(*RuntimeSnapshot)(nil),                               // 167: peers_touch.model.agent.v1.RuntimeSnapshot
-	(*ToolApprovalRecoverySnapshot)(nil),                  // 168: peers_touch.model.agent.v1.ToolApprovalRecoverySnapshot
-	(*DeniedToolIdentity)(nil),                            // 169: peers_touch.model.agent.v1.DeniedToolIdentity
-	(*RuntimeBudget)(nil),                                 // 170: peers_touch.model.agent.v1.RuntimeBudget
-	(*AgentAttachmentSource)(nil),                         // 171: peers_touch.model.agent.v1.AgentAttachmentSource
-	(*AgentAttachmentRef)(nil),                            // 172: peers_touch.model.agent.v1.AgentAttachmentRef
-	(*CanonicalAgentMessage)(nil),                         // 173: peers_touch.model.agent.v1.CanonicalAgentMessage
-	(*AgentTurn)(nil),                                     // 174: peers_touch.model.agent.v1.AgentTurn
-	(*TurnQueueEntry)(nil),                                // 175: peers_touch.model.agent.v1.TurnQueueEntry
-	(*TurnAdmission)(nil),                                 // 176: peers_touch.model.agent.v1.TurnAdmission
-	(*TurnAttempt)(nil),                                   // 177: peers_touch.model.agent.v1.TurnAttempt
-	(*ContextSegment)(nil),                                // 178: peers_touch.model.agent.v1.ContextSegment
-	(*ContextLedger)(nil),                                 // 179: peers_touch.model.agent.v1.ContextLedger
-	(*TurnAttributionEntry)(nil),                          // 180: peers_touch.model.agent.v1.TurnAttributionEntry
-	(*TurnAttributionProjection)(nil),                     // 181: peers_touch.model.agent.v1.TurnAttributionProjection
-	(*GetTurnAttributionsRequest)(nil),                    // 182: peers_touch.model.agent.v1.GetTurnAttributionsRequest
-	(*GetTurnAttributionsResponse)(nil),                   // 183: peers_touch.model.agent.v1.GetTurnAttributionsResponse
-	(*CapabilityConstraints)(nil),                         // 184: peers_touch.model.agent.v1.CapabilityConstraints
-	(*ClientCapability)(nil),                              // 185: peers_touch.model.agent.v1.ClientCapability
-	(*ClientCapabilityLease)(nil),                         // 186: peers_touch.model.agent.v1.ClientCapabilityLease
-	(*ClientResourceRef)(nil),                             // 187: peers_touch.model.agent.v1.ClientResourceRef
-	(*ReceiptRecoveryCredential)(nil),                     // 188: peers_touch.model.agent.v1.ReceiptRecoveryCredential
-	(*ReceiptRecoveryScopePayload)(nil),                   // 189: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload
-	(*AgentHookToolInput)(nil),                            // 190: peers_touch.model.agent.v1.AgentHookToolInput
-	(*ClientCapabilityRequest)(nil),                       // 191: peers_touch.model.agent.v1.ClientCapabilityRequest
-	(*ReceiptRecoveryProof)(nil),                          // 192: peers_touch.model.agent.v1.ReceiptRecoveryProof
-	(*ReceiptRecoverySigningPayload)(nil),                 // 193: peers_touch.model.agent.v1.ReceiptRecoverySigningPayload
-	(*ToolExecutionFailure)(nil),                          // 194: peers_touch.model.agent.v1.ToolExecutionFailure
-	(*ClientCapabilityReceipt)(nil),                       // 195: peers_touch.model.agent.v1.ClientCapabilityReceipt
-	(*ClientCapabilityCommandProof)(nil),                  // 196: peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	(*ClientCapabilityCommandSigningPayload)(nil),         // 197: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload
-	(*ClientCapabilityAdvertisement)(nil),                 // 198: peers_touch.model.agent.v1.ClientCapabilityAdvertisement
-	(*RegisterClientCapabilityLeaseRequest)(nil),          // 199: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest
-	(*RegisterClientCapabilityLeaseResponse)(nil),         // 200: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse
-	(*RenewClientCapabilityLeaseRequest)(nil),             // 201: peers_touch.model.agent.v1.RenewClientCapabilityLeaseRequest
-	(*RenewClientCapabilityLeaseResponse)(nil),            // 202: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse
-	(*RevokeClientCapabilityLeaseRequest)(nil),            // 203: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest
-	(*RevokeClientCapabilityLeaseResponse)(nil),           // 204: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse
-	(*PullClientCapabilityRequestsRequest)(nil),           // 205: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest
-	(*ClientCapabilityExecutionState)(nil),                // 206: peers_touch.model.agent.v1.ClientCapabilityExecutionState
-	(*ClientCapabilityExecutionControl)(nil),              // 207: peers_touch.model.agent.v1.ClientCapabilityExecutionControl
-	(*PullClientCapabilityRequestsResponse)(nil),          // 208: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse
-	(*NativeRuntimePipeObservation)(nil),                  // 209: peers_touch.model.agent.v1.NativeRuntimePipeObservation
-	(*NativeRuntimePipeFrame)(nil),                        // 210: peers_touch.model.agent.v1.NativeRuntimePipeFrame
-	(*DeclareClientResourceGrantsRequest)(nil),            // 211: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest
-	(*DeclareClientResourceGrantsResponse)(nil),           // 212: peers_touch.model.agent.v1.DeclareClientResourceGrantsResponse
-	(*SubmitClientCapabilityReceiptRequest)(nil),          // 213: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest
-	(*SubmitClientCapabilityReceiptResponse)(nil),         // 214: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse
-	(*SubmitClientCapabilityRecoveryReceiptRequest)(nil),  // 215: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptRequest
-	(*SubmitClientCapabilityRecoveryReceiptResponse)(nil), // 216: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptResponse
-	(*ToolCall)(nil),                                      // 217: peers_touch.model.agent.v1.ToolCall
-	(*TurnUsage)(nil),                                     // 218: peers_touch.model.agent.v1.TurnUsage
-	(*TurnFeedback)(nil),                                  // 219: peers_touch.model.agent.v1.TurnFeedback
-	(*TurnDiagnosticMessageFact)(nil),                     // 220: peers_touch.model.agent.v1.TurnDiagnosticMessageFact
-	(*TurnDiagnosticToolFact)(nil),                        // 221: peers_touch.model.agent.v1.TurnDiagnosticToolFact
-	(*TurnDiagnosticReplay)(nil),                          // 222: peers_touch.model.agent.v1.TurnDiagnosticReplay
-	(*ListTurnFeedbackRequest)(nil),                       // 223: peers_touch.model.agent.v1.ListTurnFeedbackRequest
-	(*ListTurnFeedbackResponse)(nil),                      // 224: peers_touch.model.agent.v1.ListTurnFeedbackResponse
-	(*ExportTurnDiagnosticsRequest)(nil),                  // 225: peers_touch.model.agent.v1.ExportTurnDiagnosticsRequest
-	(*ExportTurnDiagnosticsResponse)(nil),                 // 226: peers_touch.model.agent.v1.ExportTurnDiagnosticsResponse
-	(*SubmitTurnRequest)(nil),                             // 227: peers_touch.model.agent.v1.SubmitTurnRequest
-	(*SubmitTurnResponse)(nil),                            // 228: peers_touch.model.agent.v1.SubmitTurnResponse
-	(*ListQueuedTurnsRequest)(nil),                        // 229: peers_touch.model.agent.v1.ListQueuedTurnsRequest
-	(*ListQueuedTurnsResponse)(nil),                       // 230: peers_touch.model.agent.v1.ListQueuedTurnsResponse
-	(*CancelQueuedTurnRequest)(nil),                       // 231: peers_touch.model.agent.v1.CancelQueuedTurnRequest
-	(*CancelQueuedTurnResponse)(nil),                      // 232: peers_touch.model.agent.v1.CancelQueuedTurnResponse
-	(*EditQueuedTurnRequest)(nil),                         // 233: peers_touch.model.agent.v1.EditQueuedTurnRequest
-	(*EditQueuedTurnResponse)(nil),                        // 234: peers_touch.model.agent.v1.EditQueuedTurnResponse
-	(*CancelTurnRequest)(nil),                             // 235: peers_touch.model.agent.v1.CancelTurnRequest
-	(*CancelTurnResponse)(nil),                            // 236: peers_touch.model.agent.v1.CancelTurnResponse
-	(*RetryTurnRequest)(nil),                              // 237: peers_touch.model.agent.v1.RetryTurnRequest
-	(*RetryTurnResponse)(nil),                             // 238: peers_touch.model.agent.v1.RetryTurnResponse
-	(*RegenerateTurnRequest)(nil),                         // 239: peers_touch.model.agent.v1.RegenerateTurnRequest
-	(*RegenerateTurnResponse)(nil),                        // 240: peers_touch.model.agent.v1.RegenerateTurnResponse
-	(*EditAndResendRequest)(nil),                          // 241: peers_touch.model.agent.v1.EditAndResendRequest
-	(*EditAndResendResponse)(nil),                         // 242: peers_touch.model.agent.v1.EditAndResendResponse
-	(*SelectActiveBranchRequest)(nil),                     // 243: peers_touch.model.agent.v1.SelectActiveBranchRequest
-	(*SelectActiveBranchResponse)(nil),                    // 244: peers_touch.model.agent.v1.SelectActiveBranchResponse
-	(*TombstoneMessageRequest)(nil),                       // 245: peers_touch.model.agent.v1.TombstoneMessageRequest
-	(*TombstoneMessageResponse)(nil),                      // 246: peers_touch.model.agent.v1.TombstoneMessageResponse
-	(*ResetConversationRuntimeRequest)(nil),               // 247: peers_touch.model.agent.v1.ResetConversationRuntimeRequest
-	(*ResetConversationRuntimeResponse)(nil),              // 248: peers_touch.model.agent.v1.ResetConversationRuntimeResponse
-	(*SchedulerStartRequest)(nil),                         // 249: peers_touch.model.agent.v1.SchedulerStartRequest
-	(*SchedulerStartResponse)(nil),                        // 250: peers_touch.model.agent.v1.SchedulerStartResponse
-	(*SchedulerStopRequest)(nil),                          // 251: peers_touch.model.agent.v1.SchedulerStopRequest
-	(*SchedulerStopResponse)(nil),                         // 252: peers_touch.model.agent.v1.SchedulerStopResponse
-	(*SchedulerStatusRequest)(nil),                        // 253: peers_touch.model.agent.v1.SchedulerStatusRequest
-	(*SchedulerStatusResponse)(nil),                       // 254: peers_touch.model.agent.v1.SchedulerStatusResponse
-	(*SchedulerAddJobRequest)(nil),                        // 255: peers_touch.model.agent.v1.SchedulerAddJobRequest
-	(*SchedulerAddJobResponse)(nil),                       // 256: peers_touch.model.agent.v1.SchedulerAddJobResponse
-	(*GetGrowthSnapshotRequest)(nil),                      // 257: peers_touch.model.agent.v1.GetGrowthSnapshotRequest
-	(*GetGrowthSnapshotResponse)(nil),                     // 258: peers_touch.model.agent.v1.GetGrowthSnapshotResponse
-	(*RecordFeedbackRequest)(nil),                         // 259: peers_touch.model.agent.v1.RecordFeedbackRequest
-	(*RecordFeedbackResponse)(nil),                        // 260: peers_touch.model.agent.v1.RecordFeedbackResponse
-	(*ScheduledRuntimeOverride)(nil),                      // 261: peers_touch.model.agent.v1.ScheduledRuntimeOverride
-	(*ScheduledJob)(nil),                                  // 262: peers_touch.model.agent.v1.ScheduledJob
-	(*ScheduledJobRun)(nil),                               // 263: peers_touch.model.agent.v1.ScheduledJobRun
-	(*CreateScheduledJobRequest)(nil),                     // 264: peers_touch.model.agent.v1.CreateScheduledJobRequest
-	(*CreateScheduledJobResponse)(nil),                    // 265: peers_touch.model.agent.v1.CreateScheduledJobResponse
-	(*UpdateScheduledJobRequest)(nil),                     // 266: peers_touch.model.agent.v1.UpdateScheduledJobRequest
-	(*UpdateScheduledJobResponse)(nil),                    // 267: peers_touch.model.agent.v1.UpdateScheduledJobResponse
-	(*DeleteScheduledJobRequest)(nil),                     // 268: peers_touch.model.agent.v1.DeleteScheduledJobRequest
-	(*DeleteScheduledJobResponse)(nil),                    // 269: peers_touch.model.agent.v1.DeleteScheduledJobResponse
-	(*ListScheduledJobsRequest)(nil),                      // 270: peers_touch.model.agent.v1.ListScheduledJobsRequest
-	(*ListScheduledJobsResponse)(nil),                     // 271: peers_touch.model.agent.v1.ListScheduledJobsResponse
-	(*ToggleScheduledJobRequest)(nil),                     // 272: peers_touch.model.agent.v1.ToggleScheduledJobRequest
-	(*ToggleScheduledJobResponse)(nil),                    // 273: peers_touch.model.agent.v1.ToggleScheduledJobResponse
-	(*TriggerScheduledJobRequest)(nil),                    // 274: peers_touch.model.agent.v1.TriggerScheduledJobRequest
-	(*TriggerScheduledJobResponse)(nil),                   // 275: peers_touch.model.agent.v1.TriggerScheduledJobResponse
-	(*ListScheduledJobRunsRequest)(nil),                   // 276: peers_touch.model.agent.v1.ListScheduledJobRunsRequest
-	(*ListScheduledJobRunsResponse)(nil),                  // 277: peers_touch.model.agent.v1.ListScheduledJobRunsResponse
-	(*QuickCompletionRequest)(nil),                        // 278: peers_touch.model.agent.v1.QuickCompletionRequest
-	(*QuickCompletionResponse)(nil),                       // 279: peers_touch.model.agent.v1.QuickCompletionResponse
-	nil,                                                   // 280: peers_touch.model.agent.v1.Conversation.MetaEntry
-	nil,                                                   // 281: peers_touch.model.agent.v1.UpdateConversationRequest.MetaEntry
-	(*timestamppb.Timestamp)(nil),                         // 282: google.protobuf.Timestamp
-	(*ExecutionSelection)(nil),                            // 283: peers_touch.model.agent.v1.ExecutionSelection
-	(*TerminalProcessSource)(nil),                         // 284: peers_touch.model.agent.v1.TerminalProcessSource
-	(*AgentHookSnapshot)(nil),                             // 285: peers_touch.model.agent.v1.AgentHookSnapshot
-	(*TerminalProcessObservation)(nil),                    // 286: peers_touch.model.agent.v1.TerminalProcessObservation
-	(*TerminalProcessControl)(nil),                        // 287: peers_touch.model.agent.v1.TerminalProcessControl
+	(ScheduledJobConversationMode)(0),                     // 43: peers_touch.model.agent.v1.ScheduledJobConversationMode
+	(ScheduledJobOrigin)(0),                               // 44: peers_touch.model.agent.v1.ScheduledJobOrigin
+	(ScheduledJobRunStatus)(0),                            // 45: peers_touch.model.agent.v1.ScheduledJobRunStatus
+	(ScheduledJobPendingReason)(0),                        // 46: peers_touch.model.agent.v1.ScheduledJobPendingReason
+	(*Turn)(nil),                                          // 47: peers_touch.model.agent.v1.Turn
+	(*BrowserArtifactSource)(nil),                         // 48: peers_touch.model.agent.v1.BrowserArtifactSource
+	(*ToolArtifactSource)(nil),                            // 49: peers_touch.model.agent.v1.ToolArtifactSource
+	(*NativeArtifactSource)(nil),                          // 50: peers_touch.model.agent.v1.NativeArtifactSource
+	(*ToolResultResource)(nil),                            // 51: peers_touch.model.agent.v1.ToolResultResource
+	(*ToolResultContent)(nil),                             // 52: peers_touch.model.agent.v1.ToolResultContent
+	(*ToolResultContents)(nil),                            // 53: peers_touch.model.agent.v1.ToolResultContents
+	(*TurnArtifactLocator)(nil),                           // 54: peers_touch.model.agent.v1.TurnArtifactLocator
+	(*ArtifactResource)(nil),                              // 55: peers_touch.model.agent.v1.ArtifactResource
+	(*ArtifactResourceBundle)(nil),                        // 56: peers_touch.model.agent.v1.ArtifactResourceBundle
+	(*ArtifactResourceBody)(nil),                          // 57: peers_touch.model.agent.v1.ArtifactResourceBody
+	(*TurnArtifact)(nil),                                  // 58: peers_touch.model.agent.v1.TurnArtifact
+	(*ListTurnArtifactsRequest)(nil),                      // 59: peers_touch.model.agent.v1.ListTurnArtifactsRequest
+	(*ListTurnArtifactsResponse)(nil),                     // 60: peers_touch.model.agent.v1.ListTurnArtifactsResponse
+	(*RetryNativeArtifactCaptureRequest)(nil),             // 61: peers_touch.model.agent.v1.RetryNativeArtifactCaptureRequest
+	(*RetryNativeArtifactCaptureResponse)(nil),            // 62: peers_touch.model.agent.v1.RetryNativeArtifactCaptureResponse
+	(*GetTurnArtifactRequest)(nil),                        // 63: peers_touch.model.agent.v1.GetTurnArtifactRequest
+	(*GetTurnArtifactResponse)(nil),                       // 64: peers_touch.model.agent.v1.GetTurnArtifactResponse
+	(*PrepareTurnArtifactUploadRequest)(nil),              // 65: peers_touch.model.agent.v1.PrepareTurnArtifactUploadRequest
+	(*PrepareTurnArtifactUploadResponse)(nil),             // 66: peers_touch.model.agent.v1.PrepareTurnArtifactUploadResponse
+	(*CompleteTurnArtifactUploadRequest)(nil),             // 67: peers_touch.model.agent.v1.CompleteTurnArtifactUploadRequest
+	(*CompleteTurnArtifactUploadResponse)(nil),            // 68: peers_touch.model.agent.v1.CompleteTurnArtifactUploadResponse
+	(*GetTurnArtifactDownloadRequest)(nil),                // 69: peers_touch.model.agent.v1.GetTurnArtifactDownloadRequest
+	(*GetTurnArtifactDownloadResponse)(nil),               // 70: peers_touch.model.agent.v1.GetTurnArtifactDownloadResponse
+	(*LogicalArtifact)(nil),                               // 71: peers_touch.model.agent.v1.LogicalArtifact
+	(*ArtifactVersion)(nil),                               // 72: peers_touch.model.agent.v1.ArtifactVersion
+	(*ArtifactFeedback)(nil),                              // 73: peers_touch.model.agent.v1.ArtifactFeedback
+	(*ArtifactCheck)(nil),                                 // 74: peers_touch.model.agent.v1.ArtifactCheck
+	(*ArtifactAcceptance)(nil),                            // 75: peers_touch.model.agent.v1.ArtifactAcceptance
+	(*ClaimArtifactVersionRequest)(nil),                   // 76: peers_touch.model.agent.v1.ClaimArtifactVersionRequest
+	(*ClaimArtifactVersionResponse)(nil),                  // 77: peers_touch.model.agent.v1.ClaimArtifactVersionResponse
+	(*ListTaskArtifactsRequest)(nil),                      // 78: peers_touch.model.agent.v1.ListTaskArtifactsRequest
+	(*ListTaskArtifactsResponse)(nil),                     // 79: peers_touch.model.agent.v1.ListTaskArtifactsResponse
+	(*ListArtifactVersionsRequest)(nil),                   // 80: peers_touch.model.agent.v1.ListArtifactVersionsRequest
+	(*ListArtifactVersionsResponse)(nil),                  // 81: peers_touch.model.agent.v1.ListArtifactVersionsResponse
+	(*GetArtifactVersionBodyRequest)(nil),                 // 82: peers_touch.model.agent.v1.GetArtifactVersionBodyRequest
+	(*GetArtifactVersionBodyResponse)(nil),                // 83: peers_touch.model.agent.v1.GetArtifactVersionBodyResponse
+	(*SubmitArtifactFeedbackRequest)(nil),                 // 84: peers_touch.model.agent.v1.SubmitArtifactFeedbackRequest
+	(*SubmitArtifactFeedbackResponse)(nil),                // 85: peers_touch.model.agent.v1.SubmitArtifactFeedbackResponse
+	(*ListArtifactFeedbackRequest)(nil),                   // 86: peers_touch.model.agent.v1.ListArtifactFeedbackRequest
+	(*ListArtifactFeedbackResponse)(nil),                  // 87: peers_touch.model.agent.v1.ListArtifactFeedbackResponse
+	(*RecordArtifactCheckRequest)(nil),                    // 88: peers_touch.model.agent.v1.RecordArtifactCheckRequest
+	(*RecordArtifactCheckResponse)(nil),                   // 89: peers_touch.model.agent.v1.RecordArtifactCheckResponse
+	(*ListArtifactChecksRequest)(nil),                     // 90: peers_touch.model.agent.v1.ListArtifactChecksRequest
+	(*ListArtifactChecksResponse)(nil),                    // 91: peers_touch.model.agent.v1.ListArtifactChecksResponse
+	(*AcceptArtifactVersionRequest)(nil),                  // 92: peers_touch.model.agent.v1.AcceptArtifactVersionRequest
+	(*AcceptArtifactVersionResponse)(nil),                 // 93: peers_touch.model.agent.v1.AcceptArtifactVersionResponse
+	(*ListArtifactAcceptancesRequest)(nil),                // 94: peers_touch.model.agent.v1.ListArtifactAcceptancesRequest
+	(*ListArtifactAcceptancesResponse)(nil),               // 95: peers_touch.model.agent.v1.ListArtifactAcceptancesResponse
+	(*ToolCallRecord)(nil),                                // 96: peers_touch.model.agent.v1.ToolCallRecord
+	(*ProviderCallRecord)(nil),                            // 97: peers_touch.model.agent.v1.ProviderCallRecord
+	(*TurnTrace)(nil),                                     // 98: peers_touch.model.agent.v1.TurnTrace
+	(*ClassifiedErrorEvent)(nil),                          // 99: peers_touch.model.agent.v1.ClassifiedErrorEvent
+	(*CompressionEvent)(nil),                              // 100: peers_touch.model.agent.v1.CompressionEvent
+	(*DelegationResult)(nil),                              // 101: peers_touch.model.agent.v1.DelegationResult
+	(*Conversation)(nil),                                  // 102: peers_touch.model.agent.v1.Conversation
+	(*AgentThread)(nil),                                   // 103: peers_touch.model.agent.v1.AgentThread
+	(*CreateThreadRequest)(nil),                           // 104: peers_touch.model.agent.v1.CreateThreadRequest
+	(*CreateThreadResponse)(nil),                          // 105: peers_touch.model.agent.v1.CreateThreadResponse
+	(*ListThreadsRequest)(nil),                            // 106: peers_touch.model.agent.v1.ListThreadsRequest
+	(*ListThreadsResponse)(nil),                           // 107: peers_touch.model.agent.v1.ListThreadsResponse
+	(*ListThreadMessagesRequest)(nil),                     // 108: peers_touch.model.agent.v1.ListThreadMessagesRequest
+	(*ListThreadMessagesResponse)(nil),                    // 109: peers_touch.model.agent.v1.ListThreadMessagesResponse
+	(*Agent)(nil),                                         // 110: peers_touch.model.agent.v1.Agent
+	(*ListAgentsRequest)(nil),                             // 111: peers_touch.model.agent.v1.ListAgentsRequest
+	(*ListAgentsResponse)(nil),                            // 112: peers_touch.model.agent.v1.ListAgentsResponse
+	(*GetAgentRequest)(nil),                               // 113: peers_touch.model.agent.v1.GetAgentRequest
+	(*GetAgentResponse)(nil),                              // 114: peers_touch.model.agent.v1.GetAgentResponse
+	(*CreateAgentRequest)(nil),                            // 115: peers_touch.model.agent.v1.CreateAgentRequest
+	(*CreateAgentResponse)(nil),                           // 116: peers_touch.model.agent.v1.CreateAgentResponse
+	(*UpdateAgentRequest)(nil),                            // 117: peers_touch.model.agent.v1.UpdateAgentRequest
+	(*UpdateAgentResponse)(nil),                           // 118: peers_touch.model.agent.v1.UpdateAgentResponse
+	(*DeleteAgentRequest)(nil),                            // 119: peers_touch.model.agent.v1.DeleteAgentRequest
+	(*PreviewAgentDeletionRequest)(nil),                   // 120: peers_touch.model.agent.v1.PreviewAgentDeletionRequest
+	(*AgentDeletionImpact)(nil),                           // 121: peers_touch.model.agent.v1.AgentDeletionImpact
+	(*PreviewAgentDeletionResponse)(nil),                  // 122: peers_touch.model.agent.v1.PreviewAgentDeletionResponse
+	(*DeleteAgentResponse)(nil),                           // 123: peers_touch.model.agent.v1.DeleteAgentResponse
+	(*KnowledgeResource)(nil),                             // 124: peers_touch.model.agent.v1.KnowledgeResource
+	(*KnowledgeChunkReference)(nil),                       // 125: peers_touch.model.agent.v1.KnowledgeChunkReference
+	(*AgentMessage)(nil),                                  // 126: peers_touch.model.agent.v1.AgentMessage
+	(*ExecuteTurnRequest)(nil),                            // 127: peers_touch.model.agent.v1.ExecuteTurnRequest
+	(*ExecuteTurnResponse)(nil),                           // 128: peers_touch.model.agent.v1.ExecuteTurnResponse
+	(*TurnDirection)(nil),                                 // 129: peers_touch.model.agent.v1.TurnDirection
+	(*SubmitTurnDirectionRequest)(nil),                    // 130: peers_touch.model.agent.v1.SubmitTurnDirectionRequest
+	(*SubmitTurnDirectionResponse)(nil),                   // 131: peers_touch.model.agent.v1.SubmitTurnDirectionResponse
+	(*ListTurnDirectionsRequest)(nil),                     // 132: peers_touch.model.agent.v1.ListTurnDirectionsRequest
+	(*ListTurnDirectionsResponse)(nil),                    // 133: peers_touch.model.agent.v1.ListTurnDirectionsResponse
+	(*CancelTurnDirectionRequest)(nil),                    // 134: peers_touch.model.agent.v1.CancelTurnDirectionRequest
+	(*CancelTurnDirectionResponse)(nil),                   // 135: peers_touch.model.agent.v1.CancelTurnDirectionResponse
+	(*TurnTraceEntry)(nil),                                // 136: peers_touch.model.agent.v1.TurnTraceEntry
+	(*ListTurnTracesRequest)(nil),                         // 137: peers_touch.model.agent.v1.ListTurnTracesRequest
+	(*ListTurnTracesResponse)(nil),                        // 138: peers_touch.model.agent.v1.ListTurnTracesResponse
+	(*GetTurnTraceRequest)(nil),                           // 139: peers_touch.model.agent.v1.GetTurnTraceRequest
+	(*GetTurnTraceResponse)(nil),                          // 140: peers_touch.model.agent.v1.GetTurnTraceResponse
+	(*ClientCapabilitySession)(nil),                       // 141: peers_touch.model.agent.v1.ClientCapabilitySession
+	(*ListClientCapabilitySessionsRequest)(nil),           // 142: peers_touch.model.agent.v1.ListClientCapabilitySessionsRequest
+	(*ListClientCapabilitySessionsResponse)(nil),          // 143: peers_touch.model.agent.v1.ListClientCapabilitySessionsResponse
+	(*ListConversationsRequest)(nil),                      // 144: peers_touch.model.agent.v1.ListConversationsRequest
+	(*ListConversationsResponse)(nil),                     // 145: peers_touch.model.agent.v1.ListConversationsResponse
+	(*GetConversationRequest)(nil),                        // 146: peers_touch.model.agent.v1.GetConversationRequest
+	(*GetConversationResponse)(nil),                       // 147: peers_touch.model.agent.v1.GetConversationResponse
+	(*CreateConversationRequest)(nil),                     // 148: peers_touch.model.agent.v1.CreateConversationRequest
+	(*CreateConversationResponse)(nil),                    // 149: peers_touch.model.agent.v1.CreateConversationResponse
+	(*UpdateConversationRequest)(nil),                     // 150: peers_touch.model.agent.v1.UpdateConversationRequest
+	(*UpdateConversationResponse)(nil),                    // 151: peers_touch.model.agent.v1.UpdateConversationResponse
+	(*ArchiveConversationRequest)(nil),                    // 152: peers_touch.model.agent.v1.ArchiveConversationRequest
+	(*ArchiveConversationResponse)(nil),                   // 153: peers_touch.model.agent.v1.ArchiveConversationResponse
+	(*RestoreConversationRequest)(nil),                    // 154: peers_touch.model.agent.v1.RestoreConversationRequest
+	(*RestoreConversationResponse)(nil),                   // 155: peers_touch.model.agent.v1.RestoreConversationResponse
+	(*ListMessagesRequest)(nil),                           // 156: peers_touch.model.agent.v1.ListMessagesRequest
+	(*ListMessagesResponse)(nil),                          // 157: peers_touch.model.agent.v1.ListMessagesResponse
+	(*AgentDefinition)(nil),                               // 158: peers_touch.model.agent.v1.AgentDefinition
+	(*ConversationRuntimeBinding)(nil),                    // 159: peers_touch.model.agent.v1.ConversationRuntimeBinding
+	(*ConversationNativeRuntimeBinding)(nil),              // 160: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding
+	(*NativeExecutionLocation)(nil),                       // 161: peers_touch.model.agent.v1.NativeExecutionLocation
+	(*RuntimeCapability)(nil),                             // 162: peers_touch.model.agent.v1.RuntimeCapability
+	(*RuntimeInputCapabilities)(nil),                      // 163: peers_touch.model.agent.v1.RuntimeInputCapabilities
+	(*RuntimeOutputCapabilities)(nil),                     // 164: peers_touch.model.agent.v1.RuntimeOutputCapabilities
+	(*RuntimeExecutionCapabilities)(nil),                  // 165: peers_touch.model.agent.v1.RuntimeExecutionCapabilities
+	(*RuntimeAgenticCapabilities)(nil),                    // 166: peers_touch.model.agent.v1.RuntimeAgenticCapabilities
+	(*RuntimeCapabilityLimits)(nil),                       // 167: peers_touch.model.agent.v1.RuntimeCapabilityLimits
+	(*RuntimeCapabilityProvenance)(nil),                   // 168: peers_touch.model.agent.v1.RuntimeCapabilityProvenance
+	(*RuntimeCapabilitySnapshot)(nil),                     // 169: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot
+	(*RuntimeSnapshot)(nil),                               // 170: peers_touch.model.agent.v1.RuntimeSnapshot
+	(*ToolApprovalRecoverySnapshot)(nil),                  // 171: peers_touch.model.agent.v1.ToolApprovalRecoverySnapshot
+	(*DeniedToolIdentity)(nil),                            // 172: peers_touch.model.agent.v1.DeniedToolIdentity
+	(*RuntimeBudget)(nil),                                 // 173: peers_touch.model.agent.v1.RuntimeBudget
+	(*AgentAttachmentSource)(nil),                         // 174: peers_touch.model.agent.v1.AgentAttachmentSource
+	(*AgentAttachmentRef)(nil),                            // 175: peers_touch.model.agent.v1.AgentAttachmentRef
+	(*CanonicalAgentMessage)(nil),                         // 176: peers_touch.model.agent.v1.CanonicalAgentMessage
+	(*AgentTurn)(nil),                                     // 177: peers_touch.model.agent.v1.AgentTurn
+	(*TurnQueueEntry)(nil),                                // 178: peers_touch.model.agent.v1.TurnQueueEntry
+	(*TurnAdmission)(nil),                                 // 179: peers_touch.model.agent.v1.TurnAdmission
+	(*TurnAttempt)(nil),                                   // 180: peers_touch.model.agent.v1.TurnAttempt
+	(*ContextSegment)(nil),                                // 181: peers_touch.model.agent.v1.ContextSegment
+	(*ContextLedger)(nil),                                 // 182: peers_touch.model.agent.v1.ContextLedger
+	(*TurnAttributionEntry)(nil),                          // 183: peers_touch.model.agent.v1.TurnAttributionEntry
+	(*TurnAttributionProjection)(nil),                     // 184: peers_touch.model.agent.v1.TurnAttributionProjection
+	(*GetTurnAttributionsRequest)(nil),                    // 185: peers_touch.model.agent.v1.GetTurnAttributionsRequest
+	(*GetTurnAttributionsResponse)(nil),                   // 186: peers_touch.model.agent.v1.GetTurnAttributionsResponse
+	(*CapabilityConstraints)(nil),                         // 187: peers_touch.model.agent.v1.CapabilityConstraints
+	(*ClientCapability)(nil),                              // 188: peers_touch.model.agent.v1.ClientCapability
+	(*ClientCapabilityLease)(nil),                         // 189: peers_touch.model.agent.v1.ClientCapabilityLease
+	(*ClientResourceRef)(nil),                             // 190: peers_touch.model.agent.v1.ClientResourceRef
+	(*ReceiptRecoveryCredential)(nil),                     // 191: peers_touch.model.agent.v1.ReceiptRecoveryCredential
+	(*ReceiptRecoveryScopePayload)(nil),                   // 192: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload
+	(*AgentHookToolInput)(nil),                            // 193: peers_touch.model.agent.v1.AgentHookToolInput
+	(*ClientCapabilityRequest)(nil),                       // 194: peers_touch.model.agent.v1.ClientCapabilityRequest
+	(*ReceiptRecoveryProof)(nil),                          // 195: peers_touch.model.agent.v1.ReceiptRecoveryProof
+	(*ReceiptRecoverySigningPayload)(nil),                 // 196: peers_touch.model.agent.v1.ReceiptRecoverySigningPayload
+	(*ToolExecutionFailure)(nil),                          // 197: peers_touch.model.agent.v1.ToolExecutionFailure
+	(*ClientCapabilityReceipt)(nil),                       // 198: peers_touch.model.agent.v1.ClientCapabilityReceipt
+	(*ClientCapabilityCommandProof)(nil),                  // 199: peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	(*ClientCapabilityCommandSigningPayload)(nil),         // 200: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload
+	(*ClientCapabilityAdvertisement)(nil),                 // 201: peers_touch.model.agent.v1.ClientCapabilityAdvertisement
+	(*RegisterClientCapabilityLeaseRequest)(nil),          // 202: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest
+	(*RegisterClientCapabilityLeaseResponse)(nil),         // 203: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse
+	(*RenewClientCapabilityLeaseRequest)(nil),             // 204: peers_touch.model.agent.v1.RenewClientCapabilityLeaseRequest
+	(*RenewClientCapabilityLeaseResponse)(nil),            // 205: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse
+	(*RevokeClientCapabilityLeaseRequest)(nil),            // 206: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest
+	(*RevokeClientCapabilityLeaseResponse)(nil),           // 207: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse
+	(*PullClientCapabilityRequestsRequest)(nil),           // 208: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest
+	(*ClientCapabilityExecutionState)(nil),                // 209: peers_touch.model.agent.v1.ClientCapabilityExecutionState
+	(*ClientCapabilityExecutionControl)(nil),              // 210: peers_touch.model.agent.v1.ClientCapabilityExecutionControl
+	(*PullClientCapabilityRequestsResponse)(nil),          // 211: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse
+	(*NativeRuntimePipeObservation)(nil),                  // 212: peers_touch.model.agent.v1.NativeRuntimePipeObservation
+	(*NativeRuntimePipeFrame)(nil),                        // 213: peers_touch.model.agent.v1.NativeRuntimePipeFrame
+	(*DeclareClientResourceGrantsRequest)(nil),            // 214: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest
+	(*DeclareClientResourceGrantsResponse)(nil),           // 215: peers_touch.model.agent.v1.DeclareClientResourceGrantsResponse
+	(*SubmitClientCapabilityReceiptRequest)(nil),          // 216: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest
+	(*SubmitClientCapabilityReceiptResponse)(nil),         // 217: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse
+	(*SubmitClientCapabilityRecoveryReceiptRequest)(nil),  // 218: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptRequest
+	(*SubmitClientCapabilityRecoveryReceiptResponse)(nil), // 219: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptResponse
+	(*ToolCall)(nil),                                      // 220: peers_touch.model.agent.v1.ToolCall
+	(*TurnUsage)(nil),                                     // 221: peers_touch.model.agent.v1.TurnUsage
+	(*TurnFeedback)(nil),                                  // 222: peers_touch.model.agent.v1.TurnFeedback
+	(*TurnDiagnosticMessageFact)(nil),                     // 223: peers_touch.model.agent.v1.TurnDiagnosticMessageFact
+	(*TurnDiagnosticToolFact)(nil),                        // 224: peers_touch.model.agent.v1.TurnDiagnosticToolFact
+	(*TurnDiagnosticReplay)(nil),                          // 225: peers_touch.model.agent.v1.TurnDiagnosticReplay
+	(*ListTurnFeedbackRequest)(nil),                       // 226: peers_touch.model.agent.v1.ListTurnFeedbackRequest
+	(*ListTurnFeedbackResponse)(nil),                      // 227: peers_touch.model.agent.v1.ListTurnFeedbackResponse
+	(*ExportTurnDiagnosticsRequest)(nil),                  // 228: peers_touch.model.agent.v1.ExportTurnDiagnosticsRequest
+	(*ExportTurnDiagnosticsResponse)(nil),                 // 229: peers_touch.model.agent.v1.ExportTurnDiagnosticsResponse
+	(*SubmitTurnRequest)(nil),                             // 230: peers_touch.model.agent.v1.SubmitTurnRequest
+	(*SubmitTurnResponse)(nil),                            // 231: peers_touch.model.agent.v1.SubmitTurnResponse
+	(*ListQueuedTurnsRequest)(nil),                        // 232: peers_touch.model.agent.v1.ListQueuedTurnsRequest
+	(*ListQueuedTurnsResponse)(nil),                       // 233: peers_touch.model.agent.v1.ListQueuedTurnsResponse
+	(*CancelQueuedTurnRequest)(nil),                       // 234: peers_touch.model.agent.v1.CancelQueuedTurnRequest
+	(*CancelQueuedTurnResponse)(nil),                      // 235: peers_touch.model.agent.v1.CancelQueuedTurnResponse
+	(*EditQueuedTurnRequest)(nil),                         // 236: peers_touch.model.agent.v1.EditQueuedTurnRequest
+	(*EditQueuedTurnResponse)(nil),                        // 237: peers_touch.model.agent.v1.EditQueuedTurnResponse
+	(*CancelTurnRequest)(nil),                             // 238: peers_touch.model.agent.v1.CancelTurnRequest
+	(*CancelTurnResponse)(nil),                            // 239: peers_touch.model.agent.v1.CancelTurnResponse
+	(*RetryTurnRequest)(nil),                              // 240: peers_touch.model.agent.v1.RetryTurnRequest
+	(*RetryTurnResponse)(nil),                             // 241: peers_touch.model.agent.v1.RetryTurnResponse
+	(*RegenerateTurnRequest)(nil),                         // 242: peers_touch.model.agent.v1.RegenerateTurnRequest
+	(*RegenerateTurnResponse)(nil),                        // 243: peers_touch.model.agent.v1.RegenerateTurnResponse
+	(*EditAndResendRequest)(nil),                          // 244: peers_touch.model.agent.v1.EditAndResendRequest
+	(*EditAndResendResponse)(nil),                         // 245: peers_touch.model.agent.v1.EditAndResendResponse
+	(*SelectActiveBranchRequest)(nil),                     // 246: peers_touch.model.agent.v1.SelectActiveBranchRequest
+	(*SelectActiveBranchResponse)(nil),                    // 247: peers_touch.model.agent.v1.SelectActiveBranchResponse
+	(*TombstoneMessageRequest)(nil),                       // 248: peers_touch.model.agent.v1.TombstoneMessageRequest
+	(*TombstoneMessageResponse)(nil),                      // 249: peers_touch.model.agent.v1.TombstoneMessageResponse
+	(*ResetConversationRuntimeRequest)(nil),               // 250: peers_touch.model.agent.v1.ResetConversationRuntimeRequest
+	(*ResetConversationRuntimeResponse)(nil),              // 251: peers_touch.model.agent.v1.ResetConversationRuntimeResponse
+	(*SchedulerStartRequest)(nil),                         // 252: peers_touch.model.agent.v1.SchedulerStartRequest
+	(*SchedulerStartResponse)(nil),                        // 253: peers_touch.model.agent.v1.SchedulerStartResponse
+	(*SchedulerStopRequest)(nil),                          // 254: peers_touch.model.agent.v1.SchedulerStopRequest
+	(*SchedulerStopResponse)(nil),                         // 255: peers_touch.model.agent.v1.SchedulerStopResponse
+	(*SchedulerStatusRequest)(nil),                        // 256: peers_touch.model.agent.v1.SchedulerStatusRequest
+	(*SchedulerStatusResponse)(nil),                       // 257: peers_touch.model.agent.v1.SchedulerStatusResponse
+	(*SchedulerAddJobRequest)(nil),                        // 258: peers_touch.model.agent.v1.SchedulerAddJobRequest
+	(*SchedulerAddJobResponse)(nil),                       // 259: peers_touch.model.agent.v1.SchedulerAddJobResponse
+	(*GetGrowthSnapshotRequest)(nil),                      // 260: peers_touch.model.agent.v1.GetGrowthSnapshotRequest
+	(*GetGrowthSnapshotResponse)(nil),                     // 261: peers_touch.model.agent.v1.GetGrowthSnapshotResponse
+	(*RecordFeedbackRequest)(nil),                         // 262: peers_touch.model.agent.v1.RecordFeedbackRequest
+	(*RecordFeedbackResponse)(nil),                        // 263: peers_touch.model.agent.v1.RecordFeedbackResponse
+	(*ScheduledRuntimeOverride)(nil),                      // 264: peers_touch.model.agent.v1.ScheduledRuntimeOverride
+	(*ScheduledJob)(nil),                                  // 265: peers_touch.model.agent.v1.ScheduledJob
+	(*ScheduledJobRun)(nil),                               // 266: peers_touch.model.agent.v1.ScheduledJobRun
+	(*CreateScheduledJobRequest)(nil),                     // 267: peers_touch.model.agent.v1.CreateScheduledJobRequest
+	(*CreateScheduledJobResponse)(nil),                    // 268: peers_touch.model.agent.v1.CreateScheduledJobResponse
+	(*UpdateScheduledJobRequest)(nil),                     // 269: peers_touch.model.agent.v1.UpdateScheduledJobRequest
+	(*UpdateScheduledJobResponse)(nil),                    // 270: peers_touch.model.agent.v1.UpdateScheduledJobResponse
+	(*DeleteScheduledJobRequest)(nil),                     // 271: peers_touch.model.agent.v1.DeleteScheduledJobRequest
+	(*DeleteScheduledJobResponse)(nil),                    // 272: peers_touch.model.agent.v1.DeleteScheduledJobResponse
+	(*ListScheduledJobsRequest)(nil),                      // 273: peers_touch.model.agent.v1.ListScheduledJobsRequest
+	(*ListScheduledJobsResponse)(nil),                     // 274: peers_touch.model.agent.v1.ListScheduledJobsResponse
+	(*ToggleScheduledJobRequest)(nil),                     // 275: peers_touch.model.agent.v1.ToggleScheduledJobRequest
+	(*ToggleScheduledJobResponse)(nil),                    // 276: peers_touch.model.agent.v1.ToggleScheduledJobResponse
+	(*TriggerScheduledJobRequest)(nil),                    // 277: peers_touch.model.agent.v1.TriggerScheduledJobRequest
+	(*TriggerScheduledJobResponse)(nil),                   // 278: peers_touch.model.agent.v1.TriggerScheduledJobResponse
+	(*ListScheduledJobRunsRequest)(nil),                   // 279: peers_touch.model.agent.v1.ListScheduledJobRunsRequest
+	(*ListScheduledJobRunsResponse)(nil),                  // 280: peers_touch.model.agent.v1.ListScheduledJobRunsResponse
+	(*QuickCompletionRequest)(nil),                        // 281: peers_touch.model.agent.v1.QuickCompletionRequest
+	(*QuickCompletionResponse)(nil),                       // 282: peers_touch.model.agent.v1.QuickCompletionResponse
+	nil,                                                   // 283: peers_touch.model.agent.v1.Conversation.MetaEntry
+	nil,                                                   // 284: peers_touch.model.agent.v1.UpdateConversationRequest.MetaEntry
+	(*timestamppb.Timestamp)(nil),                         // 285: google.protobuf.Timestamp
+	(*ExecutionSelection)(nil),                            // 286: peers_touch.model.agent.v1.ExecutionSelection
+	(*TerminalProcessSource)(nil),                         // 287: peers_touch.model.agent.v1.TerminalProcessSource
+	(*AgentHookSnapshot)(nil),                             // 288: peers_touch.model.agent.v1.AgentHookSnapshot
+	(*TerminalProcessObservation)(nil),                    // 289: peers_touch.model.agent.v1.TerminalProcessObservation
+	(*TerminalProcessControl)(nil),                        // 290: peers_touch.model.agent.v1.TerminalProcessControl
 }
 var file_domain_agent_agent_proto_depIdxs = []int32{
 	0,   // 0: peers_touch.model.agent.v1.Turn.status:type_name -> peers_touch.model.agent.v1.TurnStatus
-	282, // 1: peers_touch.model.agent.v1.Turn.started_at:type_name -> google.protobuf.Timestamp
-	282, // 2: peers_touch.model.agent.v1.Turn.ended_at:type_name -> google.protobuf.Timestamp
+	285, // 1: peers_touch.model.agent.v1.Turn.started_at:type_name -> google.protobuf.Timestamp
+	285, // 2: peers_touch.model.agent.v1.Turn.ended_at:type_name -> google.protobuf.Timestamp
 	2,   // 3: peers_touch.model.agent.v1.ToolArtifactSource.role:type_name -> peers_touch.model.agent.v1.ToolArtifactRole
-	158, // 4: peers_touch.model.agent.v1.NativeArtifactSource.execution_location:type_name -> peers_touch.model.agent.v1.NativeExecutionLocation
+	161, // 4: peers_touch.model.agent.v1.NativeArtifactSource.execution_location:type_name -> peers_touch.model.agent.v1.NativeExecutionLocation
 	2,   // 5: peers_touch.model.agent.v1.NativeArtifactSource.role:type_name -> peers_touch.model.agent.v1.ToolArtifactRole
-	48,  // 6: peers_touch.model.agent.v1.ToolResultContent.resource:type_name -> peers_touch.model.agent.v1.ToolResultResource
-	49,  // 7: peers_touch.model.agent.v1.ToolResultContents.items:type_name -> peers_touch.model.agent.v1.ToolResultContent
-	52,  // 8: peers_touch.model.agent.v1.ArtifactResourceBundle.resources:type_name -> peers_touch.model.agent.v1.ArtifactResource
-	52,  // 9: peers_touch.model.agent.v1.ArtifactResourceBody.resource:type_name -> peers_touch.model.agent.v1.ArtifactResource
+	51,  // 6: peers_touch.model.agent.v1.ToolResultContent.resource:type_name -> peers_touch.model.agent.v1.ToolResultResource
+	52,  // 7: peers_touch.model.agent.v1.ToolResultContents.items:type_name -> peers_touch.model.agent.v1.ToolResultContent
+	55,  // 8: peers_touch.model.agent.v1.ArtifactResourceBundle.resources:type_name -> peers_touch.model.agent.v1.ArtifactResource
+	55,  // 9: peers_touch.model.agent.v1.ArtifactResourceBody.resource:type_name -> peers_touch.model.agent.v1.ArtifactResource
 	1,   // 10: peers_touch.model.agent.v1.TurnArtifact.kind:type_name -> peers_touch.model.agent.v1.TurnArtifactKind
-	51,  // 11: peers_touch.model.agent.v1.TurnArtifact.locator:type_name -> peers_touch.model.agent.v1.TurnArtifactLocator
-	282, // 12: peers_touch.model.agent.v1.TurnArtifact.created_at:type_name -> google.protobuf.Timestamp
-	45,  // 13: peers_touch.model.agent.v1.TurnArtifact.browser_source:type_name -> peers_touch.model.agent.v1.BrowserArtifactSource
-	46,  // 14: peers_touch.model.agent.v1.TurnArtifact.tool_source:type_name -> peers_touch.model.agent.v1.ToolArtifactSource
-	47,  // 15: peers_touch.model.agent.v1.TurnArtifact.native_source:type_name -> peers_touch.model.agent.v1.NativeArtifactSource
-	53,  // 16: peers_touch.model.agent.v1.TurnArtifact.resource_bundle:type_name -> peers_touch.model.agent.v1.ArtifactResourceBundle
-	55,  // 17: peers_touch.model.agent.v1.ListTurnArtifactsResponse.artifacts:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	55,  // 18: peers_touch.model.agent.v1.RetryNativeArtifactCaptureResponse.artifacts:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	55,  // 19: peers_touch.model.agent.v1.GetTurnArtifactResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	55,  // 20: peers_touch.model.agent.v1.PrepareTurnArtifactUploadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	55,  // 21: peers_touch.model.agent.v1.CompleteTurnArtifactUploadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	55,  // 22: peers_touch.model.agent.v1.GetTurnArtifactDownloadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	54,  // 11: peers_touch.model.agent.v1.TurnArtifact.locator:type_name -> peers_touch.model.agent.v1.TurnArtifactLocator
+	285, // 12: peers_touch.model.agent.v1.TurnArtifact.created_at:type_name -> google.protobuf.Timestamp
+	48,  // 13: peers_touch.model.agent.v1.TurnArtifact.browser_source:type_name -> peers_touch.model.agent.v1.BrowserArtifactSource
+	49,  // 14: peers_touch.model.agent.v1.TurnArtifact.tool_source:type_name -> peers_touch.model.agent.v1.ToolArtifactSource
+	50,  // 15: peers_touch.model.agent.v1.TurnArtifact.native_source:type_name -> peers_touch.model.agent.v1.NativeArtifactSource
+	56,  // 16: peers_touch.model.agent.v1.TurnArtifact.resource_bundle:type_name -> peers_touch.model.agent.v1.ArtifactResourceBundle
+	58,  // 17: peers_touch.model.agent.v1.ListTurnArtifactsResponse.artifacts:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	58,  // 18: peers_touch.model.agent.v1.RetryNativeArtifactCaptureResponse.artifacts:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	58,  // 19: peers_touch.model.agent.v1.GetTurnArtifactResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	58,  // 20: peers_touch.model.agent.v1.PrepareTurnArtifactUploadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	58,  // 21: peers_touch.model.agent.v1.CompleteTurnArtifactUploadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	58,  // 22: peers_touch.model.agent.v1.GetTurnArtifactDownloadResponse.artifact:type_name -> peers_touch.model.agent.v1.TurnArtifact
 	3,   // 23: peers_touch.model.agent.v1.LogicalArtifact.kind:type_name -> peers_touch.model.agent.v1.LogicalArtifactKind
-	282, // 24: peers_touch.model.agent.v1.LogicalArtifact.created_at:type_name -> google.protobuf.Timestamp
-	282, // 25: peers_touch.model.agent.v1.LogicalArtifact.updated_at:type_name -> google.protobuf.Timestamp
+	285, // 24: peers_touch.model.agent.v1.LogicalArtifact.created_at:type_name -> google.protobuf.Timestamp
+	285, // 25: peers_touch.model.agent.v1.LogicalArtifact.updated_at:type_name -> google.protobuf.Timestamp
 	4,   // 26: peers_touch.model.agent.v1.ArtifactVersion.origin:type_name -> peers_touch.model.agent.v1.ArtifactVersionOrigin
-	282, // 27: peers_touch.model.agent.v1.ArtifactVersion.created_at:type_name -> google.protobuf.Timestamp
-	53,  // 28: peers_touch.model.agent.v1.ArtifactVersion.resource_bundle:type_name -> peers_touch.model.agent.v1.ArtifactResourceBundle
+	285, // 27: peers_touch.model.agent.v1.ArtifactVersion.created_at:type_name -> google.protobuf.Timestamp
+	56,  // 28: peers_touch.model.agent.v1.ArtifactVersion.resource_bundle:type_name -> peers_touch.model.agent.v1.ArtifactResourceBundle
 	5,   // 29: peers_touch.model.agent.v1.ArtifactFeedback.kind:type_name -> peers_touch.model.agent.v1.ArtifactFeedbackKind
-	282, // 30: peers_touch.model.agent.v1.ArtifactFeedback.created_at:type_name -> google.protobuf.Timestamp
+	285, // 30: peers_touch.model.agent.v1.ArtifactFeedback.created_at:type_name -> google.protobuf.Timestamp
 	6,   // 31: peers_touch.model.agent.v1.ArtifactCheck.check_type:type_name -> peers_touch.model.agent.v1.ArtifactCheckType
 	7,   // 32: peers_touch.model.agent.v1.ArtifactCheck.result:type_name -> peers_touch.model.agent.v1.ArtifactCheckResult
-	282, // 33: peers_touch.model.agent.v1.ArtifactCheck.created_at:type_name -> google.protobuf.Timestamp
-	282, // 34: peers_touch.model.agent.v1.ArtifactAcceptance.created_at:type_name -> google.protobuf.Timestamp
+	285, // 33: peers_touch.model.agent.v1.ArtifactCheck.created_at:type_name -> google.protobuf.Timestamp
+	285, // 34: peers_touch.model.agent.v1.ArtifactAcceptance.created_at:type_name -> google.protobuf.Timestamp
 	3,   // 35: peers_touch.model.agent.v1.ClaimArtifactVersionRequest.kind:type_name -> peers_touch.model.agent.v1.LogicalArtifactKind
 	4,   // 36: peers_touch.model.agent.v1.ClaimArtifactVersionRequest.origin:type_name -> peers_touch.model.agent.v1.ArtifactVersionOrigin
-	68,  // 37: peers_touch.model.agent.v1.ClaimArtifactVersionResponse.artifact:type_name -> peers_touch.model.agent.v1.LogicalArtifact
-	69,  // 38: peers_touch.model.agent.v1.ClaimArtifactVersionResponse.version:type_name -> peers_touch.model.agent.v1.ArtifactVersion
-	68,  // 39: peers_touch.model.agent.v1.ListTaskArtifactsResponse.artifacts:type_name -> peers_touch.model.agent.v1.LogicalArtifact
-	69,  // 40: peers_touch.model.agent.v1.ListArtifactVersionsResponse.versions:type_name -> peers_touch.model.agent.v1.ArtifactVersion
-	69,  // 41: peers_touch.model.agent.v1.GetArtifactVersionBodyResponse.version:type_name -> peers_touch.model.agent.v1.ArtifactVersion
-	54,  // 42: peers_touch.model.agent.v1.GetArtifactVersionBodyResponse.resources:type_name -> peers_touch.model.agent.v1.ArtifactResourceBody
+	71,  // 37: peers_touch.model.agent.v1.ClaimArtifactVersionResponse.artifact:type_name -> peers_touch.model.agent.v1.LogicalArtifact
+	72,  // 38: peers_touch.model.agent.v1.ClaimArtifactVersionResponse.version:type_name -> peers_touch.model.agent.v1.ArtifactVersion
+	71,  // 39: peers_touch.model.agent.v1.ListTaskArtifactsResponse.artifacts:type_name -> peers_touch.model.agent.v1.LogicalArtifact
+	72,  // 40: peers_touch.model.agent.v1.ListArtifactVersionsResponse.versions:type_name -> peers_touch.model.agent.v1.ArtifactVersion
+	72,  // 41: peers_touch.model.agent.v1.GetArtifactVersionBodyResponse.version:type_name -> peers_touch.model.agent.v1.ArtifactVersion
+	57,  // 42: peers_touch.model.agent.v1.GetArtifactVersionBodyResponse.resources:type_name -> peers_touch.model.agent.v1.ArtifactResourceBody
 	5,   // 43: peers_touch.model.agent.v1.SubmitArtifactFeedbackRequest.kind:type_name -> peers_touch.model.agent.v1.ArtifactFeedbackKind
-	70,  // 44: peers_touch.model.agent.v1.SubmitArtifactFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.ArtifactFeedback
-	70,  // 45: peers_touch.model.agent.v1.ListArtifactFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.ArtifactFeedback
+	73,  // 44: peers_touch.model.agent.v1.SubmitArtifactFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.ArtifactFeedback
+	73,  // 45: peers_touch.model.agent.v1.ListArtifactFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.ArtifactFeedback
 	6,   // 46: peers_touch.model.agent.v1.RecordArtifactCheckRequest.check_type:type_name -> peers_touch.model.agent.v1.ArtifactCheckType
 	7,   // 47: peers_touch.model.agent.v1.RecordArtifactCheckRequest.result:type_name -> peers_touch.model.agent.v1.ArtifactCheckResult
-	71,  // 48: peers_touch.model.agent.v1.RecordArtifactCheckResponse.check:type_name -> peers_touch.model.agent.v1.ArtifactCheck
-	71,  // 49: peers_touch.model.agent.v1.ListArtifactChecksResponse.checks:type_name -> peers_touch.model.agent.v1.ArtifactCheck
-	72,  // 50: peers_touch.model.agent.v1.AcceptArtifactVersionResponse.acceptance:type_name -> peers_touch.model.agent.v1.ArtifactAcceptance
-	72,  // 51: peers_touch.model.agent.v1.ListArtifactAcceptancesResponse.acceptances:type_name -> peers_touch.model.agent.v1.ArtifactAcceptance
-	93,  // 52: peers_touch.model.agent.v1.TurnTrace.tool_calls:type_name -> peers_touch.model.agent.v1.ToolCallRecord
-	94,  // 53: peers_touch.model.agent.v1.TurnTrace.provider_calls:type_name -> peers_touch.model.agent.v1.ProviderCallRecord
-	96,  // 54: peers_touch.model.agent.v1.TurnTrace.errors_classified:type_name -> peers_touch.model.agent.v1.ClassifiedErrorEvent
-	97,  // 55: peers_touch.model.agent.v1.TurnTrace.compression_event:type_name -> peers_touch.model.agent.v1.CompressionEvent
-	98,  // 56: peers_touch.model.agent.v1.TurnTrace.delegation_results:type_name -> peers_touch.model.agent.v1.DelegationResult
-	122, // 57: peers_touch.model.agent.v1.TurnTrace.knowledge_chunks:type_name -> peers_touch.model.agent.v1.KnowledgeChunkReference
+	74,  // 48: peers_touch.model.agent.v1.RecordArtifactCheckResponse.check:type_name -> peers_touch.model.agent.v1.ArtifactCheck
+	74,  // 49: peers_touch.model.agent.v1.ListArtifactChecksResponse.checks:type_name -> peers_touch.model.agent.v1.ArtifactCheck
+	75,  // 50: peers_touch.model.agent.v1.AcceptArtifactVersionResponse.acceptance:type_name -> peers_touch.model.agent.v1.ArtifactAcceptance
+	75,  // 51: peers_touch.model.agent.v1.ListArtifactAcceptancesResponse.acceptances:type_name -> peers_touch.model.agent.v1.ArtifactAcceptance
+	96,  // 52: peers_touch.model.agent.v1.TurnTrace.tool_calls:type_name -> peers_touch.model.agent.v1.ToolCallRecord
+	97,  // 53: peers_touch.model.agent.v1.TurnTrace.provider_calls:type_name -> peers_touch.model.agent.v1.ProviderCallRecord
+	99,  // 54: peers_touch.model.agent.v1.TurnTrace.errors_classified:type_name -> peers_touch.model.agent.v1.ClassifiedErrorEvent
+	100, // 55: peers_touch.model.agent.v1.TurnTrace.compression_event:type_name -> peers_touch.model.agent.v1.CompressionEvent
+	101, // 56: peers_touch.model.agent.v1.TurnTrace.delegation_results:type_name -> peers_touch.model.agent.v1.DelegationResult
+	125, // 57: peers_touch.model.agent.v1.TurnTrace.knowledge_chunks:type_name -> peers_touch.model.agent.v1.KnowledgeChunkReference
 	8,   // 58: peers_touch.model.agent.v1.ClassifiedErrorEvent.reason:type_name -> peers_touch.model.agent.v1.FailoverReason
-	282, // 59: peers_touch.model.agent.v1.ClassifiedErrorEvent.classified_at:type_name -> google.protobuf.Timestamp
+	285, // 59: peers_touch.model.agent.v1.ClassifiedErrorEvent.classified_at:type_name -> google.protobuf.Timestamp
 	9,   // 60: peers_touch.model.agent.v1.DelegationResult.status:type_name -> peers_touch.model.agent.v1.DelegationStatus
-	282, // 61: peers_touch.model.agent.v1.DelegationResult.started_at:type_name -> google.protobuf.Timestamp
-	282, // 62: peers_touch.model.agent.v1.DelegationResult.ended_at:type_name -> google.protobuf.Timestamp
-	280, // 63: peers_touch.model.agent.v1.Conversation.meta:type_name -> peers_touch.model.agent.v1.Conversation.MetaEntry
-	282, // 64: peers_touch.model.agent.v1.Conversation.created_at:type_name -> google.protobuf.Timestamp
-	282, // 65: peers_touch.model.agent.v1.Conversation.updated_at:type_name -> google.protobuf.Timestamp
-	156, // 66: peers_touch.model.agent.v1.Conversation.runtime_binding:type_name -> peers_touch.model.agent.v1.ConversationRuntimeBinding
-	283, // 67: peers_touch.model.agent.v1.Conversation.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
-	282, // 68: peers_touch.model.agent.v1.AgentThread.created_at:type_name -> google.protobuf.Timestamp
-	282, // 69: peers_touch.model.agent.v1.AgentThread.updated_at:type_name -> google.protobuf.Timestamp
-	100, // 70: peers_touch.model.agent.v1.CreateThreadResponse.thread:type_name -> peers_touch.model.agent.v1.AgentThread
-	100, // 71: peers_touch.model.agent.v1.ListThreadsResponse.threads:type_name -> peers_touch.model.agent.v1.AgentThread
-	123, // 72: peers_touch.model.agent.v1.ListThreadMessagesResponse.messages:type_name -> peers_touch.model.agent.v1.AgentMessage
+	285, // 61: peers_touch.model.agent.v1.DelegationResult.started_at:type_name -> google.protobuf.Timestamp
+	285, // 62: peers_touch.model.agent.v1.DelegationResult.ended_at:type_name -> google.protobuf.Timestamp
+	283, // 63: peers_touch.model.agent.v1.Conversation.meta:type_name -> peers_touch.model.agent.v1.Conversation.MetaEntry
+	285, // 64: peers_touch.model.agent.v1.Conversation.created_at:type_name -> google.protobuf.Timestamp
+	285, // 65: peers_touch.model.agent.v1.Conversation.updated_at:type_name -> google.protobuf.Timestamp
+	159, // 66: peers_touch.model.agent.v1.Conversation.runtime_binding:type_name -> peers_touch.model.agent.v1.ConversationRuntimeBinding
+	286, // 67: peers_touch.model.agent.v1.Conversation.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	285, // 68: peers_touch.model.agent.v1.AgentThread.created_at:type_name -> google.protobuf.Timestamp
+	285, // 69: peers_touch.model.agent.v1.AgentThread.updated_at:type_name -> google.protobuf.Timestamp
+	103, // 70: peers_touch.model.agent.v1.CreateThreadResponse.thread:type_name -> peers_touch.model.agent.v1.AgentThread
+	103, // 71: peers_touch.model.agent.v1.ListThreadsResponse.threads:type_name -> peers_touch.model.agent.v1.AgentThread
+	126, // 72: peers_touch.model.agent.v1.ListThreadMessagesResponse.messages:type_name -> peers_touch.model.agent.v1.AgentMessage
 	10,  // 73: peers_touch.model.agent.v1.Agent.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
-	282, // 74: peers_touch.model.agent.v1.Agent.created_at:type_name -> google.protobuf.Timestamp
-	282, // 75: peers_touch.model.agent.v1.Agent.updated_at:type_name -> google.protobuf.Timestamp
+	285, // 74: peers_touch.model.agent.v1.Agent.created_at:type_name -> google.protobuf.Timestamp
+	285, // 75: peers_touch.model.agent.v1.Agent.updated_at:type_name -> google.protobuf.Timestamp
 	10,  // 76: peers_touch.model.agent.v1.ListAgentsRequest.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
-	107, // 77: peers_touch.model.agent.v1.ListAgentsResponse.agents:type_name -> peers_touch.model.agent.v1.Agent
-	107, // 78: peers_touch.model.agent.v1.GetAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
+	110, // 77: peers_touch.model.agent.v1.ListAgentsResponse.agents:type_name -> peers_touch.model.agent.v1.Agent
+	110, // 78: peers_touch.model.agent.v1.GetAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
 	10,  // 79: peers_touch.model.agent.v1.CreateAgentRequest.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
-	107, // 80: peers_touch.model.agent.v1.CreateAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
+	110, // 80: peers_touch.model.agent.v1.CreateAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
 	10,  // 81: peers_touch.model.agent.v1.UpdateAgentRequest.visibility:type_name -> peers_touch.model.agent.v1.AgentVisibility
-	107, // 82: peers_touch.model.agent.v1.UpdateAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
-	118, // 83: peers_touch.model.agent.v1.PreviewAgentDeletionResponse.blockers:type_name -> peers_touch.model.agent.v1.AgentDeletionImpact
-	118, // 84: peers_touch.model.agent.v1.PreviewAgentDeletionResponse.removed:type_name -> peers_touch.model.agent.v1.AgentDeletionImpact
-	118, // 85: peers_touch.model.agent.v1.PreviewAgentDeletionResponse.retained:type_name -> peers_touch.model.agent.v1.AgentDeletionImpact
+	110, // 82: peers_touch.model.agent.v1.UpdateAgentResponse.agent:type_name -> peers_touch.model.agent.v1.Agent
+	121, // 83: peers_touch.model.agent.v1.PreviewAgentDeletionResponse.blockers:type_name -> peers_touch.model.agent.v1.AgentDeletionImpact
+	121, // 84: peers_touch.model.agent.v1.PreviewAgentDeletionResponse.removed:type_name -> peers_touch.model.agent.v1.AgentDeletionImpact
+	121, // 85: peers_touch.model.agent.v1.PreviewAgentDeletionResponse.retained:type_name -> peers_touch.model.agent.v1.AgentDeletionImpact
 	11,  // 86: peers_touch.model.agent.v1.KnowledgeResource.type:type_name -> peers_touch.model.agent.v1.KnowledgeResourceType
 	12,  // 87: peers_touch.model.agent.v1.KnowledgeResource.policy:type_name -> peers_touch.model.agent.v1.KnowledgeResourcePolicy
 	13,  // 88: peers_touch.model.agent.v1.KnowledgeResource.status:type_name -> peers_touch.model.agent.v1.KnowledgeResourceStatus
-	282, // 89: peers_touch.model.agent.v1.KnowledgeResource.created_at:type_name -> google.protobuf.Timestamp
-	282, // 90: peers_touch.model.agent.v1.KnowledgeResource.updated_at:type_name -> google.protobuf.Timestamp
+	285, // 89: peers_touch.model.agent.v1.KnowledgeResource.created_at:type_name -> google.protobuf.Timestamp
+	285, // 90: peers_touch.model.agent.v1.KnowledgeResource.updated_at:type_name -> google.protobuf.Timestamp
 	14,  // 91: peers_touch.model.agent.v1.AgentMessage.role:type_name -> peers_touch.model.agent.v1.MessageRole
-	282, // 92: peers_touch.model.agent.v1.AgentMessage.created_at:type_name -> google.protobuf.Timestamp
-	282, // 93: peers_touch.model.agent.v1.AgentMessage.updated_at:type_name -> google.protobuf.Timestamp
+	285, // 92: peers_touch.model.agent.v1.AgentMessage.created_at:type_name -> google.protobuf.Timestamp
+	285, // 93: peers_touch.model.agent.v1.AgentMessage.updated_at:type_name -> google.protobuf.Timestamp
 	22,  // 94: peers_touch.model.agent.v1.AgentMessage.message_status:type_name -> peers_touch.model.agent.v1.AgentMessageStatus
-	172, // 95: peers_touch.model.agent.v1.AgentMessage.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
-	282, // 96: peers_touch.model.agent.v1.AgentMessage.tombstoned_at:type_name -> google.protobuf.Timestamp
-	172, // 97: peers_touch.model.agent.v1.ExecuteTurnRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
-	170, // 98: peers_touch.model.agent.v1.ExecuteTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	175, // 95: peers_touch.model.agent.v1.AgentMessage.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
+	285, // 96: peers_touch.model.agent.v1.AgentMessage.tombstoned_at:type_name -> google.protobuf.Timestamp
+	175, // 97: peers_touch.model.agent.v1.ExecuteTurnRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
+	173, // 98: peers_touch.model.agent.v1.ExecuteTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
 	15,  // 99: peers_touch.model.agent.v1.ExecuteTurnRequest.admission_intent:type_name -> peers_touch.model.agent.v1.TurnAdmissionIntent
-	284, // 100: peers_touch.model.agent.v1.ExecuteTurnRequest.process_source:type_name -> peers_touch.model.agent.v1.TerminalProcessSource
-	283, // 101: peers_touch.model.agent.v1.ExecuteTurnRequest.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
-	44,  // 102: peers_touch.model.agent.v1.ExecuteTurnResponse.turn:type_name -> peers_touch.model.agent.v1.Turn
-	95,  // 103: peers_touch.model.agent.v1.ExecuteTurnResponse.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
-	123, // 104: peers_touch.model.agent.v1.ExecuteTurnResponse.response_message:type_name -> peers_touch.model.agent.v1.AgentMessage
-	176, // 105: peers_touch.model.agent.v1.ExecuteTurnResponse.admission:type_name -> peers_touch.model.agent.v1.TurnAdmission
-	282, // 106: peers_touch.model.agent.v1.TurnDirection.created_at:type_name -> google.protobuf.Timestamp
-	282, // 107: peers_touch.model.agent.v1.TurnDirection.applied_at:type_name -> google.protobuf.Timestamp
-	282, // 108: peers_touch.model.agent.v1.TurnDirection.cancelled_at:type_name -> google.protobuf.Timestamp
-	126, // 109: peers_touch.model.agent.v1.SubmitTurnDirectionResponse.direction:type_name -> peers_touch.model.agent.v1.TurnDirection
-	126, // 110: peers_touch.model.agent.v1.ListTurnDirectionsResponse.directions:type_name -> peers_touch.model.agent.v1.TurnDirection
-	126, // 111: peers_touch.model.agent.v1.CancelTurnDirectionResponse.direction:type_name -> peers_touch.model.agent.v1.TurnDirection
-	44,  // 112: peers_touch.model.agent.v1.TurnTraceEntry.turn:type_name -> peers_touch.model.agent.v1.Turn
-	95,  // 113: peers_touch.model.agent.v1.TurnTraceEntry.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
-	133, // 114: peers_touch.model.agent.v1.ListTurnTracesResponse.entries:type_name -> peers_touch.model.agent.v1.TurnTraceEntry
-	133, // 115: peers_touch.model.agent.v1.GetTurnTraceResponse.entry:type_name -> peers_touch.model.agent.v1.TurnTraceEntry
+	287, // 100: peers_touch.model.agent.v1.ExecuteTurnRequest.process_source:type_name -> peers_touch.model.agent.v1.TerminalProcessSource
+	286, // 101: peers_touch.model.agent.v1.ExecuteTurnRequest.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	47,  // 102: peers_touch.model.agent.v1.ExecuteTurnResponse.turn:type_name -> peers_touch.model.agent.v1.Turn
+	98,  // 103: peers_touch.model.agent.v1.ExecuteTurnResponse.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
+	126, // 104: peers_touch.model.agent.v1.ExecuteTurnResponse.response_message:type_name -> peers_touch.model.agent.v1.AgentMessage
+	179, // 105: peers_touch.model.agent.v1.ExecuteTurnResponse.admission:type_name -> peers_touch.model.agent.v1.TurnAdmission
+	285, // 106: peers_touch.model.agent.v1.TurnDirection.created_at:type_name -> google.protobuf.Timestamp
+	285, // 107: peers_touch.model.agent.v1.TurnDirection.applied_at:type_name -> google.protobuf.Timestamp
+	285, // 108: peers_touch.model.agent.v1.TurnDirection.cancelled_at:type_name -> google.protobuf.Timestamp
+	129, // 109: peers_touch.model.agent.v1.SubmitTurnDirectionResponse.direction:type_name -> peers_touch.model.agent.v1.TurnDirection
+	129, // 110: peers_touch.model.agent.v1.ListTurnDirectionsResponse.directions:type_name -> peers_touch.model.agent.v1.TurnDirection
+	129, // 111: peers_touch.model.agent.v1.CancelTurnDirectionResponse.direction:type_name -> peers_touch.model.agent.v1.TurnDirection
+	47,  // 112: peers_touch.model.agent.v1.TurnTraceEntry.turn:type_name -> peers_touch.model.agent.v1.Turn
+	98,  // 113: peers_touch.model.agent.v1.TurnTraceEntry.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
+	136, // 114: peers_touch.model.agent.v1.ListTurnTracesResponse.entries:type_name -> peers_touch.model.agent.v1.TurnTraceEntry
+	136, // 115: peers_touch.model.agent.v1.GetTurnTraceResponse.entry:type_name -> peers_touch.model.agent.v1.TurnTraceEntry
 	31,  // 116: peers_touch.model.agent.v1.ClientCapabilitySession.platform_kind:type_name -> peers_touch.model.agent.v1.ClientPlatform
-	185, // 117: peers_touch.model.agent.v1.ClientCapabilitySession.typed_capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
-	282, // 118: peers_touch.model.agent.v1.ClientCapabilitySession.expires_at:type_name -> google.protobuf.Timestamp
-	138, // 119: peers_touch.model.agent.v1.ListClientCapabilitySessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.ClientCapabilitySession
+	188, // 117: peers_touch.model.agent.v1.ClientCapabilitySession.typed_capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
+	285, // 118: peers_touch.model.agent.v1.ClientCapabilitySession.expires_at:type_name -> google.protobuf.Timestamp
+	141, // 119: peers_touch.model.agent.v1.ListClientCapabilitySessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.ClientCapabilitySession
 	16,  // 120: peers_touch.model.agent.v1.ListConversationsRequest.status:type_name -> peers_touch.model.agent.v1.ConversationStatus
-	99,  // 121: peers_touch.model.agent.v1.ListConversationsResponse.conversations:type_name -> peers_touch.model.agent.v1.Conversation
-	99,  // 122: peers_touch.model.agent.v1.GetConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	283, // 123: peers_touch.model.agent.v1.CreateConversationRequest.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
-	99,  // 124: peers_touch.model.agent.v1.CreateConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	281, // 125: peers_touch.model.agent.v1.UpdateConversationRequest.meta:type_name -> peers_touch.model.agent.v1.UpdateConversationRequest.MetaEntry
-	283, // 126: peers_touch.model.agent.v1.UpdateConversationRequest.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
-	99,  // 127: peers_touch.model.agent.v1.UpdateConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	99,  // 128: peers_touch.model.agent.v1.RestoreConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	123, // 129: peers_touch.model.agent.v1.ListMessagesResponse.messages:type_name -> peers_touch.model.agent.v1.AgentMessage
-	170, // 130: peers_touch.model.agent.v1.AgentDefinition.runtime_budget_policy:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	102, // 121: peers_touch.model.agent.v1.ListConversationsResponse.conversations:type_name -> peers_touch.model.agent.v1.Conversation
+	102, // 122: peers_touch.model.agent.v1.GetConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	286, // 123: peers_touch.model.agent.v1.CreateConversationRequest.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	102, // 124: peers_touch.model.agent.v1.CreateConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	284, // 125: peers_touch.model.agent.v1.UpdateConversationRequest.meta:type_name -> peers_touch.model.agent.v1.UpdateConversationRequest.MetaEntry
+	286, // 126: peers_touch.model.agent.v1.UpdateConversationRequest.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	102, // 127: peers_touch.model.agent.v1.UpdateConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	102, // 128: peers_touch.model.agent.v1.RestoreConversationResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	126, // 129: peers_touch.model.agent.v1.ListMessagesResponse.messages:type_name -> peers_touch.model.agent.v1.AgentMessage
+	173, // 130: peers_touch.model.agent.v1.AgentDefinition.runtime_budget_policy:type_name -> peers_touch.model.agent.v1.RuntimeBudget
 	17,  // 131: peers_touch.model.agent.v1.ConversationRuntimeBinding.runtime_kind:type_name -> peers_touch.model.agent.v1.RuntimeKind
-	282, // 132: peers_touch.model.agent.v1.ConversationRuntimeBinding.bound_at:type_name -> google.protobuf.Timestamp
+	285, // 132: peers_touch.model.agent.v1.ConversationRuntimeBinding.bound_at:type_name -> google.protobuf.Timestamp
 	18,  // 133: peers_touch.model.agent.v1.ConversationRuntimeBinding.state:type_name -> peers_touch.model.agent.v1.ExternalRuntimeBindingState
-	282, // 134: peers_touch.model.agent.v1.ConversationRuntimeBinding.updated_at:type_name -> google.protobuf.Timestamp
-	283, // 135: peers_touch.model.agent.v1.ConversationRuntimeBinding.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
-	157, // 136: peers_touch.model.agent.v1.ConversationRuntimeBinding.native_bindings:type_name -> peers_touch.model.agent.v1.ConversationNativeRuntimeBinding
-	167, // 137: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding.runtime_snapshot:type_name -> peers_touch.model.agent.v1.RuntimeSnapshot
+	285, // 134: peers_touch.model.agent.v1.ConversationRuntimeBinding.updated_at:type_name -> google.protobuf.Timestamp
+	286, // 135: peers_touch.model.agent.v1.ConversationRuntimeBinding.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	160, // 136: peers_touch.model.agent.v1.ConversationRuntimeBinding.native_bindings:type_name -> peers_touch.model.agent.v1.ConversationNativeRuntimeBinding
+	170, // 137: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding.runtime_snapshot:type_name -> peers_touch.model.agent.v1.RuntimeSnapshot
 	18,  // 138: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding.state:type_name -> peers_touch.model.agent.v1.ExternalRuntimeBindingState
-	282, // 139: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding.bound_at:type_name -> google.protobuf.Timestamp
-	282, // 140: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding.updated_at:type_name -> google.protobuf.Timestamp
-	158, // 141: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding.execution_location:type_name -> peers_touch.model.agent.v1.NativeExecutionLocation
+	285, // 139: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding.bound_at:type_name -> google.protobuf.Timestamp
+	285, // 140: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding.updated_at:type_name -> google.protobuf.Timestamp
+	161, // 141: peers_touch.model.agent.v1.ConversationNativeRuntimeBinding.execution_location:type_name -> peers_touch.model.agent.v1.NativeExecutionLocation
 	34,  // 142: peers_touch.model.agent.v1.NativeExecutionLocation.kind:type_name -> peers_touch.model.agent.v1.NativeExecutionLocationKind
 	23,  // 143: peers_touch.model.agent.v1.RuntimeCapability.resolution:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityResolution
-	282, // 144: peers_touch.model.agent.v1.RuntimeCapabilityProvenance.observed_at:type_name -> google.protobuf.Timestamp
-	160, // 145: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.input:type_name -> peers_touch.model.agent.v1.RuntimeInputCapabilities
-	161, // 146: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.output:type_name -> peers_touch.model.agent.v1.RuntimeOutputCapabilities
-	162, // 147: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.runtime:type_name -> peers_touch.model.agent.v1.RuntimeExecutionCapabilities
-	163, // 148: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.agentic:type_name -> peers_touch.model.agent.v1.RuntimeAgenticCapabilities
-	164, // 149: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.limits:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityLimits
-	159, // 150: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.resolution:type_name -> peers_touch.model.agent.v1.RuntimeCapability
-	165, // 151: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.provenance:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityProvenance
+	285, // 144: peers_touch.model.agent.v1.RuntimeCapabilityProvenance.observed_at:type_name -> google.protobuf.Timestamp
+	163, // 145: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.input:type_name -> peers_touch.model.agent.v1.RuntimeInputCapabilities
+	164, // 146: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.output:type_name -> peers_touch.model.agent.v1.RuntimeOutputCapabilities
+	165, // 147: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.runtime:type_name -> peers_touch.model.agent.v1.RuntimeExecutionCapabilities
+	166, // 148: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.agentic:type_name -> peers_touch.model.agent.v1.RuntimeAgenticCapabilities
+	167, // 149: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.limits:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityLimits
+	162, // 150: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.resolution:type_name -> peers_touch.model.agent.v1.RuntimeCapability
+	168, // 151: peers_touch.model.agent.v1.RuntimeCapabilitySnapshot.provenance:type_name -> peers_touch.model.agent.v1.RuntimeCapabilityProvenance
 	17,  // 152: peers_touch.model.agent.v1.RuntimeSnapshot.runtime_kind:type_name -> peers_touch.model.agent.v1.RuntimeKind
-	166, // 153: peers_touch.model.agent.v1.RuntimeSnapshot.capabilities:type_name -> peers_touch.model.agent.v1.RuntimeCapabilitySnapshot
-	170, // 154: peers_touch.model.agent.v1.RuntimeSnapshot.budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	168, // 155: peers_touch.model.agent.v1.RuntimeSnapshot.tool_approval_recovery:type_name -> peers_touch.model.agent.v1.ToolApprovalRecoverySnapshot
-	283, // 156: peers_touch.model.agent.v1.RuntimeSnapshot.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
-	285, // 157: peers_touch.model.agent.v1.RuntimeSnapshot.hook_snapshot:type_name -> peers_touch.model.agent.v1.AgentHookSnapshot
-	169, // 158: peers_touch.model.agent.v1.ToolApprovalRecoverySnapshot.denied_tools:type_name -> peers_touch.model.agent.v1.DeniedToolIdentity
+	169, // 153: peers_touch.model.agent.v1.RuntimeSnapshot.capabilities:type_name -> peers_touch.model.agent.v1.RuntimeCapabilitySnapshot
+	173, // 154: peers_touch.model.agent.v1.RuntimeSnapshot.budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	171, // 155: peers_touch.model.agent.v1.RuntimeSnapshot.tool_approval_recovery:type_name -> peers_touch.model.agent.v1.ToolApprovalRecoverySnapshot
+	286, // 156: peers_touch.model.agent.v1.RuntimeSnapshot.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	288, // 157: peers_touch.model.agent.v1.RuntimeSnapshot.hook_snapshot:type_name -> peers_touch.model.agent.v1.AgentHookSnapshot
+	172, // 158: peers_touch.model.agent.v1.ToolApprovalRecoverySnapshot.denied_tools:type_name -> peers_touch.model.agent.v1.DeniedToolIdentity
 	35,  // 159: peers_touch.model.agent.v1.AgentAttachmentSource.side:type_name -> peers_touch.model.agent.v1.AgentAttachmentSourceSide
-	282, // 160: peers_touch.model.agent.v1.AgentAttachmentRef.expires_at:type_name -> google.protobuf.Timestamp
-	171, // 161: peers_touch.model.agent.v1.AgentAttachmentRef.source:type_name -> peers_touch.model.agent.v1.AgentAttachmentSource
+	285, // 160: peers_touch.model.agent.v1.AgentAttachmentRef.expires_at:type_name -> google.protobuf.Timestamp
+	174, // 161: peers_touch.model.agent.v1.AgentAttachmentRef.source:type_name -> peers_touch.model.agent.v1.AgentAttachmentSource
 	14,  // 162: peers_touch.model.agent.v1.CanonicalAgentMessage.role:type_name -> peers_touch.model.agent.v1.MessageRole
 	22,  // 163: peers_touch.model.agent.v1.CanonicalAgentMessage.status:type_name -> peers_touch.model.agent.v1.AgentMessageStatus
-	172, // 164: peers_touch.model.agent.v1.CanonicalAgentMessage.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
-	282, // 165: peers_touch.model.agent.v1.CanonicalAgentMessage.created_at:type_name -> google.protobuf.Timestamp
+	175, // 164: peers_touch.model.agent.v1.CanonicalAgentMessage.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
+	285, // 165: peers_touch.model.agent.v1.CanonicalAgentMessage.created_at:type_name -> google.protobuf.Timestamp
 	19,  // 166: peers_touch.model.agent.v1.AgentTurn.status:type_name -> peers_touch.model.agent.v1.AgentTurnStatus
-	167, // 167: peers_touch.model.agent.v1.AgentTurn.runtime_snapshot:type_name -> peers_touch.model.agent.v1.RuntimeSnapshot
-	170, // 168: peers_touch.model.agent.v1.AgentTurn.budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	282, // 169: peers_touch.model.agent.v1.AgentTurn.submitted_at:type_name -> google.protobuf.Timestamp
-	282, // 170: peers_touch.model.agent.v1.AgentTurn.started_at:type_name -> google.protobuf.Timestamp
-	282, // 171: peers_touch.model.agent.v1.AgentTurn.ended_at:type_name -> google.protobuf.Timestamp
+	170, // 167: peers_touch.model.agent.v1.AgentTurn.runtime_snapshot:type_name -> peers_touch.model.agent.v1.RuntimeSnapshot
+	173, // 168: peers_touch.model.agent.v1.AgentTurn.budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	285, // 169: peers_touch.model.agent.v1.AgentTurn.submitted_at:type_name -> google.protobuf.Timestamp
+	285, // 170: peers_touch.model.agent.v1.AgentTurn.started_at:type_name -> google.protobuf.Timestamp
+	285, // 171: peers_touch.model.agent.v1.AgentTurn.ended_at:type_name -> google.protobuf.Timestamp
 	21,  // 172: peers_touch.model.agent.v1.TurnQueueEntry.status:type_name -> peers_touch.model.agent.v1.TurnQueueStatus
-	282, // 173: peers_touch.model.agent.v1.TurnQueueEntry.created_at:type_name -> google.protobuf.Timestamp
-	282, // 174: peers_touch.model.agent.v1.TurnQueueEntry.updated_at:type_name -> google.protobuf.Timestamp
+	285, // 173: peers_touch.model.agent.v1.TurnQueueEntry.created_at:type_name -> google.protobuf.Timestamp
+	285, // 174: peers_touch.model.agent.v1.TurnQueueEntry.updated_at:type_name -> google.protobuf.Timestamp
 	20,  // 175: peers_touch.model.agent.v1.TurnAdmission.status:type_name -> peers_touch.model.agent.v1.TurnAdmissionStatus
-	175, // 176: peers_touch.model.agent.v1.TurnAdmission.queue_entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
-	167, // 177: peers_touch.model.agent.v1.TurnAttempt.runtime_snapshot:type_name -> peers_touch.model.agent.v1.RuntimeSnapshot
+	178, // 176: peers_touch.model.agent.v1.TurnAdmission.queue_entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
+	170, // 177: peers_touch.model.agent.v1.TurnAttempt.runtime_snapshot:type_name -> peers_touch.model.agent.v1.RuntimeSnapshot
 	19,  // 178: peers_touch.model.agent.v1.TurnAttempt.status:type_name -> peers_touch.model.agent.v1.AgentTurnStatus
-	218, // 179: peers_touch.model.agent.v1.TurnAttempt.usage:type_name -> peers_touch.model.agent.v1.TurnUsage
-	282, // 180: peers_touch.model.agent.v1.TurnAttempt.started_at:type_name -> google.protobuf.Timestamp
-	282, // 181: peers_touch.model.agent.v1.TurnAttempt.ended_at:type_name -> google.protobuf.Timestamp
+	221, // 179: peers_touch.model.agent.v1.TurnAttempt.usage:type_name -> peers_touch.model.agent.v1.TurnUsage
+	285, // 180: peers_touch.model.agent.v1.TurnAttempt.started_at:type_name -> google.protobuf.Timestamp
+	285, // 181: peers_touch.model.agent.v1.TurnAttempt.ended_at:type_name -> google.protobuf.Timestamp
 	24,  // 182: peers_touch.model.agent.v1.ContextSegment.type:type_name -> peers_touch.model.agent.v1.ContextSegmentType
 	25,  // 183: peers_touch.model.agent.v1.ContextSegment.decision:type_name -> peers_touch.model.agent.v1.ContextSegmentDecision
-	178, // 184: peers_touch.model.agent.v1.ContextLedger.segments:type_name -> peers_touch.model.agent.v1.ContextSegment
+	181, // 184: peers_touch.model.agent.v1.ContextLedger.segments:type_name -> peers_touch.model.agent.v1.ContextSegment
 	26,  // 185: peers_touch.model.agent.v1.TurnAttributionEntry.kind:type_name -> peers_touch.model.agent.v1.TurnAttributionKind
 	27,  // 186: peers_touch.model.agent.v1.TurnAttributionEntry.outcome:type_name -> peers_touch.model.agent.v1.TurnAttributionOutcome
 	28,  // 187: peers_touch.model.agent.v1.TurnAttributionProjection.state:type_name -> peers_touch.model.agent.v1.TurnAttributionState
-	180, // 188: peers_touch.model.agent.v1.TurnAttributionProjection.entries:type_name -> peers_touch.model.agent.v1.TurnAttributionEntry
-	181, // 189: peers_touch.model.agent.v1.GetTurnAttributionsResponse.attributions:type_name -> peers_touch.model.agent.v1.TurnAttributionProjection
+	183, // 188: peers_touch.model.agent.v1.TurnAttributionProjection.entries:type_name -> peers_touch.model.agent.v1.TurnAttributionEntry
+	184, // 189: peers_touch.model.agent.v1.GetTurnAttributionsResponse.attributions:type_name -> peers_touch.model.agent.v1.TurnAttributionProjection
 	32,  // 190: peers_touch.model.agent.v1.ClientCapability.permission:type_name -> peers_touch.model.agent.v1.CapabilityPermissionState
-	184, // 191: peers_touch.model.agent.v1.ClientCapability.constraints:type_name -> peers_touch.model.agent.v1.CapabilityConstraints
+	187, // 191: peers_touch.model.agent.v1.ClientCapability.constraints:type_name -> peers_touch.model.agent.v1.CapabilityConstraints
 	33,  // 192: peers_touch.model.agent.v1.ClientCapability.permission_kind:type_name -> peers_touch.model.agent.v1.CapabilityPermissionKind
 	31,  // 193: peers_touch.model.agent.v1.ClientCapabilityLease.platform:type_name -> peers_touch.model.agent.v1.ClientPlatform
-	185, // 194: peers_touch.model.agent.v1.ClientCapabilityLease.capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
-	282, // 195: peers_touch.model.agent.v1.ClientCapabilityLease.expires_at:type_name -> google.protobuf.Timestamp
-	282, // 196: peers_touch.model.agent.v1.ClientResourceRef.expires_at:type_name -> google.protobuf.Timestamp
-	282, // 197: peers_touch.model.agent.v1.ReceiptRecoveryCredential.expires_at:type_name -> google.protobuf.Timestamp
+	188, // 194: peers_touch.model.agent.v1.ClientCapabilityLease.capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
+	285, // 195: peers_touch.model.agent.v1.ClientCapabilityLease.expires_at:type_name -> google.protobuf.Timestamp
+	285, // 196: peers_touch.model.agent.v1.ClientResourceRef.expires_at:type_name -> google.protobuf.Timestamp
+	285, // 197: peers_touch.model.agent.v1.ReceiptRecoveryCredential.expires_at:type_name -> google.protobuf.Timestamp
 	36,  // 198: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.replay_policy:type_name -> peers_touch.model.agent.v1.ClientExecutionReplayPolicy
-	282, // 199: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.execution_deadline:type_name -> google.protobuf.Timestamp
-	282, // 200: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.reconciliation_deadline:type_name -> google.protobuf.Timestamp
-	187, // 201: peers_touch.model.agent.v1.ClientCapabilityRequest.resource_refs:type_name -> peers_touch.model.agent.v1.ClientResourceRef
-	282, // 202: peers_touch.model.agent.v1.ClientCapabilityRequest.execution_deadline:type_name -> google.protobuf.Timestamp
+	285, // 199: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.execution_deadline:type_name -> google.protobuf.Timestamp
+	285, // 200: peers_touch.model.agent.v1.ReceiptRecoveryScopePayload.reconciliation_deadline:type_name -> google.protobuf.Timestamp
+	190, // 201: peers_touch.model.agent.v1.ClientCapabilityRequest.resource_refs:type_name -> peers_touch.model.agent.v1.ClientResourceRef
+	285, // 202: peers_touch.model.agent.v1.ClientCapabilityRequest.execution_deadline:type_name -> google.protobuf.Timestamp
 	36,  // 203: peers_touch.model.agent.v1.ClientCapabilityRequest.replay_policy:type_name -> peers_touch.model.agent.v1.ClientExecutionReplayPolicy
-	188, // 204: peers_touch.model.agent.v1.ClientCapabilityRequest.recovery_credential:type_name -> peers_touch.model.agent.v1.ReceiptRecoveryCredential
-	282, // 205: peers_touch.model.agent.v1.ClientCapabilityRequest.reconciliation_deadline:type_name -> google.protobuf.Timestamp
-	190, // 206: peers_touch.model.agent.v1.ClientCapabilityRequest.hook_input:type_name -> peers_touch.model.agent.v1.AgentHookToolInput
+	191, // 204: peers_touch.model.agent.v1.ClientCapabilityRequest.recovery_credential:type_name -> peers_touch.model.agent.v1.ReceiptRecoveryCredential
+	285, // 205: peers_touch.model.agent.v1.ClientCapabilityRequest.reconciliation_deadline:type_name -> google.protobuf.Timestamp
+	193, // 206: peers_touch.model.agent.v1.ClientCapabilityRequest.hook_input:type_name -> peers_touch.model.agent.v1.AgentHookToolInput
 	37,  // 207: peers_touch.model.agent.v1.ClientCapabilityReceipt.status:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceiptStatus
-	282, // 208: peers_touch.model.agent.v1.ClientCapabilityReceipt.occurred_at:type_name -> google.protobuf.Timestamp
-	192, // 209: peers_touch.model.agent.v1.ClientCapabilityReceipt.recovery_proof:type_name -> peers_touch.model.agent.v1.ReceiptRecoveryProof
-	55,  // 210: peers_touch.model.agent.v1.ClientCapabilityReceipt.artifacts:type_name -> peers_touch.model.agent.v1.TurnArtifact
-	282, // 211: peers_touch.model.agent.v1.ClientCapabilityCommandProof.issued_at:type_name -> google.protobuf.Timestamp
+	285, // 208: peers_touch.model.agent.v1.ClientCapabilityReceipt.occurred_at:type_name -> google.protobuf.Timestamp
+	195, // 209: peers_touch.model.agent.v1.ClientCapabilityReceipt.recovery_proof:type_name -> peers_touch.model.agent.v1.ReceiptRecoveryProof
+	58,  // 210: peers_touch.model.agent.v1.ClientCapabilityReceipt.artifacts:type_name -> peers_touch.model.agent.v1.TurnArtifact
+	285, // 211: peers_touch.model.agent.v1.ClientCapabilityCommandProof.issued_at:type_name -> google.protobuf.Timestamp
 	38,  // 212: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload.domain:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandDomain
-	282, // 213: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload.issued_at:type_name -> google.protobuf.Timestamp
+	285, // 213: peers_touch.model.agent.v1.ClientCapabilityCommandSigningPayload.issued_at:type_name -> google.protobuf.Timestamp
 	31,  // 214: peers_touch.model.agent.v1.ClientCapabilityAdvertisement.platform:type_name -> peers_touch.model.agent.v1.ClientPlatform
-	185, // 215: peers_touch.model.agent.v1.ClientCapabilityAdvertisement.capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
-	198, // 216: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest.advertisement:type_name -> peers_touch.model.agent.v1.ClientCapabilityAdvertisement
-	196, // 217: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	186, // 218: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse.lease:type_name -> peers_touch.model.agent.v1.ClientCapabilityLease
+	188, // 215: peers_touch.model.agent.v1.ClientCapabilityAdvertisement.capabilities:type_name -> peers_touch.model.agent.v1.ClientCapability
+	201, // 216: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest.advertisement:type_name -> peers_touch.model.agent.v1.ClientCapabilityAdvertisement
+	199, // 217: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	189, // 218: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse.lease:type_name -> peers_touch.model.agent.v1.ClientCapabilityLease
 	39,  // 219: peers_touch.model.agent.v1.RegisterClientCapabilityLeaseResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	196, // 220: peers_touch.model.agent.v1.RenewClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	186, // 221: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse.lease:type_name -> peers_touch.model.agent.v1.ClientCapabilityLease
+	199, // 220: peers_touch.model.agent.v1.RenewClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	189, // 221: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse.lease:type_name -> peers_touch.model.agent.v1.ClientCapabilityLease
 	39,  // 222: peers_touch.model.agent.v1.RenewClientCapabilityLeaseResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
 	40,  // 223: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest.reason:type_name -> peers_touch.model.agent.v1.ClientCapabilityLeaseRevokeReason
-	196, // 224: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	282, // 225: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse.revoked_at:type_name -> google.protobuf.Timestamp
+	199, // 224: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	285, // 225: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse.revoked_at:type_name -> google.protobuf.Timestamp
 	40,  // 226: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse.reason:type_name -> peers_touch.model.agent.v1.ClientCapabilityLeaseRevokeReason
 	39,  // 227: peers_touch.model.agent.v1.RevokeClientCapabilityLeaseResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	196, // 228: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
-	206, // 229: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.executions:type_name -> peers_touch.model.agent.v1.ClientCapabilityExecutionState
-	286, // 230: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.process_observations:type_name -> peers_touch.model.agent.v1.TerminalProcessObservation
-	209, // 231: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.native_runtime_pipes:type_name -> peers_touch.model.agent.v1.NativeRuntimePipeObservation
-	206, // 232: peers_touch.model.agent.v1.ClientCapabilityExecutionControl.execution:type_name -> peers_touch.model.agent.v1.ClientCapabilityExecutionState
-	191, // 233: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.requests:type_name -> peers_touch.model.agent.v1.ClientCapabilityRequest
+	199, // 228: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	209, // 229: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.executions:type_name -> peers_touch.model.agent.v1.ClientCapabilityExecutionState
+	289, // 230: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.process_observations:type_name -> peers_touch.model.agent.v1.TerminalProcessObservation
+	212, // 231: peers_touch.model.agent.v1.PullClientCapabilityRequestsRequest.native_runtime_pipes:type_name -> peers_touch.model.agent.v1.NativeRuntimePipeObservation
+	209, // 232: peers_touch.model.agent.v1.ClientCapabilityExecutionControl.execution:type_name -> peers_touch.model.agent.v1.ClientCapabilityExecutionState
+	194, // 233: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.requests:type_name -> peers_touch.model.agent.v1.ClientCapabilityRequest
 	39,  // 234: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	207, // 235: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.execution_controls:type_name -> peers_touch.model.agent.v1.ClientCapabilityExecutionControl
-	287, // 236: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.process_controls:type_name -> peers_touch.model.agent.v1.TerminalProcessControl
-	210, // 237: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.native_runtime_pipes:type_name -> peers_touch.model.agent.v1.NativeRuntimePipeFrame
-	187, // 238: peers_touch.model.agent.v1.NativeRuntimePipeFrame.resources:type_name -> peers_touch.model.agent.v1.ClientResourceRef
-	187, // 239: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest.grants:type_name -> peers_touch.model.agent.v1.ClientResourceRef
-	196, // 240: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	210, // 235: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.execution_controls:type_name -> peers_touch.model.agent.v1.ClientCapabilityExecutionControl
+	290, // 236: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.process_controls:type_name -> peers_touch.model.agent.v1.TerminalProcessControl
+	213, // 237: peers_touch.model.agent.v1.PullClientCapabilityRequestsResponse.native_runtime_pipes:type_name -> peers_touch.model.agent.v1.NativeRuntimePipeFrame
+	190, // 238: peers_touch.model.agent.v1.NativeRuntimePipeFrame.resources:type_name -> peers_touch.model.agent.v1.ClientResourceRef
+	190, // 239: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest.grants:type_name -> peers_touch.model.agent.v1.ClientResourceRef
+	199, // 240: peers_touch.model.agent.v1.DeclareClientResourceGrantsRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
 	39,  // 241: peers_touch.model.agent.v1.DeclareClientResourceGrantsResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	195, // 242: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest.receipt:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceipt
-	196, // 243: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	198, // 242: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest.receipt:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceipt
+	199, // 243: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
 	41,  // 244: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse.error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceiptErrorCode
 	39,  // 245: peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse.command_error_code:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandErrorCode
-	195, // 246: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptRequest.receipt:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceipt
-	214, // 247: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptResponse.result:type_name -> peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse
+	198, // 246: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptRequest.receipt:type_name -> peers_touch.model.agent.v1.ClientCapabilityReceipt
+	217, // 247: peers_touch.model.agent.v1.SubmitClientCapabilityRecoveryReceiptResponse.result:type_name -> peers_touch.model.agent.v1.SubmitClientCapabilityReceiptResponse
 	29,  // 248: peers_touch.model.agent.v1.ToolCall.execution_owner:type_name -> peers_touch.model.agent.v1.ToolExecutionOwner
-	282, // 249: peers_touch.model.agent.v1.ToolCall.dispatch_committed_at:type_name -> google.protobuf.Timestamp
-	282, // 250: peers_touch.model.agent.v1.ToolCall.execution_deadline:type_name -> google.protobuf.Timestamp
+	285, // 249: peers_touch.model.agent.v1.ToolCall.dispatch_committed_at:type_name -> google.protobuf.Timestamp
+	285, // 250: peers_touch.model.agent.v1.ToolCall.execution_deadline:type_name -> google.protobuf.Timestamp
 	30,  // 251: peers_touch.model.agent.v1.ToolCall.status:type_name -> peers_touch.model.agent.v1.ToolCallStatus
-	282, // 252: peers_touch.model.agent.v1.ToolCall.cancel_requested_at:type_name -> google.protobuf.Timestamp
-	282, // 253: peers_touch.model.agent.v1.ToolCall.cancel_ack_at:type_name -> google.protobuf.Timestamp
-	282, // 254: peers_touch.model.agent.v1.ToolCall.started_at:type_name -> google.protobuf.Timestamp
-	282, // 255: peers_touch.model.agent.v1.ToolCall.ended_at:type_name -> google.protobuf.Timestamp
+	285, // 252: peers_touch.model.agent.v1.ToolCall.cancel_requested_at:type_name -> google.protobuf.Timestamp
+	285, // 253: peers_touch.model.agent.v1.ToolCall.cancel_ack_at:type_name -> google.protobuf.Timestamp
+	285, // 254: peers_touch.model.agent.v1.ToolCall.started_at:type_name -> google.protobuf.Timestamp
+	285, // 255: peers_touch.model.agent.v1.ToolCall.ended_at:type_name -> google.protobuf.Timestamp
 	36,  // 256: peers_touch.model.agent.v1.ToolCall.replay_policy:type_name -> peers_touch.model.agent.v1.ClientExecutionReplayPolicy
-	282, // 257: peers_touch.model.agent.v1.ToolCall.reconciliation_deadline:type_name -> google.protobuf.Timestamp
-	282, // 258: peers_touch.model.agent.v1.TurnFeedback.created_at:type_name -> google.protobuf.Timestamp
-	282, // 259: peers_touch.model.agent.v1.TurnFeedback.updated_at:type_name -> google.protobuf.Timestamp
+	285, // 257: peers_touch.model.agent.v1.ToolCall.reconciliation_deadline:type_name -> google.protobuf.Timestamp
+	285, // 258: peers_touch.model.agent.v1.TurnFeedback.created_at:type_name -> google.protobuf.Timestamp
+	285, // 259: peers_touch.model.agent.v1.TurnFeedback.updated_at:type_name -> google.protobuf.Timestamp
 	14,  // 260: peers_touch.model.agent.v1.TurnDiagnosticMessageFact.role:type_name -> peers_touch.model.agent.v1.MessageRole
 	22,  // 261: peers_touch.model.agent.v1.TurnDiagnosticMessageFact.status:type_name -> peers_touch.model.agent.v1.AgentMessageStatus
-	282, // 262: peers_touch.model.agent.v1.TurnDiagnosticMessageFact.created_at:type_name -> google.protobuf.Timestamp
+	285, // 262: peers_touch.model.agent.v1.TurnDiagnosticMessageFact.created_at:type_name -> google.protobuf.Timestamp
 	30,  // 263: peers_touch.model.agent.v1.TurnDiagnosticToolFact.status:type_name -> peers_touch.model.agent.v1.ToolCallStatus
 	29,  // 264: peers_touch.model.agent.v1.TurnDiagnosticToolFact.execution_owner:type_name -> peers_touch.model.agent.v1.ToolExecutionOwner
-	282, // 265: peers_touch.model.agent.v1.TurnDiagnosticToolFact.started_at:type_name -> google.protobuf.Timestamp
-	282, // 266: peers_touch.model.agent.v1.TurnDiagnosticToolFact.ended_at:type_name -> google.protobuf.Timestamp
-	282, // 267: peers_touch.model.agent.v1.TurnDiagnosticToolFact.dispatch_committed_at:type_name -> google.protobuf.Timestamp
-	282, // 268: peers_touch.model.agent.v1.TurnDiagnosticToolFact.station_effect_started_at:type_name -> google.protobuf.Timestamp
-	282, // 269: peers_touch.model.agent.v1.TurnDiagnosticToolFact.station_receipt_committed_at:type_name -> google.protobuf.Timestamp
-	282, // 270: peers_touch.model.agent.v1.TurnDiagnosticToolFact.unknown_receipt_abandoned_at:type_name -> google.protobuf.Timestamp
+	285, // 265: peers_touch.model.agent.v1.TurnDiagnosticToolFact.started_at:type_name -> google.protobuf.Timestamp
+	285, // 266: peers_touch.model.agent.v1.TurnDiagnosticToolFact.ended_at:type_name -> google.protobuf.Timestamp
+	285, // 267: peers_touch.model.agent.v1.TurnDiagnosticToolFact.dispatch_committed_at:type_name -> google.protobuf.Timestamp
+	285, // 268: peers_touch.model.agent.v1.TurnDiagnosticToolFact.station_effect_started_at:type_name -> google.protobuf.Timestamp
+	285, // 269: peers_touch.model.agent.v1.TurnDiagnosticToolFact.station_receipt_committed_at:type_name -> google.protobuf.Timestamp
+	285, // 270: peers_touch.model.agent.v1.TurnDiagnosticToolFact.unknown_receipt_abandoned_at:type_name -> google.protobuf.Timestamp
 	19,  // 271: peers_touch.model.agent.v1.TurnDiagnosticReplay.status:type_name -> peers_touch.model.agent.v1.AgentTurnStatus
-	177, // 272: peers_touch.model.agent.v1.TurnDiagnosticReplay.attempts:type_name -> peers_touch.model.agent.v1.TurnAttempt
-	179, // 273: peers_touch.model.agent.v1.TurnDiagnosticReplay.context_ledgers:type_name -> peers_touch.model.agent.v1.ContextLedger
-	221, // 274: peers_touch.model.agent.v1.TurnDiagnosticReplay.tool_calls:type_name -> peers_touch.model.agent.v1.TurnDiagnosticToolFact
-	219, // 275: peers_touch.model.agent.v1.TurnDiagnosticReplay.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
-	220, // 276: peers_touch.model.agent.v1.TurnDiagnosticReplay.messages:type_name -> peers_touch.model.agent.v1.TurnDiagnosticMessageFact
-	282, // 277: peers_touch.model.agent.v1.TurnDiagnosticReplay.started_at:type_name -> google.protobuf.Timestamp
-	282, // 278: peers_touch.model.agent.v1.TurnDiagnosticReplay.ended_at:type_name -> google.protobuf.Timestamp
-	282, // 279: peers_touch.model.agent.v1.TurnDiagnosticReplay.generated_at:type_name -> google.protobuf.Timestamp
-	95,  // 280: peers_touch.model.agent.v1.TurnDiagnosticReplay.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
-	219, // 281: peers_touch.model.agent.v1.ListTurnFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
-	222, // 282: peers_touch.model.agent.v1.ExportTurnDiagnosticsResponse.replay:type_name -> peers_touch.model.agent.v1.TurnDiagnosticReplay
-	172, // 283: peers_touch.model.agent.v1.SubmitTurnRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
-	170, // 284: peers_touch.model.agent.v1.SubmitTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	174, // 285: peers_touch.model.agent.v1.SubmitTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
-	176, // 286: peers_touch.model.agent.v1.SubmitTurnResponse.admission:type_name -> peers_touch.model.agent.v1.TurnAdmission
-	175, // 287: peers_touch.model.agent.v1.ListQueuedTurnsResponse.entries:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
-	175, // 288: peers_touch.model.agent.v1.CancelQueuedTurnResponse.entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
-	175, // 289: peers_touch.model.agent.v1.EditQueuedTurnResponse.entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
-	174, // 290: peers_touch.model.agent.v1.CancelTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
-	170, // 291: peers_touch.model.agent.v1.RetryTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	174, // 292: peers_touch.model.agent.v1.RetryTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
-	177, // 293: peers_touch.model.agent.v1.RetryTurnResponse.attempt:type_name -> peers_touch.model.agent.v1.TurnAttempt
-	99,  // 294: peers_touch.model.agent.v1.RetryTurnResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	170, // 295: peers_touch.model.agent.v1.RegenerateTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	174, // 296: peers_touch.model.agent.v1.RegenerateTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
-	123, // 297: peers_touch.model.agent.v1.RegenerateTurnResponse.assistant_message:type_name -> peers_touch.model.agent.v1.AgentMessage
-	99,  // 298: peers_touch.model.agent.v1.RegenerateTurnResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	172, // 299: peers_touch.model.agent.v1.EditAndResendRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
-	170, // 300: peers_touch.model.agent.v1.EditAndResendRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
-	174, // 301: peers_touch.model.agent.v1.EditAndResendResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
-	123, // 302: peers_touch.model.agent.v1.EditAndResendResponse.user_message:type_name -> peers_touch.model.agent.v1.AgentMessage
-	99,  // 303: peers_touch.model.agent.v1.EditAndResendResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	99,  // 304: peers_touch.model.agent.v1.SelectActiveBranchResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	99,  // 305: peers_touch.model.agent.v1.TombstoneMessageResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	123, // 306: peers_touch.model.agent.v1.TombstoneMessageResponse.message:type_name -> peers_touch.model.agent.v1.AgentMessage
-	99,  // 307: peers_touch.model.agent.v1.ResetConversationRuntimeResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
-	219, // 308: peers_touch.model.agent.v1.RecordFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
+	180, // 272: peers_touch.model.agent.v1.TurnDiagnosticReplay.attempts:type_name -> peers_touch.model.agent.v1.TurnAttempt
+	182, // 273: peers_touch.model.agent.v1.TurnDiagnosticReplay.context_ledgers:type_name -> peers_touch.model.agent.v1.ContextLedger
+	224, // 274: peers_touch.model.agent.v1.TurnDiagnosticReplay.tool_calls:type_name -> peers_touch.model.agent.v1.TurnDiagnosticToolFact
+	222, // 275: peers_touch.model.agent.v1.TurnDiagnosticReplay.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
+	223, // 276: peers_touch.model.agent.v1.TurnDiagnosticReplay.messages:type_name -> peers_touch.model.agent.v1.TurnDiagnosticMessageFact
+	285, // 277: peers_touch.model.agent.v1.TurnDiagnosticReplay.started_at:type_name -> google.protobuf.Timestamp
+	285, // 278: peers_touch.model.agent.v1.TurnDiagnosticReplay.ended_at:type_name -> google.protobuf.Timestamp
+	285, // 279: peers_touch.model.agent.v1.TurnDiagnosticReplay.generated_at:type_name -> google.protobuf.Timestamp
+	98,  // 280: peers_touch.model.agent.v1.TurnDiagnosticReplay.trace:type_name -> peers_touch.model.agent.v1.TurnTrace
+	222, // 281: peers_touch.model.agent.v1.ListTurnFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
+	225, // 282: peers_touch.model.agent.v1.ExportTurnDiagnosticsResponse.replay:type_name -> peers_touch.model.agent.v1.TurnDiagnosticReplay
+	175, // 283: peers_touch.model.agent.v1.SubmitTurnRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
+	173, // 284: peers_touch.model.agent.v1.SubmitTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	177, // 285: peers_touch.model.agent.v1.SubmitTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
+	179, // 286: peers_touch.model.agent.v1.SubmitTurnResponse.admission:type_name -> peers_touch.model.agent.v1.TurnAdmission
+	178, // 287: peers_touch.model.agent.v1.ListQueuedTurnsResponse.entries:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
+	178, // 288: peers_touch.model.agent.v1.CancelQueuedTurnResponse.entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
+	178, // 289: peers_touch.model.agent.v1.EditQueuedTurnResponse.entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
+	177, // 290: peers_touch.model.agent.v1.CancelTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
+	173, // 291: peers_touch.model.agent.v1.RetryTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	177, // 292: peers_touch.model.agent.v1.RetryTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
+	180, // 293: peers_touch.model.agent.v1.RetryTurnResponse.attempt:type_name -> peers_touch.model.agent.v1.TurnAttempt
+	102, // 294: peers_touch.model.agent.v1.RetryTurnResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	173, // 295: peers_touch.model.agent.v1.RegenerateTurnRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	177, // 296: peers_touch.model.agent.v1.RegenerateTurnResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
+	126, // 297: peers_touch.model.agent.v1.RegenerateTurnResponse.assistant_message:type_name -> peers_touch.model.agent.v1.AgentMessage
+	102, // 298: peers_touch.model.agent.v1.RegenerateTurnResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	175, // 299: peers_touch.model.agent.v1.EditAndResendRequest.attachments:type_name -> peers_touch.model.agent.v1.AgentAttachmentRef
+	173, // 300: peers_touch.model.agent.v1.EditAndResendRequest.requested_budget:type_name -> peers_touch.model.agent.v1.RuntimeBudget
+	177, // 301: peers_touch.model.agent.v1.EditAndResendResponse.turn:type_name -> peers_touch.model.agent.v1.AgentTurn
+	126, // 302: peers_touch.model.agent.v1.EditAndResendResponse.user_message:type_name -> peers_touch.model.agent.v1.AgentMessage
+	102, // 303: peers_touch.model.agent.v1.EditAndResendResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	102, // 304: peers_touch.model.agent.v1.SelectActiveBranchResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	102, // 305: peers_touch.model.agent.v1.TombstoneMessageResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	126, // 306: peers_touch.model.agent.v1.TombstoneMessageResponse.message:type_name -> peers_touch.model.agent.v1.AgentMessage
+	102, // 307: peers_touch.model.agent.v1.ResetConversationRuntimeResponse.conversation:type_name -> peers_touch.model.agent.v1.Conversation
+	222, // 308: peers_touch.model.agent.v1.RecordFeedbackResponse.feedback:type_name -> peers_touch.model.agent.v1.TurnFeedback
 	42,  // 309: peers_touch.model.agent.v1.ScheduledJob.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
-	261, // 310: peers_touch.model.agent.v1.ScheduledJob.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
-	282, // 311: peers_touch.model.agent.v1.ScheduledJob.next_due_at:type_name -> google.protobuf.Timestamp
-	282, // 312: peers_touch.model.agent.v1.ScheduledJob.last_run_at:type_name -> google.protobuf.Timestamp
-	282, // 313: peers_touch.model.agent.v1.ScheduledJob.created_at:type_name -> google.protobuf.Timestamp
-	282, // 314: peers_touch.model.agent.v1.ScheduledJob.updated_at:type_name -> google.protobuf.Timestamp
-	43,  // 315: peers_touch.model.agent.v1.ScheduledJobRun.status:type_name -> peers_touch.model.agent.v1.ScheduledJobRunStatus
-	282, // 316: peers_touch.model.agent.v1.ScheduledJobRun.scheduled_for:type_name -> google.protobuf.Timestamp
-	282, // 317: peers_touch.model.agent.v1.ScheduledJobRun.started_at:type_name -> google.protobuf.Timestamp
-	282, // 318: peers_touch.model.agent.v1.ScheduledJobRun.finished_at:type_name -> google.protobuf.Timestamp
-	42,  // 319: peers_touch.model.agent.v1.CreateScheduledJobRequest.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
-	261, // 320: peers_touch.model.agent.v1.CreateScheduledJobRequest.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
-	262, // 321: peers_touch.model.agent.v1.CreateScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
-	42,  // 322: peers_touch.model.agent.v1.UpdateScheduledJobRequest.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
-	261, // 323: peers_touch.model.agent.v1.UpdateScheduledJobRequest.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
-	262, // 324: peers_touch.model.agent.v1.UpdateScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
-	262, // 325: peers_touch.model.agent.v1.ListScheduledJobsResponse.jobs:type_name -> peers_touch.model.agent.v1.ScheduledJob
-	262, // 326: peers_touch.model.agent.v1.ToggleScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
-	263, // 327: peers_touch.model.agent.v1.TriggerScheduledJobResponse.run:type_name -> peers_touch.model.agent.v1.ScheduledJobRun
-	263, // 328: peers_touch.model.agent.v1.ListScheduledJobRunsResponse.runs:type_name -> peers_touch.model.agent.v1.ScheduledJobRun
-	329, // [329:329] is the sub-list for method output_type
-	329, // [329:329] is the sub-list for method input_type
-	329, // [329:329] is the sub-list for extension type_name
-	329, // [329:329] is the sub-list for extension extendee
-	0,   // [0:329] is the sub-list for field type_name
+	264, // 310: peers_touch.model.agent.v1.ScheduledJob.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
+	285, // 311: peers_touch.model.agent.v1.ScheduledJob.next_due_at:type_name -> google.protobuf.Timestamp
+	285, // 312: peers_touch.model.agent.v1.ScheduledJob.last_run_at:type_name -> google.protobuf.Timestamp
+	285, // 313: peers_touch.model.agent.v1.ScheduledJob.created_at:type_name -> google.protobuf.Timestamp
+	285, // 314: peers_touch.model.agent.v1.ScheduledJob.updated_at:type_name -> google.protobuf.Timestamp
+	44,  // 315: peers_touch.model.agent.v1.ScheduledJob.origin:type_name -> peers_touch.model.agent.v1.ScheduledJobOrigin
+	161, // 316: peers_touch.model.agent.v1.ScheduledJob.execution_location:type_name -> peers_touch.model.agent.v1.NativeExecutionLocation
+	45,  // 317: peers_touch.model.agent.v1.ScheduledJobRun.status:type_name -> peers_touch.model.agent.v1.ScheduledJobRunStatus
+	285, // 318: peers_touch.model.agent.v1.ScheduledJobRun.scheduled_for:type_name -> google.protobuf.Timestamp
+	285, // 319: peers_touch.model.agent.v1.ScheduledJobRun.started_at:type_name -> google.protobuf.Timestamp
+	285, // 320: peers_touch.model.agent.v1.ScheduledJobRun.finished_at:type_name -> google.protobuf.Timestamp
+	46,  // 321: peers_touch.model.agent.v1.ScheduledJobRun.pending_reason:type_name -> peers_touch.model.agent.v1.ScheduledJobPendingReason
+	285, // 322: peers_touch.model.agent.v1.ScheduledJobRun.created_at:type_name -> google.protobuf.Timestamp
+	42,  // 323: peers_touch.model.agent.v1.CreateScheduledJobRequest.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
+	264, // 324: peers_touch.model.agent.v1.CreateScheduledJobRequest.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
+	43,  // 325: peers_touch.model.agent.v1.CreateScheduledJobRequest.conversation_mode:type_name -> peers_touch.model.agent.v1.ScheduledJobConversationMode
+	265, // 326: peers_touch.model.agent.v1.CreateScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
+	42,  // 327: peers_touch.model.agent.v1.UpdateScheduledJobRequest.schedule_kind:type_name -> peers_touch.model.agent.v1.ScheduledJobScheduleKind
+	264, // 328: peers_touch.model.agent.v1.UpdateScheduledJobRequest.runtime_override:type_name -> peers_touch.model.agent.v1.ScheduledRuntimeOverride
+	265, // 329: peers_touch.model.agent.v1.UpdateScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
+	265, // 330: peers_touch.model.agent.v1.ListScheduledJobsResponse.jobs:type_name -> peers_touch.model.agent.v1.ScheduledJob
+	265, // 331: peers_touch.model.agent.v1.ToggleScheduledJobResponse.job:type_name -> peers_touch.model.agent.v1.ScheduledJob
+	266, // 332: peers_touch.model.agent.v1.TriggerScheduledJobResponse.run:type_name -> peers_touch.model.agent.v1.ScheduledJobRun
+	266, // 333: peers_touch.model.agent.v1.ListScheduledJobRunsResponse.runs:type_name -> peers_touch.model.agent.v1.ScheduledJobRun
+	334, // [334:334] is the sub-list for method output_type
+	334, // [334:334] is the sub-list for method input_type
+	334, // [334:334] is the sub-list for extension type_name
+	334, // [334:334] is the sub-list for extension extendee
+	0,   // [0:334] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_agent_proto_init() }
@@ -24725,13 +24963,15 @@ func file_domain_agent_agent_proto_init() {
 	file_domain_agent_agent_proto_msgTypes[201].OneofWrappers = []any{}
 	file_domain_agent_agent_proto_msgTypes[215].OneofWrappers = []any{}
 	file_domain_agent_agent_proto_msgTypes[217].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[218].OneofWrappers = []any{}
+	file_domain_agent_agent_proto_msgTypes[220].OneofWrappers = []any{}
 	file_domain_agent_agent_proto_msgTypes[222].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_agent_agent_proto_rawDesc), len(file_domain_agent_agent_proto_rawDesc)),
-			NumEnums:      44,
+			NumEnums:      47,
 			NumMessages:   238,
 			NumExtensions: 0,
 			NumServices:   0,

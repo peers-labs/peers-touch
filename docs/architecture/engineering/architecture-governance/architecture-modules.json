@@ -22,6 +22,7 @@
   "documentCollections": [
     "docs/architecture/domains/agent/modules",
     "docs/architecture/domains/agent/task-workbench",
+    "docs/architecture/domains/agent/scheduled-session-wake",
     "docs/architecture/domains/identity/device-login-approval",
     "docs/architecture/domains/applets/atelier",
     "docs/architecture/domains/chat/calling/prototype",

@@ -32,7 +32,12 @@ func newScheduledJobDB(t *testing.T, name string) (*gorm.DB, *ScheduledJobServic
 		t.Fatalf("seed agent: %v", err)
 	}
 	admission := newTurnAdmissionServiceWithDB(db)
-	return db, NewScheduledJobServiceWithDB(admission, db)
+	if err := db.Create(&persistence.AgentRuntimeDefault{ActorPTID: "ptid:person:test",
+		DefaultProviderID: "provider-1", DefaultModelID: "model-1", Revision: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	scheduler := NewScheduledJobServiceWithDB(admission, db)
+	return db, scheduler
 }
 
 func ptrStringScheduled(value string) *string {
@@ -74,6 +79,8 @@ func TestScheduledJobCreateProjectsDueAndConversation(t *testing.T) {
 	replay, _, err := svc.CreateScheduledJob(ctx, "ptid:person:test", &model.CreateScheduledJobRequest{
 		AgentId:        "agent-1",
 		Name:           "Daily brief",
+		Description:    "summary",
+		Timezone:       "UTC",
 		ScheduleKind:   model.ScheduledJobScheduleKind_SCHEDULED_JOB_SCHEDULE_KIND_INTERVAL,
 		IntervalSec:    900,
 		Prompt:         "summarize my tasks",
@@ -195,7 +202,7 @@ func TestScheduledJobDeleteRetainsConversation(t *testing.T) {
 		t.Fatalf("delete: ok=%v err=%v", ok, err)
 	}
 	var jobCount int64
-	db.Model(&persistence.ScheduledJob{}).Count(&jobCount)
+	db.Model(&persistence.ScheduledJob{}).Where("deleted_at IS NULL").Count(&jobCount)
 	if jobCount != 0 {
 		t.Fatalf("job should be deleted, got %d", jobCount)
 	}
@@ -238,8 +245,11 @@ func TestScheduledJobSweepAdmitsTurnAndRecordsRun(t *testing.T) {
 	if err := db.Where("job_id = ?", created.JobId).First(&run).Error; err != nil {
 		t.Fatalf("scheduled run not recorded: %v", err)
 	}
-	if run.TurnID == "" || run.Status != scheduledRunStatusRunning {
-		t.Fatalf("run must reference admitted turn and be running: %+v", run)
+	if run.TurnID == "" || run.Status != scheduledRunStatusPending {
+		t.Fatalf("run must retain queued Turn before original worker executes: %+v", run)
+	}
+	if next, err := svc.admission.AdmitNext(ctx, "ptid:person:test", created.ConversationId); err != nil || next == nil {
+		t.Fatalf("original queue did not promote scheduled Turn: %v", err)
 	}
 	var turn persistence.AgentTurn
 	if err := db.Where("id = ?", run.TurnID).First(&turn).Error; err != nil {
@@ -314,9 +324,26 @@ func TestScheduledJobOnceRetiresOrDeletesAfterTrigger(t *testing.T) {
 	}
 	svc.sweepDueJobs(ctx)
 	var count int64
-	db.Model(&persistence.ScheduledJob{}).Where("id = ?", deleteJob.JobId).Count(&count)
+	db.Model(&persistence.ScheduledJob{}).Where("id = ? AND deleted_at IS NULL", deleteJob.JobId).Count(&count)
+	if count != 1 {
+		t.Fatal("delete-after-run task disappeared before its original Turn settled")
+	}
+	var fired persistence.ScheduledJobRun
+	if err := db.First(&fired, "job_id = ?", deleteJob.JobId).Error; err != nil {
+		t.Fatal(err)
+	}
+	ended := time.Now().UTC()
+	if err := db.Model(&persistence.AgentTurn{}).Where("id = ?", fired.TurnID).
+		Updates(map[string]interface{}{"status": "completed", "ended_at": ended}).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc.recoverScheduledRuns(ctx)
+	db.Model(&persistence.ScheduledJob{}).Where("id = ? AND deleted_at IS NULL", deleteJob.JobId).Count(&count)
 	if count != 0 {
-		t.Fatal("delete-after-run job should be removed after trigger")
+		t.Fatal("delete-after-run task remained listed after completion")
+	}
+	if err := db.First(&fired, "id = ?", fired.ID).Error; err != nil || fired.Status != scheduledRunStatusSuccess {
+		t.Fatal("retired task lost original run history", fired, err)
 	}
 	var conversation persistence.Conversation
 	if err := db.Where("id = ?", deleteJob.ConversationId).First(&conversation).Error; err != nil {

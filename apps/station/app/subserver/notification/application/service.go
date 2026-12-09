@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -25,6 +26,7 @@ var (
 
 type Repository interface {
 	Create(n domain.Notification) (domain.Notification, error)
+	CreateOnce(ctx context.Context, n domain.Notification) (*domain.Notification, error)
 	List(recipientPTID string, category, status int32, cursor string, limit int) ([]domain.Notification, error)
 	CountByRecipient(recipientPTID string, category, status int32) (int, error)
 	MarkRead(recipientPTID string, notifIDs []string) (int, error)
@@ -48,6 +50,16 @@ type Repository interface {
 		requestSHA256 []byte,
 	) (domain.UnregisterPushDeviceResult, error)
 	ListPushRegistrations(actorPTID string) ([]domain.PushRegistration, error)
+}
+
+// ProduceSystemOnce derives a durable service notification from an already
+// committed source occurrence. The original notification owner handles
+// idempotency, preferences and unread counters, including self-owned tasks.
+func (s *Service) ProduceSystemOnce(ctx context.Context, n domain.Notification) (*domain.Notification, error) {
+	if !strings.HasPrefix(n.RecipientPTID, "ptid:") || n.IdempotencyKey == "" || n.TargetID == "" {
+		return nil, errors.New("service notification requires recipient, target and source occurrence")
+	}
+	return s.repo.CreateOnce(ctx, n)
 }
 
 type PushCredentialProtector interface {

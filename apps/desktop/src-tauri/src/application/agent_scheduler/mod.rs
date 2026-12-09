@@ -42,6 +42,12 @@ pub struct ScheduledJobInput {
     pub enabled: bool,
     #[serde(default)]
     pub idempotency_key: String,
+    #[serde(default)]
+    pub conversation_mode: String,
+    #[serde(default)]
+    pub target_conversation_id: Option<String>,
+    #[serde(default)]
+    pub client_capability_session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -152,6 +158,16 @@ fn scheduled_job_json(job: &model::agent::ScheduledJob) -> JsonValue {
         "agentPrompt": job.prompt,
         "deleteAfterRun": job.delete_after_run,
         "conversationId": job.conversation_id,
+        "origin": match job.origin.and_then(|value| model::agent::ScheduledJobOrigin::try_from(value).ok()) {
+            Some(model::agent::ScheduledJobOrigin::Agent) => "agent",
+            _ => "manual",
+        },
+        "executionLocation": job.execution_location.as_ref().map(|location| json!({
+            "kind": location.kind,
+            "deviceId": location.device_id,
+            "sandboxRef": location.sandbox_ref,
+            "resourceIntegrityHash": location.resource_integrity_hash,
+        })),
         "nextRunAt": timestamp_rfc3339(job.next_due_at.as_ref()),
         "lastRunAt": timestamp_rfc3339(job.last_run_at.as_ref()),
         "lastStatus": scheduled_job_status_text(job.last_status.as_str()),
@@ -194,7 +210,7 @@ fn scheduled_job_status_text(status: &str) -> &'static str {
         "success" => "ok",
         "failed" => "error",
         "running" => "running",
-        "pending" => "running",
+        "pending" => "pending",
         "invalid" => "error",
         _ => "",
     }
@@ -205,7 +221,7 @@ fn scheduled_run_status_text(status: i32) -> &'static str {
         model::agent::ScheduledJobRunStatus::Success => "ok",
         model::agent::ScheduledJobRunStatus::Failed => "error",
         model::agent::ScheduledJobRunStatus::Running => "running",
-        model::agent::ScheduledJobRunStatus::Pending => "running",
+        model::agent::ScheduledJobRunStatus::Pending => "pending",
         _ => "",
     }
 }
@@ -224,6 +240,12 @@ fn scheduled_run_json(run: &model::agent::ScheduledJobRun) -> JsonValue {
         "startedAt": timestamp_rfc3339(run.started_at.as_ref()),
         "endedAt": timestamp_rfc3339(run.finished_at.as_ref()),
         "scheduledFor": timestamp_rfc3339(run.scheduled_for.as_ref()),
+        "createdAt": timestamp_rfc3339(run.created_at.as_ref()),
+        "pendingReason": match model::agent::ScheduledJobPendingReason::try_from(run.pending_reason).unwrap_or_default() {
+            model::agent::ScheduledJobPendingReason::DeviceOffline => "device_offline",
+            model::agent::ScheduledJobPendingReason::ConversationBusy => "conversation_busy",
+            _ => "",
+        },
         "durationMs": run.duration_ms,
     })
 }
@@ -291,6 +313,12 @@ pub fn scheduled_job_create(
         } else {
             input.idempotency_key
         },
+        conversation_mode: Some(match input.conversation_mode.as_str() {
+            "attach_existing" => model::agent::ScheduledJobConversationMode::AttachExisting as i32,
+            _ => model::agent::ScheduledJobConversationMode::Dedicated as i32,
+        }),
+        target_conversation_id: input.target_conversation_id,
+        client_capability_session_id: input.client_capability_session_id,
     };
     match station_client.request_proto::<
         model::agent::CreateScheduledJobRequest,

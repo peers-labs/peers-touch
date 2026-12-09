@@ -1153,6 +1153,100 @@
         "additionalProperties": false
       }
     }
+    ,
+    {
+      "name": "scheduled_job.create",
+      "description": "Propose a persistent scheduled task. Every write requires user approval. Defaults to continuing this conversation; once, interval and cron are supported. Never claim it is scheduled before the approved result.",
+      "category": "schedule",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job.create",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 200},
+          "description": {"type": "string"},
+          "schedule_kind": {"type": "string", "enum": ["once", "interval", "cron"]},
+          "cron_expr": {"type": "string"},
+          "interval_sec": {"type": "integer", "minimum": 60},
+          "run_at": {"type": "string", "description": "Future RFC3339 instant"},
+          "timezone": {"type": "string", "description": "IANA timezone; defaults to UTC"},
+          "prompt": {"type": "string", "minLength": 1, "maxLength": 65536},
+          "runtime_override": {"type": "object", "properties": {"model": {"type": "string"}, "provider": {"type": "string"}, "effort": {"type": "string"}, "timeout_sec": {"type": "integer", "minimum": 1}}, "additionalProperties": false},
+          "delete_after_run": {"type": "boolean"},
+          "conversation_mode": {"type": "string", "enum": ["attach_existing", "dedicated"]},
+          "target_conversation_id": {"type": "string"},
+          "idempotency_key": {"type": "string", "maxLength": 80}
+        },
+        "required": ["name", "schedule_kind", "prompt"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduled_job.list",
+      "description": "List this Agent's owned scheduled tasks and their current revisions without changing them.",
+      "category": "schedule",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job.list",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {"type": "object", "properties": {"include_paused": {"type": "boolean"}}, "additionalProperties": false}
+    },
+    {
+      "name": "scheduled_job.update",
+      "description": "Propose changes to an owned scheduled task; requires user approval and the revision returned by scheduled_job.list.",
+      "category": "schedule",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job.update",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {"type": "string", "minLength": 1},
+          "expected_revision": {"type": "integer", "minimum": 1},
+          "name": {"type": "string", "minLength": 1, "maxLength": 200},
+          "description": {"type": "string"},
+          "schedule_kind": {"type": "string", "enum": ["once", "interval", "cron"]},
+          "cron_expr": {"type": "string"},
+          "interval_sec": {"type": "integer", "minimum": 60},
+          "run_at": {"type": "string"},
+          "timezone": {"type": "string"},
+          "prompt": {"type": "string", "minLength": 1, "maxLength": 65536},
+          "enabled": {"type": "boolean"},
+          "delete_after_run": {"type": "boolean"},
+          "runtime_override": {"type": "object", "properties": {"model": {"type": "string"}, "provider": {"type": "string"}, "effort": {"type": "string"}, "timeout_sec": {"type": "integer", "minimum": 1}}, "additionalProperties": false}
+        },
+        "required": ["job_id", "expected_revision"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduled_job.cancel",
+      "description": "Propose cancelling an owned scheduled task. Requires user approval and its current revision; its conversation history is retained.",
+      "category": "schedule",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job.cancel",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {"type": "object", "properties": {"job_id": {"type": "string", "minLength": 1}, "expected_revision": {"type": "integer", "minimum": 1}}, "required": ["job_id", "expected_revision"], "additionalProperties": false}
+    },
+    {
+      "name": "scheduled_job.trigger",
+      "description": "Propose running an owned scheduled task now without changing its schedule. Requires user approval; retries reuse this original invocation.",
+      "category": "schedule",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job.trigger",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {"type": "object", "properties": {"job_id": {"type": "string", "minLength": 1}}, "required": ["job_id"], "additionalProperties": false}
+    }
   ],
   "toolsets": {
     "coding": [

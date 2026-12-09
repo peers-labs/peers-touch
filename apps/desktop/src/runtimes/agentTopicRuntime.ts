@@ -197,8 +197,7 @@ export const agentTopicRuntime: RuntimeDescriptor = {
       const selectedId = agentState.agents.find((agent) => agent.name === agentState.selectedAgent)?.id;
       if (!installed || event.actorPtid !== source.currentUser?.actorPtid
         || event.stationPeerId !== source.stationPeerId || event.sessionEpoch !== source.sessionEpoch
-        || event.agentId !== selectedId
-        || (event.conversationId && event.conversationId !== useChatStore.getState().currentSessionKey)) return;
+        || event.agentId !== selectedId) return;
       void reconcileTopics('turn-event').catch((error) => {
         log.warn('agentTopicRuntime', 'Turn event reconciliation failed', { error: String(error) });
       });

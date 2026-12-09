@@ -2004,6 +2004,13 @@ export interface CronJob {
   timeoutSec: number;
   deleteAfterRun: boolean;
   conversationId: string;
+  origin?: 'agent' | 'manual';
+  executionLocation?: {
+    kind: number;
+    deviceId: string;
+    sandboxRef: string;
+    resourceIntegrityHash: string;
+  } | null;
   nextRunAt: string;
   lastRunAt: string;
   lastStatus: string;
@@ -2032,6 +2039,10 @@ export interface CronJobCreate {
   };
   deleteAfterRun?: boolean;
   enabled?: boolean;
+  idempotencyKey?: string;
+  conversationMode?: 'attach_existing' | 'dedicated';
+  targetConversationId?: string;
+  clientCapabilitySessionId?: string;
 }
 
 // ── Model Service types ──
@@ -2075,7 +2086,10 @@ export interface CronRun {
   trigger: string;
   startedAt: string;
   endedAt: string;
-  status: string; // 'ok' | 'error' | 'running'
+  scheduledFor: string;
+  createdAt: string;
+  pendingReason: string;
+  status: string; // 'ok' | 'error' | 'running' | 'pending'
   error: string;
   output: string;
   durationMs: number;
@@ -9470,6 +9484,7 @@ export interface NativeNotificationShowInput {
   target?: string;
   groupKey?: string;
   playSound?: boolean;
+  activateWindow?: boolean;
 }
 
 export interface NativeNotificationShowResult {

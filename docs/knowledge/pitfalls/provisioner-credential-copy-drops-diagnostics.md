@@ -80,6 +80,12 @@ The real semantic adapter refusal must survive command reporting, Runner
 sealing and Reporter verification while remaining `BLOCKED/UNPROVEN`.
 Missing or invalid input declarations are not evidence of missing hardware.
 A Station Profile cannot supply an isolated desktop GUI session.
+The committed disposable Actor password is public fixture data. Home Station
+retains its CredentialRef and login value without passing that exact public
+value to global substring redaction. Private Profile passwords, Provider keys
+and Core credentials still use the unchanged safe-redaction contract.
+Run `tooling.acceptance.tests.test_home_station_credentials` to verify public
+fixture recognition, private-password redaction and short private-value denial.
 macOS operator-focus refusal must likewise retain the observed frontmost PID
 or bounded Accessibility probe failure, without private window titles. The
 recovery keeps the same semantic Cell and non-interference assertion.

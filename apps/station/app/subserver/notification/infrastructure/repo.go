@@ -294,6 +294,16 @@ func (r *GormRepo) MarkRead(recipientPTID string, notifIDs []string) (int, error
 	now := time.Now()
 	var updated int64
 	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var targets []NotificationModel
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("notif_id IN ? AND recipient_ptid = ? AND status = ?", notifIDs, recipientPTID, domain.StatusUnread).
+			Order("id ASC").Find(&targets).Error; err != nil {
+			return err
+		}
+		counts := map[int32]int64{}
+		for _, target := range targets {
+			counts[target.Category]++
+		}
 		result := tx.Model(&NotificationModel{}).
 			Where("notif_id IN ? AND recipient_ptid = ? AND status = ?", notifIDs, recipientPTID, domain.StatusUnread).
 			Updates(map[string]interface{}{
@@ -309,24 +319,13 @@ func (r *GormRepo) MarkRead(recipientPTID string, notifIDs []string) (int, error
 			return nil
 		}
 
-		// Group by category and decrement counters
-		var categories []int32
-		tx.Model(&NotificationModel{}).
-			Where("notif_id IN ?", notifIDs).
-			Distinct("category").
-			Pluck("category", &categories)
-
-		for _, cat := range categories {
-			var catCount int64
-			tx.Model(&NotificationModel{}).
-				Where("notif_id IN ? AND category = ?", notifIDs, cat).
-				Count(&catCount)
-			if catCount > 0 {
-				tx.Exec(`
-					UPDATE notification_unread_counts
-					SET count = GREATEST(count - ?, 0), updated_at = ?
-					WHERE recipient_ptid = ? AND category = ?
-				`, catCount, now, recipientPTID, cat)
+		for cat, catCount := range counts {
+			if err := tx.Exec(`
+				UPDATE notification_unread_counts
+				SET count = CASE WHEN count > ? THEN count - ? ELSE 0 END, updated_at = ?
+				WHERE recipient_ptid = ? AND category = ?
+			`, catCount, catCount, now, recipientPTID, cat).Error; err != nil {
+				return err
 			}
 		}
 		return nil
@@ -391,11 +390,13 @@ func (r *GormRepo) Delete(recipientPTID string, notifIDs []string) (int, error) 
 		deleted = result.RowsAffected
 
 		for _, cc := range counts {
-			tx.Exec(`
+			if err := tx.Exec(`
 				UPDATE notification_unread_counts
-				SET count = GREATEST(count - ?, 0), updated_at = ?
+				SET count = CASE WHEN count > ? THEN count - ? ELSE 0 END, updated_at = ?
 				WHERE recipient_ptid = ? AND category = ?
-			`, cc.Count, now, recipientPTID, cc.Category)
+			`, cc.Count, cc.Count, now, recipientPTID, cc.Category).Error; err != nil {
+				return err
+			}
 		}
 		return nil
 	})

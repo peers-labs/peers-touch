@@ -16,6 +16,8 @@ type TurnQueueEntry struct {
 	AdmittedTurnID            string     `gorm:"not null;type:varchar(36);default:''"`
 	ClientCapabilitySessionID string     `gorm:"not null;type:varchar(128);default:'';index"`
 	CapabilityAuthority       []byte     `gorm:"type:bytea"`
+	WaitForDevice             bool       `gorm:"not null;default:false"`
+	ScheduledBindingAuthority []byte     `gorm:"type:bytea"`
 	CancelIdempotencyKey      string     `gorm:"not null;type:varchar(100);default:''"`
 	CreatedAt                 time.Time  `gorm:"not null"`
 	UpdatedAt                 time.Time  `gorm:"not null"`

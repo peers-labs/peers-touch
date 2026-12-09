@@ -15,6 +15,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 )
@@ -29,8 +30,6 @@ const (
 	scheduledTriggerManual   = "manual"
 
 	scheduledSweepInterval    = 2 * time.Second
-	scheduledSettleInterval   = 2 * time.Second
-	scheduledSettleMaxWait    = 30 * time.Minute
 	scheduledSweepBatchSize   = 32
 	scheduledRunsDefaultLimit = 20
 	scheduledRunsMaxLimit     = 100
@@ -42,13 +41,23 @@ const (
 // TurnAdmissionService as interactive turns, so budgets and capability
 // policy are never bypassed.
 type ScheduledJobService struct {
-	admission *TurnAdmissionService
-	db        *gorm.DB
+	admission  *TurnAdmissionService
+	db         *gorm.DB
+	notifyRun  func(context.Context, *persistence.ScheduledJob, *persistence.ScheduledJobRun) error
+	notifyWake func(context.Context, *persistence.ScheduledJob, *persistence.ScheduledJobRun) error
 
 	nowMu sync.RWMutex
 	nowFn func() time.Time
 
 	workerOnce sync.Once
+}
+
+func (s *ScheduledJobService) SetRunNotifier(notify func(context.Context, *persistence.ScheduledJob, *persistence.ScheduledJobRun) error) {
+	s.notifyRun = notify
+}
+
+func (s *ScheduledJobService) SetWakeNotifier(notify func(context.Context, *persistence.ScheduledJob, *persistence.ScheduledJobRun) error) {
+	s.notifyWake = notify
 }
 
 func NewScheduledJobService(admission *TurnAdmissionService) *ScheduledJobService {
@@ -189,6 +198,12 @@ func (s *ScheduledJobService) CreateScheduledJob(
 	actorPTID string,
 	req *model.CreateScheduledJobRequest,
 ) (*model.ScheduledJob, string, error) {
+	return s.createScheduledJob(ctx, actorPTID, req, "manual")
+}
+
+func (s *ScheduledJobService) createScheduledJob(
+	ctx context.Context, actorPTID string, req *model.CreateScheduledJobRequest, origin string,
+) (*model.ScheduledJob, string, error) {
 	actorPTID = strings.TrimSpace(actorPTID)
 	if actorPTID == "" || req == nil {
 		return nil, "", scheduledJobInvalid("actor and request are required")
@@ -202,6 +217,23 @@ func (s *ScheduledJobService) CreateScheduledJob(
 	if err := validateScheduledFields(name, prompt); err != nil {
 		return nil, "", err
 	}
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(req)
+	if err != nil {
+		return nil, "", admissionInternal("encode scheduled create command", err)
+	}
+	payloadHash := sha256BytesHex(payload)
+	db, err := s.getDB(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	if key := strings.TrimSpace(req.GetIdempotencyKey()); key != "" {
+		if replay, ok, replayErr := s.findReplay(ctx, db, actorPTID, key, payloadHash); ok || replayErr != nil {
+			if replayErr != nil {
+				return nil, "", replayErr
+			}
+			return replay, replay.GetConversationId(), nil
+		}
+	}
 	now := s.now()
 	validated, err := validateSchedule(
 		req.GetScheduleKind(), req.GetCronExpr(), req.GetIntervalSec(),
@@ -210,17 +242,6 @@ func (s *ScheduledJobService) CreateScheduledJob(
 	if err != nil {
 		return nil, "", err
 	}
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return nil, "", err
-	}
-
-	if key := strings.TrimSpace(req.GetIdempotencyKey()); key != "" {
-		if replay, ok := s.findReplay(ctx, db, actorPTID, key); ok {
-			return replay, replay.GetConversationId(), nil
-		}
-	}
-
 	var override *model.ScheduledRuntimeOverride
 	if req.GetRuntimeOverride() != nil {
 		override = req.GetRuntimeOverride()
@@ -242,51 +263,86 @@ func (s *ScheduledJobService) CreateScheduledJob(
 				return scheduledJobInvalid("idempotency key is already in use")
 			}
 		}
-		conversationID := generateID("conv")
-		conversation := persistence.Conversation{
-			ID:        conversationID,
-			AgentID:   agentID,
-			ActorPTID: actorPTID,
-			Title:     name,
-			Status:    string(domain.ConversationStatusActive),
-			Version:   2,
-			CreatedAt: now,
-			UpdatedAt: now,
-		}
-		if override != nil {
-			if provider := strings.TrimSpace(override.GetProvider()); provider != "" {
-				conversation.ProviderID = provider
+		conversationID := strings.TrimSpace(req.GetTargetConversationId())
+		mode := req.GetConversationMode()
+		if mode == model.ScheduledJobConversationMode_SCHEDULED_JOB_CONVERSATION_MODE_ATTACH_EXISTING {
+			if conversationID == "" {
+				return scheduledJobInvalid("target_conversation_id is required")
 			}
-			if modelName := strings.TrimSpace(override.GetModel()); modelName != "" {
-				conversation.ModelName = stringPointerValue(modelName)
+			var target persistence.Conversation
+			if err := tx.Where("id = ? AND actor_ptid = ? AND agent_id = ?",
+				conversationID, actorPTID, agentID).First(&target).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
+						"SCHEDULED_JOB_CONVERSATION_NOT_OWNED", nil)
+				}
+				return admissionInternal("load scheduled target conversation", err)
 			}
-		}
-		if err := tx.Create(&conversation).Error; err != nil {
-			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "create scheduled job conversation", err)
+			if target.Status != string(domain.ConversationStatusActive) {
+				return scheduledJobInvalid("target conversation is not active")
+			}
+		} else {
+			if mode != model.ScheduledJobConversationMode_SCHEDULED_JOB_CONVERSATION_MODE_UNSPECIFIED &&
+				mode != model.ScheduledJobConversationMode_SCHEDULED_JOB_CONVERSATION_MODE_DEDICATED {
+				return scheduledJobInvalid("unknown conversation_mode")
+			}
+			if conversationID != "" {
+				return scheduledJobInvalid("dedicated mode cannot specify target_conversation_id")
+			}
+			conversationID = generateID("conv")
+			conversation := persistence.Conversation{
+				ID:        conversationID,
+				AgentID:   agentID,
+				ActorPTID: actorPTID,
+				Title:     name,
+				Status:    string(domain.ConversationStatusActive),
+				Version:   2,
+				CreatedAt: now,
+				UpdatedAt: now,
+			}
+			if override != nil {
+				if provider := strings.TrimSpace(override.GetProvider()); provider != "" {
+					conversation.ProviderID = provider
+				}
+				if modelName := strings.TrimSpace(override.GetModel()); modelName != "" {
+					conversation.ModelName = stringPointerValue(modelName)
+				}
+			}
+			if err := tx.Create(&conversation).Error; err != nil {
+				return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "create scheduled job conversation", err)
+			}
 		}
 		row = persistence.ScheduledJob{
-			ID:             generateID("schedjob"),
-			AgentID:        agentID,
-			ActorPTID:      actorPTID,
-			Name:           name,
-			Description:    strings.TrimSpace(req.GetDescription()),
-			ScheduleKind:   validated.kind,
-			CronExpr:       validated.cronExpr,
-			IntervalSec:    validated.interval,
-			RunAt:          validated.runAt,
-			Timezone:       validated.timezone,
-			Prompt:         prompt,
-			TimeoutSec:     timeoutSecFromOverride(override),
-			DeleteAfterRun: req.GetDeleteAfterRun(),
-			Enabled:        req.GetEnabled(),
-			ConversationID: conversationID,
-			NextDueAt:      validated.nextDue,
-			LastStatus:     "",
-			Revision:       1,
-			CreatedAt:      now,
-			UpdatedAt:      now,
+			ID:                generateID("schedjob"),
+			AgentID:           agentID,
+			ActorPTID:         actorPTID,
+			Name:              name,
+			Description:       strings.TrimSpace(req.GetDescription()),
+			ScheduleKind:      validated.kind,
+			CronExpr:          validated.cronExpr,
+			IntervalSec:       validated.interval,
+			RunAt:             validated.runAt,
+			Timezone:          validated.timezone,
+			Prompt:            prompt,
+			TimeoutSec:        timeoutSecFromOverride(override),
+			DeleteAfterRun:    req.GetDeleteAfterRun(),
+			Enabled:           req.GetEnabled(),
+			ConversationID:    conversationID,
+			Origin:            origin,
+			CreatePayloadHash: payloadHash,
+			NextDueAt:         validated.nextDue,
+			LastStatus:        "",
+			Revision:          1,
+			CreatedAt:         now,
+			UpdatedAt:         now,
 		}
 		applyOverrideToRow(&row, override)
+		if err := s.captureScheduledScope(tx, &row, req.GetClientCapabilitySessionId()); err != nil {
+			return err
+		}
+		if !row.Enabled {
+			row.NextDueAt = nil
+		}
 		if key := strings.TrimSpace(req.GetIdempotencyKey()); key != "" {
 			row.CreateIdempotencyKey = stringPointerValue(key)
 		}
@@ -297,7 +353,9 @@ func (s *ScheduledJobService) CreateScheduledJob(
 	})
 	if err != nil {
 		if key := strings.TrimSpace(req.GetIdempotencyKey()); key != "" {
-			if replay, ok := s.findReplay(ctx, db, actorPTID, key); ok {
+			if replay, ok, replayErr := s.findReplay(ctx, db, actorPTID, key, payloadHash); replayErr != nil {
+				return nil, "", replayErr
+			} else if ok {
 				return replay, replay.GetConversationId(), nil
 			}
 		}
@@ -306,14 +364,20 @@ func (s *ScheduledJobService) CreateScheduledJob(
 	return scheduledJobModel(&row), row.ConversationID, nil
 }
 
-func (s *ScheduledJobService) findReplay(ctx context.Context, db *gorm.DB, actorPTID, key string) (*model.ScheduledJob, bool) {
+func (s *ScheduledJobService) findReplay(ctx context.Context, db *gorm.DB, actorPTID, key, payloadHash string) (*model.ScheduledJob, bool, error) {
 	var row persistence.ScheduledJob
 	if err := db.WithContext(ctx).Where(
 		"actor_ptid = ? AND create_idempotency_key = ?", actorPTID, key,
 	).First(&row).Error; err != nil {
-		return nil, false
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, false, nil
+		}
+		return nil, false, admissionInternal("read scheduled create replay", err)
 	}
-	return scheduledJobModel(&row), true
+	if row.CreatePayloadHash != payloadHash {
+		return nil, false, scheduledJobInvalid("idempotency key has different scheduled task arguments")
+	}
+	return scheduledJobModel(&row), true, nil
 }
 
 func (s *ScheduledJobService) UpdateScheduledJob(
@@ -335,7 +399,7 @@ func (s *ScheduledJobService) UpdateScheduledJob(
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row persistence.ScheduledJob
 		if err := tx.Where(
-			"id = ? AND actor_ptid = ?", jobID, actorPTID,
+			"id = ? AND actor_ptid = ? AND deleted_at IS NULL", jobID, actorPTID,
 		).First(&row).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return scheduledJobNotFound("scheduled job not found")
@@ -345,6 +409,8 @@ func (s *ScheduledJobService) UpdateScheduledJob(
 		if req.GetExpectedRevision() != 0 && row.Revision != req.GetExpectedRevision() {
 			return errcode.New(errcode.AgentVersionConflict, http.StatusConflict, "scheduled job revision conflict", nil)
 		}
+		originalRevision := row.Revision
+		wasEnabled := row.Enabled
 
 		if req.Name != nil {
 			name := strings.TrimSpace(req.GetName())
@@ -379,7 +445,7 @@ func (s *ScheduledJobService) UpdateScheduledJob(
 
 		scheduleChanged := req.ScheduleKind != nil || req.CronExpr != nil ||
 			req.IntervalSec != nil || req.RunAt != nil || req.Timezone != nil
-		if scheduleChanged {
+		if scheduleChanged || (row.Enabled && !wasEnabled) {
 			kind := req.GetScheduleKind()
 			if req.ScheduleKind == nil {
 				kind = scheduledKindModelFromText(row.ScheduleKind)
@@ -416,10 +482,20 @@ func (s *ScheduledJobService) UpdateScheduledJob(
 		if !row.Enabled {
 			row.NextDueAt = nil
 		}
+		if err := validateScheduledFields(row.Name, row.Prompt); err != nil {
+			return err
+		}
 		row.Revision++
 		row.UpdatedAt = s.now()
-		if err := tx.Save(&row).Error; err != nil {
-			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "update scheduled job", err)
+		result := tx.Model(&persistence.ScheduledJob{}).
+			Where("id = ? AND actor_ptid = ? AND revision = ?", jobID, actorPTID, originalRevision).
+			Select("*").Omit("created_at", "create_idempotency_key", "create_payload_hash").
+			Updates(&row)
+		if result.Error != nil {
+			return admissionInternal("update scheduled job", result.Error)
+		}
+		if result.RowsAffected != 1 {
+			return errcode.New(errcode.AgentVersionConflict, http.StatusConflict, "scheduled job revision conflict", nil)
 		}
 		updated = row
 		return nil
@@ -433,6 +509,12 @@ func (s *ScheduledJobService) UpdateScheduledJob(
 func (s *ScheduledJobService) DeleteScheduledJob(
 	ctx context.Context,
 	actorPTID, jobID string,
+) (bool, error) {
+	return s.deleteScheduledJob(ctx, actorPTID, jobID, 0)
+}
+
+func (s *ScheduledJobService) deleteScheduledJob(
+	ctx context.Context, actorPTID, jobID string, expectedRevision uint64,
 ) (bool, error) {
 	actorPTID = strings.TrimSpace(actorPTID)
 	jobID = strings.TrimSpace(jobID)
@@ -453,14 +535,17 @@ func (s *ScheduledJobService) DeleteScheduledJob(
 			}
 			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "load scheduled job", err)
 		}
-		// Run history is job-scoped; the dedicated conversation and turns
-		// remain the durable evidence and are intentionally retained.
-		if err := tx.Where("job_id = ?", jobID).
-			Delete(&persistence.ScheduledJobRun{}).Error; err != nil {
-			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "delete scheduled job runs", err)
+		if expectedRevision != 0 && row.Revision != expectedRevision {
+			return errcode.New(errcode.AgentVersionConflict, http.StatusConflict, "scheduled job revision conflict", nil)
 		}
-		if err := tx.Delete(&persistence.ScheduledJob{}, "id = ?", jobID).Error; err != nil {
-			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "delete scheduled job", err)
+		deleted := tx.Model(&persistence.ScheduledJob{}).Where("id = ? AND revision = ?", jobID, row.Revision).
+			Updates(map[string]interface{}{"deleted_at": s.now(), "enabled": false, "next_due_at": nil,
+				"revision": gorm.Expr("revision + 1"), "updated_at": s.now()})
+		if deleted.Error != nil {
+			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "delete scheduled job", deleted.Error)
+		}
+		if deleted.RowsAffected != 1 {
+			return errcode.New(errcode.AgentVersionConflict, http.StatusConflict, "scheduled job revision conflict", nil)
 		}
 		return nil
 	})
@@ -475,54 +560,9 @@ func (s *ScheduledJobService) ToggleScheduledJob(
 	actorPTID, jobID string,
 	enabled bool,
 ) (*model.ScheduledJob, error) {
-	actorPTID = strings.TrimSpace(actorPTID)
-	jobID = strings.TrimSpace(jobID)
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var updated persistence.ScheduledJob
-	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var row persistence.ScheduledJob
-		if err := tx.Where(
-			"id = ? AND actor_ptid = ?", jobID, actorPTID,
-		).First(&row).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return scheduledJobNotFound("scheduled job not found")
-			}
-			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "load scheduled job", err)
-		}
-		now := s.now()
-		row.Enabled = enabled
-		row.Revision++
-		row.UpdatedAt = now
-		if enabled {
-			schedule, err := parseJobSchedule(row.ScheduleKind, row.CronExpr, row.IntervalSec, row.RunAt, row.Timezone)
-			if err != nil {
-				return scheduledJobInvalid(err.Error())
-			}
-			next, ok, err := schedule.nextAfter(now)
-			if err != nil {
-				return scheduledJobInvalid(err.Error())
-			}
-			if ok {
-				row.NextDueAt = &next
-			} else {
-				row.NextDueAt = nil
-			}
-		} else {
-			row.NextDueAt = nil
-		}
-		if err := tx.Save(&row).Error; err != nil {
-			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "toggle scheduled job", err)
-		}
-		updated = row
-		return nil
+	return s.UpdateScheduledJob(ctx, actorPTID, &model.UpdateScheduledJobRequest{
+		JobId: jobID, Enabled: &enabled,
 	})
-	if err != nil {
-		return nil, err
-	}
-	return scheduledJobModel(&updated), nil
 }
 
 func (s *ScheduledJobService) ListScheduledJobs(
@@ -534,7 +574,7 @@ func (s *ScheduledJobService) ListScheduledJobs(
 	if err != nil {
 		return nil, err
 	}
-	query := db.WithContext(ctx).Where("actor_ptid = ?", strings.TrimSpace(actorPTID))
+	query := db.WithContext(ctx).Where("actor_ptid = ? AND deleted_at IS NULL", strings.TrimSpace(actorPTID))
 	if strings.TrimSpace(agentID) != "" {
 		query = query.Where("agent_id = ?", strings.TrimSpace(agentID))
 	}
@@ -608,7 +648,7 @@ func (s *ScheduledJobService) TriggerScheduledJob(
 	}
 	var row persistence.ScheduledJob
 	if err := db.WithContext(ctx).Where(
-		"id = ? AND actor_ptid = ?", jobID, actorPTID,
+		"id = ? AND actor_ptid = ? AND deleted_at IS NULL", jobID, actorPTID,
 	).First(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, scheduledJobNotFound("scheduled job not found")
@@ -620,7 +660,11 @@ func (s *ScheduledJobService) TriggerScheduledJob(
 	if occurrenceKey == "" {
 		occurrenceKey = fmt.Sprintf("manual:%s:%d", row.ID, now.UnixNano())
 	}
+	occurrenceKey = "manual:" + sha256BytesHex([]byte(actorPTID+"\x00"+row.ID+"\x00"+occurrenceKey))
 	run := s.startJobRun(ctx, db, &row, scheduledTriggerManual, occurrenceKey, &now)
+	if run == nil {
+		return nil, admissionInternal("persist scheduled trigger", errors.New("run persistence failed"))
+	}
 	return scheduledJobRunModel(run), nil
 }
 
@@ -661,7 +705,7 @@ func (s *ScheduledJobService) sweepDueJobs(ctx context.Context) {
 	}
 	var jobs []persistence.ScheduledJob
 	if err := db.WithContext(ctx).
-		Where("enabled = ? AND next_due_at IS NOT NULL AND next_due_at <= ?", true, s.now()).
+		Where("enabled = ? AND deleted_at IS NULL AND next_due_at IS NOT NULL AND next_due_at <= ?", true, s.now()).
 		Order("next_due_at ASC").Limit(scheduledSweepBatchSize).
 		Find(&jobs).Error; err != nil {
 		logger.Warnf(ctx, "scheduled job sweep query failed: %v", err)
@@ -687,9 +731,11 @@ func (s *ScheduledJobService) claimDueJob(ctx context.Context, db *gorm.DB, job 
 	now := s.now()
 	var nextDue *time.Time
 	if job.ScheduleKind != scheduledKindOnce {
-		next, ok, nextErr := schedule.nextAfter(*scheduledFor)
-		for nextErr == nil && ok && !next.After(now) {
-			next, ok, nextErr = schedule.nextAfter(next)
+		next, ok, nextErr := schedule.nextAfter(now)
+		if job.ScheduleKind == scheduledKindInterval {
+			step := time.Duration(job.IntervalSec) * time.Second
+			next = scheduledFor.Add((now.Sub(*scheduledFor)/step + 1) * step)
+			ok = true
 		}
 		if nextErr != nil {
 			s.markJobScheduleInvalid(ctx, db, job, nextErr)
@@ -700,52 +746,42 @@ func (s *ScheduledJobService) claimDueJob(ctx context.Context, db *gorm.DB, job 
 		}
 	}
 	occurrenceKey := fmt.Sprintf("schedule:%s:%d", job.ID, scheduledFor.Unix())
-	result := db.WithContext(ctx).Model(&persistence.ScheduledJob{}).
-		Where("id = ? AND revision = ? AND next_due_at = ?", job.ID, job.Revision, scheduledFor).
-		Updates(map[string]interface{}{
-			"next_due_at": nextDue,
-			"last_run_at": now,
-			"last_status": scheduledRunStatusRunning,
-			"last_error":  "",
-			"updated_at":  now,
-			"revision":    gorm.Expr("revision + 1"),
-		})
-	if result.Error != nil || result.RowsAffected != 1 {
+	run, err := s.newScheduledRun(job, scheduledTriggerSchedule, occurrenceKey, scheduledFor)
+	if err != nil {
+		logger.Warnf(ctx, "prepare scheduled run failed: %v", err)
 		return
 	}
-	claimed := *job
-	claimed.Revision++
-	claimed.NextDueAt = nextDue
-	claimed.LastRunAt = &now
-	claimed.LastStatus = scheduledRunStatusRunning
-	s.startJobRun(ctx, db, &claimed, scheduledTriggerSchedule, occurrenceKey, scheduledFor)
-
-	if job.ScheduleKind != scheduledKindOnce {
-		return
-	}
-	if job.DeleteAfterRun {
-		// Evidence of the fired trigger lives in the retained dedicated
-		// conversation and its turn; the job and its run rows are removed.
-		if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if err := tx.Where("job_id = ?", job.ID).
-				Delete(&persistence.ScheduledJobRun{}).Error; err != nil {
-				return err
-			}
-			return tx.Where("id = ? AND actor_ptid = ?", job.ID, job.ActorPTID).
-				Delete(&persistence.ScheduledJob{}).Error
-		}); err != nil {
-			logger.Warnf(ctx, "delete-after-run scheduled job %s failed: %v", job.ID, err)
+	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&persistence.ScheduledJob{}).
+			Where("id = ? AND revision = ? AND enabled = ? AND deleted_at IS NULL AND next_due_at = ?",
+				job.ID, job.Revision, true, scheduledFor).
+			Updates(map[string]interface{}{
+				"next_due_at": nextDue,
+				"enabled":     job.ScheduleKind != scheduledKindOnce,
+				"last_run_at": now,
+				"last_status": scheduledRunStatusPending,
+				"last_error":  "",
+				"updated_at":  now,
+				"revision":    gorm.Expr("revision + 1"),
+			})
+		if result.Error != nil {
+			return result.Error
 		}
+		if result.RowsAffected != 1 {
+			return gorm.ErrRecordNotFound
+		}
+		// Advancing next_due_at and retaining the occurrence are one commit.
+		return tx.Create(run).Error
+	})
+	if err != nil {
 		return
 	}
-	_ = db.WithContext(ctx).Model(&persistence.ScheduledJob{}).
-		Where("id = ?", job.ID).
-		Updates(map[string]interface{}{"enabled": false, "updated_at": s.now()})
+	s.admitScheduledRun(ctx, db, job, run)
 }
 
 func (s *ScheduledJobService) markJobScheduleInvalid(ctx context.Context, db *gorm.DB, job *persistence.ScheduledJob, cause error) {
 	_ = db.WithContext(ctx).Model(&persistence.ScheduledJob{}).
-		Where("id = ?", job.ID).
+		Where("id = ? AND revision = ?", job.ID, job.Revision).
 		Updates(map[string]interface{}{
 			"enabled":     false,
 			"next_due_at": nil,
@@ -757,13 +793,8 @@ func (s *ScheduledJobService) markJobScheduleInvalid(ctx context.Context, db *go
 
 // startJobRun persists a pending run, admits the scheduled turn, and settles
 // the run asynchronously against the turn's terminal status.
-func (s *ScheduledJobService) startJobRun(
-	ctx context.Context,
-	db *gorm.DB,
-	job *persistence.ScheduledJob,
-	trigger, occurrenceKey string,
-	scheduledFor *time.Time,
-) *persistence.ScheduledJobRun {
+func (s *ScheduledJobService) newScheduledRun(job *persistence.ScheduledJob, trigger, occurrenceKey string,
+	scheduledFor *time.Time) (*persistence.ScheduledJobRun, error) {
 	now := s.now()
 	run := &persistence.ScheduledJobRun{
 		ID:             generateID("schedrun"),
@@ -776,23 +807,15 @@ func (s *ScheduledJobService) startJobRun(
 		ScheduledFor:   scheduledFor,
 		CreatedAt:      now,
 	}
-	if err := db.WithContext(ctx).Create(run).Error; err != nil {
-		var existing persistence.ScheduledJobRun
-		if loadErr := db.WithContext(ctx).Where(
-			"occurrence_key = ?", occurrenceKey,
-		).First(&existing).Error; loadErr == nil {
-			return &existing
-		}
-		logger.Warnf(ctx, "persist scheduled job run %s failed: %v", occurrenceKey, err)
-		return run
-	}
-
 	request := &model.ExecuteTurnRequest{
 		ConversationId:       job.ConversationID,
 		AgentId:              job.AgentID,
 		UserInput:            job.Prompt,
 		Stream:               false,
 		ClientIdempotencyKey: occurrenceKey,
+		// Scheduled work always owns a new Turn; it cannot amend the user's
+		// current work or jump an earlier pending input.
+		AdmissionIntent: model.TurnAdmissionIntent_TURN_ADMISSION_INTENT_QUEUE_ONLY,
 	}
 	if job.OverrideModel != nil && strings.TrimSpace(*job.OverrideModel) != "" {
 		request.Model = job.OverrideModel
@@ -803,8 +826,48 @@ func (s *ScheduledJobService) startJobRun(
 	if job.OverrideEffort != nil && strings.TrimSpace(*job.OverrideEffort) != "" {
 		request.Effort = job.OverrideEffort
 	}
+	if job.TimeoutSec > 0 {
+		request.RequestedBudget = &model.RuntimeBudget{WallTimeMs: uint64(job.TimeoutSec) * 1000}
+	}
+	if job.CapabilitySessionID != "" {
+		request.ClientCapabilitySessionId = &job.CapabilitySessionID
+	}
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(request)
+	run.RequestPayload = payload
+	return run, err
+}
 
-	admission, admitErr := s.admission.Admit(ctx, job.ActorPTID, request)
+func (s *ScheduledJobService) startJobRun(ctx context.Context, db *gorm.DB, job *persistence.ScheduledJob,
+	trigger, occurrenceKey string, scheduledFor *time.Time) *persistence.ScheduledJobRun {
+	run, err := s.newScheduledRun(job, trigger, occurrenceKey, scheduledFor)
+	if err != nil {
+		return nil
+	}
+	if err := db.WithContext(ctx).Create(run).Error; err != nil {
+		var existing persistence.ScheduledJobRun
+		if loadErr := db.WithContext(ctx).Where("job_id = ? AND occurrence_key = ?", job.ID, occurrenceKey).
+			First(&existing).Error; loadErr == nil {
+			if existing.TurnID == "" && existing.Status == scheduledRunStatusPending {
+				s.admitScheduledRun(ctx, db, job, &existing)
+			}
+			return &existing
+		}
+		logger.Warnf(ctx, "persist scheduled job run %s failed: %v", occurrenceKey, err)
+		return nil
+	}
+	s.admitScheduledRun(ctx, db, job, run)
+	return run
+}
+
+func (s *ScheduledJobService) admitScheduledRun(ctx context.Context, db *gorm.DB,
+	job *persistence.ScheduledJob, run *persistence.ScheduledJobRun) {
+	now := s.now()
+	request := &model.ExecuteTurnRequest{}
+	if err := proto.Unmarshal(run.RequestPayload, request); err != nil {
+		logger.Warnf(ctx, "decode scheduled run %s failed: %v", run.ID, err)
+		return
+	}
+	admission, admitErr := s.admission.EnqueueScheduled(ctx, job.ActorPTID, request, job.CapabilityAuthority, job.BindingAuthority)
 	if admitErr != nil {
 		finished := s.now()
 		_ = db.WithContext(ctx).Model(&persistence.ScheduledJobRun{}).
@@ -826,48 +889,43 @@ func (s *ScheduledJobService) startJobRun(
 		run.Status = scheduledRunStatusFailed
 		run.ErrorMessage = admitErr.Error()
 		run.TurnID = ""
-		return run
+		run.FinishedAt = &finished
+		s.notifyScheduledRun(ctx, db, run)
+		return
 	}
 
 	turnID := admission.GetTurnId()
-	_ = db.WithContext(ctx).Model(&persistence.ScheduledJobRun{}).
-		Where("id = ?", run.ID).
+	runStatus := scheduledRunStatusPending
+	pendingReason := "conversation_busy"
+	if job.CapabilitySessionID != "" {
+		_, err := s.admission.queueCapabilityAuthority.ResolveQueuedCapabilityAuthority(
+			db.WithContext(ctx), job.ActorPTID, job.CapabilitySessionID, job.CapabilityAuthority)
+		if errors.Is(err, errQueuedDeviceOffline) {
+			pendingReason = "waiting_for_device"
+		}
+	}
+	linked := db.WithContext(ctx).Model(&persistence.ScheduledJobRun{}).
+		Where("id = ? AND status = ? AND turn_id = ''", run.ID, scheduledRunStatusPending).
 		Updates(map[string]interface{}{
-			"status":     scheduledRunStatusRunning,
-			"turn_id":    turnID,
-			"started_at": now,
+			"status":         runStatus,
+			"turn_id":        turnID,
+			"pending_reason": pendingReason,
 		})
+	if linked.Error != nil || linked.RowsAffected != 1 {
+		return
+	}
 	_ = db.WithContext(ctx).Model(&persistence.ScheduledJob{}).
-		Where("id = ?", job.ID).
+		Where("id = ? AND (last_run_at IS NULL OR last_run_at <= ?)", job.ID, run.CreatedAt).
 		Updates(map[string]interface{}{
-			"last_status": scheduledRunStatusRunning,
+			"last_run_at": run.CreatedAt,
+			"last_status": runStatus,
 			"last_error":  "",
 			"updated_at":  now,
 		})
-	run.Status = scheduledRunStatusRunning
+	run.Status = runStatus
 	run.TurnID = turnID
-	go s.settleRun(run.JobID, run.ID, turnID)
-	return run
-}
-
-func (s *ScheduledJobService) settleRun(jobID, runID, turnID string) {
-	if turnID == "" {
-		return
-	}
-	deadline := time.Now().Add(scheduledSettleMaxWait)
-	ticker := time.NewTicker(scheduledSettleInterval)
-	defer ticker.Stop()
-	for range ticker.C {
-		if time.Now().After(deadline) {
-			return
-		}
-		status, reason, _, settled := s.turnTerminalStatus(context.Background(), turnID)
-		if !settled {
-			continue
-		}
-		s.completeRun(context.Background(), jobID, runID, status, reason)
-		return
-	}
+	run.PendingReason = pendingReason
+	s.notifyScheduledWake(ctx, db, job, run)
 }
 
 func (s *ScheduledJobService) completeRun(
@@ -896,22 +954,32 @@ func (s *ScheduledJobService) completeRun(
 		}
 	}
 	if err := db.WithContext(ctx).Model(&persistence.ScheduledJobRun{}).
-		Where("id = ? AND status = ?", runID, scheduledRunStatusRunning).
+		Where("id = ? AND status IN ?", runID, []string{scheduledRunStatusPending, scheduledRunStatusRunning}).
 		Updates(map[string]interface{}{
-			"status":        status,
-			"error_message": reason,
-			"finished_at":   finished,
-			"duration_ms":   duration,
+			"status":         status,
+			"error_message":  reason,
+			"finished_at":    finished,
+			"duration_ms":    duration,
+			"pending_reason": "",
 		}).Error; err != nil {
 		logger.Warnf(ctx, "settle scheduled job run %s failed: %v", runID, err)
 	}
 	_ = db.WithContext(ctx).Model(&persistence.ScheduledJob{}).
-		Where("id = ?", jobID).
+		Where("id = ? AND (last_run_at IS NULL OR last_run_at <= ?)", jobID, run.CreatedAt).
 		Updates(map[string]interface{}{
 			"last_status": status,
 			"last_error":  reason,
 			"updated_at":  now,
 		})
+	// Retire only after the original Turn settles. Keep occurrence and
+	// conversation history so restart reconciliation cannot lose its identity.
+	_ = db.WithContext(ctx).Model(&persistence.ScheduledJob{}).
+		Where("id = ? AND schedule_kind = ? AND delete_after_run = ? AND next_due_at IS NULL AND last_run_at = ?",
+			jobID, scheduledKindOnce, true, run.CreatedAt).
+		Updates(map[string]interface{}{"deleted_at": now, "enabled": false})
+	if db.WithContext(ctx).First(&run, "id = ?", runID).Error == nil {
+		s.notifyScheduledRun(ctx, db, &run)
+	}
 }
 
 func (s *ScheduledJobService) turnTerminalStatus(ctx context.Context, turnID string) (string, string, time.Time, bool) {
@@ -961,18 +1029,105 @@ func (s *ScheduledJobService) recoverScheduledRuns(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	var runs []persistence.ScheduledJobRun
-	if err := db.WithContext(ctx).
-		Where("status = ? AND turn_id <> ''", scheduledRunStatusRunning).
-		Order("created_at ASC").Limit(16).Find(&runs).Error; err != nil {
+	lastID := ""
+	for ctx.Err() == nil {
+		var runs []persistence.ScheduledJobRun
+		query := db.WithContext(ctx).Where("id > ?", lastID)
+		if s.notifyRun != nil {
+			query = query.Where("status IN ? OR notification_settled_at IS NULL", []string{scheduledRunStatusPending, scheduledRunStatusRunning})
+		} else {
+			query = query.Where("status IN ?", []string{scheduledRunStatusPending, scheduledRunStatusRunning})
+		}
+		if err := query.
+			Order("id ASC").Limit(128).Find(&runs).Error; err != nil || len(runs) == 0 {
+			return
+		}
+		for i := range runs {
+			s.recoverScheduledRun(ctx, db, &runs[i])
+		}
+		lastID = runs[len(runs)-1].ID
+	}
+}
+
+func (s *ScheduledJobService) recoverScheduledRun(ctx context.Context, db *gorm.DB, run *persistence.ScheduledJobRun) {
+	if run.Status == scheduledRunStatusSuccess || run.Status == scheduledRunStatusFailed {
+		s.notifyScheduledRun(ctx, db, run)
 		return
 	}
-	for i := range runs {
-		status, reason, _, settled := s.turnTerminalStatus(ctx, runs[i].TurnID)
-		if settled {
-			s.completeRun(ctx, runs[i].JobID, runs[i].ID, status, reason)
+	if run.TurnID == "" {
+		var job persistence.ScheduledJob
+		if db.WithContext(ctx).Where("id = ?", run.JobID).First(&job).Error == nil {
+			s.admitScheduledRun(ctx, db, &job, run)
+		}
+		return
+	}
+	status, reason, _, settled := s.turnTerminalStatus(ctx, run.TurnID)
+	if settled {
+		s.completeRun(ctx, run.JobID, run.ID, status, reason)
+		return
+	}
+	var job persistence.ScheduledJob
+	if db.WithContext(ctx).First(&job, "id = ?", run.JobID).Error == nil {
+		s.notifyScheduledWake(ctx, db, &job, run)
+	}
+	if run.Status == scheduledRunStatusPending {
+		var turn persistence.AgentTurn
+		if db.WithContext(ctx).Where("id = ?", run.TurnID).First(&turn).Error == nil &&
+			(turn.Status == string(domain.TurnStatusRunning) ||
+				turn.Status == string(domain.TurnStatusWaitingLocalTool)) {
+			_ = db.WithContext(ctx).Model(&persistence.ScheduledJobRun{}).
+				Where("id = ? AND status = ?", run.ID, scheduledRunStatusPending).
+				Updates(map[string]interface{}{"status": scheduledRunStatusRunning, "started_at": turn.StartedAt, "pending_reason": ""})
+			_ = db.WithContext(ctx).Model(&persistence.ScheduledJob{}).
+				Where("id = ? AND (last_run_at IS NULL OR last_run_at <= ?)", run.JobID, run.CreatedAt).
+				Update("last_status", scheduledRunStatusRunning)
+		} else if turn.Status == string(domain.TurnStatusQueued) && s.admission.queueCapabilityAuthority != nil {
+			var entry persistence.TurnQueueEntry
+			if db.WithContext(ctx).First(&entry, "admitted_turn_id = ?", turn.ID).Error == nil && entry.WaitForDevice {
+				reason := "conversation_busy"
+				_, err := s.admission.queueCapabilityAuthority.ResolveQueuedCapabilityAuthority(
+					db.WithContext(ctx), entry.Ptid, entry.ClientCapabilitySessionID, entry.CapabilityAuthority)
+				if errors.Is(err, errQueuedDeviceOffline) {
+					reason = "waiting_for_device"
+				}
+				_ = db.WithContext(ctx).Model(&persistence.ScheduledJobRun{}).
+					Where("id = ? AND status = ?", run.ID, scheduledRunStatusPending).Update("pending_reason", reason)
+			}
 		}
 	}
+}
+
+func (s *ScheduledJobService) notifyScheduledWake(ctx context.Context, db *gorm.DB,
+	job *persistence.ScheduledJob, run *persistence.ScheduledJobRun) {
+	if s.notifyWake == nil || run.WakeNotifiedAt != nil || run.Trigger != scheduledTriggerSchedule ||
+		run.TurnID == "" || (run.Status != scheduledRunStatusPending && run.Status != scheduledRunStatusRunning) {
+		return
+	}
+	if err := s.notifyWake(ctx, job, run); err != nil {
+		logger.Warnf(ctx, "scheduled wake notification %s pending: %v", run.ID, err)
+		return
+	}
+	_ = db.WithContext(ctx).Model(&persistence.ScheduledJobRun{}).
+		Where("id = ? AND wake_notified_at IS NULL", run.ID).Update("wake_notified_at", s.now())
+}
+
+func (s *ScheduledJobService) notifyScheduledRun(ctx context.Context, db *gorm.DB, run *persistence.ScheduledJobRun) {
+	if s.notifyRun == nil || run.NotificationSettledAt != nil ||
+		(run.Status != scheduledRunStatusSuccess && run.Status != scheduledRunStatusFailed) {
+		return
+	}
+	var job persistence.ScheduledJob
+	if err := db.WithContext(ctx).First(&job, "id = ?", run.JobID).Error; err != nil {
+		return
+	}
+	// This call is outside the source transaction and uses the Notification
+	// owner's stable run key. Recovery retries delivery without executing again.
+	if err := s.notifyRun(ctx, &job, run); err != nil {
+		logger.Warnf(ctx, "scheduled result notification %s pending: %v", run.ID, err)
+		return
+	}
+	_ = db.WithContext(ctx).Model(&persistence.ScheduledJobRun{}).
+		Where("id = ? AND notification_settled_at IS NULL", run.ID).Update("notification_settled_at", s.now())
 }
 
 // ---------------------------------------------------------------------------
@@ -1023,9 +1178,16 @@ func scheduledJobModel(row *persistence.ScheduledJob) *model.ScheduledJob {
 		ConversationId: row.ConversationID,
 		LastStatus:     row.LastStatus,
 		LastError:      row.LastError,
+		Origin:         scheduledJobOriginModel(row.Origin),
 		Revision:       row.Revision,
 		CreatedAt:      timestamppb.New(row.CreatedAt),
 		UpdatedAt:      timestamppb.New(row.UpdatedAt),
+	}
+	if len(row.ExecutionLocation) != 0 {
+		job.ExecutionLocation = &model.NativeExecutionLocation{}
+		if err := proto.Unmarshal(row.ExecutionLocation, job.ExecutionLocation); err != nil {
+			job.ExecutionLocation = nil
+		}
 	}
 	if row.NextDueAt != nil {
 		job.NextDueAt = timestamppb.New(*row.NextDueAt)
@@ -1044,6 +1206,14 @@ func scheduledJobModel(row *persistence.ScheduledJob) *model.ScheduledJob {
 		}
 	}
 	return job
+}
+
+func scheduledJobOriginModel(origin string) *model.ScheduledJobOrigin {
+	value := model.ScheduledJobOrigin_SCHEDULED_JOB_ORIGIN_MANUAL
+	if origin == "agent" {
+		value = model.ScheduledJobOrigin_SCHEDULED_JOB_ORIGIN_AGENT
+	}
+	return &value
 }
 
 func scheduledKindModelFromText(value string) model.ScheduledJobScheduleKind {
@@ -1085,6 +1255,13 @@ func scheduledJobRunModel(row *persistence.ScheduledJobRun) *model.ScheduledJobR
 		Trigger:        row.Trigger,
 		ErrorMessage:   row.ErrorMessage,
 		DurationMs:     row.DurationMs,
+		CreatedAt:      timestamppb.New(row.CreatedAt),
+	}
+	switch row.PendingReason {
+	case "conversation_busy":
+		run.PendingReason = model.ScheduledJobPendingReason_SCHEDULED_JOB_PENDING_REASON_CONVERSATION_BUSY
+	case "waiting_for_device":
+		run.PendingReason = model.ScheduledJobPendingReason_SCHEDULED_JOB_PENDING_REASON_DEVICE_OFFLINE
 	}
 	if row.ScheduledFor != nil {
 		run.ScheduledFor = timestamppb.New(*row.ScheduledFor)
