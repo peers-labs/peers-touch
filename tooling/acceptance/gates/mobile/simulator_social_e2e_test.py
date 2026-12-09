@@ -2288,6 +2288,8 @@ process.stdout.write(JSON.stringify(result ?? null));
         sender.execute_script.side_effect = ["read", "delivered"]
         receiver.execute_script.side_effect = ["delivered", "read"]
         with (
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.observe_native_typing",
+                  side_effect=lambda **kwargs: kwargs["exercise"]()),
             patch.object(gate, "_open_chat_conversation") as navigate,
             patch.object(gate, "_write_chat_composer_draft"),
             patch.object(gate, "_exercise_chat_native_typing", return_value={
@@ -2356,6 +2358,8 @@ process.stdout.write(JSON.stringify(result ?? null));
         sender.execute_script.return_value = "write revoked"
         sender.call_action.return_value = {"phase": "PAUSED"}
         with (
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.observe_native_typing",
+                  side_effect=lambda **kwargs: kwargs["exercise"]()),
             patch.object(gate, "_open_chat_conversation"),
             patch.object(gate, "_write_chat_composer_draft"),
             patch.object(gate, "_exercise_chat_native_typing"),
@@ -2413,6 +2417,8 @@ process.stdout.write(JSON.stringify(result ?? null));
         gate = SimulatorSocialGate("chat")
         sender, receiver = Mock(platform="ios"), Mock(platform="ios")
         with (
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.observe_native_typing",
+                  side_effect=lambda **kwargs: kwargs["exercise"]()),
             patch.object(gate, "_open_chat_conversation"),
             patch.object(gate, "_write_chat_composer_draft"),
             patch.object(gate, "_exercise_chat_native_typing",

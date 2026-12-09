@@ -9,6 +9,7 @@ owns:
   - tooling/acceptance/gates/mobile/simulator_runtime_binding.py
   - tooling/acceptance/gates/mobile/draft_restore.py
   - tooling/acceptance/gates/mobile/simulator_social_e2e.py
+  - tooling/acceptance/gates/mobile/native_typing_diagnostics.py
   - tooling/acceptance/gates/chat/mixed_native_text.py
 related:
   - docs/architecture/engineering/acceptance/operation-language-design.md
@@ -53,6 +54,16 @@ asserted draft, so the Journey clears that sender's composer and requires an
 idle receiver before arming the new observation. The Mobile value waiter accepts
 `False` as a result; boolean typing predicates must translate it to `None` to
 keep waiting. Missing start or clear fails before the normal message send.
+
+When those frames fail to converge, the original two-iOS Journey now retains
+bounded supporting records around each input attempt. It observes the existing
+native IPC result and the existing realtime event fanout; it does not open
+another Station stream. Decode with the current original protobuf schema and
+export only typing frames, submission results and stream metadata. Start before
+either retained draft is written and close both listeners on partial startup
+or Journey failure. A supporting artifact or cleanup failure must not replace
+the original visible-typing error. An IPC success alone does not prove Station
+acceptance or receiver visibility.
 
 The native follow-up exposed a second boundary gap: the full public reliability
 snapshot includes a storage identifier named `key`. The generic secret-field

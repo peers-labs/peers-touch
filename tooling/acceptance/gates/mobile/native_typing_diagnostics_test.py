@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import base64
+import json
+import subprocess
+import unittest
+from unittest.mock import Mock, patch
+
+from tooling.acceptance.core import DriverError, GateError
+from tooling.acceptance.gates.mobile.native_typing_diagnostics import (
+    START, STOP, observe_native_typing,
+    project_records, stream_event_type,
+)
+
+
+class NativeTypingDiagnosticsTests(unittest.TestCase):
+    def test_original_schema_decodes_fragmented_typing_without_other_payloads(self):
+        event_type = stream_event_type()
+        typing = event_type(event_id="opaque-cursor", ts_unix_ms=12)
+        typing.typing.session_ulid = "conversation"
+        typing.typing.from_actor_ptid = "sender"
+        typing.typing.typing = True
+        message = event_type()
+        message.message.ciphertext = b"unrelated-private-payload"
+        wire = b"".join(
+            b"data: " + base64.b64encode(event.SerializeToString()) + b"\r\n\r\n"
+            for event in (message, typing)
+        )
+        snapshot = {
+            "overflow": False,
+            "records": [
+                {"kind": "realtime", "streamId": "existing", "state": "chunk",
+                 "observedAtMs": 20, "chunkBytes": list(part)}
+                for part in (wire[:8], wire[8:-1], wire[-1:])
+            ],
+        }
+        result = project_records(snapshot, event_type)
+        frames = [row for row in result["records"] if row["kind"] == "typing-ingress"]
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(frames[0]["conversationId"], "conversation")
+        self.assertTrue(frames[0]["isTyping"])
+        self.assertNotIn("chunkBytes", json.dumps(result))
+        self.assertNotIn("unrelated-private-payload", json.dumps(result))
+        self.assertNotIn("ciphertext", json.dumps(result))
+
+    def test_malformed_frame_does_not_erase_later_typing(self):
+        event_type = stream_event_type()
+        event = event_type()
+        event.typing.typing = False
+        wire = b"data: !invalid!\n\ndata: " + base64.b64encode(event.SerializeToString()) + b"\n\n"
+        result = project_records({
+            "records": [{"kind": "realtime", "streamId": "original", "state": "chunk",
+                         "observedAtMs": 1, "chunkBytes": list(wire)}],
+            "overflow": True,
+        }, event_type)
+        self.assertTrue(result["overflow"])
+        self.assertEqual([row["kind"] for row in result["records"]],
+                         ["realtime", "decode-error", "typing-ingress"])
+
+    def test_partial_start_closes_both_clients_and_preserves_start_failure(self):
+        first = Mock(client_id="first")
+        second = Mock(client_id="second")
+        empty = {"records": [], "overflow": False}
+        first.execute_async_script.side_effect = [{"started": True}, empty]
+        second.execute_async_script.side_effect = [{"started": False}, empty]
+        artifacts, exercise = Mock(), Mock()
+        with self.assertRaisesRegex(DriverError, "did not start"):
+            observe_native_typing(
+                artifacts=artifacts, sessions=(first, second), path="diagnostic.json",
+                exercise=exercise,
+            )
+        exercise.assert_not_called()
+        for client in (first, second):
+            self.assertEqual(client.execute_async_script.call_args_list[-1].args[0], STOP)
+        report = artifacts.write_json.call_args.args[1]
+        self.assertEqual(set(report["clients"]), {"first", "second"})
+        self.assertEqual(report["cleanupFailures"], [])
+
+    def test_typing_failure_survives_supporting_artifact_failure(self):
+        diagnostic = Mock()
+        diagnostic.close.return_value = {"clients": {}, "cleanupFailures": []}
+        primary = GateError("fresh visible typing failed")
+        with (
+            patch("tooling.acceptance.gates.mobile.native_typing_diagnostics.NativeTypingDiagnostics",
+                  return_value=diagnostic),
+            self.assertRaises(GateError) as caught,
+        ):
+            observe_native_typing(
+                artifacts=Mock(write_json=Mock(side_effect=OSError("write failed"))),
+                sessions=(), path="diagnostic.json", exercise=Mock(side_effect=primary),
+            )
+        self.assertIs(caught.exception, primary)
+        diagnostic.close.assert_called_once()
+        self.assertIn("OSError", primary.__notes__[0])
+
+    def test_success_cannot_hide_listener_cleanup_failure(self):
+        diagnostic = Mock()
+        diagnostic.close.return_value = {
+            "clients": {}, "cleanupFailures": [{"client": "first", "errorType": "OSError"}],
+        }
+        artifacts = Mock()
+        with (
+            patch("tooling.acceptance.gates.mobile.native_typing_diagnostics.NativeTypingDiagnostics",
+                  return_value=diagnostic),
+            self.assertRaisesRegex(DriverError, "cleanup failed"),
+        ):
+            observe_native_typing(
+                artifacts=artifacts, sessions=(), path="diagnostic.json",
+                exercise=lambda: {"matchedAtMs": 1},
+            )
+        artifacts.write_json.assert_called_once()
+
+    def test_javascript_preserves_original_promise_and_cleans_partial_callback_start(self):
+        script = r"""
+const assert = require('node:assert/strict');
+const {start, stop} = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+global.window = {};
+let callback, listens = 0, unlistens = 0, removed = 0;
+const response = Promise.resolve({submitted: true});
+const original = (command, args) => {
+  if (command === 'plugin:event|listen') { listens++; return Promise.resolve(17); }
+  if (command === 'plugin:event|unlisten') { unlistens++; return Promise.resolve(); }
+  return response;
+};
+window.__TAURI_INTERNALS__ = {
+  invoke: original, transformCallback: value => { callback = value; return 23; },
+  unregisterCallback: () => { removed++; }
+};
+window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener: () => {}};
+const run = source => new Promise(resolve => new Function(source)('owner', resolve));
+(async () => {
+  assert.equal((await run(start)).started, true);
+  const result = window.__TAURI_INTERNALS__.invoke('messaging_submit_typing', {
+    input: {conversationId: 'conversation', isTyping: true, accessToken: 'PRIVATE'}
+  });
+  assert.equal(result, response);
+  await result;
+  callback({payload: {kind: 'chunk', streamId: 'original', chunkBytes: [10, 10]}});
+  const snapshot = await run(stop);
+  assert.equal(window.__TAURI_INTERNALS__.invoke, original);
+  assert.equal(window.owner, undefined);
+  assert.equal(listens, 1); assert.equal(unlistens, 1); assert.equal(removed, 1);
+  assert.deepEqual(snapshot.records.map(row => row.kind), ['submit', 'submitted', 'realtime']);
+  assert.equal(JSON.stringify(snapshot).includes('PRIVATE'), false);
+  window.__TAURI_INTERNALS__.transformCallback = () => { throw Error('callback setup failed'); };
+  assert.equal((await run(start)).started, false);
+  await run(stop);
+  assert.equal(window.__TAURI_INTERNALS__.invoke, original);
+  assert.equal(window.owner, undefined);
+  console.log(JSON.stringify({ok: true}));
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            ["node", "-e", script], input=json.dumps({"start": START, "stop": STOP}),
+            capture_output=True, text=True, check=True, timeout=10,
+        )
+        self.assertEqual(json.loads(result.stdout), {"ok": True})
+
+
+if __name__ == "__main__":
+    unittest.main()
