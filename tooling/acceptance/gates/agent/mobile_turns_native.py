@@ -103,11 +103,19 @@ class MobileAgentTurnsGate(MobileAgentDirectoryGate):
         self.suite_runtime_ledger.record(SuiteRuntimeAction.CLIENT_LAUNCH, resource_id="dashboard:operator")
         self.suite_runtime_ledger.record(SuiteRuntimeAction.LOGIN, resource_id="dashboard:operator")
         provider_id, model_id = self.model_selection()
+        _, _, _, profile = resolve_machine_profile_environment(REPO_ROOT)
+        expected_endpoint = profile.get("PT_AGENT_PROVIDER_BASE_URL", "").rstrip("/")
+        expected = urlsplit(expected_endpoint)
+        require(expected.scheme == "https" and expected.hostname
+                and expected.hostname not in {"localhost", "127.0.0.1", "::1"}
+                and not expected.username and not expected.password,
+                "Original Profile real Provider endpoint is invalid")
+        key = profile.get("PT_AGENT_PROVIDER_API_KEY", "").strip()
+        if key:
+            self.dashboard.prepare_existing_live_provider(provider_id, key, expected_endpoint)
         provider = self.dashboard.api("provider/get", {"provider_id": provider_id})["provider"]
         credential = self.dashboard.api("credential/status", {"provider_id": provider_id})["status"]
         endpoint = urlsplit(provider.get("base_url", ""))
-        _, _, _, profile = resolve_machine_profile_environment(REPO_ROOT)
-        expected_endpoint = profile.get("PT_AGENT_PROVIDER_BASE_URL", "").rstrip("/")
         require(provider.get("runtime_kind") in {"http", ""}
                 and endpoint.scheme == "https" and endpoint.hostname
                 and endpoint.hostname not in {"localhost", "127.0.0.1", "::1"}
