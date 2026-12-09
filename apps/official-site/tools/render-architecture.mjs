@@ -40,6 +40,8 @@ const SLUGS = [
   'secret-provisioning',
   'agent-execution',
   'provider-plugins',
+  'provider-plugin-domains',
+  'provider-plugin-loading',
   'provider-contract',
   'provider-experience',
   'provider-hooks',

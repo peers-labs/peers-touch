@@ -59,9 +59,20 @@
     "verifyPassed": "已收到真实模型回答。本次调用验证通过。",
     "desktopConsumption": "授权用户在 Desktop → 设置 → AI → 模型选择默认模型，再在 Agent 对话中选择该模型并发送消息。",
     "installHint": "在此 Station 安装一次；每位用户使用独立配置和缓存。",
-    "phase": { "runtime": "准备运行环境", "download": "下载中", "install": "安装中", "verify": "验证中", "activate": "激活中" },
+    "phase": {
+      "runtime": "准备运行环境",
+      "download": "下载中",
+      "install": "安装中",
+      "verify": "验证中",
+      "activate": "激活中"
+    },
     "installed": "已安装",
-    "installState": { "missing": "未安装", "failed": "安装失败", "unsupported": "当前平台不支持", "manual_required": "请按官方指南安装" },
+    "installState": {
+      "missing": "未安装",
+      "failed": "安装失败",
+      "unsupported": "当前平台不支持",
+      "manual_required": "请按官方指南安装"
+    },
     "ready": "已安装",
     "install": "安装",
     "guide": "官方指南",
@@ -160,7 +171,13 @@
     "contextWindowHint": "填写该模型支持的上下文 token 数。",
     "invalidContextWindow": "请输入 2 至 10,000,000 之间的整数 token 数。",
     "capabilities": "能力",
-    "flags": { "streaming": "流式输出", "tools": "工具调用", "imageInput": "图像输入", "reasoning": "推理", "imageOutput": "图像输出" },
+    "flags": {
+      "streaming": "流式输出",
+      "tools": "工具调用",
+      "imageInput": "图像输入",
+      "reasoning": "推理",
+      "imageOutput": "图像输出"
+    },
     "allowPersonal": "允许个人服务商",
     "personalHint": "启用后，用户可管理个人凭据；共享服务商保留优先级。",
     "shared": "共享 Provider",
@@ -174,6 +191,61 @@
     "providerId": "服务商 ID",
     "invalidId": "请使用小写字母、数字、连字符或下划线。",
     "protocol": "协议",
-    "openaiCompatible": "兼容 OpenAI"
+    "openaiCompatible": "兼容 OpenAI",
+    "plugins": {
+      "title": "Provider 插件",
+      "hint": "上传符合 provider-plugin.json v1 的 zip 包，安装、校验与热注册全程无需重启 Station；安装权仅限 Dashboard 管理员。插件以独立子进程运行，凭据只在调用快照中下发。",
+      "upload": "上传插件包",
+      "uploadNote": "仅接受 zip（≤200 MiB），根目录须含 provider-plugin.json",
+      "empty": "尚未安装任何 Provider 插件",
+      "activate": "激活",
+      "restart": "重启",
+      "deactivate": "停用",
+      "uninstall": "卸载",
+      "uninstallConfirm": "卸载插件 {{id}}@{{version}}？将停止进程并删除包与台账；Provider 连接、凭据、授权与历史会保留。",
+      "restartCountTitle": "崩溃后自动重启次数（10 分钟窗口最多 5 次）",
+      "restartCount": "重启 {{count}} 次",
+      "activeVersion": "当前 {{version}}",
+      "installFailed": "插件安装失败",
+      "installDone": "插件安装完成",
+      "status": {
+        "PROVIDER_PLUGIN_STATUS_UNSPECIFIED": "未知",
+        "PROVIDER_PLUGIN_STATUS_STAGED": "已暂存",
+        "PROVIDER_PLUGIN_STATUS_PROBING": "探测中",
+        "PROVIDER_PLUGIN_STATUS_ACTIVE": "运行中",
+        "PROVIDER_PLUGIN_STATUS_DEGRADED": "崩溃恢复中",
+        "PROVIDER_PLUGIN_STATUS_DISABLED": "已停用",
+        "PROVIDER_PLUGIN_STATUS_FAILED": "失败"
+      },
+      "kind": {
+        "PROVIDER_PLUGIN_KIND_UNSPECIFIED": "未知",
+        "PROVIDER_PLUGIN_KIND_MODEL": "模型",
+        "PROVIDER_PLUGIN_KIND_RUNTIME": "运行时"
+      },
+      "error": {
+        "PROVIDER_PLUGIN_ERROR_NONE": "无错误",
+        "PROVIDER_PLUGIN_ERROR_MANIFEST_INVALID": "清单无效",
+        "PROVIDER_PLUGIN_ERROR_ARCHIVE_UNSAFE": "归档不安全",
+        "PROVIDER_PLUGIN_ERROR_PACKAGE_MISSING": "包缺失",
+        "PROVIDER_PLUGIN_ERROR_SPAWN_FAILED": "进程启动失败",
+        "PROVIDER_PLUGIN_ERROR_HANDSHAKE_FAILED": "握手失败",
+        "PROVIDER_PLUGIN_ERROR_IDENTITY_MISMATCH": "身份不一致",
+        "PROVIDER_PLUGIN_ERROR_CAPABILITY_REJECTED": "能力被拒绝",
+        "PROVIDER_PLUGIN_ERROR_PROTOCOL_UNSUPPORTED": "协议不支持",
+        "PROVIDER_PLUGIN_ERROR_CRASH_BUDGET_EXHAUSTED": "崩溃重启预算耗尽",
+        "PROVIDER_PLUGIN_ERROR_REGISTRATION_FAILED": "注册失败",
+        "PROVIDER_PLUGIN_ERROR_INTERRUPTED": "上次安装中断"
+      },
+      "phase": {
+        "received": "已接收",
+        "validating": "校验中",
+        "extracting": "解压中",
+        "probing": "握手探测中",
+        "activating": "激活注册中",
+        "done": "完成",
+        "failed": "失败",
+        "staged": "已暂存"
+      }
+    }
   }
 }

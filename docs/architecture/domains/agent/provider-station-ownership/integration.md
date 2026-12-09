@@ -250,7 +250,12 @@ Agent Hooks 已沿原 Owner 实现。Linux 原生 Journey 已运行会话级 Hoo
 模型 SDK 位于 `packages/sdk/go/provider/v1`，wire 源位于
 `model/domain/provider_plugin/provider_plugin.proto`。作者核心实现
 `Describe`、`Generate`，连接检查与发现可选，SDK 负责 wire cancellation。
-`LoadProviderPlugin` 继续负责独立模型插件加载。
+`LoadProviderPlugin` 保留为单插件的启动/握手/校验/注册激活原语；受管生命周期
+（包安装、台账、热切换、崩溃监督、重启对账、卸载）由
+`service/providerplugin.Manager` 统一编排，经 `service.PluginActivator` 调用该原语，
+Dashboard 管理员端点见 `subserver/dashboard/handler_ai_plugin.go`。旧的
+`PT_PROVIDER_PLUGINS` 聚合加载器已删除。详见
+[Provider 插件受管生命周期](../provider-plugin-lifecycle/README.md)。
 
 Anthropic 模型调用传入原生工具定义，并保留 `tool_use` 请求与
 `tool_result` 的原始 ID。缓存只给同一份消息块添加标记；流式参数片段

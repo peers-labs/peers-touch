@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 	"sync"
 	"time"
 
@@ -41,6 +40,14 @@ type ProviderPlugin struct {
 	runtimeClient     *runtimev1.Client
 	runtimeDescriptor *runtimev1.DescribeResponse
 	runtimeRegistered bool
+
+	// Lifecycle ownership metadata used by the managed ProviderPluginManager.
+	kind              string
+	version           string
+	modelAdapter      providerAdapter
+	catalogProjection catalog.CatalogProvider
+	runtimeAdapter    runtimeAdapter
+	runtimeProjection catalog.CatalogProvider
 }
 
 var providerPluginID = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,127}$`)
@@ -57,7 +64,14 @@ func LoadProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*Prov
 	if err != nil {
 		return nil, err
 	}
-	plugin := &ProviderPlugin{id: config.PluginID, protocol: "plugin:" + config.PluginID, dir: dir}
+	kind := config.Kind
+	if kind == "" {
+		kind = "model"
+	}
+	plugin := &ProviderPlugin{
+		id: config.PluginID, protocol: "plugin:" + config.PluginID, dir: dir,
+		kind: kind, version: config.Version,
+	}
 	defer func() {
 		if err != nil {
 			_ = plugin.Close()
@@ -72,12 +86,12 @@ func LoadProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*Prov
 	if err != nil {
 		return nil, err
 	}
-	if config.Kind == "runtime" {
-		err = plugin.activateRuntime(ctx, config)
-		if err != nil {
+	if kind == "runtime" {
+		if err = plugin.activateRuntime(ctx, config); err != nil {
 			return nil, err
 		}
-		go func() { <-plugin.state.Exited(); _ = plugin.Close() }()
+		// Exit ownership belongs to the managed ProviderPluginManager, which is
+		// the sole Exited subscriber and owns restart/supervision policy.
 		return plugin, nil
 	}
 	plugin.client = providerv1.NewClient(plugin.state)
@@ -104,12 +118,6 @@ func LoadProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*Prov
 	if providerv1.HasCapability(descriptor, "list_models") {
 		adapter.listModels = plugin.listModels
 	}
-	if err = providerAdapters.register(plugin.protocol, adapter); err != nil {
-		// Another owner retains that registration; this failed load must not
-		// unregister the previously installed plugin.
-		return nil, err
-	}
-	plugin.registered = true
 	projection := catalog.CatalogProvider{
 		ID: config.PluginID, Name: descriptor.Name, Enabled: true, Protocol: plugin.protocol,
 		RuntimeKind: descriptor.Kind, Discovery: "static", Models: models,
@@ -120,15 +128,32 @@ func LoadProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*Prov
 	if providerv1.HasCapability(descriptor, "stream") {
 		projection.Capabilities = []string{"streaming"}
 	}
-	if err = catalog.Register(projection); err != nil {
+	plugin.modelAdapter = adapter
+	plugin.catalogProjection = projection
+	if err = plugin.registerModelProjections(); err != nil {
+		// Another owner retains that registration; this failed load must not
+		// unregister the previously installed plugin.
 		return nil, err
 	}
-	plugin.catalogRegistered = true
-	go func() {
-		<-plugin.state.Exited()
-		_ = plugin.Close()
-	}()
 	return plugin, nil
+}
+
+// registerModelProjections registers the model adapter and catalog projection.
+// It is used both by initial load and by hot-swap rollback re-attachment.
+func (p *ProviderPlugin) registerModelProjections() error {
+	if !p.registered {
+		if err := providerAdapters.register(p.protocol, p.modelAdapter); err != nil {
+			return err
+		}
+		p.registered = true
+	}
+	if !p.catalogRegistered {
+		if err := catalog.Register(p.catalogProjection); err != nil {
+			return err
+		}
+		p.catalogRegistered = true
+	}
+	return nil
 }
 
 func (p *ProviderPlugin) listModels(ctx context.Context, record *persistence.AgentProvider) ([]catalog.CatalogModel, time.Time, error) {
@@ -150,29 +175,6 @@ func (p *ProviderPlugin) listModels(ctx context.Context, record *persistence.Age
 	return models, time.Now().UTC(), nil
 }
 
-func LoadConfiguredProviderPlugins(ctx context.Context) ([]*ProviderPlugin, error) {
-	raw := strings.TrimSpace(os.Getenv("PT_PROVIDER_PLUGINS"))
-	if raw == "" {
-		return nil, nil
-	}
-	var configs []ProviderPluginConfig
-	if err := json.Unmarshal([]byte(raw), &configs); err != nil {
-		return nil, fmt.Errorf("invalid PT_PROVIDER_PLUGINS")
-	}
-	var plugins []*ProviderPlugin
-	for _, config := range configs {
-		plugin, err := LoadProviderPlugin(ctx, config)
-		if err != nil {
-			for _, loaded := range plugins {
-				_ = loaded.Close()
-			}
-			return nil, err
-		}
-		plugins = append(plugins, plugin)
-	}
-	return plugins, nil
-}
-
 func (p *ProviderPlugin) Close() error {
 	p.closeOnce.Do(func() {
 		if p.registered {
@@ -190,6 +192,56 @@ func (p *ProviderPlugin) Close() error {
 		_ = os.RemoveAll(p.dir)
 	})
 	return nil
+}
+
+// Exited exposes the process exit channel to the Manager (sole subscriber).
+func (p *ProviderPlugin) Exited() <-chan struct{} { return p.state.Exited() }
+
+// PluginID returns the stable plugin identifier (protocol plugin:<id> anchor).
+func (p *ProviderPlugin) PluginID() string { return p.id }
+
+// PluginVersion returns the validated installed version.
+func (p *ProviderPlugin) PluginVersion() string { return p.version }
+
+// PluginKind returns "model" or "runtime".
+func (p *ProviderPlugin) PluginKind() string { return p.kind }
+
+// DetachProjections removes adapter/catalog registrations while keeping the
+// process alive (hot swap window or crash restart). Flags are cleared so a
+// later Close does not double-remove.
+func (p *ProviderPlugin) DetachProjections() {
+	if p.registered {
+		providerAdapters.remove(p.protocol)
+		p.registered = false
+	}
+	if p.runtimeRegistered {
+		runtimeAdapters.remove(p.protocol)
+		p.runtimeRegistered = false
+	}
+	if p.catalogRegistered {
+		catalog.Unregister(p.id)
+		p.catalogRegistered = false
+	}
+}
+
+// AttachProjections re-registers a still-alive handle after a failed swap.
+func (p *ProviderPlugin) AttachProjections() error {
+	if p.kind == "runtime" {
+		if !p.runtimeRegistered {
+			if err := runtimeAdapters.register(p.protocol, p.runtimeAdapter); err != nil {
+				return err
+			}
+			p.runtimeRegistered = true
+		}
+		if !p.catalogRegistered {
+			if err := catalog.Register(p.runtimeProjection); err != nil {
+				return err
+			}
+			p.catalogRegistered = true
+		}
+		return nil
+	}
+	return p.registerModelProjections()
 }
 
 func providerPluginModels(items []*providerv1.Model, kind string) ([]catalog.CatalogModel, error) {
