@@ -397,3 +397,143 @@ message SetRuntimeDefaultRequest {
   ExecutionSelection execution_selection = 4;
 }
 message SetRuntimeDefaultResponse { RuntimeDefault runtime_default = 1; }
+
+// ---------------------------------------------------------------------------
+// Managed external Provider plugin lifecycle (Dashboard admin control plane).
+//
+// These messages describe the install ledger and runtime lifecycle of
+// independently built plugin executables (kind=model HTTP backends or
+// kind=runtime native agents). The stdio wire contract itself lives in
+// domain/provider_plugin and domain/runtime_plugin; this contract is only the
+// Station-side management surface. All RPCs are authorized for Dashboard
+// super/admin sessions; Actor JWTs never authorize plugin installation.
+// ---------------------------------------------------------------------------
+
+enum ProviderPluginKind {
+  PROVIDER_PLUGIN_KIND_UNSPECIFIED = 0;
+  PROVIDER_PLUGIN_KIND_MODEL = 1; // HTTP Provider backend -> providerAdapters/catalog
+  PROVIDER_PLUGIN_KIND_RUNTIME = 2; // Native Agent Executor -> runtimeAdapters/ExternalRuntime
+}
+
+enum ProviderPluginStatus {
+  PROVIDER_PLUGIN_STATUS_UNSPECIFIED = 0;
+  PROVIDER_PLUGIN_STATUS_STAGED = 1; // package extracted and linted, not probed
+  PROVIDER_PLUGIN_STATUS_PROBING = 2; // handshake/validation in flight
+  PROVIDER_PLUGIN_STATUS_ACTIVE = 3; // registered and supervised (or restarting)
+  PROVIDER_PLUGIN_STATUS_DEGRADED = 4; // process exited; bounded restart in progress
+  PROVIDER_PLUGIN_STATUS_DISABLED = 5; // admin deactivated; package retained
+  PROVIDER_PLUGIN_STATUS_FAILED = 6; // probe/activation/restart budget exhausted
+}
+
+enum ProviderPluginErrorCategory {
+  PROVIDER_PLUGIN_ERROR_NONE = 0;
+  PROVIDER_PLUGIN_ERROR_MANIFEST_INVALID = 1;
+  PROVIDER_PLUGIN_ERROR_ARCHIVE_UNSAFE = 2;
+  PROVIDER_PLUGIN_ERROR_PACKAGE_MISSING = 3;
+  PROVIDER_PLUGIN_ERROR_SPAWN_FAILED = 4;
+  PROVIDER_PLUGIN_ERROR_HANDSHAKE_FAILED = 5;
+  PROVIDER_PLUGIN_ERROR_IDENTITY_MISMATCH = 6;
+  PROVIDER_PLUGIN_ERROR_CAPABILITY_REJECTED = 7;
+  PROVIDER_PLUGIN_ERROR_PROTOCOL_UNSUPPORTED = 8;
+  PROVIDER_PLUGIN_ERROR_CRASH_BUDGET_EXHAUSTED = 9;
+  PROVIDER_PLUGIN_ERROR_REGISTRATION_FAILED = 10;
+  PROVIDER_PLUGIN_ERROR_INTERRUPTED = 11; // stale staged/probing row after Station restart
+}
+
+message ProviderPluginVersionInfo {
+  string plugin_id = 1;
+  string version = 2;
+  ProviderPluginKind kind = 3;
+  ProviderPluginStatus status = 4;
+  repeated string capabilities = 5;
+  // model wire protocols: openai, responses, anthropic, ollama
+  repeated string protocols = 6;
+  string name = 7;
+  string sha256 = 8; // archive digest
+  int64 installed_at_unix = 9;
+  int64 activated_at_unix = 10;
+  int32 restart_count = 11;
+  ProviderPluginErrorCategory last_error = 12;
+}
+
+message ProviderPluginGroup {
+  string plugin_id = 1;
+  string active_version = 2; // empty when no active generation
+  repeated ProviderPluginVersionInfo versions = 3;
+}
+
+message ListProviderPluginsRequest {}
+message ListProviderPluginsResponse {
+  repeated ProviderPluginGroup plugins = 1;
+}
+
+// The archive bytes travel as the multipart file field of the raw
+// /dashboard/api/ai/provider-plugin/install/upload endpoint (not as a JSON
+// proto body). These options are the multipart form fields; the response is
+// the proto-first job reference.
+message InstallProviderPluginStartRequest {
+  bool activate = 1; // form field; true (default): probe+activate; false: stage only
+  string expected_sha256 = 2; // form field; optional client-side integrity hint
+}
+message InstallProviderPluginStartResponse {
+  string job_id = 1;
+}
+
+message ProviderPluginInstallJob {
+  string job_id = 1;
+  // received|validating|extracting|probing|activating|done|failed
+  string phase = 2;
+  int32 progress_percent = 3; // monotonic 0..100, coarse phases
+  string plugin_id = 4;
+  string version = 5;
+  ProviderPluginErrorCategory error = 6;
+  // Bounded, host-generated category-safe message; never plugin stderr or
+  // remote response bodies or credentials.
+  string error_message = 7;
+}
+
+message GetProviderPluginInstallJobRequest {
+  string job_id = 1;
+}
+message GetProviderPluginInstallJobResponse {
+  ProviderPluginInstallJob job = 1;
+}
+
+message ActivateProviderPluginRequest {
+  string plugin_id = 1;
+  string version = 2;
+}
+message ActivateProviderPluginResponse {
+  ProviderPluginVersionInfo installation = 1;
+}
+
+message DeactivateProviderPluginRequest {
+  string plugin_id = 1;
+}
+message DeactivateProviderPluginResponse {
+  ProviderPluginGroup group = 1;
+}
+
+message RestartProviderPluginRequest {
+  string plugin_id = 1;
+  // Optional; empty resolves the current active/degraded generation. When no
+  // generation is live and multiple rows exist, the request fails with
+  // invalid_request and the caller must name the failed version.
+  string version = 2;
+}
+message RestartProviderPluginResponse {
+  ProviderPluginVersionInfo installation = 1;
+}
+
+message UninstallProviderPluginRequest {
+  string plugin_id = 1;
+  // Exact version to remove when all_versions=false. Empty removes the
+  // active/degraded generation, or the sole installed row when no live
+  // generation exists; ambiguous multiple non-live rows -> invalid_request.
+  string version = 2;
+  // When true, stop and remove every version of the plugin_id.
+  bool all_versions = 3;
+}
+message UninstallProviderPluginResponse {
+  repeated string removed_versions = 1;
+}

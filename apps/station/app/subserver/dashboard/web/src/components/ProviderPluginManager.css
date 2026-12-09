@@ -1,0 +1,137 @@
+.ppl-card {
+  margin: 12px 0;
+}
+
+.ppl-hint {
+  margin: 0 0 12px;
+  color: var(--ant-color-text-secondary, #666);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ppl-alert {
+  margin-bottom: 12px;
+}
+
+.ppl-job {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ant-color-border-secondary, #eee);
+  border-radius: 8px;
+  background: var(--ant-color-bg-container, #fff);
+}
+
+.ppl-job-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.ppl-job-id {
+  color: var(--ant-color-text-secondary, #888);
+  font-family: var(--ant-font-family-code, monospace);
+}
+
+.ppl-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 16px;
+  flex-wrap: wrap;
+}
+
+.ppl-upload-note {
+  color: var(--ant-color-text-secondary, #888);
+  font-size: 12px;
+}
+
+.ppl-loading,
+.ppl-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--ant-color-text-secondary, #888);
+}
+
+.ppl-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ppl-group {
+  border: 1px solid var(--ant-color-border-secondary, #eee);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.ppl-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ppl-group-id {
+  font-weight: 600;
+  font-family: var(--ant-font-family-code, monospace);
+}
+
+.ppl-version-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px dashed var(--ant-color-border-secondary, #f0f0f0);
+}
+
+.ppl-version-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.ppl-version-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ppl-version-id {
+  font-weight: 600;
+  font-family: var(--ant-font-family-code, monospace);
+}
+
+.ppl-meta {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ant-color-text-secondary, #777);
+}
+
+.ppl-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.ppl-cap {
+  margin-inline-end: 0;
+  font-size: 11px;
+}
+
+.ppl-error {
+  color: var(--ant-color-error, #cf1322);
+}
+
+.ppl-version-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
