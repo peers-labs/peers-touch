@@ -33,6 +33,7 @@ import { api } from '../services/desktop_api';
 import { log } from '../utils/logger';
 import { useChatStore } from './chat';
 import { isAgentDraftKey } from './agentDraft';
+import { browserSessionCleanupError, createBrowserSessionLifetime } from './browserSessionLifetime';
 
 // TW-D6: device-held real browser sessions. One headless Chromium per
 // session is driven by two planes over CDP: the agent's structured tools
@@ -286,6 +287,7 @@ function bindFrameEvents(): void {
 // Active streams keyed by tab: restarting a stream (resize/tab switch) stops
 // the previous supervisor. The viewport is reported in CSS pixels.
 const streamSizes = new Map<string, { width: number; height: number }>();
+const sessionLifetime = createBrowserSessionLifetime();
 
 export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) => ({
   host: null,
@@ -314,6 +316,8 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
   },
 
   initConversation: async (conversationId, deviceId) => {
+    const epoch = sessionLifetime.epoch(conversationId);
+    const current = () => sessionLifetime.isCurrent(conversationId, epoch);
     // A browser opened before the first message belongs to that exact draft.
     // Bind it through the existing registration owner when Chat promotes the
     // draft, retaining the original worker/page rather than creating a copy.
@@ -327,6 +331,7 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
         await browserStationCreate({
           sessionId: session.sessionId, conversationId, deviceId, engine: session.engine,
         });
+        if (!current()) return;
       }
       set(state => {
         const sessions = { ...state.sessionsByConversation };
@@ -357,6 +362,7 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
       browserWorkerList(),
       browserStationList(conversationId),
     ]);
+    if (!current()) return;
     const liveMap = new Map(liveList.map((meta) => [meta.sessionId, meta]));
     const views = mergeSessions(conversationId, stationRows, liveMap);
     if (isAgentDraftKey(conversationId)) {
@@ -372,6 +378,7 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
       const reconciled = await browserStationReconcile(deviceId, liveIds).catch(
         () => [] as BrowserStationSession[],
       );
+      if (!current()) return;
       if (reconciled.length > 0 && !isAgentDraftKey(conversationId)) {
         const reMap = new Map(liveList.map((meta) => [meta.sessionId, meta]));
         views.splice(0, views.length, ...mergeSessions(conversationId,
@@ -442,8 +449,18 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
 
   createSession: async ({ conversationId, turnId, initialUrl, deviceId }) => {
     const sessionId = newBrowserSessionId();
-    const workerMeta = await browserWorkerCreate(sessionId);
+    const creation = sessionLifetime.begin(conversationId, sessionId);
+    const assertCurrent = () => {
+      if (creation.retired) throw new Error('browser session creation cancelled');
+    };
+    let workerCreated = false;
+    let registrationAttempted = false;
+    let published = false;
     try {
+      const workerMeta = await browserWorkerCreate(sessionId);
+      workerCreated = true;
+      assertCurrent();
+      registrationAttempted = true;
       await browserStationCreate({
         sessionId,
         conversationId,
@@ -451,43 +468,59 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
         deviceId,
         engine: workerMeta.engine,
       });
-    } catch (error) {
-      await browserWorkerRemove(sessionId).catch(() => undefined);
-      throw error;
-    }
-    // Registration commits ownership before navigation. A navigation failure
-    // leaves this original page editable instead of losing an unbound draft.
-    set(state => ({
-      deviceId,
-      sessionsByConversation: { ...state.sessionsByConversation,
-        [conversationId]: [...(state.sessionsByConversation[conversationId] ?? []), {
-          sessionId, conversationId, engine: workerMeta.engine,
-          status: 'active', lease: workerMeta.lease as BrowserSessionView['lease'],
-          tabs: workerMeta.tabs, live: true,
-        }],
-      },
-      activeSessionByConversation: { ...state.activeSessionByConversation, [conversationId]: sessionId },
-      activeTabByConversation: { ...state.activeTabByConversation, [conversationId]: workerMeta.tabs[0]?.tabId ?? '' },
-    }));
-    let meta = workerMeta;
-    if (initialUrl && meta.tabs[0]?.tabId) {
-      await browserWorkerNavigate(sessionId, meta.tabs[0].tabId, initialUrl);
-      meta = await browserWorkerInspect(sessionId);
-    }
-    await get().initConversation(conversationId, deviceId);
-    void reportSession(meta);
-    return (
-      get().sessionsByConversation[conversationId]?.find((s) => s.sessionId === sessionId)
-      ?? {
-        sessionId,
-        conversationId,
-        engine: meta.engine,
-        status: 'active',
-        lease: 'agent',
-        tabs: meta.tabs,
-        live: true,
+      assertCurrent();
+      // Registration commits ownership before navigation. A navigation failure
+      // leaves this original page editable instead of losing an unbound draft.
+      set(state => ({
+        deviceId,
+        sessionsByConversation: { ...state.sessionsByConversation,
+          [conversationId]: [...(state.sessionsByConversation[conversationId] ?? []), {
+            sessionId, conversationId, engine: workerMeta.engine,
+            status: 'active', lease: workerMeta.lease as BrowserSessionView['lease'],
+            tabs: workerMeta.tabs, live: true,
+          }],
+        },
+        activeSessionByConversation: { ...state.activeSessionByConversation, [conversationId]: sessionId },
+        activeTabByConversation: { ...state.activeTabByConversation, [conversationId]: workerMeta.tabs[0]?.tabId ?? '' },
+      }));
+      published = true;
+      let meta = workerMeta;
+      if (initialUrl && meta.tabs[0]?.tabId) {
+        await browserWorkerNavigate(sessionId, meta.tabs[0].tabId, initialUrl);
+        assertCurrent();
+        meta = await browserWorkerInspect(sessionId);
+        assertCurrent();
       }
-    );
+      await get().initConversation(conversationId, deviceId);
+      assertCurrent();
+      void reportSession(meta);
+      return (
+        get().sessionsByConversation[conversationId]?.find((s) => s.sessionId === sessionId)
+        ?? {
+          sessionId,
+          conversationId,
+          engine: meta.engine,
+          status: 'active',
+          lease: 'agent',
+          tabs: meta.tabs,
+          live: true,
+        }
+      );
+    } finally {
+      let cleanupError: unknown;
+      if (workerCreated && (creation.retired || !published)) {
+        const cleanup = await Promise.allSettled([
+          browserWorkerRemove(sessionId),
+          ...(registrationAttempted ? [browserStationRemove(sessionId)] : []),
+        ]);
+        const failures = cleanup.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+        if (failures.length) cleanupError = browserSessionCleanupError(
+          failures.map(result => result.reason), `failed to retire browser session ${sessionId}`,
+        );
+      }
+      creation.finish(cleanupError);
+      if (cleanupError) throw cleanupError;
+    }
   },
 
   openTab: async (conversationId, url = 'about:blank') => {
@@ -551,8 +584,10 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
   },
 
   removeSession: async (conversationId) => {
+    // Retire before the first await, including creations not yet registered.
+    const pending = sessionLifetime.retire(conversationId);
     const sessionId = get().activeSessionByConversation[conversationId];
-    if (!sessionId) return;
+    const creationOwnsCleanup = pending.some(creation => creation.sessionId === sessionId);
     // Collect the session's tabs before dropping it so per-tab frames and
     // address drafts are purged too. The conversationId key is the no-tab
     // address-draft fallback used by the start surface; leaving it would make
@@ -563,22 +598,8 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
       conversationId,
       ...(removedSession?.tabs ?? []).map((tab) => tab.tabId),
     ]);
-    for (const key of streamSizes.keys()) {
-      if (key.startsWith(`${sessionId}:`)) {
-        const [, tabId] = key.split(':');
-        streamSizes.delete(key);
-        await browserWorkerScreencastStop(sessionId, tabId).catch(() => undefined);
-      }
-    }
-    await browserWorkerRemove(sessionId).catch(() => undefined);
-    try {
-      await browserStationRemove(sessionId);
-    } catch (error) {
-      log.warn('browser', 'failed to remove station session', {
-        sessionId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    // Drop only this operation's projection synchronously. A quick reopen
+    // can publish a replacement while the old worker is still stopping.
     set((state) => {
       const frameByTab = { ...state.frameByTab };
       const addressDraftByTab = { ...state.addressDraftByTab };
@@ -599,9 +620,33 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
         },
       };
     });
+    const failures: unknown[] = [];
+    if (sessionId) {
+      for (const key of streamSizes.keys()) {
+        if (key.startsWith(`${sessionId}:`)) {
+          const [, tabId] = key.split(':');
+          streamSizes.delete(key);
+          if (!creationOwnsCleanup) {
+            await browserWorkerScreencastStop(sessionId, tabId).catch(error => failures.push(error));
+          }
+        }
+      }
+      if (!creationOwnsCleanup) {
+        const cleanup = await Promise.allSettled([
+          browserWorkerRemove(sessionId),
+          browserStationRemove(sessionId),
+        ]);
+        for (const result of cleanup) if (result.status === 'rejected') failures.push(result.reason);
+      }
+    }
+    await Promise.all(pending.map(creation => creation.completed));
+    for (const creation of pending) if (creation.cleanupError) failures.push(creation.cleanupError);
+    if (failures.length) throw browserSessionCleanupError(failures, 'failed to close browser session');
     // A pending handoff survives worker teardown on Station. Restore that
     // original row immediately so the task can offer its replacement action.
-    await get().initConversation(conversationId, get().deviceId);
+    if (!get().activeSessionByConversation[conversationId]) {
+      await get().initConversation(conversationId, get().deviceId);
+    }
   },
 
   changeControl: async (conversationId, requestId, action, replacement) => {
