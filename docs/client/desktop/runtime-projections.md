@@ -661,7 +661,10 @@ retains it during identity, code-loading and critical-runtime checks, then asks 
 sizing owner for the resolved Auth/Ready target. Native motion preserves the
 outer-frame center and confirms geometry and chrome before the destination
 mounts. Loading exits after that destination commits and receives a paint
-opportunity. `ReadyView` continues to own `firstPaint`; loading visibility never
+opportunity. The coordinator checks cancellation after a microtask before
+issuing native layout; it does not require an earlier WebView animation frame.
+The two destination paint barriers remain mandatory after native confirmation.
+`ReadyView` continues to own `firstPaint`; loading visibility never
 decides identity or runtime readiness. See Auth Desktop §2.1 for geometry,
 motion and size-memory invariants.
 
