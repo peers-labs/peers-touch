@@ -57,13 +57,25 @@ keep waiting. Missing start or clear fails before the normal message send.
 
 When those frames fail to converge, the original two-iOS Journey now retains
 bounded supporting records around each input attempt. It observes the existing
-native IPC result and the existing realtime event fanout; it does not open
-another Station stream. Decode with the current original protobuf schema and
-export only typing frames, submission results and stream metadata. Start before
+native realtime event fanout; it does not open another Station stream. Decode
+with the current original protobuf schema and export only typing frames and
+stream metadata. Start before
 either retained draft is written and close both listeners on partial startup
 or Journey failure. A supporting artifact or cleanup failure must not replace
 the original visible-typing error. An IPC success alone does not prove Station
 acceptance or receiver visibility.
+
+The current Tauri `core.js` defines `__TAURI_INTERNALS__.invoke` as a
+non-writable property. Assigning a diagnostic wrapper silently failed in the
+real iOS WebView; a later equality check returned only `cleanupError`, and the
+Python reader then raised `KeyError` instead of preserving the records.
+Native diagnostics now use the existing event subscription without replacing
+IPC. Subscription teardown retains the snapshot and removes its callback and
+scope even when native unlisten fails. Incomplete snapshots are explicit Driver
+errors. Test the real read-only property descriptor, failed subscription and
+unsubscription, and unchanged command promises; a writable mock cannot cover
+this boundary. Submission results are not captured by this observer and must
+not be inferred from its records.
 
 The native follow-up exposed a second boundary gap: the full public reliability
 snapshot includes a storage identifier named `key`. The generic secret-field

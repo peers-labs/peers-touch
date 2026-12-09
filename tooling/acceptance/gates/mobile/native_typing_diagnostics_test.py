@@ -117,22 +117,33 @@ class NativeTypingDiagnosticsTests(unittest.TestCase):
             )
         artifacts.write_json.assert_called_once()
 
-    def test_javascript_preserves_original_promise_and_cleans_partial_callback_start(self):
+    def test_incomplete_snapshot_has_explicit_driver_failure_instead_of_key_error(self):
+        with self.assertRaisesRegex(DriverError, "invalid snapshot"):
+            project_records({"cleanupError": "Typing diagnostic owner changed"}, stream_event_type())
+
+    def test_javascript_observes_with_readonly_native_invoke_and_closes_on_every_exit(self):
         script = r"""
 const assert = require('node:assert/strict');
 const {start, stop} = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 global.window = {};
 let callback, listens = 0, unlistens = 0, removed = 0;
+let failListen = false, failUnlisten = false;
 let response = Promise.resolve({submitted: true});
 const original = (command, args) => {
-  if (command === 'plugin:event|listen') { listens++; return Promise.resolve(17); }
-  if (command === 'plugin:event|unlisten') { unlistens++; return Promise.resolve(); }
+  if (command === 'plugin:event|listen') {
+    listens++; return failListen ? Promise.reject(Error('listen failed')) : Promise.resolve(17);
+  }
+  if (command === 'plugin:event|unlisten') {
+    unlistens++; return failUnlisten ? Promise.reject(Error('unlisten failed')) : Promise.resolve();
+  }
   return response;
 };
 window.__TAURI_INTERNALS__ = {
-  invoke: original, transformCallback: value => { callback = value; return 23; },
+  transformCallback: value => { callback = value; return 23; },
   unregisterCallback: () => { removed++; }
 };
+// Tauri core.js uses defineProperty without writable/configurable.
+Object.defineProperty(window.__TAURI_INTERNALS__, 'invoke', {value: original});
 window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener: () => {}};
 const run = source => new Promise(resolve => new Function(source)('owner', resolve));
 (async () => {
@@ -147,7 +158,7 @@ const run = source => new Promise(resolve => new Function(source)('owner', resol
   assert.equal(window.__TAURI_INTERNALS__.invoke, original);
   assert.equal(window.owner, undefined);
   assert.equal(listens, 1); assert.equal(unlistens, 1); assert.equal(removed, 1);
-  assert.deepEqual(snapshot.records.map(row => row.kind), ['submit', 'submitted', 'realtime']);
+  assert.deepEqual(snapshot.records.map(row => row.kind), ['realtime']);
   assert.equal(JSON.stringify(snapshot).includes('PRIVATE'), false);
   await run(start);
   const nativeError = {code: 'MOBILE_MESSAGING', message: 'authority rejected', token: 'PRIVATE'};
@@ -158,9 +169,22 @@ const run = source => new Promise(resolve => new Function(source)('owner', resol
   assert.equal(rejected, response);
   await rejected.catch(() => {});
   const failed = await run(stop);
-  assert.equal(failed.records[1].errorCode, 'MOBILE_MESSAGING');
-  assert.equal(failed.records[1].error, 'authority rejected');
+  assert.deepEqual(failed.records, []);
   assert.equal(JSON.stringify(failed).includes('PRIVATE'), false);
+  await run(start);
+  callback({payload: {kind: 'chunk', streamId: 'original', chunkBytes: [10, 10]}});
+  failUnlisten = true;
+  const cleanupFailed = await run(stop);
+  assert.equal(cleanupFailed.cleanupError, 'Native diagnostic unlisten failed');
+  assert.equal(cleanupFailed.records.length, 1);
+  assert.equal(window.owner, undefined);
+  assert.equal(removed, 3);
+  failUnlisten = false;
+  failListen = true;
+  assert.equal((await run(start)).started, false);
+  await run(stop);
+  assert.equal(window.owner, undefined);
+  assert.equal(removed, 4);
   window.__TAURI_INTERNALS__.transformCallback = () => { throw Error('callback setup failed'); };
   assert.equal((await run(start)).started, false);
   await run(stop);
@@ -171,8 +195,9 @@ const run = source => new Promise(resolve => new Function(source)('owner', resol
 """
         result = subprocess.run(
             ["node", "-e", script], input=json.dumps({"start": START, "stop": STOP}),
-            capture_output=True, text=True, check=True, timeout=10,
+            capture_output=True, text=True, check=False, timeout=10,
         )
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"ok": True})
 
 

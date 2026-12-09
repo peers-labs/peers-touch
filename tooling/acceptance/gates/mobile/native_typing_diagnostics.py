@@ -32,31 +32,11 @@ const record = value => {
   bytes += size;
   records.push({...value, observedAtMs: Date.now()});
 };
-const rejection = error => ({
-  error: typeof error?.message === 'string' ? error.message : String(error),
-  errorCode: typeof error?.code === 'string' ? error.code : null
-});
-const invoke = function(command, args, ...rest) {
-  const input = command === 'messaging_submit_typing' ? args?.input : null;
-  const scope = input ? {
-    conversationId: input.conversationId, isTyping: input.isTyping
-  } : null;
-  if (scope) record({kind: 'submit', ...scope});
-  let result;
-  try { result = original.call(this, command, args, ...rest); }
-  catch (error) {
-    if (scope) record({kind: 'rejected', ...scope, ...rejection(error)});
-    throw error;
-  }
-  if (scope) result.then(
-    value => record({kind: 'submitted', ...scope, submitted: value?.submitted}),
-    error => record({kind: 'rejected', ...scope, ...rejection(error)}));
-  return result;
-};
-const state = {records, original, invoke, callback: null,
+// Tauri owns immutable IPC functions. Observe its existing event fanout
+// without replacing the command transport or changing its promises.
+const state = {records, original, internal, callback: null,
   snapshot: () => ({records, overflow})};
 window[key] = state;
-internal.invoke = invoke;
 try {
 state.callback = internal.transformCallback(event => {
   const payload = event?.payload;
@@ -74,26 +54,27 @@ original.call(internal, 'plugin:event|listen', {
 
 STOP = r"""
 const key = arguments[0], done = arguments[arguments.length - 1];
-const state = window[key], internal = window.__TAURI_INTERNALS__;
+const state = window[key];
 if (!state) { done({records: [], overflow: false}); return; }
-if (internal?.invoke !== state.invoke) {
-  done({cleanupError: 'Typing diagnostic owner changed'}); return;
-}
-internal.invoke = state.original;
-const finish = () => {
-  if (state.callback !== null) internal.unregisterCallback(state.callback);
+const internal = state.internal;
+const finish = (cleanupError = null) => {
+  try {
+    if (state.callback !== null) internal.unregisterCallback(state.callback);
+  } catch { cleanupError = 'Native diagnostic callback unregister failed'; }
   const snapshot = state.snapshot();
   delete window[key];
-  done(snapshot);
+  done({...snapshot, ...(cleanupError ? {cleanupError} : {})});
 };
 if (state.eventId === undefined) { finish(); return; }
-window.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener(
-  'mobile:station-realtime', state.eventId);
+let cleanupError = null;
+try {
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener(
+    'mobile:station-realtime', state.eventId);
+} catch { cleanupError = 'Native diagnostic listener unregister failed'; }
 state.original.call(internal, 'plugin:event|unlisten', {
   event: 'mobile:station-realtime', eventId: state.eventId
-}).then(finish, () => {
-  done({...state.snapshot(), cleanupError: 'Native diagnostic unlisten failed'});
-});
+}).then(() => finish(cleanupError),
+  () => finish('Native diagnostic unlisten failed'));
 """
 
 
@@ -118,14 +99,16 @@ def stream_event_type():
 
 def project_records(snapshot: dict, event_type) -> dict:
     """Retain typing frames and stream metadata, never other event payloads."""
+    if (
+        not isinstance(snapshot, dict)
+        or not isinstance(snapshot.get("records"), list)
+        or type(snapshot.get("overflow")) is not bool
+    ):
+        raise DriverError("Native typing diagnostic returned an invalid snapshot")
     records, buffers = [], {}
     for row in snapshot["records"]:
-        if row.get("kind") != "realtime":
-            records.append({key: value for key, value in row.items() if key in {
-                "kind", "conversationId", "isTyping", "submitted", "error",
-                "errorCode", "observedAtMs",
-            }})
-            continue
+        if not isinstance(row, dict) or row.get("kind") != "realtime":
+            raise DriverError("Native typing diagnostic returned a non-realtime record")
         stream, state = row["streamId"], row["state"]
         records.append({
             "kind": "realtime", "streamId": stream, "state": state,
