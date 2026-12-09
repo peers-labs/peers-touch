@@ -56,14 +56,24 @@ def drawer_geometry_valid(value: Any) -> bool:
     )
 
 
+# Compact cold-launch auth-surface contract. The auth footer language control is
+# the product-owned ``[data-action-id="auth.language"]`` button (covered by
+# apps/desktop/src/pages/login/useLoginSurface.test.tsx). Its accessible name is
+# a localized switch-action label (for example "切换为中文" in an English UI), so
+# the former literal ``button[aria-label="Language"]`` selector no longer matches
+# the current surface and made the Gate time out before login. The stable action
+# hook keeps the original assertion intent while staying locale-independent.
+COMPACT_AUTH_SURFACE_SCRIPT = """
+    return innerWidth === 360 && innerHeight === 640
+      && document.querySelector('[data-action-id="auth.language"]')
+      && !document.querySelector('.pt-surface-veil:not(.is-leaving)');
+"""
+
+
 def prove_auth_surface(gate: Any, client: Any, actor: str) -> dict[str, Any]:
     """Observe cold launch and renderer reload before the original login."""
     def compact():
-        return client.execute_script("""
-            return innerWidth === 360 && innerHeight === 640
-              && document.querySelector('button[aria-label="Language"]')
-              && !document.querySelector('.pt-surface-veil:not(.is-leaving)');
-        """)
+        return client.execute_script(COMPACT_AUTH_SURFACE_SCRIPT)
 
     wait_until(compact, "compact native login on cold launch", timeout=15, interval=.05)
     cold = client.execute_script("return {width: innerWidth, height: innerHeight};")
