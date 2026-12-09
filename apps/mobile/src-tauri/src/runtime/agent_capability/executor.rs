@@ -1,5 +1,6 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use client_capability_core::control::ExecutionControl;
@@ -15,48 +16,65 @@ use super::identity::NativeIdentity;
 
 pub(super) fn contracts() -> Vec<CapabilityContract> {
     if !cfg!(any(target_os = "android", target_os = "ios")) { return vec![]; }
+    native_contracts()
+}
+
+fn builtin_version(capability_id: &str) -> String {
+    static CATALOG: OnceLock<serde_json::Value> = OnceLock::new();
+    let catalog = CATALOG.get_or_init(|| serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"), "/../../../packages/agent-tool-contracts/catalog.json"
+    ))).expect("compiled builtin tool catalog"));
+    catalog["tools"].as_array().expect("compiled builtin tool definitions").iter()
+        .find(|tool| tool["capabilityId"] == capability_id && tool["executionOwner"] == "desktop-rust")
+        .and_then(|tool| tool["version"].as_str())
+        .expect("compiled native capability version").to_owned()
+}
+
+fn native_contracts() -> Vec<CapabilityContract> {
+    // Limits and implemented methods belong to this native executor; versions
+    // come from the same authored asset as Station and Desktop.
     vec![CapabilityContract {
-        capability_id: "message.conversations".into(), schema_version: "1".into(),
+        capability_id: "message.conversations".into(), schema_version: builtin_version("message.conversations"),
         max_argument_bytes: 4096, max_result_bytes: 64 * 1024,
         supports_external_idempotency: false,
     }, CapabilityContract {
-        capability_id: "message.read".into(), schema_version: "1".into(),
+        capability_id: "message.read".into(), schema_version: builtin_version("message.read"),
         max_argument_bytes: 1024, max_result_bytes: 400 * 1024,
         supports_external_idempotency: false,
     }, CapabilityContract {
-        capability_id: "message.status".into(), schema_version: "1".into(),
+        capability_id: "message.status".into(), schema_version: builtin_version("message.status"),
         max_argument_bytes: 1024, max_result_bytes: 4096,
         supports_external_idempotency: false,
     }, CapabilityContract {
-        capability_id: "message.send".into(), schema_version: "1".into(),
+        capability_id: "message.send".into(), schema_version: builtin_version("message.send"),
         max_argument_bytes: 100 * 1024, max_result_bytes: 4096,
         supports_external_idempotency: true,
     }, CapabilityContract {
-        capability_id: "clipboard.write".into(), schema_version: "1".into(),
+        capability_id: "clipboard.write".into(), schema_version: builtin_version("clipboard.write"),
         max_argument_bytes: 70 * 1024, max_result_bytes: 1024,
         supports_external_idempotency: false,
     }, CapabilityContract {
-        capability_id: "clipboard.read".into(), schema_version: "1".into(),
+        capability_id: "clipboard.read".into(), schema_version: builtin_version("clipboard.read"),
         max_argument_bytes: 1024, max_result_bytes: 400 * 1024,
         supports_external_idempotency: false,
     }, CapabilityContract {
-        capability_id: "camera.capture".into(), schema_version: "1".into(),
+        capability_id: "camera.capture".into(), schema_version: builtin_version("camera.capture"),
         max_argument_bytes: 1024, max_result_bytes: 8 * 1024,
         supports_external_idempotency: false,
     }, CapabilityContract {
-        capability_id: "share.file".into(), schema_version: "1".into(),
+        capability_id: "share.file".into(), schema_version: builtin_version("share.file"),
         max_argument_bytes: 4096, max_result_bytes: 4096,
         supports_external_idempotency: false,
     }, CapabilityContract {
-        capability_id: "social.public.head".into(), schema_version: "1".into(),
+        capability_id: "social.public.head".into(), schema_version: builtin_version("social.public.head"),
         max_argument_bytes: 1024, max_result_bytes: 4096,
         supports_external_idempotency: false,
     }, CapabilityContract {
-        capability_id: "social.public.status".into(), schema_version: "1".into(),
+        capability_id: "social.public.status".into(), schema_version: builtin_version("social.public.status"),
         max_argument_bytes: 1024, max_result_bytes: 4096,
         supports_external_idempotency: false,
     }, CapabilityContract {
-        capability_id: "social.public.publish".into(), schema_version: "1".into(),
+        capability_id: "social.public.publish".into(), schema_version: builtin_version("social.public.publish"),
         max_argument_bytes: 100 * 1024, max_result_bytes: 4096,
         supports_external_idempotency: true,
     }]
@@ -201,6 +219,16 @@ fn clipboard_arguments(request: &ClientCapabilityRequest) -> Result<Option<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clipboard_contracts_publish_the_new_version_without_legacy_fallback() {
+        for id in ["clipboard.read", "clipboard.write"] {
+            let contract = native_contracts().into_iter()
+                .find(|contract| contract.capability_id == id).unwrap();
+            assert_eq!(contract.schema_version, "2");
+            assert!(!contract.supports_external_idempotency);
+        }
+    }
 
     #[test]
     fn clipboard_methods_cannot_alias_each_other_or_carry_foreign_arguments() {

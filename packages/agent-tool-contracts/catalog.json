@@ -1155,7 +1155,7 @@
       "category": "clipboard",
       "executionOwner": "desktop-rust",
       "capabilityId": "clipboard.read",
-      "version": "1",
+      "version": "2",
       "riskLevel": "high",
       "needs_approval": true,
       "schema": {
@@ -1169,7 +1169,7 @@
       "category": "clipboard",
       "executionOwner": "desktop-rust",
       "capabilityId": "clipboard.write",
-      "version": "1",
+      "version": "2",
       "riskLevel": "high",
       "needs_approval": true,
       "schema": {
