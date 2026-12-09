@@ -69,6 +69,35 @@ COMPACT_AUTH_SURFACE_SCRIPT = """
       && !document.querySelector('.pt-surface-veil:not(.is-leaving)');
 """
 
+# The enlarged native window must expose a 1200x800 CSS viewport for the
+# inherited-large-window qualification and the drawer geometry assertions.
+LARGE_AUTH_WINDOW_WIDTH = 1200
+LARGE_AUTH_WINDOW_HEIGHT = 800
+
+
+def inherited_large_window_size(
+    rect_width: int,
+    rect_height: int,
+    inner_width: int,
+    inner_height: int,
+    target_width: int = LARGE_AUTH_WINDOW_WIDTH,
+    target_height: int = LARGE_AUTH_WINDOW_HEIGHT,
+) -> tuple[int, int]:
+    """Return the outer window size that yields the target CSS viewport.
+
+    The Tauri WDIO window commands and the renderer ``innerWidth/innerHeight``
+    share one logical coordinate space (verified on a Retina host with
+    ``devicePixelRatio=2``: a 360x640 compact window reports rect 360x640 and
+    inner 360x640). Multiplying the CSS delta by the device pixel ratio double
+    scales the request (360 + (1200-360)*2 = 2040) and the exact ``innerWidth
+    === 1200`` wait then times out. Compensate only the observed outer/inner
+    difference, which also absorbs window decoration on drivers that report it.
+    """
+    return (
+        int(rect_width) + (int(target_width) - int(inner_width)),
+        int(rect_height) + (int(target_height) - int(inner_height)),
+    )
+
 
 def prove_auth_surface(gate: Any, client: Any, actor: str) -> dict[str, Any]:
     """Observe cold launch and renderer reload before the original login."""
@@ -79,12 +108,14 @@ def prove_auth_surface(gate: Any, client: Any, actor: str) -> dict[str, Any]:
     cold = client.execute_script("return {width: innerWidth, height: innerHeight};")
     gate.save_screenshot(client, f"{actor}-auth-cold")
     original = client.driver.get_window_rect()
-    viewport = client.execute_script("return {width: innerWidth, height: innerHeight, scale: devicePixelRatio};")
-    scale = viewport["scale"]
-    client.driver.set_window_size(
-        original["width"] + round((1200 - viewport["width"]) * scale),
-        original["height"] + round((800 - viewport["height"]) * scale),
+    viewport = client.execute_script("return {width: innerWidth, height: innerHeight};")
+    target_width, target_height = inherited_large_window_size(
+        original["width"],
+        original["height"],
+        viewport["width"],
+        viewport["height"],
     )
+    client.driver.set_window_size(target_width, target_height)
     wait_until(lambda: client.execute_script("return innerWidth === 1200;"),
                "inherited large native window", timeout=10, interval=.05)
     client.driver.refresh()
