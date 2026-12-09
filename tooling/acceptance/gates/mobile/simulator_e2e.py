@@ -91,7 +91,17 @@ SECURE_STORAGE_ABSENCE_FIELDS = (
 
 HARNESS_INVENTORY_SCRIPT = """
 const root = window.__PEERS_MOBILE_ACCEPTANCE__;
-return root ? Object.keys(root).sort() : null;
+if (root) return Object.keys(root).sort();
+return {
+  documentState: document.readyState,
+  rootMounted: Boolean(document.getElementById('root')?.childElementCount),
+  nativeBridgePresent: Boolean(window.__TAURI_INTERNALS__),
+  rootError: document.querySelector('[data-acceptance-root-error-stack]')
+    ?.textContent?.slice(0, 1024) || null,
+  scriptPaths: Array.from(document.scripts, script => {
+    try { return new URL(script.src).pathname; } catch { return null; }
+  }).filter(Boolean),
+};
 """
 
 DOCUMENT_SOURCE_SCRIPT = """
@@ -699,6 +709,7 @@ class SimulatorAppiumSession:
     def switch_to_app_webview(self, timeout: float = 30.0) -> str:
         deadline = time.monotonic() + _positive_timeout(timeout)
         last_contexts: list[str] = []
+        last_startup: dict[str, Any] | None = None
         while time.monotonic() < deadline:
             last_contexts = self.contexts()
             webviews = [
@@ -714,10 +725,13 @@ class SimulatorAppiumSession:
                     continue
                 if isinstance(inventory, list):
                     return context
+                if isinstance(inventory, dict):
+                    last_startup = inventory
             time.sleep(0.25)
         raise DriverError(
             f"Appium client {self.client_id!r} did not expose the Mobile "
-            f"Acceptance WebView; contexts={last_contexts!r}"
+            f"Acceptance WebView; contexts={last_contexts!r}; "
+            f"startup={json.dumps(last_startup, sort_keys=True)}"
         )
 
     def require_harness(self, required_actions: list[str]) -> list[str]:
