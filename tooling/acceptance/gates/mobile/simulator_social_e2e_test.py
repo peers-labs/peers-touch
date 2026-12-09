@@ -2285,6 +2285,9 @@ process.stdout.write(JSON.stringify(result ?? null));
         with (
             patch.object(gate, "_open_chat_conversation") as navigate,
             patch.object(gate, "_write_chat_composer_draft"),
+            patch.object(gate, "_exercise_chat_native_typing", return_value={
+                "matchedAtMs": 1, "clearedAtMs": 2, "visible": False,
+            }) as typing,
             patch.object(gate, "_click_ui") as click,
             patch.object(gate, "_reveal_chat_message", side_effect=lambda session, conversation_id, **selector: {
                 "messageId": selector.get("message_id") or selector["text"].removeprefix("native-text-text-run-"),
@@ -2308,6 +2311,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             )
         self.assertEqual(navigate.call_count, 4)
         self.assertEqual(click.call_count, 4)
+        self.assertEqual(typing.call_count, 4)
         self.assertEqual(journey._wait_for_mobile_write_admission.call_count, 4)
         self.assertEqual(
             [entry[0] for entry in actions.mock_calls],
@@ -2336,6 +2340,8 @@ process.stdout.write(JSON.stringify(result ?? null));
                 receiver_check.kwargs["draft_text"], f"unsent-text-run-{kind}-{direction}",
             )
             self.assertFalse(result[kind][direction]["harnessSendUsed"])
+            self.assertTrue(result[kind][direction]["typingCleared"])
+            self.assertEqual(result[kind][direction]["typingObservation"]["clearedAtMs"], 2)
         sender.call_action.assert_not_called()
         receiver.call_action.assert_not_called()
 
@@ -2347,6 +2353,7 @@ process.stdout.write(JSON.stringify(result ?? null));
         with (
             patch.object(gate, "_open_chat_conversation"),
             patch.object(gate, "_write_chat_composer_draft"),
+            patch.object(gate, "_exercise_chat_native_typing"),
             patch.object(gate, "_click_ui"),
             patch.object(gate, "_reveal_chat_message", return_value=None),
             patch.object(gate, "_wait_for_chat_ui_state") as readback,
@@ -2360,6 +2367,60 @@ process.stdout.write(JSON.stringify(result ?? null));
         sender.call_action.assert_called_once_with("recovery.snapshot")
         readback.assert_not_called()
         receiver.call_action.assert_not_called()
+
+    def test_native_typing_requires_fresh_start_and_clear_before_returning(self) -> None:
+        gate = SimulatorSocialGate("chat")
+        sender, receiver = Mock(platform="ios"), Mock(platform="ios")
+        receiver.execute_script.side_effect = [False, True]
+        observation = Mock()
+        observation.read.side_effect = [
+            {"matchedAtMs": None},
+            {"matchedAtMs": 1},
+            {"clearedAtMs": None, "visible": True},
+            {"clearedAtMs": 2, "visible": False},
+            {"matchedAtMs": 1, "clearedAtMs": 2, "visible": False},
+        ]
+        observation.__enter__ = Mock(return_value=observation)
+        observation.__exit__ = Mock(return_value=False)
+        actions = Mock()
+        with (
+            patch.object(gate, "_write_chat_composer_draft") as write,
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.DOMObservation",
+                  return_value=observation) as observe,
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"),
+        ):
+            actions.attach_mock(write, "write")
+            actions.attach_mock(observe, "observe")
+            result = gate._exercise_chat_native_typing(
+                sender, receiver, text="fresh", label="group reverse",
+            )
+        self.assertEqual(receiver.execute_script.call_count, 2)
+        self.assertEqual(observation.read.call_count, 5)
+        self.assertEqual([entry[0] for entry in actions.mock_calls],
+                         ["write", "observe", "write", "write"])
+        self.assertEqual([entry.args for entry in write.call_args_list],
+                         [(sender, ""), (sender, "draft-fresh"), (sender, "")])
+        self.assertIs(observe.call_args.args[0], receiver)
+        self.assertEqual(result["clearedAtMs"], 2)
+        observation.__exit__.assert_called_once()
+
+    def test_native_text_never_sends_after_typing_observation_failure(self) -> None:
+        gate = SimulatorSocialGate("chat")
+        sender, receiver = Mock(platform="ios"), Mock(platform="ios")
+        with (
+            patch.object(gate, "_open_chat_conversation"),
+            patch.object(gate, "_write_chat_composer_draft"),
+            patch.object(gate, "_exercise_chat_native_typing",
+                         side_effect=GateError("visible typing did not converge")),
+            patch.object(gate, "_click_ui") as send,
+            self.assertRaisesRegex(GateError, "visible typing did not converge"),
+        ):
+            gate.run_chat_native_text(
+                artifacts=Artifacts(), sender_session=sender, receiver_session=receiver,
+                conversations={"direct": {"conversationId": "direct-id"}},
+                journey=Mock(spec=MobileMessagingJourney), journey_id="failed-typing",
+            )
+        send.assert_not_called()
 
     @staticmethod
     def _native_chat_media() -> dict[str, object]:
