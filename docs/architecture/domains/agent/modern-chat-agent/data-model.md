@@ -1,4 +1,4 @@
-# Modern Chat Agent — Data Model
+# Modern Chat Agent Data Model
 
 > **Status**: accepted
 > **Version**: v1.5
@@ -254,21 +254,79 @@ Rules:
 | `created_at`, `updated_at` | Audit timestamps |
 
 Pending Turn queue entries have a monotonic `revision`, initialized to 1.
+
+Queue reads carry the generated complete `ExecuteTurnRequest` frozen at admission
+or its latest committed edit. `Conversation.queue_paused`,
+`queue_control_barrier` (typed barrier bytes) and `queue_run_next_entry_id` belong
+to the original admission owner. The existing `RevisionCommand` stores
+`control_turn_queue` payload hash and PENDING/APPLIED response.
+The barrier records exact observed Turn/entry/revision and previous pause policy;
+the response names the stopped Turn and its authoritative terminal status.
+The one-use entry pin blocks competing edits until original promotion consumes it.
+Internal `queue_control_checked_at` rotates the original worker's bounded batch;
+failed cancellation checks cannot starve another Conversation and do not advance
+its business version or user-visible last activity.
 Text editing carries the entry ID, observed entry revision, observed
 Conversation version and a distinct edit idempotency key. The existing
+`RevisionCommand` also stores `cancel_queued_turn`: the deterministic complete
+request hash and original `CancelQueuedTurnResponse` commit with the queue and
+Turn cancellation. `agent_command.proto` owns `AgentCommand`, a generated oneof
+of these original requests, the original ToolApprovalDecision request and
+`AgentCreationCommand` carrying `CreateAgentRequest`, and `AgentMutationCommand`
+carrying the original CAS update, sparse personal-details patch or reviewed
+deletion request, with
+a command ID equal to the inner idempotency key. Queue message names and field
+numbers remain unchanged after extraction from `agent.proto`; placing the
+envelope above the Turn and decision contracts avoids a circular import. Its lookup
+returns the canonical wrapper hash, exact command snapshot and typed original
+receipt. It reads the existing admission hash or RevisionCommand hash, never a
+parallel command table. Decisions additionally bind Conversation/Turn to the
+original ToolCall/approval under the authenticated actor before returning an
+absence or receipt. Lookup reads `ToolDecisionCommand`'s original acknowledgement
+without dispatch, expiry transitions, or duplicate-delivery accounting.
+Receipt state describes mutation acceptance rather
+than completion of the admitted model Turn.
+
+Ordinary Agent creation stores its deterministic `AgentCreationCommand` hash
+and the complete immutable `CreateAgentResponse` in the existing
+`RevisionCommand` under `create_agent`. Its account/key transaction includes
+`AgentService.createAgentTx`, so a missing receipt rolls the created Agent back.
+Equal concurrent requests converge on that receipt; a changed request conflicts.
+Unlike Turn commands, this lookup requires only the authenticated actor, not
+a pre-existing Conversation. Native ordering uses the actor-scoped creation
+partition; the command snapshot persists in the same encrypted ledger.
+The original resource projection is shared by CRUD, creation receipts and tools.
+
+`AgentMutationCommand` stores its deterministic complete envelope hash and typed
+`AgentMutationReceipt` in the same `RevisionCommand` table under `mutate_agent`.
+`AgentDetailsPatch` binds Agent ID and expected version to optional name,
+description and personal instructions. The original update transaction merges
+those fields into the current owned record only after CAS validation; all other
+configuration and the original binding rebase remain unchanged. Deletion stores
+`DeleteAgentResponse` with the final original deletion transaction after both
+scope/approval checks and external cleanup. Reset commands remain with their
+original owner; they are not mutation acknowledgements. Actor-scoped lookup does
+not require the deleted Agent to exist. Native accepts only the original request
+kind, owned Agent identity and expected next version, or a successful deletion
+receipt, bound to the complete generated command bytes.
+
 `RevisionCommand` ledger stores `edit_queued_turn` with the deterministic
 request hash and typed original response. Same-key replay returns that response
 even after promotion; changed same-key bytes conflict. Editing increments both
-revisions and changes only `RequestPayload.user_input` plus the pre-bound
-`AgentTurn.user_input`. Cancellation and promotion advance the entry revision.
-Original enqueue identity, attachments, lease and queue sequence stay unchanged.
+revisions. Text-only input changes `RequestPayload.user_input` plus the pre-bound
+`AgentTurn.user_input`; full snapshots also replace the editable model/settings/
+attachments and the Turn's admitted model pair after preflight. Cancellation and
+promotion advance the entry revision. Original enqueue identity, lease and queue
+sequence stay unchanged.
 
 `TurnQueueEntry.capability_authority` stores the immutable device/signing-key/
 capability-set and opaque workspace-grant anchor captured at enqueue. Promotion
 may resolve a matching current signed lease without rewriting the original
 request. Historical rows without an anchor retain original-live-session-only
-behavior. A rejected promotion settles the original queued Turn without an
-attempt and retains its admission rejection reason.
+behavior. Rejected ordinary input remains pending without an attempt, records
+`admission_error_code/locale_key` and pauses the queue; its text/model/materials
+can be repaired by the original edit command. Process-source rejection retains
+the original eventless cancellation behavior.
 
 Conversation status:
 
@@ -409,6 +467,14 @@ Tool and reasoning data are typed turn events/trace records. UI projections
 may render them beside an assistant message without flattening their domain
 semantics into untyped message text.
 
+`ListMessages` applies actor ownership, tombstones and the selected branch
+before pagination. `after_seq` returns the earliest following messages;
+`before_seq` returns the nearest preceding messages. Both responses remain
+ascending by Station sequence. When more messages exist, `next_cursor` is the
+last sequence for forward reads and the first sequence for backward reads.
+At the end of either direction it is zero. The original limit remains at
+most 200 messages per response.
+
 ### 2.5 Turn
 
 ```protobuf
@@ -487,6 +553,13 @@ verifies count and both boundaries before declaring completeness; a retried
 attempt need not start at sequence one. Snapshot text is retained for API
 compatibility and final-response identity, and has no authority to replace
 ordered reader content.
+
+`TextPayload.message_id` is assigned by the original text/message transaction.
+Its raw source envelope and live event carry that same persisted ID. Neither
+a caller-supplied ID nor matching text supplies message identity. The shared
+ordered reader merges adjacent text only while its message identity agrees;
+process and final-answer navigation retain their own original message anchors.
+Legacy multi-message events without IDs cannot prove an exact message location.
 
 ### 2.7 RuntimeSnapshot
 
@@ -2665,3 +2738,17 @@ assistant/tool receipt block. Images use image input and WAV uses native
 history message. Unsupported models/adapters retain the original and return
 specific recovery guidance. Only the current successful batch supplies automatic
 media; failed and historical receipts remain explicit original reads.
+
+### 8.15 Native Capability Composition
+
+The original Agent proto package has one native Rust projection in
+`client-capability-core::proto`; Desktop and Mobile consumers use those generated
+types directly. `ActorRef` references use the original Messaging Actor
+projection. This type sharing changes no wire fields or command identities.
+
+The shared `ExecutionControl` is process-local state for one original admitted
+dispatch. Its deadline is bound once to a monotonic `Instant`, cancellation is
+an observation, and positive APPLIED state comes only from a supplied read of
+the original immutable receipt. None is a capability grant or persisted
+Station status. Receipt and resource schemas remain defined by their original
+owners under [MCA-D31](./decisions.md#mca-d31-clients-compose-the-original-fenced-capability-owner).

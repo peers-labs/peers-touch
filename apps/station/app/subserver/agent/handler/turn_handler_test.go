@@ -1043,7 +1043,7 @@ func TestConversationReadbackProjectsRuntimeBinding(t *testing.T) {
 		jsonBinding["external_session_epoch"] != uint64(0) {
 		t.Fatalf("JSON conversation readback lost runtime binding fields: %+v", jsonProjection)
 	}
-	protoProjection := revisionConversationToProto(conversation)
+	protoProjection := service.ConversationToProto(conversation)
 	if protoProjection.GetRuntimeBinding().GetCapabilitySnapshotHash() != binding.CapabilitySnapshotHash {
 		t.Fatalf("protobuf conversation readback lost runtime binding: %+v", protoProjection)
 	}

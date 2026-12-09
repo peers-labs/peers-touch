@@ -56,6 +56,13 @@ UI Owner 管输入语义与FieldFrame；Form/Domain Owner 管draft、值有效�
 - `UIProvider inputFocus=automatic/explicit` 管作用域内的自动输入焦点；默认 automatic。Mobile 与 Mobile 原型选 explicit：TextField/TextArea/InlineEdit 不自动聚焦，选择结果或异步校验不恢复已失去的编辑焦点。用户直接点输入位置或 Tab 到输入仍走原生行为；草稿、选区不依赖自动聚焦。
 - validation=untouched/checking/valid/invalid；默认 untouched，与transport分离。
 - appearance=field/search；局部实时筛选使用 `TextField appearance="search"`，显式提交查询使用 `SearchField`，两者共享外框合同。`reveal` 仅在原位展开时启用：160ms ease-out 淡入，无位移；focus 边框为 accent 32% 与 normal border 混合，2px accent 9% 光晕；border/shadow 140ms cubic-bezier(.22,1,.36,1)。错误焦点保持 danger 语义，disabled 不显示正常焦点，减弱动效关闭淡入和过渡。Mobile comfortable/触控输入至少16px，compact Desktop 搜索保持34px外框。
+- `TextField appearance="search" framing="navigation"`：可见外框 28px，原生输入命中
+  高度至少 44px，顶栏轨道不变。占位与已输入文字呈现 body 14px / 21px / 400，
+  与相邻取消同字体。原生 computed font-size 保留 touchInput 16px；原控件嵌入非聚焦
+  文字视口，只将 input 缩放 body / touchInput，补偿宽度并向上取整原生高度。
+  FieldFrame、图标、清除与取消不缩放；ref、id、ARIA、输入事件和 IME 保持原生输入。
+  通用表单与非 navigation 搜索继续使用原字号。Agent 搜索结果标题为 body/strong，
+  分组、摘要、提示与空态说明为 small/regular。
 - `FieldFrame appearance="composer"`：单个写作外框，8px 圆角、6px 内距；工具、输入与发送均在其中。子输入使用 `TextArea framing="embedded"`，由父框给唯一焦点边界，发送保留 primary 语义。页面只负责外部位置与槽位布局。聊天输入通过 `--pt-textarea-padding: var(--pt-composer-input-padding)` 使用上12px、左右16px、下8px的文字留白，通过 `--pt-textarea-caret-color: var(--pt-accent)` 使用现有强调色；公共控件消费这些变量，不由页面提高选择器优先级覆盖内边距。
 - normal 搜索框的完整外框高度使用 `--pt-control-normal`，与同密度 IconButton
   相等。内层输入不再叠加普通表单的最小高度或纵向留白；就地展开不移动工具栏。
@@ -1491,6 +1498,9 @@ Page/Query Owner管模式和数据；UI管单选指示。人员映射：OWNER_UN
 ### 正交轴、默认值与非法组合
 
 - purpose=view/filter；默认 view；完整页面内容用Tabs。
+- appearance=control/navigation；默认 control。Mobile 同层导航使用 compact + navigation：
+  可见选中面 28px、岛 36px，实际触控盒 44px。触屏扩大命中范围，
+  不扩大可见填色；页面不得重新覆盖公共控件几何。
 - activation=automatic/manual；默认 automatic仅本地轻视图。
 - selection=single；固定，格式多选用ToggleGroup。
 
@@ -1746,8 +1756,11 @@ Order/Domain Owner管顺序与冲突；UI管重排交互。人员映射：OWNER_
 ### 正交轴、默认值与非法组合
 
 - ordering=local-draft/persisted；默认 local-draft。
-- activation=handle；固定，避免整行抢输入。
+- activation=handle/long-press；默认 handle。移动列表无行内输入时可用 long-press，
+  静止 400ms 后抓取；激活前移动超过 8px 让出滚动。对象操作槽不触发拖动。
 - constraints=free/group-bound；默认 group-bound有声明。
+- appearance=list/content；默认 list。content 用于完整共享行组合，
+  不叠加布局或 hover 底板，排序组件只保留抓取反馈和可达键盘控制。
 
 禁止：数组index作key、只有鼠标可拖、过滤子集覆盖全顺序、跨授权组搬移。
 
@@ -1792,6 +1805,8 @@ idle→dragging/reordering→draft order→saving→confirmed/failed；失败回
 ### 图形、几何与动效
 
 拖动跟手0ms，落位normal；保留行高度placeholder；焦点轮廓随itemID。 轮廓与时间函数统一引用 [资产/动效提案](../icon-motion-spec.md)；新增数值均待打样确认。
+抓取中的行以 2px 松绿虚线轮廓和浅底色突出，轮廓向内绘制，不改变行高或列表宽度；
+按稳定 itemID 随行换位，松手提交、取消及失去抓取状态后移除，其他行不显示该轮廓。
 
 ### 极端数据与生命周期
 
@@ -1803,9 +1818,24 @@ idle→dragging/reordering→draft order→saving→confirmed/failed；失败回
 
 items/orderIds/constraints/onDraftReorder/onCommitOrder/onCancel。这是语义字段提案，不是可导入类型；平台属性在 renderer adapter 中定义，不继承或导出第三方 Props。
 
-Web 当前消费合同为 `items/itemKey/itemLabel/renderItem/renderActions/onOrderChange/label/density/disabledReason/labels`。
+Web 当前消费合同为 `items/itemKey/itemLabel/renderItem/renderActions/onOrderChange/label/density/appearance/disabledReason/labels`。
+`appearance="content"` 不叠加 padding、gap 或 hover 背景，由完整共享行组合拥有
+内容几何与反馈；抓取的 2px 松绿虚线轮廓仍属于排序组件。ConversationList
+在此模式下渲染 ConversationRow，主按钮与行尾操作共用整行底板。
+键盘焦点仍属于具体按钮，不能用行背景替代焦点轮廓。
+可选 `activation="long-press"` 在整行上长按抓取，仍保留可通过键盘抵达的 handle
+和上移/下移；正常点击进入对象，短滑滚动。只有当前列表边界内松手才提交，
+越区、pointer cancel、失去 capture、Escape 或卸载取消预览；Owner 再次校验
+提交的稳定 ID 必须是当前完整分区排列。计时器与触摸监听随组件卸载释放。
+长按 capture 绑定稳定列表容器，不能绑定会被 DOM 换位的行；否则 Chromium
+在首个换位时释放 capture，随后将拖动当作滚动并取消。
 `density=comfortable` 默认显示具名上移/下移；显式 `compact` 仅保持拖动柄与消费方动作可见，上移/下移仍可通过 Tab 进入并显示。
+`compact` 对象动作槽不额外添加图标热区间隙；触控宿主仍保留各自 44px
+不重叠热区，不能为视觉密度缩小可点击面积。双图标动作的字形向组内靠拢，
+各距热区接缝 8px，两个字形间留 16px；焦点与点击仍属于各自热区。
+默认模式保持原动作间距。
 `renderActions` 只承载对象操作，排序的指针、键盘和预览状态由公共组件持有。
+完整内容行的动作槽使用 `data-reorder-ignore`，该槽位不激活行长按。
 指针只在 handle 上经过移动阈值后抓取，Space/Enter 抓取或提交，方向键预览，Escape 或失焦取消；
 提交完整稳定 ID 排列，取消不回写旧对象。交互期间新增对象保留当前位置，已删除对象不复活。
 零项不渲染行，单项禁用 handle 并提供原因。应用 owner 必须再次校验全量排列，禁止用过滤子集覆盖队列。

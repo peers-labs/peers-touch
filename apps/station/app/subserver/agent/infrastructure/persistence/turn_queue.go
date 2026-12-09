@@ -11,6 +11,8 @@ type TurnQueueEntry struct {
 	AdmissionPayloadHash      string     `gorm:"not null;type:varchar(64)"`
 	RequestPayload            []byte     `gorm:"not null;type:bytea"`
 	Revision                  uint64     `gorm:"not null;default:1"`
+	AdmissionErrorCode        string     `gorm:"not null;type:varchar(80);default:''"`
+	AdmissionErrorLocaleKey   string     `gorm:"not null;type:varchar(120);default:''"`
 	QueueSequence             uint64     `gorm:"not null;index:idx_turn_queue_pending,priority:3"`
 	Status                    string     `gorm:"not null;type:varchar(20);index:idx_turn_queue_pending,priority:2"`
 	AdmittedTurnID            string     `gorm:"not null;type:varchar(36);default:''"`

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file domain/note/v1/note.proto.
  */
 export const file_domain_note_v1_note: GenFile = /*@__PURE__*/
-  fileDesc("Chlkb21haW4vbm90ZS92MS9ub3RlLnByb3RvEhlwZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxIuUBCgROb3RlEg8KB25vdGVfaWQYASABKAkSEgoKb3duZXJfcHRpZBgCIAEoCRINCgV0aXRsZRgDIAEoCRIPCgdjb250ZW50GAQgASgJEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmRlbGV0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUghvd25lcl9pZCJkChBMaXN0Tm90ZXNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJEhAKCG9yZGVyX2J5GAMgASgJEhcKD2luY2x1ZGVfZGVsZXRlZBgEIAEoCCJcChFMaXN0Tm90ZXNSZXNwb25zZRIuCgVpdGVtcxgBIAMoCzIfLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuTm90ZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiOgoOR2V0Tm90ZVJlcXVlc3QSDwoHbm90ZV9pZBgBIAEoCRIXCg9pbmNsdWRlX2RlbGV0ZWQYAiABKAgiQAoPR2V0Tm90ZVJlc3BvbnNlEi0KBGl0ZW0YASABKAsyHy5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLk5vdGUiMwoRQ3JlYXRlTm90ZVJlcXVlc3QSDQoFdGl0bGUYASABKAkSDwoHY29udGVudBgCIAEoCSJDChJDcmVhdGVOb3RlUmVzcG9uc2USLQoEaXRlbRgBIAEoCzIfLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuTm90ZSJkChFVcGRhdGVOb3RlUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJEhIKBXRpdGxlGAIgASgJSACIAQESFAoHY29udGVudBgDIAEoCUgBiAEBQggKBl90aXRsZUIKCghfY29udGVudCJDChJVcGRhdGVOb3RlUmVzcG9uc2USLQoEaXRlbRgBIAEoCzIfLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuTm90ZSIkChFEZWxldGVOb3RlUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJIiUKEkRlbGV0ZU5vdGVSZXNwb25zZRIPCgdkZWxldGVkGAEgASgIIiUKElJlc3RvcmVOb3RlUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJIkQKE1Jlc3RvcmVOb3RlUmVzcG9uc2USLQoEaXRlbRgBIAEoCzIfLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuTm90ZSJcChJTZWFyY2hOb3Rlc1JlcXVlc3QSDQoFcXVlcnkYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkSEAoIb3JkZXJfYnkYBCABKAkiXgoTU2VhcmNoTm90ZXNSZXNwb25zZRIuCgVpdGVtcxgBIAMoCzIfLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuTm90ZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAky9AUKC05vdGVTZXJ2aWNlEmYKCUxpc3ROb3RlcxIrLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuTGlzdE5vdGVzUmVxdWVzdBosLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuTGlzdE5vdGVzUmVzcG9uc2USYAoHR2V0Tm90ZRIpLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuR2V0Tm90ZVJlcXVlc3QaKi5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLkdldE5vdGVSZXNwb25zZRJpCgpDcmVhdGVOb3RlEiwucGVlcnNfdG91Y2gubW9kZWwubm90ZS52MS5DcmVhdGVOb3RlUmVxdWVzdBotLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuQ3JlYXRlTm90ZVJlc3BvbnNlEmkKClVwZGF0ZU5vdGUSLC5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLlVwZGF0ZU5vdGVSZXF1ZXN0Gi0ucGVlcnNfdG91Y2gubW9kZWwubm90ZS52MS5VcGRhdGVOb3RlUmVzcG9uc2USaQoKRGVsZXRlTm90ZRIsLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuRGVsZXRlTm90ZVJlcXVlc3QaLS5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLkRlbGV0ZU5vdGVSZXNwb25zZRJsCgtSZXN0b3JlTm90ZRItLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuUmVzdG9yZU5vdGVSZXF1ZXN0Gi4ucGVlcnNfdG91Y2gubW9kZWwubm90ZS52MS5SZXN0b3JlTm90ZVJlc3BvbnNlEmwKC1NlYXJjaE5vdGVzEi0ucGVlcnNfdG91Y2gubW9kZWwubm90ZS52MS5TZWFyY2hOb3Rlc1JlcXVlc3QaLi5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLlNlYXJjaE5vdGVzUmVzcG9uc2VCSVpHZ2l0aHViLmNvbS9wZWVycy1sYWJzL3BlZXJzLXRvdWNoL2FwcHMvYXBwbGV0cy9ub3RlL3NlcnZpY2UvbW9kZWw7bW9kZWxiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Chlkb21haW4vbm90ZS92MS9ub3RlLnByb3RvEhlwZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxIvcBCgROb3RlEg8KB25vdGVfaWQYASABKAkSEgoKb3duZXJfcHRpZBgCIAEoCRINCgV0aXRsZRgDIAEoCRIPCgdjb250ZW50GAQgASgJEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmRlbGV0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCHJldmlzaW9uGAggASgEUghvd25lcl9pZCJkChBMaXN0Tm90ZXNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJEhAKCG9yZGVyX2J5GAMgASgJEhcKD2luY2x1ZGVfZGVsZXRlZBgEIAEoCCJcChFMaXN0Tm90ZXNSZXNwb25zZRIuCgVpdGVtcxgBIAMoCzIfLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuTm90ZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiOgoOR2V0Tm90ZVJlcXVlc3QSDwoHbm90ZV9pZBgBIAEoCRIXCg9pbmNsdWRlX2RlbGV0ZWQYAiABKAgiQAoPR2V0Tm90ZVJlc3BvbnNlEi0KBGl0ZW0YASABKAsyHy5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLk5vdGUiTAoRQ3JlYXRlTm90ZVJlcXVlc3QSDQoFdGl0bGUYASABKAkSDwoHY29udGVudBgCIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiQwoSQ3JlYXRlTm90ZVJlc3BvbnNlEi0KBGl0ZW0YASABKAsyHy5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLk5vdGUiswEKEVVwZGF0ZU5vdGVSZXF1ZXN0Eg8KB25vdGVfaWQYASABKAkSEgoFdGl0bGUYAiABKAlIAIgBARIUCgdjb250ZW50GAMgASgJSAGIAQESHgoRb2JzZXJ2ZWRfcmV2aXNpb24YBCABKARIAogBARIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAlCCAoGX3RpdGxlQgoKCF9jb250ZW50QhQKEl9vYnNlcnZlZF9yZXZpc2lvbiJDChJVcGRhdGVOb3RlUmVzcG9uc2USLQoEaXRlbRgBIAEoCzIfLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuTm90ZSJzChFEZWxldGVOb3RlUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJEh4KEW9ic2VydmVkX3JldmlzaW9uGAIgASgESACIAQESFwoPaWRlbXBvdGVuY3lfa2V5GAMgASgJQhQKEl9vYnNlcnZlZF9yZXZpc2lvbiJUChJEZWxldGVOb3RlUmVzcG9uc2USDwoHZGVsZXRlZBgBIAEoCBItCgRpdGVtGAIgASgLMh8ucGVlcnNfdG91Y2gubW9kZWwubm90ZS52MS5Ob3RlInQKElJlc3RvcmVOb3RlUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJEh4KEW9ic2VydmVkX3JldmlzaW9uGAIgASgESACIAQESFwoPaWRlbXBvdGVuY3lfa2V5GAMgASgJQhQKEl9vYnNlcnZlZF9yZXZpc2lvbiJEChNSZXN0b3JlTm90ZVJlc3BvbnNlEi0KBGl0ZW0YASABKAsyHy5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLk5vdGUiXAoSU2VhcmNoTm90ZXNSZXF1ZXN0Eg0KBXF1ZXJ5GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJEhAKCG9yZGVyX2J5GAQgASgJIl4KE1NlYXJjaE5vdGVzUmVzcG9uc2USLgoFaXRlbXMYASADKAsyHy5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLk5vdGUSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJMvQFCgtOb3RlU2VydmljZRJmCglMaXN0Tm90ZXMSKy5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLkxpc3ROb3Rlc1JlcXVlc3QaLC5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLkxpc3ROb3Rlc1Jlc3BvbnNlEmAKB0dldE5vdGUSKS5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLkdldE5vdGVSZXF1ZXN0GioucGVlcnNfdG91Y2gubW9kZWwubm90ZS52MS5HZXROb3RlUmVzcG9uc2USaQoKQ3JlYXRlTm90ZRIsLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuQ3JlYXRlTm90ZVJlcXVlc3QaLS5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLkNyZWF0ZU5vdGVSZXNwb25zZRJpCgpVcGRhdGVOb3RlEiwucGVlcnNfdG91Y2gubW9kZWwubm90ZS52MS5VcGRhdGVOb3RlUmVxdWVzdBotLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuVXBkYXRlTm90ZVJlc3BvbnNlEmkKCkRlbGV0ZU5vdGUSLC5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLkRlbGV0ZU5vdGVSZXF1ZXN0Gi0ucGVlcnNfdG91Y2gubW9kZWwubm90ZS52MS5EZWxldGVOb3RlUmVzcG9uc2USbAoLUmVzdG9yZU5vdGUSLS5wZWVyc190b3VjaC5tb2RlbC5ub3RlLnYxLlJlc3RvcmVOb3RlUmVxdWVzdBouLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuUmVzdG9yZU5vdGVSZXNwb25zZRJsCgtTZWFyY2hOb3RlcxItLnBlZXJzX3RvdWNoLm1vZGVsLm5vdGUudjEuU2VhcmNoTm90ZXNSZXF1ZXN0Gi4ucGVlcnNfdG91Y2gubW9kZWwubm90ZS52MS5TZWFyY2hOb3Rlc1Jlc3BvbnNlQklaR2dpdGh1Yi5jb20vcGVlcnMtbGFicy9wZWVycy10b3VjaC9hcHBzL2FwcGxldHMvbm90ZS9zZXJ2aWNlL21vZGVsO21vZGVsYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message peers_touch.model.note.v1.Note
@@ -52,6 +52,13 @@ export type Note = Message<"peers_touch.model.note.v1.Note"> & {
    * @generated from field: google.protobuf.Timestamp deleted_at = 7;
    */
   deletedAt?: Timestamp | undefined;
+
+  /**
+   * Monotonic resource version, including deletion and restoration.
+   *
+   * @generated from field: uint64 revision = 8;
+   */
+  revision: bigint;
 };
 
 /**
@@ -167,6 +174,11 @@ export type CreateNoteRequest = Message<"peers_touch.model.note.v1.CreateNoteReq
    * @generated from field: string content = 2;
    */
   content: string;
+
+  /**
+   * @generated from field: string idempotency_key = 3;
+   */
+  idempotencyKey: string;
 };
 
 /**
@@ -211,6 +223,16 @@ export type UpdateNoteRequest = Message<"peers_touch.model.note.v1.UpdateNoteReq
    * @generated from field: optional string content = 3;
    */
   content?: string | undefined;
+
+  /**
+   * @generated from field: optional uint64 observed_revision = 4;
+   */
+  observedRevision?: bigint | undefined;
+
+  /**
+   * @generated from field: string idempotency_key = 5;
+   */
+  idempotencyKey: string;
 };
 
 /**
@@ -245,6 +267,16 @@ export type DeleteNoteRequest = Message<"peers_touch.model.note.v1.DeleteNoteReq
    * @generated from field: string note_id = 1;
    */
   noteId: string;
+
+  /**
+   * @generated from field: optional uint64 observed_revision = 2;
+   */
+  observedRevision?: bigint | undefined;
+
+  /**
+   * @generated from field: string idempotency_key = 3;
+   */
+  idempotencyKey: string;
 };
 
 /**
@@ -262,6 +294,11 @@ export type DeleteNoteResponse = Message<"peers_touch.model.note.v1.DeleteNoteRe
    * @generated from field: bool deleted = 1;
    */
   deleted: boolean;
+
+  /**
+   * @generated from field: peers_touch.model.note.v1.Note item = 2;
+   */
+  item?: Note | undefined;
 };
 
 /**
@@ -279,6 +316,16 @@ export type RestoreNoteRequest = Message<"peers_touch.model.note.v1.RestoreNoteR
    * @generated from field: string note_id = 1;
    */
   noteId: string;
+
+  /**
+   * @generated from field: optional uint64 observed_revision = 2;
+   */
+  observedRevision?: bigint | undefined;
+
+  /**
+   * @generated from field: string idempotency_key = 3;
+   */
+  idempotencyKey: string;
 };
 
 /**

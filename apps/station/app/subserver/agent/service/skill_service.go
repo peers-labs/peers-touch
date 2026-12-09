@@ -28,6 +28,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -63,15 +64,22 @@ func (s *SkillService) recordGrowthEvent(ctx context.Context, agentID, eventType
 // ListSkills returns Tier 1 progressive disclosure: name + description only,
 // content is cleared from every returned manifest.
 func (s *SkillService) ListSkills(ctx context.Context, agentID string) ([]domain.SkillManifest, error) {
+	return s.listSkillsPage(ctx, agentID, 0, 0)
+}
+
+// Management pagination is applied by the original query before reading rows.
+func (s *SkillService) listSkillsPage(ctx context.Context, agentID string, limit, offset int) ([]domain.SkillManifest, error) {
 	db, err := s.getDB(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	var rows []persistence.Skill
-	if err := skillSourceQuery(ctx, db, agentID).
-		Order("created_at ASC").
-		Find(&rows).Error; err != nil {
+	query := skillSourceQuery(ctx, db, agentID).Order("created_at ASC, id ASC")
+	if limit > 0 {
+		query = query.Limit(limit).Offset(offset)
+	}
+	if err := query.Find(&rows).Error; err != nil {
 		logger.Errorf(ctx, "skill list query failed: agent_id=%s, err=%v", agentID, err)
 		return nil, errcode.New(errcode.AgentInternal, 500, "failed to list skills", err)
 	}
@@ -202,7 +210,20 @@ func (s *SkillService) CreateSkill(
 	trustLevel domain.TrustLevel,
 	resources ...*model.SkillResourceInput,
 ) (*domain.SkillManifest, *domain.ScanResult, error) {
+	return s.createSkill(ctx, agentID, name, description, content, trustLevel, nil, resources...)
+}
 
+func (s *SkillService) createSkill(
+	ctx context.Context, agentID, name, description, content string,
+	trustLevel domain.TrustLevel, mutation *skillToolMutation, resources ...*model.SkillResourceInput,
+) (*domain.SkillManifest, *domain.ScanResult, error) {
+	db, err := s.getDB(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if replay, err := mutation.preflight(ctx, db); err != nil || replay {
+		return nil, nil, err
+	}
 	if err := s.validateContent(description, content); err != nil {
 		return nil, nil, err
 	}
@@ -222,11 +243,6 @@ func (s *SkillService) CreateSkill(
 
 	if policy == domain.InstallPolicyAsk {
 		logger.Infof(ctx, "skill install requires confirmation: name=%s, verdict=%s", name, scanResult.Verdict)
-	}
-
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return nil, scanResult, err
 	}
 
 	now := time.Now().UTC()
@@ -262,6 +278,9 @@ func (s *SkillService) CreateSkill(
 
 	var registered *model.CapabilityManifest
 	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if replay, err := mutation.begin(tx); err != nil || replay {
+			return err
+		}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
@@ -275,10 +294,17 @@ func (s *SkillService) CreateSkill(
 		_, registered, err = s.syncSkillCapabilityTx(
 			tx, nil, &row, "skill_created",
 		)
-		return err
+		if err != nil {
+			return err
+		}
+		manifest := s.toManifest(&row)
+		return mutation.commit(ctx, tx, s, &manifest, scanResult, false)
 	}); err != nil {
 		logger.Errorf(ctx, "skill create failed: name=%s, err=%v", name, err)
 		return nil, scanResult, errcode.New(errcode.AgentInternal, 500, "failed to create skill", err)
+	}
+	if mutation != nil && mutation.replayed {
+		return nil, nil, nil
 	}
 	s.publishSkillCapabilityChanges(ctx, nil, registered)
 
@@ -350,7 +376,7 @@ func (s *SkillService) UpdateSkill(
 	description *string,
 	content *string,
 ) (*domain.SkillManifest, *domain.ScanResult, error) {
-	return s.updateSkill(ctx, agentID, skillID, name, description, content, nil, 0)
+	return s.updateSkill(ctx, agentID, skillID, name, description, content, nil, 0, nil)
 }
 
 // UpdateSkillWithResources creates a new Skill version whose resource set is
@@ -364,7 +390,7 @@ func (s *SkillService) UpdateSkillWithResources(
 	content *string,
 	resources []*model.SkillResourceInput,
 ) (*domain.SkillManifest, *domain.ScanResult, error) {
-	return s.updateSkill(ctx, agentID, skillID, name, description, content, resources, 0)
+	return s.updateSkill(ctx, agentID, skillID, name, description, content, resources, 0, nil)
 }
 
 func (s *SkillService) updateSkill(
@@ -376,14 +402,21 @@ func (s *SkillService) updateSkill(
 	content *string,
 	resourceInputs []*model.SkillResourceInput,
 	cloneResourcesFromVersion int,
+	mutation *skillToolMutation,
 ) (*domain.SkillManifest, *domain.ScanResult, error) {
 	db, err := s.getDB(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
+	if replay, err := mutation.preflight(ctx, db); err != nil || replay {
+		return nil, nil, err
+	}
 
 	row, err := s.findByID(ctx, db, agentID, skillID)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := mutation.observed(row); err != nil {
 		return nil, nil, err
 	}
 
@@ -411,6 +444,25 @@ func (s *SkillService) updateSkill(
 	}
 	if !changed {
 		current := s.toManifest(row)
+		if mutation != nil {
+			err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+				if replay, err := mutation.begin(tx); err != nil || replay {
+					return err
+				}
+				live, err := s.findByID(ctx, tx.Clauses(clause.Locking{Strength: "UPDATE"}), agentID, skillID)
+				if err != nil {
+					return err
+				}
+				if err := mutation.observed(live); err != nil {
+					return err
+				}
+				current = s.toManifest(live)
+				return mutation.commit(ctx, tx, s, &current, nil, false)
+			})
+			if err != nil {
+				return nil, nil, err
+			}
+		}
 		return &current, nil, nil
 	}
 
@@ -461,6 +513,9 @@ func (s *SkillService) updateSkill(
 	}
 	var retired, registered *model.CapabilityManifest
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if replay, err := mutation.begin(tx); err != nil || replay {
+			return err
+		}
 		if err := s.recordVersion(ctx, tx, row, "update"); err != nil {
 			return err
 		}
@@ -469,7 +524,7 @@ func (s *SkillService) updateSkill(
 				"id = ? AND agent_id = ? AND version = ?",
 				skillID, agentID, row.Version,
 			).
-			Updates(updates)
+			UpdateColumns(updates)
 		if result.Error != nil {
 			return result.Error
 		}
@@ -498,11 +553,18 @@ func (s *SkillService) updateSkill(
 		retired, registered, syncErr = s.syncSkillCapabilityTx(
 			tx, row, &updated, "skill_revised",
 		)
-		return syncErr
+		if syncErr != nil {
+			return syncErr
+		}
+		manifest := s.toManifest(&updated)
+		return mutation.commit(ctx, tx, s, &manifest, scanResult, false)
 	})
 	if err != nil {
 		logger.Errorf(ctx, "skill update failed: id=%s, err=%v", skillID, err)
 		return nil, scanResult, errcode.New(errcode.AgentInternal, 500, "failed to update skill", err)
+	}
+	if mutation != nil && mutation.replayed {
+		return nil, nil, nil
 	}
 	s.publishSkillCapabilityChanges(ctx, retired, registered)
 	m := s.toManifest(&updated)
@@ -512,8 +574,15 @@ func (s *SkillService) updateSkill(
 
 // DeleteSkillByID removes a skill by durable ID for Desktop UI callers.
 func (s *SkillService) DeleteSkillByID(ctx context.Context, agentID, skillID string) error {
+	return s.deleteSkillByID(ctx, agentID, skillID, nil)
+}
+
+func (s *SkillService) deleteSkillByID(ctx context.Context, agentID, skillID string, mutation *skillToolMutation) error {
 	db, err := s.getDB(ctx)
 	if err != nil {
+		return err
+	}
+	if replay, err := mutation.preflight(ctx, db); err != nil || replay {
 		return err
 	}
 
@@ -521,10 +590,19 @@ func (s *SkillService) DeleteSkillByID(ctx context.Context, agentID, skillID str
 	if err != nil {
 		return err
 	}
+	if err := mutation.observed(row); err != nil {
+		return err
+	}
 
 	var retired *model.CapabilityManifest
 	var retained []*model.CapabilityManifest
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if replay, err := mutation.begin(tx); err != nil || replay {
+			return err
+		}
+		if err := s.recordVersion(ctx, tx, row, "delete"); err != nil {
+			return err
+		}
 		var syncErr error
 		if row.LibraryScope == skillLibraryPersonal && s.capabilities != nil {
 			retained, syncErr = s.retirePersonalSkillVersionsTx(tx, row)
@@ -548,11 +626,16 @@ func (s *SkillService) DeleteSkillByID(ctx context.Context, agentID, skillID str
 				"skill version changed during delete", nil,
 			)
 		}
-		return nil
+		manifest := s.toManifest(row)
+		manifest.Enabled = false
+		return mutation.commit(ctx, tx, s, &manifest, nil, true)
 	})
 	if err != nil {
 		logger.Errorf(ctx, "skill delete failed: id=%s, err=%v", skillID, err)
 		return errcode.New(errcode.AgentInternal, 500, "failed to delete skill", err)
+	}
+	if mutation != nil && mutation.replayed {
+		return nil
 	}
 	s.publishSkillCapabilityChanges(ctx, retired, nil)
 	for _, manifest := range retained {
@@ -1119,7 +1202,7 @@ func (s *SkillService) RollbackSkill(ctx context.Context, agentID, skillID strin
 	}
 
 	updated, _, err := s.updateSkill(
-		ctx, agentID, skillID, nil, nil, &version.Content, nil, targetVersion,
+		ctx, agentID, skillID, nil, nil, &version.Content, nil, targetVersion, nil,
 	)
 	if err != nil {
 		return err

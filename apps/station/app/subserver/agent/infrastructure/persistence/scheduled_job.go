@@ -55,7 +55,9 @@ type ScheduledJobRun struct {
 	Trigger        string     `gorm:"not null;type:varchar(10)"`
 	ErrorMessage   string     `gorm:"not null;type:text;default:''"`
 	OccurrenceKey  string     `gorm:"not null;type:varchar(120);uniqueIndex"`
+	JobRevision    uint64     `gorm:"not null;default:0"`
 	RequestPayload []byte     `gorm:"type:bytea"`
+	RequestHash    string     `gorm:"not null;type:varchar(64);default:''"`
 	PendingReason  string     `gorm:"not null;type:varchar(30);default:''"`
 	ScheduledFor   *time.Time `gorm:"type:timestamp"`
 	StartedAt      *time.Time `gorm:"type:timestamp"`

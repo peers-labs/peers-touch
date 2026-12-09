@@ -15,6 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 ACCEPTANCE_ROOT = REPO_ROOT / "tooling" / "acceptance"
 
 EXPECTED_CAPABILITIES = {
+    "mobile-agent-directory",
+    "mobile-agent-turns",
     "mobile-profile-resource-dependencies",
     "mobile-station-access",
     "mobile-runtime-lifecycle",
@@ -27,6 +29,8 @@ EXPECTED_CAPABILITIES = {
     "release-mobile-ios-desktop-operation-analysis",
 }
 EXPECTED_FEATURES = {
+    "mobile-agent-directory",
+    "mobile-agent-turns",
     "mobile-station-trust",
     "mobile-access-gate-oauth",
     "mobile-session-lifecycle",

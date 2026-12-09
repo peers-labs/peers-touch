@@ -247,8 +247,13 @@ pub fn lifecycle_advance_generation() -> u64 {
 }
 
 #[command]
-pub fn lifecycle_process_event(input: NativeLifecycleEvent) -> MobileResult<LifecycleBridgeResult> {
-    lifecycle_bridge::process_lifecycle_event(&input)
+pub fn lifecycle_process_event<R: Runtime>(app: AppHandle<R>, input: NativeLifecycleEvent) -> MobileResult<LifecycleBridgeResult> {
+    let result = lifecycle_bridge::process_lifecycle_event(&input)?;
+    if result.accepted && input.state == NativeLifecycleState::Background {
+        app.state::<crate::runtime::agent_capability::MobileAgentCapabilityRuntime>()
+            .fence().map_err(crate::error::MobileError::reliability)?;
+    }
+    Ok(result)
 }
 
 #[command]

@@ -110,7 +110,6 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
   };
   const cancel = async (clearAccount = false) => {
     const revision = session.current.revision;
-
     const active = session.current.start;
     if (active) await channelActions.cancelProvisioning(active.sessionId, active.jobId);
     if (!session.current.open || revision !== session.current.revision || session.current.start !== active) return false;
@@ -122,7 +121,6 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
   };
   const begin = async (resume: boolean, restoreOnly = false, forceLogin = false) => {
     if (host.binding || !session.current.open) return;
-
     const revision = session.current.revision;
     const next = await channelActions.startProvisioning({
       appName: draft.name.trim(), appDescription: host.draft.description.trim(),
@@ -264,7 +262,6 @@ export function useLarkBinding(host: LarkBindingHost): Pick<LarkBindingSurfacePr
         }
         else if (action === 'back' || action === 'change-account') {
           if (!await cancel(action === 'change-account')) return;
-
           setEntry('account'); setMode('managed'); setValidation(null);
           setDraft(current => ({ ...current, appId: '', appSecret: '' }));
           if (action === 'change-account') await begin(false, false, true);

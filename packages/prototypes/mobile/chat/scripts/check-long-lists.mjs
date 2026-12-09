@@ -33,7 +33,7 @@ try {
     await device.waitFor();
     await page.waitForTimeout(600);
 
-    const convRows = device.locator('.ma-conv-item');
+    const convRows = device.locator('[data-conversation-row]');
     assert.equal(await convRows.count(), 240, '240 conversations seeded');
 
     // In-place rail filter narrows the list live; clearing restores volume.

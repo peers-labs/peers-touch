@@ -535,7 +535,7 @@ fn success_payload(command: &str, status: serde_json::Value) -> AppResult<StubPa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::desktop_executor_worker::receipt_ledger::ToolCallSideEffectCount;
+    use client_capability_core::receipt_ledger::ToolCallSideEffectCount;
 
     #[test]
     fn candidate_validation_rejects_unknown_runtime() {

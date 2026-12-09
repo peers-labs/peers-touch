@@ -11,7 +11,6 @@ owns:
   - apps/desktop/src-tauri/src/interface/tauri_commands/agent_workspace_fs.rs
   - tooling/acceptance/gates/agent/workspace_artifact_journey.py
   - tooling/acceptance/gates/agent/workspace_artifact_journey_test.py
-
 related:
   - docs/client/desktop/runtime-projections.md
   - docs/client/common/ui-identity/modules/agent/README.md
@@ -122,6 +121,7 @@ at their ToolCall) and it must never extract artifacts from message text. The
 turn-tail card gives each artifact exactly one open entry: the file name link
 carries the `data-pt-agent-turn-artifact-open` selector the Native Journeys
 click, so no second button is rendered beside it.
+
 Run `tooling.acceptance.gates.agent.workspace_artifact_journey_test` for the
 original item reveal and refusal to depend on the unrelated diagnostics header.
 Reprove pending capture, native retry and complete recovered bytes through the

@@ -265,8 +265,13 @@ class ChatDashboardSession:
                     "The Suite's temporary live configuration was not restored")
             del self.live_provider_fixtures[provider_id]
 
-    def grant_existing_model(self, provider_id: str, model_id: str) -> None:
+    def grant_existing_model(
+        self, provider_id: str, model_id: str, *, actor_ptids: tuple[str, ...] | None = None,
+    ) -> None:
         """Temporarily grant the actual Suite actor without reading a vendor key."""
+        actors = actor_ptids if actor_ptids is not None else (self.runner.actor_ptid,)
+        require(bool(actors) and all(isinstance(actor, str) and actor.strip() for actor in actors)
+                and len(set(actors)) == len(actors), "Suite model grant requires distinct explicit actors")
         provider = self.api("provider/get", {"provider_id": provider_id})["provider"]
         credential = self.api("credential/status", {"provider_id": provider_id})["status"]
         require(provider.get("enabled") and credential.get("configured"),
@@ -275,24 +280,28 @@ class ChatDashboardSession:
                     for model in provider.get("models", [])),
                 "The reviewed live model is unavailable")
         original = self.api("access/get", {"provider_id": provider_id})["access"]
-        grant = {
-            "actor_ptid": self.runner.actor_ptid, "all_actors": False,
+        requested_grants = [{
+            "actor_ptid": actor, "all_actors": False,
             "model_id": model_id, "all_models": False,
-        }
+        } for actor in actors]
+        missing = [grant for grant in requested_grants if grant not in original["grants"]]
         fixture = self.model_access_fixtures.get(provider_id)
         if fixture is not None:
+            # Repeated Suite calls reuse the recorded mutation (including the
+            # lost-ack retry). Server drift or a request beyond the owned grant
+            # set refuses reuse so a Suite never mutates authority it does not own.
             require(
-                grant in fixture["grants"]
+                all(grant in fixture["grants"] for grant in requested_grants)
                 and int(original["revision"]) == int(fixture["original"]["revision"]) + 1
                 and sorted(json.dumps(row, sort_keys=True) for row in original["grants"])
                 == sorted(json.dumps(row, sort_keys=True) for row in fixture["grants"]),
                 "Provider access changed outside this Suite; grant reuse refused",
             )
             return
-        if grant in original["grants"]:
+        if not missing:
             return
         # Record before mutation so cleanup owns a request with an uncertain response.
-        fixture = {"original": original, "grants": [*original["grants"], grant]}
+        fixture = {"original": original, "grants": [*original["grants"], *missing]}
         self.model_access_fixtures[provider_id] = fixture
         self.api("access/set", {**original, "grants": fixture["grants"]})
 

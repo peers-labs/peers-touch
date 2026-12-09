@@ -115,11 +115,11 @@ def completed(runner: Any, turn: dict) -> dict:
 def schedule(runner: Any, provider: Any, agent_id: str, name: str, *, delay: int = 40) -> tuple[dict, dict, str]:
     prompt = f"Scheduled work {name}"
     provider.server.terminal_user_prompts.add(prompt)
-    configure_tool(provider, "scheduled_job.create", {
-        "name": name, "schedule_kind": "once", "timezone": "UTC",
+    configure_tool(provider, "scheduled_job_create", {
+        "agent_id": agent_id, "enabled": True, "name": name, "schedule_kind": "once", "timezone": "UTC",
         "run_at": (datetime.now(timezone.utc) + timedelta(seconds=delay)).isoformat().replace("+00:00", "Z"),
         "prompt": prompt,
-    }, "conversation_id")
+    }, "conversationId")
     before = {row["id"] for row in jobs(runner, agent_id)}
     root = launch(runner, f"Schedule {name}.", wait_until)
     runner.wait_visible_element(APPROVE, "original scheduling approval", timeout=35)
@@ -227,10 +227,10 @@ def ensure_scheduled_composer_model(runner: Any) -> None:
 
 def cancel_from_agent(runner: Any, provider: Any, agent_id: str, job: dict, history: dict) -> None:
     new_scheduled_conversation(runner, "new task-management conversation")
-    configure_tool(provider, "scheduled_job.cancel", {
+    configure_tool(provider, "scheduled_job_cancel", {
         "job_id": job["id"], "expected_revision": int(next(
             row for row in jobs(runner, agent_id) if row["id"] == job["id"])["revision"]),
-    }, "conversation_retained")
+    }, "conversationRetained")
     root = launch(runner, f"Cancel the schedule {job['id']} and keep its history.", wait_until)
     runner.wait_visible_element(APPROVE, "original cancel approval", timeout=35)
     require(any(row["id"] == job["id"] for row in jobs(runner, agent_id)),
@@ -298,8 +298,8 @@ def run_scheduled_wake(runner: Any) -> None:
     runner.click_visible("[data-pt-agent-profile-back]", "return to Agent conversation")
     runner.select_agent_chat(agent_id)
     provider = runner.minimum_provider_fixture = OpenAIProviderFixture(
-        tool_name="scheduled_job.create", tool_arguments={},
-        expected_tool_result="conversation_id", terminal_content=f"Scheduled answer {run_id}",
+        tool_name="scheduled_job_create", tool_arguments={},
+        expected_tool_result="conversationId", terminal_content=f"Scheduled answer {run_id}",
     )
     bridge = runner.minimum_provider_bridge = RemoteProviderBridge(
         runner.profile_env["PT_STATION_DEPLOY_ENV"], artifact_prefix="scheduled-wake-model",
@@ -324,11 +324,11 @@ def run_scheduled_wake(runner: Any) -> None:
     _begin_scenario(runner, "approval-and-wake")
     # A rejection must consume the real original tool decision and write nothing.
     new_scheduled_conversation(runner, "new rejected scheduling conversation")
-    configure_tool(provider, "scheduled_job.create", {
-        "name": f"Rejected {run_id}", "schedule_kind": "once", "timezone": "UTC",
+    configure_tool(provider, "scheduled_job_create", {
+        "agent_id": agent_id, "enabled": True, "name": f"Rejected {run_id}", "schedule_kind": "once", "timezone": "UTC",
         "run_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat().replace("+00:00", "Z"),
         "prompt": f"This rejected task must never run {run_id}",
-    }, "conversation_id")
+    }, "conversationId")
     rejected = runner.step("propose_then_reject_schedule", lambda: launch(
         runner, f"Propose the rejected schedule {run_id}.", wait_until,
     ))

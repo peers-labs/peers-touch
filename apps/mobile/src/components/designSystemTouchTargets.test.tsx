@@ -38,7 +38,8 @@ describe('design-system coarse-pointer touch targets', () => {
       /\.pt-field-frame[^{]*\{[^}]*min-height:var\(--pt-control-comfortable\)/,
     );
 
-    const frameRule = styles.match(/\.pt-field-frame\{[^}]*\}/)?.[0] ?? '';
+    const frameRule = [...styles.matchAll(/^\.pt-field-frame\{[^}]*\}/gm)]
+      .map(match => match[0]).join('\n');
     expect(frameRule).toContain('min-height:var(--pt-control-normal)');
   });
 

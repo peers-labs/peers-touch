@@ -309,7 +309,7 @@ func (r *queueCancellationStreamResponse) Flush() error {
 
 func TestTurnReplayTailsEventlessQueuedCancellation(t *testing.T) {
 	db := openTurnHandlerTestDB(t, t.Name())
-	if err := db.AutoMigrate(&persistence.TurnAttempt{}, &persistence.TurnEvent{}, &persistence.ToolCall{}); err != nil {
+	if err := db.AutoMigrate(&persistence.TurnAttempt{}, &persistence.TurnEvent{}, &persistence.ToolCall{}, &persistence.RevisionCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()

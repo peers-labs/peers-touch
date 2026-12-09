@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import { useLayoutEffect, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { Icon } from './icon';
 import './turn-transcript.css';
 
@@ -11,6 +11,8 @@ export interface TurnTranscriptProps extends HTMLAttributes<HTMLDivElement> {
   status?: ReactNode;
   /** Decisions requiring an answer remain reachable while the record is folded. */
   intervention?: ReactNode;
+  /** A new navigation key reveals process once; subsequent user toggles stay owned here. */
+  revealProcessKey?: string;
 }
 
 /**
@@ -19,10 +21,15 @@ export interface TurnTranscriptProps extends HTMLAttributes<HTMLDivElement> {
  * The record and answer share one reading edge; disclosure never changes data.
  */
 export function TurnTranscript({
-  recordLabel, duration, process, status, intervention, children, className = '', ...props
+  recordLabel, duration, process, status, intervention, revealProcessKey, children, className = '', ...props
 }: TurnTranscriptProps) {
+  const [recordOpen, setRecordOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (revealProcessKey) setRecordOpen(true);
+  }, [revealProcessKey]);
   return <div {...props} className={`pt-turn-transcript ${className}`}>
-    {process && <details className="pt-turn-transcript__record" data-turn-record>
+    {process && <details className="pt-turn-transcript__record" data-turn-record
+      open={recordOpen} onToggle={event => setRecordOpen(event.currentTarget.open)}>
       <summary className="pt-turn-transcript__trigger" aria-label={recordLabel}>
         {duration && <span className="pt-turn-transcript__duration">{duration}</span>}
         <Icon iconId="chevron-right" size={14} className="pt-turn-transcript__chevron" />

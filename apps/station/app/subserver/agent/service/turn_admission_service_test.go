@@ -565,7 +565,7 @@ func TestTurnAdmissionCancelAndAdmitNext(t *testing.T) {
 	}
 }
 
-func TestTurnAdmissionCancelsQueuedEntryWhenAttachmentExpiresBeforeDequeue(t *testing.T) {
+func TestTurnAdmissionRetainsQueuedEntryWhenAttachmentExpiresBeforeDequeue(t *testing.T) {
 	db := openTurnAdmissionDB(t, "turn_admission_attachment_expiry")
 	seedAdmissionConversation(t, db)
 	svc := newTurnAdmissionServiceWithDB(db)
@@ -616,15 +616,15 @@ func TestTurnAdmissionCancelsQueuedEntryWhenAttachmentExpiresBeforeDequeue(t *te
 	if err := db.First(&entry, "id = ?", queued.GetQueueEntry().GetQueueEntryId()).Error; err != nil {
 		t.Fatalf("load rejected queue entry: %v", err)
 	}
-	if entry.Status != queueStatusCancelled {
-		t.Fatalf("queue status = %q, want %q", entry.Status, queueStatusCancelled)
+	if entry.Status != queueStatusPending || entry.AdmissionErrorCode == "" {
+		t.Fatalf("queue status = %q, want retained pending error", entry.Status)
 	}
 	var rejectedTurn persistence.AgentTurn
 	if err := db.First(&rejectedTurn, "id = ?", queued.GetTurnId()).Error; err != nil {
 		t.Fatalf("load rejected pre-bound turn: %v", err)
 	}
-	if rejectedTurn.Status != string(domain.TurnStatusCancelled) || rejectedTurn.EndedAt == nil {
-		t.Fatalf("rejected pre-bound turn = status %q ended %v, want cancelled with ended_at",
+	if rejectedTurn.Status != string(domain.TurnStatusQueued) || rejectedTurn.EndedAt != nil {
+		t.Fatalf("rejected pre-bound turn = status %q ended %v, want queued without ended_at",
 			rejectedTurn.Status, rejectedTurn.EndedAt)
 	}
 	var runningCount int64
@@ -643,8 +643,8 @@ func TestTurnAdmissionCancelsQueuedEntryWhenAttachmentExpiresBeforeDequeue(t *te
 	if err := db.First(&conversation, "id = ?", "conversation-1").Error; err != nil {
 		t.Fatalf("load conversation: %v", err)
 	}
-	if conversation.QueuedTurnCount != 0 {
-		t.Fatalf("queued turn count = %d, want 0", conversation.QueuedTurnCount)
+	if conversation.QueuedTurnCount != 1 || !conversation.QueuePaused {
+		t.Fatalf("queued turn count = %d, want 1 in paused queue", conversation.QueuedTurnCount)
 	}
 }
 

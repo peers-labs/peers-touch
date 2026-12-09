@@ -1141,7 +1141,11 @@ interface ChatState {
 
   loadSessions: () => Promise<void>;
   mergeSessions: (sessions: Session[]) => void;
-  selectSession: (key: string, sessionOverride?: Session) => Promise<void>;
+  selectSession: (key: string, sessionOverride?: Session, preserveMessageWindow?: boolean) => Promise<void>;
+  messageNavigation?: {
+    conversationId: string; messageId: string; turnId?: string;
+    requestId: string; sessionEpoch: number;
+  };
   setComposerDraft: (sessionKey: string, value: string) => void;
   setComposerAttachments: (sessionKey: string, refs: AgentAttachmentRefInput[]) => void;
   stageArtifactSelection: (artifact: ChatFileArtifact, selection: WorkspaceLineSelection, comment: string, diff?: string) => Promise<void>;
@@ -2080,7 +2084,7 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
     });
   },
 
-  selectSession: async (key: string, sessionOverride?: Session) => {
+  selectSession: async (key: string, sessionOverride?: Session, preserveMessageWindow = false) => {
     log.info('chat', 'Selecting session', { key });
     if (sessionOverride) {
       const previousAttachments = get().composerAttachments;
@@ -2115,7 +2119,16 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       });
       releaseAbandonedAttachmentRefs(previousAttachments, get().composerAttachments);
     }
-    if (key === get().currentSessionKey) return;
+    if (key === get().currentSessionKey) {
+      if (preserveMessageWindow) await loadSessionMessages(key, get, set);
+      else if (get().messageNavigation?.conversationId === key) {
+        await agentChatCache.restoreFullConversation?.(key);
+        if (get().currentSessionKey !== key) return;
+        set({ messageNavigation: undefined });
+        await loadSessionMessages(key, get, set);
+      }
+      return;
+    }
     const liveOp = get().operations[key];
     // Adopt active streams and local pre-admission rejections. Rejections have
     // no Station message to reload, so their recovery surface remains local to
@@ -2130,12 +2143,15 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       streamingStartedAt: liveOp?.startedAt ?? null,
       abortController: liveOp?.abortController ?? null,
       readinessErrorKey: null,
+      messageNavigation: undefined,
     });
     if (liveBuffer) return;
     if (isAgentDraftKey(key)) {
       set({ messages: [] });
       return;
     }
+    if (!preserveMessageWindow) await agentChatCache.restoreFullConversation?.(key);
+    if (get().currentSessionKey !== key) return;
     await loadSessionMessages(key, get, set);
   },
 

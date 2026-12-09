@@ -107,7 +107,7 @@ func TestScheduledJobRestartRecoversUnlinkedTurnAndOriginalPrompt(t *testing.T) 
 	if err := db.First(&row, "id = ?", job.JobId).Error; err != nil {
 		t.Fatal(err)
 	}
-	run, err := s.newScheduledRun(&row, scheduledTriggerSchedule, "original-occurrence", &row.CreatedAt)
+	run, err := newScheduledRun(&row, scheduledTriggerSchedule, "original-occurrence", &row.CreatedAt, s.now())
 	if err != nil || db.Create(run).Error != nil {
 		t.Fatal(err)
 	}

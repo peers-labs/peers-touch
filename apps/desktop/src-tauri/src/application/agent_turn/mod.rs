@@ -12,6 +12,8 @@ pub use hooks::{
 };
 mod artifact_preview;
 mod artifact_reader;
+mod placement;
+pub use placement::{agent_conversation_placement, EncodedConversationPlacementRequest};
 mod artifact_bundle;
 pub use directions::{
     agent_turn_direction_cancel, agent_turn_direction_list, agent_turn_direction_submit,
@@ -23,7 +25,7 @@ use crate::application::station_runtime::client::{
     self as station_client, ReplayPolicy, StationClient,
 };
 use crate::application::{agent_workspace, desktop_executor_worker, error_resolver, tools};
-use crate::application::desktop_executor_worker::resource_registry::media;
+use client_capability_core::resource_registry::media;
 use crate::contracts::{
     AgentConversationArchiveInput, AgentConversationCreateInput, AgentConversationGetInput,
     AgentConversationListInput, AgentConversationMessagesInput, AgentConversationRestoreInput,
@@ -796,7 +798,7 @@ pub fn agent_turn_artifact_upload(
             || local.name != artifact.name || local.size != artifact.size || local.mime_type != artifact.mime_type {
             return AppResult::fail(ErrorCode::Conflict, "The original tool resource does not match this artifact.", None);
         }
-        match desktop_executor_worker::resource_registry::ResourceRegistry::open(actor_ptid, &device_id)
+        match desktop_executor_worker::storage::open_resource_registry(actor_ptid, &device_id)
             .and_then(|registry| {
                 registry.verify_tool_artifact(&local)?;
                 registry.open_tool_artifact(&local)
@@ -918,7 +920,7 @@ pub fn agent_turn_artifact_preview(
         let device = station.device_id().unwrap_or_default();
         let local = artifact.locator.as_ref().filter(|locator| artifact.native_source.is_none() && locator.client_device_id == device)
             .map(|locator| {
-                let registry = desktop_executor_worker::resource_registry::ResourceRegistry::open(actor, &device)?;
+                let registry = desktop_executor_worker::storage::open_resource_registry(actor, &device)?;
                 let local = registry.resolve_artifact(&locator.client_local_ref)?;
                 if local.tool_source != artifact.tool_source || local.size != artifact.size
                     || local.sha256 != artifact.sha256 || local.name != artifact.name || local.mime_type != artifact.mime_type {
@@ -1039,7 +1041,7 @@ pub fn agent_turn_artifact_download(
                         return Err(AppResult::fail(ErrorCode::Conflict, "The original tool resource source changed.", None));
                     }
                     let reader: Result<Box<dyn Read + Send>, String> = if local.tool_source.is_some() {
-                        desktop_executor_worker::resource_registry::ResourceRegistry::open(actor_ptid, &device_id)
+                        desktop_executor_worker::storage::open_resource_registry(actor_ptid, &device_id)
                             .and_then(|registry| registry.open_tool_artifact(&local))
                             .map(|reader| Box::new(reader) as Box<dyn Read + Send>)
                     } else {
@@ -1077,7 +1079,7 @@ pub fn agent_turn_artifact_download(
         let mut bytes = Vec::new();
         reader.take(20 * 1024 * 1024 + 1).read_to_end(&mut bytes)
             .map_err(|error| AppResult::fail(ErrorCode::Conflict, error.to_string(), None))?;
-        desktop_executor_worker::resource_registry::validate_browser_png(&bytes)
+        client_capability_core::resource_registry::validate_browser_png(&bytes)
             .map_err(|error| AppResult::fail(ErrorCode::Conflict, error, None))?;
         reader = Box::new(std::io::Cursor::new(bytes));
     }
@@ -1223,13 +1225,12 @@ fn validate_artifact_read_scope(
 fn read_local_browser_artifact(
     actor_ptid: &str, device_id: &str, artifact: &agent::TurnArtifact,
 ) -> Result<Vec<u8>, String> {
-    use desktop_executor_worker::resource_registry::ResourceRegistry;
     let locator = artifact.locator.as_ref()
         .ok_or_else(|| "CLIENT_BROWSER_ARTIFACT_SOURCE_INVALID".to_string())?;
     if locator.client_device_id != device_id {
         return Err("CLIENT_BROWSER_ARTIFACT_ORIGINAL_DEVICE_REQUIRED".to_string());
     }
-    let registry = ResourceRegistry::open(actor_ptid, device_id)?;
+    let registry = desktop_executor_worker::storage::open_resource_registry(actor_ptid, device_id)?;
     let local = registry.resolve_artifact(&locator.client_local_ref)?;
     if local.artifact_ref != artifact.artifact_id || local.name != artifact.name
         || local.size != artifact.size || local.sha256 != artifact.sha256
@@ -1383,6 +1384,9 @@ pub fn agent_turn_queue_edit(
         idempotency_key: input.idempotency_key,
         expected_entry_revision: input.expected_entry_revision,
         expected_conversation_version: input.expected_conversation_version,
+        // This existing Desktop command edits text only; the original Owner
+        // retains the queued model/material snapshot when this field is absent.
+        request_snapshot: None,
     };
     match station_client.request_proto::<_, agent::EditQueuedTurnResponse>(
         Method::POST,

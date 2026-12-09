@@ -11,10 +11,12 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/event"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service"
+	coreauth "github.com/peers-labs/peers-touch/station/frame/core/auth"
 )
 
 func TestAgentSubscribeFlushesConnectionAndOriginalTurnEvents(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	openTurnHandlerTestDB(t, t.Name())
+	ctx, cancel := context.WithCancel(coreauth.WithSubject(context.Background(), &coreauth.Subject{ID: "ptid:person:owner"}))
 	bus := event.NewMemoryEventBus()
 	handler := NewEventStreamHandlers(service.NewEventStreamService(bus))
 	response := &fakeStreamResponse{flushSignal: make(chan struct{}, 4)}
@@ -56,7 +58,7 @@ func TestAgentSubscribeFlushesConnectionAndOriginalTurnEvents(t *testing.T) {
 		if err := bus.Publish(ctx, domain.DomainEvent{
 			EventID:   "event-" + string(eventType),
 			EventType: string(eventType),
-			ActorPTID: "ptid:person:alice",
+			ActorPTID: "ptid:person:owner",
 			AgentID:   "agent-1",
 			Payload: map[string]any{
 				"turn_id":         "original-turn-1",
@@ -104,7 +106,7 @@ func TestAgentSubscribeFlushesConnectionAndOriginalTurnEvents(t *testing.T) {
 			t.Errorf("decode original event: %v", err)
 			continue
 		}
-		if envelope.ActorPTID != "ptid:person:alice" || envelope.AgentID != "agent-1" ||
+		if envelope.ActorPTID != "ptid:person:owner" || envelope.AgentID != "agent-1" ||
 			envelope.Payload["turn_id"] != "original-turn-1" ||
 			envelope.Payload["conversation_id"] != "original-conversation-1" {
 			t.Errorf("original event identity changed: %+v", envelope)
@@ -130,12 +132,13 @@ func TestAgentSubscribeFlushesInvalidRequestErrors(t *testing.T) {
 }
 
 func TestAgentSubscribeReturnsDisconnectedTransportError(t *testing.T) {
+	openTurnHandlerTestDB(t, t.Name())
 	disconnected := errors.New("client disconnected")
 	for _, response := range []*fakeStreamResponse{
 		{writeErr: disconnected},
 		{flushErr: disconnected},
 	} {
-		ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+		ctx, cancel := context.WithTimeout(coreauth.WithSubject(context.Background(), &coreauth.Subject{ID: "ptid:person:owner"}), 150*time.Millisecond)
 		handler := NewEventStreamHandlers(service.NewEventStreamService(event.NewMemoryEventBus()))
 		err := handler.HandleSubscribe(ctx, &fakeTurnRequest{
 			body: []byte(`{"agent_id":"agent-1"}`),

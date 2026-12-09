@@ -12,6 +12,8 @@ import {
   MomentOriginalLink, MomentShareDialog, Spin, Switch, Tag, TextArea, TextField, geometry,
 } from '@peers-touch/ui';
 import type { IconButtonProps, IconId } from '@peers-touch/ui';
+import { ConversationList, ConversationListViewport } from '@peers-touch/ui-composite';
+import type { ConversationRowProps } from '@peers-touch/ui-composite';
 import {
   REACTION_CATALOG, REACTION_BY_KIND, reactionLabel,
   QUICK_REACTION_KINDS, emojiForKind, orderedKinds,
@@ -108,7 +110,7 @@ function PrimaryToolbar<T extends string>({ scope, search, create }: {
       {search.open ? (
         <>
           <span className="ma-primary-search">
-            <TextField appearance="search" reveal density="comfortable"
+            <TextField appearance="search" framing="navigation" reveal density="comfortable"
               leading={<Icon iconId="search" size={18} />}
               aria-label={search.placeholder} placeholder={search.placeholder}
               value={search.query} onValueChange={search.onChange}
@@ -120,7 +122,7 @@ function PrimaryToolbar<T extends string>({ scope, search, create }: {
       ) : (
         <>
           <div className="ma-primary-scope">
-            <Segmented<T> label={scope.label} density="comfortable" value={scope.value}
+            <Segmented<T> label={scope.label} density="compact" appearance="navigation" value={scope.value}
               options={scope.options} onValueChange={value => { if (value) scope.onChange(value); }} />
           </div>
           <PrimaryTool actionId={search.actionId} iconId="search" iconSize={17} label={t('rail.search')}
@@ -190,12 +192,11 @@ export function ChatsScreen({ state, dispatch }: { state: AppState; dispatch: Di
       />
 
       {pane === 'chats' ? (
-        <ul className="ma-conv-list" data-session-count={visibleSessions.length}>
-          {visibleSessions.map(c => (
-            <SessionRow key={c.id} conversation={c} dispatch={dispatch} onPick={closeSearch} />
-          ))}
-          {visibleSessions.length === 0 && <li className="ma-list-empty"><Empty description={t('session.empty')} /></li>}
-        </ul>
+        <ConversationListViewport aria-label={t('tab.chats')}>
+          <ConversationList items={visibleSessions} itemKey={c => c.id} label={t('tab.chats')}
+            row={c => sessionRow(c, dispatch, closeSearch, t)}
+            empty={<div className="ma-list-empty"><Empty description={t('session.empty')} /></div>} />
+        </ConversationListViewport>
       ) : (
         <ContactsPane groups={visibleGroups} people={visiblePeople} dispatch={dispatch} />
       )}
@@ -311,51 +312,34 @@ function StartGroupSheet({ open, state, dispatch, onClose }: {
   );
 }
 
-function SessionRow({ conversation: c, dispatch, onPick }: {
-  conversation: Conversation; dispatch: Dispatch; onPick: () => void;
-}) {
-  const { t } = useT();
-  return (
-    <li className="ma-conv-item" data-pinned={c.pinned ? 'true' : 'false'} data-muted={c.muted ? 'true' : 'false'}>
-      <button type="button" className="ma-conv-row"
-        onClick={() => { onPick(); dispatch({ type: 'navigate', route: { tab: 'chats', conversationId: c.id } }); }}>
-        <span className="ma-conv-avatar">
-          {c.kind === 'group'
-            ? <GroupAvatar name={c.name} members={c.members ?? []} {...geometry.avatar.catalog} />
-            : <PersonAvatar name={c.name} tone={c.tone} online={c.online} {...geometry.avatar.catalog} />}
-          {c.unread > 0 && (
-            <span className={`ma-unread-badge${c.muted ? ' is-muted' : ''}`} data-unread={c.unread}>
-              {c.unread > 99 ? '99+' : c.unread}
-            </span>
-          )}
-        </span>
-        <span className="ma-conv-meta">
-          <span className="ma-conv-name-line">
-            <strong>{c.name}</strong>
-            <span className="ma-conv-flags">
-              {c.pinned && <Icon iconId="pin" size={11} />}
-              {c.muted && <Icon iconId="bell-off" size={11} />}
-            </span>
-          </span>
-          <span className="ma-conv-preview">
-            <span className="ma-conv-last">{c.preview}</span>
-            <time>{c.time}</time>
-          </span>
-        </span>
-      </button>
-      <span className="ma-conv-actions">
-        <Menu placement="bottom" actions={[
-          { id: 'pin', label: c.pinned ? t('session.unpin') : t('session.pin'), leading: <Icon iconId="pin" size={13} />,
-            onActivate: () => dispatch({ type: 'conv/togglePin', id: c.id }) },
-          { id: 'mute', label: c.muted ? t('session.unmute') : t('session.mute'), leading: <Icon iconId="bell-off" size={13} />,
-            onActivate: () => dispatch({ type: 'conv/toggleMute', id: c.id }) },
-        ]}>
-          <IconButton actionId={`ma.session.more.${c.id}`} iconId="more-horizontal" iconSize={14}
-            density="compact" emphasis="quiet" label={t('session.moreActions')} />
-        </Menu>
-      </span>
-    </li>
-  );
+function sessionRow(c: Conversation, dispatch: Dispatch, onPick: () => void,
+  t: ReturnType<typeof useT>['t']): ConversationRowProps {
+  return {
+    actionId: `ma.session.open.${c.id}`, title: c.name, preview: c.preview, time: c.time,
+    pinned: c.pinned, muted: c.muted,
+    onOpen: () => { onPick(); dispatch({ type: 'navigate', route: { tab: 'chats', conversationId: c.id } }); },
+    avatar: <>
+      {c.kind === 'group'
+        ? <GroupAvatar name={c.name} members={c.members ?? []} {...geometry.avatar.catalog} />
+        : <PersonAvatar name={c.name} tone={c.tone} online={c.online} {...geometry.avatar.catalog} />}
+      {c.unread > 0 && <span className={`ma-unread-badge${c.muted ? ' is-muted' : ''}`} data-unread={c.unread}>
+        {c.unread > 99 ? '99+' : c.unread}
+      </span>}
+    </>,
+    metadata: <>
+      {c.pinned && <Icon iconId="pin" size={11} />}
+      {c.muted && <Icon iconId="bell-off" size={11} />}
+    </>,
+    actions: <Menu placement="bottom" actions={[
+      { id: 'pin', label: c.pinned ? t('session.unpin') : t('session.pin'), leading: <Icon iconId="pin" size={13} />,
+        onActivate: () => dispatch({ type: 'conv/togglePin', id: c.id }) },
+      { id: 'mute', label: c.muted ? t('session.unmute') : t('session.mute'), leading: <Icon iconId="bell-off" size={13} />,
+        onActivate: () => dispatch({ type: 'conv/toggleMute', id: c.id }) },
+    ]}>
+      <IconButton actionId={`ma.session.more.${c.id}`} iconId="more-horizontal" iconSize={14}
+        density="compact" emphasis="quiet" label={t('session.moreActions')} />
+    </Menu>,
+  };
 }
 
 /* Contacts segment — same group/people catalog the desktop rail's contacts
@@ -368,15 +352,15 @@ function ContactsPane({ groups, people, dispatch }: {
     <div className="ma-contacts">
       <section className="ma-group-block">
         <h3 className="ma-index">{t('mobile.groupsCount', { n: groups.length })}</h3>
-        <ul className="ma-conv-list">
+        <ul className="ma-contact-list">
           {groups.map(g => (
             <li key={g.id} className="ma-contact-group">
               <button type="button" className="ma-contact-row"
                 onClick={() => dispatch({ type: 'navigate', route: { tab: 'chats', contactDetail: { kind: 'group', id: g.id } } })}>
                 <GroupAvatar name={g.name} members={g.memberTiles} size={42} />
-                <span className="ma-conv-meta">
-                  <span className="ma-conv-name-line"><strong>{g.name}</strong></span>
-                  <span className="ma-conv-preview"><span className="ma-conv-last">{t('contacts.membersCount', { n: g.members })}</span></span>
+                <span className="ma-contact-meta">
+                  <span className="ma-contact-name-line"><strong>{g.name}</strong></span>
+                  <span className="ma-contact-preview"><span className="ma-contact-last">{t('contacts.membersCount', { n: g.members })}</span></span>
                 </span>
               </button>
             </li>
@@ -385,15 +369,15 @@ function ContactsPane({ groups, people, dispatch }: {
       </section>
       <section className="ma-group-block">
         <h3 className="ma-index">{t('contacts.friends', { n: people.length })}</h3>
-        <ul className="ma-conv-list">
+        <ul className="ma-contact-list">
           {people.map(p => (
             <li key={p.id} className="ma-contact-friend">
               <button type="button" className="ma-contact-row"
                 onClick={() => dispatch({ type: 'navigate', route: { tab: 'chats', contactDetail: { kind: 'person', id: p.id } } })}>
                 <PersonAvatar name={p.name} size={42} tone={p.tone} online={p.online} />
-                <span className="ma-conv-meta">
-                  <span className="ma-conv-name-line"><strong>{p.name}</strong></span>
-                  <span className="ma-conv-preview"><span className="ma-conv-last">{p.role}</span></span>
+                <span className="ma-contact-meta">
+                  <span className="ma-contact-name-line"><strong>{p.name}</strong></span>
+                  <span className="ma-contact-preview"><span className="ma-contact-last">{p.role}</span></span>
                 </span>
               </button>
             </li>
@@ -455,7 +439,8 @@ function ThreadComposer({ conversation, dispatch, replyTarget, editTarget, onCle
   const { t } = useT();
   const [draft, setDraft] = useState(editTarget?.text ?? '');
   const [images, setImages] = useState<string[]>([]);
-  const [expanded, setExpanded] = useState(false);
+  const [inputPanel, setInputPanel] = useState<'emoji' | 'tools' | null>(null);
+  const savedDraftRef = useRef<string | null>(null);
   const [voiceError, setVoiceError] = useState<'denied' | 'unsupported' | null>(null);
   const [recordedVoice, setRecordedVoice] = useState<{ url: string; durationSeconds: number } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -467,27 +452,35 @@ function ThreadComposer({ conversation, dispatch, replyTarget, editTarget, onCle
     reason => setVoiceError(reason),
   );
 
-  // Prefill a changed target without activating the input or software keyboard.
+  // Reply keeps the current draft. Editing borrows the field and restores the
+  // unsent text on exit without activating the input or software keyboard.
   useEffect(() => {
-    setDraft(editTarget?.text ?? '');
+    setInputPanel(null);
+    if (editTarget) {
+      if (savedDraftRef.current === null) savedDraftRef.current = draft;
+      setDraft(editTarget.text);
+    } else if (savedDraftRef.current !== null) {
+      setDraft(savedDraftRef.current);
+      savedDraftRef.current = null;
+    }
   }, [editTarget, replyTarget]);
 
-  const canSend = draft.trim().length > 0 || images.length > 0;
-
-  const minRows = expanded ? 4 : 1;
-  const maxRows = expanded ? 10 : 4;
+  const canSend = !recorder.recording && !recordedVoice &&
+    (editTarget ? draft.trim().length > 0 : draft.trim().length > 0 || images.length > 0);
 
   const insertEmoji = (emoji: string) => {
     const el = textareaRef.current;
     const start = el?.selectionStart ?? draft.length;
     const end = el?.selectionEnd ?? draft.length;
     setDraft(`${draft.slice(0, start)}${emoji}${draft.slice(end)}`);
+    setInputPanel(null);
     requestAnimationFrame(() => {
       el?.setSelectionRange(start + emoji.length, start + emoji.length);
     });
   };
 
   const readFiles = async (files: readonly File[]) => {
+    setInputPanel(null);
     const room = 9 - images.length;
     const picked = await Promise.all(files.slice(0, room).map(readImageDataUrl));
     setImages(current => [...current, ...picked].slice(0, 9));
@@ -507,7 +500,8 @@ function ThreadComposer({ conversation, dispatch, replyTarget, editTarget, onCle
       });
     }
     setDraft('');
-    setImages([]);
+    if (!editTarget) setImages([]);
+    setInputPanel(null);
     onClearTargets();
   };
 
@@ -522,8 +516,18 @@ function ThreadComposer({ conversation, dispatch, replyTarget, editTarget, onCle
     setRecordedVoice(null);
   };
 
-  const pickFile = () => fileInputRef.current?.click();
-  const pickCamera = () => cameraInputRef.current?.click();
+  const pickFile = () => { setInputPanel(null); fileInputRef.current?.click(); };
+  const pickCamera = () => { setInputPanel(null); cameraInputRef.current?.click(); };
+  const recordVoice = () => {
+    textareaRef.current?.blur();
+    setInputPanel(null);
+    setVoiceError(null);
+    void recorder.start();
+  };
+  const togglePanel = (panel: 'emoji' | 'tools') => {
+    textareaRef.current?.blur();
+    setInputPanel(current => current === panel ? null : panel);
+  };
 
   const quoteSource = editTarget
     ? { who: ME.name, text: t('mobile.composer.editQuote') }
@@ -531,12 +535,29 @@ function ThreadComposer({ conversation, dispatch, replyTarget, editTarget, onCle
       ? { who: replyTarget.mine ? ME.name : (replyTarget.senderName ?? conversation.name), text: replyTarget.text }
       : null;
 
-  const emojiPanel = <MobileEmojiPicker onPick={insertEmoji} />;
-
   const toolsDisabled = recorder.recording || !!recordedVoice || !!editTarget;
+  const unavailable = toolsDisabled ? { kind: 'disabled' as const, reason: t('mobile.sendReason') } : undefined;
+  const capabilityActions = [
+    { id: 'ma.attach.choose', iconId: 'image', label: t('mobile.gallery'), onActivate: pickFile },
+    { id: 'ma.attach.camera', iconId: 'camera', label: t('mobile.takePhoto'), onActivate: pickCamera },
+    { id: 'ma.attach.voice', iconId: 'mic', label: t('composer.voice'), onActivate: recordVoice },
+  ] as const;
 
   return (
     <div className="ma-composer-zone">
+      {inputPanel === 'emoji' && <MobileEmojiPicker onPick={insertEmoji} />}
+      {inputPanel === 'tools' && (
+        <div className="ma-chat-capabilities" data-composer-panel="tools">
+          {capabilityActions.map(action => (
+            <div className="ma-chat-capability" key={action.id}>
+              <IconButton actionId={action.id} iconId={action.iconId} iconSize={26}
+                label={action.label} emphasis="secondary" density="comfortable"
+                availability={unavailable} onActivate={action.onActivate} />
+              <span>{action.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {quoteSource && (
         <div className="ma-composer-reply" data-composer-quote={editTarget ? 'edit' : 'reply'}>
           <span className="ma-composer-reply-text">
@@ -580,7 +601,7 @@ function ThreadComposer({ conversation, dispatch, replyTarget, editTarget, onCle
           title={t('composer.voiceErrorTitle')}
           description={voiceError === 'denied' ? t('composer.voiceDenied') : t('composer.voiceUnsupported')} />
       )}
-      {images.length > 0 && (
+      {images.length > 0 && !editTarget && (
         <div className="ma-compose-thumbs ma-chat-thumbs">
           {images.map((src, index) => (
             <span className="ma-compose-thumb" key={`${src.slice(0, 24)}-${index}`}>
@@ -593,47 +614,25 @@ function ThreadComposer({ conversation, dispatch, replyTarget, editTarget, onCle
         </div>
       )}
 
-      {/* One framed composer, same anatomy as desktop (.sk-composer): the
-          rounded host owns the border; tools/input/send all live inside. */}
+      {/* Current Mobile dock: voice / embedded text / emoji / plus-or-send.
+          Input panels stay in the flow above it; the library owns all chrome. */}
       <FieldFrame appearance="composer" className="ma-composer" data-composer-mode={editTarget ? 'editing' : 'compose'}>
-        <span className="ma-composer-tools">
-          <Popover placement="top" content={emojiPanel}>
-            <IconButton actionId="ma.chat.emoji" iconId="smile" label={t('composer.emoji')}
-              emphasis="quiet" density="compact" iconSize={19}
-              availability={toolsDisabled ? { kind: 'disabled', reason: t('mobile.sendReason') } : undefined} />
-          </Popover>
-          <Menu placement="top" actions={[
-            { id: 'ma.attach.choose', label: t('mobile.chooseFile'), leading: <Icon iconId="folder-open" size={15} />,
-              onActivate: pickFile },
-            { id: 'ma.attach.camera', label: t('mobile.takePhoto'), leading: <Icon iconId="camera" size={15} />,
-              onActivate: pickCamera },
-          ]}>
-            <IconButton actionId="ma.chat.attach" iconId="folder-open" label={t('mobile.fileButton')}
-              emphasis="quiet" density="compact" iconSize={19}
-              availability={toolsDisabled ? { kind: 'disabled', reason: t('mobile.sendReason') } : undefined} />
-          </Menu>
-          <IconButton actionId="ma.chat.voice" iconId="mic"
-            label={recorder.recording ? t('composer.voiceStop') : t('composer.voice')}
-            emphasis="quiet" density="compact" iconSize={19} aria-pressed={recorder.recording}
-            availability={(!!recordedVoice || !!editTarget)
-              ? { kind: 'disabled', reason: t('mobile.sendReason') } : undefined}
-            onActivate={() => {
-              setVoiceError(null);
-              if (recorder.recording) recorder.finish();
-              else void recorder.start();
-            }} />
-        </span>
+        <IconButton actionId="ma.chat.voice" iconId="audio-lines" iconSize={22}
+          label={t('composer.voice')} emphasis="quiet" density="comfortable"
+          availability={unavailable} onActivate={recordVoice} />
 
         <span className="ma-composer-input-wrap">
           <TextArea
             ref={el => { textareaRef.current = el; }}
-            framing="embedded" rows={1} autoGrow minimumRows={minRows} maximumRows={maxRows} density="comfortable"
+            framing="embedded" rows={1} autoGrow
+            minimumRows={geometry.composer.collapsedRows} maximumRows={geometry.composer.expandedRows}
+            density="comfortable"
             className="ma-composer-input"
             aria-label={editTarget ? t('composer.editBanner') : t('mobile.inputAria')}
             placeholder={editTarget ? t('mobile.editPh') : t('mobile.sendPh')} value={draft}
             data-composer-value={draft}
-            data-composer-expanded={expanded ? 'true' : 'false'}
             onValueChange={setDraft}
+            onFocus={() => setInputPanel(null)}
             disabled={recorder.recording || !!recordedVoice}
             onEnter={(event: KeyboardEvent<HTMLTextAreaElement>) => {
               event.preventDefault();
@@ -641,22 +640,24 @@ function ThreadComposer({ conversation, dispatch, replyTarget, editTarget, onCle
             }} />
         </span>
 
-        {!editTarget && (
-          <IconButton actionId="ma.chat.expand" iconId={expanded ? 'minimize-2' : 'maximize-2'}
-            label={expanded ? t('composer.collapse') : t('composer.expand')}
-            emphasis="quiet" density="compact" iconSize={16} aria-pressed={expanded}
-            onActivate={() => setExpanded(v => !v)} />
+        <IconButton actionId="ma.chat.emoji" iconId="smile" iconSize={22}
+          label={t('composer.emoji')} emphasis="quiet" density="comfortable"
+          aria-pressed={inputPanel === 'emoji'} availability={unavailable}
+          onActivate={() => togglePanel('emoji')} />
+        {canSend ? (
+          <IconButton actionId="ma.send" iconId="send" label={t('composer.sendShort')}
+            emphasis="primary" density="comfortable" iconSize={18} onActivate={send} />
+        ) : (
+          <IconButton actionId="ma.chat.tools" iconId="plus" iconSize={22}
+            label={t('mobile.more')} emphasis="quiet" density="comfortable"
+            aria-pressed={inputPanel === 'tools'} availability={unavailable}
+            onActivate={() => togglePanel('tools')} />
         )}
-        <IconButton actionId="ma.send" iconId="send" label={t('composer.sendShort')}
-          emphasis={canSend ? 'primary' : 'quiet'} iconSize={17}
-          availability={canSend ? undefined : { kind: 'disabled', reason: t('mobile.sendReason') }}
-          onActivate={send} />
       </FieldFrame>
 
-      {/* Native pickers. The unrestricted input opens the OS document/photo
-      chooser (which offers Files + Camera on mobile); the capture input goes
-      straight to the camera. */}
-      <input ref={fileInputRef} type="file" multiple hidden data-file-kind="file"
+      {/* Browser image pickers: native gateway, encryption and OS camera
+          behavior are outside this Web prototype's proof. */}
+      <input ref={fileInputRef} type="file" accept="image/*" multiple hidden data-file-kind="file"
         onChange={event => { void readFiles(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
       <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" hidden data-file-kind="camera"
         onChange={event => { void readFiles(Array.from(event.target.files ?? [])); event.target.value = ''; }} />

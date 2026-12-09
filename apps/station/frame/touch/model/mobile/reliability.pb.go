@@ -7,6 +7,7 @@
 package mobile
 
 import (
+	model1 "github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	model "github.com/peers-labs/peers-touch/station/frame/touch/model"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -190,6 +191,7 @@ const (
 	MobileDraftSurfaceKind_MOBILE_DRAFT_SURFACE_KIND_UNSPECIFIED     MobileDraftSurfaceKind = 0
 	MobileDraftSurfaceKind_MOBILE_DRAFT_SURFACE_KIND_CHAT_COMPOSER   MobileDraftSurfaceKind = 1
 	MobileDraftSurfaceKind_MOBILE_DRAFT_SURFACE_KIND_MOMENT_COMPOSER MobileDraftSurfaceKind = 2
+	MobileDraftSurfaceKind_MOBILE_DRAFT_SURFACE_KIND_AGENT_COMPOSER  MobileDraftSurfaceKind = 3
 )
 
 // Enum value maps for MobileDraftSurfaceKind.
@@ -198,11 +200,13 @@ var (
 		0: "MOBILE_DRAFT_SURFACE_KIND_UNSPECIFIED",
 		1: "MOBILE_DRAFT_SURFACE_KIND_CHAT_COMPOSER",
 		2: "MOBILE_DRAFT_SURFACE_KIND_MOMENT_COMPOSER",
+		3: "MOBILE_DRAFT_SURFACE_KIND_AGENT_COMPOSER",
 	}
 	MobileDraftSurfaceKind_value = map[string]int32{
 		"MOBILE_DRAFT_SURFACE_KIND_UNSPECIFIED":     0,
 		"MOBILE_DRAFT_SURFACE_KIND_CHAT_COMPOSER":   1,
 		"MOBILE_DRAFT_SURFACE_KIND_MOMENT_COMPOSER": 2,
+		"MOBILE_DRAFT_SURFACE_KIND_AGENT_COMPOSER":  3,
 	}
 )
 
@@ -254,6 +258,7 @@ type MobileDurableCommandEnvelopeV2 struct {
 	//
 	//	*MobileDurableCommandEnvelopeV2_FriendRequest
 	//	*MobileDurableCommandEnvelopeV2_SocialRelationship
+	//	*MobileDurableCommandEnvelopeV2_Agent
 	Payload       isMobileDurableCommandEnvelopeV2_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -419,6 +424,15 @@ func (x *MobileDurableCommandEnvelopeV2) GetSocialRelationship() *model.SocialRe
 	return nil
 }
 
+func (x *MobileDurableCommandEnvelopeV2) GetAgent() *model1.AgentCommand {
+	if x != nil {
+		if x, ok := x.Payload.(*MobileDurableCommandEnvelopeV2_Agent); ok {
+			return x.Agent
+		}
+	}
+	return nil
+}
+
 type isMobileDurableCommandEnvelopeV2_Payload interface {
 	isMobileDurableCommandEnvelopeV2_Payload()
 }
@@ -431,10 +445,16 @@ type MobileDurableCommandEnvelopeV2_SocialRelationship struct {
 	SocialRelationship *model.SocialRelationshipCommand `protobuf:"bytes,21,opt,name=social_relationship,json=socialRelationship,proto3,oneof"`
 }
 
+type MobileDurableCommandEnvelopeV2_Agent struct {
+	Agent *model1.AgentCommand `protobuf:"bytes,22,opt,name=agent,proto3,oneof"`
+}
+
 func (*MobileDurableCommandEnvelopeV2_FriendRequest) isMobileDurableCommandEnvelopeV2_Payload() {}
 
 func (*MobileDurableCommandEnvelopeV2_SocialRelationship) isMobileDurableCommandEnvelopeV2_Payload() {
 }
+
+func (*MobileDurableCommandEnvelopeV2_Agent) isMobileDurableCommandEnvelopeV2_Payload() {}
 
 type EncryptedBlobReference struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -626,6 +646,649 @@ func (x *MomentDraftPayload) GetMediaRefs() []*EncryptedBlobReference {
 	return nil
 }
 
+// The normal composer and queue editor remain independent within one
+// Conversation-scoped encrypted record. Requests are original Agent contracts.
+type AgentQueueEditDraft struct {
+	state           protoimpl.MessageState     `protogen:"open.v1"`
+	OriginalEntry   *model1.TurnQueueEntry     `protobuf:"bytes,1,opt,name=original_entry,json=originalEntry,proto3" json:"original_entry,omitempty"`
+	RequestSnapshot *model1.ExecuteTurnRequest `protobuf:"bytes,2,opt,name=request_snapshot,json=requestSnapshot,proto3" json:"request_snapshot,omitempty"`
+	WasPaused       bool                       `protobuf:"varint,3,opt,name=was_paused,json=wasPaused,proto3" json:"was_paused,omitempty"`
+	// The edit committed; only the original pause policy still needs restoring.
+	CommittedCommandId string                `protobuf:"bytes,4,opt,name=committed_command_id,json=committedCommandId,proto3" json:"committed_command_id,omitempty"`
+	Materials          []*AgentMaterialDraft `protobuf:"bytes,5,rep,name=materials,proto3" json:"materials,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *AgentQueueEditDraft) Reset() {
+	*x = AgentQueueEditDraft{}
+	mi := &file_domain_mobile_reliability_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentQueueEditDraft) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentQueueEditDraft) ProtoMessage() {}
+
+func (x *AgentQueueEditDraft) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_mobile_reliability_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentQueueEditDraft.ProtoReflect.Descriptor instead.
+func (*AgentQueueEditDraft) Descriptor() ([]byte, []int) {
+	return file_domain_mobile_reliability_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *AgentQueueEditDraft) GetOriginalEntry() *model1.TurnQueueEntry {
+	if x != nil {
+		return x.OriginalEntry
+	}
+	return nil
+}
+
+func (x *AgentQueueEditDraft) GetRequestSnapshot() *model1.ExecuteTurnRequest {
+	if x != nil {
+		return x.RequestSnapshot
+	}
+	return nil
+}
+
+func (x *AgentQueueEditDraft) GetWasPaused() bool {
+	if x != nil {
+		return x.WasPaused
+	}
+	return false
+}
+
+func (x *AgentQueueEditDraft) GetCommittedCommandId() string {
+	if x != nil {
+		return x.CommittedCommandId
+	}
+	return ""
+}
+
+func (x *AgentQueueEditDraft) GetMaterials() []*AgentMaterialDraft {
+	if x != nil {
+		return x.Materials
+	}
+	return nil
+}
+
+type AgentDraftPayload struct {
+	state           protoimpl.MessageState     `protogen:"open.v1"`
+	RequestSnapshot *model1.ExecuteTurnRequest `protobuf:"bytes,1,opt,name=request_snapshot,json=requestSnapshot,proto3" json:"request_snapshot,omitempty"`
+	// An uncertain send restores tracking, never a second send.
+	PendingCommandId       string               `protobuf:"bytes,2,opt,name=pending_command_id,json=pendingCommandId,proto3" json:"pending_command_id,omitempty"`
+	QueueEdit              *AgentQueueEditDraft `protobuf:"bytes,3,opt,name=queue_edit,json=queueEdit,proto3" json:"queue_edit,omitempty"`
+	TurnId                 string               `protobuf:"bytes,4,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	AttemptId              string               `protobuf:"bytes,5,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	TurnEventSequence      uint64               `protobuf:"varint,6,opt,name=turn_event_sequence,json=turnEventSequence,proto3" json:"turn_event_sequence,omitempty"`
+	DirectoryEventSequence uint64               `protobuf:"varint,7,opt,name=directory_event_sequence,json=directoryEventSequence,proto3" json:"directory_event_sequence,omitempty"`
+	ReadMessageId          string               `protobuf:"bytes,8,opt,name=read_message_id,json=readMessageId,proto3" json:"read_message_id,omitempty"`
+	ExpandedProcessIds     []string             `protobuf:"bytes,9,rep,name=expanded_process_ids,json=expandedProcessIds,proto3" json:"expanded_process_ids,omitempty"`
+	QueueExpanded          bool                 `protobuf:"varint,10,opt,name=queue_expanded,json=queueExpanded,proto3" json:"queue_expanded,omitempty"`
+	// Immutable submitted request; typing ahead only changes request_snapshot.
+	PendingRequest *model1.ExecuteTurnRequest `protobuf:"bytes,11,opt,name=pending_request,json=pendingRequest,proto3" json:"pending_request,omitempty"`
+	// Per original approval/revision; never shared with another question.
+	DecisionDrafts []*AgentDecisionDraft `protobuf:"bytes,12,rep,name=decision_drafts,json=decisionDrafts,proto3" json:"decision_drafts,omitempty"`
+	Materials      []*AgentMaterialDraft `protobuf:"bytes,13,rep,name=materials,proto3" json:"materials,omitempty"`
+	// Monotonic local draft edits fence delayed model acknowledgements.
+	Revision           uint64                 `protobuf:"varint,14,opt,name=revision,proto3" json:"revision,omitempty"`
+	PendingModelChange *AgentModelChangeDraft `protobuf:"bytes,15,opt,name=pending_model_change,json=pendingModelChange,proto3" json:"pending_model_change,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *AgentDraftPayload) Reset() {
+	*x = AgentDraftPayload{}
+	mi := &file_domain_mobile_reliability_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentDraftPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentDraftPayload) ProtoMessage() {}
+
+func (x *AgentDraftPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_mobile_reliability_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentDraftPayload.ProtoReflect.Descriptor instead.
+func (*AgentDraftPayload) Descriptor() ([]byte, []int) {
+	return file_domain_mobile_reliability_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *AgentDraftPayload) GetRequestSnapshot() *model1.ExecuteTurnRequest {
+	if x != nil {
+		return x.RequestSnapshot
+	}
+	return nil
+}
+
+func (x *AgentDraftPayload) GetPendingCommandId() string {
+	if x != nil {
+		return x.PendingCommandId
+	}
+	return ""
+}
+
+func (x *AgentDraftPayload) GetQueueEdit() *AgentQueueEditDraft {
+	if x != nil {
+		return x.QueueEdit
+	}
+	return nil
+}
+
+func (x *AgentDraftPayload) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *AgentDraftPayload) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *AgentDraftPayload) GetTurnEventSequence() uint64 {
+	if x != nil {
+		return x.TurnEventSequence
+	}
+	return 0
+}
+
+func (x *AgentDraftPayload) GetDirectoryEventSequence() uint64 {
+	if x != nil {
+		return x.DirectoryEventSequence
+	}
+	return 0
+}
+
+func (x *AgentDraftPayload) GetReadMessageId() string {
+	if x != nil {
+		return x.ReadMessageId
+	}
+	return ""
+}
+
+func (x *AgentDraftPayload) GetExpandedProcessIds() []string {
+	if x != nil {
+		return x.ExpandedProcessIds
+	}
+	return nil
+}
+
+func (x *AgentDraftPayload) GetQueueExpanded() bool {
+	if x != nil {
+		return x.QueueExpanded
+	}
+	return false
+}
+
+func (x *AgentDraftPayload) GetPendingRequest() *model1.ExecuteTurnRequest {
+	if x != nil {
+		return x.PendingRequest
+	}
+	return nil
+}
+
+func (x *AgentDraftPayload) GetDecisionDrafts() []*AgentDecisionDraft {
+	if x != nil {
+		return x.DecisionDrafts
+	}
+	return nil
+}
+
+func (x *AgentDraftPayload) GetMaterials() []*AgentMaterialDraft {
+	if x != nil {
+		return x.Materials
+	}
+	return nil
+}
+
+func (x *AgentDraftPayload) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *AgentDraftPayload) GetPendingModelChange() *AgentModelChangeDraft {
+	if x != nil {
+		return x.PendingModelChange
+	}
+	return nil
+}
+
+// A Topic model command survives a crash before native ledger admission.
+// Only an unchanged authored revision adopts the current original override.
+type AgentModelChangeDraft struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Command          *model1.AgentCommand   `protobuf:"bytes,1,opt,name=command,proto3" json:"command,omitempty"`
+	AuthoredRevision uint64                 `protobuf:"varint,2,opt,name=authored_revision,json=authoredRevision,proto3" json:"authored_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AgentModelChangeDraft) Reset() {
+	*x = AgentModelChangeDraft{}
+	mi := &file_domain_mobile_reliability_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentModelChangeDraft) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentModelChangeDraft) ProtoMessage() {}
+
+func (x *AgentModelChangeDraft) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_mobile_reliability_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentModelChangeDraft.ProtoReflect.Descriptor instead.
+func (*AgentModelChangeDraft) Descriptor() ([]byte, []int) {
+	return file_domain_mobile_reliability_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *AgentModelChangeDraft) GetCommand() *model1.AgentCommand {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+func (x *AgentModelChangeDraft) GetAuthoredRevision() uint64 {
+	if x != nil {
+		return x.AuthoredRevision
+	}
+	return 0
+}
+
+// Native picker handles and upload progress use the original encrypted draft.
+// The ready reference lives only in ExecuteTurnRequest.attachments.
+type AgentMaterialDraft struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Handle       string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	Filename     string                 `protobuf:"bytes,2,opt,name=filename,proto3" json:"filename,omitempty"`
+	MimeType     string                 `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	SizeBytes    uint64                 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Sha256Base64 string                 `protobuf:"bytes,5,opt,name=sha256_base64,json=sha256Base64,proto3" json:"sha256_base64,omitempty"`
+	// staged | uploading | unknown | failed | ready
+	State         string `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`
+	ErrorKey      string `protobuf:"bytes,7,opt,name=error_key,json=errorKey,proto3" json:"error_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentMaterialDraft) Reset() {
+	*x = AgentMaterialDraft{}
+	mi := &file_domain_mobile_reliability_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentMaterialDraft) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentMaterialDraft) ProtoMessage() {}
+
+func (x *AgentMaterialDraft) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_mobile_reliability_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentMaterialDraft.ProtoReflect.Descriptor instead.
+func (*AgentMaterialDraft) Descriptor() ([]byte, []int) {
+	return file_domain_mobile_reliability_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *AgentMaterialDraft) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *AgentMaterialDraft) GetFilename() string {
+	if x != nil {
+		return x.Filename
+	}
+	return ""
+}
+
+func (x *AgentMaterialDraft) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *AgentMaterialDraft) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *AgentMaterialDraft) GetSha256Base64() string {
+	if x != nil {
+		return x.Sha256Base64
+	}
+	return ""
+}
+
+func (x *AgentMaterialDraft) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *AgentMaterialDraft) GetErrorKey() string {
+	if x != nil {
+		return x.ErrorKey
+	}
+	return ""
+}
+
+type AgentDecisionDraft struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	TurnId           string                 `protobuf:"bytes,1,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	ToolCallId       string                 `protobuf:"bytes,2,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	ApprovalId       string                 `protobuf:"bytes,3,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	DecisionRevision uint64                 `protobuf:"varint,4,opt,name=decision_revision,json=decisionRevision,proto3" json:"decision_revision,omitempty"`
+	Answer           string                 `protobuf:"bytes,5,opt,name=answer,proto3" json:"answer,omitempty"`
+	// Immutable original decision survives a crash before ledger admission.
+	PendingCommand *model1.AgentCommand `protobuf:"bytes,6,opt,name=pending_command,json=pendingCommand,proto3" json:"pending_command,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *AgentDecisionDraft) Reset() {
+	*x = AgentDecisionDraft{}
+	mi := &file_domain_mobile_reliability_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentDecisionDraft) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentDecisionDraft) ProtoMessage() {}
+
+func (x *AgentDecisionDraft) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_mobile_reliability_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentDecisionDraft.ProtoReflect.Descriptor instead.
+func (*AgentDecisionDraft) Descriptor() ([]byte, []int) {
+	return file_domain_mobile_reliability_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *AgentDecisionDraft) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *AgentDecisionDraft) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
+	}
+	return ""
+}
+
+func (x *AgentDecisionDraft) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *AgentDecisionDraft) GetDecisionRevision() uint64 {
+	if x != nil {
+		return x.DecisionRevision
+	}
+	return 0
+}
+
+func (x *AgentDecisionDraft) GetAnswer() string {
+	if x != nil {
+		return x.Answer
+	}
+	return ""
+}
+
+func (x *AgentDecisionDraft) GetPendingCommand() *model1.AgentCommand {
+	if x != nil {
+		return x.PendingCommand
+	}
+	return nil
+}
+
+// Device-local presentation, stored by the original encrypted replica owner.
+// Restoring a page never admits a request or restores a dismissed decision.
+type AgentViewLocation struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Page           string                 `protobuf:"bytes,1,opt,name=page,proto3" json:"page,omitempty"`
+	AgentId        string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	ConversationId string                 `protobuf:"bytes,3,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	ProfileAgentId string                 `protobuf:"bytes,4,opt,name=profile_agent_id,json=profileAgentId,proto3" json:"profile_agent_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *AgentViewLocation) Reset() {
+	*x = AgentViewLocation{}
+	mi := &file_domain_mobile_reliability_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentViewLocation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentViewLocation) ProtoMessage() {}
+
+func (x *AgentViewLocation) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_mobile_reliability_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentViewLocation.ProtoReflect.Descriptor instead.
+func (*AgentViewLocation) Descriptor() ([]byte, []int) {
+	return file_domain_mobile_reliability_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AgentViewLocation) GetPage() string {
+	if x != nil {
+		return x.Page
+	}
+	return ""
+}
+
+func (x *AgentViewLocation) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *AgentViewLocation) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *AgentViewLocation) GetProfileAgentId() string {
+	if x != nil {
+		return x.ProfileAgentId
+	}
+	return ""
+}
+
+type AgentViewCheckpoint struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Current             *AgentViewLocation     `protobuf:"bytes,1,opt,name=current,proto3" json:"current,omitempty"`
+	BackStack           []*AgentViewLocation   `protobuf:"bytes,2,rep,name=back_stack,json=backStack,proto3" json:"back_stack,omitempty"`
+	HomePane            string                 `protobuf:"bytes,3,opt,name=home_pane,json=homePane,proto3" json:"home_pane,omitempty"`
+	ShowArchived        bool                   `protobuf:"varint,4,opt,name=show_archived,json=showArchived,proto3" json:"show_archived,omitempty"`
+	AttentionOnly       bool                   `protobuf:"varint,5,opt,name=attention_only,json=attentionOnly,proto3" json:"attention_only,omitempty"`
+	ActivePrimary       bool                   `protobuf:"varint,6,opt,name=active_primary,json=activePrimary,proto3" json:"active_primary,omitempty"`
+	ManagementOrigin    *AgentViewLocation     `protobuf:"bytes,7,opt,name=management_origin,json=managementOrigin,proto3" json:"management_origin,omitempty"`
+	ManagementBackStack []*AgentViewLocation   `protobuf:"bytes,8,rep,name=management_back_stack,json=managementBackStack,proto3" json:"management_back_stack,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *AgentViewCheckpoint) Reset() {
+	*x = AgentViewCheckpoint{}
+	mi := &file_domain_mobile_reliability_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentViewCheckpoint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentViewCheckpoint) ProtoMessage() {}
+
+func (x *AgentViewCheckpoint) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_mobile_reliability_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentViewCheckpoint.ProtoReflect.Descriptor instead.
+func (*AgentViewCheckpoint) Descriptor() ([]byte, []int) {
+	return file_domain_mobile_reliability_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *AgentViewCheckpoint) GetCurrent() *AgentViewLocation {
+	if x != nil {
+		return x.Current
+	}
+	return nil
+}
+
+func (x *AgentViewCheckpoint) GetBackStack() []*AgentViewLocation {
+	if x != nil {
+		return x.BackStack
+	}
+	return nil
+}
+
+func (x *AgentViewCheckpoint) GetHomePane() string {
+	if x != nil {
+		return x.HomePane
+	}
+	return ""
+}
+
+func (x *AgentViewCheckpoint) GetShowArchived() bool {
+	if x != nil {
+		return x.ShowArchived
+	}
+	return false
+}
+
+func (x *AgentViewCheckpoint) GetAttentionOnly() bool {
+	if x != nil {
+		return x.AttentionOnly
+	}
+	return false
+}
+
+func (x *AgentViewCheckpoint) GetActivePrimary() bool {
+	if x != nil {
+		return x.ActivePrimary
+	}
+	return false
+}
+
+func (x *AgentViewCheckpoint) GetManagementOrigin() *AgentViewLocation {
+	if x != nil {
+		return x.ManagementOrigin
+	}
+	return nil
+}
+
+func (x *AgentViewCheckpoint) GetManagementBackStack() []*AgentViewLocation {
+	if x != nil {
+		return x.ManagementBackStack
+	}
+	return nil
+}
+
 type MobileDraftEnvelopeV2 struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	SchemaRevision uint32                 `protobuf:"varint,1,opt,name=schema_revision,json=schemaRevision,proto3" json:"schema_revision,omitempty"`
@@ -638,6 +1301,7 @@ type MobileDraftEnvelopeV2 struct {
 	//
 	//	*MobileDraftEnvelopeV2_Chat
 	//	*MobileDraftEnvelopeV2_Moment
+	//	*MobileDraftEnvelopeV2_Agent
 	Payload       isMobileDraftEnvelopeV2_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -645,7 +1309,7 @@ type MobileDraftEnvelopeV2 struct {
 
 func (x *MobileDraftEnvelopeV2) Reset() {
 	*x = MobileDraftEnvelopeV2{}
-	mi := &file_domain_mobile_reliability_proto_msgTypes[4]
+	mi := &file_domain_mobile_reliability_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -657,7 +1321,7 @@ func (x *MobileDraftEnvelopeV2) String() string {
 func (*MobileDraftEnvelopeV2) ProtoMessage() {}
 
 func (x *MobileDraftEnvelopeV2) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_mobile_reliability_proto_msgTypes[4]
+	mi := &file_domain_mobile_reliability_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -670,7 +1334,7 @@ func (x *MobileDraftEnvelopeV2) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MobileDraftEnvelopeV2.ProtoReflect.Descriptor instead.
 func (*MobileDraftEnvelopeV2) Descriptor() ([]byte, []int) {
-	return file_domain_mobile_reliability_proto_rawDescGZIP(), []int{4}
+	return file_domain_mobile_reliability_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *MobileDraftEnvelopeV2) GetSchemaRevision() uint32 {
@@ -740,6 +1404,15 @@ func (x *MobileDraftEnvelopeV2) GetMoment() *MomentDraftPayload {
 	return nil
 }
 
+func (x *MobileDraftEnvelopeV2) GetAgent() *AgentDraftPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*MobileDraftEnvelopeV2_Agent); ok {
+			return x.Agent
+		}
+	}
+	return nil
+}
+
 type isMobileDraftEnvelopeV2_Payload interface {
 	isMobileDraftEnvelopeV2_Payload()
 }
@@ -752,15 +1425,21 @@ type MobileDraftEnvelopeV2_Moment struct {
 	Moment *MomentDraftPayload `protobuf:"bytes,11,opt,name=moment,proto3,oneof"`
 }
 
+type MobileDraftEnvelopeV2_Agent struct {
+	Agent *AgentDraftPayload `protobuf:"bytes,12,opt,name=agent,proto3,oneof"`
+}
+
 func (*MobileDraftEnvelopeV2_Chat) isMobileDraftEnvelopeV2_Payload() {}
 
 func (*MobileDraftEnvelopeV2_Moment) isMobileDraftEnvelopeV2_Payload() {}
+
+func (*MobileDraftEnvelopeV2_Agent) isMobileDraftEnvelopeV2_Payload() {}
 
 var File_domain_mobile_reliability_proto protoreflect.FileDescriptor
 
 const file_domain_mobile_reliability_proto_rawDesc = "" +
 	"\n" +
-	"\x1fdomain/mobile/reliability.proto\x12\x1bpeers_touch.model.mobile.v1\x1a\x18domain/social/post.proto\x1a domain/social/relationship.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x92\b\n" +
+	"\x1fdomain/mobile/reliability.proto\x12\x1bpeers_touch.model.mobile.v1\x1a\x18domain/social/post.proto\x1a domain/social/relationship.proto\x1a\x18domain/agent/agent.proto\x1a domain/agent/agent_command.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd4\b\n" +
 	"\x1eMobileDurableCommandEnvelopeV2\x12'\n" +
 	"\x0fschema_revision\x18\x01 \x01(\rR\x0eschemaRevision\x12\x1d\n" +
 	"\n" +
@@ -784,7 +1463,8 @@ const file_domain_mobile_reliability_proto_rawDesc = "" +
 	"\x13dispatch_started_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\x11dispatchStartedAt\x12B\n" +
 	"\x0fnext_attempt_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\rnextAttemptAt\x12Z\n" +
 	"\x0efriend_request\x18\x14 \x01(\v21.peers_touch.model.social.v1.FriendRequestCommandH\x00R\rfriendRequest\x12i\n" +
-	"\x13social_relationship\x18\x15 \x01(\v26.peers_touch.model.social.v1.SocialRelationshipCommandH\x00R\x12socialRelationshipB\t\n" +
+	"\x13social_relationship\x18\x15 \x01(\v26.peers_touch.model.social.v1.SocialRelationshipCommandH\x00R\x12socialRelationship\x12@\n" +
+	"\x05agent\x18\x16 \x01(\v2(.peers_touch.model.agent.v1.AgentCommandH\x00R\x05agentB\t\n" +
 	"\apayload\"1\n" +
 	"\x16EncryptedBlobReference\x12\x17\n" +
 	"\ablob_id\x18\x01 \x01(\tR\x06blobId\"\xca\x02\n" +
@@ -799,7 +1479,69 @@ const file_domain_mobile_reliability_proto_rawDesc = "" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12A\n" +
 	"\baudience\x18\x02 \x01(\v2%.peers_touch.model.social.v1.AudienceR\baudience\x12R\n" +
 	"\n" +
-	"media_refs\x18\x03 \x03(\v23.peers_touch.model.mobile.v1.EncryptedBlobReferenceR\tmediaRefs\"\xd2\x03\n" +
+	"media_refs\x18\x03 \x03(\v23.peers_touch.model.mobile.v1.EncryptedBlobReferenceR\tmediaRefs\"\xe3\x02\n" +
+	"\x13AgentQueueEditDraft\x12Q\n" +
+	"\x0eoriginal_entry\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.TurnQueueEntryR\roriginalEntry\x12Y\n" +
+	"\x10request_snapshot\x18\x02 \x01(\v2..peers_touch.model.agent.v1.ExecuteTurnRequestR\x0frequestSnapshot\x12\x1d\n" +
+	"\n" +
+	"was_paused\x18\x03 \x01(\bR\twasPaused\x120\n" +
+	"\x14committed_command_id\x18\x04 \x01(\tR\x12committedCommandId\x12M\n" +
+	"\tmaterials\x18\x05 \x03(\v2/.peers_touch.model.mobile.v1.AgentMaterialDraftR\tmaterials\"\x94\a\n" +
+	"\x11AgentDraftPayload\x12Y\n" +
+	"\x10request_snapshot\x18\x01 \x01(\v2..peers_touch.model.agent.v1.ExecuteTurnRequestR\x0frequestSnapshot\x12,\n" +
+	"\x12pending_command_id\x18\x02 \x01(\tR\x10pendingCommandId\x12O\n" +
+	"\n" +
+	"queue_edit\x18\x03 \x01(\v20.peers_touch.model.mobile.v1.AgentQueueEditDraftR\tqueueEdit\x12\x17\n" +
+	"\aturn_id\x18\x04 \x01(\tR\x06turnId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x05 \x01(\tR\tattemptId\x12.\n" +
+	"\x13turn_event_sequence\x18\x06 \x01(\x04R\x11turnEventSequence\x128\n" +
+	"\x18directory_event_sequence\x18\a \x01(\x04R\x16directoryEventSequence\x12&\n" +
+	"\x0fread_message_id\x18\b \x01(\tR\rreadMessageId\x120\n" +
+	"\x14expanded_process_ids\x18\t \x03(\tR\x12expandedProcessIds\x12%\n" +
+	"\x0equeue_expanded\x18\n" +
+	" \x01(\bR\rqueueExpanded\x12W\n" +
+	"\x0fpending_request\x18\v \x01(\v2..peers_touch.model.agent.v1.ExecuteTurnRequestR\x0ependingRequest\x12X\n" +
+	"\x0fdecision_drafts\x18\f \x03(\v2/.peers_touch.model.mobile.v1.AgentDecisionDraftR\x0edecisionDrafts\x12M\n" +
+	"\tmaterials\x18\r \x03(\v2/.peers_touch.model.mobile.v1.AgentMaterialDraftR\tmaterials\x12\x1a\n" +
+	"\brevision\x18\x0e \x01(\x04R\brevision\x12d\n" +
+	"\x14pending_model_change\x18\x0f \x01(\v22.peers_touch.model.mobile.v1.AgentModelChangeDraftR\x12pendingModelChange\"\x88\x01\n" +
+	"\x15AgentModelChangeDraft\x12B\n" +
+	"\acommand\x18\x01 \x01(\v2(.peers_touch.model.agent.v1.AgentCommandR\acommand\x12+\n" +
+	"\x11authored_revision\x18\x02 \x01(\x04R\x10authoredRevision\"\xdc\x01\n" +
+	"\x12AgentMaterialDraft\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x12\x1a\n" +
+	"\bfilename\x18\x02 \x01(\tR\bfilename\x12\x1b\n" +
+	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x04 \x01(\x04R\tsizeBytes\x12#\n" +
+	"\rsha256_base64\x18\x05 \x01(\tR\fsha256Base64\x12\x14\n" +
+	"\x05state\x18\x06 \x01(\tR\x05state\x12\x1b\n" +
+	"\terror_key\x18\a \x01(\tR\berrorKey\"\x88\x02\n" +
+	"\x12AgentDecisionDraft\x12\x17\n" +
+	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12 \n" +
+	"\ftool_call_id\x18\x02 \x01(\tR\n" +
+	"toolCallId\x12\x1f\n" +
+	"\vapproval_id\x18\x03 \x01(\tR\n" +
+	"approvalId\x12+\n" +
+	"\x11decision_revision\x18\x04 \x01(\x04R\x10decisionRevision\x12\x16\n" +
+	"\x06answer\x18\x05 \x01(\tR\x06answer\x12Q\n" +
+	"\x0fpending_command\x18\x06 \x01(\v2(.peers_touch.model.agent.v1.AgentCommandR\x0ependingCommand\"\x95\x01\n" +
+	"\x11AgentViewLocation\x12\x12\n" +
+	"\x04page\x18\x01 \x01(\tR\x04page\x12\x19\n" +
+	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12'\n" +
+	"\x0fconversation_id\x18\x03 \x01(\tR\x0econversationId\x12(\n" +
+	"\x10profile_agent_id\x18\x04 \x01(\tR\x0eprofileAgentId\"\xff\x03\n" +
+	"\x13AgentViewCheckpoint\x12H\n" +
+	"\acurrent\x18\x01 \x01(\v2..peers_touch.model.mobile.v1.AgentViewLocationR\acurrent\x12M\n" +
+	"\n" +
+	"back_stack\x18\x02 \x03(\v2..peers_touch.model.mobile.v1.AgentViewLocationR\tbackStack\x12\x1b\n" +
+	"\thome_pane\x18\x03 \x01(\tR\bhomePane\x12#\n" +
+	"\rshow_archived\x18\x04 \x01(\bR\fshowArchived\x12%\n" +
+	"\x0eattention_only\x18\x05 \x01(\bR\rattentionOnly\x12%\n" +
+	"\x0eactive_primary\x18\x06 \x01(\bR\ractivePrimary\x12[\n" +
+	"\x11management_origin\x18\a \x01(\v2..peers_touch.model.mobile.v1.AgentViewLocationR\x10managementOrigin\x12b\n" +
+	"\x15management_back_stack\x18\b \x03(\v2..peers_touch.model.mobile.v1.AgentViewLocationR\x13managementBackStack\"\x9a\x04\n" +
 	"\x15MobileDraftEnvelopeV2\x12'\n" +
 	"\x0fschema_revision\x18\x01 \x01(\rR\x0eschemaRevision\x12&\n" +
 	"\x0fstation_peer_id\x18\x02 \x01(\tR\rstationPeerId\x12\x1d\n" +
@@ -811,7 +1553,8 @@ const file_domain_mobile_reliability_proto_rawDesc = "" +
 	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12C\n" +
 	"\x04chat\x18\n" +
 	" \x01(\v2-.peers_touch.model.mobile.v1.ChatDraftPayloadH\x00R\x04chat\x12I\n" +
-	"\x06moment\x18\v \x01(\v2/.peers_touch.model.mobile.v1.MomentDraftPayloadH\x00R\x06momentB\t\n" +
+	"\x06moment\x18\v \x01(\v2/.peers_touch.model.mobile.v1.MomentDraftPayloadH\x00R\x06moment\x12F\n" +
+	"\x05agent\x18\f \x01(\v2..peers_touch.model.mobile.v1.AgentDraftPayloadH\x00R\x05agentB\t\n" +
 	"\apayload*\xd3\x05\n" +
 	"\x19MobileDurableCommandState\x12,\n" +
 	"(MOBILE_DURABLE_COMMAND_STATE_UNSPECIFIED\x10\x00\x12'\n" +
@@ -843,11 +1586,12 @@ const file_domain_mobile_reliability_proto_rawDesc = "" +
 	"3MOBILE_DURABLE_COMMAND_ERROR_CODE_ATTEMPT_EXHAUSTED\x10\t\x124\n" +
 	"0MOBILE_DURABLE_COMMAND_ERROR_CODE_DOMAIN_EXPIRED\x10\n" +
 	"\x121\n" +
-	"-MOBILE_DURABLE_COMMAND_ERROR_CODE_LEDGER_FULL\x10\v*\x9f\x01\n" +
+	"-MOBILE_DURABLE_COMMAND_ERROR_CODE_LEDGER_FULL\x10\v*\xcd\x01\n" +
 	"\x16MobileDraftSurfaceKind\x12)\n" +
 	"%MOBILE_DRAFT_SURFACE_KIND_UNSPECIFIED\x10\x00\x12+\n" +
 	"'MOBILE_DRAFT_SURFACE_KIND_CHAT_COMPOSER\x10\x01\x12-\n" +
-	")MOBILE_DRAFT_SURFACE_KIND_MOMENT_COMPOSER\x10\x02BKZIgithub.com/peers-labs/peers-touch/station/frame/touch/model/mobile;mobileb\x06proto3"
+	")MOBILE_DRAFT_SURFACE_KIND_MOMENT_COMPOSER\x10\x02\x12,\n" +
+	"(MOBILE_DRAFT_SURFACE_KIND_AGENT_COMPOSER\x10\x03BKZIgithub.com/peers-labs/peers-touch/station/frame/touch/model/mobile;mobileb\x06proto3"
 
 var (
 	file_domain_mobile_reliability_proto_rawDescOnce sync.Once
@@ -862,7 +1606,7 @@ func file_domain_mobile_reliability_proto_rawDescGZIP() []byte {
 }
 
 var file_domain_mobile_reliability_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_domain_mobile_reliability_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_domain_mobile_reliability_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_domain_mobile_reliability_proto_goTypes = []any{
 	(MobileDurableCommandState)(0),          // 0: peers_touch.model.mobile.v1.MobileDurableCommandState
 	(MobileDurableCommandErrorCode)(0),      // 1: peers_touch.model.mobile.v1.MobileDurableCommandErrorCode
@@ -871,34 +1615,61 @@ var file_domain_mobile_reliability_proto_goTypes = []any{
 	(*EncryptedBlobReference)(nil),          // 4: peers_touch.model.mobile.v1.EncryptedBlobReference
 	(*ChatDraftPayload)(nil),                // 5: peers_touch.model.mobile.v1.ChatDraftPayload
 	(*MomentDraftPayload)(nil),              // 6: peers_touch.model.mobile.v1.MomentDraftPayload
-	(*MobileDraftEnvelopeV2)(nil),           // 7: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2
-	(*timestamppb.Timestamp)(nil),           // 8: google.protobuf.Timestamp
-	(*model.FriendRequestCommand)(nil),      // 9: peers_touch.model.social.v1.FriendRequestCommand
-	(*model.SocialRelationshipCommand)(nil), // 10: peers_touch.model.social.v1.SocialRelationshipCommand
-	(*model.Audience)(nil),                  // 11: peers_touch.model.social.v1.Audience
+	(*AgentQueueEditDraft)(nil),             // 7: peers_touch.model.mobile.v1.AgentQueueEditDraft
+	(*AgentDraftPayload)(nil),               // 8: peers_touch.model.mobile.v1.AgentDraftPayload
+	(*AgentModelChangeDraft)(nil),           // 9: peers_touch.model.mobile.v1.AgentModelChangeDraft
+	(*AgentMaterialDraft)(nil),              // 10: peers_touch.model.mobile.v1.AgentMaterialDraft
+	(*AgentDecisionDraft)(nil),              // 11: peers_touch.model.mobile.v1.AgentDecisionDraft
+	(*AgentViewLocation)(nil),               // 12: peers_touch.model.mobile.v1.AgentViewLocation
+	(*AgentViewCheckpoint)(nil),             // 13: peers_touch.model.mobile.v1.AgentViewCheckpoint
+	(*MobileDraftEnvelopeV2)(nil),           // 14: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2
+	(*timestamppb.Timestamp)(nil),           // 15: google.protobuf.Timestamp
+	(*model.FriendRequestCommand)(nil),      // 16: peers_touch.model.social.v1.FriendRequestCommand
+	(*model.SocialRelationshipCommand)(nil), // 17: peers_touch.model.social.v1.SocialRelationshipCommand
+	(*model1.AgentCommand)(nil),             // 18: peers_touch.model.agent.v1.AgentCommand
+	(*model.Audience)(nil),                  // 19: peers_touch.model.social.v1.Audience
+	(*model1.TurnQueueEntry)(nil),           // 20: peers_touch.model.agent.v1.TurnQueueEntry
+	(*model1.ExecuteTurnRequest)(nil),       // 21: peers_touch.model.agent.v1.ExecuteTurnRequest
 }
 var file_domain_mobile_reliability_proto_depIdxs = []int32{
-	8,  // 0: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.created_at:type_name -> google.protobuf.Timestamp
-	8,  // 1: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.updated_at:type_name -> google.protobuf.Timestamp
-	8,  // 2: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.expires_at:type_name -> google.protobuf.Timestamp
+	15, // 0: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.created_at:type_name -> google.protobuf.Timestamp
+	15, // 1: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.updated_at:type_name -> google.protobuf.Timestamp
+	15, // 2: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.expires_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.state:type_name -> peers_touch.model.mobile.v1.MobileDurableCommandState
 	1,  // 4: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.typed_last_error:type_name -> peers_touch.model.mobile.v1.MobileDurableCommandErrorCode
-	8,  // 5: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.dispatch_started_at:type_name -> google.protobuf.Timestamp
-	8,  // 6: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.next_attempt_at:type_name -> google.protobuf.Timestamp
-	9,  // 7: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.friend_request:type_name -> peers_touch.model.social.v1.FriendRequestCommand
-	10, // 8: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.social_relationship:type_name -> peers_touch.model.social.v1.SocialRelationshipCommand
-	4,  // 9: peers_touch.model.mobile.v1.ChatDraftPayload.attachment_refs:type_name -> peers_touch.model.mobile.v1.EncryptedBlobReference
-	11, // 10: peers_touch.model.mobile.v1.MomentDraftPayload.audience:type_name -> peers_touch.model.social.v1.Audience
-	4,  // 11: peers_touch.model.mobile.v1.MomentDraftPayload.media_refs:type_name -> peers_touch.model.mobile.v1.EncryptedBlobReference
-	2,  // 12: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2.surface_kind:type_name -> peers_touch.model.mobile.v1.MobileDraftSurfaceKind
-	8,  // 13: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2.updated_at:type_name -> google.protobuf.Timestamp
-	5,  // 14: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2.chat:type_name -> peers_touch.model.mobile.v1.ChatDraftPayload
-	6,  // 15: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2.moment:type_name -> peers_touch.model.mobile.v1.MomentDraftPayload
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	15, // 5: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.dispatch_started_at:type_name -> google.protobuf.Timestamp
+	15, // 6: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.next_attempt_at:type_name -> google.protobuf.Timestamp
+	16, // 7: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.friend_request:type_name -> peers_touch.model.social.v1.FriendRequestCommand
+	17, // 8: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.social_relationship:type_name -> peers_touch.model.social.v1.SocialRelationshipCommand
+	18, // 9: peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2.agent:type_name -> peers_touch.model.agent.v1.AgentCommand
+	4,  // 10: peers_touch.model.mobile.v1.ChatDraftPayload.attachment_refs:type_name -> peers_touch.model.mobile.v1.EncryptedBlobReference
+	19, // 11: peers_touch.model.mobile.v1.MomentDraftPayload.audience:type_name -> peers_touch.model.social.v1.Audience
+	4,  // 12: peers_touch.model.mobile.v1.MomentDraftPayload.media_refs:type_name -> peers_touch.model.mobile.v1.EncryptedBlobReference
+	20, // 13: peers_touch.model.mobile.v1.AgentQueueEditDraft.original_entry:type_name -> peers_touch.model.agent.v1.TurnQueueEntry
+	21, // 14: peers_touch.model.mobile.v1.AgentQueueEditDraft.request_snapshot:type_name -> peers_touch.model.agent.v1.ExecuteTurnRequest
+	10, // 15: peers_touch.model.mobile.v1.AgentQueueEditDraft.materials:type_name -> peers_touch.model.mobile.v1.AgentMaterialDraft
+	21, // 16: peers_touch.model.mobile.v1.AgentDraftPayload.request_snapshot:type_name -> peers_touch.model.agent.v1.ExecuteTurnRequest
+	7,  // 17: peers_touch.model.mobile.v1.AgentDraftPayload.queue_edit:type_name -> peers_touch.model.mobile.v1.AgentQueueEditDraft
+	21, // 18: peers_touch.model.mobile.v1.AgentDraftPayload.pending_request:type_name -> peers_touch.model.agent.v1.ExecuteTurnRequest
+	11, // 19: peers_touch.model.mobile.v1.AgentDraftPayload.decision_drafts:type_name -> peers_touch.model.mobile.v1.AgentDecisionDraft
+	10, // 20: peers_touch.model.mobile.v1.AgentDraftPayload.materials:type_name -> peers_touch.model.mobile.v1.AgentMaterialDraft
+	9,  // 21: peers_touch.model.mobile.v1.AgentDraftPayload.pending_model_change:type_name -> peers_touch.model.mobile.v1.AgentModelChangeDraft
+	18, // 22: peers_touch.model.mobile.v1.AgentModelChangeDraft.command:type_name -> peers_touch.model.agent.v1.AgentCommand
+	18, // 23: peers_touch.model.mobile.v1.AgentDecisionDraft.pending_command:type_name -> peers_touch.model.agent.v1.AgentCommand
+	12, // 24: peers_touch.model.mobile.v1.AgentViewCheckpoint.current:type_name -> peers_touch.model.mobile.v1.AgentViewLocation
+	12, // 25: peers_touch.model.mobile.v1.AgentViewCheckpoint.back_stack:type_name -> peers_touch.model.mobile.v1.AgentViewLocation
+	12, // 26: peers_touch.model.mobile.v1.AgentViewCheckpoint.management_origin:type_name -> peers_touch.model.mobile.v1.AgentViewLocation
+	12, // 27: peers_touch.model.mobile.v1.AgentViewCheckpoint.management_back_stack:type_name -> peers_touch.model.mobile.v1.AgentViewLocation
+	2,  // 28: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2.surface_kind:type_name -> peers_touch.model.mobile.v1.MobileDraftSurfaceKind
+	15, // 29: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2.updated_at:type_name -> google.protobuf.Timestamp
+	5,  // 30: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2.chat:type_name -> peers_touch.model.mobile.v1.ChatDraftPayload
+	6,  // 31: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2.moment:type_name -> peers_touch.model.mobile.v1.MomentDraftPayload
+	8,  // 32: peers_touch.model.mobile.v1.MobileDraftEnvelopeV2.agent:type_name -> peers_touch.model.mobile.v1.AgentDraftPayload
+	33, // [33:33] is the sub-list for method output_type
+	33, // [33:33] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_domain_mobile_reliability_proto_init() }
@@ -909,10 +1680,12 @@ func file_domain_mobile_reliability_proto_init() {
 	file_domain_mobile_reliability_proto_msgTypes[0].OneofWrappers = []any{
 		(*MobileDurableCommandEnvelopeV2_FriendRequest)(nil),
 		(*MobileDurableCommandEnvelopeV2_SocialRelationship)(nil),
+		(*MobileDurableCommandEnvelopeV2_Agent)(nil),
 	}
-	file_domain_mobile_reliability_proto_msgTypes[4].OneofWrappers = []any{
+	file_domain_mobile_reliability_proto_msgTypes[11].OneofWrappers = []any{
 		(*MobileDraftEnvelopeV2_Chat)(nil),
 		(*MobileDraftEnvelopeV2_Moment)(nil),
+		(*MobileDraftEnvelopeV2_Agent)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -920,7 +1693,7 @@ func file_domain_mobile_reliability_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_mobile_reliability_proto_rawDesc), len(file_domain_mobile_reliability_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   5,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

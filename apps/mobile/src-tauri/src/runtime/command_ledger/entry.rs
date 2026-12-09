@@ -2,6 +2,9 @@ use prost::Message;
 use sha2::{Digest, Sha256};
 
 use super::error::{LedgerError, LedgerErrorCode, LedgerResult};
+use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+    agent_command, AgentCommand,
+};
 use crate::runtime::reliability_proto::peers_touch::model::mobile::v1::{
     mobile_durable_command_envelope_v2, MobileDurableCommandEnvelopeV2,
     MobileDurableCommandErrorCode, MobileDurableCommandState,
@@ -410,6 +413,20 @@ fn decode_and_validate(
             validate_social_relationship(command, &envelope, scope)?;
             command.encode_to_vec()
         }
+        Some(mobile_durable_command_envelope_v2::Payload::Agent(command)) => {
+            let conversation_id = agent_command_scope(command)?;
+            if command.command_id != envelope.command_id
+                || envelope.ordering_key != format!("agent:{conversation_id}")
+            {
+                return Err(LedgerError::for_command(
+                    LedgerErrorCode::CommandConflict,
+                    "validate Agent command",
+                    &envelope.command_id,
+                    "original command or Conversation ordering identity differs",
+                ));
+            }
+            command.encode_to_vec()
+        }
         None => {
             return Err(LedgerError::for_command(
                 LedgerErrorCode::InvalidEnvelope,
@@ -442,6 +459,192 @@ fn decode_and_validate(
         envelope,
         payload_bytes,
     })
+}
+
+pub(crate) fn agent_command_scope(command: &AgentCommand) -> LedgerResult<&str> {
+    let (conversation_id, key): (&str, &str) = match command.request.as_ref() {
+        Some(agent_command::Request::Submit(request)) => {
+            (&request.conversation_id, &request.client_idempotency_key)
+        }
+        Some(agent_command::Request::Edit(request)) => {
+            (&request.conversation_id, &request.idempotency_key)
+        }
+        Some(agent_command::Request::Cancel(request)) => {
+            (&request.conversation_id, &request.idempotency_key)
+        }
+        Some(agent_command::Request::Control(request)) => {
+            (&request.conversation_id, &request.idempotency_key)
+        }
+        Some(agent_command::Request::Decision(decision)) => {
+            validate_identifier("turn_id", &decision.turn_id)?;
+            let request = decision.request.as_ref().ok_or_else(|| {
+                LedgerError::for_command(
+                    LedgerErrorCode::InvalidEnvelope,
+                    "validate Agent decision",
+                    &command.command_id,
+                    "original decision request is required",
+                )
+            })?;
+            for (field, value) in [
+                ("tool_call_id", &request.tool_call_id),
+                ("approval_id", &request.approval_id),
+                ("decision_id", &request.decision_id),
+            ] {
+                validate_identifier(field, value)?;
+            }
+            if request.payload_hash.len() != 64
+                || !request
+                    .payload_hash
+                    .bytes()
+                    .all(|byte| byte.is_ascii_hexdigit())
+            {
+                return Err(LedgerError::for_command(
+                    LedgerErrorCode::InvalidEnvelope,
+                    "validate Agent decision",
+                    &command.command_id,
+                    "canonical decision payload hash is required",
+                ));
+            }
+            (&decision.conversation_id, &request.idempotency_key)
+        }
+        Some(agent_command::Request::Create(creation)) => {
+            if creation
+                .request
+                .as_ref()
+                .is_none_or(|request| request.name.trim().is_empty())
+            {
+                return Err(LedgerError::for_command(
+                    LedgerErrorCode::InvalidEnvelope,
+                    "validate Agent creation",
+                    &command.command_id,
+                    "original Agent definition is required",
+                ));
+            }
+            ("agent-creation", creation.idempotency_key.as_str())
+        }
+        Some(agent_command::Request::Mutate(mutation)) => {
+            use crate::runtime::reliability_proto::peers_touch::model::agent::v1::agent_mutation_command::Request;
+            let id = match mutation.request.as_ref() {
+                Some(Request::Update(request))
+                    if request.version > 0 && request.version < i64::MAX =>
+                {
+                    &request.agent_id
+                }
+                Some(Request::Delete(request))
+                    if request.expected_scope_hash.len() == 64
+                        && request
+                            .expected_scope_hash
+                            .bytes()
+                            .all(|value| value.is_ascii_hexdigit()) =>
+                {
+                    &request.agent_id
+                }
+                Some(Request::Details(request))
+                    if request.expected_version > 0
+                        && request.expected_version < i64::MAX
+                        && (request.name.is_some()
+                            || request.description.is_some()
+                            || request.agent_config_prompt.is_some()) =>
+                {
+                    &request.agent_id
+                }
+                _ => {
+                    return Err(LedgerError::for_command(
+                        LedgerErrorCode::InvalidEnvelope,
+                        "validate Agent mutation",
+                        &command.command_id,
+                        "original CAS or reviewed deletion scope is required",
+                    ))
+                }
+            };
+            (id, &mutation.idempotency_key)
+        }
+        Some(agent_command::Request::Conversation(command)) => {
+            use crate::runtime::reliability_proto::peers_touch::model::agent::v1::conversation_command::Request;
+            let valid_version = |version: u64| version > 0 && version < i64::MAX as u64;
+            let id = match command.request.as_ref() {
+                Some(Request::Create(request)) if !request.agent_id.trim().is_empty() => {
+                    // Serialize creations for this Agent, not an invented Topic ID.
+                    request.agent_id.as_str()
+                }
+                Some(Request::Update(request)) if valid_version(request.expected_version) => {
+                    request.conversation_id.as_str()
+                }
+                Some(Request::Archive(request)) if valid_version(request.expected_version) => {
+                    request.conversation_id.as_str()
+                }
+                Some(Request::Restore(request)) if valid_version(request.expected_version) => {
+                    request.conversation_id.as_str()
+                }
+                Some(Request::Pin(request)) if valid_version(request.expected_version) => {
+                    request.conversation_id.as_str()
+                }
+                Some(Request::Reorder(request))
+                    if !request.targets.is_empty() && request.targets.len() <= 5000 =>
+                {
+                    let mut ids = std::collections::HashSet::new();
+                    for target in &request.targets {
+                        validate_identifier("conversation_id", &target.conversation_id)?;
+                        if !valid_version(target.expected_version)
+                            || !ids.insert(&target.conversation_id)
+                        {
+                            return Err(LedgerError::new(
+                                LedgerErrorCode::InvalidEnvelope,
+                                "validate Conversation placement",
+                                "complete unique original IDs and exact versions are required",
+                            ));
+                        }
+                    }
+                    "conversation-placement"
+                }
+                Some(Request::Delete(request))
+                    if !request.targets.is_empty() && request.targets.len() <= 200 =>
+                {
+                    let mut ids = std::collections::HashSet::new();
+                    for target in &request.targets {
+                        validate_identifier("conversation_id", &target.conversation_id)?;
+                        if !valid_version(target.expected_version)
+                            || !ids.insert(&target.conversation_id)
+                        {
+                            return Err(LedgerError::new(
+                                LedgerErrorCode::InvalidEnvelope,
+                                "validate Conversation deletion",
+                                "unique original IDs and exact versions are required",
+                            ));
+                        }
+                    }
+                    "conversation-deletion"
+                }
+                _ => {
+                    return Err(LedgerError::new(
+                        LedgerErrorCode::InvalidEnvelope,
+                        "validate Conversation command",
+                        "original request and exact revision are required",
+                    ))
+                }
+            };
+            (id, &command.idempotency_key)
+        }
+        None => {
+            return Err(LedgerError::for_command(
+                LedgerErrorCode::InvalidEnvelope,
+                "validate Agent command",
+                &command.command_id,
+                "original generated request is required",
+            ))
+        }
+    };
+    validate_identifier("conversation_id", conversation_id)?;
+    validate_identifier("command_id", &command.command_id)?;
+    if key != command.command_id {
+        return Err(LedgerError::for_command(
+            LedgerErrorCode::CommandConflict,
+            "validate Agent command",
+            &command.command_id,
+            "inner idempotency key differs",
+        ));
+    }
+    Ok(conversation_id)
 }
 
 fn validate_social_relationship(

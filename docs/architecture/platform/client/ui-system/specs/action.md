@@ -371,6 +371,12 @@ specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、
 
 合同 ID：`ui.spec.downloadbutton`。来源记录：[DownloadButton](../component-catalog.md#ui.family.downloadbutton)。
 
+Web `DownloadButton.appearance=inline/control` 默认 inline。control 在文件操作栏
+中复用 Button 的 quiet 轮廓、compact 密度和下载图标，保留具名 anchor 与
+`download` 文件名；availability 禁用时不携带可用 href，仍可聚焦读取原因。
+它与相邻 CopyButton / Share Button 对齐，不以文字链接混排成另一种动作。
+下载启动只代表浏览器接收请求，不代表原生写盘或系统分享完成。
+
 ### 意图、选择与边界
 
 导出或保存指定资源。附件保存、导出会话、报告下载。相邻选择：复制文本用 CopyAction；打开预览用 PreviewAction。

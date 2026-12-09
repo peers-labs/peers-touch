@@ -33,8 +33,13 @@ type preparedQueuedAdmission struct {
 func (s *TurnAdmissionService) prepareQueuedAdmission(
 	ctx context.Context, db *gorm.DB, actorID, conversationID string,
 ) (*preparedQueuedAdmission, error) {
-	if _, err := loadAdmissionConversation(db.WithContext(ctx), actorID, conversationID, ""); err != nil {
+	conversation, err := loadAdmissionConversation(db.WithContext(ctx), actorID, conversationID, "")
+	if err != nil {
 		return nil, err
+	}
+	if len(conversation.QueueControlBarrier) > 0 ||
+		(conversation.QueuePaused && conversation.QueueRunNextEntryID == "") {
+		return nil, nil
 	}
 	var active int64
 	if err := db.WithContext(ctx).Model(&persistence.AgentTurn{}).
@@ -47,11 +52,14 @@ func (s *TurnAdmissionService) prepareQueuedAdmission(
 		return nil, nil
 	}
 	prepared := &preparedQueuedAdmission{request: &model.ExecuteTurnRequest{}}
-	err := db.WithContext(ctx).Table("agent_turn_queue AS queue").Select("queue.*").
+	nextEntry := db.WithContext(ctx).Table("agent_turn_queue AS queue").Select("queue.*").
 		Joins("JOIN agent_conversations AS conversation ON conversation.id = queue.conversation_id").
 		Where("queue.conversation_id = ? AND queue.status = ? AND conversation.actor_ptid = ?",
-			conversationID, queueStatusPending, actorID).
-		Order("queue.queue_sequence ASC").First(&prepared.entry).Error
+			conversationID, queueStatusPending, actorID)
+	if conversation.QueueRunNextEntryID != "" {
+		nextEntry = nextEntry.Where("queue.id = ?", conversation.QueueRunNextEntryID)
+	}
+	err = nextEntry.Order("queue.queue_sequence ASC").First(&prepared.entry).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -119,40 +127,48 @@ func (s *TurnAdmissionService) EnqueueScheduled(
 		return nil, err
 	}
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		conversation, err := lockAdmissionConversation(tx, actorID, request.ConversationId, request.AgentId)
-		if err != nil {
-			return err
-		}
-		if replay, replayErr := findAdmissionReplay(tx, conversation, request.ClientIdempotencyKey, hash); replay != nil || replayErr != nil {
-			admission = replay
-			return replayErr
-		}
-		if err := validateSelectionAtAdmissionTx(tx, actorID, request, selection); err != nil {
-			return err
-		}
-		if err := validateScheduledBindings(tx, actorID, request.AgentId, bindings); err != nil {
-			return err
-		}
-		var pending int64
-		if err := tx.Model(&persistence.TurnQueueEntry{}).
-			Where("conversation_id = ? AND status = ?", conversation.ID, queueStatusPending).Count(&pending).Error; err != nil {
-			return err
-		}
-		frozen := proto.Clone(request).(*model.ExecuteTurnRequest)
-		frozen.Provider, frozen.Model = &selection.ProviderID, &selection.ModelID
-		frozen.ExecutionSelection = selection.execution()
-		frozenPayload, err := proto.MarshalOptions{Deterministic: true}.Marshal(frozen)
-		if err != nil {
-			return err
-		}
-		admission, err = s.enqueueTurnTx(tx, actorID, conversation, frozen, selection, hash,
-			frozenPayload, pending, s.now(), &queuedSchedulingScope{
-				sessionID: request.GetClientCapabilitySessionId(), authority: captured,
-				bindings: bindings,
-			})
+		admission, err = s.enqueueScheduledInTransaction(tx, actorID, request, selection, captured, bindings)
 		return err
 	})
 	return admission, err
+}
+
+// The schedule owner uses this original FIFO writer inside the occurrence-link
+// transaction. Model preflight must already have completed outside that lock.
+func (s *TurnAdmissionService) enqueueScheduledInTransaction(tx *gorm.DB, actorID string,
+	request *model.ExecuteTurnRequest, selection *TurnModelSelection, captured, bindings []byte) (*model.TurnAdmission, error) {
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(request)
+	if err != nil {
+		return nil, admissionInternal("encode scheduled queue input", err)
+	}
+	hash := sha256BytesHex(payload)
+	conversation, err := lockAdmissionConversation(tx, actorID, request.ConversationId, request.AgentId)
+	if err != nil {
+		return nil, err
+	}
+	if replay, err := findAdmissionReplay(tx, conversation, request.ClientIdempotencyKey, hash); replay != nil || err != nil {
+		return replay, err
+	}
+	if err := validateSelectionAtAdmissionTx(tx, actorID, request, selection); err != nil {
+		return nil, err
+	}
+	if err := validateScheduledBindings(tx, actorID, request.AgentId, bindings); err != nil {
+		return nil, err
+	}
+	var pending int64
+	if err := tx.Model(&persistence.TurnQueueEntry{}).
+		Where("conversation_id = ? AND status = ?", conversation.ID, queueStatusPending).Count(&pending).Error; err != nil {
+		return nil, err
+	}
+	frozen := proto.Clone(request).(*model.ExecuteTurnRequest)
+	frozen.Provider, frozen.Model = &selection.ProviderID, &selection.ModelID
+	frozen.ExecutionSelection = selection.execution()
+	frozenPayload, err := proto.MarshalOptions{Deterministic: true}.Marshal(frozen)
+	if err != nil {
+		return nil, err
+	}
+	return s.enqueueTurnTx(tx, actorID, conversation, frozen, selection, hash, frozenPayload, pending,
+		s.now(), &queuedSchedulingScope{sessionID: request.GetClientCapabilitySessionId(), authority: captured, bindings: bindings})
 }
 
 // enqueueTurnTx is the single FIFO writer for user and owned-resource inputs.

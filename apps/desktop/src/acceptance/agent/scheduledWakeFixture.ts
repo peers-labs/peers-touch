@@ -14,8 +14,8 @@ export async function prepareScheduledWakeFixture(input: { agentId: string; samp
     throw new Error('agent.acceptance.scheduledFixtureBindingConflict');
   }
   const prepared = [];
-  for (const toolName of ['scheduled_job.create', 'scheduled_job.list', 'scheduled_job.update',
-    'scheduled_job.cancel', 'scheduled_job.trigger']) {
+  for (const toolName of ['scheduled_job_create', 'scheduled_job_list', 'scheduled_job_update',
+    'scheduled_job_cancel', 'scheduled_job_trigger']) {
     const manifest = inventory.manifests.find(row => row.sourceInstanceId === toolName);
     if (!manifest) throw new Error('agent.acceptance.scheduledFixtureManifestMissing');
     prepared.push(await api.upsertAgentCapabilityBinding({

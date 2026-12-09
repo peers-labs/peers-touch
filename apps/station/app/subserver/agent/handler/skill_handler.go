@@ -16,7 +16,6 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // SkillHandlers exposes HTTP handlers for the skill subsystem.
@@ -48,7 +47,7 @@ func (h *SkillHandlers) HandleListSkills(ctx context.Context, req *model.ListSki
 		if cat != "" && !strings.EqualFold(manifests[i].Category, cat) {
 			continue
 		}
-		protoManifest := skillManifestToProto(&manifests[i])
+		protoManifest := service.SkillManifestModel(&manifests[i])
 		resources, resourceErr := h.skillService.ListSkillResources(
 			ctx, manifests[i].AgentID, manifests[i].SkillID, manifests[i].Version,
 		)
@@ -80,7 +79,7 @@ func (h *SkillHandlers) HandleGetSkill(ctx context.Context, req *model.GetSkillR
 		return nil, toHandlerError(err)
 	}
 
-	protoManifest := skillManifestToProto(manifest)
+	protoManifest := service.SkillManifestModel(manifest)
 	resources, err := h.skillService.ListSkillResources(
 		ctx, agentID, req.GetSkillId(), manifest.Version,
 	)
@@ -151,7 +150,7 @@ func (h *SkillHandlers) HandleInstallSkill(ctx context.Context, req *model.Insta
 	}
 	if scanResult != nil {
 		resp.Verdict = string(scanResult.Verdict)
-		resp.ScanResult = scanResultToProto(scanResult)
+		resp.ScanResult = service.SkillScanResultModel(scanResult)
 	} else {
 		resp.Verdict = "safe"
 	}
@@ -198,8 +197,8 @@ func (h *SkillHandlers) HandleUpdateSkill(ctx context.Context, req *model.Update
 	}
 
 	return &model.UpdateSkillResponse{
-		Skill:      skillManifestToProto(manifest),
-		ScanResult: scanResultToProto(scanResult),
+		Skill:      service.SkillManifestModel(manifest),
+		ScanResult: service.SkillScanResultModel(scanResult),
 		Success:    true,
 	}, nil
 }
@@ -221,71 +220,4 @@ func (h *SkillHandlers) HandleDeleteSkill(ctx context.Context, req *model.Delete
 	}
 
 	return &model.DeleteSkillResponse{Success: true}, nil
-}
-
-func skillManifestToProto(m *domain.SkillManifest) *model.SkillManifest {
-	if m == nil {
-		return nil
-	}
-	out := &model.SkillManifest{
-		SkillId:      m.SkillID,
-		AgentId:      m.AgentID,
-		Name:         m.Name,
-		Description:  m.Description,
-		Category:     m.Category,
-		Platforms:    append([]string(nil), m.Platforms...),
-		Content:      m.Content,
-		Source:       m.Source,
-		TrustLevel:   string(m.TrustLevel),
-		ScanVerdict:  string(m.ScanVerdict),
-		Version:      int32(m.Version),
-		Enabled:      m.Enabled,
-		OwnerPtid:    m.OwnerPtid,
-		LibraryScope: model.SkillLibraryScope_SKILL_LIBRARY_SCOPE_AGENT_PRIVATE,
-	}
-	if m.LibraryScope == "personal" {
-		out.LibraryScope = model.SkillLibraryScope_SKILL_LIBRARY_SCOPE_PERSONAL
-	}
-	if m.Conditions != nil {
-		out.Conditions = &model.SkillConditions{
-			FallbackForToolsets: append([]string(nil), m.Conditions.FallbackForToolsets...),
-			RequiresTools:       append([]string(nil), m.Conditions.RequiresTools...),
-		}
-	}
-	if !m.CreatedAt.IsZero() {
-		out.CreatedAt = timestamppb.New(m.CreatedAt)
-	}
-	if !m.UpdatedAt.IsZero() {
-		out.UpdatedAt = timestamppb.New(m.UpdatedAt)
-	}
-	return out
-}
-
-func scanResultToProto(s *domain.ScanResult) *model.SkillScanResult {
-	if s == nil {
-		return nil
-	}
-	out := &model.SkillScanResult{
-		SkillName:  s.SkillName,
-		Source:     s.Source,
-		TrustLevel: string(s.TrustLevel),
-		Verdict:    string(s.Verdict),
-		Summary:    s.Summary,
-	}
-	if !s.ScannedAt.IsZero() {
-		out.ScannedAt = timestamppb.New(s.ScannedAt)
-	}
-	for i := range s.Findings {
-		f := &s.Findings[i]
-		out.Findings = append(out.Findings, &model.SkillFinding{
-			PatternId:   f.PatternID,
-			Severity:    f.Severity,
-			Category:    f.Category,
-			File:        f.File,
-			Line:        int32(f.Line),
-			Match:       f.Match,
-			Description: f.Description,
-		})
-	}
-	return out
 }

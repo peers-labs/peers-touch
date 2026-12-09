@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -29,6 +30,7 @@ func openConversationAuthorityDB(t *testing.T, name string) *gorm.DB {
 		&persistence.TurnAttempt{},
 		&persistence.TurnEvent{},
 		&persistence.TurnQueueEntry{},
+		&persistence.RevisionCommand{},
 	); err != nil {
 		t.Fatalf("migrate conversation authority database: %v", err)
 	}
@@ -326,7 +328,7 @@ func TestTurnTextEventAndAssistantProjectionCommitAtomically(t *testing.T) {
 			"",
 			"",
 			"",
-			map[string]interface{}{"text": text},
+			map[string]interface{}{"text": text, "messageId": "caller-cannot-supply-identity"},
 			text,
 		); err != nil {
 			t.Fatalf("persist text projection: %v", err)
@@ -349,6 +351,26 @@ func TestTurnTextEventAndAssistantProjectionCommitAtomically(t *testing.T) {
 	if eventCount != 2 {
 		t.Fatalf("text event count = %d, want 2", eventCount)
 	}
+	assertTextMessageID := func(turnID, messageID string) {
+		t.Helper()
+		var rows []persistence.TurnEvent
+		if err := db.Where("turn_id = ? AND event_type = ?", turnID, "text").Find(&rows).Error; err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) == 0 {
+			t.Fatal("missing original text events")
+		}
+		for _, row := range rows {
+			var payload map[string]interface{}
+			if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
+				t.Fatal(err)
+			}
+			if payload["messageId"] != messageID {
+				t.Fatalf("text/message identity = %+v, want %s", payload, messageID)
+			}
+		}
+	}
+	assertTextMessageID(turn.ID, message.ID)
 	lazyTurn := persistence.AgentTurn{
 		ID: "turn-text-lazy", ConversationID: conversation.ID, AgentID: conversation.AgentID,
 		Status: string(domain.TurnStatusRunning), StartedAt: now,
@@ -388,6 +410,7 @@ func TestTurnTextEventAndAssistantProjectionCommitAtomically(t *testing.T) {
 		*lazyMessage.Content != "partial" {
 		t.Fatalf("lazy assistant projection = %+v", lazyMessage)
 	}
+	assertTextMessageID(lazyTurn.ID, lazyMessageID)
 
 	if err := db.Model(&projected).Update("status", "interrupted").Error; err != nil {
 		t.Fatal(err)

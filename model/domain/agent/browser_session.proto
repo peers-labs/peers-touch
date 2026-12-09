@@ -99,6 +99,9 @@ message UpdateBrowserSessionResponse {
 
 message ListBrowserSessionsRequest {
   string conversation_id = 1;
+  // Exact read of an original session, bounded to one metadata row. Empty
+  // retains the original Desktop inventory contract.
+  string session_id = 2;
 }
 
 message ListBrowserSessionsResponse {

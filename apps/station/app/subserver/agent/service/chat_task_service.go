@@ -172,6 +172,14 @@ func (s *ChatTaskService) TaskIDForConversation(ctx context.Context, actorPTID, 
 // TaskIDsForConversations batch-resolves canonical Chat task ids for
 // actor-owned conversations in one indexed query.
 func (s *ChatTaskService) TaskIDsForConversations(ctx context.Context, actorPTID string, conversationIDs []string) (map[string]string, error) {
+	db, err := s.getDB(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return taskIDsForConversationsTx(db.WithContext(ctx), actorPTID, conversationIDs)
+}
+
+func taskIDsForConversationsTx(db *gorm.DB, actorPTID string, conversationIDs []string) (map[string]string, error) {
 	result := make(map[string]string, len(conversationIDs))
 	ids := make([]string, 0, len(conversationIDs))
 	seen := make(map[string]struct{}, len(conversationIDs))
@@ -189,12 +197,8 @@ func (s *ChatTaskService) TaskIDsForConversations(ctx context.Context, actorPTID
 	if len(ids) == 0 {
 		return result, nil
 	}
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var rows []persistence.TaskRun
-	err = db.WithContext(ctx).
+	err := db.
 		Select("task_id", "conversation_id").
 		Where(
 			"surface = ? AND owner_actor_ptid = ? AND conversation_id IN ?",

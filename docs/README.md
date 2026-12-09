@@ -125,6 +125,10 @@ Search 当前真源：[封闭域 Search](./architecture/domains/search/README.md
 包含可操作工作台线框、完整旅程、模块/内部执行设计和交付路线；状态 proposed，
 原型模拟不代表生产能力已可用。
 
+待确认设计：[Mobile Agent](./architecture/platform/client/mobile/agent-capability-design.md)，
+定义移动端完整生命周期、导航候选、原业务 Owner 接线与失败恢复；状态 proposed，
+页面草图不代表正式原型或原生能力已交付。
+
 待确认设计：[Device Login Approval](./architecture/domains/identity/device-login-approval/README.md)
 定义凭据先行、登录卡等待、已登录设备审批的 claimant-first 登录模型与恢复短语兜底定位；
 当前为 draft，未登记架构模块 registry，不表示功能已实现。

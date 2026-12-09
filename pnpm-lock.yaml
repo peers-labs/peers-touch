@@ -321,6 +321,9 @@ importers:
       '@peers-touch/ui':
         specifier: workspace:*
         version: link:../../packages/ui/web
+      '@peers-touch/ui-composite':
+        specifier: workspace:*
+        version: link:../../packages/ui/composite
       '@tauri-apps/api':
         specifier: 2.12.4
         version: 2.12.4
@@ -1144,6 +1147,9 @@ importers:
       '@peers-touch/ui':
         specifier: workspace:*
         version: link:../../../ui/web
+      '@peers-touch/ui-composite':
+        specifier: workspace:*
+        version: link:../../../ui/composite
       lucide-react:
         specifier: ^0.577.0
         version: 0.577.0(react@19.2.8)
@@ -1169,6 +1175,9 @@ importers:
       vite:
         specifier: ^7.3.1
         version: 7.3.6(@types/node@24.13.3)(jiti@2.7.0)(terser@5.49.0)(yaml@2.9.1)
+      vitest:
+        specifier: ^4.0.18
+        version: 4.1.10(@types/node@24.13.3)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.13.3)(jiti@2.7.0)(terser@5.49.0)(yaml@2.9.1))
 
   packages/prototypes/portal:
     dependencies:

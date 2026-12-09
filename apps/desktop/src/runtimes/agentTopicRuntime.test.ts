@@ -328,11 +328,26 @@ describe('agentTopicRuntime', () => {
     { stationPeerId: 'other-station' },
     { sessionEpoch: 0 },
     { agentId: 'other-agent' },
-    { conversationId: 'other-topic' },
   ])('ignores invalidation outside the current projection: %j', (other) => {
     agentTopicRuntime.install?.();
     invalidateTopic(other);
     expect(loadTopicsForAgent).not.toHaveBeenCalled();
+  });
+
+  it('refreshes another Topic of the selected Agent without changing the current reading', async () => {
+    agentTopicRuntime.install?.();
+    invalidateTopic({ conversationId: 'other-topic' });
+    await vi.waitFor(() => expect(loadTopicsForAgent).toHaveBeenCalledWith(selectedAgent.id, 'turn-event'));
+    expect(selectSession).not.toHaveBeenCalled();
+  });
+
+  it('refreshes another Agent without selecting its Topic or reading its messages', async () => {
+    agentState.agents = [selectedAgent, { id: 'agent-7', name: 'Seventh Agent' }];
+    agentTopicRuntime.install?.();
+    invalidateTopic({ agentId: 'agent-7', conversationId: 'other-topic' });
+    await vi.waitFor(() => expect(loadTopicsForAgent).toHaveBeenCalledWith('agent-7', 'turn-event'));
+    expect(selectSession).not.toHaveBeenCalled();
+    expect(syncMessages).not.toHaveBeenCalled();
   });
 
   it('ignores retired callbacks after teardown and retains periodic missed-event recovery', async () => {

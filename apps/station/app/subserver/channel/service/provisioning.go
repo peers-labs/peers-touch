@@ -159,7 +159,6 @@ func (c *ProvisioningCoordinator) Start(
 		ReleaseVersionID: job.ReleaseVersionID,
 		ExistingApp:      job.AppMode == "existing",
 		AvatarDataURL:    job.AvatarDataURL, AvatarURL: job.AvatarURL,
-
 		LoginSession: savedLogin,
 		OnAccount: func(raw []byte, accountRegion string) error {
 			saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

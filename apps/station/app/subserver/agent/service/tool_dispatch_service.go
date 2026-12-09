@@ -3600,38 +3600,7 @@ func (s *ToolDispatchService) recordStationToolExecutionReceipt(
 	}
 	now := s.now()
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var current persistence.ToolCall
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("actor_id = ? AND tool_call_id = ?", claim.ActorID, claim.ToolCallID).
-			First(&current).Error; err != nil {
-			return notFoundToolError("Station tool call", err)
-		}
-		if current.ExecutionOwner != persistence.ToolOwnerStation ||
-			current.Status != persistence.ToolCallStatusPrepared ||
-			current.ExecutionClaimID != claim.ExecutionClaimID ||
-			current.FencingToken != claim.FencingToken ||
-			current.PayloadHash != claim.PayloadHash {
-			return invalidToolState("Station tool execution claim is stale")
-		}
-		if current.StationReceiptStatus != "" {
-			if current.StationReceiptStatus != receipt.status ||
-				current.StationReceiptPayloadHash != receipt.payloadHash ||
-				current.StationReceiptErrorCode != receipt.errorCode ||
-				!bytes.Equal(current.StationReceiptResult, receipt.boundedResult) {
-				return idempotencyToolError("Station tool receipt payload mismatch")
-			}
-			return nil
-		}
-		if current.StationEffectStartedAt == nil {
-			current.StationEffectStartedAt = &now
-		}
-		current.StationReceiptStatus = receipt.status
-		current.StationReceiptPayloadHash = receipt.payloadHash
-		current.StationReceiptResult = append([]byte(nil), receipt.boundedResult...)
-		current.StationReceiptErrorCode = receipt.errorCode
-		current.StationReceiptCommittedAt = &now
-		current.UpdatedAt = now
-		return tx.Save(&current).Error
+		return recordStationToolExecutionReceiptTx(tx, claim, receipt, now)
 	})
 	if err != nil {
 		return nil, err
@@ -3642,6 +3611,45 @@ func (s *ToolDispatchService) recordStationToolExecutionReceipt(
 	claim.StationReceiptErrorCode = receipt.errorCode
 	claim.StationReceiptCommittedAt = &now
 	return receipt, nil
+}
+
+// The original receipt writer also participates in resource-owner transactions.
+// It records the effect only; result settlement and continuation stay here.
+func recordStationToolExecutionReceiptTx(
+	tx *gorm.DB, claim *persistence.ToolCall, receipt *stationToolExecutionReceipt, now time.Time,
+) error {
+	var current persistence.ToolCall
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("actor_id = ? AND tool_call_id = ?", claim.ActorID, claim.ToolCallID).
+		First(&current).Error; err != nil {
+		return notFoundToolError("Station tool call", err)
+	}
+	if current.ExecutionOwner != persistence.ToolOwnerStation ||
+		current.Status != persistence.ToolCallStatusPrepared ||
+		current.ExecutionClaimID != claim.ExecutionClaimID ||
+		current.FencingToken != claim.FencingToken ||
+		current.PayloadHash != claim.PayloadHash {
+		return invalidToolState("Station tool execution claim is stale")
+	}
+	if current.StationReceiptStatus != "" {
+		if current.StationReceiptStatus != receipt.status ||
+			current.StationReceiptPayloadHash != receipt.payloadHash ||
+			current.StationReceiptErrorCode != receipt.errorCode ||
+			!bytes.Equal(current.StationReceiptResult, receipt.boundedResult) {
+			return idempotencyToolError("Station tool receipt payload mismatch")
+		}
+		return nil
+	}
+	if current.StationEffectStartedAt == nil {
+		current.StationEffectStartedAt = &now
+	}
+	current.StationReceiptStatus = receipt.status
+	current.StationReceiptPayloadHash = receipt.payloadHash
+	current.StationReceiptResult = append([]byte(nil), receipt.boundedResult...)
+	current.StationReceiptErrorCode = receipt.errorCode
+	current.StationReceiptCommittedAt = &now
+	current.UpdatedAt = now
+	return tx.Save(&current).Error
 }
 
 // CompleteStationToolExecution commits the authoritative result and batch
@@ -3909,6 +3917,13 @@ func (s *ToolDispatchService) proposeCallTx(
 		UpdatedAt:              now,
 	}
 	var question clarificationQuestion
+	if contract, exists := builtinContracts[call.ToolName]; exists &&
+		contract.ReplayPolicy == "with_external_idempotency" &&
+		(authorization.ExecutionOwner == model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION ||
+			authorization.ExecutionOwner == model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY) {
+		row.ReplayPolicy = int32(model.ClientExecutionReplayPolicy_CLIENT_EXECUTION_REPLAY_POLICY_WITH_EXTERNAL_IDEMPOTENCY)
+		row.ExternalIdempotencyKey = stationResourceCommandKey(proposal.ActorID, call.ToolCallID)
+	}
 	if call.ToolName == clarificationToolName && json.Unmarshal(boundedArguments, &question) == nil &&
 		question.Browser != nil && policy == ToolPolicyManual {
 		// The human wait is durable and does not expire with the two-minute

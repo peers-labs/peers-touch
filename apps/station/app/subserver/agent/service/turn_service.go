@@ -161,6 +161,7 @@ type TurnEvent struct {
 	AgentID           string            `json:"agentId,omitempty"`
 	Stage             string            `json:"stage,omitempty"`
 	Text              string            `json:"text,omitempty"`
+	MessageID         string            `json:"messageId,omitempty"`
 	ToolCallID        string            `json:"toolCallId,omitempty"`
 	ToolName          string            `json:"toolName,omitempty"`
 	Arguments         string            `json:"arguments,omitempty"`
@@ -687,6 +688,9 @@ func (s *TurnService) RunTurnQueueWorker(ctx context.Context) {
 }
 
 func (s *TurnService) drainQueuedTurns(ctx context.Context) error {
+	if err := s.turnAdmission.ReconcilePendingQueueControls(ctx); err != nil {
+		logger.Warnf(ctx, "queue control confirmation pending: %v", err)
+	}
 	if terminal := s.turnAdmission.terminalSessions; terminal != nil {
 		if err := terminal.ReconcileProcessNotifications(ctx); err != nil {
 			return err
@@ -1262,6 +1266,9 @@ func (s *TurnService) emitTurnEvent(ctx context.Context, config *TurnConfig, tur
 			)
 			if err == nil && config.AssistantMessageID == "" {
 				config.AssistantMessageID = assistantMessageID
+			}
+			if err == nil {
+				event.MessageID = assistantMessageID
 			}
 		} else {
 			seq, err = s.convService.PersistTurnAttemptEvent(
@@ -4945,6 +4952,10 @@ func (s *TurnService) executeStationToolClaim(ctx context.Context, claim *persis
 			return err
 		}
 	}
+	// R-07 tuple barrier runs for every Station claim, including turnless
+	// Session hooks; the pinned-authority check above is the only step gated
+	// by !sessionHook. The interrupt/budget tail and the capability gate are
+	// owned by the single claim path below.
 	interrupted, err = s.toolDispatch.reachAcceptanceTupleBarrier(
 		ctx,
 		claim.ActorID,

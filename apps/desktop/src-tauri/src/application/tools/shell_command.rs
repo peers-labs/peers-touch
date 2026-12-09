@@ -1,5 +1,6 @@
 use super::filesystem::execute_workspace_list;
-use super::shell_process::{spawn_shell, ExecutionControl};
+use super::shell_process::spawn_shell;
+use client_capability_core::control::ExecutionControl;
 use super::workspace_path::workspace_base;
 use super::{
     required_string, ShellMode, ToolError, FULL_ACCESS_SHELL_TIMEOUT_MS, SHELL_TIMEOUT_MS,

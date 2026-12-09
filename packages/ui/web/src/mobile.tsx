@@ -10,6 +10,7 @@
  *   - geometry is token-driven and safe-area aware.
  */
 import type { HTMLAttributes, ReactNode } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Badge } from './feedback';
 import { IconButton } from './actions';
 import type { IconId } from '@peers-touch/ui-assets';
@@ -101,25 +102,56 @@ export function MobileStatusBar({
 }
 
 /* ── Navigation bar (pushed secondary pages) ─────────────────────────────
- * Back on the left, a single centered title, optional trailing actions. */
+ * Back on the left, an explicit title track, optional trailing actions. */
 export interface MobileNavBarProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   title: ReactNode;
   onBack?: () => void;
   /** Localized accessible label for the back control; supplied by the caller. */
   backLabel: string;
   actions?: ReactNode;
+  titleAlign?: 'center' | 'start';
+  /** Translucent material is for a header over the same scrolling reading plane. */
+  appearance?: 'plain' | 'translucent';
+  density?: 'comfortable' | 'compact';
 }
-export function MobileNavBar({ title, onBack, backLabel, actions, className = '', ...props }: MobileNavBarProps) {
+export function MobileNavBar({
+  title, onBack, backLabel, actions, titleAlign = 'center', appearance = 'plain', density = 'compact', className = '', ...props
+}: MobileNavBarProps) {
+  const headerRef = useRef<HTMLElement>(null);
+  const leadingRef = useRef<HTMLSpanElement>(null);
+  const trailingRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const header = headerRef.current, leading = leadingRef.current, trailing = trailingRef.current;
+    if (!header || !leading || !trailing || titleAlign !== 'center') return;
+    // Measure shrink-wrapped content, never the reserved grid tracks. Equal
+    // tracks center the title on the whole bar even with unequal action counts.
+    const measure = () => {
+      const width = Math.max(leading.getBoundingClientRect().width, trailing.getBoundingClientRect().width);
+      header.style.setProperty('--pt-mobile-navbar-side-size', `${width}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(leading);
+    observer.observe(trailing);
+    return () => {
+      observer.disconnect();
+      header.style.removeProperty('--pt-mobile-navbar-side-size');
+    };
+  }, [titleAlign]);
   return (
-    <header {...props} className={`pt-mobile-navbar ${className}`}>
+    <header {...props} ref={headerRef} className={`pt-mobile-navbar ${className}`} data-title-align={titleAlign} data-appearance={appearance} data-density={density}>
       <span className="pt-mobile-navbar-side">
-        {onBack && (
-          <IconButton actionId="mobile.nav.back" iconId="chevron-left" iconSize={22}
-            label={backLabel} emphasis="quiet" onActivate={onBack} />
-        )}
+        <span ref={leadingRef} className="pt-mobile-navbar-side-content">
+          {onBack && (
+            <IconButton actionId="mobile.nav.back" iconId="chevron-left" iconSize={22}
+              label={backLabel} emphasis="quiet" onActivate={onBack} />
+          )}
+        </span>
       </span>
       <h1 className="pt-mobile-navbar-title">{title}</h1>
-      <span className="pt-mobile-navbar-side pt-mobile-navbar-actions">{actions}</span>
+      <span className="pt-mobile-navbar-side pt-mobile-navbar-actions">
+        <span ref={trailingRef} className="pt-mobile-navbar-side-content">{actions}</span>
+      </span>
     </header>
   );
 }

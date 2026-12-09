@@ -13,7 +13,7 @@ Desktop 消费原 Notification 通道，恢复运行中的窗口并打开对应�
 | 对象或动作 | 唯一负责人 | 实现入口 |
 | --- | --- | --- |
 | 任务、到点计算、occurrence claim、运行恢复 | Station ScheduledJob | `scheduled_job_service.go` |
-| Agent 工具发现与处理 | 原 Tool Registry | `scheduled_job_tools.go`、工具目录 |
+| Agent 工具发现与处理 | 原 Tool Registry | `scheduled_job_management_tool.go`、工具目录 |
 | 每次调度写入批准或拒绝 | 原 ToolDispatch | `ToolDecisionCommand`、`/agent/tool/decision` |
 | 队列顺序、预算、模型和权限、实际 Turn | 原 TurnAdmission / Turn kernel | `turn_admission_queue.go`、`turn_service.go` |
 | 设备身份与目录授权、沙箱生命周期 | 原能力租约与 workspace owner | `tool_dispatch_queue_authority.go`、`scheduled_job_scope.go` |
@@ -26,7 +26,8 @@ Desktop 的 `agent_scheduler` 仍是 Station 代理，不保存本地任务。
 
 ## 创建和批准
 
-Agent 调用 `scheduled_job.create/list/update/cancel/trigger`。写工具在原
+Agent 调用 `scheduled_job_create/list/get/runs/update/pause/resume/cancel/trigger`
+这一组工具目录中的规范名称，例如 `scheduled_job_create`、`scheduled_job_cancel`。写工具在原
 ToolDispatch 中强制逐次 MANUAL，AUTO 绑定不能跳过确认，DENY 继续拒绝。
 ToolCall 的规范化参数供原确认卡显示名称、时刻、时区、指令和会话。
 用户的原决定经 revision、幂等与参数校验提交；只有原 Station worker 消费

@@ -516,10 +516,49 @@ impl PublicFeedStore {
         Ok(pending)
     }
 
+    /// Read one original immutable command, verifying the retained signed event
+    /// and current head. This read cannot advance or resubmit the journal.
+    pub fn command_status(&self, actor: &str, root: &[u8], command: &str)
+        -> Result<Option<(FeedEvent, bool)>, String> {
+        if command.is_empty() || command.len() > 128 || command.trim() != command {
+            return Err("FEED_INVALID".into());
+        }
+        let bundle = self.authorization(actor, root)?.ok_or("FEED_WRITER_NOT_AUTHORIZED")?;
+        let grant = bundle.writer_grant.as_ref().ok_or("FEED_INVALID")?;
+        let head = self.head(actor)?;
+        let row: Option<(u64, Vec<u8>, bool)> = self.connection.query_row(
+            "SELECT sequence, event, confirmed FROM social_feed_journal WHERE actor=?1 AND chain=?2 AND command_id=?3",
+            params![actor, feed::PUBLIC_CHAIN_ID, command], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional().map_err(|e| e.to_string())?;
+        let Some((sequence, wire, confirmed)) = row else { return Ok(None); };
+        let event: FeedEvent = feed::decode_canonical(&wire).map_err(|e| e.to_string())?;
+        feed::verify_event(&event, grant).map_err(|e| e.to_string())?;
+        let statement = event.statement.as_ref().ok_or("FEED_INVALID")?;
+        if statement.sequence != sequence || statement.actor_ptid != actor
+            || statement.chain_id != feed::PUBLIC_CHAIN_ID
+            || (confirmed && sequence > head.sequence)
+        {
+            return Err("FEED_INVALID".into());
+        }
+        if !confirmed { feed::advance_head(&head, &event).map_err(|e| e.to_string())?; }
+        Ok(Some((event, confirmed)))
+    }
+
     /// A timeout leaves this exact signed event pending. A later command may
     /// not allocate its sequence until that event receives a verified ACK.
     pub fn stage(&mut self, actor: &str, root: &[u8], command: &str,
         kind: i32, payload: &FeedPayload, now: i64, writer: &Keypair) -> Result<FeedBundle, String> {
+        self.stage_with_admission(actor, root, command, kind, payload, now, writer, None, &mut || Ok(()))
+    }
+
+    /// The original journal owns CAS, signing and durable intent. A retained
+    /// command is immutable and may be read after later events; a new command
+    /// must match the observed verified head before its admission callback.
+    pub fn stage_with_admission(&mut self, actor: &str, root: &[u8], command: &str,
+        kind: i32, payload: &FeedPayload, now: i64, writer: &Keypair,
+        expected: Option<(u64, &[u8])>,
+        admit: &mut dyn FnMut() -> Result<(), String>,
+    ) -> Result<FeedBundle, String> {
         if command.is_empty() || command.len() > 128 || command.trim() != command {
             return Err("FEED_INVALID".into());
         }
@@ -547,6 +586,11 @@ impl PublicFeedStore {
             bundle.events.push(event);
             return Ok(bundle);
         }
+        if let Some((sequence, hash)) = expected {
+            if hash.len() != 32 || sequence != head.sequence || hash != head.event_hash {
+                return Err("FEED_REVISION_CONFLICT".into());
+            }
+        }
         let pending: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM social_feed_journal WHERE actor=?1 AND chain=?2 AND confirmed=0)",
             params![actor, feed::PUBLIC_CHAIN_ID], |r| r.get(0)).map_err(|e| e.to_string())?;
@@ -568,6 +612,7 @@ impl PublicFeedStore {
         }
         replay.observe(&event).map_err(|e| e.to_string())?;
         drop(query);
+        admit()?;
         tx.execute("INSERT INTO social_feed_journal VALUES (?1,?2,?3,?4,?5,0)",
             params![actor, feed::PUBLIC_CHAIN_ID, event.statement.as_ref().ok_or("FEED_INVALID")?.sequence as i64,
                 command, event.encode_to_vec()]).map_err(|e| e.to_string())?;
@@ -781,6 +826,94 @@ mod tests {
         store.confirm(actor, &root, "command", &head).unwrap();
         let second = store.stage(actor, &root, "next", 4, &payload, 1700000000999, &writer).unwrap();
         assert_eq!(second.events[0].statement.as_ref().unwrap().sequence, 2);
+    }
+
+    #[test]
+    fn approved_head_cas_and_cancel_refuse_before_durable_signed_intent() {
+        let (mut store, bundle, root, writer) = fixture();
+        let actor = "ptid:test:alice";
+        store.initialize(bundle.genesis.as_ref().unwrap(), bundle.writer_grant.as_ref().unwrap(), actor, &root).unwrap();
+        let payload: FeedPayload = feed::decode_canonical(&bundle.events[0].payload).unwrap();
+        let head = store.head(actor).unwrap();
+        let mut attempts = 0;
+        assert_eq!(store.stage_with_admission(actor, &root, "stale", 4, &payload, 1700000000000, &writer,
+            Some((head.sequence + 1, &head.event_hash)), &mut || { attempts += 1; Ok(()) }).unwrap_err(),
+            "FEED_REVISION_CONFLICT");
+        let mut wrong_hash = head.event_hash.clone();
+        wrong_hash[0] ^= 1;
+        assert_eq!(store.stage_with_admission(actor, &root, "wrong-hash", 4, &payload, 1700000000000, &writer,
+            Some((head.sequence, &wrong_hash)), &mut || { attempts += 1; Ok(()) }).unwrap_err(),
+            "FEED_REVISION_CONFLICT");
+        assert_eq!(attempts, 0);
+        assert_eq!(store.stage_with_admission(actor, &root, "cancelled", 4, &payload, 1700000000000, &writer,
+            Some((head.sequence, &head.event_hash)), &mut || Err("stopped".into())).unwrap_err(), "stopped");
+        assert!(store.pending(actor, &root).unwrap().is_empty());
+        assert!(store.command_status(actor, &root, "cancelled").unwrap().is_none());
+        assert_eq!(store.head(actor).unwrap(), head);
+        let signed = store.stage_with_admission(actor, &root, "accepted", 4, &payload, 1700000000000, &writer,
+            Some((head.sequence, &head.event_hash)), &mut || { attempts += 1; Ok(()) }).unwrap();
+        assert_eq!(attempts, 1);
+        assert_eq!(store.command_status(actor, &root, "accepted").unwrap(), Some((signed.events[0].clone(), false)));
+        assert!(store.command_status(actor, &[8;32], "accepted").is_err());
+    }
+
+    #[test]
+    fn lost_ack_reopen_and_later_ui_event_keep_exact_original_command() {
+        let (_, bundle, root, writer) = fixture();
+        let actor = "ptid:test:alice";
+        let path = std::env::temp_dir().join(format!("peers-feed-command-{}-{}.sqlite",
+            std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let open = || {
+            let connection = Connection::open(&path).unwrap();
+            connection.pragma_update(None, "key", "original-feed-test-key").unwrap();
+            PublicFeedStore::from_connection(connection).unwrap()
+        };
+        let mut store = open();
+        store.initialize(bundle.genesis.as_ref().unwrap(), bundle.writer_grant.as_ref().unwrap(), actor, &root).unwrap();
+        let payload: FeedPayload = feed::decode_canonical(&bundle.events[0].payload).unwrap();
+        let initial = store.head(actor).unwrap();
+        let signed = store.stage_with_admission(actor, &root, "agent-command", 4, &payload, 1700000000000, &writer,
+            Some((initial.sequence, &initial.event_hash)), &mut || Ok(())).unwrap();
+        let committed = feed::advance_head(&initial, &signed.events[0]).unwrap();
+        drop(store);
+        let mut reopened = open();
+        assert_eq!(reopened.command_status(actor, &root, "agent-command").unwrap(), Some((signed.events[0].clone(), false)));
+        let recovered = reopened.stage_with_admission(actor, &root, "agent-command", 4, &payload, 1700000000999, &writer,
+            Some((initial.sequence, &initial.event_hash)), &mut || panic!("recovery cannot allocate another event")).unwrap();
+        assert_eq!(recovered, signed);
+        reopened.confirm(actor, &root, "agent-command", &committed).unwrap();
+        let later = reopened.stage(actor, &root, "ordinary-ui", 4, &payload, 1700000001999, &writer).unwrap();
+        let latest = feed::advance_head(&committed, &later.events[0]).unwrap();
+        reopened.confirm(actor, &root, "ordinary-ui", &latest).unwrap();
+        let old = reopened.stage_with_admission(actor, &root, "agent-command", 4, &payload, 1700000002999, &writer,
+            Some((initial.sequence, &initial.event_hash)), &mut || panic!("replay cannot modify the later UI event")).unwrap();
+        assert_eq!(old, signed);
+        assert_eq!(reopened.head(actor).unwrap(), latest);
+        assert_eq!(reopened.command_status(actor, &root, "agent-command").unwrap(), Some((signed.events[0].clone(), true)));
+        let mut changed = payload.clone();
+        if let Some(feed_payload::Mutation::Reaction(reaction)) = &mut changed.mutation { reaction.reaction_kind += 1; }
+        assert_eq!(reopened.stage_with_admission(actor, &root, "agent-command", 4, &changed, 1700000002999, &writer,
+            Some((initial.sequence, &initial.event_hash)), &mut || panic!("changed input must refuse")).unwrap_err(),
+            "FEED_COMMAND_CONFLICT");
+        drop(reopened);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn command_readback_rejects_tampering_and_cannot_advance_or_publish() {
+        let (mut store, bundle, root, writer) = fixture();
+        let actor = "ptid:test:alice";
+        store.initialize(bundle.genesis.as_ref().unwrap(), bundle.writer_grant.as_ref().unwrap(), actor, &root).unwrap();
+        let payload: FeedPayload = feed::decode_canonical(&bundle.events[0].payload).unwrap();
+        store.stage(actor, &root, "command", 4, &payload, 1700000000000, &writer).unwrap();
+        let initial = store.head(actor).unwrap();
+        assert!(!store.command_status(actor, &root, "command").unwrap().unwrap().1);
+        assert_eq!(store.head(actor).unwrap(), initial);
+        assert!(store.command_status("ptid:test:bob", &root, "command").is_err());
+        store.connection.execute("UPDATE social_feed_journal SET confirmed=1 WHERE command_id='command'", []).unwrap();
+        assert!(store.command_status(actor, &root, "command").is_err());
+        store.connection.execute("UPDATE social_feed_journal SET confirmed=0,event=x'0001' WHERE command_id='command'", []).unwrap();
+        assert!(store.command_status(actor, &root, "command").is_err());
     }
 
     #[test]

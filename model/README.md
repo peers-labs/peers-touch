@@ -53,6 +53,12 @@ Desktop and Mobile. Kotlin/Swift native plugins generate bindings only for a
 typed OS capability contract that directly requires them; they do not maintain
 parallel Mobile business models.
 
+Agent reliability envelopes live in `domain/agent/agent_command.proto` and
+compose original Turn and ToolApprovalDecision contracts without circular
+imports. `make model-gen MODEL_DOMAIN=agent` regenerates all Go/Desktop/Mobile
+consumers; Mobile's Rust build compiles the same source family. The Mobile
+reliability contract imports this envelope rather than defining another command.
+
 ## Requirements
 
 - `protoc` (Protocol Buffer Compiler)

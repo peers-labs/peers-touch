@@ -113,6 +113,20 @@ impl<R: DirectOutboundRepository> DirectOutboundPreparer<R> {
         intent: &DirectSendIntent<'_>,
         bootstraps: &[DirectSessionBootstrap],
     ) -> Result<ChatCommand, String> {
+        self.prepare_send_with_commit(plan, intent, bootstraps, |commit| {
+            self.store.persist_direct_outbound_send(commit)
+        })
+    }
+
+    /// Keep encryption and ratchet preparation shared while the native owner
+    /// binds its publication admission to the original atomic store commit.
+    pub fn prepare_send_with_commit(
+        &self,
+        plan: &PrepareConversationCommandResponse,
+        intent: &DirectSendIntent<'_>,
+        bootstraps: &[DirectSessionBootstrap],
+        publish: impl FnOnce(&DirectOutboundSendCommit<'_>) -> Result<(), String>,
+    ) -> Result<ChatCommand, String> {
         validate_send_context(plan, intent, &self.endpoint)?;
         self.store.validate_sender_attachments_ready(
             intent.conversation_id,
@@ -129,8 +143,7 @@ impl<R: DirectOutboundRepository> DirectOutboundPreparer<R> {
         let session_advances =
             build_session_advances(previous_sessions, fan_out.advanced_sessions, session_inits)?;
         let required_device_count = plan_required_recipient_count(plan, &self.endpoint.ptid)?;
-        self.store
-            .persist_direct_outbound_send(&DirectOutboundSendCommit {
+        publish(&DirectOutboundSendCommit {
                 command_bytes: &command_bytes,
                 expected_authority_sequence: plan.authority_sequence,
                 expected_authority_hash: &plan.authority_hash,

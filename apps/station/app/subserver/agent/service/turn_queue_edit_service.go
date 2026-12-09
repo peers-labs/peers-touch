@@ -19,8 +19,8 @@ import (
 
 const editQueuedTurnCommand = "edit_queued_turn"
 
-// Edit changes only the text of an existing pending request. Admission identity,
-// attachments, lease, Turn identity and FIFO sequence remain owned by enqueue.
+// Edit changes the committed pending request. Admission identity, lease,
+// Turn identity and FIFO sequence remain owned by enqueue.
 // Cancel and promotion serialize through the same Conversation row.
 func (s *TurnAdmissionService) Edit(
 	ctx context.Context,
@@ -31,7 +31,7 @@ func (s *TurnAdmissionService) Edit(
 	if actorID == "" || request == nil ||
 		strings.TrimSpace(request.GetConversationId()) == "" ||
 		strings.TrimSpace(request.GetQueueEntryId()) == "" ||
-		strings.TrimSpace(request.GetUserInput()) == "" ||
+		(request.GetRequestSnapshot() == nil && strings.TrimSpace(request.GetUserInput()) == "") ||
 		strings.TrimSpace(request.GetIdempotencyKey()) == "" ||
 		request.GetExpectedEntryRevision() == 0 ||
 		request.GetExpectedConversationVersion() == 0 {
@@ -65,6 +65,9 @@ func (s *TurnAdmissionService) Edit(
 		if conversation.Status != string(domain.ConversationStatusActive) {
 			return errcode.NewLifecycleTerminalMutation(conversation.ID, conversation.Status)
 		}
+		if err := requireQueueMutable(&conversation); err != nil {
+			return err
+		}
 		var entry persistence.TurnQueueEntry
 		if err := tx.Where("id = ? AND conversation_id = ? AND ptid = ?",
 			request.GetQueueEntryId(), conversation.ID, actorID).First(&entry).Error; err != nil {
@@ -88,16 +91,52 @@ func (s *TurnAdmissionService) Edit(
 			return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
 				"process observations have immutable input and cannot be edited as user text", nil)
 		}
-		input.UserInput = request.GetUserInput()
+		if len(entry.ScheduledBindingAuthority) > 0 {
+			return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+				"scheduled occurrences have immutable input and cannot be edited as user text", nil)
+		}
+		selectionSource := ""
+		if replacement := request.GetRequestSnapshot(); replacement != nil {
+			if err := replaceQueuedRequest(&input, replacement); err != nil {
+				return err
+			}
+			if strings.TrimSpace(input.UserInput) == "" && len(input.Attachments) == 0 {
+				return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "request is empty", nil)
+			}
+			if s.requestPreflight == nil {
+				return queueControlConflict()
+			}
+			selection, err := s.requestPreflight(ctx, actorID, &input)
+			if err != nil {
+				return err
+			}
+			if err := selection.validate(); err != nil {
+				return err
+			}
+			if err := validateSelectionAtAdmissionTx(tx, actorID, &input, selection); err != nil {
+				return err
+			}
+			input.Provider = &selection.ProviderID
+			input.Model = &selection.ModelID
+			selectionSource = selection.Source
+		} else {
+			input.UserInput = request.GetUserInput()
+		}
 		nextPayload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&input)
 		if err != nil {
 			return admissionInternal("encode edited queued turn", err)
 		}
 		now := s.now()
+		turnUpdates := map[string]interface{}{"user_input": input.GetUserInput()}
+		if selectionSource != "" {
+			turnUpdates["admitted_provider_id"] = input.GetProvider()
+			turnUpdates["admitted_model_id"] = input.GetModel()
+			turnUpdates["admitted_selection_source"] = selectionSource
+		}
 		turn := tx.Model(&persistence.AgentTurn{}).
 			Where("id = ? AND conversation_id = ? AND status = ?",
 				entry.AdmittedTurnID, conversation.ID, string(domain.TurnStatusQueued)).
-			Update("user_input", request.GetUserInput())
+			Updates(turnUpdates)
 		if turn.Error != nil {
 			return admissionInternal("edit bound queued turn input", turn.Error)
 		}
@@ -106,6 +145,7 @@ func (s *TurnAdmissionService) Edit(
 				"queued turn has no pending bound Turn", nil)
 		}
 		entry.RequestPayload = nextPayload
+		entry.AdmissionErrorCode, entry.AdmissionErrorLocaleKey = "", ""
 		entry.Revision++
 		entry.UpdatedAt = now
 		if err := tx.Save(&entry).Error; err != nil {
@@ -143,6 +183,24 @@ func (s *TurnAdmissionService) Edit(
 		return nil, err
 	}
 	return response, nil
+}
+
+func replaceQueuedRequest(input, replacement *model.ExecuteTurnRequest) error {
+	// Copy only user-editable fields, then require exact equality for everything
+	// else. A full snapshot cannot switch the admitted device/thread/process.
+	next := proto.Clone(input).(*model.ExecuteTurnRequest)
+	next.UserInput = replacement.UserInput
+	next.Attachments = replacement.Attachments
+	next.Provider, next.Model = replacement.Provider, replacement.Model
+	next.Effort, next.ThinkingMode = replacement.Effort, replacement.ThinkingMode
+	next.MemoryDisabled, next.RequestedBudget = replacement.MemoryDisabled, replacement.RequestedBudget
+	next.ContextWindowSize, next.MaxRetries = replacement.ContextWindowSize, replacement.MaxRetries
+	if !proto.Equal(next, replacement) {
+		return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+			"queued request edit changed immutable admission identity", nil)
+	}
+	*input = *proto.Clone(next).(*model.ExecuteTurnRequest)
+	return nil
 }
 
 func replayQueuedTurnEditTx(

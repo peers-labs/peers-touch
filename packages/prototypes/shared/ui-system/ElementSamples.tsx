@@ -18,14 +18,15 @@
  * real components (hooks live on the card-mounted component, never called
  * during another component's render), selected per card by id.
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ConversationList, ConversationListViewport } from '@peers-touch/ui-composite';
 import {
   Accordion, ActionGroup, AgentAvatar, Alert, AudioPlayer, Autocomplete, Avatar, AvatarEdit, AvatarGroup,
   Badge, Block, BrandMark, Breadcrumb, Button, CalendarView, CallControl, Card, Carousel, Center, Checkbox,
   CheckboxGroup, CodeBlock, CodeDiff, CodeEditor, CodeSnippet, Collapsible, ColorPicker, summarizeCodeDiff,
   ColorSwatches, CommandPalette, CommandPicker, ConfirmAction, ContextMenu, ConversationIndex, ConversationIndexTarget, CopyButton, DataTable,
   DateField, DateRangeField, DateTimeField, DateTimeRangeField, Descriptions, DiagramPreview,
-  Dialog, Divider, DownloadButton, Drawer, EmojiArtwork, EmojiPicker, Empty, Field, FieldFrame,
+  BottomSheet, Dialog, Divider, DownloadButton, Drawer, EmojiArtwork, EmojiPicker, Empty, Field, FieldFrame,
   FileDropzone, FilePicker, FileTypeGlyph, Flex, FloatingPanel, Form, FormField, FormFooter,
   FormGroup, Grid, GroupAvatar, GuideStep, Heading, HighlightText, HtmlPreview, Icon, IconButton,
   Image, ImageChoice, ImageGrid, IdentityCard, IdentityTrigger, FollowButton, InlineEdit, Layout, Link, List, ListItem, ListItemMeta, ListRow, ListSection,
@@ -96,7 +97,9 @@ const ACTION: Record<string, Renderer> = {
     <IconButton actionId="el.i.delete" iconId="delete" label="删除" tone="danger" availability={c.unavailable} /></>,
   Link: c => <>
     <Link href="#" onClick={e => e.preventDefault()}>{c.L('查看连接详情', '阅读完整的联邦站点身份与权限说明')}</Link>
-    <DownloadButton source="data:text/plain,ptid" filename="ptid.txt" label="下载身份文件" /></>,
+    <DownloadButton source="data:text/plain,ptid" filename="ptid.txt" label="下载身份文件" />
+    <DownloadButton actionId="el.download.control" source="data:text/plain,ptid" filename="ptid.txt"
+      label={c.L('下载', '下载完整身份文件')} appearance="control" availability={c.unavailable} /></>,
   Toggle: c => <ToggleStage c={c} />,
   CopyButton: c => <CopyButton actionId="el.copy" text="ptid:linwan:3f9a"
     label={c.L('复制 PTID', '复制这串较长的联邦身份标识')} copiedLabel="已复制" availability={c.unavailable} />,
@@ -127,6 +130,9 @@ function InputStage({ c, id }: StageProps) {
       <TextField appearance="search" reveal density="normal" value={query} onValueChange={setQuery}
         disabled={c.disabled} aria-label="标准高度局部搜索" leading={<Icon iconId="search" size={16} />}
         placeholder={c.L('搜索任务', '按名称或说明搜索当前列表中的任务')} />
+      <TextField appearance="search" framing="navigation" density="comfortable" value={query} onValueChange={setQuery}
+        disabled={c.disabled} aria-label="导航搜索" leading={<Icon iconId="search" size={18} />}
+        placeholder={c.L('搜索', '搜索当前模块中的名称与内容')} />
       <div style={{ height: 28, fontSize: 16, fontWeight: 600 }}>
         <TextField framing="inline-edit" characterCount maxLength={30}
           style={{ height: '100%' }}
@@ -149,6 +155,15 @@ function InputStage({ c, id }: StageProps) {
           label={composerExpanded ? '收起输入' : '展开输入'} emphasis="quiet" aria-pressed={composerExpanded}
           onActivate={() => setComposerExpanded(value => !value)} />
         <IconButton actionId="el.composer.send" iconId="send" label="发送" emphasis="primary" availability={c.unavailable} />
+      </FieldFrame>
+      <FieldFrame appearance="composer" role="group" aria-label="移动端写入外框"
+        style={{ '--pt-composer-frame-radius': 'var(--pt-composer-mobile-radius)' } as CSSProperties}>
+        <IconButton actionId="el.mobile-composer.attach" iconId="plus" iconSize={16} label="添加移动端附件"
+          appearance="composer" density="compact" emphasis="quiet" availability={c.unavailable} />
+        <TextArea value={text} onValueChange={setText} disabled={c.disabled} framing="embedded" density="comfortable"
+          autoGrow minimumRows={2} maximumRows={4} aria-label="移动端消息草稿" />
+        <IconButton actionId="el.mobile-composer.send" iconId="send" label="发送移动端草稿" emphasis="primary"
+          appearance="composer" density="compact" iconSize={16} availability={c.unavailable} />
       </FieldFrame>
     </>;
     case 'PasswordField': return <PasswordField value={pwd} onValueChange={setPwd} disabled={c.disabled} placeholder="口令" />;
@@ -212,8 +227,13 @@ function SelectionStage({ c, id }: StageProps) {
         clearable clearLabel="清空选择" placeholder="选择锁定时间" appearance="ghost" aria-label="行内自动锁定"
         options={[{ value: '1m', label: '1 分钟后' }, { value: '5m', label: c.L('5 分钟后', '5 分钟后自动锁定并保留草稿') }, { value: 'never', label: '永不' }]} />
     </div>;
-    case 'Segmented': return <Segmented value={seg} onValueChange={v => setSeg(String(v))}
-      options={[{ value: 'all', label: '全部' }, { value: 'circle', label: '生活圈' }, { value: 'following', label: '关注' }]} />;
+    case 'Segmented': return <div style={{ display: 'grid', gap: 12 }}>
+      <Segmented label="常规选择" value={seg} disabled={c.disabled} onValueChange={v => setSeg(String(v))}
+        options={[{ value: 'all', label: '全部' }, { value: 'circle', label: '生活圈' }, { value: 'following', label: '关注' }]} />
+      <Segmented label="移动导航" density="compact" appearance="navigation" value={seg} disabled={c.disabled}
+        onValueChange={v => setSeg(String(v))}
+        options={[{ value: 'all', label: '全部' }, { value: 'circle', label: c.L('生活圈', '生活圈与好友动态') }, { value: 'following', label: '关注' }]} />
+    </div>;
     case 'ToggleGroup': return <ToggleGroup label="投递方式" value={toggles} onValueChange={setToggles}
       options={[{ value: 'push', label: '推送' }, { value: 'sound', label: '提示音' }, { value: 'email', label: '邮件' }]} />;
     case 'ImageChoice': return <ImageChoice value={image} onValueChange={setImage} label="封面版式"
@@ -254,6 +274,7 @@ function OverlayStage({ c, id }: StageProps) {
   const [dialog, setDialog] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [bottomSheet, setBottomSheet] = useState(false);
   const [palette, setPalette] = useState(false);
   const [panel, setPanel] = useState(false);
   const commands = [{ id: 'go.settings', label: '打开设置', description: '跳转设置页' }, { id: 'go.agent', label: '新建 Agent' }];
@@ -269,8 +290,19 @@ function OverlayStage({ c, id }: StageProps) {
       <Drawer open={drawer} title="连接详情" onDismiss={() => setDrawer(false)}><p style={{ margin: 0 }}>抽屉内容。</p></Drawer></>;
     case 'Sheet': return <>
       <Button actionId="el.sheet" availability={c.unavailable} onActivate={() => setSheet(true)}>底部动作面板</Button>
-      <Sheet open={sheet} title="选择操作" onDismiss={() => setSheet(false)}><Button actionId="el.sheet.a" emphasis="quiet" label="转发" /></Sheet></>;
-    case 'Popover': return <Popover label="快速反应" content={<>
+      <Sheet open={sheet} title="选择操作" onDismiss={() => setSheet(false)}><Button actionId="el.sheet.a" emphasis="quiet" label="转发" /></Sheet>
+      <Button actionId="el.bottom-sheet" availability={c.unavailable} onActivate={() => setBottomSheet(true)}>文件预览</Button>
+      <BottomSheet open={bottomSheet} title="文件预览" onDismiss={() => setBottomSheet(false)}
+        style={{ height: 'min(480px, 80%)' }}
+        footer={<ActionGroup label="文件操作">
+          <DownloadButton source="data:text/plain,ptid" filename="ptid.txt" label="下载" appearance="control" availability={c.unavailable} />
+          <CopyButton actionId="el.bottom-sheet.copy" text="ptid" label="复制" copiedLabel="已复制"
+            emphasis="quiet" density="compact" availability={c.unavailable} />
+          <Button actionId="el.bottom-sheet.close" label="关闭" emphasis="quiet" density="compact" onActivate={() => setBottomSheet(false)} />
+        </ActionGroup>}>
+        <p>{c.L('当前文件的内容。', '文件正文独立滚动，操作始终留在底部。'.repeat(60))}</p>
+      </BottomSheet></>;
+    case 'Popover': return <Popover label="快速反应" appearance="glass" density="compact" content={<>
       <Button actionId="el.pop.like" emphasis="quiet" label="赞" />
       <Button actionId="el.pop.save" emphasis="quiet" label="收藏" /></>}>
       <Button actionId="el.pop.trigger" emphasis="secondary" availability={c.unavailable}>快速反应</Button></Popover>;
@@ -789,6 +821,24 @@ function AdvancedStage({ c, id }: StageProps) {
         <ReorderableList items={order} itemKey={item => item} itemLabel={item => item} onOrderChange={setOrder}
           label="紧凑排序列表" density="compact" labels={{ handle: '调整顺序', moveUp: '上移', moveDown: '下移' }}
           renderItem={item => <Text truncate>{item}</Text>} />
+      </ListSection>
+      <ListSection inset aria-label="长按排序列表">
+        <ConversationListViewport maxHeight={180}>
+          <ConversationList items={order} itemKey={item => item} label="长按排序列表"
+            reorder={{ onOrderChange: setOrder, disabledReason: c.disabled ? '当前不可排序' : undefined,
+              labels: { handle: '调整顺序', moveUp: '上移', moveDown: '下移', outside: '只在当前列表内排序' } }}
+            row={item => ({
+              actionId: `el.reorder.open.${item}`, title: c.long ? `${item} · 完整对象名称与最近一次内容` : item,
+              avatar: <Avatar name={item} size={36} radius={6} />, preview: '最近一次内容', time: '14:20',
+              availability: c.disabled ? { kind: 'disabled', reason: '当前不可打开' } : undefined,
+              onOpen: () => setQuery(item),
+              actions: <Menu label={`${item}操作`} actions={[{ id: `el.reorder.view.${item}`, label: '查看',
+              onActivate: () => setQuery(item) }]}><IconButton actionId={`el.reorder.more.${item}`} label={`${item}操作`}
+              iconId="more-horizontal" emphasis="quiet"
+              availability={c.disabled ? { kind: 'disabled', reason: '当前不可打开' } : undefined} /></Menu>,
+            })} />
+        </ConversationListViewport>
+        {query && <Text tone="secondary" role="status">已选择：{query}</Text>}
       </ListSection>
     </Flex>;
     case 'RichTextEditor': return <RichTextEditor value={rich} onValueChange={setRich} label="富文本编辑" />;

@@ -848,6 +848,38 @@ func capabilityToolManifestSeed(definition *domain.ToolDefinition) capabilityMan
 	requiredRuntimeCapabilities := []string{"native-tools"}
 	version := ""
 	switch {
+	case definition.Name == "notification_preferences_update":
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+		riskClass = "settings-mutation"
+	case definition.Name == "personal_profile_update":
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+		riskClass = "personal-profile-mutation"
+	case definition.Name == "platform_file_rename" || definition.Name == "platform_file_visibility" ||
+		definition.Name == "platform_file_delete" || definition.Name == "platform_file_restore":
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+		riskClass = "platform-file-mutation"
+	case definition.Name == "applet_note_create" || definition.Name == "applet_note_update" ||
+		definition.Name == "applet_note_delete" || definition.Name == "applet_note_restore":
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+		riskClass = "applet-note-mutation"
+	case definition.Name == "agent_create" || definition.Name == "agent_update" || definition.Name == "agent_delete":
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+		riskClass = "agent-mutation"
+	case definition.Name == "capability_bind" || definition.Name == "capability_unbind":
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+		riskClass = "capability-mutation"
+	case definition.Name == "knowledge_create" || definition.Name == "knowledge_update" || definition.Name == "knowledge_delete":
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+	case definition.Name == "mcp_create" || definition.Name == "mcp_update" || definition.Name == "mcp_refresh" || definition.Name == "mcp_delete":
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+		riskClass = "knowledge-mutation"
+	case definition.Name == "skill_create" || definition.Name == "skill_update" || definition.Name == "skill_delete":
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+		riskClass = "skill-mutation"
+	case definition.Name == "memory_create" || definition.Name == "memory_update" || definition.Name == "memory_delete" ||
+		definition.Name == "memory_review" || definition.Name == "memory_freeze":
+		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
+		riskClass = "memory-mutation"
 	case isScheduledJobWriteTool(definition.Name):
 		approval = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL
 		riskClass = "persistent-schedule-write"

@@ -24,6 +24,8 @@
 | MCA-D20 | 使用发布者签名 catalog 与权威读回 | accepted |
 | MCA-D22 | 使用 Station-owned 能力场景控制面 | accepted |
 | MCA-D23 | 单一场景控制面覆盖 ToolCall、MCP 与 Connector | accepted |
+| MCA-D30 | Mobile 恢复读取原 Agent 命令回执与独立事件游标 | accepted |
+| MCA-D31 | 两端复用原 native Agent 协议、执行围栏与调用控制 | accepted |
 | WE-D01 | Station 沙盒用 sibling 容器，禁止 DinD/挂 docker.sock | accepted |
 | WE-D02 | 沙盒持久单元是 workspace（容器一次性、卷持久） | accepted |
 | WE-D03 | 沙盒非 root + no-new-priv + 只读 rootfs 为硬前提 | accepted |
@@ -32,6 +34,45 @@
 | WE-D06 | 跨 OS 收敛到 ExecutorBackend SPI；Win/mac 目标 runner 后置 REMOTE_CONNECTOR | accepted |
 | WE-D07 | 提权走线下 owner 授权，无对话内提权通道 | accepted |
 | WE-D08 | TerminalSession 双落点同构、Desktop 单面板标注 | accepted |
+
+## MCA-D30: Mobile 恢复读取原 Agent 命令回执与独立事件游标
+
+**Status**: accepted
+**Date**: 2026-12-07
+
+### Context
+
+Mobile 已确认的落地范围需要保存未决请求并恢复原执行。TurnAdmission、
+RevisionCommand 与 TaskRun 已是业务 Owner；客户端不能建第二套结果账本。
+
+### Decision
+
+沿 [MCA-D30 原合同](./modern-chat-agent/decisions.md#mca-d30-mobile-recovery-reads-original-agent-mutation-receipts)
+接入完整命令 hash、原回执、native encrypted command checkpoint 和单一消费端。
+Turn/attempt 回放与原 TaskRun 事件分别保存游标；未排序的 Agent 通知仅触发权威刷新。
+共享 client-storage 缓存使用原 native DraftStore 的 scope/key/数据库与退出清理，
+其中重建缓存独立于草稿记录，不计入草稿恢复确认。正文与游标同记录保存。
+
+### Rationale
+
+恢复必须核对原执行结果；沿已有业务 Owner 和 native scope 生命周期接入，
+能保留原幂等与账号边界，也避免缓存被当成执行事实。
+
+### Alternatives Considered
+
+另建 Station 命令表、把丢失回包当成未提交、以通知计数模拟事件序号均被拒绝。
+Web localStorage 或进程内缓存不能替代原 native 加密缓存。
+
+### Consequences
+
+原 native scope fence 限制旧账号/Station/generation 的读写；缓存只提供重建投影，
+不开放发送许可。缓存单记录沿现有 32 MiB transport bound，总量 128 MiB、
+4096 记录；超限给出失败并保留原值。Android/iOS 杀进程、真模型和跨端竞争
+仍需原 Acceptance Journey；源码检查不会使该证据自动成立。
+
+### Revisit
+
+新增原命令族必须先有完整回执和权威 absence 合同；修改缓存预算需同步其测量和恢复检查。
 
 ## UT-D01: 内建工具定义归同一个静态资产
 
@@ -569,6 +610,39 @@ Linux 跨宿主一致；原生 mac/iOS/Windows 构建后期建专用 runner 池�
 ### Consequences
 
 首次配置略重，靠合理默认镜像/挂载减少触发。
+
+## MCA-D31: Native Clients Compose Original Capability Execution
+
+**Status**: accepted
+**Date**: 2026-12-07
+
+### Context
+
+The original device fence imports Desktop's Agent projection and shell control,
+while Mobile needs the same admission/recovery behavior for native operations.
+
+### Decision
+
+The original native Agent protocol projection and dispatch control have one
+portable Rust owner. Host adapters supply secure device identity and encrypted
+storage. The full boundary is defined in
+[MCA-D31](modern-chat-agent/decisions.md#mca-d31-clients-compose-the-original-fenced-capability-owner).
+
+### Rationale
+
+Both clients retain the original Station approval, claim and continuation
+authority without a second device permission or receipt implementation.
+
+### Alternatives Considered
+
+Copying the fence into Mobile would duplicate recovery and security logic;
+importing Desktop startup would bring incompatible process and storage owners.
+
+### Consequences
+
+Both native builds consume one Agent projection and original dispatch control.
+Host-specific storage and OS execution retain separate adapters and require
+actual native evidence.
 
 ## WE-D08: TerminalSession 双落点同构、Desktop 单面板
 

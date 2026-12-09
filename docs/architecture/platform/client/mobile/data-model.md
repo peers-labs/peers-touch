@@ -9,6 +9,37 @@
 
 ## 1. Mapping Rule
 
+### Agent 全局检索投影
+
+`SearchAgentHistoryRequest/Response` 与 `ResolveAgentSearchHitRequest/Response`
+来自原 Agent Conversation owner。Mobile native 固定 operation 携带生成
+protobuf，并由原认证 transport 持有凭据和 origin。原 session runtime
+管理查询、250ms 收敛、取消及页替换；共享 `searchResults` 只呈现已读原结果，
+其存在禁止从已加载 Topics 补检索。
+
+打开先 Resolve 原 ID、seq 和 revision；原 AgentChatCache 按 seq 读取有界
+窗口，核对原 message ID 后再保存同一加密 cursor。失败保留原页，搜索锚
+保留在原 typed draft。原 user/assistant 的可见节点精确定位仍沿原阅读树
+实现，不把搜索 snippet 当作回答或执行记录。
+
+### Agent 成果读取投影
+
+Mobile 沿原 `LogicalArtifact` / `ArtifactVersion` 和 `TurnArtifact` 读取成果，
+以原 ID、version ID、seq 和来源 Turn 定位，正文不由回答文字生成。
+原加密 cache 保存最多十二个已读话题的 metadata catalog；一个 catalog 最多
+100 个逻辑成果、每成果 100 个版本和 300 个原文件。catalog 不保存预览正文。
+只保留一个活动预览，切版本、关闭和 scope fence 使晚结果失效。
+
+每次预览、下载或分享都由 native 重新读原授权资源，验证账号、话题、确切版本、
+长度和 SHA-256；原文件读取沿原 OSS `If-Match`。只保留引用不授予离线输出权。
+32 MiB 以上原文件保持明确不可用；文字预览上限为 8 MiB，二进制可交给系统。
+原电脑未上传的文件不产生可下载 URL。删除话题后原成果的访问与回跳分别判断。
+
+原 `messaging-native-filesystem` 的唯一 handoff helper 同时服务 Chat 和
+已认证成果消费者，沿原 32 副本、24 小时清理和私有文件模式。系统另存副本、
+取消和失败后释放；已选择外部分享目标可保留原副本供该应用异步读取。
+分享回执确认系统操作，不代表第三方应用完成投递。
+
 Prototype types are presentation fixtures. Production view models are derived
 from generated proto plus device-local UI state; they never become parallel
 domain contracts.
@@ -75,7 +106,7 @@ not prove that Station and Mobile currently expose the full product operation.
 | MS-P05 | Owner-specific settings CAS | Model + Actor Profile + Notification | accepted target; implementation pending | Profile needs dedicated editable-state revision; Notification needs aggregate revision and atomic batch; Desktop and Mobile must hard-cut together |
 | MS-P06 | Durable Mobile command envelope | Model + Mobile reliability | shared source implemented; platform proof pending | Generated v2 contract contains Friend Request and Social relationship commands; Rust enforces exact Station/PTID scope, ordering, state, key hierarchy, migration, one-ID resolvers, and projection checkpoint semantics; Android and iOS restart/recovery remain separate cells |
 | MS-P07 | Station identity/capability handshake | Model + Station core | implemented | Libp2p-host-key-signed statement and Mobile Rust verification bind peer ID, origin, capabilities, challenge and expiry |
-| MS-P08 | Device-local draft envelope | Model + Mobile storage | shared source implemented; platform proof pending | Generated v2 Chat/Moment envelopes use exact Station/PTID scope, wrapped scope keys, lifecycle write fencing, and explicit retain/discard recovery |
+| MS-P08 | Device-local draft envelope | Model + Mobile storage | shared source implemented; platform proof pending | Generated v2 Chat/Moment/Agent envelopes use exact Station/PTID scope, wrapped scope keys, lifecycle write fencing, and the original retain/discard recovery; Agent composer and independent queue edit retain original generated requests |
 | MS-P09 | Generic Access Gate action submission | Access Gate Model + Station | accepted target; implementation pending | Descriptor schema exists; submission needs action/schema binding, stable identity, typed built-ins, generic scalar values, result state, and finalizer isolation |
 | MS-P10 | Conversation member authority | Conversation | implemented | AO-D10 generated member-update/owner-transfer commands are consumed only through Device Messaging Engine; Mobile projects pending/uncertain/failed state until authoritative member/owner readback converges |
 | MS-P11 | Directional block/list/status | Social | source implemented; platform proof pending | Generated public mutations, cursor-bounded list, privacy-safe relationship projection, result lookup, ordered event, Federation propagation, and Mobile durable-command cutover are implemented |
@@ -279,6 +310,7 @@ MobileDurableCommandEnvelopeV2 {
   oneof payload {
     FriendRequestCommand friend_request
     SocialRelationshipCommand social_relationship
+    AgentCommand agent
   }
 }
 ```
@@ -290,11 +322,47 @@ MobileDurableCommandEnvelopeV2 {
 
 The envelope is a generated Proto contract, not `string type + opaque bytes`.
 The oneof discriminator is the command kind; there is no parallel category or
-string command-type registry. v2 contains generated `FriendRequestCommand` and
-`SocialRelationshipCommand` variants. Station exposes typed command-ID result
+string command-type registry. v2 contains generated `FriendRequestCommand`,
+`SocialRelationshipCommand` and `AgentCommand` variants. Station exposes typed command-ID result
 lookups, and Mobile persists and dispatches the same signed bytes, command ID,
 and hash through the matching exhaustive resolver before applying the
 projection checkpoint.
+
+Agent payloads retain the original full submit/edit/cancel/control/decision request and
+its unchanged idempotency key. The original Agent lookup verifies its inner
+hash and returns the wrapper hash, command snapshot and original typed receipt.
+The native resolver retains unknown outcomes, queries before retrying identical
+bytes, and uses one Agent checkpoint consumer. Social recovery selects only its
+own checkpoint families. An accepted submit means admission, not completed
+model execution; a pending stop barrier stays tracked until its applied receipt.
+Agent requests persist opaque attachment refs, never local media bytes or
+credentials. Authentication remains the original native Station session owner.
+
+Conversation creation, sparse title/model update, archive, restore and batch
+deletion use `AgentCommand.conversation` and immutable original
+`ConversationCommandReceipt` objects. Mobile removes its raw create/update
+transport operations. A recovered receipt is validated against Actor, every
+target, revision and changed field, then current original objects are read.
+The current directory wins over old receipt values; deleted cache and typed
+drafts are removed after this readback. Recovery cannot select a new Topic.
+
+The same encrypted `AgentDraftPayload` stores a pending model-change command
+and its authored composition revision. Original key/bytes survive a crash before
+ledger admission. A matching applied result adopts the current Topic override
+only while the composition revision is unchanged; later edits remain intact.
+Text/model/attachment and staged-material changes advance the revision.
+Turn cursors, reading positions and independent queue/decision drafts do not.
+Native validates the pending model's original Conversation scope and generated
+request; an invalid or future authored revision cannot be restored.
+
+`model/domain/agent/agent_command.proto` is the single envelope definition,
+above the original Turn and ToolApprovalDecision contracts. A decision payload
+captures Conversation/Turn and the complete original approval ID, ToolCall ID,
+revision, decision ID, idempotency key, payload hash and answer. Only the inner
+request goes to the original decision endpoint. The encrypted native ledger
+queries before dispatch/retry and matches the original typed acknowledgement;
+restarting with a lost receipt must not submit a second decision. The decision
+receipt proves acceptance, not completion of the continued Turn.
 
 The following current writes are not v2 members:
 
@@ -324,8 +392,11 @@ The outer `command_id` must equal the ID inside the payload. Dispatch and every
 retry use the persisted deterministic bytes; no layer may rebuild, re-sign, or
 allocate another ID.
 
-The current `command_type + payload_json` Tauri shape, caller-supplied
-idempotency key, and Rust-generated second ledger ID are invalid v2 inputs.
+The `command_type + payload_json` Tauri shape and Rust-generated second ledger
+ID are invalid v2 inputs. Signed Social commands obtain their domain identity
+from the signing owner; a caller-supplied replacement key is invalid. Agent
+commands retain the original securely generated client idempotency key inside
+their generated request and wrapper, with native equality validation.
 
 ### 4.2 Resolver Contract
 
@@ -531,7 +602,17 @@ the unique decryption key irrecoverable.
 
 ## 5. Device-Local Draft Projection
 
-Chat and Moments drafts are local product state, not Station truth. Their
+Original Agent command reliability also carries `ConversationCommand` for
+creation, sparse update, archive, restore and exact batch deletion. Credentials
+and dispatch remain with Native; the original Station ConversationService and
+RevisionCommand table own the mutation and immutable result. A prepared external
+cleanup pins the exact payload but is not a committed deletion. Native retries
+that same request only after original lookup; committed recovery validates every
+returned Actor, Conversation ID, revision, state and batch member before
+persisting the existing projection checkpoint. It never promotes a raw HTTP
+success or an optimistic UI deletion to a committed result.
+
+Chat, Moments and Agent drafts are local product state, not Station truth. Their
 generated v2 envelope is keyed by
 `station_peer_id + actor_ptid + surface_kind + target_id`:
 
@@ -540,12 +621,13 @@ MobileDraftEnvelopeV2 {
   schema_revision
   station_peer_id
   actor_ptid
-  surface_kind // chat_composer | moment_composer
+  surface_kind // chat_composer | moment_composer | agent_composer
   target_id
   updated_at
   oneof payload {
     ChatDraftPayload chat
     MomentDraftPayload moment
+    AgentDraftPayload agent
   }
 }
 ```
@@ -555,6 +637,29 @@ MobileDraftEnvelopeV2 {
 encrypted media references. Neither payload contains media bytes or a
 dispatchable command frame.
 
+`AgentDraftPayload` retains the original ExecuteTurnRequest, an independent
+queue-edit snapshot and the immutable pending request/key. Restoring a pending
+request re-enters the original native Agent command resolver, which queries
+the original result before dispatch. It is not replayed as a new submission.
+Turn/attempt identity, Turn sequence, original TaskRun event sequence, read
+message identity and expanded process IDs remain separate generated fields.
+Reading restoration does not submit Station read receipts or open mutation
+admission.
+
+`AgentViewCheckpoint` and `AgentViewLocation` are generated device-local
+presentation records in the same encrypted replica. They retain the current
+page, at most four Back locations, Tasks/Agents pane, filter choices and whether
+Agent was the visible primary tab. The management entry also retains its
+source location and at most four source Back locations. The runtime validates
+those references against the same current authority; a deleted or foreign
+source is removed independently of the current Peer conversation.
+They never contain an approval, editable
+focus or a submitted operation. On cold activation, the runtime validates
+every referenced Agent/Conversation against current authenticated authority,
+drops deleted and foreign locations, and reconciles the selected Conversation
+before the view restores its page. Switching tabs updates the same record;
+credential renewal preserves the already-visible presentation.
+
 The single persistent owner is an encrypted `mobile-rust` draft store.
 mobile-web owns editing state and writes through typed Tauri commands. A draft
 is deleted only after authoritative commit, explicit discard, or confirmed
@@ -562,6 +667,67 @@ scope removal. It is never replayed as a command and never exposed under another
 Station/PTID scope. It uses the scope key hierarchy in §4.6, so deletion or
 rotation of session credentials does not make an intentionally retained draft
 unreadable.
+
+The original DraftStore also contains rebuildable `agent_replica` values for
+the shared client-storage kernel. Agent conversations/messages/Turn events and
+cursors use the same authenticated sidecar, key hierarchy, database, scope
+lock and retain/discard/reset owner; there is no additional persistence
+lifecycle or command ledger. The local kernel envelope is encrypted with
+record-key AAD. Its Station/PTID and domain must match the native active scope,
+and the native session/generation fence guards every operation. This local
+cache serialization is not a public JSON DTO.
+
+Turn text and its resume cursor are written together in one cache record.
+Records are keyed by Conversation and original Turn; selecting or replaying
+another Turn cannot replace an earlier Turn's checkpoint. A separate local
+reader-head key selects a default record and never supplies event truth.
+Generated `TurnStreamEvent` retains the original source event name, raw
+payload and attempt ID; `TurnSnapshot` retains authorized source-attempt IDs.
+The one client-chat-core ordered reducer checks every original sequence against
+the first/last/count fence. Hidden revisions count toward completeness. A
+checkpoint without a verified fence resumes with a full original replay,
+while a verified record may resume its exact live cursor. Snapshot text never
+supplies missing reading rows.
+`TextPayload.message_id` and the retained raw event reference the message
+created or updated by that same Station transaction. Request, process and
+answer nodes retain their own original message IDs. Search expands the original
+process disclosure when needed before scrolling to that message. The local
+reading anchor stores the precise message ID in the existing typed draft;
+it does not regress an assistant anchor to the Turn's user request.
+Eventless messages without a Turn retain their original message IDs and an
+explained read-only view. An assistant-only page still reads its original
+Turn events; missing or unbound events never supply a fabricated answer anchor.
+Mobile reads 100 original messages per page through the same client-chat-core
+cache owner. If a page starts inside a long tool turn, bounded predecessor
+reads locate its original user request; only that request is retained in
+addition to the page. The page therefore holds at most 101 message records.
+Intermediate folded tool messages remain in the original ordered event reader.
+Older/latest actions replace this page; an authoritative refresh retains an
+older page rather than moving the user to the latest answer.
+
+Only the selected Conversation's page and its readings remain in the runtime
+message projection. A running tail keeps its separate original Turn and exact
+attempt/sequence while page replays use the single native Turn slot serially.
+Restoring a cold reading anchor scans replaceable pages without accumulating
+or replaying the intervening transcript. The shared surface restores its local
+reading position after page replacement and preserves the unsent composer.
+Original TaskRun cursors have independent keys; Agent notifications without a
+TaskRun sequence only invalidate authoritative directory reads. Cache rows do
+not count as unsent drafts or enter the draft-restore dialog. Single values use
+the existing 32 MiB bridge bound; the cache partition is limited to 128 MiB and
+4096 records. Capacity failure preserves the previous row and closes the
+affected recovery flow rather than silently dropping received work.
+
+Agent Tasks placement remains on original `Conversation.meta`. `pinned`
+selects the partition; `sort_order` is an explicit ordinal or an
+`append:<UTC milliseconds>` position for a newly moved member. Unpositioned
+members retain creation-time/ID order. The original Conversation command owner
+validates a complete non-deleted partition, including archived slots and exact
+versions, before one transaction writes the normalized order and immutable
+receipt. Preferences increment object versions but leave work timestamps,
+Turn state, queue, drafts and artifacts untouched. Native recovery checks the
+original command, payload digest and every typed resulting member; Protobuf
+map re-encoding order is not an authentication condition.
 
 ## 6. JSON To Generated-Proto Cutover
 
@@ -1017,6 +1183,40 @@ deadline, generation, and Station/PTID draft scope before moving bytes to:
 Only the opaque handle and metadata cross to Web. Rust deletes all native
 temporary files after success or rejection and removes partial staged files on
 failure.
+
+### Agent materials
+
+Agent uses the same picker owner with `surface_kind=agent_attachment`,
+`photo_library/camera/document`, at most five items and 10 MB per selection.
+The existing native boundary also carries a sanitized filename. PNG, JPEG,
+PDF and plain text use the original Agent attachment admission contract.
+Neither native paths nor image bytes enter the Web composer.
+
+Generated `AgentMaterialDraft` records belong to the original encrypted
+`AgentDraftPayload.materials` or `AgentQueueEditDraft.materials`. They keep the
+opaque handle, filename, MIME, size, hash and
+`staged/uploading/unknown/failed/ready` progress. Uploading is persisted before
+the native call. The ready `AgentAttachmentRef` lives only in the original
+`ExecuteTurnRequest.attachments`; a non-ready material closes Send admission.
+Late results require the captured account generation and queue-editor identity.
+An explicit removal cannot be undone by a late upload.
+
+Native consumes the original OSS upload, personal/private file directory and
+authorized reader. The upload filename contains the selected handle; a CAS
+object may retain an earlier name. Readback may adopt existing identical
+actor-owned private bytes after MIME, size, SHA-256 and authorized byte checks.
+It never treats cached metadata or an unauthenticated URL as authority.
+`If-Match` binds the byte read and uses OSS's original streaming path even with
+a presigned backend. The reference expires 24 hours after selection, capped by
+the object's actual expiry; a readback cannot extend it.
+
+An interrupted upload only reads back its result, with at most ten 200-row
+directory pages. An absent or inaccessible result stays unknown and retains
+text and the native source; it never dispatches another upload. A known staged
+record has not dispatched and may resume once, while a definitive rejection
+requires explicit retry. Ready native sources release after the encrypted
+reference is saved. Cancelling an editor releases its selected sources without
+deleting previously accepted OSS resources.
 
 ## 8. Semantic Hard-Cut Inventory
 

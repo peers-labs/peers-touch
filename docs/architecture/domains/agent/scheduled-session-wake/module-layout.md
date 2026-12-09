@@ -6,8 +6,10 @@
 | --- | --- |
 | 跨端任务、会话模式、位置和 pending 原因 | `model/domain/agent/agent.proto` |
 | 工具目录和生成 schema | `packages/agent-tool-contracts/catalog.json`；Station `service/builtin_tool_contracts.gen.go` |
-| Agent 工具 handler | Station Agent `service/scheduled_job_tools.go` |
-| 任务生命周期、claim、执行与通知恢复 | Station Agent `service/scheduled_job_service.go` |
+| Agent 工具 handler | Station Agent `service/scheduled_job_management_tool.go` |
+| 任务生命周期与事务写入 | Station Agent `service/scheduled_job_service.go` |
+| occurrence claim 与原 Turn 准入 | Station Agent `service/scheduled_job_worker.go` |
+| 运行与通知恢复 | Station Agent `service/scheduled_job_notifications.go` |
 | 冻结能力绑定、原沙箱、设备执行范围 | Station Agent `service/scheduled_job_scope.go` |
 | 原 Turn FIFO 与签名租约复核 | Station Agent `service/turn_admission_queue.go`、`tool_dispatch_queue_authority.go` |
 | 调度通知接入 | Station Agent `scheduled_notifications.go` |

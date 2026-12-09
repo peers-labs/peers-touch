@@ -40,7 +40,6 @@ The Bot avatar uses the public leading icon slot with `iconAlign="start"`,
 aligned to the top of the name and description block. Additional description
 lines do not move the avatar down; Channels follows the same identity grammar.
 
-
 Initial loading, failed acquisition, successful empty and loaded rows are
 distinct. There is no manual Refresh. Mutations update confirmed data and
 reconcile automatically without replacing the list. A failed reconciliation

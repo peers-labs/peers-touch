@@ -246,7 +246,7 @@ func attachmentOmissionReason(
 	mimeType string,
 	input *model.RuntimeInputCapabilities,
 ) string {
-	if mimeType == "image/png" && !input.GetImage() {
+	if (mimeType == "image/png" || mimeType == "image/jpeg") && !input.GetImage() {
 		return "selected_model_has_no_image_input"
 	}
 	if mimeType == "application/pdf" && !input.GetFile() {

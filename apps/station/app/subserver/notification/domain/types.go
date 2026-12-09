@@ -6,9 +6,10 @@ import (
 )
 
 var (
-	ErrPushIdempotencyConflict = errors.New("push mutation request id was reused with different input")
-	ErrPushProviderConflict    = errors.New("push provider binding belongs to another actor device")
-	ErrPushInstallConflict     = errors.New("push registration belongs to another app installation")
+	ErrPreferenceIdempotencyConflict = errors.New("notification preference key was reused with different input")
+	ErrPushIdempotencyConflict       = errors.New("push mutation request id was reused with different input")
+	ErrPushProviderConflict          = errors.New("push provider binding belongs to another actor device")
+	ErrPushInstallConflict           = errors.New("push registration belongs to another app installation")
 )
 
 type Notification struct {
