@@ -1,42 +1,8 @@
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Icon, Text } from '@peers-touch/ui';
-import type { ComputerUseMacPermissions } from '@peers-touch/ui-composite/computer-use';
-import { diagnosticInvoke } from '../../kernel/runtimeDiagnostics';
+import { useComputerUseControl } from '../../services/computerUseControl';
 import { SettingsRow, SettingsSection } from './SettingsLayout';
 import './ComputerUseSettingsSection.css';
-
-interface ComputerUseStatusReply {
-  available?: boolean;
-  reason?: string;
-  macPermissions?: ComputerUseMacPermissions | null;
-}
-
-interface DiagnosticEnvelope {
-  ok: boolean;
-  data?: { status: string };
-  error?: { message?: string };
-}
-
-async function invokeComputerUseStatus(): Promise<ComputerUseStatusReply> {
-  const response = await diagnosticInvoke<DiagnosticEnvelope>(
-    'agent_computer_use_status',
-  );
-  if (!response.ok || !response.data) {
-    throw new Error(response.error?.message || 'agent_computer_use_status unavailable');
-  }
-  return JSON.parse(response.data.status) as ComputerUseStatusReply;
-}
-
-async function requestComputerUsePermissions(): Promise<ComputerUseStatusReply> {
-  const response = await diagnosticInvoke<DiagnosticEnvelope>(
-    'agent_computer_use_request_permissions',
-  );
-  if (!response.ok || !response.data) {
-    throw new Error(response.error?.message || 'agent_computer_use_request_permissions failed');
-  }
-  return JSON.parse(response.data.status) as ComputerUseStatusReply;
-}
 
 /**
  * Configuration home for Computer use. The chat surface no longer carries a
@@ -45,44 +11,12 @@ async function requestComputerUsePermissions(): Promise<ComputerUseStatusReply> 
  */
 export function ComputerUseSettingsSection() {
   const { t } = useTranslation('agent');
-  const [permissions, setPermissions] = useState<ComputerUseMacPermissions | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    invokeComputerUseStatus()
-      .then((status) => {
-        if (cancelled) return;
-        setPermissions(status.macPermissions ?? null);
-        setError(status.reason ?? null);
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const authorize = async () => {
-    if (pending) return;
-    setPending(true);
-    setError(null);
-    try {
-      const status = await requestComputerUsePermissions();
-      setPermissions(status.macPermissions ?? null);
-      setError(status.reason ?? null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setPending(false);
-    }
-  };
+  // This view consumes the same native permission owner as active tasks.
+  // Reconciliation observes grants/revocations even while Settings stays open.
+  const {
+    macPermissions: permissions, loading, permissionsPending: pending, reason: error,
+    requestPermissions: authorize,
+  } = useComputerUseControl(undefined, undefined, 'settings');
 
   const accessibilityGranted = permissions?.accessibility === true;
   const screenRecordingGranted = permissions?.screenRecording === true;

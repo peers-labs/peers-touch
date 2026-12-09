@@ -71,6 +71,13 @@ SDK. Status reads and Agent calls never request system permissions. A denied
 grant retains the entry and identifies the missing permission; returning from
 System Settings updates the actual OS status automatically. These grants do not
 enable an Agent binding or change its approval policy.
+Settings consumes the same native permission subscription as active-task views.
+Window return and periodic reconciliation read current grants without prompting;
+failed reads retain the last confirmed grants and a retryable reason. Device
+permission observations have their own publication ordering: task events cannot
+discard a valid permission read, and a late authorization reply cannot overwrite
+a newer OS observation. Direct-capture consent still retains its original
+session/attempt fence.
 Application/window discovery, accessibility observations, screenshots and
 input apply to native applications across macOS, Windows and Linux. Platform
 refusals remain explicit; a failed background action cannot silently become
