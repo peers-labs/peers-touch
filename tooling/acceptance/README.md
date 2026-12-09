@@ -39,6 +39,9 @@ receiver proof; packaging script tests do not change that profile's proof claim.
 - `environments/`: typed environment and service requirements.
 - `runtime-cells/`: platform-cell contracts.
 - `provisioners/`: resource lifecycle adapters.
+- `drivers/dom.py`: one rendered-target qualification shared by Native
+  geometry and Mobile semantic operations, plus document-scoped passive frame
+  observation. It never dispatches input or supplies business assertions.
 - `provisioners/relay_attachment.py`: shared Relay CA, invitation and Station
   attachment preparation; callers retain service/source leases and supply their
   own reverse-cleanup registration.
@@ -87,6 +90,13 @@ Use the repository Acceptance environment when present:
 ```bash
 export PATH="$PWD/.local/acceptance/python-venv/bin:$PATH"
 ```
+
+Rendered DOM self-validation explicitly requires Playwright and its Chromium
+equipment. Run `PT_DOM_BROWSER_SELF_TEST=1 python3 -m unittest
+tooling.acceptance.tests.test_dom_rendered_browser` after preparing that test
+equipment. The synthetic receiver covers modal obstruction, disabled/readonly
+input, clipping, ambiguity, transient paint, expiry and navigation. A skipped
+equipment test is not a passed check, and these tests supply no product proof.
 
 Do not install dependencies implicitly during a Gate. Input owners qualify the
 actual selected tools and fail closed when required equipment is absent or has

@@ -1,0 +1,67 @@
+---
+kind: pitfall
+title: Rendered DOM proof requires unoccluded targets and fresh observation
+status: active
+owns:
+  - tooling/acceptance/drivers/dom.py
+  - tooling/acceptance/drivers/native/element_click.py
+  - tooling/acceptance/provisioners/mobile_simulator.py
+  - tooling/acceptance/gates/mobile/simulator_runtime_binding.py
+  - tooling/acceptance/gates/mobile/draft_restore.py
+  - tooling/acceptance/gates/mobile/simulator_social_e2e.py
+  - tooling/acceptance/gates/chat/mixed_native_text.py
+related:
+  - docs/architecture/engineering/acceptance/operation-language-design.md
+  - docs/knowledge/pitfalls/mobile-deferred-draft-restore-reopens-modal.md
+referenced-by: []
+detected: 2026-12-09
+owner: Acceptance Infra and Mobile Chat
+---
+
+# Rendered DOM proof requires unoccluded targets and fresh observation
+
+The PR5 Mobile replay wrote into a composer while the visible unsaved-drafts
+decision covered it. The preceding failed typing check had left an unsent
+durable draft, so process restart legitimately renewed the restore choice.
+The semantic Driver checked CSS visibility and nonzero size, then dispatched
+events without modal or hit qualification. A successful write response could
+therefore not prove an accessible control.
+
+The original typing helper wrote once and only then polled the receiver.
+Passive replay observed short rendered intervals, demonstrating that this
+design can miss a pulse. The first historical failure had no contemporaneous
+native-submit or ingress record; a later replay cannot establish its unique
+event-level cause.
+
+`drivers/dom.py` now owns the shared target qualification. It requires the
+current visible document, viewport/scroll intersection, centre hit ownership
+and modal/inert scope, with separate observation/click/write eligibility.
+Native activation and input ownership remain in the original adapter.
+`DOMObservation` arms before input, rejects stale positives and retains actual
+receiver frame transitions inside a bounded scope. It closes on every exit;
+navigation, expiry or a hidden receiver cannot supply success.
+
+The original Mobile draft-restoration business owner is shared by the existing
+Recovery Journey and Chat entry. It performs visible Restore, requires actual
+modal absence and preserves the exact existing draft identities. Never
+suppress the dialog, discard retained data, widen typing TTL or repeat sender
+input until a positive appears.
+
+The native follow-up exposed a second boundary gap: the full public reliability
+snapshot includes a storage identifier named `key`. The generic secret-field
+refusal correctly rejects exporting that unqualified field. The Mobile business
+contract now validates the current full draft metadata and exports only
+kind/targetId/payloadSha256 through the original parent. Raw storage identifiers,
+payloads and command ordering fields stay parent-local; no global secret-key
+exception is added. Empty-array fixtures alone cannot cover this boundary.
+The paired recovery snapshot likewise keeps admission and public state
+kind/count/actions while leaving internal `draftKeys` in the parent. Preserve
+revoked writes and pending reconciliation; omitting internal details cannot
+turn either into ready state.
+
+Run the affected Native/Mobile owner regressions and explicitly equipped
+`PT_DOM_BROWSER_SELF_TEST=1 python3 -m unittest
+tooling.acceptance.tests.test_dom_rendered_browser`. Real-browser synthetic
+success proves the Driver defect closure only. The original current-source
+Mobile Journey and selected Native Gate still supply separate product proof;
+keep the first failure and every unexecuted assertion unproven.

@@ -145,11 +145,13 @@ class NativeElementTargetTests(unittest.TestCase):
         const fs = require('fs');
         const script = JSON.parse(fs.readFileSync(0, 'utf8')).script;
         global.innerWidth = 100; global.innerHeight = 80; global.devicePixelRatio = 2;
+        global.window = global;
         global.getComputedStyle = () => ({visibility: 'visible', display: 'block'});
         const child = {}, foreign = {};
         let hit = child, disabled = false, scrolled = 0;
         const element = {
           isConnected: true,
+          closest: () => null,
           matches: () => disabled,
           contains: candidate => candidate === child,
           getBoundingClientRect: () => ({left:-10, right:30, top:10, bottom:50}),
@@ -157,7 +159,7 @@ class NativeElementTargetTests(unittest.TestCase):
           click: () => { throw Error('synthetic click is forbidden'); },
           dispatchEvent: () => { throw Error('synthetic events are forbidden'); },
         };
-        global.document = {elementFromPoint: () => hit};
+        global.document = {visibilityState: 'visible', querySelectorAll: () => [], elementFromPoint: () => hit};
         const inspect = element => new Function(script)(element, true);
         const visible = inspect(element);
         hit = foreign; const covered = inspect(element);
@@ -181,6 +183,7 @@ class NativeElementTargetTests(unittest.TestCase):
         const fs = require('fs');
         const script = JSON.parse(fs.readFileSync(0, 'utf8')).script;
         global.innerWidth = 200; global.innerHeight = 160; global.devicePixelRatio = 1;
+        global.window = global;
         const outer = {
           parentElement: null, clientLeft: 0, clientTop: 0,
           clientWidth: 60, clientHeight: 100,
@@ -199,6 +202,7 @@ class NativeElementTargetTests(unittest.TestCase):
         let rect, scrolled = 0, canScroll = true, covered = false;
         const element = {
           parentElement: pane, isConnected: true, matches: () => false,
+          closest: () => null,
           contains: candidate => candidate === element,
           getBoundingClientRect: () => rect,
           scrollIntoView: options => {
@@ -210,7 +214,7 @@ class NativeElementTargetTests(unittest.TestCase):
           dispatchEvent: () => { throw Error('synthetic events are forbidden'); },
         };
         const foreign = {};
-        global.document = {elementFromPoint: (x, y) =>
+        global.document = {visibilityState: 'visible', querySelectorAll: () => [], elementFromPoint: (x, y) =>
           !covered && x >= 30 && x < 90 && y >= 20 && y < 80
             ? element : foreign};
         const inspect = element => new Function(script)(element, true);
@@ -250,14 +254,16 @@ class NativeElementTargetTests(unittest.TestCase):
         const fs = require('fs');
         const script = JSON.parse(fs.readFileSync(0, 'utf8')).script;
         global.innerWidth = 100; global.innerHeight = 80; global.devicePixelRatio = 1;
+        global.window = global;
         global.getComputedStyle = () => ({visibility: 'visible', display: 'block'});
         let scrolled = 0;
         const element = {
           isConnected: true, matches: () => false, contains: () => true,
+          closest: () => null,
           getBoundingClientRect: () => ({left:10, right:40, top:90, bottom:110}),
           scrollIntoView: () => { scrolled++; },
         };
-        global.document = {elementFromPoint: () => element};
+        global.document = {visibilityState: 'visible', querySelectorAll: () => [], elementFromPoint: () => element};
         const target = new Function(script)(element, false);
         process.stdout.write(JSON.stringify({target, scrolled}));
         """
