@@ -77,6 +77,39 @@ class InheritedLargeWindowSizeTest(unittest.TestCase):
         self.assertNotIn('scale: devicePixelRatio', source)
         self.assertNotIn('* scale', source)
 
+    def test_profile_and_drawer_targets_keep_logical_viewport_sizes(self) -> None:
+        # The authenticated Retina window also reports rect and CSS sizes in
+        # logical units. Cover both widening and the compressed drawer frames.
+        targets = (
+            (1360, 800), (1280, 800), (1200, 800), (1100, 800),
+            (900, 800), (676, 800), (676, 672), (554, 672),
+            (390, 320), (554, 320), (676, 420), (1200, 672),
+        )
+        for width, height in targets:
+            with self.subTest(width=width, height=height):
+                self.assertEqual(
+                    inherited_large_window_size(
+                        1200, 800, 1200, 800, width, height,
+                    ),
+                    (width, height),
+                )
+
+    def test_compressed_layout_keeps_outer_window_decoration(self) -> None:
+        self.assertEqual(
+            inherited_large_window_size(1208, 832, 1200, 800, 390, 320),
+            (398, 352),
+        )
+
+    def test_all_layout_probes_use_the_same_logical_resize_contract(self) -> None:
+        import inspect
+
+        for probe in (drawer_layout.prove_profile_layout, drawer_layout.prove_drawer_layout):
+            with self.subTest(probe=probe.__name__):
+                source = inspect.getsource(probe)
+                self.assertIn("inherited_large_window_size", source)
+                self.assertNotIn("devicePixelRatio", source)
+                self.assertNotIn("* scale", source)
+
 
 if __name__ == "__main__":
     unittest.main()
