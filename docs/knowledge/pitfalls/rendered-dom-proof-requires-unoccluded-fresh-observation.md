@@ -77,6 +77,16 @@ unsubscription, and unchanged command promises; a writable mock cannot cover
 this boundary. Submission results are not captured by this observer and must
 not be inferred from its records.
 
+The full two-iOS follow-up reached both Direct typing directions but then
+failed with `EvidenceConflict: artifact role already exists:
+supporting-native-typing`. Each direction had its own artifact path; the
+observer incorrectly assigned all four Direct/Group observations the same
+run-wide role. The observer now uses the original Evidence Store's default
+path identity. It neither replaces the first observation nor relaxes immutable
+inventory checks. The regression borrows a real parent `ArtifactSession`,
+records all four directions, finalizes the original run and verifies every
+inventory reference. Mock writers alone cannot detect this conflict.
+
 The native follow-up exposed a second boundary gap: the full public reliability
 snapshot includes a storage identifier named `key`. The generic secret-field
 refusal correctly rejects exporting that unqualified field. The Mobile business

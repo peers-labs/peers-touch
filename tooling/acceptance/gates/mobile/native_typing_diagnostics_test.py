@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from tooling.acceptance.core import DriverError, GateError
+from tooling.acceptance.core.evidence_store import ArtifactRef, ArtifactSession, EvidenceStore
 from tooling.acceptance.gates.mobile.native_typing_diagnostics import (
     START, STOP, NativeTypingDiagnostics, observe_native_typing,
     project_records, stream_event_type,
@@ -14,6 +18,50 @@ from tooling.acceptance.gates.mobile.native_typing_diagnostics import (
 
 
 class NativeTypingDiagnosticsTests(unittest.TestCase):
+    def test_all_directions_keep_distinct_artifacts_in_the_original_parent_run(self):
+        paths = [
+            f"diagnostics/typing-{kind}-{direction}.json"
+            for kind in ("direct", "group")
+            for direction in ("forward", "reverse")
+        ]
+        diagnostic = Mock()
+        diagnostic.close.side_effect = [
+            {"clients": {}, "cleanupFailures": [], "supportingOnly": True,
+             "scenario": path}
+            for path in paths
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            store = EvidenceStore(
+                Path(temporary) / "evidence", worktree=Path(temporary) / "worktree",
+            )
+            with store.begin_run("mobile-simulator-chat-e2e", source={}) as parent:
+                with (
+                    patch.dict(os.environ, parent.subprocess_environment({}), clear=True),
+                    patch("tooling.acceptance.gates.mobile.native_typing_diagnostics.NativeTypingDiagnostics",
+                          return_value=diagnostic),
+                    ArtifactSession(
+                        repo_root=store.worktree, gate_id="mobile-simulator-chat-e2e",
+                    ) as artifacts,
+                ):
+                    self.assertEqual(artifacts.run_id, parent.run_id)
+                    for path in paths:
+                        self.assertEqual(
+                            observe_native_typing(
+                                artifacts=artifacts, sessions=(), path=path,
+                                exercise=lambda: {"visibleTyping": True},
+                            ),
+                            {"visibleTyping": True},
+                        )
+                parent.collect_existing_artifacts()
+                manifest = parent.finalize(result={"status": "passed"})
+                store.verify_run_inventory(manifest)
+                self.assertEqual(set(manifest["artifacts"]), set(paths))
+                for path in paths:
+                    reference = ArtifactRef.from_dict(manifest["artifacts"][path])
+                    self.assertEqual(store.read_json(reference)["scenario"], path)
+            self.assertEqual(diagnostic.start.call_count, 4)
+            self.assertEqual(diagnostic.close.call_count, 4)
+
     def test_construction_does_not_start_schema_compilation_or_client_io(self):
         session = Mock()
         with patch("tooling.acceptance.gates.mobile.native_typing_diagnostics.stream_event_type") as compile:

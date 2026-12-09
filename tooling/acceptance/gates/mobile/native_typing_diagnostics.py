@@ -189,7 +189,7 @@ def observe_native_typing(*, artifacts, sessions, path: str, exercise):
     finally:
         try:
             report = diagnostic.close()
-            artifacts.write_json(path, report, role="supporting-native-typing")
+            artifacts.write_json(path, report)
             if report["cleanupFailures"]:
                 raise DriverError("Original native typing diagnostic cleanup failed")
         except Exception as error:
