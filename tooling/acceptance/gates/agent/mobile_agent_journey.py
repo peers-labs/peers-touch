@@ -205,7 +205,7 @@ return routes && routes.length === 4 && routes.includes('tab:agent') && !bar.hid
             journey.authenticate(sessions[client_id], actor, password=ACTOR_PASSWORD)
         ledger = SuiteRuntimeLedger(
             self.runtime_reuse, suite_runtime_id=f"{self.evidence_namespace}-{artifacts.run_id}",
-            source_digest=source["workspaceDigest"], fixture_epoch=manifest["runId"],
+            source_digest=source["commit"], fixture_epoch=manifest["runId"],
         )
         self.suite_runtime_ledger = ledger
         ledger.record(SuiteRuntimeAction.PROVISION, resource_id=self.environment_id)
