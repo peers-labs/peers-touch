@@ -2,6 +2,7 @@
   "version": 1,
   "gates": {
     "mobile-agent-turns-native-e2e": {
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "argv": ["python3", "-m", "tooling.acceptance.gates.agent.mobile_turns_native"],
       "timeout_seconds": 1800,
       "environment": "chat-mobile-search-simulator",
@@ -3024,6 +3025,7 @@
       "description": "Validate the Agent managed domain profile against station turn, context intelligence, tool authority, attachments, diagnostics, and desktop surface contracts."
     },
     "mobile-agent-directory-native-e2e": {
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
       "argv": ["python3", "-m", "tooling.acceptance.gates.agent.mobile_directory_native"],
       "timeout_seconds": 900,
       "environment": "chat-mobile-search-simulator",

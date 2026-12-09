@@ -12,6 +12,10 @@ owns:
   - tooling/acceptance/gates/social/test_same_station_mobile_desktop_e2e.py
   - tooling/acceptance/gates/mobile/messaging_journey.py
   - tooling/acceptance/gates/mobile/messaging_journey_test.py
+  - tooling/acceptance/gates/agent/mobile_agent_journey.py
+  - tooling/acceptance/gates/agent/mobile_agent_journey_test.py
+  - tooling/acceptance/provisioners/mobile_search.py
+  - tooling/acceptance/provisioners/mobile_social_identity.py
   - tooling/acceptance/gates/station_access/
   - tooling/acceptance/environments/chat-mixed-native.yaml
   - tooling/acceptance/environments/station-access-native.yaml
@@ -61,6 +65,11 @@ retained storage as fresh.
   seeds and refuses a different retained identity. Keep already affected
   devices and their data; an unrecoverable seed requires an explicitly created
   empty pair through Machine Dev, then stable seed reuse across Gates.
+- Mobile Agent directory and Turn Suites consume that same parent identity
+  capability before login. The Search provisioner binds Alice to its selected
+  iOS session and Bob to its selected Android session. A foreign role, device,
+  Evidence Run or provisioning epoch fails before private seed access.
+  The Gate neither generates a per-run seed nor receives the retained secret.
 - Station-bound settings consume that same protected preset seed. Their
   preparation and cleanup retain Station Actor/device/queue continuity; the
   lifecycle Fixture's global reset is not a settings Fixture operation.

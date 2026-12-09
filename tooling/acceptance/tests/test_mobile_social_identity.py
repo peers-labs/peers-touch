@@ -14,6 +14,7 @@ from tooling.acceptance.provisioners.mobile_simulator import (
     MobileSocialIOSSimulatorProvisioner,
     MobileSimulatorRuntimeManifest,
 )
+from tooling.acceptance.provisioners.mobile_search import MobileSearchSimulatorProvisioner
 
 
 class MobileSocialIdentityTests(unittest.TestCase):
@@ -82,6 +83,78 @@ class MobileSocialIdentityTests(unittest.TestCase):
                 cancellation=threading.Event(),
             )
         resolve.assert_not_called()
+
+    def test_agent_android_reuses_protected_identity_and_rejects_foreign_role(self) -> None:
+        handler = MobileSocialIdentityHandler(
+            session_factory=lambda _: self.session,
+            station_url="https://station.example",
+            station_peer_id="station-peer",
+            client_roles={"sim-ios": "alice", "sim-android": "bob"},
+        )
+        payload = {**self.payload, "clientId": "sim-android", "role": "bob"}
+        identity = SimpleNamespace(
+            fixture=SimpleNamespace(root="/protected/fixture"),
+            actor=SimpleNamespace(ptid="ptid:bob"),
+        )
+        seeds = [bytearray([7] * 32), bytearray([7] * 32)]
+        with (
+            patch(
+                "tooling.acceptance.provisioners.mobile_social_identity."
+                "resolve_existing_preset_actor_identity", return_value=identity,
+            ) as resolve,
+            patch(
+                "tooling.acceptance.provisioners.mobile_social_identity."
+                "_read_private_seed", side_effect=seeds,
+            ),
+        ):
+            for _ in range(2):
+                self.assertEqual(handler.invoke(
+                    "prepare", payload, deadline_monotonic=time.monotonic() + 30,
+                    cancellation=threading.Event(),
+                ), {"prepared": True})
+            with self.assertRaises(EphemeralCapabilityBlocked):
+                handler.invoke(
+                    "prepare", {**payload, "role": "alice"},
+                    deadline_monotonic=time.monotonic() + 30,
+                    cancellation=threading.Event(),
+                )
+        self.assertEqual(resolve.call_count, 2)
+        calls = self.session.call_action.call_args_list
+        self.assertEqual(calls[0], calls[1])
+        self.assertTrue(all(seed == bytearray(32) for seed in seeds))
+
+    def test_agent_gates_require_exact_parent_identity_capability_and_roles(self) -> None:
+        from tooling.acceptance.core import BlockedError
+
+        provisioner = object.__new__(MobileSearchSimulatorProvisioner)
+        manifest = Mock(spec=MobileSimulatorRuntimeManifest)
+        manifest.is_ready.return_value = True
+        manifest.run_id = "provisioning-run"
+        provisioner._manifest = manifest
+        provisioner._evidence_run = Mock(run_id="evidence-run")
+        provisioner._register_retained_actor_identity = Mock()
+        for gate_id in ("mobile-agent-directory-native-e2e", "mobile-agent-turns-native-e2e"):
+            with patch("tooling.acceptance.provisioners.mobile_search.EphemeralGateLaunchContext") as context:
+                result = provisioner.create_gate_launch_context(
+                    gate_id=gate_id, evidence_run_id="evidence-run",
+                    provisioning_run_id="provisioning-run",
+                    required_capabilities=("mobile.social.actor-identity",),
+                )
+                self.assertIs(result, context.return_value)
+                provisioner._register_retained_actor_identity.assert_called_with(
+                    result, client_roles={"sim-ios": "alice", "sim-android": "bob"},
+                )
+            for capabilities, evidence_id, provisioning_id in (
+                ((), "evidence-run", "provisioning-run"),
+                (("mobile.social.actor-identity",), "foreign-run", "provisioning-run"),
+                (("mobile.social.actor-identity",), "evidence-run", "foreign-epoch"),
+            ):
+                with self.assertRaises(BlockedError):
+                    provisioner.create_gate_launch_context(
+                        gate_id=gate_id, evidence_run_id=evidence_id,
+                        provisioning_run_id=provisioning_id,
+                        required_capabilities=capabilities,
+                    )
 
     def test_closed_handler_cannot_prepare_identity(self) -> None:
         self.handler.close()

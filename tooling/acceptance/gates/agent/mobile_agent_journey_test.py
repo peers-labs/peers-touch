@@ -25,7 +25,11 @@ class MobileAgentSuiteSourceTests(unittest.TestCase):
         gate._client_specs = MagicMock(return_value=specs)
         gate._start_social_session = MagicMock(side_effect=lambda _, __, spec: sessions[spec.client_id])
         gate._verify_build_identity = MagicMock(return_value={"verified": True})
-        gate._load_actors = MagicMock(return_value={client: object() for client in sessions})
+        gate._load_actors = MagicMock(return_value={
+            client: SimpleNamespace(role=role) for client, role in
+            (("sim-ios", "alice"), ("sim-android", "bob"))
+        })
+        gate._prepare_actor_identity = MagicMock(return_value={"prepared": True})
         gate._prepare_search_actor_identity = MagicMock()
 
         def scenario(scenario_id, *_):
@@ -71,6 +75,19 @@ class MobileAgentSuiteSourceTests(unittest.TestCase):
                 self.assertRaises(SuiteRuntimeError):
             gate.run_suite(artifacts, manifest)
         gate.run_scenario.assert_not_called()
+
+    def test_repeated_suites_use_original_retained_actor_owner_without_random_import(self):
+        for _ in range(2):
+            gate, artifacts, manifest = self.prepare()
+            with patch("tooling.acceptance.gates.agent.mobile_agent_journey._validate_runtime_identity"), \
+                    patch("tooling.acceptance.gates.agent.mobile_agent_journey.MobileMessagingJourney.authenticate"):
+                gate.run_suite(artifacts, manifest)
+            self.assertEqual(
+                [(call.args[0].client_id, call.args[1])
+                 for call in gate._prepare_actor_identity.call_args_list],
+                [("sim-ios", "alice"), ("sim-android", "bob")],
+            )
+            gate._prepare_search_actor_identity.assert_not_called()
 
 
 if __name__ == "__main__":
