@@ -140,15 +140,19 @@ class DesktopAcceptanceBuild:
                             ).to_dict()
                         )
 
+        launcher = GateProcessLauncher(
+            cwd=str(cwd or self.root),
+            environment=self.environment,
+            termination_timeout_seconds=1.0,
+        )
         try:
-            completed = GateProcessLauncher(
-                cwd=str(cwd or self.root),
-                environment=self.environment,
-                termination_timeout_seconds=1.0,
-            ).run(
-                GateLaunchSpec(argv, remaining, ()), None,
-                capture_output=capture if stage else None,
-            )
+            try:
+                completed = launcher.run(
+                    GateLaunchSpec(argv, remaining, ()), None,
+                    capture_output=capture if stage else None,
+                )
+            finally:
+                launcher.cleanup()
         finally:
             if stage:
                 self.observation.setdefault("stages", []).append({
