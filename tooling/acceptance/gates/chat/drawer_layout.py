@@ -1,6 +1,7 @@
 """Drawer geometry and input in an already authenticated Native Chat client."""
 from __future__ import annotations
 
+import math
 import time
 from typing import Any
 
@@ -54,6 +55,26 @@ def drawer_geometry_valid(value: Any) -> bool:
             for control in value["controls"]
         )
     )
+
+
+def profile_geometry_current(value: Any) -> bool:
+    """Require the shared allocation to describe this measured native frame.
+
+    Window sizing and ResizeObserver publication are separate observable
+    events. An already-open leaf retains progress=1 across both, so that
+    progress alone cannot qualify a new frame. Do not wait away clipped or
+    unreachable controls here; the original product assertions own them.
+    """
+    if not isinstance(value, dict) or value.get("progress") != 1:
+        return False
+    stage = value.get("stage")
+    if not isinstance(stage, dict):
+        return False
+    measured, allocated = stage.get("width"), value.get("allocatedWidth")
+    if not all(isinstance(width, (int, float)) and not isinstance(width, bool)
+               and math.isfinite(width) for width in (measured, allocated)):
+        return False
+    return measured > 0 and abs(measured - allocated) < .75
 
 
 # Compact cold-launch auth-surface contract. The auth footer language control is
@@ -153,8 +174,11 @@ def prove_profile_layout(gate: Any) -> None:
             };
             const close = leaf.querySelector('[data-chat-detail-header-action="close"]');
             const style = getComputedStyle(leaf);
+            const allocation = getComputedStyle(root);
             return {
               progress: Number(root.dataset.leafProgress), docked: leaf.dataset.docked === 'true',
+              allocatedWidth: parseFloat(allocation.getPropertyValue('--sc-catalog-exposure'))
+                + parseFloat(allocation.getPropertyValue('--sc-work-width')),
               stage: box(root), leaf: box(leaf), composer: box(composer),
               editor: box(editor), editorHit: hit(editor),
               bodyInert: body.inert, closeHit: !!close && hit(close),
@@ -184,7 +208,7 @@ def prove_profile_layout(gate: Any) -> None:
             ))
             wait_until(lambda: client.execute_script("return innerWidth === arguments[0];", width),
                        f"native profile width {width}", timeout=10, interval=.05)
-            value = wait_until(lambda: v if (v := observe()) and v["progress"] == 1 else None,
+            value = wait_until(lambda: v if profile_geometry_current(v := observe()) else None,
                                "profile geometry settled", timeout=10, interval=.05)
             evidence["frames"].append(value)
             gate.save_screenshot(client, f"profile-{width}")
