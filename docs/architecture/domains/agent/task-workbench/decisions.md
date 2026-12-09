@@ -98,3 +98,29 @@ CDP 专属能力后端，不再作为 Desktop 产品面板的默认呈现，也�
 代价与反转条件：需自建 WKWebView 的 Agent 自动化桥，CDP 高级能力在 embedded 后端暂不全；原生视图几何/z-order/
 坐标系与崩溃恢复需打包运行时打磨；Win/Linux 需后续平台切片。若 WKWebView 桥无法满足 Agent 关键工具合同或嵌入在
 打包环境出现不可接受缺陷，先回到 Tauri 子 WebView（`unstable`）统一抽象；若仍不成立，升级 Owner 决策是否调整壳技术栈。
+
+## D12 普通 Browser 接管沿原执行边界和保留页预留
+
+> 状态：proposed；独立架构审查通过前不作为实现授权或功能证明。
+> 合同：[内嵌 Browser §7](embedded-browser-design.md#7-普通任务接管请求)、
+> [意图数据](data-model.md#普通-browser-接管意图)、
+> [原 Owner 映射](integration.md#普通-browser-接管的原-owner-扩展)。
+
+已核对的事实：普通 bound 页面没有真实 ask_user 时，原 active control CAS 不可用；
+终态问题也不能复用。direct continuation 与 CLI callback 是不同消费者，worker
+操作锁释放早于 signed terminal receipt。仅添加按钮不能解决这些执行边界。
+
+选择：调用方 intent 与实际批准身份分开。direct 在同一事务关联 B/C → Q、完成
+尚未 emission 的 C，由 Q 的原 continuation 唯一恢复；冻结结果与 directions 保留。
+CLI 在真实原 callback 结算后/交还前等待，失去 custody 明确结束，禁止换 consumer
+或重启 Provider。retained 请求沿 Conversation → BrowserSession 创建执行预留，
+原立即 Send/FIFO/process 晋升共同受约束，worker 精确归还确认后才释放。
+
+拒绝：前端清 agent_bound/写 lifecycle lease、伪造 ask_user、另外创建 Turn/runner、
+将 RPC ID 当 approval、重放被消费的物理输入、用 mutex/tabs report 冒充真实结算。
+这些做法跳过原 authority 或产生重复执行和同页竞争。
+
+代价：扩展原 proto/persistence/continuation validator 和原 admission 谓词；需要
+PostgreSQL 事务竞态、CLI 原 callback、原生输入及断连恢复证据。有限 replay 为
+每 session 最近 32 项/24 小时，过期明确失败。若原 callback 或原子关联无法证明
+唯一结果交付，保持 proposed/边界不可用并修正原 Owner，不降级成客户端临时控制。

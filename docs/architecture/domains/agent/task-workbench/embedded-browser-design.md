@@ -143,3 +143,142 @@ WKWebView 被展示，不能以 DOM/API/截图 baseline 代替真实页面输入
 
 每次运行明确 development 或 formal acceptance policy，绑定当前 commit/workspace digest。
 共享用户 GUI 的功能证据不能伪称隔离 Native Cell 的正式 Acceptance。未运行的条件保持 UNPROVEN。
+
+## 7. 普通任务接管请求
+
+> Status: proposed；本节须经过独立架构审查后实施。承接用户已接受的同页操作结果，
+> 补足原 `control-required` 事件没有可调用请求 Owner 的缺口。
+
+已核对的事实：原 worker 在一次 Agent 动作后保留任务绑定；原生层会消费无 human
+租约的输入。现有 Station 控制 CAS 必须引用一个真实 `ask_user` ToolCall；普通任务
+没有该问题时不能创建接管。终态 Turn 也不允许通过旧问题重新取得任务控制。
+证据是 `input.rs`、`browserSessions.changeControl`、`prepareBrowserHandoffTx` 与
+`validateBrowserHandoffPending` 的实际调用关系；原生与正式结果仍须独立证明。
+
+请求进入原 `agent_browser_session` 认证传输和 BrowserSession 路由；Station
+`TurnService` 决定活动轮的介入边界，`ToolDispatchService` 创建原问题及事件，
+`BrowserSessionService` 保留绑定、意图和控制 CAS。React 只投影请求与操作，
+native monitor 只报告输入意图。用户动作先被消费，取得租约后不能自动重放。
+原[所有权图](../task-browser-ownership.svg)中的 Owner 不变。
+
+### 7.1 请求身份、状态与有限回读
+
+共享合同先定义 `RequestBrowserHandoffRequest/Response`。调用方的 `intent_id`
+与真实 `tool_call_id`、`approval_id` 分开。请求携带 conversation/session/tab、
+已观察 lease version 和类型化来源预期。活动来源包含 Turn/attempt；保留页来源
+不含历史 Turn。Station 从认证账号/设备、实际准入 Turn 与 browser dispatch/receipt
+解析来源，不能用 BrowserSession 创建时的 TurnID 推断当前 attempt。歧义时拒绝，
+不把活动请求自动改为保留页。复用已有问题须匹配当前 attempt、decision owner、
+pending approval 和租约，不能仅按 tab 复用。
+
+原 BrowserSession Owner 持久化规范摘要、revision、来源、接受时间、消费期限和
+真实问题映射。摘要覆盖 actor/device、会话/标签、lease version、来源及经 Station
+核对的 runtime snapshot/result consumer。每 session 一个未结束意图，同 ID 同摘要
+回读，不同摘要冲突；另一个 ID 不能覆盖。状态为 `pending`、`waiting`、`human`、
+`return_confirmation_pending`、`returned_but_undecided`、`closed` 或
+`reconciliation_required`。响应/列表返回 revision、decision owner、canonical session
+和问题映射；`pending` 不授权控制 CAS，RPC 取消不撤销已提交意图。
+
+原 reconciliation 在消费/读取及既有周期扫描中检查期限、终态/替换的 attempt、
+权限收缩和丢失的 host。活动意图最多等待 60 秒出现可恢复边界，过期关闭并返回
+`boundary_expired`；未知副作用保持待核对，不重执行 Provider 或页面动作。
+每 session 保留最近 32 项、最长 24 小时的结束摘要/结果，关闭后的读取保持同一期限。
+窗口外 ID 返回 `replay_expired`，不能按旧 ID 重建；物理删除返回 `session_expired`。
+未确认副作用不能因期限自动授予另一方控制。
+
+### 7.2 direct-model 的原子介入
+
+RPC 只接受意图，不调用缺少执行 generation 的 `lockTurnExecutionOwnership`
+冒充执行锁。原 Turn Owner 返回 `not_pending`、`deferred`、`materialized` 或 `closed`。
+它等待冻结批次 B 的全部真实 terminal receipts 和要求的观察/成果可用；
+worker mutex 释放与 tabs metadata report 不能证明 B 已结算。
+
+选择关联后继算法：原 continuation C 已被合法认领且尚未跨过 emission fence 时，
+原 ToolDispatch 的 transaction-taking helper 在同一 Turn-first 事务核对
+attempt、claim lease/fencing token、冻结 runtime、当前收缩后的权限和预算，分配
+下一 iteration 的真实问题批次 Q，发布原 ToolCall/approval/handoff，保存 B/C → Q
+的来源关联，标记意图 waiting，并完成 C 而不发出 Provider 请求。失败全部回滚；
+成功后原 resume 不再 release C。Q 沿原 ToolDecision/continuation 恢复，是唯一
+后续 emission Owner，不另建 continuation runner。
+
+B 的调用、结果、consumer、数量及消息来源不变。原 boundary/direction validator
+只沿合法 B/C → Q 关联接纳 B 尚未消费的 directions，不放开任意旧批次。Q 的
+continuation 组装 B 的原结果、Q 的真实回答和按 seq 排列的 directions，在原提交
+中消费 directions 并设置 emission fence；事件沿原序列与去重 Owner 发布。
+
+`ResumeReadyToolContinuation` 在 Provider 准备前消费，
+`commitContinuationDirections` 在 emission 提交时再检查竞态，
+`processToolCalls` 在零工具结果的继续/完成分支检查意图。Provider 已发出时等待
+真实结果及其新冻结批次结算，不重放请求。正常最终回答、完成 Hook、预算耗尽、
+取消或替换不再有可恢复边界时关闭活动意图，用户可用新 ID 申请保留页；
+unknown-effect 批次进入待核对，不能制造完成回执或批准接管。
+
+### 7.3 native CLI 的原回调等待
+
+WKWebView renderer 与 native CLI consumer 是独立维度。CLI 不走 direct 后台
+continuation claimant。活动请求核对真实 CLI session/attempt，在
+`executeExternalRuntimeTurn` 原 ToolDispatch callback 中、原结果结算而尚未
+交还 CLI 时取得该原 callback 的控制等待所有权。
+
+原 `dispatchCallerOwnedTool` 使用 consumer 专属的关联问题批次，来源为 Station
+control interruption，关联真实 callback、原批次和 runtime snapshot；不能伪称
+CLI 发出了 ask_user，也不能构造 wire call ID。真实回答由同一 callback 等待/
+消费，归还后向原 CLI 交付原工具结果一次。失去 callback custody 则关闭活动请求，
+保留真实结果/未知状态，交原取消/恢复 Owner 处理；不换 direct consumer，不重启
+ExecuteTurn/Provider。没有可验证边界立即返回 `runtime_boundary_unavailable`，
+不能永久 pending。Hooks 保留原私有 consumer，不作为介入适配器。
+
+### 7.4 保留页预留与归还确认
+
+保留页使用原 BrowserSession CAS，decision owner 为 `retained_browser`，不引用、
+锁定或修改历史 Turn/attempt/ToolCall。锁序为 Conversation → BrowserSession；
+活动请求/投影/取消保持 Turn-first，不能持 BrowserSession 等 Turn，也不能在
+Conversation 锁下等待活动 Turn。
+
+接受保留页请求时确认没有 Running、WaitingLocalTool 或已认领 successor，并创建
+原 BrowserSession-owned reservation。它从接受持续到 worker 确认归还或资源关闭，
+覆盖待接管、人类持约及归还不确定；不能只检查 lease==human。原 `Admit` 立即启动、
+`AdmitNext` FIFO 认领和 process 来源晋升共用该谓词。新输入仍进入原有界队列，
+保留身份/内容/位置；process-exit 事实仍记录。同会话任一 reservation 均暂停
+successor，归还一个 session 不释放其他 session。
+
+每次 retained CAS 按相同锁序重验 reservation/successor。Station return CAS 更新
+租约/generation/fresh-screenshot，保留 `return_confirmation_pending`。worker 核对
+原请求/revision/decision owner/lease receipt 后，经同 Owner 确认 API 提交精确版本，
+这次持久确认才释放预留并唤醒队列。事务中不等网络，确认丢失回读重试。
+关闭 tab、撤权、过期请求、worker restart/unknown host 沿原 reconciliation 结束或
+要求恢复；不确定 live host 的预留不能靠超时静默释放。
+
+### 7.5 worker 准入和原 decision 恢复
+
+native Owner 区分 agent_bound、确认租约、busy-unbound human 操作、pending intent
+和 unknown execution；忙碌但未绑定的输入不创建任务问题。input 意图和显式按钮
+调用持久 `browserSessions.requestControl`，按原 session 解析 conversation，不用
+当前 Topic。AppKit 只消费事件并报告，取得 human 后不能重放被消费的物理输入。
+
+原 SessionHandle 在等待长操作 mutex 前记录带 session/tab/lease/intent/revision 的
+pending gate，阻止后续批次 browser 准入，许可经 Station 核对的原冻结批次成员、
+原操作、metadata、成果、receipt recovery、控制事务及归还后的 fresh screenshot。
+Provider 在途时只能由原 Station 边界绑定实际结果批次，客户端不猜 batch ID；
+不为原 sibling calls 制造失败。FencedExecutor/LiveReceiptReporter 在 bridge guard
+释放后提交 signed terminal receipt，物化必须等它们，report_tabs 不是 terminal。
+
+本地 pending 在持久终态或明确 reconciled 前保持；取消 future/响应丢失/panel
+卸载不能清除。成功回执核对 actor/Station epoch、原 conversation/session/tab、
+intent/revision、真实问题映射、decision owner、动作、租约和版本。worker restart
+不能把丢失的原生页恢复为可控页，晚回调按原身份拒绝。
+
+active return 保留两步：原 changeControl(return) 确认浏览器归还，再由原 ToolRuntime
+提交真实 approval 的 browser_returned。第二步失败显示 returned_but_undecided，
+只重试原 decision，不能再次 transfer 或另建 Turn。结束/拒绝仍沿 ToolDecision；
+retained return 只确认 reservation，不调用 ToolDecision。
+
+### 7.6 验证条件
+
+原 Journey 从没有预设 ask_user 的活动任务开始，覆盖原子 B/C → Q、真实 CLI
+callback 或明确边界不可用、长操作/整个多工具批次结算、保留页与立即 Send/FIFO/
+process 来源/多个 session 竞争、归还确认丢失、原 decision 重试、同 ID 回读/摘要
+冲突/有限 replay、Topic/账号切换和 Station/worker 断连。每例核对真实问题/attempt
+或 retained owner、native 新输入、网页接收、signed receipts、CAS 版本和 fresh
+screenshot。PostgreSQL 行锁和原生页面效果各需运行证据，SQLite/source checks
+不能冒充这些证明。
