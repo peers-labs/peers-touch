@@ -291,9 +291,16 @@ The canonical implementation is split by responsibility:
 
 This is one control plane, not a Secure Content lease implementation.
 `station.deploy` is keyed by the exact reviewed deploy-environment name.
-`station.reset` is keyed by the exact Station/Fixture reset scope and requires
-that same value as run-scoped authorization input. `local.slot` is keyed by the
-machine binding's slot.
+`station.reset` is keyed by the normalized HTTP(S) Station origin and the exact
+Fixture scope. Profile aliases of one origin share its lock; different origins
+can reset the same named Fixture concurrently. The lock filename uses the
+origin's SHA-256 plus the Fixture identifier. Preparation and inherited-FD
+verification derive that path from the reviewed operation target, never from
+the workspace or Profile name. The Fixture identifier remains the unchanged
+`resourceId` and run-scoped `resetScope` authorization input. Post-lock validation
+must resolve the same lock path; a target change rejects the operation and
+releases the originally acquired lock. `local.slot` is keyed by the machine
+binding's slot.
 
 Lease acquisition snapshots the current branch and HEAD from the exact
 canonical worktree. After acquiring the OS lock, it revalidates that source,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import json
 import subprocess
 import sys
 import tempfile
@@ -44,7 +45,11 @@ class FixtureAuthorityLifecycleTest(unittest.TestCase):
 
     def lease(self, command=None):
         lease = self.owner.MachineLease(
-            self.request, command or [sys.executable, "-c", "pass"],
+            self.request, command or [
+                sys.executable, "-c",
+                "import json, sys; print(json.dumps({'leaseFile': sys.argv[1]}))",
+                str(self.path),
+            ],
             reset_scope="synthetic-fixture",
         )
         self.addCleanup(lease.release)
@@ -78,6 +83,16 @@ class FixtureAuthorityLifecycleTest(unittest.TestCase):
     def test_failed_post_lock_validation_clears_metadata_and_unlocks(self):
         lease = self.lease([sys.executable, "-c", "raise SystemExit(7)"])
         with self.assertRaises(self.owner.MachineLeaseError):
+            lease.acquire()
+        self.assertEqual(self.path.read_text(), "")
+        self.lease().acquire()
+
+    def test_changed_reset_target_clears_metadata_and_unlocks(self):
+        lease = self.lease([
+            sys.executable, "-c",
+            f"print({json.dumps(json.dumps({'leaseFile': str(self.path) + '.foreign'}))})",
+        ])
+        with self.assertRaisesRegex(self.owner.MachineLeaseError, "target changed"):
             lease.acquire()
         self.assertEqual(self.path.read_text(), "")
         self.lease().acquire()

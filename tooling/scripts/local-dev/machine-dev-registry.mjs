@@ -1691,13 +1691,12 @@ export function prepareLease(options) {
       : { targetProfile: resolved.profile.profile }),
     workspaceId: resolved.binding.workspaceId,
     source: resolved.source,
-    leaseFile:
-      options.leaseFile ??
-      machineLeasePath(
-        resourceKind,
-        resourceId,
-        options.home,
-      ),
+    leaseFile: machineLeasePath(
+      resourceKind,
+      resourceId,
+      options.home,
+      resolved.profile.stationUrl,
+    ),
   };
 }
 
@@ -1787,13 +1786,20 @@ export function verifyHeldLease(options) {
     'PT_MACHINE_LEASE_ID',
     128,
   );
-  const leaseFile =
-    options.leaseFile ??
-    machineLeasePath(
-      resourceKind,
-      resourceId,
-      options.home,
-    );
+  const validationOptions = {
+    ...options,
+    targetProfile: heldProfile ?? options.targetProfile,
+    budgetSeconds: options.budgetSeconds ?? 1,
+    expectedBranch:
+      options.expectedBranch ?? process.env.PT_MACHINE_LEASE_SOURCE_BRANCH,
+    expectedHead:
+      options.expectedHead ?? process.env.PT_MACHINE_LEASE_SOURCE_HEAD,
+    expectedWorkspaceDigest:
+      options.expectedWorkspaceDigest ?? process.env.PT_MACHINE_LEASE_SOURCE_WORKSPACE_DIGEST,
+    resetScope:
+      options.resetScope ?? process.env.PT_MACHINE_LEASE_RESET_SCOPE,
+  };
+  const request = validateLeaseRequest(validationOptions);
   try {
     const output = execFileSync(
       options.python ?? 'python3',
@@ -1801,7 +1807,7 @@ export function verifyHeldLease(options) {
         leaseHelperPath(),
         'verify-held',
         '--lease-file',
-        leaseFile,
+        request.leaseFile,
         '--lease-fd',
         '3',
         '--lease-id',
@@ -1819,23 +1825,10 @@ export function verifyHeldLease(options) {
       },
     );
     const held = JSON.parse(output);
-    validateLeaseRequest({
-      ...options,
-      targetProfile: heldProfile ?? options.targetProfile,
-      budgetSeconds: options.budgetSeconds ?? 1,
-      expectedBranch:
-        options.expectedBranch ??
-        process.env.PT_MACHINE_LEASE_SOURCE_BRANCH,
-      expectedHead:
-        options.expectedHead ??
-        process.env.PT_MACHINE_LEASE_SOURCE_HEAD,
-      expectedWorkspaceDigest:
-        options.expectedWorkspaceDigest ??
-        process.env.PT_MACHINE_LEASE_SOURCE_WORKSPACE_DIGEST,
-      resetScope:
-        options.resetScope ??
-        process.env.PT_MACHINE_LEASE_RESET_SCOPE,
-    });
+    const current = validateLeaseRequest(validationOptions);
+    if (current.leaseFile !== request.leaseFile) {
+      fail('RUNTIME_IDENTITY_MISMATCH', 'Station target changed during held-lease verification');
+    }
     return {
       ...held,
       validation: 'current',
