@@ -5,6 +5,16 @@ Agent tools and the user panel use this same session; no second browser is launc
 for takeover. `agent_tools.rs` validates the signed task/device/session scope and
 reports the original Station browser-session projection.
 
+The Desktop `browserSessions` store owns the local create/close lifetime through
+`browserSessionLifetime.ts`. Close retires pending creation before awaiting IPC.
+A late worker or Station registration is cleaned by that original creation,
+and close waits for its cleanup. A published creation and its close never both
+remove the same worker. Older inventory reads cannot restore a retired session,
+and late cleanup cannot clear a replacement session or its selected tab.
+Registration and control leases continue to belong to Station; these local
+fences do not create another session identity or lease owner. Cleanup failure
+returns `BROWSER_SESSION_CLEANUP_FAILED` with the original failures.
+
 `agent_execution.rs` consumes the original worker stop signal and signed deadline.
 A stopped CDP future releases its Page lock before `mod.rs` sends `Page.stopLoading`
 and `Runtime.terminateExecution`, while the original agent control guard remains held.

@@ -5,6 +5,7 @@ const transport = vi.hoisted(() => ({
   browserStationUpdate: vi.fn(), browserWorkerList: vi.fn(), browserWorkerCreate: vi.fn(),
   browserWorkerInspect: vi.fn(), browserWorkerOpenTab: vi.fn(), browserWorkerCloseTab: vi.fn(),
   browserWorkerScreencastStop: vi.fn(), browserWorkerNavigate: vi.fn(), browserWorkerRemove: vi.fn(),
+  browserStationRemove: vi.fn(),
 }));
 const chat = vi.hoisted(() => ({ draftPromotions: {} as Record<string, string> }));
 vi.mock('../services/desktop_api', () => transport);
@@ -17,6 +18,12 @@ const live = { sessionId: 'brows-session', engine: 'chromium', status: 'active',
 const row = { ...live, conversationId: 'conv-a', status: 'BROWSER_SESSION_STATUS_ACTIVE' };
 const draft = 'draft:agent-a:draft-a';
 const view = { ...live, conversationId: draft, live: true, status: 'active' as const, lease: 'agent' as const };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(finish => { resolve = finish; });
+  return { promise, resolve };
+}
 
 describe('browser draft ownership and tab lifecycle', () => {
   beforeEach(() => {
@@ -31,6 +38,8 @@ describe('browser draft ownership and tab lifecycle', () => {
     transport.browserStationReconcile.mockResolvedValue([]);
     transport.browserStationCreate.mockResolvedValue(row);
     transport.browserStationUpdate.mockResolvedValue(undefined);
+    transport.browserWorkerRemove.mockResolvedValue(undefined);
+    transport.browserStationRemove.mockResolvedValue(undefined);
   });
 
   it('retains the live draft page when Station only has an unbound registration', async () => {
@@ -135,5 +144,128 @@ describe('browser draft ownership and tab lifecycle', () => {
     await useBrowserSessionsStore.getState().reopenTab(draft);
     expect(transport.browserWorkerOpenTab).toHaveBeenLastCalledWith(live.sessionId, tab.url);
     expect(useBrowserSessionsStore.getState().closedTabUrlsByConversation[draft]).toEqual([]);
+  });
+
+  it.each(['worker', 'station'] as const)(
+    'retires a pending %s creation and cleans its late resources before close completes', async stage => {
+      const worker = deferred<typeof live>();
+      const registration = deferred<typeof row>();
+      transport.browserWorkerCreate.mockImplementation(async sessionId => stage === 'worker'
+        ? worker.promise : { ...live, sessionId });
+      transport.browserStationCreate.mockReturnValue(registration.promise);
+      transport.browserWorkerList.mockResolvedValue([]);
+      transport.browserWorkerNavigate.mockResolvedValue(undefined);
+      transport.browserWorkerInspect.mockImplementation(async sessionId => ({ ...live, sessionId }));
+      useBrowserSessionsStore.setState({ addressDraftByTab: { [draft]: {
+        url: '', value: 'https://example.com/',
+      } } });
+      const store = useBrowserSessionsStore.getState();
+      const creation = store.createSession({
+        conversationId: draft, deviceId: 'device-a', initialUrl: tab.url,
+      });
+      const outcome = creation.then(value => ({ value, error: null }), error => ({ value: null, error }));
+      await Promise.resolve();
+      const closing = store.removeSession(draft);
+      const sessionId = transport.browserWorkerCreate.mock.calls[0][0];
+      worker.resolve({ ...live, sessionId });
+      registration.resolve({ ...row, sessionId });
+      const result = await outcome;
+      await closing;
+      expect(result.error).toBeInstanceOf(Error);
+      expect(result.error.message).toBe('browser session creation cancelled');
+      expect(transport.browserWorkerRemove).toHaveBeenCalledWith(sessionId);
+      if (stage === 'worker') expect(transport.browserStationCreate).not.toHaveBeenCalled();
+      else expect(transport.browserStationRemove).toHaveBeenCalledWith(sessionId);
+      expect(transport.browserWorkerNavigate).not.toHaveBeenCalled();
+      expect(useBrowserSessionsStore.getState().sessionsByConversation[draft] ?? []).toEqual([]);
+      expect(useBrowserSessionsStore.getState().activeSessionByConversation[draft] || '').toBe('');
+      expect(useBrowserSessionsStore.getState().addressDraftByTab[draft]).toBeUndefined();
+    },
+  );
+
+  it('preserves the replacement session and selected tab when an old close finishes late', async () => {
+    const removed = deferred<void>();
+    const replacementTabs = [{ ...tab, tabId: 'replacement-first' }, { ...tab, tabId: 'replacement-selected' }];
+    let replacement = { ...live, sessionId: '', tabs: replacementTabs };
+    transport.browserWorkerRemove.mockImplementation(id =>
+      id === live.sessionId ? removed.promise : Promise.resolve());
+    transport.browserWorkerCreate.mockImplementation(async sessionId => {
+      replacement = { ...replacement, sessionId };
+      return replacement;
+    });
+    transport.browserWorkerList.mockImplementation(async () => [replacement]);
+    useBrowserSessionsStore.setState({
+      sessionsByConversation: { [draft]: [view] },
+      activeSessionByConversation: { [draft]: live.sessionId },
+      activeTabByConversation: { [draft]: tab.tabId },
+    });
+    const store = useBrowserSessionsStore.getState();
+    const closing = store.removeSession(draft);
+    await store.createSession({ conversationId: draft, deviceId: 'device-a' });
+    store.selectTab(draft, replacementTabs[1].tabId);
+    removed.resolve();
+    await closing;
+    expect(useBrowserSessionsStore.getState().activeSessionByConversation[draft]).toBe(replacement.sessionId);
+    expect(useBrowserSessionsStore.getState().activeTabByConversation[draft]).toBe(replacementTabs[1].tabId);
+    expect(transport.browserWorkerRemove).not.toHaveBeenCalledWith(replacement.sessionId);
+  });
+
+  it('does not rehydrate a closed session from inventory read before its retirement', async () => {
+    const inventory = deferred<typeof live[]>();
+    transport.browserWorkerList.mockReturnValueOnce(inventory.promise).mockResolvedValue([]);
+    transport.browserStationList.mockResolvedValueOnce([row]).mockResolvedValue([]);
+    useBrowserSessionsStore.setState({
+      sessionsByConversation: { 'conv-a': [{ ...view, conversationId: 'conv-a' }] },
+      activeSessionByConversation: { 'conv-a': live.sessionId },
+      activeTabByConversation: { 'conv-a': tab.tabId },
+    });
+    const store = useBrowserSessionsStore.getState();
+    const reconciliation = store.initConversation('conv-a', 'device-a');
+    await store.removeSession('conv-a');
+    inventory.resolve([live]);
+    await reconciliation;
+    expect(useBrowserSessionsStore.getState().activeSessionByConversation['conv-a'] || '').toBe('');
+    expect(useBrowserSessionsStore.getState().sessionsByConversation['conv-a'] ?? []).toEqual([]);
+  });
+
+  it('cleans a published creation only once when closed during initial navigation', async () => {
+    const started = deferred<void>();
+    const navigation = deferred<void>();
+    transport.browserWorkerCreate.mockImplementation(async sessionId => ({ ...live, sessionId }));
+    transport.browserWorkerNavigate.mockImplementation(() => {
+      started.resolve();
+      return navigation.promise;
+    });
+    transport.browserWorkerList.mockResolvedValue([]);
+    const store = useBrowserSessionsStore.getState();
+    const creation = store.createSession({ conversationId: draft, deviceId: 'device-a', initialUrl: tab.url });
+    const outcome = creation.then(() => null, error => error);
+    await started.promise;
+    const closing = store.removeSession(draft);
+    navigation.resolve();
+    expect((await outcome).message).toBe('browser session creation cancelled');
+    await closing;
+    expect(transport.browserWorkerRemove).toHaveBeenCalledTimes(1);
+    expect(transport.browserStationRemove).toHaveBeenCalledTimes(1);
+    expect(useBrowserSessionsStore.getState().sessionsByConversation[draft] ?? []).toEqual([]);
+  });
+
+  it('reports failed cleanup to both the retired creation and its closing caller', async () => {
+    const worker = deferred<typeof live>();
+    const failure = new Error('worker close failed');
+    transport.browserWorkerCreate.mockReturnValue(worker.promise);
+    transport.browserWorkerRemove.mockRejectedValue(failure);
+    const store = useBrowserSessionsStore.getState();
+    const creation = store.createSession({ conversationId: draft, deviceId: 'device-a' });
+    const creationOutcome = creation.then(() => null, error => error);
+    const closing = store.removeSession(draft);
+    const closeOutcome = closing.then(() => null, error => error);
+    worker.resolve({ ...live, sessionId: transport.browserWorkerCreate.mock.calls[0][0] });
+    const creationError = await creationOutcome;
+    const closeError = await closeOutcome;
+    expect(creationError.code).toBe('BROWSER_SESSION_CLEANUP_FAILED');
+    expect(creationError.failures).toContain(failure);
+    expect(closeError.code).toBe('BROWSER_SESSION_CLEANUP_FAILED');
+    expect(closeError.failures).toContain(creationError);
   });
 });
