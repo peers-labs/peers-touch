@@ -20,6 +20,7 @@ from tooling.acceptance.core.errors import (
     BlockedError, EphemeralLaunchCleanupFailed, EphemeralLaunchTimeout,
 )
 from tooling.acceptance.core.execution_budget import ExecutionDeadline, deadline
+from tooling.acceptance.core.launch_context import GateProcessLauncher
 from tooling.acceptance.input_owners.native_toolchain import native_tool_observation
 from tooling.acceptance.provisioners.desktop_acceptance_build import (
     BUILD_RESOURCE,
@@ -688,6 +689,12 @@ if '--eval' in sys.argv:
         self.assertFalse((build.state / "receipt.json").exists())
 
     def test_public_deadline_covers_synchronous_verification_and_commit(self) -> None:
+        # Qualify this fixture's immutable tool/source inputs once. The normal
+        # case still measures all real identity passes; the remaining cases
+        # measure their actual filesystem boundary within the same short limit.
+        input_owner = DesktopAcceptanceBuild(self.root)
+        input_owner._ends = time.monotonic() + input_owner.timeout
+        qualified_identity = input_owner._identity()
         for boundary in (
             "normal", "warm-read", "output-read", "binary-copy", "receipt", "outer", "observation",
         ):
@@ -697,6 +704,7 @@ if '--eval' in sys.argv:
                         130 if boundary == "normal" else 8 if boundary == "outer" else 3
                     ),
                 )
+                build.environment = dict(input_owner.environment)
                 if build.state.exists():
                     shutil.rmtree(build.state)
                 retained_receipt = None
@@ -749,6 +757,10 @@ if '--eval' in sys.argv:
 
                 outer = ExecutionDeadline("synthetic", "receipt-commit", "work")
                 with ExitStack() as stack:
+                    if boundary != "normal":
+                        stack.enter_context(patch.object(
+                            build, "_identity", return_value=qualified_identity,
+                        ))
                     stack.enter_context(patch.object(Path, "read_text", new=read))
                     stack.enter_context(patch.object(Path, "open", new=open_file))
                     stack.enter_context(patch.object(shutil, "copyfile", new=copy))
@@ -761,7 +773,13 @@ if '--eval' in sys.argv:
                     expected_error = ExecutionDeadline if boundary == "outer" else BlockedError
                     with self.assertRaises(expected_error) as caught:
                         build.ensure()
-                self.assertEqual(len(delayed), 1)
+                self.assertEqual(len(delayed), 1, {
+                    "boundary": boundary,
+                    "stage": build.observation.get("stage"),
+                    "errorType": build.observation.get("errorType"),
+                    "durationSeconds": build.observation.get("durationSeconds"),
+                    "error": str(caught.exception),
+                })
                 self.assertEqual(build.observation["status"], "FAILED")
                 self.assertEqual(caught.exception.resource, BUILD_RESOURCE)
                 self.assertIsNotNone(caught.exception.diagnostic)
@@ -788,6 +806,78 @@ if '--eval' in sys.argv:
             with self.assertRaisesRegex(BlockedError, "lock timed out"):
                 build.ensure()
         self.assertFalse((self.root / ".local/count").exists())
+
+
+class DesktopAcceptanceBuildCancellationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory(prefix="peers-build-cleanup-")
+        self.addCleanup(temporary.cleanup)
+        self.build = DesktopAcceptanceBuild(Path(temporary.name))
+        self.build._attempt = self.build.root / ".local/attempt"
+        self.build._attempt.mkdir(parents=True)
+        self.launcher = GateProcessLauncher(
+            cwd=str(self.build.root), environment=self.build.environment,
+            termination_timeout_seconds=1.0,
+        )
+        self.addCleanup(self.launcher.cleanup)
+
+    def test_nested_deadline_preserves_original_output_and_cleanup_tail(self) -> None:
+        self.build._ends = time.monotonic() + 0.8
+        cancellation = ExecutionDeadline("synthetic", "outer-operation", "work")
+        cleanup_ends = []
+        original_deadline = self.launcher._cleanup_deadline
+
+        def record_deadline() -> float:
+            end = original_deadline()
+            cleanup_ends.append(end)
+            return end
+
+        child = (
+            "import signal,time,sys;"
+            "signal.signal(signal.SIGTERM,signal.SIG_IGN);"
+            "print('synthetic compiler output',flush=True);"
+            "print('synthetic compiler diagnostic',file=sys.stderr,flush=True);"
+            "time.sleep(30)"
+        )
+        with patch(
+            "tooling.acceptance.provisioners.desktop_acceptance_build.GateProcessLauncher",
+            return_value=self.launcher,
+        ), patch.object(
+            self.launcher, "_cleanup_deadline", side_effect=record_deadline,
+        ), self.assertRaises(ExecutionDeadline) as caught:
+            with deadline(1.0, cancellation):
+                self.build._run((sys.executable, "-c", child), stage="frontend")
+        self.assertIs(caught.exception, cancellation)
+        self.assertEqual(
+            (self.build._attempt / "frontend-stdout.log").read_text(),
+            "synthetic compiler output\n",
+        )
+        self.assertEqual(
+            (self.build._attempt / "frontend-stderr.log").read_text(),
+            "synthetic compiler diagnostic\n",
+        )
+        self.assertGreaterEqual(len(cleanup_ends), 2)
+        self.assertEqual(len(set(cleanup_ends)), 1)
+        self.assertIsNone(self.launcher._process)
+        self.assertIsNone(self.launcher._communication)
+
+    def test_caller_cleanup_failure_remains_original_typed_error(self) -> None:
+        self.build._ends = time.monotonic() + 1.0
+        failure = EphemeralLaunchCleanupFailed(
+            "synthetic child extinction unconfirmed", operation="gate_process",
+        )
+        with patch(
+            "tooling.acceptance.provisioners.desktop_acceptance_build.GateProcessLauncher",
+            return_value=self.launcher,
+        ), patch.object(
+            self.launcher, "run", return_value=subprocess.CompletedProcess(
+                ("synthetic",), 0, "", "",
+            ),
+        ), patch.object(
+            self.launcher, "cleanup", side_effect=failure,
+        ), self.assertRaises(EphemeralLaunchCleanupFailed) as caught:
+            self.build._run(("synthetic",), stage="frontend")
+        self.assertIs(caught.exception, failure)
 
 
 if __name__ == "__main__":
