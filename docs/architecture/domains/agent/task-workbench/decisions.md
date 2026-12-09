@@ -77,16 +77,17 @@ Codex thread idle、Turn completed、command exit 0、插件artifact marker和�
 
 Codex`disabledPluginIds`仅保存选择，不能当权限执行边界；installed或空appsNeedingAuth不作ready证据。配置与实际目录不符时阻断准入，不用隐藏菜单兜底。详细来源及链路见 [完整能力复审](./codex-source-review/capability-review.md)。
 
-## D11 工作台 Browser 改为面板内内嵌原生 WebView（proposed，2026-12-08）
+## D11 工作台 Browser 改为面板内内嵌原生 WebView
 
-> 状态：`proposed`。Owner 2026-12-08 真机验收后明确要求面板 Browser「和访问网页没区别，不是系统浏览器的投影」，
-> 并选择产品路径不再弹出独立系统 Chrome；拓扑选择委托业界实践。本决策待架构评审 pass 与 Plan North Star 批准后转为 accepted。
+> 状态：accepted direction，当前实现与原生验收在进行。Owner 2026-12-08 要求面板真实浏览器与同页 Agent 调试
+> 同等重要，并明确不要求 Chromium 内核一致；产品路径不再弹出独立系统 Chrome。历史 spike 证明路线可行，
+> 不代表完整能力已经验收。
 > 完整设计与证据：[embedded-browser-design.md](./embedded-browser-design.md)、[参考实现分析](./embedded-browser-reference-analysis.md)。
 
 选择：Desktop 工作台 Browser 的人类呈现面从「chromiumoxide CDP + `Page.startScreencast` JPEG 帧 `<img>` + 坐标输入转发」
 改为**面板视口内的原生内嵌浏览器**（macOS 先用已依赖的 objc2 WKWebView 子 NSView，React 测量视口矩形并经
-`embedded_browser_set_bounds` 同步 frame；Windows WebView2 / Linux WebKitGTK 经同一 `EmbeddedBrowserHost` trait 随后对齐）。
-Agent browser 工具改为经该 host 的导航/JS 观察/动作/快照桥驱动**同一内嵌 session/tab**，保留 D10 的
+`embedded_browser_set_bounds` 同步 frame；Windows WebView2 / Linux WebKitGTK 的原生嵌入需独立切片验证）。
+Agent browser 工具改为经原 `application/browser` worker 的导航/JS 观察/动作/快照桥驱动**同一内嵌 session/tab**，保留 D10 的
 task/turn/device/session/tab/租约/回执合同；chromiumoxide CDP 模块保留为无头 CI/验收、远程设备 attachment 与
 CDP 专属能力后端，不再作为 Desktop 产品面板的默认呈现，也不再为人工浏览弹出可见系统 Chrome。
 

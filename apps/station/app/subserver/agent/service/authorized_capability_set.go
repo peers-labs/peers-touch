@@ -360,7 +360,7 @@ func (s *AuthorizedCapabilitySet) Tool(toolName string) (AuthorizedCapability, b
 			}
 			for _, name := range capabilityManifestToolNames(
 				manifest.GetSourceKind(), manifest.GetExecutionOwner(),
-				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(),
+				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(), manifest.GetVersion(),
 			) {
 				if name == toolName {
 					return capability, true
@@ -376,14 +376,15 @@ func (s *AuthorizedCapabilitySet) Tool(toolName string) (AuthorizedCapability, b
 func capabilityManifestToolNames(
 	kind model.CapabilitySourceKind,
 	owner model.ToolExecutionOwner,
-	capabilityID, sourceInstanceID string,
+	capabilityID, sourceInstanceID, version string,
 ) []string {
+	source, knownSource := builtinContracts[sourceInstanceID]
 	if kind == model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE &&
 		owner == model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY &&
-		capabilityIDForTool(sourceInstanceID) == capabilityID {
+		knownSource && source.Version == version && source.CapabilityID == capabilityID {
 		var names []string
 		for name, definition := range builtinContracts {
-			if definition.ExecutionOwner == "desktop-rust" && definition.CapabilityID == capabilityID {
+			if definition.ExecutionOwner == "desktop-rust" && definition.CapabilityID == capabilityID && definition.Version == version {
 				names = append(names, name)
 			}
 		}
@@ -468,7 +469,7 @@ func (s *AuthorizedCapabilitySet) toolNames(includeSkillAccessor bool) []string 
 			manifest := capability.Manifest
 			for _, name := range capabilityManifestToolNames(
 				manifest.GetSourceKind(), manifest.GetExecutionOwner(),
-				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(),
+				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(), manifest.GetVersion(),
 			) {
 				names[name] = struct{}{}
 			}

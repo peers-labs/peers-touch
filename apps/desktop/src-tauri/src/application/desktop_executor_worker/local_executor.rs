@@ -75,6 +75,8 @@ impl LocalCapabilityExecutor {
                     | "skill.resource.read"
                     | "browser.observe"
                     | "browser.interact"
+                    | "browser.debug.observe"
+                    | "browser.debug.interact"
                     | "computer.observe"
                     | "computer.interact"
             ) && !is_mcp_capability_id(&contract.capability_id)
@@ -86,8 +88,7 @@ impl LocalCapabilityExecutor {
                     contract.capability_id
                 ));
             }
-            if contract.capability_id == "browser.observe"
-                || contract.capability_id == "browser.interact"
+            if matches!(contract.capability_id.as_str(), "browser.observe" | "browser.interact" | "browser.debug.observe" | "browser.debug.interact")
             {
                 if browser.is_none() {
                     return Err(
@@ -211,7 +212,7 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
                     record_side_effect_start()?;
                     execute_managed_skill_resource_read(arguments)?
                 }
-                "browser.observe" | "browser.interact" => {
+                "browser.observe" | "browser.interact" | "browser.debug.observe" | "browser.debug.interact" => {
                     record_side_effect_start()?;
                     let bridge = self.browser.as_ref().ok_or("BROWSER_BRIDGE_UNAVAILABLE")?;
                     bridge.execute(request, &arguments, control.clone())?

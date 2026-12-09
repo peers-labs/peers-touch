@@ -35,10 +35,9 @@ import { useChatStore } from './chat';
 import { isAgentDraftKey } from './agentDraft';
 import { browserSessionCleanupError, createBrowserSessionLifetime } from './browserSessionLifetime';
 
-// TW-D6: device-held real browser sessions. One headless Chromium per
-// session is driven by two planes over CDP: the agent's structured tools
-// (Rust side) and the human panel (screencast frames + forwarded input).
-// This store only tracks inventory, frames and human navigation.
+// Device-held browser inventory. The worker's engine selects native embedded
+// WebKit or an explicit CDP consumer; Agent tools and human navigation keep
+// the same task/session/tab identity and common control lease.
 
 const STATION_RUNNING = 'BROWSER_SESSION_STATUS_ACTIVE';
 const STATION_CLOSED = 'BROWSER_SESSION_STATUS_CLOSED';
@@ -93,6 +92,7 @@ interface SessionEventPayload {
   kind: 'meta' | 'closed';
   meta?: BrowserSessionMeta;
   status?: string;
+  activeTabId?: string;
 }
 
 export interface MouseInput {
@@ -258,6 +258,7 @@ function bindFrameEvents(): void {
       const meta = payload.meta;
       useBrowserSessionsStore.setState((state) => {
         const next: typeof state.sessionsByConversation = {};
+        const activeTabs = { ...state.activeTabByConversation };
         for (const [conversationId, sessions] of Object.entries(state.sessionsByConversation)) {
           let changed = false;
           const views = sessions.map((view) => {
@@ -277,8 +278,12 @@ function bindFrameEvents(): void {
           });
           if (changed) next[conversationId] = views;
           else next[conversationId] = sessions;
+          if (changed && state.activeSessionByConversation[conversationId] === meta.sessionId
+            && payload.activeTabId && meta.tabs.some(tab => tab.tabId === payload.activeTabId)) {
+            activeTabs[conversationId] = payload.activeTabId;
+          }
         }
-        return { sessionsByConversation: next };
+        return { sessionsByConversation: next, activeTabByConversation: activeTabs };
       });
     }
   });

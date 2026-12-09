@@ -1153,6 +1153,145 @@
         "additionalProperties": false
       }
     }
+    ,{
+      "name": "browser_evaluate",
+      "description": "Execute an approved JavaScript expression in this exact task browser tab and await its Promise. Return a small JSON value. Scripts can change the page and are not automatically reversible; use browser_mutate for logged reversible edits. No application IPC is exposed.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "script": {"type": "string", "minLength": 1, "maxLength": 16384}
+        }, "required": ["session_id", "tab_id", "script"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_console_messages",
+      "description": "Read bounded untrusted console messages and uncaught errors from this task tab. Embedded diagnostics start at document creation; CDP diagnostics start at first debug use.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.observe", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 200}
+        }, "required": ["session_id", "tab_id"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_network_requests",
+      "description": "Read this tab's bounded fetch/XHR URL, method, status and duration plus resource timing. Full interception, headers and response bodies are unavailable on embedded WebKit.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.observe", "capabilityPrimary": "browser_console_messages", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 200}
+        }, "required": ["session_id", "tab_id"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_locate",
+      "description": "Inspect exactly one element in this tab: bounding box, attributes, value, checked state and text. Supply a unique CSS selector or an element_ref with its latest snapshot_ref.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.observe", "capabilityPrimary": "browser_console_messages", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "selector": {"type": "string", "maxLength": 2000}, "element_ref": {"type": "string"},
+          "snapshot_ref": {"type": "string"}
+        }, "required": ["session_id", "tab_id"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_highlight",
+      "description": "Draw a removable highlight over one element of the same browser tab; clear=true removes it. Select by unique CSS selector or latest element_ref and snapshot_ref.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "selector": {"type": "string", "maxLength": 2000}, "element_ref": {"type": "string"},
+          "snapshot_ref": {"type": "string"}, "clear": {"type": "boolean"}
+        }, "required": ["session_id", "tab_id"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_mutate",
+      "description": "Apply one reversible page edit and return mutation_id. Operations: text, attribute, style, insert(tag/text), remove, inject_css. Select exactly one element except inject_css. Edits are visible in this same tab; use browser_snapshot or browser_locate to verify. Undo in reverse order through browser_rollback; logs expire on navigation.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "operation": {"type": "string", "enum": ["text", "attribute", "style", "insert", "remove", "inject_css"]},
+          "selector": {"type": "string", "maxLength": 2000}, "element_ref": {"type": "string"},
+          "snapshot_ref": {"type": "string"}, "name": {"type": "string", "maxLength": 200},
+          "value": {"type": "string", "maxLength": 10000}, "tag": {"type": "string", "maxLength": 100}
+        }, "required": ["session_id", "tab_id", "operation"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_rollback",
+      "description": "Undo the last reversible mutation in this exact tab and document. Supply its mutation_id; older or foreign IDs are rejected. Observe afterward to verify.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"}, "mutation_id": {"type": "string"}
+        }, "required": ["session_id", "tab_id", "mutation_id"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_pick",
+      "description": "Start, inspect or stop an embedded top-document element picker installed at document creation. Pages with child frames and lazy CDP return unsupported for activation; later-created child frame actions are blocked and reported unsupported until result or stop. After start, the user takes browser control and selects one element without navigating. Activation remains blocked through multi-click gestures until result or stop is read under the original lease. Starting the picker does not grant human control.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "action": {"type": "string", "enum": ["start", "result", "stop"]}
+        }, "required": ["session_id", "tab_id", "action"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_dialog",
+      "description": "List pending and recent alert/confirm/prompt dialogs in this exact embedded tab. Accept/dismiss with dialog_id answers that pending dialog. Without dialog_id, arm a one-shot response for the next Agent-triggered dialog; text supplies prompt input. Agent dialogs default to dismiss and are reported so the Turn cannot deadlock. Native human dialogs use normal sheets. CDP returns an explicit unsupported result.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "action": {"type": "string", "enum": ["list", "accept", "dismiss"]},
+          "dialog_id": {"type": "string"}, "text": {"type": "string", "maxLength": 10000}
+        }, "required": ["session_id", "tab_id", "action"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_history",
+      "description": "Go back, forward or reload this task browser tab. Navigation invalidates element refs; observe the resulting page.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "action": {"type": "string", "enum": ["back", "forward", "reload"]}
+        }, "required": ["session_id", "tab_id", "action"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_tabs",
+      "description": "List, open or close tabs in this same task browser session. Open requires an http(s) URL. Close targets tab_id and cannot close the last tab. Read the returned inventory for live tab identities.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "action": {"type": "string", "enum": ["list", "open", "close"]},
+          "url": {"type": "string", "maxLength": 2000}
+        }, "required": ["session_id", "tab_id", "action"], "additionalProperties": false
+      }
+    }
   ],
   "toolsets": {
     "coding": [
@@ -1186,7 +1325,18 @@
       "browser_click",
       "browser_fill",
       "browser_submit",
-      "browser_screenshot"
+      "browser_screenshot",
+      "browser_evaluate",
+      "browser_console_messages",
+      "browser_network_requests",
+      "browser_locate",
+      "browser_highlight",
+      "browser_mutate",
+      "browser_rollback",
+      "browser_pick",
+      "browser_dialog",
+      "browser_history",
+      "browser_tabs"
     ]
   }
 }

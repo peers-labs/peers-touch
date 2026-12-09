@@ -10,6 +10,7 @@ image embeds targeting that exact asset are counted as diagram references.
 
 | Diagram ID | Module | Viewpoint | Diagram | Referenced by |
 |---|---|---|---|---:|
+| `agent.next-agent-module-map` | `agent` | `logical-layer` | [source](./domains/agent/next-agent.svg) | 1 |
 | `agent.provider-execution.en` | `agent` | `runtime-topology` | [source](./domains/agent/provider-execution.en.svg) | 0 |
 | `agent.provider-execution.zh` | `agent` | `runtime-topology` | [source](./domains/agent/provider-execution.zh.svg) | 1 |
 | `agent.provider-experience.en` | `agent` | `runtime-topology` | [source](./domains/agent/provider-experience.en.svg) | 0 |
@@ -20,6 +21,7 @@ image embeds targeting that exact asset are counted as diagram references.
 | `agent.provider-ownership.zh` | `agent` | `authority-map` | [source](./domains/agent/provider-ownership.zh.svg) | 1 |
 | `agent.provider-resources.en` | `agent` | `dynamic-flow` | [source](./domains/agent/provider-resources.en.svg) | 0 |
 | `agent.provider-resources.zh` | `agent` | `dynamic-flow` | [source](./domains/agent/provider-resources.zh.svg) | 1 |
+| `agent.task-browser-ownership` | `agent` | `logical-layer` | [source](./domains/agent/task-browser-ownership.svg) | 1 |
 | `chat-group-calling.runtime` | `chat-group-calling` | `runtime-topology` | [source](./domains/chat/calling/group/runtime-topology.svg) | 1 |
 | `cross-client-runtime.reuse-topology` | `cross-client-runtime` | `reuse-topology` | [source](./platform/client/cross-client-runtime/architecture.svg) | 3 |
 | `local-dev.resources.control` | `local-dev-control-plane` | `control-plane` | [source](./engineering/local-dev/resource-dependencies.svg) | 1 |
@@ -37,6 +39,15 @@ image embeds targeting that exact asset are counted as diagram references.
 | `search.reuse-topology` | `search` | `reuse-topology` | [source](./domains/search/architecture.svg) | 2 |
 | `ui-system.composite-promotion.reuse-topology` | `ui-system` | `reuse-topology` | [source](./platform/client/ui-system/composite-promotion-reuse-topology.svg) | 3 |
 | `ui-system.design-architecture` | `ui-system` | `logical-layer` | [source](./platform/client/ui-system/architecture.svg) | 1 |
+
+## `agent.next-agent-module-map`
+
+- Module: `agent`
+- Viewpoint: `logical-layer`
+- Diagram spec: [docs/architecture/domains/agent/next-agent.diagram.json](./domains/agent/next-agent.diagram.json)
+- SVG asset: [docs/architecture/domains/agent/next-agent.svg](./domains/agent/next-agent.svg)
+- Referenced by:
+  - [docs/architecture/domains/agent/next-agent/design.md](./domains/agent/next-agent/design.md)
 
 ## `agent.provider-execution.en`
 
@@ -127,6 +138,15 @@ image embeds targeting that exact asset are counted as diagram references.
 - SVG asset: [docs/architecture/domains/agent/provider-resources.zh.svg](./domains/agent/provider-resources.zh.svg)
 - Referenced by:
   - [docs/architecture/domains/agent/provider-station-ownership/design.md](./domains/agent/provider-station-ownership/design.md)
+
+## `agent.task-browser-ownership`
+
+- Module: `agent`
+- Viewpoint: `logical-layer`
+- Diagram spec: [docs/architecture/domains/agent/task-browser-ownership.diagram.json](./domains/agent/task-browser-ownership.diagram.json)
+- SVG asset: [docs/architecture/domains/agent/task-browser-ownership.svg](./domains/agent/task-browser-ownership.svg)
+- Referenced by:
+  - [docs/architecture/domains/agent/task-workbench/embedded-browser-design.md](./domains/agent/task-workbench/embedded-browser-design.md)
 
 ## `chat-group-calling.runtime`
 

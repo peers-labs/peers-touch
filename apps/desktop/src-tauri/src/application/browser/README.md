@@ -1,6 +1,8 @@
 # Managed task browser
 
-`mod.rs` owns the browser process, tabs, control lease and observation generations.
+`mod.rs` owns tabs, control lease and observation generations for native WebKit and
+explicit CDP consumers. `embedded_browser` owns AppKit views; `debug_tools.rs`
+executes diagnostics and edits against the same tab.
 Agent tools and the user panel use this same session; no second browser is launched
 for takeover. `agent_tools.rs` validates the signed task/device/session scope and
 reports the original Station browser-session projection.
@@ -25,3 +27,13 @@ failure; no action is retried and cancellation does not claim a successful side 
 Station acknowledgement remains through the original authenticated client.
 Cancellation during it is checked before any following action and before publishing
 the tool result; it cannot launch a detached network or CDP worker.
+
+Native WebKit awaits Promises through `callAsyncJavaScript`. Its public API cannot
+confirm arbitrary JavaScript termination after Stop. That path returns
+`BROWSER_STOP_UNCONFIRMED` and fences later mutations until explicit reload.
+Native cleanup retains the original session until WebKit confirms data-store
+deletion; failure remains retryable rather than losing its cleanup owner.
+
+New Debug tools use independent `browser.debug.observe/interact` manifests.
+The original Browser v1 grant never silently acquires new script/edit authority.
+Full contract: `docs/architecture/domains/agent/task-workbench/embedded-browser-design.md`.

@@ -23,20 +23,22 @@ import (
 
 func TestBrowserCapabilityToolGroupKeepsOriginalAuthority(t *testing.T) {
 	for _, group := range []struct {
-		id, source, tools, denied string
+		id, version, source, tools, denied string
 	}{
-		{"browser.observe", "browser_navigate", "browser_navigate,browser_screenshot,browser_snapshot", "browser_click"},
-		{"browser.interact", "browser_click", "browser_click,browser_fill,browser_submit", "browser_screenshot"},
+		{"browser.observe", "1", "browser_navigate", "browser_navigate,browser_screenshot,browser_snapshot", "browser_console_messages"},
+		{"browser.interact", "1", "browser_click", "browser_click,browser_fill,browser_submit", "browser_evaluate"},
+		{"browser.debug.observe", "1", "browser_console_messages", "browser_console_messages,browser_locate,browser_network_requests", "browser_snapshot"},
+		{"browser.debug.interact", "1", "browser_evaluate", "browser_dialog,browser_evaluate,browser_highlight,browser_history,browser_mutate,browser_pick,browser_rollback,browser_tabs", "browser_click"},
 	} {
 		t.Run(group.id, func(t *testing.T) {
 			manifest := &model.CapabilityManifest{
-				CapabilityId: group.id, Version: "1", SourceInstanceId: group.source,
+				CapabilityId: group.id, Version: group.version, SourceInstanceId: group.source,
 				SourceKind:     model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE,
 				ExecutionOwner: model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY,
 			}
 			capability := AuthorizedCapability{Manifest: manifest}
 			set := &AuthorizedCapabilitySet{
-				byCapability: map[string]AuthorizedCapability{authorizedCapabilityKey(group.id, "1"): capability},
+				byCapability: map[string]AuthorizedCapability{authorizedCapabilityKey(group.id, group.version): capability},
 				bySource: map[string]AuthorizedCapability{
 					authorizedSourceKey(manifest.SourceKind, group.source): capability,
 				},
@@ -45,7 +47,7 @@ func TestBrowserCapabilityToolGroupKeepsOriginalAuthority(t *testing.T) {
 				t.Fatalf("offered tools=%q want=%q", names, group.tools)
 			}
 			stored := persistence.CapabilityManifest{
-				CapabilityID: group.id, Version: "1", SourceInstanceID: group.source,
+				CapabilityID: group.id, Version: group.version, SourceInstanceID: group.source,
 				SourceKind: int32(manifest.SourceKind), ExecutionOwner: int32(manifest.ExecutionOwner),
 			}
 			for _, name := range set.ToolNames() {
