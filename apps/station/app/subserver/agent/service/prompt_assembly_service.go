@@ -33,11 +33,20 @@ Before replying, scan the skills below. If one clearly matches your task,
 load it with skill_view(name) and follow its instructions.
 If a skill has issues, fix it with skill_manage(action='patch').`
 
-const localBuiltinGuidance = `## Desktop-local Builtin Tools
-Use local_file_read, local_workspace_list, local_clipboard_read,
-local_clipboard_write, and local_shell_safe only for user-approved Desktop local
-operations. These tools execute in Desktop Rust through the local tool bridge;
-Station remains the turn owner and waits for the result before continuing.`
+const localBuiltinGuidance = `## Native Device Builtin Tools
+Use only the exact native capabilities authorized for this turn and advertised
+by its approved device. Desktop workspace and shell tools stay on Desktop.
+Clipboard tools operate on that approved native device's bounded plain text.
+local_camera_capture opens its advertised mobile camera only after approval
+and OS permission, then waits for the user to select one image. Never claim
+capture on cancellation, expiry or failure, or substitute a local path for
+the returned immutable image resource.
+local_artifact_share reads an authorized exact artifact/version from this
+conversation and waits for the user in the mobile system share sheet.
+handed_off means only system handoff; delivery_confirmed is always false.
+Never claim external delivery or retry a cancelled or unknown handoff.
+All native tools execute through the original fenced capability bridge;
+Station owns the turn and resumes only from the original tool result.`
 
 const webFetchGuidance = `## Web Evidence
 web_fetch retrieves a single public HTTPS page or JSON endpoint for evidence.
@@ -159,7 +168,7 @@ func (guidanceProcessor) process(in *promptBuildInput) ([]ContextSegment, error)
 	}
 	if hasAnyToolAvailable(in.availableTools,
 		"local_file_read", "local_workspace_list",
-		"local_clipboard_read", "local_clipboard_write", "local_shell_safe",
+		"local_clipboard_read", "local_clipboard_write", "local_shell_safe", "local_camera_capture", "local_artifact_share",
 	) {
 		parts = append(parts, localBuiltinGuidance)
 		sourceRefs = append(sourceRefs, "guidance:local_builtin")

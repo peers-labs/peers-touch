@@ -10,14 +10,17 @@ use rand::RngCore;
 use rusqlite::{params, Connection, OptionalExtension};
 use zeroize::Zeroizing;
 
+mod agent_model_change;
+mod replica;
+
 use crate::runtime::reliability::{
     ActivatedReliabilityScope, CanonicalScopePaths, ExactScope, LogicalCleanupResult,
     ReliabilityError, ReliabilityErrorKind, ReliabilityResult, ScopeKeyContext,
     RELIABILITY_SCHEMA_REVISION,
 };
 use crate::runtime::reliability_proto::peers_touch::model::mobile::v1::{
-    mobile_draft_envelope_v2, ChatDraftPayload, MobileDraftEnvelopeV2, MobileDraftSurfaceKind,
-    MomentDraftPayload,
+    mobile_draft_envelope_v2, AgentDraftPayload, ChatDraftPayload, MobileDraftEnvelopeV2,
+    MobileDraftSurfaceKind, MomentDraftPayload,
 };
 use crate::runtime::reliability_proto::peers_touch::model::social::v1::audience::Kind as AudienceKind;
 
@@ -125,6 +128,7 @@ impl DraftStore {
         connection
             .execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")
             .map_err(|error| ReliabilityError::io("configure v2 draft database", error))?;
+        replica::initialize(&connection)?;
 
         let mut draft_key = Zeroizing::new([0u8; 32]);
         draft_key.copy_from_slice(activation.draft_key());
@@ -293,6 +297,10 @@ impl DraftStore {
 
     pub fn discard_scope(&self) -> ReliabilityResult<LogicalCleanupResult> {
         let guard = self.lock_open()?;
+        guard
+            .connection
+            .execute("DELETE FROM agent_replica", [])
+            .map_err(|error| ReliabilityError::io("discard derived Agent replica", error))?;
         guard
             .connection
             .execute(
@@ -696,6 +704,10 @@ fn validate_envelope(
             MobileDraftSurfaceKind::MomentComposer,
             Some(mobile_draft_envelope_v2::Payload::Moment(moment)),
         ) => validate_moment_payload(moment),
+        (
+            MobileDraftSurfaceKind::AgentComposer,
+            Some(mobile_draft_envelope_v2::Payload::Agent(agent)),
+        ) => validate_agent_payload(agent, &envelope.target_id),
         (MobileDraftSurfaceKind::Unspecified, _) => Err(ReliabilityError::invalid(
             "draft surface kind must be explicit",
         )),
@@ -708,16 +720,211 @@ fn validate_envelope(
     }
 }
 
+fn validate_agent_payload(
+    payload: &AgentDraftPayload,
+    conversation_id: &str,
+) -> ReliabilityResult<()> {
+    let request = payload.request_snapshot.as_ref().ok_or_else(|| {
+        ReliabilityError::invalid("Agent draft requires the original request snapshot")
+    })?;
+    validate_agent_request(request, conversation_id)?;
+    validate_agent_materials(&payload.materials, &request.attachments)?;
+    if payload.decision_drafts.len() > 100 {
+        return Err(ReliabilityError::invalid("too many Agent decision drafts"));
+    }
+    agent_model_change::validate(payload, conversation_id)?;
+    let mut decisions = std::collections::HashSet::new();
+    for draft in &payload.decision_drafts {
+        validate_target_id(&draft.turn_id)?;
+        validate_target_id(&draft.tool_call_id)?;
+        validate_target_id(&draft.approval_id)?;
+        if draft.answer.len() > 16_000
+            || !decisions.insert((
+                &draft.turn_id,
+                &draft.tool_call_id,
+                &draft.approval_id,
+                draft.decision_revision,
+            ))
+        {
+            return Err(ReliabilityError::invalid(
+                "invalid or duplicate Agent answer draft",
+            ));
+        }
+        if let Some(command) = &draft.pending_command {
+            use crate::runtime::reliability_proto::peers_touch::model::agent::v1::agent_command;
+            let bound = crate::runtime::command_ledger::entry::agent_command_scope(command)
+                .map_err(|_| {
+                    ReliabilityError::invalid("invalid original Agent decision command")
+                })?;
+            let Some(agent_command::Request::Decision(decision)) = &command.request else {
+                return Err(ReliabilityError::invalid(
+                    "answer draft requires a decision command",
+                ));
+            };
+            let original = decision
+                .request
+                .as_ref()
+                .ok_or_else(|| ReliabilityError::invalid("decision request missing"))?;
+            if bound != conversation_id
+                || decision.turn_id != draft.turn_id
+                || original.tool_call_id != draft.tool_call_id
+                || original.approval_id != draft.approval_id
+                || original.expected_revision != draft.decision_revision
+            {
+                return Err(ReliabilityError::invalid(
+                    "Agent answer command changes its original identity",
+                ));
+            }
+        }
+    }
+    if !payload.pending_command_id.is_empty() {
+        let pending = payload.pending_request.as_ref().ok_or_else(|| {
+            ReliabilityError::invalid("Agent pending submission requires its immutable request")
+        })?;
+        validate_agent_request(pending, conversation_id)?;
+        if payload.pending_command_id != pending.client_idempotency_key {
+            return Err(ReliabilityError::invalid(
+                "Agent pending submission identity differs from its request",
+            ));
+        }
+    } else if payload.pending_request.is_some() {
+        return Err(ReliabilityError::invalid(
+            "Agent pending request requires its submission identity",
+        ));
+    }
+    if let Some(edit) = &payload.queue_edit {
+        let entry = edit.original_entry.as_ref().ok_or_else(|| {
+            ReliabilityError::invalid("Agent queue draft requires the original entry")
+        })?;
+        let original = entry.request_snapshot.as_ref().ok_or_else(|| {
+            ReliabilityError::invalid("Agent queue entry requires its original request")
+        })?;
+        let edited = edit.request_snapshot.as_ref().ok_or_else(|| {
+            ReliabilityError::invalid("Agent queue draft requires its edited request")
+        })?;
+        validate_target_id(&entry.queue_entry_id)?;
+        if !edit.committed_command_id.is_empty() {
+            validate_target_id(&edit.committed_command_id)?;
+        }
+        validate_agent_request(original, conversation_id)?;
+        validate_agent_request(edited, conversation_id)?;
+        validate_agent_materials(&edit.materials, &edited.attachments)?;
+        if entry.revision == 0
+            || original.agent_id != edited.agent_id
+            || original.client_idempotency_key != edited.client_idempotency_key
+            || original.client_capability_session_id != edited.client_capability_session_id
+            || original.thread_id != edited.thread_id
+            || original.process_source != edited.process_source
+        {
+            return Err(ReliabilityError::invalid(
+                "Agent queue edit changes the original request identity",
+            ));
+        }
+    }
+    if payload.expanded_process_ids.len() > 128 {
+        return Err(ReliabilityError::invalid(
+            "too many expanded Agent process records",
+        ));
+    }
+    let mut ids = std::collections::HashSet::new();
+    for id in &payload.expanded_process_ids {
+        validate_target_id(id)?;
+        if !ids.insert(id) {
+            return Err(ReliabilityError::invalid(
+                "duplicate expanded Agent process identity",
+            ));
+        }
+    }
+    if payload.turn_id.is_empty()
+        && (!payload.attempt_id.is_empty() || payload.turn_event_sequence != 0)
+    {
+        return Err(ReliabilityError::invalid(
+            "Agent stream cursor requires its Turn identity",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_agent_materials(
+    materials: &[crate::runtime::reliability_proto::peers_touch::model::mobile::v1::AgentMaterialDraft],
+    attachments: &[crate::runtime::reliability_proto::peers_touch::model::agent::v1::AgentAttachmentRef],
+) -> ReliabilityResult<()> {
+    use base64::Engine as _;
+    if materials.len() > 10 {
+        return Err(ReliabilityError::invalid("too many staged Agent materials"));
+    }
+    let mut handles = std::collections::HashSet::new();
+    for item in materials {
+        if ulid::Ulid::from_string(&item.handle).is_err()
+            || !handles.insert(&item.handle)
+            || item.filename.len() > 640
+            || item.filename.contains(['/', '\\', '\0'])
+            || item.size_bytes == 0
+            || item.size_bytes > 10 * 1024 * 1024
+            || !matches!(
+                item.state.as_str(),
+                "staged" | "uploading" | "unknown" | "failed" | "ready"
+            )
+            || item.mime_type.len() > 255
+            || item.error_key.len() > 1024
+            || base64::engine::general_purpose::STANDARD
+                .decode(&item.sha256_base64)
+                .map_or(true, |bytes| bytes.len() != 32)
+            || (item.state == "ready"
+                && !attachments
+                    .iter()
+                    .any(|ref_| ref_.attachment_id == item.handle))
+        {
+            return Err(ReliabilityError::invalid("invalid Agent material draft"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_agent_request(
+    request: &crate::runtime::reliability_proto::peers_touch::model::agent::v1::ExecuteTurnRequest,
+    conversation_id: &str,
+) -> ReliabilityResult<()> {
+    if request.conversation_id != conversation_id {
+        return Err(ReliabilityError::authentication(
+            "Agent draft belongs to another Conversation",
+        ));
+    }
+    validate_target_id(&request.agent_id)?;
+    if request.attachments.len() > 128 {
+        return Err(ReliabilityError::invalid(
+            "too many Agent draft attachments",
+        ));
+    }
+    let mut ids = std::collections::HashSet::new();
+    for file in &request.attachments {
+        validate_target_id(&file.attachment_id)?;
+        if !ids.insert(&file.attachment_id) {
+            return Err(ReliabilityError::invalid(
+                "duplicate Agent attachment identity",
+            ));
+        }
+        // Keep only owner-issued references, never device-local file bytes.
+        validate_blob_references(std::iter::once(file.object_ref.as_str()))?;
+    }
+    Ok(())
+}
+
 fn validate_chat_payload(payload: &ChatDraftPayload) -> ReliabilityResult<()> {
     if payload.staged_attachment_ids.len() > 128 {
-        return Err(ReliabilityError::invalid("too many staged draft attachments"));
+        return Err(ReliabilityError::invalid(
+            "too many staged draft attachments",
+        ));
     }
     let mut stage_ids = std::collections::HashSet::new();
     for id in &payload.staged_attachment_ids {
-        if id.len() != 26 || !id.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        if id.len() != 26
+            || !id.bytes().all(|byte| byte.is_ascii_alphanumeric())
             || !stage_ids.insert(id)
         {
-            return Err(ReliabilityError::invalid("invalid staged draft attachment identity"));
+            return Err(ReliabilityError::invalid(
+                "invalid staged draft attachment identity",
+            ));
         }
     }
     validate_blob_references(
@@ -972,6 +1179,277 @@ mod tests {
         let manager = ReliabilityKeyManager::initialize(root, vault).unwrap();
         let activation = manager.activate_scope(scope).unwrap();
         DraftStore::open(&activation).unwrap()
+    }
+
+    #[test]
+    fn agent_answer_and_original_decision_survive_encrypted_reopen() {
+        use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+            agent_command, AgentCommand, AgentToolDecisionCommand, ExecuteTurnRequest,
+            SubmitToolApprovalDecisionRequest,
+        };
+        use crate::runtime::reliability_proto::peers_touch::model::mobile::v1::AgentDecisionDraft;
+        let app_data = TempAppData::new();
+        let root = CanonicalReliabilityRoot::from_trusted_app_data(&app_data.0).unwrap();
+        let vault = MemoryVault::default();
+        let scope = ExactScope::new("station-a", "ptid-a").unwrap();
+        let store = open_store(&root, &vault, scope.clone());
+        let envelope = MobileDraftEnvelopeV2 {
+            surface_kind: MobileDraftSurfaceKind::AgentComposer as i32,
+            payload: Some(mobile_draft_envelope_v2::Payload::Agent(
+                AgentDraftPayload {
+                    request_snapshot: Some(ExecuteTurnRequest {
+                        conversation_id: "conversation-1".into(),
+                        agent_id: "agent-1".into(),
+                        ..Default::default()
+                    }),
+                    decision_drafts: vec![AgentDecisionDraft {
+                        turn_id: "turn-1".into(),
+                        tool_call_id: "call-1".into(),
+                        approval_id: "approval-1".into(),
+                        decision_revision: 3,
+                        answer: "private clarification answer".into(),
+                        pending_command: Some(AgentCommand {
+                            command_id: "decision-1".into(),
+                            request: Some(agent_command::Request::Decision(
+                                AgentToolDecisionCommand {
+                                    conversation_id: "conversation-1".into(),
+                                    turn_id: "turn-1".into(),
+                                    request: Some(SubmitToolApprovalDecisionRequest {
+                                        tool_call_id: "call-1".into(),
+                                        approval_id: "approval-1".into(),
+                                        decision_id: "decision-1".into(),
+                                        idempotency_key: "decision-1".into(),
+                                        expected_revision: 3,
+                                        answer: "private clarification answer".into(),
+                                        payload_hash: "a".repeat(64),
+                                        approved: true,
+                                        ..Default::default()
+                                    }),
+                                },
+                            )),
+                        }),
+                    }],
+                    ..Default::default()
+                },
+            )),
+            ..chat_envelope(&scope, "conversation-1", "")
+        };
+        store.save(&envelope).unwrap();
+        drop(store);
+        let reopened = open_store(&root, &vault, scope.clone());
+        let key = DraftKey::new(
+            scope.clone(),
+            MobileDraftSurfaceKind::AgentComposer,
+            "conversation-1",
+        )
+        .unwrap();
+        assert_eq!(reopened.load(&key).unwrap(), Some(envelope.clone()));
+        let database = fs::read(root.draft_database_path(&scope)).unwrap();
+        assert!(!database
+            .windows(b"private clarification answer".len())
+            .any(|window| window == b"private clarification answer"));
+        let mut foreign = envelope;
+        if let Some(mobile_draft_envelope_v2::Payload::Agent(draft)) = &mut foreign.payload {
+            draft.decision_drafts[0].approval_id = "other-approval".into();
+        }
+        assert!(reopened.save(&foreign).is_err());
+    }
+
+    #[test]
+    fn agent_main_draft_queue_edit_and_pending_submission_survive_encrypted_reopen() {
+        use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+            agent_command, conversation_command, AgentCommand, ConversationCommand,
+            ExecuteTurnRequest, TurnQueueEntry, UpdateConversationRequest,
+        };
+        use crate::runtime::reliability_proto::peers_touch::model::mobile::v1::{
+            AgentMaterialDraft, AgentModelChangeDraft, AgentQueueEditDraft,
+        };
+        let app_data = TempAppData::new();
+        let root = CanonicalReliabilityRoot::from_trusted_app_data(&app_data.0).unwrap();
+        let vault = MemoryVault::default();
+        let scope = ExactScope::new("station-a", "ptid-a").unwrap();
+        let store = open_store(&root, &vault, scope.clone());
+        let request = ExecuteTurnRequest {
+            conversation_id: "conversation-1".into(),
+            agent_id: "agent-1".into(),
+            user_input: "secret Agent typing ahead".into(),
+            model: Some("model-1".into()),
+            provider: Some("provider-1".into()),
+            ..Default::default()
+        };
+        let pending = ExecuteTurnRequest {
+            user_input: "already submitted".into(),
+            client_idempotency_key: "original-submit".into(),
+            ..request.clone()
+        };
+        let original = ExecuteTurnRequest {
+            user_input: "original queued input".into(),
+            client_idempotency_key: "original-queue".into(),
+            ..request.clone()
+        };
+        let envelope = MobileDraftEnvelopeV2 {
+            surface_kind: MobileDraftSurfaceKind::AgentComposer as i32,
+            payload: Some(mobile_draft_envelope_v2::Payload::Agent(
+                AgentDraftPayload {
+                    revision: 9,
+                    pending_model_change: Some(AgentModelChangeDraft {
+                        authored_revision: 8,
+                        command: Some(AgentCommand {
+                            command_id: "original-model-change".into(),
+                            request: Some(agent_command::Request::Conversation(
+                                ConversationCommand {
+                                    idempotency_key: "original-model-change".into(),
+                                    request: Some(conversation_command::Request::Update(
+                                        UpdateConversationRequest {
+                                            conversation_id: "conversation-1".into(),
+                                            expected_version: 3,
+                                            provider_id: Some("provider-2".into()),
+                                            model_name: Some("model-2".into()),
+                                            ..Default::default()
+                                        },
+                                    )),
+                                },
+                            )),
+                        }),
+                    }),
+                    request_snapshot: Some(request),
+                    materials: vec![AgentMaterialDraft {
+                        handle: "01KBN0R3VHPRNAQY0BAJNMWWZT".into(),
+                        filename: "secret Selected input.txt".into(),
+                        mime_type: "text/plain".into(),
+                        size_bytes: 8,
+                        sha256_base64: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into(),
+                        state: "unknown".into(),
+                        error_key: "mobile.agent.materialUnknown".into(),
+                    }],
+                    pending_command_id: "original-submit".into(),
+                    pending_request: Some(pending),
+                    queue_edit: Some(AgentQueueEditDraft {
+                        materials: vec![],
+                        original_entry: Some(TurnQueueEntry {
+                            queue_entry_id: "queue-1".into(),
+                            revision: 3,
+                            request_snapshot: Some(original.clone()),
+                            ..Default::default()
+                        }),
+                        request_snapshot: Some(ExecuteTurnRequest {
+                            user_input: "edited queued input".into(),
+                            ..original
+                        }),
+                        was_paused: false,
+                        committed_command_id: "accepted-edit".into(),
+                    }),
+                    turn_id: "turn-1".into(),
+                    attempt_id: "attempt-1".into(),
+                    turn_event_sequence: 9_007_199_254_740_993,
+                    directory_event_sequence: 27,
+                    read_message_id: "message-1".into(),
+                    ..Default::default()
+                },
+            )),
+            ..chat_envelope(&scope, "conversation-1", "")
+        };
+        store.save(&envelope).unwrap();
+        drop(store);
+        let reopened = open_store(&root, &vault, scope.clone());
+        let key = DraftKey::new(
+            scope.clone(),
+            MobileDraftSurfaceKind::AgentComposer,
+            "conversation-1",
+        )
+        .unwrap();
+        assert_eq!(reopened.load(&key).unwrap(), Some(envelope.clone()));
+        let database = fs::read(root.draft_database_path(&scope)).unwrap();
+        assert!(!database
+            .windows(b"secret Agent typing ahead".len())
+            .any(|window| window == b"secret Agent typing ahead"));
+        assert!(!database
+            .windows(b"secret Selected input.txt".len())
+            .any(|window| window == b"secret Selected input.txt"));
+        let mut wrong = envelope;
+        if let Some(mobile_draft_envelope_v2::Payload::Agent(draft)) = &mut wrong.payload {
+            draft
+                .queue_edit
+                .as_mut()
+                .unwrap()
+                .request_snapshot
+                .as_mut()
+                .unwrap()
+                .client_idempotency_key = "replacement".into();
+        }
+        assert!(reopened.save(&wrong).is_err());
+    }
+
+    #[test]
+    fn agent_replica_is_encrypted_retained_and_discarded_with_original_scope() {
+        let app_data = TempAppData::new();
+        let root = CanonicalReliabilityRoot::from_trusted_app_data(&app_data.0).unwrap();
+        let vault = MemoryVault::default();
+        let scope = ExactScope::new("station-a", "ptid:a").unwrap();
+        let key = "peers-touch.client-storage.v1:mobile:station-a:ptid_a:device:session:process:agent.message:conversation-1";
+        let value = serde_json::json!({
+            "schemaVersion": 1, "domain": "agent.message", "key": "conversation-1",
+            "scope": {"app": "mobile", "station": "station-a", "actor": "ptid:a"},
+            "value": {"text": "secret partial Agent reply"}, "cachedAt": 1, "expiresAt": null,
+        })
+        .to_string();
+        let store = open_store(&root, &vault, scope.clone());
+        store.replica_set(key, &value).unwrap();
+        assert_eq!(store.replica_get(key).unwrap(), Some(value.clone()));
+        assert_eq!(store.replica_keys(key).unwrap(), vec![key.to_string()]);
+        assert_eq!(store.count().unwrap(), 0, "cache is not a restorable draft");
+        store.close_retaining().unwrap();
+        let reopened = open_store(&root, &vault, scope.clone());
+        assert_eq!(reopened.replica_get(key).unwrap(), Some(value.clone()));
+        let guard = reopened.lock_open().unwrap();
+        let encrypted: Vec<u8> = guard
+            .connection
+            .query_row(
+                "SELECT payload_blob FROM agent_replica WHERE cache_key = ?1",
+                [key],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!encrypted
+            .windows(b"secret partial Agent reply".len())
+            .any(|window| window == b"secret partial Agent reply"));
+        drop(guard);
+        reopened.discard_scope().unwrap();
+        assert!(reopened.replica_get(key).unwrap().is_none());
+    }
+
+    #[test]
+    fn agent_replica_rejects_other_scope_and_authenticates_record_identity() {
+        let app_data = TempAppData::new();
+        let root = CanonicalReliabilityRoot::from_trusted_app_data(&app_data.0).unwrap();
+        let vault = MemoryVault::default();
+        let scope = ExactScope::new("station-a", "ptid:a").unwrap();
+        let store = open_store(&root, &vault, scope);
+        let key = "peers-touch.client-storage.v1:mobile:station-a:ptid_a:device:session:process:agent.cursor:task-1";
+        let other = key.replace("task-1", "task-2");
+        let value = serde_json::json!({
+            "schemaVersion": 1, "domain": "agent.cursor", "key": "task-1",
+            "scope": {"app": "mobile", "station": "station-a", "actor": "ptid:a"},
+            "value": "9007199254740993", "cachedAt": 1, "expiresAt": null,
+        })
+        .to_string();
+        assert!(store
+            .replica_set(&key.replace("ptid_a", "ptid_b"), &value)
+            .is_err());
+        assert!(store
+            .replica_set(key, &value.replace("ptid:a", "ptid:b"))
+            .is_err());
+        store.replica_set(key, &value).unwrap();
+        let guard = store.lock_open().unwrap();
+        guard.connection.execute(
+            "INSERT INTO agent_replica (cache_key, payload_blob) SELECT ?1, payload_blob FROM agent_replica WHERE cache_key = ?2",
+            params![other, key],
+        ).unwrap();
+        drop(guard);
+        assert_eq!(
+            store.replica_get(&other).unwrap_err().kind(),
+            ReliabilityErrorKind::AuthenticationFailed
+        );
     }
 
     #[test]

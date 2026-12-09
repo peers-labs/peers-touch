@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -142,6 +143,7 @@ func (r *GormRepo) AutoMigrate() error {
 		&UnreadCountModel{},
 		&PreferenceModel{},
 		&PreferenceRevisionModel{},
+		&PreferenceMutationReceiptModel{},
 		&PushRegistrationModel{},
 		&PushMutationReceiptModel{},
 		&PushCredentialKeyModel{},
@@ -432,17 +434,23 @@ var preferenceCategories = [...]int32{
 }
 
 func (r *GormRepo) GetPreferencesSnapshot(actorPTID string) (domain.NotificationPreferencesSnapshot, error) {
-	var items []PreferenceModel
-	if err := r.db.Where("actor_ptid = ?", actorPTID).Order("category ASC").Find(&items).Error; err != nil {
-		return domain.NotificationPreferencesSnapshot{}, err
-	}
+	return r.GetPreferencesSnapshotContext(context.Background(), actorPTID)
+}
 
-	var revision PreferenceRevisionModel
-	err := r.db.Where("actor_ptid = ?", actorPTID).First(&revision).Error
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return domain.NotificationPreferencesSnapshot{}, err
-	}
-	return preferenceSnapshot(actorPTID, items, canonicalPreferenceRevision(revision.Revision)), nil
+func (r *GormRepo) GetPreferencesSnapshotContext(ctx context.Context, actorPTID string) (domain.NotificationPreferencesSnapshot, error) {
+	var result domain.NotificationPreferencesSnapshot
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		revision, err := lockPreferenceRevision(tx, actorPTID)
+		if err != nil {
+			return err
+		}
+		items, err := loadPreferenceModels(tx, actorPTID)
+		if err == nil {
+			result = preferenceSnapshot(actorPTID, items, revision.Revision)
+		}
+		return err
+	})
+	return result, err
 }
 
 func (r *GormRepo) GetPreference(actorPTID string, category int32) (*domain.NotificationPreference, error) {

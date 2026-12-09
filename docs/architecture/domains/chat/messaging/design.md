@@ -1158,6 +1158,28 @@ client cancel 终止当前 stream，但不自动 cancel durable session；只有
 - follower Home Station deciding final Group typing recipients。
 - Conversation-owned peer transport parallel to shared Federation。
 
+### Agent text-command admission
+
+The Agent is a consumer of this original Message owner. Its approved native
+text send uses the same Direct/MLS preparation and atomic outbox/session
+transactions as the UI; there is no Agent Message service or second journal.
+`messaging_command_outbox.admission_context_sha256` is an additive empty-or-32
+byte field owned by the original outbox. An empty value preserves ordinary UI
+commands; a native send binds the exact approved input digest in its original
+commit. This digest is not a permission or recipient-delivery fact.
+
+Native network preparation runs outside account, foreground, active-engine and
+send locks. The original publication guard precedes the send lock and Store
+transaction, preserving suspend/worker ordering. Shared preparers expose the
+same commit callback for ordinary and approved consumers. A refused callback
+advances neither durable Direct/MLS state nor installed MLS state. Original
+membership and authority CAS apply before admission. Stable original IDs and
+immutable outbox readback prevent an ambiguous Agent result from creating a
+replacement message; original lifecycle recovery remains the only retry owner.
+Readback cannot advance the authority chain, mark recipient delivery, or replace
+missing original bytes. The bounded reader uses the existing merged projection
+and redaction mapper without setting a read cursor.
+
 ## 14. Architecture Gates
 
 架构完成只由 `acceptance-matrix.md` 的 MP-G01 至 MP-G16 证明。所有 native claim

@@ -67,6 +67,11 @@ func (s *subServer) Start(ctx context.Context, opts ...option.Option) error {
 }
 
 func (s *subServer) Stop(ctx context.Context) error {
+	globalBridge.mu.Lock()
+	if globalBridge.service == s.service {
+		globalBridge.service = nil
+	}
+	globalBridge.mu.Unlock()
 	s.status = server.StatusStopped
 	return nil
 }

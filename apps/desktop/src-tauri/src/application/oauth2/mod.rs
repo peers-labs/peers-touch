@@ -2176,7 +2176,7 @@ pub fn execute_oauth_connector_tool(
     capability_version: &str,
     arguments: &Value,
     call_id: Option<&str>,
-    control: Option<&crate::application::tools::shell_process::ExecutionControl>,
+    control: Option<&client_capability_core::control::ExecutionControl>,
 ) -> Result<Value, String> {
     check_connector_execution(control)?;
     let connector_id = required_arg_string(arguments, "connector_id")?;
@@ -2248,7 +2248,7 @@ pub fn execute_oauth_connector_tool(
 }
 
 fn check_connector_execution(
-    control: Option<&crate::application::tools::shell_process::ExecutionControl>,
+    control: Option<&client_capability_core::control::ExecutionControl>,
 ) -> Result<(), String> {
     if control.is_some_and(|control| control.cancelled.load(Ordering::Acquire)) {
         return Err("CONNECTOR_EXECUTION_CANCELLED".to_string());
@@ -4275,7 +4275,7 @@ mod tests {
 
     #[test]
     fn connector_stopped_dispatch_cannot_read_or_publish_connection_state() {
-        let control = crate::application::tools::shell_process::ExecutionControl::default();
+        let control = client_capability_core::control::ExecutionControl::default();
         control.cancelled.store(true, Ordering::Release);
         // Cancellation wins before argument parsing or credential storage.
         assert_eq!(

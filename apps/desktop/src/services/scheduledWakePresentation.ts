@@ -25,9 +25,9 @@ export function scheduledJobPresentation(job: CronJob, locale: string): Schedule
 
 export function scheduledToolPresentation(args: string, locale: string, toolName: string): ScheduledWakeSurfaceProps | null {
   const action = ({
-    'scheduled_job.create': 'create', 'scheduled_job.update': 'update',
-    'scheduled_job.cancel': 'cancel', 'scheduled_job.trigger': 'trigger',
-  } as const)[toolName as 'scheduled_job.create' | 'scheduled_job.update' | 'scheduled_job.cancel' | 'scheduled_job.trigger'];
+    'scheduled_job_create': 'create', 'scheduled_job_update': 'update',
+    'scheduled_job_cancel': 'cancel', 'scheduled_job_trigger': 'trigger',
+  } as const)[toolName as 'scheduled_job_create' | 'scheduled_job_update' | 'scheduled_job_cancel' | 'scheduled_job_trigger'];
   if (!action) return null;
   let value: unknown;
   try { value = JSON.parse(args); } catch { return null; }

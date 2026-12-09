@@ -701,8 +701,11 @@ func (x *UpdateBrowserSessionResponse) GetSession() *BrowserSession {
 type ListBrowserSessionsRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ConversationId string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Exact read of an original session, bounded to one metadata row. Empty
+	// retains the original Desktop inventory contract.
+	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListBrowserSessionsRequest) Reset() {
@@ -738,6 +741,13 @@ func (*ListBrowserSessionsRequest) Descriptor() ([]byte, []int) {
 func (x *ListBrowserSessionsRequest) GetConversationId() string {
 	if x != nil {
 		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *ListBrowserSessionsRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
 	}
 	return ""
 }
@@ -1031,9 +1041,11 @@ const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"\x06tab_id\x18\b \x01(\tR\x05tabId\x124\n" +
 	"\x16replacement_session_id\x18\t \x01(\tR\x14replacementSessionId\"d\n" +
 	"\x1cUpdateBrowserSessionResponse\x12D\n" +
-	"\asession\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.BrowserSessionR\asession\"E\n" +
+	"\asession\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.BrowserSessionR\asession\"d\n" +
 	"\x1aListBrowserSessionsRequest\x12'\n" +
-	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\"e\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"e\n" +
 	"\x1bListBrowserSessionsResponse\x12F\n" +
 	"\bsessions\x18\x01 \x03(\v2*.peers_touch.model.agent.v1.BrowserSessionR\bsessions\"h\n" +
 	"\x1fReconcileBrowserSessionsRequest\x12\x1b\n" +

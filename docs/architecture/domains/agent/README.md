@@ -15,6 +15,8 @@ WebView renderer、Desktop Rust、Station 的 Agent 能力边界、设计目标�
 
 内建工具的唯一静态定义、功能模块及后台完成准入合同见
 [统一工具合同](modern-chat-agent/unified-tool-contracts.md)。
+原 native 客户端共用协议、dispatch 控制与受控设备能力边界见
+[MCA-D31](modern-chat-agent/decisions.md#mca-d31-clients-compose-the-original-fenced-capability-owner)。
 
 本目录不定义：
 
@@ -46,6 +48,7 @@ WebView renderer、Desktop Rust、Station 的 Agent 能力边界、设计目标�
 | [scheduled-session-wake/](./scheduled-session-wake/) | **定时会话唤醒** — 在对话中确认一次性或重复任务，到点在原会话执行；需用本机资源的任务保留原设备范围。 |
 | [workspace-execution/](./workspace-execution/) | **工作区执行落点 accepted architecture（2026-11-04）** — shell/file 与 TerminalSession 的两个执行落点：本机 DESKTOP_DEVICE（现状）与 Station WORKSPACE_SANDBOX（新）。Station 不持容器特权，sibling 沙盒由独立 provisioner 按 ExecutorBackend SPI 分配，非 root/只读 rootfs/网络隔离/egress allowlist；越界由 OS 自然报错、禁止沙盒→本机回退；持久单元=workspace 卷。实施由 [WE-20261104 执行计划](./execution-plans/20261104-workspace-execution/plan.md)（WE-S1–S8，Linux 优先，Win/mac 目标 runner 后置）承接 |
 | [modern-chat-agent/](./modern-chat-agent/) | **Modern Chat Agent accepted product + architecture** — LobeHub benchmark disposition、产品旅程/状态/验收，以及 Station 单一真源下跨 Desktop/未来 Mobile 的单 Agent 内核；当前最小交付由 Minimum Usable Agent Chat Plan 管理 |
+| [Mobile Agent 能力提案](../../platform/client/mobile/agent-capability-design.md) | **proposed（2026-12-05）** — 手机消费原 Agent/Provider/任务/审批/成果 Owner；完整生命周期与首个可用闭环，尚未进入生产准入 |
 | [agent-usability-depth/design.md](./agent-usability-depth/design.md) | **execution-active（2026-10-27）** — 参考客户端可用性水平的整体实现设计：V01–V06 任务执行深度（预算/写执行/Skill 资源/队列/恢复/产物）与 V07–V14 能力供给面真实化（Knowledge/Memory/MCP/Provider/Cron/Lark/Bot/身份）；实施 Plan 与逐条证据见 [execution-plans/20261025-agent-usability-depth](./execution-plans/20261025-agent-usability-depth/plan.md)（TD-J01…J05 原生 Journey 仍 UNPROVEN） |
 | [agent-canvas-orchestration.md](./agent-canvas-orchestration.md) | **当前 Agent 编排正式设计** — 以 Agent Canvas 为入口、GoalKeeper 为目标锚点、EngineMatcher/RunPlan/AutonomyController 为运行内核的多 Agent 编排架构 |
 | [provider-station-ownership/](./provider-station-ownership/) | **Model Provider 与 CLI Agent 已确认设计** — 沿用统一管理与选择入口；一次模型调用与原生执行分开；Hooks 使用同一生命周期合同；资源/成果接入既有 Owner，完整执行能力尚待实施 |

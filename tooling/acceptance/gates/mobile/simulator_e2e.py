@@ -859,6 +859,16 @@ class SimulatorAppiumSession:
             {"text": text},
         )
 
+    def clear_element(self, element_ref: str) -> None:
+        """Clear the original native/WebView field through Appium's UI command."""
+        if not element_ref:
+            raise DriverError("Appium element reference is required")
+        self._request(
+            "POST",
+            self._path(f"/element/{urllib.parse.quote(element_ref, safe='')}/clear"),
+            {},
+        )
+
     def refresh_webview(self) -> None:
         self._request("POST", self._path("/refresh"), {})
 

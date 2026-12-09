@@ -580,6 +580,16 @@ pub fn agent_conversation_messages(
 }
 
 #[tauri::command]
+pub fn agent_conversation_placement(
+    input: application_agent_turn::EncodedConversationPlacementRequest,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<Vec<u8>> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    application_agent_turn::agent_conversation_placement(state.station.client(), input, &token)
+}
+
+#[tauri::command]
 pub fn agent_conversation_update(
     input: AgentConversationUpdateInput,
     state: State<'_, Arc<AppState>>,

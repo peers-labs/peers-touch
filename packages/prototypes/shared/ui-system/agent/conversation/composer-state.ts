@@ -8,6 +8,12 @@ export interface ComposerDraft {
   modelId: string;
   attachments: AttachmentView[];
   extensionIds: string[];
+  /**
+   * Legacy per-draft workspace selector carried by persisted request snapshots.
+   * The live conversation owns executionSpaceId; historical requestDraft values
+   * must keep the original id so retry regenerates the exact saved snapshot.
+   */
+  workspaceId?: string;
 }
 
 export interface QueuedDraft {

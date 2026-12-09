@@ -5,8 +5,9 @@ use super::{
     MCP_TEST_TIMEOUT,
 };
 use crate::application::tools::shell_process::{
-    ExecutionControl, OwnedPipe, PipeBudget, ProcessTree, CLEANUP_TAIL,
+    OwnedPipe, PipeBudget, ProcessTree, CLEANUP_TAIL,
 };
+use client_capability_core::control::ExecutionControl;
 use crate::model::agent::McpToolDescriptor;
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};

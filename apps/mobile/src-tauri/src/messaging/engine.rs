@@ -107,6 +107,8 @@ use sha2::{Digest, Sha256};
 use ulid::Ulid;
 use zeroize::Zeroizing;
 
+pub(crate) mod agent_action;
+
 use super::adapter::{
     load_storage_retention_policy, AttachmentDownloadProjection, CompletedSenderAttachmentSource,
     ConversationCommandCommit, ConversationSummary, MobileConversationProjection,

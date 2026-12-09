@@ -10,6 +10,7 @@ name = "tauri_plugin_peers_platform_permissions"
 path = "src/lib.rs"
 
 [dependencies]
+rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2.0.1", default-features = false }
 

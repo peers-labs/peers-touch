@@ -26,6 +26,14 @@ original native owner. Cache bytes are bounded memory only; the original
 SQLCipher/FTS index remains Messaging-owned. Continued pages preserve the
 first page's expiry and source snapshot.
 
-Applet and Station integration is deferred. The selected Desktop/Mobile native
+`agent.rs` mounts the original Station Conversation search owner as
+`station.agent` / `agent.station.read`. Query, bounded whole-batch hydration and
+resolution retain actor/session/route/deadline checks on the existing transport.
+Agent definitions, owned conversations (including archives) and original
+user/assistant messages use canonical resource identities. No local transcript
+index supplies missing results. The remote source has no read lease and retains
+`no_store` and original-owner checks on every publication and open.
+
+Applet integration is deferred. The selected Desktop/Mobile native
 proofs and remaining scope are indexed in
 [Search evidence](../../../../../../docs/architecture/domains/search/acceptance-evidence.md).

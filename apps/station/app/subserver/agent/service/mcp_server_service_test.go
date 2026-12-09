@@ -309,7 +309,8 @@ func TestMCPUnreadyServerRegistersNothing(t *testing.T) {
 	mcpToolCount := func() int {
 		count := 0
 		for _, name := range registry.ToolNames() {
-			if strings.HasPrefix(name, "mcp_") {
+			_, builtin := builtinContracts[name]
+			if strings.HasPrefix(name, "mcp_") && !builtin {
 				count++
 			}
 		}

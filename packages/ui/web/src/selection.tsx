@@ -211,6 +211,8 @@ export function shouldCollapseToIcons(requiredWidth: number, containerWidth: num
 }
 export interface SegmentedProps<T extends string | number> extends RadioGroupProps<T> {
   density?: Density; fullWidth?: boolean; className?: string;
+  /** Compact navigation paint with comfortable touch targets. */
+  appearance?: 'control' | 'navigation';
   /** Island mode: the group stays on ONE line and scrolls horizontally
       1 instead of wrapping — used when a narrow container must preserve the
       peer elements' relative positions under spatial squeeze. */
@@ -220,7 +222,7 @@ export interface SegmentedProps<T extends string | number> extends RadioGroupPro
       groups are never affected. Defaults to true for unified cramp behavior. */
   autoIconOnly?: boolean;
 }
-export function Segmented<T extends string | number>({ options, value, onValueChange, disabled, label, style, fullWidth, density, scrollable, autoIconOnly = true, className = '' }: SegmentedProps<T>) {
+export function Segmented<T extends string | number>({ options, value, onValueChange, disabled, label, style, fullWidth, density, appearance = 'control', scrollable, autoIconOnly = true, className = '' }: SegmentedProps<T>) {
   const ref = useRef<HTMLDivElement | null>(null);
   // Off-screen probe that always renders the FULL icon+label content in
   // non-shrinking boxes. Its width is the intrinsic labelled width,
@@ -320,6 +322,7 @@ export function Segmented<T extends string | number>({ options, value, onValueCh
     data-crampable={collapseEligible || undefined}
     data-icon-only={collapsed || undefined}
     data-density={density}
+    data-appearance={appearance}
     // A full-width island stretches only while labelled. Once cramp fires it
     // must hug its fixed icon tiles (drawer-assembly.md "28px icon island"),
     // otherwise the host keeps filling the flex budget and paints a wide

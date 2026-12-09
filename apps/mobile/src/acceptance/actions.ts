@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { SearchResponseSchema } from '../gen/proto/domain/search/search_pb';
 import { mobileSearchAcceptanceActions } from './searchActions';
 import { mobileSocialSearchAcceptanceActions } from './socialSearchActions';
+import { mobileAgentAcceptanceActions } from './agentActions';
 import { readSettingsBackupCompletion } from '../pages/settings/RecoveryBackupSection';
 
 import {
@@ -252,6 +253,7 @@ import {
 } from './projection';
 
 export const mobileAcceptanceActions: MobileAcceptanceNamespace = {
+  ...mobileAgentAcceptanceActions,
   'build.identity': async () => readSharedBuildIdentity(),
 
   'runtime.prepareActorIdentity': async (input) => {
@@ -2119,6 +2121,7 @@ function filterReliabilityDrafts(
     input?.kind !== undefined
     && input.kind !== 'chat'
     && input.kind !== 'moment'
+    && input.kind !== 'agent'
   ) {
     throw new Error('acceptance.mobile.invalidInput:reliability.draft.kind');
   }

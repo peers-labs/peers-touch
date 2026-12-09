@@ -50,7 +50,7 @@ describe('Agent draft identity', () => {
 
   it('projects a selected Topic and replaces the previous local draft', () => {
     expect(chatSource).toContain(
-      'selectSession: async (key: string, sessionOverride?: Session)',
+      'selectSession: async (key: string, sessionOverride?: Session, preserveMessageWindow = false)',
     );
     expect(chatSource).toContain(
       "agentIdFromDraftKey(session.key) !== draftAgentId",

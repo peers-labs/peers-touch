@@ -793,6 +793,24 @@ func (s *stubFileService) ReadOwnedFileRange(_ context.Context, _, _ string, _, 
 	panic("admin upload should not call ReadOwnedFileRange")
 }
 
+// ExecuteFileCommand satisfies the merged ossservice.FileService contract
+// (command lifecycle extracted into subserver/oss/service/file_command.go).
+// The dashboard admin-upload path only exercises SaveFile; return the stub's
+// canned meta instead of panicking so the interface is fully satisfied and
+// an unexpected command call stays observable through the returned meta.
+func (s *stubFileService) ExecuteFileCommand(_ context.Context, _ string, _ ossservice.FileCommandRequest) (*ossmodel.FileMeta, error) {
+	if s.saveMeta != nil {
+		return s.saveMeta, nil
+	}
+	return &ossmodel.FileMeta{ID: "f1", Key: "cas/aa/bb"}, nil
+}
+
+// GetOwnedFileMeta is part of the merged FileService contract; the dashboard
+// admin-upload tests never resolve owned metadata through this stub.
+func (s *stubFileService) GetOwnedFileMeta(_ context.Context, _, _ string) (*ossmodel.FileMeta, error) {
+	return nil, nil
+}
+
 // stubProvider hands the OSSService a minimal FileServiceProvider.
 // We bake in a sentinel `MaxFileSize` so the handler-side check
 // (when added) round-trips a non-zero budget.

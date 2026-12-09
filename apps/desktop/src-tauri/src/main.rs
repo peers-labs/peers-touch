@@ -908,6 +908,7 @@ fn main() {
             agent_turn::agent_conversation_create,
             agent_turn::agent_conversation_messages,
             agent_turn::agent_conversation_update,
+            agent_turn::agent_conversation_placement,
             agent_turn::agent_conversation_archive,
             agent_turn::agent_conversation_delete_batch,
             agent_turn::agent_conversation_restore,

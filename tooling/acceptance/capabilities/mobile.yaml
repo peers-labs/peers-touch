@@ -11,6 +11,50 @@
   },
   "capabilities": [
     {
+      "id": "mobile-agent-turns",
+      "domain": "mobile",
+      "direction": "acceptance_validates_product",
+      "features": ["mobile-agent-turns"],
+      "required_gates": ["mobile-agent-turns-native-e2e"],
+      "synthetic_paths": [
+        "apps/mobile/src/runtimes/agentRuntime.ts",
+        "apps/mobile/src/runtimes/agentDecisions.ts",
+        "apps/mobile/src/runtimes/agentMaterials.ts",
+        "apps/mobile/src/acceptance/agentActions.ts",
+        "tooling/acceptance/gates/agent/mobile_turns_native.py",
+        "tooling/acceptance/gates/agent/mobile_materials_native.py",
+        "tooling/acceptance/gates/agent/mobile_artifacts_native.py"
+      ],
+      "evidence": {
+        "truth_sources": ["Original Station TurnAdmission, queue, ToolCall and Provider"],
+        "surfaces": ["Installed iOS and Android model conversation, queue controls, run-now, clarification, original Agent creation approval/refusal, directory, OS photo selection/cancellation, visibly ready original upload, immutable imported version reading, real Files Save and system share presentation/cancellation"],
+        "proven_by": ["mobile-agent-turns-native-e2e"],
+        "proven_scope": ["Only the named model, queue edit/stop-all/resume/run-now, same-Turn clarification, original Agent creation approval/refusal, reopen, OS photo cancellation, exact photo upload/real-model reading, imported version reading/exact native Save and share presentation/cancellation assertions when both native cells pass"],
+        "unproven_scope": ["Queue/decision CAS competition, other material formats, camera and permission refusal, other write approvals, generated workspace artifacts and external share receiver bytes, physical lifecycle, Agent update/delete/configuration conflicts, extensions, reminders, other platform tools and accessibility"]
+      }
+    },
+    {
+      "id": "mobile-agent-directory",
+      "domain": "mobile",
+      "direction": "acceptance_validates_product",
+      "features": ["mobile-agent-directory"],
+      "required_gates": ["mobile-agent-directory-native-e2e"],
+      "synthetic_paths": [
+        "apps/mobile/src/acceptance/agentActions.ts",
+        "apps/mobile/src/features/agent/agentViewStore.ts",
+        "apps/mobile/src/runtimes/agentDirectory.ts",
+        "tooling/acceptance/gates/agent/mobile_directory_native.py",
+        "tooling/acceptance/gates/agent/mobile_agent_journey.py"
+      ],
+      "evidence": {
+        "truth_sources": ["Original Station Agent/Conversation", "Mobile session-scoped draft and navigation"],
+        "surfaces": ["Installed iOS and Android Agent directory, empty conversation, original object readback"],
+        "proven_by": ["mobile-agent-directory-native-e2e"],
+        "proven_scope": ["Only the named directory, creation, cancellation, unsent draft and account-isolation assertions when both native cells pass"],
+        "unproven_scope": ["Real model, queue and decision competition, attachments, artifacts, kill/restart, physical OS behavior, extensions, reminders, platform tools and accessibility"]
+      }
+    },
+    {
       "id": "mobile-profile-resource-dependencies",
       "domain": "mobile",
       "direction": "acceptance_validates_product",

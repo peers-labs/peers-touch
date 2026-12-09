@@ -22,7 +22,9 @@ pub(super) fn registry_entries() -> Vec<Value> {
             entry["displayName"] = definition["name"].clone();
             entry["source"] = Value::from("builtin");
             // This field describes executable placement, not an authority grant.
-            entry["executable"] = Value::from(definition["executionOwner"] == "desktop-rust");
+            entry["executable"] = Value::from(
+                definition["executionOwner"] == "desktop-rust" && supports_desktop(definition),
+            );
             entry["enabled"] = Value::from(true);
             entry
         })
@@ -37,11 +39,18 @@ pub(super) fn local_tool_name(capability_id: &str, tool_name: &str) -> Option<St
             tool["capabilityId"] == capability_id
                 && tool["name"] == tool_name
                 && tool["executionOwner"] == "desktop-rust"
+                && supports_desktop(tool)
                 && tool["category"] != "browser"
                 && tool["category"] != "computer"
         })
         .and_then(|tool| tool["name"].as_str())
         .map(str::to_owned)
+}
+
+fn supports_desktop(definition: &Value) -> bool {
+    definition.get("nativePlatforms").is_none_or(|platforms| {
+        platforms.as_array().is_some_and(|platforms| platforms.iter().any(|platform| platform == "desktop"))
+    })
 }
 
 pub(super) fn capability_version(capability_id: &str) -> Option<String> {
@@ -80,5 +89,21 @@ mod tests {
                 assert!(names.contains(name.as_str().unwrap()));
             }
         }
+    }
+
+    #[test]
+    fn mobile_native_definitions_do_not_become_desktop_execution() {
+        let entries = registry_entries();
+        for (name, capability) in [("local_camera_capture", "camera.capture"), ("local_artifact_share", "share.file"),
+            ("local_social_public_head", "social.public.head"), ("local_social_public_publish", "social.public.publish"),
+            ("local_social_public_status", "social.public.status"),
+            ("local_message_conversations", "message.conversations"), ("local_message_read", "message.read"),
+            ("local_message_send", "message.send"), ("local_message_status", "message.status")] {
+            let definition = entries.iter().find(|entry| entry["name"] == name).unwrap();
+            assert_eq!(definition["executable"], false);
+            assert!(local_tool_name(capability, name).is_none());
+            assert_eq!(capability_version(capability).as_deref(), Some("1"));
+        }
+        assert_eq!(local_tool_name("clipboard.read", "local_clipboard_read").as_deref(), Some("local_clipboard_read"));
     }
 }

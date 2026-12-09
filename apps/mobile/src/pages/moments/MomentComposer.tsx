@@ -191,6 +191,7 @@ export function createRestoredMomentImages(
       ...(staged ? {
         stagedHandle: {
           handle: staged.handle,
+          filename: 'Restored image',
           mediaKind: 'image' as const,
           mimeType: staged.mimeType,
           byteLength: 0,

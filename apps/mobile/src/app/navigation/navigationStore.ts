@@ -8,6 +8,7 @@ import {
 export type MobilePrimaryRouteId =
   | 'tab:chat'
   | 'tab:moments'
+  | 'tab:agent'
   | 'tab:settings';
 
 export type MobileMessagePaneId = 'chats' | 'contacts';

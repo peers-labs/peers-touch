@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentTurnSourceDelivery } from '../../services/desktop_api';
 import {
   consumeTurnReading, emptyTurnReading, orderedReadingText, reconcileTurnReading, splitTurnReading,
-} from './orderedTurnReading';
+} from '@peers-touch/client-chat-core';
 
 function event(sequence: number, eventType: string, data: Record<string, unknown> = {}, attemptId = 'a1'): AgentTurnSourceDelivery {
   return {
@@ -18,6 +18,19 @@ function snapshot(firstSequence: number, sequence: number, eventCount: number, a
 }
 
 describe('Station ordered reading projection', () => {
+  it('retains original message identities and never coalesces text from different messages', () => {
+    let record = emptyTurnReading();
+    for (const delivery of [
+      event(1, 'text', { messageId: 'm1', text: 'first ' }),
+      event(2, 'text', { messageId: 'm1', text: 'message' }),
+      event(3, 'text', { messageId: 'm2', text: 'second message' }),
+    ]) record = consumeTurnReading(record, delivery);
+    expect(record.rows).toEqual([
+      { kind: 'text', messageId: 'm1', text: 'first message', sequence: 1, lastSequence: 2 },
+      { kind: 'text', messageId: 'm2', text: 'second message', sequence: 3, lastSequence: 3 },
+    ]);
+  });
+
   it('retains one original native item through progress, completion and late capture without making a ToolCall', () => {
     const activity = (status: string, captureSource = 0, pending = false) => ({
       result: JSON.stringify({ id: 'native-item', kind: 'command_execution', title: 'Command', status,
@@ -132,7 +145,6 @@ describe('Station ordered reading projection', () => {
     ].reduce(consumeTurnReading, emptyTurnReading());
     expect(splitTurnReading(record.rows)).toEqual({ process: record.rows, answer: undefined });
   });
-
 
   it('deduplicates exact rows and rejects a contradictory sequence', () => {
     const record = deliveries.reduce(consumeTurnReading, emptyTurnReading());

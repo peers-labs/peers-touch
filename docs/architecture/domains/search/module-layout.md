@@ -23,7 +23,7 @@ packages/search-core/src/
   contributor.rs                     注册/候选/批量 outcome 协议校验
   cache.rs                           共享读取、内存额度、subscriber 与失效屏障
   runtime.rs                         query/hydrate/resolve 协调与源回复校验
-  session.rs                         三来源有界排序/continuation/已发引用关联
+  session.rs                         至多四来源有界排序/continuation/已发引用关联
   projected.rs / remote.rs            原 owner 投影与远端生成协议的通用适配
   requests.rs                        身份分区/request ID 准入、取消与完成裁决
 packages/messaging-core/src/search.rs
@@ -37,6 +37,7 @@ apps/desktop/src-tauri/src/
   application/search/messaging.rs     共享 Messaging Contributor 的重导出
   application/search/private.rs      原 SecureContent 读端口到共同投影适配
   application/search/social.rs       原 Social public 的受信 Station 读适配
+  application/search/agent.rs        原 Agent Conversation 的受信 Station 读适配
   secure_content/search*.rs          私密派生 FTS、批量原权限复核与目标窗口
   interface/tauri_commands/search.rs  suggest/submit/cancel/resolve/read-state 入口
   interface/http_gateway/mod.rs       拒绝未鉴权的私有 Search 调用
@@ -80,6 +81,10 @@ apps/station/app/subserver/social/
                                       原私密 Store 的有界权限事务
   search_handler.go / read_policy_handler.go
                                       已鉴权生成协议 HTTP 边界
+apps/station/app/subserver/agent/
+  service/conversation_search*.go     原 Agent/Conversation/message 查询和批量复核
+  handler/conversation_search_handler.go
+                                      原 Conversation Owner 的已鉴权查询/打开边界
 ```
 
 Mobile 旧 `messaging_search_messages` IPC、输入 DTO、注册和服务 wrapper 已删除。

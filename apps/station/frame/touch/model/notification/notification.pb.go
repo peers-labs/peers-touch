@@ -1676,8 +1676,12 @@ type UpdateNotificationPreferencesRequest struct {
 	state            protoimpl.MessageState         `protogen:"open.v1"`
 	Updates          []*NotificationPreferencePatch `protobuf:"bytes,1,rep,name=updates,proto3" json:"updates,omitempty"`
 	ObservedRevision uint64                         `protobuf:"varint,2,opt,name=observed_revision,json=observedRevision,proto3" json:"observed_revision,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Optional caller command identity. Equal actor/key/input replays the original
+	// result for seven days, including CONFLICT/UNCHANGED, without another write.
+	// Agent tools derive it from the original ToolCall, never model arguments.
+	IdempotencyKey string `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UpdateNotificationPreferencesRequest) Reset() {
@@ -1722,6 +1726,13 @@ func (x *UpdateNotificationPreferencesRequest) GetObservedRevision() uint64 {
 		return x.ObservedRevision
 	}
 	return 0
+}
+
+func (x *UpdateNotificationPreferencesRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
 }
 
 type UpdateNotificationPreferencesResponse struct {
@@ -2604,10 +2615,11 @@ const file_domain_notification_notification_proto_rawDesc = "" +
 	"\bcategory\x18\x01 \x01(\x0e27.peers_touch.model.notification.v1.NotificationCategoryR\bcategory\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x12!\n" +
 	"\fpush_enabled\x18\x03 \x01(\bR\vpushEnabled\x12#\n" +
-	"\rsound_enabled\x18\x04 \x01(\bR\fsoundEnabled\"\xad\x01\n" +
+	"\rsound_enabled\x18\x04 \x01(\bR\fsoundEnabled\"\xd6\x01\n" +
 	"$UpdateNotificationPreferencesRequest\x12X\n" +
 	"\aupdates\x18\x01 \x03(\v2>.peers_touch.model.notification.v1.NotificationPreferencePatchR\aupdates\x12+\n" +
-	"\x11observed_revision\x18\x02 \x01(\x04R\x10observedRevision\"\xea\x01\n" +
+	"\x11observed_revision\x18\x02 \x01(\x04R\x10observedRevision\x12'\n" +
+	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\"\xea\x01\n" +
 	"%UpdateNotificationPreferencesResponse\x12a\n" +
 	"\aoutcome\x18\x01 \x01(\x0e2G.peers_touch.model.notification.v1.NotificationPreferencesUpdateOutcomeR\aoutcome\x12^\n" +
 	"\bsnapshot\x18\x02 \x01(\v2B.peers_touch.model.notification.v1.NotificationPreferencesSnapshotR\bsnapshot\"L\n" +

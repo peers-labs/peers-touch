@@ -392,13 +392,11 @@ func (m *Manager) completeProvisioning(
 		}
 		sess.cfg.ResumeAppID = summary.AppID
 		sess.cfg.ResumeVersionID = summary.ReleaseVersionID
-
 		sess.cfg.AvatarURL, sess.cfg.AvatarDataURL = summary.AvatarURL, ""
 		if summary.Authentication != 0 {
 			sess.cfg.Authentication = summary.Authentication
 		}
 		sess.bot = &botResult{appID: summary.AppID, appName: summary.AppName, avatarURL: summary.AvatarURL, authentication: summary.Authentication, releaseVersionID: summary.ReleaseVersionID}
-
 		sess.mu.Unlock()
 		if persistIdentity != nil {
 			return persistIdentity(summary)

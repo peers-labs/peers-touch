@@ -21,7 +21,6 @@ export async function openToolFileLocation(toolCallId: string, path: string): Pr
     await useWorkspaceFsStore.getState().openToolLocation(toolCallId, path, 'file');
     if (current()) useWorkbenchTabsStore.getState().openTool('file');
   } catch (cause) { if (current()) showLocationError(cause); }
-
 }
 
 /** URL navigation uses the existing real browser inventory and worker. */

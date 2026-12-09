@@ -167,6 +167,17 @@ Actor 根密钥分别签署 `FeedGenesisStatement` 与 `FeedWriterGrantStatement
 Actor、链、序号、类型、payload 哈希和时间。v1 一条公开链只接受一个固定 writer grant，
 没有设备轮换操作；writer 不可用时停写，多设备和换设备续链归 v2。
 
+Mobile Agent 的公开纯文字操作继续消费同一原生 writer 与
+`PublicFeedStore`，不创建 Agent feed 或服务端代签。原日志在同一事务中
+校验 observed sequence/hash、消费调用方执行准入并持久化签名事件；
+已有同 Actor/command/payload 返回不可变事件，后续普通 UI 事件不改变旧回执。
+取消或版本冲突发生在持久化新事件之前。Agent 原 ToolCall 决定和 Station
+更高 fence takeover 仍分别拥有审批与重启执行权。断网保留
+PENDING_SUBMISSION；只有原确认回执才能成为 COMMITTED。命令状态只读查询
+校验原签名、Actor、链及当前 head，不提交、不改序号。原 UI 与 Agent 共用
+同一个 staged submission helper 和原 Social 恢复流程；新工具不扩展私密发布、
+评论或 v1 writer 更换。见 [Agent 原业务工具合同](../../agent/modern-chat-agent/design.md#original-signed-public-social-operations)。
+
 签名输入是域分隔字节加无 map、无未知字段的确定性 protobuf。
 创世、授权、事件签名与事件哈希分别使用
 `peers-touch/social-feed/{genesis,writer-grant,event,event-hash}/v1\0`。

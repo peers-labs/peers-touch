@@ -296,7 +296,9 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
       }));
     },
     pin: (id: string, pinned: boolean) => setWorkspace(previous => ({ ...previous,
-      topics: previous.topics.map(topic => topic.id === id ? { ...topic, pinned } : topic),
+      topics: previous.topics.map(topic => topic.id === id ? {
+        ...topic, pinned, sortOrder: `append:${Date.now()}`,
+      } : topic),
     })),
     setPaused: (paused: boolean) => update(current => current.queueEdit ? current : ({ ...current, paused })),
     editQueued: (id: string) => {

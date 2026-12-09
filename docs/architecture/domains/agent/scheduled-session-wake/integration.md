@@ -6,7 +6,7 @@
 
 ## Station
 
-初始化时原 Tool Registry 注册五个 `scheduled_job.*` 定义并绑定原
+初始化时原 Tool Registry 注册九个 `scheduled_job_*` 定义并绑定原
 ScheduledJobService；工具目录和能力 manifest backfill 同步，使现有能力发现
 能够看到这些工具。仅发现时允许无服务的 schema 注册，实际执行缺少服务必须拒绝。
 

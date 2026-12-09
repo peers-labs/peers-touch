@@ -1,21 +1,59 @@
 # Desktop Runtime Projections
 
-The existing Agent stream adapter transports domain events for the bounded
-Agent stream set owned by `agent-capability`, with the selected Agent first.
+The allowlisted `agent.station.open` Search opener consumes only its original
+Agent namespace, Conversation and exact message/sequence reference. Original
+Conversation reads recheck Actor ownership and allow archived history. A cold
+message target loads one window through the existing chat-cache serialization
+owner; the original Search resolver requalifies its issued revision before that
+window replaces accepted cache data. Failure or Session replacement cannot
+publish a destination.
+
+Desktop keeps full request history as its normal cache mode. An explicit search
+window retains its original boundary through synchronization and new tail
+traffic. Returning to ordinary Topic selection restores full history through
+that same owner. The ordered reading projection exposes original process and
+answer message IDs. MessageList waits for the exact node and measured landing
+before focusing it; a folded bubble does not substitute for another assistant
+leg. New pointer or keyboard input cancels the pending focus. TurnTranscript's
+public `revealProcessKey` opens process once for a new navigation; subsequent
+manual toggles remain owned by the shared component.
+
+Topic Pin/Unpin submits the original typed ConversationCommand through the fixed
+native placement entrypoint, preserving its idempotency key and exact version.
+The Topic store accepts only the same original object/Actor and an advancing
+version, fences retired Session callbacks, and does not roll back unrelated
+projection changes after failure. The reader projection retains `sort_order`
+verbatim, including original `append:` placement; consuming its complete order
+in the Desktop rail remains an implementation obligation.
+
+The existing Agent stream adapter transports domain events through one
+Actor-scoped directory subscription owned by `agent-capability`. It replaces
+the selected-first, four-Agent stream set and covers every owned Agent without
+allocating a connection for each directory row.
 The Station POST subscription flushes its connection frame, each replayed or
 live original event and idle heartbeats through the existing HTTP response
 owner. Write or flush failure closes that subscription; a successful subscription
 command alone does not prove that the native listener received an event.
 Its callbacks are fenced by Actor, Station, Session epoch and runtime generation.
-Turn started/completed/failed/cancelled events and stream connection emit only a
-typed Topic invalidation. `agent-topic` owns the ensuing authoritative Topic,
-message, queue and artifact reads for the current selection. It retains one
+Turn started/completed/failed/cancelled events, committed Conversation changes
+and stream connection emit only a typed Topic invalidation. Agent creation,
+deletion and authority changes also wake the original roster/capability read.
+`agent-topic` refreshes the affected Agent's original Topic projection without
+selecting another Agent or Topic; message, queue and artifact reads remain
+limited to the current selection. It retains one
 flight per Agent/generation; an invalidation during that flight requires one
 trailing read. Selection and Session changes retire pending reads. Reconciliation
 never creates a user message, admits execution or uses notification text as an
 answer. The existing `chatRuntime` reading owner discovers synchronized Turn
 identities and reads their original ordered events. Periodic reconciliation
 remains the dropped-event backstop; components do not acquire another stream.
+
+The Station directory subscription requires the authenticated Actor and refuses
+mixed Agent/Task/cursor selectors. It has a 64-event buffer, at most four
+directory connections per Actor and 1024 globally. Only the original event's
+Actor receives it. Conversation mutations publish after original data and
+immutable command receipts commit; failed commands and replay do not publish
+another mutation. Notifications grant no read or execution authority.
 
 The original reading owner retains every event and sequence while publishing
 text and unchanged-row events within one paint budget. Thinking and progress
@@ -119,6 +157,22 @@ Topic model selection renders the original complete override or the exact
 account default, preserving inheritance and unavailable selections. Catalog
 suggestions cannot replace either choice. The original Turn Admission owner
 freezes the effective tuple; later account/Topic changes affect later Turns.
+
+`AgentSidebar` is the projection/command adapter for the public `AgentTopicRail`;
+the prototype uses the same component. Its original numeric/inherited/append
+placement is shared with Mobile through `client-chat-core`; reply activity does
+not re-sort the list. The original workspace host retains the panel toggle.
+Rename failure rolls back only its unchanged title projection; deletion and
+rollback refuse retired projection/Session epochs. Shared UI retains failed
+editing and deletion confirmation for retry.
+
+The original Desktop Agent history cache resolves Station/PTID scope at each
+operation, including callers retained before authentication. Original storage
+keys include both identities and do not read the former unscoped keys. A scoped
+page rechecks its identity before and after transport, and operation results
+recheck the Session epoch before publication. Credential refresh for the same
+identity retains the original serial cache owner; returning to that identity
+can read its existing persisted history.
 `agentTopics` model mutations retain the accepted Conversation version, update
 time and complete override under their account/reset fence. The existing Topic
 runtime immediately projects an advancing selected Topic revision into the chat
@@ -582,6 +636,9 @@ interface RuntimeDescriptor {
   Station PeerID, actor and Session epoch. It consumes original live/recovery
   facts, coalesces visible-history replay with concurrency two, and validates
   attempt/count/first/last boundaries. Components read `chatTurnReading` only.
+  Its transport-free reducer is shared with Mobile in
+  `packages/client-chat-core/src/orderedTurnReading.ts`; the Desktop runtime
+  continues to own its Session lifetime, replay concurrency and publication.
   Snapshot status can reconcile execution; snapshot text cannot replace ordered
   reading. Cache eviction retains active/in-flight records. Account/Station
   teardown aborts replay and discards the entire scoped reading cache.

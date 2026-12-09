@@ -1441,7 +1441,10 @@ pub struct AgentCollaborationSubscribeInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentEventSubscribeInput {
     pub stream_id: Option<String>,
+    #[serde(default)]
     pub agent_id: String,
+    #[serde(default)]
+    pub directory: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

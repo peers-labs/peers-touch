@@ -30,6 +30,8 @@ type Agent struct {
 	OwnerActorPTID    string
 	IdentityPrompt    string
 	AgentConfigPrompt string
+	BuiltinKey        string
+	CoreRevision      uint64
 	ConfigJSON        string
 	Version           int64
 	CreatedAt         time.Time

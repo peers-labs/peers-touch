@@ -568,6 +568,8 @@
   "agent.sidebar.noMatchingTopics": "No matching topics.",
   "agent.sidebar.topicActions": "Topic actions",
   "agent.sidebar.batchDelete.select": "Select topics",
+  "agent.sidebar.batchDelete.selectAll": "Select all",
+  "agent.sidebar.batchDelete.empty": "Select a topic first",
   "agent.sidebar.batchDelete.deleteSelected": "Delete selected topics",
   "agent.sidebar.batchDelete.title": "Delete {{count}} topics?",
   "agent.sidebar.batchDelete.content": "All messages, drafts, and pending attachments in the selected topics will be permanently deleted.",

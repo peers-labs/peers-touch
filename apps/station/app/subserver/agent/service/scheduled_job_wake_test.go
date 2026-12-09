@@ -94,8 +94,8 @@ func scheduledApprovalFixture(t *testing.T, policy model.CapabilityApprovalPolic
 	proposal := fixture.authorizedProposalForOwner(t, "schedule", policy,
 		model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_READY, true,
 		model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION)
-	proposal.Calls[0].ToolName = "scheduled_job.create"
-	proposal.Calls[0].Arguments = []byte(`{"name":"Follow up","schedule_kind":"interval","interval_sec":60,"prompt":"Continue this work"}`)
+	proposal.Calls[0].ToolName = "scheduled_job_create"
+	proposal.Calls[0].Arguments = []byte(`{"agent_id":"agent-1","name":"Follow up","schedule_kind":"interval","interval_sec":60,"prompt":"Continue this work","timezone":"UTC","enabled":true}`)
 	if err := fixture.db.Model(&persistence.CapabilityManifest{}).
 		Where("capability_id = ?", proposal.Calls[0].CapabilityID).
 		Update("source_instance_id", proposal.Calls[0].ToolName).Error; err != nil {
@@ -105,7 +105,7 @@ func scheduledApprovalFixture(t *testing.T, policy model.CapabilityApprovalPolic
 	resolver := fixture.seedPinnedRuntimeAuthority(t, proposal, 0)
 	scheduler := NewScheduledJobServiceWithDB(newTurnAdmissionServiceWithDB(fixture.db), fixture.db)
 	registry := NewToolRegistryService(nil, nil)
-	registry.RegisterScheduledJobTools(scheduler)
+	registry.RegisterScheduledJobManagementTools(scheduler)
 	turns := &TurnService{toolDispatch: fixture.service, toolRegistry: registry, admissionResolver: resolver}
 	return fixture, scheduler, turns, proposal
 }
@@ -128,7 +128,7 @@ func TestScheduledJobToolAlwaysWaitsForHumanAndWritesOnce(t *testing.T) {
 	}
 	meta := &domain.ToolCallMeta{ActorID: fixture.actorID, AgentID: proposal.AgentID,
 		ConversationID: proposal.ConversationID, TurnID: proposal.TurnID, ToolCallID: call.ToolCallID}
-	if _, err := scheduler.executeScheduledJobTool(ctx, meta, call.ToolName, call.BoundedArguments); err == nil {
+	if _, err := scheduler.executeScheduledJobManagementTool(ctx, meta, call.ToolName, call.BoundedArguments); err == nil {
 		t.Fatal("direct handler dispatch bypassed approval")
 	}
 	if err := turns.executeReadyStationTools(ctx); err != nil {

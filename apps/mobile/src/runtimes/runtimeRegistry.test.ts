@@ -64,7 +64,8 @@ vi.mock('./privateMomentsRuntime', async (importOriginal) => {
   };
 });
 
-vi.mock('./commandRuntime', () => ({
+vi.mock('./commandRuntime', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./commandRuntime')>(),
   activateReliabilityRuntime: commandRuntimeMocks.activateReliabilityRuntime,
   applyReliabilityProjectionCheckpoints:
     commandRuntimeMocks.applyReliabilityProjectionCheckpoints,

@@ -232,11 +232,11 @@ export function CronSection() {
         waitingSince="2026-12-01T00:00:00Z"
         onOpenConversation={() => setFormOpen(true)} />
       <ToolCallView tool={{ id: 'scheduled-create-review', kind: 'todo',
-        title: 'scheduled_job.create', status: 'approval_required',
+        title: 'scheduled_job_create', status: 'approval_required',
         scheduledWake: { name: '工作回顾', schedule: '2026-12-09 09:00', timezone: 'Asia/Shanghai',
           prompt: '回顾本会话中的工作，列出下一步。', conversation: '当前会话' } }} />
       <ToolCallView tool={{ id: 'scheduled-cancel-review', kind: 'todo',
-        title: 'scheduled_job.cancel', status: 'approval_required',
+        title: 'scheduled_job_cancel', status: 'approval_required',
         scheduledWake: { name: 'scheduled-job-example', action: 'cancel' } }} />
     </SettingsSection>
   );

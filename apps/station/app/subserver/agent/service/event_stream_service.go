@@ -18,11 +18,14 @@ import (
 )
 
 type EventStream struct {
-	ID      string
-	AgentID string
-	events  chan domain.DomainEvent
-	done    chan struct{}
-	once    sync.Once
+	ID        string
+	AgentID   string
+	ActorPTID string
+	TaskID    string
+	Directory bool
+	events    chan domain.DomainEvent
+	done      chan struct{}
+	once      sync.Once
 }
 
 func (s *EventStream) Events() <-chan domain.DomainEvent {
@@ -59,30 +62,75 @@ func NewEventStreamService(eventBus domain.EventBus) *EventStreamService {
 	return svc
 }
 
-func (s *EventStreamService) Subscribe(ctx context.Context, agentID string) *EventStream {
-	stream := &EventStream{
-		ID:      fmt.Sprintf("stream-%p", &EventStream{}),
-		AgentID: agentID,
-		events:  make(chan domain.DomainEvent, 64),
-		done:    make(chan struct{}),
+func (s *EventStreamService) Subscribe(ctx context.Context, actorPTID, agentID, taskID string) (*EventStream, error) {
+	actorPTID, agentID, taskID = strings.TrimSpace(actorPTID), strings.TrimSpace(agentID), strings.TrimSpace(taskID)
+	if _, err := NewAgentService().GetAgent(ctx, actorPTID, agentID); err != nil {
+		return nil, err
 	}
+	if taskID != "" {
+		db, err := store.GetRDS(ctx, store.WithRDSDBName("agent"))
+		if err != nil {
+			return nil, err
+		}
+		if err := authorizeEventTask(ctx, db, actorPTID, agentID, taskID); err != nil {
+			return nil, err
+		}
+	}
+	stream := &EventStream{
+		ID:        generateID("stream"),
+		AgentID:   agentID,
+		ActorPTID: actorPTID,
+		TaskID:    taskID,
+		events:    make(chan domain.DomainEvent, 64),
+		done:      make(chan struct{}),
+	}
+	return s.register(ctx, agentID, stream)
+}
 
+// Directory notifications wake original-owner reads. They do not grant access
+// to another actor's Task or replace its durable event cursor.
+func (s *EventStreamService) SubscribeDirectory(ctx context.Context, actorPTID string) (*EventStream, error) {
+	actorPTID = strings.TrimSpace(actorPTID)
+	if actorPTID == "" {
+		return nil, errcode.New(errcode.AgentSecurityViolation, http.StatusForbidden, "authentication required", nil)
+	}
+	return s.register(ctx, "actor:"+actorPTID, &EventStream{
+		ID: generateID("stream"), ActorPTID: actorPTID, Directory: true,
+		events: make(chan domain.DomainEvent, 64), done: make(chan struct{}),
+	})
+}
+
+func (s *EventStreamService) register(ctx context.Context, key string, stream *EventStream) (*EventStream, error) {
 	s.mu.Lock()
-	s.streams[agentID] = append(s.streams[agentID], stream)
-	count := len(s.streams[agentID])
+	if stream.Directory {
+		directories := 0
+		for _, streams := range s.streams {
+			for _, existing := range streams {
+				if existing.Directory {
+					directories++
+				}
+			}
+		}
+		if len(s.streams[key]) >= 4 || directories >= 1024 {
+			s.mu.Unlock()
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusTooManyRequests, "directory subscription capacity reached", nil)
+		}
+	}
+	s.streams[key] = append(s.streams[key], stream)
+	count := len(s.streams[key])
 	s.mu.Unlock()
 
-	logger.Infof(ctx, "event stream subscribed: agent_id=%s total=%d", agentID, count)
+	logger.Infof(ctx, "event stream subscribed: directory=%v total=%d", stream.Directory, count)
 
 	go func() {
 		select {
 		case <-ctx.Done():
 		case <-stream.Done():
 		}
-		s.unsubscribe(agentID, stream)
+		s.unsubscribe(key, stream)
 	}()
 
-	return stream
+	return stream, nil
 }
 
 func (s *EventStreamService) ReplayTaskEvents(ctx context.Context, actorPTID, agentID, taskID string, afterEventSeq int64) ([]domain.DomainEvent, error) {
@@ -94,24 +142,8 @@ func (s *EventStreamService) ReplayTaskEvents(ctx context.Context, actorPTID, ag
 	if err != nil {
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to open agent db", err)
 	}
-	if strings.TrimSpace(actorPTID) != "" {
-		// A task id may belong to a Canvas collaboration task (goal_owner_ptid) or
-		// a Chat root task (owner_actor_ptid). Accept ownership from either source.
-		var collab persistence.CollaborationTask
-		collabErr := db.WithContext(ctx).Where("id = ? AND goal_owner_ptid = ?", taskID, actorPTID).First(&collab).Error
-		if collabErr != nil && collabErr != gorm.ErrRecordNotFound {
-			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to get collaboration task", collabErr)
-		}
-		if collabErr == gorm.ErrRecordNotFound {
-			var chatTask persistence.TaskRun
-			chatErr := db.WithContext(ctx).Where("task_id = ? AND owner_actor_ptid = ?", taskID, actorPTID).First(&chatTask).Error
-			if chatErr == gorm.ErrRecordNotFound {
-				return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound, "task not found", chatErr)
-			}
-			if chatErr != nil {
-				return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to get chat task", chatErr)
-			}
-		}
+	if err := authorizeEventTask(ctx, db, actorPTID, agentID, taskID); err != nil {
+		return nil, err
 	}
 
 	var records []persistence.TaskEvent
@@ -160,30 +192,133 @@ func (s *EventStreamService) unsubscribe(agentID string, stream *EventStream) {
 }
 
 func (s *EventStreamService) dispatch(event domain.DomainEvent) {
-	agentID := ""
-	if meta, ok := event.Metadata["agent_id"]; ok {
-		agentID = meta
+	s.mu.RLock()
+	empty := len(s.streams) == 0
+	s.mu.RUnlock()
+	if empty {
+		return
+	}
+	agentID := event.AgentID
+	if agentID == "" {
+		agentID = event.Metadata["agent_id"]
 	}
 	if agentID == "" {
 		return
 	}
 
-	s.mu.RLock()
-	streams, ok := s.streams[agentID]
-	s.mu.RUnlock()
-
-	if !ok {
-		return
+	// Resolve the owning actor for identity hydration and isolation. Events
+	// without any actor reference are public/agent-wide broadcasts. The
+	// Actor Identity Boundary invariant is enforced on the subscription side:
+	// every stream created through Subscribe/SubscribeDirectory is
+	// authenticated and carries its owner ptid, so actor-private events can
+	// never reach another actor's stream. Actor-less streams are the internal
+	// public fanout recipient class (the snapshot/concurrency contract) and
+	// receive only actor-less public broadcasts.
+	actorPTID := strings.TrimSpace(event.ActorPTID)
+	if actorPTID == "" {
+		actorPTID = eventOwnerPTID(event)
 	}
-
+	if actorPTID != "" {
+		event.ActorPTID = actorPTID
+		event.AgentID = agentID
+	}
+	s.mu.RLock()
+	streams := append([]*EventStream(nil), s.streams[agentID]...)
+	if actorPTID != "" {
+		streams = append(streams, s.streams["actor:"+actorPTID]...)
+	}
+	s.mu.RUnlock()
 	for _, stream := range streams {
+		if !eventStreamAcceptsEvent(stream, event, actorPTID) {
+			continue
+		}
 		select {
+		case <-stream.Done():
+			continue
 		case stream.events <- event:
 		default:
 			logger.Warnf(context.Background(), "event stream buffer full: stream_id=%s agent_id=%s event_type=%s",
 				stream.ID, agentID, event.EventType)
 		}
 	}
+}
+
+// eventStreamAcceptsEvent applies actor and task scoping. An actor-bound
+// stream accepts only events owned by the same ptid; an unbound (public
+// fanout) stream accepts only actor-less public broadcasts. A non-empty
+// TaskID further restricts the stream to events carrying that task.
+func eventStreamAcceptsEvent(stream *EventStream, event domain.DomainEvent, eventActorPTID string) bool {
+	if stream.ActorPTID != "" {
+		if eventActorPTID == "" || stream.ActorPTID != eventActorPTID {
+			return false
+		}
+	} else if eventActorPTID != "" {
+		return false
+	}
+	if stream.TaskID != "" && stream.TaskID != event.Metadata["task_id"] {
+		return false
+	}
+	return true
+}
+
+// A visible shared Agent does not grant access to another user's work.
+func authorizeEventTask(ctx context.Context, db *gorm.DB, actorPTID, agentID, taskID string) error {
+	if strings.TrimSpace(actorPTID) == "" {
+		return errcode.New(errcode.AgentSecurityViolation, http.StatusForbidden, "authentication required", nil)
+	}
+	var task persistence.TaskRun
+	err := db.WithContext(ctx).Where("task_id = ? AND owner_actor_ptid = ?", taskID, actorPTID).First(&task).Error
+	if err == nil {
+		var count int64
+		err = db.WithContext(ctx).Model(&persistence.Conversation{}).
+			Where("id = ? AND agent_id = ? AND actor_ptid = ?", task.ConversationID, agentID, actorPTID).Count(&count).Error
+		if err == nil && count == 1 {
+			return nil
+		}
+	} else if err == gorm.ErrRecordNotFound {
+		var count int64
+		err = db.WithContext(ctx).Model(&persistence.CollaborationTaskNode{}).
+			Joins("JOIN agent_collaboration_tasks ON agent_collaboration_tasks.id = agent_collaboration_task_nodes.task_id").
+			Where("agent_collaboration_task_nodes.task_id = ? AND agent_collaboration_task_nodes.agent_id = ? AND agent_collaboration_tasks.goal_owner_ptid = ?", taskID, agentID, actorPTID).
+			Count(&count).Error
+		if err == nil && count > 0 {
+			return nil
+		}
+	}
+	if err != nil && err != gorm.ErrRecordNotFound {
+		return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to authorize event task", err)
+	}
+	return errcode.New(errcode.AgentNotFound, http.StatusNotFound, "task not found", nil)
+}
+
+func eventOwnerPTID(event domain.DomainEvent) string {
+	ctx := context.Background()
+	db, err := store.GetRDS(ctx, store.WithRDSDBName("agent"))
+	if err != nil {
+		return ""
+	}
+	if taskID := event.Metadata["task_id"]; taskID != "" {
+		var task persistence.TaskRun
+		if db.Where("task_id = ?", taskID).First(&task).Error == nil {
+			return task.OwnerActorPTID
+		}
+		var taskRecord persistence.CollaborationTask
+		if db.Where("id = ?", taskID).First(&taskRecord).Error == nil {
+			return taskRecord.GoalOwnerPTID
+		}
+		return ""
+	}
+	if turnID := event.Metadata["turn_id"]; turnID != "" {
+		var turn persistence.AgentTurn
+		if db.Where("id = ?", turnID).First(&turn).Error != nil {
+			return ""
+		}
+		var conversation persistence.Conversation
+		if db.Where("id = ?", turn.ConversationID).First(&conversation).Error == nil {
+			return conversation.ActorPTID
+		}
+	}
+	return ""
 }
 
 func SerializeEvent(event domain.DomainEvent) []byte {

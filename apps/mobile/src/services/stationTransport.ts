@@ -10,6 +10,7 @@ import {
 import { secureRandomUuid } from '../utils/randomIdentity';
 
 export type StationTransportOperation =
+  | { operationId: 'agent'; operation: AgentTransportOperation; body_bytes: number[] }
   | { operationId: 'actor_profile_get' }
   | {
     operationId: 'actor_profile_update';
@@ -143,6 +144,25 @@ export type StationTransportOperation =
   | { operationId: 'group_call_decline'; group_ulid: string; room_sid: string }
   | { operationId: 'turn_ice_servers' };
 
+export type AgentTransportOperation =
+  | 'browser_session' | 'terminal_session' | 'sandbox_terminal_read'
+  | 'scheduled_jobs' | 'scheduled_job' | 'scheduled_job_runs'
+  | 'task_artifacts' | 'artifact_versions' | 'turn_artifacts'
+  | 'ensure_personal_assistant' | 'list' | 'get' | 'update' | 'delete_preview'
+  | 'conversation_list' | 'conversation_get' | 'search_history' | 'resolve_search_hit'
+  | 'messages' | 'execute_turn' | 'submit_turn' | 'queue_list' | 'cancel_turn'
+  | 'queue_edit' | 'queue_cancel' | 'queue_control' | 'resolve_admission'
+  | 'models' | 'runtime_default' | 'turn_diagnostics';
+
+export type StationRealtimeSubscription =
+  | { purpose: 'social'; resume_cursor: string }
+  | { purpose: 'agent_events'; agent_id: string; task_id?: string; after_event_seq: string }
+  | { purpose: 'agent_directory' }
+  | {
+    purpose: 'agent_turn'; conversation_id: string; turn_id: string;
+    attempt_id: string; after_sequence: string; replay_only: boolean;
+  };
+
 export interface StationTransportResponse {
   readonly status: number;
   readonly contentType: string;
@@ -155,6 +175,7 @@ export interface StationRealtimeHandle {
 
 export interface StationRealtimeEvent {
   readonly streamId: number;
+  readonly purpose: StationRealtimeSubscription['purpose'];
   readonly kind: 'connected' | 'chunk' | 'closed' | 'error';
   readonly chunkBytes: number[];
 }
@@ -209,6 +230,7 @@ export async function executeNativeStationOperation(
       if (response.status === 401) {
         throw new StationTransportHttpError(response);
       }
+      assertCurrentResult(session, active.sessionId);
       return response;
     },
     (error) => error instanceof StationTransportHttpError
@@ -224,19 +246,34 @@ export async function startStationRealtime(
   resumeCursor: string,
   signal?: AbortSignal,
 ): Promise<StationRealtimeHandle> {
+  return startStationSubscription(session, { purpose: 'social', resume_cursor: resumeCursor }, signal);
+}
+
+export async function startStationSubscription(
+  session: MobileAuthSession,
+  subscription: StationRealtimeSubscription,
+  signal?: AbortSignal,
+): Promise<StationRealtimeHandle> {
   return runAfterAuthenticated401(
     async () => {
       const active = requireCurrentSession(session, 'read');
-      return invokeCancellable<StationRealtimeHandle>(
+      const handle = await invokeCancellable<StationRealtimeHandle>(
         'station_realtime_start',
         {
           stationPeerId: active.stationPeerId,
           actorPtid: active.actorPtid,
           sessionId: active.sessionId,
-          resumeCursor,
+          subscription,
         },
         signal,
       );
+      try {
+        assertCurrentResult(session, active.sessionId);
+        return handle;
+      } catch (error) {
+        await stopStationRealtime(handle.streamId).catch(() => undefined);
+        throw error;
+      }
     },
     isNativeAuthenticated401,
     'read',
@@ -284,10 +321,18 @@ function requireCurrentSession(
   if (
     active.stationPeerId !== session.stationPeerId
     || active.actorPtid !== session.actorRef.ptid
+    || active.deviceId !== session.deviceId
+    || active.lifecycleGeneration !== session.lifecycleGeneration
   ) {
     throw new Error('mobile.stationTransport.sessionScopeMismatch');
   }
   return active;
+}
+
+function assertCurrentResult(session: MobileAuthSession, sessionId: string): void {
+  if (requireCurrentSession(session, 'read').sessionId !== sessionId) {
+    throw new Error('mobile.stationTransport.retiredSessionResult');
+  }
 }
 
 async function invokeCancellable<T>(
@@ -312,6 +357,10 @@ async function invokeCancellable<T>(
     const result = await invoke<T>(command, {
       input: { requestId, ...input },
     });
+    if (signal?.aborted && command === 'station_realtime_start') {
+      const handle = result as StationRealtimeHandle;
+      await stopStationRealtime(handle.streamId).catch(() => undefined);
+    }
     throwIfAborted(signal);
     return result;
   } catch (error) {
@@ -328,6 +377,10 @@ function operationAdmission(
   operation: StationTransportOperation,
 ): SessionAdmission {
   switch (operation.operationId) {
+    case 'agent':
+      return ['list', 'get', 'delete_preview', 'conversation_list', 'conversation_get', 'search_history', 'resolve_search_hit', 'messages', 'queue_list', 'models', 'runtime_default',
+        'task_artifacts', 'artifact_versions', 'turn_artifacts', 'turn_diagnostics']
+        .includes(operation.operation) ? 'read' : 'write';
     case 'actor_profile_get':
     case 'actor_profile_get_peer':
     case 'actor_search':

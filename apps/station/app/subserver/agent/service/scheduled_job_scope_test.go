@@ -56,7 +56,7 @@ func TestScheduledSandboxRetainsOriginalAllocationAndRejectsReplacement(t *testi
 	if err := db.Create(&persistence.TurnQueueEntry{
 		ID: "scheduled-queue", ConversationID: job.ConversationId, AgentID: "agent-1", Ptid: actor,
 		ClientIdempotencyKey: "scheduled-input", AdmittedTurnID: "scheduled-turn",
-		RequestPayload: []byte("original-input"),
+		RequestPayload:            []byte("original-input"),
 		ScheduledBindingAuthority: stored.BindingAuthority, QueueSequence: 1, Status: queueStatusPending,
 	}).Error; err != nil {
 		t.Fatal(err)

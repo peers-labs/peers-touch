@@ -24,7 +24,6 @@
     "./agent-tool-call": "./src/agent-tool-call/index.ts",
     "./ai-provider-settings": "./src/ai-provider-settings/index.ts",
     "./document-reader": "./src/document-reader/index.ts",
-
     "./search.css": "./src/search/search.css"
   },
   "scripts": {

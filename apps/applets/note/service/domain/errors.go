@@ -13,4 +13,8 @@ var (
 	ErrUnsupportedOrder  = errors.New("note order_by is unsupported")
 	ErrSearchQueryEmpty  = errors.New("note search query is required")
 	ErrDeletedNoteUpdate = errors.New("deleted note cannot be updated")
+	ErrRevisionConflict  = errors.New("note revision changed; read again before approving a new change")
+	ErrCommandConflict   = errors.New("note command key already identifies another request")
+	ErrCommandInvalid    = errors.New("note command or receipt is invalid")
+	ErrContentTooLarge   = errors.New("note title or content exceeds the bound")
 )

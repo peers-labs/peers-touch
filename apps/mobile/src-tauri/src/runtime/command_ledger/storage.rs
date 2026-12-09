@@ -18,6 +18,7 @@ use super::entry::{
 use super::error::{LedgerCapacityExhaustionCause, LedgerError, LedgerErrorCode, LedgerResult};
 use super::fairness::DispatchCandidate;
 use super::migration;
+use crate::runtime::reliability_proto::peers_touch::model::agent::v1::LookupAgentCommandResponse;
 use crate::runtime::reliability_proto::peers_touch::model::mobile::v1::{
     mobile_durable_command_envelope_v2, MobileDurableCommandErrorCode, MobileDurableCommandState,
 };
@@ -49,6 +50,7 @@ pub struct ProjectionCheckpoint {
     pub payload_sha256: Vec<u8>,
     pub authoritative_lookup: LookupFriendRequestCommandResultResponse,
     pub social_relationship_lookup: Option<LookupSocialRelationshipCommandResultResponse>,
+    pub agent_lookup: Option<LookupAgentCommandResponse>,
     pub exact_lookup_bytes: Vec<u8>,
     pub created_at_ms: i64,
 }
@@ -523,7 +525,7 @@ impl LedgerStorage {
         }
         let lookup = super::decode_lookup(&command, exact_lookup_bytes)?;
         validate_checkpoint_lookup(&lookup, &command, state)?;
-        let (friend_request_lookup, social_relationship_lookup) =
+        let (friend_request_lookup, social_relationship_lookup, agent_lookup) =
             decode_typed_checkpoint_lookup(&command, exact_lookup_bytes)?;
 
         let checkpoint = ProjectionCheckpoint {
@@ -531,6 +533,7 @@ impl LedgerStorage {
             payload_sha256: command.envelope.payload_sha256.clone(),
             authoritative_lookup: friend_request_lookup,
             social_relationship_lookup,
+            agent_lookup,
             exact_lookup_bytes: exact_lookup_bytes.to_vec(),
             created_at_ms: now_ms,
         };
@@ -1261,13 +1264,14 @@ fn decrypt_checkpoint(
         &aad,
         "decrypt projection checkpoint",
     )?;
-    let (lookup, social_relationship_lookup) =
+    let (lookup, social_relationship_lookup, agent_lookup) =
         decode_stored_checkpoint_lookup(&raw.command_id, &raw.payload_sha256, &bytes)?;
     Ok(ProjectionCheckpoint {
         command_id: raw.command_id,
         payload_sha256: raw.payload_sha256,
         authoritative_lookup: lookup,
         social_relationship_lookup,
+        agent_lookup,
         exact_lookup_bytes: bytes,
         created_at_ms: raw.created_at_ms,
     })
@@ -1279,6 +1283,7 @@ fn decode_typed_checkpoint_lookup(
 ) -> LedgerResult<(
     LookupFriendRequestCommandResultResponse,
     Option<LookupSocialRelationshipCommandResultResponse>,
+    Option<LookupAgentCommandResponse>,
 )> {
     match command.envelope.payload.as_ref() {
         Some(mobile_durable_command_envelope_v2::Payload::FriendRequest(_)) => {
@@ -1299,7 +1304,7 @@ fn decode_typed_checkpoint_lookup(
                     "lookup bytes are not canonical",
                 ));
             }
-            Ok((lookup, None))
+            Ok((lookup, None, None))
         }
         Some(mobile_durable_command_envelope_v2::Payload::SocialRelationship(_)) => {
             let lookup =
@@ -1322,6 +1327,22 @@ fn decode_typed_checkpoint_lookup(
             Ok((
                 LookupFriendRequestCommandResultResponse::default(),
                 Some(lookup),
+                None,
+            ))
+        }
+        Some(mobile_durable_command_envelope_v2::Payload::Agent(_)) => {
+            let lookup = LookupAgentCommandResponse::decode(bytes).map_err(|error| {
+                LedgerError::for_command(
+                    LedgerErrorCode::Serialization,
+                    "decode Agent projection checkpoint",
+                    command.command_id(),
+                    error.to_string(),
+                )
+            })?;
+            Ok((
+                LookupFriendRequestCommandResultResponse::default(),
+                None,
+                Some(lookup),
             ))
         }
         None => Err(LedgerError::for_command(
@@ -1340,13 +1361,14 @@ fn decode_stored_checkpoint_lookup(
 ) -> LedgerResult<(
     LookupFriendRequestCommandResultResponse,
     Option<LookupSocialRelationshipCommandResultResponse>,
+    Option<LookupAgentCommandResponse>,
 )> {
     if let Ok(lookup) = LookupFriendRequestCommandResultResponse::decode(bytes) {
         if lookup.encode_to_vec() == bytes
             && lookup.command_id == command_id
             && lookup.command_payload_sha256 == payload_sha256
         {
-            return Ok((lookup, None));
+            return Ok((lookup, None, None));
         }
     }
     if let Ok(lookup) = LookupSocialRelationshipCommandResultResponse::decode(bytes) {
@@ -1356,6 +1378,24 @@ fn decode_stored_checkpoint_lookup(
         {
             return Ok((
                 LookupFriendRequestCommandResultResponse::default(),
+                Some(lookup),
+                None,
+            ));
+        }
+    }
+    if let Ok(lookup) = LookupAgentCommandResponse::decode(bytes) {
+        // The encrypted bytes are authenticated above. Map iteration order in
+        // a decoded Agent receipt cannot be used to authenticate those bytes.
+        if lookup.command_id == command_id
+            && lookup.command_payload_sha256 == payload_sha256
+            && lookup
+                .command
+                .as_ref()
+                .is_some_and(|command| command.command_id == command_id)
+        {
+            return Ok((
+                LookupFriendRequestCommandResultResponse::default(),
+                None,
                 Some(lookup),
             ));
         }
@@ -1529,14 +1569,15 @@ fn open_sealed(
         })
 }
 
-fn apply_sqlcipher_key(connection: &Connection, key: &[u8; 32]) -> LedgerResult<()> {
-    let mut hex = String::with_capacity(64);
+pub(crate) fn apply_sqlcipher_key(connection: &Connection, key: &[u8; 32]) -> LedgerResult<()> {
+    let mut hex = zeroize::Zeroizing::new(String::with_capacity(64));
     for byte in key {
         use std::fmt::Write;
         write!(&mut hex, "{byte:02x}").expect("write to String");
     }
+    let pragma = zeroize::Zeroizing::new(format!("PRAGMA key = \"x'{}'\";", hex.as_str()));
     connection
-        .execute_batch(&format!("PRAGMA key = \"x'{hex}'\";"))
+        .execute_batch(&pragma)
         .map_err(|error| LedgerError::storage("configure encrypted command database", error))
 }
 

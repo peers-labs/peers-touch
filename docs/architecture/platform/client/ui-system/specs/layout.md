@@ -838,6 +838,8 @@ Page/Scroll Owner管锚；UI管viewport。人员映射：OWNER_UNASSIGNED。
 - ownership=page/local；默认 local。
 - anchoring=browser/explicit-entity；默认 browser，消息由VirtualList明确。
 - scrollbarVisibility=native/activity；默认 native。activity 保留原生滚动，只在操作时显示滚动条。
+- gutterAlignment=end/symmetric；默认 end。activity 的 symmetric 为居中列表在
+  两侧预留相同的原生滚动槽，溢出及显隐不改变左右几何；WebKit 沿用 auto。
 
 禁止：无限嵌套scroll、scroll锁不释放、滚动每帧set全局Store、横overflow裁掉不可达。
 

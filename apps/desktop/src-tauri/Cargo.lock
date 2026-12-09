@@ -1567,6 +1567,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "client-capability-core"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek 2.2.0",
+ "hex",
+ "image",
+ "messaging-core",
+ "prost",
+ "prost-build",
+ "prost-types",
+ "rand 0.8.5",
+ "rusqlite",
+ "serde_json",
+ "sha2 0.10.9",
+ "ulid",
+]
+
+[[package]]
 name = "clipboard-rs"
 version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6972,6 +6990,7 @@ dependencies = [
  "block2 0.6.2",
  "cap-std",
  "chromiumoxide",
+ "client-capability-core",
  "cua-driver-contract",
  "cua-driver-sdk",
  "curve25519-dalek 4.1.3",

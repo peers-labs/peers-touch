@@ -30,6 +30,8 @@ export interface TopicRecord {
   pinned?: boolean;
   /** ISO timestamp; date groups derive from this, never from a label. */
   updatedAt: string;
+  createdAt?: string;
+  sortOrder?: string;
   messageCount: number;
   draft: string;
   /** Independent conversation ancestry; never a sub-agent or superseded leg. */

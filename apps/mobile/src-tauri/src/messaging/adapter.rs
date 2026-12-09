@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 mod search;
 mod attachment_stages;
+pub(crate) mod agent_action;
 pub(crate) use attachment_stages::AdoptedComposerMessage;
 
 use messaging_core::attachment::{
@@ -8471,26 +8472,7 @@ impl DirectOutboundRepository for MobileMessagingStore {
         &self,
         commit: &DirectOutboundSendCommit<'_>,
     ) -> Result<(), String> {
-        validate_pending_sender(&commit.projection, commit.command_bytes)?;
-        if commit.session_advances.is_empty() {
-            return Err("mobile messaging Direct send requires sessions".to_string());
-        }
-        self.with_transaction(|transaction| {
-            validate_expected_authority_head(
-                transaction,
-                commit.projection.conversation_id,
-                commit.expected_authority_sequence,
-                commit.expected_authority_hash,
-            )?;
-            persist_pending_sender(transaction, commit.command_bytes, &commit.projection)?;
-            persist_direct_session_advances(
-                transaction,
-                commit.session_advances,
-                commit.projection.conversation_id,
-                commit.projection.sender_ptid,
-                commit.projection.sender_device_id,
-            )
-        })
+        self.persist_direct_send_with_admission(commit, None, &mut || Ok(()))
     }
 
     fn persist_direct_outbound_edit(
@@ -8532,26 +8514,65 @@ impl DirectOutboundRepository for MobileMessagingStore {
     }
 }
 
-impl MlsOutboundRepository for MobileMessagingStore {
-    fn validate_sender_attachments_ready(
+impl MobileMessagingStore {
+    pub(crate) fn persist_direct_send_with_admission(
         &self,
-        conversation_id: &str,
-        message_id: &str,
-        attachments: &[messaging_core::proto::chat::AttachmentPlaintextMetadata],
+        commit: &DirectOutboundSendCommit<'_>,
+        context: Option<&[u8]>,
+        admit: &mut dyn FnMut() -> Result<(), String>,
     ) -> Result<(), String> {
-        MobileMessagingStore::validate_sender_attachments_ready(
-            self,
-            conversation_id,
-            message_id,
-            attachments,
-        )
+        validate_pending_sender(&commit.projection, commit.command_bytes)?;
+        if commit.session_advances.is_empty() {
+            let command = ChatCommand::decode(commit.command_bytes)
+                .map_err(|_| "mobile messaging Direct send requires sessions")?;
+            if !matches!(command.payload, Some(chat_command::Payload::SendMessage(ref send))
+                if send.direct_payloads.is_empty() && send.mls_application_payload.is_empty())
+            {
+                return Err("mobile messaging Direct send requires sessions".into());
+            }
+        }
+        self.with_transaction(|transaction| {
+            if commit.session_advances.is_empty() {
+                let self_direct: bool = transaction.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM messaging_conversations c
+                     WHERE c.conversation_id = ?1 AND c.kind = 1 AND c.active = 1
+                       AND c.owner_ptid = ?2 AND (SELECT COUNT(*) FROM messaging_conversation_members m
+                         WHERE m.conversation_id = c.conversation_id AND m.active = 1) = 1
+                       AND EXISTS(SELECT 1 FROM messaging_conversation_members m
+                         WHERE m.conversation_id = c.conversation_id AND m.ptid = ?2 AND m.active = 1))",
+                    params![commit.projection.conversation_id, commit.projection.sender_ptid], |row| row.get(0),
+                ).map_err(|error| error.to_string())?;
+                if !self_direct { return Err("mobile messaging Direct send requires sessions".into()); }
+            }
+            if context.is_some() {
+                agent_action::require_conversation(transaction, commit.projection.conversation_id,
+                    commit.projection.sender_ptid)?;
+            }
+            validate_expected_authority_head(
+                transaction,
+                commit.projection.conversation_id,
+                commit.expected_authority_sequence,
+                commit.expected_authority_hash,
+            )?;
+            admit()?;
+            persist_pending_sender(transaction, commit.command_bytes, &commit.projection)?;
+            agent_action::bind_send_context(transaction, commit.projection.command_id, context)?;
+            persist_direct_session_advances(
+                transaction,
+                commit.session_advances,
+                commit.projection.conversation_id,
+                commit.projection.sender_ptid,
+                commit.projection.sender_device_id,
+            )
+        })
     }
 
-    fn authority_head(&self, conversation_id: &str) -> Result<(i64, Vec<u8>), String> {
-        MessagingRepository::authority_head(self, conversation_id)
-    }
-
-    fn persist_mls_outbound_send(&self, commit: &MlsOutboundSendCommit<'_>) -> Result<(), String> {
+    pub(crate) fn persist_mls_send_with_admission(
+        &self,
+        commit: &MlsOutboundSendCommit<'_>,
+        context: Option<&[u8]>,
+        admit: &mut dyn FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
         validate_pending_sender(&commit.projection, commit.command_bytes)?;
         MlsOutboundRepository::validate_sender_attachments_ready(
             self,
@@ -8563,13 +8584,19 @@ impl MlsOutboundRepository for MobileMessagingStore {
             return Err("mobile messaging MLS send state is incomplete".to_string());
         }
         self.with_transaction(|transaction| {
+            if context.is_some() {
+                agent_action::require_conversation(transaction, commit.projection.conversation_id,
+                    commit.projection.sender_ptid)?;
+            }
             validate_expected_authority_head(
                 transaction,
                 commit.projection.conversation_id,
                 commit.expected_authority_sequence,
                 commit.expected_authority_hash,
             )?;
+            admit()?;
             persist_pending_sender(transaction, commit.command_bytes, &commit.projection)?;
+            agent_action::bind_send_context(transaction, commit.projection.command_id, context)?;
             persist_mls_session(
                 transaction,
                 commit.projection.conversation_id,
@@ -8579,6 +8606,27 @@ impl MlsOutboundRepository for MobileMessagingStore {
                 commit.projection.created_at_unix_ms,
             )
         })
+    }
+}
+
+impl MlsOutboundRepository for MobileMessagingStore {
+    fn validate_sender_attachments_ready(
+        &self,
+        conversation_id: &str,
+        message_id: &str,
+        attachments: &[messaging_core::proto::chat::AttachmentPlaintextMetadata],
+    ) -> Result<(), String> {
+        MobileMessagingStore::validate_sender_attachments_ready(
+            self, conversation_id, message_id, attachments,
+        )
+    }
+
+    fn authority_head(&self, conversation_id: &str) -> Result<(i64, Vec<u8>), String> {
+        MessagingRepository::authority_head(self, conversation_id)
+    }
+
+    fn persist_mls_outbound_send(&self, commit: &MlsOutboundSendCommit<'_>) -> Result<(), String> {
+        self.persist_mls_send_with_admission(commit, None, &mut || Ok(()))
     }
 
     fn persist_mls_outbound_edit(&self, commit: &MlsOutboundEditCommit<'_>) -> Result<(), String> {

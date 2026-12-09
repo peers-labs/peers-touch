@@ -3,18 +3,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const listAgentSessions = vi.hoisted(() => vi.fn());
 const getAgentConversation = vi.hoisted(() => vi.fn());
 const updateAgentConversation = vi.hoisted(() => vi.fn());
+const pinAgentConversation = vi.hoisted(() => vi.fn());
 const deleteSessions = vi.hoisted(() => vi.fn());
+const renameSession = vi.hoisted(() => vi.fn());
 const identity = vi.hoisted(() => ({ sessionEpoch: 1 }));
 vi.mock('./session', () => ({ useSessionStore: { getState: () => identity } }));
 
 vi.mock('../services/desktop_api', () => ({
-  api: { getAgentConversation, updateAgentConversation },
+  api: { getAgentConversation, updateAgentConversation, pinAgentConversation },
 }));
 
 vi.mock('../services/chat-service', () => ({
   chatService: {
     listAgentSessions,
     deleteSessions,
+    renameSession,
+    projectConversation: (conversation: Record<string, unknown>) => ({
+      ...acceptedTopic, key: conversation.conversation_id, id: conversation.conversation_id,
+      version: conversation.version, pinned: (conversation.meta as Record<string, string>).pinned === 'true',
+    }),
   },
 }));
 
@@ -71,6 +78,80 @@ describe('agentTopics authoritative load failure', () => {
     const reloaded = await useAgentTopicStore.getState().loadTopicsForAgent('agent-1', 'periodic');
     expect(reloaded).toBe(accepted);
     expect(reloaded[0]).toBe(accepted[0]);
+  });
+
+  it('rolls back only its unchanged title after failure and preserves another topic update', async () => {
+    let fail!: (error: Error) => void;
+    renameSession.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const pending = useAgentTopicStore.getState().renameTopic('topic', 'New title');
+    const rejected = expect(pending).rejects.toThrow('original version conflict');
+    useAgentTopicStore.getState().upsertTopics('other', [{ ...acceptedTopic, key: 'other', id: 'other' }]);
+    fail(new Error('original version conflict'));
+    await rejected;
+    expect(useAgentTopicStore.getState().topicsByAgentId['agent-1'][0].title).toBe(acceptedTopic.title);
+    expect(useAgentTopicStore.getState().topicsByAgentId.other[0].key).toBe('other');
+  });
+
+  it('does not roll a failed old rename into a replacement account projection', async () => {
+    let fail!: (error: Error) => void;
+    renameSession.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const pending = useAgentTopicStore.getState().renameTopic('topic', 'Old title');
+    const rejected = expect(pending).rejects.toThrow('original version conflict');
+    identity.sessionEpoch++;
+    useAgentTopicStore.getState().resetProjection();
+    useAgentTopicStore.getState().upsertTopics('agent-1', [{ ...acceptedTopic, title: 'Replacement' }]);
+    fail(new Error('original version conflict'));
+    await rejected;
+    expect(useAgentTopicStore.getState().topicsByAgentId['agent-1'][0].title).toBe('Replacement');
+  });
+
+  it('retains a newer original projection when an older pin receipt arrives', async () => {
+    getAgentConversation.mockResolvedValueOnce({
+      conversation_id: 'topic', agent_id: 'agent-1', ptid: 'alice', version: 4,
+    });
+    let accept!: (value: unknown) => void;
+    pinAgentConversation.mockReturnValueOnce(new Promise(resolve => { accept = resolve; }));
+    const pending = useAgentTopicStore.getState().pinTopic('topic', true);
+    await vi.waitFor(() => expect(pinAgentConversation).toHaveBeenCalledOnce());
+    useAgentTopicStore.getState().upsertTopics('agent-1', [{ ...acceptedTopic, version: 6, title: 'Newer title', pinned: false }]);
+    accept({ conversation_id: 'topic', agent_id: 'agent-1', ptid: 'alice', version: 5, meta: { pinned: 'true' } });
+    await pending;
+    expect(useAgentTopicStore.getState().topicsByAgentId['agent-1'][0]).toMatchObject({
+      version: 6, title: 'Newer title', pinned: false,
+    });
+    expect(pinAgentConversation).toHaveBeenCalledWith('topic', 4, true);
+    expect(updateAgentConversation).not.toHaveBeenCalled();
+  });
+
+  it('preserves unrelated updates and exposes an original placement failure', async () => {
+    getAgentConversation.mockResolvedValueOnce({
+      conversation_id: 'topic', agent_id: 'agent-1', ptid: 'alice', version: 4,
+    });
+    let fail!: (error: Error) => void;
+    pinAgentConversation.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const pending = useAgentTopicStore.getState().pinTopic('topic', true);
+    await vi.waitFor(() => expect(pinAgentConversation).toHaveBeenCalledOnce());
+    useAgentTopicStore.getState().upsertTopics('other', [{ ...acceptedTopic, key: 'other', id: 'other', agent_name: 'other' }]);
+    fail(new Error('original version conflict'));
+    await expect(pending).rejects.toThrow('original version conflict');
+    expect(useAgentTopicStore.getState().topicsByAgentId.other[0].key).toBe('other');
+    expect(useAgentTopicStore.getState().topicsByAgentId['agent-1'][0].pinned).toBeUndefined();
+    expect(useAgentTopicStore.getState().lastError).toBe('original version conflict');
+  });
+
+  it('does not publish a receipt after the account epoch changes', async () => {
+    getAgentConversation.mockResolvedValueOnce({
+      conversation_id: 'topic', agent_id: 'agent-1', ptid: 'alice', version: 4,
+    });
+    let accept!: (value: unknown) => void;
+    pinAgentConversation.mockReturnValueOnce(new Promise(resolve => { accept = resolve; }));
+    const pending = useAgentTopicStore.getState().pinTopic('topic', true);
+    await vi.waitFor(() => expect(pinAgentConversation).toHaveBeenCalledOnce());
+    identity.sessionEpoch++;
+    useAgentTopicStore.getState().resetProjection();
+    accept({ conversation_id: 'topic', agent_id: 'agent-1', ptid: 'alice', version: 5, meta: { pinned: 'true' } });
+    await pending;
+    expect(useAgentTopicStore.getState().topicsByAgentId).toEqual({});
   });
 
   it('preserves all topics on batch rejection and preserves concurrent unrelated changes', async () => {
