@@ -8,12 +8,19 @@ from unittest.mock import Mock, patch
 
 from tooling.acceptance.core import DriverError, GateError
 from tooling.acceptance.gates.mobile.native_typing_diagnostics import (
-    START, STOP, observe_native_typing,
+    START, STOP, NativeTypingDiagnostics, observe_native_typing,
     project_records, stream_event_type,
 )
 
 
 class NativeTypingDiagnosticsTests(unittest.TestCase):
+    def test_construction_does_not_start_schema_compilation_or_client_io(self):
+        session = Mock()
+        with patch("tooling.acceptance.gates.mobile.native_typing_diagnostics.stream_event_type") as compile:
+            NativeTypingDiagnostics((session,))
+        compile.assert_not_called()
+        session.execute_async_script.assert_not_called()
+
     def test_original_schema_decodes_fragmented_typing_without_other_payloads(self):
         event_type = stream_event_type()
         typing = event_type(event_id="opaque-cursor", ts_unix_ms=12)
@@ -116,7 +123,7 @@ const assert = require('node:assert/strict');
 const {start, stop} = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 global.window = {};
 let callback, listens = 0, unlistens = 0, removed = 0;
-const response = Promise.resolve({submitted: true});
+let response = Promise.resolve({submitted: true});
 const original = (command, args) => {
   if (command === 'plugin:event|listen') { listens++; return Promise.resolve(17); }
   if (command === 'plugin:event|unlisten') { unlistens++; return Promise.resolve(); }
@@ -142,6 +149,18 @@ const run = source => new Promise(resolve => new Function(source)('owner', resol
   assert.equal(listens, 1); assert.equal(unlistens, 1); assert.equal(removed, 1);
   assert.deepEqual(snapshot.records.map(row => row.kind), ['submit', 'submitted', 'realtime']);
   assert.equal(JSON.stringify(snapshot).includes('PRIVATE'), false);
+  await run(start);
+  const nativeError = {code: 'MOBILE_MESSAGING', message: 'authority rejected', token: 'PRIVATE'};
+  response = Promise.reject(nativeError);
+  const rejected = window.__TAURI_INTERNALS__.invoke('messaging_submit_typing', {
+    input: {conversationId: 'conversation', isTyping: false}
+  });
+  assert.equal(rejected, response);
+  await rejected.catch(() => {});
+  const failed = await run(stop);
+  assert.equal(failed.records[1].errorCode, 'MOBILE_MESSAGING');
+  assert.equal(failed.records[1].error, 'authority rejected');
+  assert.equal(JSON.stringify(failed).includes('PRIVATE'), false);
   window.__TAURI_INTERNALS__.transformCallback = () => { throw Error('callback setup failed'); };
   assert.equal((await run(start)).started, false);
   await run(stop);

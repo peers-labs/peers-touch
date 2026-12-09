@@ -32,6 +32,10 @@ const record = value => {
   bytes += size;
   records.push({...value, observedAtMs: Date.now()});
 };
+const rejection = error => ({
+  error: typeof error?.message === 'string' ? error.message : String(error),
+  errorCode: typeof error?.code === 'string' ? error.code : null
+});
 const invoke = function(command, args, ...rest) {
   const input = command === 'messaging_submit_typing' ? args?.input : null;
   const scope = input ? {
@@ -41,12 +45,12 @@ const invoke = function(command, args, ...rest) {
   let result;
   try { result = original.call(this, command, args, ...rest); }
   catch (error) {
-    if (scope) record({kind: 'rejected', ...scope, error: String(error)});
+    if (scope) record({kind: 'rejected', ...scope, ...rejection(error)});
     throw error;
   }
   if (scope) result.then(
     value => record({kind: 'submitted', ...scope, submitted: value?.submitted}),
-    error => record({kind: 'rejected', ...scope, error: String(error)}));
+    error => record({kind: 'rejected', ...scope, ...rejection(error)}));
   return result;
 };
 const state = {records, original, invoke, callback: null,
@@ -118,7 +122,8 @@ def project_records(snapshot: dict, event_type) -> dict:
     for row in snapshot["records"]:
         if row.get("kind") != "realtime":
             records.append({key: value for key, value in row.items() if key in {
-                "kind", "conversationId", "isTyping", "submitted", "error", "observedAtMs",
+                "kind", "conversationId", "isTyping", "submitted", "error",
+                "errorCode", "observedAtMs",
             }})
             continue
         stream, state = row["streamId"], row["state"]
@@ -161,10 +166,11 @@ class NativeTypingDiagnostics:
     def __init__(self, sessions) -> None:
         self.sessions = sessions
         self.active = []
-        self.event_type = stream_event_type()
+        self.event_type = None
         self.key = "__pt_native_typing_diagnostics"
 
     def start(self) -> None:
+        self.event_type = stream_event_type()
         for session in self.sessions:
             # Register before the async call so partial startup also closes.
             self.active.append(session)
