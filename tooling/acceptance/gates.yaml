@@ -1,6 +1,19 @@
 {
   "version": 1,
   "gates": {
+    "agent-provider-llmbox-journey": {
+      "argv": ["python3", "-m", "tooling.acceptance.gates.agent.external_plugin_journey", "--plugin", "llmbox"],
+      "timeout_seconds": 600,
+      "environment": "local",
+      "tier": "local-evidence",
+      "description": "Generic injection entry for the LLMBox managed-Provider Journey owned by the external peers-plugins repository (llmbox/acceptance/journey.manifest.json). This gate resolves the external manifest (--manifest, PEERS_PLUGIN_JOURNEY_MANIFEST, PEERS_PLUGINS_HOME, or sibling ../peers-plugins), delegates to the plugin-repo runner, binds main/plugin source commits and hands off evidence. It contains no LLM-specific steps. Requires a live Station and DASHBOARD_USERNAME/DASHBOARD_PASSWORD; exits 3 BLOCKED when the external journey or preconditions are missing.",
+      "initial_proof_status": "UNPROVEN",
+      "externalJourney": {
+        "repository": "shuxian/peers-plugins",
+        "manifest": "llmbox/acceptance/journey.manifest.json",
+        "scenario": "panel-lifecycle"
+      }
+    },
     "mobile-agent-turns-native-e2e": {
       "argv": ["python3", "-m", "tooling.acceptance.gates.agent.mobile_turns_native"],
       "timeout_seconds": 1800,
