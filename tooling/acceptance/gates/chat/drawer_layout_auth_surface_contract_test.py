@@ -15,9 +15,12 @@ no active surface veil. The end-to-end Gate rerun is the functional proof.
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from tooling.acceptance.gates.chat import drawer_layout
 from tooling.acceptance.gates.chat.drawer_layout import inherited_large_window_size
+from tooling.acceptance.core.errors import GateError
 
 
 class CompactAuthSurfaceContractTest(unittest.TestCase):
@@ -29,15 +32,16 @@ class CompactAuthSurfaceContractTest(unittest.TestCase):
     def test_compact_script_uses_stable_language_action_hook(self) -> None:
         script = drawer_layout.COMPACT_AUTH_SURFACE_SCRIPT
         self.assertIn(
-            "document.querySelector('[data-action-id=\"auth.language\"]')",
+            "uniqueDOMTarget('[data-action-id=\"auth.language\"]', {action: 'observe'})",
             script,
         )
 
-    def test_compact_script_still_waits_for_veil_to_leave(self) -> None:
+    def test_compact_script_waits_for_original_loading_node_release(self) -> None:
         self.assertIn(
-            "document.querySelector('.pt-surface-veil:not(.is-leaving)')",
+            "veil.hasAttribute('data-hidden')",
             drawer_layout.COMPACT_AUTH_SURFACE_SCRIPT,
         )
+        self.assertNotIn("pt-surface-veil:not", drawer_layout.COMPACT_AUTH_SURFACE_SCRIPT)
 
     def test_compact_script_does_not_use_locale_literal_aria_selector(self) -> None:
         self.assertNotIn('button[aria-label="Language"]', drawer_layout.COMPACT_AUTH_SURFACE_SCRIPT)
@@ -48,6 +52,30 @@ class CompactAuthSurfaceContractTest(unittest.TestCase):
         source = inspect.getsource(drawer_layout.prove_auth_surface)
         self.assertIn("COMPACT_AUTH_SURFACE_SCRIPT", source)
         self.assertNotIn('button[aria-label="Language"]', source)
+
+    def test_failed_auth_retains_original_frame_without_replacing_failure(self) -> None:
+        frame = {"width": 1200, "height": 800, "veilReleased": False, "paintedFrames": 0}
+        for screenshot_fails in (False, True):
+            with self.subTest(screenshot_fails=screenshot_fails):
+                gate = Mock(report=SimpleNamespace(runtime={}))
+                if screenshot_fails:
+                    gate.save_screenshot.side_effect = RuntimeError("capture unavailable")
+                client = Mock()
+                client.execute_script.side_effect = lambda script: (
+                    frame if script == drawer_layout.AUTH_SURFACE_OBSERVATION_SCRIPT else False
+                )
+
+                def fail_original_wait(predicate, description, **kwargs):
+                    self.assertFalse(predicate())
+                    raise GateError("original cold launch timeout")
+
+                with patch.object(drawer_layout, "wait_until", side_effect=fail_original_wait):
+                    with self.assertRaisesRegex(GateError, "original cold launch timeout"):
+                        drawer_layout.prove_auth_surface(gate, client, "alice")
+                saved = gate.report.runtime["authSurfaces"]["alice"]
+                self.assertEqual(saved["coldObservation"], frame)
+                self.assertEqual(saved["failureObservation"], frame)
+                client.driver.refresh.assert_not_called()
 
 
 class InheritedLargeWindowSizeTest(unittest.TestCase):

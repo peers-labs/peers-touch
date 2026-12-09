@@ -101,6 +101,15 @@ Run `drawer_layout_auth_surface_contract_test.ProfileFramePublicationTest`
 for delayed publication, invalid geometry, and preserved hit failures, then
 repeat the original Native Gate for actual layout and delivery proof.
 
+The compact auth probe also follows the original loading node's lifecycle.
+`#pt-boot-fallback` persists and releases through `data-hidden`; the removed
+`.pt-surface-veil` class cannot prove release. Require the current loading node,
+exact compact viewport and the shared DOM owner's unobscured footer target.
+Retain the failed viewport, visibility, loading and passive paint sample before
+cleanup. The synthetic rendered-browser regression rejects both the loading
+cover and a foreign overlay. It does not attribute a native paint stall or
+replace the original current-source Native Journey.
+
 ## Thread anchor consumed during inert travel
 
 The original Native search Journey found a loaded, visible thread reply with

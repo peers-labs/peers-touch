@@ -118,6 +118,28 @@ class RenderedDOMBrowserTests(unittest.TestCase):
             self.execute_script(DOM_CLICK, ".same")
         self.assertEqual(self.page.evaluate("clickCount"), 0)
 
+    def test_compact_auth_requires_original_veil_release_and_current_footer_hit(self) -> None:
+        from tooling.acceptance.gates.chat.drawer_layout import COMPACT_AUTH_SURFACE_SCRIPT
+
+        self.page.set_viewport_size({"width": 360, "height": 640})
+        self.page.set_content("""
+          <style>
+            body{margin:0} button{position:absolute;left:20px;top:580px;width:100px;height:30px}
+            #pt-boot-fallback{position:fixed;inset:0;z-index:99;background:white}
+            #pt-boot-fallback[data-hidden]{visibility:hidden;pointer-events:none}
+          </style>
+          <button data-action-id="auth.language">Language</button>
+          <div id="pt-boot-fallback" aria-busy="true"></div>
+        """)
+        self.assertFalse(self.execute_script(COMPACT_AUTH_SURFACE_SCRIPT))
+        self.page.evaluate("document.getElementById('pt-boot-fallback').setAttribute('data-hidden', '')")
+        self.assertTrue(self.execute_script(COMPACT_AUTH_SURFACE_SCRIPT))
+        self.page.evaluate("""document.body.insertAdjacentHTML('beforeend',
+          '<div id="foreign" style="position:fixed;inset:0;z-index:100;background:white"></div>')""")
+        self.assertFalse(self.execute_script(COMPACT_AUTH_SURFACE_SCRIPT))
+        self.page.evaluate("foreign.remove(); document.getElementById('pt-boot-fallback').remove()")
+        self.assertFalse(self.execute_script(COMPACT_AUTH_SURFACE_SCRIPT))
+
     def test_delayed_transport_retains_a_real_transient_paint_before_read(self) -> None:
         with DOMObservation(self, "#status", ["Busy"], 2) as observation:
             self.page.evaluate("""

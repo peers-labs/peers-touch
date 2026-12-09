@@ -10,6 +10,7 @@ from selenium.webdriver.common.keys import Keys
 
 from tooling.acceptance.core.errors import BlockedError
 from tooling.acceptance.core.resource_diagnostic import ResourceDiagnostic
+from tooling.acceptance.drivers.dom import DOM_TARGET
 from tooling.acceptance.gates.chat.native_support import wait_until
 
 REQUIRED_DRAWER_ASSERTIONS = {
@@ -84,10 +85,28 @@ def profile_geometry_current(value: Any) -> bool:
 # the former literal ``button[aria-label="Language"]`` selector no longer matches
 # the current surface and made the Gate time out before login. The stable action
 # hook keeps the original assertion intent while staying locale-independent.
-COMPACT_AUTH_SURFACE_SCRIPT = """
+COMPACT_AUTH_SURFACE_SCRIPT = DOM_TARGET + """
+    const veil = document.getElementById('pt-boot-fallback');
     return innerWidth === 360 && innerHeight === 640
-      && document.querySelector('[data-action-id="auth.language"]')
-      && !document.querySelector('.pt-surface-veil:not(.is-leaving)');
+      && !!veil && veil.hasAttribute('data-hidden')
+      && !!uniqueDOMTarget('[data-action-id="auth.language"]', {action: 'observe'});
+"""
+
+AUTH_SURFACE_OBSERVATION_SCRIPT = """
+    const veil = document.getElementById('pt-boot-fallback');
+    const footer = document.querySelector('[data-action-id="auth.language"]');
+    const rect = footer?.getBoundingClientRect();
+    return {
+      width: innerWidth, height: innerHeight, scale: devicePixelRatio,
+      visibility: document.visibilityState, focused: document.hasFocus(),
+      veilPresent: !!veil, veilReleased: !!veil?.hasAttribute('data-hidden'),
+      veilOpacity: veil ? Number(getComputedStyle(veil).opacity) : null,
+      footer: rect?.toJSON() ?? null,
+      footerHit: !!rect && footer.contains(document.elementFromPoint(
+        rect.x + rect.width / 2, rect.y + rect.height / 2)),
+      paintedFrames: (window.__PT_WINDOW_OBSERVATIONS__ || []).length,
+      lastPaint: (window.__PT_WINDOW_OBSERVATIONS__ || []).slice(-1)[0] ?? null,
+    };
 """
 
 # The enlarged native window must expose a 1200x800 CSS viewport for the
@@ -122,29 +141,50 @@ def inherited_large_window_size(
 
 def prove_auth_surface(gate: Any, client: Any, actor: str) -> dict[str, Any]:
     """Observe cold launch and renderer reload before the original login."""
+    evidence: dict[str, Any] = {}
+    gate.report.runtime.setdefault("authSurfaces", {})[actor] = evidence
+    phase = "cold"
+
     def compact():
+        evidence[f"{phase}Observation"] = client.execute_script(AUTH_SURFACE_OBSERVATION_SCRIPT)
         return client.execute_script(COMPACT_AUTH_SURFACE_SCRIPT)
 
-    wait_until(compact, "compact native login on cold launch", timeout=15, interval=.05)
-    cold = client.execute_script("return {width: innerWidth, height: innerHeight};")
-    gate.save_screenshot(client, f"{actor}-auth-cold")
-    original = client.driver.get_window_rect()
-    viewport = client.execute_script("return {width: innerWidth, height: innerHeight};")
-    target_width, target_height = inherited_large_window_size(
-        original["width"],
-        original["height"],
-        viewport["width"],
-        viewport["height"],
-    )
-    client.driver.set_window_size(target_width, target_height)
-    wait_until(lambda: client.execute_script("return innerWidth === 1200;"),
-               "inherited large native window", timeout=10, interval=.05)
-    client.driver.refresh()
-    wait_until(compact, "renderer reload restores compact native login", timeout=15, interval=.05)
-    reloaded = client.execute_script("return {width: innerWidth, height: innerHeight};")
-    gate.save_screenshot(client, f"{actor}-auth-reloaded")
-    gate.assert_condition("auth_reload_restores_compact_native_window", cold == reloaded)
-    return {"cold": cold, "reloaded": reloaded, "inheritedWidth": 1200}
+    try:
+        wait_until(compact, "compact native login on cold launch", timeout=15, interval=.05)
+        cold = client.execute_script("return {width: innerWidth, height: innerHeight};")
+        gate.save_screenshot(client, f"{actor}-auth-cold")
+        original = client.driver.get_window_rect()
+        viewport = client.execute_script("return {width: innerWidth, height: innerHeight};")
+        target_width, target_height = inherited_large_window_size(
+            original["width"],
+            original["height"],
+            viewport["width"],
+            viewport["height"],
+        )
+        client.driver.set_window_size(target_width, target_height)
+        wait_until(lambda: client.execute_script("return innerWidth === 1200;"),
+                   "inherited large native window", timeout=10, interval=.05)
+        client.driver.refresh()
+        phase = "reload"
+        wait_until(compact, "renderer reload restores compact native login", timeout=15, interval=.05)
+        reloaded = client.execute_script("return {width: innerWidth, height: innerHeight};")
+        gate.save_screenshot(client, f"{actor}-auth-reloaded")
+        gate.assert_condition("auth_reload_restores_compact_native_window", cold == reloaded)
+        evidence.update(cold=cold, reloaded=reloaded, inheritedWidth=1200)
+        return evidence
+    except Exception:
+        # Keep the failed frame before the original Gate closes its clients.
+        # Diagnostic capture never alters the bounded auth predicate or input.
+        captures = (
+            ("failureScreenshot", lambda: gate.save_screenshot(client, f"{actor}-auth-{phase}-failed")),
+            ("failureObservation", lambda: client.execute_script(AUTH_SURFACE_OBSERVATION_SCRIPT)),
+        )
+        for name, capture in captures:
+            try:
+                evidence[name] = capture()
+            except Exception as error:
+                evidence[name] = {"captureErrorType": type(error).__name__}
+        raise
 
 
 def prove_profile_layout(gate: Any) -> None:
