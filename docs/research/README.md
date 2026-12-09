@@ -1,8 +1,8 @@
 # Research Notes
 
 > **Status**: active
-> **Version**: v1.0
-> **Created**: 2026-07-07 | **Updated**: 2026-07-07
+> **Version**: v1.1
+> **Created**: 2026-07-07 | **Updated**: 2026-12-09
 > **Owner**: Peers Touch Team
 
 ---
@@ -29,3 +29,5 @@
 |------|------|
 | [lobehub-engineering-infra.md](./lobehub-engineering-infra.md) | LobeHub 工程基建研究：E2E、质量门禁、插件/扩展机制、发布与自动化治理 |
 | [search-current-state-and-benchmarks.md](./search-current-state-and-benchmarks.md) | Search 现状（空 stub/独立资产/历史）与行业参照；范围已按 D-19 收窄为封闭域，公网/OS 资料仅历史调研 |
+| [agent-tool-capability-benchmark-20261209.md](./agent-tool-capability-benchmark-20261209.md) | Agent 工具能力对标 OpenCode/Codex：模型能力目录、Web Search、内置工具缺口分级，以及 Code Mode 与 sandbox/docker tool runner 的编排/隔离分层借鉴 |
+| [codemode-orchestration-deep-dive-20261209.md](./codemode-orchestration-deep-dive-20261209.md) | Code Mode 编排运行时细研与 Go 选型：结构化计划 DSL 先行、受限脚本后置，嵌套调用回流统一工具权威，含最小闭环设计 |

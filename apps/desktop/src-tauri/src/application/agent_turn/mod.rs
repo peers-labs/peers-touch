@@ -38,7 +38,8 @@ use crate::contracts::{
     AgentThreadCreateInput, AgentThreadListInput, AgentThreadMessagesInput,
     AgentTombstoneMessageInput, AgentToolDecisionIntentInput, AgentTurnArtifactInput,
     AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput, AgentNativeArtifactCaptureInput,
-    AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueEditInput, AgentTurnQueueListInput,
+    AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueControlInput,
+    AgentTurnQueueEditInput, AgentTurnQueueListInput,
     AgentTurnTraceGetInput, AgentTurnTraceListInput, StubPayload, TopicCommentCreateInput,
     TopicCommentDeleteInput, TopicCommentListInput,
 };
@@ -1336,6 +1337,7 @@ pub fn agent_turn_queue_list(
                 "entries": response.entries.iter().map(turn_queue_entry_json).collect::<Vec<_>>(),
                 "queue_capacity": response.queue_capacity,
                 "conversation_version": response.conversation_version,
+                "paused": response.paused,
             }),
         ),
         Err(error) => error.into_app_result("agent.turnQueueListFailed"),
@@ -1404,6 +1406,76 @@ pub fn agent_turn_queue_edit(
             }),
         ),
         Err(error) => error.into_app_result("agent.turnQueueEditFailed"),
+    }
+}
+
+pub fn agent_turn_queue_control(
+    station_client: &StationClient,
+    input: AgentTurnQueueControlInput,
+    token: &str,
+) -> AppResult<StubPayload> {
+    let conversation_id = input.conversation_id.trim().to_string();
+    if conversation_id.is_empty() {
+        return AppResult::fail(
+            ErrorCode::InvalidArgument,
+            "conversation_id is required",
+            None,
+        );
+    }
+    if input.idempotency_key.trim().is_empty() || input.expected_conversation_version == 0 {
+        return AppResult::fail(
+            ErrorCode::InvalidArgument,
+            "idempotency key and observed conversation version are required",
+            None,
+        );
+    }
+    let action = match input.action.as_str() {
+        "pause" => agent::TurnQueueControlAction::Pause as i32,
+        "resume" => agent::TurnQueueControlAction::Resume as i32,
+        "reorder" => agent::TurnQueueControlAction::Reorder as i32,
+        "stop_all" => agent::TurnQueueControlAction::StopAll as i32,
+        other => {
+            return AppResult::fail(
+                ErrorCode::InvalidArgument,
+                format!("unsupported queue control action: {other}"),
+                None,
+            );
+        }
+    };
+    let request = agent::ControlTurnQueueRequest {
+        conversation_id,
+        idempotency_key: input.idempotency_key,
+        expected_conversation_version: input.expected_conversation_version,
+        action,
+        queue_entry_id: input.queue_entry_id.unwrap_or_default(),
+        expected_entry_revision: input.expected_entry_revision.unwrap_or_default(),
+        ordered_queue_entry_ids: input.ordered_queue_entry_ids,
+        current_turn_id: input.current_turn_id.unwrap_or_default(),
+    };
+    match station_client.request_proto::<_, agent::ControlTurnQueueResponse>(
+        Method::POST,
+        "/sub-agent/agent/turn/queue/control",
+        token,
+        None,
+        Some(&request),
+    ) {
+        Ok(response) => success_payload(
+            "agent_turn_queue_control",
+            json!({
+                "command_id": response.command_id,
+                "status": response.status,
+                "stopped_turn_id": response.stopped_turn_id,
+                "stopped_turn_status": response.stopped_turn_status,
+                "replayed": response.replayed,
+                "queue": response.queue.as_ref().map(|queue| json!({
+                    "entries": queue.entries.iter().map(turn_queue_entry_json).collect::<Vec<_>>(),
+                    "queue_capacity": queue.queue_capacity,
+                    "conversation_version": queue.conversation_version,
+                    "paused": queue.paused,
+                })),
+            }),
+        ),
+        Err(error) => error.into_app_result("agent.turnQueueControlFailed"),
     }
 }
 

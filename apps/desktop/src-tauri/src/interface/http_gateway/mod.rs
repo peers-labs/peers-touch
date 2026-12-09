@@ -4227,6 +4227,21 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 &token,
             ))
         }
+        "agent_turn_queue_control" => {
+            let input = match parse_args::<AgentTurnQueueControlInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_agent_turn::agent_turn_queue_control(
+                state.station.client(),
+                input,
+                &token,
+            ))
+        }
         "agent_turn_direction_submit" | "agent_turn_direction_list" | "agent_turn_direction_cancel" => {
             let input = match parse_args::<app_agent_turn::EncodedTurnDirectionRequest>(args) {
                 Ok(v) => v,

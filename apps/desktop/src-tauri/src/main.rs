@@ -828,6 +828,7 @@ fn main() {
             agent_turn::agent_turn_queue_list,
             agent_turn::agent_turn_queue_cancel,
             agent_turn::agent_turn_queue_edit,
+            agent_turn::agent_turn_queue_control,
             agent_turn::agent_turn_direction_submit,
             agent_turn::agent_turn_direction_list,
             agent_turn::agent_turn_direction_cancel,

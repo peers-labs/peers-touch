@@ -25,6 +25,7 @@ export function CurrentTurnDirectionControl({ hasLocalAttachments }: { hasLocalA
   return (
     <Button
       actionId="agent-adjust-current-task"
+      className="sc-direction-adjust"
       data-pt-agent-turn-direction-submit
       emphasis="quiet"
       density="compact"

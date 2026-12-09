@@ -364,7 +364,11 @@ func (r *RuntimeAdmissionResolver) resolveRecord(
 			fmt.Sprintf("model %q has no valid context window", modelID), nil)
 	}
 
-	facts, err := resolveModelCapabilityFacts(catalogMatch, databaseMatch)
+	catalogProviderID := providerID
+	if cp != nil {
+		catalogProviderID = cp.ID
+	}
+	facts, err := resolveModelCapabilityFacts(catalogProviderID, catalogMatch, databaseMatch)
 	if err != nil {
 		return nil, errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
 			fmt.Sprintf("model %q capability metadata is invalid", modelID), err)
@@ -481,19 +485,54 @@ var runtimeCapabilityIDs = []string{
 	"local-bridge",
 }
 
+// resolveModelCapabilityFacts builds the authoritative capability facts for a
+// selected model. Source precedence (highest last):
+//  1. Optimistic chat default: text in/out and image input. Unknown and
+//     endpoint models are assumed multimodal; the real provider API remains the
+//     final arbiter, so an unsupported modality fails at request time instead
+//     of being a stale client-side block.
+//  2. Bundled normalized capability snapshot (catalog.ResolveBundledCapabilities),
+//     which gives known families their verified modality/feature set, including
+//     explicit text-only negatives. This replaces the hand-maintained
+//     `capabilities:` lists embedded in providers.default.yaml for admission.
+//  3. Database CapabilitiesJSON operator overrides, which may enable or disable
+//     any fact and always win.
 func resolveModelCapabilityFacts(
+	providerID string,
 	catalogModel *catalog.CatalogModel,
 	databaseModel *persistence.AgentModel,
 ) (runtimeCapabilityFacts, error) {
 	facts := runtimeCapabilityFacts{
 		"text-input":  true,
 		"text-output": true,
+		"image-input": true,
 	}
 	if catalogModel != nil {
+		// Dynamic capability projection from adapter/provider-plugin/native
+		// directory models. The embedded YAML no longer authors these lists
+		// (yaml:"-"), so this only carries runtime-discovered capabilities.
 		for _, name := range catalogModel.Capabilities {
 			if capabilityID := normalizeRuntimeCapabilityID(name); capabilityID != "" {
 				facts[capabilityID] = true
 			}
+		}
+		// The normalized bundled snapshot is the sole catalog-derived
+		// authority for builtin model families. It corrects stale modality
+		// lists (including explicit text-only negatives) and supplies the
+		// verified feature set. Models absent from the snapshot keep the
+		// optimistic default plus any dynamic projection above.
+		if bundled := catalog.ResolveBundledCapabilities(
+			providerID, catalogModel.ID, catalogModel.DisplayName,
+		); bundled != nil {
+			facts = runtimeCapabilityFacts{}
+			for _, name := range bundled {
+				if capabilityID := normalizeRuntimeCapabilityID(name); capabilityID != "" {
+					facts[capabilityID] = true
+				}
+			}
+			// Chat models always support text; never let a snapshot omit it.
+			facts["text-input"] = true
+			facts["text-output"] = true
 		}
 		if strings.TrimSpace(catalogModel.ThinkingControl) != "" {
 			facts["reasoning"] = true

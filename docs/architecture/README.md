@@ -42,7 +42,7 @@
 
 | Module ID | Taxonomy | Owner | Primary architecture | Governed paths |
 |---|---|---|---|---:|
-| `agent` | domains | Peers-Touch Agent Team | [design.md](./domains/agent/design.md) | [9](./engineering/architecture-governance/architecture-modules.json) |
+| `agent` | domains | Peers-Touch Agent Team | [design.md](./domains/agent/design.md) | [10](./engineering/architecture-governance/architecture-modules.json) |
 | `bot` | domains | Peers-Touch Bot Team | [design.md](./domains/bot/design.md) | [6](./engineering/architecture-governance/architecture-modules.json) |
 | `chat-group-calling` | domains | Chat Product Team | [design.md](./domains/chat/calling/group/design.md) | [7](./engineering/architecture-governance/architecture-modules.json) |
 | `chat-storage-governance` | domains | Device Messaging Engine | [design.md](./domains/chat/storage-governance/design.md) | [18](./engineering/architecture-governance/architecture-modules.json) |
