@@ -1615,13 +1615,14 @@ class AgentNativeJourney:
             )
             origin = adapter.content_origin(process_id)
             if origin is None:
-                ratio = float(target["devicePixelRatio"])
-                require(ratio > 0, "Native key target returned an invalid scale")
                 window = self.driver.get_window_rect()
-                window_left = float(window["x"]) / ratio
-                window_top = float(window["y"]) / ratio
-                window_width = float(window["width"]) / ratio
-                window_height = float(window["height"]) / ratio
+                # W3C window rect and WebView inner dimensions are logical
+                # coordinates. DPR describes backing pixels, not a second
+                # conversion of the AppKit/CoreGraphics input point.
+                window_left = float(window["x"])
+                window_top = float(window["y"])
+                window_width = float(window["width"])
+                window_height = float(window["height"])
                 origin = (
                     window_left
                     + max(
