@@ -1525,7 +1525,10 @@ fn worker_loop(
                 continue;
             }
             Ok(true) => {}
-            Err(error) => log::warn!("mobile messaging index repair remains pending: {error}"),
+            Err(error) => log::warn!(
+                target: "messaging-lifecycle",
+                "mobile messaging index repair remains pending: {error}"
+            ),
         }
         match run_worker_batch(
             &state,
@@ -1565,7 +1568,10 @@ fn worker_loop(
                 retry_deadline,
             } => {
                 if let Err(error) = &result {
-                    log::warn!("mobile messaging worker cycle failed: {error}");
+                    log::warn!(
+                        target: "messaging-lifecycle",
+                        "mobile messaging worker cycle failed: {error}"
+                    );
                 }
                 let mut guard = match state.0.lock() {
                     Ok(guard) => guard,
@@ -1666,12 +1672,41 @@ fn run_engine_cycle(
     cycle_id: u64,
     event_sink: &ProjectionEventSink,
 ) -> Result<Option<(MessagingWorkerCycleResult, bool, Option<Instant>)>, String> {
-    let enrollment = engine.enroll_pending_device();
+    // Record the original worker's boundaries without logging message content,
+    // credentials, file paths or endpoint identity. An unmatched begin locates
+    // in-flight work when reconcile or teardown cannot finish.
+    macro_rules! step {
+        ($name:literal, $operation:expr) => {{
+            let started = Instant::now();
+            log::debug!(
+                target: "messaging-lifecycle",
+                "worker step begin: generation={} cycle={} step={}",
+                fence.lifecycle_generation,
+                cycle_id,
+                $name,
+            );
+            let result = $operation;
+            log::debug!(
+                target: "messaging-lifecycle",
+                "worker step end: generation={} cycle={} step={} elapsed_ms={} success={}",
+                fence.lifecycle_generation,
+                cycle_id,
+                $name,
+                started.elapsed().as_millis(),
+                result.is_ok(),
+            );
+            result
+        }};
+    }
+    let enrollment = step!("enrollment", engine.enroll_pending_device());
     let enrolled_now = enrollment?.is_some();
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
-    let repaired_projection_scopes = engine.hydrate_conversation_authority_scopes()?;
+    let repaired_projection_scopes = step!(
+        "authority-scopes",
+        engine.hydrate_conversation_authority_scopes()
+    )?;
     if repaired_projection_scopes > 0 {
         log::info!(
             "mobile messaging repaired {repaired_projection_scopes} Conversation authority scopes"
@@ -1680,43 +1715,52 @@ fn run_engine_cycle(
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
-    engine.publish_prekeys()?;
+    step!("prekeys", engine.publish_prekeys())?;
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
-    engine.publish_mls_key_packages()?;
+    step!("mls-key-packages", engine.publish_mls_key_packages())?;
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
-    let membership_reprepared = engine.resume_membership_intent_once()?;
+    let membership_reprepared = step!("membership", engine.resume_membership_intent_once())?;
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
 
     let now = now_unix_ms();
-    let attachment_upload_result = engine.resume_attachment_upload_once(now);
+    let attachment_upload_result = step!(
+        "attachment-upload",
+        engine.resume_attachment_upload_once(now)
+    );
     let attachment_upload_progressed = attachment_upload_result?;
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
-    let attachment_download_progressed = engine.resume_attachment_download_once(now)?;
+    let attachment_download_progressed = step!(
+        "attachment-download",
+        engine.resume_attachment_download_once(now)
+    )?;
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
-    let draft_result = engine.resume_message_draft_once(now);
+    let draft_result = step!("message-draft", engine.resume_message_draft_once(now));
     let draft = draft_result?;
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
-    let reconciliation = engine.reconcile_submitted_commands_once()?;
+    let reconciliation = step!(
+        "command-reconcile",
+        engine.reconcile_submitted_commands_once()
+    )?;
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
-    let interaction_reprepared = engine.resume_superseded_interaction_once()?;
+    let interaction_reprepared = step!("interaction", engine.resume_superseded_interaction_once())?;
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
-    let command_result = engine.dispatch_command_once();
+    let command_result = step!("command-dispatch", engine.dispatch_command_once());
     let command = command_result?;
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
@@ -1725,25 +1769,32 @@ fn run_engine_cycle(
     let actor_ptid = engine.scope().actor_ptid.clone();
     let profile_id = engine.profile_id().to_string();
     let projection_sink = event_sink.clone();
-    let drain = engine.drain_once_with_observer(Some(Arc::new(move |item| {
-        if let Err(error) = projection_sink(MessagingProjectionEvent {
-            station_peer_id: station_peer_id.clone(),
-            actor_ptid: actor_ptid.clone(),
-            profile_id: profile_id.clone(),
-            activation_generation: fence.lifecycle_generation,
-            cycle_id,
-            conversation_id: item.conversation_id.clone(),
-            event_id: item.event_id.clone(),
-            lane_sequence: item.lane_sequence,
-        }) {
-            log::warn!("mobile messaging projection event delivery failed: {error}");
-        }
-    })))?;
+    let drain = step!(
+        "inbox-drain",
+        engine.drain_once_with_observer(Some(Arc::new(move |item| {
+            if let Err(error) = projection_sink(MessagingProjectionEvent {
+                station_peer_id: station_peer_id.clone(),
+                actor_ptid: actor_ptid.clone(),
+                profile_id: profile_id.clone(),
+                activation_generation: fence.lifecycle_generation,
+                cycle_id,
+                conversation_id: item.conversation_id.clone(),
+                event_id: item.event_id.clone(),
+                lane_sequence: item.lane_sequence,
+            }) {
+                log::warn!("mobile messaging projection event delivery failed: {error}");
+            }
+        })))
+    )?;
     if !worker_is_running(state, fence, cancellation) {
         return Ok(None);
     }
-    let attachment_sources_cleaned = engine.cleanup_completed_attachment_sources()?;
-    let delivery_receipt_submitted = engine.dispatch_delivery_receipt_once()?;
+    let attachment_sources_cleaned = step!(
+        "attachment-source-cleanup",
+        engine.cleanup_completed_attachment_sources()
+    )?;
+    let delivery_receipt_submitted =
+        step!("delivery-receipt", engine.dispatch_delivery_receipt_once())?;
     let device_enrolled = engine.store().pending_device_enrollment()?.is_none();
     let retry_deadline = earlier_deadline(
         draft_retry_deadline(&draft, now),

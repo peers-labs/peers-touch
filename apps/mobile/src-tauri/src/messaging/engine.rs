@@ -3310,7 +3310,11 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
         let Some(draft) = self.store.next_due_message_draft(now_unix_ms)? else {
             return Ok(MessageDraftResumeProgress::Idle);
         };
-        if self.prepare_message_draft(&draft).is_err() {
+        if let Err(error) = self.prepare_message_draft(&draft) {
+            log::warn!(
+                target: "messaging-lifecycle",
+                "mobile messaging draft preparation remains pending: {error}"
+            );
             let exponent = draft.attempt_count.min(8);
             let delay_ms = 1_000_i64
                 .checked_mul(1_i64 << exponent)
