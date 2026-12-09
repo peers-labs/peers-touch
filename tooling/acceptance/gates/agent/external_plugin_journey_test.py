@@ -90,5 +90,34 @@ class ExternalPluginJourneyAdapterTest(unittest.TestCase):
             self.assertIn("BLOCKED", err.getvalue())
 
 
+class ExternalJourneyRegistryDiscoveryTest(unittest.TestCase):
+    def test_committed_registry_links_every_journey_to_a_gate(self):
+        registry = adapter.load_registry()
+        journeys = registry["externalJourneys"]
+        self.assertGreaterEqual(len(journeys), 1)
+        gates = adapter.gate_ids()
+        for entry in journeys:
+            self.assertTrue(entry["journeyId"])
+            self.assertIn(entry["gateId"], gates,
+                          f"registry journey {entry['journeyId']} gate {entry['gateId']} missing from gates.yaml")
+            self.assertTrue(entry["ownerRepository"])
+            self.assertTrue(entry["manifest"])
+
+    def test_list_command_enumerates_registered_journeys(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = adapter.main(["--list"])
+        self.assertEqual(code, 0)
+        report = json.loads(buf.getvalue())
+        ids = [j["journeyId"] for j in report["journeys"]]
+        self.assertIn("llmbox-dashboard-managed-lifecycle", ids)
+        llmbox = next(j for j in report["journeys"] if j["journeyId"] == "llmbox-dashboard-managed-lifecycle")
+        self.assertTrue(llmbox["gateRegistered"])
+        self.assertEqual(llmbox["gateId"], "agent-provider-llmbox-journey")
+        # Resolution is environment-dependent (sibling checkout in dev/CI); the
+        # registry entry itself must always be enumerated.
+        self.assertIn(llmbox["manifestResolved"], (True, False))
+
+
 if __name__ == "__main__":
     unittest.main()
