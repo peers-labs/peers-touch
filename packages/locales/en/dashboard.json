@@ -10,7 +10,13 @@
   "error": {
     "conflict": "Configuration changed. Refresh and apply your changes again.",
     "adminRequired": "An administrator session is required.",
-    "retry": "The request failed. Please retry."
+    "retry": "The request failed. Please retry.",
+    "providerCredentialExpired": "The provider credential has expired. Update it on the Connection tab and try again.",
+    "providerCredentialRejected": "The provider rejected the credential. Check it on the Connection tab and try again.",
+    "providerRateLimited": "The provider is rate limiting requests. Wait a moment and try again.",
+    "providerUnavailable": "The provider is temporarily unavailable. Please try again later.",
+    "providerInvalidRequest": "The provider rejected the request. Check the provider configuration and try again.",
+    "providerRequestFailed": "The provider request failed. Please try again."
   },
   "federation": {
     "title": "Federation",

@@ -48,12 +48,12 @@
         "mainRepoMerge": "peers-touch PR #10 squash 8f7cb3ff9def"
       },
       "enrollmentProof": {
-        "date": "2026-12-09",
+        "date": "2026-12-09; post-merge revalidation 2026-12-10",
         "profile": "two / pt-station-two @ 10.37.118.48 (fresh acceptance DB after known builtin-manifest drift reset)",
-        "mainRepoCommit": "26d5722c1 (feat/plugin-enrollment-token)",
+        "mainRepoCommit": "97ecd4c8c (master PR #12 squash; tree identical to post-merge revalidated 690d8bf01)",
         "pluginRepoCommit": "f1c536f90671bce6b30b430a05928c3b665ea244",
         "pluginPackage": "llmbox 0.2.0 enrollment.mode=required sha256 af4939bcbd9719560584f247ce3040d43568c70e06e8311188a294208a96e3de",
-        "result": "FUNCTIONAL_PASS enrollment lifecycle 14/14; revoke+restart rejected 503; Issue/Rotate plaintext-once recovery ENROLLED; Station restart KEK unseal Reconcile recovery; 12 models + glm-5.3-flash real generation response_received=true",
+        "result": "FUNCTIONAL_PASS enrollment lifecycle 14/14; revoke+restart rejected 503; Issue/Rotate plaintext-once recovery ENROLLED; Station restart KEK unseal Reconcile recovery; 12 models + glm-5.3-flash real generation response_received=true; post-merge head 690d8bf01 (merge of master PR #13) re-ran enrollment-lifecycle 14/14 PASS and KEK restart ACTIVE+ENROLLED on 2026-12-10",
         "evidence": "llmbox/acceptance/evidence/formal-gate-20261209-profile-two-d11-enrollment/ACCEPTANCE.md"
       },
       "status": "active"
