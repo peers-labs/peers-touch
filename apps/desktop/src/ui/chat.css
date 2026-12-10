@@ -2186,6 +2186,7 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
 .sc-gcall__heading { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sc-gcall__heading strong { font-size: 13px; color: var(--pt-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-gcall__heading span { font-size: 11px; color: var(--pt-muted); }
+.sc-gcall__error { margin: -2px 0 8px; font-size: 11px; line-height: 1.45; color: var(--pt-danger); }
 .sc-gcall__display-toggle { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .sc-gcall__badges { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .sc-gcall__badge { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }

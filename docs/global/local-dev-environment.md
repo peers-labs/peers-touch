@@ -246,6 +246,13 @@ revalidated after lease acquisition. Acceptance callers share
 `tooling/acceptance/provisioners/station_equipment.py`, equip before retaining
 the remote source lease, and re-attest under that lease.
 
+Remote readiness requires both the live Station build and the reviewed
+deployment checkout to match the requested commit. The Local Dev owner reads
+checkout identity through the existing remote source adapter before reuse and
+after deployment. A clean checkout at another commit enters the canonical
+deployment bridge; a dirty or unreadable checkout cannot certify readiness.
+The retained Suite source lease and its independent attestation remain required.
+
 The selected directory name and `PT_DEV_PROFILE` value must match exactly. The
 verified canonical ID then determines reset policy:
 
@@ -415,7 +422,7 @@ registered and its binding must resolve.
 | `make plan-validate PLAN=<path>` | Validate one explicit frozen Plan Version |
 | `make plan-inspect PLAN=<path>` | Inspect one explicit Plan without workspace occupancy |
 | `make plan-task PLAN=<path> TASK=<id>` | Read one explicit Plan task |
-| `make station` | Reuse a healthy source-matched Station, otherwise deploy the current commit and verify its live build identity |
+| `make station` | Reuse a healthy Station only when its live build and clean deployment checkout match the requested commit; otherwise deploy and verify both identities |
 | `make desktop` | Start Desktop Tauri app |
 | `make desktop-install` | Build the current source and atomically install the platform-native development artifact: macOS `.app` or Linux AppImage/XDG entry |
 | `make mobile` | Start Mobile iOS simulator |

@@ -79,6 +79,12 @@ continuous Plan execution without adding a real safety boundary.
   resource cleanup and releases it last; post-lock validation failure releases
   the descriptor and clears metadata. Verify with the bounded
   `tooling.acceptance.tests.test_fixture_authority_lifecycle` regression.
+- Station reset exclusion uses the normalized Station origin plus exact
+  Fixture scope. Different origins must proceed concurrently; Profile aliases
+  of one origin must conflict. Preparation-to-acquisition target drift must
+  reject mutation and release the old descriptor. Verify the real-process
+  `Station reset` cases in `machine-dev.test.mjs`; a Fixture-only filename
+  creates false conflicts across independent Stations.
 
 ## Crosswalks
 

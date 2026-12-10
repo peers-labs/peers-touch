@@ -1,4 +1,4 @@
-"""Parent-owned retained Actor Identity preparation for the iOS Social Gate."""
+"""Parent-owned retained Actor Identity preparation for native Mobile Suites."""
 from __future__ import annotations
 
 import base64
@@ -30,10 +30,19 @@ class MobileSocialIdentityHandler(EphemeralCapabilityHandler):
         session_factory: Callable[[str], Any],
         station_url: str,
         station_peer_id: str,
+        client_roles: Mapping[str, str] | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._station_url = station_url
         self._station_peer_id = station_peer_id
+        self._client_roles = None if client_roles is None else dict(client_roles)
+        if self._client_roles is not None and (
+            not self._client_roles
+            or any(client not in {"sim-ios", "sim-ios-peer", "sim-android"}
+                   or role not in ACTOR_ACCOUNTS
+                   for client, role in self._client_roles.items())
+        ):
+            raise ValueError("Mobile retained identity client roles are invalid")
         self._closed = False
 
     @property
@@ -55,8 +64,13 @@ class MobileSocialIdentityHandler(EphemeralCapabilityHandler):
         if (
             self._closed or operation != "prepare"
             or set(payload) != {"clientId", "sessionId", "role"}
-            or payload["clientId"] not in {"sim-ios", "sim-ios-peer"}
+            or payload["clientId"] not in (
+                self._client_roles if self._client_roles is not None
+                else {"sim-ios", "sim-ios-peer"}
+            )
             or payload["role"] not in {"alice", "bob", "eve"}
+            or (self._client_roles is not None
+                and self._client_roles.get(payload["clientId"]) != payload["role"])
             or not isinstance(payload["sessionId"], str)
         ):
             raise EphemeralCapabilityBlocked(

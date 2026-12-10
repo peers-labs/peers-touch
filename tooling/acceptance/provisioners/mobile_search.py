@@ -3,7 +3,9 @@ from dataclasses import replace
 import json
 import os
 
-from tooling.acceptance.core import ArtifactRef, EnvironmentContract, ProvisioningError
+from tooling.acceptance.core import (
+    ArtifactRef, EnvironmentContract, EphemeralGateLaunchContext, ProvisioningError,
+)
 from tooling.acceptance.core._paths import REPO_ROOT
 from tooling.acceptance.core.errors import BlockedError
 from tooling.acceptance.core.provisioning import RuntimeManifest
@@ -93,3 +95,36 @@ class MobileSearchSimulatorProvisioner(MobileDirectSimulatorProvisioner):
         return SelectedMobileSimulatorProvisioner(
             contract, clients=clients, runtime_source_commit=source_commit,
         )
+
+    def create_gate_launch_context(
+        self, *, gate_id: str, evidence_run_id: str, provisioning_run_id: str,
+        required_capabilities: tuple[str, ...],
+    ) -> EphemeralGateLaunchContext:
+        if gate_id not in {
+            "mobile-agent-directory-native-e2e", "mobile-agent-turns-native-e2e",
+        }:
+            return super().create_gate_launch_context(
+                gate_id=gate_id, evidence_run_id=evidence_run_id,
+                provisioning_run_id=provisioning_run_id,
+                required_capabilities=required_capabilities,
+            )
+        from tooling.acceptance.provisioners.mobile_social_identity import CAPABILITY_ID
+
+        if (
+            required_capabilities != (CAPABILITY_ID,)
+            or not isinstance(self._manifest, MobileSimulatorRuntimeManifest)
+            or not self._manifest.is_ready()
+            or evidence_run_id != self.evidence_run.run_id
+            or provisioning_run_id != self._manifest.run_id
+        ):
+            raise BlockedError(
+                reason="Mobile Agent identity requires its exact ready parent and capability",
+                resource=CAPABILITY_ID,
+            )
+        context = EphemeralGateLaunchContext(
+            required_capabilities=required_capabilities, request_timeout_seconds=180,
+        )
+        self._register_retained_actor_identity(
+            context, client_roles={"sim-ios": "alice", "sim-android": "bob"},
+        )
+        return context

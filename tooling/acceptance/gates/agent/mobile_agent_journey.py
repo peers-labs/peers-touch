@@ -1,7 +1,6 @@
 """Business-owned Mobile Agent directory and reusable native Suite lifecycle."""
 from __future__ import annotations
 
-import secrets
 from collections.abc import Mapping
 from typing import Any
 
@@ -196,16 +195,12 @@ return routes && routes.length === 4 && routes.includes('tab:agent') && !bar.hid
         actors = self._load_actors(artifacts, manifest)
         journey = MobileMessagingJourney(timeout_seconds=90)
         for client_id, actor in actors.items():
-            seed = bytearray(secrets.token_bytes(32))
-            try:
-                self._prepare_search_actor_identity(sessions[client_id], actor, seed)
-            finally:
-                seed[:] = b"\x00" * len(seed)
+            self._prepare_actor_identity(sessions[client_id], actor.role)
             sessions[client_id].require_harness(["agent.snapshot", "agent.station.readback"])
             journey.authenticate(sessions[client_id], actor, password=ACTOR_PASSWORD)
         ledger = SuiteRuntimeLedger(
             self.runtime_reuse, suite_runtime_id=f"{self.evidence_namespace}-{artifacts.run_id}",
-            source_digest=source["workspaceDigest"], fixture_epoch=manifest["runId"],
+            source_digest=source["commit"], fixture_epoch=manifest["runId"],
         )
         self.suite_runtime_ledger = ledger
         ledger.record(SuiteRuntimeAction.PROVISION, resource_id=self.environment_id)

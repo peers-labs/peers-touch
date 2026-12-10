@@ -440,66 +440,89 @@ def verify_native_console_lease(reference: object) -> None:
         raise RuntimeError("Native console lease cannot be verified") from error
 
 
+def _remote_source_lease_functions() -> str:
+    """One remote path/lock protocol for holders, synchronizers and borrowers."""
+    return """
+import hashlib
+import os
+import pathlib
+import re
+
+def source_lease_path(deploy_path):
+    relative = pathlib.Path(deploy_path)
+    if (relative.is_absolute() or '..' in relative.parts
+            or not re.fullmatch(r'[A-Za-z0-9._/-]+', deploy_path)):
+        raise ValueError('source lease requires a safe relative checkout path')
+    checkout = (pathlib.Path.home() / relative).resolve()
+    identity = os.path.normcase(str(checkout))
+    key = hashlib.sha256(identity.encode('utf-8')).hexdigest()
+    return pathlib.Path.home() / '.cache/peers-touch/source-leases' / (key + '.lock')
+
+if os.name == 'nt':
+    import msvcrt
+
+    def try_lock(handle):
+        if os.fstat(handle.fileno()).st_size == 0:
+            handle.write('\\0')
+            handle.flush()
+        handle.seek(0)
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+
+    def unlock(handle):
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def try_lock(handle):
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        return True
+
+    def unlock(handle):
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+def read_owner(handle):
+    handle.seek(1 if os.name == 'nt' else 0)
+    return handle.readline().strip('\\0\\r\\n')
+
+def write_owner(handle, resource, owner, pid=None):
+    handle.seek(1 if os.name == 'nt' else 0)
+    handle.write(owner + '\\n' + str(pid or os.getpid()) + '\\n' + resource + '\\n')
+    handle.truncate()
+    handle.flush()
+    os.fsync(handle.fileno())
+
+def lease_matches(handle, resource, owner):
+    handle.seek(1 if os.name == 'nt' else 0)
+    lines = handle.read().splitlines()
+    return len(lines) == 3 and lines[0] == owner and lines[2] == resource
+""".strip()
+
+
 def _remote_git_source_lease_payload(resource: str) -> tuple[str, str]:
     normalized_resource = normalize_lease_resource(resource)
     python_script = "\n".join(
         (
-            "import os",
-            "import pathlib",
+            _remote_source_lease_functions(),
             "import signal",
             "import sys",
             "",
-            "if os.name == 'nt':",
-            "    import msvcrt",
-            "",
-            "    def try_lock(handle):",
-            "        if os.fstat(handle.fileno()).st_size == 0:",
-            "            handle.write('\\0')",
-            "            handle.flush()",
-            "        handle.seek(0)",
-            "        try:",
-            "            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)",
-            "        except OSError:",
-            "            return False",
-            "        return True",
-            "",
-            "    def unlock(handle):",
-            "        handle.seek(0)",
-            "        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)",
-            "else:",
-            "    import fcntl",
-            "",
-            "    def try_lock(handle):",
-            "        try:",
-            "            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)",
-            "        except BlockingIOError:",
-            "            return False",
-            "        return True",
-            "",
-            "    def unlock(handle):",
-            "        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)",
-            "",
-            "def read_owner(handle):",
-            "    handle.seek(1 if os.name == 'nt' else 0)",
-            "    return handle.readline().strip('\\0\\r\\n')",
-            "",
-            "def write_owner(handle, owner):",
-            "    handle.seek(1 if os.name == 'nt' else 0)",
-            "    handle.write(owner + '\\n' + str(os.getpid()) + '\\n')",
-            "    handle.truncate()",
-            "    handle.flush()",
-            "    os.fsync(handle.fileno())",
-            "",
-            "lock_root = pathlib.Path.home() / '.cache/peers-touch/source-leases'",
-            "lock_root.mkdir(parents=True, exist_ok=True)",
-            "lease_path = lock_root / (sys.argv[1] + '.lock')",
+            "lease_path = source_lease_path(sys.argv[3])",
+            "lease_path.parent.mkdir(parents=True, exist_ok=True)",
             "lease_path.touch(exist_ok=True)",
             "lease = lease_path.open('r+', encoding='utf-8')",
             "if not try_lock(lease):",
             "    current_owner = read_owner(lease)",
             "    print(f'BLOCKED:lease-held:{current_owner}', flush=True)",
             "    raise SystemExit(73)",
-            "write_owner(lease, sys.argv[2])",
+            "write_owner(lease, sys.argv[1], sys.argv[2])",
             "",
             "def stop(*_args):",
             "    raise SystemExit(0)",
@@ -518,22 +541,25 @@ def _remote_git_source_lease_payload(resource: str) -> tuple[str, str]:
     return python_script, normalized_resource
 
 
-def _remote_git_source_lease_script(resource: str, owner: str) -> str:
+def _remote_git_source_lease_script(
+    resource: str, owner: str, deploy_path: str,
+) -> str:
     python_script, normalized_resource = _remote_git_source_lease_payload(
-        resource
+        resource,
     )
     return "exec " + shlex.join(
-        ["python3", "-c", python_script, normalized_resource, owner]
+        ["python3", "-c", python_script, normalized_resource, owner, deploy_path]
     )
 
 
 def source_lease_guarded_argv(
-    resource: str, owner: str, argv: Sequence[str],
+    resource: str, owner: str, deploy_path: str, argv: Sequence[str],
 ) -> list[str]:
     """Recheck the actual remote flock and its owner within each SSH operation."""
     script = "\n".join((
-        "import fcntl,json,os,pathlib,sys",
-        "path = pathlib.Path.home() / '.cache/peers-touch/source-leases' / (sys.argv[1] + '.lock')",
+        _remote_source_lease_functions(),
+        "import json,sys",
+        "path = source_lease_path(sys.argv[3])",
         "def reject():",
         "    print('PT_SOURCE_LEASE_NOT_HELD', file=sys.stderr, flush=True)",
         "    raise SystemExit(74)",
@@ -541,20 +567,18 @@ def source_lease_guarded_argv(
         "    handle = path.open('r+', encoding='utf-8')",
         "except OSError:",
         "    reject()",
-        "try:",
-        "    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)",
-        "except BlockingIOError:",
-        "    if handle.readline().strip() != sys.argv[2]:",
+        "if not try_lock(handle):",
+        "    if not lease_matches(handle, sys.argv[1], sys.argv[2]):",
         "        reject()",
         "else:",
-        "    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)",
+        "    unlock(handle)",
         "    reject()",
-        "argv = json.loads(sys.argv[3])",
+        "argv = json.loads(sys.argv[4])",
         "os.execvp(argv[0], argv)",
     ))
     return [
         "python3", "-c", script, normalize_lease_resource(resource), owner,
-        json.dumps(list(argv), ensure_ascii=False),
+        deploy_path, json.dumps(list(argv), ensure_ascii=False),
     ]
 
 
@@ -562,49 +586,41 @@ def _remote_git_source_lease_argv(
     resource: str,
     owner: str,
     remote_platform: RemotePlatform,
+    deploy_path: str,
 ) -> list[str]:
     if remote_platform == RemotePlatform.POSIX:
         raise ValueError("POSIX remote leases use the shell-preserving command")
     python_script, normalized_resource = _remote_git_source_lease_payload(
-        resource
+        resource,
     )
-    return ["python", "-c", python_script, normalized_resource, owner]
+    return ["python", "-c", python_script, normalized_resource, owner, deploy_path]
 
 
 def _persistent_remote_git_source_lease_script(
     resource: str,
     owner: str,
     expires_at_epoch: int,
+    deploy_path: str,
 ) -> str:
     normalized_resource = normalize_lease_resource(resource)
     python_script = "\n".join(
         (
-            "import fcntl",
-            "import os",
-            "import pathlib",
+            _remote_source_lease_functions(),
             "import signal",
             "import sys",
             "import time",
             "",
-            "lock_root = pathlib.Path.home() / '.cache/peers-touch/source-leases'",
-            "lock_root.mkdir(parents=True, exist_ok=True)",
-            "lease_path = lock_root / (sys.argv[2] + '.lock')",
+            "lease_path = source_lease_path(sys.argv[4])",
+            "lease_path.parent.mkdir(parents=True, exist_ok=True)",
             "lease_path.touch(exist_ok=True)",
             "lease = lease_path.open('r+', encoding='utf-8')",
-            "try:",
-            "    fcntl.flock(lease.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)",
-            "except BlockingIOError:",
-            "    lease.seek(0)",
-            "    current_owner = lease.readline().strip()",
+            "if not try_lock(lease):",
+            "    current_owner = read_owner(lease)",
             "    print(f'BLOCKED:lease-held:{current_owner}', flush=True)",
             "    raise SystemExit(73)",
             "child_pid = os.fork()",
             "if child_pid:",
-            "    lease.seek(0)",
-            "    lease.truncate()",
-            "    lease.write(sys.argv[1] + '\\n' + str(child_pid) + '\\n')",
-            "    lease.flush()",
-            "    os.fsync(lease.fileno())",
+            "    write_owner(lease, sys.argv[2], sys.argv[1], child_pid)",
             "    print(f'READY:{child_pid}', flush=True)",
             "    os._exit(0)",
             "os.setsid()",
@@ -616,7 +632,7 @@ def _persistent_remote_git_source_lease_script(
             "    while time.time() < expires_at:",
             "        time.sleep(1)",
             "finally:",
-            "    fcntl.flock(lease.fileno(), fcntl.LOCK_UN)",
+            "    unlock(lease)",
         )
     )
     return "exec " + shlex.join(
@@ -627,6 +643,7 @@ def _persistent_remote_git_source_lease_script(
             owner,
             normalized_resource,
             str(expires_at_epoch),
+            deploy_path,
         ]
     )
 
@@ -634,36 +651,32 @@ def _persistent_remote_git_source_lease_script(
 def _persistent_remote_git_source_lease_release_script(
     resource: str,
     owner: str,
+    deploy_path: str,
 ) -> str:
     normalized_resource = normalize_lease_resource(resource)
     python_script = "\n".join(
         (
-            "import fcntl",
-            "import os",
-            "import pathlib",
+            _remote_source_lease_functions(),
             "import signal",
             "import sys",
             "import time",
             "",
-            "lease_path = pathlib.Path.home() / '.cache/peers-touch/source-leases' / (sys.argv[2] + '.lock')",
+            "lease_path = source_lease_path(sys.argv[3])",
             "if not lease_path.exists():",
             "    raise SystemExit(0)",
             "lease = lease_path.open('r+', encoding='utf-8')",
-            "try:",
-            "    fcntl.flock(lease.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)",
+            "if try_lock(lease):",
             "    lease.seek(0)",
             "    lease.truncate()",
             "    lease.flush()",
             "    os.fsync(lease.fileno())",
-            "    fcntl.flock(lease.fileno(), fcntl.LOCK_UN)",
+            "    unlock(lease)",
             "    print('RELEASED', flush=True)",
             "    raise SystemExit(0)",
-            "except BlockingIOError:",
-            "    pass",
             "lease.seek(0)",
             "lines = lease.read().splitlines()",
             "current_owner = lines[0] if lines else ''",
-            "if current_owner != sys.argv[1]:",
+            "if not lease_matches(lease, sys.argv[2], sys.argv[1]):",
             "    print(f'BLOCKED:lease-owner-mismatch:{current_owner}', flush=True)",
             "    raise SystemExit(73)",
             "pid = int(lines[1]) if len(lines) > 1 and lines[1].isdigit() else 0",
@@ -671,23 +684,22 @@ def _persistent_remote_git_source_lease_release_script(
             "    os.kill(pid, signal.SIGTERM)",
             "deadline = time.monotonic() + 10",
             "while time.monotonic() < deadline:",
-            "    try:",
-            "        fcntl.flock(lease.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)",
+            "    if try_lock(lease):",
             "        lease.seek(0)",
             "        lease.truncate()",
             "        lease.flush()",
             "        os.fsync(lease.fileno())",
-            "        fcntl.flock(lease.fileno(), fcntl.LOCK_UN)",
+            "        unlock(lease)",
             "        print('RELEASED', flush=True)",
             "        raise SystemExit(0)",
-            "    except BlockingIOError:",
+            "    else:",
             "        time.sleep(0.1)",
             "print('BLOCKED:lease-release-timeout', flush=True)",
             "raise SystemExit(73)",
         )
     )
     return "exec " + shlex.join(
-        ["python3", "-c", python_script, owner, normalized_resource]
+        ["python3", "-c", python_script, owner, normalized_resource, deploy_path]
     )
 
 
@@ -752,6 +764,7 @@ class RemoteGitSourceLease:
             "controlPath": str(Path(self._socket_root.name) / "control"),
             "resource": self.resource,
             "owner": self.owner,
+            "deployPath": self.deploy_path,
         }
 
     def _command(self) -> list[str]:
@@ -765,11 +778,13 @@ class RemoteGitSourceLease:
                 self.resource,
                 self.owner,
                 self.expires_at_epoch,
+                self.deploy_path,
             )
         elif self.remote_platform == RemotePlatform.POSIX:
             remote_command = _remote_git_source_lease_script(
                 self.resource,
                 self.owner,
+                self.deploy_path,
             )
         else:
             remote_command = self.transport.render_remote_argv(
@@ -777,6 +792,7 @@ class RemoteGitSourceLease:
                     self.resource,
                     self.owner,
                     self.remote_platform,
+                    self.deploy_path,
                 )
             )
         prefix = self.transport.command_prefix(
@@ -976,6 +992,7 @@ class RemoteGitSourceLease:
                     _persistent_remote_git_source_lease_release_script(
                         self.resource,
                         self.owner,
+                        self.deploy_path,
                     ),
                 ],
                 capture_output=True,

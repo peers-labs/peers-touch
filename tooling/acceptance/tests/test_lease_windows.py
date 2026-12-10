@@ -85,6 +85,7 @@ class WindowsLeaseTests(unittest.TestCase):
             "runtime/windows-cell",
             "runtime-cell:windows:run-a",
             RemotePlatform.WINDOWS,
+            "runtime/windows-cell",
         )
 
         self.assertEqual(argv[0], "python")
@@ -99,6 +100,7 @@ class WindowsLeaseTests(unittest.TestCase):
         command = _remote_git_source_lease_script(
             "runtime/linux-cell",
             "runtime-cell:linux:run-a",
+            "runtime/linux-cell",
         )
 
         self.assertTrue(command.startswith("exec python3 -c "))

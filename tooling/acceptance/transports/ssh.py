@@ -212,6 +212,10 @@ class SshTransport:
                 or not re.fullmatch(r"[A-Za-z0-9_.-]+", entry["resource"])
                 or not isinstance(entry.get("owner"), str)
                 or not entry["owner"]
+                or not isinstance(entry.get("deployPath"), str)
+                or not re.fullmatch(r"[A-Za-z0-9._/-]+", entry["deployPath"])
+                or Path(entry["deployPath"]).is_absolute()
+                or ".." in Path(entry["deployPath"]).parts
                 or self.target.remote_platform != RemotePlatform.POSIX
             ):
                 raise ValueError("owned SSH connection identity is invalid")
@@ -280,7 +284,9 @@ class SshTransport:
             return argv
         # command_prefix has already checked this operation's exact live owner.
         entry = self._owned_connection(json.loads(raw))
-        return source_lease_guarded_argv(entry["resource"], entry["owner"], argv)
+        return source_lease_guarded_argv(
+            entry["resource"], entry["owner"], entry["deployPath"], argv,
+        )
 
     def command_prefix(
         self, *, timeout: float = 2, control_master: Path | None = None,

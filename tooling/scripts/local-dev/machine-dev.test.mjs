@@ -915,7 +915,7 @@ test('local source reset holds the real lease and fences the bound origin and wo
     const executed = spawnSync(command.executable, command.arguments, { encoding: 'utf8' });
     assert.equal(executed.status, 0, executed.stderr);
     assert.equal(executed.stdout, 'station.reset');
-    assert.equal(readFileSync(machineLeasePath('station.reset', 'local-actors', scope.home), 'utf8'), '');
+    assert.equal(readFileSync(command.request.leaseFile, 'utf8'), '');
     expectCode('RESET_SCOPE_MISMATCH', () =>
       buildLeaseCommand({ ...lease, resetScope: 'foreign-actors' }));
     expectCode('PROFILE_UNAVAILABLE', () =>
@@ -925,7 +925,7 @@ test('local source reset holds the real lease and fences the bound origin and wo
     const rejected = spawnSync(prepared.executable, prepared.arguments, { encoding: 'utf8' });
     assert.equal(rejected.status, 2);
     assert.equal(rejected.stdout.includes('station.reset'), false);
-    assert.equal(readFileSync(machineLeasePath('station.reset', 'local-actors', scope.home), 'utf8'), '');
+    assert.equal(readFileSync(prepared.request.leaseFile, 'utf8'), '');
     writeFileSync(profileFile, profileText({
       name: profile, mode: 'local',
       stationUrl: 'http://127.0.0.1:18680', deployEnvironment: '',
@@ -1267,6 +1267,99 @@ test('FLOW-A13 profile aliases for one reviewed target contend on the same OS le
   }
 });
 
+test('Station reset leases isolate origins and exclude aliases of the same target', async () => {
+  const scope = fixture();
+  let holder;
+  let holderExit;
+  try {
+    const options = registrationOptions(scope);
+    registerWorkspace(options);
+    addProfile(scope, {
+      name: 'fourAlias', stationUrl: 'HTTP://192.0.2.4:18080/',
+      deployEnvironment: 'station-four', writeDeployDefinition: false,
+    });
+    const reset = {
+      ...options, resourceKind: 'station.reset', resourceId: 'shared-fixture',
+      resetScope: 'shared-fixture', budgetSeconds: 30,
+    };
+    const marker = path.join(scope.root, 'reset.ready');
+    const prepared = buildLeaseCommand({
+      ...reset,
+      command: [process.execPath, '-e',
+        `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ready'); setInterval(() => {}, 1000);`],
+    });
+    let holderError = '';
+    holder = spawn(prepared.executable, prepared.arguments, { stdio: ['ignore', 'ignore', 'pipe'] });
+    holder.stderr.setEncoding('utf8');
+    holder.stderr.on('data', (chunk) => { holderError += chunk; });
+    holderExit = waitForChild(holder);
+    await waitForFile(marker, () => holderError);
+
+    const other = buildLeaseCommand({
+      ...reset, targetProfile: 'fiveArm',
+      command: [process.execPath, cli, 'verify-held',
+        '--home', scope.home, '--env-repo', scope.envRepo,
+        '--workspace-root', scope.workspaceA,
+        '--resource-kind', reset.resourceKind, '--resource-id', reset.resourceId],
+    });
+    assert.notEqual(other.request.leaseFile, prepared.request.leaseFile);
+    const parallel = spawnSync(other.executable, other.arguments, { encoding: 'utf8' });
+    assert.equal(parallel.status, 0, parallel.stderr);
+    assert.equal(JSON.parse(parallel.stdout).validation, 'current');
+
+    const alias = buildLeaseCommand({
+      ...reset, targetProfile: 'fourAlias', command: [process.execPath, '-e', 'process.exit(0)'],
+    });
+    assert.equal(alias.request.leaseFile, prepared.request.leaseFile);
+    const excluded = spawnSync(alias.executable, alias.arguments, { encoding: 'utf8' });
+    assert.equal(excluded.status, 2);
+    assert.match(excluded.stderr, /STATION_CAPABILITY_CONFLICT/);
+    const separateScope = buildLeaseCommand({
+      ...reset, resourceId: 'other-fixture', resetScope: 'other-fixture',
+      command: [process.execPath, '-e', 'process.exit(0)'],
+    });
+    const scoped = spawnSync(separateScope.executable, separateScope.arguments, { encoding: 'utf8' });
+    assert.equal(scoped.status, 0, scoped.stderr);
+    assert.equal(observeLeases({ home: scope.home }).activeLeases.length, 1);
+  } finally {
+    if (holder && holder.exitCode === null) {
+      holder.kill('SIGTERM');
+      await holderExit;
+    }
+    scope.close();
+  }
+});
+
+test('Station reset rejects a target changed after preparation and releases its original lock', () => {
+  const scope = fixture();
+  try {
+    const options = registrationOptions(scope);
+    registerWorkspace(options);
+    const reset = {
+      ...options, resourceKind: 'station.reset', resourceId: 'shared-fixture',
+      resetScope: 'shared-fixture', budgetSeconds: 10,
+      command: [process.execPath, '-e', 'process.stdout.write("MUTATED")'],
+    };
+    const prepared = buildLeaseCommand(reset);
+    addProfile(scope, {
+      name: 'four', stationUrl: 'http://192.0.2.4:18081',
+      deployEnvironment: 'station-four', deployHost: '192.0.2.4',
+    });
+    const rejected = spawnSync(prepared.executable, prepared.arguments, { encoding: 'utf8' });
+    assert.equal(rejected.status, 2, rejected.stderr);
+    assert.match(rejected.stderr, /RUNTIME_IDENTITY_MISMATCH/);
+    assert.equal(rejected.stdout, '');
+    assert.equal(readFileSync(prepared.request.leaseFile, 'utf8'), '');
+    assert.equal(observeLeases({ home: scope.home }).activeLeases.length, 0);
+    const current = buildLeaseCommand(reset);
+    const recovered = spawnSync(current.executable, current.arguments, { encoding: 'utf8' });
+    assert.equal(recovered.status, 0, recovered.stderr);
+    assert.equal(recovered.stdout, 'MUTATED');
+  } finally {
+    scope.close();
+  }
+});
+
 for (const leaseCase of [
   {
     resourceKind: 'local.slot',
@@ -1422,6 +1515,7 @@ for (const leaseCase of [
         leaseCase.resourceKind,
         leaseCase.resourceId,
         scope.home,
+        'http://192.0.2.4:18080',
       );
       writeFileSync(
         leaseFile,
