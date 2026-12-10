@@ -40,6 +40,8 @@ graph and must not fork it into a second registry.
 ## Canonical Index
 
 - Program overview: `docs/architecture/engineering/material-atlas/README.md`
+- Git-managed neutral entity registry and the material pack:
+  `tooling/design-registry/` (`packs/material/`)
 - ID contract and no-legacy migration:
   `docs/architecture/engineering/material-atlas/id-contract.md`
 - Acceptance process and technique matrix:

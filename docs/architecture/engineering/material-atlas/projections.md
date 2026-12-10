@@ -75,9 +75,9 @@ internal proof state.
 A future generator should produce:
 
 ```text
-tooling/material-atlas/generated/bom.json
-tooling/material-atlas/generated/public-atlas.en.json
-tooling/material-atlas/generated/public-atlas.zh.json
+tooling/design-registry/packs/material/generated/bom.json
+tooling/design-registry/packs/material/generated/public-atlas.en.json
+tooling/design-registry/packs/material/generated/public-atlas.zh.json
 ```
 
 The official-site build consumes the public JSON through a stable import or a
