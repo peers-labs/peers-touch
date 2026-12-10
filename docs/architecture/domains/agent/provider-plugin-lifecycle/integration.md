@@ -59,7 +59,7 @@
 |---|---|---|
 | `apps/station/app/subserver/agent/service/provider_plugin.go` | `LoadConfiguredProviderPlugins` + `os.Getenv("PT_PROVIDER_PLUGINS")` + `ProviderPluginConfig` | 删除 env 聚合与配置结构；激活原语迁入 `providerplugin` 包 |
 | `tooling/docker/compose.yml:103-104` | "Independently built adapters …" 注释与 `PT_PROVIDER_PLUGINS` 透传 | 删除 |
-| `tooling/docker/.env.example`、`tooling/docker/.env.orangepi-station.template`、`/home/shuxian/peers-touch/station.env`（运行时本地文件，非仓库） | 无该变量（已核实） | 无需改仓库模板；本地 station.env 若曾追加则在切换时移除 |
+| `tooling/docker/.env.example`、`tooling/docker/.env.orangepi-station.template`、`$HOME/peers-touch/station.env`（运行时本地文件，非仓库） | 无该变量（已核实） | 无需改仓库模板；本地 station.env 若曾追加则在切换时移除 |
 | `packages/sdk/go/README.md` L16-17、L119-124 | "Configure the existing `PT_PROVIDER_PLUGINS` entry … JSON array …" | 改写为"插件包经 Station Dashboard 受管安装；stdio 合同不变"，指向本模块文档 |
 | `docs/architecture/domains/agent/provider-control-plane.md` L13-14 | "The startup loader is the only external registration path; installing a vendor adapter does not add a second Provider service…" | 改写为受管生命周期控制面表述并链接 `../provider-plugin-lifecycle/`；保留"安装不自动授权模型"的语义 |
 | `docs/architecture/domains/agent/provider-station-ownership/README.md` | 文档导航（未直接描述 env，但作为模块入口） | 增加新模块链接与一句生命周期归属 |

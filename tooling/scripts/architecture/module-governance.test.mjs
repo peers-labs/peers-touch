@@ -310,6 +310,7 @@ test('current repository satisfies the module registry', () => {
     'cross-station-social',
     'development-workflow',
     'experience-design',
+    'federation-governance',
     'local-dev-control-plane',
     'mobile-scan-login',
     'mobile-social-parity',
@@ -329,7 +330,10 @@ test('current repository satisfies the module registry', () => {
     'acceptance.native.operator-observation',
     'agent.chat.minimum-usable',
     'agent.chat.production',
+    'agent.client.dispatch-control',
     'agent.mcp.dual-runtime',
+    'agent.platform.notification-settings',
+    'agent.platform.personal-profile',
     'agent.tools.builtin-definitions',
     'architecture.module.validate',
     'chat.group.live-media',
@@ -351,6 +355,7 @@ test('current repository satisfies the module registry', () => {
     'client.social-feed.portable-journal',
     'client.station-trust.portable-core',
     'client.storage.headless',
+    'client.ui.composite',
     'client.ui.system',
     'experience.design.compare',
     'experience.design.evaluate',
@@ -376,6 +381,11 @@ test('current shared client dependencies are capability-registered', () => {
       reuseLayer: dependency.reuseLayer,
     })),
     [
+      {
+        id: 'cargo:client-capability-core',
+        capabilityId: 'agent.client.dispatch-control',
+        reuseLayer: 'portable-rust-core',
+      },
       {
         id: 'cargo:device-link-core',
         capabilityId: 'client.device-link.portable-core',
@@ -444,6 +454,11 @@ test('current shared client dependencies are capability-registered', () => {
       {
         id: 'pnpm:@peers-touch/ui',
         capabilityId: 'client.ui.system',
+        reuseLayer: 'shared-ui-primitive',
+      },
+      {
+        id: 'pnpm:@peers-touch/ui-composite',
+        capabilityId: 'client.ui.composite',
         reuseLayer: 'shared-ui-primitive',
       },
     ],

@@ -327,4 +327,3 @@ Dispatch；真实 `searxng/searxng:latest` 容器已验证 JSON API 契约返回
 Shell 沙箱的容器出站限制，容器内无法访问上游引擎（`Network is unreachable`），故未取得真实搜索结果；
 在正常部署网络下由 SearXNG 聚合可达引擎。DuckDuckGo/DDGS 免 key 但易限流且国内网络受限，仅适合
 兜底，未作为默认。
-

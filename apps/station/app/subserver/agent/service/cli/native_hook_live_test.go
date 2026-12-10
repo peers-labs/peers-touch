@@ -137,7 +137,7 @@ func TestNativeHookInstalledWaitingDecisionAndContextConsumption(t *testing.T) {
 			}
 			launch, _, err := NewExecutor().PrepareNativeTask(channel.Context(), request, home)
 			if err != nil {
-				_ = channel.Close()
+				_ = channel.Close(context.Background())
 				t.Fatal(err)
 			}
 			// Fixture-only configuration is added after production preparation.
@@ -159,7 +159,7 @@ func TestNativeHookInstalledWaitingDecisionAndContextConsumption(t *testing.T) {
 					return err
 				})
 			})
-			closeErr := channel.Close()
+			closeErr := channel.Close(context.Background())
 			mu.Lock()
 			defer mu.Unlock()
 			wantHooks, wantModels := int32(1), 2

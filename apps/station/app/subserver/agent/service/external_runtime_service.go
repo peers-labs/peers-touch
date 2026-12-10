@@ -262,7 +262,11 @@ func (s *ExternalRuntimeService) ExecuteTurn(
 	}
 	var native *providercli.NativeTaskRequest
 	var plugin *externalruntime.PluginTask
-	executionCtx := ctx
+	// executionCtx starts from the admitted Turn context. When the invocation
+	// owns a tool transport, it is additionally canceled when that transport
+	// lifetime ends (Close), while remaining visibly derived from ctx.
+	executionCtx, cancelExecution := context.WithCancel(ctx)
+	defer cancelExecution()
 	if isNativeCLISnapshot(request.Snapshot) {
 		if err := s.validateNativeSkillLedger(ctx, request); err != nil {
 			return nil, err
@@ -316,12 +320,15 @@ func (s *ExternalRuntimeService) ExecuteTurn(
 				return nil, err
 			}
 			defer func() {
-				resultErr = errors.Join(resultErr, tools.Close())
+				resultErr = errors.Join(resultErr, tools.Close(ctx))
 				if resultErr != nil {
 					output = nil
 				}
 			}()
-			executionCtx = tools.Context()
+			// Tie execution cancellation to the tool transport lifetime too;
+			// tools.Context is itself a child of ctx.
+			stopToolsLifetime := context.AfterFunc(tools.Context(), cancelExecution) //nolint:contextcheck // tool transport owns its internal failure lifetime
+			defer stopToolsLifetime()
 			native.Tools = &providercli.NativeToolConfig{URL: tools.URL, Token: tools.Token, MaxToolCalls: request.MaxToolCalls}
 			if hook != nil {
 				native.Tools.Hooks = hook.Config

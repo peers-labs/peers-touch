@@ -427,7 +427,7 @@ func ServeNativeLocation(ctx context.Context, project string, input io.ReadClose
 	if toolErr != nil {
 		err = errors.Join(&ExecutionError{Kind: FailureCleanup, Cause: toolErr}, err)
 	}
-	stopCtx, stopCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	stopCtx, stopCancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	stopErr := manager.Stop(stopCtx)
 	stopCancel()
 	if stopErr != nil {

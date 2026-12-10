@@ -53,7 +53,7 @@ func nativePluginArtifactFixture(t *testing.T) (toolDispatchFixture, *TurnServic
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { plugin.Close() })
+	t.Cleanup(func() { plugin.Close(context.Background()) })
 	providers := NewProviderConfigService()
 	record, err := providers.Create(context.Background(), ProviderCreateRequest{ActorPTID: f.actorID, ProviderID: plugin.id})
 	if err != nil {

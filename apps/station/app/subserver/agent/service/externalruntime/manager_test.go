@@ -294,20 +294,20 @@ func TestManagerRejectsUnconfiguredAdapter(t *testing.T) {
 }
 
 func TestNormalizeCodexEvents(t *testing.T) {
-	started, err := normalizeEvent(
+	started, err := normalizeEvent(context.Background(),
 		`{"type":"thread.started","thread_id":"thread-1"}`,
 	)
 	if err != nil || started.sessionID != "thread-1" {
 		t.Fatalf("thread.started = %+v, %v", started, err)
 	}
-	message, err := normalizeEvent(
+	message, err := normalizeEvent(context.Background(),
 		`{"type":"item.completed","item":{"id":"item-1","type":"agent_message","text":"hello"}}`,
 	)
 	if err != nil || message.delta == nil ||
 		message.delta.Type != "text" || message.delta.Content != "hello" {
 		t.Fatalf("agent message = %+v, %v", message, err)
 	}
-	activity, err := normalizeEvent(
+	activity, err := normalizeEvent(context.Background(),
 		`{"type":"item.completed","item":{"id":"item-2","type":"command_execution","command":"secret"}}`,
 	)
 	if err != nil || activity.delta == nil ||

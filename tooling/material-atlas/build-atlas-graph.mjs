@@ -295,5 +295,5 @@ for (const loc of ['zh', 'en']) {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, JSON.stringify(graph, null, 2) + '\n');
 }
-console.log('[atlas-graph] nodes=%d edges=%d', outNodes.length, edges.length);
-console.log('[atlas-graph] byKind=', JSON.stringify(byKind));
+process.stdout.write(`[atlas-graph] nodes=${outNodes.length} edges=${edges.length}\n`);
+process.stdout.write(`[atlas-graph] byKind=${JSON.stringify(byKind)}\n`);

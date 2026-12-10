@@ -28,7 +28,7 @@ git diff range
   -> skill-check.sh when review skill or upstream rules changed
   -> platform verification commands
   -> quality-evidence.py aggregates the structural decision
-  -> AI review using tooling/skills/pt-github-review/SKILL.md
+  -> AI review using tooling/skills/quality/pt-github-review/SKILL.md
   -> human owner review
   -> knowledge / skill growth proposal when needed
 ```
@@ -98,8 +98,8 @@ quality. It uses stable rule IDs:
 
 The authoritative blocking conditions, exceptions, and examples live in:
 
-- `tooling/skills/pt-code-structure-review/references/rubric.md`
-- `tooling/skills/pt-code-structure-review/references/examples.md`
+- `tooling/skills/quality/pt-code-structure-review/references/rubric.md`
+- `tooling/skills/quality/pt-code-structure-review/references/examples.md`
 - `tooling/review-fixtures/code-structure/cases.json`
 
 Verdicts are `PASS`, `PASS_WITH_SUGGESTIONS`, or `REFACTOR_REQUIRED`. A blocker
@@ -168,10 +168,10 @@ The review report must list the profile-driven commands that were run or explici
 
 ## 9. Review Skill Freshness
 
-`tooling/skills/pt-github-review/SKILL.md` is fresh only when all of the following hold:
+`tooling/skills/quality/pt-github-review/SKILL.md` is fresh only when all of the following hold:
 
 - it declares trigger conditions, scope detection, severity, hard rules, platform profiles, knowledge lookup, output format, and anti-patterns;
-- `tooling/skills/pt-github-review/FRESHNESS.md` records the upstream rule files it claims to cover and their current hash;
+- `tooling/skills/quality/pt-github-review/FRESHNESS.md` records the upstream rule files it claims to cover and their current hash;
 - `skill-check.sh` passes;
 - every fixture in `tooling/review-fixtures/` has a schema-valid expected
   finding and every rubric fixture reference resolves;

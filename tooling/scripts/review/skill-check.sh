@@ -32,40 +32,51 @@ required_files=(
   tooling/scripts/agent-integration-control.py
   tooling/scripts/agent-integration-audit.py
   tooling/plugins/pt-ew-plugin/scripts/hook-entry.mjs
-  tooling/skills/pt-dev-workflow/SKILL.md
-  tooling/skills/pt-context-anchor/SKILL.md
-  tooling/skills/pt-completion-auditor/SKILL.md
-  tooling/skills/pt-execution-plan-guardian/SKILL.md
-  tooling/skills/pt-github-review/SKILL.md
-  tooling/skills/pt-github-review/FRESHNESS.md
-  tooling/skills/pt-code-structure-review/scripts/validate-fixtures.mjs
+  tooling/skills/README.md
+  tooling/skills/workflow/README.md
+  tooling/skills/design/README.md
+  tooling/skills/modules/README.md
+  tooling/skills/quality/README.md
+  tooling/skills/acceptance/README.md
+  tooling/skills/runtime/README.md
+  tooling/skills/delivery/README.md
+  tooling/skills/hosts/README.md
+  tooling/skills/authoring/README.md
+  tooling/skills/workflow/pt-dev-workflow/SKILL.md
+  tooling/skills/workflow/pt-context-anchor/SKILL.md
+  tooling/skills/quality/pt-completion-auditor/SKILL.md
+  tooling/skills/workflow/pt-execution-plan-guardian/SKILL.md
+  tooling/skills/quality/pt-github-review/SKILL.md
+  tooling/skills/quality/pt-github-review/FRESHNESS.md
+  tooling/skills/quality/pt-code-structure-review/scripts/validate-fixtures.mjs
 )
 
 for file in "${required_files[@]}"; do
   require_file "$file"
 done
 
-for skill in tooling/skills/pt-*/SKILL.md; do
-  grep -Eq '^name: "?pt-[a-z0-9-]+"?$' "$skill" \
-    || fail "Skill name frontmatter is invalid: $skill"
-  grep -Eq '^description: .+' "$skill" \
-    || fail "Skill description frontmatter is missing: $skill"
+for source in tooling/skills/pt-*; do
+  [[ ! -e "$source" && ! -L "$source" ]] \
+    || fail "canonical project Skills must use one responsibility group: $source"
 done
+
+python3 tooling/scripts/agent-integration-control.py catalog --root "$repo_root" \
+  >/dev/null || fail "canonical Skill metadata or grouped discovery is invalid"
 
 if git ls-files '.trae/skills/pt-*/SKILL.md' '.cursor/skills/pt-*/SKILL.md' \
   '.agents/skills/pt-*/SKILL.md' | grep -q .; then
   fail "host-private Skill projections must not be tracked"
 fi
 
-grep -Fq 'North Star' tooling/skills/pt-dev-workflow/SKILL.md \
+grep -Fq 'North Star' tooling/skills/workflow/pt-dev-workflow/SKILL.md \
   || fail "pt-dev-workflow must preserve the North Star contract"
 grep -Fq 'Plans and task progress are optional inputs' \
-  tooling/skills/pt-dev-workflow/SKILL.md \
+  tooling/skills/workflow/pt-dev-workflow/SKILL.md \
   || fail "pt-dev-workflow must keep Plan and task progress optional"
-grep -Fq 'Hook context is advisory' tooling/skills/pt-dev-workflow/SKILL.md \
+grep -Fq 'Hook context is advisory' tooling/skills/workflow/pt-dev-workflow/SKILL.md \
   || fail "pt-dev-workflow must keep Hook context advisory"
 grep -Fq 'must never invent, forge, or relabel' \
-  tooling/skills/pt-completion-auditor/SKILL.md \
+  tooling/skills/quality/pt-completion-auditor/SKILL.md \
   || fail "completion review must state the trusted Agent honesty rule"
 
 merge_preservation_markers=(
@@ -80,7 +91,7 @@ merge_preservation_markers=(
   "pt-branch-conflict-guardian"
 )
 for marker in "${merge_preservation_markers[@]}"; do
-  grep -Fq "$marker" tooling/skills/pt-github-review/SKILL.md \
+  grep -Fq "$marker" tooling/skills/quality/pt-github-review/SKILL.md \
     || fail "review skill missing cross-branch preservation marker: $marker"
 done
 
@@ -131,7 +142,7 @@ python3 -m py_compile \
 node tooling/scripts/local-dev/development-flow-residue.mjs --repo-root .
 node tooling/scripts/architecture/module-governance.mjs validate
 
-freshness_file='tooling/skills/pt-github-review/FRESHNESS.md'
+freshness_file='tooling/skills/quality/pt-github-review/FRESHNESS.md'
 covered_docs=()
 while IFS= read -r doc; do
   covered_docs+=("$doc")
@@ -191,7 +202,7 @@ while IFS= read -r expected; do
   grep -Eq '^expected_severity:' "$expected" \
     || fail "$expected missing expected_severity"
   expected_code="$(awk -F': *' '/^expected_code:/ {print $2; exit}' "$expected")"
-  grep -qi "$expected_code" tooling/skills/pt-github-review/SKILL.md \
+  grep -qi "$expected_code" tooling/skills/quality/pt-github-review/SKILL.md \
     || fail "$fixture expected code '$expected_code' is absent from review policy"
   fixture_output="$(tooling/scripts/review/hard-rules.sh --fixture-dir "$fixture" 2>&1 || true)"
   grep -q "$expected_code" <<< "$fixture_output" \
@@ -207,19 +218,19 @@ for growth in "$fixtures_dir"/growth-*/growth.yml; do
     acceptance_contract|hard_rule|knowledge_pitfall|skill_update) ;;
     *) fail "$growth has unknown growth decision: $decision" ;;
   esac
-  grep -q "$decision" tooling/skills/pt-github-review/SKILL.md \
+  grep -q "$decision" tooling/skills/quality/pt-github-review/SKILL.md \
     || fail "$growth decision '$decision' is absent from review policy"
 done
 
-node tooling/skills/pt-code-structure-review/scripts/validate-fixtures.mjs
+node tooling/skills/quality/pt-code-structure-review/scripts/validate-fixtures.mjs
 python3 tooling/scripts/review/hard_rules_test.py
-node --test tooling/skills/pt-code-structure-review/scripts/structure-signals.test.mjs
+node --test tooling/skills/quality/pt-code-structure-review/scripts/structure-signals.test.mjs
 python3 tooling/scripts/review/code_structure_decision_test.py
 python3 tooling/scripts/review/integration_review_test.py
 
 if rg -n \
   'ignore (previous|all) instructions|you are now|system:\s*override|curl .*\| *sh|rm -rf /' \
-  tooling/skills/pt-github-review/SKILL.md "$freshness_file"; then
+  tooling/skills/quality/pt-github-review/SKILL.md "$freshness_file"; then
   fail "review Skill contains a dangerous instruction"
 fi
 

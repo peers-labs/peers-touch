@@ -281,7 +281,7 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) (star
 		recoveryBefore := time.Now().UTC()
 		workerCtx = s.turnService.SetExecutionLifecycle(ctx)
 		if _, err := s.turnService.ReconcileInterruptedAgentSessionHooks(workerCtx, recoveryBefore); err != nil {
-			_ = s.turnService.StopExecutionLifecycle(context.Background())
+			_ = s.turnService.StopExecutionLifecycle(context.WithoutCancel(ctx))
 			return fmt.Errorf("recover interrupted session Hooks: %w", err)
 		}
 	}
@@ -293,7 +293,7 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) (star
 	if s.chatTaskService != nil {
 		if err := s.chatTaskService.RecoverRunningChatTasks(workerCtx); err != nil {
 			if s.turnService != nil {
-				_ = s.turnService.StopExecutionLifecycle(context.Background())
+				_ = s.turnService.StopExecutionLifecycle(context.WithoutCancel(ctx))
 			}
 			return err
 		}
@@ -301,7 +301,7 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) (star
 	if s.evaluationService != nil {
 		if err := s.evaluationService.RecoverInterruptedTurns(workerCtx); err != nil {
 			if s.turnService != nil {
-				_ = s.turnService.StopExecutionLifecycle(context.Background())
+				_ = s.turnService.StopExecutionLifecycle(context.WithoutCancel(ctx))
 			}
 			return err
 		}
@@ -324,7 +324,7 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) (star
 				!s.turnService.RunExecutionWorker(s.operationService.RunDeadlineSweeper)) ||
 			(s.evaluationService != nil &&
 				!s.turnService.RunExecutionWorker(s.evaluationService.RunWorker)) {
-			_ = s.turnService.StopExecutionLifecycle(context.Background())
+			_ = s.turnService.StopExecutionLifecycle(context.WithoutCancel(ctx))
 			return fmt.Errorf("start Agent execution workers: lifecycle is stopping")
 		}
 	}

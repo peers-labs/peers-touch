@@ -1,8 +1,32 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Button, CodeBlock, CopyButton, DataTable, Flex, HtmlPreview, Segmented, Text } from '@peers-touch/ui';
-import { originalHtmlPreview } from '@peers-touch/client-chat-core/original-html-preview';
-import type { OriginalArtifactBundle, OriginalArtifactResourceBody } from '@peers-touch/client-chat-core/original-artifact';
 import './document-reader.css';
+
+export interface OriginalArtifactResource {
+  path: string;
+  name: string;
+  mimeType: string;
+  size: bigint;
+  sha256: string;
+  stationObjectRef: string;
+}
+
+export interface OriginalArtifactBundle {
+  entryPath: string;
+  sha256: string;
+  resources: OriginalArtifactResource[];
+}
+
+export interface OriginalArtifactResourceBody {
+  resource?: OriginalArtifactResource;
+  body: Uint8Array;
+}
+
+export type RenderOriginalHtmlPreview = (
+  body: string,
+  bundle: OriginalArtifactBundle,
+  resources: OriginalArtifactResourceBody[],
+) => string;
 
 export interface DocumentReaderProps {
   body: string;
@@ -10,6 +34,7 @@ export interface DocumentReaderProps {
   language: string;
   bundle?: OriginalArtifactBundle;
   resources?: OriginalArtifactResourceBody[];
+  renderHtmlPreview: RenderOriginalHtmlPreview;
   t: (key: string, values?: Record<string, number>) => string;
   markdown: (body: string) => ReactNode;
   onSourceSelection?: (element: HTMLElement, firstLine: number) => void;
@@ -23,7 +48,8 @@ export interface DocumentReaderProps {
 
 /** Presentation only. Original bytes and their authorization belong to the caller. */
 export function DocumentReaderSurface({
-  body, name, language, bundle, resources = [], t, markdown, onSourceSelection, range, editor = false,
+  body, name, language, bundle, resources = [], renderHtmlPreview, t, markdown,
+  onSourceSelection, range, editor = false,
 }: DocumentReaderProps) {
   const [mode, setMode] = useState<'preview' | 'source'>(editor ? 'source' : 'preview');
   const [page, setPage] = useState(0);
@@ -32,7 +58,7 @@ export function DocumentReaderSurface({
     if (body.length > 1_000_000 && language !== 'html') return { error: 'large' };
     try {
       if (language === 'html' || language === 'htm') {
-        return { html: originalHtmlPreview(body, bundle ?? { entryPath: name, sha256: '', resources: [] }, resources) };
+        return { html: renderHtmlPreview(body, bundle ?? { entryPath: name, sha256: '', resources: [] }, resources) };
       }
       if (language === 'csv' || language === 'tsv') {
         const rows = parseArtifactTable(body, language === 'csv' ? ',' : '\t');
@@ -45,7 +71,7 @@ export function DocumentReaderSurface({
       return { error: language === 'html' || language === 'htm' ? 'htmlUnavailable' : 'invalid',
         reason: cause instanceof Error ? cause.message : String(cause) };
     }
-  }, [body, name, language, bundle, resources, Boolean(range)]);
+  }, [body, name, language, bundle, resources, renderHtmlPreview, Boolean(range)]);
   const columns = useMemo(() => {
     if (!document.rows) return [];
     const width = document.rows.reduce((maximum, row) => Math.max(maximum, row.length), 0);

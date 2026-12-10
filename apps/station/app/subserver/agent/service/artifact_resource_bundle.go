@@ -127,7 +127,7 @@ func readArtifactBundle(ctx context.Context, reader ossservice.AttachmentReader,
 			MIMEType: resource.MimeType, Size: resource.Size, SHA256: resource.Sha256, Body: actual})
 		result = append(result, &model.ArtifactResourceBody{Resource: resource, Body: actual})
 	}
-	if err := cli.ValidateNativeHTMLResources(bundle.EntryPath, body, originals, "", cli.NativeOutputTotalLimit-len(body)); err != nil {
+	if err := cli.ValidateNativeHTMLResources(ctx, bundle.EntryPath, body, originals, "", cli.NativeOutputTotalLimit-len(body)); err != nil {
 		return nil, artifactSourceConflict("HTML bundle is missing an original dependency", err)
 	}
 	return result, nil
@@ -159,7 +159,7 @@ func (s *LogicalArtifactService) selectEditedArtifactBundle(ctx context.Context,
 		available = append(available, &cli.NativeOutputResource{Path: resource.Path, Name: resource.Name,
 			MIMEType: resource.MimeType, Size: resource.Size, SHA256: resource.Sha256, Body: original.Body})
 	}
-	selected, err := cli.SelectNativeHTMLResources(base.EntryPath, body, available)
+	selected, err := cli.SelectNativeHTMLResources(ctx, base.EntryPath, body, available)
 	if err != nil {
 		return nil, artifactSourceConflict("HTML edit requires a new captured version for changed or unavailable dependencies", err)
 	}

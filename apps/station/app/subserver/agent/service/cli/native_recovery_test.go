@@ -74,7 +74,7 @@ func TestNativeRecoveryKilledOriginalOwner(t *testing.T) {
 			"SECRET_VALUE=private-recovery-test-credential"}
 		launch, err := owner.Bind(ProcessRequest{Command: []string{input.Program},
 			Workspace: input.Home, Environment: env,
-			AfterExit: func() error { return stopTraeDaemon(input.Program, input.Home, env) }}, "trae")
+			AfterExit: func() error { return stopTraeDaemon(context.Background(), input.Program, input.Home, env) }}, "trae")
 		if err != nil {
 			os.Exit(73)
 		}

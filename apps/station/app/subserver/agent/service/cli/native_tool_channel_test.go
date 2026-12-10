@@ -31,7 +31,7 @@ func TestNativeTaskToolRefusalReturnsToOriginalLoop(t *testing.T) {
 			t.Fatalf("refusal stopped native loop: %d %s %v", status, body, err)
 		}
 	}
-	if err := channel.Close(); err != nil || calls != 2 {
+	if err := channel.Close(context.Background()); err != nil || calls != 2 {
 		t.Fatalf("native refusal changed Review semantics or hid execution: %d %v", calls, err)
 	}
 }

@@ -269,8 +269,10 @@ func (s *Server) Stop(ctx context.Context) error {
 		s.stopped = true
 	}()
 
-	// Use a fresh shutdown budget even when the runtime context is canceled.
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// Use a fresh bounded shutdown budget even when the runtime context is
+	// canceled. Detach cancellation while retaining values (e.g. request
+	// metadata/log fields) for the drain path.
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 
 	if s.BaseServer != nil {

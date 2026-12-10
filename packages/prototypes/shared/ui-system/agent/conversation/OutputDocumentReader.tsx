@@ -1,5 +1,6 @@
 import { Markdown } from '@peers-touch/ui';
 import { DocumentReaderSurface } from '@peers-touch/ui-composite/document-reader';
+import { originalHtmlPreview } from '@peers-touch/client-chat-core/original-html-preview';
 import { usePrefs } from '../../prefs';
 import en from '../../../../../locales/en/chat.json';
 import zh from '../../../../../locales/zh-CN/chat.json';
@@ -20,6 +21,7 @@ export function OutputDocumentReader({ output }: { output: OutputView }) {
   const original = outputOriginals(output);
   return <DocumentReaderSurface body={output.body ?? ''} name={output.name} language={language}
     bundle={original.bundle} resources={original.resources}
+    renderHtmlPreview={originalHtmlPreview}
     t={translate}
     markdown={body => <Markdown content={body} features={{ math: true, footnotes: true, diagrams: true, alerts: true }} />} />;
 }
