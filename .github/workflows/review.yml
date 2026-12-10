@@ -109,19 +109,12 @@ jobs:
           sudo apt-get install -y ripgrep
           python3 -m pip install -r tooling/acceptance/requirements.txt
 
-      - name: Install review Node fixtures
+      - name: Install review Node dependencies
         run: |
-          # Plan context and surface admission use yaml and the TSX parser.
-          # Surface lifecycle tests exercise actual Vite serve/build.
-          # Install fixtures together so later no-save installs cannot prune
-          # dependencies required by an earlier validation step.
-          # Versions follow the repository lockfile; no manifests are changed.
-          npm install --no-save --no-package-lock \
-            yaml@2.9.1 typescript@5.9.3 vite@7.3.6 \
-            vitest@4.1.10 @vitejs/plugin-react@5.2.0 \
-            vite-plugin-wasm@3.6.0 @lynx-js/web-core@0.21.1 \
-            postcss@8.5.25 postcss-selector-parser@7.1.4 \
-            shell-quote@1.10.0 knip@5.43.6
+          # Review scripts run from the repository root and load the real
+          # Desktop Vite config, so use the frozen workspace install instead
+          # of resolving a partial npm fixture graph.
+          pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Validate explicit execution plans
         run: |
