@@ -3,6 +3,7 @@ import {
   Button, Card, ComposerModelPicker, FieldFrame, FilePickButton, Icon, IconButton,
   Link, Markdown, Menu, MobileNavBar, Popover, ScrollArea, TextArea, TextField, TurnTranscript,
 } from '@peers-touch/ui';
+import type { CompositeTranslate } from '../i18n';
 import type { MobileAgentAction, MobileAgentModel, MobileAgentTurn } from './mobile-agent.types';
 import { MobileAgentLayers } from './MobileAgentLayers';
 import { MobileAgentChangePreview } from './MobileAgentChangePreview';
@@ -20,22 +21,23 @@ export interface MobileAgentSurfaceProps {
   dispatch: (action: MobileAgentAction) => void;
   onFilesPicked: (files: File[]) => void;
   onPickMaterial?: (capability: 'photo_library' | 'camera' | 'document') => void;
+  t: CompositeTranslate;
 }
 export const activeWork = (turn: MobileAgentTurn) =>
   ['running', 'waiting-device', 'clarification', 'approval', 'stopping'].includes(turn.phase);
 const unavailable = (reason: string) => reason ? { kind: 'disabled' as const, reason } : undefined;
 
-function ModelPicker({ model, value, onSelect }: {
-  model: MobileAgentModel; value: string; onSelect: (id: string) => void;
+function ModelPicker({ model, value, onSelect, t }: {
+  model: MobileAgentModel; value: string; onSelect: (id: string) => void; t: CompositeTranslate;
 }) {
   return <ComposerModelPicker choices={model.modelsAvailable ? model.choices : []} value={value}
     selected={model.choices.find(choice => choice.id === (value || model.defaultModel))}
     inherited={!value} onSelect={onSelect}
-    labels={{ select: '选择模型', search: '搜索模型', empty: '没有匹配的模型',
-      inherit: '使用账号默认模型', inheritedSelection: name => name }} />;
+    labels={{ select: t('mobile.agent.ui.modelPicker.select'), search: t('mobile.agent.ui.modelPicker.search'), empty: t('mobile.agent.ui.modelPicker.empty'),
+      inherit: t('mobile.agent.ui.modelPicker.inherit'), inheritedSelection: name => name }} />;
 }
 
-export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMaterial }: MobileAgentSurfaceProps) {
+export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMaterial, t }: MobileAgentSurfaceProps) {
   const ownAgents = model.agents.filter(item => mobileAgentVisible(item, model.actor.id));
   const agent = ownAgents.find(item => item.id === model.agentId);
   const topic = agent ? model.topics.find(item => item.id === model.topicId && item.agentId === agent.id) : undefined;
@@ -101,9 +103,9 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
     };
   }, [model.page, model.topicId, topic?.queued.length]);
   useLayoutEffect(() => {
-    if (model.page === 'home') focusedSearch.current = '';
     const node = reading.current;
     if (!node) return;
+    if (model.page === 'home') focusedSearch.current = '';
     if (topic?.readingState) expanded.current = new Set(topic.readingState.expandedProcessIds);
     for (const article of node.querySelectorAll<HTMLElement>('[data-mobile-agent-turn]')) {
       const record = article.querySelector('details');
@@ -138,6 +140,7 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
   }, [model.page, model.topicId, model.searchTurnId, !!topic?.readingState, topic?.history?.revision]);
   useLayoutEffect(() => {
     const node = reading.current;
+    if (!node) return;
     const key = `${model.actor.id}:${model.actor.generation}:${model.topicId}:${model.searchMessageId || model.searchTurnId}`;
     if (!node || focusedSearch.current === key) return;
     const target = mobileAgentReadingTarget(node, model.searchMessageId, model.searchTurnId);
@@ -160,8 +163,8 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
   }, [topic?.turns]);
   const show = (kind: 'attachments' | 'ai') =>
     dispatch({ type: 'overlay', value: { kind } });
-  const mutationReason = model.offline ? '当前离线。恢复连接后再提交。'
-    : model.confirming ? '先确认原请求是否已提交。' : mobileAgentReadOnlyReason(topic);
+  const mutationReason = model.offline ? t('mobile.agent.ui.reason.offlineSubmit')
+    : model.confirming ? t('mobile.agent.ui.reason.confirmRequestFirst') : mobileAgentReadOnlyReason(topic);
   const stopChoiceOpen = !!stopChoice && stopChoice.topicId === topic?.id && stopChoice.turnId === running?.id
     && stopChoice.actorId === model.actor.id && stopChoice.generation === model.actor.generation && !edit && !mutationReason
     && !stopping;
@@ -169,31 +172,32 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
     if (stopChoiceOpen) dispatch({ type: 'stop', ...stopChoice!, scope });
     setStopChoice(null);
   };
-  const sendReason = mutationReason || (!model.modelsAvailable ? '账号还没有可用模型。请先打开 AI 设置。'
-    : !model.choices.some(choice => choice.id === (modelId || model.defaultModel)) ? '所选模型已不可用，请重新选择。'
-      : !agent?.enabled ? '该 Agent 已停用。请选择可用 Agent。'
-      : topic?.archived ? '先恢复这个话题，再继续工作。'
-        : attachments.some(file => file.status !== 'ready') ? '附件还未就绪，请等待、重试或移除。'
-          : !draft.trim() ? '先输入你的请求。' : '');
+  const sendReason = mutationReason || (!model.modelsAvailable ? t('mobile.agent.ui.surface.sendNoModels')
+    : !model.choices.some(choice => choice.id === (modelId || model.defaultModel)) ? t('mobile.agent.ui.surface.sendModelUnavailable')
+      : !agent?.enabled ? t('mobile.agent.ui.surface.sendAgentDisabled')
+      : topic?.archived ? t('mobile.agent.ui.surface.sendArchived')
+        : attachments.some(file => file.status !== 'ready') ? t('mobile.agent.ui.reason.attachmentsReady')
+          : !draft.trim() ? t('mobile.agent.ui.surface.sendEmpty') : '');
   const notice = model.error || model.notice;
   const recover = model.offline || model.confirming;
   const device = topic?.continuation;
   const deviceDescription = device ? [device.placement.label,
-    !device.placement.ready && '等待连接', mobileAgentReadOnlyReason(topic) && '只可查看'].filter(Boolean).join(' · ') : '';
+    !device.placement.ready && t('mobile.agent.ui.surface.deviceWaiting'), mobileAgentReadOnlyReason(topic) && t('mobile.agent.ui.surface.deviceReadOnly')].filter(Boolean).join(' · ') : '';
+  const suggestions = [t('mobile.agent.ui.surface.suggestion1'), t('mobile.agent.ui.surface.suggestion2'), t('mobile.agent.ui.surface.suggestion3')];
 
   let body: ReactNode;
   if (model.page === 'home') {
-    body = <MobileAgentHome model={model} dispatch={dispatch} />;
+    body = <MobileAgentHome model={model} dispatch={dispatch} t={t} />;
   } else if (model.page !== 'conversation') {
-    body = <MobileAgentPages model={model} dispatch={dispatch} />;
+    body = <MobileAgentPages model={model} dispatch={dispatch} t={t} />;
   } else {
     body = <>
       <div className="ptc-mobile-agent-reading">
       <div ref={chrome} className="ptc-mobile-agent-reading-chrome" data-mobile-agent-reading-chrome>
-      <MobileNavBar onBack={() => dispatch({ type: 'back' })} backLabel="返回 Agent"
+      <MobileNavBar onBack={() => dispatch({ type: 'back' })} backLabel={t('mobile.agent.ui.surface.backToAgent')}
         titleAlign="start" appearance="translucent" density="compact"
         title={<Button actionId="agent.profile" emphasis="quiet" className="ptc-mobile-agent-location"
-          contentAlign="start" fullWidth aria-label={`查看${agent?.name || 'Agent'}资料${device ? `；执行设备：${deviceDescription}` : ''}`}
+          contentAlign="start" fullWidth aria-label={t('mobile.agent.ui.surface.profileAria', { name: agent?.name || t('mobile.agent.ui.common.agent') }) + (device ? t('mobile.agent.ui.surface.profileAriaDevice', { device: deviceDescription }) : '')}
           onActivate={() => dispatch({ type: 'open-profile' })}>
           <span><strong title={topic?.title}>{topic?.title}</strong>
             <small className="ptc-mobile-agent-title-meta">
@@ -209,22 +213,22 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
           </span>
         </Button>}
         actions={<>
-          <IconButton actionId="agent.new-topic" iconId="message-square-plus" label="新话题" emphasis="quiet"
+          <IconButton actionId="agent.new-topic" iconId="message-square-plus" label={t('mobile.agent.ui.common.newTopic')} emphasis="quiet"
             onActivate={() => dispatch({ type: 'new-topic' })} />
-          <Menu label="话题操作" actions={[
-          { id: 'agent.menu.topics', label: '话题与历史', onActivate: () => dispatch({ type: 'open-page', page: 'topics' }) },
-          { id: 'agent.menu.files', label: '本话题文件', onActivate: () => dispatch({ type: 'open-page', page: 'files' }) },
-          { id: 'agent.menu.rename', label: '修改话题名称', onActivate: () => dispatch({ type: 'overlay', value: { kind: 'rename' } }) },
-          { id: 'agent.menu.archive', label: topic?.archived ? '恢复话题' : '归档话题',
-            availability: unavailable(mutationReason || (running ? '先处理或停止当前工作。' : '')), onActivate: () => dispatch({ type: 'archive-topic' }) },
-          { id: 'agent.menu.delete', label: '删除话题', tone: 'danger',
-            availability: unavailable(mutationReason || (running ? '先处理或停止当前工作。' : '')),
+          <Menu label={t('mobile.agent.ui.surface.topicActions')} actions={[
+          { id: 'agent.menu.topics', label: t('mobile.agent.ui.common.topicsAndHistory'), onActivate: () => dispatch({ type: 'open-page', page: 'topics' }) },
+          { id: 'agent.menu.files', label: t('mobile.agent.ui.common.topicFiles'), onActivate: () => dispatch({ type: 'open-page', page: 'files' }) },
+          { id: 'agent.menu.rename', label: t('mobile.agent.ui.common.renameTopic'), onActivate: () => dispatch({ type: 'overlay', value: { kind: 'rename' } }) },
+          { id: 'agent.menu.archive', label: topic?.archived ? t('mobile.agent.ui.common.restoreTopic') : t('mobile.agent.ui.common.archiveTopic'),
+            availability: unavailable(mutationReason || (running ? t('mobile.agent.ui.reason.handleOrStopFirst') : '')), onActivate: () => dispatch({ type: 'archive-topic' }) },
+          { id: 'agent.menu.delete', label: t('mobile.agent.ui.common.deleteTopic'), tone: 'danger',
+            availability: unavailable(mutationReason || (running ? t('mobile.agent.ui.reason.handleOrStopFirst') : '')),
             onActivate: () => dispatch({ type: 'overlay', value: { kind: 'delete-topic' } }) },
-        ]}><IconButton actionId="agent.more" iconId="more-horizontal" label="话题更多操作" emphasis="quiet" /></Menu>
+        ]}><IconButton actionId="agent.more" iconId="more-horizontal" label={t('mobile.agent.ui.surface.topicMoreActions')} emphasis="quiet" /></Menu>
         </>} />
       </div>
       <ScrollArea key={model.topicId} ref={reading} className="ptc-mobile-agent-conversation" scrollbarVisibility="activity"
-        aria-label="Agent 对话"
+        aria-label={t('mobile.agent.ui.surface.conversationAria')}
         onScroll={event => {
           positions.current.set(model.topicId, event.currentTarget.scrollTop);
           following.current = event.currentTarget.scrollHeight - event.currentTarget.scrollTop - event.currentTarget.clientHeight < 40;
@@ -234,87 +238,89 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
         onFocus={() => { /* The reading surface does not steal focus from the composer. */ }}>
       <div ref={recovery} className="ptc-mobile-agent-reading-recovery">
       {topic?.origin && <div className="ptc-mobile-agent-recovery">
-        <span>{topic.origin.kind === 'fork' ? '从原回答创建的独立分支' : '来自另一 Agent 的转发'}</span>
-        <Button actionId="agent.answer.origin" label="返回原话题" emphasis="secondary"
+        <span>{topic.origin.kind === 'fork' ? t('mobile.agent.ui.surface.originFork') : t('mobile.agent.ui.surface.originForward')}</span>
+        <Button actionId="agent.answer.origin" label={t('mobile.agent.ui.surface.backToOriginTopic')} emphasis="secondary"
           leading={<Icon iconId="arrow-left" size={16} />}
           availability={unavailable(model.topics.some(item => item.id === topic.origin!.topicId
-            && ownAgents.some(identity => identity.id === item.agentId)) ? '' : '原话题已删除或不可访问。')}
+            && ownAgents.some(identity => identity.id === item.agentId)) ? '' : t('mobile.agent.ui.surface.originTopicMissing'))}
           onActivate={() => dispatch({ type: 'open-topic', id: topic.origin!.topicId, turnId: topic.origin!.turnId })} />
       </div>}
       {model.managementOrigin && <div className="ptc-mobile-agent-recovery">
-        <span>正在与小派处理这次要求</span><Button actionId="agent.return-origin" label="返回原工作" emphasis="quiet" density="compact"
+        <span>{t('mobile.agent.ui.surface.managementInProgress')}</span><Button actionId="agent.return-origin" label={t('mobile.agent.ui.surface.returnToOriginWork')} emphasis="quiet" density="compact"
           leading={<Icon iconId="arrow-left" size={14} />}
           onActivate={() => dispatch({ type: 'return-to-origin' })} /></div>}
       {recover && <div className="ptc-mobile-agent-recovery" role="status">
-        <span>{model.offline ? '当前离线，正文与草稿保留。' : '正在确认原请求是否已提交。'}</span>
-        <Button actionId="agent.recover" label={model.offline ? '恢复连接' : '确认原请求'} emphasis="secondary"
+        <span>{model.offline ? t('mobile.agent.ui.surface.offlineRetained') : t('mobile.agent.ui.surface.confirmingSubmission')}</span>
+        <Button actionId="agent.recover" label={model.offline ? t('mobile.agent.ui.common.reconnect') : t('mobile.agent.ui.surface.confirmRequest')} emphasis="secondary"
           leading={<Icon iconId={model.offline ? 'rotate-ccw' : 'check'} size={16} />}
           onActivate={() => dispatch({ type: model.offline ? 'recover' : 'confirm-command' })} />
       </div>}
       </div>
-        {topic?.history?.hasOlder && <Button actionId="agent.history.older" label="查看更早的对话" emphasis="quiet" density="compact"
-          availability={unavailable(topic.history.loading ? '正在读取对话。' : model.offline ? '连接恢复后可读取更早的对话。' : '')}
+        {topic?.history?.hasOlder && <Button actionId="agent.history.older" label={t('mobile.agent.ui.surface.historyOlder')} emphasis="quiet" density="compact"
+          availability={unavailable(topic.history.loading ? t('mobile.agent.ui.surface.readingConversation') : model.offline ? t('mobile.agent.ui.surface.olderOffline') : '')}
           onActivate={() => dispatch({ type: 'history-page', direction: 'older' })} />}
         {!topic?.turns.length && <div className="ptc-mobile-agent-empty">
-          <h2>想一起完成什么？</h2>
-          <p>{agent?.systemOwned ? '告诉我目标，也可以添加材料。需要你决定的操作，我会先说明。' : '写下目标，或添加需要参考的材料。'}</p>
+          <h2>{t('mobile.agent.ui.surface.emptyTitle')}</h2>
+          <p>{agent?.systemOwned ? t('mobile.agent.ui.surface.emptyPromptOwned') : t('mobile.agent.ui.surface.emptyPrompt')}</p>
           {agent?.systemOwned && <div className="ptc-mobile-agent-suggestions">
-            {['整理移动端交互方案，生成调研摘要', '创建一个翻译助手，使用我的术语表', '每天9点提醒我查看进度'].map((request, index) =>
+            {suggestions.map((request, index) =>
               <Button key={request} actionId={`agent.suggestion.${index}`} emphasis="quiet" fullWidth contentAlign="start"
                 trailing={<Icon iconId="arrow-up-right" size={14} />} onActivate={() => dispatch({ type: 'ask-management', request })}>{request}</Button>)}
           </div>}
         </div>}
-        {topic?.history?.hasNewer && <Button actionId="agent.history.latest" label="返回最新对话" emphasis="quiet" density="compact"
-          availability={unavailable(topic.history.loading ? '正在读取对话。' : model.offline ? '连接恢复后可读取最新对话。' : '')}
+        {topic?.history?.hasNewer && <Button actionId="agent.history.latest" label={t('mobile.agent.ui.surface.historyLatest')} emphasis="quiet" density="compact"
+          availability={unavailable(topic.history.loading ? t('mobile.agent.ui.surface.readingConversation') : model.offline ? t('mobile.agent.ui.surface.latestOffline') : '')}
           onActivate={() => dispatch({ type: 'history-page', direction: 'latest' })} />}
         {topic?.turns.map(turn => <article key={turn.id} data-mobile-agent-turn={turn.id} data-phase={turn.phase}>
           {(turn.requestMessageId || turn.request || turn.attachments?.length) && <div className="ptc-mobile-agent-request"
             data-mobile-agent-message={turn.requestMessageId || undefined}><p>{turn.request}</p>
             {turn.attachments?.map(file => <small key={file.id}>{file.name}</small>)}</div>}
           <div className="ptc-mobile-agent-output" data-working={turn.phase === 'running' || undefined}>
-            <TurnTranscript recordLabel="展开工作过程" duration={`工作 ${turn.seconds < 60 ? `${turn.seconds} 秒` : `${Math.floor(turn.seconds / 60)} 分 ${turn.seconds % 60} 秒`}`}
-              process={turn.process.length ? <MobileAgentProcess records={turn.process} sample={turn.processOrigin === 'sample'}
+            <TurnTranscript recordLabel={t('mobile.agent.ui.surface.expandProcess')} duration={turn.seconds < 60
+              ? t('mobile.agent.ui.surface.workDurationSeconds', { seconds: turn.seconds })
+              : t('mobile.agent.ui.surface.workDurationMinutes', { minutes: Math.floor(turn.seconds / 60), seconds: turn.seconds % 60 })}
+              process={turn.process.length ? <MobileAgentProcess records={turn.process} sample={turn.processOrigin === 'sample'} t={t}
                 onSelect={(entry, trigger) => {
                   processFocus.current = trigger;
                   dispatch({ type: 'overlay', value: { kind: 'process-details', processId: entry.id,
                     turnId: turn.id, topicId: topic.id, actorId: model.actor.id, generation: model.actor.generation } });
                 }} /> : undefined}
-              intervention={turn.change ? <MobileAgentChangePreview model={model} turn={turn} dispatch={dispatch} />
+              intervention={turn.change ? <MobileAgentChangePreview model={model} turn={turn} dispatch={dispatch} t={t} />
                 : turn.phase === 'approval' ? <Button actionId={`agent.approval.${turn.id}`}
-                label={turn.approvalExpired ? '确认已过期 · 查看原因' : `等待允许 · ${turn.approval?.title ?? '查看操作'}`} emphasis="secondary"
+                label={turn.approvalExpired ? t('mobile.agent.ui.surface.approvalExpired') : t('mobile.agent.ui.surface.approvalWaiting', { title: turn.approval?.title ?? t('mobile.agent.ui.surface.approvalViewAction') })} emphasis="secondary"
                 leading={<Icon iconId="shield-check" size={16} />}
                 onActivate={() => dispatch({ type: 'overlay', value: { kind: 'approval', turnId: turn.id,
                   toolCallId: turn.approval?.toolCallId, selection: { turnId: turn.id,
                     topicId: topic.id, actorId: model.actor.id, generation: model.actor.generation } } })} />
                 : turn.phase === 'clarification' ? <Card flat className="ptc-mobile-agent-clarification"
-                  aria-label="回答 Agent 问题"
+                  aria-label={t('mobile.agent.ui.surface.answerQuestionAria')}
                   contentStyle={{ display: 'flex', flexDirection: 'column', gap: 'var(--pt-space-sm)' }}>
-                  <strong>{turn.question?.prompt ?? '正在读取原问题。'}</strong>
+                  <strong>{turn.question?.prompt ?? t('mobile.agent.ui.surface.readingQuestion')}</strong>
                   <div className="ptc-mobile-agent-inline-actions">{(turn.question?.choices ?? []).map(value =>
                     <Button key={value} actionId={`agent.answer.${value}`} aria-pressed={turn.question?.draft === value}
-                      availability={unavailable(turn.question?.reason || (turn.question?.pending ? '正在确认原回答是否已提交。' : ''))}
+                      availability={unavailable(turn.question?.reason || (turn.question?.pending ? t('mobile.agent.ui.reason.confirmAnswerFirst') : ''))}
                       label={value} onActivate={() => dispatch({ type: 'answer-draft', toolCallId: turn.question!.toolCallId,
                         turnId: turn.id, topicId: topic.id, actorId: model.actor.id, generation: model.actor.generation, value })} />)}</div>
-                  <TextField aria-label="补充你的回答" placeholder="也可以补充具体要求" value={turn.question?.draft ?? ''}
-                    availability={unavailable(turn.question?.reason || (turn.question?.pending ? '正在确认原回答是否已提交。' : ''))}
+                  <TextField aria-label={t('mobile.agent.ui.surface.supplementAria')} placeholder={t('mobile.agent.ui.surface.supplementPlaceholder')} value={turn.question?.draft ?? ''}
+                    availability={unavailable(turn.question?.reason || (turn.question?.pending ? t('mobile.agent.ui.reason.confirmAnswerFirst') : ''))}
                     onValueChange={value => dispatch({ type: 'answer-draft', toolCallId: turn.question?.toolCallId ?? '',
                       turnId: turn.id, topicId: topic.id, actorId: model.actor.id, generation: model.actor.generation, value })} />
                   {turn.question?.reason && <p role="status">{turn.question.reason}</p>}
-                  <Button actionId="agent.answer.submit" label="提交回答" emphasis="primary"
+                  <Button actionId="agent.answer.submit" label={t('mobile.agent.ui.surface.submitAnswer')} emphasis="primary"
                     availability={unavailable(mutationReason || turn.question?.reason || (turn.question?.pending
-                      ? '正在确认原回答是否已提交。' : !turn.question?.draft.trim() ? '请选择或填写回答。' : ''))}
+                      ? t('mobile.agent.ui.reason.confirmAnswerFirst') : !turn.question?.draft.trim() ? t('mobile.agent.ui.reason.answerRequired') : ''))}
                     onActivate={() => dispatch({ type: 'submit-answer', toolCallId: turn.question?.toolCallId,
                       turnId: turn.id, topicId: topic.id, actorId: model.actor.id, generation: model.actor.generation })} />
                 </Card> : undefined}>
               <div className="ptc-mobile-agent-answer" data-mobile-agent-message={turn.answerMessageId || undefined}>
-                {turn.answerDeleted ? <p className="ptc-mobile-agent-secondary">回答已删除</p> : <Markdown content={turn.output} />}
+                {turn.answerDeleted ? <p className="ptc-mobile-agent-secondary">{t('mobile.agent.ui.surface.answerDeleted')}</p> : <Markdown content={turn.output} />}
               </div>
               {turn.unavailableReason && <p role="status" className="ptc-mobile-agent-secondary">{turn.unavailableReason}</p>}
-              {turn.directions?.map((item, index) => <p key={index} className="ptc-mobile-agent-secondary">本轮补充：{item.text}</p>)}
+              {turn.directions?.map((item, index) => <p key={index} className="ptc-mobile-agent-secondary">{t('mobile.agent.ui.surface.directionPrefix', { text: item.text })}</p>)}
               {turn.phase === 'waiting-device' && <p role="status" className="ptc-mobile-agent-secondary">
-                等待{mobileAgentPlacementLabel(topic)}重新连接，原请求与材料已保留。</p>}
-              {!!turn.artifacts.length && <section className="ptc-mobile-agent-artifacts" aria-label="成果">
-                <h3>成果</h3>{turn.artifacts.filter(item => item.version === Math.max(...turn.artifacts
+                {t('mobile.agent.ui.surface.waitingDeviceReconnect', { device: mobileAgentPlacementLabel(topic) })}</p>}
+              {!!turn.artifacts.length && <section className="ptc-mobile-agent-artifacts" aria-label={t('mobile.agent.ui.common.artifacts')}>
+                <h3>{t('mobile.agent.ui.common.artifacts')}</h3>{turn.artifacts.filter(item => item.version === Math.max(...turn.artifacts
                   .filter(artifact => artifact.id === item.id).map(artifact => artifact.version))).map(item =>
                   <Link key={`${item.id}-${item.version}`} href={item.href} title={item.name}
                     onClick={event => { event.preventDefault(); dispatch({ type: 'overlay',
@@ -330,13 +336,13 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
                 }}><Icon iconId={turn.receipt.kind === 'agent' ? 'bot' : 'clock'} size={18} />
                   <span>{turn.receipt.label}</span><Icon iconId="chevron-right" size={14} /></Link>
               </div>}
-              {!turn.messageOnly && !activeWork(turn) && !turn.answerDeleted && <IconButton actionId={`agent.answer.more.${turn.id}`} label="回答更多操作"
+              {!turn.messageOnly && !activeWork(turn) && !turn.answerDeleted && <IconButton actionId={`agent.answer.more.${turn.id}`} label={t('mobile.agent.ui.surface.answerMoreActions')}
                 iconId="more-horizontal" emphasis="quiet" onActivate={() => dispatch({ type: 'select-message', id: turn.id })} />}
               {!turn.messageOnly && ['stopped', 'failed'].includes(turn.phase) && (!turn.change || turn.change.status === 'rejected')
-                && <Button actionId={`agent.retry.${turn.id}`} label="继续这次请求" emphasis="secondary"
+                && <Button actionId={`agent.retry.${turn.id}`} label={t('mobile.agent.ui.surface.retryRequest')} emphasis="secondary"
                 leading={<Icon iconId="play" size={16} />}
-                availability={unavailable(mutationReason || (running ? '先处理当前工作，再继续这次请求。'
-                  : topic.archived ? '先恢复话题。' : !model.choices.some(choice => choice.id === turn.modelId) ? '原请求模型已不可用。' : ''))}
+                availability={unavailable(mutationReason || (running ? t('mobile.agent.ui.reason.handleCurrentFirst')
+                  : topic.archived ? t('mobile.agent.ui.reason.restoreTopicFirst') : !model.choices.some(choice => choice.id === turn.modelId) ? t('mobile.agent.ui.reason.originalModelUnavailable') : ''))}
                 onActivate={() => dispatch({ type: 'retry-turn', id: turn.id })} />}
             </TurnTranscript>
           </div>
@@ -344,83 +350,83 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
       </ScrollArea>
       </div>
       <div ref={writing} className="ptc-mobile-agent-composer">
-        {topic && <MobileAgentQueue topic={topic} model={model} mutationReason={mutationReason} dispatch={dispatch}
+        {topic && <MobileAgentQueue topic={topic} model={model} mutationReason={mutationReason} dispatch={dispatch} t={t}
           onEdit={id => { dispatch({ type: 'edit-queued', id }); composer.current?.focus(); }} />}
-        {!model.modelsAvailable && <div className="ptc-mobile-agent-recovery"><span>账号还没有可用模型。</span>
-          <Button actionId="agent.ai.recover" label="AI 设置" emphasis="secondary"
+        {!model.modelsAvailable && <div className="ptc-mobile-agent-recovery"><span>{t('mobile.agent.ui.surface.noModels')}</span>
+          <Button actionId="agent.ai.recover" label={t('mobile.agent.ui.surface.aiSettings')} emphasis="secondary"
             leading={<Icon iconId="settings" size={16} />} onActivate={() => show('ai')} /></div>}
-        {topic?.archived && <Button actionId="agent.topic.restore" label="恢复话题后继续" onActivate={() => dispatch({ type: 'archive-topic' })} />}
+        {topic?.archived && <Button actionId="agent.topic.restore" label={t('mobile.agent.ui.surface.restoreTopicContinue')} onActivate={() => dispatch({ type: 'archive-topic' })} />}
         {mobileAgentReadOnlyReason(topic) ? <p role="status" className="ptc-mobile-agent-secondary">
-          {mobileAgentReadOnlyReason(topic)}已有过程和成果仍可阅读。</p> : <FieldFrame appearance="composer">
+          {mobileAgentReadOnlyReason(topic)}{t('mobile.agent.ui.surface.readOnlyContinue')}</p> : <FieldFrame appearance="composer">
           {edit && <div className="ptc-mobile-agent-queue-edit">
-            <span>编辑排队请求</span>
-            <IconButton actionId={`agent.queue.remove.${edit.id}`} label="移除这条请求" iconId="delete" iconSize={14}
+            <span>{t('mobile.agent.ui.surface.editQueuedRequest')}</span>
+            <IconButton actionId={`agent.queue.remove.${edit.id}`} label={t('mobile.agent.ui.surface.removeRequest')} iconId="delete" iconSize={14}
               emphasis="quiet" density="compact" availability={unavailable(mutationReason)}
               onActivate={() => { dispatch({ type: 'remove-queued', id: edit.id }); composer.current?.focus(); }} />
-            <IconButton actionId="agent.queue.edit.cancel" label="取消编辑" iconId="close"
+            <IconButton actionId="agent.queue.edit.cancel" label={t('mobile.agent.ui.surface.cancelEdit')} iconId="close"
               iconSize={14} emphasis="quiet" density="compact"
               onActivate={() => { dispatch({ type: 'cancel-queue-edit' }); composer.current?.focus(); }} />
           </div>}
           {!!attachments.length && <div className="ptc-mobile-agent-attachments">{attachments.map(file =>
             <div key={file.id}><Icon iconId="file-text" size={16} /><span title={file.name}>{file.name}</span>
-              <small title={file.reason}>{file.status === 'ready' ? '就绪' : file.status === 'unknown' ? '待确认' : file.status === 'failed' ? '上传失败' : '上传中'}</small>
+              <small title={file.reason}>{file.status === 'ready' ? t('mobile.agent.ui.surface.attachmentReady') : file.status === 'unknown' ? t('mobile.agent.ui.surface.attachmentUnknown') : file.status === 'failed' ? t('mobile.agent.ui.surface.attachmentFailed') : t('mobile.agent.ui.surface.attachmentUploading')}</small>
               {(file.status === 'failed' || file.status === 'unknown') && <IconButton actionId={`agent.file.retry.${file.id}`}
-                label={file.status === 'unknown' ? '确认上传结果' : '重试上传'} iconId="rotate-ccw"
-                emphasis="quiet" availability={unavailable(file.retryBlocked ? file.reason || '请移除后重新选择。'
-                  : file.size > 10 * 1024 * 1024 ? '文件超过 10 MB，请移除后换一个小文件。' : '')}
+                label={file.status === 'unknown' ? t('mobile.agent.ui.surface.confirmUploadResult') : t('mobile.agent.ui.surface.retryUpload')} iconId="rotate-ccw"
+                emphasis="quiet" availability={unavailable(file.retryBlocked ? file.reason || t('mobile.agent.ui.reason.removeAndReselect')
+                  : file.size > 10 * 1024 * 1024 ? t('mobile.agent.ui.reason.fileTooLarge') : '')}
                 onActivate={() => dispatch({ type: 'retry-attachment', id: file.id })} />}
-              <IconButton actionId={`agent.file.remove.${file.id}`} label="移除附件" iconId="close" emphasis="quiet"
+              <IconButton actionId={`agent.file.remove.${file.id}`} label={t('mobile.agent.ui.surface.removeAttachment')} iconId="close" emphasis="quiet"
                 onActivate={() => dispatch({ type: 'remove-attachment', id: file.id })} />
             </div>)}</div>}
-          <TextArea ref={composer} aria-label="给 Agent 的请求" placeholder="给 Agent 一个目标…"
+          <TextArea ref={composer} aria-label={t('mobile.agent.ui.surface.requestAria')} placeholder={t('mobile.agent.ui.surface.composerPlaceholder')}
             value={draft} framing="embedded" minimumRows={2} maximumRows={4} autoGrow
             onValueChange={value => dispatch({ type: 'draft', value })} />
           <div className="ptc-mobile-agent-composer-actions">
             <Popover open={model.overlay.kind === 'attachments'} density="compact" appearance="glass"
               placement="top" gap={8}
-              label="添加附件" className="ptc-mobile-agent-attachment-popover"
+              label={t('mobile.agent.ui.surface.addAttachment')} className="ptc-mobile-agent-attachment-popover"
               onOpenChange={open => dispatch({ type: 'overlay', value: { kind: open ? 'attachments' : 'none' } })}
-              content={<div className="ptc-mobile-agent-attachment-actions" role="group" aria-label="附件选取">
-                {onPickMaterial ? <Button actionId="agent.picker.photo" label="照片" aria-label="选择照片"
+              content={<div className="ptc-mobile-agent-attachment-actions" role="group" aria-label={t('mobile.agent.ui.surface.attachmentPickerGroup')}>
+                {onPickMaterial ? <Button actionId="agent.picker.photo" label={t('mobile.agent.ui.surface.photo')} aria-label={t('mobile.agent.ui.surface.selectPhoto')}
                   leading={<Icon iconId="image" size={18} />} fullWidth contentAlign="start" emphasis="quiet"
                   availability={unavailable(mutationReason)} onActivate={() => onPickMaterial('photo_library')} />
-                  : <FilePickButton actionId="agent.picker.photo" label="照片" aria-label="选择照片"
+                  : <FilePickButton actionId="agent.picker.photo" label={t('mobile.agent.ui.surface.photo')} aria-label={t('mobile.agent.ui.surface.selectPhoto')}
                   leading={<Icon iconId="image" size={18} />} fullWidth contentAlign="start"
                   emphasis="quiet" multiple accept="image/*" onFiles={onFilesPicked} />}
-                <Button actionId="agent.picker.camera" label="拍照" leading={<Icon iconId="camera" size={18} />}
+                <Button actionId="agent.picker.camera" label={t('mobile.agent.ui.surface.camera')} leading={<Icon iconId="camera" size={18} />}
                   fullWidth contentAlign="start" emphasis="quiet"
-                  availability={unavailable(onPickMaterial ? mutationReason : '当前无法使用相机，请选择照片或文件。')}
+                  availability={unavailable(onPickMaterial ? mutationReason : t('mobile.agent.ui.reason.cameraUnavailable'))}
                   onActivate={() => onPickMaterial?.('camera')} />
-                {onPickMaterial ? <Button actionId="agent.picker.file" label="文件" aria-label="选择文件"
+                {onPickMaterial ? <Button actionId="agent.picker.file" label={t('mobile.agent.ui.surface.file')} aria-label={t('mobile.agent.ui.surface.selectFile')}
                   leading={<Icon iconId="file" size={18} />} fullWidth contentAlign="start" emphasis="quiet"
                   availability={unavailable(mutationReason)} onActivate={() => onPickMaterial('document')} />
-                  : <FilePickButton actionId="agent.picker.file" label="文件" aria-label="选择文件"
+                  : <FilePickButton actionId="agent.picker.file" label={t('mobile.agent.ui.surface.file')} aria-label={t('mobile.agent.ui.surface.selectFile')}
                   leading={<Icon iconId="file" size={18} />} fullWidth contentAlign="start"
                   emphasis="quiet" multiple onFiles={onFilesPicked} />}
               </div>}>
-              <IconButton actionId="agent.attach" label="添加附件" iconId="plus" iconSize={16}
+              <IconButton actionId="agent.attach" label={t('mobile.agent.ui.surface.addAttachment')} iconId="plus" iconSize={16}
                 emphasis="quiet" appearance="composer" density="compact" />
             </Popover>
-            <ModelPicker model={model} value={modelId} onSelect={value => dispatch({ type: 'model', value })} />
+            <ModelPicker model={model} value={modelId} onSelect={value => dispatch({ type: 'model', value })} t={t} />
             {running && !edit && <Popover open={stopChoiceOpen} density="compact" appearance="glass"
-              placement="top" gap={8} label="停止工作" className="ptc-mobile-agent-stop-popover"
+              placement="top" gap={8} label={t('mobile.agent.ui.surface.stopTitle')} className="ptc-mobile-agent-stop-popover"
               onOpenChange={open => setStopChoice(open && topic ? { topicId: topic.id, turnId: running.id,
                 actorId: model.actor.id, generation: model.actor.generation } : null)}
-              content={<div className="ptc-mobile-agent-stop-actions" role="group" aria-label="停止范围">
+              content={<div className="ptc-mobile-agent-stop-actions" role="group" aria-label={t('mobile.agent.ui.surface.stopScopeAria')}>
                 <Button actionId="agent.stop.current" emphasis="quiet" fullWidth contentAlign="start"
                   onActivate={() => confirmStop('current')}>
-                  <span><strong>停止本轮</strong><small>{topic?.queued.length ? '确认停止后，继续下一条排队请求' : '保留已产生的内容'}</small></span>
+                  <span><strong>{t('mobile.agent.ui.surface.stopCurrent')}</strong><small>{topic?.queued.length ? t('mobile.agent.ui.surface.stopCurrentQueuedHint') : t('mobile.agent.ui.surface.stopCurrentKeepHint')}</small></span>
                 </Button>
                 <Button actionId="agent.stop.all" emphasis="quiet" fullWidth contentAlign="start"
                   onActivate={() => confirmStop('all')}>
-                  <span><strong>停止全部</strong><small>停止本轮，暂停本话题队列</small></span>
+                  <span><strong>{t('mobile.agent.ui.surface.stopAll')}</strong><small>{t('mobile.agent.ui.surface.stopAllHint')}</small></span>
                 </Button>
               </div>}>
-              <IconButton actionId="agent.stop" label={stopping ? '正在确认停止' : '停止当前工作'}
+              <IconButton actionId="agent.stop" label={stopping ? t('mobile.agent.ui.surface.stopConfirming') : t('mobile.agent.ui.surface.stopCurrentWork')}
                 iconId="square" iconSize={14} emphasis="quiet" appearance="composer" density="compact"
-                availability={unavailable(mutationReason || (stopping ? '等待执行端确认停止。' : ''))} />
+                availability={unavailable(mutationReason || (stopping ? t('mobile.agent.ui.reason.waitingStopConfirm') : ''))} />
             </Popover>}
-            <IconButton actionId={edit ? 'agent.queue.edit.save' : 'agent.send'} label={edit ? '保存请求' : '发送'}
+            <IconButton actionId={edit ? 'agent.queue.edit.save' : 'agent.send'} label={edit ? t('mobile.agent.ui.surface.saveRequest') : t('mobile.agent.ui.common.send')}
               iconId={edit ? 'check' : 'send'} iconSize={16} emphasis="primary" appearance="composer" density="compact"
               availability={unavailable(sendReason)} onActivate={() => dispatch({ type: 'send' })} />
           </div>
@@ -436,12 +442,13 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
     }}>
     {body}
     {notice && !(model.overlay.kind === 'new-agent' && model.error) && <div className="ptc-mobile-agent-notice" role={model.error ? 'alert' : 'status'}>{notice}
-      <IconButton actionId="agent.notice.close" iconId="close" label="关闭提示" emphasis="quiet"
+      <IconButton actionId="agent.notice.close" iconId="close" label={t('mobile.agent.ui.surface.closeNotice')} emphasis="quiet"
         onActivate={() => dispatch({ type: 'notice', value: '' })} /></div>}
     <MobileAgentLayers model={model} dispatch={action => {
       forkFocus.current = action.type === 'message-action' && action.intent === 'fork' ? action : null;
       dispatch(action);
     }}
+      t={t}
       returnFocus={() => {
         const processTrigger = processFocus.current;
         processFocus.current = null;
@@ -454,6 +461,6 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
           && model.actor.id === request.actorId && model.actor.generation === request.generation
           ? composer.current : null;
       }}
-      modelPicker={<ModelPicker model={model} value={model.defaultModel} onSelect={value => dispatch({ type: 'default-model', value })} />} />
+      modelPicker={<ModelPicker model={model} value={model.defaultModel} onSelect={value => dispatch({ type: 'default-model', value })} t={t} />} />
   </section>;
 }

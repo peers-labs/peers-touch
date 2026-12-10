@@ -1,5 +1,17 @@
 import { MobileAgentSurface } from '@peers-touch/ui-composite';
-import type { MobileAgentAction, MobileAgentModel } from '@peers-touch/ui-composite';
+import type { CompositeTranslate, MobileAgentAction, MobileAgentModel } from '@peers-touch/ui-composite';
+import zhCommon from '../../../../../locales/zh-CN/common.json';
+
+// The mobile chat prototype keeps its Chinese presentation; the production host
+// injects the active-locale translator instead.
+const prototypeTranslate: CompositeTranslate = (key, options) => {
+  const value = (zhCommon as unknown as Record<string, string>)[key] ?? key;
+  if (!options) return value;
+  return Object.entries(options).reduce(
+    (next, [name, replacement]) => next.split(`{{${name}}}`).join(String(replacement)),
+    value,
+  );
+};
 
 /** Prototype data/actions only. The whole presentation has one shared owner. */
 export function AgentScreen({ model, dispatch, onFilesPicked }: {
@@ -15,5 +27,5 @@ export function AgentScreen({ model, dispatch, onFilesPicked }: {
     })),
   })) };
   return <MobileAgentSurface model={sampleModel} dispatch={action => dispatch(action.type === 'answer-draft'
-    ? { type: 'field', field: 'answerDraft', value: action.value } : action)} onFilesPicked={onFilesPicked} />;
+    ? { type: 'field', field: 'answerDraft', value: action.value } : action)} onFilesPicked={onFilesPicked} t={prototypeTranslate} />;
 }
