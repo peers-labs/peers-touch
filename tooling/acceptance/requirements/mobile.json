@@ -1,0 +1,683 @@
+{
+  "schemaVersion": "1.0",
+  "domain": "mobile",
+  "importedAt": "2026-12-10",
+  "requirements": [
+    {
+      "id": "requirement.mobile.first-login-builtin-agent-account-isolation",
+      "title": "V01 首次登录取得小派且两个账号各自独立",
+      "domain": "mobile",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "functional",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V01",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-mobile-directory",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "首次登录取得内置“小派”，两个账号各自独立。",
+        "iOS 与 Android 均可安装当前 master 源码包并登录两个 disposable Actor。",
+        "Agent 目录只看到归属当前 Actor 的唯一内置 Peer/Agent。",
+        "同时进入、撤权、切 Station 等仍待覆盖，目录脚本仅有子集。"
+      ],
+      "links": {
+        "journeyIds": [
+          "mobile_agent_journey"
+        ]
+      }
+    },
+    {
+      "id": "requirement.mobile.four-entries-empty-topic-cancel-draft",
+      "title": "V02 四入口、选 Agent、新建空话题、取消与返回草稿",
+      "domain": "mobile",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "functional",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V02",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-mobile-directory",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "四个一级入口真实可见、可点击。",
+        "新建 Task 后取消：不得创建 Conversation。",
+        "选择 Peer 创建空话题：不得出现伪造回答。",
+        "输入未发送草稿后返回，再从 Tasks 进入同一话题，草稿仍在。",
+        "Station readback 确认同一 Conversation ID，且草稿没有变成 Station message。",
+        "只读/停用/离线与完整最近话题仍待补。"
+      ],
+      "links": {
+        "journeyIds": [
+          "mobile_agent_journey"
+        ]
+      }
+    },
+    {
+      "id": "requirement.mobile.real-model-streaming-history-recovery",
+      "title": "V03 真实模型选择、连续流式回答、历史恢复、失败与重试",
+      "domain": "mobile",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "functional",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V03",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-mobile-turns",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "真实模型目录选择、默认/Topic model override、真实流式回答。",
+        "重开页面后同一 Turn/message/历史从 Station 读回。",
+        "无模型、模型失败、重复提交、未知结果时不丢草稿、不伪造成功。",
+        "无模型、失败、重复提交、重试场景需补齐，Turn 脚本仅有模型/历史子集。"
+      ],
+      "links": {
+        "journeyIds": [
+          "mobile_turns_native"
+        ]
+      }
+    },
+    {
+      "id": "requirement.mobile.queue-edit-order",
+      "title": "V04 工作中自然发送进入 FIFO，队列可编辑/移除/排序/暂停恢复",
+      "domain": "mobile",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "functional",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V04",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-mobile-turns",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "工作中自然发送进入 FIFO。",
+        "队列可编辑、移除、排序、暂停/恢复，稳定 ID/revision。",
+        "完整请求/附件/模型、移除/顺序、容量、版本冲突与并发 promotion 待证明。"
+      ],
+      "links": {
+        "journeyIds": [
+          "mobile_turns_native"
+        ]
+      }
+    },
+    {
+      "id": "requirement.mobile.stop-current-stop-all-run-now",
+      "title": "V05 停止本轮/全部、立即执行与部分结果保留的终态一致性",
+      "domain": "mobile",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "reliability",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V05",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-mobile-turns",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "Stop current 后读回原 cancel terminal；部分结果保留；下一条按队列继续。",
+        "Stop all 后明确暂停，不删除已接受请求；显式恢复后继续。",
+        "Run now 经过取消屏障并提升所选 entry，不能前端先标 stopped。",
+        "跨端竞争、丢回包、工具晚结果和终态一致性待证明。"
+      ],
+      "links": {
+        "journeyIds": [
+          "mobile_turns_native"
+        ]
+      }
+    },
+    {
+      "id": "requirement.mobile.turn-clarification-approval-dual-decision",
+      "title": "V06 同一 Turn 澄清与允许/拒绝审批的幂等和双端竞争裁决",
+      "domain": "mobile",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "security",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V06",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-mobile-turns",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "同一 Turn clarification 可恢复，revision/hash/idempotency 正确。",
+        "普通 Agent 创建审批：模型提议 → 参数预览 → 允许/拒绝 → 原对象回读。",
+        "审批拒绝不产生 Agent/Conversation 副作用。",
+        "手机/电脑同时决定同一审批时只接受一个有效结果。",
+        "丢回包、乱序、晚到 ToolCall/SDK callback 不覆盖新 scope。",
+        "手机/电脑同时决定及其他写操作待补。"
+      ],
+      "links": {
+        "journeyIds": [
+          "mobile_turns_native"
+        ]
+      }
+    },
+    {
+      "id": "requirement.mobile.photo-camera-file-upload-model-read",
+      "title": "V07 照片/拍照/文件上传、拒权失败保留与真实模型读图",
+      "domain": "mobile",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "media",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V07",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-media-artifacts",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "A5：每个媒体方向打开原 OS 照片 picker；取消后原草稿保留、无新增附件；重选并发送后接收端显示并解码图片。",
+        "A6：真实麦克风录音、发送、接收播放；播放时间推进，附件身份一致；不能用注入音频替代。",
+        "P1-B：拒权、上传失败、未知结果保留文本和 staged ref。",
+        "真实照片上传后，具备 image-input 的模型能读取图中随机数字/内容。",
+        "校验附件 size、SHA-256、MIME、OSS ref、Conversation 授权范围。",
+        "系统 selector 尚待运行校准，相机、其他文件格式、权限恢复后重开 staged ref 仍需补测。"
+      ],
+      "links": {
+        "journeyIds": [
+          "mobile_agent_journey"
+        ]
+      }
+    },
+    {
+      "id": "requirement.mobile.artifact-version-byte-save-share",
+      "title": "V08 确切成果版本、真实字节、原生保存/分享与来源回跳",
+      "domain": "mobile",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "media",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V08",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-media-artifacts",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "打开确切成果版本；v1/v2 Artifact/Version 字节精确，Segmented 版本切换正确。",
+        "原生 Save 后读回真实字节；系统分享面板呈现/取消正确。",
+        "真实模型生成文件、来源回跳、不可达文件、来源删除与外部分享接收仍待证明。"
+      ],
+      "links": {
+        "journeyIds": [
+          "mobile_agent_journey"
+        ]
+      }
+    },
+    {
+      "id": "requirement.mobile.background-kill-reopen-cursor-reconcile",
+      "title": "V09 锁屏/断网/杀进程/重开/后台恢复与双 cursor reconcile",
+      "domain": "mobile",
+      "priority": "P2",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "recovery",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V09",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P2-V09",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "锁屏、断网、杀进程、重开、后台恢复后，两个 cursor reconcile。",
+        "同 Conversation/Turn 不重复写。",
+        "目录只覆盖草稿返回；其余原生操作与身份/游标/未决命令恢复待补。"
+      ]
+    },
+    {
+      "id": "requirement.mobile.conversation-agent-rename-archive-delete-cas",
+      "title": "V10 对话/Agent 创建调整、改名、归档恢复、删除预览与 CAS 冲突",
+      "domain": "mobile",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V10",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P2-V10",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-mobile-directory",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "Agent/Conversation 改名、归档恢复、删除预览。",
+        "CAS 冲突保留输入；活动工作不被暗删。",
+        "原生表单创建普通 Agent 后，名称、用途、Agent ID、version 与 Station 原对象一致，且不额外创建 Conversation。",
+        "更新、删除、话题管理和冲突需补。"
+      ]
+    },
+    {
+      "id": "requirement.mobile.global-search-pin-reorder-persistence",
+      "title": "V11 全局搜索、精确 message locator、Pin/Unpin、拖动排序与重启保持",
+      "domain": "mobile",
+      "priority": "P2",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V11",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P2-V11",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "全局搜索跨 Agent/归档。",
+        "精确 message locator 可定位。",
+        "Pin/Unpin、拖动顺序、重启后保持。",
+        "目录/Turn 脚本未完整覆盖，需补实际操作。"
+      ]
+    },
+    {
+      "id": "requirement.mobile.skill-mcp-knowledge-memory-bindings",
+      "title": "V12 Skill/MCP/Knowledge/Memory 预览、授权、绑定、版本冲突、撤权与私有隔离",
+      "domain": "mobile",
+      "priority": "P2",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V12",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P2-V12",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "Skill/MCP/Knowledge/Memory 的预览、授权、绑定、版本冲突、撤权和私有库隔离逐项实际跑。",
+        "原服务接线已有，但不能把接线存在当作已验证。"
+      ]
+    },
+    {
+      "id": "requirement.mobile.reminder-scheduled-task-lifecycle",
+      "title": "V13 提醒/计划任务创建、调整、暂停恢复、取消、执行历史与下次时间",
+      "domain": "mobile",
+      "priority": "P2",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V13",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P2-V13",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "提醒/计划任务创建、查询、调整、暂停/恢复、取消、执行历史。",
+        "核对原对象与下次执行时间正确。"
+      ]
+    },
+    {
+      "id": "requirement.mobile.execution-record-controlled-view-no-shell",
+      "title": "V14 手机受控查看文件/Browser/Terminal 执行记录且不获得通用 shell",
+      "domain": "mobile",
+      "priority": "P2",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V14",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P2-V14",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "文件/Browser/Terminal 执行记录在手机端受控查看。",
+        "手机不获得通用 shell。",
+        "电脑离线不切换执行落点。",
+        "需按可用执行端与权限实际跑。"
+      ]
+    },
+    {
+      "id": "requirement.mobile.platform-capability-scope-acceptance",
+      "title": "V15 消息/Social/文件/Applet/设置/剪贴板按真实暴露 scope 验收",
+      "domain": "mobile",
+      "priority": "P2",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "mobile-v",
+          "id": "V15",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P2-V15",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "消息/Social/文件/Applet/设置/剪贴板等平台能力按真实暴露 scope 逐项列清并运行。",
+        "不能将目录能力清单当作已验证。"
+      ]
+    },
+    {
+      "id": "requirement.mobile.ux-layout-a11y-i18n",
+      "title": "MA-A09 多尺寸/短屏/横屏/键盘/主题/字号与 VoiceOver/TalkBack、i18n",
+      "domain": "mobile",
+      "priority": "P2",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "ux-layout",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "other",
+          "id": "MA-A09",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P2-ux-a11y-i18n",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "320/390/430px、短屏、横屏、软键盘、长模型名/文件名、字号放大、深浅主题均验证。",
+        "无横向溢出、键盘不遮主按钮、44px 触控目标、关闭浮层恢复焦点。",
+        "VoiceOver/TalkBack、reduced motion、焦点顺序和状态可读。",
+        "所有用户可见文案走 i18n，不出现 raw key 或硬编码中英文。",
+        "原型检查不能替代 native 检查；实际触控与辅助技术待运行。"
+      ]
+    },
+    {
+      "id": "requirement.mobile.account-isolation-callback-revocation",
+      "title": "MA-A10 账号隔离、旧回调拒绝与撤权即时生效",
+      "domain": "mobile",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "other",
+          "id": "MA-A10",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P0-device-recovery-identity",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "账号隔离、旧回调拒绝、撤权即时生效。",
+        "目录仅覆盖首次 builtin 与私有对象读取子集；完整范围待补。",
+        "两账号各自的 Agent、记忆、任务、会话不混用。"
+      ]
+    },
+    {
+      "id": "requirement.mobile.cross-device-agent-competition",
+      "title": "跨端 Agent 同对象、竞相审批、队列竞争与断线继续联合验证",
+      "domain": "mobile",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "ios",
+        "android",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "other",
+          "id": "PAUSED-cross-device-agent",
+          "doc": "PAUSED-CHECKLIST.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-mobile-turns",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "手机/电脑同对象、竞相审批、队列竞争、断线与继续必须做跨端联合操作。",
+        "两个 Mobile 脚本和独立 Desktop 脚本不能单独替代跨端联合操作。",
+        "手机/电脑同时决定同一审批时只接受一个有效结果。"
+      ]
+    },
+    {
+      "id": "requirement.mobile.android-ios-call-permission-runtime",
+      "title": "Android/iOS 真实系统权限弹窗下的通话授权、拒绝与硬件 track 一致性",
+      "domain": "mobile",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "permission",
+      "platforms": [
+        "android",
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P0-call-permission",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "在真实 Android AVD 与 iOS 设备/模拟器上触发系统麦克风/摄像头权限弹窗，验证拒绝、授权与再次进入的行为。",
+        "授权后可以进入真实语音/视频通话，麦克风静音、摄像头开关和真实 track 状态一致。",
+        "麦克风/摄像头不存在、被占用或设备不可用时提示设备不可用；不崩溃、不留下通话卡片。",
+        "群通话失败卡片在移动端点挂断/关闭后立即消失并清空 participants/controls；清理中离开最终回到 idle。",
+        "结束后 track 停止、摄像头灯熄灭、无残留 call process/lease。"
+      ],
+      "notes": "共享文案顺序与状态机契约见 requirement.chat.call-permission-copy-order-and-failure-card；macOS TCC 真实设置见 requirement.chat.macos-tcc-real-system-settings。"
+    },
+    {
+      "id": "requirement.mobile.pr2-fixed-regression-guardrails",
+      "title": "PR2 已修复项的回归护栏：剪贴板不可变版本、资源身份、空请求、真实 Provider、稳定 Actor",
+      "domain": "mobile",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "other",
+          "id": "PR2-fixed-targeted-regressions",
+          "doc": "PAUSED-CHECKLIST.md"
+        }
+      ],
+      "assertions": [
+        "剪贴板不可变版本修复保持有效。",
+        "Station reset 资源身份与 Suite 源码摘要校验保持有效。",
+        "空 protobuf Agent 请求被正确处理。",
+        "真实 Provider 准备路径不被假 provider 替代。",
+        "跨 Gate 稳定 Actor 身份保持，不随机覆盖。",
+        "这些修复只完成针对性源码回归，不能替代当前源码原生业务 PASS。"
+      ]
+    }
+  ]
+}

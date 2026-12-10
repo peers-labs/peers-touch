@@ -1,0 +1,159 @@
+syntax = "proto3";
+
+package peers.provider_plugin.v1;
+option go_package = "github.com/peers-labs/peers-touch/packages/sdk/go/provider/v1;providerv1";
+
+// Independent of Station persistence, conversations and tool executors.
+message Credential {
+  string kind = 1;
+  string value = 2;
+  map<string, string> fields = 3;
+  int64 expires_at = 4; // Unix seconds; zero means the source has no known expiry.
+}
+// The host retains the source; an exchange never replaces it.
+message DerivedCredential {
+  Credential credential = 1;
+  int64 expires_at = 2;
+}
+message CredentialCacheEntry {
+  string source_version = 1;
+  string plugin_version = 2;
+  string endpoint = 3;
+  DerivedCredential derived = 4;
+}
+message CredentialState {
+  Credential source = 1;
+  repeated CredentialCacheEntry derived = 2;
+}
+message Connection {
+  string provider_id = 1;
+  string record_id = 2;
+  string config_version = 3;
+  string base_url = 4;
+  map<string, string> config = 5;
+  Credential credential = 6;
+  DerivedCredential derived = 7; // Only the matching source/adapter/endpoint cache.
+}
+message Model {
+  string id = 1;
+  string display_name = 2;
+  string type = 3;
+  int32 context_window = 4;
+  repeated string capabilities = 5;
+  repeated string protocols = 6; // openai (Chat Completions), responses, anthropic, ollama
+}
+message DescribeRequest { uint32 protocol = 1; }
+message DescribeResponse {
+  uint32 protocol = 1;
+  string plugin_id = 2;
+  string version = 3;
+  string name = 4;
+  repeated Model models = 5;
+  string kind = 6; // http; complete native Agents use the Runtime SDK.
+  repeated string capabilities = 7;
+  reserved 8;
+  reserved "backend_protocols";
+}
+message ConnectRequest { Connection connection = 1; }
+message ConnectResponse {
+  bool ready = 1;
+  DerivedCredential exchange = 2;
+}
+message ListModelsRequest { Connection connection = 1; }
+message ListModelsResponse {
+  repeated Model models = 1;
+  DerivedCredential exchange = 2;
+}
+message Attachment {
+  string id = 1;
+  string name = 2;
+  string mime_type = 3;
+  bytes data = 4;
+}
+message ToolCall {
+  string id = 1;
+  string name = 2;
+  string arguments = 3;
+}
+message Message {
+  string role = 1;
+  string content = 2;
+  repeated ToolCall tool_calls = 3;
+  string tool_call_id = 4;
+}
+message Tool {
+  string name = 1;
+  string description = 2;
+  string parameters_json = 3;
+}
+message GenerateRequest {
+  string request_id = 1;
+  Connection connection = 2;
+  string model = 3;
+  string system_prompt = 4;
+  repeated Message messages = 5;
+  repeated Attachment attachments = 6;
+  repeated Tool tools = 7;
+  int32 max_output_tokens = 8;
+  string thinking_mode = 9;
+  string effort = 10;
+  bool stream = 11;
+  string protocol = 12;
+  reserved 13;
+  reserved "cli";
+}
+message StreamEvent {
+  string request_id = 1;
+  uint64 sequence = 2;
+  string type = 3; // text_delta, reasoning_delta, tool_call_delta
+  string content = 4;
+  ToolCall tool_call = 5;
+}
+message Usage {
+  int64 input_tokens = 1;
+  int64 output_tokens = 2;
+  double billed_money = 3;
+  string billing_source = 4;
+  string billing_currency = 5;
+  bool cache_hit = 6;
+}
+message ProviderError {
+  string kind = 1; // invalid_request, unauthorized, rate_limit, unavailable, internal, cancelled
+  string message = 2; // bounded, credential-free diagnostic
+  bool retryable = 3;
+}
+message GenerateResponse {
+  string content = 1;
+  repeated ToolCall tool_calls = 2;
+  string model = 3;
+  string finish_reason = 4;
+  Usage usage = 5;
+  ProviderError error = 6;
+  DerivedCredential exchange = 7;
+}
+message CancelRequest { string request_id = 1; }
+// True means the active request was signalled, not that an uncooperative
+// backend has already released its resources. Host deadlines remain binding.
+message CancelResponse { bool cancelled = 1; }
+
+// PPL-D11 startup enrollment. The plugin calls the host reverse method
+// "plugin.enroll" over the same stdio peer before any provider.* business
+// method is served. The token is the one-time-delivered generation secret
+// (ppet1_...); it travels only on this private pipe, never in argv.
+message PluginEnrollRequest {
+  string token = 1;
+  string plugin_id = 2;
+  string version = 3;
+  // Plugin-generated random nonce for structured-log correlation only;
+  // v1 does not persist it or use it for replay rejection on stdio.
+  string instance_nonce = 4;
+  int32 sdk_protocol = 5;
+}
+message PluginEnrollResponse {
+  // v1 equals the server-side token_id that identifies the credential
+  // generation (stable across crash/restart re-enrolls).
+  string enrollment_id = 1;
+  string installation_id = 2;
+  string config_version = 3;
+  int64 heartbeat_seconds = 4;
+}

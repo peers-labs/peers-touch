@@ -42,6 +42,10 @@ without replacing Product/Client semantics or independent judgment.
 | CER-D05 | Non-weighted material-delta priority | accepted |
 | CER-D06 | Reviewed proposal-only Target Contract projection | accepted |
 | CER-D07 | Blind A/B required for framework value | accepted |
+| EDX-EVT-D01 | Closed trigger union at the existing owner | accepted |
+| EDX-EVT-D02 | Source-bound causal occurrences and publication guards | accepted |
+| EDX-EVT-D03 | Full phase trace and activation-based cost | accepted |
+| EDX-EVT-D04 | Independent acceptance and atomic owner integration | accepted |
 
 ---
 
@@ -822,3 +826,262 @@ authors.
 
 Positive: value claims remain honest. Negative: implementation completion and
 framework promotion are separate milestones.
+
+## EDX-EVT-D01: Closed Trigger Union At The Existing Owner
+
+**Status**: accepted
+**Date**: 2026-12-09
+**Owner**: Experience Design
+
+### Context
+
+The verified limitations and upstream source ledger are in
+[design.md section 12](./design.md#12-proposed-event-aware-transition-binding).
+One real activation is currently represented either as a direct result that
+hides pending or as multiple action-bearing edges. Automatic permission
+publication has no truthful action-bearing edge.
+
+### Decision
+
+Retain the exact synchronous Transition and synchronous-only JourneyEdge
+arm. Add mutually exclusive start, completion and external-event arms under
+the same canonical owner. In a Case-bound event-aware Reasoning graph, every
+behavior edge, including the synchronous arm, requires `caseTransitionId`
+and a consistent global canonical state/identity/pending/outcome map.
+The same result uses the closed `case-journey-graph` arm with one actual root
+per verified Case Journey, not one synthetic entry shared by disjoint starts.
+The root inventory and full state/transition/outcome coverage are total.
+Independent empty live/guard initialization and Journey-owned paths prevent
+cross-root completion/recovery. No aggregate action or user Journey is added.
+Field sets, identity and accepted-source requirements are defined once in
+[data-model.md section 18](./data-model.md#18-proposed-event-aware-case-contract)
+and projected into [review-result.md section 15](./review-result.md#15-proposed-event-aware-reasoning-projection).
+An extended arm requires explicit source-backed Product/Client semantics;
+rubric text and a candidate control name cannot supply them.
+
+### Rationale
+
+Explicit source-owned arms preserve genuine synchronous actions while making
+pending, conditional settlement and independent publication representable.
+Canonical mapping prevents a mixed Reasoning graph from bypassing that model.
+
+### Alternatives Considered
+
+Adding dummy passive buttons, marking Retry non-mutating, or filtering pending
+from the trace is rejected: it changes the expressed product behavior.
+Allowing an optional action ID without a closed trigger is rejected: it permits
+ownerless effects and ambiguous cost. Replacing every valid synchronous edge
+with an asynchronous wrapper is rejected: a genuine atomic action is a
+different valid arm, not legacy debt.
+An unmapped synchronous edge inside a mixed graph is rejected: otherwise a
+Retry shortcut can evade the canonical pending/completion lifecycle.
+Collapsing nine full149 entries, leaving other components unreachable, or
+inventing linking controls is rejected. A separate admitted Case/report per
+component would narrow the existing boundary and is also rejected.
+
+### Consequences
+
+One model represents both legitimate action forms. Every direct graph
+consumer must dispatch on the closed arm and cover the whole Case inventory.
+
+## EDX-EVT-D02: Causal Occurrences, Not Control-ID Deduplication
+
+**Status**: accepted
+**Date**: 2026-12-09
+**Owner**: Experience Design
+
+### Context
+
+Control IDs cannot distinguish repeated executions, and ordinary graph
+reachability cannot establish current callback identity or publication freshness.
+
+### Decision
+
+Each traversal of an action-start edge creates one fresh proof-local token.
+Its named completion must have a live start on all paths reaching its source,
+then satisfy source-backed applicability guards, match that start's identity
+and consume its token. Concurrent duplicate activation of that
+start is invalid. A later genuine activation creates a new token even when
+the control and source edge are unchanged. No completion initiates an effect.
+Publication uses the source-backed captured-epoch equality policy in the
+data model. Capture and current epoch remain distinct: equal-current replies
+publish, superseded replies retain facts, and foreign-generation callbacks
+neither publish nor consume a successor. Authorize publication retains its
+permission epoch; background publication advances it as the source does.
+No fictional `r+1` reply revision is introduced.
+
+### Rationale
+
+Finite guarded applicability is part of the configuration, not prose:
+source-backed capture/update steps establish equal-current or superseded
+classes, and only satisfiable outcomes count as routes. Generation end ends
+the old lineage. The original configuration budgets include every guard
+valuation and internal capture/update closure.
+
+### Alternatives Considered
+
+Control-ID deduplication is rejected because it undercharges a second Retry.
+Checking only existence, one selected path, or ordinary state dominance is
+rejected because a bypass, duplicate completion or foreign live scope can
+still reach the result. A runtime event service is rejected: this is a pure
+design-time proof.
+An owner-monotonic response-revision policy is not retained as an unsupported
+generic arm. It is a different mechanism requiring its own accepted source
+contract. Comparing permission reply revision as strictly newer, or assigning
+arbitrary guard values to obtain coverage, is rejected.
+
+### Consequences
+
+All-path causal integrity requires bounded configuration exploration and
+explicit source-possible conditional outcomes, not a liveness guarantee.
+
+## EDX-EVT-D03: Full Phase Trace And Activation-Based Cost
+
+**Status**: accepted
+**Date**: 2026-12-09
+**Owner**: Experience Design
+
+### Context
+
+Action-only cost and ordering count a passive completion as another activation
+or erase its visible phase. Repeated genuine activations cannot be deduplicated.
+
+### Decision
+
+Keep every pending, completion and conditional return in the state trace.
+Apply action commitment, decision and action-interruption costs once per
+activation traversal. Count actual context changes on all edges; a passive
+OS-return event is not free of context merely because it is not a button.
+Recovery debt examines every reachable outcome for each initiating effect.
+Off-path new effects remain blocking. Completion is exempt from a *new*
+mutation charge only after causal validation, never by its label.
+
+### Rationale
+
+Reasoning ranks by shortest activation distance, then causal phase distance
+before the existing explicit/source/ID ties. Synchronous-only graph ordering
+is unchanged. The graph and proof budgets are specified in the data model.
+Ranking settles minimum distances after canonical causal/guard validation;
+first FIFO discovery is not final for mixed weighted paths. Source-only guard
+steps are finite zero-distance closure, not visible transitions or priority.
+Per-root distances start at `(0, 0)` and the validated union receives global
+ordinals through the existing tie rules. No root-array/Journey weight or
+combined chronology is invented. All graph/start/configuration bounds apply
+to the total Case-bound result, not multiplied per root.
+
+### Alternatives Considered
+
+Blindly charging every edge is rejected because it charges completion twice.
+Deduplicating action IDs or assigning arbitrary zero-cost labels is rejected
+because it can conceal real effects. Removing intermediate states to preserve
+old costs is rejected because it falsifies lifecycle.
+
+### Consequences
+
+Truthful costs and causal priority require accepted event traces and full
+recovery chains. Reachability is not a liveness guarantee.
+
+## EDX-EVT-D04: Independent Acceptance And Atomic Owner Integration
+
+**Status**: accepted
+**Date**: 2026-12-09
+**Owner**: Experience Design
+
+### Context
+
+Schema, source verification and nested consumers must agree on one current
+Case identity. Independent architecture acceptance is distinct from product proof.
+
+### Decision
+
+The original independent final review accepted the exact six-document revision
+on 2026-12-09, architecture-only. The existing registry now projects these
+accepted decision IDs; that projection cannot advertise product or runtime
+proof. Update live consumers and schemas in the same
+implementation, preserve legitimate synchronous cases, and keep historical
+holdout bytes/results/snapshots immutable.
+The existing SourceFence owns the explicit opaque verified-context API:
+structural parse -> linked repository/package/Case/source verification ->
+pure Case/every-edge Reasoning causal validation -> ranking -> independent
+decision/receipt -> fresh-context final admission. Every live loader,
+evaluator, CLI, calibration, current holdout and comparative-Peers consumer
+receives that context. SourceFence cannot pre-rank; pure validators cannot
+import it or perform IO. Missing or wrong context fails closed, including
+standalone event `review-validate`, which uses the existing explicit inputs.
+Root-aware loading, total Case-to-Reasoning coverage, per-root causality,
+global ordering and whole-Case decision/admission are part of that atomic
+integration. The new rooting contract does not split or admit full149 parts.
+
+### Rationale
+
+Original authority assertions and exact observed L3/L4 matching are retained.
+The new arm does not grant cancellation, TCC permission, prototype admission
+or a `requiredFor` waiver. Full149 stays intact and blocked until its own
+original requirements are proven.
+
+### Alternatives Considered
+
+A PR7-only evaluator/Case exception, a new approval workflow, and mass
+historical migration are rejected.
+Ambient current-Case state, caller-assembled contexts, a validator/SourceFence
+cycle and context-free nested receipt/admission validation are also rejected.
+
+### Consequences
+
+One owner preserves honest evidence. All current callers must integrate
+atomically; accepting
+infrastructure architecture alone does not admit PR7.
+Registry timing and the exact impacted consumers are in
+[integration.md section 11](./integration.md#11-proposed-event-binding-integration).
+
+The immutable acceptance report and JSON are
+`event-design-independent-final-review.md` /
+`event-design-independent-final-review.json`; their exact original digests
+are recorded in the module README. Source implementation, independent
+implementation review and original product/authority evidence remain distinct.
+
+### D01/D02/D04 Source-Model Amendment
+
+**Status**: accepted architecture amendment, 2026-12-10.
+The same original reviewer accepted the exact ready `537795fb...` revision
+and immediate-task source interpretation in
+`event-correction-independent-rereview.md/.json`.
+This is a correction to the existing decisions, not a new decision family.
+
+**Context.** Reconcile captures task and permission epochs separately and
+uses them for distinct facts/diagnostic updates. Authorize's current-only
+error publishes no permission facts. The accepted single-channel shape and
+unguarded `none` rule cannot represent those source branches. A delayed raw
+read class is also not a fixed pending/settled presentation.
+
+**Decision.** Use the exact [data model section 19](./data-model.md#19-delivery-and-independent-fence-correction).
+Replace the newly introduced singular event fields with one plural channel
+model. Preserve the established synchronous shape. A source-backed `none`
+diagnostic can be equality guarded and retain the epoch. Raw input identity
+maps explicitly to the current state's strict outcome kind/meaning; no
+implicit reinterpretation or relaxed destination is allowed.
+An immediate capture-free external handler applies its source-bound advance
+with accepted payload/scope and visible delivery atomically. It cannot invent
+a task capture or an interleavable reader.
+
+**Rationale.** One read has two independently changing captured fences. A task
+advance must not discard device facts, and a permission advance must not
+pretend to be the task diagnostic guard. Incoming raw classes are sampled
+from the contract, not from whichever output edge happens to exist.
+
+**Alternatives rejected.** Label errors permission publication; remove error
+guards; combine task/permission into one epoch; infer contextual outcomes
+from names; retain pending outcomes after their occurrence settles; add a
+single-channel fallback; drop stale/terminal states to obtain proof; increase
+limits. Each changes source semantics or hides missing coverage.
+
+**Consequences.** Channel groups and raw projections require more explicit
+authoring and bounded configurations. A genuinely too-complex or incomplete
+Case still rejects. Source attribution requires independent review and is
+not proven by hashes alone. Every existing live boundary must integrate in
+the same change, while historical addressed bytes and all original evidence
+requirements remain unchanged.
+
+**Review condition.** An accepted source with a different capture, diagnostic,
+or presentation mechanism requires another explicitly reviewed correction;
+this amendment is not a generic permission to invent predicates.

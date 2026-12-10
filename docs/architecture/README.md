@@ -42,7 +42,7 @@
 
 | Module ID | Taxonomy | Owner | Primary architecture | Governed paths |
 |---|---|---|---|---:|
-| `agent` | domains | Peers-Touch Agent Team | [design.md](./domains/agent/design.md) | [8](./engineering/architecture-governance/architecture-modules.json) |
+| `agent` | domains | Peers-Touch Agent Team | [design.md](./domains/agent/design.md) | [10](./engineering/architecture-governance/architecture-modules.json) |
 | `bot` | domains | Peers-Touch Bot Team | [design.md](./domains/bot/design.md) | [6](./engineering/architecture-governance/architecture-modules.json) |
 | `chat-group-calling` | domains | Chat Product Team | [design.md](./domains/chat/calling/group/design.md) | [7](./engineering/architecture-governance/architecture-modules.json) |
 | `chat-storage-governance` | domains | Device Messaging Engine | [design.md](./domains/chat/storage-governance/design.md) | [18](./engineering/architecture-governance/architecture-modules.json) |
@@ -58,12 +58,12 @@
 | `local-dev-control-plane` | engineering | Platform Team | [design.md](./engineering/local-dev/design.md) | [40](./engineering/architecture-governance/architecture-modules.json) |
 | `release-distribution` | engineering | Architecture Team | [design.md](./engineering/release-distribution/design.md) | [23](./engineering/architecture-governance/architecture-modules.json) |
 | `x-config` | platform | Client Platform | [design.md](./platform/client/control-plane/design.md) | [12](./engineering/architecture-governance/architecture-modules.json) |
-| `cross-client-runtime` | platform | Client Platform Team | [cross-client-runtime.reuse-topology](./platform/client/cross-client-runtime/architecture.svg) | [20](./engineering/architecture-governance/architecture-modules.json) |
+| `cross-client-runtime` | platform | Client Platform Team | [cross-client-runtime.reuse-topology](./platform/client/cross-client-runtime/architecture.svg) | [23](./engineering/architecture-governance/architecture-modules.json) |
 | `mobile-social-parity` | platform | Mobile / Social / Client Architecture | [design.md](./platform/client/mobile/social-parity/design.md) | [9](./engineering/architecture-governance/architecture-modules.json) |
 | `ui-system` | platform | Client Platform / UI System | [ui-system.composite-promotion.reuse-topology](./platform/client/ui-system/composite-promotion-reuse-topology.svg) | [2](./engineering/architecture-governance/architecture-modules.json) |
 | `node-connectivity` | platform | Architecture Team | [design.md](./platform/runtime/node-connectivity/design.md) | [12](./engineering/architecture-governance/architecture-modules.json) |
 | `runtime-secrets` | platform | Platform Team | [design.md](./platform/runtime/runtime-secrets/design.md) | [7](./engineering/architecture-governance/architecture-modules.json) |
-| `station-access-lifecycle` | platform | Identity and Access | [design.md](./platform/station/access/design.md) | [24](./engineering/architecture-governance/architecture-modules.json) |
+| `station-access-lifecycle` | platform | Identity and Access | [design.md](./platform/station/access/design.md) | [25](./engineering/architecture-governance/architecture-modules.json) |
 | `shared-schema` | shared | Shared Client Interaction | [design.md](./shared/schema/design.md) | [4](./engineering/architecture-governance/architecture-modules.json) |
 | `secure-content` | shared | Architecture Team | [design.md](./shared/security/secure-content/design.md) | [1](./engineering/architecture-governance/architecture-modules.json) |
 

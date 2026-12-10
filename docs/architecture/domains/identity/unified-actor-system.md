@@ -467,7 +467,38 @@ This document is the design specification; it intentionally does not duplicate t
 
 ---
 
-## 13. Related Sources
+## 13. Personal Profile Resource Commands
+
+The original Actor profile aggregate remains `db.Actor` and
+`db.ActorTouchMeta.profile_revision`. Ordinary HTTP profile writes and
+approved Agent tools use the same CAS writer and exact readback. The original
+Actor adapter exposes only PTID at its boundary; numeric keys stay inside its
+persistence implementation. Profile tool reads and commands accept only the
+authenticated local person, never a remote cached actor or Agent identity.
+The tool contract is defined in
+[Agent design §27](../agent/modern-chat-agent/design.md#27-original-platform-profile-and-settings-tools).
+
+For a controlled resource command, the original adapter supplies an internal
+actor/key pair. The original writer locks Actor then metadata, checks the
+observed profile revision, and stores APPLIED/UNCHANGED/CONFLICT plus the exact
+profile snapshot in `actor_profile_mutation_receipts` in the same transaction.
+The immutable seven-day receipt binds actor, key and request digest, validates
+its response digest, and rejects changed, expired or corrupted replay. It does
+not hold Agent approval, ToolCall state, continuation or account permissions.
+Ordinary profile writes have no command key and produce no command receipt.
+
+Agent and Actor stores are independent. Agent's existing prepared ToolCall
+handoff supplies a derived command key and uses the Actor receipt to recover
+an effect committed before its own result transaction. It cannot declare the
+two databases atomic. Actor receipt insertion failure rolls back the original
+profile mutation. Actual changes alone trigger the original post-commit,
+best-effort profile wake and federation publication; replay does not publish a
+second change. Tool reads hold a shared Actor lock across the metadata read;
+database read errors fail rather than returning invented default metadata.
+Mobile receipt hints ask the existing profile projection owner to read current
+state and never replace that state with a ToolResult body.
+
+## 14. Related Sources
 
 - `docs/knowledge/invariants/actor-identity-boundary.md` is the enforcement
   rule for PTID-only process and network boundaries.

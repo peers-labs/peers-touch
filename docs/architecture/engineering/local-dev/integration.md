@@ -357,6 +357,20 @@ machine-owned retry record.
 
 ### 9.3 Atomicity And Verification
 
+Provider work must not hold the global registry lock. The original resource
+owner stages create, inspection, native artifact checks and installation
+outside the document transaction, then compares the selected instance and
+operation before atomic publication. A per-preparation lock excludes duplicate
+creation retries before a physical UUID is known; UUID mutations retain the
+existing physical lease. Changes to Profile references of a running resource
+are refused. Other resources and Station resolution continue independently.
+
+Verify with `machine-dev-resource-concurrency.test.mjs`: real processes block a
+provider at creation/install/inspection boundaries while another process reads
+the registry and mutates a different resource. The same preparation must
+remain excluded, stale publication must refuse changed state, and a terminated
+creator must recover its persisted provider identity without a second device.
+
 The common owner may land internally before consumers. Each consumer cutover
 must be complete for that entrypoint; never keep a runtime fallback that
 directly allocates devices. Existing unaffected Android paths retain their

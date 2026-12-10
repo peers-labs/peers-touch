@@ -173,8 +173,9 @@ def _artifact_rows(runner: AgentNativeJourney, turn: dict[str, Any]) -> list[dic
         "conversationId": turn["conversationId"], "turnId": turn["turnId"],
     })["artifacts"]
     # BEFORE is retained inspection material, not a produced file version.
-    return [row for row in artifacts if (row.get("toolSource") or {}).get("role")
-            not in (4, "TOOL_ARTIFACT_ROLE_BEFORE")]
+    return [row for row in artifacts
+            if all((row.get(source) or {}).get("role") not in (4, "TOOL_ARTIFACT_ROLE_BEFORE")
+                   for source in ("toolSource", "nativeSource"))]
 
 
 def _visible_write_failure(
@@ -259,12 +260,13 @@ def _ensure_artifact_station_copy(
     return wait_until(copied, "the original artifact's private Station copy", timeout=45)
 
 
-def _read_artifact_original(runner: AgentNativeJourney, artifact_id: str) -> bytes:
+def _read_artifact_original(
+    runner: AgentNativeJourney, artifact_id: str, *, native: bool = False,
+) -> bytes:
     """Read the displayed AFTER snapshot; opening a mutable path is forbidden."""
-    reader = (
-        f'{ARTIFACT_VIEW} [data-pt-agent-snapshot-feedback="{artifact_id}"] '
-        '[data-pt-artifact-text-reader]'
-    )
+    wrapper = ('[data-pt-agent-artifact-preview-state="ready"]' if native
+               else f'[data-pt-agent-snapshot-feedback="{artifact_id}"]')
+    reader = f'{ARTIFACT_VIEW} {wrapper} [data-pt-artifact-text-reader]'
     _reveal_artifact_element(runner, reader, "the generated file's immutable original reader")
     from tooling.acceptance.gates.agent.native_agent_runner import REPO_ROOT
 
@@ -280,6 +282,153 @@ def _read_artifact_original(runner: AgentNativeJourney, artifact_id: str) -> byt
     )
     runner.screenshots["original-from-result"] = runner.driver.get_screenshot_as_png()
     return original["text"].encode("utf-8")
+
+
+def run_cli_workspace_artifact(
+    runner: AgentNativeJourney, send_native: Any, wait_until: Any, require: Any,
+) -> dict[str, Any]:
+    """Exercise native output through the existing artifact delivery owners."""
+    expected = b"# CLI report\n\nTotal: 18\n"
+    execution = runner.step("write_cli_workspace_file_native", lambda: send_native(
+        "Read items.csv using your native file tool, then use your native Write tool "
+        "to create report.md in the selected working directory. Its exact UTF-8 "
+        "content must be '# CLI report\\n\\nTotal: 18\\n'. Reply with one short sentence. "
+        "Do not write or edit any other file."
+    ))
+    turn = {
+        "conversationId": execution["station"]["conversationId"],
+        "turnId": execution["fixture"]["turnId"],
+    }
+    artifacts = wait_until(
+        lambda: rows if (rows := [
+            row for row in _artifact_rows(runner, turn)
+            if row.get("nativeSource") and row.get("name") == "report.md"
+        ]) else None,
+        "original native file artifact persisted", timeout=45,
+    )
+    require(len(artifacts) == 1, "The native file has duplicate produced artifacts")
+    artifact = artifacts[0]
+    require(artifact["sha256"] == _sha256(expected) and int(artifact["size"]) == len(expected),
+            "The native file artifact does not contain the requested complete bytes")
+    source = artifact["nativeSource"]
+    require(source.get("role") in (5, "TOOL_ARTIFACT_ROLE_AFTER")
+            and bool(source.get("attemptId")) and bool(source.get("nativeItemId")),
+            "The native file has no original AFTER/item/attempt identity")
+    selector = f'[data-pt-agent-turn-artifact-open="{artifact["artifactId"]}"]'
+    runner.step("open_cli_artifact_native", lambda: runner.click_visible(
+        selector, "open the original native file artifact",
+    ))
+    runner.screenshots["cli-artifact-placement"] = runner.driver.get_screenshot_as_png()
+    immutable = runner.step("read_cli_artifact_original", lambda: _read_artifact_original(
+        runner, artifact["artifactId"], native=True,
+    ))
+    require(immutable == expected, "The visible native artifact reader changed the original bytes")
+    copied = runner.step("retain_cli_artifact_station_copy", lambda: _ensure_artifact_station_copy(
+        runner, turn, artifact, wait_until, require,
+    ))
+    target = _native_download_target(runner, DOCUMENT_NAME)
+    downloaded = runner.step("download_cli_artifact_native", lambda: _save_download(
+        runner, target, "cli-native-save-dialog", wait_until,
+    ))
+    require(downloaded == expected, "Native Save wrote different bytes")
+    reopened = runner.step("reopen_cli_download_native", lambda: _read_editor(
+        runner, lambda: _open_native_file(runner, target),
+        "cli-reopened-download", wait_until, file_name=DOCUMENT_NAME,
+    ))
+    require(reopened == expected, "The system editor did not reopen the downloaded original")
+    runner.step("close_cli_artifact_native", lambda: runner.click_visible(
+        "[data-pt-agent-portal-close]", "close the original native artifact reader",
+    ))
+    return {"execution": execution, "artifact": copied, "downloadSha256": _sha256(downloaded),
+            "reopenedSha256": _sha256(reopened), "originalReadSha256": _sha256(immutable)}
+
+
+def run_cli_native_recapture(
+    runner: AgentNativeJourney, send_native: Any, wait_until: Any, require: Any,
+) -> dict[str, Any]:
+    # The actual native patch tool writes LF-terminated text. A no-newline
+    # request failed before any candidate existed, so it could not exercise
+    # missing-dependency recovery. Keep the full original LF in every oracle.
+    entry = b'<link rel="stylesheet" href="theme.css"><p>CLI original</p>\n'
+    dependency = b"p{color:red}"
+    execution = runner.step("write_cli_incomplete_bundle_native", lambda: send_native(
+        "Use your native file-editing tool to create index.html in the selected working directory. "
+        "The write must produce a native file-change activity; do not use a shell or command "
+        "tool to write the file. Write this exact single line followed by one LF newline:\n"
+        f"```html\n{entry.decode('utf-8')}```\n"
+        "Do not create theme.css: its absence is intentional. Do not edit other files. "
+        "Reply with one short sentence."
+    ))
+    evidence = {"execution": execution, "dependencySha256": _sha256(dependency)}
+    runner.journey_evidence["cliNativeRecapture"] = evidence
+    turn = {"conversationId": execution["station"]["conversationId"],
+            "turnId": execution["fixture"]["turnId"]}
+    diagnostics = runner.step("read_original_cli_capture_failure", lambda: runner.harness(
+        "getWorkspaceOrderReadingDiagnostics", turn,
+    ))
+    evidence["originalFailure"] = diagnostics
+    pending = [row for row in (diagnostics.get("reading") or {}).get("rows", [])
+               if row["kind"] == "external_activity" and row.get("capturePending")]
+    require(len(pending) == 1, "The missing dependency has no unique original capture failure")
+    original = pending[0]
+    require(not any(row.get("name") == "index.html" for row in _artifact_rows(runner, turn)),
+            "An incomplete native bundle was published as a complete artifact")
+    message = f'[data-pt-agent-message-id="{execution["fixture"]["assistantMessageId"]}"]'
+    activity = f'{message} [data-pt-native-activity="{original["itemId"]}"]'
+    trigger = f"{activity} button[aria-expanded]"
+
+    def visible_activity() -> dict[str, Any] | None:
+        # Ordered native items are independent of the message diagnostics
+        # disclosure. Reveal this original item before its visibility wait.
+        runner.driver.execute_script(
+            "document.querySelector(arguments[0])?.scrollIntoView({block:'center'})",
+            trigger,
+        )
+        return runner.visible_element_state(trigger, attributes=("aria-expanded",))
+
+    state = wait_until(visible_activity, "original native file activity")
+    if state.get("attributes", {}).get("aria-expanded") != "true":
+        runner.click_visible(trigger, "show the original missing dependency")
+    retry = f'{activity} [data-action-id="native-output.retry.{original["itemId"]}"]'
+    runner.wait_visible_element(retry, "original native capture retry")
+    runner.screenshots["cli-capture-pending"] = runner.driver.get_screenshot_as_png()
+    runner.step("restore_original_cli_bundle_dependency", lambda:
+                runner.runtime_binding.create_native_fixture_file(
+                    runner.client["id"], runner.cli_provider_workspace / "theme.css", dependency,
+                ))
+    runner.step("retry_original_cli_capture_native", lambda: runner.click_visible(
+        retry, "retry the same native capture",
+    ))
+    artifact = wait_until(
+        lambda: next((row for row in _artifact_rows(runner, turn)
+                      if row.get("name") == "index.html" and row.get("nativeSource")), None),
+        "same native artifact recovered", timeout=45,
+    )
+    evidence["artifact"] = artifact
+    source = artifact["nativeSource"]
+    require(source.get("attemptId") == original["attemptId"]
+            and source.get("nativeItemId") == original["itemId"]
+            and artifact["turnId"] == turn["turnId"] and artifact["sha256"] == _sha256(entry),
+            "Late recapture changed the original Turn, item or entry bytes")
+    after = runner.harness("getWorkspaceOrderReadingDiagnostics", turn)
+    evidence["after"] = after
+    before_events = {row["sequence"]: row["payloadHash"] for row in diagnostics["replay"]}
+    after_events = {row["sequence"]: row["payloadHash"] for row in after["replay"]}
+    require(all(after_events.get(seq) == digest for seq, digest in before_events.items()),
+            "Late recapture rewrote the original failure evidence")
+    runner.step("open_recaptured_cli_artifact_native", lambda: runner.click_visible(
+        f'[data-pt-agent-turn-artifact-open="{artifact["artifactId"]}"]',
+        "open the recovered original bundle",
+    ))
+    require(_read_artifact_original(runner, artifact["artifactId"], native=True) == entry,
+            "The recovered native entry reader has different bytes")
+    runner.screenshots["cli-capture-recovered"] = runner.driver.get_screenshot_as_png()
+    runner.step("close_recaptured_cli_artifact_native", lambda: runner.click_visible(
+        "[data-pt-agent-portal-close]", "close the recovered native artifact reader",
+    ))
+    wait_until(lambda: not runner.visible_element_state(ARTIFACT_VIEW),
+               "recovered native artifact reader closed")
+    return evidence
 
 
 def _read_editor(
@@ -361,13 +510,106 @@ def select_artifact_workspace(
     ), "Workspace authorization must use the staged native actor directory")
     runner.invoke_readback_command("agent_workspace_add_directory", {"path": str(workspace)})
     runner.invoke_readback_command("agent_workspace_activate", {"locator": None})
-    runner.click_visible(WORKSPACE, "open workspace selector")
-    runner.click_visible(f'[title="{workspace}"]', "select the fixture workspace")
-    # Readback can precede the worker's publication of its new grant.
-    runner.wait_visible_element(
-        f'{WORKSPACE}[title="{workspace}"][aria-expanded="false"]:not(:has(.lucide-loader-circle))',
-        "workspace selection committed",
-    )
+    observation: dict[str, Any] = {"workspace": str(workspace), "errors": []}
+    runner.station_readback["workspaceSelectionAttempt"] = observation
+    try:
+        runner.driver.execute_script(
+            """
+            const path = arguments[0], events = [];
+            const record = event => {
+              if (events.length >= 30) return;
+              const target = event.target instanceof Element ? event.target : null;
+              const selector = target?.closest('[data-pt-agent-workspace-selector]');
+              const titled = target?.closest('[title]');
+              const item = target?.closest('[role="menuitem"]');
+              events.push({type: event.type, trusted: event.isTrusted,
+                tag: target?.tagName, role: target?.getAttribute('role'),
+                menuRole: item?.getAttribute('role'),
+                selector: Boolean(selector), fixture: titled?.title === path
+                  || Array.from(item?.querySelectorAll('[title]') ?? [])
+                    .some(node => node.title === path)});
+            };
+            for (const type of ['pointerdown', 'pointerup', 'click'])
+              document.addEventListener(type, record, true);
+            window.__ptWorkspaceSelectionObservation = {events, record};
+            """,
+            str(workspace),
+        )
+        observation["openClick"] = runner.click_visible(WORKSPACE, "open workspace selector")
+        choice = f'[role="menuitem"]:has([title="{workspace}"])'
+
+        def settled_choice() -> dict[str, Any] | None:
+            state = runner.driver.execute_script(
+                """
+                const rendered = node => {
+                  const style = getComputedStyle(node), box = node.getBoundingClientRect();
+                  return node.getClientRects().length > 0 && box.width > 0 && box.height > 0
+                    && style.display !== 'none' && style.visibility === 'visible'
+                    && Number(style.opacity) > 0 && node.getAttribute('aria-disabled') !== 'true';
+                };
+                const items = [...document.querySelectorAll(arguments[0])].filter(rendered);
+                if (items.length !== 1) return {count: items.length};
+                const item = items[0];
+                let animating = false;
+                for (let node = item; node; node = node.parentElement) {
+                  animating ||= node.getAnimations().some(animation =>
+                    animation.playState === 'running' || animation.playState === 'pending');
+                }
+                const box = item.getBoundingClientRect();
+                const x = box.left + box.width / 2, y = box.top + box.height / 2;
+                return {count: 1, animating, hit: x >= 0 && x < innerWidth
+                  && y >= 0 && y < innerHeight && item.contains(document.elementFromPoint(x, y))};
+                """,
+                choice,
+            )
+            observation["choiceReadiness"] = state
+            return state if (isinstance(state, dict) and state.get("count") == 1
+                             and state.get("animating") is False and state.get("hit") is True) else None
+
+        # The menu's entering transform can move a text node between native
+        # hit qualification and input. Observe the original menu lifecycle,
+        # then click its owning item once through the same native driver.
+        wait_until(settled_choice, "settled original workspace menu item", timeout=10)
+        observation["choiceClick"] = runner.click_visible(
+            choice, "select the fixture workspace",
+        )
+        # Readback can precede the worker's publication of its new grant.
+        runner.wait_visible_element(
+            f'{WORKSPACE}[title="{workspace}"][aria-expanded="false"]:not(:has(.lucide-loader-circle))',
+            "workspace selection committed",
+        )
+    finally:
+        # Retain the rejected original action before Suite cleanup. Diagnostics
+        # cannot replace its exception or supply the selected-workspace proof.
+        for name, read in (
+            ("native", lambda: runner.invoke_readback_command("agent_workspace_list")),
+            ("dom", lambda: runner.driver.execute_script(
+                """
+                const observation = window.__ptWorkspaceSelectionObservation;
+                if (observation) {
+                  for (const type of ['pointerdown', 'pointerup', 'click'])
+                    document.removeEventListener(type, observation.record, true);
+                  delete window.__ptWorkspaceSelectionObservation;
+                }
+                return {events: observation?.events ?? [],
+                  selectors: Array.from(document.querySelectorAll(arguments[0])).map(node => ({
+                    title: node.title, expanded: node.getAttribute('aria-expanded'),
+                    loading: Boolean(node.querySelector('.lucide-loader-circle')),
+                  })),
+                  fixtureNodes: Array.from(document.querySelectorAll('[title]'))
+                    .filter(node => node.title === arguments[1]).map(node => ({
+                      tag: node.tagName, role: node.getAttribute('role'),
+                      menuRole: node.closest('[role="menuitem"]')?.getAttribute('role'),
+                      rects: node.getClientRects().length,
+                    }))};
+                """,
+                WORKSPACE, str(workspace),
+            )),
+        ):
+            try:
+                observation[name] = read()
+            except Exception as error:
+                observation["errors"].append({"source": name, "error": str(error)})
 
     def selected_workspace() -> dict[str, Any] | None:
         state = runner.invoke_readback_command("agent_workspace_list")

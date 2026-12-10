@@ -22,6 +22,7 @@ import urllib.parse
 import urllib.request
 
 from tooling.acceptance.core.errors import BlockedError
+from tooling.acceptance.core.attestation import source_workspace_digest
 from tooling.acceptance.core.provisioner import (
     resolve_deployment_environment_path,
     resolve_machine_profile_environment,
@@ -312,12 +313,11 @@ def _local_source_environment(
             f"profile={profile_name or 'missing'} station_url={station_url} "
             f"expected_url={expected_url or 'missing'}"
         )
-    data_root = (
-        REPO_ROOT / ".local" / "dev" / "data" / profile_name
-    ).resolve()
-    pid_root = (
-        REPO_ROOT / ".local" / "dev" / "pids" / profile_name
-    ).resolve()
+    state_root = Path(profile["PT_MACHINE_WORKSPACE_STATE_ROOT"]).resolve()
+    runtime_root = state_root / "runtime" / profile_name
+    data_root = (runtime_root / "data").resolve()
+    if data_root.parent != runtime_root:
+        raise RuntimeError("Local source Chat Acceptance runtime paths escape the bound Profile")
     environment = dict(profile)
     environment.update({
         "PT_ACCEPTANCE_RUNTIME_KIND": LOCAL_SOURCE_RUNTIME,
@@ -325,7 +325,7 @@ def _local_source_environment(
         "PT_ACCEPTANCE_STATION_URL": expected_url,
         "PT_ACCEPTANCE_LOCAL_DATA_ROOT": str(data_root),
         "PT_ACCEPTANCE_LOCAL_DATABASE": str(data_root / "station.db"),
-        "PT_ACCEPTANCE_LOCAL_PID_FILE": str(pid_root / "station.pid"),
+        "PT_ACCEPTANCE_LOCAL_RUNTIME_RECORD": str(runtime_root / "station.json"),
         "PT_ACCEPTANCE_LOCAL_CONFIG": str(
             data_root / "station-conf" / "peers-sqlite.yml"
         ),
@@ -808,27 +808,50 @@ def _verify_local_source_station(
     data_root = Path(environment["PT_ACCEPTANCE_LOCAL_DATA_ROOT"]).resolve()
     database = Path(environment["PT_ACCEPTANCE_LOCAL_DATABASE"]).resolve()
     config = Path(environment["PT_ACCEPTANCE_LOCAL_CONFIG"]).resolve()
-    pid_file = Path(environment["PT_ACCEPTANCE_LOCAL_PID_FILE"]).resolve()
-    expected_root = (
-        REPO_ROOT / ".local" / "dev" / "data" / profile_name
-    ).resolve()
+    runtime_record = Path(environment["PT_ACCEPTANCE_LOCAL_RUNTIME_RECORD"]).resolve()
+    profile = active_profile_environment()
+    if (
+        profile.get("PT_DEV_PROFILE") != profile_name
+        or profile.get("PT_STATION_MODE") != "local"
+        or profile.get("PT_STATION_URL", "").rstrip("/")
+        != environment["PT_ACCEPTANCE_STATION_URL"]
+    ):
+        raise RuntimeError("Local source Chat Acceptance binding changed")
+    runtime_root = (
+        Path(profile["PT_MACHINE_WORKSPACE_STATE_ROOT"]).resolve()
+        / "runtime" / profile_name
+    )
+    expected_root = runtime_root / "data"
     if (
         data_root != expected_root
         or database.parent != expected_root
         or config.parent.parent != expected_root
-        or pid_file.parent
-        != (REPO_ROOT / ".local" / "dev" / "pids" / profile_name).resolve()
+        or runtime_record != runtime_root / "station.json"
     ):
         raise RuntimeError(
             "Local source Chat Acceptance paths escape the active profile"
         )
-    if not database.is_file() or not config.is_file() or not pid_file.is_file():
+    if not database.is_file() or not config.is_file() or not runtime_record.is_file():
         raise RuntimeError(
             "Local source Chat Acceptance runtime files are incomplete"
         )
-    pid = pid_file.read_text(encoding="utf-8").strip()
-    if not pid.isdigit():
-        raise RuntimeError("Local source Chat Acceptance PID is invalid")
+    process_state = subprocess.run(
+        ["node", "--input-type=module", "-e",
+         "import {inspectManagedProcess} from './tooling/devctl/process-adapter.mjs';"
+         "console.log(JSON.stringify(inspectManagedProcess(process.argv[1],'station')));",
+         str(runtime_root)],
+        cwd=REPO_ROOT, capture_output=True, text=True, check=True, timeout=15,
+    )
+    managed = json.loads(process_state.stdout)
+    record = managed.get("record", {})
+    if (
+        managed.get("status") != "running"
+        or record.get("profile") != profile_name
+        or record.get("worktreeId") != REPO_ROOT.name
+        or record.get("ports") != [urllib.parse.urlparse(environment["PT_ACCEPTANCE_STATION_URL"]).port]
+    ):
+        raise RuntimeError("Local source Chat Acceptance managed process ownership mismatch")
+    pid = str(record["pid"])
     if os.name == "nt":
         powershell = (
             Path(os.environ.get("SystemRoot", r"C:\Windows"))
@@ -861,7 +884,16 @@ def _verify_local_source_station(
         command_line = (
             Path("/proc") / pid / "cmdline"
         ).read_bytes().replace(b"\0", b" ").decode("utf-8")
-        if "peers-sqlite.yml" not in command_line:
+        configs = [
+            Path(argument.removeprefix("--config=")).resolve()
+            for argument in command_line.split()
+            if argument.startswith("--config=")
+        ]
+        if (
+            configs != [config]
+            or Path("/proc", pid, "exe").resolve()
+            != (expected_root / "station").resolve()
+        ):
             raise RuntimeError(
                 "Local source Chat Acceptance process ownership mismatch"
             )
@@ -880,6 +912,9 @@ def _verify_local_source_station(
             "Local source Chat Acceptance commit mismatch: "
             f"station={live_commit or 'missing'} source={source_commit}"
         )
+    workspace_digest = source_workspace_digest(REPO_ROOT)
+    if str(version.get("build_workspace_digest") or "") != workspace_digest:
+        raise RuntimeError("Local source Chat Acceptance workspace digest mismatch")
     return {
         "environment": profile_name,
         "runtimeKind": LOCAL_SOURCE_RUNTIME,
@@ -887,6 +922,7 @@ def _verify_local_source_station(
         "pid": pid,
         "commandLine": command_line,
         "commit": live_commit,
+        "workspaceDigest": workspace_digest,
     }
 
 
@@ -2708,55 +2744,8 @@ def _restart_local_source_station(
             "Local source Chat Acceptance Station PID is unavailable"
         )
 
-    profile_file = (
-        REPO_ROOT
-        / ".local"
-        / "dev"
-        / "active"
-        / f"{REPO_ROOT.name}.env"
-    )
-    if not profile_file.is_file():
-        raise RuntimeError(
-            "Local source Chat Acceptance active profile is unavailable"
-        )
-    script_environment = {
-        **os.environ,
-        "PT_DEV_PROFILE_FILE": str(profile_file),
-    }
-    scripts = (
-        (
-            "stop",
-            REPO_ROOT / "tooling" / "scripts" / "local-dev" / "stop.sh",
-            ["station"],
-            60,
-        ),
-        (
-            "start",
-            REPO_ROOT
-            / "tooling"
-            / "scripts"
-            / "local-dev"
-            / "station-dev.sh",
-            [],
-            240,
-        ),
-    )
-    for action, script, arguments, timeout in scripts:
-        completed = subprocess.run(
-            ["bash", str(script), *arguments],
-            cwd=REPO_ROOT,
-            env=script_environment,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-        if completed.returncode != 0:
-            detail = completed.stderr.strip() or completed.stdout.strip()
-            raise RuntimeError(
-                "Local source Chat Acceptance Station "
-                f"{action} failed: {detail or 'unknown failure'}"
-            )
+    _run_local_station_action("station-stop", timeout=60)
+    _run_local_station_action("station", timeout=240)
 
     after_identity = verify_disposable_station_runtime(environment)
     after_pid = str(after_identity.get("pid") or "")
@@ -3013,6 +3002,23 @@ COMMIT;
     )
 
 
+def _run_local_station_action(action: str, *, timeout: float) -> None:
+    inherited_fds = (
+        (int(os.environ["PT_MACHINE_LEASE_FD"]),)
+        if os.environ.get("PT_MACHINE_LEASE_KIND") == "station.reset" else ()
+    )
+    completed = subprocess.run(
+        ["make", action], cwd=REPO_ROOT, env=os.environ.copy(),
+        pass_fds=inherited_fds, capture_output=True, text=True,
+        timeout=timeout, check=False,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(
+            f"Local source Chat Acceptance {action} failed: "
+            f"{completed.stderr.strip() or completed.stdout.strip()}"
+        )
+
+
 def reset_station_chat_state(environment_name: str) -> None:
     require_reset_lease()
     profile = active_profile_environment()
@@ -3023,45 +3029,18 @@ def reset_station_chat_state(environment_name: str) -> None:
     )
     if local_environment is not None:
         verify_disposable_station_runtime(local_environment)
-        stop_script = REPO_ROOT / "tooling" / "scripts" / "local-dev" / "stop.sh"
-        start_script = (
-            REPO_ROOT / "tooling" / "scripts" / "local-dev" / "station-dev.sh"
-        )
-        stopped = subprocess.run(
-            ["bash", str(stop_script), "station"],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
-        if stopped.returncode != 0:
-            raise RuntimeError(
-                "Local source Chat Acceptance Station stop failed: "
-                f"{stopped.stderr.strip() or stopped.stdout.strip()}"
-            )
+        _run_local_station_action("station-stop", timeout=60)
         database = Path(
             local_environment["PT_ACCEPTANCE_LOCAL_DATABASE"]
         ).resolve()
-        for path in (
-            database,
-            Path(f"{database}-wal"),
-            Path(f"{database}-shm"),
-        ):
-            path.unlink(missing_ok=True)
-        started = subprocess.run(
-            ["bash", str(start_script)],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=240,
-            check=False,
-        )
-        if started.returncode != 0:
-            raise RuntimeError(
-                "Local source Chat Acceptance Station start failed: "
-                f"{started.stderr.strip() or started.stdout.strip()}"
-            )
+        for owned_database in (database, Path(f"{database}.groupcall")):
+            for path in (
+                owned_database,
+                Path(f"{owned_database}-wal"),
+                Path(f"{owned_database}-shm"),
+            ):
+                path.unlink(missing_ok=True)
+        _run_local_station_action("station", timeout=240)
         verify_disposable_station_runtime(local_environment)
         return
     environment = _runtime_descriptor_environment("", environment_name)

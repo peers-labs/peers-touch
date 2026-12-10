@@ -6,6 +6,18 @@ business owner. Dashboard authenticates administrators with its own session
 and delegates through an Agent management port; actor JWTs never authorize
 shared resource mutations.
 
+ProviderService dispatches single model calls through its adapter registry.
+Complete CLI Agents execute through Agent Runtime with the same original
+configuration, ownership, grants and deadline checks. External contracts and the shared Channel/Provider
+process owner are defined in [the public SDK contract](provider-station-ownership/integration.md#public-sdk).
+External Provider plugins are installed as immutable, manifest-described
+packages through the Dashboard admin lifecycle (upload → validation → ledger →
+supervised launch → hot registration), with restart reconciliation and
+per-plugin fault isolation. The former `PT_PROVIDER_PLUGINS` environment array
+and startup-only loader were removed; there is no dual registration path.
+Installing a vendor adapter does not add a second Provider service or authorize
+a model. See [Provider plugin lifecycle](provider-plugin-lifecycle/README.md).
+
 ## Resource ownership
 
 Provider, model and credential records have explicit `actor` or `station`
@@ -19,8 +31,10 @@ the same ID; preferences continue to use `(provider_id, model_id)`. No
 credentials, commands or installation details belong in the ordinary
 consumer projection.
 
-Dashboard uses the executor/profile structure described in
-[the adaptation contract](provider-cli-authentication/cli-executor-adaptation.md).
+Dashboard selects an installed adapter and its named connection profiles.
+HTTP model and native Agent contracts follow
+[the Provider design](provider-station-ownership/design.md); executor/profile structure
+follows [the adaptation contract](provider-cli-authentication/cli-executor-adaptation.md).
 DM (Direct Model / HTTP) selects a model connection. CLI selects an installed
 adapter, then a named Provider profile belonging to it. One searchable dropdown
 selects the adapter; selecting a missing automatically installable CLI starts its installation. That dropdown
@@ -107,14 +121,25 @@ the Provider ID continues to identify the named configuration, grants and
 historical turns. Existing CLI rows receive that binding during startup without
 changing their IDs or versions. Unknown bindings fail admission.
 
-A profile may reference a same-owner HTTP connection by immutable
-`backend_provider_id` (its record UUID, exposed as `record_id` in management).
-The reference never copies credentials, and a recreated same-named source is
-not automatically substituted. Source models are projected with the CLI's
-capabilities. Both profile and source must authorize the actor and model;
-source identity/version participates in the runtime capability fingerprint.
-CLI-to-CLI references and mixing a reference with inline credentials/URL are
-rejected. Source deletion leaves the profile visibly unavailable for repair.
+A CLI's internal model connection and account belong to its provider. Agent
+Runtime does not bind a platform HTTP Provider or prepare an endpoint/proxy for
+the CLI. The original `backend_provider_id` database column is only a migration
+marker. A marked record remains unavailable until its owner saves valid native
+configuration through the original record/version CAS. That save retires the
+old binding and preserves the original UUID, grants and defaults.
+
+Native model selection is optional. An owner can enter a known provider model
+ID without discovering it; a blank value uses the CLI's own configuration.
+Literal model IDs are passed unchanged. Native model options are read-only
+observations from Runtime, cached by the existing owner/record/config/adapter
+version. They do not become HTTP models or inherit HTTP context-window checks.
+Discovery uses the original account resource and `RunProcess`, not the Station
+account or requesting actor's same-named Provider.
+
+An unrestricted grant is required for an unspecified native model. A restricted
+grant remains attached to its explicit model ID even when discovery is absent.
+Model disablement and hidden-model restrictions continue to apply. Installation,
+directory discovery, login readiness and actual execution remain separate facts.
 
 Owner + adapter defaults live in `agent_cli_profile_defaults`, with a revision
 and immutable Provider pointer. The management list projects them, and the
@@ -141,14 +166,9 @@ adapters expose install actions, the option background shows progress, and
 failure exposes retry plus an official installation link. TRAE remains manual
 until an accepted installer is available.
 
-Codex projects the selected connection as a named `model_provider` with
-`wire_api=responses`, an explicit base URL and an environment key reference.
-Claude projects Anthropic base URL, credentials and its primary/submodel
-names. Protocol support by the upstream is proven through actual invocation,
-not inferred from an OpenAI-compatible connection label. Profile global
-prompt, argv, environment and timeout use the existing runtime configuration;
-advanced fields cannot override adapter-owned models, connection or private
-state. Corrupt stored runtime JSON fails execution rather than silently
+Profile global prompt, native model, argv, environment and timeout use the
+existing runtime configuration. Advanced fields cannot override Runtime-owned
+session identity, event protocol or private state. Corrupt stored runtime JSON fails execution rather than silently
 switching to a default configuration.
 
 ## Desktop and Federation
@@ -160,11 +180,11 @@ remains subject to Station policy through its management contract.
 Installation, shared credential editing and access management have no
 ordinary Desktop command path.
 
-The consumer projection carries model identity and supported capabilities,
-without execution kind, management revision or health claims. Being authorized
-does not mean a successful upstream call. Consumer Settings presents model
-names and the account default; runtime badges, credential filters and
-administration instructions do not belong in that view.
+The consumer projection carries a typed selection of the original model
+connection or CLI record/target, with optional native model and supported
+capabilities. Being authorized does not mean a successful upstream call.
+Consumer Settings presents execution choices and the account default, without
+secrets or administration controls.
 
 Provider list, selected detail and default reads have separate failure and
 request lifecycles. Reconciliation refreshes the selected detail so a

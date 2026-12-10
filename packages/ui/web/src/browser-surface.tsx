@@ -5,6 +5,8 @@ import { TextField } from './fields';
 import './browser-surface.css';
 
 export interface BrowserSurfaceTab { id: string; title: string; url: string }
+export type BrowserSurfaceShortcut = 'address' | 'new-tab' | 'reopen' | 'close' | 'reload'
+  | 'back' | 'forward' | 'next-tab' | 'previous-tab';
 export interface BrowserSurfaceProps {
   tabs: readonly BrowserSurfaceTab[];
   activeTabId?: string;
@@ -27,23 +29,50 @@ export interface BrowserSurfaceProps {
   onCloseTab: (id: string) => void;
   onSelectTab: (id: string) => void;
   onReopenTab: () => void;
+  /** Native page focus bypasses DOM keydown; the host forwards the same actions. */
+  shortcut?: { id: number; action: BrowserSurfaceShortcut };
   viewport?: ReactNode;
 }
 /** Browser presentation is shared; the host supplies the real page and operations. */
 export function BrowserSurface({
   tabs, activeTabId, available, busy = false, error, canGoBack, canGoForward, labels,
   addressDraft: draft, onAddressDraftChange: setDraft,
-  onNavigate, onBack, onForward, onReload, onNewTab, onCloseTab, onSelectTab, onReopenTab, viewport,
+  onNavigate, onBack, onForward, onReload, onNewTab, onCloseTab, onSelectTab, onReopenTab, shortcut, viewport,
 }: BrowserSurfaceProps) {
   const tab = tabs.find(item => item.id === activeTabId) ?? tabs[0];
   const address = !tab || tab.url === 'about:blank' ? '' : tab.url;
   const field = useRef<HTMLInputElement>(null);
+  const selectedTab = useRef<HTMLDivElement>(null);
   const focusNewTab = useRef(false);
+  const lastShortcut = useRef<number | undefined>(undefined);
   const focusAddress = () => { field.current?.focus(); field.current?.select(); };
   useEffect(() => {
     if (focusNewTab.current) { focusNewTab.current = false; focusAddress(); }
   }, [tab?.id]);
+  useEffect(() => {
+    selectedTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab?.id, tabs.length, available]);
   const newTab = () => { focusNewTab.current = true; onNewTab(); };
+  const switchTab = (offset: number) => {
+    if (tabs.length < 2) return;
+    const index = tabs.findIndex(item => item.id === tab?.id);
+    onSelectTab(tabs[(index + offset + tabs.length) % tabs.length].id);
+  };
+  useEffect(() => {
+    if (!available || !shortcut || lastShortcut.current === shortcut.id) return;
+    lastShortcut.current = shortcut.id;
+    switch (shortcut.action) {
+      case 'address': focusAddress(); break;
+      case 'new-tab': focusNewTab.current = true; onNewTab(); break;
+      case 'reopen': onReopenTab(); break;
+      case 'close': if (tab) onCloseTab(tab.id); break;
+      case 'reload': if (tab) onReload(); break;
+      case 'back': if (canGoBack) onBack(); break;
+      case 'forward': if (canGoForward) onForward(); break;
+      case 'next-tab': switchTab(1); break;
+      case 'previous-tab': switchTab(-1); break;
+    }
+  });
   if (!available) return <div data-pt-browser-panel className="pt-browser-surface">
     <div data-pt-browser-unavailable className="pt-browser-surface-empty">
       <Icon iconId="globe" size={24} /><span>{labels.unavailable}</span>
@@ -61,16 +90,14 @@ export function BrowserSurface({
       else if (command && key === 'r') action = onReload;
       else if (event.altKey && key === 'arrowleft' && canGoBack) action = onBack;
       else if (event.altKey && key === 'arrowright' && canGoForward) action = onForward;
-      else if (event.ctrlKey && key === 'tab' && tabs.length > 1) action = () => {
-        const index = tabs.findIndex(item => item.id === tab?.id);
-        onSelectTab(tabs[(index + (event.shiftKey ? -1 : 1) + tabs.length) % tabs.length].id);
-      };
+      else if (event.ctrlKey && key === 'tab' && tabs.length > 1) action = () => switchTab(event.shiftKey ? -1 : 1);
       if (action) { event.preventDefault(); event.stopPropagation(); action(); }
     }}>
     <div className="pt-browser-surface-tabs" aria-label={labels.blankTab}>
       <div className="pt-browser-surface-tab-scroll">
         {(tabs.length ? tabs : [{ id: '', title: '', url: 'about:blank' }]).map(item =>
           <div key={item.id} className="pt-browser-surface-tab"
+            ref={item.id === tab?.id ? selectedTab : undefined}
             data-pt-browser-tab={item.id || undefined} data-pt-wb-browser-tab={item.id || undefined}
             data-selected={item.id === tab?.id || !tab || undefined}>
             <button type="button" className="pt-browser-surface-tab-select"

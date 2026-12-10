@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import signal
 import socket
 import subprocess
@@ -308,6 +309,7 @@ class LinuxCellProfile:
     cache_root: str = _DEFAULT_CACHE_ROOT
     cache_retention_days: int = 14
     identity: str = ""
+    ubuntu_mirror_url: str = ""
 
     @classmethod
     def load(
@@ -414,6 +416,9 @@ class LinuxCellProfile:
                 path,
             ),
             identity=values.get("PT_ACCEPTANCE_CELL_IDENTITY", contract.cell_id),
+            ubuntu_mirror_url=values.get(
+                "PT_ACCEPTANCE_CELL_UBUNTU_MIRROR_URL", "",
+            ).rstrip("/"),
         )
         profile.validate()
         return profile
@@ -445,6 +450,12 @@ class LinuxCellProfile:
         if not _CARGO_INDEX.fullmatch(self.cargo_registry_index):
             raise ProvisioningError(
                 "Linux runtime-cell Cargo registry index must be an HTTPS URL"
+            )
+        if self.ubuntu_mirror_url and not _HTTPS_URL.fullmatch(
+            self.ubuntu_mirror_url,
+        ):
+            raise ProvisioningError(
+                "Linux runtime-cell Ubuntu mirror must be an HTTPS URL"
             )
         if not _DISPLAY.fullmatch(self.display):
             raise ProvisioningError("Linux runtime-cell display must look like :99")
@@ -643,6 +654,7 @@ class NativeDesktopLinuxProvisioner:
         self._endpoints: dict[str, _EndpointRuntime] = {}
         self._tunnel_failures: list[dict[str, object]] = []
         self._source_lease: RemoteGitSourceLease | None = None
+        self._native_runtime_helper: dict[str, Any] | None = None
 
     def ready(
         self,
@@ -783,7 +795,10 @@ class NativeDesktopLinuxProvisioner:
             self._prune(remote_control)
             self._assert_remote_ports_free()
             self._assert_remote_display_free()
-            image_digest = self._build_image(remote_source)
+            image_digest = self._build_image(
+                remote_source,
+                log_path=self.state_path.parent / "logs" / run_id / "image-build.log",
+            )
             binary_sha256 = self._build_binary(
                 remote_source=remote_source,
                 run_root=run_root,
@@ -837,6 +852,7 @@ class NativeDesktopLinuxProvisioner:
                 source=source,
                 image_digest=image_digest,
                 binary_sha256=binary_sha256,
+                container_name=container_name,
                 artifact_kind=artifact_kind,
                 ready=ready,
                 adapter=adapter,
@@ -857,6 +873,7 @@ class NativeDesktopLinuxProvisioner:
                     "sourceCommit": source.commit,
                     "sourceLeaseOwner": source_lease_owner,
                     "artifactKind": artifact_kind,
+                    "nativeRuntimeHelper": self._native_runtime_helper,
                     "tunnelSupervisorPid": int(
                         tunnels["supervisorPid"]
                     ),
@@ -2368,7 +2385,7 @@ sys.stdout.write(json.dumps(result))
             check=True,
         )
 
-    def _build_image(self, remote_source: Path) -> str:
+    def _build_image(self, remote_source: Path, *, log_path: Path) -> str:
         containerfile = remote_source / _CONTAINERFILE
         context = remote_source / _IMAGE_CONTEXT
         uid = self.transport.run_argv(
@@ -2381,35 +2398,48 @@ sys.stdout.write(json.dumps(result))
             timeout=10,
             check=True,
         ).stdout.strip()
-        completed = self.transport.run_argv(
-            (
-                "docker",
-                "build",
-                "--build-arg",
-                f"USER_ID={uid}",
-                "--build-arg",
-                f"USER_GROUP_ID={gid}",
-                "--build-arg",
-                f"BASE_IMAGE={self.profile.base_image_ref}",
-                "--build-arg",
-                f"NODE_DIST_URL={self.profile.node_dist_url}",
-                "--build-arg",
-                f"RUSTUP_DIST_SERVER={self.profile.rustup_dist_server}",
-                "--build-arg",
-                f"RUSTUP_UPDATE_ROOT={self.profile.rustup_update_root}",
-                "--file",
-                str(containerfile),
-                "--tag",
-                self.profile.image_ref,
-                str(context),
-            ),
-            timeout=1800,
-            check=False,
+        command = (
+            "docker",
+            "build",
+            "--progress=plain",
+            "--build-arg",
+            f"USER_ID={uid}",
+            "--build-arg",
+            f"USER_GROUP_ID={gid}",
+            "--build-arg",
+            f"BASE_IMAGE={self.profile.base_image_ref}",
+            "--build-arg",
+            f"NODE_DIST_URL={self.profile.node_dist_url}",
+            "--build-arg",
+            f"RUSTUP_DIST_SERVER={self.profile.rustup_dist_server}",
+            "--build-arg",
+            f"RUSTUP_UPDATE_ROOT={self.profile.rustup_update_root}",
+            "--build-arg",
+            f"UBUNTU_MIRROR_URL={self.profile.ubuntu_mirror_url}",
+            "--file",
+            str(containerfile),
+            "--tag",
+            self.profile.image_ref,
+            str(context),
         )
+        try:
+            completed = self.transport.run_argv(
+                command, timeout=1800, check=False,
+            )
+        except subprocess.TimeoutExpired as error:
+            self._write_image_build_log(log_path, error.stdout, error.stderr)
+            raise BlockedError(
+                reason=f"Linux runtime-cell image build timed out; full log: {log_path}",
+                resource=f"runtime-cell-image:{self.profile.image_ref}",
+            ) from error
+        self._write_image_build_log(log_path, completed.stdout, completed.stderr)
         if completed.returncode != 0:
             detail = completed.stderr.strip() or completed.stdout.strip()
             raise BlockedError(
-                reason=f"Linux runtime-cell image build failed: {detail[-4000:]}",
+                reason=(
+                    f"Linux runtime-cell image build failed; full log: {log_path}; "
+                    f"{detail[-4000:]}"
+                ),
                 resource=f"runtime-cell-image:{self.profile.image_ref}",
             )
         inspected = self.transport.run_argv(
@@ -2425,6 +2455,18 @@ sys.stdout.write(json.dumps(result))
             check=True,
         )
         return _digest(inspected.stdout.strip(), "container image digest")
+
+    @staticmethod
+    def _write_image_build_log(
+        path: Path, stdout: str | bytes | None, stderr: str | bytes | None,
+    ) -> None:
+        def text(value: str | bytes | None) -> str:
+            if isinstance(value, bytes):
+                return value.decode("utf-8", errors="replace")
+            return value or ""
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text(stdout) + text(stderr), encoding="utf-8")
 
     def _assert_remote_ports_free(self) -> None:
         script = "\n".join(
@@ -2501,14 +2543,32 @@ sys.stdout.write(json.dumps(result))
                 "identifier": f"com.peers.touch.acceptance.{self.profile.identity or self.contract.cell_id}",
                 "app": {"withGlobalTauri": True},
             }, separators=(",", ":"))
+            helper_path = "/workspace/run/lib/peers-touch-desktop/native-runtime/native-cli-runtime"
+            helper_script = (
+                "import fs from 'node:fs';"
+                "import {createHash} from 'node:crypto';"
+                "import {prepareNativeRuntime,nativeRuntimeResource} "
+                "from './tooling/distribution/native-runtime.mjs';"
+                "const helper=prepareNativeRuntime(process.cwd(),process.env,"
+                "nativeRuntimeResource(process.cwd(),'linux','x64'));"
+                f"const installed={json.dumps(helper_path)};"
+                "fs.mkdirSync(new URL('.', 'file://'+installed),{recursive:true});"
+                "fs.copyFileSync(helper.output,installed);fs.chmodSync(installed,0o755);"
+                "const original=fs.readFileSync(helper.output),copy=fs.readFileSync(installed);"
+                "if(!original.equals(copy))throw new Error('Native helper copy differs');"
+                "process.stdout.write('PT_NATIVE_RUNTIME_HELPER '+JSON.stringify({"
+                "...helper,output:installed,sha256:createHash('sha256').update(copy).digest('hex')})+'\\n');"
+            )
             command = (
                 common
                 +
             "bash model/build.sh --typescript-only; "
             "VITE_ACCEPTANCE_HARNESS=1 pnpm --dir apps/desktop run build; "
             "node tooling/scripts/computer-use/prepare-driver.mjs --profile dev; "
+            f"node --input-type=module --eval {shlex.quote(helper_script)}; "
             "cd apps/desktop/src-tauri; "
             f"TAURI_CONFIG='{tauri_config}' "
+            f"PT_NATIVE_RUNTIME_HELPER={shlex.quote(helper_path)} "
             "cargo build --locked --features acceptance-webdriver; "
             "cp /workspace/cache/cargo/target/debug/peers-touch-desktop "
             "/workspace/run/bin/peers-touch-desktop; "
@@ -2611,6 +2671,27 @@ sys.stdout.write(json.dumps(result))
                 reason=f"Linux Desktop build failed: {detail[-8000:]}",
                 resource="runtime-cell-binary:desktop-linux-native",
             )
+        self._native_runtime_helper = None
+        if artifact_kind == "acceptance-binary":
+            helper_records = [
+                json.loads(line.removeprefix("PT_NATIVE_RUNTIME_HELPER "))
+                for line in completed.stdout.splitlines()
+                if line.startswith("PT_NATIVE_RUNTIME_HELPER ")
+            ]
+            if len(helper_records) != 1:
+                raise ProvisioningError("Linux build did not publish its original native helper")
+            helper = helper_records[0]
+            if (
+                not isinstance(helper, dict)
+                or helper.get("os") != "linux"
+                or helper.get("arch") != "amd64"
+                or helper.get("output") != helper_path
+                or not isinstance(helper.get("resources"), dict)
+                or list(helper["resources"].values()) != ["native-runtime/native-cli-runtime"]
+            ):
+                raise ProvisioningError("Linux native helper target or resource identity differs")
+            _digest(helper.get("sha256", ""), "native helper digest")
+            self._native_runtime_helper = helper
         digest = completed.stdout.strip().splitlines()[-1].split()[0]
         return _digest(digest, "Desktop binary digest")
 
@@ -2956,11 +3037,14 @@ sys.stdout.write(json.dumps(result))
         source: Any,
         image_digest: str,
         binary_sha256: str,
+        container_name: str,
         artifact_kind: str,
         ready: dict[str, Any],
         adapter: dict[str, Any],
         webdriver_local_port: int,
     ) -> RuntimeCellManifest:
+        if container_name != f"pt-acceptance-{self.profile.identity or self.contract.cell_id}":
+            raise ProvisioningError("Linux manifest container differs from the owned Profile identity")
         host_key_file = (
             Path(self.target.known_hosts_file).expanduser()
             if self.target.known_hosts_file
@@ -2985,7 +3069,7 @@ sys.stdout.write(json.dumps(result))
             (
                 "docker",
                 "exec",
-                f"pt-acceptance-{self.contract.cell_id}",
+                container_name,
                 "sh",
                 "-lc",
                 ". /etc/os-release; printf '%s\\n%s\\n' \"$PRETTY_NAME\" \"$(uname -m)\"",

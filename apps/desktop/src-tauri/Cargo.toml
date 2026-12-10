@@ -12,6 +12,7 @@ prost-build = "0.14.3"
 tauri-build = { version = "2.0.1", features = [] }
 
 [dependencies]
+client-capability-core = { path = "../../../packages/client-capability-core" }
 tauri = { version = "2.12.2", features = ["image-png", "protocol-asset", "tray-icon", "macos-private-api"] }
 tauri-plugin-deep-link = "2.0.1"
 tauri-plugin-global-shortcut = "2.0.1"
@@ -44,6 +45,9 @@ hex = "0.4"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 libc = "0.2"
 cap-std = "3"
+globset = "0.4"
+regex = "1"
+walkdir = "2"
 base64 = "0.22"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 rand = "0.8"
@@ -77,9 +81,6 @@ portable-pty = "0.9"
 chromiumoxide = "0.9"
 cua-driver-sdk = { git = "https://github.com/trycua/cua", rev = "3ba6c9dff63e38084324306f23fd27513381f1be" }
 cua-driver-contract = { git = "https://github.com/trycua/cua", rev = "3ba6c9dff63e38084324306f23fd27513381f1be" }
-globset = "0.4"
-regex = "1"
-walkdir = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "=0.20.0", default-features = false }
@@ -90,8 +91,9 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGWindow", "CGGeometry", "CGDirectDisplay"] }
 objc2-security = { version = "0.3.2", default-features = false, features = ["std", "SecBase", "SecItem"] }
 objc2 = "0.6.4"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["libc", "NSAccessibilityProtocols", "NSApplication", "NSEvent", "NSGraphicsContext", "NSResponder", "NSRunningApplication", "NSWindow", "NSScreen", "NSView", "NSControl", "NSButton", "NSLayoutAnchor", "NSLayoutConstraint", "NSPanel", "NSSavePanel", "NSOpenPanel", "NSDockTile", "NSWorkspace", "NSImage", "NSImageView", "NSImageCell", "NSCell", "NSBitmapImageRep", "NSImageRep", "NSColor", "objc2-quartz-core", "objc2-core-graphics"] }
-objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKWebView", "WKSnapshotConfiguration", "objc2-app-kit", "block2"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["libc", "block2", "NSAlert", "NSTextField", "NSAccessibilityProtocols", "NSApplication", "NSEvent", "NSGraphicsContext", "NSResponder", "NSRunningApplication", "NSWindow", "NSScreen", "NSView", "NSControl", "NSButton", "NSLayoutAnchor", "NSLayoutConstraint", "NSPanel", "NSSavePanel", "NSOpenPanel", "NSDockTile", "NSWorkspace", "NSImage", "NSImageView", "NSImageCell", "NSCell", "NSBitmapImageRep", "NSImageRep", "NSColor", "objc2-quartz-core", "objc2-core-graphics"] }
+
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKWebView", "WKWebViewConfiguration", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKUIDelegate", "WKWindowFeatures", "WKFrameInfo", "WKContentWorld", "WKWebsiteDataStore", "WKUserContentController", "WKUserScript", "WKSnapshotConfiguration", "objc2-app-kit", "block2"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "objc2-core-graphics"] }
 objc2-foundation = { version = "0.3.2", features = ["NSString", "NSDictionary", "NSBundle", "NSObject", "NSError", "NSURL", "NSNotification", "NSDistributedNotificationCenter"] }
 objc2-user-notifications = "0.3"
@@ -99,10 +101,12 @@ block2 = "0.6"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
+windows = { version = "0.61", features = ["Data_Xml_Dom", "UI_Notifications", "Foundation"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_SystemServices", "Win32_System_Diagnostics_ToolHelp"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust"] }
+notify-rust = { version = "4.12", default-features = false, features = ["z"] }
 webkit2gtk = { version = "2.0.2", optional = true }
 
 [profile.dev.package."*"]
@@ -114,3 +118,6 @@ custom-protocol = ["tauri/custom-protocol"]
 acceptance-webdriver = ["dep:tauri-plugin-wdio-webdriver", "dep:webkit2gtk"]
 acceptance-playwright = ["dep:tauri-plugin-playwright"]
 e2e-testing = ["acceptance-webdriver", "acceptance-playwright"]
+
+[dev-dependencies]
+client-capability-core = { path = "../../../packages/client-capability-core", features = ["test-support"] }

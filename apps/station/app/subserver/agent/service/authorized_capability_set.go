@@ -96,7 +96,15 @@ func loadAuthorizedCapabilitySet(
 			nil,
 		)
 	}
+	return loadAuthorizedCapabilitySnapshot(ctx, db, config, snapshotID, allowEquivalentSession, allowAuthorityContraction)
+}
 
+// Readiness remains owned by the original capability authority. Session
+// callers pin its ID in the Conversation transaction rather than borrowing
+// an unrelated Turn attempt.
+func loadAuthorizedCapabilitySnapshot(ctx context.Context, db *gorm.DB, config *TurnConfig,
+	snapshotID string, allowEquivalentSession, allowAuthorityContraction bool,
+) (*AuthorizedCapabilitySet, error) {
 	var record persistence.CapabilityReadinessSnapshot
 	if err := db.WithContext(ctx).Where(
 		"snapshot_id = ? AND ptid = ? AND agent_id = ?",
@@ -352,7 +360,7 @@ func (s *AuthorizedCapabilitySet) Tool(toolName string) (AuthorizedCapability, b
 			}
 			for _, name := range capabilityManifestToolNames(
 				manifest.GetSourceKind(), manifest.GetExecutionOwner(),
-				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(),
+				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(), manifest.GetVersion(),
 			) {
 				if name == toolName {
 					return capability, true
@@ -368,14 +376,15 @@ func (s *AuthorizedCapabilitySet) Tool(toolName string) (AuthorizedCapability, b
 func capabilityManifestToolNames(
 	kind model.CapabilitySourceKind,
 	owner model.ToolExecutionOwner,
-	capabilityID, sourceInstanceID string,
+	capabilityID, sourceInstanceID, version string,
 ) []string {
+	source, knownSource := builtinContracts[sourceInstanceID]
 	if kind == model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE &&
 		owner == model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY &&
-		capabilityIDForTool(sourceInstanceID) == capabilityID {
+		knownSource && source.Version == version && source.CapabilityID == capabilityID {
 		var names []string
 		for name, definition := range builtinContracts {
-			if definition.ExecutionOwner == "desktop-rust" && definition.CapabilityID == capabilityID {
+			if definition.ExecutionOwner == "desktop-rust" && definition.CapabilityID == capabilityID && definition.Version == version {
 				names = append(names, name)
 			}
 		}
@@ -435,6 +444,17 @@ func fmtCapabilitySourceRef(capability AuthorizedCapability) string {
 }
 
 func (s *AuthorizedCapabilitySet) ToolNames() []string {
+	return s.toolNames(true)
+}
+
+// The native Skill loader consumes complete packages. Only model execution
+// needs the derived skill_view accessor; actual tool manifests remain callable
+// for either selection, including an explicitly registered skill_view.
+func (s *AuthorizedCapabilitySet) ToolNamesForSelection(selection *model.ExecutionSelection) []string {
+	return s.toolNames(!isNativeCLISelection(selection))
+}
+
+func (s *AuthorizedCapabilitySet) toolNames(includeSkillAccessor bool) []string {
 	if s == nil {
 		return nil
 	}
@@ -449,7 +469,7 @@ func (s *AuthorizedCapabilitySet) ToolNames() []string {
 			manifest := capability.Manifest
 			for _, name := range capabilityManifestToolNames(
 				manifest.GetSourceKind(), manifest.GetExecutionOwner(),
-				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(),
+				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(), manifest.GetVersion(),
 			) {
 				names[name] = struct{}{}
 			}
@@ -457,7 +477,7 @@ func (s *AuthorizedCapabilitySet) ToolNames() []string {
 			hasAuthorizedSkill = true
 		}
 	}
-	if hasAuthorizedSkill {
+	if hasAuthorizedSkill && includeSkillAccessor {
 		names["skill_view"] = struct{}{}
 	}
 	result := make([]string, 0, len(names))

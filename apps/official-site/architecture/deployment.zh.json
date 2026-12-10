@@ -21,11 +21,12 @@
           "desktop",
           "mobile",
           "station",
+          "turn",
           "db",
           "objects"
         ],
         "label": "Station 部署",
-        "note": "Station 加载平台、业务与持久 Provider。"
+        "note": "Station 加载平台、业务与持久 Provider，TURN 是其内嵌子服务。"
       },
       {
         "id": "relay-role",
@@ -42,10 +43,11 @@
         "id": "external",
         "focus": [
           "oauth",
-          "livekit"
+          "livekit",
+          "searxng"
         ],
         "label": "外部服务",
-        "note": "外部服务绝不取得 Station 业务权威。"
+        "note": "外部服务绝不取得 Station 业务权威；SearXNG 为可选搜索旁路。"
       }
     ]
   },
@@ -116,6 +118,29 @@
           "label": "role.go",
           "line": 1,
           "end_line": 99
+        }
+      ]
+    },
+    {
+      "id": "turn",
+      "type": "backend",
+      "label": "内置 TURN / STUN",
+      "sublabel": "Pion · :3478 · 短期凭据",
+      "tag": "Station 子服务 · 非独立部署",
+      "pos": [
+        280,
+        80
+      ],
+      "size": [
+        210,
+        64
+      ],
+      "sources": [
+        {
+          "path": "apps/station/frame/core/plugin/native/subserver/turn/turn.go",
+          "label": "turn.go",
+          "line": 90,
+          "end_line": 130
         }
       ]
     },
@@ -231,7 +256,7 @@
       "type": "external",
       "label": "LiveKit",
       "sublabel": "SFU + 签名 Webhook",
-      "tag": "媒体服务",
+      "tag": "群媒体 · 独立部署",
       "pos": [
         870,
         210
@@ -239,6 +264,29 @@
       "size": [
         180,
         64
+      ]
+    },
+    {
+      "id": "searxng",
+      "type": "external",
+      "label": "SearXNG",
+      "sublabel": "可选网页搜索 · 免 Key",
+      "tag": "Agent 搜索旁路",
+      "pos": [
+        870,
+        300
+      ],
+      "size": [
+        180,
+        64
+      ],
+      "sources": [
+        {
+          "path": "apps/station/app/subserver/agent/service/web_search_searxng.go",
+          "label": "web_search_searxng.go",
+          "line": 1,
+          "end_line": 80
+        }
       ]
     },
     {
@@ -270,6 +318,7 @@
       "kind": "region",
       "wraps": [
         "station",
+        "turn",
         "db",
         "objects"
       ],
@@ -280,7 +329,8 @@
       "kind": "region",
       "wraps": [
         "oauth",
-        "livekit"
+        "livekit",
+        "searxng"
       ],
       "label": "外部服务",
       "pad": 18
@@ -358,6 +408,20 @@
       "label": "媒体控制"
     },
     {
+      "id": "station-searxng",
+      "from": "station",
+      "to": "searxng",
+      "variant": "dashed",
+      "label": "网页搜索"
+    },
+    {
+      "id": "station-turn",
+      "from": "station",
+      "to": "turn",
+      "variant": "dashed",
+      "label": "内嵌子服务"
+    },
+    {
       "id": "model-station",
       "from": "model",
       "to": "station",
@@ -380,6 +444,16 @@
     }
   ],
   "cards": [
+    {
+      "dot": "violet",
+      "title": "加密、打洞、媒体与搜索是四件事",
+      "items": [
+        "OpenMLS 是编译进端侧的群消息加密库，不负责 NAT 打洞或媒体转发。",
+        "一对一通话走 WebRTC 直连，失败回落到 Station 内嵌的 Pion TURN（:3478），无需独立部署旁路。",
+        "群音视频由独立部署的 LiveKit SFU 承载；联邦 Circuit/Relay 只搬控制面与不透明隧道字节。",
+        "SearXNG 是可选、免 Key 的网页搜索旁路，经 SearchProvider SPI 接入，不可用时仅降级搜索工具。"
+      ]
+    },
     {
       "dot": "cyan",
       "title": "证据边界",

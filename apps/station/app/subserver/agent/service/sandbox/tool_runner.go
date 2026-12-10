@@ -52,7 +52,7 @@ type ToolResult struct {
 }
 
 // RunTool executes one local-* tool call inside the sandbox of placement.
-func (r *ToolRunner) RunTool(ctx context.Context, actorPTID, agentID string, placement *model.ExecutionPlacement, toolName string, rawArgs json.RawMessage) (*ToolResult, error) {
+func (r *ToolRunner) RunTool(ctx context.Context, actorPTID, agentID string, placement *model.ExecutionPlacement, toolName string, rawArgs json.RawMessage, stdin []byte) (*ToolResult, error) {
 	if placement.Target != model.ExecutionTarget_EXECUTION_TARGET_WORKSPACE_SANDBOX || placement.SandboxRef == "" {
 		return nil, newTargetForbidden("sandbox tool called without a WORKSPACE_SANDBOX placement")
 	}
@@ -60,9 +60,15 @@ func (r *ToolRunner) RunTool(ctx context.Context, actorPTID, agentID string, pla
 	if root == "" {
 		root = SandboxWorkspaceRoot
 	}
+	if len(stdin) != 0 && toolName != "local_shell_exec" {
+		return nil, newInvalidToolArgs("Hook stdin requires the original command method")
+	}
 	switch toolName {
 	case "local_shell_exec", "local_shell_safe":
-		return r.runShell(ctx, actorPTID, agentID, placement, rawArgs)
+		if len(stdin) > 1<<20 || (len(stdin) != 0 && toolName != "local_shell_exec") {
+			return nil, newInvalidToolArgs("Hook stdin requires a bounded command invocation")
+		}
+		return r.runShell(ctx, actorPTID, agentID, placement, rawArgs, stdin)
 	case "local_file_read":
 		return r.runRead(ctx, actorPTID, agentID, placement, root, rawArgs)
 	case "local_file_write":
@@ -87,6 +93,7 @@ func (r *ToolRunner) RunAgentTool(
 	bindingRevision uint64,
 	toolName string,
 	rawArgs json.RawMessage,
+	stdin []byte,
 ) (*ToolResult, error) {
 	if _, ok := SandboxCapabilityForTool(toolName); !ok {
 		return nil, newToolUnsupported(toolName)
@@ -103,7 +110,7 @@ func (r *ToolRunner) RunAgentTool(
 		BindingId:       bindingID,
 		BindingRevision: bindingRevision,
 	}
-	return r.RunTool(ctx, actorPTID, agentID, placement, toolName, rawArgs)
+	return r.RunTool(ctx, actorPTID, agentID, placement, toolName, rawArgs, stdin)
 }
 
 // toolResultEnvelope is the stable, model-facing JSON rendering of one bounded
@@ -140,7 +147,7 @@ func (r *ToolResult) ModelOutput() string {
 	return string(encoded)
 }
 
-func (r *ToolRunner) runShell(ctx context.Context, actor, agent string, p *model.ExecutionPlacement, raw json.RawMessage) (*ToolResult, error) {
+func (r *ToolRunner) runShell(ctx context.Context, actor, agent string, p *model.ExecutionPlacement, raw json.RawMessage, stdin []byte) (*ToolResult, error) {
 	var a struct {
 		Command string   `json:"command"`
 		Args    []string `json:"args"`
@@ -153,7 +160,7 @@ func (r *ToolRunner) runShell(ctx context.Context, actor, agent string, p *model
 		return nil, newToolDenied("command not in shell allowlist: " + base)
 	}
 	out, err := r.exec.EnsureAndRun(ctx, actor, agent, p.WorkspaceRoot, p, ExecCall{
-		Command: base, Args: a.Args, MaxOutputBytes: maxToolOutputBytes,
+		Command: base, Args: a.Args, MaxOutputBytes: maxToolOutputBytes, Stdin: append([]byte(nil), stdin...),
 	})
 	if err != nil {
 		return nil, err

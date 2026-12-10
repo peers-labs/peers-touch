@@ -16,6 +16,9 @@ from tooling.acceptance.drivers.native.base import (
     NativeControlSnapshot,
     NativeInputMode,
     NativeInputIsolation,
+    NativeWindowBounds,
+    NativeWindowSnapshot,
+    NativeWindowStack,
 )
 from tooling.acceptance.drivers.native.macos import (
     MacOSNativeDesktopAdapter,
@@ -410,6 +413,93 @@ sys.stdout.write(json.dumps(press_panel_button(
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(json.loads(result.stdout)["pressed"])
         self.assertLess(elapsed, 2)
+
+
+class MacOSWindowCaptureTests(unittest.TestCase):
+    def window(self, *, process_id=314, window_id=71, left=-1000, width=800):
+        return NativeWindowSnapshot(
+            index=0, owner_pid=process_id, owner_name="fixture",
+            window_name="fixture", layer=0, alpha=1,
+            bounds=NativeWindowBounds(left=left, top=100, width=width, height=600),
+            window_id=window_id,
+        )
+
+    def test_exact_window_id_and_negative_origin_are_preserved(self):
+        adapter = MacOSNativeDesktopAdapter()
+        window = self.window()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "window.png"
+
+            def capture(command, **kwargs):
+                self.assertEqual(command, (
+                    "/usr/sbin/screencapture", "-x", "-o", "-l", "71",
+                    "-t", "png", str(path),
+                ))
+                self.assertEqual(kwargs["timeout"], 10)
+                path.write_bytes(b"capture")
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            with mock.patch.object(adapter, "window_stack_at_point", return_value=NativeWindowStack(
+                windows=(window,),
+            )) as observe, mock.patch("subprocess.run", side_effect=capture):
+                self.assertEqual(adapter.capture_window_screenshot(
+                    path, process_id=314, point=(-500, 300),
+                ), window)
+                self.assertEqual(observe.call_args_list, [
+                    mock.call((-500, 300)), mock.call((-500, 300)),
+                ])
+
+    def test_foreign_missing_or_unbound_window_never_captures(self):
+        for stack in (
+            NativeWindowStack(error="unavailable"), NativeWindowStack(),
+            NativeWindowStack(windows=(self.window(process_id=999),)),
+            NativeWindowStack(windows=(self.window(window_id=0),)),
+            NativeWindowStack(windows=(self.window(left=0),)),
+            NativeWindowStack(windows=(self.window(width=float("nan")),)),
+        ):
+            with self.subTest(stack=stack):
+                adapter = MacOSNativeDesktopAdapter()
+                with mock.patch.object(adapter, "window_stack_at_point", return_value=stack), \
+                        mock.patch("subprocess.run") as capture:
+                    with self.assertRaises(DriverError):
+                        adapter.capture_window_screenshot(
+                            Path("unused.png"), process_id=314, point=(-500, 300),
+                        )
+                    capture.assert_not_called()
+
+    def test_changed_window_or_bounds_cannot_supply_capture_identity(self):
+        before = self.window()
+        for after in (self.window(window_id=72), self.window(left=-900),
+                      self.window(process_id=999)):
+            with self.subTest(after=after), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "window.png"
+                adapter = MacOSNativeDesktopAdapter()
+
+                def capture(command, **_kwargs):
+                    path.write_bytes(b"capture")
+                    return subprocess.CompletedProcess(command, 0, "", "")
+
+                with mock.patch.object(adapter, "window_stack_at_point", side_effect=[
+                    NativeWindowStack(windows=(before,)), NativeWindowStack(windows=(after,)),
+                ]), mock.patch("subprocess.run", side_effect=capture):
+                    with self.assertRaises(DriverError):
+                        adapter.capture_window_screenshot(
+                            path, process_id=314, point=(-500, 300),
+                        )
+
+    def test_failed_capture_cannot_reuse_existing_file(self):
+        adapter = MacOSNativeDesktopAdapter()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "window.png"
+            path.write_bytes(b"stale")
+            with mock.patch.object(adapter, "window_stack_at_point", return_value=NativeWindowStack(
+                windows=(self.window(),),
+            )) as observe, mock.patch("subprocess.run", return_value=subprocess.CompletedProcess(
+                [], 1, "", "capture refused",
+            )):
+                with self.assertRaises(DriverError):
+                    adapter.capture_window_screenshot(path, process_id=314, point=(-500, 300))
+                observe.assert_called_once()
 
 
 class MacOSStatusItemAdapterTests(unittest.TestCase):

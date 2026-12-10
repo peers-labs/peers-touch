@@ -31,6 +31,7 @@ const (
 	EventTypeAgentUpdated                    EventType = "agent.updated"
 	EventTypeAgentDeleted                    EventType = "agent.deleted"
 	EventTypeAgentAuthorityInvalidated       EventType = "agent.authority.invalidated"
+	EventTypeConversationInvalidated         EventType = "agent.conversation.invalidated"
 	EventTypeAgentConfigUpdated              EventType = "agent.config.updated"
 	EventTypeAgentMemoryCreated              EventType = "agent.memory.created"
 	EventTypeAgentMemoryUpdated              EventType = "agent.memory.updated"
@@ -40,6 +41,7 @@ const (
 	EventTypeAgentTurnCompleted              EventType = "agent.turn.completed"
 	EventTypeAgentTurnFailed                 EventType = "agent.turn.failed"
 	EventTypeAgentTurnCancelled              EventType = "agent.turn.cancelled"
+	EventTypeAgentHookRunInvalidated         EventType = "agent.hook.run.invalidated"
 	EventTypeCollaborationTaskCreated        EventType = "agent.collaboration.task.created"
 	EventTypeCollaborationTaskCompleted      EventType = "agent.collaboration.task.completed"
 	EventTypeCollaborationTaskFailed         EventType = "agent.collaboration.task.failed"
@@ -79,4 +81,12 @@ type AgentAuthorityInvalidation struct {
 	BindingRevision   uint64                           `json:"binding_revision,omitempty"`
 	CapabilityID      string                           `json:"capability_id,omitempty"`
 	CapabilityVersion string                           `json:"capability_version,omitempty"`
+}
+
+// AgentHookRunInvalidation wakes the original Hook projection after a commit.
+// Private Hook input, tool arguments and approval decisions stay in their owner.
+type AgentHookRunInvalidation struct {
+	RunID          string `json:"run_id"`
+	ConversationID string `json:"conversation_id"`
+	SessionID      string `json:"session_id"`
 }

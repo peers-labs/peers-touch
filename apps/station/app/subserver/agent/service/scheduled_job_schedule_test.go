@@ -124,6 +124,20 @@ func TestIntervalBelowOneMinuteRejected(t *testing.T) {
 	}
 }
 
+func TestIntervalDurationOverflowRejected(t *testing.T) {
+	for _, interval := range []int64{maxScheduledIntervalSec + 1, 1<<63 - 1} {
+		if _, err := parseJobSchedule(scheduledKindInterval, "", interval, "", "UTC"); err == nil {
+			t.Fatal("overflowing schedule duration accepted")
+		}
+	}
+	schedule := utcSchedule(t, scheduledKindInterval, "", maxScheduledIntervalSec, "")
+	after := mustRFC3339(t, "2026-12-07T00:00:00Z")
+	next, ok, err := schedule.nextAfter(after)
+	if err != nil || !ok || !next.After(after) {
+		t.Fatal("largest supported duration did not advance forward")
+	}
+}
+
 func TestOnceScheduleFiresOnceAndThenRetires(t *testing.T) {
 	runAt := "2026-10-25T18:00:00Z"
 	schedule := utcSchedule(t, scheduledKindOnce, "", 0, runAt)

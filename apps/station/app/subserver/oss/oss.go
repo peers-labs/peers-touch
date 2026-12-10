@@ -314,14 +314,15 @@ func NewOSSSubServer(opts ...option.Option) server.Subserver {
 	s.fedCache = federation.Singleton()
 	s.localStationID = strings.TrimSpace(o.LocalStationID)
 	s.fileService = service.NewFileService(service.Config{
-		Files:         s.fileRepo,
-		Buckets:       s.bucketRepo,
-		Blobs:         s.blobRepo,
-		Meta:          s.metaRepo,
-		Backend:       s.backend,
-		BackendName:   s.backendType,
-		Strategy:      service.KeyStrategy(s.keyStrategy),
-		MimeBlocklist: s.mimeBlocklist,
+		SoftDeleteGrace: s.softDeleteGrace,
+		Files:           s.fileRepo,
+		Buckets:         s.bucketRepo,
+		Blobs:           s.blobRepo,
+		Meta:            s.metaRepo,
+		Backend:         s.backend,
+		BackendName:     s.backendType,
+		Strategy:        service.KeyStrategy(s.keyStrategy),
+		MimeBlocklist:   s.mimeBlocklist,
 	})
 
 	// Default the chat-audience resolver to the SQL-backed view of

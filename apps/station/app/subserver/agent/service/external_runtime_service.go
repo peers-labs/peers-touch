@@ -2,19 +2,24 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	runtimev1 "github.com/peers-labs/peers-touch/packages/sdk/go/runtime/v1"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
+	providercli "github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/externalruntime"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -30,14 +35,40 @@ type externalRuntimeManager interface {
 	Cleanup(context.Context, externalruntime.CleanupRequest) error
 }
 
+const nativeCleanupUnconfirmed = "NATIVE_CLEANUP_UNCONFIRMED"
+
 type ExternalRuntimeService struct {
-	db            *gorm.DB
-	manager       externalRuntimeManager
-	evidence      *RuntimeEvidenceService
-	conversations *ConversationService
-	now           func() time.Time
-	resetLocksMu  sync.Mutex
-	resetLocks    map[string]*externalRuntimeResetLock
+	db                   *gorm.DB
+	manager              externalRuntimeManager
+	evidence             *RuntimeEvidenceService
+	conversations        *ConversationService
+	now                  func() time.Time
+	resetLocksMu         sync.Mutex
+	resetLocks           map[string]*externalRuntimeResetLock
+	cliExecutor          *providercli.Executor
+	cliAdmission         *RuntimeAdmissionResolver
+	reviewWorkspaceOwner *TurnService
+}
+
+// SetCLIExecutor reuses the managed binary, private environment and process
+// owner. It does not create another provider configuration or session store.
+func (s *ExternalRuntimeService) SetCLIExecutor(executor *providercli.Executor, admission *RuntimeAdmissionResolver) {
+	s.cliExecutor, s.cliAdmission = executor, admission
+	if manager, ok := s.manager.(*externalruntime.Manager); ok {
+		if manager == nil {
+			s.manager = externalruntime.NewNativeManager(executor)
+		} else {
+			manager.SetCLIExecutor(executor)
+		}
+	} else if s.manager == nil {
+		s.manager = externalruntime.NewNativeManager(executor)
+	}
+}
+
+func (s *ExternalRuntimeService) SetWorkspaceStream(owner externalruntime.WorkspaceStreamOwner) {
+	if manager, ok := s.manager.(*externalruntime.Manager); ok && manager != nil {
+		manager.SetWorkspaceStream(owner)
+	}
 }
 
 type externalRuntimeResetLock struct {
@@ -50,9 +81,23 @@ type ExternalRuntimeTurnRequest struct {
 	AgentID          string
 	ConversationID   string
 	AttemptID        string
+	TurnID           string
 	RuntimeProfileID string
 	SystemPrompt     string
 	UserInput        string
+	Snapshot         *model.RuntimeSnapshot
+	Skills           []*runtimev1.SkillPackage
+	ContextInputs    []*runtimev1.ContextInput
+	InputFiles       []*runtimev1.InputFile
+	Workspace        *externalruntime.WorkspaceExecution
+	BeforeLaunch     func(context.Context) error
+	SessionStarted   func(context.Context, string) error
+	SessionInput     func(context.Context, string) ([]*runtimev1.ContextInput, error)
+	ToolDefinitions  []*domain.ToolDefinition
+	MaxToolCalls     int
+	ToolDispatch     func(context.Context, string, string, json.RawMessage) (*domain.ToolResult, error)
+	ApprovalDispatch providercli.NativeApprovalHandler
+	HookDispatch     runtimev1.NativeHookHandler
 }
 
 type externalRuntimeBindingTuple struct {
@@ -60,6 +105,9 @@ type externalRuntimeBindingTuple struct {
 	SessionID        string
 	SessionEpoch     uint64
 	RuntimeHomeRef   string
+	Selection        *model.ExecutionSelection
+	NativeBindingKey string
+	ConfigHash       string
 }
 
 func NewExternalRuntimeService(
@@ -109,11 +157,23 @@ func (s *ExternalRuntimeService) Available() bool {
 	return s != nil && s.db != nil && s.manager != nil && s.manager.Available()
 }
 
+func (s *ExternalRuntimeService) LegacyAvailable() bool {
+	if !s.Available() {
+		return false
+	}
+	if manager, ok := s.manager.(interface{ LegacyAvailable() bool }); ok {
+		return manager.LegacyAvailable()
+	}
+	return s.manager.Available()
+}
+
 func (s *ExternalRuntimeService) ValidateTurnAdmission(
 	ctx context.Context,
 	actorPTID string,
 	conversationID string,
 	runtimeKind model.RuntimeKind,
+	selection *model.ExecutionSelection,
+	configVersion string,
 ) error {
 	if runtimeKind != model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT ||
 		strings.TrimSpace(conversationID) == "" {
@@ -150,6 +210,29 @@ func (s *ExternalRuntimeService) ValidateTurnAdmission(
 	if binding == nil {
 		return nil
 	}
+	if isNativeCLISelection(selection) {
+		if err := rejectNativeBindingDeletionFenceTx(s.db.WithContext(ctx), conversationID); err != nil {
+			return err
+		}
+		key, err := nativeBindingKey(&model.RuntimeSnapshot{
+			RuntimeKind: runtimeKind, ProviderRuntimeKind: providerRuntimeCLI,
+			ProviderRecordId: selection.GetRecordId(), ProviderConfigVersion: configVersion,
+			ExecutionSelection: selection,
+		})
+		if err != nil {
+			return err
+		}
+		if slot := nativeBindingSlot(binding, key); slot != nil {
+			projected, err := projectNativeBinding(slot)
+			if err != nil {
+				return err
+			}
+			return externalBindingAdmissionError(projected)
+		}
+		if !proto.Equal(binding.GetExecutionSelection(), selection) {
+			return nil
+		}
+	}
 	if binding.GetRuntimeKind() != model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT {
 		return errcode.New(
 			errcode.AgentVersionConflict,
@@ -165,7 +248,7 @@ func (s *ExternalRuntimeService) ExecuteTurn(
 	ctx context.Context,
 	request ExternalRuntimeTurnRequest,
 	deltaSink externalruntime.DeltaSink,
-) (*externalruntime.ExecuteResult, error) {
+) (output *externalruntime.ExecuteResult, resultErr error) {
 	if !s.Available() {
 		return nil, errcode.NewRuntimeUnavailable("external_agent", "adapter_unavailable")
 	}
@@ -174,11 +257,163 @@ func (s *ExternalRuntimeService) ExecuteTurn(
 		return nil, err
 	}
 	prompt := strings.TrimSpace(request.UserInput)
-	if binding.SessionID == "" && strings.TrimSpace(request.SystemPrompt) != "" {
+	if !isNativeCLISnapshot(request.Snapshot) && binding.SessionID == "" && strings.TrimSpace(request.SystemPrompt) != "" {
 		prompt = strings.TrimSpace(request.SystemPrompt) + "\n\nUser:\n" + prompt
 	}
+	var native *providercli.NativeTaskRequest
+	var plugin *externalruntime.PluginTask
+	// executionCtx starts from the admitted Turn context. When the invocation
+	// owns a tool transport, it is additionally canceled when that transport
+	// lifetime ends (Close), while remaining visibly derived from ctx.
+	executionCtx, cancelExecution := context.WithCancel(ctx)
+	defer cancelExecution()
+	if isNativeCLISnapshot(request.Snapshot) {
+		if err := s.validateNativeSkillLedger(ctx, request); err != nil {
+			return nil, err
+		}
+		if err := s.validateNativeInputsLedger(ctx, request); err != nil {
+			return nil, err
+		}
+		native, err = s.nativeTaskForSnapshot(ctx, request.ActorPTID, request.Snapshot)
+		if err != nil {
+			return nil, err
+		}
+		native.AgentID, native.ConversationID = request.AgentID, request.ConversationID
+		if request.ApprovalDispatch != nil && providercli.NativeApprovalSupported(native.Command) {
+			native.Interactive, native.Approval = true, request.ApprovalDispatch
+		}
+		plugin, err = s.pluginTaskForSnapshot(ctx, request.ActorPTID, request.AgentID,
+			request.ConversationID, request.TurnID, request.AttemptID, binding.SessionEpoch, request.Snapshot, native)
+		if err != nil {
+			return nil, err
+		}
+		if plugin != nil && request.ApprovalDispatch != nil &&
+			runtimev1.HasCapability(plugin.Descriptor, "native_approval") {
+			native.Interactive, native.Approval = true, request.ApprovalDispatch
+		}
+		if plugin != nil && request.HookDispatch != nil && len(plugin.Descriptor.NativeHookEvents) != 0 {
+			native.Hook = request.HookDispatch
+		}
+		var hook *providercli.NativeHookChannel
+		if plugin == nil && request.HookDispatch != nil && native.Interactive {
+			var events []string
+			for _, rule := range request.Snapshot.GetHookSnapshot().GetRules() {
+				event := rule.GetDefinition().GetEvent()
+				if providercli.NativeHookSupported(native.Command, event) && !containsStr(events, event) {
+					events = append(events, event)
+				}
+			}
+			if len(events) != 0 {
+				hook = &providercli.NativeHookChannel{
+					Config:  &providercli.NativeHookConfig{InvocationID: request.AttemptID, Events: events},
+					Handler: request.HookDispatch,
+				}
+			}
+		}
+		if len(request.ToolDefinitions) != 0 || hook != nil {
+			if (plugin == nil && !providercli.NativeToolChannelSupported(native.Command)) ||
+				(plugin != nil && !runtimev1.HasCapability(plugin.Descriptor, "tool_channel")) {
+				return nil, capabilityStateError("selected CLI cannot access the required Peers tools", nil)
+			}
+			tools, err := providercli.StartNativeTaskToolsWithHooks(ctx, request.ToolDefinitions, request.MaxToolCalls, request.ToolDispatch, hook)
+			if err != nil {
+				return nil, err
+			}
+			defer func() {
+				resultErr = errors.Join(resultErr, tools.Close(ctx))
+				if resultErr != nil {
+					output = nil
+				}
+			}()
+			// Tie execution cancellation to the tool transport lifetime too;
+			// tools.Context is itself a child of ctx.
+			stopToolsLifetime := context.AfterFunc(tools.Context(), cancelExecution) //nolint:contextcheck // tool transport owns its internal failure lifetime
+			defer stopToolsLifetime()
+			native.Tools = &providercli.NativeToolConfig{URL: tools.URL, Token: tools.Token, MaxToolCalls: request.MaxToolCalls}
+			if hook != nil {
+				native.Tools.Hooks = hook.Config
+			}
+			for _, definition := range request.ToolDefinitions {
+				native.Tools.Names = append(native.Tools.Names, definition.Name)
+			}
+		}
+		if err := s.assignNativeInputs(&request, native, plugin); err != nil {
+			return nil, err
+		}
+		if len(request.Skills) != 0 {
+			if (plugin == nil && !providercli.NativeSkillsSupported(native.Command)) ||
+				(plugin != nil && !runtimev1.HasCapability(plugin.Descriptor, "skill_packages")) {
+				return nil, capabilityStateError("selected CLI cannot deliver complete Skill packages", nil)
+			}
+			if err := runtimev1.ValidateSkillPackages(request.Skills); err != nil {
+				return nil, capabilityStateError("native Skill resource integrity is invalid", err)
+			}
+			for _, pack := range request.Skills {
+				if plugin == nil {
+					native.Skills = append(native.Skills, proto.Clone(pack).(*runtimev1.SkillPackage))
+				} else {
+					plugin.Request.Skills = append(plugin.Request.Skills, proto.Clone(pack).(*runtimev1.SkillPackage))
+				}
+			}
+		}
+		if request.BeforeLaunch != nil {
+			providerCheck := native.BeforeLaunch
+			native.BeforeLaunch = func(checkCtx context.Context) error {
+				if err := providerCheck(checkCtx); err != nil {
+					return err
+				}
+				if err := s.validateNativeSkillLedger(checkCtx, request); err != nil {
+					return err
+				}
+				if err := s.validateNativeInputsLedger(checkCtx, request); err != nil {
+					return err
+				}
+				return request.BeforeLaunch(checkCtx)
+			}
+		}
+		if plugin == nil {
+			native.Recovery, err = s.registerNativeRecovery(ctx, request.ActorPTID, request.AgentID,
+				request.ConversationID, request.TurnID, request.AttemptID,
+				binding.RuntimeHomeRef, request.Snapshot, false)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	var sessionMu sync.Mutex
+	var observedSession string
+	observeSession := func(sessionCtx context.Context, sessionID string) error {
+		sessionMu.Lock()
+		defer sessionMu.Unlock()
+		if observedSession != "" {
+			if observedSession != sessionID {
+				return capabilityStateError("native input replaced its original session", nil)
+			}
+			return nil
+		}
+		if err := s.persistCreatedSession(sessionCtx, request, binding, sessionID); err != nil {
+			return err
+		}
+		binding.SessionID = sessionID
+		if request.SessionStarted != nil {
+			if err := request.SessionStarted(sessionCtx, sessionID); err != nil {
+				return err
+			}
+		}
+		observedSession = sessionID
+		return nil
+	}
+	if native != nil && native.SessionInputRequired {
+		inputOwner := native.SessionInput
+		native.SessionInput = func(inputCtx context.Context, sessionID string) ([]*runtimev1.ContextInput, error) {
+			if err := observeSession(inputCtx, sessionID); err != nil {
+				return nil, err
+			}
+			return inputOwner(inputCtx, sessionID)
+		}
+	}
 	result, err := s.manager.Execute(
-		ctx,
+		executionCtx,
 		externalruntime.ExecuteRequest{
 			ActorPTID:        request.ActorPTID,
 			AgentID:          request.AgentID,
@@ -188,24 +423,37 @@ func (s *ExternalRuntimeService) ExecuteTurn(
 			SessionID:        binding.SessionID,
 			SessionEpoch:     binding.SessionEpoch,
 			Prompt:           prompt,
+			Native:           native,
+			Plugin:           plugin,
+			Workspace:        request.Workspace,
 		},
 		deltaSink,
-		func(sessionCtx context.Context, sessionID string) error {
-			return s.persistCreatedSession(sessionCtx, request, binding, sessionID)
-		},
+		observeSession,
 		func(activity externalruntime.ActivityKind) {
 			s.recordActivity(request.ActorPTID, activity)
 		},
 	)
+	if native != nil && !externalruntime.IsFailureKind(err, externalruntime.FailureCleanup) {
+		if completeErr := s.completeNativeRecovery(context.WithoutCancel(ctx), native.Recovery); completeErr != nil {
+			return nil, errors.Join(err, completeErr)
+		}
+	}
 	if err == nil {
 		return result, nil
 	}
+	if native != nil && externalruntime.IsFailureKind(err, externalruntime.FailureCleanup) {
+		if persistErr := s.persistBindingUnavailable(context.WithoutCancel(ctx), request.ActorPTID,
+			request.ConversationID, binding, nativeCleanupUnconfirmed); persistErr != nil {
+			return nil, errors.Join(err, persistErr)
+		}
+	}
 	if externalruntime.IsFailureKind(err, externalruntime.FailureResumeUnavailable) {
-		if persistErr := s.persistResumeUnavailable(
+		if persistErr := s.persistBindingUnavailable(
 			context.WithoutCancel(ctx),
 			request.ActorPTID,
 			request.ConversationID,
 			binding,
+			string(errcode.AgentRuntimeResumeUnavailable),
 		); persistErr != nil {
 			return nil, errors.Join(err, persistErr)
 		}
@@ -265,6 +513,34 @@ func (s *ExternalRuntimeService) loadExecutionBinding(
 	if err := validateExternalBindingReady(binding, request.RuntimeProfileID); err != nil {
 		return externalRuntimeBindingTuple{}, err
 	}
+	if request.Snapshot != nil {
+		if err := s.validatePinnedBinding(ctx, request.ActorPTID, request.ConversationID, request.Snapshot); err != nil {
+			return externalRuntimeBindingTuple{}, err
+		}
+		if isNativeCLISnapshot(request.Snapshot) {
+			var attempt persistence.TurnAttempt
+			if err := s.db.WithContext(ctx).Where("id = ? AND turn_id IN (?)", request.AttemptID,
+				s.db.Model(&persistence.AgentTurn{}).Select("id").
+					Where("conversation_id = ? AND agent_id = ?", request.ConversationID, request.AgentID)).
+				First(&attempt).Error; err != nil {
+				return externalRuntimeBindingTuple{}, invalidModelSelection("native attempt is unavailable", err)
+			}
+			pinned, err := persistence.UnmarshalRuntimeSnapshot(attempt.RuntimeSnapshot)
+			if request.TurnID != "" && attempt.TurnID != request.TurnID {
+				return externalRuntimeBindingTuple{}, invalidModelSelection("native turn differs from its persisted attempt", nil)
+			}
+			if err != nil || !proto.Equal(pinned, request.Snapshot) {
+				return externalRuntimeBindingTuple{}, invalidModelSelection("native execution differs from its persisted attempt", err)
+			}
+			hash, err := runtimeSnapshotHash(pinned)
+			if err != nil || hash != attempt.RuntimeSnapshotHash {
+				return externalRuntimeBindingTuple{}, invalidModelSelection("native attempt integrity check failed", err)
+			}
+			if err := validateNativeAttemptLocation(binding, &attempt, request.Workspace); err != nil {
+				return externalRuntimeBindingTuple{}, err
+			}
+		}
+	}
 	return bindingTuple(binding), nil
 }
 
@@ -274,13 +550,20 @@ func (s *ExternalRuntimeService) validatePinnedBinding(
 	conversationID string,
 	snapshot *model.RuntimeSnapshot,
 ) error {
+	return s.validatePinnedBindingWithDB(ctx, s.db, actorPTID, conversationID, snapshot)
+}
+
+func (s *ExternalRuntimeService) validatePinnedBindingWithDB(
+	ctx context.Context, db *gorm.DB, actorPTID, conversationID string,
+	snapshot *model.RuntimeSnapshot,
+) error {
 	if !s.Available() || snapshot == nil {
 		return errcode.NewRuntimeUnavailable("external_agent", "adapter_unavailable")
 	}
 	var row persistence.Conversation
-	if err := s.db.WithContext(ctx).
-		Select("runtime_binding").
-		Where("id = ? AND actor_ptid = ?", conversationID, actorPTID).
+	if err := db.WithContext(ctx).
+		Select("runtime_binding", "agent_id").
+		Where("id = ? AND actor_ptid = ? AND status <> ?", conversationID, actorPTID, "deleted").
 		Take(&row).Error; err != nil {
 		return errcode.New(
 			errcode.AgentInvalidSourceState,
@@ -304,10 +587,27 @@ func (s *ExternalRuntimeService) validatePinnedBinding(
 	); err != nil {
 		return err
 	}
+	if isNativeCLISnapshot(snapshot) {
+		if err := validateNativeBindingProjection(binding); err != nil {
+			return err
+		}
+		if binding.GetActiveNativeBindingKey() != "" {
+			if err := verifyNativeBindingSourceTx(db.WithContext(ctx), &TurnConfig{
+				ActorID: actorPTID, AgentID: row.AgentID, ConversationID: conversationID,
+			}, nativeBindingSlot(binding, binding.GetActiveNativeBindingKey())); err != nil {
+				return err
+			}
+		}
+		matches, err := runtimeSnapshotMatchesBinding(snapshot, binding)
+		if err != nil || !matches {
+			return invalidModelSelection("native snapshot differs from its activated configuration", err)
+		}
+	}
 	if binding.GetProviderId() != snapshot.GetProviderId() ||
 		binding.GetModelId() != snapshot.GetModelId() ||
 		binding.GetExternalSessionId() != snapshot.GetExternalSessionId() ||
-		binding.GetExternalSessionEpoch() != snapshot.GetExternalSessionEpoch() {
+		binding.GetExternalSessionEpoch() != snapshot.GetExternalSessionEpoch() ||
+		!proto.Equal(binding.GetExecutionSelection(), snapshot.GetExecutionSelection()) {
 		return errcode.New(
 			errcode.AgentVersionConflict,
 			http.StatusConflict,
@@ -342,19 +642,12 @@ func (s *ExternalRuntimeService) persistCreatedSession(
 		if err != nil {
 			return err
 		}
-		if err := validateExternalBindingTuple(binding, expected); err != nil {
-			return err
+		comparison := expected
+		if expected.SessionID == "" && binding.GetExternalSessionId() == sessionID {
+			comparison.SessionID = sessionID
 		}
-		if binding.GetExternalSessionId() != "" {
-			if binding.GetExternalSessionId() == sessionID {
-				return nil
-			}
-			return errcode.New(
-				errcode.AgentVersionConflict,
-				http.StatusConflict,
-				"external runtime session changed during creation",
-				nil,
-			)
+		if err := validateExternalBindingTuple(binding, comparison); err != nil {
+			return err
 		}
 
 		var attempt persistence.TurnAttempt
@@ -385,11 +678,36 @@ func (s *ExternalRuntimeService) persistCreatedSession(
 				err,
 			)
 		}
+		if isNativeCLISnapshot(snapshot) {
+			if request.TurnID != "" && request.TurnID != attempt.TurnID {
+				return invalidModelSelection("native session receipt belongs to another Turn", nil)
+			}
+			if _, err := checkedAttemptRuntimeSnapshot(&attempt); err != nil {
+				return err
+			}
+			if err := validateNativeAttemptLocation(binding, &attempt, request.Workspace); err != nil {
+				return err
+			}
+			if !proto.Equal(snapshot.GetExecutionSelection(), expected.Selection) ||
+				snapshot.GetRuntimeProfileId() != expected.RuntimeProfileID ||
+				(attempt.Status != "running" && binding.GetExternalSessionId() != sessionID) {
+				return invalidModelSelection("native session receipt differs from its original running attempt", nil)
+			}
+		}
+		if binding.GetExternalSessionId() != "" {
+			if binding.GetExternalSessionId() == sessionID && snapshot.GetExternalSessionId() == sessionID {
+				return nil
+			}
+			return invalidModelSelection("external runtime session changed during creation", nil)
+		}
 
 		now := s.now()
 		binding.ExternalSessionId = sessionID
 		binding.LastErrorCode = ""
 		binding.UpdatedAt = timestamppb.New(now)
+		if err := syncActiveNativeBinding(binding); err != nil {
+			return err
+		}
 		encodedBinding, err := persistence.MarshalConversationRuntimeBinding(binding)
 		if err != nil {
 			return err
@@ -433,11 +751,12 @@ func (s *ExternalRuntimeService) persistCreatedSession(
 	})
 }
 
-func (s *ExternalRuntimeService) persistResumeUnavailable(
+func (s *ExternalRuntimeService) persistBindingUnavailable(
 	ctx context.Context,
 	actorPTID string,
 	conversationID string,
 	expected externalRuntimeBindingTuple,
+	reason string,
 ) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		conversation, binding, err := loadExternalBindingForUpdate(
@@ -453,8 +772,11 @@ func (s *ExternalRuntimeService) persistResumeUnavailable(
 		}
 		now := s.now()
 		binding.State = model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_RESUME_UNAVAILABLE
-		binding.LastErrorCode = string(errcode.AgentRuntimeResumeUnavailable)
+		binding.LastErrorCode = reason
 		binding.UpdatedAt = timestamppb.New(now)
+		if err := syncActiveNativeBinding(binding); err != nil {
+			return err
+		}
 		encoded, err := persistence.MarshalConversationRuntimeBinding(binding)
 		if err != nil {
 			return err
@@ -533,6 +855,9 @@ func externalBindingAdmissionError(
 	case model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_READY:
 		return nil
 	case model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_RESUME_UNAVAILABLE:
+		if binding.GetLastErrorCode() == nativeLegacySourceUnavailable {
+			return errcode.NewRuntimeResumeUnavailable(binding.GetRuntimeProfileId(), "native_binding_source_unavailable")
+		}
 		return errcode.NewRuntimeResumeUnavailable(
 			binding.GetRuntimeProfileId(),
 			"reset_required",
@@ -556,11 +881,14 @@ func validateExternalBindingTuple(
 	expected externalRuntimeBindingTuple,
 ) error {
 	if binding.GetRuntimeKind() != model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT ||
+		(expected.NativeBindingKey != "" && binding.GetActiveNativeBindingKey() != expected.NativeBindingKey) ||
+		(expected.ConfigHash != "" && binding.GetConfigSnapshotHash() != expected.ConfigHash) ||
 		(expected.RuntimeProfileID != "" &&
 			binding.GetRuntimeProfileId() != expected.RuntimeProfileID) ||
 		binding.GetExternalSessionId() != expected.SessionID ||
 		binding.GetExternalSessionEpoch() != expected.SessionEpoch ||
-		binding.GetRuntimeHomeRef() != expected.RuntimeHomeRef {
+		binding.GetRuntimeHomeRef() != expected.RuntimeHomeRef ||
+		!proto.Equal(binding.GetExecutionSelection(), expected.Selection) {
 		return errcode.New(
 			errcode.AgentVersionConflict,
 			http.StatusConflict,
@@ -579,6 +907,9 @@ func bindingTuple(
 		SessionID:        binding.GetExternalSessionId(),
 		SessionEpoch:     binding.GetExternalSessionEpoch(),
 		RuntimeHomeRef:   binding.GetRuntimeHomeRef(),
+		Selection:        cloneExecutionSelection(binding.GetExecutionSelection()),
+		NativeBindingKey: binding.GetActiveNativeBindingKey(),
+		ConfigHash:       binding.GetConfigSnapshotHash(),
 	}
 }
 

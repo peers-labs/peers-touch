@@ -1,0 +1,206 @@
+/* ─────────────────────────────────────────────────────────────────────────
+ * Turn process timeline — compact grouped reading for one agent Turn.
+ *
+ * The timeline only owns grouping geometry, density and the 1px category rail.
+ * Tool cards (ToolCallsBlock / ToolCallSurface), native activity rows and
+ * markdown keep their existing chrome and behavior; this file never restyles
+ * @peers-touch/ui primitives. Colors reuse the canonical --pt-* theme tokens
+ * (success/danger/warning are the same tokens as .sc-tool-tag tones).
+ * ───────────────────────────────────────────────────────────────────────── */
+
+.sc-turn-timeline {
+  min-width: 0;
+}
+
+/* One group = a 28px disclosure head plus a railed body of original rows. */
+.sc-turn-group {
+  min-width: 0;
+}
+
+.sc-turn-group__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 6px 2px 4px;
+  border: 0;
+  border-radius: var(--pt-radius-sm, 6px);
+  background: transparent;
+  color: var(--pt-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.sc-turn-group__head:hover {
+  background: color-mix(in srgb, var(--pt-text) 5%, transparent);
+  color: var(--pt-text);
+}
+
+.sc-turn-group__head:focus-visible {
+  outline: 2px solid var(--pt-focus);
+  outline-offset: 1px;
+}
+
+.sc-turn-group__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  color: var(--pt-muted);
+}
+
+.sc-turn-group--files .sc-turn-group__icon {
+  color: var(--pt-secondary);
+}
+
+.sc-turn-group--command .sc-turn-group__icon {
+  color: var(--pt-secondary);
+}
+
+.sc-turn-group.is-approval .sc-turn-group__icon {
+  color: var(--pt-warning, #9a5f00);
+}
+
+.sc-turn-group.is-failed .sc-turn-group__icon {
+  color: var(--pt-danger, #c0392f);
+}
+
+/* The concrete object/kind label stays base ink; the count is muted and
+   tabular so "Used 3 tools" does not jitter while statuses update. */
+.sc-turn-group__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pt-text);
+  font-weight: 500;
+}
+
+.sc-turn-group__count {
+  flex: 0 0 auto;
+  color: var(--pt-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sc-turn-group__stat {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--pt-muted);
+  background: color-mix(in srgb, var(--pt-text) 6%, transparent);
+}
+
+.sc-turn-group__stat svg {
+  flex: 0 0 auto;
+}
+
+.sc-turn-group__stat.is-running {
+  color: var(--pt-primary);
+  background: color-mix(in srgb, var(--pt-primary) 12%, transparent);
+}
+
+.sc-turn-group__stat.is-failed {
+  color: var(--pt-danger, #c0392f);
+  background: color-mix(in srgb, var(--pt-danger, #c0392f) 12%, transparent);
+}
+
+.sc-turn-group__stat.is-approval {
+  color: var(--pt-warning, #9a5f00);
+  background: color-mix(in srgb, var(--pt-warning, #9a5f00) 12%, transparent);
+}
+
+.sc-turn-group__chevron {
+  flex: 0 0 auto;
+  color: var(--pt-muted);
+  transition: transform 160ms ease;
+}
+
+.sc-turn-group:not(.is-collapsed) .sc-turn-group__chevron {
+  transform: rotate(90deg);
+}
+
+/* The rail is a single 1px track beside the indented rows; it brightens when
+   the group is hovered or open so the hierarchy reads without card borders. */
+.sc-turn-group__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 2px 10px;
+  padding: 2px 0 2px 14px;
+}
+
+.sc-turn-group__rail {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--pt-border);
+  pointer-events: none;
+  transition: background-color 140ms ease;
+}
+
+.sc-turn-group:hover .sc-turn-group__rail,
+.sc-turn-group__head:hover + .sc-turn-group__body .sc-turn-group__rail,
+.sc-turn-group:not(.is-collapsed) .sc-turn-group__rail {
+  background: var(--pt-secondary);
+}
+
+.sc-turn-group.is-collapsed .sc-turn-group__body {
+  display: none;
+}
+
+.sc-turn-group__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-turn-group__rows > li {
+  min-width: 0;
+}
+
+/* The timeline owns row rhythm; the app tool-card wrapper's trailing margin
+   would otherwise double the 6px row gap inside a group. */
+.sc-turn-timeline .sc-tool-card {
+  margin-block-end: 0;
+}
+
+.sc-turn-group__result {
+  margin: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--pt-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-turn-group__head,
+  .sc-turn-group__chevron,
+  .sc-turn-group__rail {
+    transition: none;
+  }
+
+  .sc-turn-group__stat .is-spinning {
+    animation: none;
+  }
+}

@@ -3,6 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { resourceFixture } from './fixtures/resource-owner.mjs';
+import { machineResourcesPath } from '../lib/machine-dev-paths.mjs';
+import { readResourceState } from './machine-dev-resource-contract.mjs';
 
 test('Mobile entries have one UUID owner and connect-only Station behavior', () => {
   const outer = readFileSync(new URL('./mobile-ios-sim.sh', import.meta.url), 'utf8');
@@ -58,9 +60,18 @@ test('native source markers, endpoint ownership and references are checked befor
   assert.equal(f.devices.get(device.providerId).installed, null);
   f.provider.nativeIdentity = identity;
   f.setProfile('beta');
-  f.owner.assign({ count: 1, purpose: 'Late reader' });
+  assert.throws(() => f.owner.assign({ count: 1, purpose: 'Late reader' }), { code: 'RESOURCE_OPERATION_ACTIVE' });
   f.setProfile('alpha');
+  // A competing document writer must also be caught at installation, even
+  // when it did not pass through this owner's assignment admission.
+  const state = readResourceState({ home: f.home });
+  state.assignments.push({
+    profile: 'beta', profileSource: '/fixture/beta.env',
+    resources: [{ id: device.id, purpose: 'Late reader' }],
+  });
+  writeFileSync(machineResourcesPath(f.home), JSON.stringify(state));
   assert.throws(() => f.owner.installDuringUse(operation.id, f.appPath), { code: 'RESOURCE_DECISION_STALE' });
+  assert.equal(f.devices.get(device.providerId).installed, null);
   f.provider.devEndpointUsers = () => [{ providerId: 'foreign', name: 'Manual device' }];
   assert.throws(() => f.owner.checkDevEndpoint(device.providerId, 'http://127.0.0.1:7573'), { code: 'RESOURCE_ENDPOINT_CONFLICT' });
 });

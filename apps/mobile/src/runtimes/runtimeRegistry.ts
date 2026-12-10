@@ -61,6 +61,7 @@ import { loginApprovalRuntime } from './loginApprovalRuntime';
 import { installMobileNativeEventBridge } from './mobileNativeEventBridge';
 import { fetchLifecycleGeneration } from './nativeLifecycleBridge';
 import { createMessagingRuntimeDescriptor } from './messagingRuntime';
+import { createAgentRuntimeDescriptor, mobileAgentRuntime } from './agentRuntime';
 import { createSearchRuntimeDescriptor, fenceMobileSearch } from './searchRuntime';
 import { createChatStorageRuntimeDescriptor } from './chatStorageRuntime';
 import {
@@ -757,6 +758,7 @@ export function createMobileRuntimeDescriptors(): MobileRuntimeDescriptor[] {
     createSearchRuntimeDescriptor(),
     createChatStorageRuntimeDescriptor(),
     createCommandRuntimeDescriptor(),
+    createAgentRuntimeDescriptor(),
     createSocialRuntimeDescriptor(),
     createPrivateMomentsRuntimeDescriptor(),
     createAvatarAssetRuntimeDescriptor(),
@@ -787,6 +789,7 @@ export function fenceMobileRuntimeProjections(
   fenceSessionRuntimeProjection();
   fencePrivateMomentsRuntimeProjection();
   fenceMobileSearch();
+  mobileAgentRuntime.fence();
   resetMobileNavigation();
   useSocialStore.getState().bindSession(null);
   destroyRecoveryProjection();

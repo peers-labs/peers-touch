@@ -19,6 +19,12 @@ and motion constraints for implementing it.
 原型宿主提供模拟数据；生产宿主接现有账号、PIN、访问条件与 OAuth 运行时。
 宿主不重画 DOM 或 CSS。完整界面在原型总账登记为 `desktop-auth`。
 
+Station 管理和首次连接沿用现有候选目录，展示环境、部署与签名配置提供的
+建议。点击建议只进行签名发现并显示名称、地址预览；明确确认后才写入注册表
+并选择已验证路由。配置过期、签名无效或预览后身份改变时保留当前注册表和
+绑定，展示具体原因。离线的已保存 Station 仍可查看和移除；仅激活操作受在线
+状态约束，禁用时说明如何恢复。当前 Station 不在预览中提供移除操作。
+
 Settings Identity 的资料头像以白色边框与封面、卡片分隔，使用 `--pt-white`。
 图片、姓名后备和加载态共享该边框；不得跟随卡片底色或通用灰色边框。
 
@@ -95,7 +101,10 @@ window with empty space. Geometry is owned by the native shell
   sane maximum is discarded in favor of the default.
 - Acceptance builds use the same Auth/Ready sizing owner. Closed window slots
   select the initial horizontal anchor using the ready frame's width; subsequent
-  surface motion preserves that anchor. A single client stays centered and Mobile
+  surface motion preserves that anchor. Linux records the slot before visibility
+  and applies it after the native frame is configured, before the first surface
+  motion; unmapped GTK dimensions cannot supply the initial anchor.
+  A single client stays centered and Mobile
   clients do not consume Desktop slots. Native button
   visibility still follows the real Auth/Ready surface: Auth shows Close only;
   Ready restores Close, Minimize and Zoom, including diagnostic builds.

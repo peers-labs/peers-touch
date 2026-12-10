@@ -2,6 +2,7 @@ package managed
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -52,7 +53,11 @@ func ensureNodeRuntime(
 	if err != nil {
 		return err
 	}
-	archiveName := fmt.Sprintf("node-%s-%s-%s.tar.gz", pinnedNodeVersion, nodeOS, nodeArch)
+	extension := ".tar.gz"
+	if nodeOS == "win" {
+		extension = ".zip"
+	}
+	archiveName := fmt.Sprintf("node-%s-%s-%s%s", pinnedNodeVersion, nodeOS, nodeArch, extension)
 	checksums, err := fetchText(ctx, "https://nodejs.org/dist/"+pinnedNodeVersion+"/SHASUMS256.txt")
 	if err != nil {
 		return fmt.Errorf("fetch Node checksums: %w", err)
@@ -86,11 +91,17 @@ func ensureNodeRuntime(
 			_ = os.RemoveAll(staging)
 		}
 	}()
-	if err := extractTarGz(archive, staging); err != nil {
+	extract := extractTarGz
+	if nodeOS == "win" {
+		extract = extractZip
+	}
+	if err := extract(archive, staging); err != nil {
 		return fmt.Errorf("extract Node runtime: %w", err)
 	}
-	extracted := filepath.Join(staging, strings.TrimSuffix(archiveName, ".tar.gz"))
-	if _, err := os.Stat(filepath.Join(extracted, "bin", "node")); err != nil {
+	extracted := filepath.Join(staging, strings.TrimSuffix(archiveName, extension))
+	stagedEnv := newInstallEnv(root)
+	stagedEnv.nodeDir = extracted
+	if _, err := os.Stat(stagedEnv.nodeBinary()); err != nil {
 		return fmt.Errorf("extracted Node runtime is incomplete: %w", err)
 	}
 
@@ -100,12 +111,10 @@ func ensureNodeRuntime(
 	}
 	// npm is a relative symlink in Node archives. Verify both binaries before
 	// publishing the receipt and activating the runtime.
-	stagedEnv := newInstallEnv(root)
-	stagedEnv.nodeDir = extracted
-	if err := probeCommand(ctx, filepath.Join(extracted, "bin", "node"), stagedEnv, nil); err != nil {
+	if err := probeCommand(ctx, stagedEnv.nodeBinary(), stagedEnv, nil); err != nil {
 		return err
 	}
-	if err := probeCommand(ctx, filepath.Join(extracted, "bin", "npm"), stagedEnv, nil); err != nil {
+	if err := probeCommandArgs(ctx, stagedEnv.npmCommand(), stagedEnv, nil); err != nil {
 		return err
 	}
 	if err := replaceDir(env.nodeDir, extracted); err != nil {
@@ -133,15 +142,24 @@ func receiptValid(nodeDir string) bool {
 	if err != nil {
 		return false
 	}
+	env := newInstallEnv(filepath.Dir(nodeDir))
+	env.nodeDir = nodeDir
+	npmReady := executableExists(env.npmBinary())
+	if runtime.GOOS == "windows" {
+		info, err := os.Lstat(env.npmBinary())
+		npmReady = err == nil && info.Mode().IsRegular()
+	}
 	return receipt.Version == pinnedNodeVersion &&
 		receipt.OS == nodeOS &&
 		receipt.Arch == nodeArch &&
-		executableExists(filepath.Join(nodeDir, "bin", "node")) &&
-		executableExists(filepath.Join(nodeDir, "bin", "npm"))
+		executableExists(env.nodeBinary()) && npmReady
 }
 
 func executableExists(path string) bool {
 	info, err := os.Stat(path)
+	if runtime.GOOS == "windows" {
+		return err == nil && info.Mode().IsRegular() && strings.EqualFold(filepath.Ext(path), ".exe")
+	}
 	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }
 
@@ -152,6 +170,8 @@ func nodePlatform() (string, string, error) {
 		nodeOS = "linux"
 	case "darwin":
 		nodeOS = "darwin"
+	case "windows":
+		nodeOS = "win"
 	default:
 		return "", "", fmt.Errorf("managed Node runtime is not available on %s", runtime.GOOS)
 	}
@@ -165,6 +185,74 @@ func nodePlatform() (string, string, error) {
 		return "", "", fmt.Errorf("managed Node runtime is not available for %s", runtime.GOARCH)
 	}
 	return nodeOS, nodeArch, nil
+}
+
+// Windows' official Node archive has regular files, not executable npm shims.
+// Keep extraction under the opened staging root and bound expanded content.
+func extractZip(archive []byte, destination string) error {
+	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(destination)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	var total uint64
+	if len(reader.File) > 100000 {
+		return fmt.Errorf("Node archive has too many entries")
+	}
+	seen := make(map[string]bool)
+	for _, entry := range reader.File {
+		name := strings.TrimSuffix(entry.Name, "/")
+		if !filepath.IsLocal(name) || strings.ContainsAny(name, "\\:\x00") ||
+			strings.Contains(name, "//") || name == "." {
+			return fmt.Errorf("Node archive contains an invalid path")
+		}
+		for _, segment := range strings.Split(name, "/") {
+			if segment == "" || segment == "." || segment == ".." ||
+				strings.TrimRight(segment, ". ") != segment {
+				return fmt.Errorf("Node archive contains an ambiguous path")
+			}
+		}
+		key := strings.ToLower(name)
+		if seen[key] {
+			return fmt.Errorf("Node archive contains a duplicate path")
+		}
+		seen[key] = true
+		if entry.Mode()&os.ModeSymlink != 0 || (!entry.Mode().IsRegular() && !entry.FileInfo().IsDir()) {
+			return fmt.Errorf("Node archive contains an unsupported file")
+		}
+		if entry.FileInfo().IsDir() {
+			if err := root.MkdirAll(name, 0700); err != nil {
+				return err
+			}
+			continue
+		}
+		if entry.UncompressedSize64 > 256*1024*1024 || entry.UncompressedSize64 > 512*1024*1024-total {
+			return fmt.Errorf("Node archive exceeds the expanded size limit")
+		}
+		total += entry.UncompressedSize64
+		if err := root.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			return err
+		}
+		input, err := entry.Open()
+		if err != nil {
+			return err
+		}
+		output, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			input.Close()
+			return err
+		}
+		n, copyErr := io.Copy(output, io.LimitReader(input, int64(entry.UncompressedSize64)+1))
+		inputErr, outputErr := input.Close(), output.Close()
+		if copyErr != nil || inputErr != nil || outputErr != nil || uint64(n) != entry.UncompressedSize64 {
+			return fmt.Errorf("Node archive file could not be extracted completely")
+		}
+	}
+	return nil
 }
 
 // nodeDistURL mirrors first (faster inside CN networks), official source

@@ -103,8 +103,10 @@ Existing topics retain the runtime/config snapshot they actually used.
 
 **Capabilities**: P01, P04, P05, P09
 
-1. Typing `/` or activating the command control opens one keyboard-operable
-   Commands & Skills palette.
+1. A matching command prefix opens suggestions inside the composer without moving
+   typing focus. A lone `/`, an unknown command or a path remains ordinary text.
+   There is no separate slash toolbar control. Selecting a local command or
+   submitting its exact name opens the corresponding local inspection.
 2. `/help` explains the deterministic command set locally.
 3. `/tools` and `/skills` show the selected Agent's versioned Station snapshot,
    including readiness and unavailable state, without starting a model Turn.
@@ -263,7 +265,8 @@ intent.
    and epoch.
 6. Resume failure is terminal for that Turn and shows `Confirm reset`; it does
    not silently start a new session.
-7. Reset or workspace change requires explicit destructive confirmation.
+7. Reset requires explicit destructive confirmation. A different execution
+   space starts a new Conversation; it does not change this Conversation.
 8. Confirmed reset cleans the old session/home, increments the epoch, and lets
    the next Turn create a fresh session. Failed cleanup remains visible and
    blocks new execution until retry succeeds.

@@ -2,6 +2,9 @@
 .pt-scrollarea[data-scrollbar-visibility=activity] {
   scrollbar-gutter: stable;
 }
+.pt-scrollarea[data-scrollbar-visibility=activity][data-scrollbar-gutter=symmetric] {
+  scrollbar-gutter: stable both-edges;
+}
 @supports selector(::-webkit-scrollbar) {
   .pt-scrollarea[data-scrollbar-visibility=activity] {
     scrollbar-width: auto;
@@ -34,7 +37,8 @@
 }
 /* WKWebView otherwise reserves its 17px system gutter beside a custom thumb. */
 @supports (font: -apple-system-body) {
-  .pt-scrollarea[data-scrollbar-visibility=activity] { scrollbar-gutter: auto; }
+  .pt-scrollarea[data-scrollbar-visibility=activity],
+  .pt-scrollarea[data-scrollbar-visibility=activity][data-scrollbar-gutter=symmetric] { scrollbar-gutter: auto; }
 }
 @supports not selector(::-webkit-scrollbar) {
   .pt-scrollarea[data-scrollbar-visibility=activity] {

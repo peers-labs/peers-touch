@@ -92,6 +92,7 @@ Note
   created_at
   updated_at
   deleted_at
+  revision
 ```
 
 Minimum domain rules:
@@ -102,6 +103,14 @@ Minimum domain rules:
 - Update must preserve identity and ownership.
 - Search returns owner-scoped notes only.
 - Restore returns a soft-deleted note to normal list/search visibility.
+- Every original mutation uses one resource transaction and increments the
+  monotonic revision. Update, deletion and restore accept an optional observed
+  revision; a supplied stale or zero revision returns a conflict before mutation.
+- Original requests may carry an idempotency key. Note retains its own
+  actor/key/request-bound immutable protobuf result in the same transaction.
+  Replaying an old successful command returns its original result even after
+  later changes; a fresh query reads current state. Receipts are retained for
+  seven days, exceeding Agent execution deadlines.
 
 Domain events:
 
@@ -140,6 +149,15 @@ GET    /v1/notes:search?q=
 ```
 
 Station-bundled route may be mounted under an internal prefix such as `/applets/note/v1`; Gateway exposes only service binding semantics to applet code.
+
+Agent tools consume the already-mounted Note service through its Station
+adapter. They use the authenticated actor, original ToolCall-derived command
+key and exact manual approval; the model cannot provide an actor or command
+key. Update, delete and restore tools require the current original Note ID and
+revision. Note keeps the resource transaction and receipt; Agent keeps its
+prepared dispatch, separate receipt and continuation. Lost Agent receipts
+recover through the same Note command. This port does not install an Applet,
+create Agent knowledge or change the Applet Host's permission authority.
 
 ## 7. Applet SDK Usage
 

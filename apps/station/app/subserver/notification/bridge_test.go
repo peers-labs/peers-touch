@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -25,5 +26,11 @@ func TestBridgeUnregisteredReturnsSentinel(t *testing.T) {
 	)
 	if !errors.Is(err, ErrBridgeUnregistered) {
 		t.Fatalf("expected ErrBridgeUnregistered, got %v", err)
+	}
+	if _, err := NewBridge().GetPreferences(context.Background(), "ptid:recipient"); !errors.Is(err, ErrBridgeUnregistered) {
+		t.Fatal("unregistered settings capability was available", err)
+	}
+	if _, err := NewBridge().UpdatePreferences(context.Background(), "ptid:recipient", nil); !errors.Is(err, ErrBridgeUnregistered) {
+		t.Fatal("unregistered settings mutation was available", err)
 	}
 }

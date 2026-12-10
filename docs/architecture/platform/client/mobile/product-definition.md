@@ -61,7 +61,7 @@ making the device a business authority.
 | MS-C01 | Station registry and selection | required | Add, verify, select, remove, and change Station with truthful reachability state. |
 | MS-C02 | Station access gate chain | required | Station decides gate order and shell admission; Email login and session restore are supported. |
 | MS-C03 | OAuth sign-in | required | GitHub and Google complete external authorization, deep-link callback, Station verification, and session creation. |
-| MS-C04 | Mobile navigation shell | required | Chats, Moments, Contacts, and Me are first-level tabs; detail surfaces hide the tab bar when immersive. |
+| MS-C04 | Mobile navigation shell | required | Messages, Moments and Me are first-level tabs; Chats and Contacts share the Messages header scope. Detail surfaces hide the tab bar when immersive. |
 | MS-C05 | Friend and group chat | required | List, open, send, receive, read state, typing, attachments, reply, edit, recall, delete, search, settings, and group administration. |
 | MS-C06 | Advanced message collaboration | required | Reactions, pinning, forwarding, and thread replies use authoritative conversation contracts. |
 | MS-C07 | Contacts and groups | required | Search people, handle requests, inspect profiles, create groups, and enter conversations. |

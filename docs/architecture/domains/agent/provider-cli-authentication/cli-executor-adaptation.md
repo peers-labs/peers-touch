@@ -1,16 +1,24 @@
 # CLI 执行器配置复用与 Station 适配
 
-状态：implementation contract。依据 2026-11-01 用户指定的 CLI 执行器配置截图与
+状态：历史源码核查与旧路径合同；CLI 模型 backend 已退出当前实现。
+完整 CLI Agent 的终态以 [Provider 设计](../provider-station-ownership/design.md)
+及其 [接入与旧路径退出](../provider-station-ownership/integration.md#接入与旧路径退出)
+为准：由 Agent Runtime 接入原生任务循环，不绑定平台 HTTP Provider。
+当前 Runtime 已沿原管理和执行 Owner 接入，本机 Linux 原生产品 Journey
+尚未完整通过。下文的 HTTP 来源绑定与模型/凭据投影保留为旧路径记录，
+不再约束完整 CLI 的当前执行合同；当前状态与证明范围以接入文档为准。
+
+依据 2026-11-01 用户指定的 CLI 执行器配置截图与
 参考实现源码。原始核查版本保留于
 [Git 提交 1ba2adf2a](https://github.com/peers-labs/peers-touch/commit/1ba2adf2a213f218d43df6ea5d803fa737eb8afb)。
-下文继续使用该参考实现的文件路径、行号与符号。本文记录源码核查与目标实现，
+下文继续使用该参考实现的文件路径、行号与符号。本文保留历史源码核查与旧路径合同，
 不代表真实调用验收。
 
 ## 复用的产品结构
 
 截图入口为 `web/src/components/CodingAgentSettingsTab.tsx`。其结构为执行器切换、
 执行器内命名 Provider 配置档、默认配置档、模型选择，以及提示词、启动参数和环境变量。
-保存与恢复默认属于当前执行器。LLMBox、Custom、System 是配置档的连接来源，
+保存与恢复默认属于当前执行器。配置档绑定的是模型连接来源，
 不是 Claude / Codex / Cursor 等执行器本身。
 
 Station Dashboard 采用这两层结构。CLI 选择控件同时承载下载、安装和进度，
@@ -86,7 +94,7 @@ CLI 参数按一行一个 argv 元素编辑，环境变量按 `KEY=VALUE` 编辑
 依赖。Station 页面按执行器选择、配置档选择、配置表单、授权与验证拆分；
 后端能力描述为合法字段和连接方式的依据，前端不复制供应商能力矩阵。
 
-## 所有权与数据合同
+## 旧路径所有权与数据合同
 
 1. **CLI adapter** 是安装与执行能力，拥有静态 argv、支持的后端协议和登录方式。
    不再通过配置档名称猜测执行器。安装按 adapter 去重，供其所有配置档复用。
@@ -106,7 +114,7 @@ CLI 参数按一行一个 argv 元素编辑，环境变量按 `KEY=VALUE` 编辑
 7. **持久迁移** 已有 CLI Provider 按其已登记 catalog ID 回填 adapter 身份，
    保留 Provider ID、授权、版本语义及历史对话。既有 Ark 配置与个人默认继续有效。
 
-## 实施与验证范围
+## 旧路径实施与验证范围
 
 优先打通已有模型来源 → CLI 配置档 → 用户授权 → Desktop 真正回复，再补齐各厂商
 已被真实探测支持的订阅登录路径。安装、鉴权、协议适配、模型调用和用户授权分别

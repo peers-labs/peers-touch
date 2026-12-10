@@ -397,6 +397,28 @@ Always sets `updated_at = now` and writes
 soft-delete-grace-days`: reverse the above. Outside the window: 410
 Gone, the row may already be gone (BlobGC has run) or about to be.
 
+### Metadata versions and internal commands
+
+The original `oss_files.revision` is a monotonic metadata version starting at
+one. Lifecycle repository writes and the exact private-Social reset writer
+advance it; `sha256` remains an independent content identity. Original HTTP
+lifecycle responses and owned listings surface the revision.
+
+Internal consumers use `FileService.ExecuteFileCommand` to enclose the existing
+rename, public/private visibility, delete or restore algorithm in an OSS-owned
+transaction. It locks the original actor/key row, checks the observed revision,
+and atomically retains a hashed immutable readback in `oss_file_commands`.
+The original file, bucket, blob and policy repositories share only this
+database-scoped transaction; a consumer's database and receipt remain separate.
+Same-key replay returns the original result before checking current metadata;
+different intent or a corrupt receipt is refused. It cannot overwrite a later
+edit. Restore verifies the original stream before committing, and the original
+configured grace window and quota still apply.
+
+This internal command contract adds no public route, file store or byte
+permission. Agent's dispatcher supplies its own approved command identity;
+model arguments cannot supply an account, command key or backend locator.
+
 ### TTL
 
 `oss_files.expires_at` is set on upload from `bucket.ttl_days` (or

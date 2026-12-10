@@ -27,6 +27,9 @@ use messaging_core::identity::{
     load_or_create_device_identity_for_device, DeviceEnrollmentManager, DeviceEnrollmentRepository,
     DeviceSigningKey,
 };
+use messaging_core::inbox::direct_checkpoint::{
+    fetch_direct_authority_events, DirectAuthorityCheckpointTarget,
+};
 use messaging_core::inbox::{
     AcknowledgedItemObserver, ClaimedItemConsumer, CommandResultProcessor, ConsumerEpochObserver,
     ConversationStateProcessor, DeliveryReceiptProcessor, DirectMessageProcessor, DrainProgress,
@@ -56,14 +59,14 @@ use messaging_core::outbox::{
 use messaging_core::proto::actor::{ActorDevice, ActorKind, ActorRef};
 use messaging_core::proto::chat::{
     chat_command, ActorReadCursor, AttachmentContentKind, AttachmentSourceStageRecord,
-    AttachmentTransferState, ChatCommand,
-    ChatStorageOperationState, ChatStoragePolicy, ChatStorageResult, ChatStorageScope,
-    ChatStorageSnapshot, Conversation, ConversationCommandKind, ConversationKind,
-    ConversationMemberAuthorityAction, ConversationMemberAuthorityCommand, ConversationStatus,
-    CryptoEndpoint, DissolveConversationIntent, DurableDeviceInboxItem, MemberRole,
-    MessagingMembershipAction, MlsLeaveIntent, PrepareConversationCommandRequest,
-    PrepareConversationCommandResponse, SubmitConversationReadCursorRequest,
-    SubmitConversationTypingRequest, UpdateConversationIntent, VoiceNoteMetadata,
+    AttachmentTransferState, ChatCommand, ChatStorageOperationState, ChatStoragePolicy,
+    ChatStorageResult, ChatStorageScope, ChatStorageSnapshot, Conversation,
+    ConversationCommandKind, ConversationKind, ConversationMemberAuthorityAction,
+    ConversationMemberAuthorityCommand, ConversationStatus, CryptoEndpoint,
+    DissolveConversationIntent, DurableDeviceInboxItem, MemberRole, MessagingMembershipAction,
+    MlsLeaveIntent, PrepareConversationCommandRequest, PrepareConversationCommandResponse,
+    SubmitConversationReadCursorRequest, SubmitConversationTypingRequest, UpdateConversationIntent,
+    VoiceNoteMetadata,
 };
 use messaging_core::proto::social::{
     AcceptSocialFriendRequestRequest, BlockSocialActorRequest, FriendRequestAction,
@@ -106,6 +109,8 @@ use secure_content_core::ports::ObjectBlob as AttachmentBlob;
 use sha2::{Digest, Sha256};
 use ulid::Ulid;
 use zeroize::Zeroizing;
+
+pub(crate) mod agent_action;
 
 use super::adapter::{
     load_storage_retention_policy, AttachmentDownloadProjection, CompletedSenderAttachmentSource,
@@ -407,11 +412,10 @@ fn validate_attachment_content_metadata(
     }
 }
 
-type CoreItemConsumer =
-    QuarantiningConsumer<
-        MessagingItemConsumer<MobileMessagingStore, MlsItemProcessor<MobileMessagingStore>>,
-        MobileMessagingStore,
-    >;
+type CoreItemConsumer = QuarantiningConsumer<
+    MessagingItemConsumer<MobileMessagingStore, MlsItemProcessor<MobileMessagingStore>>,
+    MobileMessagingStore,
+>;
 
 pub struct MobileMessagingEngine {
     profile_id: String,
@@ -1153,21 +1157,19 @@ impl MobileMessagingEngine {
         self.store.mobile_conversation_projections()
     }
 
-    pub fn hydrate_conversation_authority_scopes(&self) -> Result<usize, String> {
-        let incomplete_conversation_ids = self
-            .store
-            .conversation_projections()?
-            .into_iter()
+    pub fn hydrate_conversation_projections(&self) -> Result<usize, String> {
+        let projections = self.store.conversation_projections()?;
+        let incomplete_conversation_ids = projections
+            .iter()
             .filter(|conversation| {
                 // Local-scope Direct conversations legitimately carry an
                 // empty federation id; only a missing authority station is an
                 // incomplete projection worth re-hydrating from the Station.
-                conversation.active
-                    && conversation.authority_station_id.trim().is_empty()
+                conversation.active && conversation.authority_station_id.trim().is_empty()
             })
-            .map(|conversation| conversation.conversation_id)
+            .map(|conversation| conversation.conversation_id.clone())
             .collect::<Vec<_>>();
-        if incomplete_conversation_ids.is_empty() {
+        if !projections.is_empty() && incomplete_conversation_ids.is_empty() {
             return Ok(0);
         }
         let response = StationConversationTransport::new(
@@ -1179,6 +1181,14 @@ impl MobileMessagingEngine {
         .list_conversations()?;
         let mut repaired = 0;
         for conversation in response.conversations {
+            if conversation.kind == ConversationKind::Direct as i32
+                && !projections
+                    .iter()
+                    .any(|local| local.conversation_id == conversation.conversation_id)
+            {
+                repaired += usize::from(self.bootstrap_direct_conversation(&conversation)?);
+                continue;
+            }
             if !incomplete_conversation_ids.contains(&conversation.conversation_id) {
                 continue;
             }
@@ -1193,6 +1203,69 @@ impl MobileMessagingEngine {
             }
         }
         Ok(repaired)
+    }
+
+    fn bootstrap_direct_conversation(&self, conversation: &Conversation) -> Result<bool, String> {
+        let (authority_station_id, _) = conversation_authority_scope(conversation)?;
+        if conversation.kind != ConversationKind::Direct as i32
+            || conversation.status != ConversationStatus::Active as i32
+        {
+            return Err("mobile messaging Direct activation target is invalid".to_string());
+        }
+        // Consume any live genesis first. Public replay fills only a fresh
+        // endpoint's absent checkpoint; it cannot replace already consumed state.
+        self.drain_once()?;
+        let (sequence, hash) = self.store.authority_head(&conversation.conversation_id)?;
+        if sequence != 0 || !hash.is_empty() {
+            return Ok(false);
+        }
+        let token = self.access_token()?;
+        let plan = StationCommandTransport::new(
+            self.scope.station_origin.clone(),
+            token,
+            self.scope.device_id.clone(),
+        )?
+        .prepare_send(&PrepareConversationCommandRequest {
+            conversation_id: conversation.conversation_id.clone(),
+            sender: Some(actor_device_ref(
+                &self.scope.actor_ptid,
+                &self.scope.device_id,
+            )),
+            authority_station_peer_id: authority_station_id.to_string(),
+            command_kind: ConversationCommandKind::Unspecified as i32,
+        })?;
+        if plan.conversation_id != conversation.conversation_id
+            || plan.authority_station_peer_id != authority_station_id
+            || plan.membership_epoch != conversation.membership_epoch
+            || plan.mls_epoch != conversation.mls_epoch
+        {
+            return Err("mobile messaging Direct activation plan binding mismatch".to_string());
+        }
+        self.bootstrap_direct_authority_checkpoint(&DirectAuthorityCheckpointTarget::from(&plan))
+    }
+
+    fn bootstrap_direct_authority_checkpoint(
+        &self,
+        target: &DirectAuthorityCheckpointTarget,
+    ) -> Result<bool, String> {
+        let transport = StationConversationTransport::new(
+            self.scope.station_origin.clone(),
+            self.access_token()?,
+            self.scope.device_id.clone(),
+            self.proto_endpoint(),
+        )?;
+        let events = fetch_direct_authority_events(target, |after_seq, limit| {
+            transport.list_events(&target.conversation_id, after_seq, limit)
+        })?;
+        self.store.with_transaction(|transaction| {
+            messaging_core::store::direct_checkpoint::bootstrap_direct_authority_checkpoint(
+                transaction,
+                &events,
+                target,
+                &self.scope.actor_ptid,
+                now_unix_ms(),
+            )
+        })
     }
 
     pub fn prepare_send_social_friend_request(
@@ -1547,17 +1620,20 @@ impl MobileMessagingEngine {
             &conversation.authority_station_peer_id,
             &conversation.federation_id,
         )?;
-        let conversation_id = conversation.conversation_id;
         // Reopening an existing deterministic Direct does not commit a new event.
         if let Some(event) = response.event {
-            if event.command_id != command_id || event.conversation_id != conversation_id {
+            if event.command_id != command_id
+                || event.conversation_id != conversation.conversation_id
+            {
                 return Err(
                     "mobile messaging direct creation response binding mismatch".to_string()
                 );
             }
+        } else {
+            self.bootstrap_direct_conversation(&conversation)?;
         }
         Ok(PreparedDirectConversation {
-            conversation_id,
+            conversation_id: conversation.conversation_id,
             command_id: command_id.to_string(),
         })
     }
@@ -1955,7 +2031,8 @@ impl MobileMessagingEngine {
         duration_ms: u32,
         voice_note: Option<VoiceNoteMetadata>,
     ) -> Result<MessagingAttachmentStage, String> {
-        if conversation_id.trim().is_empty() || conversation_id.len() > 255
+        if conversation_id.trim().is_empty()
+            || conversation_id.len() > 255
             || filename.trim().is_empty()
             || filename.len() > 1024
             || mime_type.trim().is_empty()
@@ -2114,16 +2191,30 @@ impl MobileMessagingEngine {
         owner: &str,
     ) -> Result<(MessagingAttachmentStage, String, String), String> {
         validate_opaque_file_id("attachment stage", stage_id)?;
-        let _guard = self.attachment_source_lock.lock()
+        let _guard = self
+            .attachment_source_lock
+            .lock()
             .map_err(|_| "mobile messaging attachment source lock poisoned")?;
-        let record = self.store.attachment_source_stage(stage_id)?
+        let record = self
+            .store
+            .attachment_source_stage(stage_id)?
             .ok_or_else(|| "FILE_DRAFT_UNAVAILABLE".to_string())?;
         let path = self.attachment_stage_path(stage_id)?;
         let handle = self.attachment_file_access.grant(
-            owner, stage_id, &self.attachment_root, &path, &record.filename,
-            &record.mime_type, record.plaintext_size, &record.plaintext_sha256,
+            owner,
+            stage_id,
+            &self.attachment_root,
+            &path,
+            &record.filename,
+            &record.mime_type,
+            record.plaintext_size,
+            &record.plaintext_sha256,
         )?;
-        Ok((completed_stage_projection(&record), attachment_asset_url(&handle), handle))
+        Ok((
+            completed_stage_projection(&record),
+            attachment_asset_url(&handle),
+            handle,
+        ))
     }
 
     pub fn release_attachment_stage_preview(&self, owner: &str, handle: &str) {
@@ -2134,26 +2225,46 @@ impl MobileMessagingEngine {
         &self,
         conversation_id: &str,
         stage_ids: &[String],
-    ) -> Result<(Vec<MessagingAttachmentStage>, Option<super::adapter::AdoptedComposerMessage>), String> {
+    ) -> Result<
+        (
+            Vec<MessagingAttachmentStage>,
+            Option<super::adapter::AdoptedComposerMessage>,
+        ),
+        String,
+    > {
         if conversation_id.is_empty() || stage_ids.len() > 128 {
             return Err("FILE_DRAFT_INVALID".into());
         }
-        let _guard = self.attachment_source_lock.lock()
+        let _guard = self
+            .attachment_source_lock
+            .lock()
             .map_err(|_| "mobile messaging attachment source lock poisoned")?;
-        let stages = self.store.conversation_attachment_source_stages(conversation_id)?
-            .iter().map(completed_stage_projection).collect();
+        let stages = self
+            .store
+            .conversation_attachment_source_stages(conversation_id)?
+            .iter()
+            .map(completed_stage_projection)
+            .collect();
         let mut adopted_message = None;
         for stage_id in stage_ids {
             let source = self.attachment_stage_ref(stage_id)?;
-            if let Some(message_id) = self.store.attachment_source_message(conversation_id, &source)? {
-                if adopted_message.as_ref().is_some_and(|previous| previous != &message_id) {
+            if let Some(message_id) = self
+                .store
+                .attachment_source_message(conversation_id, &source)?
+            {
+                if adopted_message
+                    .as_ref()
+                    .is_some_and(|previous| previous != &message_id)
+                {
                     return Err("FILE_DRAFT_INVALID".into());
                 }
                 adopted_message = Some(message_id);
             }
         }
         let message = match adopted_message {
-            Some(message_id) => self.store.adopted_composer_message(conversation_id, &message_id)?,
+            Some(message_id) => self
+                .store
+                .adopted_composer_message(conversation_id, &message_id)?,
             None => None,
         };
         Ok((stages, message))
@@ -2178,10 +2289,16 @@ impl MobileMessagingEngine {
     }
 
     /* Completed sources are read from SQLCipher; the in-memory map only owns
-       incomplete streams. */
-    fn completed_attachment_stage(&self, conversation_id: &str, stage_id: &str) -> Result<StagedAttachment, String> {
+    incomplete streams. */
+    fn completed_attachment_stage(
+        &self,
+        conversation_id: &str,
+        stage_id: &str,
+    ) -> Result<StagedAttachment, String> {
         validate_opaque_file_id("attachment stage", stage_id)?;
-        let record = self.store.attachment_source_stage(stage_id)?
+        let record = self
+            .store
+            .attachment_source_stage(stage_id)?
             .ok_or_else(|| "FILE_DRAFT_UNAVAILABLE".to_string())?;
         if record.conversation_id != conversation_id {
             return Err("FILE_DRAFT_SCOPE_MISMATCH".into());
@@ -3031,31 +3148,32 @@ impl MobileMessagingEngine {
         })
     }
 
-pub(crate) fn store(&self) -> &MobileMessagingStore {
+    pub(crate) fn store(&self) -> &MobileMessagingStore {
         &self.store
     }
 
     pub(crate) fn handoff_restored_recovery_master(
         &self,
-        install: impl FnOnce(&messaging_core::recovery::commit::RestoredRecoveryMaster) -> Result<(), String>,
+        install: impl FnOnce(
+            &messaging_core::recovery::commit::RestoredRecoveryMaster,
+        ) -> Result<(), String>,
     ) -> Result<(), String> {
         let scope = messaging_core::recovery::commit::RevisionScope {
             station_peer_id: &self.scope.station_peer_id,
             actor_ptid: &self.scope.actor_ptid,
             device_id: &self.scope.device_id,
         };
-        self.store.with_transaction(|tx| messaging_core::recovery::sqlite::handoff_restored_master(tx, scope, install))
+        self.store.with_transaction(|tx| {
+            messaging_core::recovery::sqlite::handoff_restored_master(tx, scope, install)
+        })
     }
 
     pub(crate) fn recovery_snapshot(
         &self,
     ) -> Result<messaging_core::recovery::MessagingRecoveryArchive, String> {
         let seed = Zeroizing::new(self.actor_identity.seed_bytes());
-        self.store.recovery_snapshot(
-            &self.scope.actor_ptid,
-            &self.scope.device_id,
-            &seed,
-        )
+        self.store
+            .recovery_snapshot(&self.scope.actor_ptid, &self.scope.device_id, &seed)
     }
 
     pub(crate) fn secure_content_runtime_identity(
@@ -3129,7 +3247,7 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
         let mut drain = QueueDrain::new(
             StationQueueTransport::new(
                 self.scope.station_origin.clone(),
-                token,
+                token.clone(),
                 self.scope.device_id.clone(),
             )?,
             self.consumer.clone(),
@@ -3137,6 +3255,45 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
             self.consumer_id.clone(),
             DRAIN_BATCH_LIMIT,
         )?;
+        let checkpoint_store = self.store.clone();
+        let checkpoint_scope = self.scope.clone();
+        drain = drain.with_before_consume_hook(Arc::new(move |item| {
+            let endpoint = CoreCryptoEndpoint {
+                ptid: checkpoint_scope.actor_ptid.clone(),
+                device_id: checkpoint_scope.device_id.clone(),
+            };
+            let target =
+                messaging_core::inbox::direct_checkpoint::pending_direct_receiver_checkpoint(
+                    item,
+                    &endpoint,
+                    |conversation_id| checkpoint_store.authority_head(conversation_id),
+                )?;
+            let Some(target) = target else {
+                return Ok(());
+            };
+            let transport = StationConversationTransport::new(
+                checkpoint_scope.station_origin.clone(),
+                token.clone(),
+                checkpoint_scope.device_id.clone(),
+                CryptoEndpoint {
+                    ptid: endpoint.ptid,
+                    device_id: endpoint.device_id,
+                },
+            )?;
+            let events = fetch_direct_authority_events(&target, |after_seq, limit| {
+                transport.list_events(&target.conversation_id, after_seq, limit)
+            })?;
+            checkpoint_store.with_transaction(|transaction| {
+                messaging_core::store::direct_checkpoint::bootstrap_direct_authority_checkpoint(
+                    transaction,
+                    &events,
+                    &target,
+                    &checkpoint_scope.actor_ptid,
+                    now_unix_ms(),
+                )
+                .map(|_| ())
+            })
+        }));
         drain = drain.with_consumer_epoch_observer(self.consumer_epoch_observer());
         if let Some(observer) = observer {
             drain = drain.with_acknowledged_item_observer(observer);
@@ -3310,7 +3467,11 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
         let Some(draft) = self.store.next_due_message_draft(now_unix_ms)? else {
             return Ok(MessageDraftResumeProgress::Idle);
         };
-        if self.prepare_message_draft(&draft).is_err() {
+        if let Err(error) = self.prepare_message_draft(&draft) {
+            log::warn!(
+                target: "messaging-lifecycle",
+                "mobile messaging draft preparation remains pending: {error}"
+            );
             let exponent = draft.attempt_count.min(8);
             let delay_ms = 1_000_i64
                 .checked_mul(1_i64 << exponent)
@@ -3415,9 +3576,9 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
         let mut transfer = self.store.attachment_transfer(attachment_id)?;
         // A bad existing commitment is observable before sender promotion can
         // remove it. Missing bytes and explicit retry have different intents.
-        if let Some(access) = self.cached_attachment_access(
-            owner, &projection, transfer.as_ref(), retry,
-        )? {
+        if let Some(access) =
+            self.cached_attachment_access(owner, &projection, transfer.as_ref(), retry)?
+        {
             return Ok(access);
         }
         {
@@ -3432,7 +3593,8 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
                 let blobs = self.attachment_blobs()?;
                 match self.promote_sender_attachment_cache(&blobs, &source) {
                     Ok(_) => {
-                        projection = self.store
+                        projection = self
+                            .store
                             .attachment_download_projection(attachment_id)?
                             .ok_or("FILE_PROJECTION_UNAVAILABLE")?;
                     }
@@ -3442,9 +3604,9 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
             }
         }
         transfer = self.store.attachment_transfer(attachment_id)?;
-        if let Some(access) = self.cached_attachment_access(
-            owner, &projection, transfer.as_ref(), retry,
-        )? {
+        if let Some(access) =
+            self.cached_attachment_access(owner, &projection, transfer.as_ref(), retry)?
+        {
             return Ok(access);
         }
         let access =
@@ -3460,19 +3622,28 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
                         == messaging_core::proto::chat::AttachmentTransferState::Complete as i32
             })
         {
-            let descriptor = projection.metadata.object.as_ref()
+            let descriptor = projection
+                .metadata
+                .object
+                .as_ref()
                 .ok_or("FILE_DESCRIPTOR_UNAVAILABLE")?;
-            let plaintext_sha256 = projection.metadata.plaintext_sha256.as_slice()
-                .try_into().map_err(|_| "FILE_COMMITMENT_INVALID")?;
-            self.attachment_transfer_worker()?
-                .restore_download_cache(
-                    attachment_id, descriptor, &plaintext_sha256,
-                    &self.attachment_cache_ref(attachment_id)?, now_unix_ms(),
-                )?;
+            let plaintext_sha256 = projection
+                .metadata
+                .plaintext_sha256
+                .as_slice()
+                .try_into()
+                .map_err(|_| "FILE_COMMITMENT_INVALID")?;
+            self.attachment_transfer_worker()?.restore_download_cache(
+                attachment_id,
+                descriptor,
+                &plaintext_sha256,
+                &self.attachment_cache_ref(attachment_id)?,
+                now_unix_ms(),
+            )?;
             transfer = self.store.attachment_transfer(attachment_id)?;
-            if let Some(access) = self.cached_attachment_access(
-                owner, &projection, transfer.as_ref(), retry,
-            )? {
+            if let Some(access) =
+                self.cached_attachment_access(owner, &projection, transfer.as_ref(), retry)?
+            {
                 return Ok(access);
             }
         } else if retry
@@ -3490,9 +3661,9 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
                 .retry(attachment_id, now_unix_ms())?;
         }
         transfer = self.store.attachment_transfer(attachment_id)?;
-        if let Some(access) = self.cached_attachment_access(
-            owner, &projection, transfer.as_ref(), retry,
-        )? {
+        if let Some(access) =
+            self.cached_attachment_access(owner, &projection, transfer.as_ref(), retry)?
+        {
             return Ok(access);
         }
         Ok(attachment_access_projection(
@@ -3516,7 +3687,9 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
         let cache = PathBuf::from(self.attachment_cache_ref(attachment_id)?);
         // Observe the permit before checking bytes so a completed promotion
         // cannot turn a pending reader into a stale Remote projection.
-        let transfer_active = self.attachment_transfer_control.is_transfer_active(attachment_id)?;
+        let transfer_active = self
+            .attachment_transfer_control
+            .is_transfer_active(attachment_id)?;
         let mut access =
             attachment_access_projection(&projection.metadata, transfer, false, transfer_active);
         if cache.is_file() {
@@ -3532,7 +3705,8 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
             );
             match grant {
                 Ok(handle) => {
-                    access = attachment_access_projection(&projection.metadata, transfer, true, false);
+                    access =
+                        attachment_access_projection(&projection.metadata, transfer, true, false);
                     access.asset_url = attachment_asset_url(&handle);
                     access.access_handle = handle;
                     return Ok(Some(access));
@@ -3590,8 +3764,14 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
         handle: &str,
     ) -> Result<(), String> {
         let attachment_id = self.attachment_file_access.attachment_id(owner, handle)?;
-        if self.store.attachment_download_projection(&attachment_id)?.is_none()
-            && self.store.attachment_source_stage(&attachment_id)?.is_none()
+        if self
+            .store
+            .attachment_download_projection(&attachment_id)?
+            .is_none()
+            && self
+                .store
+                .attachment_source_stage(&attachment_id)?
+                .is_none()
         {
             return Err("FILE_ACCESS_STALE".into());
         }
@@ -3927,6 +4107,15 @@ pub(crate) fn store(&self) -> &MobileMessagingStore {
             if local_sequence == plan.authority_sequence && local_hash == plan.authority_hash {
                 return Ok(plan);
             }
+            if plan.conversation_kind == ConversationKind::Direct as i32
+                && local_sequence == 0
+                && local_hash.is_empty()
+            {
+                self.bootstrap_direct_authority_checkpoint(
+                    &DirectAuthorityCheckpointTarget::from(&plan),
+                )?;
+                continue;
+            }
             if Instant::now() >= deadline {
                 return Err(format!(
                     "mobile messaging local authority head did not converge with command plan \
@@ -4198,7 +4387,8 @@ fn cleanup_incomplete_attachment_stages(
         }
         let source_ref = path.to_string_lossy();
         if !store.owns_attachment_source(&source_ref)?
-            && !store.owns_attachment_stage_source(&source_ref)? {
+            && !store.owns_attachment_stage_source(&source_ref)?
+        {
             std::fs::remove_file(&path).map_err(|error| {
                 format!("remove incomplete mobile messaging attachment stage: {error}")
             })?;
@@ -5646,38 +5836,66 @@ mod tests {
     #[test]
     fn composer_preview_reads_verified_source_only_in_its_native_scope() {
         let (engine, root) = test_engine("composer-preview-scope");
-        let stage = engine.begin_attachment_stage(
-            "conversation-a", "note.txt", "text/plain", 6,
-            AttachmentContentKind::File as i32, 0, None,
-        ).unwrap();
-        engine.write_attachment_stage(&stage.stage_id, 0, b"abcdef").unwrap();
+        let stage = engine
+            .begin_attachment_stage(
+                "conversation-a",
+                "note.txt",
+                "text/plain",
+                6,
+                AttachmentContentKind::File as i32,
+                0,
+                None,
+            )
+            .unwrap();
+        engine
+            .write_attachment_stage(&stage.stage_id, 0, b"abcdef")
+            .unwrap();
         engine.complete_attachment_stage(&stage.stage_id).unwrap();
-        let (_, url, handle) = engine.restore_attachment_stage(&stage.stage_id, "main:1").unwrap();
+        let (_, url, handle) = engine
+            .restore_attachment_stage(&stage.stage_id, "main:1")
+            .unwrap();
         assert_eq!(url, attachment_asset_url(&handle));
-        engine.validate_attachment_asset_handle("main:1", &handle).unwrap();
-        let asset = engine.attachment_file_access.read_asset(
-            "main:1", &handle, Some("bytes=1-3"), false,
-        ).unwrap();
+        engine
+            .validate_attachment_asset_handle("main:1", &handle)
+            .unwrap();
+        let asset = engine
+            .attachment_file_access
+            .read_asset("main:1", &handle, Some("bytes=1-3"), false)
+            .unwrap();
         assert_eq!(asset.bytes, b"bcd");
         assert_eq!(asset.total, 6);
         assert!(asset.partial);
         for owner in ["main:2", "other:1", "composer:conversation-a:1"] {
-            assert!(engine.validate_attachment_asset_handle(owner, &handle).is_err());
-            assert!(engine.attachment_file_access.read_asset(owner, &handle, None, false).is_err());
+            assert!(engine
+                .validate_attachment_asset_handle(owner, &handle)
+                .is_err());
+            assert!(engine
+                .attachment_file_access
+                .read_asset(owner, &handle, None, false)
+                .is_err());
             engine.release_attachment_stage_preview(owner, &handle);
         }
-        engine.validate_attachment_asset_handle("main:1", &handle).unwrap();
+        engine
+            .validate_attachment_asset_handle("main:1", &handle)
+            .unwrap();
         assert_eq!(
-            engine.validate_attachment_handle("main:1", &handle, &stage.stage_id).unwrap_err(),
+            engine
+                .validate_attachment_handle("main:1", &handle, &stage.stage_id)
+                .unwrap_err(),
             "FILE_ACCESS_STALE",
         );
         engine.discard_attachment_stage(&stage.stage_id).unwrap();
         assert_eq!(
-            engine.validate_attachment_asset_handle("main:1", &handle).unwrap_err(),
+            engine
+                .validate_attachment_asset_handle("main:1", &handle)
+                .unwrap_err(),
             "FILE_ACCESS_STALE",
         );
         engine.release_attachment_stage_preview("main:1", &handle);
-        assert!(engine.attachment_file_access.read_asset("main:1", &handle, None, false).is_err());
+        assert!(engine
+            .attachment_file_access
+            .read_asset("main:1", &handle, None, false)
+            .is_err());
         drop(engine);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -5685,24 +5903,43 @@ mod tests {
     #[test]
     fn completed_composer_source_survives_data_container_relocation() {
         let (engine, root) = test_engine("composer-container-relocation");
-        let stage = engine.begin_attachment_stage(
-            "conversation-a", "note.txt", "text/plain", 6,
-            AttachmentContentKind::File as i32, 0, None,
-        ).unwrap();
-        engine.write_attachment_stage(&stage.stage_id, 0, b"abcdef").unwrap();
+        let stage = engine
+            .begin_attachment_stage(
+                "conversation-a",
+                "note.txt",
+                "text/plain",
+                6,
+                AttachmentContentKind::File as i32,
+                0,
+                None,
+            )
+            .unwrap();
+        engine
+            .write_attachment_stage(&stage.stage_id, 0, b"abcdef")
+            .unwrap();
         engine.complete_attachment_stage(&stage.stage_id).unwrap();
         drop(engine);
         let relocated = root.with_extension("relocated");
         std::fs::rename(&root, &relocated).unwrap();
         let engine = reopen_test_engine(&relocated);
         let path = engine.attachment_stage_path(&stage.stage_id).unwrap();
-        assert!(path.exists(), "completed bytes were deleted after the container path changed");
-        let (recovered, adopted) = engine.recover_attachment_composer("conversation-a", &[]).unwrap();
+        assert!(
+            path.exists(),
+            "completed bytes were deleted after the container path changed"
+        );
+        let (recovered, adopted) = engine
+            .recover_attachment_composer("conversation-a", &[])
+            .unwrap();
         assert_eq!(recovered.len(), 1);
         assert_eq!(recovered[0].stage_id, stage.stage_id);
         assert!(adopted.is_none());
-        let (_, _, handle) = engine.restore_attachment_stage(&stage.stage_id, "composer-a").unwrap();
-        let asset = engine.attachment_file_access.read_asset("composer-a", &handle, None, false).unwrap();
+        let (_, _, handle) = engine
+            .restore_attachment_stage(&stage.stage_id, "composer-a")
+            .unwrap();
+        let asset = engine
+            .attachment_file_access
+            .read_asset("composer-a", &handle, None, false)
+            .unwrap();
         assert_eq!(asset.bytes, b"abcdef");
         drop(engine);
         std::fs::remove_dir_all(relocated).unwrap();
@@ -5711,30 +5948,55 @@ mod tests {
     #[test]
     fn composer_preview_suspension_fences_old_grants_and_late_release() {
         let (engine, root) = test_engine("composer-preview-suspension");
-        let stage = engine.begin_attachment_stage(
-            "conversation-a", "note.txt", "text/plain", 6,
-            AttachmentContentKind::File as i32, 0, None,
-        ).unwrap();
-        engine.write_attachment_stage(&stage.stage_id, 0, b"abcdef").unwrap();
+        let stage = engine
+            .begin_attachment_stage(
+                "conversation-a",
+                "note.txt",
+                "text/plain",
+                6,
+                AttachmentContentKind::File as i32,
+                0,
+                None,
+            )
+            .unwrap();
+        engine
+            .write_attachment_stage(&stage.stage_id, 0, b"abcdef")
+            .unwrap();
         engine.complete_attachment_stage(&stage.stage_id).unwrap();
         let epoch = engine.attachment_file_access.epoch();
-        let (_, _, old) = engine.restore_attachment_stage(&stage.stage_id, "main:1").unwrap();
+        let (_, _, old) = engine
+            .restore_attachment_stage(&stage.stage_id, "main:1")
+            .unwrap();
         engine.attachment_file_access.revoke_all();
         assert!(!engine.attachment_file_access.epoch_is_current(epoch));
-        assert!(engine.restore_attachment_stage(&stage.stage_id, "main:1").is_err());
+        assert!(engine
+            .restore_attachment_stage(&stage.stage_id, "main:1")
+            .is_err());
         engine.attachment_file_access.resume();
         assert!(!engine.attachment_file_access.epoch_is_current(epoch));
-        assert!(engine.validate_attachment_asset_handle("main:1", &old).is_err());
-        let (_, _, current) = engine.restore_attachment_stage(&stage.stage_id, "main:2").unwrap();
+        assert!(engine
+            .validate_attachment_asset_handle("main:1", &old)
+            .is_err());
+        let (_, _, current) = engine
+            .restore_attachment_stage(&stage.stage_id, "main:2")
+            .unwrap();
         assert_ne!(old, current);
         engine.release_attachment_stage_preview("main:1", &old);
-        engine.validate_attachment_asset_handle("main:2", &current).unwrap();
+        engine
+            .validate_attachment_asset_handle("main:2", &current)
+            .unwrap();
         assert_eq!(
-            engine.attachment_file_access.read_asset("main:2", &current, None, false).unwrap().bytes,
+            engine
+                .attachment_file_access
+                .read_asset("main:2", &current, None, false)
+                .unwrap()
+                .bytes,
             b"abcdef",
         );
         engine.release_attachment_stage_preview("main:2", &current);
-        assert!(engine.validate_attachment_asset_handle("main:2", &current).is_err());
+        assert!(engine
+            .validate_attachment_asset_handle("main:2", &current)
+            .is_err());
         engine.discard_attachment_stage(&stage.stage_id).unwrap();
         drop(engine);
         std::fs::remove_dir_all(root).unwrap();
@@ -5743,16 +6005,32 @@ mod tests {
     #[test]
     fn composer_sources_reopen_without_envelope_and_validate_integrity_and_conversation() {
         let (engine, root) = test_engine("composer-source-reopen");
-        let ready = engine.begin_attachment_stage(
-            "conversation-a", "note.txt", "text/plain", 6,
-            AttachmentContentKind::File as i32, 0, None,
-        ).unwrap();
-        engine.write_attachment_stage(&ready.stage_id, 0, b"abcdef").unwrap();
+        let ready = engine
+            .begin_attachment_stage(
+                "conversation-a",
+                "note.txt",
+                "text/plain",
+                6,
+                AttachmentContentKind::File as i32,
+                0,
+                None,
+            )
+            .unwrap();
+        engine
+            .write_attachment_stage(&ready.stage_id, 0, b"abcdef")
+            .unwrap();
         engine.complete_attachment_stage(&ready.stage_id).unwrap();
-        let incomplete = engine.begin_attachment_stage(
-            "conversation-a", "partial.txt", "text/plain", 6,
-            AttachmentContentKind::File as i32, 0, None,
-        ).unwrap();
+        let incomplete = engine
+            .begin_attachment_stage(
+                "conversation-a",
+                "partial.txt",
+                "text/plain",
+                6,
+                AttachmentContentKind::File as i32,
+                0,
+                None,
+            )
+            .unwrap();
         let ready_path = engine.attachment_stage_path(&ready.stage_id).unwrap();
         let incomplete_path = engine.attachment_stage_path(&incomplete.stage_id).unwrap();
         drop(engine);
@@ -5760,23 +6038,41 @@ mod tests {
         assert!(ready_path.exists());
         assert!(!incomplete_path.exists());
         assert!(engine.attachment_stages.lock().unwrap().is_empty());
-        let (sources, adopted) = engine.recover_attachment_composer("conversation-a", &[]).unwrap();
+        let (sources, adopted) = engine
+            .recover_attachment_composer("conversation-a", &[])
+            .unwrap();
         assert_eq!(sources.len(), 1);
         assert_eq!(sources[0].stage_id, ready.stage_id);
         assert!(adopted.is_none());
-        assert!(engine.recover_attachment_composer("conversation-b", &[]).unwrap().0.is_empty());
-        assert!(engine.completed_attachment_stage("conversation-b", &ready.stage_id).is_err());
-        let (_, url, handle) = engine.restore_attachment_stage(&ready.stage_id, "composer-a").unwrap();
+        assert!(engine
+            .recover_attachment_composer("conversation-b", &[])
+            .unwrap()
+            .0
+            .is_empty());
+        assert!(engine
+            .completed_attachment_stage("conversation-b", &ready.stage_id)
+            .is_err());
+        let (_, url, handle) = engine
+            .restore_attachment_stage(&ready.stage_id, "composer-a")
+            .unwrap();
         assert!(!url.contains(ready_path.to_str().unwrap()));
         engine.release_attachment_stage_preview("composer-a", &handle);
         std::fs::write(&ready_path, b"badbad").unwrap();
-        assert!(engine.completed_attachment_stage("conversation-a", &ready.stage_id).is_err());
-        assert!(engine.restore_attachment_stage(&ready.stage_id, "composer-a").is_err());
+        assert!(engine
+            .completed_attachment_stage("conversation-a", &ready.stage_id)
+            .is_err());
+        assert!(engine
+            .restore_attachment_stage(&ready.stage_id, "composer-a")
+            .is_err());
         engine.discard_attachment_stage(&ready.stage_id).unwrap();
         assert!(!ready_path.exists());
         drop(engine);
         let engine = reopen_test_engine(&root);
-        assert!(engine.recover_attachment_composer("conversation-a", &[]).unwrap().0.is_empty());
+        assert!(engine
+            .recover_attachment_composer("conversation-a", &[])
+            .unwrap()
+            .0
+            .is_empty());
         drop(engine);
         std::fs::remove_dir_all(root).unwrap();
     }

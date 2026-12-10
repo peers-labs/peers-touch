@@ -74,6 +74,8 @@ const copy: Record<string, readonly [string, string]> = {
   check: ['检测连接', 'Check connection'],
   checking: ['正在检测连接…', 'Checking connection…'],
   addStation: ['添加 Station', 'Add a Station'],
+  suggestedStations: ['建议的 Station', 'Suggested Stations'],
+  suggestionUnavailable: ['此建议已过期或暂不可用。请刷新配置，或手动填写地址重新检测。', 'This suggestion has expired or is unavailable. Refresh your setup, or enter the address to check again.'],
   connected: ['可连接', 'Available'],
   current: ['当前', 'Current'],
   offline: ['离线', 'Offline'],

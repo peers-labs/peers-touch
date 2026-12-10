@@ -630,6 +630,26 @@ function validateProfileCapabilities(definition, capabilities) {
     ['station.deploy', 'station.reset'].includes(capability),
   );
   if (!requiresStationMutation) return;
+  if (
+    definition.stationMode === 'local' &&
+    !capabilities.includes('station.deploy')
+  ) {
+    const url = new URL(definition.stationUrl);
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+      !url.port ||
+      url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash ||
+      definition.stationDeployEnvironment
+    ) {
+      fail(
+        'PROFILE_UNAVAILABLE',
+        'local Station reset requires an exact loopback origin without a deploy target',
+        { profile: definition.profile },
+      );
+    }
+    return;
+  }
   if (definition.stationMode !== 'remote') {
     fail(
       'PROFILE_UNAVAILABLE',
@@ -919,9 +939,10 @@ function sleep(milliseconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
 }
 
-function acquireRegistryLock(lockFile, timeoutMs = REGISTRY_LOCK_TIMEOUT_MS) {
+function acquireRegistryLock(lockFile, timeoutMs = REGISTRY_LOCK_TIMEOUT_MS, context = {}) {
   mkdirSync(path.dirname(lockFile), { recursive: true, mode: 0o700 });
-  const deadline = Date.now() + timeoutMs;
+  const started = Date.now();
+  const deadline = started + timeoutMs;
   while (true) {
     const temp = path.join(
       path.dirname(lockFile),
@@ -960,6 +981,7 @@ function acquireRegistryLock(lockFile, timeoutMs = REGISTRY_LOCK_TIMEOUT_MS) {
       try {
         metadata = JSON.parse(readFileSync(lockFile, 'utf8'));
       } catch (readError) {
+        if (readError?.code === 'ENOENT') continue;
         fail('MACHINE_REGISTRY_INVALID', 'registry lock metadata is invalid', {
           cause: String(readError),
         });
@@ -975,10 +997,36 @@ function acquireRegistryLock(lockFile, timeoutMs = REGISTRY_LOCK_TIMEOUT_MS) {
         continue;
       }
       if (Date.now() >= deadline) {
-        fail('MACHINE_REGISTRY_LOCKED', 'timed out acquiring registry lock');
+        fail(context.code ?? 'MACHINE_REGISTRY_LOCKED', 'timed out acquiring machine document lock', {
+          lockFile,
+          scope: context.scope ?? 'machine-registry',
+          resourceId: context.resourceId,
+          waitedMs: Date.now() - started,
+          holder: {
+            pid: metadata.pid,
+            processStart: metadata.processStart,
+            createdAt: metadata.createdAt,
+          },
+        });
       }
       sleep(50);
     }
+  }
+}
+
+// A persisted creation has no physical UUID yet. Exclude retries of that one
+// preparation without holding the machine-wide document or workspace lock.
+export function withMachineResourcePreparationLock(options, resourceId, operation) {
+  const id = requiredIdentifier(resourceId, 'preparation resourceId');
+  const release = acquireRegistryLock(
+    path.join(machineLeaseRoot(options.home), `resource-preparation-${id}.lock`),
+    options.lockTimeoutMs,
+    { code: 'RESOURCE_PREPARATION_BUSY', scope: 'resource-preparation', resourceId: id },
+  );
+  try {
+    return operation();
+  } finally {
+    release();
   }
 }
 
@@ -1538,6 +1586,14 @@ export function checkWorkspace(options = {}) {
     );
   }
   validateProfileCapabilities(definition, capabilities);
+  if (
+    capabilities.includes('station.reset') &&
+    definition.stationMode === 'local' &&
+    (definition.profile !== registration.profile ||
+      definition.stationUrl !== `http://127.0.0.1:${slotPorts(registration.slot).station}`)
+  ) {
+    fail('WORKSPACE_BINDING_MISSING', 'local reset must match the bound Profile and slot origin');
+  }
   return {
     authority: registry.authority,
     binding: registration,
@@ -1576,7 +1632,10 @@ export function prepareLease(options) {
     capabilities: requiredCapabilities,
     budgetSeconds,
   });
-  if (resourceKind === 'simulator.ios') {
+  if (
+    resourceKind === 'simulator.ios' ||
+    (resourceKind === 'station.reset' && resolved.profile.stationMode === 'local')
+  ) {
     const snapshot = inspectGitWorkspace(resolved.binding.canonicalRoot, {
       excludePaths: ['apps/mobile/src-tauri/gen/apple/assets'],
     });
@@ -1585,6 +1644,8 @@ export function prepareLease(options) {
     if (options.expectedWorkspaceDigest && options.expectedWorkspaceDigest !== snapshot.workspaceDigest) {
       fail('RUNTIME_IDENTITY_MISMATCH', 'workspace bytes changed after operation preparation');
     }
+  }
+  if (resourceKind === 'simulator.ios') {
     const providerId = canonicalProviderId(resourceId);
     if (providerId !== resourceId) {
       fail('RESOURCE_ID_INVALID', 'physical lease UUID must be canonical');
@@ -1658,13 +1719,12 @@ export function prepareLease(options) {
       : { targetProfile: resolved.profile.profile }),
     workspaceId: resolved.binding.workspaceId,
     source: resolved.source,
-    leaseFile:
-      options.leaseFile ??
-      machineLeasePath(
-        resourceKind,
-        resourceId,
-        options.home,
-      ),
+    leaseFile: machineLeasePath(
+      resourceKind,
+      resourceId,
+      options.home,
+      resolved.profile.stationUrl,
+    ),
   };
 }
 
@@ -1754,13 +1814,20 @@ export function verifyHeldLease(options) {
     'PT_MACHINE_LEASE_ID',
     128,
   );
-  const leaseFile =
-    options.leaseFile ??
-    machineLeasePath(
-      resourceKind,
-      resourceId,
-      options.home,
-    );
+  const validationOptions = {
+    ...options,
+    targetProfile: heldProfile ?? options.targetProfile,
+    budgetSeconds: options.budgetSeconds ?? 1,
+    expectedBranch:
+      options.expectedBranch ?? process.env.PT_MACHINE_LEASE_SOURCE_BRANCH,
+    expectedHead:
+      options.expectedHead ?? process.env.PT_MACHINE_LEASE_SOURCE_HEAD,
+    expectedWorkspaceDigest:
+      options.expectedWorkspaceDigest ?? process.env.PT_MACHINE_LEASE_SOURCE_WORKSPACE_DIGEST,
+    resetScope:
+      options.resetScope ?? process.env.PT_MACHINE_LEASE_RESET_SCOPE,
+  };
+  const request = validateLeaseRequest(validationOptions);
   try {
     const output = execFileSync(
       options.python ?? 'python3',
@@ -1768,7 +1835,7 @@ export function verifyHeldLease(options) {
         leaseHelperPath(),
         'verify-held',
         '--lease-file',
-        leaseFile,
+        request.leaseFile,
         '--lease-fd',
         '3',
         '--lease-id',
@@ -1786,23 +1853,10 @@ export function verifyHeldLease(options) {
       },
     );
     const held = JSON.parse(output);
-    validateLeaseRequest({
-      ...options,
-      targetProfile: heldProfile ?? options.targetProfile,
-      budgetSeconds: options.budgetSeconds ?? 1,
-      expectedBranch:
-        options.expectedBranch ??
-        process.env.PT_MACHINE_LEASE_SOURCE_BRANCH,
-      expectedHead:
-        options.expectedHead ??
-        process.env.PT_MACHINE_LEASE_SOURCE_HEAD,
-      expectedWorkspaceDigest:
-        options.expectedWorkspaceDigest ??
-        process.env.PT_MACHINE_LEASE_SOURCE_WORKSPACE_DIGEST,
-      resetScope:
-        options.resetScope ??
-        process.env.PT_MACHINE_LEASE_RESET_SCOPE,
-    });
+    const current = validateLeaseRequest(validationOptions);
+    if (current.leaseFile !== request.leaseFile) {
+      fail('RUNTIME_IDENTITY_MISMATCH', 'Station target changed during held-lease verification');
+    }
     return {
       ...held,
       validation: 'current',

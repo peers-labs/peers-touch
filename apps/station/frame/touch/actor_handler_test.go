@@ -12,6 +12,11 @@ import (
 )
 
 func TestGetActorHandlersRegistersOAuthBridge(t *testing.T) {
+	// GetActorHandlers constructs the auth config via core/auth.Get, which
+	// fails fast without PEERS_AUTH_SECRET. The handler registration under
+	// test does not use the secret value, so provide a hermetic test value
+	// instead of relying on the CI/developer ambient environment.
+	t.Setenv("PEERS_AUTH_SECRET", "unit-test-peers-auth-secret")
 	var matches []ActorHandlerInfo
 	for _, handler := range GetActorHandlers() {
 		if handler.RouterURL == RouterURLOAuthLogin {

@@ -4,11 +4,41 @@ Platform adapters own native input, screenshots and OS observations. Runtime
 bindings authorize and isolate a target process before a business Gate uses
 these adapters.
 
+`element_click.py` consumes the single DOM target owner in `drivers/dom.py`.
+It keeps Native process activation, exclusive-input admission, exact window
+ownership and final geometry requalification. Modal background, clipping,
+inert and disabled targets cannot receive a click. DOM qualification does not
+grant native authority or retry an unknown action.
+
+macOS window-bound captures use the Window Server ID observed at the requested
+process-owned point. `capture_window_screenshot` excludes window shadows and
+returns that window's global logical bounds after verifying the same ID, owner
+and bounds again. Consumers map pixels from the window origin, including
+negative origins and secondary displays; shell `screen.width` is not capture
+identity. Unsupported adapters fail explicitly. These read-only observations
+do not grant native input or product proof.
+
 Native clipboard content and file drops require exclusive input in the bound
 isolated GUI session. `write_clipboard_content` keeps the existing text owner;
 the Linux adapter additionally publishes verified PNG bytes with the actual
 `image/png` X selection target. Unsupported platform/type pairs fail explicitly.
 It never converts an image to text or substitutes a DOM clipboard event.
+
+`replace_text_to_process` replaces an already focused field with real native
+keys without reading or replacing any clipboard representation. macOS validates
+the full Unicode value and the current Command keyboard layout before native
+select-all, then emits private-source HID key pairs. Shortcut keycodes come
+from TIS/UCKeyTranslate, including Command-dependent layouts.
+Linux qualifies the complete printable ASCII value against actual XKB
+symbols, key types/actions and Control/Shift bindings on the same Xlib
+connection. Under its server grab it verifies the active PID, actual keyboard
+focus ancestry, released keys and default XKB state, then rechecks mappings.
+It rejects existing active grabs and conflicting passive key routes on the
+focus/pointer ancestry, including root and window-manager frames. It releases
+all of its own qualification grabs before select-all and XTest typing while
+retaining the server grab. Foreign registrations are never removed.
+Unsupported text, layouts or adapters fail before selection. Product
+Journeys still require trusted page input and exact receiver readback.
 
 Linux `drop_files_to_process` checks the original process's actor root and
 rejects foreign files, symlinks, duplicate paths and foreign drop points.
@@ -23,7 +53,9 @@ paths, process and point to those adapters. The business Journey owns visible
 staging, upload, removal, committed message and model-consumption checks.
 `test_native_file_input_x11` opts into an isolated X11/GTK framework receiver
 with `PT_NATIVE_X11_SELF_TEST=1`. Its raw selection, real keyboard paste and
-native drop round trips are framework evidence; they cannot replace the
+native drop round trips are framework evidence. Text tests use a real bounded
+Openbox owner and require successful foreign-grab setup before checking
+zero delivery to its owner or the original GTK field. They cannot replace the
 current-source product Runtime Cell or formal Suite.
 
 Linux Save selection uses the one observed native dialog on the Cell's

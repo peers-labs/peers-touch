@@ -15,6 +15,7 @@ import (
 	touchmodel "github.com/peers-labs/peers-touch/station/frame/touch/model"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"gorm.io/gorm"
 )
 
 const (
@@ -45,6 +46,16 @@ func (r *deterministicDeviceSigningKeyResolver) ResolveSigningKey(
 	r.deviceID = deviceID
 	r.signingKeyID = signingKeyID
 	return r.key, r.err
+}
+
+func (r *deterministicDeviceSigningKeyResolver) ResolveSigningKeyInTransaction(
+	ctx context.Context,
+	_ *gorm.DB,
+	actorID string,
+	deviceID string,
+	signingKeyID string,
+) (*touchmodel.VerifiedActorDeviceSigningKey, error) {
+	return r.ResolveSigningKey(ctx, actorID, deviceID, signingKeyID)
 }
 
 func TestClientCapabilityProofServiceVerifyAllCommandDomains(t *testing.T) {
@@ -500,6 +511,10 @@ func attachCapabilityCommandProofForTest(
 		typed.CommandProof = proof
 	case *model.TakeOverCapabilityCleanupRequest:
 		typed.CommandProof = proof
+	case *model.RequestBrowserHandoffRequest:
+		typed.CommandProof = proof
+	case *model.ConfirmBrowserHandoffControlRequest:
+		typed.CommandProof = proof
 	default:
 		t.Fatalf("unsupported request type %T", request)
 	}
@@ -529,6 +544,10 @@ func commandProofForTest(
 	case *model.TakeOverCapabilityOperationRequest:
 		return typed.GetCommandProof()
 	case *model.TakeOverCapabilityCleanupRequest:
+		return typed.GetCommandProof()
+	case *model.RequestBrowserHandoffRequest:
+		return typed.GetCommandProof()
+	case *model.ConfirmBrowserHandoffControlRequest:
 		return typed.GetCommandProof()
 	default:
 		t.Fatalf("unsupported request type %T", request)

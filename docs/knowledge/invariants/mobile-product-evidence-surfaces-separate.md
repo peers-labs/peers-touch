@@ -66,5 +66,7 @@ Enforced by `tooling/scripts/review/mobile-surface-boundary.mjs` and
       (product geometry across 390/554/1440).
 - [ ] `check-long-lists.mjs`, `check-call-states.py`,
       `check-residual-parity.mjs` pass against the same product surface.
-- [ ] The shared board 手机原型 shows only MobileApp — no view toggle, exactly
-      three `.pt-mobile-tabbar` tabs, zero `mp-*` product nodes.
+- [ ] The shared board 手机原型 shows only MobileApp — no view toggle, the four
+      primary entries 消息/动态/Agent/我的, zero `mp-*` product nodes. Agent's
+      default personal-assistant scope follows `mobile/agent-capability-design.md`;
+      sample state and timers never count as production authority or execution proof.

@@ -97,7 +97,7 @@ describe('pending queue edits', () => {
     await useChatQueueEditStore.getState().submit('topic-1', 'queue-1');
     expect(edit).toHaveBeenCalledTimes(1);
     vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
-      entries: [{ ...entry, user_input: 'other device', revision: 2 }], conversation_version: 5, queue_capacity: 8,
+      entries: [{ ...entry, user_input: 'other device', revision: 2 }], conversation_version: 5, queue_capacity: 8, paused: false,
     });
     await useChatQueueEditStore.getState().rebase('topic-1', 'queue-1');
     expect(useChatQueueEditStore.getState().drafts[key]).toMatchObject({
@@ -107,7 +107,7 @@ describe('pending queue edits', () => {
 
   it('keeps an orphaned edit visible without submitting it to a promoted request', async () => {
     vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
-      entries: [], conversation_version: 4, queue_capacity: 8,
+      entries: [], conversation_version: 4, queue_capacity: 8, paused: false,
     });
     const edit = vi.spyOn(api, 'editQueuedAgentTurn');
     useChatQueueEditStore.getState().setText('topic-1', 'queue-1', 'preserved after promotion');

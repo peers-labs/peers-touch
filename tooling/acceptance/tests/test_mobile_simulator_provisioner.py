@@ -515,7 +515,7 @@ class FakeParentSimulatorSession:
                 "activated": True,
                 "tagName": "button",
             }
-        if "matched:" in script:
+        if "const matched" in script:
             return {
                 "found": True,
                 "visible": True,
@@ -3295,6 +3295,64 @@ class MobileRecoveryArchivePreparationTests(unittest.TestCase):
 
 
 class MobileStationLifecycleSimulatorProvisionerTests(unittest.TestCase):
+    def test_retained_seed_uses_same_protected_preset_owner_on_repeated_runs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            key = mobile_simulator_module._identity_key_path(root, "peer-primary", "ptid:alice")
+            key.parent.mkdir(parents=True)
+            key.write_text((b"x" * 32).hex(), encoding="ascii")
+            key.chmod(0o600)
+            manifest = SimpleNamespace(services={"station-primary": self._attestation("station-primary")})
+            identity = SimpleNamespace(actor=SimpleNamespace(ptid="ptid:alice"),
+                                       fixture=SimpleNamespace(root=str(root)))
+            with patch(
+                "tooling.acceptance.provisioners.mobile_simulator.resolve_existing_preset_actor_identity",
+                return_value=identity,
+            ) as resolver:
+                for _ in range(2):
+                    self.assertEqual(
+                        mobile_simulator_module._retained_preset_actor_identity_seed(
+                            manifest, STATION_LIFECYCLE_ENVIRONMENT_ID,
+                            "peer-primary", "ptid:alice", "alice",
+                        ),
+                        b"x" * 32,
+                    )
+                self.assertEqual(resolver.call_count, 2)
+                with self.assertRaises(BlockedError):
+                    mobile_simulator_module._retained_preset_actor_identity_seed(
+                        manifest, STATION_LIFECYCLE_ENVIRONMENT_ID,
+                        "foreign-station", "ptid:alice", "alice",
+                    )
+                self.assertEqual(resolver.call_count, 2)
+
+    def test_settings_fixture_never_resets_retained_station_identity_or_registers_reset_cleanup(self) -> None:
+        provisioner = MobileStationLifecycleSimulatorProvisioner(self.contract)
+        provisioner.bind_evidence_run(self.evidence_run)  # type: ignore[arg-type]
+        bindings = resolve_mobile_service_bindings(
+            self.contract, self.contract_path, environment=self._service_environment(),
+        )
+        overlay = mobile_simulator_module.load_mobile_station_lifecycle_simulator_spec(
+            self.contract_path, base_path=ENVIRONMENTS_DIR / "mobile-simulator.yaml",
+        )
+        actor = SimpleNamespace(role="alice", account_ref="station-account:alice@p.t",
+                                ptid="ptid:alice", device_policy="persistent-acceptance")
+        with (
+            patch.object(provisioner, "_bound_reset_profiles", side_effect=contextlib.nullcontext),
+            patch("tooling.acceptance.provisioners.mobile_simulator.require_station_reset_authority"),
+            patch("tooling.acceptance.provisioners.mobile_simulator.verify_reset_target"),
+            patch("tooling.acceptance.provisioners.mobile_simulator.reset_fixture") as reset,
+            patch("tooling.acceptance.provisioners.mobile_simulator.resolve_existing_actor_identity",
+                  return_value=actor) as resolver,
+        ):
+            provisioner._prepare_actor_fixture("mobile-simulator-settings-e2e", bindings, overlay)
+        reset.assert_not_called()
+        self.assertEqual(provisioner._cleanup_handlers, [])
+        self.assertEqual(resolver.call_count, 2)
+        payload = self.evidence_run.writes[-1][1]
+        self.assertTrue(payload["actorContinuityPreserved"])
+        self.assertFalse(payload["reset"]["performed"])
+        self.assertEqual(payload["reset"]["actors"], [])
+
     def test_lifecycle_projector_keeps_scope_and_digests_nested_device_ids(
         self,
     ) -> None:
@@ -3856,6 +3914,9 @@ class MobileStationLifecycleSimulatorProvisionerTests(unittest.TestCase):
                 context._request_timeout_seconds,
                 STATION_LIFECYCLE_CAPABILITY_IDLE_TIMEOUT_SECONDS,
             )
+            self.assertIsNotNone(provisioner._appium_handler)
+            assert provisioner._appium_handler is not None
+            self.assertIsNotNone(provisioner._appium_handler._actor_identity_seed_provider)
             context.quiesce()
             context_cleanup = context.close()
             setup_resets = list(reset_calls)
@@ -6013,6 +6074,95 @@ class OwnedMobileProcessCleanupTests(unittest.TestCase):
         ), self.assertRaises(mobile_simulator_module.ProvisioningError):
             handle.stop()
         output.close.assert_not_called()
+
+
+class MobileDraftSnapshotBoundaryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.snapshot = {
+            "runtime": {"active": True}, "commands": [], "checkpoints": [],
+            "drafts": [{"key": "chat:conversation", "kind": "chat", "surfaceKind": "chat",
+                        "targetId": "conversation", "updatedAtMs": 1000,
+                        "payloadSha256": "a" * 64}],
+        }
+        session = Mock()
+        session.call_action.side_effect = lambda *_: self.snapshot
+        self.handler = MobileSimulatorAppiumCapabilityHandler(
+            manifest={}, artifact_writer=None, session_factory=lambda _: session,
+            harness_actions=("reliability.snapshot",),
+            child_harness_actions=("reliability.snapshot",),
+            harness_result_projector=ChatMixedNativeProvisioner._project_chat_harness_result,
+        )
+        self.handler._sessions = {"receiver": session}
+
+    def read(self) -> object:
+        return self.handler._invoke_session_operation(
+            "harness_action", {"clientId": "receiver", "action": "reliability.snapshot",
+                              "actionPayload": {}},
+            deadline_monotonic=time.monotonic() + 2, cancellation=threading.Event(),
+        )
+
+    def test_nonempty_current_public_draft_exports_exact_retained_identity(self) -> None:
+        before = json.dumps(self.snapshot, sort_keys=True)
+        self.assertEqual(self.read(), {"clientId": "receiver", "value": {
+            "drafts": [{"kind": "chat", "targetId": "conversation", "payloadSha256": "a" * 64}],
+        }})
+        self.assertEqual(json.dumps(self.snapshot, sort_keys=True), before)
+
+    def test_invalid_current_draft_metadata_never_becomes_retained_identity(self) -> None:
+        from tooling.acceptance.core import DriverError
+        for field, value in (("kind", []), ("surfaceKind", "moment"),
+                             ("payloadSha256", "invalid"), ("updatedAtMs", -1)):
+            with self.subTest(field=field):
+                original = self.snapshot["drafts"][0][field]
+                self.snapshot["drafts"][0][field] = value
+                with self.assertRaises(DriverError):
+                    self.read()
+                self.snapshot["drafts"][0][field] = original
+        self.snapshot["drafts"][0]["privateKey"] = "not-exportable"
+        with self.assertRaises(DriverError):
+            self.read()
+
+    def test_generic_secret_field_refusal_has_no_storage_key_exception(self) -> None:
+        from tooling.acceptance.core import EphemeralCapabilityBlocked
+        with self.assertRaises(EphemeralCapabilityBlocked):
+            mobile_simulator_module._json_safe_mapping(
+                {"key": "unknown"}, label="unqualified response",
+            )
+
+    def test_pending_recovery_retains_admission_and_drops_internal_storage_details(self) -> None:
+        self.snapshot = {
+            "hasActiveRecovery": True, "isWriteBlocked": False,
+            "writeAdmission": {"open": True, "reason": None}, "updatedAtMs": 1000,
+            "states": [{"kind": "draft-restore-pending", "count": 1,
+                        "actions": ["restore", "discard"], "detail": {"draftKeys": ["chat:conversation"]}}],
+        }
+        self.handler._child_harness_actions = frozenset({"recovery.snapshot"})
+        value = self.handler._invoke_session_operation(
+            "harness_action", {"clientId": "receiver", "action": "recovery.snapshot", "actionPayload": {}},
+            deadline_monotonic=time.monotonic() + 2, cancellation=threading.Event(),
+        )["value"]
+        self.assertTrue(value["hasActiveRecovery"])
+        self.assertEqual(value["writeAdmission"], {"open": True, "reason": None})
+        self.assertEqual(value["states"], [{"kind": "draft-restore-pending", "count": 1,
+                                           "actions": ["restore", "discard"]}])
+        self.assertIn("detail", self.snapshot["states"][0])
+
+    def test_closed_admission_and_pending_reconcile_cannot_become_write_ready(self) -> None:
+        from tooling.acceptance.gates.chat.mixed_native_runtime import MixedNativeRuntime
+        from tooling.acceptance.gates.mobile.simulator_harness_contract import project_recovery_admission
+        snapshot = {
+            "hasActiveRecovery": True, "isWriteBlocked": True,
+            "writeAdmission": {"open": False, "reason": "revoked"}, "updatedAtMs": 1000,
+            "states": [{"kind": "write-revocation", "detail": {"reason": "revoked"}}],
+        }
+        self.assertFalse(MixedNativeRuntime._mobile_write_admission_open(
+            project_recovery_admission(snapshot),
+        ))
+        snapshot.update(isWriteBlocked=False, writeAdmission={"open": True, "reason": None},
+                        states=[{"kind": "event-overflow-reconcile", "detail": {"staleDomains": ["chat"]}}])
+        self.assertFalse(MixedNativeRuntime._mobile_write_admission_open(
+            project_recovery_admission(snapshot),
+        ))
 
 
 if __name__ == "__main__":

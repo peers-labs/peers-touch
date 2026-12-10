@@ -11,6 +11,9 @@ owns:
   - tooling/skills/acceptance/pt-acceptance-infra-engineering/
   - tooling/skills/acceptance/pt-acceptance-pipeline-auditor/
   - tooling/development/
+  - tooling/scripts/windows-desktop-build.ps1
+  - tooling/skills/workflow/pt-dev-workflow/
+  - tooling/skills/runtime/pt-dev-runtime-handoff/
 referenced-by:
   - docs/architecture/engineering/acceptance/decisions.md
 related:
@@ -33,6 +36,24 @@ first Scenario starts, every Scenario is attach-only. It may reset namespaced
 business data, execute real product actions, assert receiver-visible outcomes,
 and collect supporting diagnostics. It must not recreate an expensive runtime
 resource to simulate isolation.
+
+Repeated preparation must also reuse independent build stages. Dependency
+installation, protocol generation and frontend/native compilation each compare
+their actual source, tools, configuration and verified output inventory. Keep
+stage action, reason and elapsed time in the original producer observation.
+A failed stage publishes no reusable receipt; successful earlier stages remain
+eligible. Output deletion, modification or an extra file invalidates reuse.
+Preserve stable compiler targets and caches across rounds. Source cleanup may
+retain only declared build outputs, which are verified again before use.
+An embedded HEAD/branch remains an actual frontend input; Rust-only changes
+under the same HEAD do not invalidate the frontend.
+
+Incremental verification selects affected scenarios from changed implementation,
+interfaces, dependencies, verification code and runtime conditions. Previously
+passed unaffected scenarios may be skipped with original evidence references.
+Skipped evidence retains its original source and status; it is never a newly
+executed or cross-source formal PASS. Failed, missing or stale evidence remains
+failed or unproven. User-stopped scope is not resumed for framework validation.
 
 One Suite Runtime report binds:
 
@@ -151,6 +172,9 @@ Journey whose product assertion is restart behavior.
 
 ```bash
 python3 -m unittest tooling.acceptance.tests.test_suite_runtime
+python3 -m unittest tooling.acceptance.tests.test_desktop_build_stages \
+  tooling.acceptance.tests.test_desktop_acceptance_build \
+  tooling.acceptance.tests.test_native_desktop_windows
 python3 -m unittest tooling.acceptance.tests.test_mobile_simulator_provisioner.MobileSimulatorProvisionerTests
 python3 -m unittest tooling.acceptance.gates.agent.chat_dashboard_session_test.ModelGrantReuseTests
 python3 tooling/scripts/acceptance-pipeline-audit-test.py

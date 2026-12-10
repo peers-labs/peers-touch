@@ -7,17 +7,18 @@ import io
 import hashlib
 import json
 import os
+import re
 import secrets
 import sys
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 from typing import Any
 from urllib.parse import parse_qs
 
 from PIL import Image, ImageDraw, ImageFont
-from selenium.webdriver.common.action_chains import ActionChains
-
-from tooling.acceptance.drivers.native.base import MouseAction
+from tooling.acceptance.drivers.native.base import MouseAction, NativeKey, NativeModifier
 from tooling.acceptance.drivers.native.linux_x11 import LinuxX11NativeDesktopAdapter
 from tooling.acceptance.gates.agent.browser_dock_fixture import (
     admit_browser_topic, browser_station_sessions, close_browser_tab, open_browser_tab, send_browser_topic_turn,
@@ -58,6 +59,10 @@ def run_browser_dock_input(runner: AgentNativeJourney) -> None:
           if (event.isTrusted) events.append(`${{type}}:${{event.target.name || event.target.tagName}} `);
         }});
       }}
+      document.querySelector('form').addEventListener('keydown', event => {{
+        if (event.isTrusted && event.target.name === 'note')
+          events.append(`keydown:note:${{event.key}} `);
+      }});
       document.querySelector('form').addEventListener('submit', async event => {{
         event.preventDefault();
         const fields = event.currentTarget.elements;
@@ -190,8 +195,80 @@ def browser_control_metadata(
     return meta
 
 
+def native_content_origin(runner: AgentNativeJourney, box: dict[str, Any]) -> tuple[float, float]:
+    require(runner.runtime_binding is not None and runner.tauri_driver is not None,
+            "Native Browser observation needs the exact runtime binding")
+    process_id = runner.tauri_driver.process_id
+    require(process_id is not None, "Native Browser process identity is unavailable")
+    origin = runner.runtime_binding.native_adapter.content_origin(process_id)
+    if origin is not None:
+        return origin
+    # The embedded WebDriver returns logical window coordinates on macOS.
+    # Account for the shell's titlebar without dividing its frame by DPR.
+    window = runner.driver.get_window_rect()
+    return (
+        float(window["x"]) + max(0.0, (float(window["width"]) - box["shellWidth"]) / 2),
+        float(window["y"]) + max(0.0, float(window["height"]) - box["shellHeight"]),
+    )
+
+
+def display_native_frame(
+    runner: AgentNativeJourney, box: dict[str, Any], target: tuple[int, int, int],
+) -> dict[str, Any] | None:
+    require(sys.platform == "darwin", "Embedded native Browser requires its proved platform adapter")
+    origin = native_content_origin(runner, box)
+    point = (origin[0] + box["x"] + box["width"] - 15,
+             origin[1] + box["y"] + box["height"] - 15)
+    adapter = runner.runtime_binding.native_adapter
+    stack = adapter.window_stack_at_point(point)
+    require(not stack.error and stack.point_owned_by(runner.tauri_driver.process_id),
+            "Native viewport pixel is not owned by the Desktop process")
+    with tempfile.TemporaryDirectory(prefix="pt-native-browser-pixels-") as directory:
+        path = Path(directory) / "desktop.png"
+        window = adapter.capture_window_screenshot(
+            path, process_id=runner.tauri_driver.process_id, point=point,
+        )
+        png = path.read_bytes()
+    with Image.open(io.BytesIO(png)) as captured:
+        bounds = window.bounds
+        require(window.owner_pid == runner.tauri_driver.process_id and window.window_id > 0
+                and bounds.width > 0 and bounds.height > 0,
+                "Native screenshot lacks its exact process-owned window bounds")
+        scale_x = captured.width / bounds.width
+        scale_y = captured.height / bounds.height
+        require(abs(scale_x - scale_y) < 0.01 and scale_x > 0,
+                "Native screenshot does not match the observed window")
+        x, y = round((point[0] - bounds.left) * scale_x), round((point[1] - bounds.top) * scale_y)
+        require(0 <= x < captured.width and 0 <= y < captured.height,
+                "Native viewport is outside the captured window")
+        pixel = captured.convert("RGB").getpixel((x, y))
+    runner.screenshots["browser-native-last-observation"] = png
+    runner.dom_evidence["nativeBrowserPixels"] = {
+        "nativeScreenPoint": point, "nativePixelScale": scale_x,
+        "sampledRgb": pixel, "expectedRgb": target,
+        "processId": runner.tauri_driver.process_id,
+        "windowId": window.window_id, "windowBounds": {
+            "left": bounds.left, "top": bounds.top,
+            "width": bounds.width, "height": bounds.height,
+        },
+    }
+    if not all(abs(a - b) <= 5 for a, b in zip(pixel, target)):
+        return None
+    runner.screenshots[f"browser-native-pixels-{'-'.join(map(str, target))}"] = png
+    return {**box, "kind": "embedded", "naturalWidth": round(box["width"]),
+            "naturalHeight": round(box["height"]), "sampledRgb": pixel,
+            "nativeScreenPoint": point, "nativePixelScale": scale_x}
+
+
 def display_frame(runner: AgentNativeJourney, target: tuple[int, int, int]) -> dict[str, Any] | None:
     result = runner.driver.execute_script("""
+      const native = document.querySelector('[data-pt-browser-native-viewport]');
+      if (native) {
+        const r = native.getBoundingClientRect();
+        if (!r.width || !r.height) return null;
+        return {kind:'embedded', x:r.x, y:r.y, width:r.width, height:r.height,
+          dpr:devicePixelRatio || 1, shellWidth:innerWidth, shellHeight:innerHeight};
+      }
       const frame = document.querySelector('[data-pt-browser-frame]');
       const image = frame?.querySelector('[data-pt-browser-frame-img]');
       if (!image?.naturalWidth || !image.complete) return null;
@@ -201,6 +278,8 @@ def display_frame(runner: AgentNativeJourney, target: tuple[int, int, int]) -> d
     """)
     if not result:
         return None
+    if result.get("kind") == "embedded":
+        return display_native_frame(runner, result, target)
     header, _, encoded = result.pop("src").partition(",")
     require(header in {"data:image/jpeg;base64", "data:image/png;base64"}, "Unexpected Dock frame encoding")
     with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as image:
@@ -216,8 +295,10 @@ def click_page_control(runner: AgentNativeJourney, box: dict[str, Any], el: dict
     x = round(box["x"] + (box["width"] - w * scale) / 2 + el["x"] * scale)
     y = round(box["y"] + (box["height"] - h * scale) / 2 + el["y"] * scale)
     require(runner.driver.execute_script("""
-      return document.elementFromPoint(arguments[0], arguments[1])?.matches('[data-pt-browser-frame]');
-    """, x, y), "Mapped control does not hit the real Dock input surface")
+      const [x, y, embedded] = arguments;
+      return document.elementFromPoint(x, y)?.matches(embedded
+        ? '[data-pt-browser-native-viewport]' : '[data-pt-browser-frame]');
+    """, x, y, box.get("kind") == "embedded"), "Mapped control does not hit the real Dock input surface")
     require(runner.tauri_driver is not None, "Native pointer requires a launched Desktop")
     process_id = runner.tauri_driver.process_id
     require(process_id is not None, "Native pointer requires the exact Desktop process")
@@ -228,9 +309,11 @@ def click_page_control(runner: AgentNativeJourney, box: dict[str, Any], el: dict
         # remote runtime binding. Use that PID on the current isolated X11.
         require(sys.platform.startswith("linux"), "Direct Dock input owns an X11 session")
         adapter = LinuxX11NativeDesktopAdapter()
-    origin = adapter.content_origin(process_id)
+    origin = (native_content_origin(runner, box) if box.get("kind") == "embedded"
+              else adapter.content_origin(process_id))
     require(origin is not None, "Cannot resolve the Desktop window origin")
-    point = (origin[0] + x * box["dpr"], origin[1] + y * box["dpr"])
+    coordinate_scale = 1 if box.get("kind") == "embedded" else box["dpr"]
+    point = (origin[0] + x * coordinate_scale, origin[1] + y * coordinate_scale)
     stack = adapter.window_stack_at_point(point)
     require(not stack.error and stack.point_owned_by(process_id), "Dock pointer point is not owned by the Desktop")
     adapter.post_mouse((MouseAction.MOVE, MouseAction.LEFT_DOWN, MouseAction.LEFT_UP), point)
@@ -291,7 +374,7 @@ def exercise_tab(
             raise
         require((first["naturalWidth"], first["naturalHeight"]) ==
                 (before["viewport"]["innerWidth"], before["viewport"]["innerHeight"]),
-                "Chromium viewport differs from the mapped Dock frame")
+                "Browser viewport differs from the mapped Dock surface")
         controls = {(row["tag"], row["inputType"]): row for row in before["elements"]}
         required = {("input", "text"), ("input", "checkbox"), ("button", "submit")}
         require(controls.keys() == required and len(before["elements"]) == len(required),
@@ -305,12 +388,13 @@ def exercise_tab(
             wait_until(lambda: "focusin:note" in runner.invoke_readback_command(
                 "browser_snapshot", readback,
             )["text"], "Dock click focuses the fixture note", timeout=5)
-            runner.driver.execute_script("""
-              window.__PT_BROWSER_NATIVE_KEYS__ = [];
-              document.querySelector('[data-pt-browser-frame]').addEventListener('keydown', event => {
-                window.__PT_BROWSER_NATIVE_KEYS__.push({key: event.key, trusted: event.isTrusted});
-              });
-            """)
+            if first.get("kind") != "embedded":
+                runner.driver.execute_script("""
+                  window.__PT_BROWSER_NATIVE_KEYS__ = [];
+                  document.querySelector('[data-pt-browser-frame]').addEventListener('keydown', event => {
+                    window.__PT_BROWSER_NATIVE_KEYS__.push({key: event.key, trusted: event.isTrusted});
+                  });
+                """)
             for key in (NativeKey.C, NativeKey.L, NativeKey.A, NativeKey.C):
                 runner.press_native_key(key)
             wait_until(lambda: any(el["name"] == expected["note"] for el in runner.invoke_readback_command(
@@ -323,7 +407,12 @@ def exercise_tab(
             click_page_control(runner, first, controls[("button", "submit")])
             wait_until(lambda: posts, "real test server receives Dock form submission", timeout=12)
             require(posts == [expected], "Page server did not receive exactly the input typed in the Dock")
-            observed = runner.driver.execute_script("return window.__PT_BROWSER_NATIVE_KEYS__;")
+            if first.get("kind") == "embedded":
+                text = runner.invoke_readback_command("browser_snapshot", readback)["text"]
+                observed = [{"key": key, "trusted": True}
+                            for key in re.findall(r"keydown:note:(\S+)", text)]
+            else:
+                observed = runner.driver.execute_script("return window.__PT_BROWSER_NATIVE_KEYS__;")
             require("".join(row["key"] for row in observed if row["trusted"]) == expected["note"],
                     "Browser text was not typed through the native Desktop keyboard")
             runner.dom_evidence["browserNativeKeys"] = observed
@@ -402,17 +491,49 @@ def exercise_tab(
     return agent, topic
 
 
+def browser_handoff_visual(code: str) -> bytes:
+    font_paths = {
+        "darwin": "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "linux": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    }
+    font_path = font_paths.get(sys.platform)
+    require(font_path is not None and Path(font_path).is_file(),
+            "The native handoff fixture requires its qualified platform font")
+    image = Image.new("RGB", (360, 120), "white")
+    font = ImageFont.truetype(font_path, 64)
+    bounds = font.getbbox(code)
+    require(bounds[2] + 35 <= image.width and bounds[3] + 20 <= image.height,
+            "The visual-only handoff challenge does not fit its original image")
+    ImageDraw.Draw(image).text((35, 20), code, font=font, fill="black")
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def enter_browser_login_input(
+    runner: AgentNativeJourney, readback: dict[str, Any], name: str, value: str,
+) -> None:
+    """Type into the already natively focused page without clipboard mutation."""
+    require(runner.tauri_driver is not None and runner.tauri_driver.process_id is not None,
+            "Browser login input requires its exact Desktop process")
+    if runner.runtime_binding is not None:
+        adapter = runner.runtime_binding.native_adapter
+    else:
+        require(sys.platform.startswith("linux"), "Direct browser login owns an X11 session")
+        adapter = LinuxX11NativeDesktopAdapter()
+    adapter.require_exclusive_input("type into the native Browser login field")
+    adapter.replace_text_to_process(runner.tauri_driver.process_id, value)
+    wait_until(lambda: f"input:{name}:{len(value)}" in runner.invoke_readback_command(
+        "browser_snapshot", readback,
+    )["text"], f"trusted native Browser input completes {name}", timeout=5)
+
+
 def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> None:
     """Only the native user enters credentials; the real model reads new pixels."""
     path = "/handoff-" + secrets.token_hex(8)
     password, cookie = secrets.token_hex(10), secrets.token_hex(16)
     code = str(secrets.randbelow(900000) + 100000)
-    image = Image.new("RGB", (360, 120), "white")
-    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64)
-    ImageDraw.Draw(image).text((35, 20), code, font=font, fill="black")
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
-    visual_png = buffer.getvalue()
+    visual_png = browser_handoff_visual(code)
     logins: list[bool] = []
     login_diagnostics: list[dict[str, Any]] = []
     submissions: list[str] = []
@@ -431,9 +552,9 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
       <button type="submit">Sign in</button></form><output id="input-state"></output>
       <script>const state=document.querySelector('#input-state');
       document.querySelector('form').addEventListener('focusin',event=>{{
-        state.textContent='focus:'+event.target.name;}});
+        if(event.isTrusted) state.textContent='focus:'+event.target.name;}});
       document.querySelector('form').addEventListener('input',event=>{{
-        state.textContent='input:'+event.target.name+':'+event.target.value.length;}});
+        if(event.isTrusted) state.textContent='input:'+event.target.name+':'+event.target.value.length;}});
       </script></html>""".encode()
     ready = f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Signed in task</title>
       <style>html{{background:rgb{ready_rgb}}}{style}</style><span id="tick">●</span>
@@ -513,11 +634,11 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
         "provider_id": f"profile-fixture-{runner.runtime_manifest['runId'].lower()}",
     })["provider"]["base_url"]
     model_id = "ep-20260623145021-n4xdm"
+    offset = len(provider.snapshot())
     server = ThreadingHTTPServer(("127.0.0.1", 0), LoginPage)
     worker = Thread(target=server.serve_forever, daemon=True)
     worker.start()
     tab_id, request_id, turn = None, None, None
-    offset = len(provider.snapshot())
     try:
         url = f"http://127.0.0.1:{server.server_port}{path}"
         tab_id = open_browser_tab(runner, url)
@@ -550,8 +671,12 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
                 runtime = runner.runtime_snapshot()
                 current = runtime.get("operation") or {}
                 return current if current.get("turnId") and current["turnId"] != prior_turn \
-                    and runtime["currentSessionKey"] == topic else None
+                    and current.get("conversationId") == topic and runtime["currentSessionKey"] == topic else None
             turn = wait_until(admitted, "original Browser task is admitted", timeout=15)
+            admitted_turn = turn_diagnostics(runner, turn)
+            require(admitted_turn.get("turnId") == turn["turnId"]
+                    and admitted_turn.get("conversationId") == topic and admitted_turn.get("agentId") == agent,
+                    "The admitted Browser task belongs to a different Topic or Agent")
             runner.station_readback["browserHandoffIdentity"] = {
                 "agentId": agent, "conversationId": topic, "turnId": turn["turnId"],
                 "runId": runner.runtime_manifest["runId"], "title": runner.station_agent(agent)["title"],
@@ -560,8 +685,8 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
                 "real model's durable browser handoff", attributes=("data-pt-agent-browser-handoff",), timeout=90)
             request_id = question["attributes"]["data-pt-agent-browser-handoff"]
             runtime = runner.runtime_snapshot()
-            turn = runtime["operation"]
-            require(turn["turnId"] != prior_turn and runtime["currentSessionKey"] == topic,
+            require((runtime.get("operation") or {}).get("turnId") == turn["turnId"]
+                    and runtime["currentSessionKey"] == topic,
                     "The browser wait was created outside the original Topic")
             waiting = capture_call(runner, topic, turn["turnId"], request_id)
             runner.station_readback["browserHandoffIdentity"] = {
@@ -608,10 +733,7 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
                 wait_until(lambda: f"focus:{name}" in runner.invoke_readback_command(
                     "browser_snapshot", readback,
                 )["text"], f"native Dock pointer focuses {name}", timeout=5)
-                keys = ActionChains(runner.driver)
-                for char in value:
-                    keys.send_keys(char).pause(0.05)
-                keys.perform()
+                enter_browser_login_input(runner, readback, name, value)
                 wait_until(lambda: f"input:{name}:{len(value)}" in runner.invoke_readback_command(
                     "browser_snapshot", readback,
                 )["text"], f"native Dock keyboard completes {name} input", timeout=5)
@@ -698,10 +820,50 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
             ])
     except Exception as error:
         runner.journey_evidence["browserHandoffFirstFailure"] = str(error)
-        runner.station_readback["browserHandoffFailureSnapshot"] = runner.runtime_snapshot()
-        if turn:
-            runner.station_readback["browserHandoffFailureTurn"] = turn_diagnostics(runner, turn)
-        runner.dom_evidence["browserHandoffFailure"] = runner.driver.execute_script("""
+        collect_browser_handoff_failure(runner, turn)
+        raise
+    finally:
+        primary = sys.exception()
+        cleanup_errors: list[Exception] = []
+        def cleanup(key: str, action: Any) -> None:
+            try:
+                action()
+            except Exception as error:
+                cleanup_errors.append(error)
+                runner.station_readback.setdefault("browserHandoffCleanupErrors", []).append({
+                    "action": key, "type": type(error).__name__, "error": str(error),
+                })
+
+        runner.station_readback.setdefault("browserHandoff", {}).update({
+            "nativeLoginAccepted": logins,
+            "nativeLoginDiagnostics": login_diagnostics,
+            "serverSubmissions": submissions,
+        })
+        handoff = runner.station_readback["browserHandoff"]
+        cleanup("provider-readback", lambda: handoff.update(providerRequests=provider.snapshot()[offset:]))
+        cleanup("runtime-readback", lambda: handoff.update(operation=runner.runtime_snapshot().get("operation")))
+        cleanup("upstream-reset", lambda: setattr(provider.server, "live_upstream_url", None))
+        cleanup("original-task", lambda: cleanup_browser_handoff_task(runner, agent, topic, turn, request_id))
+        if tab_id:
+            cleanup("original-tab", lambda: close_browser_tab(runner, topic, tab_id))
+        cleanup("site-shutdown", server.shutdown)
+        cleanup("site-close", server.server_close)
+        cleanup("site-worker-join", lambda: worker.join(timeout=5))
+        cleanup("site-worker-stopped", lambda: require(
+            not worker.is_alive(), "The isolated handoff/login site did not stop"))
+        if cleanup_errors:
+            if primary is not None:
+                for error in cleanup_errors:
+                    primary.add_note(f"Browser handoff cleanup: {type(error).__name__}: {error}")
+            else:
+                raise ExceptionGroup("Browser handoff cleanup failed", cleanup_errors)
+
+
+def collect_browser_handoff_failure(runner: AgentNativeJourney, turn: dict[str, Any] | None) -> None:
+    """Attempt each observation without replacing the original Journey failure."""
+    observations = [
+        (runner.station_readback, "browserHandoffFailureSnapshot", runner.runtime_snapshot),
+        (runner.dom_evidence, "browserHandoffFailure", lambda: runner.driver.execute_script("""
           const selectors = [
             '[data-pt-agent-browser-handoff]', '[data-pt-agent-message-id]',
             '[data-pt-agent-ordered-reading]', '[data-pt-agent-tool-call]',
@@ -721,39 +883,45 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
               .map(el => ({ className: el.className, top: el.scrollTop,
                 height: el.clientHeight, contentHeight: el.scrollHeight })),
           };
-        """)
-        runner.screenshots["handoff-first-failure-before-cleanup"] = runner.driver.get_screenshot_as_png()
-        raise
-    finally:
-        runner.station_readback.setdefault("browserHandoff", {}).update({
-            "providerRequests": provider.snapshot()[offset:], "nativeLoginAccepted": logins,
-            "nativeLoginDiagnostics": login_diagnostics,
-            "serverSubmissions": submissions, "operation": runner.runtime_snapshot().get("operation"),
-        })
-        provider.server.live_upstream_url = None
+        """)),
+        (runner.screenshots, "handoff-first-failure-before-cleanup", runner.driver.get_screenshot_as_png),
+    ]
+    if turn:
+        observations.insert(1, (runner.station_readback, "browserHandoffFailureTurn",
+                               lambda: turn_diagnostics(runner, turn)))
+    errors = []
+    for target, key, observe in observations:
         try:
-            if tab_id:
-                terminal = (runner.runtime_snapshot().get("operation") or {}).get("status") in {"completed", "failed", "cancelled"}
-                if turn and not terminal:
-                    try:
-                        require(request_id is not None, "No Browser wait is available for an end decision")
-                        runner.click_visible('[data-pt-agent-browser-control="end"]', "end only this failed test's pending task")
-                        wait_until(lambda: turn is not None and turn_diagnostics(runner, turn).get("status")
-                                   in {11, 12, 13, 14},
-                                   "original task settles after its explicit end decision", timeout=20)
-                    except Exception as error:
-                        runner.station_readback["browserHandoffCleanupDecisionError"] = str(error)
-                        require(turn is not None and turn["conversationId"] == topic,
-                                "Failed Browser cleanup lost its owned original Turn")
-                        original = turn_diagnostics(runner, turn)
-                        require(original["agentId"] == agent and original["turnId"] == turn["turnId"],
-                                "Failed Browser cleanup found a different task owner")
-                        cancel_browser_fixture_turn(runner, turn["turnId"])
-                        wait_until(lambda: turn_diagnostics(runner, turn).get("status") in {11, 12, 13, 14},
-                                   "failed owned Browser task cancelled through the original owner", timeout=20)
-                close_browser_tab(runner, topic, tab_id)
-        finally:
-            server.shutdown()
-            server.server_close()
-            worker.join(timeout=5)
-            require(not worker.is_alive(), "The isolated handoff/login site did not stop")
+            target[key] = observe()
+        except Exception as error:
+            target.pop(key, None)
+            errors.append({"readback": key, "type": type(error).__name__, "error": str(error)})
+    runner.station_readback["browserHandoffDiagnosticErrors"] = errors
+
+
+def cleanup_browser_handoff_task(
+    runner: AgentNativeJourney, agent: str, topic: str,
+    turn: dict[str, Any] | None, request_id: str | None,
+) -> None:
+    if not turn:
+        return
+    require(turn.get("conversationId") == topic, "Failed Browser cleanup lost its owned original Turn")
+    original = turn_diagnostics(runner, turn)
+    require(original.get("agentId") == agent and original.get("turnId") == turn["turnId"]
+            and original.get("conversationId") == topic, "Failed Browser cleanup found a different task owner")
+    if original.get("status") in {11, 12, 13, 14}:
+        return
+    try:
+        current = runner.runtime_snapshot().get("operation") or {}
+        require(request_id is not None and current.get("turnId") == turn["turnId"],
+                "No original Browser wait is available for an end decision")
+        runner.click_visible(
+            f'[data-pt-agent-browser-handoff="{request_id}"] [data-pt-agent-browser-control="end"]',
+            "end only this failed test's pending task")
+        wait_until(lambda: turn_diagnostics(runner, turn).get("status") in {11, 12, 13, 14},
+                   "original task settles after its explicit end decision", timeout=20)
+    except Exception as error:
+        runner.station_readback["browserHandoffCleanupDecisionError"] = str(error)
+        cancel_browser_fixture_turn(runner, turn["turnId"])
+        wait_until(lambda: turn_diagnostics(runner, turn).get("status") in {11, 12, 13, 14},
+                   "failed owned Browser task cancelled through the original owner", timeout=20)

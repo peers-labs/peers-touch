@@ -66,6 +66,7 @@ export function WorkbenchAddMenu({ blockSize = 30 }: { blockSize?: number }) {
       onOpenChange={setMenuOpen}
       placement="bottom"
       label={t('chat.workbench.add')}
+      className="pt-workbench-addmenu-popover"
       content={menu}
     >
       <IconButton

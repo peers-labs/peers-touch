@@ -3,6 +3,8 @@
   "id": "mobile",
   "description": "Mobile is the managed product domain for Station entry, access, lifecycle, durable command recovery, social surfaces, and native iOS/Android quality.",
   "capabilities": [
+    "mobile-agent-turns",
+    "mobile-agent-directory",
     "acceptance-framework-self-consistency",
     "mobile-station-access",
     "mobile-runtime-lifecycle",

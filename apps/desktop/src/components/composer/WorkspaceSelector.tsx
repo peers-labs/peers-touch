@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActionIcon, Tag, toast } from '@lobehub/ui';
+import { ActionIcon, toast } from '@lobehub/ui';
 import { Dropdown, Modal, theme } from 'antd';
 import { TextField } from '@peers-touch/ui';
 import type { MenuProps } from 'antd';
 import {
+  Check,
   ChevronDown,
   FolderGit2,
   FolderOpen,
@@ -223,7 +224,11 @@ export function WorkspaceSelector({ agentId, agentVersion }: WorkspaceSelectorPr
     };
   }, [currentRoot, fullAccess, t]);
 
-  // Two-line menu row: bold title + quiet description, active tag on the right.
+  // Trae-aligned compact row: fixed icon tile, a flexible title/description
+  // track that ellipsizes inside its own column, and a fixed trailing active
+  // marker. The text track is min-width:0 with no fixed description width, so
+  // the active check can never overlap or crowd the subtitle at any menu width
+  // or locale. Inactive rows keep the same trailing track to align all rows.
   const menuRow = (
     icon: ReactNode,
     title: string,
@@ -231,52 +236,102 @@ export function WorkspaceSelector({ agentId, agentVersion }: WorkspaceSelectorPr
     active: boolean,
     accent?: boolean,
   ) => (
-    <Flexbox horizontal align="center" justify="space-between" gap={8} style={{ padding: '2px 0' }}>
-      <Flexbox horizontal align="center" gap={10} style={{ minWidth: 0 }}>
+    <div
+      data-pt-workspace-row={active ? 'active' : undefined}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        width: '100%',
+        minWidth: 0,
+        padding: '3px 2px',
+      }}
+    >
+      <span
+        style={{
+          width: 28,
+          height: 28,
+          borderRadius: 8,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0,
+          color: accent ? FULL_ACCESS_COLOR : token.colorTextSecondary,
+          background: accent ? FULL_ACCESS_BG : token.colorFillQuaternary,
+        }}
+      >
+        {icon}
+      </span>
+      <span
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1,
+        }}
+      >
         <span
           style={{
-            width: 26,
-            height: 26,
-            borderRadius: 7,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            color: accent ? FULL_ACCESS_COLOR : token.colorTextSecondary,
-            background: accent ? FULL_ACCESS_BG : token.colorFillQuaternary,
+            fontSize: 13,
+            fontWeight: 500,
+            lineHeight: 1.35,
+            color: accent ? FULL_ACCESS_COLOR : token.colorText,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
           }}
         >
-          {icon}
+          {title}
         </span>
-        <Flexbox style={{ minWidth: 0 }}>
+        <span
+          style={{
+            fontSize: 11,
+            lineHeight: 1.35,
+            color: token.colorTextTertiary,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {description}
+        </span>
+      </span>
+      <span
+        aria-label={active ? t('chat.input.workspace.active') : undefined}
+        title={active ? t('chat.input.workspace.active') : undefined}
+        style={{
+          width: 18,
+          flexShrink: 0,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: accent ? FULL_ACCESS_COLOR : token.colorSuccess,
+          visibility: active ? 'visible' : 'hidden',
+        }}
+      >
+        {active && (
+          <Check size={15} strokeWidth={2.6} aria-hidden="true" />
+        )}
+        {active && (
           <span
             style={{
-              fontSize: 13,
-              fontWeight: 500,
-              lineHeight: 1.35,
-              color: accent ? FULL_ACCESS_COLOR : token.colorText,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {title}
-          </span>
-          <span
-            style={{
-              fontSize: 11,
-              lineHeight: 1.35,
-              color: token.colorTextTertiary,
+              position: 'absolute',
+              width: 1,
+              height: 1,
+              padding: 0,
+              margin: -1,
               overflow: 'hidden',
-              textOverflow: 'ellipsis',
+              clip: 'rect(0 0 0 0)',
               whiteSpace: 'nowrap',
-              maxWidth: 230,
+              border: 0,
             }}
           >
-            {description}
+            {t('chat.input.workspace.active')}
           </span>
-        </Flexbox>
-      </Flexbox>
-      {active && <Tag color={accent ? 'orange' : 'success'} style={{ margin: 0, flexShrink: 0 }}>{t('chat.input.workspace.active')}</Tag>}
-    </Flexbox>
+        )}
+      </span>
+    </div>
   );
 
   const menuItems: MenuProps['items'] = useMemo(() => {
@@ -427,7 +482,12 @@ export function WorkspaceSelector({ agentId, agentVersion }: WorkspaceSelectorPr
   return (
     <>
       <Dropdown
-        menu={{ items: menuItems }}
+        menu={{
+          items: menuItems,
+          // Content-sized for the short directory/permission groups; only
+          // bound and scroll when a long recent-project list needs it.
+          style: { maxHeight: 'min(460px, 70vh)', overflowY: 'auto' },
+        }}
         trigger={['click']}
         placement="topLeft"
         arrow={false}

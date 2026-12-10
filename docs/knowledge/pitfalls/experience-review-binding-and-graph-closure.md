@@ -24,6 +24,10 @@ equivalent graph serialization changed the primary ranking. Promoted fixtures
 could lack a reciprocal blind chain; evaluator revisions invalidated immutable
 first results.
 
+An unlisted passive recovery loop could lose the original input while every
+authored completion path preserved it. Exported context and causal registrars
+also allowed callers to manufacture provenance and rank invented distances.
+
 ## Root cause
 
 Reference presence and prior successful checks were treated as current,
@@ -40,6 +44,16 @@ confirmation and platform identity constrain action tuples. Historical blind
 chains bind frozen evaluator snapshots, and promotions bind their ledger in
 both directions.
 
+Recovery validation separately traverses every reachable configuration from
+the initiating occurrence to its exact outcome return. Optional edges and
+loops preserve the original input, request identity and accepted source owner;
+another activation cannot hide outside the authored paths.
+
+Context registration is private to the complete IO verifier, and causal
+registration is private to the complete mapped-graph validator. Public APIs
+only consume verified provenance. No caller name, context shape, copied
+analysis or serialized token grants registration authority.
+
 ## How to detect a recurrence
 
 Run `node --test tooling/scripts/experience-design/*.test.mjs`.
@@ -48,6 +62,12 @@ tests cover permutations and intermediate recovery, evaluator regressions
 cover decision branches and repeated phases, and holdout regressions cover
 external roots, snapshot drift and reciprocal promotion. Source checks do not
 prove the semantic truth of an independent review or unseen design quality.
+
+Focused recurrence checks use `event-regression.test.mjs` and
+`event-consumers.test.mjs`: unlisted recovery loops, substituted request/source
+owners, an extra activation, and post-completion input loss must reject.
+Neither module may export the context mint or generic causal registrar;
+forged context and invented-distance calls must reject before semantics.
 
 ## Crosswalks
 

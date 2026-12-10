@@ -14,7 +14,7 @@ export type { MenuAction } from '@peers-touch/ui-contracts';
 import { Button, IconButton } from './actions';
 import { Icon } from './icon';
 
-const focusable = 'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
+const focusable = 'button:not(:disabled),a[href],input:not(:disabled):not([type="file"]):not([type="hidden"]),select:not(:disabled),textarea:not(:disabled),summary,[tabindex]:not([tabindex="-1"])';
 
 // Convert probe keys (without the data- prefix) into React data-* attributes.
 function toDataAttributes(data?: Record<string, string>): Record<string, string> | undefined {
@@ -86,10 +86,11 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   kind: 'tooltip' | 'popover' | 'menu' | 'dialog' | 'drawer' | 'sheet';
   anchor?: HTMLElement | null;
   positionAnchor?: HTMLElement | null;
+  gap?: number;
   anchorPoint?: {x:number;y:number};
   placement?: OverlayPlacement;
   inputMode?: 'pointer' | 'keyboard';
-  onDismiss: (reason: DismissReason) => void;
+  onDismiss: (reason: DismissReason, preserveFocus?: boolean) => void;
   label?: string;
   labelledBy?: string;
   describedBy?: string;
@@ -100,7 +101,7 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   returnFocus?: () => HTMLElement | null;
 }
 function OverlayLayer({
-  children, open, kind, anchor, positionAnchor, anchorPoint, placement = 'bottom', inputMode = 'keyboard', onDismiss,
+  children, open, kind, anchor, positionAnchor, gap = 4, anchorPoint, placement = 'bottom', inputMode = 'keyboard', onDismiss,
   label, labelledBy, describedBy, className = '', style, dismissOutside = true, returnFocus, id: providedId, ...rootAttributes
 }: OverlayLayerProps) {
   const host = useOverlayHost();
@@ -132,7 +133,7 @@ function OverlayLayer({
       const va = anchorPoint ? {left:anchorPoint.x,right:anchorPoint.x,top:anchorPoint.y,bottom:anchorPoint.y} : geometryAnchor.getBoundingClientRect();
       const a = { left: va.left - cb.x, right: va.right - cb.x, top: va.top - cb.y, bottom: va.bottom - cb.y };
       // Entrance transforms change painted bounds, not the layout footprint.
-      const r = { width: root.current.offsetWidth, height: root.current.offsetHeight }, gap = 4;
+      const r = { width: root.current.offsetWidth, height: root.current.offsetHeight };
       let left = a.left, top = a.bottom + gap;
       const edgeBottom = placement.endsWith('-bottom');
       if (placement === 'top') top = a.top - r.height - gap;
@@ -165,11 +166,15 @@ function OverlayLayer({
       }
       if (top < minTop) top = minTop;
       const finalTop = Math.max(minTop, Math.min(top, maxViewTop));
+      const availableHeight = placement === 'top' && positionAnchor
+        ? Math.min(clip.bottom, a.top) - gap - finalTop
+        : clip.bottom - gap - finalTop;
       setPosition({
         left: Math.max(minLeft, Math.min(left, maxLeft)),
         top: finalTop,
+        ...(kind === 'menu' ? { '--pt-menu-anchor-width': `${a.right - a.left}px` } : {}),
         maxWidth: Math.max(0, clip.right - gap - minLeft),
-        maxHeight: Math.max(0, clip.bottom - gap - finalTop),
+        maxHeight: Math.max(0, availableHeight),
       });
     };
     positionPopup();
@@ -204,15 +209,37 @@ function OverlayLayer({
     win.addEventListener('resize', positionPopup);
     doc.addEventListener('scroll', positionPopup, true);
     if (kind !== 'tooltip' && (modal || inputMode === 'keyboard')) {
+      // Prefer the first painted tab-focusable control (real layout skips
+      // hidden/zero-size nodes). Headless/jsdom reports no rects, so fall back
+      // to document order — the deterministic focus owner the input-ownership
+      // contract pins for rail-driven popovers.
+      const fallbackFocus = [...(root.current?.querySelectorAll<HTMLElement>(focusable) ?? [])]
+        .filter(node => node.tabIndex >= 0)
+        .find(node => node.getClientRects().length > 0)
+        ?? [...(root.current?.querySelectorAll<HTMLElement>(focusable) ?? [])]
+          .find(node => node.tabIndex >= 0)
+        ?? root.current;
       (inputFocus === 'explicit' && modal ? root.current :
         root.current?.querySelector<HTMLElement>('[autofocus]') ??
         (kind === 'sheet' ? root.current : null) ??
         (modal ? root.current?.querySelector<HTMLElement>('input:not(:disabled):not([type="file"]):not([type="hidden"]),textarea:not(:disabled),select:not(:disabled)') : null) ??
-        root.current?.querySelector<HTMLElement>(focusable) ?? root.current)?.focus();
+        fallbackFocus)?.focus({ preventScroll: true });
     }
     const keydown = (event: KeyboardEvent) => {
       if (!host.isTop(id) || kind === 'tooltip') return;
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss.current('escape'); }
+      if (event.key === 'Escape') {
+        const target = event.target as Node;
+        // A pointer preview can coexist with an independently focused input.
+        // Dismiss it without consuming that input's own Escape action.
+        const independentInput = target instanceof win.HTMLElement
+          && (target.matches('input,textarea,select') || target.isContentEditable)
+          && !root.current?.contains(target) && !anchor?.contains(target)
+          && !anchor?.closest('[data-focus-boundary]')?.contains(target);
+        if (modal || inputMode === 'keyboard' || !independentInput) {
+          event.preventDefault(); event.stopPropagation();
+        }
+        dismiss.current('escape', !modal && inputMode === 'pointer' && independentInput);
+      }
       if (event.key === 'Tab' && modal && root.current) {
         const nodes = [...root.current.querySelectorAll<HTMLElement>(focusable)]
           .filter(node => {
@@ -222,7 +249,7 @@ function OverlayLayer({
               && !node.closest('[inert]');
           });
         event.preventDefault();
-        if (!nodes.length) { root.current.focus(); return; }
+        if (!nodes.length) { root.current.focus({ preventScroll: true }); return; }
         const current = nodes.findIndex(node => node === doc.activeElement);
         const next = event.shiftKey
           ? current <= 0 ? nodes.length - 1 : current - 1
@@ -230,6 +257,15 @@ function OverlayLayer({
         // Safari can otherwise skip native buttons when system keyboard
         // navigation is disabled, leaving a modal before reaching its end.
         nodes[next]?.focus({ preventScroll: true });
+        // Browser Tab scrolling can move an overflow:hidden phone ancestor
+        // while the sheet enters. Reveal the target only in the layer's
+        // scrollable content; the surrounding frame stays fixed.
+        for (let parent = nodes[next]?.parentElement; parent && parent !== root.current; parent = parent.parentElement) {
+          if (!/^(auto|scroll)$/.test(win.getComputedStyle(parent).overflowY)) continue;
+          const targetBox = nodes[next].getBoundingClientRect(), clip = parent.getBoundingClientRect();
+          if (targetBox.bottom > clip.bottom) parent.scrollTop += targetBox.bottom - clip.bottom;
+          else if (targetBox.top < clip.top) parent.scrollTop += targetBox.top - clip.top;
+        }
       }
     };
     const pointerdown = (event: PointerEvent) => {
@@ -249,7 +285,14 @@ function OverlayLayer({
       doc.removeEventListener('keydown', keydown, true);
       doc.removeEventListener('pointerdown', pointerdown, true);
       if (kind !== 'tooltip' && (modal || inputMode === 'keyboard')) {
-        if (focusDestination.current) host.restoreFocus(() => focusDestination.current?.() ?? previous);
+        if (focusDestination.current) host.restoreFocus(() => {
+          const destination = focusDestination.current?.();
+          // A supplied task destination is deliberate editing focus. Resolve it
+          // after the modal releases inert; null retains ordinary navigation policy.
+          if (destination?.isConnected && !destination.closest('[hidden],[inert]'))
+            destination.focus({ preventScroll: true });
+          return destination ?? previous;
+        });
         else if (previous?.isConnected) host.restoreFocus(() => {
           const active = doc.activeElement;
           // A navigation action may already have focused its destination.
@@ -260,7 +303,7 @@ function OverlayLayer({
         });
       }
     };
-  }, [open, host, id, modal, anchor, positionAnchor, anchorPoint, placement, kind, inputMode, inputFocus, dismissOutside]);
+  }, [open, host, id, modal, anchor, positionAnchor, gap, anchorPoint, placement, kind, inputMode, inputFocus, dismissOutside]);
   if (!open || !host.element) return null;
   const content = <div {...rootAttributes} ref={root} id={id} className={`pt-overlay pt-${kind} ${className}`}
     data-placement={placement}
@@ -320,16 +363,30 @@ export interface PopoverProps {
   positionAnchor?: HTMLElement | null;
   /** Compact content-sized surface, for short lists of choices. */
   density?: 'compact' | 'normal';
+  /** Glass uses the shared frosted material without fading the content. */
+  appearance?: 'raised' | 'glass';
+  gap?: number;
+  /** Controlled triggers may handle keys themselves while retaining Overlay focus ownership. */
+  inputMode?: 'pointer' | 'keyboard';
+  /** Resolve the host's intended focus destination through the existing Overlay owner. */
+  returnFocus?: () => HTMLElement | null;
 }
-export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, label, className, density }: PopoverProps) {
+export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, gap,
+  label, className, density, appearance = 'raised', inputMode: controlledInputMode, returnFocus }: PopoverProps) {
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
   const { trigger, anchor, focusTrigger, inputMode } = useTrigger(children, open, toggle, 'popover');
   const host = useOverlayHost();
   return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} positionAnchor={positionAnchor} placement={placement}
-    inputMode={inputMode} label={label} className={className} data-density={density} onDismiss={reason => {
+    gap={gap}
+    inputMode={controlledInputMode ?? inputMode}
+    returnFocus={returnFocus}
+    label={label} className={className} data-density={density} data-appearance={appearance}
+    onDismiss={(reason, preserveFocus) => {
       toggle(false);
-      if (reason !== 'outside' && anchor) host.restoreFocus(focusTrigger);
+      if (reason !== 'outside' && !preserveFocus && anchor) {
+        host.restoreFocus(returnFocus ? () => returnFocus() ?? focusTrigger() : focusTrigger);
+      }
     }}>{content}</OverlayLayer></>;
 }
 export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {
@@ -338,7 +395,7 @@ export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {
   /** App-owned class merged onto the rendered menu item for surface layout. */
   className?: string;
 }
-export interface MenuProps extends Omit<PopoverProps, 'content' | 'density' | 'positionAnchor'> {
+export interface MenuProps extends Omit<PopoverProps, 'content' | 'density' | 'appearance' | 'positionAnchor' | 'gap'> {
   actions: readonly MenuEntry[]; anchorPoint?: {x:number;y:number};
   onAction?: (id:string,event:React.MouseEvent<HTMLElement>)=>void;
   contentFrame?:(content:ReactNode)=>ReactNode;
@@ -362,7 +419,8 @@ export function Menu({ actions, ...props }: MenuProps) {
   const focus = (index: number) => { setActive(index); menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[index]?.focus(); };
   useEffect(() => { if (open) setActive(nextEnabledIndex(-1, 1, commands.length, i => commands[i].availability?.kind === 'disabled')); }, [open, actions]);
   return <>{trigger}<OverlayLayer open={open} kind="menu" anchor={anchor} inputMode={inputMode}
-    placement={props.placement} anchorPoint={props.anchorPoint} label={props.label} className={props.className} onDismiss={reason => close(reason !== 'outside')}>
+    data-menu-sizing={props.contentFrame ? 'custom' : 'content'}
+    placement={props.placement} anchorPoint={props.anchorPoint} label={props.label} className={props.className} onDismiss={(reason, preserveFocus) => close(reason !== 'outside' && !preserveFocus)}>
     {(() => {const content=<div ref={menu} onKeyDown={event => {
       let index = active;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp')
@@ -497,11 +555,15 @@ export interface BottomSheetProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   title: ReactNode;
   children?: ReactNode;
   actions?: readonly BottomSheetAction[];
+  /** Persistent task actions, outside the independently scrolling body. */
+  footer?: ReactNode;
   /** Accessible name when the visual title is not enough. */
   label?: string;
   className?: string;
+  /** Deliberate destination after a task navigates; null restores the source. */
+  returnFocus?: () => HTMLElement | null;
 }
-export function BottomSheet({ open, onDismiss, title, children, actions, label, className = '', ...rootAttributes }: BottomSheetProps) {
+export function BottomSheet({ open, onDismiss, title, children, actions, footer, label, className = '', ...rootAttributes }: BottomSheetProps) {
   const titleId = useId();
   return (
     <OverlayLayer {...rootAttributes} open={open} kind="sheet" labelledBy={titleId}
@@ -509,6 +571,7 @@ export function BottomSheet({ open, onDismiss, title, children, actions, label, 
       <span className="pt-sheet-grip" aria-hidden="true" />
       <h2 id={titleId} className="pt-sheet-title">{title}</h2>
       {children && <div className="pt-sheet-body">{children}</div>}
+      {footer && <footer className="pt-sheet-footer">{footer}</footer>}
       {actions && actions.length > 0 && (
         <div className="pt-sheet-actions">
           {actions.map(action => (

@@ -34,6 +34,7 @@ apps/desktop/src-tauri/src/application/
 ├── agent_turn/
 └── mcp/                        # Desktop-local secret/process executor only
 packages/agent-catalog/
+packages/client-capability-core/ # Original native Agent projection, fence, receipts and resources
 tooling/acceptance/gates/agent/
 ```
 
@@ -43,12 +44,14 @@ tooling/acceptance/gates/agent/
 |---|---|
 | `docs/architecture/domains/agent/` | Agent 架构入口、当前边界、决策和执行计划 |
 | `docs/architecture/domains/agent/modern-chat-agent/` | 单 Agent Chat 的详细产品与架构合同 |
-| `docs/architecture/domains/agent/provider-station-ownership/` | Provider 配置、凭证和执行 owner |
+| `docs/architecture/domains/agent/provider-station-ownership/` | 模型与 CLI 执行合同、资源交付、Artifacts 接入和共享管理 |
+| `docs/architecture/domains/agent/provider-*.diagram.json` / `provider-*.svg` | 本模块的执行拓扑、职责矩阵与资源/成果时序；官网 HTML 消费同一视图 |
 | `model/domain/agent/` | 跨层 proto 与生成代码输入 |
 | `apps/station/app/subserver/agent/` | Agent 业务权威、MCP 配置目录、Station-local MCP 执行与 Turn 编排 |
 | `apps/desktop/src-tauri/src/application/agent_turn/` | Desktop Turn gateway 与流式桥接 |
 | `apps/desktop/src-tauri/src/application/mcp/` | Desktop-local MCP secret、进程与执行能力 |
 | `packages/agent-catalog/` | 受信 catalog 与 manifest 合同 |
+| `packages/client-capability-core/` | 原 native Agent 协议投影、dispatch 控制、fence、receipt/resource 算法和恢复签名；宿主提供原加密连接与执行器 |
 | `tooling/acceptance/gates/agent/` | 真实 Agent Journey 驱动与证据采集 |
 
 ## 3. 依赖关系

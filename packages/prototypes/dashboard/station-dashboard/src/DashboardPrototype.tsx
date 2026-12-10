@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { UIProvider } from '@peers-touch/ui';
 import {
   Alert,
   Button,
@@ -57,6 +58,8 @@ import {
 import "./index.css";
 import { ModelServiceAdminWireflow, ModelServiceWireflowTheme } from '../../../shared/ModelServiceWireflow';
 import { isModelWireflow } from '../../../shared/modelServiceWireflowState';
+import { AIProviderSettingsPrototype } from './AIProviderSettingsPrototype';
+import { ProviderPluginManagerPrototype } from './ProviderPluginManagerPrototype';
 
 const { Text, Title } = Typography;
 const { TextArea } = Input;
@@ -198,6 +201,20 @@ function NavButton({
 }
 
 export function DashboardPrototype() {
+  if (new URLSearchParams(location.search).get('surface') === 'provider-plugins') {
+    return <UIProvider theme={new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light'}>
+      <ProviderPluginManagerPrototype />
+    </UIProvider>;
+  }
+  if (new URLSearchParams(location.search).get('surface') === 'ai-provider-settings') {
+    return <UIProvider theme={new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light'}>
+      <AIProviderSettingsPrototype />
+    </UIProvider>;
+  }
+  return <StationDashboardPrototype />;
+}
+
+function StationDashboardPrototype() {
   const [messageApi, contextHolder] = message.useMessage();
   const [operatorView, setOperatorView] = useState<OperatorView>("station");
   const [stationPage, setStationPage] = useState<StationPage>(isModelWireflow() ? "models" : "overview");

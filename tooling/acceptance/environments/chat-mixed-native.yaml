@@ -200,6 +200,7 @@
       "navigation.snapshot",
       "settings.profile.read",
       "recovery.snapshot",
+      "reliability.snapshot",
       "social.reconcile",
       "social.projection.read",
       "getRealtimeDevice",

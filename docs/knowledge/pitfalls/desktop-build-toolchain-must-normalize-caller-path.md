@@ -187,3 +187,29 @@ stays shorter than the remaining eight-second build budget. This ensures the
 case reaches the synchronous operation it must test. The separate outer
 cancellation case still guards the entire build; both retain exception identity,
 failure diagnostics and cleanup assertions.
+
+The filesystem-boundary fixture qualifies its unchanged synthetic source and
+installed inputs once before the short measured cases. Repeated tool startup
+can otherwise exhaust their three-second limit before the target operation.
+The normal cold case still runs every real identity pass. The remaining cases
+use the qualified input value while preserving their original limits, real
+compiler processes, filesystem operations, cancellation, cleanup and failure
+assertions. Input drift and complete cold-build cost retain their separate tests.
+
+## Cancellation during process termination
+
+An enclosing deadline can interrupt the Launcher's termination after a child
+has already emitted compiler output. Discarding that Launcher leaves its output
+reader and extinction observation unfinished; the build loses the original
+stdout and stderr. The build caller retains the same Launcher and calls its
+existing `cleanup` in `finally`. That method consumes the original fixed
+termination tail, completes pipe reads and preserves the original outer
+deadline. It does not create another tail or relax a build or Gate limit.
+An unconfirmed extinction remains `EphemeralLaunchCleanupFailed`.
+
+`DesktopAcceptanceBuildCancellationTests` runs a real synthetic child that emits
+both streams and ignores SIGTERM, then interrupts its termination with an earlier
+outer deadline. It requires exact output, the original deadline instance, one
+unchanged cleanup end and cleared process/reader ownership. Its second case
+requires a caller cleanup failure to remain the same typed exception. These
+checks prove the build boundary; they do not prove a native product Journey.

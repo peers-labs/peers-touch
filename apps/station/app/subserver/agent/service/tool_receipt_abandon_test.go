@@ -8,6 +8,7 @@ import (
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 )
 
 func TestCancelUnknownReceiptRetainsOriginalOutcome(t *testing.T) {
@@ -47,13 +48,13 @@ func TestCancelUnknownReceiptRetainsOriginalOutcome(t *testing.T) {
 	db.First(&originalTurn, "id = ?", "turn-1")
 	db.First(&originalAttempt, "id = ?", "attempt-1")
 	db.Order("seq").Find(&originalMessages)
-	if _, err := service.RequestCancelTurn(context.Background(), "another-actor", "turn-1"); err == nil {
+	if _, err := service.RequestCancelTurn(context.Background(), "another-actor", &model.CancelTurnRequest{TurnId: "turn-1"}); err == nil {
 		t.Fatal("another actor abandoned the original receipt")
 	}
 	for i := 0; i < 2; i++ {
-		status, err := service.RequestCancelTurn(context.Background(), "actor-1", "turn-1")
-		if err != nil || status != "unknown_receipt_abandoned" {
-			t.Fatalf("abandon acknowledgement %d: status=%q error=%v", i, status, err)
+		response, err := service.RequestCancelTurn(context.Background(), "actor-1", &model.CancelTurnRequest{TurnId: "turn-1"})
+		if err != nil || response.GetDisposition() != model.TurnCancellationDisposition_TURN_CANCELLATION_DISPOSITION_UNKNOWN_RECEIPT_ABANDONED {
+			t.Fatalf("abandon acknowledgement %d: response=%v error=%v", i, response, err)
 		}
 	}
 	var afterTurn persistence.AgentTurn

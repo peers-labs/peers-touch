@@ -10,7 +10,7 @@ importers:
     devDependencies:
       '@commitlint/cli':
         specifier: ^20.5.0
-        version: 20.5.3(@types/node@24.13.3)(conventional-commits-parser@6.4.0)(typescript@6.0.3)
+        version: 20.5.3(@types/node@24.13.3)(conventional-commits-parser@6.4.0)(typescript@5.9.3)
       '@commitlint/config-conventional':
         specifier: ^20.5.0
         version: 20.5.3
@@ -22,7 +22,7 @@ importers:
         version: 9.1.7
       knip:
         specifier: 5.43.6
-        version: 5.43.6(@types/node@24.13.3)(typescript@6.0.3)
+        version: 5.43.6(@types/node@24.13.3)(typescript@5.9.3)
       postcss:
         specifier: 8.5.25
         version: 8.5.25
@@ -32,6 +32,9 @@ importers:
       shell-quote:
         specifier: ^1.10.0
         version: 1.10.0
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
       vite:
         specifier: ^7.3.1
         version: 7.3.6(@types/node@24.13.3)(jiti@2.7.0)(terser@5.49.0)(yaml@2.9.1)
@@ -321,6 +324,9 @@ importers:
       '@peers-touch/ui':
         specifier: workspace:*
         version: link:../../packages/ui/web
+      '@peers-touch/ui-composite':
+        specifier: workspace:*
+        version: link:../../packages/ui/composite
       '@tauri-apps/api':
         specifier: 2.12.4
         version: 2.12.4
@@ -416,6 +422,12 @@ importers:
       '@lobehub/ui':
         specifier: ^5.3.0
         version: 5.25.0(@lobehub/fluent-emoji@1.2.0(@babel/core@7.29.7)(@emotion/is-prop-valid@1.4.0)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@6.5.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@lobehub/icons@5.15.0)(@shikijs/themes@4.4.1)(@types/mdast@4.0.4)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@6.5.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(micromark-util-types@2.0.2)(micromark@4.0.2)(motion@12.43.0(@emotion/is-prop-valid@1.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@peers-touch/ui':
+        specifier: workspace:*
+        version: link:../../../../../../packages/ui/web
+      '@peers-touch/ui-composite':
+        specifier: workspace:^
+        version: link:../../../../../../packages/ui/composite
       antd:
         specifier: ^6.3.1
         version: 6.5.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -705,6 +717,9 @@ importers:
       '@zip.js/zip.js':
         specifier: 2.24.0
         version: 2.24.0
+      css-tree:
+        specifier: 3.2.1
+        version: 3.2.1
       docx-preview:
         specifier: 0.4.1
         version: 0.4.1
@@ -727,6 +742,12 @@ importers:
         specifier: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
         version: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
     devDependencies:
+      '@types/css-tree':
+        specifier: 2.3.11
+        version: 2.3.11
+      jsdom:
+        specifier: 26.1.0
+        version: 26.1.0
       typescript:
         specifier: ~5.9.3
         version: 5.9.3
@@ -824,6 +845,12 @@ importers:
       '@lobehub/ui':
         specifier: ^5.3.0
         version: 5.25.0(@lobehub/fluent-emoji@1.2.0(@babel/core@7.29.7)(@emotion/is-prop-valid@1.4.0)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@6.5.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@lobehub/icons@5.15.0)(@shikijs/themes@4.4.1)(@types/mdast@4.0.4)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@6.5.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(micromark-util-types@2.0.2)(micromark@4.0.2)(motion@12.43.0(@emotion/is-prop-valid@1.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@peers-touch/ui':
+        specifier: workspace:*
+        version: link:../../../ui/web
+      '@peers-touch/ui-composite':
+        specifier: workspace:^
+        version: link:../../../ui/composite
       antd:
         specifier: ^6.3.1
         version: 6.5.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -1123,6 +1150,9 @@ importers:
       '@peers-touch/ui':
         specifier: workspace:*
         version: link:../../../ui/web
+      '@peers-touch/ui-composite':
+        specifier: workspace:*
+        version: link:../../../ui/composite
       lucide-react:
         specifier: ^0.577.0
         version: 0.577.0(react@19.2.8)
@@ -1148,6 +1178,9 @@ importers:
       vite:
         specifier: ^7.3.1
         version: 7.3.6(@types/node@24.13.3)(jiti@2.7.0)(terser@5.49.0)(yaml@2.9.1)
+      vitest:
+        specifier: ^4.0.18
+        version: 4.1.10(@types/node@24.13.3)(jsdom@26.1.0)(vite@7.3.6(@types/node@24.13.3)(jiti@2.7.0)(terser@5.49.0)(yaml@2.9.1))
 
   packages/prototypes/portal:
     dependencies:
@@ -1194,6 +1227,9 @@ importers:
 
   packages/prototypes/shared/ui-system:
     dependencies:
+      '@peers-touch/client-chat-core':
+        specifier: workspace:*
+        version: link:../../../client-chat-core
       '@peers-touch/prototype-mobile-chat':
         specifier: workspace:*
         version: link:../../mobile/chat
@@ -4683,6 +4719,9 @@ packages:
 
   '@types/cors@2.8.19':
     resolution: {integrity: sha512-mFNylyeyqN93lfe/9CSxOGREz8cpzAhH+E93xJ4xWQf62V8sQ/24reV2nyzUWM6H6Xji+GGHpkbLe7pVoUEskg==}
+
+  '@types/css-tree@2.3.11':
+    resolution: {integrity: sha512-aEokibJOI77uIlqoBOkVbaQGC9zII0A+JH1kcTNKW2CwyYWD8KM6qdo+4c77wD3wZOQfJuNWAr9M4hdk+YhDIg==}
 
   '@types/d3-array@3.2.2':
     resolution: {integrity: sha512-hOLWVbm7uRza0BYXpIIW5pxfrKe0W+D5lrFiAEYR+pb6w3N2SwSMaJbXdUfSEv+dT4MfHBLtn5js0LAWaO6otw==}
@@ -10766,11 +10805,11 @@ snapshots:
 
   '@colordx/core@5.5.0': {}
 
-  '@commitlint/cli@20.5.3(@types/node@24.13.3)(conventional-commits-parser@6.4.0)(typescript@6.0.3)':
+  '@commitlint/cli@20.5.3(@types/node@24.13.3)(conventional-commits-parser@6.4.0)(typescript@5.9.3)':
     dependencies:
       '@commitlint/format': 20.5.0
       '@commitlint/lint': 20.5.3
-      '@commitlint/load': 20.5.3(@types/node@24.13.3)(typescript@6.0.3)
+      '@commitlint/load': 20.5.3(@types/node@24.13.3)(typescript@5.9.3)
       '@commitlint/read': 20.5.0(conventional-commits-parser@6.4.0)
       '@commitlint/types': 20.5.0
       tinyexec: 1.2.4
@@ -10815,14 +10854,14 @@ snapshots:
       '@commitlint/rules': 20.5.3
       '@commitlint/types': 20.5.0
 
-  '@commitlint/load@20.5.3(@types/node@24.13.3)(typescript@6.0.3)':
+  '@commitlint/load@20.5.3(@types/node@24.13.3)(typescript@5.9.3)':
     dependencies:
       '@commitlint/config-validator': 20.5.0
       '@commitlint/execute-rule': 20.0.0
       '@commitlint/resolve-extends': 20.5.3
       '@commitlint/types': 20.5.0
-      cosmiconfig: 9.0.2(typescript@6.0.3)
-      cosmiconfig-typescript-loader: 6.3.0(@types/node@24.13.3)(cosmiconfig@9.0.2(typescript@6.0.3))(typescript@6.0.3)
+      cosmiconfig: 9.0.2(typescript@5.9.3)
+      cosmiconfig-typescript-loader: 6.3.0(@types/node@24.13.3)(cosmiconfig@9.0.2(typescript@5.9.3))(typescript@5.9.3)
       es-toolkit: 1.50.0
       is-plain-obj: 4.1.0
       picocolors: 1.1.1
@@ -13845,6 +13884,8 @@ snapshots:
     dependencies:
       '@types/node': 24.13.3
 
+  '@types/css-tree@2.3.11': {}
+
   '@types/d3-array@3.2.2': {}
 
   '@types/d3-axis@3.0.6':
@@ -15174,12 +15215,12 @@ snapshots:
     dependencies:
       layout-base: 2.0.1
 
-  cosmiconfig-typescript-loader@6.3.0(@types/node@24.13.3)(cosmiconfig@9.0.2(typescript@6.0.3))(typescript@6.0.3):
+  cosmiconfig-typescript-loader@6.3.0(@types/node@24.13.3)(cosmiconfig@9.0.2(typescript@5.9.3))(typescript@5.9.3):
     dependencies:
       '@types/node': 24.13.3
-      cosmiconfig: 9.0.2(typescript@6.0.3)
+      cosmiconfig: 9.0.2(typescript@5.9.3)
       jiti: 2.6.1
-      typescript: 6.0.3
+      typescript: 5.9.3
 
   cosmiconfig@7.1.0:
     dependencies:
@@ -15189,14 +15230,14 @@ snapshots:
       path-type: 4.0.0
       yaml: 1.10.3
 
-  cosmiconfig@9.0.2(typescript@6.0.3):
+  cosmiconfig@9.0.2(typescript@5.9.3):
     dependencies:
       env-paths: 2.2.1
       import-fresh: 3.3.1
       js-yaml: 4.3.1
       parse-json: 5.2.0
     optionalDependencies:
-      typescript: 6.0.3
+      typescript: 5.9.3
 
   cpu-features@0.0.10:
     dependencies:
@@ -16988,7 +17029,7 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  knip@5.43.6(@types/node@24.13.3)(typescript@6.0.3):
+  knip@5.43.6(@types/node@24.13.3)(typescript@5.9.3):
     dependencies:
       '@nodelib/fs.walk': 3.0.1
       '@snyk/github-codeowners': 1.1.0
@@ -17005,7 +17046,7 @@ snapshots:
       smol-toml: 1.9.1
       strip-json-comments: 5.0.1
       summary: 2.1.0
-      typescript: 6.0.3
+      typescript: 5.9.3
       zod: 3.25.76
       zod-validation-error: 3.5.4(zod@3.25.76)
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ConfirmAction,
@@ -17,6 +17,11 @@ import { CronJobDrawer } from '../CronJobDrawer';
 import { CronToolbar } from './CronToolbar';
 import { SettingsContainer } from './SettingsLayout';
 import { notifyError, notifySuccess } from '../../ui/feedback';
+import { ScheduledWakeDetails } from '../ScheduledWakeDetails';
+import { scheduledJobPresentation } from '../../services/scheduledWakePresentation';
+import { scheduledWakeCopy } from '@peers-touch/ui-composite/scheduled-wake';
+import { useSessionStore } from '../../store/session';
+import { openExistingAgentConversation } from '../../services/openAgentChatSession';
 
 function formatDuration(ms: number): string {
   if (ms < 1000) return `${ms}ms`;
@@ -68,12 +73,13 @@ function ScheduleGlyph({ kind }: { kind: string }) {
 }
 
 function StatusTag({ status }: { status: string }) {
-  const { t } = useTranslation('cron');
+  const { t, i18n } = useTranslation('cron');
   let tone: Tone = 'neutral';
   let label = '—';
   if (status === 'ok') { tone = 'success'; label = t('cron.status.ok'); }
   else if (status === 'error') { tone = 'danger'; label = t('cron.status.error'); }
   else if (status === 'running') { tone = 'info'; label = t('cron.status.running'); }
+  else if (status === 'pending') { tone = 'warning'; label = scheduledWakeCopy(i18n.language).pending; }
   return <Tag tone={tone}>{label}</Tag>;
 }
 
@@ -85,23 +91,29 @@ export function CronJobsSettings() {
   const [search, setSearch] = useState('');
   const [runsDrawer, setRunsDrawer] = useState<{ job: CronJob; runs: CronRun[] } | null>(null);
   const [runsLoading, setRunsLoading] = useState(false);
-  const { t } = useTranslation('cron');
+  const { t, i18n } = useTranslation('cron');
+  const generation = useRef(0);
+  const historyGeneration = useRef(0);
 
   const loadJobs = useCallback(async () => {
+    const request = ++generation.current;
+    const sourceEpoch = useSessionStore.getState().sessionEpoch;
     try {
       const data = await api.listCronJobs();
+      if (request !== generation.current || sourceEpoch !== useSessionStore.getState().sessionEpoch) return;
       setJobs(data);
     } catch (err) {
+      if (request !== generation.current || sourceEpoch !== useSessionStore.getState().sessionEpoch) return;
       notifyError(t('cron.list.loadFailed', { message: (err as Error).message }));
     } finally {
-      setLoading(false);
+      if (request === generation.current) setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
     void loadJobs();
     const interval = setInterval(() => void loadJobs(), 15000);
-    return () => clearInterval(interval);
+    return () => { clearInterval(interval); generation.current += 1; historyGeneration.current += 1; };
   }, [loadJobs]);
 
   const handleToggle = async (job: CronJob) => {
@@ -134,15 +146,18 @@ export function CronJobsSettings() {
   };
 
   const handleShowRuns = async (job: CronJob) => {
+    const request = ++historyGeneration.current;
+    const epoch = useSessionStore.getState().sessionEpoch;
     setRunsLoading(true);
     setRunsDrawer({ job, runs: [] });
     try {
       const runs = await api.listCronRuns(job.id);
+      if (request !== historyGeneration.current || epoch !== useSessionStore.getState().sessionEpoch) return;
       setRunsDrawer({ job, runs });
     } catch (err) {
       notifyError((err as Error).message);
     } finally {
-      setRunsLoading(false);
+      if (request === historyGeneration.current) setRunsLoading(false);
     }
   };
 
@@ -161,6 +176,12 @@ export function CronJobsSettings() {
 
   const activeCount = jobs.filter((j) => j.enabled).length;
   const pausedCount = jobs.length - activeCount;
+  const openConversation = async (agentId: string, conversationId: string) => {
+    const epoch = useSessionStore.getState().sessionEpoch;
+    await openExistingAgentConversation(agentId, conversationId);
+    if (epoch !== useSessionStore.getState().sessionEpoch) return;
+    setRunsDrawer(null);
+  };
 
   return (
     <SettingsContainer tier="standard">
@@ -234,6 +255,9 @@ export function CronJobsSettings() {
                       </Tooltip>
                     )}
                   </div>
+                  <ScheduledWakeDetails {...scheduledJobPresentation(job, i18n.language)}
+                    onOpenConversation={() => { void openConversation(job.agentId, job.conversationId)
+                      .catch(error => notifyError(String(error.message))); }} />
                 </div>
 
                 <div className="sc-cron-job__actions">
@@ -325,7 +349,7 @@ export function CronJobsSettings() {
       <Drawer
         title={t('cron.runs.title', { name: runsDrawer?.job.name || '' })}
         open={!!runsDrawer}
-        onDismiss={() => setRunsDrawer(null)}
+        onDismiss={() => { historyGeneration.current += 1; setRunsDrawer(null); }}
       >
         {runsLoading ? (
           <div className="sc-cron-loading"><Spin /></div>
@@ -343,7 +367,7 @@ export function CronJobsSettings() {
                 <summary className="sc-cron-run__summary">
                   <StatusTag status={run.status} />
                   <Text style={{ fontSize: 12 }}>
-                    {new Date(run.startedAt).toLocaleString()}
+                    {new Date(run.startedAt || run.createdAt).toLocaleString()}
                   </Text>
                   {run.durationMs > 0 && (
                     <Text tone="secondary" style={{ fontSize: 12 }}>
@@ -352,6 +376,10 @@ export function CronJobsSettings() {
                   )}
                 </summary>
                 <div className="sc-cron-run__body">
+                  <ScheduledWakeDetails locale={i18n.language} pendingReason={run.pendingReason}
+                    waitingSince={run.createdAt} conversation={run.conversationId}
+                    onOpenConversation={() => { void openConversation(run.agentId, run.conversationId)
+                      .catch(error => notifyError(String(error.message))); }} />
                   {run.error && (
                     <Text tone="danger" className="sc-cron-run__error">
                       {run.error}

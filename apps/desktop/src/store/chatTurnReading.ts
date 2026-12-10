@@ -1,5 +1,5 @@
 import { createDesktopStore } from './createDesktopStore';
-import type { TurnReadingRecord } from './streaming/orderedTurnReading';
+import type { TurnReadingRecord } from '@peers-touch/client-chat-core';
 
 export interface TurnReadingScope {
   actorId: string;

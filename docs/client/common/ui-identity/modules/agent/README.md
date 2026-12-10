@@ -10,6 +10,14 @@ next-review: 2027-06-03
 
 ## Product Identity
 
+话题列表由公共 `AgentTopicRail` 提供，原型与 Desktop 只提供目录、翻译和原
+Conversation 操作。Pin 与 Unpin 分区各自读取 `meta.sort_order`：数字固定位置、
+未设置位置的原成员、`append:` 末尾成员；相同位置按创建时间和原 ID 稳定排序。
+更新回复不改变位置。有保存位置的分区不再按日期分组，避免日期桶覆盖用户顺序；
+未排序分区按创建日期分组。搜索只过滤呈现，不写回部分顺序。归档槽位由原完整
+分区 Owner 保留，恢复后回原位置。搜索、改名和批量选择仍在固定 44px 顶栏，
+列表行及菜单沿用原型的紧凑控件；展开与收起由原工作板宿主的固定锚点负责。
+
 用户消息、回答和工具结果中的 HTTP/HTTPS 链接都交给同一工作板定位入口，
 在当前 Topic 的右侧 Browser 打开。消息正文使用公共 Markdown；
 链接动作不另建窗口或独立浏览器状态。
@@ -255,13 +263,16 @@ Desktop Shell
   suggestions never deletes `/`, moves focus away from typing, or selects a
   capability. Tools and skills are shown only for an explicit command in that
   category. Dismissal preserves the draft and does not reopen until it changes.
-- The pending queue is a stack of independent bordered single-line cards, not
-  a grey panel with repeated text. Each card shows one waiting glyph, the
-  message summary on a single ellipsis line, and hover/focus-revealed edit,
+- The pending queue is a borderless, fill-less list inside the composer card,
+  never a stack of boxes. Each row shows one waiting glyph, the
+  message summary on a single ellipsis line, and always-visible edit,
   pause-start (first entry) and delete actions; a compact `Queue · N` header
   with the expand chevron appears only for multiple entries and the collapsed
-  default shows the first card. Actions stay visible on touch pointers and
-  while the queue is paused. The workbench add menu stays compact (≤220px),
+  default shows the first row. Actions use uniform 16px line icons on one
+  shared baseline with relaxed spacing, including touch and paused states.
+  Rows have no border, fill, blur or shadow at rest; hover adds only the
+  Material Elevation contract's quiet wash. The workbench add menu stays compact
+  (≤220px),
   narrower than its host panel and clamped inside the viewport by the overlay
   positioning owner.
 - Attachments remain bound to the owning Agent/topic before send and become readable message metadata after send; they must not disappear merely because the file chooser closed.

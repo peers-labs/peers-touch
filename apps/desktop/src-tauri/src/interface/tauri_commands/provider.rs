@@ -60,10 +60,13 @@ pub fn provider_runtime_default_get(
 
 #[derive(Debug, Deserialize)]
 pub struct RuntimeDefaultCommandInput {
+    #[serde(default)]
     pub provider_id: String,
+    #[serde(default)]
     pub model_id: String,
     #[serde(default)]
     pub expected_revision: i64,
+    pub execution_selection: Option<crate::contracts::AgentExecutionSelectionInput>,
 }
 
 #[tauri::command]
@@ -83,6 +86,7 @@ pub fn provider_runtime_default_set(
             provider_id: input.provider_id,
             model_id: input.model_id,
             expected_revision: input.expected_revision,
+            execution_selection: input.execution_selection,
         },
     )
 }

@@ -21,7 +21,10 @@ owns:
   - apps/station/app/subserver/agent/service/turn_direction_service.go
   - apps/desktop/src/runtimes/toolRuntime.ts
   - apps/desktop/src/services/appRuntime.ts
-  - apps/desktop/src/store/streaming/orderedTurnReading.ts
+  - packages/client-chat-core/src/orderedTurnReading.ts
+  - apps/mobile/src/runtimes/agentEvents.ts
+  - apps/mobile/src/runtimes/agentRuntime.ts
+  - apps/mobile/src/features/agent/agentProjection.ts
   - apps/station/app/subserver/agent/service/conversation_service.go
   - apps/station/app/subserver/agent/handler/conversation_handler.go
 referenced-by: []
@@ -81,11 +84,34 @@ over-limit matching proposal rather than declaring its preceding receipt
 terminal.
 
 Default reading is the `chatRuntime`-owned attempt-scoped event projection.
+Desktop and Mobile adapt their authenticated source envelopes to the one reducer
+in `packages/client-chat-core/src/orderedTurnReading.ts`. Mobile retains the raw
+Station envelope in generated TurnStreamEvent fields, including hidden/future
+events and explicitly authorized source attempts. Its encrypted cache stores
+those original events with the cursor; an incomplete cache resumes from zero.
+No snapshot-text merge supplies missing reading rows.
 The folded final message retains final-response bytes/ID for artifact and
 feedback identity; its body and snapshot text cannot replace ordered reading.
 Live and recovery source envelopes retain the Station and Session-epoch fence.
 History completeness requires the authorized first/last/count snapshot.
 Only verified eventless history has an explained legacy view.
+
+The text/message transaction assigns the original message ID to both the
+durable and live text event. Public process and final-answer anchors retain
+that ID; matching content never supplies identity. A cold reading checkpoint
+retains the exact user/assistant ID instead of replacing it with the Turn's
+user request. Legacy messages without a Turn remain identified read-only
+messages, and an assistant-only page still consumes its original Turn replay.
+
+Trailing native activity updates retain the last model text as the answer when
+the last non-native reading row is text. An intervening ToolCall/result still
+keeps preceding text in process. Splitting never reorders or mutates the
+original rows; late native items remain in the process/export sequence.
+
+Tool presentation compares canonical decision revisions numerically with BigInt
+before applying status or device enrichment. A newer decimal revision crossing
+a digit boundary must not be rejected by string ordering. Same-terminal device
+enrichment retains the original receipt arguments/result bytes.
 
 The reading runtime consumes every original sequence before publishing UI state.
 Live text publication is bounded to a 16 ms paint budget; tool, attempt, terminal

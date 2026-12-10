@@ -4,7 +4,7 @@ import { ListTurnDirectionsResponseSchema, SubmitTurnDirectionRequestSchema, typ
 import type { AgentTurnStreamEventPayload } from '../kernel/events/types';
 import { turnDirectionApi } from '../services/desktop_api';
 import { createDesktopClientStorageRuntime } from '../storage/desktopClientStorage';
-import { useChatStore } from '../store/chat';
+import { getChatProjectionEpoch, useChatStore } from '../store/chat';
 import { useSessionStore } from '../store/session';
 import { isActiveOperation } from '../store/streaming/operations';
 import {
@@ -211,6 +211,8 @@ export function createChatTurnDirectionsOwner() {
     if (!current() || !key || !record || record.submitting) return false;
     const requestGeneration = generation;
     const chat = useChatStore.getState();
+    const submittedProjectionEpoch = getChatProjectionEpoch();
+    const submittedDraftRevision = chat.composerDraftRevisions[record.conversationId] ?? 0;
     const original = commands[key];
     if (chat.currentSessionKey !== record.conversationId
       || (originalKey && (!original || confirmedKeys.has(key)))) return false;
@@ -256,7 +258,10 @@ export function createChatTurnDirectionsOwner() {
       update(key, { response: { ...previous, directions }, retryText: undefined });
       void persist().catch(() => {});
       const latest = useChatStore.getState();
-      if (latest.currentSessionKey === record.conversationId
+      if (!originalKey && submittedProjectionEpoch === getChatProjectionEpoch()
+        && useChatTurnDirectionsStore.getState().targetKey === key
+        && latest.currentSessionKey === record.conversationId
+        && (latest.composerDraftRevisions[record.conversationId] ?? 0) === submittedDraftRevision
         && latest.composerDrafts[record.conversationId] === text
         && !(latest.composerAttachments[record.conversationId]?.length)) {
         latest.setComposerDraft(record.conversationId, '');

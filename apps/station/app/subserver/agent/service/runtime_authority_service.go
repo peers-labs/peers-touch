@@ -15,7 +15,6 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
-	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/externalruntime"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
@@ -113,6 +112,9 @@ func (s *TurnService) persistRuntimeAuthority(
 			nil,
 		)
 	}
+	if config.ExecutionSelection != nil && !proto.Equal(config.ExecutionSelection, admission.ExecutionSelection) {
+		return invalidModelSelection("runtime admission differs from its selected execution record", nil)
+	}
 	if err := validateRuntimeCapabilityProvenance(
 		admission.Capabilities,
 		time.Now().UTC(),
@@ -195,6 +197,10 @@ func (s *TurnService) persistRuntimeAuthority(
 				nil,
 			)
 		}
+		snapshot.HookSnapshot, err = agentHooksForAttemptTx(tx, config, snapshot)
+		if err != nil {
+			return err
+		}
 
 		var binding *model.ConversationRuntimeBinding
 		if len(conversation.RuntimeBinding) == 0 {
@@ -207,6 +213,9 @@ func (s *TurnService) persistRuntimeAuthority(
 			if err != nil {
 				return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
 					"build conversation runtime binding", err)
+			}
+			if err := installNativeBindingSnapshot(binding, snapshot, config.AttemptID); err != nil {
+				return err
 			}
 			encodedBinding, encodeErr := persistence.MarshalConversationRuntimeBinding(binding)
 			if encodeErr != nil {
@@ -246,6 +255,7 @@ func (s *TurnService) persistRuntimeAuthority(
 				return err
 			}
 			if renewedBinding != nil {
+				binding = renewedBinding
 				encoded, encodeErr := persistence.MarshalConversationRuntimeBinding(renewedBinding)
 				if encodeErr != nil {
 					return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
@@ -341,6 +351,12 @@ func (s *TurnService) persistRuntimeAuthority(
 		}
 		return nil
 	})
+	if err == nil {
+		config.ExecutionSelection = cloneExecutionSelection(admission.ExecutionSelection)
+		if admission.ProviderRuntimeKind == providerRuntimeCLI {
+			config.ContextWindowSize = 0
+		}
+	}
 	if err == nil && bindingCreated &&
 		admission.RuntimeKind == model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT &&
 		s.externalRuntime != nil {
@@ -392,7 +408,7 @@ func (s *TurnService) validatePinnedRuntimeAuthorityWithMode(
 		strings.TrimSpace(config.AttemptID) == "" ||
 		strings.TrimSpace(config.ActorID) == "" ||
 		strings.TrimSpace(config.Provider) == "" ||
-		strings.TrimSpace(config.Model) == "" {
+		(strings.TrimSpace(config.Model) == "" && !isNativeCLISelection(config.ExecutionSelection)) {
 		return errcode.New(
 			errcode.AgentInvalidSourceState,
 			http.StatusConflict,
@@ -434,6 +450,7 @@ func (s *TurnService) validatePinnedRuntimeAuthorityWithDB(
 	if s.admissionResolver == nil {
 		return invalidToolState("runtime admission authority is unavailable")
 	}
+	resolver := s.admissionResolver.withDB(db)
 	var attempt persistence.TurnAttempt
 	query := db.WithContext(ctx).
 		Table("agent_turn_attempts AS attempts").
@@ -474,6 +491,7 @@ func (s *TurnService) validatePinnedRuntimeAuthorityWithDB(
 			err,
 		)
 	}
+	config.reviewRuntimeSnapshot = proto.Clone(pinned).(*model.RuntimeSnapshot)
 	if err := validateRuntimeCapabilityProvenance(
 		pinned.GetCapabilities(),
 		time.Now().UTC(),
@@ -491,6 +509,7 @@ func (s *TurnService) validatePinnedRuntimeAuthorityWithDB(
 	}
 	if pinned.GetProviderId() != config.Provider ||
 		pinned.GetModelId() != config.Model ||
+		!proto.Equal(pinned.GetExecutionSelection(), config.ExecutionSelection) ||
 		pinned.GetRuntimeProfileId() != modernChatAgentProfileID {
 		return errcode.New(
 			errcode.AgentVersionConflict,
@@ -508,20 +527,16 @@ func (s *TurnService) validatePinnedRuntimeAuthorityWithDB(
 				nil,
 			)
 		}
-		if err := s.externalRuntime.validatePinnedBinding(
+		if err := s.externalRuntime.validatePinnedBindingWithDB(
 			ctx,
+			db,
 			config.ActorID,
 			config.ConversationID,
 			pinned,
 		); err != nil {
 			return err
 		}
-		current, err := s.admissionResolver.Resolve(
-			ctx,
-			config.ActorID,
-			config.Provider,
-			config.Model,
-		)
+		current, err := s.resolveSelectedRuntimeWithResolver(ctx, config, resolver)
 		if err != nil {
 			return err
 		}
@@ -549,16 +564,41 @@ func (s *TurnService) validatePinnedRuntimeAuthorityWithDB(
 			nil,
 		)
 	}
-	if mode == providerRuntimeAuthorityCommittedToolContinuation {
-		// Use the same effective owner as admission and dispatch. Keep pinned
-		// capabilities for committed tools, but recheck current access grants.
-		provider, err := s.admissionResolver.providers.ResolveForActor(
-			ctx, config.ActorID, config.Provider, config.Model,
-		)
+	var current *AdmissionSnapshot
+	if pinned.GetExecutionSelection() == nil {
+		// Historical attempt bytes are immutable. Resolve without hydrating
+		// the active config, then qualify identity through its original anchor.
+		current, err = resolver.Resolve(ctx, config.ActorID, config.Provider, config.Model)
 		if err != nil {
 			return err
 		}
-		if fmt.Sprintf("%d", provider.Version) != pinned.GetProviderConfigVersion() {
+		candidate := newRuntimeSnapshot(current, pinned.GetAgentConfigVersion(), domain.ThinkingMode(pinned.GetThinkingMode()))
+		qualified := qualifyLegacyHTTPRuntimeSnapshot(pinned, candidate,
+			attempt.ProviderConnectionFingerprint, current.ProviderConnectionFingerprint)
+		if current.ExecutionSelection == nil ||
+			!proto.Equal(qualified.GetExecutionSelection(), current.ExecutionSelection) ||
+			qualified.GetProviderRecordId() != current.ProviderRecordID ||
+			qualified.GetProviderRuntimeKind() != current.ProviderRuntimeKind ||
+			qualified.GetProviderAdapterVersion() != current.ProviderAdapterVersion {
+			return invalidModelSelection("historical execution record cannot be verified from its original connection", nil)
+		}
+	}
+	if mode == providerRuntimeAuthorityCommittedToolContinuation {
+		// Use the same effective owner as admission and dispatch. Keep pinned
+		// capabilities for committed tools, but recheck current access grants.
+		var provider *persistence.AgentProvider
+		var err error
+		if selection := pinned.GetExecutionSelection(); selection != nil {
+			provider, err = resolver.providers.ResolveExecutionSelection(ctx, config.ActorID, selection)
+		} else {
+			provider, err = resolver.providers.ResolveForActor(ctx, config.ActorID, config.Provider, config.Model)
+		}
+		if err != nil {
+			return err
+		}
+		if provider.Name != pinned.GetProviderId() ||
+			(pinned.GetProviderRecordId() != "" && provider.ID != pinned.GetProviderRecordId()) ||
+			fmt.Sprintf("%d", provider.Version) != pinned.GetProviderConfigVersion() {
 			return errcode.New(
 				errcode.AgentVersionConflict,
 				http.StatusConflict,
@@ -572,19 +612,16 @@ func (s *TurnService) validatePinnedRuntimeAuthorityWithDB(
 		return nil
 	}
 
-	current, err := s.admissionResolver.Resolve(
-		ctx,
-		config.ActorID,
-		config.Provider,
-		config.Model,
-	)
-	if err != nil {
-		return errcode.New(
-			errcode.AgentInvalidSourceState,
-			http.StatusConflict,
-			"runtime capability source is unavailable before provider execution",
-			err,
-		)
+	if current == nil {
+		current, err = s.resolveSelectedRuntimeWithResolver(ctx, config, resolver)
+		if err != nil {
+			return errcode.New(
+				errcode.AgentInvalidSourceState,
+				http.StatusConflict,
+				"runtime capability source is unavailable before provider execution",
+				err,
+			)
+		}
 	}
 	if err := validateRuntimeCapabilityProvenance(
 		current.Capabilities,
@@ -706,17 +743,21 @@ func newRuntimeSnapshot(
 		externalSessionEpoch = 1
 	}
 	return &model.RuntimeSnapshot{
-		RuntimeKind:           runtimeKind,
-		ProviderId:            admission.ProviderID,
-		ModelId:               admission.ModelID,
-		RuntimeProfileId:      runtimeProfileID,
-		Capabilities:          capabilities,
-		ProviderConfigVersion: admission.ProviderConfigVersion,
-		AgentConfigVersion:    agentConfigVersion,
-		ExternalSessionId:     "",
-		ExternalSessionEpoch:  externalSessionEpoch,
-		ThinkingMode:          string(thinkingMode),
-		Budget:                cloneRuntimeBudget(admission.Budget),
+		RuntimeKind:            runtimeKind,
+		ProviderId:             admission.ProviderID,
+		ModelId:                admission.ModelID,
+		RuntimeProfileId:       runtimeProfileID,
+		Capabilities:           capabilities,
+		ProviderConfigVersion:  admission.ProviderConfigVersion,
+		ProviderRecordId:       admission.ProviderRecordID,
+		ProviderAdapterVersion: admission.ProviderAdapterVersion,
+		ProviderRuntimeKind:    admission.ProviderRuntimeKind,
+		ExecutionSelection:     cloneExecutionSelection(admission.ExecutionSelection),
+		AgentConfigVersion:     agentConfigVersion,
+		ExternalSessionId:      "",
+		ExternalSessionEpoch:   externalSessionEpoch,
+		ThinkingMode:           string(thinkingMode),
+		Budget:                 cloneRuntimeBudget(admission.Budget),
 	}
 }
 
@@ -741,6 +782,24 @@ func newConversationRuntimeBinding(
 	conversationID string,
 	boundAt time.Time,
 ) (*model.ConversationRuntimeBinding, error) {
+	binding, err := runtimeBindingProjection(snapshot, boundAt)
+	if err != nil {
+		return nil, err
+	}
+	if snapshot.GetRuntimeKind() == model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT {
+		homeRef, err := runtimeBindingHomeRef(actorPTID, conversationID, snapshot.GetExternalSessionEpoch(),
+			snapshot.GetExecutionSelection(), binding.GetConfigSnapshotHash())
+		if err != nil {
+			return nil, err
+		}
+		binding.RuntimeHomeRef = homeRef
+		binding.State = model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_READY
+		binding.UpdatedAt = timestamppb.New(boundAt)
+	}
+	return binding, nil
+}
+
+func runtimeBindingProjection(snapshot *model.RuntimeSnapshot, boundAt time.Time) (*model.ConversationRuntimeBinding, error) {
 	capabilityHash, err := runtimeCapabilitySnapshotHash(snapshot.GetCapabilities())
 	if err != nil {
 		return nil, err
@@ -756,6 +815,7 @@ func newConversationRuntimeBinding(
 		RuntimeKind:            snapshot.GetRuntimeKind(),
 		ProviderId:             snapshot.GetProviderId(),
 		ModelId:                snapshot.GetModelId(),
+		ExecutionSelection:     cloneExecutionSelection(snapshot.GetExecutionSelection()),
 		RuntimeProfileId:       snapshot.GetRuntimeProfileId(),
 		ExternalSessionId:      "",
 		ExternalSessionEpoch:   snapshot.GetExternalSessionEpoch(),
@@ -763,19 +823,6 @@ func newConversationRuntimeBinding(
 		CapabilitySnapshotHash: capabilityHash,
 		ConfigSnapshotHash:     configHash,
 		BoundAt:                timestamppb.New(boundAt),
-	}
-	if snapshot.GetRuntimeKind() == model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT {
-		homeRef, err := externalruntime.RuntimeHomeRef(
-			actorPTID,
-			conversationID,
-			snapshot.GetExternalSessionEpoch(),
-		)
-		if err != nil {
-			return nil, err
-		}
-		binding.RuntimeHomeRef = homeRef
-		binding.State = model.ExternalRuntimeBindingState_EXTERNAL_RUNTIME_BINDING_STATE_READY
-		binding.UpdatedAt = timestamppb.New(boundAt)
 	}
 	return binding, nil
 }
@@ -805,8 +852,12 @@ func (s *TurnService) boundRuntimeTupleExists(
 		!db.Migrator().HasTable(&persistence.AgentModel{}) {
 		return true, nil
 	}
-	provider, err := providers.ResolveForActor(ctx, actorPTID,
-		binding.GetProviderId(), binding.GetModelId())
+	var provider *persistence.AgentProvider
+	if selection := binding.GetExecutionSelection(); selection != nil {
+		provider, err = providers.ResolveExecutionSelection(ctx, actorPTID, selection)
+	} else {
+		provider, err = providers.ResolveForActor(ctx, actorPTID, binding.GetProviderId(), binding.GetModelId())
+	}
 	if err != nil {
 		return runtimeTupleResolutionExists(err)
 	}
@@ -820,9 +871,6 @@ func (s *TurnService) boundRuntimeTupleExists(
 	models, err := NewModelConfigService().ListOwned(ctx, providerOwner(provider), provider.Name)
 	if err != nil {
 		return false, err
-	}
-	if provider.BackendProviderID != "" {
-		models = nil
 	}
 	effective, err := ResolveEffectiveProviderModels(definition, models, parseHiddenModels(provider.HiddenModels))
 	if err != nil {
@@ -872,6 +920,7 @@ func (s *TurnService) reconcileBoundRuntimeSnapshot(
 		binding.GetRuntimeProfileId() != candidate.GetRuntimeProfileId() ||
 		binding.GetExternalSessionId() != candidate.GetExternalSessionId() ||
 		binding.GetExternalSessionEpoch() != candidate.GetExternalSessionEpoch() ||
+		!proto.Equal(binding.GetExecutionSelection(), candidate.GetExecutionSelection()) ||
 		binding.GetConfigSnapshotHash() != candidateConfigHash ||
 		boundCapabilityHash != candidateCapabilityHash {
 		// A retired bound provider/model (operational rebuild) is a stale
@@ -879,7 +928,8 @@ func (s *TurnService) reconcileBoundRuntimeSnapshot(
 		// catalog-present tuple only drifting in config/capability hashes keeps
 		// the stricter version conflict so model downgrades can't pass silently.
 		identityMismatch := binding.GetProviderId() != candidate.GetProviderId() ||
-			binding.GetModelId() != candidate.GetModelId()
+			binding.GetModelId() != candidate.GetModelId() ||
+			!proto.Equal(binding.GetExecutionSelection(), candidate.GetExecutionSelection())
 		if identityMismatch && binding.GetRuntimeKind() == model.RuntimeKind_RUNTIME_KIND_DIRECT_MODEL {
 			exists, existsErr := s.boundRuntimeTupleExists(ctx, actorPTID, binding)
 			if existsErr != nil {
@@ -949,6 +999,22 @@ func portableRuntimeSnapshot(snapshot *model.RuntimeSnapshot) map[string]interfa
 	}
 	if recovery := snapshot.GetToolApprovalRecovery(); recovery != nil {
 		portable["toolApprovalRecovery"] = recovery
+	}
+	if hooks := snapshot.GetHookSnapshot(); hooks != nil {
+		portable["hookSnapshot"] = hooks
+	}
+	if snapshot.GetProviderRecordId() != "" {
+		portable["providerRecordId"] = snapshot.GetProviderRecordId()
+		portable["providerAdapterVersion"] = snapshot.GetProviderAdapterVersion()
+		portable["providerRuntimeKind"] = snapshot.GetProviderRuntimeKind()
+	}
+	if selection := snapshot.GetExecutionSelection(); selection != nil {
+		portable["executionSelection"] = map[string]interface{}{
+			"kind":     selection.GetKind().String(),
+			"recordId": selection.GetRecordId(),
+			"modelId":  selection.GetModelId(),
+			"targetId": selection.GetTargetId(),
+		}
 	}
 	return portable
 }

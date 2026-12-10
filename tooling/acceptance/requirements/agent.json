@@ -1,0 +1,1030 @@
+{
+  "schemaVersion": "1.0",
+  "domain": "agent",
+  "importedAt": "2026-12-10",
+  "requirements": [
+    {
+      "id": "requirement.agent.prototype-ten-checks-rebound",
+      "title": "P06 原型十项检查在当前来源重绑哈希后复跑",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "ux-layout",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-01",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P7-02",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "复跑原十项原型检查：P06 修正后曾 10/10 PASS、23.053 秒、29 个产物，需在当前来源重新绑定哈希后复跑。",
+        "后加强断言必须实际运行：精确权限行数量、逐行标签、两行非重叠、共同起边、横向溢出、诊断自身溢出和两种诊断共存。",
+        "加强脚本尚未运行，不能借首轮 10/10 宣称通过。"
+      ]
+    },
+    {
+      "id": "requirement.agent.prototype-build-primitive-guard",
+      "title": "Desktop Shell prototype build 与 primitive-layer-guard 复跑",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "other",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-03",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "复跑 Desktop Shell prototype build 与 primitive-layer-guard。",
+        "记录耗时和退出码。"
+      ]
+    },
+    {
+      "id": "requirement.agent.prototype-independent-visual-review",
+      "title": "宽屏亮色/760px 深色/授权 pending/错误回包/权限行独立视觉复核",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "ux-layout",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-04",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "查看宽屏亮色、760px 深色、授权 pending、错误回包、权限行等截图。",
+        "确认截图确实来自当前 Scene digest，而不是旧场景。"
+      ]
+    },
+    {
+      "id": "requirement.agent.prototype-admission-boundary",
+      "title": "原型准入边界：低保真样例不得证明真实 Settings/TCC/Station/worker",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-05",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "原型/样例事件仍是低保真组合样例，不能证明真实 Settings、macOS TCC、Station 回执或 native worker。",
+        "desktop-agent-browser 与 desktop-computer-use 的生产接线在 ledger 中曾返回 UI_SURFACE_CONFIRMATION_REQUIRED。",
+        "生产修改前必须完成当前轮 ui review/admission，独立验收者只验证，不绕过该门。"
+      ]
+    },
+    {
+      "id": "requirement.agent.whole149-structure-denominator",
+      "title": "whole149 结构分母冻结：9 Journeys/106 states/694 edges/14 starts 等不得缩减",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-06",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "保持原 9 Journeys / 106 states / 694 edges / 14 starts、frozen32、all17、5 unproven 和全部 requiredFor。",
+        "不得缩减分母或改断言求绿。",
+        "whole149 明确保留两个 L4_RUNTIME/corpstable 证据单元：requirement.cancel-recovery.stop.native-readback 与 requirement.cancel-recovery.retry.native-readback。"
+      ],
+      "notes": "两个 requirement.cancel-recovery.* 字符串是历史 requirement 标签，仅作溯源，不是本 ledger 规范 id。"
+    },
+    {
+      "id": "requirement.agent.bcg02-request-persisted-before-rpc",
+      "title": "BCG-02 精确请求先持久化后 RPC，恢复不得用通用适配器替代原 owner",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-07",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "恢复/重试不能用通用 createLocalStorageAdapter(null) 或全局抛错替代原 owner。",
+        "精确请求必须先持久化，再发起 RPC。"
+      ]
+    },
+    {
+      "id": "requirement.agent.bcg02-independent-clocks-version",
+      "title": "BCG-02 source/target replacement 独立时钟与版本边界",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-08",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "source/target replacement 必须有独立且非默认的时钟。",
+        "0 是合法值，禁止用 || 兜底。",
+        "超安全整数需显式拒绝。"
+      ]
+    },
+    {
+      "id": "requirement.agent.bcg02-storage-failure-semantics",
+      "title": "BCG-02 存储失败不得转移为已提交",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-09",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "严格 repository 写入并读回成功后才能发起 RPC。",
+        "存储失败不得转移为已提交。"
+      ]
+    },
+    {
+      "id": "requirement.agent.bcg02-immutable-transfer-version",
+      "title": "BCG-02 handoff 不丢失 session/lease/version/request 身份",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-10",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "immutable transfer/version：handoff 不得丢失原 session/lease/version/request 身份。"
+      ]
+    },
+    {
+      "id": "requirement.agent.bcg02-epoch-fence",
+      "title": "BCG-02 renderer/account epoch fence 阻止旧回包发布",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-11",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "renderer 或账号 epoch 变化后，旧回包不得发布到当前 UI。"
+      ]
+    },
+    {
+      "id": "requirement.agent.bcg02-async-context-token-recheck",
+      "title": "BCG-02 跨 await 的 request/occurrence/view token 恢复后重新校验",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-12",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "跨 await 的 request/occurrence/view token 必须在恢复和重试后重新校验，防止异步上下文泄漏。"
+      ]
+    },
+    {
+      "id": "requirement.agent.bcg02-worker-confirmed-return",
+      "title": "BCG-02 仅在 worker 确认返还后提交 browser_returned",
+      "domain": "agent",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-13",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-browser-computer-use",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "只有 worker 确认返还后才能提交 browser_returned decision。",
+        "decision-only retry 与 worker confirmation 必须区分。",
+        "回包丢失后 Retry 必须等原生 worker 确认 return 后才提交 browser_returned。"
+      ]
+    },
+    {
+      "id": "requirement.agent.bcg02-regression-tests-preserve-controls",
+      "title": "BCG-02 原 7 项 RED 转绿且保留 18 项与全部负控",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-14",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "原 7 项应按原断言转 PASS，同时保留 18 项和所有负控；若仍失败，记录第一失败点。",
+        "不得改写测试；首次错误和测试输出必须保留。",
+        "交接记录 2026-12-10 父代理独立复跑两文件 26/26 通过（原 25 + 新增 1 decision-only retry），但该结果仍是 SOURCE_CHECK，不替代原生 L4。"
+      ]
+    },
+    {
+      "id": "requirement.agent.bcg02-admission-scoped-gate",
+      "title": "BCG-02 窄范围准入仅覆盖控制恢复，不覆盖 BCG-01/03 与原生 L4",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-15",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "生产修改前必须完成当前轮 ui review/admission。",
+        "窄范围反馈 pr7-bcg02-exact-control-recovery 的准入仅覆盖 BCG-02，明确不覆盖 BCG-01/03、完整 Section 7、视觉重设计、native L4 或正式验收。",
+        "原型包 410/410 通过与 tsc --noEmit 通过不能扩大准入范围。"
+      ]
+    },
+    {
+      "id": "requirement.agent.computer-use-stop-readback",
+      "title": "Computer Use Stop 后 Station 同一 conversation/turn/attempt 真实取消并读回 cancelled",
+      "domain": "agent",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "mapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-16",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-browser-computer-use",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "other",
+          "id": "requirement.cancel-recovery.stop.native-readback",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "现有 computer_use_journey.py 的 _stop_turn/_verify_stop 已覆盖首次 Stop、Station operation runState=cancelled、同 scope 本地 retirement、状态行 stopped、mirror 释放和事件观察；必须核对覆盖真实性。",
+        "Stop 后 Station 同一 conversation/turn/attempt 真实取消并读回 cancelled。",
+        "原生 L4 必须在 corpstable 证明，历史源码/单测结果不能迁移。"
+      ],
+      "links": {
+        "gateIds": [
+          "agent-computer-use-native-e2e"
+        ],
+        "journeyIds": [
+          "computer_use_journey"
+        ]
+      }
+    },
+    {
+      "id": "requirement.agent.computer-use-retry-readback",
+      "title": "Stop 回包丢失后 Retry 的持久取消读回、身份幂等与不取消后继 attempt",
+      "domain": "agent",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "reliability",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-17",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P7-18",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P7-19",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-browser-computer-use",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "other",
+          "id": "requirement.cancel-recovery.retry.native-readback",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "现有原 Journey 没有覆盖“Stop 回包丢失后点击原 computer.retry，再通过 Station durable cancellation readback 确认”的完整链路，缺口必须确认。",
+        "必须在原 Journey/driver owner 增加真实丢包/不确定回包场景；不得用 store 注入、mock RPC、伪造 receipt 或仅 UI 状态替代。",
+        "Retry 必须保持同一 conversation/turn/attempt/session/request；同一 attempt 只能有一个 cancellation event 和一次 cleanup。",
+        "不能取消后继 attempt，不能重放 OS 动作或重建 worker。",
+        "回包丢失后 Retry 能按原 request/clock 恢复，不重复取消。"
+      ],
+      "links": {
+        "journeyIds": [
+          "computer_use_journey"
+        ]
+      },
+      "notes": "现有 Journey 仅覆盖 Stop 首次链路，Retry 缺口需增强，故 partial。"
+    },
+    {
+      "id": "requirement.agent.station-turn-cancellation-replay",
+      "title": "turn_cancellation.go 跨 A→B retry 历史的单 attempt event 读取与 OCI 修复",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-20",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "核对 turn_cancellation.go 中跨 A→B retry 历史的单 attempt event 读取。",
+        "OCI-01/OCI-02 两个 P1 若仍在当前源码，需要先有 owner 修复和回归。"
+      ]
+    },
+    {
+      "id": "requirement.agent.computer-use-corpstable-native-l4",
+      "title": "corpstable macOS 原生 L4：desktop-macos-native cell 实跑 Stop/Retry 与 Computer Use 全链路",
+      "domain": "agent",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "mapped",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-21",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P7-22",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P7-23",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P1-browser-computer-use",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "使用 desktop-macos-native cell 和当前 corpstable Profile 跑原 Runner/Journey；Home profile 或本机 loopback 不能替代 corpstable L4。",
+        "修正调用方式：先 make config 确认 PT_STATION_MODE=remote、URL 非 loopback、deploy env 非空；先跑不带 --station-profile 的 dry-run，确认 Runner 如何继承当前 Machine Dev/Profile 绑定；不要猜新的 SERVICE_ID。",
+        "P7-22 的 ProvisioningError（environment home-station does not accept station profile bindings）发生在 provisioning、未进入产品动作，不能记为产品失败，也不能用错误的 --station-profile station=corpstable 重试。",
+        "macOS Computer Use 的 TCC 权限、真实窗口、Mirror、Stop/Retry 和截图链路可用。",
+        "dry-run 退出码 0、ready=true 只证明预检/选择器可执行，不证明原生 Journey 通过。"
+      ],
+      "links": {
+        "gateIds": [
+          "agent-computer-use-native-e2e"
+        ],
+        "journeyIds": [
+          "computer_use_journey"
+        ]
+      }
+    },
+    {
+      "id": "requirement.agent.rust-original-baseline-denominator",
+      "title": "Rust 原字节基线分母守恒与未证明子范围",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-24",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P7-25",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P7-26",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "原范围 68 Rust paths、44 standards、77 bilateral side records、592 frozen case inputs 的分母不得缩减。",
+        "原 ledger 两侧完整测试模块各 6 个合格原用例，实际 nextest 各 43/43 通过；43 是当前模块实际用例数，不能记作 43 个原输入。",
+        "还有 76 records、586 inputs 未由这轮证明；优先 portable media/registry、mixed real-host placement、fixture/case relocation。"
+      ]
+    },
+    {
+      "id": "requirement.agent.rust-protobuf-bytes-owner-boundary",
+      "title": "三个 Rust 文件返回 protobuf bytes 的 owner 层边界复核",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-27",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "三个 Rust 文件改为返回 protobuf bytes（AppResult<Vec<u8>>），由 consumer decode。",
+        "复核这是否是正确 owner 层边界，而不是序列化补丁。",
+        "原 stop_requires_original_turn_confirmation_from_station nextest 1/1 通过只作定向证据。"
+      ]
+    },
+    {
+      "id": "requirement.agent.rust-advertisement-cardinality-decision",
+      "title": "advertisement 基数变化必须有已接受 owner source 与 requirement decision",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-28",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "真实 advertisement 基数变化必须找到已接受 owner source 并形成明确 requirement decision。",
+        "不能改预期、删断言或把新行为解释成旧 baseline PASS。"
+      ]
+    },
+    {
+      "id": "requirement.agent.rust-wide-snapshot-failure-distinction",
+      "title": "宽快照失败须区分交付报告变化与真实编译输入变化",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-29",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "宽 source snapshot 曾因忽略的 REPORT 交付文件变化而 FAIL；真实 compiler inputs 未变。",
+        "验收时区分交付报告变化与编译输入变化，不得据此缩减快照。"
+      ]
+    },
+    {
+      "id": "requirement.agent.g3-969-full-manifest-scope",
+      "title": "G3/969 完整集成范围：969 paths/16 owners 不得用 411/240 替代",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-30",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "P7-31",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "原 prepare 成功范围是 969 paths / 16 owners；不能用 411 个 G3 路径或 240 个定向断言替代完整 manifest。",
+        "manifest 的 executor、intent、checks、outcomes、bundles、standardDecisions 尚未填写；首个结构阻断曾是 INTENT_REQUIRED: executor，必须补齐而非绕过。"
+      ]
+    },
+    {
+      "id": "requirement.agent.g3-46-standards-adjudication",
+      "title": "G3 46 项 baseline 标准逐项裁决",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-32",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "原 46 项 baseline 标准必须逐项裁决。",
+        "空行/文档改动也不能免原 baseline。"
+      ]
+    },
+    {
+      "id": "requirement.agent.g3-runner-source-resolution",
+      "title": "G3 原 runner 各语言来源解析到最终 candidate",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-33",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "Python __file__、Go private package overlay、TS/Vitest alias/import.meta.url、Mobile 闭包、Rust coordinator candidate search-core 都必须解析到最终 candidate，而不是旧 checkout。"
+      ]
+    },
+    {
+      "id": "requirement.agent.g3-four-tab-requirement-change",
+      "title": "四 tab 产品变化必须走 requirement-change，不得改旧断言冒充等价",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-34",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "原三 tab 断言与当前四 tab 是真实产品变化。",
+        "需要原作者引用接受来源和四入口迁移，记录 requirement-change。",
+        "不能把旧断言改成当前形状后声称等价。"
+      ]
+    },
+    {
+      "id": "requirement.agent.g3-turn-attribution-mount-adjudication",
+      "title": "TurnAttribution 挂载点迁移的结构变更裁决与 Turn-tail 证据",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-35",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "挂载点从直接 AssistantMessage 移到 TurnOrderedReading。",
+        "当前合同测试支持新源码事实，但不能证明历史直接挂载断言等价。",
+        "需要 accepted structural change + Turn-tail 渲染/消费证据。"
+      ]
+    },
+    {
+      "id": "requirement.agent.g3-targeted-evidence-not-full",
+      "title": "G3 240 项定向证据仅为 SOURCE_CHECK 且保留首轮 import error",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-36",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "240 项定向断言通过，包括 integration owner 7、G3 Python 134+1 import error（Selenium 缺失）、既有 venv session helper 19、distribution Node 22、UI authority Node 58。",
+        "首轮 import error 必须保留，不能抹掉。",
+        "定向通过不能替代完整 969 manifest 与原生 Journey。"
+      ]
+    },
+    {
+      "id": "requirement.agent.desktop-model-catalog-unavailable-drift",
+      "title": "A5 旧会话可用模型误报 unavailable 与 kind=1 投影漂移对账",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-37",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "旧会话可用模型被误报 unavailable 的问题必须修复并复验。",
+        "解析器 kind=1 投影漂移对账与 Ark 漂移回归。",
+        "复核模型身份解析测试和真实模型列表。"
+      ]
+    },
+    {
+      "id": "requirement.agent.desktop-files-projection-workspace-fs",
+      "title": "B1 会话文件投影与 workspace FS 一致性及 Files 面板真实预览",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-38",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "会话文件投影与 workspace FS 一致。",
+        "复核 conversationFiles / workspaceFs 测试。",
+        "Files 面板真实点击并打开文件预览。"
+      ]
+    },
+    {
+      "id": "requirement.agent.desktop-artifact-preview-dialog",
+      "title": "B2 产物卡片打开 MessageArtifactPreviewDialog 与双语 key",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-39",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "产物卡片点击打开 MessageArtifactPreviewDialog。",
+        "复核行点击、弹窗、关闭、双语 key 和真实产物。"
+      ]
+    },
+    {
+      "id": "requirement.agent.desktop-thinking-stream-terminal-cleanup",
+      "title": "C1 流结束确定性清理 loading 并有终态兜底",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-40",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "流结束确定性清理 loading，并有终态兜底。",
+        "复核 isTerminalChatRunState、chat 生命周期测试。",
+        "真机 Turn 完成状态正确，不残留 thinking。"
+      ]
+    },
+    {
+      "id": "requirement.agent.desktop-turn-process-timeline",
+      "title": "C2 Turn 过程分类/边界与视觉时间线（深浅色）",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "ux-layout",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-41",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "过程分类/边界/视觉时间线正确。",
+        "复核 C2 分组测试、布局和深色/浅色表现。",
+        "保留 master 原生 ol 行渲染的导航/可访问性契约并接入 TurnProcessTimeline/processBlocks。"
+      ]
+    },
+    {
+      "id": "requirement.agent.desktop-browser-opt-in-cdp-panel",
+      "title": "D Browser 百度 spike 改为 opt-in 并恢复 CDP 产品面板",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-42",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "百度 spike 硬编码改为 opt-in。",
+        "恢复 CDP 产品面板。",
+        "验证默认不访问外部站点、面板可用且与真实 browser control 一致。"
+      ]
+    },
+    {
+      "id": "requirement.agent.desktop-full-frontend-gates",
+      "title": "P7-43 当前来源 Desktop 全量前端门禁与完整计数",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "other",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-43",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "在当前来源运行 Desktop pnpm run check、Vitest、locale parity、primitive guard、UI package tests。",
+        "记录完整计数，不能只报通过结论。"
+      ]
+    },
+    {
+      "id": "requirement.agent.desktop-real-machine-reverify",
+      "title": "P7-44 make desktop 真机逐项截图交互复验 A5/B1/B2/C1/C2/D",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P7-44",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "通过 make desktop 或原 acceptance-driver build 启动当前来源。",
+        "按 A5/B1/B2/C1/C2/D 逐项截图和交互。",
+        "不得用浏览器 shell 替代 Tauri 原生客户端。",
+        "源码与局部测试通过不等于 Desktop 真机复验完成。",
+        "Desktop 原生 Cell 曾多次在 runtime-cell-operator-focus / AXWindows -25204 失败（frontmost PID、keyboard focus、pointer 坐标或 AX 窗口读取异常，Accessibility/Screen Recording 已授权）；必须定位 pointer 变化来源，或使用 isolated GUI session / 明确授权的共享 console。",
+        "不能通过恢复 focus、改 baseline 或放宽断言绕过该焦点/指针干扰。"
+      ]
+    },
+    {
+      "id": "requirement.agent.desktop-native-turn-e2e-fifo-stop-lineage",
+      "title": "Desktop 真模型流式发送/FIFO/隔离停止/重启取消与终态谱系原生 Gate",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "mapped",
+      "type": "functional",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "other",
+          "id": "PAUSED-Desktop-agent-native-turn-e2e",
+          "doc": "PAUSED-CHECKLIST.md"
+        }
+      ],
+      "assertions": [
+        "原 agent-native-turn-e2e / desktop-macos-native 业务未启动，当前停在 Cell 资格拒绝。",
+        "需要真实模型流式发送、FIFO、隔离停止、重启取消与终态谱系的原生业务验证。",
+        "两个 Mobile 脚本和独立 Desktop 脚本不能单独替代跨端联合操作。"
+      ],
+      "links": {
+        "gateIds": [
+          "agent-native-turn-e2e"
+        ]
+      }
+    },
+    {
+      "id": "requirement.agent.builtin-tool-contracts-regeneration",
+      "title": "builtin_tool_contracts.gen.go 冲突必须从源 catalog/proto 经 generate.py 重新生成",
+      "domain": "agent",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "section-3.2-generated-contract-conflict",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr7",
+          "id": "J-redline-generated-files",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "apps/station/app/subserver/agent/service/builtin_tool_contracts.gen.go 是生成文件，冲突不能手工拼 JSON 或手工选边。",
+        "必须在 Proto/契约 owner 确认源契约后走原生成路径（generate.py）重新生成。",
+        "重新生成后核对工具数量与 hash，两侧工具集合取并集语义。",
+        "禁止手改生成文件；不得用手工编辑消除冲突。"
+      ]
+    }
+  ]
+}

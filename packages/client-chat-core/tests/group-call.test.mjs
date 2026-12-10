@@ -129,8 +129,32 @@ describe('GroupCallController', () => {
     roster([{ actorPtid: 'stale', participantId: 'stale', isLocal: true, isMicEnabled: true }]);
     state('connected');
     assert.equal(f.controller.getSnapshot().participants.length, 0);
-    assert.equal(f.controller.getSnapshot().state, 'failed');
+    assert.equal(f.controller.getSnapshot().state, 'idle');
     assert.equal(f.reservation.isOccupied(), false);
+  });
+
+  it('dismisses a call even when failure cleanup is already pending', async () => {
+    const disconnecting = deferred(), disconnected = deferred();
+    const f = fixture();
+    await f.controller.joinGroupCall('group');
+    const state = [...f.callbacks.state][0];
+    f.provider.disconnect = async () => {
+      disconnecting.resolve();
+      await disconnected.promise;
+    };
+    state('failed');
+    await disconnecting.promise;
+    const leaving = f.controller.leaveGroupCall();
+    assert.equal(f.reservation.isOccupied(), true);
+    disconnected.resolve();
+    await leaving;
+    assert.equal(f.controller.getSnapshot().state, 'idle');
+    assert.equal(f.controller.getSnapshot().groupUlid, '');
+    assert.deepEqual(f.controller.getSnapshot().participants, []);
+    assert.equal(f.reservation.isOccupied(), false);
+    await f.controller.joinGroupCall('next-group');
+    assert.equal(f.controller.getSnapshot().groupUlid, 'next-group');
+    await f.controller.leaveGroupCall();
   });
 
   it('retains ownership when disconnect fails, then releases on retry', async () => {

@@ -110,7 +110,12 @@
   font-size: 12px;
 }
 
-/* Add-tool popover content. */
+/* Add-tool popover content. The floating surface is defined by its paper
+   fill and float shadow only — no 1px stroke (product rule for menus). */
+.pt-overlay.pt-workbench-addmenu-popover {
+  border: 0;
+}
+
 .wb-shell-addmenu {
   width: 264px;
   display: flex;

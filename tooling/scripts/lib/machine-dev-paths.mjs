@@ -70,9 +70,20 @@ export function machineWorkspacesPath(home) {
   return path.join(machineDevRoot(home), 'workspaces');
 }
 
-export function machineLeasePath(resourceKind, resourceId, home) {
+export function machineLeasePath(resourceKind, resourceId, home, stationUrl) {
   const kind = requireIdentifier(resourceKind, 'lease resource kind');
   const id = requireIdentifier(resourceId, 'lease resource id');
+  if (kind === 'station.reset') {
+    const target = new URL(stationUrl);
+    if (
+      !['http:', 'https:'].includes(target.protocol) ||
+      !target.hostname || target.username || target.password
+    ) {
+      throw new Error('Station reset requires an HTTP(S) target origin');
+    }
+    const identity = createHash('sha256').update(target.origin).digest('hex');
+    return path.join(machineLeaseRoot(home), `station-reset-${identity}-${id}.lock`);
+  }
   return path.join(machineLeaseRoot(home), `${kind.replaceAll('.', '-')}-${id}.lock`);
 }
 

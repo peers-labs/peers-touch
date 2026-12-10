@@ -559,7 +559,7 @@ func TestResolveModelCapabilityFactsAppliesDatabaseOverrides(t *testing.T) {
 			`{"streaming":false,"vision":true,"parallel_tools":true}`,
 		),
 	}
-	facts, err := resolveModelCapabilityFacts(catalogModel, databaseModel)
+	facts, err := resolveModelCapabilityFacts("", catalogModel, databaseModel)
 	if err != nil {
 		t.Fatalf("resolve capability facts: %v", err)
 	}
@@ -672,7 +672,9 @@ func TestProviderAdvertisementRequiresImplementedRuntimeProtocolPair(t *testing.
 		{runtime: "http", protocol: "anthropic", want: true},
 		{runtime: "http", protocol: "ollama", want: true},
 		{runtime: "cli", protocol: "cli", want: true},
-		{runtime: "http", protocol: "gemini", want: false},
+		{runtime: "http", protocol: "gemini", want: true},
+		{runtime: "cli", protocol: "gemini", want: false},
+		{runtime: "http", protocol: "unimplemented-test-protocol", want: false},
 		{runtime: "http", protocol: "cli", want: false},
 		{runtime: "cli", protocol: "openai-compatible", want: false},
 		{runtime: "external_agent", protocol: "cli", want: false},
@@ -690,7 +692,7 @@ func TestProviderAdvertisementRequiresImplementedRuntimeProtocolPair(t *testing.
 	}
 }
 
-func TestAdvertisedCatalogModelsDeclareRuntimeCapabilities(t *testing.T) {
+func TestAdvertisedCatalogModelsResolveRuntimeCapabilities(t *testing.T) {
 	for _, provider := range catalog.List() {
 		if !catalogProviderAdvertised(provider) {
 			continue
@@ -699,7 +701,7 @@ func TestAdvertisedCatalogModelsDeclareRuntimeCapabilities(t *testing.T) {
 			if !catalogModel.Enabled || catalogModel.Type != "chat" {
 				continue
 			}
-			facts, err := resolveModelCapabilityFacts(&catalogModel, nil)
+			facts, err := resolveModelCapabilityFacts(provider.ID, &catalogModel, nil)
 			if err != nil {
 				t.Fatalf(
 					"resolve catalog capability facts for %s/%s: %v",
@@ -708,16 +710,70 @@ func TestAdvertisedCatalogModelsDeclareRuntimeCapabilities(t *testing.T) {
 					err,
 				)
 			}
-			if len(catalogModel.Capabilities) == 0 ||
-				!facts["text-input"] ||
-				!facts["text-output"] {
+			// Every advertised chat model must resolve text basics under the
+			// new normalized snapshot + optimistic default policy.
+			if !facts["text-input"] || !facts["text-output"] {
 				t.Fatalf(
-					"advertised catalog model %s/%s lacks explicit text capability facts",
+					"advertised catalog model %s/%s lacks text capability facts: %+v",
 					provider.ID,
 					catalogModel.ID,
+					facts,
 				)
 			}
 		}
+	}
+}
+
+func TestArkSeedEndpointResolvesImageInputFromDisplayName(t *testing.T) {
+	// Regression: the Ark inference endpoint id carries no model family, but
+	// the display name does. The stale YAML capability list omitted image-input
+	// and blocked vision on a multimodal Doubao Seed 2.1 Pro.
+	ark := catalog.Find("ark")
+	if ark == nil {
+		t.Fatal("ark provider missing from catalog")
+	}
+	var endpoint *catalog.CatalogModel
+	for i := range ark.Models {
+		if ark.Models[i].ID == "ep-20260623145021-n4xdm" {
+			endpoint = &ark.Models[i]
+			break
+		}
+	}
+	if endpoint == nil {
+		t.Fatal("Doubao Seed 2.1 Pro Ark endpoint model missing")
+	}
+	facts, err := resolveModelCapabilityFacts("ark", endpoint, nil)
+	if err != nil {
+		t.Fatalf("resolve ark endpoint facts: %v", err)
+	}
+	if !facts["image-input"] {
+		t.Fatalf("Doubao Seed 2.1 Pro endpoint must allow image input: %+v", facts)
+	}
+}
+
+func TestOptimisticDefaultAllowsImageForUnknownCustomModel(t *testing.T) {
+	// A database-added OpenAI-compatible endpoint with no catalog match gets
+	// the optimistic multimodal default instead of a stale client-side block.
+	facts, err := resolveModelCapabilityFacts("custom", nil, &persistence.AgentModel{})
+	if err != nil {
+		t.Fatalf("resolve custom model facts: %v", err)
+	}
+	if !facts["image-input"] || !facts["text-input"] {
+		t.Fatalf("unknown chat model should be optimistically multimodal: %+v", facts)
+	}
+}
+
+func TestTextOnlyFamilyExplicitlyRejectsImage(t *testing.T) {
+	facts, err := resolveModelCapabilityFacts("deepseek", &catalog.CatalogModel{
+		ID:          "deepseek-chat",
+		DisplayName: "DeepSeek Chat",
+		Type:        "chat",
+	}, nil)
+	if err != nil {
+		t.Fatalf("resolve deepseek facts: %v", err)
+	}
+	if facts["image-input"] {
+		t.Fatalf("DeepSeek Chat is text-only in the bundled snapshot: %+v", facts)
 	}
 }
 
@@ -839,6 +895,10 @@ func TestCatalogProviderAvailableRequiresCLIExecutable(t *testing.T) {
 }
 
 func TestRuntimeAdmissionConsumesActorScopedDiscoveredCatalog(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "codex")
+	if err := os.Symlink(os.Args[0], binary); err != nil {
+		t.Fatal(err)
+	}
 	showAPIKey := false
 	catalog.SetForTesting([]catalog.CatalogProvider{{
 		ID:          "test-cli",
@@ -847,7 +907,7 @@ func TestRuntimeAdmissionConsumesActorScopedDiscoveredCatalog(t *testing.T) {
 		ShowAPIKey:  &showAPIKey,
 		RuntimeKind: "cli",
 		Protocol:    "cli",
-		CLIArgv:     []string{os.Args[0]},
+		CLIArgv:     []string{binary},
 	}})
 	defer catalog.RestoreForTesting()
 	db := openAdmissionTestDB(t, "admission_discovered_cli_catalog")
@@ -879,9 +939,11 @@ func TestRuntimeAdmissionConsumesActorScopedDiscoveredCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list actor A discovered models: %v", err)
 	}
-	if len(models) != 1 ||
+	if len(models) != 2 ||
 		models[0].ProviderID != "test-cli" ||
-		models[0].ID != "discovered-model" {
+		models[0].ID != "" || models[0].ContextWindow != 0 ||
+		models[0].ExecutionSelection.RecordId != record.ID ||
+		models[1].ID != "discovered-model" {
 		t.Fatalf("actor A available models = %+v", models)
 	}
 	actorBModels, err := resolver.ListAvailableModels(context.Background(), "actor-b")
@@ -903,16 +965,17 @@ func TestRuntimeAdmissionConsumesActorScopedDiscoveredCatalog(t *testing.T) {
 	}
 	if admission.ProviderID != "test-cli" ||
 		admission.ModelID != "discovered-model" ||
-		admission.Capabilities.GetLimits().GetContextTokens() != 200000 {
+		admission.RuntimeKind != model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT ||
+		admission.Capabilities.GetLimits().GetContextTokens() != 0 {
 		t.Fatalf("discovered model admission = %+v", admission)
 	}
 }
 
 func TestRuntimeAdmissionUsesManagedCLIWithoutSystemPATH(t *testing.T) {
-	showAPIKey := true
+	showAPIKey := false
 	catalog.SetForTesting([]catalog.CatalogProvider{{
-		ID: "managed-cli", Name: "Managed CLI", Enabled: true, ShowAPIKey: &showAPIKey,
-		RuntimeKind: "cli", Protocol: "cli", CLIArgv: []string{"managed-agent", "exec", "-"},
+		ID: "codex-cli", Name: "Managed CLI", Enabled: true, ShowAPIKey: &showAPIKey,
+		RuntimeKind: "cli", Protocol: "cli", CLIArgv: []string{"codex"},
 		Models: []catalog.CatalogModel{{ID: "default", Type: "chat", Enabled: true, ContextWindow: 200000}},
 	}})
 	defer catalog.RestoreForTesting()
@@ -920,9 +983,10 @@ func TestRuntimeAdmissionUsesManagedCLIWithoutSystemPATH(t *testing.T) {
 	t.Setenv("PATH", "")
 	providers := NewProviderConfigService()
 	ctx := context.Background()
-	if _, err := providers.Create(ctx, ProviderCreateRequest{
-		Scope: ProviderScopeStation, ProviderID: "managed-cli",
-	}); err != nil {
+	record, err := providers.Create(ctx, ProviderCreateRequest{
+		Scope: ProviderScopeStation, ProviderID: "managed-cli", CLIAdapterID: "codex-cli",
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := providers.SetAccess(ctx, "managed-cli", 0,
@@ -930,7 +994,7 @@ func TestRuntimeAdmissionUsesManagedCLIWithoutSystemPATH(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
-	executable := filepath.Join(bin, "managed-agent")
+	executable := filepath.Join(bin, "codex")
 	if err := os.WriteFile(executable, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -945,7 +1009,13 @@ func TestRuntimeAdmissionUsesManagedCLIWithoutSystemPATH(t *testing.T) {
 	}
 	assertCount("actor-a", 0)
 	if _, err := NewCredentialConfigService().Set(ctx, CredentialSetRequest{
-		Scope: ProviderScopeStation, ProviderID: "managed-cli", APIKey: "managed-test-key",
+		Scope: ProviderScopeStation, ProviderID: "managed-cli",
+		NativeAccount: &model.NativeAccount{
+			RecordId: record.ID, AdapterId: "codex-cli", TargetId: "default",
+			Files: []*model.NativeAccountFile{{
+				Path: "codex/auth.json", Content: []byte(`{"OPENAI_API_KEY":"managed-test-key"}`),
+			}},
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}

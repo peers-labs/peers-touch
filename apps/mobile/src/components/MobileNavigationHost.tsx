@@ -13,7 +13,7 @@ export interface MobileNavigationFrame {
 
 /** The native return path keeps the last four detail views, never a history cache. */
 export const MOBILE_RETAINED_DETAIL_LIMIT = 4;
-const PRIMARY_FRAME_LIMIT = 3;
+const PRIMARY_FRAME_LIMIT = 4;
 
 interface MobileNavigationHostProps {
   readonly primary: MobileNavigationFrame;

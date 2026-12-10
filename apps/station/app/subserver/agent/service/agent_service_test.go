@@ -534,7 +534,7 @@ func openAgentServiceTestDB(t *testing.T, name string) *gorm.DB {
 			t.Errorf("close agent service test database: %v", err)
 		}
 	})
-	if err := db.AutoMigrate(&persistence.AgentCapabilityBinding{}); err != nil {
+	if err := db.AutoMigrate(&persistence.AgentCapabilityBinding{}, &persistence.CapabilityManifest{}); err != nil {
 		t.Fatalf("migrate agent capability binding: %v", err)
 	}
 	return db

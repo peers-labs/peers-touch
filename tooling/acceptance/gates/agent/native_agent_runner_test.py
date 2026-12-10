@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -25,6 +26,648 @@ CLI_MATRIX = (
     ROOT
     / "tooling/acceptance/matrices/agent-cli-provider-primary-native.yaml"
 )
+
+class BrowserNativeCoordinateTests(unittest.TestCase):
+    def runner(self):
+        runner = mock.Mock()
+        runner.runtime_binding.native_adapter.content_origin.return_value = None
+        runner.tauri_driver.process_id = 314
+        runner.driver.get_window_rect.return_value = {
+            "x": 100, "y": 200, "width": 1200, "height": 840,
+        }
+        runner.driver.execute_script.return_value = True
+        stack = runner.runtime_binding.native_adapter.window_stack_at_point.return_value
+        stack.error = ""
+        stack.point_owned_by.return_value = True
+        return runner
+
+    def test_retina_window_rect_is_already_in_logical_points(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = self.runner()
+        box = {"shellWidth": 1200, "shellHeight": 800, "dpr": 2}
+        self.assertEqual(owner.native_content_origin(runner, box), (100, 240))
+
+    def test_embedded_pointer_does_not_scale_native_points_twice(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = self.runner()
+        box = {"kind": "embedded", "x": 20, "y": 100, "width": 600, "height": 400,
+               "naturalWidth": 600, "naturalHeight": 400, "dpr": 2,
+               "shellWidth": 1200, "shellHeight": 800}
+        owner.click_page_control(runner, box, {"x": 200, "y": 150})
+        adapter = runner.runtime_binding.native_adapter
+        adapter.window_stack_at_point.assert_called_once_with((320, 490))
+        self.assertEqual(adapter.post_mouse.call_args.args[1], (320, 490))
+
+    def test_other_process_cannot_receive_the_browser_pointer(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = self.runner()
+        adapter = runner.runtime_binding.native_adapter
+        adapter.window_stack_at_point.return_value.point_owned_by.return_value = False
+        box = {"kind": "embedded", "x": 20, "y": 100, "width": 600, "height": 400,
+               "naturalWidth": 600, "naturalHeight": 400, "dpr": 2,
+               "shellWidth": 1200, "shellHeight": 800}
+        with self.assertRaises(owner.JourneyError):
+            owner.click_page_control(runner, box, {"x": 200, "y": 150})
+        adapter.post_mouse.assert_not_called()
+
+
+class BrowserCloseDiagnosticTests(unittest.TestCase):
+    def test_failed_diagnostics_do_not_block_owned_tab_cleanup(self):
+        from tooling.acceptance.gates.agent import browser_dock_fixture as owner
+
+        for failure in (None, OSError("readback unavailable")):
+            with self.subTest(failure=failure):
+                runner = mock.Mock()
+                runner.dom_evidence = {}
+                runner.driver.execute_script.side_effect = failure
+                runner.driver.execute_script.return_value = {"observed": True}
+                runner.visible_element_state.return_value = False
+                with mock.patch.object(owner, "browser_station_sessions", return_value=[]):
+                    owner.close_browser_tab(runner, "owned-topic", "owned-tab")
+                self.assertEqual(runner.driver.execute_script.call_count, 4)
+                self.assertEqual(runner.click_visible.call_args_list[-1].args[0],
+                                 '[data-pt-browser-tab-close="owned-tab"]')
+                runner.wait_visible_element.assert_any_call(
+                    "[data-pt-browser-start-url]", "owned tab is closed",
+                )
+                if failure:
+                    errors = runner.dom_evidence["browserCloseDiagnosticErrors"]
+                    self.assertEqual(len(errors), 4)
+                    self.assertTrue(all(row["tabId"] == "owned-tab" for row in errors))
+                else:
+                    self.assertEqual(len(runner.dom_evidence["browserCloseAttempts"]), 4)
+
+
+class BrowserNativePixelTests(unittest.TestCase):
+    def test_negative_display_origin_samples_the_exact_window_pixels(self):
+        from PIL import Image
+        from tooling.acceptance.drivers.native.base import NativeWindowBounds
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = BrowserNativeCoordinateTests().runner()
+        runner.screenshots, runner.dom_evidence = {}, {}
+        runner.runtime_binding.native_adapter.content_origin.return_value = (-1000, 140)
+        box = {"x": 20, "y": 100, "width": 600, "height": 400,
+               "shellWidth": 800, "shellHeight": 560}
+        capture_point = (-395, 625)
+        window = SimpleNamespace(owner_pid=314, window_id=71,
+                                 bounds=NativeWindowBounds(-1000, 100, 800, 600))
+        adapter = runner.runtime_binding.native_adapter
+
+        def capture(path, **kwargs):
+            self.assertEqual(kwargs, {"process_id": 314, "point": capture_point})
+            image = Image.new("RGB", (1600, 1200), "black")
+            image.putpixel((1210, 1050), owner.START_RGB)
+            image.save(path)
+            return window
+
+        adapter.capture_window_screenshot.side_effect = capture
+        with mock.patch.object(owner.sys, "platform", "darwin"):
+            result = owner.display_native_frame(runner, box, owner.START_RGB)
+        self.assertEqual(result["sampledRgb"], owner.START_RGB)
+        self.assertEqual(result["nativePixelScale"], 2)
+        self.assertEqual(runner.dom_evidence["nativeBrowserPixels"]["windowId"], 71)
+        adapter.capture_screenshot.assert_not_called()
+
+    def test_incompatible_backing_dimensions_fail_before_color_sample(self):
+        from PIL import Image
+        from tooling.acceptance.drivers.native.base import NativeWindowBounds
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = BrowserNativeCoordinateTests().runner()
+        runner.screenshots, runner.dom_evidence = {}, {}
+        window = SimpleNamespace(owner_pid=314, window_id=71,
+                                 bounds=NativeWindowBounds(100, 200, 1200, 840))
+
+        def capture(path, **_kwargs):
+            Image.new("RGB", (1200, 600), owner.START_RGB).save(path)
+            return window
+
+        runner.runtime_binding.native_adapter.capture_window_screenshot.side_effect = capture
+        box = {"x": 20, "y": 100, "width": 600, "height": 400,
+               "shellWidth": 1200, "shellHeight": 800}
+        with mock.patch.object(owner.sys, "platform", "darwin"):
+            with self.assertRaises(owner.JourneyError):
+                owner.display_native_frame(runner, box, owner.START_RGB)
+        self.assertEqual(runner.dom_evidence, {})
+
+
+class BrowserNativeLoginTests(unittest.TestCase):
+    def test_page_observes_trusted_input_without_clipboard_access(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = mock.Mock()
+        runner.tauri_driver.process_id = 314
+        adapter = runner.runtime_binding.native_adapter
+        order = []
+        adapter.replace_text_to_process.side_effect = lambda *_: order.append(("native", "same-process"))
+        runner.invoke_readback_command.side_effect = lambda *_args: (
+            order.append(("observation", "trusted-length")) or {"text": "input:password:6"}
+        )
+        owner.enter_browser_login_input(runner, {"sessionId": "owned"}, "password", "secret")
+        adapter.replace_text_to_process.assert_called_once_with(314, "secret")
+        self.assertEqual(order, [
+            ("native", "same-process"), ("observation", "trusted-length"),
+        ])
+        adapter.read_clipboard.assert_not_called()
+        adapter.write_clipboard.assert_not_called()
+        adapter.post_key_to_process.assert_not_called()
+        runner.driver.assert_not_called()
+
+    def test_native_failure_survives_without_clipboard_cleanup(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = mock.Mock()
+        runner.tauri_driver.process_id = 314
+        adapter = runner.runtime_binding.native_adapter
+        original = OSError("native input failed")
+        adapter.replace_text_to_process.side_effect = original
+        with self.assertRaises(OSError) as caught:
+            owner.enter_browser_login_input(runner, {"sessionId": "owned"}, "password", "secret")
+        self.assertIs(caught.exception, original)
+        adapter.read_clipboard.assert_not_called()
+        adapter.write_clipboard.assert_not_called()
+        runner.invoke_readback_command.assert_not_called()
+
+    def test_input_refusal_touches_no_clipboard(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = mock.Mock()
+        runner.tauri_driver.process_id = 314
+        adapter = runner.runtime_binding.native_adapter
+        adapter.require_exclusive_input.side_effect = OSError("native isolation unavailable")
+        with self.assertRaises(OSError):
+            owner.enter_browser_login_input(runner, {"sessionId": "owned"}, "password", "secret")
+        adapter.read_clipboard.assert_not_called()
+        adapter.write_clipboard.assert_not_called()
+        adapter.post_key_to_process.assert_not_called()
+        adapter.replace_text_to_process.assert_not_called()
+
+    def test_image_and_multi_format_clipboards_are_never_read_or_replaced(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        for original in (
+            {"public.png": b"image-only"},
+            {"public.utf8-plain-text": b"text", "public.rtf": b"rich", "public.png": b"image"},
+        ):
+            with self.subTest(types=list(original)):
+                runner = mock.Mock()
+                runner.tauri_driver.process_id = 314
+                adapter = runner.runtime_binding.native_adapter
+                adapter.read_clipboard.side_effect = AssertionError("clipboard read")
+                adapter.write_clipboard.side_effect = AssertionError("clipboard write")
+                runner.invoke_readback_command.return_value = {"text": "input:password:6"}
+                owner.enter_browser_login_input(runner, {"sessionId": "owned"}, "password", "secret")
+                adapter.replace_text_to_process.assert_called_once_with(314, "secret")
+                adapter.read_clipboard.assert_not_called()
+                adapter.write_clipboard.assert_not_called()
+
+    def test_actual_macos_font_produces_original_size_visual_only_challenge(self):
+        from PIL import Image
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+        import io
+
+        if owner.sys.platform != "darwin":
+            self.skipTest("requires the actual qualified macOS font")
+        with Image.open(io.BytesIO(owner.browser_handoff_visual("876543"))) as image:
+            self.assertEqual(image.size, (360, 120))
+            self.assertLess(image.convert("L").getextrema()[0], 255)
+
+
+class NativeAgentInputRestorationTests(unittest.TestCase):
+    def attempt(self, *, primary_error=None, cleanup_error=None):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.runtime_binding = mock.Mock()
+        adapter = runner.runtime_binding.native_adapter
+        adapter.read_clipboard.return_value = b"original clipboard"
+        adapter.write_clipboard.side_effect = [None, cleanup_error]
+        runner.click_visible = mock.Mock()
+        runner.press_native_key = mock.Mock()
+        with mock.patch.object(
+            owner, "wait_until",
+            side_effect=primary_error,
+            return_value={"value": "new input", "focused": True},
+        ):
+            try:
+                result = runner.replace_native_input("textarea", "new input")
+            finally:
+                self.assertEqual(adapter.write_clipboard.call_args_list, [
+                    mock.call(b"new input"), mock.call(b"original clipboard"),
+                ])
+                self.assertEqual(runner.press_native_key.call_args_list, [
+                    mock.call(owner.NativeKey.A, modifiers=(owner.NativeModifier.PRIMARY,)),
+                    mock.call(owner.NativeKey.V, modifiers=(owner.NativeModifier.PRIMARY,)),
+                ])
+        return result
+
+    def test_success_restores_exact_original_clipboard(self):
+        self.assertEqual(self.attempt(), {"value": "new input", "focused": True})
+
+    def test_clear_deletes_selection_without_pasting(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.runtime_binding = mock.Mock()
+        adapter = runner.runtime_binding.native_adapter
+        adapter.read_clipboard.return_value = b"original clipboard"
+        runner.click_visible = mock.Mock()
+        runner.press_native_key = mock.Mock()
+        with mock.patch.object(owner, "wait_until", return_value={"value": "", "focused": True}):
+            self.assertEqual(runner.replace_native_input("textarea", ""),
+                             {"value": "", "focused": True})
+        self.assertEqual(runner.press_native_key.call_args_list, [
+            mock.call(owner.NativeKey.A, modifiers=(owner.NativeModifier.PRIMARY,)),
+            mock.call(owner.NativeKey.DELETE),
+        ])
+        adapter.write_clipboard.assert_called_once_with(b"original clipboard")
+
+    def test_input_failure_remains_original_when_restore_succeeds(self):
+        original = RuntimeError("native input timeout")
+        with self.assertRaises(RuntimeError) as caught:
+            self.attempt(primary_error=original)
+        self.assertIs(caught.exception, original)
+
+    def test_both_failures_preserve_input_as_primary(self):
+        original = RuntimeError("native input timeout")
+        cleanup = OSError("clipboard restoration denied")
+        with self.assertRaises(ExceptionGroup) as caught:
+            self.attempt(primary_error=original, cleanup_error=cleanup)
+        self.assertEqual(caught.exception.exceptions, (original, cleanup))
+        self.assertIs(caught.exception.__cause__, original)
+
+    def test_success_with_failed_restoration_is_not_reported_as_pass(self):
+        cleanup = OSError("clipboard restoration denied")
+        with self.assertRaises(OSError) as caught:
+            self.attempt(cleanup_error=cleanup)
+        self.assertIs(caught.exception, cleanup)
+
+
+class NativeAgentRecoveryDiagnosticTests(unittest.TestCase):
+    def test_both_recovery_handlers_keep_primary_and_attempt_each_readback(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        source = ast.parse(RUNNER.read_text())
+        labels = (
+            "receive_response_for_original_input",
+            "receive_response_after_explicit_rebind",
+        )
+        for label in labels:
+            blocks = [
+                node for node in ast.walk(source)
+                if isinstance(node, ast.Try)
+                and isinstance(node.body[0], ast.Assign)
+                and isinstance(node.body[0].value, ast.Call)
+                and isinstance(node.body[0].value.func, ast.Attribute)
+                and node.body[0].value.func.attr == "step"
+                and node.body[0].value.args
+                and isinstance(node.body[0].value.args[0], ast.Constant)
+                and node.body[0].value.args[0].value == label
+            ]
+            self.assertEqual(len(blocks), 1)
+            function = ast.parse(
+                "def execute(self, conversation_id, turn_id):\n    pass\n",
+            )
+            function.body[0].body = blocks[0:1]
+            namespace = {
+                "JourneyError": owner.JourneyError,
+                "LIVE_TURN_TIMEOUT": owner.LIVE_TURN_TIMEOUT,
+                "wait_until": mock.Mock(),
+                "recovered_or_rebind": mock.Mock(),
+                "response_after_rebind": mock.Mock(),
+            }
+            exec(compile(ast.fix_missing_locations(function), str(RUNNER), "exec"), namespace)
+            for conversation_failed, attempts_failed in ((False, False), (True, False), (False, True), (True, True)):
+                with self.subTest(handler=label, conversation_failed=conversation_failed, attempts_failed=attempts_failed):
+                    runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+                    runner.station_readback = {
+                        "connectionRecoveryObserved": {"stale": True},
+                        "connectionRecoveryAttempts": {"stale": True},
+                    }
+                    primary = owner.JourneyError("original recovery timeout")
+                    runner.step = mock.Mock(side_effect=primary)
+                    runner.conversation_readback = mock.Mock(
+                        side_effect=OSError("conversation unavailable") if conversation_failed else None,
+                        return_value={"conversation": "original"},
+                    )
+                    runner.harness = mock.Mock(
+                        side_effect=RuntimeError("attempts unavailable") if attempts_failed else None,
+                        return_value={"turn": "original"},
+                    )
+                    with self.assertRaises(owner.JourneyError) as caught:
+                        namespace["execute"](runner, "conversation-original", "turn-original")
+                    self.assertIs(caught.exception, primary)
+                    runner.conversation_readback.assert_called_once_with("conversation-original")
+                    runner.harness.assert_called_once_with(
+                        "getFoundationTurnEvidence",
+                        {"conversationId": "conversation-original", "turnId": "turn-original"},
+                    )
+                    errors = runner.station_readback["connectionRecoveryDiagnosticErrors"]
+                    self.assertEqual(errors, [
+                        *([{"readback": "connectionRecoveryObserved", "type": "OSError",
+                            "error": "conversation unavailable"}] if conversation_failed else []),
+                        *([{"readback": "connectionRecoveryAttempts", "type": "RuntimeError",
+                            "error": "attempts unavailable"}] if attempts_failed else []),
+                    ])
+                    self.assertEqual("connectionRecoveryObserved" in runner.station_readback, not conversation_failed)
+                    self.assertEqual("connectionRecoveryAttempts" in runner.station_readback, not attempts_failed)
+
+
+class CliCancellationAdmissionDiagnosticTests(unittest.TestCase):
+    def test_harness_rechecks_original_turn_after_diagnostics_await(self):
+        script = r"""
+        const assert = require('node:assert/strict');
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const root = process.argv[1];
+        const ts = require(require.resolve('typescript', {paths: [path.join(root, 'apps/desktop')]}));
+        const filename = path.join(root, 'apps/desktop/src/acceptance/agent/harness.ts');
+        const source = ts.createSourceFile(filename, fs.readFileSync(filename, 'utf8'),
+          ts.ScriptTarget.Latest, true);
+        const methods = [];
+        function find(node) {
+          if (ts.isMethodDeclaration(node)
+            && node.name?.getText(source) === 'getCliProviderActiveTurn') methods.push(node);
+          ts.forEachChild(node, find);
+        }
+        find(source);
+        assert.equal(methods.length, 1);
+        const code = ts.transpileModule(`const owner = {${methods[0].getText(source)}};`, {
+          compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS},
+        }).outputText;
+        let state;
+        let transition;
+        let mismatch;
+        let reads;
+        const reset = () => {
+          state = {operations: {conversation: {turnId: 'original-turn', status: 'running'}}};
+          mismatch = '';
+          reads = 0;
+        };
+        const api = {
+          exportAgentTurnDiagnostics: async () => {
+            reads++;
+            state = {operations: transition === 'removed' ? {} : {conversation: {
+              turnId: transition === 'replaced' ? 'successor-turn' : 'original-turn',
+              status: transition === 'replaced' ? 'running' : transition,
+            }}};
+            return {replay: {
+              turnId: mismatch === 'diagnostics' ? 'foreign-turn' : 'original-turn',
+              conversationId: 'conversation',
+              attempts: [{index: 1, runtimeSnapshot: {
+                runtimeKind: 2, externalSessionId: 'original-session', externalSessionEpoch: 7n,
+              }}],
+            }};
+          },
+          getAgentConversation: async () => ({runtime_binding: {
+            runtime_kind: 2,
+            external_session_id: mismatch === 'binding' ? 'foreign-session' : 'original-session',
+            external_session_epoch: '7',
+          }}),
+        };
+        const owner = Function('useChatStore', 'api', 'evidenceValue', `${code}; return owner;`)(
+          {getState: () => state}, api, value => value);
+        (async () => {
+          for (transition of ['completed', 'failed', 'cancelled', 'removed', 'replaced', 'running']) {
+            reset();
+            const observed = await owner.getCliProviderActiveTurn({conversationId: 'conversation'});
+            assert.equal(observed.status, transition === 'removed' ? ''
+              : transition === 'replaced' ? 'running' : transition);
+            assert.equal(observed.turnId, transition === 'removed' ? ''
+              : transition === 'replaced' ? 'successor-turn' : 'original-turn');
+            assert.equal('runtimeSnapshot' in observed, transition === 'running');
+          }
+          for (mismatch of ['diagnostics', 'binding']) {
+            const expected = mismatch;
+            reset();
+            mismatch = expected;
+            transition = 'completed';
+            await assert.rejects(
+              owner.getCliProviderActiveTurn({conversationId: 'conversation'}),
+              new RegExp(expected === 'diagnostics'
+                ? 'cliActiveTurnDiagnosticsMismatch' : 'cliActiveTurnBindingMismatch'));
+          }
+          reset();
+          state = {operations: {}};
+          assert.deepEqual(await owner.getCliProviderActiveTurn({conversationId: 'conversation'}),
+            {turnId: '', status: ''});
+          assert.equal(reads, 0);
+        })().catch(error => {console.error(error); process.exitCode = 1;});
+        """
+        result = subprocess.run(
+            ["node", "-e", script, str(ROOT)],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_timeout_retains_only_last_original_admission_metadata(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.station_readback = {"cliCancellationAdmission": {"stale": True}}
+        runner.harness = mock.Mock(side_effect=[
+            {"turnId": "", "status": "", "privateBody": "must not retain"},
+            {"turnId": "original-turn", "status": "waiting_for_approval",
+             "privateBody": "must not retain"},
+        ])
+        primary = owner.JourneyError("original CLI Turn admission timeout")
+
+        def original_wait(predicate, description, timeout):
+            self.assertEqual(description, "original CLI Turn admitted")
+            self.assertEqual(timeout, 30)
+            self.assertIsNone(predicate())
+            self.assertIsNone(predicate())
+            raise primary
+
+        with mock.patch.object(owner, "wait_until", side_effect=original_wait):
+            with self.assertRaises(owner.JourneyError) as caught:
+                runner.wait_cli_cancellation_admission("original-conversation")
+        self.assertIs(caught.exception, primary)
+        self.assertEqual(runner.station_readback["cliCancellationAdmission"],
+                         {"turnId": "original-turn", "status": "waiting_for_approval"})
+        self.assertEqual(runner.harness.call_args_list, [
+            mock.call("getCliProviderActiveTurn", {"conversationId": "original-conversation"}),
+            mock.call("getCliProviderActiveTurn", {"conversationId": "original-conversation"}),
+        ])
+
+    def test_running_turn_still_requires_original_runtime_snapshot(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.station_readback = {}
+        snapshot = {"runtimeKind": 2, "externalSessionId": "original-session",
+                    "externalSessionEpoch": "7", "privateBody": "must not retain"}
+        original = {"turnId": "original-turn", "status": "running",
+                    "runtimeSnapshot": snapshot}
+        runner.harness = mock.Mock(side_effect=[
+            {"turnId": "original-turn", "status": "running"}, original,
+        ])
+
+        def original_wait(predicate, description, timeout):
+            self.assertIsNone(predicate())
+            return predicate()
+
+        with mock.patch.object(owner, "wait_until", side_effect=original_wait):
+            self.assertIs(runner.wait_cli_cancellation_admission("original-conversation"), original)
+        self.assertEqual(runner.station_readback["cliCancellationAdmission"], {
+            "turnId": "original-turn", "status": "running", "runtimeSnapshot": {
+                "runtimeKind": 2, "externalSessionId": "original-session",
+                "externalSessionEpoch": "7",
+            },
+        })
+
+    def test_original_harness_error_removes_stale_observation_and_propagates(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.station_readback = {"cliCancellationAdmission": {"stale": True}}
+        primary = owner.JourneyError("original harness failed")
+        runner.harness = mock.Mock(side_effect=primary)
+        with mock.patch.object(owner, "wait_until", side_effect=lambda predicate, *args, **kwargs: predicate()):
+            with self.assertRaises(owner.JourneyError) as caught:
+                runner.wait_cli_cancellation_admission("original-conversation")
+        self.assertIs(caught.exception, primary)
+        self.assertNotIn("cliCancellationAdmission", runner.station_readback)
+
+
+class BrowserHandoffFailureTests(unittest.TestCase):
+    def test_failed_initial_provider_read_acquires_no_site_resources(self):
+        source = ast.parse((ROOT / "tooling/acceptance/gates/agent/browser_dock_input_journey.py").read_text())
+        function = next(node for node in source.body if isinstance(node, ast.FunctionDef)
+                        and node.name == "run_browser_handoff")
+        start = next(index for index, node in enumerate(function.body)
+                     if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                     and node.targets[0].id == "offset")
+        end = next(index for index, node in enumerate(function.body)
+                   if isinstance(node, ast.Try) and node.finalbody)
+        wrapped = ast.parse("def acquire():\n    pass\n")
+        wrapped.body[0].body = function.body[start:end]
+        provider, server, thread = mock.Mock(), mock.Mock(), mock.Mock()
+        primary = OSError("initial provider read failed")
+        provider.snapshot.side_effect = primary
+        namespace = {"provider": provider, "ThreadingHTTPServer": server, "Thread": thread,
+                     "LoginPage": mock.Mock()}
+        exec(compile(ast.fix_missing_locations(wrapped), "browser-site-acquisition", "exec"), namespace)
+        with self.assertRaises(OSError) as caught:
+            namespace["acquire"]()
+        self.assertIs(caught.exception, primary)
+        server.assert_not_called()
+        thread.assert_not_called()
+
+    def test_each_failed_observation_is_attempted_and_stale_values_removed(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        turn = {"turnId": "owned-turn", "conversationId": "owned-topic"}
+        for failed in range(16):
+            with self.subTest(failed=failed):
+                runner = mock.Mock(station_readback={}, dom_evidence={}, screenshots={})
+                outputs = [
+                    (runner.station_readback, "browserHandoffFailureSnapshot", runner.runtime_snapshot),
+                    (runner.station_readback, "browserHandoffFailureTurn", mock.Mock()),
+                    (runner.dom_evidence, "browserHandoffFailure", runner.driver.execute_script),
+                    (runner.screenshots, "handoff-first-failure-before-cleanup", runner.driver.get_screenshot_as_png),
+                ]
+                for index, (target, key, observe) in enumerate(outputs):
+                    target[key] = "stale"
+                    observe.return_value = "fresh"
+                    observe.side_effect = RuntimeError(key) if failed & (1 << index) else None
+                with mock.patch.object(owner, "turn_diagnostics", outputs[1][2]):
+                    owner.collect_browser_handoff_failure(runner, turn)
+                for index, (target, key, observe) in enumerate(outputs):
+                    observe.assert_called_once()
+                    self.assertEqual(target.get(key), None if failed & (1 << index) else "fresh")
+                self.assertEqual(len(runner.station_readback["browserHandoffDiagnosticErrors"]), failed.bit_count())
+
+    def test_cleanup_uses_owned_turn_even_when_another_task_is_visible(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        turn = {"turnId": "owned-turn", "conversationId": "owned-topic"}
+        for visible_turn in ("other-turn", "owned-turn"):
+            for request_id in (None, "owned-request"):
+                with self.subTest(visible_turn=visible_turn, request_id=request_id):
+                    runner = mock.Mock(station_readback={})
+                    runner.runtime_snapshot.return_value = {"operation": {"turnId": visible_turn, "status": "completed"}}
+                    with mock.patch.object(owner, "turn_diagnostics", return_value={
+                        **turn, "agentId": "owned-agent", "status": 1,
+                    }), mock.patch.object(owner, "wait_until"), mock.patch.object(
+                        owner, "cancel_browser_fixture_turn",
+                    ) as cancel:
+                        owner.cleanup_browser_handoff_task(runner, "owned-agent", "owned-topic", turn, request_id)
+                    if visible_turn == "owned-turn" and request_id:
+                        runner.click_visible.assert_called_once()
+                        cancel.assert_not_called()
+                    else:
+                        runner.click_visible.assert_not_called()
+                        cancel.assert_called_once_with(runner, "owned-turn")
+
+    def test_cleanup_refuses_foreign_owner_and_leaves_settled_task_alone(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        turn = {"turnId": "owned-turn", "conversationId": "owned-topic"}
+        for agent, topic, status in (("foreign-agent", "owned-topic", 1),
+                                     ("owned-agent", "foreign-topic", 1), ("owned-agent", "owned-topic", 11)):
+            runner = mock.Mock(station_readback={})
+            with mock.patch.object(owner, "turn_diagnostics", return_value={
+                **turn, "conversationId": topic, "agentId": agent, "status": status,
+            }), mock.patch.object(owner, "cancel_browser_fixture_turn") as cancel:
+                if status == 11:
+                    owner.cleanup_browser_handoff_task(runner, "owned-agent", "owned-topic", turn, "request")
+                else:
+                    with self.assertRaises(owner.JourneyError):
+                        owner.cleanup_browser_handoff_task(runner, "owned-agent", "owned-topic", turn, "request")
+            runner.click_visible.assert_not_called()
+            cancel.assert_not_called()
+
+    def test_primary_failure_survives_observations_and_all_cleanup_attempts(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        source = ast.parse((ROOT / "tooling/acceptance/gates/agent/browser_dock_input_journey.py").read_text())
+        function = next(node for node in source.body if isinstance(node, ast.FunctionDef)
+                        and node.name == "run_browser_handoff")
+        block = next(node for node in function.body if isinstance(node, ast.Try) and node.finalbody)
+        wrapped = ast.parse("def exercise():\n    pass\n")
+        wrapped.body[0].body = [ast.Try(
+            body=ast.parse("if injected_primary is not None:\n    raise injected_primary").body,
+            handlers=block.handlers, orelse=[], finalbody=block.finalbody,
+        )]
+        for primary in (None, owner.JourneyError("original wait timed out")):
+            with self.subTest(primary=primary):
+                runner = mock.Mock(station_readback={}, journey_evidence={})
+                runner.runtime_snapshot.side_effect = OSError("runtime disconnected")
+                provider, server, worker = mock.Mock(), mock.Mock(), mock.Mock()
+                provider.snapshot.side_effect = OSError("provider readback failed")
+                worker.is_alive.return_value = True
+                task_cleanup = mock.Mock(side_effect=OSError("owned cancellation failed"))
+                tab_cleanup = mock.Mock(side_effect=OSError("owned tab close failed"))
+                namespace = {
+                    "sys": __import__("sys"), "injected_primary": primary, "runner": runner,
+                    "provider": provider, "server": server, "worker": worker, "offset": 0,
+                    "agent": "owned-agent", "topic": "owned-topic", "turn": None,
+                    "tab_id": "owned-tab", "request_id": None, "logins": [],
+                    "login_diagnostics": [], "submissions": [],
+                    "require": owner.require,
+                    "collect_browser_handoff_failure": mock.Mock(),
+                    "cleanup_browser_handoff_task": task_cleanup, "close_browser_tab": tab_cleanup,
+                }
+                exec(compile(ast.fix_missing_locations(wrapped), str(function.name), "exec"), namespace)
+                with self.assertRaises(ExceptionGroup if primary is None else owner.JourneyError) as caught:
+                    namespace["exercise"]()
+                if primary is not None:
+                    self.assertIs(caught.exception, primary)
+                    self.assertEqual(runner.journey_evidence["browserHandoffFirstFailure"], str(primary))
+                    self.assertEqual(len(primary.__notes__), 5)
+                else:
+                    self.assertEqual(len(caught.exception.exceptions), 5)
+                self.assertIsNone(provider.server.live_upstream_url)
+                task_cleanup.assert_called_once()
+                tab_cleanup.assert_called_once()
+                server.shutdown.assert_called_once()
+                server.server_close.assert_called_once()
+                worker.join.assert_called_once_with(timeout=5)
 
 
 class NativeAgentElementClickTests(unittest.TestCase):
@@ -743,6 +1386,27 @@ class AgentCoreLifecycleRunnerTest(unittest.TestCase):
         self.assertIs(geometry.args[1], focus.args[1])
         self.assertNotIn("element: candidate", geometry.args[0])
 
+    def test_native_keyboard_retina_fallback_uses_logical_window_rect(self):
+        from tooling.acceptance.drivers.native import NativeKey
+
+        runner, adapter, _ = self.keyboard_runner()
+        original = runner.driver.execute_script.side_effect
+
+        def retina(script, target):
+            result = original(script, target)
+            if isinstance(result, dict):
+                result["devicePixelRatio"] = 2
+            return result
+
+        runner.driver.execute_script.side_effect = retina
+        runner.driver.get_window_rect.return_value = {
+            "x": 100, "y": 200, "width": 800, "height": 640,
+        }
+        adapter.content_origin.return_value = None
+        runner.press_native_key(NativeKey.ENTER, selector="[data-pt-agent-activity-toggle]")
+        adapter.window_stack_at_point.assert_called_once_with((200, 290))
+        adapter.post_mouse.assert_not_called()
+
     def test_native_keyboard_rejects_another_actors_window_before_focusing(self):
         from tooling.acceptance.drivers.native import NativeKey
         from tooling.acceptance.gates.agent.native_agent_runner import JourneyError
@@ -1064,6 +1728,453 @@ class AgentMinimumUsableChatRunnerTest(unittest.TestCase):
         self.assertIn("const toolCallVisible = () => Boolean(", journey)
 
 
+class CliNativeCommandApprovalTests(unittest.TestCase):
+    def setUp(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        self.owner = owner
+        self.runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        self.pending = {
+            "$typeName": "peers_touch.model.agent.v1.TurnDiagnosticToolFact",
+            "toolCallId": "native-original",
+            "attemptId": "attempt-original", "toolName": "native_command",
+            "executionOwner": 3, "status": 2, "approvalId": "approval-original",
+            "decisionRevision": "0", "approved": False,
+        }
+        self.approved = {
+            **self.pending, "status": 7, "decisionRevision": "1",
+            "approved": True, "decisionId": "decision-original",
+        }
+        self.runner.harness = mock.Mock()
+        self.runner.click_visible = mock.Mock()
+        self.runner.press_native_key = mock.Mock()
+        self.runner.wait_visible_element = mock.Mock()
+        self.runner.visible_element_state = mock.Mock(return_value={"visible": True})
+        self.runner._visible_web_element = mock.Mock(
+            return_value=(mock.Mock(), {"visible": True}),
+        )
+        self.runner.driver = mock.Mock()
+        self.runner.screenshots = {}
+        self.runner.station_readback = {}
+
+    def evidence(self, calls, **replay_changes):
+        return {"diagnostics": {"replay": {
+            "conversationId": "conversation-original", "turnId": "turn-original",
+            "toolCalls": calls, **replay_changes,
+        }}}
+
+    def approve(self):
+        return self.runner.approve_cli_native_command(
+            "conversation-original", "turn-original", "attempt-original",
+        )
+
+    def test_original_visible_decision_and_station_identity_are_preserved(self):
+        self.runner.harness.side_effect = [
+            self.evidence([self.pending]), self.evidence([self.approved]),
+        ]
+        result = self.approve()
+        self.assertEqual(result, {"pending": self.pending, "approved": self.approved})
+        self.runner.click_visible.assert_called_once_with(
+            '[data-pt-agent-tool-call="native-original"]'
+            '[data-pt-agent-tool-turn="turn-original"]'
+            ' [data-pt-agent-tool-decision="approve"]',
+            "approve the original CLI native command",
+        )
+        self.assertEqual(self.runner.harness.call_args_list, [
+            mock.call("getFoundationTurnEvidence", {
+                "conversationId": "conversation-original", "turnId": "turn-original",
+            }),
+        ] * 2)
+
+    def test_offscreen_pending_card_is_located_before_original_decision(self):
+        self.runner.harness.side_effect = [
+            self.evidence([self.pending]), self.evidence([self.approved]),
+        ]
+        card = ('[data-pt-agent-tool-call="native-original"]'
+                '[data-pt-agent-tool-turn="turn-original"]')
+
+        def rendered_after_navigation(selector, *, allow_scroll):
+            self.runner.harness.assert_called_once()
+            self.assertIn(selector, (card, f'{card} [data-pt-agent-tool-decision="approve"]'))
+            self.assertTrue(allow_scroll)
+            self.assertEqual(self.runner.press_native_key.call_args_list, [
+                mock.call(self.owner.NativeKey.END, selector=".pt-conversation-index-rail"),
+                mock.call(self.owner.NativeKey.ENTER, selector=".pt-conversation-index-rail"),
+            ])
+            self.runner.click_visible.assert_not_called()
+            return mock.Mock(), {"visible": True}
+
+        self.runner._visible_web_element.side_effect = rendered_after_navigation
+        self.assertEqual(self.approve()["approved"], self.approved)
+        self.assertEqual(self.runner._visible_web_element.call_args_list, [
+            mock.call(card, allow_scroll=True),
+            mock.call(f'{card} [data-pt-agent-tool-decision="approve"]', allow_scroll=True),
+        ])
+        self.runner.click_visible.assert_called_once_with(
+            f'{card} [data-pt-agent-tool-decision="approve"]',
+            "approve the original CLI native command",
+        )
+
+    def test_rendered_offscreen_open_decision_reaches_one_native_click_without_toggle(self):
+        self.runner.harness.side_effect = [
+            self.evidence([self.pending]), self.evidence([self.approved]),
+        ]
+        self.runner.visible_element_state.return_value = None
+        self.runner.wait_visible_element.side_effect = AssertionError(
+            "Viewport-only admission prevents native Element Click from scrolling",
+        )
+        self.assertEqual(self.approve(), {"pending": self.pending, "approved": self.approved})
+        self.runner.wait_visible_element.assert_not_called()
+        self.runner.visible_element_state.assert_not_called()
+        self.runner.click_visible.assert_called_once_with(
+            '[data-pt-agent-tool-call="native-original"]'
+            '[data-pt-agent-tool-turn="turn-original"]'
+            ' [data-pt-agent-tool-decision="approve"]',
+            "approve the original CLI native command",
+        )
+
+    def test_failed_navigation_never_clicks_or_consumes_the_decision(self):
+        self.runner.harness.return_value = self.evidence([self.pending])
+        original = self.owner.JourneyError("original request navigation unavailable")
+        self.runner.press_native_key.side_effect = original
+        with self.assertRaises(self.owner.JourneyError) as caught:
+            self.approve()
+        self.assertIs(caught.exception, original)
+        self.runner.harness.assert_called_once()
+        self.runner.wait_visible_element.assert_not_called()
+        self.runner._visible_web_element.assert_not_called()
+        self.runner.click_visible.assert_not_called()
+
+    def test_settled_original_call_is_refused_before_navigation(self):
+        self.runner.harness.return_value = self.evidence([self.approved])
+        with self.assertRaisesRegex(self.owner.JourneyError, "no longer pending"):
+            self.runner.approve_cli_native_command(
+                "conversation-original", "turn-original", "attempt-original",
+                tool_call_id="native-original",
+            )
+        self.runner.harness.assert_called_once()
+        self.runner.press_native_key.assert_not_called()
+        self.runner.wait_visible_element.assert_not_called()
+        self.runner._visible_web_element.assert_not_called()
+        self.runner.click_visible.assert_not_called()
+
+    def test_foreign_turn_attempt_and_owner_are_refused_before_click(self):
+        cases = [
+            self.evidence([self.pending], conversationId="foreign-conversation"),
+            self.evidence([self.pending], turnId="foreign-turn"),
+            *[self.evidence([{**self.pending, **change}]) for change in (
+                {"attemptId": "foreign-attempt"},
+                {"executionOwner": 1}, {"approvalId": ""}, {"toolCallId": ""},
+                {"decisionRevision": None},
+            )],
+            self.evidence([self.pending, self.pending]),
+        ]
+        for evidence in cases:
+            with self.subTest(evidence=evidence):
+                self.runner.harness.return_value = evidence
+                with self.assertRaises(self.owner.JourneyError):
+                    self.approve()
+                self.runner.press_native_key.assert_not_called()
+                self.runner.wait_visible_element.assert_not_called()
+                self.runner._visible_web_element.assert_not_called()
+                self.runner.click_visible.assert_not_called()
+
+    def test_changed_decision_cannot_be_reported_as_original_approval(self):
+        for change in (
+            {"approvalId": "foreign-approval"}, {"decisionRevision": "2"},
+            {"approved": False}, {"decisionId": ""},
+            {"toolName": "native_file_change"},
+        ):
+            with self.subTest(change=change):
+                self.runner.harness.side_effect = [
+                    self.evidence([self.pending]),
+                    self.evidence([{**self.approved, **change}]),
+                ]
+                with self.assertRaises(self.owner.JourneyError):
+                    self.approve()
+
+    def test_collapsed_original_card_is_opened_before_decision(self):
+        self.runner.visible_element_state.return_value = None
+        self.runner._visible_web_element.side_effect = [
+            (mock.Mock(), {"visible": True}), None,
+        ]
+        self.runner.harness.side_effect = [
+            self.evidence([self.pending]), self.evidence([self.approved]),
+        ]
+        self.approve()
+        self.assertEqual(self.runner.click_visible.call_args_list[0], mock.call(
+            '[data-pt-agent-tool-call="native-original"]'
+            '[data-pt-agent-tool-turn="turn-original"]'
+            ' [data-pt-agent-tool-call-toggle]',
+            "open original native command approval",
+        ))
+        self.assertEqual(self.runner.click_visible.call_count, 2)
+
+
+class CliNativeTaskApprovalTests(CliNativeCommandApprovalTests):
+    def snapshot(self, turn="turn-original", state="streaming"):
+        return {"operation": {
+            "conversationId": "conversation-original", "turnId": turn, "runState": state,
+        }, "assistant": {"turnId": turn}}
+
+    def task_evidence(self, calls, **changes):
+        result = self.evidence(calls, attempts=[{
+            "attemptId": "attempt-original", "turnId": "turn-original", "index": 1,
+        }])
+        result["diagnostics"]["replay"].update(changes)
+        return result
+
+    def finish(self):
+        return self.runner.wait_cli_native_task(
+            "conversation-original", "previous-turn",
+        )
+
+    def test_file_task_consumes_original_file_approval_before_terminal_read(self):
+        pending = {**self.pending, "toolName": "native_file_change"}
+        approved = {**self.approved, "toolName": "native_file_change"}
+        self.runner.runtime_snapshot = mock.Mock(side_effect=[
+            self.snapshot(), self.snapshot(state="completed"),
+        ])
+        self.runner.harness.side_effect = [
+            self.task_evidence([pending]),
+            self.evidence([pending]), self.evidence([approved]),
+        ]
+        self.runner.journey_evidence = {}
+        terminal = self.finish()
+        self.assertEqual(terminal["operation"]["runState"], "completed")
+        self.runner.click_visible.assert_called_once_with(
+            '[data-pt-agent-tool-call="native-original"]'
+            '[data-pt-agent-tool-turn="turn-original"]'
+            ' [data-pt-agent-tool-decision="approve"]',
+            "approve the original CLI native file change",
+        )
+        self.assertEqual(self.runner.journey_evidence["cliNativeTaskApprovals"][0]["approved"],
+                         approved)
+
+    def test_previous_completed_turn_does_not_complete_new_task(self):
+        self.runner.runtime_snapshot = mock.Mock(side_effect=[
+            self.snapshot("previous-turn", "completed"), self.snapshot(state="completed"),
+        ])
+        self.assertEqual(self.finish()["operation"]["turnId"], "turn-original")
+        self.runner.click_visible.assert_not_called()
+        self.runner.harness.assert_not_called()
+
+    def test_ended_attempt_waits_for_original_receiver_terminal_without_approval(self):
+        boundary = self.task_evidence([self.pending], attempts=[{
+            "attemptId": "attempt-original", "turnId": "turn-original", "index": 1,
+            "endedAt": "2026-12-05T14:36:06Z",
+        }])
+        self.runner.runtime_snapshot = mock.Mock(side_effect=[
+            self.snapshot(), self.snapshot(state="completed"),
+        ])
+        self.runner.harness.return_value = boundary
+        self.assertEqual(self.finish()["operation"]["turnId"], "turn-original")
+        self.runner.click_visible.assert_not_called()
+        self.runner.harness.assert_called_once()
+        captured = self.runner.station_readback["cliNativeTaskTerminalBoundary"]
+        self.assertEqual(captured["runtime"]["operation"]["runState"], "streaming")
+        self.assertEqual(captured["evidence"], boundary)
+
+    def test_ended_attempt_does_not_hide_receiver_failure(self):
+        self.runner.runtime_snapshot = mock.Mock(side_effect=[
+            self.snapshot(), self.snapshot(state="failed"),
+        ])
+        self.runner.harness.return_value = self.task_evidence([], attempts=[{
+            "attemptId": "attempt-original", "turnId": "turn-original", "index": 1,
+            "endedAt": "2026-12-05T14:36:06Z",
+        }])
+        with self.assertRaisesRegex(self.owner.JourneyError, "failed before completion"):
+            self.finish()
+        self.runner.click_visible.assert_not_called()
+
+    def test_ended_attempt_cannot_be_replaced_before_receiver_terminal(self):
+        self.runner.runtime_snapshot = mock.Mock(return_value=self.snapshot())
+        self.runner.harness.side_effect = [
+            self.task_evidence([], attempts=[{
+                "attemptId": attempt, "turnId": "turn-original", "index": index,
+                "endedAt": "2026-12-05T14:36:06Z",
+            }])
+            for index, attempt in ((1, "attempt-original"), (2, "attempt-replacement"))
+        ]
+        with self.assertRaisesRegex(self.owner.JourneyError, "replaced its original attempt"):
+            self.finish()
+        self.runner.click_visible.assert_not_called()
+
+    def test_duplicate_ended_attempts_remain_ambiguous(self):
+        self.runner.runtime_snapshot = mock.Mock(return_value=self.snapshot())
+        self.runner.harness.return_value = self.task_evidence([], attempts=[
+            {"attemptId": attempt, "turnId": "turn-original", "index": 1,
+             "endedAt": "2026-12-05T14:36:06Z"}
+            for attempt in ("attempt-original", "attempt-duplicate")
+        ])
+        with self.assertRaisesRegex(self.owner.JourneyError, "no unique"):
+            self.finish()
+        self.runner.click_visible.assert_not_called()
+
+    def test_settled_original_file_call_is_not_clicked_again(self):
+        pending = {**self.pending, "toolName": "native_file_change"}
+        approved = {**self.approved, "toolName": "native_file_change"}
+        self.runner.runtime_snapshot = mock.Mock(return_value=self.snapshot())
+        self.runner.harness.side_effect = [
+            self.task_evidence([pending]), self.evidence([approved]),
+        ]
+        with self.assertRaises(self.owner.JourneyError):
+            self.finish()
+        self.runner.click_visible.assert_not_called()
+
+    def test_foreign_current_turn_and_failed_task_are_refused(self):
+        for changed in (
+            {"operation": {**self.snapshot()["operation"], "conversationId": "foreign"}},
+            self.snapshot(state="failed"),
+            {**self.snapshot(state="completed"), "assistant": {"turnId": "foreign"}},
+        ):
+            with self.subTest(changed=changed):
+                self.runner.runtime_snapshot = mock.Mock(return_value=changed)
+                with self.assertRaises(self.owner.JourneyError):
+                    self.finish()
+                self.runner.click_visible.assert_not_called()
+
+    def test_foreign_attempt_owner_and_duplicate_pending_calls_are_refused(self):
+        cases = [
+            self.task_evidence([self.pending], conversationId="foreign"),
+            self.task_evidence([self.pending], attempts=[{
+                "attemptId": "foreign", "turnId": "foreign", "index": 1,
+            }]),
+            self.task_evidence([self.pending, self.pending]),
+            self.task_evidence([{**self.pending, "executionOwner": 1}]),
+        ]
+        for evidence in cases:
+            with self.subTest(evidence=evidence):
+                self.runner.runtime_snapshot = mock.Mock(return_value=self.snapshot())
+                self.runner.harness.return_value = evidence
+                with self.assertRaises(self.owner.JourneyError):
+                    self.finish()
+                self.runner.click_visible.assert_not_called()
+
+
+class CliNativeModelClickObservationTests(unittest.TestCase):
+    def runner(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.driver = mock.Mock()
+        runner.click_visible = mock.Mock()
+        runner.wait_visible_element = mock.Mock()
+        runner._visible_web_element = mock.Mock(return_value=(mock.Mock(), {"visible": True}))
+        runner.dom_evidence = {}
+        runner.driver.execute_script.side_effect = [
+            {"providerId": "A", "events": []},
+            {"providerId": "B", "events": [{"type": "click", "trusted": True}]},
+            {"providerId": "B", "events": [{"type": "click", "trusted": True}]},
+        ]
+        return runner
+
+    def test_original_click_precedes_send_and_keeps_observation(self):
+        runner = self.runner()
+        selector = '[data-pt-agent-model-provider="B"][data-pt-agent-model-id="model"]'
+
+        def send():
+            self.assertEqual(runner.click_visible.call_args_list, [
+                mock.call("[data-pt-agent-model-picker]", "model picker"),
+                mock.call(selector, "native CLI configuration B"),
+            ])
+            self.assertEqual(runner.driver.execute_script.call_count, 2)
+            return {"originalTurn": "completed"}
+
+        self.assertEqual(runner.with_cli_model_selection_native("B", "model", "B", send),
+                         {"originalTurn": "completed"})
+        observation = runner.dom_evidence["cliModelClicks"][0]
+        self.assertEqual(observation["before"]["providerId"], "A")
+        self.assertEqual(observation["afterClick"]["providerId"], "B")
+        self.assertEqual(observation["afterSend"]["providerId"], "B")
+
+    def test_rendered_offscreen_model_stays_with_original_click_scroll_owner(self):
+        runner = self.runner()
+        runner.with_cli_model_selection_native("B", "model", "B", lambda: {})
+        runner.wait_visible_element.assert_not_called()
+        runner._visible_web_element.assert_called_once_with(
+            '[data-pt-agent-model-provider="B"][data-pt-agent-model-id="model"]',
+            allow_scroll=True,
+        )
+
+    def test_unknown_click_is_not_replayed_and_never_sends(self):
+        runner = self.runner()
+        original = RuntimeError("unknown native click outcome")
+        runner.click_visible.side_effect = [None, original]
+        runner.driver.execute_script.side_effect = [{"events": []}, {"events": []}]
+        send = mock.Mock()
+        with self.assertRaises(RuntimeError) as caught:
+            runner.with_cli_model_selection_native("B", "model", "B", send)
+        self.assertIs(caught.exception, original)
+        self.assertEqual(runner.click_visible.call_count, 2)
+        self.assertEqual(runner.driver.execute_script.call_count, 2)
+        send.assert_not_called()
+
+    def test_failed_turn_keeps_observation_without_replacing_primary_error(self):
+        runner = self.runner()
+        original = RuntimeError("original binding mismatch")
+        runner.driver.execute_script.side_effect = [
+            {"events": []}, {"events": []}, OSError("diagnostics unavailable"),
+        ]
+        with self.assertRaises(RuntimeError) as caught:
+            runner.with_cli_model_selection_native("B", "model", "B",
+                                                  mock.Mock(side_effect=original))
+        self.assertIs(caught.exception, original)
+        self.assertEqual(runner.dom_evidence["cliModelClicks"][0]["diagnosticError"],
+                         "diagnostics unavailable")
+
+    def test_actual_observer_retains_trusted_miss_and_disposes_listeners(self):
+        runner = self.runner()
+        runner.with_cli_model_selection_native("B", "model", "B", lambda: {})
+        script = runner.driver.execute_script.call_args_list[0].args[0]
+        harness = r"""
+        const fs = require('fs');
+        const script = JSON.parse(fs.readFileSync(0, 'utf8')).script;
+        global.window = {};
+        const listeners = new Map();
+        const rect = {x: 20, y: 30, width: 100, height: 20};
+        const parent = {
+          tagName: 'UL', parentElement: null,
+          getAnimations: () => [{playState: 'running', currentTime: 12,
+            effect: {getComputedTiming: () => ({duration: 150})}}],
+        };
+        const target = {parentElement: parent, getBoundingClientRect: () => rect,
+          getAnimations: () => [], closest: () => ({className: 'menu-enter-active'})};
+        const picker = {dataset: {ptAgentSelectedProvider: 'A', ptAgentSelectedModel: 'model'},
+          getBoundingClientRect: () => rect};
+        global.document = {
+          querySelector: selector => selector === 'target' ? target : picker,
+          addEventListener: (type, listen) => listeners.set(type, listen),
+          removeEventListener: type => listeners.delete(type),
+        };
+        const before = new Function(script)('target');
+        const foreign = {tagName: 'BUTTON', getAttribute: () => null, closest: () => null};
+        listeners.get('click')({type: 'click', isTrusted: true, clientX: 15, clientY: 25,
+          target: foreign, composedPath: () => [foreign]});
+        const missed = window.__ptCliModelClick.read();
+        listeners.get('click')({type: 'click', isTrusted: true, clientX: 30, clientY: 40,
+          target: foreign, composedPath: () => [foreign, target]});
+        picker.dataset.ptAgentSelectedProvider = 'B';
+        const selected = window.__ptCliModelClick.read();
+        window.__ptCliModelClick.dispose();
+        process.stdout.write(JSON.stringify({before, missed, selected,
+          remaining: listeners.size, retained: Boolean(window.__ptCliModelClick)}));
+        """
+        result = subprocess.run(
+            ["node", "-e", harness], input=json.dumps({"script": script}),
+            text=True, capture_output=True, check=True, timeout=3,
+        )
+        observed = json.loads(result.stdout)
+        self.assertEqual(observed["before"]["animations"][0]["state"], "running")
+        self.assertEqual(observed["missed"]["providerId"], "A")
+        self.assertTrue(observed["missed"]["events"][0]["trusted"])
+        self.assertFalse(observed["missed"]["events"][0]["matched"])
+        self.assertEqual(observed["selected"]["providerId"], "B")
+        self.assertTrue(observed["selected"]["events"][1]["matched"])
+        self.assertEqual(observed["remaining"], 0)
+        self.assertFalse(observed["retained"])
+
+
 class AgentCliProviderPrimaryRunnerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -1075,6 +2186,151 @@ class AgentCliProviderPrimaryRunnerTest(unittest.TestCase):
         cls.matrix_bytes = CLI_MATRIX.read_bytes()
         cls.matrix = json.loads(cls.matrix_bytes)
 
+    def run_restart_readback(self, failure_stage=None):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        step = next(
+            node for node in ast.walk(ast.parse(self.source))
+            if isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Attribute)
+            and node.value.func.attr == "step"
+            and node.value.args
+            and isinstance(node.value.args[0], ast.Constant)
+            and node.value.args[0].value == "restore_station_conversation_after_restart"
+        )
+        function = ast.parse(
+            "def restore(self, agent_id, agent_name, conversation_id, turn_id, "
+            "assistant_message_id, assistant_content_hash, provider_id, model_id):\n"
+            "    pass\n"
+        )
+        function.body[0].body = [step, ast.Return(value=ast.Name(id="restored", ctx=ast.Load()))]
+        namespace = {}
+        exec(compile(ast.fix_missing_locations(function), str(RUNNER), "exec"), namespace)
+        identity = {
+            "agentId": "original-agent", "agentName": "original-agent-name",
+            "conversationId": "original-conversation", "turnId": "latest-turn",
+            "assistantMessageId": "latest-assistant", "assistantContentHash": "latest-hash",
+            "providerId": "original-provider", "modelId": "original-model",
+        }
+        state = {"opened": False, "destination": "first", "mounted": "first"}
+        failure = owner.JourneyError("original restore failure")
+        receiver = {"station": identity, "receiver": {"visible": True}}
+        actions = []
+
+        def harness(method, payload, **options):
+            if method == "openCliProviderConversation":
+                actions.append("open")
+                if failure_stage == "open":
+                    raise failure
+                self.assertEqual(payload, {
+                    key: identity[key] for key in ("agentId", "agentName", "conversationId")
+                })
+                state["opened"] = True
+                return {"visible": True}
+            self.assertEqual(method, "restoreCliProviderPrimary")
+            actions.append("readback")
+            if failure_stage == "readback":
+                raise failure
+            self.assertEqual(payload, identity)
+            self.assertEqual(options, {"timeout": 120})
+            if not state["opened"] or state["mounted"] != "latest":
+                raise owner.JourneyError("latest restored row is outside the virtualized viewport")
+            return receiver
+
+        def key(value, *, selector):
+            self.assertTrue(state["opened"])
+            self.assertEqual(selector, ".pt-conversation-index-rail")
+            stage = "end" if value == owner.NativeKey.END else "enter"
+            actions.append(stage)
+            if failure_stage == stage:
+                raise failure
+            if value == owner.NativeKey.END:
+                state["destination"] = "latest"
+            else:
+                self.assertEqual(value, owner.NativeKey.ENTER)
+                state["mounted"] = state["destination"]
+
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.harness = mock.Mock(side_effect=harness)
+        runner.press_native_key = mock.Mock(side_effect=key)
+        runner.step = lambda label, action: action()
+        if failure_stage:
+            with self.assertRaises(owner.JourneyError) as caught:
+                namespace["restore"](runner, *identity.values())
+            self.assertIs(caught.exception, failure)
+            self.assertEqual(actions, ["open", "end", "enter", "readback"][
+                :["open", "end", "enter", "readback"].index(failure_stage) + 1
+            ])
+        else:
+            self.assertIs(namespace["restore"](runner, *identity.values()), receiver)
+
+    def test_restart_reveals_latest_original_reply_before_unchanged_readback(self):
+        self.run_restart_readback()
+
+    def test_restart_navigation_and_readback_failures_preserve_original_error(self):
+        for stage in ("open", "end", "enter", "readback"):
+            with self.subTest(stage=stage):
+                self.run_restart_readback(stage)
+
+    def test_session_end_waits_for_original_deleted_state(self) -> None:
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.station_readback = {}
+        active = {
+            "committed": True, "settled": False,
+            "conversation": {"conversation_id": "original", "status": "active"},
+        }
+        deleted = {
+            **active, "conversation": {"conversation_id": "original", "status": "deleted"},
+        }
+        runner.harness = mock.Mock(side_effect=[active, deleted])
+
+        def wait(predicate, description, **options):
+            self.assertEqual(options, {"timeout": 20})
+            self.assertIsNone(predicate())
+            return predicate()
+
+        with mock.patch.object(owner, "wait_until", side_effect=wait):
+            self.assertIs(runner.wait_cli_session_commit("operation-original", "delete"), deleted)
+        observed = runner.station_readback["cliTurnlessSessionEndCommitReadback"]
+        self.assertIs(observed["initial"], active)
+        self.assertIs(observed["latest"], deleted)
+        self.assertEqual(observed["readCount"], 2)
+        self.assertEqual(runner.harness.call_args_list, [
+            mock.call("readCliProviderSessionOperation", {"operationId": "operation-original"}),
+        ] * 2)
+
+    def test_missing_session_end_commit_retains_rejected_original_state(self) -> None:
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.station_readback = {}
+        active = {
+            "committed": True, "settled": True,
+            "conversation": {"conversation_id": "original", "status": "active"},
+        }
+        runner.harness = mock.Mock(return_value=active)
+        failure = owner.JourneyError("original commit timeout")
+
+        def wait(predicate, description, **options):
+            self.assertEqual(options, {"timeout": 20})
+            self.assertIsNone(predicate())
+            raise failure
+
+        with mock.patch.object(owner, "wait_until", side_effect=wait):
+            with self.assertRaises(owner.JourneyError) as caught:
+                runner.wait_cli_session_commit("operation-original", "delete")
+        self.assertIs(caught.exception, failure)
+        observed = runner.station_readback["cliTurnlessSessionEndCommitReadback"]
+        self.assertIs(observed["initial"], active)
+        self.assertIs(observed["latest"], active)
+        self.assertTrue(observed["latest"]["settled"])
+        runner.harness.assert_called_once_with(
+            "readCliProviderSessionOperation", {"operationId": "operation-original"},
+        )
+
     def test_cli_provider_dispatches_without_http_provider_configuration(
         self,
     ) -> None:
@@ -1082,7 +2338,7 @@ class AgentCliProviderPrimaryRunnerTest(unittest.TestCase):
             '"cli-provider": "agent-cli-provider-primary-native-e2e"',
             self.source,
         )
-        self.assertIn('CLI_PROVIDER_PROFILE = "two"', self.source)
+        self.assertIn('CLI_PROVIDER_PROFILE = os.environ.get("PT_ACCEPTANCE_APPROVED_PROFILE", "one")', self.source)
         self.assertIn('"minimum-usable-chat",', self.source)
         self.assertIn("runner.run_cli_provider()", self.source)
 
@@ -1094,7 +2350,12 @@ class AgentCliProviderPrimaryRunnerTest(unittest.TestCase):
             "send_stream_and_persist",
             "restart_native_client",
             "restore_station_conversation_after_restart",
-            "typed_failure_without_fabricated_completion",
+            "create_native_cli_configuration",
+            "type_cli_input_native",
+            "send_cli_input_native",
+            "switch_cli_a_to_b_native",
+            "switch_cli_b_back_to_a_native",
+            "reject_revoked_selection_without_fabricated_completion",
             "cleanup_cli_provider_fixture",
         ):
             with self.subTest(step=step):
@@ -1111,7 +2372,7 @@ class AgentCliProviderPrimaryRunnerTest(unittest.TestCase):
         self.assertIn("cleanupCliProviderPrimaryResidue", self.source)
         self.assertIn('"agent.cli-provider.stream.delta-observed"', journey)
         self.assertIn('"agent.cli-provider.restart.restored"', journey)
-        self.assertIn('"agent.cli-provider.failure.typed-visible"', journey)
+        self.assertIn('"agent.cli-provider.revocation.catalog-excluded"', journey)
         self.assertIn(
             '"agent.cli-provider.failure.no-fabricated-completion"',
             journey,
@@ -1120,8 +2381,17 @@ class AgentCliProviderPrimaryRunnerTest(unittest.TestCase):
         self.assertIn('prepared_station.get("messageCount", -1)', journey)
         self.assertNotIn('get("messageCount") or -1', journey)
         self.assertNotIn("PT_AGENT_PROVIDER_API_KEY", journey)
-        self.assertIn("CLI_FAILURE_PROVIDER_ID = 'codex-cli'", self.harness_source)
-        self.assertIn("cli_binary_missing", self.harness_source)
+        preparation = self.harness_source.split(
+            "async function prepareCliProviderPrimaryJourney", 1,
+        )[1].split("type CliObservedEvent", 1)[0]
+        self.assertIn("api.listAvailableModels()", preparation)
+        self.assertIn("execution_selection: selection", preparation)
+        self.assertNotIn("api.getProvider(", preparation)
+        execution = self.harness_source.split(
+            "async function executeCliProviderPrimaryTurn", 1,
+        )[1].split("async function executeCliProviderFailureJourney", 1)[0]
+        self.assertNotIn("sendMessage(", execution)
+        self.assertIn("external_runtime_delta", execution)
 
     def test_state_preserving_restart_does_not_require_the_initial_route(
         self,
@@ -1148,7 +2418,43 @@ class AgentCliProviderPrimaryRunnerTest(unittest.TestCase):
         self.assertIn("thinkingMode: 'auto'", preparation)
         self.assertNotIn("thinkingMode: 'disabled'", preparation)
 
-    def test_cli_provider_failure_fixture_cleans_all_stale_residue_first(
+    def test_turnless_hook_approval_uses_hook_wire_owner_and_original_identity(self) -> None:
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        source = ast.parse(self.source)
+        assertion = next(
+            node for node in ast.walk(source)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name) and node.func.id == "require"
+            and len(node.args) == 2 and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value == (
+                "Session approval invented a Turn or changed the original execution owner"
+            )
+        )
+        expression = compile(ast.Expression(assertion.args[0]), str(RUNNER), "eval")
+        pending = {
+            "turnId": "", "attemptId": "", "sessionId": "original-conversation",
+            "toolCall": {"executionOwner": "station", "approvalId": "original-approval"},
+        }
+
+        def check(value):
+            owner.require(eval(expression, {
+                "pending": value, "target_conversation": "original-conversation",
+            }), assertion.args[1].value)
+
+        check(pending)
+        for change in (
+            {"turnId": "invented-turn"},
+            {"attemptId": "invented-attempt"},
+            {"sessionId": "another-conversation"},
+            {"toolCall": {"executionOwner": 1, "approvalId": "original-approval"}},
+            {"toolCall": {"executionOwner": "native_agent", "approvalId": "original-approval"}},
+            {"toolCall": {"executionOwner": "station", "approvalId": ""}},
+        ):
+            with self.subTest(change=change), self.assertRaises(owner.JourneyError):
+                check({**pending, **change})
+
+    def test_cli_provider_revocation_and_cleanup_preserve_unowned_state(
         self,
     ) -> None:
         failure = self.harness_source.split(
@@ -1158,15 +2464,11 @@ class AgentCliProviderPrimaryRunnerTest(unittest.TestCase):
             "async function restoreCliProviderPrimaryJourney",
             1,
         )[0]
-        self.assertLess(
-            failure.index("cleanupCliProviderPrimaryResidue("),
-            failure.index("api.getProvider(CLI_FAILURE_PROVIDER_ID)"),
-        )
-        self.assertIn("sampleId,\n    priorSelection,", failure)
-        self.assertIn(
-            "agent.acceptance.cliFailureFixtureCleanupFailed",
-            failure,
-        )
+        self.assertIn("catalog.models.some", failure)
+        self.assertIn("api.updateAgentConversation(", failure)
+        self.assertIn("JSON.stringify(after.messages) !== JSON.stringify(before.messages)", failure)
+        self.assertNotIn("api.updateProvider(", failure)
+        self.assertNotIn("api.addModel(", failure)
 
         cleanup = self.harness_source.split(
             "async function cleanupCliProviderPrimaryResidue",
@@ -1175,22 +2477,24 @@ class AgentCliProviderPrimaryRunnerTest(unittest.TestCase):
             "export function installAcceptanceHarness",
             1,
         )[0]
-        self.assertIn("const prefix = 'cli-primary-'", cleanup)
+        self.assertIn("const prefix = `cli-primary-${sampleId}-`", cleanup)
         self.assertIn("candidate.name !== preservedAgentName", cleanup)
-        self.assertIn(
-            "model.id.startsWith('acceptance-missing-')",
-            cleanup,
-        )
-        self.assertIn(
-            "if (Number(provider.version ?? 0) > 0)",
-            cleanup,
-        )
-        self.assertNotIn("ownsFailureModel", cleanup)
+        self.assertNotIn("api.deleteProvider(", cleanup)
+        self.assertNotIn("api.deleteModel(", cleanup)
+        self.assertLess(cleanup.index("clearCliProviderFixtureHookSelection(agent.id)"),
+                        cleanup.index("api.listAgentConversations(agent.id"))
+        hook_cleanup = self.harness_source.split(
+            "async function clearCliProviderFixtureHookSelection", 1,
+        )[1].split("async function cleanupCliProviderPrimaryJourney", 1)[0]
+        self.assertIn("agent.name.startsWith('cli-primary-cli-')", hook_cleanup)
+        self.assertIn("agentHooksApi.select", hook_cleanup)
+        self.assertIn("BigInt(agent.hookAgentVersion)", hook_cleanup)
+        self.assertIn("inheritGlobal: false, hookIds: []", hook_cleanup)
 
     def test_cli_provider_gate_and_reviewed_matrix_are_identical(self) -> None:
         self.assertEqual(self.gate["argv"], self.matrix["command_argv"])
         self.assertEqual(self.gate["environment"], self.matrix["environment"])
-        self.assertEqual(self.matrix["runtime"]["profile"], "two")
+        self.assertEqual(self.matrix["runtime"]["profile"], "selected-reviewed-profile")
         self.assertEqual(
             self.gate["runtime_matrix"],
             {
@@ -1207,6 +2511,258 @@ class AgentCliProviderPrimaryRunnerTest(unittest.TestCase):
             self.gate["required_artifact_roles"],
             ["receiver-dom", "station-readback", "cleanup"],
         )
+
+
+class NativeCLIReviewPersistenceTests(unittest.TestCase):
+    def read_proof(self, *, record_id="original-record", auxiliary=1, source_review="review-1",
+                   target_id="default", tamper_snapshot=False, skill_action="create",
+                   fixture_name="minimal-cli", mutate_snapshot=None, duration_seconds=1,
+                   actions_taken=None, error_reason=None, evidence=None):
+        import sqlite3
+        from contextlib import closing
+        from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
+        from google.protobuf.json_format import ParseDict
+        from tooling.acceptance.gates.agent.native_agent_runner import AgentNativeJourney
+        from tooling.acceptance.gates.agent.runtime_snapshot_integrity import runtime_snapshot_hash
+
+        with tempfile.TemporaryDirectory() as temporary:
+            run_root = Path(temporary)
+            descriptor_path = run_root / "schema.pb"
+            compiler = shutil.which("protoc")
+            self.assertIsNotNone(compiler, "The original schema requires the official protoc compiler")
+            subprocess.run([
+                compiler, f"--proto_path={ROOT / 'model'}",
+                f"--proto_path={Path(compiler).resolve().parent.parent / 'include'}",
+                "--include_imports", f"--descriptor_set_out={descriptor_path}", "domain/agent/agent.proto",
+            ], cwd=ROOT, check=True, capture_output=True, timeout=30)
+            pool = descriptor_pool.DescriptorPool()
+            for descriptor in descriptor_pb2.FileDescriptorSet.FromString(descriptor_path.read_bytes()).file:
+                pool.Add(descriptor)
+            snapshot_type = message_factory.GetMessageClass(
+                pool.FindMessageTypeByName("peers_touch.model.agent.v1.RuntimeSnapshot"),
+            )
+            fixtures = json.loads((ROOT / "apps/station/app/subserver/agent/service/testdata/runtime-snapshot-hash.json").read_text())
+            fixture = next(item for item in fixtures if item["name"] == fixture_name)
+            snapshot = ParseDict(fixture["snapshot"], snapshot_type())
+            self.assertEqual(runtime_snapshot_hash(snapshot), fixture["hash"])
+            snapshot.provider_record_id = record_id
+            snapshot.provider_config_version = "7"
+            snapshot.execution_selection.kind = 2
+            snapshot.execution_selection.record_id = record_id
+            snapshot.execution_selection.target_id = target_id
+            expected_hash = runtime_snapshot_hash(snapshot)
+            if mutate_snapshot is not None:
+                mutate_snapshot(snapshot)
+            stored = snapshot.SerializeToString(deterministic=True) + (b"\0" if tamper_snapshot else b"")
+            database_path = run_root / "station.db"
+            with closing(sqlite3.connect(database_path)) as database:
+                database.executescript("""
+                    CREATE TABLE agent_conversations(id, agent_id, actor_ptid);
+                    CREATE TABLE agent_turns(id, conversation_id, agent_id, provider_attempt_count,
+                        provider_continuation_count, provider_retry_count, provider_auxiliary_count);
+                    CREATE TABLE agent_turn_attempts(id, turn_id, attempt_index, runtime_snapshot, runtime_snapshot_hash);
+                    CREATE TABLE agent_reviews(id, turn_id, conversation_id, agent_id, credential_id,
+                        actions_taken, error_reason, triggered_at, completed_at);
+                    CREATE TABLE agent_memories(id, agent_id, source, source_turn_id, source_review_id);
+                """)
+                database.execute("INSERT INTO agent_conversations VALUES(?,?,?)", ("topic", "agent", "actor"))
+                database.execute("INSERT INTO agent_turns VALUES(?,?,?,?,?,?,?)",
+                                 ("turn", "topic", "agent", 1 + auxiliary, 1, 0, auxiliary))
+                database.execute("INSERT INTO agent_turn_attempts VALUES(?,?,?,?,?)",
+                                 ("attempt", "turn", 1, stored, expected_hash))
+                database.execute("INSERT INTO agent_reviews VALUES(?,?,?,?,?,?,?,?,?)", (
+                    "review-1", "turn", "topic", "agent", record_id,
+                    actions_taken if actions_taken is not None else json.dumps([
+                        "m1: memory({\"action\":\"add\"})",
+                        "s1: skill_manage(" + json.dumps({"action": skill_action}) + ")",
+                    ]), error_reason,
+                    "2026-12-05T04:00:00+00:00",
+                    f"2026-12-05T04:{duration_seconds // 60:02d}:{duration_seconds % 60:02d}+00:00",
+                ))
+                database.execute("INSERT INTO agent_memories VALUES(?,?,?,?,?)",
+                                 ("memory", "agent", "review", "turn", source_review))
+                database.commit()
+            runner = AgentNativeJourney.__new__(AgentNativeJourney)
+            runner.journey_evidence = evidence if evidence is not None else {}
+            runner.run_root, runner.station_url, runner.approved_profile = run_root, "owned-station", "owned-profile"
+            runner.actor_ptid = "actor"
+            runner.runtime_manifest = {"source": {"workspaceDigest": "sha256:fixture"}}
+            with mock.patch(
+                "tooling.acceptance.fixtures.chat_native_reset.acceptance_station_environment",
+                return_value={"PT_ACCEPTANCE_LOCAL_DATABASE": str(database_path)},
+            ), mock.patch(
+                "tooling.acceptance.fixtures.chat_native_reset.verify_disposable_station_runtime",
+                return_value={"runtimeKind": "local-source", "workspaceDigest": "sha256:fixture",
+                              "environment": "owned-profile", "commit": "original"},
+            ):
+                try:
+                    proof = runner.read_cli_review_persistence(
+                        "agent", "topic", {"recordId": "original-record", "configVersion": "7", "targetId": "default"},
+                    )
+                finally:
+                    with closing(sqlite3.connect(database_path)) as database:
+                        self.assertEqual(database.execute("SELECT runtime_snapshot FROM agent_turn_attempts").fetchone()[0],
+                                         stored)
+            return proof
+
+    def test_original_schema_snapshot_and_review_memory_sources_are_read_without_mutation(self):
+        proof = self.read_proof()
+        self.assertEqual(proof["reviews"][0]["recordId"], "original-record")
+        self.assertEqual(proof["reviews"][0]["configVersion"], "7")
+        self.assertEqual(proof["reviews"][0]["providerAuxiliaryCount"], 1)
+        self.assertEqual(proof["memories"][0]["source_review_id"], proof["reviews"][0]["reviewId"])
+
+    def test_another_cli_configuration_cannot_prove_the_selected_review(self):
+        with self.assertRaisesRegex(RuntimeError, "substituted its source executor"):
+            self.read_proof(record_id="other-record")
+        with self.assertRaisesRegex(RuntimeError, "substituted its source executor"):
+            self.read_proof(target_id="another-target")
+
+    def test_auxiliary_debit_and_source_review_must_match_the_original_record(self):
+        with self.assertRaisesRegex(RuntimeError, "shared auxiliary budget once"):
+            self.read_proof(auxiliary=2)
+        with self.assertRaisesRegex(RuntimeError, "original Memory sources are absent"):
+            self.read_proof(source_review="unrelated-review")
+
+    def test_snapshot_tampering_cannot_be_read_as_current_review_proof(self):
+        with self.assertRaisesRegex(RuntimeError, "snapshot integrity mismatch"):
+            self.read_proof(tamper_snapshot=True)
+        for field, value in (
+            ("provider_adapter_version", "changed"), ("provider_runtime_kind", "http"),
+            ("thinking_mode", "disabled"), ("external_session_epoch", 2),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, "snapshot integrity mismatch"):
+                self.read_proof(mutate_snapshot=lambda snapshot: setattr(snapshot, field, value))
+
+    def test_complete_production_snapshot_retains_its_original_integrity(self):
+        self.assertTrue(self.read_proof(fixture_name="complete-cli")["reviews"])
+        for field in ("capabilities", "budget", "tool_approval_recovery", "hook_snapshot"):
+            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, "snapshot integrity mismatch"):
+                self.read_proof(fixture_name="complete-cli",
+                                mutate_snapshot=lambda snapshot: snapshot.ClearField(field))
+
+    def test_present_default_messages_match_the_production_hash(self):
+        self.assertTrue(self.read_proof(fixture_name="present-default-messages")["reviews"])
+
+    def test_review_deadline_remains_bounded(self):
+        with self.assertRaisesRegex(RuntimeError, "120-second execution"):
+            self.read_proof(duration_seconds=126)
+
+    def test_skill_list_cannot_prove_a_native_review_mutation(self):
+        with self.assertRaisesRegex(RuntimeError, "did not create or update a Skill"):
+            self.read_proof(skill_action="list")
+        self.assertTrue(self.read_proof(skill_action="patch")["reviews"])
+
+    def test_failed_tool_metadata_survives_assertion_without_private_arguments(self):
+        evidence = {}
+        actions = json.dumps([
+            'm1: memory({"action":"add","content":"private-memory"})',
+            's1: skill_manage({"action":"create","content":"private-skill"}) [error]',
+            'private-call-id: private-tool({"secret":"private-argument"})',
+        ])
+        with self.assertRaisesRegex(RuntimeError, "persisted a failed tool result"):
+            self.read_proof(actions_taken=actions, evidence=evidence)
+        diagnostic = evidence["cliReview"]["persistenceDiagnostic"]
+        self.assertEqual(diagnostic["reviews"][0]["tools"], [
+            {"name": "memory", "isError": False},
+            {"name": "skill_manage", "isError": True},
+            {"name": "unknown", "isError": False},
+        ])
+        self.assertEqual(diagnostic["reviews"][0]["providerAuxiliaryCount"], 1)
+        self.assertEqual(diagnostic["memories"][0]["source_review_id"], "review-1")
+        self.assertNotIn("private-", json.dumps(evidence))
+
+    def test_error_reason_and_malformed_actions_are_not_exported(self):
+        for actions, reason, error_type in (
+            ("private-malformed-json", None, json.JSONDecodeError),
+            (None, "private-provider-error", RuntimeError),
+        ):
+            with self.subTest(actions=actions, reason=reason):
+                evidence = {}
+                with self.assertRaises(error_type):
+                    self.read_proof(actions_taken=actions, error_reason=reason, evidence=evidence)
+                row = evidence["cliReview"]["persistenceDiagnostic"]["reviews"][0]
+                self.assertEqual(row["errorReasonPresent"], bool(reason))
+                self.assertEqual(row["actionsValid"], actions is None)
+                self.assertNotIn("private-", json.dumps(evidence))
+
+    def test_successful_proof_exports_tools_without_original_argument_values(self):
+        evidence = {}
+        proof = self.read_proof(actions_taken=json.dumps([
+            'm1: memory({"action":"add","content":"private-memory"})',
+            's1: skill_manage({"action":"create","content":"private-skill"})',
+        ]), evidence=evidence)
+        self.assertEqual(proof["reviews"][0]["tools"], [
+            {"name": "memory", "isError": False}, {"name": "skill_manage", "isError": False},
+        ])
+        self.assertNotIn("private-", json.dumps({"proof": proof, "evidence": evidence}))
+
+
+class NativeCLIReviewGrowthObservationTests(unittest.TestCase):
+    def test_failed_wait_retains_last_actual_growth_without_changing_failure(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        before = {"snapshot": {"totalReviews": 0}, "skills": [], "memories": []}
+        no_actions = {"snapshot": {"totalReviews": 1}, "skills": [], "memories": []}
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.journey_evidence = {}
+        runner.harness = mock.Mock(return_value=no_actions)
+        diagnostic_error = OSError("private-diagnostic-error")
+        runner.read_cli_review_persistence = mock.Mock(side_effect=diagnostic_error)
+        original = RuntimeError("original Review timeout")
+
+        def wait(predicate, description, timeout):
+            self.assertEqual(timeout, 150)
+            self.assertIsNone(predicate())
+            raise original
+
+        with mock.patch.object(owner, "wait_until", side_effect=wait):
+            with self.assertRaises(RuntimeError) as caught:
+                runner.wait_cli_review_growth("agent", "topic", before, [], {"recordId": "original"})
+        self.assertIs(caught.exception, original)
+        evidence = runner.journey_evidence["cliReview"]
+        self.assertIs(evidence["before"], before)
+        self.assertIs(evidence["after"], no_actions)
+        self.assertEqual(evidence["state"], "failed")
+        runner.read_cli_review_persistence.assert_called_once_with(
+            "agent", "topic", {"recordId": "original"},
+        )
+        self.assertEqual(evidence["persistenceFailure"], {"type": "OSError"})
+        self.assertNotIn("private-", json.dumps(evidence))
+
+    def test_failed_growth_keeps_original_error_when_persistence_read_succeeds(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.journey_evidence = {}
+        proof = {"reviews": [{"reviewId": "original-review"}]}
+        runner.read_cli_review_persistence = mock.Mock(return_value=proof)
+        original = owner.JourneyError("original growth failure")
+        with mock.patch.object(owner, "wait_until", side_effect=original):
+            with self.assertRaises(owner.JourneyError) as caught:
+                runner.wait_cli_review_growth("agent", "topic", {}, [], {})
+        self.assertIs(caught.exception, original)
+        self.assertIs(runner.journey_evidence["cliReview"]["persistence"], proof)
+        self.assertEqual(runner.journey_evidence["cliReview"]["state"], "failed")
+
+    def test_review_and_memory_without_skill_remain_pending_until_all_original_oracles_pass(self):
+        from tooling.acceptance.gates.agent import native_agent_runner as owner
+
+        before = {"snapshot": {"totalReviews": 0}, "skills": [], "memories": []}
+        memory_only = {"snapshot": {"totalReviews": 1}, "skills": [],
+                       "memories": [{"source": "review", "sourceTurnId": "original-turn"}]}
+        after = {**memory_only, "skills": [{"id": "original-skill"}]}
+        runner = owner.AgentNativeJourney.__new__(owner.AgentNativeJourney)
+        runner.journey_evidence = {}
+        runner.harness = mock.Mock(side_effect=[memory_only, after])
+
+        def wait(predicate, description, timeout):
+            self.assertIsNone(predicate())
+            return predicate()
+
+        with mock.patch.object(owner, "wait_until", side_effect=wait):
+            self.assertIs(runner.wait_cli_review_growth("agent", "topic", before, [], {}), after)
+        self.assertEqual(runner.journey_evidence["cliReview"]["state"], "passed")
 
 
 if __name__ == "__main__":

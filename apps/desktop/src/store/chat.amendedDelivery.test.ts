@@ -13,6 +13,9 @@ beforeEach(() => {
   useChatStore.setState({ currentSessionKey: conversationId });
   useAgentStore.setState({
     selectedAgent: 'assistant',
+    defaultProviderId: 'provider-1',
+    defaultModel: 'model-1',
+    availableModels: [{ id: 'model-1', provider_id: 'provider-1', enabled: true } as never],
     agents: [{ id: 'agent-1', name: 'assistant', provider: 'provider-1', model: 'model-1' } as never],
   });
 });

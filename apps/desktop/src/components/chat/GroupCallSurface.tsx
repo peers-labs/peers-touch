@@ -290,6 +290,12 @@ export function GroupCallSurface() {
         </div>
       </div>
 
+      {snapshot.state === 'failed' && snapshot.errorCode === 'permission' && (
+        <p className="sc-gcall__error" role="alert">
+          {t('chat.social.call.mediaDenied')}
+        </p>
+      )}
+
       {displayMode === 'compact' && snapshot.participants.length > 0 ? (
         <div className="sc-gcall__badges">
           {snapshot.participants.slice(0, 4).map((participant) => (

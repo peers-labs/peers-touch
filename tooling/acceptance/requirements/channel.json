@@ -1,0 +1,788 @@
+{
+  "schemaVersion": "1.0",
+  "domain": "channel",
+  "importedAt": "2026-12-10",
+  "requirements": [
+    {
+      "id": "requirement.channel.lark-opening-account-preflight",
+      "title": "开通前置：真实账号/可管理应用读取、切号选择失效与应用认证能力检查",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "opening-account-preflight",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "账号前置流程须观察真实账号和可管理应用的读取。",
+        "切换账号后之前的选择失效。",
+        "检查具体应用认证能力。",
+        "普通用户界面不收集 PSM、TSP 区域或运行环境参数。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-service-identity-deployment-proof",
+      "title": "服务运行身份由飞书插件提供，登录成功不代证服务身份已部署或 App ID 审批完成",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "opening-service-identity",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "服务运行身份由飞书插件提供，Station 转发检查投影。",
+        "登录成功不能代证服务身份已经部署或 App ID 绑定审批已经完成。",
+        "已有 App ID／Secret 的直接连接保持可用。",
+        "这部分修订仍为 UNPROVEN。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j01-j02-once-delivery-redelivery-restart",
+      "title": "LARK-J01/J02 并发重投与进程重启下接收者只获得一次结果",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J01",
+          "doc": "acceptance-matrix.md"
+        },
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J02",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "并发重投与进程重启时，接收者只获得一次同任务结果。",
+        "人为制造投递故障后只重试已有结果。",
+        "模型与副作用执行数不增长。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
+      "title": "LARK-J03-J07 空白新增 Dialog、扫码建身份与取消/过期/失败/审批可恢复",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J03",
+          "doc": "acceptance-matrix.md"
+        },
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J04",
+          "doc": "acceptance-matrix.md"
+        },
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J05",
+          "doc": "acceptance-matrix.md"
+        },
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J06",
+          "doc": "acceptance-matrix.md"
+        },
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J07",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "从 Settings → Channels → Lark 的空白新增 Dialog 开始。",
+        "扫码建立应用身份与消息能力，Agent 在连接详情按需配置。",
+        "取消、过期、失败和外部平台审批均可恢复。",
+        "不要求配置头像或消息使用方式。",
+        "失败后不得新增第二应用、覆盖当前连接或丢失合法凭据。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-selfbuilt-validation-replacement-intl",
+      "title": "自带应用先校验后替换确认，国际版独立账号/区域 API/WS 验证",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J03",
+          "doc": "acceptance-matrix.md"
+        },
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J07",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "自带应用先校验身份、消息、事件和权限，修复后由用户确认替换。",
+        "国际版独立验证，使用自己的账号和区域 API/WS。",
+        "不能用飞书测试代证国际版。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-jauth-four-combo-secret-assertion",
+      "title": "LARK-JAUTH 新建/已有应用 × Secret/Client Assertion 四种组合真实验证",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-JAUTH",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "新建／已有应用分别验证 App Secret 和 Client Assertion，四种组合均检查实际应用身份、API 与消息长连接。",
+        "Secret 不进入客户端持久化或日志。",
+        "Assertion 不要求输入 Secret 或短期 token。",
+        "四种组合的真实生产接入均仍 UNPROVEN，原型状态测试与模拟操作只作交互证据。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-jauth-runtime-failure-recovery",
+      "title": "LARK-JAUTH 身份缺失/TSP 未绑定/权限不足/过期/重启的恢复与不静默切换",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-JAUTH",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "运行身份缺失、TSP 未绑定、权限不足、身份过期与服务重启分别验证恢复。",
+        "失败保留 App ID。",
+        "重试不重复创建应用、不静默切换认证。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-jauth-ui-geometry-480-panel",
+      "title": "LARK-JAUTH 认证面板几何对称、480×480 母面板与跨阶段帧稳定",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "ux-layout",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-JAUTH",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "对称性以分段宽度差 ≤2px、同列字段轴线和 16px 间隔实测；明暗色与窄窗口独立检查。",
+        "同一视口切换新建／已有应用及两种认证时，逐帧核对外框 x/y/width/height 和标题、Tab、footer 位置，变化均 ≤1px。",
+        "补充校验／错误后不得推走底部动作，超长内容仍可在内部滚动到末尾。",
+        "登录、账号读取、应用来源、认证方式、进度、失败和完成共用受公共视口上限约束的 480×480px 母面板，不因阶段推进改变尺寸。",
+        "二维码辅助卡片在宽窗口与母面板顶底对齐；窄窗口覆盖同一边界并可返回原表单。",
+        "账号读取失败时，后续应用选择、创建和权限步骤必须仍为未执行。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-jauth-detail-replace-retry-job",
+      "title": "LARK-JAUTH 详情替换保留 binding、审批轮询停止、原 job 重试与并发保存一次",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-JAUTH",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "详情替换入口须提交修改后的 App ID、平台与认证方式，保持原 binding ID 和业务配置。",
+        "改动任何认证字段后不得复用旧检查结果。",
+        "等待管理员审批时停止轮询，显式重试仍使用原 job ID 与 App ID。",
+        "并发保存只能提交一次，保存失败保留本轮输入。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-jauth-migration-credential-rpc",
+      "title": "LARK-JAUTH 认证迁移的插件进程判定与 Station 凭据 RPC 最小返回",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-JAUTH",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "认证迁移需检查真实插件进程的策略判定、校验、临时连接关闭和运行身份变化。",
+        "Station 的凭据 RPC 仅返回 Secret 或身份引用，不得返回断言或代理 token。",
+        "公开 Secret 插件与可选 TSP 插件分别构建；公开版本不要求 PSM 或私有 SDK。",
+        "本地 SDK 和进程测试只证明实现边界，实际 TSP 取证仍须真实服务身份。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-account-recovery-encrypted-revalidation",
+      "title": "LARK 账号按用户加密保存、重启后台重验、过期不复活与切号删除",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-JAUTH",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "账号恢复须检查按用户加密保存。",
+        "重开与服务重启后的后台重新验证。",
+        "过期不复活。",
+        "切换账号删除保存值。",
+        "关闭应用任务不清除有效登录。",
+        "重新读取账号须按企业域名修正任务平台与默认消息 API，同时保持真实管理后台 Cookie 和 CSRF 来源。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-avatar-brand-upload-lifecycle",
+      "title": "Lark 头像区分账号/Bot/品牌及上传与替换失败保留",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-JAUTH",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "头像须区分账号、Bot 与平台品牌。",
+        "新建上传、非法输入保留、已有应用只读、任务重试与重启、替换失败保留和成功刷新分别检查。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-hosted-version-publish-approval",
+      "title": "托管应用新版本发布保留范围、管理员审批同 job 重试与版本身份保护",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-JAUTH",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "托管应用存在旧在线版本时仍须发布新配置，并保留原可见范围与排除名单。",
+        "缺失发布范围信息时不得提交新版本。",
+        "独立管理员审批本次版本后重试，同一 job、App ID 与版本 ID 进入就绪，配置写入、创建版本和提交次数均不增加。",
+        "Station 重启后也沿用该版本。",
+        "其他版本在线不能代证本次审批；版本丢失或仍为草稿时禁止另建；保存版本身份失败时禁止提交。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j08-agent-preference-readback",
+      "title": "LARK-J08 当前 Agent 与会话级 Agent 偏好生命周期读回一致",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J08",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "当前 Agent 与会话级 Agent 偏好分别验证。",
+        "创建、编辑、暂停、恢复、删除、刷新和重启后读取一致。",
+        "缺模型或运行时的 Agent 不能显示可执行。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j08m-multi-connection-isolation",
+      "title": "LARK-J08M 至少两个连接的名单/默认切换与配置不串写",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J08M",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "连续创建至少两个 Lark 连接；名单、详情、默认切换、暂停、恢复和删除均读回一致。",
+        "分别在两个连接中设置 Agent、会话偏好、自动化、个人授权和测试投递。",
+        "切换与异步完成后不得串写。",
+        "扫码与已有应用新增都必须追加，替换只影响当前连接。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j09-screenshot-fact-model-read",
+      "title": "LARK-J09 真实截图具体事实被模型回答且附件准入完整",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J09",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "发送包含具体事实的真实截图，模型回答该事实。",
+        "核对下载、附件准入、模型消费和接收者内容。",
+        "仅包含 image key、空附件或资源编号判失败。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j10-file-post-quote-forward",
+      "title": "LARK-J10 文件/post/引用/合并转发逐类输入与可打开产物",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "media",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J10",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "实际文件、post、引用、合并转发逐类输入。",
+        "文件解析保留来源，生成文档/图片/文件可由接收者打开检查。",
+        "未知类型如实提示限制。",
+        "支持类型逐项登记，不推断音频、视频或贴纸能力。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j11-j12-streaming-card-terminal",
+      "title": "LARK-J11/J12 流式卡片、限流退避、终态优先与重复操作幂等",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J11",
+          "doc": "acceptance-matrix.md"
+        },
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J12",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "实际流式卡片、限流退避、终态优先、降级回复。",
+        "覆盖用户询问、批准、拒绝、取消、重试、反馈、重复点击、过期和撤权。",
+        "旧更新不能覆盖终态。",
+        "重复操作不能重复工具执行。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j13-j15-group-scope-isolation",
+      "title": "LARK-J13-J15 私聊/群/@/目录/话题隔离、防循环与上下文回补权限",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J13",
+          "doc": "acceptance-matrix.md"
+        },
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J14",
+          "doc": "acceptance-matrix.md"
+        },
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J15",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "真实私聊、群聊、@、目录、主线/话题隔离、会话 Agent 偏好、防循环和上下文回补。",
+        "这些是自然消息场景，不需要在 Settings 选择“使用方式”。",
+        "两个群、两个话题、两个用户分别放入独有事实，回答不能跨范围泄漏。",
+        "成员身份、个人资料权限、成员移出、回补权限失效与恢复逐风险取证。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j16-oauth-revocation-failclosed",
+      "title": "LARK-J16 两请求人 OAuth 增权/过期/重授/撤销与撤权后失败关闭",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J16",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "两请求人分别 OAuth、按需增权、过期、重新授权和确认撤销。",
+        "界面读回实际账号身份。",
+        "Bot token 不代替用户 token；旧卡片和工具动作在撤权后失败关闭。",
+        "当前 Client Assertion 绑定的个人授权入口尚不支持；检查应观察明确拒绝且原状态未变。",
+        "不能把机器人 API／长连接的通过当作个人 OAuth 通过。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j17-doc-contacts-read-permission",
+      "title": "LARK-J17 文档/wiki/云盘/联系人读取预览的同资料不同权限结果",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J17",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "文档 / wiki / 云盘 / 联系人读取和预览。",
+        "用户 A 能读、B 无权的同一资料必须产生不同的真实结果。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j18a-doc-create-edit-approval",
+      "title": "LARK-J18A 文档创建/编辑的预览、批准、拒绝与产物读回",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J18A",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "文档创建/编辑含预览、批准、拒绝和产物读回。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j18b-drive-write-move",
+      "title": "LARK-J18B 云盘写入/移动的真实目标、副作用与可打开结果",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J18B",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "云盘写入/移动等动作含实际目标、副作用与可打开结果。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j18c-tool-action-reference-split",
+      "title": "LARK-J18C 完整参考工具清单逐动作拆分与独立接收者断言",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J18C",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "按完整参考工具清单继续拆分；每种动作具来源、分发、scope、请求人身份、副作用、执行链和独立接收者断言。",
+        "CLI 支持的命令族、OAuth scope 和可完成的用户动作不能混为同一清单。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j19-automation-lifecycle",
+      "title": "LARK-J19 自动化触发条件/动作/接收方全生命周期与撤权暂停",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J19",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "每个自动化保存触发条件、动作、Agent、接收方和最近投递结果。",
+        "创建、编辑、试运行、暂停、恢复、删除、实际事件、文档评论、定时、主动通知、过窗、故障与取消在同一生命周期验证。",
+        "撤权后依赖个人资料的自动化暂停。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-j20-step-delivery-redacted-export",
+      "title": "LARK-J20 步骤/事件/投递/插件恢复与脱敏导出无第二实现路径",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "LARK-J20",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "步骤、事件、投递、插件恢复与脱敏导出。",
+        "消费者切换后没有第二实现路径。",
+        "秘密不能出现在证据和 UI。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-source-resource-suite-binding",
+      "title": "Lark 验收源身份绑定、真实资源清单与 Suite 复用/授权 Profile 条件",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "runtime-conditions",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "源身份关联 root、HEAD、未提交内容摘要、构建产物和运行实例。",
+        "真实资源至少包含飞书和国际版账号、两个用户、两个群、图片/文件和个人资料。",
+        "缺少资源只阻塞相关 Journey，不填假 PASS。",
+        "Suite scope 复用构建、服务、账户和登录；场景只 attach 和操作自身数据。",
+        "部署和共享资源操作须使用已授权 profile，不能临时启动另一个 Station。"
+      ]
+    },
+    {
+      "id": "requirement.channel.lark-ui-prototype-matrix",
+      "title": "Lark UI 原型检查矩阵与 i18n/多连接运行时未覆盖记录",
+      "domain": "channel",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "ux-layout",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "lark-matrix",
+          "id": "ui-prototype-checks",
+          "doc": "acceptance-matrix.md"
+        }
+      ],
+      "assertions": [
+        "全局 Settings 入口、多连接名单、选中详情、对象名单、编辑器、窄窗口、焦点返回和刷新恢复。",
+        "会话偏好验证创建/编辑/暂停/恢复/删除和草稿恢复；自动化额外验证试运行与最近结果。",
+        "OAuth 验证授权中、身份读回、过期、重连和撤权；已有应用验证空值拒绝、缺失能力修复、新增连接和确认替换。",
+        "测试消息验证接收人、文本、发送、送达、失败和重试。",
+        "连接级操作验证新增、默认、暂停、恢复、删除默认后的提升、打开会话和活动诊断。",
+        "截图由实际渲染取得并打开检查；普通模式不要求插件路径、API Key 或执行器配置。",
+        "i18n、生产多连接运行时和工作扩展未覆盖状态保持明确记录，不能由一幅截图代证。"
+      ]
+    }
+  ]
+}

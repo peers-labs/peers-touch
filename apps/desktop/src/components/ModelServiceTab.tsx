@@ -8,6 +8,7 @@ import { Brain } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAgentStore } from '../store/agent';
 import { useActiveProviderSlice } from './settings/useActiveSettingsStores';
+import { resolveTopicModelSelection } from '../utils/topicModelSelection';
 
 import { notifyError } from '../ui/feedback';
 
@@ -17,9 +18,13 @@ export function ModelServiceTab() {
     runtimeDefault: s.runtimeDefault, setRuntimeDefault: s.setRuntimeDefault,
     defaultStatus: s.defaultStatus, defaultSaving: s.defaultSaving, loadRuntimeDefault: s.loadRuntimeDefault,
   }));
-  const ref = runtimeDefault
-    ? { provider: runtimeDefault.providerId, model: runtimeDefault.modelId } : undefined;
   const availableModels = useAgentStore((state) => state.availableModels);
+  const selection = runtimeDefault ? resolveTopicModelSelection(
+    availableModels, '', '', runtimeDefault.modelId, runtimeDefault.providerId,
+    undefined, runtimeDefault.executionSelection,
+  ) : undefined;
+  const ref = selection
+    ? { provider: selection.providerId, model: selection.modelId } : undefined;
   const models = useMemo(() => availableModels.filter(
     (model) => model.enabled && (!model.type || model.type === 'chat'),
   ), [availableModels]);
@@ -42,9 +47,9 @@ export function ModelServiceTab() {
   }
 
   const noModels = models.length === 0;
-  const isInvalid = ref?.model && !models.some(
+  const isInvalid = Boolean(selection?.unavailableReason) || (ref?.model && !models.some(
     (model) => model.provider_id === ref.provider && model.id === ref.model,
-  );
+  ));
 
   return (
     <SettingsContainer>
@@ -78,7 +83,7 @@ export function ModelServiceTab() {
                   models={models}
                   allowClear={false}
                   showWarning={!!isInvalid}
-                  style={{ width: 280, maxWidth: '100%' }}
+                  style={{ width: 320, maxWidth: '100%' }}
                   disabled={noModels || defaultSaving || defaultStatus !== 'ready'}
                 />
               {isInvalid && (

@@ -100,6 +100,19 @@ test('supports an explicit isolated machine Dev root', () => {
   }
 });
 
+test('Station reset paths require a normalized target origin and exact fixture scope', () => {
+  const reset = (url, scope = 'fixture') =>
+    machineLeasePath('station.reset', scope, '/home/tester', url);
+  assert.equal(reset('HTTP://EXAMPLE.COM:80/'), reset('http://example.com'));
+  assert.notEqual(reset('http://example.com:18080'), reset('http://example.com:18081'));
+  assert.notEqual(reset('http://example.com'), reset('https://example.com'));
+  assert.notEqual(reset('http://example.com'), reset('http://other.example.com'));
+  assert.notEqual(reset('http://example.com'), reset('http://example.com', 'other'));
+  assert.throws(() => reset(undefined));
+  assert.throws(() => reset('file:///tmp/station'));
+  assert.throws(() => reset('http://user:password@example.com'));
+});
+
 test('rejects runtime names that can escape the workspace root', () => {
   assert.throws(() => workspaceRuntimePath('../outside'), /Invalid workspace runtime name/);
   assert.throws(() => workspaceRuntimePath('/absolute'), /Invalid workspace runtime name/);

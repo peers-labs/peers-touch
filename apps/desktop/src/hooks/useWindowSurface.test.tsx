@@ -96,9 +96,9 @@ it('mounts the destination only after native confirmation and retains the ring t
   const ring = document.getElementById('pt-boot-ring');
   await render('resuming');
   await render('ready');
-  await paint();
   expect(native.ready).toHaveBeenCalledExactlyOnceWith(false);
   expect(native.auth).not.toHaveBeenCalled();
+  expect(frames.size).toBe(0);
   expect(document.querySelector('[data-destination]')).toBeNull();
   await act(async () => settle({ surface: 'ready' }));
   expect(document.querySelector('[data-destination="ready"]')).not.toBeNull();
@@ -107,6 +107,20 @@ it('mounts the destination only after native confirmation and retains the ring t
   await paint();
   expect(document.getElementById('pt-boot-fallback')?.hasAttribute('data-hidden')).toBe(true);
   expect(document.getElementById('pt-boot-ring')).toBe(ring);
+});
+
+it('retains loading when destination paint stalls after native confirmation', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await render('onboarding');
+  expect(native.auth).toHaveBeenCalledExactlyOnceWith(false);
+  expect(document.querySelector('[data-destination="auth"]')).not.toBeNull();
+  expect(document.getElementById('pt-boot-fallback')?.hasAttribute('data-hidden')).toBe(false);
+  await act(async () => vi.advanceTimersByTime(2001));
+  expect(window.__PT_BOOT_ERROR__).toHaveBeenCalledWith(
+    'Window painting paused; retry when the window is visible.',
+  );
+  expect(document.getElementById('pt-boot-fallback')?.hasAttribute('data-hidden')).toBe(false);
+  expect(frames.size).toBe(0);
 });
 
 it('ignores an interrupted native completion and reuses the same loading node for logout', async () => {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"gorm.io/gorm"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/catalog"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
@@ -27,6 +28,16 @@ type RuntimeAdmissionResolver struct {
 	managedBin    func() string
 }
 
+// Transaction callers retain the complete admission rules and catalog while
+// reading Provider, model and grant authority on their already-held connection.
+func (r *RuntimeAdmissionResolver) withDB(db *gorm.DB) *RuntimeAdmissionResolver {
+	bound := *r
+	providers, models := *r.providers, *r.models
+	providers.db, models.db = db, db
+	bound.providers, bound.models = &providers, &models
+	return &bound
+}
+
 func (r *RuntimeAdmissionResolver) SetManagedBin(resolve func() string) {
 	r.managedBin = resolve
 }
@@ -35,6 +46,7 @@ func (r *RuntimeAdmissionResolver) SetRuntimeModelCatalog(
 	runtimeModels *RuntimeModelCatalog,
 ) {
 	r.runtimeModels = runtimeModels
+	r.providers.runtimeModels = runtimeModels
 }
 
 func NewRuntimeAdmissionResolver(
@@ -61,20 +73,27 @@ type AdmissionSnapshot struct {
 	ProviderID                    string
 	ModelID                       string
 	ProviderConfigVersion         string
+	ProviderRecordID              string
+	ProviderAdapterVersion        string
+	ProviderRuntimeKind           string
 	ProviderConnectionFingerprint string
+	ExecutionSelection            *model.ExecutionSelection
 	Capabilities                  *model.RuntimeCapabilitySnapshot
 	Budget                        *model.RuntimeBudget
 }
 
 type ResolvedAvailableModel struct {
-	ID            string
-	ProviderID    string
-	ProviderName  string
-	DisplayName   string
-	Type          string
-	Enabled       bool
-	ContextWindow int32
-	Capabilities  map[string]bool
+	ID                 string
+	ProviderID         string
+	ProviderName       string
+	DisplayName        string
+	Type               string
+	Enabled            bool
+	ContextWindow      int32
+	Capabilities       map[string]bool
+	ExecutionSelection *model.ExecutionSelection
+	HookEvents         []string
+	BlockingHookEvents []string
 }
 
 func (r *RuntimeAdmissionResolver) ListAvailableModels(
@@ -89,7 +108,7 @@ func (r *RuntimeAdmissionResolver) ListAvailableModels(
 	var result []ResolvedAvailableModel
 	for i := range userProviders {
 		userMatch := &userProviders[i]
-		allowed, err := r.providers.CanUse(ctx, actorPTID, userMatch, "")
+		allowed, err := r.providers.canListModels(ctx, actorPTID, userMatch)
 		if err != nil {
 			return nil, err
 		}
@@ -112,14 +131,20 @@ func (r *RuntimeAdmissionResolver) ListAvailableModels(
 		if !catalogProviderAdvertised(cp) || !r.CatalogProviderAvailable(cp) {
 			continue
 		}
-		credentialOwner := userMatch
-		if userMatch.BackendProviderID != "" {
-			credentialOwner, err = r.providers.CLIBackend(ctx, userMatch)
+		if !admitProvider(cp, userMatch) {
+			continue
+		}
+		hookEvents, blockingHookEvents := agentHookCatalogEvents(userMatch)
+		if userMatch.RuntimeKind == providerRuntimeCLI {
+			choices, err := r.listNativeChoices(ctx, actorPTID, userMatch, &cp)
 			if err != nil {
 				return nil, err
 			}
-		}
-		if !admitProvider(cp, credentialOwner) {
+			for i := range choices {
+				choices[i].HookEvents = append([]string(nil), hookEvents...)
+				choices[i].BlockingHookEvents = append([]string(nil), blockingHookEvents...)
+			}
+			result = append(result, choices...)
 			continue
 		}
 		hidden := parseHiddenModels(func() string {
@@ -136,9 +161,6 @@ func (r *RuntimeAdmissionResolver) ListAvailableModels(
 				fmt.Sprintf("failed to load model capability source for provider %q", cp.ID),
 				err,
 			)
-		}
-		if userMatch.BackendProviderID != "" {
-			dbModels = nil
 		}
 		effectiveModels, err := ResolveEffectiveProviderModels(&cp, dbModels, hidden)
 		if err != nil {
@@ -162,15 +184,22 @@ func (r *RuntimeAdmissionResolver) ListAvailableModels(
 			if !allowed {
 				continue
 			}
+			selection := &model.ExecutionSelection{
+				Kind:     model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_MODEL,
+				RecordId: userMatch.ID, ModelId: effectiveModel.ID,
+			}
 			result = append(result, ResolvedAvailableModel{
-				ID:            effectiveModel.ID,
-				ProviderID:    cp.ID,
-				ProviderName:  cp.Name,
-				DisplayName:   effectiveModel.DisplayName,
-				Type:          effectiveModel.Type,
-				Enabled:       effectiveModel.Enabled,
-				ContextWindow: int32(effectiveModel.ContextWindow),
-				Capabilities:  effectiveModel.Capabilities,
+				ID:                 effectiveModel.ID,
+				ProviderID:         cp.ID,
+				ProviderName:       cp.Name,
+				DisplayName:        effectiveModel.DisplayName,
+				Type:               effectiveModel.Type,
+				Enabled:            effectiveModel.Enabled,
+				ContextWindow:      int32(effectiveModel.ContextWindow),
+				Capabilities:       effectiveModel.Capabilities,
+				ExecutionSelection: selection,
+				HookEvents:         append([]string(nil), hookEvents...),
+				BlockingHookEvents: append([]string(nil), blockingHookEvents...),
 			})
 		}
 	}
@@ -195,27 +224,27 @@ func (r *RuntimeAdmissionResolver) Resolve(
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
 			"provider_id is required", nil)
 	}
-	if strings.TrimSpace(modelID) == "" {
-		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
-			"model_id is required", nil)
-	}
-
 	userMatch, err := r.providers.ResolveForActor(ctx, actorPTID, providerID, modelID)
 	if err != nil {
 		return nil, err
 	}
+	return r.resolveRecord(ctx, actorPTID, userMatch, modelID)
+}
 
+func (r *RuntimeAdmissionResolver) resolveRecord(
+	ctx context.Context, actorPTID string, userMatch *persistence.AgentProvider, modelID string,
+) (*AdmissionSnapshot, error) {
+	if userMatch.RuntimeKind == providerRuntimeCLI {
+		return r.resolveNativeCLI(ctx, actorPTID, userMatch, modelID)
+	}
+	providerID := userMatch.Name
+	if strings.TrimSpace(modelID) == "" {
+		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+			"model_id is required for a model execution", nil)
+	}
 	cp, err := r.providers.effectiveProviderCatalog(ctx, userMatch, r.runtimeModels)
 	if err != nil {
 		return nil, err
-	}
-	if userMatch.RuntimeKind == providerRuntimeCLI {
-		if cp == nil {
-			return nil, errcode.NewRuntimeUnavailable("direct_model", "cli_adapter_not_registered")
-		}
-		if _, err := readProviderRuntimeConfig(cp, userMatch); err != nil {
-			return nil, err
-		}
 	}
 	if cp == nil && userMatch == nil {
 		return nil, errcode.New(errcode.AgentProviderDisabled, http.StatusBadRequest,
@@ -252,18 +281,10 @@ func (r *RuntimeAdmissionResolver) Resolve(
 		)
 	}
 
-	credentialOwner := userMatch
-	if userMatch.BackendProviderID != "" {
-		credentialOwner, err = r.providers.CLIBackend(ctx, userMatch)
-		if err != nil {
-			return nil, err
-		}
-	}
 	if cp != nil {
 		requiresAPIKey := cp.ShowAPIKey == nil || *cp.ShowAPIKey
 		if requiresAPIKey {
-			key, keyErr := providerCredentialAPIKey(credentialOwner)
-			if keyErr != nil || key == "" {
+			if !providerCredentialReady(userMatch) {
 				return nil, errcode.NewProviderCredentialMissing(providerID)
 			}
 		}
@@ -278,9 +299,6 @@ func (r *RuntimeAdmissionResolver) Resolve(
 	if err != nil {
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
 			"failed to load model capability source", err)
-	}
-	if userMatch.BackendProviderID != "" {
-		dbModels = nil
 	}
 	for i := range dbModels {
 		if dbModels[i].ModelID == modelID {
@@ -314,7 +332,7 @@ func (r *RuntimeAdmissionResolver) Resolve(
 				break
 			}
 		}
-		if !modelEnabled && userMatch.BackendProviderID == "" {
+		if !modelEnabled {
 			if databaseMatch != nil {
 				modelEnabled = true
 				contextWindow = int32(databaseMatch.ContextWindow)
@@ -346,7 +364,11 @@ func (r *RuntimeAdmissionResolver) Resolve(
 			fmt.Sprintf("model %q has no valid context window", modelID), nil)
 	}
 
-	facts, err := resolveModelCapabilityFacts(catalogMatch, databaseMatch)
+	catalogProviderID := providerID
+	if cp != nil {
+		catalogProviderID = cp.ID
+	}
+	facts, err := resolveModelCapabilityFacts(catalogProviderID, catalogMatch, databaseMatch)
 	if err != nil {
 		return nil, errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
 			fmt.Sprintf("model %q capability metadata is invalid", modelID), err)
@@ -364,14 +386,6 @@ func (r *RuntimeAdmissionResolver) Resolve(
 	if err != nil {
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
 			"failed to hash runtime capability source", err)
-	}
-	if userMatch.BackendProviderID != "" {
-		hash, err := canonicalJSONHash(map[string]any{"profileSource": sourceVersion,
-			"backendID": credentialOwner.ID, "backendVersion": credentialOwner.Version})
-		if err != nil {
-			return nil, err
-		}
-		sourceVersion = "cap-src-" + hash
 	}
 	observedAt := time.Now().UTC()
 	if r.now != nil {
@@ -415,6 +429,10 @@ func (r *RuntimeAdmissionResolver) Resolve(
 		return nil, errcode.New(errcode.AgentInvalidSourceState, http.StatusConflict,
 			"failed to anchor effective provider connection", err)
 	}
+	selection := &model.ExecutionSelection{
+		Kind:     model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_MODEL,
+		RecordId: userMatch.ID, ModelId: modelID,
+	}
 
 	return &AdmissionSnapshot{
 		SnapshotID:                    snapshotID,
@@ -423,7 +441,11 @@ func (r *RuntimeAdmissionResolver) Resolve(
 		ProviderID:                    providerID,
 		ModelID:                       modelID,
 		ProviderConfigVersion:         providerConfigVersion,
+		ProviderRecordID:              userMatch.ID,
+		ProviderAdapterVersion:        providerAdapterVersion(userMatch.Protocol),
+		ProviderRuntimeKind:           userMatch.RuntimeKind,
 		ProviderConnectionFingerprint: connectionFingerprint,
+		ExecutionSelection:            selection,
 		Capabilities:                  capabilities,
 		Budget:                        budget,
 	}, nil
@@ -431,7 +453,7 @@ func (r *RuntimeAdmissionResolver) Resolve(
 
 func runtimeKindForUnavailableProvider(providerRuntimeKind string) string {
 	switch strings.ToLower(strings.TrimSpace(providerRuntimeKind)) {
-	case "external", "external-agent", "external_agent":
+	case "cli", "external", "external-agent", "external_agent":
 		return "external_agent"
 	default:
 		return "direct_model"
@@ -463,19 +485,54 @@ var runtimeCapabilityIDs = []string{
 	"local-bridge",
 }
 
+// resolveModelCapabilityFacts builds the authoritative capability facts for a
+// selected model. Source precedence (highest last):
+//  1. Optimistic chat default: text in/out and image input. Unknown and
+//     endpoint models are assumed multimodal; the real provider API remains the
+//     final arbiter, so an unsupported modality fails at request time instead
+//     of being a stale client-side block.
+//  2. Bundled normalized capability snapshot (catalog.ResolveBundledCapabilities),
+//     which gives known families their verified modality/feature set, including
+//     explicit text-only negatives. This replaces the hand-maintained
+//     `capabilities:` lists embedded in providers.default.yaml for admission.
+//  3. Database CapabilitiesJSON operator overrides, which may enable or disable
+//     any fact and always win.
 func resolveModelCapabilityFacts(
+	providerID string,
 	catalogModel *catalog.CatalogModel,
 	databaseModel *persistence.AgentModel,
 ) (runtimeCapabilityFacts, error) {
 	facts := runtimeCapabilityFacts{
 		"text-input":  true,
 		"text-output": true,
+		"image-input": true,
 	}
 	if catalogModel != nil {
+		// Dynamic capability projection from adapter/provider-plugin/native
+		// directory models. The embedded YAML no longer authors these lists
+		// (yaml:"-"), so this only carries runtime-discovered capabilities.
 		for _, name := range catalogModel.Capabilities {
 			if capabilityID := normalizeRuntimeCapabilityID(name); capabilityID != "" {
 				facts[capabilityID] = true
 			}
+		}
+		// The normalized bundled snapshot is the sole catalog-derived
+		// authority for builtin model families. It corrects stale modality
+		// lists (including explicit text-only negatives) and supplies the
+		// verified feature set. Models absent from the snapshot keep the
+		// optimistic default plus any dynamic projection above.
+		if bundled := catalog.ResolveBundledCapabilities(
+			providerID, catalogModel.ID, catalogModel.DisplayName,
+		); bundled != nil {
+			facts = runtimeCapabilityFacts{}
+			for _, name := range bundled {
+				if capabilityID := normalizeRuntimeCapabilityID(name); capabilityID != "" {
+					facts[capabilityID] = true
+				}
+			}
+			// Chat models always support text; never let a snapshot omit it.
+			facts["text-input"] = true
+			facts["text-output"] = true
 		}
 		if strings.TrimSpace(catalogModel.ThinkingControl) != "" {
 			facts["reasoning"] = true
@@ -594,6 +651,9 @@ func runtimeCapabilitySourceVersion(
 	}
 	if databaseProvider != nil {
 		payload["providerVersion"] = databaseProvider.Version
+		if adapter, ok := providerAdapters.resolve(databaseProvider.Protocol); ok {
+			payload["adapterVersion"] = adapter.version
+		}
 	}
 	if databaseModel != nil {
 		payload["databaseModel"] = map[string]interface{}{
@@ -777,6 +837,14 @@ func CatalogProviderAvailable(cp catalog.CatalogProvider) bool {
 }
 
 func catalogProviderAvailable(cp catalog.CatalogProvider, pathEntries []string) bool {
+	if strings.HasPrefix(cp.Protocol, "plugin:") {
+		if cp.RuntimeKind == providerRuntimeCLI {
+			_, ok := runtimeAdapters.resolve(cp.Protocol)
+			return ok
+		}
+		adapter, ok := providerAdapters.resolve(cp.Protocol)
+		return ok && adapter.runtimeKind == cp.RuntimeKind
+	}
 	if strings.EqualFold(strings.TrimSpace(cp.RuntimeKind), providerRuntimeCLI) ||
 		strings.EqualFold(strings.TrimSpace(cp.Protocol), providerRuntimeCLI) {
 		return providercli.VerifyCliBinaryFor(cp.CLIArgv, pathEntries).Available
@@ -814,15 +882,19 @@ func (r *RuntimeAdmissionResolver) ProviderRuntimeAvailable(
 // for the declared runtime and protocol in the active product profile.
 func ProviderRuntimeAdvertised(runtimeKind, protocol string) bool {
 	switch strings.ToLower(strings.TrimSpace(runtimeKind)) {
-	case "", "http":
-		switch strings.ToLower(strings.TrimSpace(protocol)) {
-		case "openai-compatible", "openai", "anthropic", "ollama":
-			return true
-		default:
-			return false
-		}
 	case "cli":
-		return strings.EqualFold(strings.TrimSpace(protocol), "cli")
+		if protocol == providerRuntimeCLI {
+			return true
+		}
+		_, ok := runtimeAdapters.resolve(protocol)
+		return ok
+	case "", "http":
+		adapter, ok := providerAdapters.resolve(protocol)
+		kind := strings.ToLower(strings.TrimSpace(runtimeKind))
+		if kind == "" {
+			kind = "http"
+		}
+		return ok && adapter.runtimeKind == kind
 	case "external", "external-agent", "external_agent":
 		return strings.EqualFold(
 			strings.TrimSpace(protocol),
@@ -869,7 +941,7 @@ func resolvedRuntimeKind(
 			protocol = databaseProvider.Protocol
 		}
 	}
-	if isExternalRuntime(runtimeKind, protocol) {
+	if runtimeKind == providerRuntimeCLI || isExternalRuntime(runtimeKind, protocol) {
 		return model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT
 	}
 	return model.RuntimeKind_RUNTIME_KIND_DIRECT_MODEL
@@ -890,8 +962,7 @@ func admitProvider(cp catalog.CatalogProvider, userMatch *persistence.AgentProvi
 	if !ProviderCredentialConfigured(userMatch) {
 		return false
 	}
-	key, err := providerCredentialAPIKey(userMatch)
-	return err == nil && strings.TrimSpace(key) != ""
+	return providerCredentialReady(userMatch)
 }
 
 func admitCatalogModel(m catalog.CatalogModel, hidden []string) bool {

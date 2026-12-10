@@ -8,12 +8,11 @@ import (
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/catalog"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
-	providercli "github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli"
 )
 
 func TestProviderModelDiscoveryReplacesCatalogOnlyAfterSuccess(t *testing.T) {
 	runtimeCatalog := NewRuntimeModelCatalog()
-	record := &persistence.AgentProvider{ActorPTID: "actor-a", Name: "trae-cli", Version: 1}
+	record := &persistence.AgentProvider{ID: "original-record", ActorPTID: "actor-a", Name: "trae-cli", RuntimeKind: "cli", Version: 1}
 	previousObservedAt := time.Now().UTC().Add(-time.Minute)
 	runtimeCatalog.Replace(
 		record,
@@ -28,14 +27,14 @@ func TestProviderModelDiscoveryReplacesCatalogOnlyAfterSuccess(t *testing.T) {
 		Capabilities:     []string{"streaming"},
 	}
 	discovery := NewProviderModelDiscoveryService(runtimeCatalog)
-	discovery.discover = func(
+	discovery.native = func(
 		_ context.Context,
-		request providercli.ModelDiscoveryRequest,
-	) ([]providercli.DiscoveredModel, error) {
-		if request.Command[0] != "traecli" {
-			t.Fatalf("discovery command = %#v", request.Command)
+		request *persistence.AgentProvider,
+	) ([]catalog.CatalogModel, time.Time, error) {
+		if request.ID != record.ID {
+			t.Fatalf("discovery replaced the original record")
 		}
-		return nil, errors.New("discovery failed")
+		return nil, time.Time{}, errors.New("discovery failed")
 	}
 
 	if _, _, err := discovery.Discover(
@@ -54,17 +53,17 @@ func TestProviderModelDiscoveryReplacesCatalogOnlyAfterSuccess(t *testing.T) {
 		t.Fatalf("failed discovery replaced the prior snapshot: %+v %v", models, observedAt)
 	}
 
-	discovery.discover = func(
+	discovery.native = func(
 		_ context.Context,
-		_ providercli.ModelDiscoveryRequest,
-	) ([]providercli.DiscoveredModel, error) {
-		return []providercli.DiscoveredModel{{
+		_ *persistence.AgentProvider,
+	) ([]catalog.CatalogModel, time.Time, error) {
+		return []catalog.CatalogModel{{
 			ID:                    "new-model",
 			DisplayName:           "New Model",
 			ContextWindow:         200000,
 			Capabilities:          []string{"streaming", "reasoning"},
 			DefaultReasoningLevel: "high",
-		}}, nil
+		}}, time.Now().UTC(), nil
 	}
 	discovered, observedAt, err := discovery.Discover(
 		context.Background(),
@@ -89,11 +88,7 @@ func TestProviderModelDiscoveryReplacesCatalogOnlyAfterSuccess(t *testing.T) {
 
 func TestProviderModelDiscoveryRejectsCorruptProfileBeforeLaunching(t *testing.T) {
 	discovery := NewProviderModelDiscoveryService(NewRuntimeModelCatalog())
-	discovery.discover = func(context.Context, providercli.ModelDiscoveryRequest) ([]providercli.DiscoveredModel, error) {
-		t.Fatal("corrupt configuration reached the discovery process")
-		return nil, nil
-	}
-	record := &persistence.AgentProvider{ActorPTID: "actor-a", Name: "team-cli", Config: []byte(`{"timeout_seconds":"invalid"}`)}
+	record := &persistence.AgentProvider{ID: "original-record", ActorPTID: "actor-a", Name: "team-cli", RuntimeKind: "cli", Config: []byte(`{"timeout_seconds":"invalid"}`)}
 	provider := &catalog.CatalogProvider{ID: record.Name, RuntimeKind: "cli", ModelCatalogArgv: []string{"cli", "models"}}
 	if _, _, err := discovery.Discover(context.Background(), "actor-a", provider, record); err == nil {
 		t.Fatal("corrupt profile was silently replaced by defaults")

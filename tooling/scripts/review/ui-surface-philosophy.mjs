@@ -1,6 +1,5 @@
-import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { containedFile, reject } from './ui-surface-source.mjs';
+import { reject, sourceContentDigest } from './ui-surface-source.mjs';
 
 export const DESIGN_PHILOSOPHY = 'docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md';
 
@@ -14,8 +13,7 @@ function validateRefs(refs) {
 
 export function philosophySourceDigest(root, refs) {
   validateRefs(refs);
-  const sources = [...refs].sort().map(ref => [ref, createHash('sha256')
-    .update(fs.readFileSync(containedFile(root, ref))).digest('hex')]);
+  const sources = [...refs].sort().map(ref => [ref, sourceContentDigest(root, ref)]);
   return createHash('sha256').update(JSON.stringify(sources)).digest('hex');
 }
 

@@ -90,8 +90,15 @@ function bootSurfacePlugin() {
 // https://vitejs.dev/config/
 const worktreeInfo = getWorktreeInfo()
 
-export default defineConfig(({ command }) => ({
-  plugins: [uiSurfaceAuthorityPlugin(path.resolve(configDir, '../..')), bootSurfacePlugin(), react(), wasm(), appletDistPlugin()],
+export default defineConfig(({ command, mode }) => ({
+  // Local development can build and install drafts. Formal packaging verifies
+  // current review records before building and checks the bundled UI structure.
+  plugins: [
+    ...(command === 'build' && mode !== 'development'
+      ? [uiSurfaceAuthorityPlugin(path.resolve(configDir, '../..'))]
+      : []),
+    bootSurfacePlugin(), react(), wasm(), appletDistPlugin(),
+  ],
   base: './',
   define: {
     __PT_DEV_WORKTREE__: JSON.stringify(worktreeInfo.worktreeName),
@@ -186,13 +193,49 @@ export default defineConfig(({ command }) => ({
     },
   },
   optimizeDeps: {
-    exclude: ['tiktoken', '@lynx-js/web-core', '@lynx-js/web-elements'],
-    esbuildOptions: isEvidenceRuntime
-      ? {
-          define: {
-            __PT_ACCEPTANCE_SOURCE_COMMIT__: JSON.stringify(worktreeInfo.sourceCommit),
-          },
-        }
-      : undefined,
+    // These workspace libraries otherwise expand into hundreds of individual
+    // source requests. The canonical Desktop launcher uses --force, so each
+    // launch prebundles the current linked sources rather than an older cache.
+    // Linked-library edits require that same forced restart (Vite's contract).
+    include: [
+      '@peers-touch/ui',
+      '@peers-touch/ui-composite',
+      '@peers-touch/ui-composite/auth',
+      '@peers-touch/ui-composite/chat',
+      '@peers-touch/ui-composite/agent',
+      '@peers-touch/ui-composite/agent-hooks',
+      '@peers-touch/ui-composite/agent-tool-call',
+      '@peers-touch/ui-composite/document-reader',
+      '@peers-touch/client-storage',
+      '@peers-touch/client-social-feed',
+      '@peers-touch/client-social-feed/projection',
+      '@peers-touch/client-social-feed/reactions',
+      '@peers-touch/schema',
+      '@peers-touch/applet-contract',
+      '@peers-touch/applet-kernel',
+      // The excluded reader discovers this import only while Vite serves its
+      // source. Include it up front so discovery cannot replace the dependency
+      // graph halfway through canonical warm-up.
+      '@peers-touch/client-chat-core > pdfjs-dist/legacy/build/pdf.mjs',
+    ],
+    // Chat readers contain ?url assets and new URL(..., import.meta.url)
+    // workers. Keep those on Vite's source/asset pipeline.
+    exclude: [
+      'tiktoken', '@lynx-js/web-core', '@lynx-js/web-elements',
+      '@peers-touch/client-chat-core',
+    ],
+    esbuildOptions: {
+      // Native WebViews load the dependency graph before React can mount.
+      // Keep prebundles compact; Vite retains their development source maps.
+      minify: true,
+      // esbuildOptions replaces Vite's default define map. Preserve its
+      // NODE_ENV so compact dev prebundles still export React's jsxDEV.
+      define: {
+        'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV || mode),
+        ...(isEvidenceRuntime
+          ? { __PT_ACCEPTANCE_SOURCE_COMMIT__: JSON.stringify(worktreeInfo.sourceCommit) }
+          : {}),
+      },
+    },
   },
 }))

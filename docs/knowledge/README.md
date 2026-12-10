@@ -164,6 +164,7 @@ Pick one based on intent:
 - [runtime-diagnostics-local-boundary](invariants/runtime-diagnostics-local-boundary.md) — Local diagnostics, exact operation identity and offline fault observation.
 - [`invariants/profile-resources-use-machine-owner.md`](invariants/profile-resources-use-machine-owner.md) — Profile resource callers consume the existing machine owner; physical allocation, recovery and data-scope checks cannot drift into launchers.
 - [`invariants/provider-execution-owner-boundary.md`](invariants/provider-execution-owner-boundary.md) — Provider resources, grants, credentials and shared binaries preserve the requesting actor's execution boundary.
+- [`invariants/provider-plugin-managed-lifecycle.md`](invariants/provider-plugin-managed-lifecycle.md) — External Provider plugins use the install ledger + immutable packages, admin-only Dashboard lifecycle, one live generation, Manager-owned supervision and single-replica v1 scope; the PT_PROVIDER_PLUGINS env path is deleted.
 - [`invariants/relay-readloop-discipline.md`](invariants/relay-readloop-discipline.md) — readLoop goroutines must dispatch blocking work asynchronously.
 - [`invariants/locator-publisher-symmetry.md`](invariants/locator-publisher-symmetry.md) — `PublishVisibility` callers split into "user-driven" (broadcast) and "maintenance" (no broadcast); no third category.
 - [`invariants/relay-runtime-role-is-minimal.md`](invariants/relay-runtime-role-is-minimal.md) — Relay composition is deny-by-default and fails closed on missing transport/operator security.
@@ -197,6 +198,9 @@ Pick one based on intent:
 
 ### Pitfalls
 
+- [Repeated configuration writes](pitfalls/autowired-unchanged-value-rewrite.md) — unchanged refreshes and read paths must preserve shared values and coordinate necessary writes.
+- [Hertz SSE buffer ownership](pitfalls/hertz-sse-writer-retains-caller-buffer.md) — streaming Write must own its pending bytes before callers reuse their buffers.
+- [`pitfalls/native-review-omits-completed-item-history.md`](pitfalls/native-review-omits-completed-item-history.md) — native Review reads original completed Turn item parameters as evidence rather than inferring reusable procedures from final chat replies.
 - [Native image decoder contention](pitfalls/native-image-decoder-contention.md) — serialize valid preview requests and revalidate grants after waiting.
 - [iOS 原生日志采集](pitfalls/mobile-native-output-uses-simulator-filesystem.md) — 读取设备文件系统，并按启动进程、时间范围和应用 subsystem 采集统一日志。
 - [Mobile 归档恢复地址校验](pitfalls/mobile-archive-pending-origin-must-use-route-owner.md) — 同时核对公开 Station 身份与原生路由的实际传输地址。
@@ -205,6 +209,7 @@ Pick one based on intent:
 
 - [`pitfalls/continuation-recovery-locks-settled-history.md`](pitfalls/continuation-recovery-locks-settled-history.md) — continuation recovery excludes existing queue records and repairs missing work without locking historical batches.
 
+- [`pitfalls/periodic-background-worker-leak.md`](pitfalls/periodic-background-worker-leak.md) — recurring bootstrap refresh must not launch lifelong backoff workers; goleak regression tests and maintained resource linters protect the owning code.
 - [`pitfalls/private-outage-must-follow-source-commit.md`](pitfalls/private-outage-must-follow-source-commit.md) — private delivery outage starts after an online commit and an observed original undelivered frame.
 - [`pitfalls/standalone-federation-probe-scope-initialization.md`](pitfalls/standalone-federation-probe-scope-initialization.md) — standalone replay probes install canonical peer scopes before real HTTP token minting.
 - [`pitfalls/private-audience-fixture-must-exclude-author.md`](pitfalls/private-audience-fixture-must-exclude-author.md) — explicit recipient fixtures exclude the author while retaining its original implicit-grant readback.

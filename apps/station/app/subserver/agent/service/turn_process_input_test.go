@@ -102,6 +102,56 @@ func TestProcessSourceProviderInputFollowsHistoryBeforeCurrentToolPairs(t *testi
 				payload.Messages[2].Content != history[1].Content {
 				t.Fatal("event lost original identity or rewrote historical/system input")
 			}
+			for _, cached := range []bool{false, true} {
+				t.Run(map[bool]string{false: "anthropic-plain", true: "anthropic-cache"}[cached], func(t *testing.T) {
+					var wire struct {
+						System   json.RawMessage `json:"system"`
+						Messages []struct {
+							Role    string           `json:"role"`
+							Content []map[string]any `json:"content"`
+						} `json:"messages"`
+					}
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						if err := json.NewDecoder(r.Body).Decode(&wire); err != nil {
+							t.Error(err)
+						}
+						_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"done"}]}`))
+					}))
+					defer server.Close()
+					var cache *PromptCachingResult
+					if cached {
+						cache, err = NewPromptCachingService().Apply(context.Background(), assembly.SystemPrompt, projected, "anthropic")
+						if err != nil {
+							t.Fatal(err)
+						}
+					}
+					_, err := NewProviderService(nil).callAnthropic(context.Background(), server.URL, "", "test-model",
+						assembly.SystemPrompt, projected, nil, nil, cache, 64, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					want := []string{"user", "assistant", "user"}
+					if continuation {
+						want = append(want, "assistant", "user")
+					}
+					var got []string
+					for _, message := range wire.Messages {
+						got = append(got, message.Role)
+					}
+					if !reflect.DeepEqual(got, want) {
+						t.Fatalf("Anthropic lost ordered process input: roles=%v want=%v", got, want)
+					}
+					observation := wire.Messages[2].Content[0]["text"]
+					if observation != text || wire.Messages[1].Content[0]["text"] != history[1].Content ||
+						strings.Contains(string(wire.System), f.identity.SessionId) || !strings.Contains(string(wire.System), "original instructions") {
+						t.Fatal("Anthropic changed verified observation or moved it into opening instructions")
+					}
+					if continuation && (wire.Messages[3].Content[0]["id"] != "read-original" ||
+						wire.Messages[4].Content[0]["tool_use_id"] != "read-original") {
+						t.Fatal("Anthropic lost the current original read/result pair")
+					}
+				})
+			}
 		})
 	}
 	var stored persistence.AgentTurn

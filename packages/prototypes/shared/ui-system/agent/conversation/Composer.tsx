@@ -1,5 +1,6 @@
-import { useRef, type RefObject } from 'react';
-import { Alert, Button, ComposerExecutionSpace, ComposerResourceStrip, Flex, Icon, IconButton, Menu, Text, TextArea, useCommandSuggestions, type ComposerResourceItem, type IconId } from '@peers-touch/ui';
+import { useRef, useState, type RefObject } from 'react';
+import { Alert, Button, ComposerExecutionSpace, ComposerResourceStrip, Flex, Icon, IconButton, Menu, Text, TextArea, useCommandSuggestions, type ComposerResourceItem, type IconId, type CommandInspection } from '@peers-touch/ui';
+
 import { makeTranslate, usePrefs } from '../../prefs';
 import { resolveModel, type AiCatalog } from '../../ai-catalog';
 import enChat from '../../../../../locales/en/chat.json';
@@ -52,6 +53,10 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
   const inputRef = composerRef ?? localInputRef;
   const selection = resolveModel(catalog, draft.modelId);
   const copy = prefs.locale === 'zh-CN' ? zhChat : enChat;
+  const [localView, setLocalView] = useState<'help' | 'tools' | 'skills' | null>(null);
+  const commands = ['help', 'tools', 'skills', 'clear'].map(id => ({
+    id, token: id, description: copy[`chat.input.commands.command.${id}.description` as keyof typeof copy],
+  }));
   const recovery = selection.unavailable ? copy[`chat.model.unavailable.${selection.unavailable}`] : null;
   const selected = extensions.filter(item => item.enabled && draft.extensionIds.includes(item.capabilityId));
   const permissionActions = [
@@ -72,14 +77,17 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
     window.requestAnimationFrame(() => inputRef.current?.focus());
   };
   const hasInput = !!draft.text.trim() || (directionEditing && (!!draft.resources.length || !!draft.attachments.length));
-  const submit = () => { if (hasInput && !selection.unavailable && executionSpaceId && !directionUnavailable) onSend(); };
+  const submit = () => {
+    const local = /^\/(help|tools|skills)\s*$/.exec(draft.text)?.[1];
+    if (local) { setLocalView(local as 'help' | 'tools' | 'skills'); return; }
+    if (!localView && hasInput && !selection.unavailable && executionSpaceId && !directionUnavailable) onSend();
+  };
+
   const sendAvailability = recovery ? { kind: 'disabled' as const, reason: recovery }
     : !executionSpaceId ? { kind: 'disabled' as const, reason: copy['chat.input.resource.spaceInit'] }
     : directionUnavailable ? { kind: 'disabled' as const, reason: copy['chat.input.resource.directionUnavailable'] }
     : hasInput ? undefined : { kind: 'disabled' as const, reason: t('agent.composer.empty') };
-  const suggestions = useCommandSuggestions(draft.text, SLASH_COMMANDS.map(command => ({
-    id: command.id, token: command.label.replace(/^\//, ''), description: command.hint,
-  })), command => onDraftChange({ text: `/${command.token} ` }));
+
   const resourceTargetControl = <Menu label={copy['chat.input.resource.target']} placement="top"
     actions={resourceTargets.map(target => ({ id: `resource.target.${target.id}`, label: target.label,
       leading: <ChoiceMark selected={target.id === resourceTarget} />,
@@ -90,6 +98,35 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
       label={`${copy['chat.input.resource.target']} ${resourceTargets.find(item => item.id === resourceTarget)?.label ?? copy['chat.input.resource.direction']}`}
       trailing={<Icon iconId="chevron-down" size={12} />} data-pt-resource-target />
   </Menu>;
+  const suggestions = useCommandSuggestions(draft.text, [
+    ...commands,
+    ...SLASH_COMMANDS.filter(command => command.label !== '/clear').map(command => ({
+      id: command.id, token: command.label.replace(/^\//, ''), description: command.hint,
+    })),
+  ], command => {
+    if (['help', 'tools', 'skills'].includes(command.id)) setLocalView(command.id as 'help' | 'tools' | 'skills');
+    else onDraftChange({ text: `/${command.token} ` });
+  });
+  const inspection: CommandInspection | undefined = localView ? {
+    title: `/${localView}`,
+    items: localView === 'help' ? commands.map(item => ({ ...item, token: `/${item.token}`, disabled: true }))
+      : extensions.filter(item => localView === 'skills' ? item.kind === 'skill' : item.kind === 'mcp')
+        .map(item => ({ id: item.capabilityId, token: item.name, description: item.description,
+          version: '1', disabled: !item.enabled,
+          reason: item.enabled ? undefined : copy['chat.input.commands.state.unavailable'] })),
+    snapshotId: localView === 'help' ? undefined : 'prototype-current-snapshot',
+    snapshotLabel: localView === 'help' ? undefined : 'prototype-current-snapshot',
+    state: extensions.length ? 'ready' : 'empty',
+    stateLabel: localView === 'help' ? undefined : copy[extensions.length
+      ? 'chat.input.commands.state.ready' : 'chat.input.commands.state.empty'],
+    emptyText: copy[`chat.input.commands.empty.${localView}` as keyof typeof copy],
+  } : undefined;
+  const dismissInspection = () => {
+    suggestions.dismiss();
+    setLocalView(null);
+    inputRef.current?.focus();
+  };
+
   return (<>
     <div className="pa-composer" data-pt-agent-composer data-queue-editing={editingPosition !== undefined || undefined}>
       {recovery && <Alert tone="danger" variant="inline" role="status"
@@ -120,11 +157,22 @@ export function Composer({ draft, catalog, streaming, paused, editingPosition, o
         label={copy['chat.input.resource.returnDraft']} onActivate={onCancelDirection} />}
       <div className="pa-composer__input">
         <CommandSuggestions items={suggestions.items} activeIndex={suggestions.activeIndex}
-          label={t('agent.composer.slash')} onSelect={suggestions.select} />
+          label={t('agent.composer.slash')} inspection={inspection}
+          onDismissInspection={dismissInspection}
+          onSelect={item => {
+            if (!localView) suggestions.select(item);
+            else if (!item.disabled) { setLocalView(null); onDraftChange({ text: `/${item.token} ` }); }
+          }} />
         <TextArea ref={inputRef} autoFocus value={draft.text} minimumRows={3} maximumRows={8} framing="embedded"
           aria-label={t('agent.composer.placeholder')} placeholder={t('agent.composer.placeholder')}
-          data-pt-agent-composer-input onValueChange={text => onDraftChange({ text })}
-          onKeyDown={suggestions.onKeyDown} onEnter={event => {
+          data-pt-agent-composer-input onValueChange={text => { setLocalView(null); onDraftChange({ text }); }}
+          onKeyDown={event => {
+            if (localView) {
+              if (event.key === 'Escape') { event.preventDefault(); dismissInspection(); }
+              return;
+            }
+            suggestions.onKeyDown(event);
+          }} onEnter={event => {
             if (event.defaultPrevented) return;
             if (event.shiftKey) return;
             event.preventDefault(); submit();

@@ -48,7 +48,9 @@ const (
 
 const separator = "_"
 
-var ulidEntropy = ulid.Monotonic(rand.Reader, 0)
+var ulidEntropy = &ulid.LockedMonotonicReader{
+	MonotonicReader: ulid.Monotonic(rand.Reader, 0),
+}
 
 // New returns a new prefixed resource id for the kind. A ULID is generated from
 // the current wall clock with process-monotonic entropy; a timestamp/entropy

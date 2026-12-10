@@ -5,6 +5,8 @@ import {
   SEVERITIES,
   fail,
 } from './review-result-schema.mjs';
+import { requireCausalGraph } from './canonical.mjs';
+import { isCaseBoundGraph } from './event-model.mjs';
 
 const IMPACT_RANK = new Map(
   IMPACT_CLASSES.map((value, index) => [value, index]),
@@ -26,6 +28,9 @@ function compareStateOrder(left, right) {
   if (left.distance !== right.distance) {
     return left.distance - right.distance;
   }
+  if ((left.phaseDistance ?? left.distance) !== (right.phaseDistance ?? right.distance)) {
+    return (left.phaseDistance ?? left.distance) - (right.phaseDistance ?? right.distance);
+  }
   const leftExplicit = Number.isSafeInteger(left.state.explicitOrder);
   const rightExplicit = Number.isSafeInteger(right.state.explicitOrder);
   if (leftExplicit !== rightExplicit) return leftExplicit ? -1 : 1;
@@ -41,6 +46,15 @@ function compareStateOrder(left, right) {
 }
 
 export function orderJourneyStates(graph) {
+  if (isCaseBoundGraph(graph)) {
+    const proof = requireCausalGraph(graph);
+    return graph.states.map((state) => ({
+      state, stateId: state.id, distance: proof.stateDistances.get(state.id)[0],
+      phaseDistance: proof.stateDistances.get(state.id)[1],
+    })).sort(compareStateOrder).map((entry, ordinal) => ({
+      stateId: entry.stateId, distance: entry.distance, ordinal,
+    }));
+  }
   const stateById = new Map(graph.states.map((state) => [state.id, state]));
   if (!stateById.has(graph.entryStateId)) {
     fail(
@@ -118,6 +132,7 @@ export function recomputeCandidateLedger({
   candidates,
 }) {
   const orderedStates = orderJourneyStates(graph);
+  const causal = isCaseBoundGraph(graph) ? requireCausalGraph(graph, { facts, contracts }) : undefined;
   const stateOrdinal = new Map(
     orderedStates.map((state) => [state.stateId, state.ordinal]),
   );
@@ -150,7 +165,21 @@ export function recomputeCandidateLedger({
     const candidateFacts = candidate.factIds
       .map((id) => factById.get(id))
       .filter(Boolean);
-    if (!candidateFacts.some((fact) => fact.visibleAction !== undefined)) {
+    const behaviorSupported = isCaseBoundGraph(graph) && graph.edges.some((edge) => {
+      if (edge.toStateId !== candidate.stateId) return false;
+      if (edge.trigger?.kind === 'external-event') {
+        return candidate.factIds.includes(edge.trigger.eventFactId)
+          && candidate.factIds.includes(edge.responseFactId)
+          && candidateContractsForEvent(edge, candidate, contracts, causal);
+      }
+      if (edge.trigger?.kind === 'action-completion') {
+        const start = graph.edges.find((item) => item.id === edge.trigger.startEdgeId);
+        return candidate.factIds.includes(start?.trigger?.actionFactId)
+          && candidate.factIds.includes(edge.responseFactId);
+      }
+      return false;
+    });
+    if (!behaviorSupported && !candidateFacts.some((fact) => fact.visibleAction !== undefined)) {
       reasons.push('visible-action-missing');
     }
     if (!candidateFacts.some((fact) => fact.visibleResponse !== undefined)) {
@@ -187,6 +216,12 @@ export function recomputeCandidateLedger({
       priorityTuple,
     };
   });
+}
+
+function candidateContractsForEvent(edge, candidate, contracts, causal) {
+  return contracts.some((contract) => candidate.contractIds.includes(contract.id)
+    && causal.eventContractSources.get(edge.id)?.includes(contract.id)
+    && ['accepted-product', 'accepted-client'].includes(contract.authority));
 }
 
 export function rankEligibleCandidates(candidateLedger) {

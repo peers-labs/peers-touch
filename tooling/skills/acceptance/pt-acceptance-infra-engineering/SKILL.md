@@ -111,6 +111,10 @@ Review and improve:
 - diagnostics, observability, and operator ergonomics;
 - bounded resource use and testability.
 - explicit Plan/Task/Suite/Scenario/Step ownership and warm-reuse accounting.
+- stage-specific dependency/protocol/frontend/native input identities,
+  verified output inventories, failure invalidation and observed reuse cost.
+  Extend the original build producer and source-cleanup owner; preserve
+  embedded-source attestation and do not create another evidence chain.
 
 Do not optimize a product journey or assertion under this Skill.
 

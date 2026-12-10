@@ -45,12 +45,23 @@ explicit binding to that stable Profile. A target never borrows a non-stable
 Profile's reset policy. The target is frozen into lease validation and inherited
 command projection; admission is repeated after locking and before mutation.
 
+Local-source reset stays within the active Profile and exact slot loopback
+origin. It cannot borrow another Profile's local runtime or grant remote
+deployment. Its original reset lease freezes current workspace bytes as well
+as branch and HEAD. The Fixture consumes Machine Dev's workspace runtime paths
+and checks the live executable, configuration and build digest before mutation.
+
 Acceptance Station equipment calls this operation through native `devctl`
 readiness/deploy. Equipment completes before the Suite retains its remote
 source lease; source/runtime/protocol attestation then runs under that retained
 lease. This prevents nested source-lock deadlock and closes the readiness-to-use
 race. Equipment is bounded by the caller's deadline; its logs and errors are
 observations, while product oracles remain business-owned.
+An isolated Acceptance Desktop owns its client state directory only. It reads
+the original machine-bound Station status and requires the same Profile, mode
+and origin; it never provisions a Station under the client directory. Desktop
+source preparation generates only its TypeScript bindings. Shared Go generation
+finishes before exact-source runtime attestation.
     The policy never replaces capabilities, exact reset scope,
     leases, topology validation, or source identity.
 11. **One read-only development projection**: Workflow Snapshot joins each
@@ -144,6 +155,14 @@ may be created directly with `make profile-init`.
 Remote deployment resolves exactly one Git-tracked, clean deploy definition
 directly from this repository. A `.local/deploy/envs/` copy is never topology
 authority.
+
+Station readiness checks the live build and the deployment checkout against
+the requested source commit. A matching live build can coexist with a checkout
+advanced by another Profile. Local Dev reads the checkout through the canonical
+remote source identity adapter before reuse and after deployment; a clean
+mismatch uses the existing deployment bridge, while dirty or unreadable
+identity refuses readiness. Acceptance separately retains the source lease and
+repeats its complete health, source and protocol attestation.
 
 Reset policy is derived after the selected directory name and
 `PT_DEV_PROFILE` value are proven identical:
@@ -279,10 +298,37 @@ The canonical implementation is split by responsibility:
   scripts.
 
 This is one control plane, not a Secure Content lease implementation.
+The global registry lock protects document admission and atomic publication.
+Simulator inventory, provider creation, installation, native artifact reads
+and provider readback run outside that lock and the workspace lifecycle lock.
+The resource owner captures the relevant instance before observation, then
+revalidates it and the current operation/source in the original document
+transaction before publishing. Unrelated resource changes are merged from
+the latest document; a changed selected instance refuses stale publication.
+
+A creation has no physical UUID yet. Its persisted resource ID keys one
+preparation lock in the existing machine lease directory. Only retries of
+that preparation serialize across provider creation and publication. The next
+acquisition reclaims a crashed holder's metadata after checking PID and process
+start; the original persisted nonce lets the provider
+recover the exact device before considering another create. Once a UUID
+exists, the original physical lease remains mandatory for mutations. While
+an operation is running, adding or changing its Profile references is refused
+so an admitted install cannot acquire a new impact halfway through execution.
+Lock timeout diagnostics record the exact lock path and the holder's PID,
+process start and creation time, without copying command lines or secrets.
+
 `station.deploy` is keyed by the exact reviewed deploy-environment name.
-`station.reset` is keyed by the exact Station/Fixture reset scope and requires
-that same value as run-scoped authorization input. `local.slot` is keyed by the
-machine binding's slot.
+`station.reset` is keyed by the normalized HTTP(S) Station origin and the exact
+Fixture scope. Profile aliases of one origin share its lock; different origins
+can reset the same named Fixture concurrently. The lock filename uses the
+origin's SHA-256 plus the Fixture identifier. Preparation and inherited-FD
+verification derive that path from the reviewed operation target, never from
+the workspace or Profile name. The Fixture identifier remains the unchanged
+`resourceId` and run-scoped `resetScope` authorization input. Post-lock validation
+must resolve the same lock path; a target change rejects the operation and
+releases the originally acquired lock. `local.slot` is keyed by the machine
+binding's slot.
 
 Lease acquisition snapshots the current branch and HEAD from the exact
 canonical worktree. After acquiring the OS lock, it revalidates that source,

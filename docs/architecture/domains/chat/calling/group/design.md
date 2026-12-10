@@ -75,6 +75,11 @@ Desktop/Mobile 业务 owner。DOM attach 使用 participant ID，显示身份用
 客户端 heartbeat 或过期 TTL 证明恶意客户端已被移除。服务重启必须恢复 grant
 撤销状态；未知 grant、未知 webhook、缺失 device 和错误 epoch 一律无媒体权限。
 
+GC-D06 将媒体独立提交落实到独立 SQLite 文件；同文件的第二个连接不满足
+这一要求。Home fence 仅持续到 grant 持久化，随后 Authority 在自己的原
+Conversation fence 内消费该单调授权。本机 Home 检查复用当前媒体事务，
+不反向申请权限连接；所有权限降低仍保留原 fence 内的同步 eject。
+
 ## 5. 端点 / API
 
 `POST /group-call/join` 保持 Home 入口；request 是 canonical group ID，身份全部

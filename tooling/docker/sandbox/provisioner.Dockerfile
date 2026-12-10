@@ -5,7 +5,7 @@
 # Docker CLI so it can drive sibling containers over the mounted socket.
 # Station never mounts the socket and never shares this image.
 
-FROM golang:1.24 AS build
+FROM golang:1.26-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0 AS build
 WORKDIR /src
 # The provisioner and its internal package are stdlib-only; the station app
 # module is sufficient (unused local replace targets are not compiled).

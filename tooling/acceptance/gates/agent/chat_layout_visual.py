@@ -83,10 +83,11 @@ def overlay_geometry(runner: AgentNativeJourney, selector: str) -> dict[str, Any
         if (!p) return null;
         const r=p.getBoundingClientRect();
         const rows=[...p.querySelectorAll('[role=option]')];
-        const text=[...p.querySelectorAll('.pt-conversation-index-row-text strong')];
+        const text=[...p.querySelectorAll('.pt-conversation-index-row-text')];
         return {within:r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1,
           width:r.width,height:r.height,rows:rows.length,
           rowHeight:rows[0]?.getBoundingClientRect().height,
+          layoutHeight:rows[0]?.offsetHeight,
           truncated:text.some(e=>e.scrollWidth>e.clientWidth),
           textBounded:text.every(e=>getComputedStyle(e).textOverflow==='ellipsis'),
           focused:p.contains(document.activeElement)};
@@ -155,7 +156,7 @@ def inspect_palette(runner: AgentNativeJourney, selector: str, theme: str) -> di
           ...[...document.querySelectorAll('[data-pt-agent-message-id] p')]
             .filter(visible).map(e=>({e,surface:'message'})),
           ...[...(overlay?.querySelectorAll(
-            '.pt-conversation-index-preview strong,.pt-conversation-index-row-text strong')??[])]
+            '.pt-conversation-index-row-text')??[])]
             .filter(visible).map(e=>({e,surface:'overlay'})),
         ];
         const texts=samples.map(({e,surface})=>{
@@ -182,40 +183,44 @@ def history_visuals(
             select(theme)
             for width, layout in ((1440, "wide"), (880, "narrow"), (540, "ultra-narrow")):
                 resize(runner, width, layout)
+                runner.driver.execute_script(
+                    "document.querySelector('[data-pt-agent-composer-input]').focus();",
+                )
                 hover(runner, .65)
-                runner.wait_visible_element(".pt-conversation-index-tooltip", "themed task preview")
-                capture_layout(runner, f"task-index-{theme}-{width}-lens")
-                preview = overlay_geometry(runner, ".pt-conversation-index-tooltip")
-                preview["palette"] = inspect_palette(runner, ".pt-conversation-index-tooltip", theme)
-                runner.click_visible('[data-action-id="conversation.index.list"]', "open themed task list")
                 runner.wait_visible_element(".pt-conversation-index-list [role=listbox]", "themed task list")
                 capture_layout(runner, f"task-index-{theme}-{width}-pointer-list")
                 pointer_listing = overlay_geometry(runner, ".pt-conversation-index-list")
+                pointer_listing["palette"] = inspect_palette(runner, ".pt-conversation-index-list", theme)
                 require(not pointer_listing["focused"], "Pointer task list stole reading focus")
                 runner.press_native_key(NativeKey.ESCAPE)
                 wait_until(lambda: runner.driver.execute_script(
                     "return !document.querySelector('.pt-conversation-index-list')"
                     " && document.activeElement===document.querySelector("
-                    "'[data-action-id=\"conversation.index.list\"]');"
+                    "'.pt-conversation-index-rail');"
                 ), "closing pointer task list restores source focus")
-                runner.press_native_key(NativeKey.ENTER)
+                runner.press_native_key(NativeKey.ARROW_DOWN)
                 runner.wait_visible_element(".pt-conversation-index-list [role=listbox]", "keyboard themed task list")
+                wait_until(lambda: runner.driver.execute_script(
+                    "return document.activeElement===document.querySelector("
+                    "'.pt-conversation-index-list [role=listbox]');"
+                ), "native keyboard activation enters the original request list")
                 capture_layout(runner, f"task-index-{theme}-{width}-list")
                 listing = overlay_geometry(runner, ".pt-conversation-index-list")
                 listing["palette"] = inspect_palette(runner, ".pt-conversation-index-list", theme)
-                observation = {"theme": theme, "width": width, "preview": preview,
+                observation = {"theme": theme, "width": width,
                                "pointerList": pointer_listing, "list": listing}
                 observations.append(observation)
                 runner.dom_evidence["layoutHistoryVisuals"] = observations
                 require(listing["focused"] and listing["rows"] < 20
-                        and abs(listing["rowHeight"] - 56) < 1 and listing["textBounded"],
+                        and abs(listing["rowHeight"] - 34) <= .5
+                        and abs(listing["layoutHeight"] - 34) <= .5 and listing["textBounded"],
                         "Themed task list lost focus, row geometry or bounded text")
                 require(listing["truncated"], "Long original task labels did not exercise truncation")
                 runner.press_native_key(NativeKey.ESCAPE)
                 wait_until(lambda: runner.driver.execute_script(
                     "return !document.querySelector('.pt-conversation-index-list')"
                     " && document.activeElement===document.querySelector("
-                    "'[data-action-id=\"conversation.index.list\"]');"
+                    "'.pt-conversation-index-rail');"
                 ), "closing themed task list restores source focus")
     resize(runner, 1440, "wide")
     return observations

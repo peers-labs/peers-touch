@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import errno
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 import hashlib
 import json
 import math
@@ -207,6 +207,99 @@ class GateLaunchSpec:
         )
 
 
+class _ProcessOutput:
+    """Keep pipe reads out of the thread receiving owner cancellation."""
+
+    def __init__(self, process: subprocess.Popen[str]) -> None:
+        self.process = process
+        self.finished = threading.Event()
+        self.output: tuple[str, str] | None = None
+        self.error: BaseException | None = None
+        self.thread: threading.Thread | None = None
+
+    def start(self, timeout: float) -> None:
+        def communicate() -> None:
+            try:
+                self.output = self.process.communicate(timeout=timeout)
+            except BaseException as error:
+                self.error = error
+            finally:
+                self.finished.set()
+
+        pending: list[tuple[int, Any]] = []
+
+        def defer(signum: int, frame: Any) -> None:
+            pending.append((signum, frame))
+
+        # Python can deliver a handler on main even when another OS thread
+        # received the signal. Defer callable owner handlers, not OS masks.
+        # Register each restoration before changing its handler. Defaults and
+        # ignored signals keep their original OS behavior.
+        handlers: dict[int, Any] = {}
+        try:
+            with ExitStack() as restore:
+                if threading.current_thread() is threading.main_thread():
+                    owner_signals = [signal.SIGINT]
+                    if hasattr(signal, "SIGALRM"):
+                        owner_signals.append(signal.SIGALRM)
+                    for signum in owner_signals:
+                        handler = signal.getsignal(signum)
+                        if callable(handler):
+                            handlers[signum] = handler
+                            restore.callback(signal.signal, signum, handler)
+                            signal.signal(signum, defer)
+                self.finished.clear()
+                self.output = None
+                self.error = None
+                # Failed cleanup must not hold interpreter shutdown until the work
+                # timeout. Success still requires completed pipe reads.
+                self.thread = threading.Thread(
+                    target=communicate, name="acceptance-process-output", daemon=True,
+                )
+                try:
+                    self.thread.start()
+                except Exception as error:
+                    self.error = error
+                    self.finished.set()
+                    raise
+        finally:
+            for signum, frame in pending:
+                handlers[signum](signum, frame)
+
+    def wait(self, timeout: float) -> tuple[str, str]:
+        end = time.monotonic() + timeout
+        if not self.finished.wait(timeout):
+            raise subprocess.TimeoutExpired(self.process.args, timeout)
+        if self.thread is not None and self.thread.ident is not None:
+            self.thread.join(max(0, end - time.monotonic()))
+            if self.thread.is_alive():
+                raise subprocess.TimeoutExpired(self.process.args, timeout)
+        if self.error is not None:
+            raise self.error
+        if self.output is None:
+            raise EphemeralLaunchCleanupFailed(
+                "Gate process output reader did not start",
+                operation="gate_process",
+            )
+        return self.output
+
+    def drain(self, timeout: float) -> tuple[str, str]:
+        end = time.monotonic() + timeout
+        if self.thread is not None:
+            if not self.finished.wait(timeout):
+                raise subprocess.TimeoutExpired(self.process.args, timeout)
+            if self.error is None:
+                return self.wait(max(0, end - time.monotonic()))
+        # Cancellation before startup has no reader; an errored, completed
+        # communicate call may be retried. Every retry stays off the main
+        # thread, with no competing pipe read and no renewed cleanup tail.
+        remaining = max(0, end - time.monotonic())
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(self.process.args, timeout)
+        self.start(remaining)
+        return self.wait(max(0, end - time.monotonic()))
+
+
 class GateProcessLauncher:
     """Runs an argv-only Gate with bounded process termination."""
 
@@ -241,22 +334,34 @@ class GateProcessLauncher:
         self._console_lease = console_lease
         self._console_actor: str | None = None
         self._process: subprocess.Popen[str] | None = None
+        self._communication: _ProcessOutput | None = None
+        self._cleanup_end: float | None = None
+        self._capture_output: Callable[[str, str], None] | None = None
+
+    def _cleanup_deadline(self) -> float:
+        if self._cleanup_end is None:
+            self._cleanup_end = time.monotonic() + self._termination_timeout_seconds
+        return self._cleanup_end
 
     def _finish_console_actor(self) -> None:
         if self._console_actor is not None:
             self._console_lease.finish_actor(self._console_actor, self._process)
             self._console_actor = None
         self._process = None
+        self._communication = None
+        self._cleanup_end = None
+        self._capture_output = None
 
     def cleanup(self) -> None:
         """Retry extinction through this launcher's original process owner."""
         try:
+            output = None
+            capture = self._capture_output
             if self._process is not None:
-                if self._process.poll() is None:
-                    self._terminate(self._process)
-                else:
-                    self._kill_remaining_process_group(self._process)
+                output = self._terminate(self._process, self._communication)
             self._finish_console_actor()
+            if output is not None and capture is not None:
+                capture(*output)
         except BaseException:
             if self._console_lease is not None:
                 self._console_lease.quarantine()
@@ -329,6 +434,7 @@ class GateProcessLauncher:
             popen_options["pass_fds"] = binding.pass_fds
 
         process: subprocess.Popen[str] | None = None
+        communication: _ProcessOutput | None = None
         try:
             with work_scope() if work_scope is not None else nullcontext():
                 try:
@@ -346,6 +452,7 @@ class GateProcessLauncher:
                         )
                     process = subprocess.Popen(launch_argv, **popen_options)
                     self._process = process
+                    self._capture_output = capture_output
                     if self._console_actor is not None:
                         self._console_lease.bind_actor(self._console_actor, process.pid)
                 except OSError as error:
@@ -362,7 +469,10 @@ class GateProcessLauncher:
                 finally:
                     if binding is not None:
                         binding.close_parent_copy()
-                stdout, stderr = process.communicate(timeout=spec.timeout_seconds)
+                communication = _ProcessOutput(process)
+                self._communication = communication
+                communication.start(spec.timeout_seconds)
+                stdout, stderr = communication.wait(spec.timeout_seconds)
         except BaseException as error:
             # The work context has unwound before termination starts. Both
             # process termination and subsequent resource cleanup consume
@@ -370,7 +480,7 @@ class GateProcessLauncher:
             if process is not None:
                 with cleanup_scope() if cleanup_scope is not None else nullcontext():
                     try:
-                        stdout, stderr = self._terminate(process)
+                        stdout, stderr = self._terminate(process, communication)
                         self._finish_console_actor()
                     except BaseException:
                         if self._console_lease is not None:
@@ -425,22 +535,35 @@ class GateProcessLauncher:
             stderr=stderr,
         )
 
-    def _terminate(self, process: subprocess.Popen[str]) -> tuple[str, str]:
-        cleanup_end = time.monotonic() + self._termination_timeout_seconds
-        self._signal_process_tree(process, force=False)
+    def _terminate(
+        self,
+        process: subprocess.Popen[str],
+        communication: _ProcessOutput | None = None,
+    ) -> tuple[str, str]:
+        from .execution_budget import ExecutionDeadline
+
+        cleanup_end = self._cleanup_deadline()
+        if communication is None:
+            communication = self._communication or _ProcessOutput(process)
+        self._communication = communication
+        drain = communication.drain
         try:
-            output = process.communicate(
+            self._signal_process_tree(process, force=False)
+            output = drain(
                 timeout=max(0, cleanup_end - time.monotonic()) / 2,
             )
         except subprocess.TimeoutExpired:
             self._signal_process_tree(process, force=True)
+        except ExecutionDeadline:
+            self._signal_process_tree(process, force=True)
+            raise
         except BaseException:
             self._signal_process_tree(process, force=True)
         else:
             self._kill_remaining_process_group(process, cleanup_end=cleanup_end)
             return output
         try:
-            output = process.communicate(timeout=max(0, cleanup_end - time.monotonic()))
+            output = drain(timeout=max(0, cleanup_end - time.monotonic()))
         except subprocess.TimeoutExpired as error:
             raise EphemeralLaunchCleanupFailed(
                 "Gate process did not stop after termination",
@@ -504,7 +627,7 @@ class GateProcessLauncher:
                 operation="gate_process",
             ) from error
         deadline = (
-            time.monotonic() + self._termination_timeout_seconds
+            self._cleanup_deadline()
             if cleanup_end is None else cleanup_end
         )
         while True:

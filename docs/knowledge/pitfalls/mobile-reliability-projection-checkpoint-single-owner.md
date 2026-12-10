@@ -67,3 +67,14 @@ surface as `CommandNotFound` during a Friend Request action.
 
 - `MS-D15` defines authoritative result and projection checkpoint ownership.
 - W9 `sc-dj-mobile-matrix` supplies native receiver-side regression evidence.
+
+## Agent family extension
+
+The native checkpoint projection derives `payloadCase` from its generated
+payload family. Social's existing checkpoint application excludes `agent`;
+`agentCommands` owns Agent application and acknowledgement in one serialized
+pass. A draft-write or readback failure retains the checkpoint, and scope
+fencing prevents an old callback from acknowledging it. Pending queue barriers
+remain in the ledger until APPLIED rather than being removed as a completed
+mutation. The Agent source tests exercise close/reopen and lost acknowledgements;
+those checks do not substitute for the native process-death Journey.

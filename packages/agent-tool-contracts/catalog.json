@@ -1,6 +1,1091 @@
 {
   "tools": [
     {
+      "name": "local_message_conversations",
+      "description": "After approval, select an existing Direct or Group conversation from the current account's original encrypted native mobile projection. Search by conversation name, exact ID or member PTID. Use the returned conversation_id and verify intended recipients with the user before sending. Does not create a conversation or grant message-content access.",
+      "category": "messaging", "executionOwner": "desktop-rust",
+      "nativePlatforms": ["android", "ios"], "capabilityId": "message.conversations", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": { "type": "object", "additionalProperties": false,
+        "properties": { "query": { "type": "string", "maxLength": 255 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 20 } },
+        "required": ["query", "limit"] }
+    },
+    {
+      "name": "local_message_read",
+      "description": "After separate approval, read up to 20 recent messages of one exact existing conversation from the original encrypted native mobile projection. This exposes message text to the Agent's current model. Returns the original observed_sequence and observed_event_hash required for sending; empty hash is valid only at sequence 0. Truncated text and omitted older messages are explicit. Does not grant sending, read receipts, attachments or another account's access.",
+      "category": "messaging", "executionOwner": "desktop-rust",
+      "nativePlatforms": ["android", "ios"], "capabilityId": "message.read", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": { "type": "object", "additionalProperties": false,
+        "properties": { "conversation_id": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 20 } },
+        "required": ["conversation_id", "limit"] }
+    },
+    {
+      "name": "local_message_send",
+      "description": "After explicit approval of the exact conversation and text, send plain text through the original mobile Double Ratchet or MLS preparer and durable Message outbox. First use local_message_read and supply its unchanged observed_sequence and observed_event_hash. PENDING_SUBMISSION means the original worker owns delivery; COMMITTED means the original authority event was consumed, not recipient delivery. Keep the returned command_id/message_id and use local_message_status if the result is uncertain. Never create a replacement send after loss or timeout. Does not attach files, reply, edit, create conversations or change recipients.",
+      "category": "messaging", "executionOwner": "desktop-rust",
+      "nativePlatforms": ["android", "ios"], "capabilityId": "message.send", "version": "1",
+      "riskLevel": "high", "needs_approval": true, "replayPolicy": "with_external_idempotency",
+      "schema": { "type": "object", "additionalProperties": false,
+        "properties": { "conversation_id": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 16384 },
+          "observed_sequence": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "maxLength": 19 },
+          "observed_event_hash": { "type": "string", "pattern": "^([0-9a-f]{64})?$" } },
+        "required": ["conversation_id", "text", "observed_sequence", "observed_event_hash"] }
+    },
+    {
+      "name": "local_message_status",
+      "description": "After approval, read the exact original native mobile Message command returned by local_message_send. Returns original command_id/message_id and PENDING_SUBMISSION, COMMITTED, FAILED or SUPERSEDED. COMMITTED is authority consumption; recipient delivery remains unconfirmed. This read cannot retry, re-encrypt, change text or submit a command. A missing original command requires recovery through the original Message owner, never a replacement send.",
+      "category": "messaging", "executionOwner": "desktop-rust",
+      "nativePlatforms": ["android", "ios"], "capabilityId": "message.status", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": { "type": "object", "additionalProperties": false,
+        "properties": { "conversation_id": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "command_id": { "type": "string", "minLength": 1, "maxLength": 255 } },
+        "required": ["conversation_id", "command_id"] }
+    },
+    {
+      "name": "local_social_public_status",
+      "description": "Read one original signed PUBLIC post creation command returned by local_social_public_publish or local_social_public_head. Returns COMMITTED only after the original verified acknowledgement, otherwise PENDING_SUBMISSION. Does not retry or publish. Use the exact command_id; it is a read locator and cannot select a mutation key or another actor.",
+      "category": "social", "executionOwner": "desktop-rust",
+      "nativePlatforms": ["android", "ios"], "capabilityId": "social.public.status", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": { "type": "object", "properties": { "command_id": { "type": "string", "minLength": 1, "maxLength": 128 } },
+        "required": ["command_id"], "additionalProperties": false }
+    },
+    {
+      "name": "local_social_public_head",
+      "description": "Read the current account's verified public Feed Log head on the selected native mobile device before publishing. Returns an exact sequence and event_hash, plus whether an original signed submission is pending. A missing local journal cannot reset an existing remote feed; FEED_SYNC_REQUIRED requires the original Social sync. No other actor, private feed or path may be selected.",
+      "category": "social", "executionOwner": "desktop-rust",
+      "nativePlatforms": ["android", "ios"], "capabilityId": "social.public.head", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "local_social_public_publish",
+      "description": "After explicit approval, publish exactly the supplied plain text as a PUBLIC post through the original signed Feed Log on the selected native mobile device. First read local_social_public_head and supply its observed_sequence and observed_event_hash. A changed head conflicts; a pending different submission must be resolved by the original Social owner. COMMITTED requires the original verified acknowledgement and returns the stable original post_id/public_post_ref. Does not publish private posts, attachments, comments, or impersonate another account. Unknown results retain the same signed command; never create a replacement publication.",
+      "category": "social", "executionOwner": "desktop-rust",
+      "nativePlatforms": ["android", "ios"], "capabilityId": "social.public.publish", "version": "1",
+      "riskLevel": "high", "needs_approval": true, "replayPolicy": "with_external_idempotency",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "minLength": 1, "maxLength": 16384 },
+          "observed_sequence": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "maxLength": 20 },
+          "observed_event_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "required": ["text", "observed_sequence", "observed_event_hash"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "platform_file_rename",
+      "description": "Rename one original OSS file owned by the current account after explicit approval. Read its key and metadata revision first; content SHA-256 cannot substitute for observed_revision. The name is a single filename, never a path. Returns the same original file ID and its new metadata revision.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:platform_file_rename",
+      "version": "1", "riskLevel": "medium", "needs_approval": true,
+      "schema": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "observed_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740990 },
+          "filename": { "type": "string", "minLength": 1, "maxLength": 255 }
+        },
+        "required": ["key", "observed_revision", "filename"]
+      }
+    },
+    {
+      "name": "platform_file_visibility",
+      "description": "Change one owned original OSS file to public or private after explicit approval of its exact key, metadata revision and audience. Public exposes bytes to public readers; private restricts them to the owner. This tool cannot create a Chat audience or change another account's file. Returns the original updated object.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:platform_file_visibility",
+      "version": "1", "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "observed_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740990 },
+          "visibility": { "type": "string", "enum": ["public", "private"] }
+        },
+        "required": ["key", "observed_revision", "visibility"]
+      }
+    },
+    {
+      "name": "platform_file_delete",
+      "description": "Soft-delete one owned original OSS file after explicit approval of its exact key and metadata revision. Retains its original ID and returns its deleted state and new revision. Bytes remain subject to the original OSS garbage-collection policy. Do not claim permanent deletion or delete a computer workspace file.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:platform_file_delete",
+      "version": "1", "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "observed_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740990 }
+        },
+        "required": ["key", "observed_revision"]
+      }
+    },
+    {
+      "name": "platform_file_restore",
+      "description": "Restore one explicitly selected deleted original OSS file after approval. Obtain its exact key and deleted metadata revision from platform_file_list with include_deleted=true. The original OSS grace window, available blob generation and bucket quota govern restoration. Returns the same original ID; expired restoration or missing bytes must be reported as unavailable.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:platform_file_restore",
+      "version": "1", "riskLevel": "medium", "needs_approval": true,
+      "schema": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "observed_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740990 }
+        },
+        "required": ["key", "observed_revision"]
+      }
+    },
+    {
+      "name": "platform_file_list",
+      "description": "List the current account's original OSS files in bounded pages. Files are live by default; include_deleted=true also exposes owned tombstones for exact restoration selection, without granting access to deleted bytes. Use key and metadata revision before proposing changes, and key with SHA-256 for content. Optional bucket, visibility and MIME-prefix filters follow the original FileService. Cannot select another account, computer workspace, Agent knowledge or Artifacts.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:platform_file_list",
+      "version": "1", "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "page": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "bucket_name": { "type": "string", "maxLength": 64 },
+          "visibility": { "type": "string", "enum": ["", "public", "chat", "private"] },
+          "mime_prefix": { "type": "string", "maxLength": 100 },
+          "include_deleted": { "type": "boolean" }
+        }
+      }
+    },
+    {
+      "name": "platform_file_get",
+      "description": "Read live metadata for one original OSS file owned by the current account. Select its exact key from platform_file_list. Returns original identity, metadata revision and content SHA-256; the hash is a content version and cannot substitute for observed_revision. Expired, deleted and foreign files are unavailable. Accepts no filesystem path, URL or account selector.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:platform_file_get",
+      "version": "1", "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "additionalProperties": false,
+        "properties": { "key": { "type": "string", "minLength": 1, "maxLength": 255 } },
+        "required": ["key"]
+      }
+    },
+    {
+      "name": "platform_file_read",
+      "description": "Read a bounded UTF-8 page from one owned original OSS file after verifying its complete bytes and exact SHA-256. First read platform_file_get and supply its key and sha256 as observed_sha256. Files are capped at 1 MiB; a page is at most 16 KiB. Follow next_offset with the same hash. Changed content, missing digest, non-text or inaccessible bytes require a fresh read or another supported tool; never claim a local computer file was downloaded.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:platform_file_read",
+      "version": "1", "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "observed_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "offset": { "type": "integer", "minimum": 0, "maximum": 1048576 },
+          "max_bytes": { "type": "integer", "minimum": 4, "maximum": 16384 }
+        },
+        "required": ["key", "observed_sha256"]
+      }
+    },
+    {
+      "name": "applet_note_get",
+      "description": "Read one exact Note Applet object owned by the current account, including its monotonic revision. Set include_deleted only to inspect an explicitly selected deleted note before restoration. Note IDs are original Applet IDs, not Agent knowledge, notebook or Artifact IDs.",
+      "category": "applet",
+      "executionOwner": "station",
+      "capabilityId": "tool:applet_note_get",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "note_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "include_deleted": { "type": "boolean" }
+        },
+        "required": ["note_id"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "applet_note_list",
+      "description": "Read a bounded page of the current account's original Note Applet objects. Follow the original nextPageToken, keeping include_deleted unchanged. Read a selected note's exact ID and revision before proposing a mutation; do not infer a target from list position.",
+      "category": "applet",
+      "executionOwner": "station",
+      "capabilityId": "tool:applet_note_list",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 3 },
+          "page_token": { "type": "string", "maxLength": 20 },
+          "include_deleted": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "applet_note_search",
+      "description": "Search the current account's original live Note Applet title and content in bounded pages. Follow nextPageToken with the same query. Results cannot authorize changes to another account, Agent knowledge or deleted notes.",
+      "category": "applet",
+      "executionOwner": "station",
+      "capabilityId": "tool:applet_note_search",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 3 },
+          "page_token": { "type": "string", "maxLength": 20 }
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "applet_note_create",
+      "description": "Preview and create one original Note Applet object for the current account only after exact manual approval. At least one of title or content must be nonempty. The original Note service owns the command key and immutable result; a retry must recover the same note ID, not create another note. This does not create Agent knowledge or install an Applet.",
+      "category": "applet",
+      "executionOwner": "station",
+      "capabilityId": "tool:applet_note_create",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "replayPolicy": "with_external_idempotency",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "maxLength": 512 },
+          "content": { "type": "string", "maxLength": 65536 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "applet_note_update",
+      "description": "Preview and, only after manual approval, change supplied title or content fields on one owned original Note Applet object. First read applet_note_get and use its exact note_id and revision as observed_revision. Empty supplied fields clear them, but the final note cannot be empty. A version conflict requires reading again and a new approval. Original command recovery returns the immutable old result.",
+      "category": "applet",
+      "executionOwner": "station",
+      "capabilityId": "tool:applet_note_update",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "replayPolicy": "with_external_idempotency",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "note_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "observed_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "title": { "type": "string", "maxLength": 512 },
+          "content": { "type": "string", "maxLength": 65536 }
+        },
+        "required": ["note_id", "observed_revision"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "applet_note_delete",
+      "description": "Preview and soft-delete one explicitly selected owned Note Applet object only after manual approval. First read its exact note_id and revision and supply observed_revision. Read back the original deleted object and new revision. A stale revision makes no change and requires a new approval. This cannot delete Agent knowledge or another account's note.",
+      "category": "applet",
+      "executionOwner": "station",
+      "capabilityId": "tool:applet_note_delete",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "replayPolicy": "with_external_idempotency",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "note_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "observed_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        },
+        "required": ["note_id", "observed_revision"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "applet_note_restore",
+      "description": "Preview and restore one explicitly selected owned Note Applet object only after manual approval. Read applet_note_get with include_deleted and use its exact note_id and revision as observed_revision. The original Note service returns the restored object and version; unchanged means already live, not a new note. A version conflict requires a fresh read and approval.",
+      "category": "applet",
+      "executionOwner": "station",
+      "capabilityId": "tool:applet_note_restore",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "replayPolicy": "with_external_idempotency",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "note_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "observed_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        },
+        "required": ["note_id", "observed_revision"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "personal_profile_get",
+      "description": "Read the current account's original personal profile and exact profile_revision before proposing a change. ActorRef is the original account identity; this tool cannot select another account.",
+      "category": "social",
+      "executionOwner": "station",
+      "capabilityId": "tool:personal_profile_get",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "personal_profile_update",
+      "description": "Preview and, only after approval, change the current account's personal display name, bio, region or IANA timezone. First read personal_profile_get and use its exact profile_revision as observed_revision. Only provided fields change; empty bio, region and timezone clear them. CONFLICT means no change: read again and obtain a new approval. Cannot change identity, another account, avatar files, privacy settings or permissions.",
+      "category": "social",
+      "executionOwner": "station",
+      "capabilityId": "tool:personal_profile_update",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "replayPolicy": "with_external_idempotency",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "observed_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "display_name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "note": { "type": "string", "maxLength": 4096 },
+          "region": { "type": "string", "maxLength": 100 },
+          "timezone": { "type": "string", "maxLength": 50 }
+        },
+        "required": ["observed_revision"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "notification_preferences_get",
+      "description": "Read the current account's original notification settings and exact aggregate revision. Includes Social, Chat, System and Task categories. These settings do not grant OS permissions or register push credentials.",
+      "category": "settings",
+      "executionOwner": "station",
+      "capabilityId": "tool:notification_preferences_get",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "notification_preferences_update",
+      "description": "Preview and, only after approval, change selected categories of the current account's original notification settings. First read notification_preferences_get and use that exact observed_revision. Each selected category must supply all three boolean values; copy unchanged values from the read. CONFLICT means no change: read again and obtain a new approval. Cannot modify another account, OS permission, credentials or device registration.",
+      "category": "settings",
+      "executionOwner": "station",
+      "capabilityId": "tool:notification_preferences_update",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "replayPolicy": "with_external_idempotency",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "observed_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "updates": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "properties": {
+                "category": { "type": "string", "enum": [
+                  "NOTIFICATION_CATEGORY_SOCIAL", "NOTIFICATION_CATEGORY_CHAT",
+                  "NOTIFICATION_CATEGORY_SYSTEM", "NOTIFICATION_CATEGORY_TASK"
+                ] },
+                "enabled": { "type": "boolean" },
+                "push_enabled": { "type": "boolean" },
+                "sound_enabled": { "type": "boolean" }
+              },
+              "required": ["category", "enabled", "push_enabled", "sound_enabled"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["observed_revision", "updates"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduled_job_list",
+      "description": "List bounded pages of the current account's original scheduled reminders, across owned Agents or one explicit Agent. These are ScheduledJob objects, separate from conversation Tasks. Include paused reminders when requested. Follow nextPage with the same filters and read an exact job ID before proposing changes; never infer a target because only one job exists.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job_list",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "agent_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "include_paused": { "type": "boolean" },
+          "page": { "type": "integer", "minimum": 1, "maximum": 100000 },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 100 }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduled_job_get",
+      "description": "Read the exact original owned ScheduledJob, revision, enabled state, timezone, nextDueAt, last result and dedicated conversation before proposing a reminder mutation. Next due time is computed by the original scheduler, never by the model. Resolve a unique explicitly requested name to its real ID first.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job_get",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string", "minLength": 1, "maxLength": 160 }
+        },
+        "required": ["job_id"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduled_job_runs",
+      "description": "Read bounded pages of an owned reminder's original execution history, with exact ScheduledJobRun, conversation and Turn IDs, trigger time, status and error. Pending or running is not success. Cancellation stops future admissions and retains original run and conversation history.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job_runs",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "page": { "type": "integer", "minimum": 1, "maximum": 100000 },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 100 }
+        },
+        "required": ["job_id"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduled_job_create",
+      "description": "Create an original ScheduledJob for an explicit owned Agent after exact manual approval. Require a name, work prompt, timezone and enabled choice. Use a five-field cron, interval >=60 seconds, or future RFC3339 once instant. For the invoking Agent default to the current conversation; dedicated mode creates a new conversation. Read back the original job, revision, conversation and next due time from its atomic Station receipt. Execution retains the original device or sandbox authority.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job_create",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "agent_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "description": { "type": "string", "maxLength": 2000 },
+          "prompt": { "type": "string", "minLength": 1, "maxLength": 65536 },
+          "schedule_kind": { "type": "string", "enum": ["cron", "interval", "once"] },
+          "cron_expr": { "type": "string", "maxLength": 120 },
+          "interval_sec": { "type": "integer", "minimum": 60 },
+          "run_at": { "type": "string", "maxLength": 40 },
+          "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "enabled": { "type": "boolean" },
+          "conversation_mode": {"type": "string", "enum": ["attach_existing", "dedicated"]},
+          "target_conversation_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "delete_after_run": {"type": "boolean"},
+          "runtime_override": {"type": "object", "properties": {"model": {"type": "string"}, "provider": {"type": "string"}, "effort": {"type": "string"}, "timeout_sec": {"type": "integer", "minimum": 1}}, "additionalProperties": false}
+        },
+        "required": ["agent_id", "name", "prompt", "schedule_kind", "timezone", "enabled"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduled_job_update",
+      "description": "Adjust an explicitly identified original reminder at its observed revision after exact manual approval. Change only provided fields. Rescheduling a paused reminder keeps it paused unless enabled is explicitly changed. Return the original next due time and revision. Stale versions require a fresh read and decision.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job_update",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "expected_revision": { "type": "integer", "minimum": 1 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "description": { "type": "string", "maxLength": 2000 },
+          "prompt": { "type": "string", "minLength": 1, "maxLength": 65536 },
+          "schedule_kind": { "type": "string", "enum": ["cron", "interval", "once"] },
+          "cron_expr": { "type": "string", "maxLength": 120 },
+          "interval_sec": { "type": "integer", "minimum": 60 },
+          "run_at": { "type": "string", "maxLength": 40 },
+          "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "enabled": {"type": "boolean"},
+          "delete_after_run": {"type": "boolean"},
+          "runtime_override": {"type": "object", "properties": {"model": {"type": "string"}, "provider": {"type": "string"}, "effort": {"type": "string"}, "timeout_sec": {"type": "integer", "minimum": 1}}, "additionalProperties": false}
+        },
+        "required": ["job_id", "expected_revision"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduled_job_pause",
+      "description": "Pause future occurrences of an exact owned reminder at its observed revision after manual approval. Clear the original next due time and preserve its dedicated conversation and already admitted work. This does not stop a running Turn or remove a conversation Task.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job_pause",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "expected_revision": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["job_id", "expected_revision"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduled_job_resume",
+      "description": "Resume an exact owned reminder at its observed revision after manual approval. The original schedule owner calculates the next future occurrence in the saved timezone. An expired one-shot must be explicitly rescheduled; do not claim it resumed successfully without a future occurrence.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job_resume",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "expected_revision": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["job_id", "expected_revision"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scheduled_job_cancel",
+      "description": "Cancel the exact original owned reminder at its observed revision after manual approval. Tombstone the job to stop future admissions while retaining its original conversation, run history and already admitted Turns. The atomic receipt returns the canceled original job and conversationRetained. Cancellation does not secretly stop active work.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job_cancel",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "expected_revision": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["job_id", "expected_revision"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_list",
+      "description": "List bounded pages of an owned Agent's original memories, including lifecycle and frozen state. Personal account data is not exposed by workspace Agent visibility. Follow nextPage with the same filters. Read the specific item before proposing a mutation.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:memory_list", "version": "1",
+      "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "target": {"type": "string", "enum": ["memory", "user"]},
+          "layer": {"type": "string", "enum": ["identity", "preference", "context", "experience", "activity"]},
+          "status": {"type": "string", "enum": ["candidate", "confirmed", "rejected"]},
+          "page": {"type": "integer", "minimum": 1, "maximum": 100000},
+          "page_size": {"type": "integer", "minimum": 1, "maximum": 100}
+        }, "required": ["agent_id"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_get",
+      "description": "Read an owned Agent's original Memory and observedStateHash before proposing changes. The hash fingerprints actual original state, not a fabricated version; retrieval or feedback can require fresh readback.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:memory_get", "version": "1",
+      "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "memory_id": {"type": "string", "minLength": 1, "maxLength": 160}
+        }, "required": ["agent_id", "memory_id"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_create",
+      "description": "Create an explicit confirmed Memory for an owned Agent after exact manual approval. Original security scanning, character budget, recoverable snapshot, provider notification and Memory ownership remain unchanged. Returns the original item and atomic Station effect receipt.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:memory_create", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "target": {"type": "string", "enum": ["memory", "user"]},
+          "layer": {"type": "string", "enum": ["identity", "preference", "context", "experience", "activity"]},
+          "content": {"type": "string", "minLength": 1, "maxLength": 2200}
+        }, "required": ["agent_id", "target", "content"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_update",
+      "description": "Update an original owned Memory after exact approval of its identity, observed state hash and new content. Frozen memories and stale state are refused. Original scanning, live character budget, snapshot and atomic Station receipt remain with MemoryService.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:memory_update", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "memory_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "expected_state_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "content": {"type": "string", "minLength": 1, "maxLength": 2200}
+        }, "required": ["agent_id", "memory_id", "expected_state_hash", "content"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_delete",
+      "description": "Delete an original owned Memory at its observed state after exact manual approval. Frozen entries require explicit unfreeze approval first. The recoverable original snapshot, deletion and exact Station effect receipt commit together; unrelated working context is untouched.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:memory_delete", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "memory_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "expected_state_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }, "required": ["agent_id", "memory_id", "expected_state_hash"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_review",
+      "description": "Confirm or reject an owned original Memory after exact human approval of its identity, observed state and lifecycle choice. Only confirmed entries become consumable. Rejecting frozen memory is refused; confirmed content still respects the original live budget.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:memory_review", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "memory_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "expected_state_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "status": {"type": "string", "enum": ["confirmed", "rejected"]}
+        }, "required": ["agent_id", "memory_id", "expected_state_hash", "status"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_freeze",
+      "description": "Freeze or explicitly unfreeze an owned original Memory after exact manual approval of the observed item and requested state. Uses the original freeze owner and recoverable snapshot; does not edit content or confirm a candidate.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:memory_freeze", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "memory_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "expected_state_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "frozen": {"type": "boolean"}
+        }, "required": ["agent_id", "memory_id", "expected_state_hash", "frozen"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "skill_library_list",
+      "description": "List bounded pages of the current account's personal or an owned Agent-private Skill library. Read original IDs, versions and scan state; bodies are omitted. Personal Skills do not belong to a fabricated Agent. Binding and Turn-pinned loading remain separate.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:skill_library_list", "version": "1",
+      "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "library_scope": {"type": "string", "enum": ["SKILL_LIBRARY_SCOPE_PERSONAL", "SKILL_LIBRARY_SCOPE_AGENT_PRIVATE"]},
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160, "description": "Required only for the owned Agent-private library"},
+          "page": {"type": "integer", "minimum": 1, "maximum": 100000},
+          "page_size": {"type": "integer", "minimum": 1, "maximum": 100}
+        },
+        "required": ["library_scope"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "skill_library_get",
+      "description": "Read an original owned Skill's current body, version, scan state and resource metadata before proposing a change. This management read does not replace skill_view's exact Turn pin or execute Skill scripts.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:skill_library_get", "version": "1",
+      "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "library_scope": {"type": "string", "enum": ["SKILL_LIBRARY_SCOPE_PERSONAL", "SKILL_LIBRARY_SCOPE_AGENT_PRIVATE"]},
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "skill_id": {"type": "string", "minLength": 1, "maxLength": 160}
+        },
+        "required": ["library_scope", "skill_id"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "skill_create",
+      "description": "Create a community-trust Skill in the current account's personal or owned Agent-private library after exact approval. Original scanning, immutable resources and capability registration remain in the Skill service. Returns original readback and an atomic Station effect receipt; does not bind or enable the Skill.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:skill_create", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "library_scope": {"type": "string", "enum": ["SKILL_LIBRARY_SCOPE_PERSONAL", "SKILL_LIBRARY_SCOPE_AGENT_PRIVATE"]},
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "name": {"type": "string", "minLength": 1, "maxLength": 128},
+          "description": {"type": "string", "maxLength": 1024},
+          "content": {"type": "string", "minLength": 1, "maxLength": 100000}
+        },
+        "required": ["library_scope", "name", "description", "content"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "skill_update",
+      "description": "Revise an original owned Skill after exact approval of its library, ID, observed version and changed fields. Preserve immutable versioned resources, security scanning and personal Turn pins. A version conflict requires fresh readback and approval. The original mutation and Station effect receipt commit together.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:skill_update", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "library_scope": {"type": "string", "enum": ["SKILL_LIBRARY_SCOPE_PERSONAL", "SKILL_LIBRARY_SCOPE_AGENT_PRIVATE"]},
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "skill_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "expected_version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+          "name": {"type": "string", "minLength": 1, "maxLength": 128},
+          "description": {"type": "string", "maxLength": 1024},
+          "content": {"type": "string", "minLength": 1, "maxLength": 100000}
+        },
+        "required": ["library_scope", "skill_id", "expected_version"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "skill_delete",
+      "description": "Delete an original owned Skill at its observed version after exact approval. Retire original capability versions, preserve immutable history and record the exact deleted Skill in the original Station effect receipt. Does not stop unrelated active work.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:skill_delete", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "library_scope": {"type": "string", "enum": ["SKILL_LIBRARY_SCOPE_PERSONAL", "SKILL_LIBRARY_SCOPE_AGENT_PRIVATE"]},
+          "agent_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "skill_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "expected_version": {"type": "integer", "minimum": 1, "maximum": 2147483647}
+        },
+        "required": ["library_scope", "skill_id", "expected_version"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "mcp_list",
+      "description": "Read bounded pages of the current account's original MCP configurations, revisions, execution owners and discovery status. Follow nextPage with the same filters. Configuration availability does not grant tool execution or client readiness.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:mcp_list", "version": "1",
+      "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "page": {"type": "integer", "minimum": 1, "maximum": 100000},
+          "page_size": {"type": "integer", "minimum": 1, "maximum": 100},
+          "include_disabled": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mcp_get",
+      "description": "Read an owned original MCP configuration and observed revision before proposing a change. Executor secrets are never returned; client discovery and execution remain with their original client.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:mcp_get", "version": "1",
+      "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {"server_id": {"type": "string", "minLength": 1, "maxLength": 160}},
+        "required": ["server_id"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "mcp_create",
+      "description": "Create an owned MCP configuration after exact approval of its complete public configuration, execution owner and enabled state. Enabled Station servers are probed by Station; client-owned servers require original client discovery. Secrets must be configured through the secured executor. Does not bind capabilities to an Agent.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:mcp_create", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "title": {"type": "string", "maxLength": 200},
+          "description": {"type": "string", "maxLength": 2000},
+          "transport": {"type": "string", "enum": ["MCP_TRANSPORT_STDIO", "MCP_TRANSPORT_HTTP", "MCP_TRANSPORT_SSE"]},
+          "execution_owner": {"type": "string", "enum": ["TOOL_EXECUTION_OWNER_STATION", "TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY"]},
+          "command": {"type": "string", "maxLength": 1024},
+          "args": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 4096}},
+          "url": {"type": "string", "maxLength": 4096},
+          "enabled": {"type": "boolean"}
+        },
+        "required": ["name", "transport", "execution_owner", "enabled"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mcp_update",
+      "description": "Publish an MCP configuration revision after exact approval of the original server identity, observed revision and complete replacement public configuration. Preserve executor-owned secrets and client declarations. A version conflict requires fresh readback and approval. Owner changes retire old manifests; bindings and historical Turn pins keep their original authority.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:mcp_update", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "server_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "expected_revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "title": {"type": "string", "maxLength": 200},
+          "description": {"type": "string", "maxLength": 2000},
+          "transport": {"type": "string", "enum": ["MCP_TRANSPORT_STDIO", "MCP_TRANSPORT_HTTP", "MCP_TRANSPORT_SSE"]},
+          "execution_owner": {"type": "string", "enum": ["TOOL_EXECUTION_OWNER_STATION", "TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY"]},
+          "command": {"type": "string", "maxLength": 1024},
+          "args": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 4096}},
+          "url": {"type": "string", "maxLength": 4096},
+          "enabled": {"type": "boolean"}
+        },
+        "required": ["server_id", "expected_revision", "name", "transport", "execution_owner", "enabled"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mcp_refresh",
+      "description": "Probe an owned Station MCP server at its observed configuration revision after exact approval, publishing a new discovery revision. The original command result is immutable on retry. Client-owned discovery must run through that client.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:mcp_refresh", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "server_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "expected_revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+        },
+        "required": ["server_id", "expected_revision"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "mcp_delete",
+      "description": "Delete an owned original MCP configuration at its observed revision after exact approval. Retire its manifests using the original owner and keep the immutable deletion receipt. This is configuration removal, not a request to stop active work.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:mcp_delete", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "server_id": {"type": "string", "minLength": 1, "maxLength": 160},
+          "expected_revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+        },
+        "required": ["server_id", "expected_revision"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "knowledge_list",
+      "description": "Read the current account's original knowledge descriptors and observed revisions in bounded pages. Include deleted resources only when requested. A descriptor is not content or execution readiness.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:knowledge_list",
+      "version": "1", "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "properties": {
+          "cursor": { "type": "string", "maxLength": 512 },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 100 },
+          "include_tombstoned": { "type": "boolean" }
+        }, "additionalProperties": false
+      }
+    },
+    {
+      "name": "knowledge_read",
+      "description": "Read exact UTF-8 content from an owned Station knowledge resource at its original revision. Retained revisions remain exact; deletion blocks reading. Device-owned bytes require their original client executor.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:knowledge_read",
+      "version": "1", "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "properties": {
+          "resource_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        }, "required": ["resource_id", "revision"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "knowledge_create",
+      "description": "Create personal Station-owned knowledge after exact approval of its title, kind and complete UTF-8 content. Returns the original descriptor and immutable manifest. Does not bind it to an Agent.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:knowledge_create",
+      "version": "1", "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "resource_kind": { "type": "string", "enum": [
+            "KNOWLEDGE_RESOURCE_KIND_DOCUMENT", "KNOWLEDGE_RESOURCE_KIND_FOLDER",
+            "KNOWLEDGE_RESOURCE_KIND_PROJECT", "KNOWLEDGE_RESOURCE_KIND_URL_SNAPSHOT",
+            "KNOWLEDGE_RESOURCE_KIND_NOTEBOOK", "KNOWLEDGE_RESOURCE_KIND_WORKSPACE"
+          ] },
+          "content": { "type": "string", "minLength": 1, "maxLength": 49152 }
+        }, "required": ["title", "resource_kind", "content"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "knowledge_update",
+      "description": "Publish a new revision of an owned knowledge resource after approval of its exact identity, observed revision, title, kind and complete replacement UTF-8 content. Keeps retained Turn pins unchanged. A version conflict requires fresh readback and approval.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:knowledge_update",
+      "version": "1", "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "resource_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "expected_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "resource_kind": { "type": "string", "enum": [
+            "KNOWLEDGE_RESOURCE_KIND_DOCUMENT", "KNOWLEDGE_RESOURCE_KIND_FOLDER",
+            "KNOWLEDGE_RESOURCE_KIND_PROJECT", "KNOWLEDGE_RESOURCE_KIND_URL_SNAPSHOT",
+            "KNOWLEDGE_RESOURCE_KIND_NOTEBOOK", "KNOWLEDGE_RESOURCE_KIND_WORKSPACE"
+          ] },
+          "content": { "type": "string", "minLength": 1, "maxLength": 49152 }
+        }, "required": ["resource_id", "expected_revision", "title", "resource_kind", "content"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "knowledge_delete",
+      "description": "Tombstone the original owned knowledge resource at its observed revision after exact approval. Retires all source versions and blocks further reads, including retained pins. Does not silently replace the source or its bindings.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:knowledge_delete",
+      "version": "1", "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "resource_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "expected_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 1000 }
+        }, "required": ["resource_id", "expected_revision", "reason"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "capability_inventory",
+      "description": "Read bounded pages of the current account's original capability manifests, exact versions and catalog issues. Follow nextPage with the same page_size and source filters. Availability is not execution readiness. Personal library resources remain separate from Agent bindings.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:capability_inventory",
+      "version": "1", "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "properties": {
+          "page": { "type": "integer", "minimum": 1, "maximum": 100000 },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 100 },
+          "source_kinds": { "type": "array", "maxItems": 8, "items": {
+            "type": "string", "enum": [
+              "CAPABILITY_SOURCE_KIND_BUILTIN_TOOL", "CAPABILITY_SOURCE_KIND_SKILL",
+              "CAPABILITY_SOURCE_KIND_MCP", "CAPABILITY_SOURCE_KIND_CONNECTOR",
+              "CAPABILITY_SOURCE_KIND_CLIENT_NATIVE", "CAPABILITY_SOURCE_KIND_KNOWLEDGE"
+            ]
+          } }
+        }, "additionalProperties": false
+      }
+    },
+    {
+      "name": "capability_bindings",
+      "description": "Read bounded pages of an owned Agent's original capability bindings and observed revisions before proposing binding changes. Follow nextPage with the same page_size. Does not install or execute resources.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:capability_bindings",
+      "version": "1", "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "page": { "type": "integer", "minimum": 1, "maximum": 100000 },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 100 }
+        }, "required": ["agent_id"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "capability_bind",
+      "description": "Create, upgrade or enable/disable an owned Agent's exact capability binding after approval of the resource version, target Agent, enabled state and approval policy. Uses original Agent and binding revisions; does not install resources, move execution or alter old Turn pins. A conflict requires a fresh read and approval.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:capability_bind",
+      "version": "1", "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "binding_id": { "type": "string", "maxLength": 160 },
+          "capability_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "capability_version": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "expected_agent_version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "expected_binding_revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "enabled": { "type": "boolean" },
+          "approval_policy": { "type": "string", "enum": [
+            "CAPABILITY_APPROVAL_POLICY_MANUAL", "CAPABILITY_APPROVAL_POLICY_ALLOW_LIST",
+            "CAPABILITY_APPROVAL_POLICY_AUTO", "CAPABILITY_APPROVAL_POLICY_DENY"
+          ] }
+        }, "required": ["agent_id", "capability_id", "capability_version", "expected_agent_version",
+          "expected_binding_revision", "enabled", "approval_policy"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "capability_unbind",
+      "description": "Remove an owned capability binding at its observed revision after exact approval. Retains the personal library resource and original version history; does not delete the resource or stop active work.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:capability_unbind",
+      "version": "1", "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "binding_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "expected_binding_revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "reason": { "type": "string", "maxLength": 1000 }
+        }, "required": ["binding_id", "expected_binding_revision"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "agent_list",
+      "description": "Read the current user's visible Agent directory. Use returned original identities when discussing changes; never infer identities from names.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:agent_list",
+      "version": "1", "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "properties": {
+          "page": { "type": "integer", "minimum": 1, "maximum": 100000 },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 100 }
+        }, "additionalProperties": false
+      }
+    },
+    {
+      "name": "agent_get",
+      "description": "Read a visible Agent's current original definition and version before proposing an exact update.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:agent_get",
+      "version": "1", "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "properties": { "agent_id": { "type": "string", "minLength": 1, "maxLength": 160 } },
+        "required": ["agent_id"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "agent_update",
+      "description": "Update only the approved name, purpose or personal instructions at the original Agent version. Preserves other configuration and capability policy. A stale version requires a new read and approval.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:agent_update",
+      "version": "1", "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "expected_version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "description": { "type": "string", "maxLength": 2000 },
+          "agent_config_prompt": { "type": "string", "maxLength": 16000 }
+        }, "required": ["agent_id", "expected_version"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "agent_delete_preview",
+      "description": "Read the original deletion impact, blockers and retained outcomes for an owned ordinary Agent. Show this impact before asking the user to approve deletion; use its exact scope_hash.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:agent_delete_preview",
+      "version": "1", "riskLevel": "low", "needs_approval": false,
+      "schema": {
+        "type": "object", "properties": { "agent_id": { "type": "string", "minLength": 1, "maxLength": 160 } },
+        "required": ["agent_id"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "agent_delete",
+      "description": "Delete an owned ordinary Agent only after approval of the exact original deletion preview scope_hash. Rechecks blockers and impact before and after external cleanup; retains account-owned outcomes. Changed scope requires a new preview and approval.",
+      "category": "agent", "executionOwner": "station", "capabilityId": "tool:agent_delete",
+      "version": "1", "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "agent_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "expected_scope_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        }, "required": ["agent_id", "expected_scope_hash"], "additionalProperties": false
+      }
+    },
+    {
+      "name": "agent_create",
+      "description": "Create an ordinary private Agent after the user approves the exact name, purpose and instructions. Returns the original Agent identity and revision. Does not grant tools or adopt the built-in Peer identity.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "tool:agent_create",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "description": { "type": "string", "maxLength": 2000 },
+          "agent_config_prompt": { "type": "string", "maxLength": 16000 }
+        },
+        "required": ["name", "description", "agent_config_prompt"],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "local_file_read",
       "description": "Read a bounded UTF-8 line page from an approved workspace. Line offsets start at 1; use next_line for the following page.",
       "category": "filesystem",
@@ -66,11 +1151,11 @@
     },
     {
       "name": "local_clipboard_read",
-      "description": "Read plain text from the Desktop clipboard after user approval.",
+      "description": "Read bounded plain text from the approved native device clipboard after user approval. The device must advertise this exact capability; clipboard files or URIs are not read.",
       "category": "clipboard",
       "executionOwner": "desktop-rust",
       "capabilityId": "clipboard.read",
-      "version": "1",
+      "version": "2",
       "riskLevel": "high",
       "needs_approval": true,
       "schema": {
@@ -80,11 +1165,11 @@
     },
     {
       "name": "local_clipboard_write",
-      "description": "Write plain text into the Desktop clipboard after user approval.",
+      "description": "Write bounded plain text into the approved native device clipboard after user approval. The device must advertise this exact capability.",
       "category": "clipboard",
       "executionOwner": "desktop-rust",
       "capabilityId": "clipboard.write",
-      "version": "1",
+      "version": "2",
       "riskLevel": "high",
       "needs_approval": true,
       "schema": {
@@ -98,6 +1183,39 @@
         "required": [
           "text"
         ]
+      }
+    },
+    {
+      "name": "local_camera_capture",
+      "description": "After explicit approval, open the current native device camera for the user to take one image. OS camera permission is also required. Cancellation, backgrounding or expiry cannot produce an image. The result is an immutable image resource with exact name, size, type and SHA-256, never a local path. Cannot take a picture silently or select another device.",
+      "category": "camera",
+      "executionOwner": "desktop-rust",
+      "nativePlatforms": ["android", "ios"],
+      "capabilityId": "camera.capture",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "local_artifact_share",
+      "description": "After explicit approval, open the advertised mobile device's system share sheet for one authorized immutable artifact from this conversation. Use the exact artifact_id and version_id; use an explicit empty version_id only for an immutable TurnArtifact. The original owner reads and verifies bytes. Accepts no local path, URL or destination account. handed_off acknowledges system handoff only; delivery_confirmed is always false. Cancellation or an unknown result cannot mean delivery.",
+      "category": "share",
+      "executionOwner": "desktop-rust",
+      "nativePlatforms": ["android", "ios"],
+      "capabilityId": "share.file",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "artifact_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "version_id": { "type": "string", "maxLength": 256 }
+        },
+        "required": ["conversation_id", "artifact_id", "version_id"],
+        "additionalProperties": false
       }
     },
     {
@@ -1152,6 +2270,337 @@
         "required": ["window_ref", "from_x", "from_y", "to_x", "to_y"],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "scheduled_job_trigger",
+      "description": "Propose running an owned scheduled task now without changing its schedule. Requires user approval; retries reuse this original invocation.",
+      "category": "schedule",
+      "executionOwner": "station",
+      "capabilityId": "tool:scheduled_job_trigger",
+      "version": "1",
+      "riskLevel": "high",
+      "needs_approval": true,
+      "schema": {"type": "object", "properties": {"job_id": {"type": "string", "minLength": 1}}, "required": ["job_id"], "additionalProperties": false}
+    },
+    {
+      "name": "web_fetch",
+      "description": "Fetch a single public HTTP/HTTPS page or JSON endpoint for evidence. Private/loopback/link-local addresses are rejected and no credentials are sent.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "web_fetch",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "max_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 524288
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "web_search",
+      "description": "Search the public web for current information and discover source URLs; then use web_fetch on relevant results.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "web_search",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "max_results": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "artifact_create",
+      "description": "Create a bounded renderable multi-file text artifact (HTML/Markdown) from a file map and return an artifact id and manifest.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "artifact_create",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "entry": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mcp_list_resources",
+      "description": "List read-only resources exposed by configured MCP servers.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "mcp_list_resources",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mcp_read_resource",
+      "description": "Read one MCP resource by exact absolute URI, optionally restricted to a server.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "mcp_read_resource",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "minLength": 1
+          },
+          "server": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "uri"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "run_tool_plan",
+      "description": "Execute a structured multi-step read-only tool plan with bindings, conditions and bounded parallel map; nested steps are allowlist-guarded and attributed.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "run_tool_plan",
+      "version": "1",
+      "riskLevel": "medium",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "object",
+            "properties": {
+              "steps": {
+                "type": "array",
+                "minItems": 1
+              },
+              "timeout": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "steps"
+            ]
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "additionalProperties": false
+      }
+    }
+    ,{
+      "name": "browser_evaluate",
+      "description": "Execute an approved JavaScript expression in this exact task browser tab and await its Promise. Return a small JSON value. Scripts can change the page and are not automatically reversible; use browser_mutate for logged reversible edits. No application IPC is exposed.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "script": {"type": "string", "minLength": 1, "maxLength": 16384}
+        }, "required": ["session_id", "tab_id", "script"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_console_messages",
+      "description": "Read bounded untrusted console messages and uncaught errors from this task tab. Embedded diagnostics start at document creation; CDP diagnostics start at first debug use.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.observe", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 200}
+        }, "required": ["session_id", "tab_id"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_network_requests",
+      "description": "Read this tab's bounded fetch/XHR URL, method, status and duration plus resource timing. Full interception, headers and response bodies are unavailable on embedded WebKit.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.observe", "capabilityPrimary": "browser_console_messages", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 200}
+        }, "required": ["session_id", "tab_id"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_locate",
+      "description": "Inspect exactly one element in this tab: bounding box, attributes, value, checked state and text. Supply a unique CSS selector or an element_ref with its latest snapshot_ref.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.observe", "capabilityPrimary": "browser_console_messages", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "selector": {"type": "string", "maxLength": 2000}, "element_ref": {"type": "string"},
+          "snapshot_ref": {"type": "string"}
+        }, "required": ["session_id", "tab_id"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_highlight",
+      "description": "Draw a removable highlight over one element of the same browser tab; clear=true removes it. Select by unique CSS selector or latest element_ref and snapshot_ref.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "selector": {"type": "string", "maxLength": 2000}, "element_ref": {"type": "string"},
+          "snapshot_ref": {"type": "string"}, "clear": {"type": "boolean"}
+        }, "required": ["session_id", "tab_id"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_mutate",
+      "description": "Apply one reversible page edit and return mutation_id. Operations: text, attribute, style, insert(tag/text), remove, inject_css. Select exactly one element except inject_css. Edits are visible in this same tab; use browser_snapshot or browser_locate to verify. Undo in reverse order through browser_rollback; logs expire on navigation.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "operation": {"type": "string", "enum": ["text", "attribute", "style", "insert", "remove", "inject_css"]},
+          "selector": {"type": "string", "maxLength": 2000}, "element_ref": {"type": "string"},
+          "snapshot_ref": {"type": "string"}, "name": {"type": "string", "maxLength": 200},
+          "value": {"type": "string", "maxLength": 10000}, "tag": {"type": "string", "maxLength": 100}
+        }, "required": ["session_id", "tab_id", "operation"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_rollback",
+      "description": "Undo the last reversible mutation in this exact tab and document. Supply its mutation_id; older or foreign IDs are rejected. Observe afterward to verify.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"}, "mutation_id": {"type": "string"}
+        }, "required": ["session_id", "tab_id", "mutation_id"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_pick",
+      "description": "Start, inspect or stop an embedded top-document element picker installed at document creation. Pages with child frames and lazy CDP return unsupported for activation; later-created child frame actions are blocked and reported unsupported until result or stop. After start, the user takes browser control and selects one element without navigating. Activation remains blocked through multi-click gestures until result or stop is read under the original lease. Starting the picker does not grant human control.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "action": {"type": "string", "enum": ["start", "result", "stop"]}
+        }, "required": ["session_id", "tab_id", "action"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_dialog",
+      "description": "List pending and recent alert/confirm/prompt dialogs in this exact embedded tab. Accept/dismiss with dialog_id answers that pending dialog. Without dialog_id, arm a one-shot response for the next Agent-triggered dialog; text supplies prompt input. Agent dialogs default to dismiss and are reported so the Turn cannot deadlock. Native human dialogs use normal sheets. CDP returns an explicit unsupported result.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "action": {"type": "string", "enum": ["list", "accept", "dismiss"]},
+          "dialog_id": {"type": "string"}, "text": {"type": "string", "maxLength": 10000}
+        }, "required": ["session_id", "tab_id", "action"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_history",
+      "description": "Go back, forward or reload this task browser tab. Navigation invalidates element refs; observe the resulting page.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "action": {"type": "string", "enum": ["back", "forward", "reload"]}
+        }, "required": ["session_id", "tab_id", "action"], "additionalProperties": false
+      }
+    },{
+      "name": "browser_tabs",
+      "description": "List, open or close tabs in this same task browser session. Open requires an http(s) URL. Close targets tab_id and cannot close the last tab. Read the returned inventory for live tab identities.",
+      "category": "browser", "executionOwner": "desktop-rust",
+      "capabilityId": "browser.debug.interact", "capabilityPrimary": "browser_evaluate", "version": "1",
+      "riskLevel": "high", "needs_approval": true,
+      "schema": {
+        "type": "object", "properties": {
+          "session_id": {"type": "string"}, "tab_id": {"type": "string"},
+          "action": {"type": "string", "enum": ["list", "open", "close"]},
+          "url": {"type": "string", "maxLength": 2000}
+        }, "required": ["session_id", "tab_id", "action"], "additionalProperties": false
+      }
     }
   ],
   "toolsets": {
@@ -1186,7 +2635,18 @@
       "browser_click",
       "browser_fill",
       "browser_submit",
-      "browser_screenshot"
+      "browser_screenshot",
+      "browser_evaluate",
+      "browser_console_messages",
+      "browser_network_requests",
+      "browser_locate",
+      "browser_highlight",
+      "browser_mutate",
+      "browser_rollback",
+      "browser_pick",
+      "browser_dialog",
+      "browser_history",
+      "browser_tabs"
     ]
   }
 }

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
 
 import {
   assertLinuxDesktopDependencies,
@@ -19,6 +20,7 @@ import {
   desktopViteReadinessUrl,
   ensureDesktopDependencies,
   ensureDesktopGeneratedSources,
+  ensureDesktopStation,
   linuxDesktopEntry,
   linuxDesktopLauncher,
   reconcileDesktopRuntime,
@@ -75,6 +77,51 @@ test('desktop development keeps the default Tauri feature set', () => {
   );
 });
 
+test('isolated Desktop inspects the original Station without provisioning another runtime', async () => {
+  const environment = {
+    HOME: '/home/example',
+    PT_DEV_PROFILE_FILE: '/tmp/client/run.env',
+    PT_DEV_PROFILE_FILE_AUTHORITY: 'acceptance-runtime-manifest',
+    PT_ACCEPTANCE_RUNTIME_PROFILE_ROOT: '/tmp/client',
+  };
+  const resolved = {
+    reference: { machineProfileName: 'cli-linux' },
+    profile: { PT_STATION_MODE: 'local', PT_STATION_URL: 'http://127.0.0.1:18380' },
+  };
+  const original = {
+    profile: 'cli-linux', mode: 'local', url: 'http://127.0.0.1:18380',
+    health: { ok: true }, process: { status: 'running' },
+  };
+  let launches = 0;
+  const inspect = async (root, env) => {
+    assert.equal(root, '/workspace');
+    assert.deepEqual(env, { HOME: '/home/example' });
+    return original;
+  };
+  const launch = async () => { launches += 1; };
+  assert.equal(
+    await ensureDesktopStation('/workspace', resolved, environment, inspect, launch),
+    original,
+  );
+  for (const changes of [
+    { profile: 'foreign' }, { url: 'http://127.0.0.1:18480' },
+    { mode: 'remote' }, { health: { ok: false } }, { process: { status: 'absent' } },
+  ]) {
+    await assert.rejects(
+      ensureDesktopStation('/workspace', resolved, environment, async () => ({ ...original, ...changes }), launch),
+      (error) => error.code === ERROR_CODES.CHECK_FAILED,
+    );
+  }
+  assert.equal(launches, 0);
+  const ordinary = { HOME: '/home/example' };
+  await ensureDesktopStation('/workspace', resolved, ordinary, inspect, async (root, env) => {
+    assert.equal(root, '/workspace');
+    assert.equal(env, ordinary);
+    launches += 1;
+  });
+  assert.equal(launches, 1);
+});
+
 test('desktop install has one stable development identity', () => {
   assert.deepEqual(
     desktopInstallSettings({}, '/Users/example'),
@@ -124,9 +171,13 @@ test('desktop install rejects invalid application identifiers', () => {
 
 test('desktop install builds only the macOS app bundle with dev overrides', () => {
   const settings = desktopInstallSettings({}, '/Users/example');
-  assert.deepEqual(desktopInstallTauriConfig(settings), {
+  const beforeBuildCommand = 'node ../../tooling/scripts/computer-use/prepare-driver.mjs --profile release && pnpm build';
+  assert.deepEqual(desktopInstallTauriConfig(settings, beforeBuildCommand), {
     productName: 'Peers Dev',
     identifier: 'com.peers.touch.desktop.dev',
+    build: {
+      beforeBuildCommand: `${beforeBuildCommand} --mode development`,
+    },
     plugins: {
       'deep-link': {
         desktop: {
@@ -495,6 +546,44 @@ test('desktop install atomically replaces the previous application', (t) => {
   );
 });
 
+test('macOS installation keeps one registered app, removes the build copy and preserves data', {
+  skip: process.platform !== 'darwin',
+}, (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-single-install-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sourcePath = path.join(root, 'build', 'Peers Dev.app');
+  const installPath = path.join(root, 'Applications', 'Peers Dev.app');
+  const contents = path.join(sourcePath, 'Contents');
+  fs.mkdirSync(path.join(contents, 'MacOS'), { recursive: true });
+  fs.copyFileSync('/usr/bin/true', path.join(contents, 'MacOS', 'peers-test'));
+  fs.writeFileSync(path.join(contents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>peers-test</string>
+<key>CFBundleIdentifier</key><string>com.peers.touch.desktop.dev</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>`);
+  const data = path.join(root, 'Library', 'Application Support', 'peers-touch', 'account.db');
+  fs.mkdirSync(path.dirname(data), { recursive: true });
+  fs.writeFileSync(data, 'existing-account-and-chat-data');
+  const registered = new Set([sourcePath]);
+  const installed = desktopInstallAdapter('darwin').install({
+    sourcePath,
+    settings: { installPath },
+    runCommand(command, args, options) {
+      if (!command.endsWith('/lsregister')) return spawnSync(command, args, options);
+      if (args[0] === '-u') registered.delete(args[1]);
+      else registered.add(args[1]);
+      return { status: 0 };
+    },
+  });
+  assert.equal(installed.installPath, installPath);
+  assert.equal(fs.existsSync(sourcePath), false);
+  assert.equal(fs.existsSync(path.join(installPath, 'Contents', 'MacOS', 'peers-test')), true);
+  assert.deepEqual([...registered], [installPath]);
+  assert.equal(fs.readFileSync(data, 'utf8'), 'existing-account-and-chat-data');
+  assert.equal(spawnSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', installPath]).status, 0);
+});
+
 test('desktop waits for the Vite dependency canary before launching Tauri', async () => {
   assert.equal(
     desktopViteReadinessUrl(3210),
@@ -543,21 +632,61 @@ test('desktop warms the transformed Vite module graph', async () => {
   const modules = new Map([
     [
       'http://127.0.0.1:3210/src/main.tsx',
-      "import App from \"/src/App.tsx\"; import \"/src/index.css\"; const note = 'import \":\"';",
+      "import App from \"./App.tsx\"; import \"/src/index.css\"; import \"/node_modules/.vite/deps/ui.js?v=current\"; const note = 'import \":\"';",
     ],
-    ['http://127.0.0.1:3210/src/App.tsx', 'export default {};'],
+    ['http://127.0.0.1:3210/src/App.tsx', 'import "../src/index.css"; export default {};'],
     ['http://127.0.0.1:3210/src/index.css', 'export default \"\";'],
+    [
+      'http://127.0.0.1:3210/node_modules/.vite/deps/ui.js?v=current',
+      'import "./chunk-shared.js"; import "bare-package"; import "//foreign.example/remote.js";',
+    ],
+    [
+      'http://127.0.0.1:3210/node_modules/.vite/deps/chunk-shared.js',
+      `export { default } from "../../../src/App.tsx";
+       const hint = "lazy(() => import('./MyComponent'))";
+       /* import "./comment.js"; */
+       const lazy = () => import(\`../../../src/index.css\`);`,
+    ],
   ]);
-  const result = await warmDesktopViteModuleGraph(3210, async (url) => ({
-    ok: modules.has(url),
-    status: modules.has(url) ? 200 : 404,
-    text: async () => modules.get(url) ?? '',
-  }));
+  const requested = [];
+  const result = await warmDesktopViteModuleGraph(3210, async (url) => {
+    requested.push(url);
+    return {
+      ok: modules.has(url),
+      status: modules.has(url) ? 200 : 404,
+      text: async () => modules.get(url) ?? '',
+    };
+  });
   assert.deepEqual(result, {
     ok: true,
     url: 'http://127.0.0.1:3210/src/main.tsx',
-    modules: 3,
+    modules: 5,
   });
+  assert.deepEqual(new Set(requested), new Set(modules.keys()));
+  assert.equal(requested.length, modules.size);
+});
+
+test('desktop warming retains failure and graph limits for relative chunks', async () => {
+  const relativeGraph = async (url) => ({
+    ok: !url.endsWith('/missing.js'),
+    status: url.endsWith('/missing.js') ? 404 : 200,
+    text: async () => 'import "./missing.js";',
+  });
+  await assert.rejects(
+    warmDesktopViteModuleGraph(3210, relativeGraph),
+    error => error.details.status === 404
+      && error.details.url === 'http://127.0.0.1:3210/src/missing.js',
+  );
+  await assert.rejects(
+    warmDesktopViteModuleGraph(3210, relativeGraph, 1),
+    error => error.details.modules === 1,
+  );
+  await assert.rejects(
+    warmDesktopViteModuleGraph(3210, async () => ({
+      ok: true, status: 200, text: async () => 'import {',
+    })),
+    error => error.message === 'Desktop Vite module is invalid JavaScript',
+  );
 });
 
 test('desktop frontend readiness distinguishes mount from boot failure', async () => {
@@ -781,7 +910,7 @@ test('desktop generated-source preparation fills missing proto bindings once', (
   assert.deepEqual(generated.missingBefore, [fixture.output]);
   assert.equal(reused.generated, false);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].args[0], fixture.values.modelBuildScript);
+  assert.deepEqual(calls[0].args, [fixture.values.modelBuildScript, '--typescript-only']);
   assert.equal(
     fs.readFileSync(fixture.values.generatedSourceLog, 'utf8'),
     'generated\n',

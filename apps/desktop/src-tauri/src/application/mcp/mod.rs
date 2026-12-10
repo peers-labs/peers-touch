@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use crate::application::tools::shell_process::ExecutionControl;
+use client_capability_core::control::ExecutionControl;
 
 mod contents;
 mod http;
@@ -1026,6 +1026,10 @@ fn execute_tool_on_server(
 ) -> Result<Value, String> {
     if control.as_ref().is_some_and(|c| c.cancelled.load(Ordering::Acquire)) {
         return Err("MCP_EXECUTION_CANCELLED".into());
+    }
+    if control.as_ref().is_some_and(|c| c.http_hook_input().is_some())
+        && !matches!(value_string(data, "type").as_str(), "http" | "sse") {
+        return Err("CLIENT_HOOK_INPUT_TRANSPORT_UNAVAILABLE".into());
     }
     match value_string(data, "type").as_str() {
         "stdio" => execute_stdio_tool(data, tool_name, arguments, policy, control),

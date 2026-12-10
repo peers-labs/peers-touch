@@ -20,12 +20,13 @@ export function onAuthChange(listener: () => void) {
 export function setAuthToken(token: string | null) {
   authToken = token;
   authEpoch++;
-  authListeners.forEach((listener) => listener());
   if (token) {
     localStorage.setItem('dashboard_token', token);
   } else {
     localStorage.removeItem('dashboard_token');
   }
+  // Listeners may read through getAuthToken's storage fallback.
+  authListeners.forEach((listener) => listener());
 }
 
 /** Retrieve the current authentication token (memory-first, then localStorage). */

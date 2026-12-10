@@ -119,6 +119,9 @@ impl From<messaging_core::crypto::double_ratchet::DrError> for CryptoError {
             DrError::SkipTooFar => Self::RatchetSkipTooFar,
             DrError::SkipBudgetExhausted => Self::RatchetSkipBudgetExhausted,
             DrError::CounterRegression => Self::RatchetCounterRegression,
+            DrError::InvalidDh => {
+                Self::RatchetBadWireFormat("non-contributory ratchet public key".into())
+            }
         }
     }
 }

@@ -40,18 +40,72 @@ pub fn init_notifications(app: &tauri::AppHandle<tauri::Wry>) -> Result<(), Stri
 
 /// Show one native user notification. Returns an error on platforms without a
 /// backend so callers can degrade silently.
-pub fn post_notification(route: NativeNotificationRoute) -> Result<(), String> {
+pub fn post_notification(
+    app: &tauri::AppHandle<tauri::Wry>,
+    route: NativeNotificationRoute,
+) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
+        let _ = app;
         crate::application::macos_user_notifications::post(route)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     {
+        let mut notification = notify_rust::Notification::new();
+        notification
+            .appname("Peers Touch")
+            .summary(&route.title)
+            .body(&route.body)
+            .action("default", "Open")
+            .timeout(10_000);
+        if !route.play_sound {
+            notification.hint(notify_rust::Hint::SuppressSound(true));
+        }
+        let handle = notification.show().map_err(|error| error.to_string())?;
+        let app = app.clone();
+        // The original notification handle owns its action subscription. Bound
+        // its lifetime even when the desktop server ignores banner expiration.
+        tauri::async_runtime::spawn(async move {
+            let received = tokio::time::timeout(std::time::Duration::from_secs(60),
+                handle.wait_for_action_async(|response| {
+                    if matches!(response, notify_rust::NotificationResponse::Default)
+                        || matches!(response, notify_rust::NotificationResponse::Action(action) if action == "default") {
+                        notification_tapped(&app, &route);
+                    }
+                })).await;
+            if received.is_err() {
+                handle.close_async().await;
+            }
+        });
+        Ok(())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows_notification::post(app, route)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        let _ = app;
         let _ = route;
-        Err("native user notifications are only implemented on macOS".to_string())
+        Err("native user notifications are unavailable on this platform".to_string())
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn notification_tapped(app: &tauri::AppHandle<tauri::Wry>, route: &NativeNotificationRoute) {
+    crate::application::tray::restore_main_window(app);
+    if let Err(error) = crate::application::host_events::emit_notification_tap(
+        app,
+        Some(route.notification_id.clone()),
+        route.session_ulid.clone(),
+        route.target.clone(),
+    ) {
+        tracing::warn!(error = %error, "failed to emit native notification tap");
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod windows_notification;
 /// Map an unread-conversation count to a dock badge label. A zero count
 /// clears the badge; any positive count renders as its decimal form.
 pub(crate) fn dock_badge_label(count: u64) -> Option<String> {

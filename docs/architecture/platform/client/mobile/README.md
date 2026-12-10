@@ -82,6 +82,8 @@ availability, packaging, provider setup, and runtime proof remain independent.
 | [prototype/README.md](./prototype/README.md) | Confirmed Mobile prototype |
 | [northstar-realignment/README.md](./northstar-realignment/README.md) | Real app adopts peers-ui north-star; feature-point coverage and reconciliation (draft) |
 | [social-parity/README.md](./social-parity/README.md) | Social parity and interoperability contract |
+| [agent-capability-design.md](./agent-capability-design.md) | Proposed Mobile Agent product and runtime adaptation; full lifecycle, four-entry navigation candidate, state/recovery and acceptance contracts. Not production admission. |
+| [Mobile Agent 落地准备](./proposals/20261207-agent-production-preparation/README.md) | Current-source inventory, owner gaps, candidate implementation closures and native proof requirements; draft preparation only, not a frozen Plan or production admission. |
 
 ## 5. Upstream Sources
 

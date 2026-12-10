@@ -88,10 +88,6 @@ func hasLegacyTurnKnowledge(contentType string, body []byte) bool {
 	return false
 }
 
-type cancelTurnRequest struct {
-	TurnID string `json:"turn_id"`
-}
-
 func NewTurnHandlers(turnService *service.TurnService, toolRegistry *service.ToolRegistryService, chatTaskService *service.ChatTaskService, convService *service.ConversationService) *TurnHandlers {
 	return &TurnHandlers{turnService: turnService, toolRegistry: toolRegistry, chatTaskService: chatTaskService, convService: convService}
 }
@@ -131,6 +127,21 @@ func (h *TurnHandlers) beginChatTaskStep(
 }
 
 func (h *TurnHandlers) HandleExecuteTurn(ctx context.Context, req *model.ExecuteTurnRequest) (*model.ExecuteTurnResponse, error) {
+	return h.executeAdmittedTurn(ctx, req, false)
+}
+
+// HandleSubmitExecuteTurn returns the original admission receipt before model
+// execution. Execution is Station-owned and survives a disconnected reader.
+// It uses the same contract, preflight, FIFO and Task lease as ExecuteTurn.
+func (h *TurnHandlers) HandleSubmitExecuteTurn(ctx context.Context, req *model.ExecuteTurnRequest) (*model.ExecuteTurnResponse, error) {
+	if h.admission == nil {
+		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 503,
+			"turn admission is unavailable", nil))
+	}
+	return h.executeAdmittedTurn(ctx, req, true)
+}
+
+func (h *TurnHandlers) executeAdmittedTurn(ctx context.Context, req *model.ExecuteTurnRequest, detached bool) (*model.ExecuteTurnResponse, error) {
 	if req.GetAgentId() == "" || req.GetUserInput() == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400,
 			"agent_id and user_input are required", nil))
@@ -148,7 +159,7 @@ func (h *TurnHandlers) HandleExecuteTurn(ctx context.Context, req *model.Execute
 		if preflightErr := h.turnService.PreflightTurn(ctx, ptid, req); preflightErr != nil {
 			return nil, toHandlerError(preflightErr)
 		}
-		conv, err := h.convService.CreateConversation(ctx, req.GetAgentId(), ptid, truncateForTitle(req.GetUserInput()), "", req.GetModel(), req.GetProvider())
+		conv, err := h.convService.CreateConversation(ctx, req.GetAgentId(), ptid, truncateForTitle(req.GetUserInput()), "", req.GetModel(), req.GetProvider(), req.GetExecutionSelection())
 		if err != nil {
 			return nil, toHandlerError(err)
 		}
@@ -164,7 +175,7 @@ func (h *TurnHandlers) HandleExecuteTurn(ctx context.Context, req *model.Execute
 			if preflightErr := h.turnService.PreflightTurn(ctx, ptid, req); preflightErr != nil {
 				return nil, toHandlerError(preflightErr)
 			}
-			conv, createErr := h.convService.CreateConversationWithID(ctx, req.GetConversationId(), req.GetAgentId(), ptid, truncateForTitle(req.GetUserInput()), "", req.GetModel(), req.GetProvider())
+			conv, createErr := h.convService.CreateConversationWithID(ctx, req.GetConversationId(), req.GetAgentId(), ptid, truncateForTitle(req.GetUserInput()), "", req.GetModel(), req.GetProvider(), req.GetExecutionSelection())
 			if createErr != nil {
 				return nil, toHandlerError(createErr)
 			}
@@ -226,6 +237,18 @@ func (h *TurnHandlers) HandleExecuteTurn(ctx context.Context, req *model.Execute
 		return nil, toHandlerError(taskErr)
 	}
 
+	if detached {
+		turnCtx, release := h.turnService.RegisterTurn(context.WithoutCancel(ctx), admission.GetTurnId())
+		config.ExecutionContext = turnCtx
+		userInput := req.GetUserInput()
+		go func() {
+			defer release()
+			if _, executeErr := h.turnService.ExecuteTurn(turnCtx, config, userInput); executeErr != nil {
+				logger.Errorf(turnCtx, "admitted turn execution failed: turn_id=%s err=%v", admission.GetTurnId(), executeErr)
+			}
+		}()
+		return &model.ExecuteTurnResponse{TaskId: taskID, Admission: admission}, nil
+	}
 	turn, err := h.turnService.ExecuteTurn(ctx, config, req.GetUserInput())
 	if err != nil {
 		return nil, toHandlerError(err)
@@ -307,6 +330,12 @@ func (h *TurnHandlers) HandleListTurnArtifacts(
 	return &model.ListTurnArtifactsResponse{Artifacts: artifacts}, nil
 }
 
+func (h *TurnHandlers) HandleRetryNativeArtifactCapture(ctx context.Context,
+	req *model.RetryNativeArtifactCaptureRequest,
+) (*model.RetryNativeArtifactCaptureResponse, error) {
+	return h.turnService.RetryNativeArtifactCapture(ctx, subjectActorID(ctx), req)
+}
+
 func (h *TurnHandlers) HandleGetTurnArtifact(
 	ctx context.Context,
 	req *model.GetTurnArtifactRequest,
@@ -361,7 +390,7 @@ func (h *TurnHandlers) HandleExecuteTurnStream(ctx context.Context, req server.R
 			)
 			return nil
 		}
-		conv, err := h.convService.CreateConversation(ctx, input.GetAgentId(), ptid, truncateForTitle(input.GetUserInput()), "", input.GetModel(), input.GetProvider())
+		conv, err := h.convService.CreateConversation(ctx, input.GetAgentId(), ptid, truncateForTitle(input.GetUserInput()), "", input.GetModel(), input.GetProvider(), input.GetExecutionSelection())
 		if err != nil {
 			_ = writeTurnStreamEvent(resp, "error", map[string]any{"type": "error", "error": err.Error()})
 			return nil
@@ -390,7 +419,7 @@ func (h *TurnHandlers) HandleExecuteTurnStream(ctx context.Context, req server.R
 				)
 				return nil
 			}
-			conv, err := h.convService.CreateConversationWithID(ctx, input.GetConversationId(), input.GetAgentId(), ptid, truncateForTitle(input.GetUserInput()), "", input.GetModel(), input.GetProvider())
+			conv, err := h.convService.CreateConversationWithID(ctx, input.GetConversationId(), input.GetAgentId(), ptid, truncateForTitle(input.GetUserInput()), "", input.GetModel(), input.GetProvider(), input.GetExecutionSelection())
 			if err != nil {
 				_ = writeTurnStreamEvent(resp, "error", map[string]any{"type": "error", "error": err.Error()})
 				return nil
@@ -646,21 +675,14 @@ func decodeExecuteTurnRequest(body []byte, request *model.ExecuteTurnRequest) er
 	return (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(body, request)
 }
 
-func (h *TurnHandlers) HandleCancelTurn(ctx context.Context, req server.Request, resp server.Response) error {
-	resp.SetHeader("Content-Type", "application/json")
-	var input cancelTurnRequest
-	if err := json.Unmarshal(req.Body(), &input); err != nil || strings.TrimSpace(input.TurnID) == "" {
-		resp.WriteHeader(400)
-		_, _ = resp.Write([]byte(`{"ok":false,"error":"turn_id is required"}`))
-		return nil
-	}
-	status, err := h.turnService.RequestCancelTurn(ctx, subjectActorID(ctx), input.TurnID)
+func (h *TurnHandlers) HandleCancelTurn(ctx context.Context,
+	req *model.CancelTurnRequest,
+) (*model.CancelTurnResponse, error) {
+	response, err := h.turnService.RequestCancelTurn(ctx, subjectActorID(ctx), req)
 	if err != nil {
-		return toHandlerError(err)
+		return nil, toHandlerError(err)
 	}
-	out, _ := json.Marshal(map[string]any{"ok": true, "turn_id": input.TurnID, "status": status})
-	_, _ = resp.Write(out)
-	return nil
+	return response, nil
 }
 
 // HandleQuickCompletion performs a one-shot LLM call using the agent's provider.
@@ -737,6 +759,7 @@ func (h *TurnHandlers) turnConfigFromRequest(
 		MaxRetries:                maxRetries,
 		Provider:                  req.GetProvider(),
 		Model:                     req.GetModel(),
+		ExecutionSelection:        req.GetExecutionSelection(),
 		Effort:                    req.GetEffort(),
 		ThinkingMode:              domain.ThinkingMode(req.GetThinkingMode()),
 		ClientCapabilitySessionID: req.GetClientCapabilitySessionId(),

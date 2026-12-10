@@ -342,17 +342,30 @@ func (s *SchedulerService) executeSilentReview(ctx context.Context, agentID stri
 		lastTurnID = *tid
 	}
 
-	provider, model := s.resolveDefaultProvider(ctx, agentID)
-	if provider == "" || model == "" {
-		return fmt.Errorf("no default provider/model configured for agent %s", agentID)
+	// Review the completed Turn with its original executor, even when the
+	// Conversation has selected a different executor for the next input.
+	var attempt persistence.TurnAttempt
+	if err := db.WithContext(ctx).Table("agent_turn_attempts AS attempts").
+		Select("attempts.*").
+		Joins("JOIN agent_turns AS turns ON turns.id = attempts.turn_id").
+		Joins("JOIN agent_conversations AS topics ON topics.id = turns.conversation_id").
+		Where("turns.id = ? AND turns.conversation_id = ? AND turns.agent_id = ? AND topics.actor_ptid = ? AND turns.status = ?",
+			lastTurnID, conv.ID, agentID, conv.ActorPTID, "completed").
+		Order("attempts.attempt_index DESC").Take(&attempt).Error; err != nil {
+		return fmt.Errorf("scheduled review requires an original completed Turn: %w", err)
+	}
+	pinned, err := checkedAttemptRuntimeSnapshot(&attempt)
+	if err != nil {
+		return fmt.Errorf("scheduled review runtime snapshot: %w", err)
 	}
 
 	s.reviewService.CheckAndTriggerReview(
 		ctx, nudge,
 		lastTurnID, conv.ID, agentID, conv.ActorPTID,
-		provider, model,
+		pinned.GetProviderId(), pinned.GetModelId(),
 		domainMsgs,
 		false,
+		pinned,
 	)
 
 	if s.growthMetrics != nil {
@@ -361,29 +374,6 @@ func (s *SchedulerService) executeSilentReview(ctx context.Context, agentID stri
 	}
 
 	return nil
-}
-
-// resolveDefaultProvider looks up the most recently used provider/model for
-// an agent from the most recent conversation.
-func (s *SchedulerService) resolveDefaultProvider(ctx context.Context, agentID string) (string, string) {
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return "", ""
-	}
-
-	var conv persistence.Conversation
-	if qErr := db.WithContext(ctx).
-		Where("agent_id = ?", agentID).
-		Order("updated_at DESC").
-		First(&conv).Error; qErr != nil {
-		return "", ""
-	}
-
-	model := ""
-	if conv.ModelName != nil {
-		model = *conv.ModelName
-	}
-	return conv.ProviderID, model
 }
 
 // ---------------------------------------------------------------------------

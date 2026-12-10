@@ -291,6 +291,7 @@ func (s *ToolDispatchService) commitContinuationDirections(
 	}
 	var applied []persistence.AgentTurnDirection
 	var committed []domain.Message
+	materialized := false
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		turn, err := lockDirectionTurnTx(tx, config.ActorID, config.ConversationID, config.TurnID)
 		if err != nil {
@@ -316,9 +317,28 @@ func (s *ToolDispatchService) commitContinuationDirections(
 			First(&claim).Error; err != nil {
 			return invalidToolState("continuation dispatch lease is stale")
 		}
-		if err := tx.Where("turn_id = ? AND attempt_id = ? AND tool_batch_id = ? AND status = ?",
-			turn.ID, batch.AttemptID, batch.ID, persistence.TurnDirectionPending).Order("seq ASC").Find(&applied).Error; err != nil {
+		if s.browserHandoff != nil {
+			materialized, err = s.browserHandoff.materializeBrowserHandoffTx(tx, config, &claim)
+			if err != nil || materialized {
+				return err
+			}
+		}
+		batchIDs, err := browserHandoffBatchIDs(tx, config, batch.ID)
+		if err != nil {
 			return err
+		}
+		if err := tx.Where("actor_ptid = ? AND conversation_id = ? AND turn_id = ? AND attempt_id = ? AND tool_batch_id IN ? AND status = ?",
+			config.ActorID, config.ConversationID, turn.ID, batch.AttemptID, batchIDs, persistence.TurnDirectionPending).Order("seq ASC").Find(&applied).Error; err != nil {
+			return err
+		}
+		for _, direction := range applied {
+			var original persistence.ToolBatch
+			if err := tx.First(&original, "id = ?", direction.ToolBatchID).Error; err != nil {
+				return err
+			}
+			if original.Iteration != direction.BoundaryIteration {
+				return invalidToolState("browser question direction boundary changed")
+			}
 		}
 		committed = append([]domain.Message(nil), messages...)
 		for i := range applied {
@@ -350,6 +370,12 @@ func (s *ToolDispatchService) commitContinuationDirections(
 	})
 	if err != nil {
 		return nil, err
+	}
+	if materialized {
+		if s.browserHandoff.convService != nil {
+			s.browserHandoff.convService.notifyTurnEvent(config.ConversationID, config.TurnID)
+		}
+		return nil, errBrowserHandoffMaterialized
 	}
 	for i := range applied {
 		s.notifyDirection(&applied[i])
@@ -413,7 +439,8 @@ func (s *TurnService) commitContinuationProviderInput(ctx context.Context, confi
 				return invalidToolState("continuation dispatch budget is unavailable")
 			}
 			result := tx.Model(&persistence.AgentTurn{}).
-				Where(fmt.Sprintf("id = ? AND %s < ?", column), config.TurnID, limit).
+				Where(fmt.Sprintf("id = ? AND %s < ? AND (process_source IS NULL OR "+
+					"provider_attempt_count < process_provider_limit)", column), config.TurnID, limit).
 				Updates(map[string]interface{}{
 					"provider_attempt_count": gorm.Expr("provider_attempt_count + 1"),
 					column:                   gorm.Expr(column + " + 1"),

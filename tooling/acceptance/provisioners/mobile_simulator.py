@@ -103,6 +103,8 @@ from tooling.acceptance.gates.mobile.simulator_harness_contract import (
     STATION_ACCESS_NATIVE_CHILD_HARNESS_ACTIONS,
     STATION_ACCESS_NATIVE_GATE_IDS,
     STATION_LIFECYCLE_CHILD_HARNESS_ACTIONS,
+    project_reliability_drafts,
+    project_recovery_admission,
 )
 from tooling.acceptance.provisioners.mobile_service_bindings import (
     MobileServiceBinding,
@@ -5863,6 +5865,9 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
         "semantic_click",
         "semantic_observe",
         "semantic_set_value",
+        "semantic_observation_start",
+        "semantic_observation_read",
+        "semantic_observation_close",
         "select_binding",
         "authenticate_fixture_actor",
         "begin_access_gate",
@@ -5923,6 +5928,7 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
             Path(__file__).read_bytes()
         ).hexdigest()
         self._sessions: dict[str, Any] = {}
+        self._dom_observations: dict[str, Any] = {}
         self._session_order: list[str] = []
         self._known_services: dict[str, set[str]] = {}
         self._active_binding_roles: dict[str, str] = {}
@@ -6123,6 +6129,30 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                     ),
                 ),
             }
+        if operation == "semantic_observation_start":
+            from tooling.acceptance.drivers.dom import DOMObservation
+
+            self._require_exact_fields(
+                payload, {"clientId", "selector", "expectedTexts", "timeoutSeconds"}, operation,
+            )
+            if client_id in self._dom_observations:
+                raise DriverError("Mobile client already has a rendered observation scope")
+            texts, duration = payload["expectedTexts"], payload["timeoutSeconds"]
+            if not isinstance(texts, list) or type(duration) not in (int, float):
+                raise DriverError("Mobile rendered observation request has invalid fields")
+            observation = DOMObservation(session, payload["selector"], texts, duration)
+            self._dom_observations[client_id] = observation
+            return {"clientId": client_id, "observationId": observation.observation_id}
+        if operation in {"semantic_observation_read", "semantic_observation_close"}:
+            self._require_exact_fields(payload, {"clientId", "observationId"}, operation)
+            observation = self._dom_observations.get(client_id)
+            if observation is None or observation.observation_id != payload["observationId"]:
+                raise DriverError("Mobile rendered observation scope does not match")
+            if operation == "semantic_observation_read":
+                return {"clientId": client_id, "observation": observation.read()}
+            observation.close()
+            del self._dom_observations[client_id]
+            return {"clientId": client_id, "closed": True}
         if operation == "select_binding":
             self._require_exact_fields(
                 payload,
@@ -6188,6 +6218,10 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                 self._clear_native_recovery()
             value = session.call_action(action, dict(action_payload))
             self._assert_native_recovery_scopes()
+            if action == "reliability.snapshot":
+                value = project_reliability_drafts(value)
+            elif action == "recovery.snapshot":
+                value = project_recovery_admission(value)
             if self._harness_result_projector is not None:
                 value = self._harness_result_projector(action, value)
             if action == "lifecycle.scope.read":
@@ -6257,6 +6291,9 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                     "clientId",
                     "observation",
                 },
+                "semantic_observation_start": {"clientId", "observationId"},
+                "semantic_observation_read": {"clientId", "observation"},
+                "semantic_observation_close": {"clientId", "closed"},
                 "select_binding": {
                     "clientId",
                     "bindingRole",
@@ -6315,30 +6352,10 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
 
     @staticmethod
     def _semantic_click(session: Any, selector: str) -> dict[str, object]:
+        from tooling.acceptance.drivers.dom import DOM_CLICK
+
         value = session.execute_script(
-            """
-const node = document.querySelector(arguments[0]);
-if (!node) {
-  return {found: false, visible: false, activated: false, tagName: ''};
-}
-const style = window.getComputedStyle(node);
-const rect = node.getBoundingClientRect();
-const visible = style.display !== 'none'
-  && style.visibility !== 'hidden'
-  && rect.width > 0
-  && rect.height > 0;
-const enabled = !Boolean(node.disabled);
-if (visible && enabled) {
-  node.scrollIntoView({block: 'center', inline: 'nearest'});
-  node.click();
-}
-return {
-  found: true,
-  visible,
-  activated: visible && enabled,
-  tagName: node.tagName.toLowerCase(),
-};
-""",
+            DOM_CLICK,
             selector,
         )
         return MobileSimulatorAppiumCapabilityHandler._semantic_observation(
@@ -6353,31 +6370,10 @@ return {
         expected_text: str,
         expected_value: str | None = None,
     ) -> dict[str, object]:
+        from tooling.acceptance.drivers.dom import DOM_OBSERVE
+
         value = session.execute_script(
-            """
-const node = document.querySelector(arguments[0]);
-if (!node) {
-  return {found: false, visible: false, matched: false, tagName: ''};
-}
-const style = window.getComputedStyle(node);
-const rect = node.getBoundingClientRect();
-const visible = style.display !== 'none'
-  && style.visibility !== 'hidden'
-  && rect.width > 0
-  && rect.height > 0;
-const expected = arguments[1];
-const expectedValue = arguments[2];
-const matched = expectedValue !== null
-  ? ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName)
-    && typeof node.value === 'string' && node.value === expectedValue
-  : expected.length === 0 || (node.textContent || '').includes(expected);
-return {
-  found: true,
-  visible,
-  matched,
-  tagName: node.tagName.toLowerCase(),
-};
-""",
+            DOM_OBSERVE,
             selector,
             expected_text,
             expected_value,
@@ -6393,36 +6389,10 @@ return {
         selector: str,
         input_value: str,
     ) -> dict[str, object]:
+        from tooling.acceptance.drivers.dom import DOM_SET_VALUE
+
         value = session.execute_script(
-            """
-const node = document.querySelector(arguments[0]);
-if (!node) {
-  return {found: false, visible: false, updated: false, tagName: ''};
-}
-const style = window.getComputedStyle(node);
-const rect = node.getBoundingClientRect();
-const visible = style.display !== 'none'
-  && style.visibility !== 'hidden'
-  && rect.width > 0
-  && rect.height > 0;
-const descriptor = Object.getOwnPropertyDescriptor(
-  node.tagName === 'TEXTAREA'
-    ? HTMLTextAreaElement.prototype
-    : HTMLInputElement.prototype,
-  'value',
-);
-if (visible && descriptor?.set) {
-  descriptor.set.call(node, arguments[1]);
-  node.dispatchEvent(new Event('input', {bubbles: true}));
-  node.dispatchEvent(new Event('change', {bubbles: true}));
-}
-return {
-  found: true,
-  visible,
-  updated: visible && node.value === arguments[1],
-  tagName: node.tagName.toLowerCase(),
-};
-""",
+            DOM_SET_VALUE,
             selector,
             input_value,
         )
@@ -8188,6 +8158,13 @@ return value || null;
         if client_id in self._native_recovery_scopes:
             self._clear_native_recovery()
         session = self._require_session(client_id)
+        observation = self._dom_observations.get(client_id)
+        observation_error: Exception | None = None
+        if observation is not None and not self._recovery_native_io_aborted:
+            try:
+                observation.close()
+            except Exception as error:
+                observation_error = error
         stopped = False
         try:
             if self._recovery_native_io_aborted:
@@ -8197,8 +8174,13 @@ return value || null;
             else:
                 session.stop()
             stopped = True
+        except Exception as error:
+            if observation_error is not None:
+                error.add_note(f"Rendered observation cleanup also failed: {observation_error}")
+            raise
         finally:
             if stopped or not session.session_id:
+                self._dom_observations.pop(client_id, None)
                 self._native_recovery_prompt_clients.discard(client_id)
                 self._sessions.pop(client_id, None)
                 if not preserve_bindings:
@@ -8207,6 +8189,8 @@ return value || null;
                     self._binding_proofs.pop(client_id, None)
                 if client_id in self._session_order:
                     self._session_order.remove(client_id)
+        if observation_error is not None:
+            raise observation_error
 
     def _stop_all(
         self,
@@ -8320,6 +8304,46 @@ return value || null;
                 MobileSimulatorAppiumCapabilityHandler._assert_no_raw_authority(
                     item
                 )
+
+
+def _retained_preset_actor_identity_seed(
+    manifest: RuntimeManifest | None,
+    environment_id: str,
+    station_peer_id: str,
+    actor_ptid: str,
+    actor: str,
+) -> bytes:
+    services = tuple(
+        service for service in manifest.services.values()
+        if service.service_kind == "station"
+        and service.runtime_identity == station_peer_id
+    ) if manifest is not None else ()
+    if len(services) != 1 or actor not in ACTOR_ACCOUNTS:
+        raise BlockedError(
+            reason="Retained Actor requires one attested Station",
+            resource=f"{environment_id}:actor-identity:{actor}",
+        )
+    identity = resolve_existing_preset_actor_identity(
+        station_url=services[0].endpoint,
+        station_peer_id=station_peer_id,
+        role=actor,
+        account=ACTOR_ACCOUNTS[actor],
+        password=ACTOR_PASSWORD,
+        device_policy="persistent-acceptance",
+    )
+    if identity.actor.ptid != actor_ptid:
+        raise BlockedError(
+            reason="Retained Actor differs from its Fixture",
+            resource=f"{environment_id}:actor-identity:{actor}",
+        )
+    seed = _read_private_seed(
+        _identity_key_path(Path(identity.fixture.root), station_peer_id, actor_ptid),
+        resource=f"fixture-identity:{actor}",
+    )
+    try:
+        return bytes(seed)
+    finally:
+        seed[:] = b"\x00" * len(seed)
 
 
 class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
@@ -8600,6 +8624,11 @@ class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
             harness_actions=self._overlay_spec.harness_actions,
             harness_result_projector=self._project_lifecycle_harness_result,
             actor_manifest=self._actor_manifest_payload,
+            actor_identity_seed_provider=partial(
+                _retained_preset_actor_identity_seed,
+                self._manifest,
+                self.environment_id,
+            ),
             sensitive_values=self._raw_authority_values(),
         )
         context = EphemeralGateLaunchContext(
@@ -8708,25 +8737,28 @@ class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
                     binding.endpoint,
                     binding.deployment_environment,
                 )
-                reset_fixture(
-                    binding.deployment_environment,
-                    ("alice",),
-                    reset_authorized=True,
-                )
-                self.register_cleanup(
-                    f"actor-fixture:{service_id}",
-                    partial(
-                        self._reset_actor_fixture_target,
+                if gate_id == STATION_SETTINGS_GATE_ID:
+                    actor = resolve_existing_actor_identity(binding.endpoint, "alice")
+                else:
+                    reset_fixture(
+                        binding.deployment_environment,
+                        ("alice",),
+                        reset_authorized=True,
+                    )
+                    self.register_cleanup(
+                        f"actor-fixture:{service_id}",
+                        partial(
+                            self._reset_actor_fixture_target,
+                            binding.endpoint,
+                            binding.deployment_environment,
+                            reset_scope,
+                        ),
+                    )
+                    actor = resolve_actor_identity(
                         binding.endpoint,
                         binding.deployment_environment,
-                        reset_scope,
-                    ),
-                )
-                actor = resolve_actor_identity(
-                    binding.endpoint,
-                    binding.deployment_environment,
-                    "alice",
-                )
+                        "alice",
+                    )
                 stations[service_id] = {
                     "targetVerified": True,
                     "actors": [
@@ -8762,8 +8794,10 @@ class MobileStationLifecycleSimulatorProvisioner(EnvironmentProvisioner):
                     reset_scope
                 ),
                 "targetVerified": True,
-                "actors": ["alice"],
+                "actors": [] if gate_id == STATION_SETTINGS_GATE_ID else ["alice"],
+                "performed": gate_id != STATION_SETTINGS_GATE_ID,
             },
+            "actorContinuityPreserved": gate_id == STATION_SETTINGS_GATE_ID,
             "proofScope": {
                 key: list(value)
                 for key, value in overlay.proof_scope.items()
@@ -10526,6 +10560,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         context: EphemeralGateLaunchContext,
         *,
         execution_guard: Callable[[], float] | None = None,
+        client_roles: Mapping[str, str] | None = None,
     ) -> EphemeralCapabilityHandler:
         from tooling.acceptance.provisioners.mobile_social_identity import (
             CAPABILITY_ID,
@@ -10547,6 +10582,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 session_factory=transport_adapter,
                 station_url=service["endpoint"],
                 station_peer_id=service["runtimeIdentity"],
+                client_roles=client_roles,
             )
         context.register_capability(CAPABILITY_ID, handler)
         return handler
@@ -11328,33 +11364,9 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
     def _retained_actor_identity_seed(
         self, station_peer_id: str, actor_ptid: str, actor: str,
     ) -> bytes:
-        services = tuple(
-            service for service in self._manifest.services.values()
-            if service.service_kind == "station" and service.runtime_identity == station_peer_id
-        ) if self._manifest is not None else ()
-        if len(services) != 1 or actor not in ACTOR_ACCOUNTS:
-            raise BlockedError(
-                reason="Retained mixed Actor requires one attested Station",
-                resource=f"{self.environment_id}:actor-identity:{actor}",
-            )
-        identity = resolve_existing_preset_actor_identity(
-            station_url=services[0].endpoint, station_peer_id=station_peer_id,
-            role=actor, account=ACTOR_ACCOUNTS[actor], password=ACTOR_PASSWORD,
-            device_policy="persistent-acceptance",
+        return _retained_preset_actor_identity_seed(
+            self._manifest, self.environment_id, station_peer_id, actor_ptid, actor,
         )
-        if identity.actor.ptid != actor_ptid:
-            raise BlockedError(
-                reason="Retained mixed Actor differs from its Fixture",
-                resource=f"{self.environment_id}:actor-identity:{actor}",
-            )
-        seed = _read_private_seed(
-            _identity_key_path(Path(identity.fixture.root), station_peer_id, actor_ptid),
-            resource=f"fixture-identity:{actor}",
-        )
-        try:
-            return bytes(seed)
-        finally:
-            seed[:] = b"\x00" * len(seed)
 
     def _load_overlay(self) -> dict[str, Any]:
         overlay = super()._load_overlay()

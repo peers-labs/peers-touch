@@ -5,6 +5,7 @@ import (
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service"
+	serverwrapper "github.com/peers-labs/peers-touch/station/frame/core/plugin/native/server/wrapper"
 )
 
 // TerminalSessionHandlers exposes TW-D6 device browser session metadata
@@ -15,6 +16,20 @@ type BrowserSessionHandlers struct {
 
 func NewBrowserSessionHandlers(sessions *service.BrowserSessionService) *BrowserSessionHandlers {
 	return &BrowserSessionHandlers{sessions: sessions}
+}
+
+func (h *BrowserSessionHandlers) HandleRequestBrowserHandoff(ctx context.Context,
+	req *model.RequestBrowserHandoffRequest,
+) (*model.RequestBrowserHandoffResponse, error) {
+	response, err := h.sessions.RequestHandoff(ctx, subjectActorID(ctx), serverwrapper.GetDeviceID(ctx), req)
+	return response, toHandlerError(err)
+}
+
+func (h *BrowserSessionHandlers) HandleConfirmBrowserHandoffControl(ctx context.Context,
+	req *model.ConfirmBrowserHandoffControlRequest,
+) (*model.ConfirmBrowserHandoffControlResponse, error) {
+	response, err := h.sessions.ConfirmHandoffControl(ctx, subjectActorID(ctx), serverwrapper.GetDeviceID(ctx), req)
+	return response, toHandlerError(err)
 }
 
 func (h *BrowserSessionHandlers) HandleCreateBrowserSession(
@@ -43,7 +58,7 @@ func (h *BrowserSessionHandlers) HandleListBrowserSessions(
 	ctx context.Context,
 	req *model.ListBrowserSessionsRequest,
 ) (*model.ListBrowserSessionsResponse, error) {
-	rows, err := h.sessions.List(ctx, subjectActorID(ctx), req.GetConversationId())
+	rows, err := h.sessions.List(ctx, subjectActorID(ctx), req.GetConversationId(), req.GetSessionId())
 	if err != nil {
 		return nil, toHandlerError(err)
 	}

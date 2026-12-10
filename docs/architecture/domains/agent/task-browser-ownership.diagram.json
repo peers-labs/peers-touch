@@ -1,0 +1,49 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.task-browser-ownership",
+  "module": "agent",
+  "viewpoint": "logical-layer",
+  "layout": "layers",
+  "output": "task-browser-ownership.svg",
+  "title": "Task Browser — One Page, One Control Owner",
+  "canvas": { "width": 1400, "height": 800 },
+  "edgeMeaning": null,
+  "scene": {
+    "bands": [
+      {
+        "id": "presentation", "title": "DESKTOP PRESENTATION", "y": 100, "height": 170, "tone": "muted",
+        "modules": [
+          { "id": "surface", "role": "module", "x": 70, "y": 155, "width": 300, "height": 90, "title": "BrowserSurface", "caption": "tabs / address / common actions", "tone": "neutral" },
+          { "id": "projection", "role": "module", "x": 388, "y": 155, "width": 300, "height": 90, "title": "Browser Sessions", "caption": "live inventory / retained page errors", "tone": "neutral" },
+          { "id": "viewport", "role": "module", "x": 706, "y": 155, "width": 300, "height": 90, "title": "Native Viewport", "caption": "geometry / occlusion / heartbeat", "tone": "neutral" }
+        ]
+      },
+      {
+        "id": "worker", "title": "DEVICE BROWSER WORKER", "y": 295, "height": 170, "tone": "secondary",
+        "modules": [
+          { "id": "registry", "role": "module", "x": 70, "y": 350, "width": 300, "height": 90, "title": "Browser Registry", "caption": "session / tab / control / generation", "tone": "neutral" },
+          { "id": "bridge", "role": "module", "x": 388, "y": 350, "width": 300, "height": 90, "title": "Agent Browser Bridge", "caption": "signed scope / deadline / receipts", "tone": "neutral" },
+          { "id": "debug", "role": "module", "x": 706, "y": 350, "width": 300, "height": 90, "title": "Same-tab Debug", "caption": "observe / evaluate / mutate / undo", "tone": "neutral" }
+        ]
+      },
+      {
+        "id": "native", "title": "APPKIT MAIN THREAD", "y": 490, "height": 170, "tone": "primary",
+        "modules": [
+          { "id": "webkit", "role": "module", "x": 70, "y": 545, "width": 300, "height": 90, "title": "WKWebView", "caption": "native page / isolated session store", "tone": "neutral" },
+          { "id": "input", "role": "module", "x": 388, "y": 545, "width": 300, "height": 90, "title": "Input and Delegates", "caption": "native events / navigation / dialogs", "tone": "neutral" },
+          { "id": "page", "role": "module", "x": 706, "y": 545, "width": 300, "height": 90, "title": "Page Diagnostics", "caption": "bounded untrusted DOM / logs", "tone": "neutral" }
+        ]
+      }
+    ],
+    "rail": {
+      "id": "station", "title": "STATION AUTHORITY", "x": 1070, "y": 100, "width": 286, "height": 560, "tone": "state",
+      "items": [
+        { "id": "binding", "role": "rail-item", "x": 1090, "y": 155, "width": 246, "height": 100, "title": "Task Binding", "caption": "Actor / Turn / device", "tone": "neutral" },
+        { "id": "control", "role": "rail-item", "x": 1090, "y": 350, "width": 246, "height": 100, "title": "Control Lease", "caption": "handoff / confirmed CAS", "tone": "neutral" },
+        { "id": "receipts", "role": "rail-item", "x": 1090, "y": 545, "width": 246, "height": 90, "title": "Capability Receipts", "caption": "grants / page artifacts", "tone": "neutral" }
+      ]
+    },
+    "relations": []
+  }
+}

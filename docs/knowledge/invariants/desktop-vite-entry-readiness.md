@@ -21,6 +21,14 @@ imports generated protocol bindings succeeds, the transformed local module graph
 has been fetched, and the canary succeeds again. Startup itself is complete only
 after the WebView reports that React mounted. An open TCP port, root document
 response, or shallow renderer entry transform is insufficient.
+The graph includes both absolute and relative same-origin imports. Vite's
+optimized dependencies import shared chunks through `./chunk-…`; omitting those
+edges leaves their first transforms on the WebView's startup path. Bare package
+names and foreign origins remain excluded, and missing chunks or the original
+graph bound still fail startup.
+Import edges come from the existing TypeScript parser, including literal
+dynamic imports. Comments and vendor error messages containing import examples
+are not graph edges; invalid transformed JavaScript remains a startup failure.
 
 The Vite dev server MUST send `Cache-Control: no-store` for every runtime mode.
 WebKit otherwise retains transformed module responses across Vite restarts and

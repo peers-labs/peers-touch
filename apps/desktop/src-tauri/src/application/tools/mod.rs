@@ -6,7 +6,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub(crate) mod shell_process;
 mod workspace_file;
-use shell_process::ExecutionControl;
+use client_capability_core::control::ExecutionControl;
 mod clipboard;
 mod definition;
 mod file_diff;

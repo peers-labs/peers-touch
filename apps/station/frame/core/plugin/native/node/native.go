@@ -63,6 +63,7 @@ func (s *native) String() string {
 
 // Start runs pre-hooks, starts server, registers node and runs post-hooks.
 func (s *native) Start(ctx context.Context) error {
+	s.clusterAdmitted.Store(false)
 	for _, fn := range s.opts.BeforeStart {
 		if err := fn(); err != nil {
 			return err
@@ -71,8 +72,6 @@ func (s *native) Start(ctx context.Context) error {
 	if err := s.kernel.Start(ctx); err != nil {
 		return errors.Join(err, s.kernel.Close())
 	}
-	s.clusterAdmitted.Store(s.cluster == nil)
-
 	ready := make(chan interface{})
 	// Start server in a goroutine
 	go func() {
@@ -101,8 +100,6 @@ func (s *native) Start(ctx context.Context) error {
 			s.kernel.Close(),
 		)
 	}
-	s.clusterAdmitted.Store(true)
-
 	// register node
 	if err := s.opts.Registry.Register(ctx, s.toPeer()); err != nil {
 		return errors.Join(
@@ -113,13 +110,17 @@ func (s *native) Start(ctx context.Context) error {
 		)
 	}
 
-	// todo start achievement, but now it's blocked by Start
-	// so will never be called. it should be pass a exit signal
+	// The listening transport is not ready for requests until startup owners
+	// have completed, including development preset initialization.
 	for _, fn := range s.opts.AfterStart {
 		if err := fn(); err != nil {
 			return err
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.clusterAdmitted.Store(true)
 
 	logger.Infof(ctx, "peers' node started at %s", s.opts.Server.Options().Address)
 

@@ -17,6 +17,7 @@ const MAX_GRANTS: usize = 256;
 const MAX_ASSET_READ: u64 = 8 * 1024 * 1024;
 const HANDOFF_LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_HANDOFF_COPIES: usize = 32;
+static HANDOFF_STAGING: Mutex<()> = Mutex::new(());
 
 #[cfg(test)]
 mod image_preview_tests;
@@ -52,7 +53,6 @@ pub struct AttachmentFileAccess {
     grants: Mutex<HashMap<String, Grant>>,
     disabled: AtomicBool,
     epoch: AtomicU64,
-    staging: Mutex<()>,
     image_preview: Mutex<()>,
 }
 
@@ -238,54 +238,32 @@ impl AttachmentFileAccess {
         handle: &str,
         staging_root: &Path,
     ) -> Result<PathBuf, String> {
-        let _staging = self
-            .staging
-            .lock()
-            .map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
-        fs::create_dir_all(staging_root).map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
-        let root = staging_root
-            .canonicalize()
-            .map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
-        let entries = fs::read_dir(&root).map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
-        let mut retained = 0;
-        for entry in entries {
-            let entry = entry.map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.parse::<Ulid>().is_err() || !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                continue;
-            }
-            let expired = entry
-                .metadata()
-                .and_then(|metadata| metadata.modified())
-                .ok()
-                .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-                .is_some_and(|age| age > HANDOFF_LIFETIME);
-            if expired {
-                fs::remove_dir_all(entry.path()).map_err(|_| "FILE_STAGING_CLEANUP_FAILED")?;
-            } else {
-                retained += 1;
-            }
-        }
-        if retained >= MAX_HANDOFF_COPIES {
-            return Err("FILE_STAGING_CAPACITY".into());
-        }
-        let directory = root.join(Ulid::new().to_string());
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        builder.create(&directory).map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
-        let result = self.with_grant(owner, handle, |grant| {
+        stage_handoff(staging_root, |directory| self.with_grant(owner, handle, |grant| {
             let destination = directory.join(&grant.filename);
             verified_copy(grant, &destination)?;
             Ok(destination)
-        });
-        if result.is_err() {
-            let _ = fs::remove_dir_all(directory);
-        }
-        result
+        }))
+    }
+
+    /// Other authenticated native resource owners use the same bounded OS
+    /// handoff copies. This helper creates no Chat grant or business identity.
+    pub fn stage_original_copy(
+        staging_root: &Path, filename: &str, source: impl Read,
+        expected_size: u64, expected_sha256: &[u8; 32],
+    ) -> Result<PathBuf, String> {
+        stage_handoff(staging_root, |directory| {
+            let destination = directory.join(safe_filename(filename));
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)] {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            let mut output = options.open(&destination).map_err(|_| "FILE_COPY_FAILED")?;
+            copy_verified(source, &mut output, expected_size, expected_sha256)
+                .and_then(|_| output.sync_all()).map_err(|_| "FILE_INTEGRITY_FAILED")?;
+            Ok(destination)
+        })
     }
 
     /// Remove only a Host-owned copy directory, never an exported destination.
@@ -363,6 +341,34 @@ impl AttachmentFileAccess {
         }
         result
     }
+}
+
+fn stage_handoff(root: &Path, write: impl FnOnce(&Path) -> Result<PathBuf, String>) -> Result<PathBuf, String> {
+    let _guard = HANDOFF_STAGING.lock().map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
+    fs::create_dir_all(root).map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
+    let root = root.canonicalize().map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
+    let mut retained = 0;
+    for entry in fs::read_dir(&root).map_err(|_| "FILE_STAGING_UNAVAILABLE")? {
+        let entry = entry.map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
+        if entry.file_name().to_str().is_none_or(|name| name.parse::<Ulid>().is_err())
+            || !entry.file_type().is_ok_and(|kind| kind.is_dir()) { continue; }
+        let expired = entry.metadata().and_then(|meta| meta.modified()).ok()
+            .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+            .is_some_and(|age| age > HANDOFF_LIFETIME);
+        if expired { fs::remove_dir_all(entry.path()).map_err(|_| "FILE_STAGING_CLEANUP_FAILED")?; }
+        else { retained += 1; }
+    }
+    if retained >= MAX_HANDOFF_COPIES { return Err("FILE_STAGING_CAPACITY".into()); }
+    let directory = root.join(Ulid::new().to_string());
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)] {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&directory).map_err(|_| "FILE_STAGING_UNAVAILABLE")?;
+    let result = write(&directory);
+    if result.is_err() { let _ = fs::remove_dir_all(directory); }
+    result
 }
 
 struct ScopedCacheReader<'a> {
@@ -531,6 +537,27 @@ fn byte_range(range: Option<&str>, size: u64, head: bool) -> Result<(u64, u64, b
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
+    #[test]
+    fn original_resource_and_chat_copies_share_capacity_and_integrity_cleanup() {
+        let fixture = Fixture::new();
+        let root = fixture.0.join("handoff");
+        let access = AttachmentFileAccess::default();
+        let handle = fixture.grant(&access, "window");
+        let bytes = b"original artifact";
+        let digest: [u8; 32] = Sha256::digest(bytes).into();
+        assert!(AttachmentFileAccess::stage_original_copy(&root, "v1.txt",
+            std::io::Cursor::new(b"changed"), bytes.len() as u64, &digest).is_err());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+        let first = access.stage_copy("window", &handle, &root).unwrap();
+        for _ in 1..MAX_HANDOFF_COPIES {
+            AttachmentFileAccess::stage_original_copy(&root, "v1.txt",
+                std::io::Cursor::new(bytes), bytes.len() as u64, &digest).unwrap();
+        }
+        assert_eq!(access.stage_copy("window", &handle, &root).unwrap_err(), "FILE_STAGING_CAPACITY");
+        AttachmentFileAccess::discard_copy(&root, &first).unwrap();
+        assert!(AttachmentFileAccess::stage_original_copy(&root, "v1.txt",
+            std::io::Cursor::new(bytes), bytes.len() as u64, &digest).is_ok());
+    }
 
     struct Fixture(PathBuf);
     impl Fixture {

@@ -55,8 +55,9 @@ additional product scenario. The combined workspace Suite uses these same
 four scenario identities.
 
 The task-index scenario reuses that same client and prepares only a new
-run-owned Topic with 1000 prompts and variable-height replies. Station and the
-production cache load the history. Real pointer and keyboard actions prove
+run-owned Topic with 100 prompts and variable-height replies, matching the
+comparable benchmark scale in the original `chat_layout_history.py` Journey.
+Station and the production cache load the history. Real pointer and keyboard actions prove
 the task list, magnified prompt/reply preview, first/middle/last alignment,
 destination focus, bounded mounted rows and narrow-window containment.
 The Suite captures its screenshots before deleting the exact fixture Topic.

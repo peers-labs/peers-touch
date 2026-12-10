@@ -1,11 +1,12 @@
 use crate::application::station_runtime::client::{self as station_client, StationClient};
 use crate::contracts::{
-    AgentCreateInput, AgentDeleteInput, AgentDuplicateInput, AgentIdInput, AgentSearchInput, AgentSelectInput,
-    AgentUpdateInput, StubPayload,
+    AgentCreateInput, AgentDeleteInput, AgentDuplicateInput, AgentIdInput, AgentSearchInput,
+    AgentSelectInput, AgentUpdateInput, StubPayload,
 };
 use crate::error::{AppResult, ErrorCode};
 use crate::infrastructure::actor_bucket::actor_bucket_id;
 use crate::infrastructure::storage::{self, StorageKind};
+use crate::model::agent;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -285,6 +286,22 @@ fn station_agent_to_desktop(agent: Value) -> Value {
         "version".to_string(),
         normalize_station_i64(field("version", "version")),
     );
+    desktop.insert("builtinKey".to_string(), field("builtin_key", "builtinKey"));
+    // Keep uint64 core revisions lossless across the native/Web boundary.
+    desktop.insert(
+        "coreRevision".to_string(),
+        field("core_revision", "coreRevision"),
+    );
+    // The Lark hook line versions agent keys as strings so large revisions
+    // survive the native/Web JSON boundary.
+    let version = field("version", "version");
+    desktop.insert(
+        "hookAgentVersion".to_string(),
+        Value::String(match &version {
+            Value::String(value) => value.clone(),
+            _ => version.as_i64().unwrap_or(0).to_string(),
+        }),
+    );
     desktop.insert("createdAt".to_string(), field("created_at", "createdAt"));
     desktop.insert("updatedAt".to_string(), field("updated_at", "updatedAt"));
     normalize_agent_value(Value::Object(desktop))
@@ -306,6 +323,9 @@ fn desktop_agent_config(data: &Value) -> String {
         "thinkingMode",
         "visibility",
         "version",
+        "builtinKey",
+        "coreRevision",
+        "hookAgentVersion",
         "createdAt",
         "updatedAt",
     ] {
@@ -622,6 +642,28 @@ pub fn agents_list(
     if let Err(error) = require_token(token) {
         return error;
     }
+    // The original Station owner arbitrates creation across all clients.
+    // Neither an empty directory nor a display name identifies the builtin.
+    let assistant = match station_client.request_proto::<
+        agent::EnsurePersonalAssistantRequest,
+        agent::EnsurePersonalAssistantResponse,
+    >(
+        Method::POST,
+        "/sub-agent/agent/personal-assistant/ensure",
+        token,
+        None,
+        Some(&agent::EnsurePersonalAssistantRequest {}),
+    ) {
+        Ok(result) => result,
+        Err(error) => return station_failure(error, "Failed to ensure personal assistant"),
+    };
+    let Some(assistant) = assistant.agent else {
+        return AppResult::fail(
+            ErrorCode::InternalError,
+            "Missing personal assistant receipt",
+            None,
+        );
+    };
     let result = match station_client.request_json_auth(
         Method::POST,
         "/sub-agent/agent/list",
@@ -632,7 +674,7 @@ pub fn agents_list(
         Ok(result) => result,
         Err(error) => return station_failure(error, "Failed to list Agents"),
     };
-    let agents = result
+    let mut agents = result
         .get("agents")
         .and_then(Value::as_array)
         .into_iter()
@@ -640,6 +682,31 @@ pub fn agents_list(
         .cloned()
         .map(station_agent_to_desktop)
         .collect::<Vec<_>>();
+    // A paginated roster can exclude the builtin. Include the exact Ensure
+    // receipt, never a local seeded substitute.
+    if !agents
+        .iter()
+        .any(|item| item.get("id").and_then(Value::as_str) == Some(assistant.agent_id.as_str()))
+    {
+        let result = match station_client.request_json_auth(
+            Method::POST,
+            "/sub-agent/agent/get",
+            token,
+            None,
+            Some(&json!({ "agent_id": assistant.agent_id })),
+        ) {
+            Ok(result) => result,
+            Err(error) => return station_failure(error, "Failed to read personal assistant"),
+        };
+        let Some(agent) = result.get("agent") else {
+            return AppResult::fail(
+                ErrorCode::InternalError,
+                "Missing personal assistant readback",
+                None,
+            );
+        };
+        agents.push(station_agent_to_desktop(agent.clone()));
+    }
     if let Err(error) = replace_station_projection(actor_ptid, &agents) {
         return persist_error(error);
     }
@@ -800,7 +867,10 @@ pub fn agents_delete_preview(
         return error;
     }
     match station_client.request_json_auth(
-        Method::POST, "/sub-agent/agent/delete/preview", token, None,
+        Method::POST,
+        "/sub-agent/agent/delete/preview",
+        token,
+        None,
         Some(&json!({"agent_id": input.id})),
     ) {
         Ok(result) => success_payload("agents_delete_preview", result),
@@ -1043,7 +1113,7 @@ mod tests {
             "version": "2",
             "identity_prompt": "You are precise.",
             "agent_config_prompt": "Use workspace conventions.",
-            "config_json": "{\"openingMessage\":\"Ready\"}"
+            "config_json": "{\"openingMessage\":\"Ready\",\"custom\":{\"enabled\":true,\"labels\":[\"keep\",\"all\"]},\"provider\":\"config-only\"}"
         }));
 
         assert_eq!(mapped["id"], "agent-1");
@@ -1061,11 +1131,30 @@ mod tests {
         assert_eq!(body["agent_id"], "agent-1");
         assert_eq!(body["visibility"], "private");
         assert_eq!(body["version"], 2);
+        assert_eq!(body["provider_id"], "ark");
+        assert_eq!(body["model_name"], "ep-model");
+        assert_eq!(body["effort"], "medium");
         assert_eq!(body["thinking_mode"], "disabled");
         assert_eq!(body["identity_prompt"], "You are precise.");
         assert_eq!(body["agent_config_prompt"], "Use workspace conventions.");
         let config: Value = serde_json::from_str(body["config_json"].as_str().unwrap()).unwrap();
-        assert_eq!(config["openingMessage"], "Ready");
+        assert_eq!(config, json!({
+            "avatar": "",
+            "backgroundColor": "",
+            "isolationEnabled": false,
+            "isolationMode": "shared",
+            "isolationRetentionDays": 7,
+            "workspaceMode": "agent",
+            "allowedRoots": "[]",
+            "tags": "",
+            "pinned": false,
+            "favorite": false,
+            "sortOrder": 0,
+            "openingMessage": "Ready",
+            "openingQuestions": "",
+            "isDefault": false,
+            "custom": {"enabled": true, "labels": ["keep", "all"]}
+        }));
     }
 
     #[test]

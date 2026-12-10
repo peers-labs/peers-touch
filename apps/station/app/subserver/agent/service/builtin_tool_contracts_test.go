@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
@@ -104,7 +105,7 @@ func TestBuiltinShellBindingExposesEveryOriginalProcessMethod(t *testing.T) {
 	registry := NewToolRegistryService(nil, nil)
 	manifest := capabilityToolManifestSeed(registry.Definitions([]string{"local_shell_exec"})[0]).manifest
 	names := capabilityManifestToolNames(manifest.SourceKind, manifest.ExecutionOwner,
-		manifest.CapabilityId, manifest.SourceInstanceId)
+		manifest.CapabilityId, manifest.SourceInstanceId, manifest.Version)
 	expected := []string{"local_process_read", "local_process_start", "local_process_stop", "local_process_wait", "local_shell_exec"}
 	if !slices.Equal(names, expected) {
 		t.Fatalf("authorized shell manifest hid process methods: got %v", names)
@@ -124,8 +125,113 @@ func TestBuiltinShellBindingExposesEveryOriginalProcessMethod(t *testing.T) {
 		t.Fatal("shell binding granted an unrelated filesystem capability")
 	}
 	if names := capabilityManifestToolNames(model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE,
-		manifest.ExecutionOwner, manifest.CapabilityId, "unregistered_shell"); !slices.Equal(names, []string{"unregistered_shell"}) {
+		manifest.ExecutionOwner, manifest.CapabilityId, "unregistered_shell", manifest.Version); !slices.Equal(names, []string{"unregistered_shell"}) {
 		t.Fatal("unknown source instance acquired builtin tools")
+	}
+}
+
+func TestBuiltinOriginalNoteAndFileMutationsRequireManualApproval(t *testing.T) {
+	registry := NewToolRegistryService(nil, nil)
+	for _, group := range []struct {
+		names  []string
+		policy model.CapabilityApprovalPolicy
+	}{
+		{[]string{"platform_file_rename", "platform_file_visibility", "platform_file_delete", "platform_file_restore",
+			"applet_note_create", "applet_note_update", "applet_note_delete", "applet_note_restore"},
+			model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL},
+		{[]string{"platform_file_list", "platform_file_get", "platform_file_read",
+			"applet_note_get", "applet_note_list", "applet_note_search"},
+			model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_AUTO},
+	} {
+		for _, name := range group.names {
+			definition := registry.Definitions([]string{name})[0]
+			manifest := capabilityToolManifestSeed(definition).manifest
+			if manifest.DefaultApprovalPolicy != group.policy ||
+				manifest.SourceKind != model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_BUILTIN_TOOL ||
+				manifest.ExecutionOwner != model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION {
+				t.Fatalf("%s lost its original execution owner or required approval: %+v", name, manifest)
+			}
+		}
+	}
+}
+
+func TestBuiltinCameraRetainsNativeBindingAndManualApproval(t *testing.T) {
+	registry := NewToolRegistryService(nil, nil)
+	definition := registry.Definitions([]string{"local_camera_capture"})[0]
+	manifest := capabilityToolManifestSeed(definition).manifest
+	if manifest.CapabilityId != "camera.capture" || manifest.Version != "1" ||
+		manifest.SourceKind != model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE ||
+		manifest.ExecutionOwner != model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY ||
+		manifest.DefaultApprovalPolicy != model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL {
+		t.Fatal("camera acquired another execution owner or bypassed approval")
+	}
+	set := &AuthorizedCapabilitySet{byCapability: map[string]AuthorizedCapability{}}
+	if _, ok := set.Tool("local_camera_capture"); ok {
+		t.Fatal("camera definition became an authorized binding")
+	}
+	set.byCapability[authorizedCapabilityKey(manifest.CapabilityId, manifest.Version)] =
+		AuthorizedCapability{Manifest: manifest}
+	if capability, ok := set.Tool("local_camera_capture"); !ok || !proto.Equal(capability.Manifest, manifest) {
+		t.Fatal("camera did not resolve its original exact-version binding")
+	}
+	if _, ok := set.Tool("local_clipboard_read"); ok {
+		t.Fatal("camera binding granted clipboard access")
+	}
+}
+
+func TestBuiltinShareRetainsNativeBindingAndManualApproval(t *testing.T) {
+	registry := NewToolRegistryService(nil, nil)
+	definition := registry.Definitions([]string{"local_artifact_share"})[0]
+	manifest := capabilityToolManifestSeed(definition).manifest
+	if manifest.CapabilityId != "share.file" || manifest.Version != "1" ||
+		manifest.SourceKind != model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE ||
+		manifest.ExecutionOwner != model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY ||
+		manifest.DefaultApprovalPolicy != model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL {
+		t.Fatal("share bypassed native execution or manual approval")
+	}
+	set := &AuthorizedCapabilitySet{byCapability: map[string]AuthorizedCapability{}}
+	if _, ok := set.Tool("local_artifact_share"); ok {
+		t.Fatal("share definition became an authorized binding")
+	}
+	set.byCapability[authorizedCapabilityKey(manifest.CapabilityId, manifest.Version)] =
+		AuthorizedCapability{Manifest: manifest}
+	if capability, ok := set.Tool("local_artifact_share"); !ok || !proto.Equal(capability.Manifest, manifest) {
+		t.Fatal("share did not resolve its original exact-version binding")
+	}
+	if _, ok := set.Tool("local_camera_capture"); ok {
+		t.Fatal("share granted camera access")
+	}
+}
+
+func TestBuiltinPublicSocialRetainsExactNativeManualBindings(t *testing.T) {
+	registry := NewToolRegistryService(nil, nil)
+	for _, name := range []string{"local_social_public_head", "local_social_public_publish", "local_social_public_status",
+		"local_message_conversations", "local_message_read", "local_message_send", "local_message_status"} {
+		definition := registry.Definitions([]string{name})[0]
+		manifest := capabilityToolManifestSeed(definition).manifest
+		if manifest.CapabilityId != builtinContract(name).CapabilityID || manifest.Version != "1" ||
+			manifest.SourceKind != model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE ||
+			manifest.ExecutionOwner != model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY ||
+			manifest.DefaultApprovalPolicy != model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL {
+			t.Fatalf("%s lost native ownership or exact approval", name)
+		}
+		set := &AuthorizedCapabilitySet{byCapability: map[string]AuthorizedCapability{
+			authorizedCapabilityKey(manifest.CapabilityId, manifest.Version): {Manifest: manifest},
+		}}
+		if _, ok := set.Tool(name); !ok {
+			t.Fatalf("%s cannot consume its exact original binding", name)
+		}
+		for _, other := range []string{"local_camera_capture", "local_clipboard_read", "local_social_public_publish",
+			"local_message_conversations", "local_message_read", "local_message_send", "local_message_status"} {
+			if other != name {
+				if _, ok := set.Tool(other); ok {
+					t.Fatalf("%s granted unrelated operation %s", name, other)
+				}
+			}
+		}
+		if _, err := definition.Handler(context.Background(), &domain.ToolCallMeta{}, nil); err == nil {
+			t.Fatalf("%s fabricated a Station-side signed publication", name)
+		}
 	}
 }
 
@@ -142,7 +248,7 @@ func TestBuiltinComputerMethodsRetainSharedNativeManifest(t *testing.T) {
 		t.Run(primaryName, func(t *testing.T) {
 			primary := capabilityToolManifestSeed(registry.Definitions([]string{primaryName})[0]).manifest
 			names := capabilityManifestToolNames(primary.GetSourceKind(), primary.GetExecutionOwner(),
-				primary.GetCapabilityId(), primary.GetSourceInstanceId())
+				primary.GetCapabilityId(), primary.GetSourceInstanceId(), primary.GetVersion())
 			if !slices.Equal(names, expected) {
 				t.Fatalf("native binding hides original computer methods: got %v, want %v", names, expected)
 			}
@@ -205,6 +311,115 @@ func TestBuiltinBackfillUpgradeKeepsImmutableOldManifestAndBinding(t *testing.T)
 	authority.db.First(&retained, "binding_id = ?", binding.BindingID)
 	if retained.CapabilityVersion != "1" || retained.Revision != 9 || !retained.Enabled {
 		t.Fatal("builtin upgrade silently changed client permission")
+	}
+}
+
+func TestBuiltinClipboardBackfillKeepsOriginalManifestAndConfiguredBinding(t *testing.T) {
+	for _, tool := range []struct{ name, description string }{
+		{"local_clipboard_read", "Read plain text from the Desktop clipboard after user approval."},
+		{"local_clipboard_write", "Write plain text into the Desktop clipboard after user approval."},
+	} {
+		for _, policy := range []string{"enabled", "disabled", "removed"} {
+			t.Run(tool.name+"/"+policy, func(t *testing.T) {
+				authority := newCapabilityAuthorityTestService(t, "clipboard-upgrade-"+tool.name+"-"+policy)
+				if err := authority.db.AutoMigrate(
+					&persistence.Skill{}, &persistence.AgentSkillBinding{},
+					&persistence.AgentKnowledgeBinding{}, &persistence.ClientCapabilityLease{},
+				); err != nil {
+					t.Fatal(err)
+				}
+				registry := NewToolRegistryService(nil, nil)
+				current := capabilityToolManifestSeed(registry.Definitions([]string{tool.name})[0]).manifest
+				old := proto.Clone(current).(*model.CapabilityManifest)
+				old.Version = "1"
+				old.DisplayMetadata.Description = tool.description
+				if _, err := authority.RegisterManifest(context.Background(), old); err != nil {
+					t.Fatal(err)
+				}
+				var original persistence.CapabilityManifest
+				if err := authority.db.First(&original, "capability_id = ? AND version = ?", old.CapabilityId, "1").Error; err != nil {
+					t.Fatal(err)
+				}
+				agent := persistence.Agent{ID: "old-agent", OwnerActorPTID: "ptid:person:old-user",
+					Name: "Original", Version: 2, ConfigJSON: `{"tools":["` + tool.name + `"]}`}
+				if err := authority.db.Create(&agent).Error; err != nil {
+					t.Fatal(err)
+				}
+				seed := bindingFromManifest("agent_config", agent.ID, agent, old, true)
+				if _, err := upsertBackfillBinding(authority.db, seed, authority.now()); err != nil {
+					t.Fatal(err)
+				}
+				var binding persistence.AgentCapabilityBinding
+				if err := authority.db.First(&binding, "ptid = ? AND agent_id = ? AND capability_id = ?",
+					agent.OwnerActorPTID, agent.ID, old.CapabilityId).Error; err != nil {
+					t.Fatal(err)
+				}
+				if policy == "disabled" {
+					// User-managed bindings use an original opaque ID, rather
+					// than the legacy config importer's deterministic ID.
+					if err := authority.db.Model(&persistence.AgentCapabilityBinding{}).
+						Where("binding_id = ?", binding.BindingID).
+						Update("binding_id", "original-native-binding").Error; err != nil {
+						t.Fatal(err)
+					}
+					binding.BindingID = "original-native-binding"
+				}
+				binding.Revision = 9
+				binding.AgentVersion = 1
+				binding.Enabled = policy == "enabled"
+				if policy == "removed" {
+					retired := time.Date(2026, time.October, 7, 5, 15, 45, 0, time.UTC)
+					binding.TombstonedAt = &retired
+				}
+				if err := authority.db.Save(&binding).Error; err != nil {
+					t.Fatal(err)
+				}
+				backfill := NewCapabilityBackfillService(authority.db, registry)
+				backfill.now = authority.now
+				for restart := range 2 {
+					if _, err := backfill.Run(context.Background()); err != nil {
+						t.Fatalf("startup %d conflicts with original clipboard authority: %v", restart, err)
+					}
+				}
+				var retained persistence.CapabilityManifest
+				if err := authority.db.First(&retained, "capability_id = ? AND version = ?", old.CapabilityId, "1").Error; err != nil {
+					t.Fatal(err)
+				}
+				if retained != original {
+					t.Fatal("clipboard upgrade rewrote the original immutable manifest")
+				}
+				var retainedBinding persistence.AgentCapabilityBinding
+				if err := authority.db.First(&retainedBinding, "binding_id = ?", binding.BindingID).Error; err != nil {
+					t.Fatal(err)
+				}
+				if retainedBinding.CapabilityVersion != binding.CapabilityVersion ||
+					retainedBinding.AgentVersion != binding.AgentVersion ||
+					retainedBinding.Revision != binding.Revision ||
+					retainedBinding.Enabled != binding.Enabled ||
+					retainedBinding.ApprovalPolicy != binding.ApprovalPolicy ||
+					!retainedBinding.UpdatedAt.Equal(binding.UpdatedAt) ||
+					(retainedBinding.TombstonedAt == nil) != (binding.TombstonedAt == nil) ||
+					(binding.TombstonedAt != nil && !retainedBinding.TombstonedAt.Equal(*binding.TombstonedAt)) {
+					t.Fatal("clipboard upgrade changed original binding, policy or tombstone")
+				}
+				var versions []persistence.CapabilityManifest
+				if err := authority.db.Where("capability_id = ?", old.CapabilityId).Find(&versions).Error; err != nil {
+					t.Fatal(err)
+				}
+				if len(versions) != 2 || current.Version != "2" {
+					t.Fatal("changed clipboard definition did not create a separate version")
+				}
+				var bindingCount int64
+				if err := authority.db.Model(&persistence.AgentCapabilityBinding{}).
+					Where("ptid = ? AND agent_id = ? AND capability_id = ?",
+						agent.OwnerActorPTID, agent.ID, old.CapabilityId).Count(&bindingCount).Error; err != nil {
+					t.Fatal(err)
+				}
+				if bindingCount != 1 {
+					t.Fatal("legacy config created another binding beside the original native policy")
+				}
+			})
+		}
 	}
 }
 

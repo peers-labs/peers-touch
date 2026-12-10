@@ -19,9 +19,11 @@ interface TurnArtifactBarProps {
   artifactIds?: readonly string[];
   excludeArtifactIds?: readonly string[];
   placement?: 'turn' | 'tool';
+  nativeItemId?: string;
 }
 
 function artifactPlacement(artifact: ChatFileArtifact): 'turn' | 'tool' {
+  if (artifact.nativeSource) return artifact.nativeSource.role === ToolArtifactRole.AFTER ? 'turn' : 'tool';
   return !artifact.browserSource && (!artifact.toolSource || artifact.toolSource.role === ToolArtifactRole.AFTER)
     ? 'turn' : 'tool';
 }
@@ -52,7 +54,7 @@ export function turnArtifactHref(artifact: ChatFileArtifact): string {
  * extracted from message text intentionally do not appear here.
  */
 export function TurnArtifactBar({
-  turnId, toolCallId, attemptId, kind = 'file', artifactIds, excludeArtifactIds, placement,
+  turnId, toolCallId, attemptId, kind = 'file', artifactIds, excludeArtifactIds, placement, nativeItemId,
 }: TurnArtifactBarProps) {
   const { t } = useTranslation('agent');
   const conversationId = useChatStore((state) => state.currentSessionKey);
@@ -64,13 +66,15 @@ export function TurnArtifactBar({
   const turnArtifacts = useMemo(
     () => conversationArtifacts.filter((artifact) => artifact.turnId === turnId
       && artifact.toolSource?.role !== ToolArtifactRole.BEFORE
+      && artifact.nativeSource?.role !== ToolArtifactRole.BEFORE
       && (!placement || artifactPlacement(artifact) === placement)
       && (kind === 'all' || (artifact.kind ?? 'file') === kind)
       && (!artifactIds || artifactIds.includes(artifact.id))
       && !excludeArtifactIds?.includes(artifact.id)
       && (!toolCallId || artifact.toolCallId === toolCallId)
-      && (!attemptId || (artifact.toolSource?.attemptId ?? artifact.browserSource?.attemptId) === attemptId)),
-    [conversationArtifacts, turnId, toolCallId, attemptId, kind, artifactIds, excludeArtifactIds, placement],
+      && (!nativeItemId || artifact.nativeSource?.nativeItemId === nativeItemId)
+      && (!attemptId || (artifact.nativeSource?.attemptId ?? artifact.toolSource?.attemptId ?? artifact.browserSource?.attemptId) === attemptId)),
+    [conversationArtifacts, turnId, toolCallId, attemptId, kind, artifactIds, excludeArtifactIds, placement, nativeItemId],
   );
 
   if (!turnId || turnArtifacts.length === 0) return null;

@@ -276,13 +276,17 @@ pub struct ConversationMessagePage {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageRetryDisposition {
-    ExactCommand { command_id: String },
+    ExactCommand {
+        command_id: String,
+    },
     DraftReady,
     /// Command was already accepted by the authority and is still awaiting
     /// delivery receipts. It must never be re-prepared (that would mint a
     /// duplicate message); the retry only re-drives reconciliation/dispatch
     /// on the next worker wake.
-    SubmittedRedrive { command_id: String },
+    SubmittedRedrive {
+        command_id: String,
+    },
 }
 
 pub struct DirectAuthorityCheckpoint<'a> {
@@ -810,7 +814,9 @@ fn map_conversation_message_projection(
         read_by_ptids: Vec::new(),
         attempt_count: row.get::<_, Option<i64>>(13)?.unwrap_or(0),
         next_attempt_at_unix_ms: row.get(14)?,
-        last_error_code: row.get::<_, Option<String>>(15)?.filter(|code| !code.is_empty()),
+        last_error_code: row
+            .get::<_, Option<String>>(15)?
+            .filter(|code| !code.is_empty()),
         required_device_count: row.get::<_, Option<i64>>(16)?.unwrap_or(0),
         delivered_device_count: row.get::<_, Option<i64>>(17)?.unwrap_or(0),
         mentions_json: row.get::<_, String>(18).unwrap_or_default(),
@@ -1512,7 +1518,9 @@ impl MessagingStore {
         operation: impl FnOnce(&Transaction<'_>) -> Result<T, String>,
     ) -> Result<T, String> {
         let mut connection = self.connection()?;
-        let transaction = connection.transaction().map_err(|error| error.to_string())?;
+        let transaction = connection
+            .transaction()
+            .map_err(|error| error.to_string())?;
         let value = operation(&transaction)?;
         transaction.commit().map_err(|error| error.to_string())?;
         Ok(value)
@@ -2996,155 +3004,47 @@ impl MessagingStore {
     ) -> Result<bool, String> {
         let projection = checkpoint.projection;
         validate_conversation_projection(projection, &projection.conversation_id)?;
-        if projection.kind != ConversationKind::Direct as i32
-            || projection.membership_epoch != 1
-            || projection.mls_epoch != 0
-            || checkpoint.event_sequence <= 0
-            || checkpoint.event_hash.len() != 32
-            || checkpoint.observed_at_unix_ms <= 0
-        {
-            return Err("messaging Direct authority checkpoint is invalid".to_string());
-        }
-
+        let projection = messaging_core::contracts::ConversationProjection {
+            conversation_id: projection.conversation_id.clone(),
+            authority_station_id: projection.authority_station_id.clone(),
+            federation_id: projection.federation_id.clone(),
+            kind: projection.kind,
+            name: projection.name.clone(),
+            description: projection.description.clone(),
+            avatar_object_id: projection.avatar_object_id.clone(),
+            owner_ptid: projection.owner_ptid.clone(),
+            members: projection
+                .members
+                .iter()
+                .map(
+                    |member| messaging_core::contracts::ConversationAuthorityMemberProjection {
+                        ptid: member.ptid.clone(),
+                        role: member.role,
+                        home_station_peer_id: member.home_station_peer_id.clone(),
+                        muted: member.muted,
+                        muted_until_unix_ms: member.muted_until_unix_ms,
+                    },
+                )
+                .collect(),
+            membership_epoch: projection.membership_epoch,
+            mls_epoch: projection.mls_epoch,
+            active: projection.active,
+            updated_at_unix_ms: projection.updated_at_unix_ms,
+        };
         let mut connection = self.connection()?;
         let transaction = connection
             .transaction()
             .map_err(|error| error.to_string())?;
-        let existing_head = transaction
-            .query_row(
-                "SELECT event_sequence, event_hash
-                 FROM messaging_authority_heads
-                 WHERE conversation_id = ?1",
-                params![projection.conversation_id],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?)),
-            )
-            .optional()
-            .map_err(|error| error.to_string())?;
-        if existing_head.as_ref().is_some_and(|(sequence, hash)| {
-            *sequence != checkpoint.event_sequence || hash != checkpoint.event_hash
-        }) {
-            return Err(
-                "messaging Direct authority checkpoint conflicts with local head".to_string(),
-            );
-        }
-
-        let persisted_projection = transaction
-            .query_row(
-                "SELECT authority_station_id, federation_id, kind, name,
-                        description, avatar_object_id, owner_ptid,
-                        membership_epoch, mls_epoch, active
-                 FROM messaging_conversations
-                 WHERE conversation_id = ?1",
-                params![projection.conversation_id],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, i32>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, String>(5)?,
-                        row.get::<_, String>(6)?,
-                        row.get::<_, i64>(7)?,
-                        row.get::<_, i64>(8)?,
-                        row.get::<_, bool>(9)?,
-                    ))
-                },
-            )
-            .optional()
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| {
-                "messaging Direct authority checkpoint requires a local projection".to_string()
-            })?;
-        if persisted_projection
-            != (
-                projection.authority_station_id.clone(),
-                projection.federation_id.clone(),
-                projection.kind,
-                projection.name.clone(),
-                projection.description.clone(),
-                projection.avatar_object_id.clone(),
-                projection.owner_ptid.clone(),
-                projection.membership_epoch,
-                projection.mls_epoch,
-                projection.active,
-            )
-        {
-            return Err("messaging Direct authority checkpoint projection mismatch".to_string());
-        }
-
-        let persisted_members = {
-            let mut statement = transaction
-                .prepare(
-                    "SELECT ptid, role, home_station_peer_id, muted,
-                            muted_until_unix_ms
-                     FROM messaging_conversation_members
-                     WHERE conversation_id = ?1 AND active = 1
-                     ORDER BY ptid ASC",
-                )
-                .map_err(|error| error.to_string())?;
-            let rows = statement
-                .query_map(params![projection.conversation_id], |row| {
-                    Ok(ConversationMemberProjection {
-                        ptid: row.get(0)?,
-                        role: row.get(1)?,
-                        home_station_peer_id: row.get(2)?,
-                        muted: row.get(3)?,
-                        muted_until_unix_ms: row.get(4)?,
-                    })
-                })
-                .map_err(|error| error.to_string())?
-                .collect::<Result<Vec<_>, _>>();
-            rows.map_err(|error| error.to_string())?
-        };
-        if persisted_members != projection.members {
-            return Err(
-                "messaging Direct authority checkpoint member projection mismatch".to_string(),
-            );
-        }
-        if existing_head.is_some() {
-            return Ok(false);
-        }
-
-        let committed_state_count = transaction
-            .query_row(
-                "SELECT
-                    (SELECT COUNT(*) FROM messaging_message_projections
-                     WHERE conversation_id = ?1)
-                  + (SELECT COUNT(*) FROM messaging_consumption_markers
-                     WHERE conversation_id = ?1)
-                  + (SELECT COUNT(*) FROM messaging_local_commands
-                     WHERE conversation_id = ?1)
-                  + (SELECT COUNT(*) FROM direct_sessions
-                     WHERE conversation_id = ?1)",
-                params![projection.conversation_id],
-                |row| row.get::<_, i64>(0),
-            )
-            .map_err(|error| error.to_string())?;
-        if committed_state_count != 0 {
-            return Err(
-                "messaging Direct authority checkpoint requires empty committed state".to_string(),
-            );
-        }
-
-        let inserted = transaction
-            .execute(
-                "INSERT INTO messaging_authority_heads(
-                    conversation_id, event_sequence, event_hash, updated_at_unix_ms
-                 ) VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    projection.conversation_id,
-                    checkpoint.event_sequence,
-                    checkpoint.event_hash,
-                    checkpoint.observed_at_unix_ms,
-                ],
-            )
-            .map_err(|error| error.to_string())?;
-        if inserted != 1 {
-            return Err("messaging Direct authority checkpoint was not persisted".to_string());
-        }
+        let installed =
+            messaging_core::store::direct_checkpoint::install_direct_authority_checkpoint(
+                &transaction,
+                &projection,
+                checkpoint.event_sequence,
+                checkpoint.event_hash,
+                checkpoint.observed_at_unix_ms,
+            )?;
         transaction.commit().map_err(|error| error.to_string())?;
-        Ok(true)
+        Ok(installed)
     }
 
     pub fn message_projection(
@@ -4873,12 +4773,11 @@ impl MessagingStore {
     }
 
     pub fn create_message_draft(&self, draft: &PendingMessageDraft) -> Result<(), String> {
-        let private_content =
-            super::private_content::encode_message_private_content_with_mentions(
-                &draft.plaintext,
-                &draft.attachments,
-                &draft.mentions,
-            )?;
+        let private_content = super::private_content::encode_message_private_content_with_mentions(
+            &draft.plaintext,
+            &draft.attachments,
+            &draft.mentions,
+        )?;
         if draft.conversation_id.trim().is_empty()
             || draft.conversation_kind <= 0
             || draft.message_id.trim().is_empty()
@@ -6434,8 +6333,15 @@ impl MessagingStore {
         actor_profile_version: u64,
     ) -> Result<MessagingRecoveryArchive, String> {
         let mut connection = self.connection()?;
-        let transaction = connection.transaction().map_err(|error| error.to_string())?;
-        recovery_sqlite::snapshot(&transaction, ptid, actor_identity_seed, actor_profile_version)
+        let transaction = connection
+            .transaction()
+            .map_err(|error| error.to_string())?;
+        recovery_sqlite::snapshot(
+            &transaction,
+            ptid,
+            actor_identity_seed,
+            actor_profile_version,
+        )
     }
 
     // This method must only target a temporary recovery database. The caller
@@ -6445,7 +6351,9 @@ impl MessagingStore {
         archive: &MessagingRecoveryArchive,
     ) -> Result<(), String> {
         let mut connection = self.connection()?;
-        let transaction = connection.transaction().map_err(|error| error.to_string())?;
+        let transaction = connection
+            .transaction()
+            .map_err(|error| error.to_string())?;
         transaction
             .execute_batch(
                 "DELETE FROM messaging_receipt_outbox;
@@ -12516,15 +12424,13 @@ fn validate_conversation_projection(
     // violation can never be repaired by a retry, so failures carry the
     // permanent-rejection marker. The inbox consumer quarantines and acks
     // such items instead of blocking the whole device lane on them.
-    let reject = |message: &'static str| {
-        mark_item_rejection(ItemRejectionCode::PayloadInvalid, message)
-    };
+    let reject =
+        |message: &'static str| mark_item_rejection(ItemRejectionCode::PayloadInvalid, message);
     let kind = ConversationKind::try_from(projection.kind)
         .map_err(|_| reject("messaging conversation-state kind is invalid"))?;
     if projection.conversation_id != conversation_id
         || projection.authority_station_id.trim().is_empty()
-        || (kind == ConversationKind::Group
-            && projection.federation_id.trim().is_empty())
+        || (kind == ConversationKind::Group && projection.federation_id.trim().is_empty())
         || kind == ConversationKind::Unspecified
         || projection.owner_ptid.trim().is_empty()
         || projection.members.is_empty()
@@ -12548,7 +12454,9 @@ fn validate_conversation_projection(
                 .as_ref()
                 .is_some_and(|value: &&String| value.as_str() >= member.ptid.as_str())
         {
-            return Err(reject("messaging conversation members are not strictly sorted"));
+            return Err(reject(
+                "messaging conversation members are not strictly sorted",
+            ));
         }
         previous = Some(&member.ptid);
     }
@@ -17086,7 +16994,10 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(authority_rows, 0, "rejected items never advance the authority chain");
+        assert_eq!(
+            authority_rows, 0,
+            "rejected items never advance the authority chain"
+        );
 
         // The next lane item from a different conversation commits normally.
         let second = RejectedItemReceiveCommit {
@@ -17955,8 +17866,7 @@ mod tests {
                 conversation_id: "restored-conversation".to_string(),
                 authority_station_id: "station-local".to_string(),
                 federation_id: "federation-1".to_string(),
-                scope_kind: messaging_core::proto::chat::ConversationScopeKind::Federation
-                    as i32,
+                scope_kind: messaging_core::proto::chat::ConversationScopeKind::Federation as i32,
                 kind: 1,
                 name: String::new(),
                 description: "Restored description".to_string(),
@@ -18171,15 +18081,17 @@ mod tests {
              VALUES ('conversation-1', 'ptid:alice', 2, 200);"
         ).unwrap();
         for (id, sequence, root) in [("root", 1, None), ("reply", 2, Some("root"))] {
-            connection.execute(
-                "INSERT INTO messaging_message_projections(
+            connection
+                .execute(
+                    "INSERT INTO messaging_message_projections(
                     conversation_id, event_id, event_sequence, message_id, sender_ptid,
                     sender_device_id, plaintext, delivery_state, committed_at_unix_ms,
                     reply_to_message_id, thread_root_message_id, mentions_json
                  ) VALUES ('conversation-1', ?1, ?2, ?1, 'ptid:bob', 'bob-device', ?1,
                            'delivered', 12345, ?3, ?3, '{\"all\":true,\"m\":[]}')",
-                params![id, sequence, root],
-            ).unwrap();
+                    params![id, sequence, root],
+                )
+                .unwrap();
             connection.execute(
                 "INSERT INTO message_pins(conversation_id, message_id, actor_ptid, pinned_at_unix_ms)
                  VALUES ('conversation-1', ?1, 'ptid:alice', 150)",
@@ -18198,39 +18110,65 @@ mod tests {
                     2, 'committed', 100)",
                 params![id],
             ).unwrap();
-            connection.execute(
-                "INSERT INTO messaging_message_delivery_devices(conversation_id, message_id,
+            connection
+                .execute(
+                    "INSERT INTO messaging_message_delivery_devices(conversation_id, message_id,
                     consumer_ptid, consumer_device_id, delivered_at_unix_ms)
                  VALUES ('conversation-1', ?1, 'ptid:alice', 'alice-device', 200)",
-                params![id],
-            ).unwrap();
+                    params![id],
+                )
+                .unwrap();
         }
         drop(connection);
 
-        let thread = store.thread_message_projections("conversation-1", "root").unwrap();
+        let thread = store
+            .thread_message_projections("conversation-1", "root")
+            .unwrap();
         for id in ["root", "reply"] {
-            let loaded = thread.iter().find(|message| message.message_id == id).unwrap();
+            let loaded = thread
+                .iter()
+                .find(|message| message.message_id == id)
+                .unwrap();
             assert_eq!(loaded.read_by_ptids, vec!["ptid:alice"]);
             assert_eq!(loaded.pinned_by_ptid.as_deref(), Some("ptid:alice"));
-            assert_eq!((loaded.required_device_count, loaded.delivered_device_count), (2, 1));
-            let anchor = store.message_anchor("conversation-1", id, "ptid:alice").unwrap().unwrap();
-            assert_eq!(&anchor, loaded, "Search anchor must retain the complete loaded {id}");
-            assert!(store.message_anchor("conversation-1", id, "ptid:outsider").unwrap().is_none());
+            assert_eq!(
+                (loaded.required_device_count, loaded.delivered_device_count),
+                (2, 1)
+            );
+            let anchor = store
+                .message_anchor("conversation-1", id, "ptid:alice")
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                &anchor, loaded,
+                "Search anchor must retain the complete loaded {id}"
+            );
+            assert!(store
+                .message_anchor("conversation-1", id, "ptid:outsider")
+                .unwrap()
+                .is_none());
         }
-        let page = store.conversation_message_page("conversation-1", None, 50).unwrap();
+        let page = store
+            .conversation_message_page("conversation-1", None, 50)
+            .unwrap();
         assert_eq!(page.messages, vec![thread[0].clone()]);
         for flag in ["hidden_for_actor", "moderated", "retracted"] {
             let connection = store.connection().unwrap();
-            connection.execute_batch(
-                "UPDATE messaging_message_projections
-                 SET hidden_for_actor = 0, moderated = 0, retracted = 0;"
-            ).unwrap();
+            connection
+                .execute_batch(
+                    "UPDATE messaging_message_projections
+                 SET hidden_for_actor = 0, moderated = 0, retracted = 0;",
+                )
+                .unwrap();
             connection.execute(
                 &format!("UPDATE messaging_message_projections SET {flag} = 1 WHERE message_id = 'reply'"),
                 [],
             ).unwrap();
             drop(connection);
-            assert!(store.message_anchor("conversation-1", "reply", "ptid:alice").unwrap().is_none());
+            assert!(store
+                .message_anchor("conversation-1", "reply", "ptid:alice")
+                .unwrap()
+                .is_none());
         }
     }
 
@@ -18547,7 +18485,11 @@ mod tests {
             }
         );
         assert_eq!(
-            submitted_store.command_status("message-3").unwrap().unwrap().state,
+            submitted_store
+                .command_status("message-3")
+                .unwrap()
+                .unwrap()
+                .state,
             "submitted"
         );
         assert_eq!(
@@ -18807,14 +18749,19 @@ mod tests {
             .is_err());
         assert_eq!(
             store.command_status(command_id).unwrap().unwrap().state,
-            "prepared"
+            "pending"
+        );
+        let retained = store
+            .acceptance_interaction_snapshot("conversation-1", command_id, command_id)
+            .unwrap();
+        assert_eq!(retained["commandLedger"][0]["localState"], "prepared");
+        assert_eq!(retained["commandLedger"][0]["attemptState"], "prepared");
+        assert_eq!(
+            retained["outbox"]["commandSha256"],
+            hex::encode(Sha256::digest(command_bytes))
         );
         let snapshot = store
-            .acceptance_prepare_submitted_command_fixture(
-                "conversation-1",
-                command_id,
-                command_id,
-            )
+            .acceptance_prepare_submitted_command_fixture("conversation-1", command_id, command_id)
             .unwrap();
         assert_eq!(store.lane_checkpoint().unwrap(), checkpoint);
         assert!(snapshot["projection"].is_null());
@@ -20463,7 +20410,10 @@ mod tests {
                 required_device_count: 0,
             },
         });
-        assert!(result.is_ok(), "self-direct send should persist: {result:?}");
+        assert!(
+            result.is_ok(),
+            "self-direct send should persist: {result:?}"
+        );
 
         {
             let connection = store.connection().unwrap();
@@ -20482,9 +20432,7 @@ mod tests {
             }
             // Public-event-only delivery must not create a peer session row.
             let session_count: i64 = connection
-                .query_row("SELECT COUNT(*) FROM direct_sessions", [], |row| {
-                    row.get(0)
-                })
+                .query_row("SELECT COUNT(*) FROM direct_sessions", [], |row| row.get(0))
                 .unwrap();
             assert_eq!(session_count, 0);
             // The prepared command promotes the logical message to pending.
@@ -20534,11 +20482,9 @@ mod tests {
         );
         let connection = store.connection().unwrap();
         let count: i64 = connection
-            .query_row(
-                "SELECT COUNT(*) FROM messaging_local_commands",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT COUNT(*) FROM messaging_local_commands", [], |row| {
+                row.get(0)
+            })
             .unwrap();
         assert_eq!(count, 0, "rejected send must roll back");
     }
@@ -20572,7 +20518,10 @@ mod tests {
             },
         });
         let error = result.unwrap_err();
-        assert!(error.contains("requires command bytes"), "unexpected error: {error}");
+        assert!(
+            error.contains("requires command bytes"),
+            "unexpected error: {error}"
+        );
     }
 
     #[test]

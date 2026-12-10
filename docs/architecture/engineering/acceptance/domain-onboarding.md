@@ -190,3 +190,20 @@ Feature / Gate closure，并 fail closed：
 | `chat` | `active` | `managed_domain` | 首个用户主路径 domain，覆盖 persistence / Station runtime message flow / live realtime delivery / realtime typed contract / Desktop typed surface |
 | `mobile` | `active` | `managed_domain` | 结构接入完成；iOS Simulator/Android Emulator product proof 在对应 required Gates 通过前保持 `UNPROVEN`，真机仅为可选诊断 |
 | `applet` | `active` | `managed_domain` | Domain 契约和 local lifecycle Gate 已接入；Python Core wrapper、原生可见流程和 Mobile 仍为未完成/未证明范围 |
+
+---
+
+## 8. 跨仓插件 Journey（外部插件仓持有，主仓只注入入口）
+
+当被验收能力由独立插件仓交付（例如 `shuxian/peers-plugins` 的 `llmbox/` 子包）时，
+LLM/插件专属的 Journey 场景、runner、断言与证据在**插件仓内管理**，不复制进主仓；
+主仓只提供通用注入入口。契约、manifest 形状、退出码、证据交接与接入步骤见
+[`external-plugin-journeys.md`](./external-plugin-journeys.md)。
+
+- 主仓 Gate `agent-provider-llmbox-journey` →
+  `tooling/acceptance/gates/agent/external_plugin_journey.py` 是通用适配器，按
+  `--manifest` / `PEERS_PLUGIN_JOURNEY_MANIFEST` / `PEERS_PLUGINS_HOME` /
+  sibling `../peers-plugins` 解析插件仓 `journey.manifest.json` 并委托执行。
+- 主仓不保存插件业务步骤，也不把结构检查当作跨仓功能证明；产品 PASS 以插件仓
+  source-bound evidence 为准，入口只绑定双仓 commit 并交接证据指针。
+- 跨仓契约/Runner 核心的演进属于 Acceptance Infra（`pt-acceptance-infra-engineering`）。

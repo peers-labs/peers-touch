@@ -124,6 +124,11 @@ sequencer_station_peer_id is current sequencer for federation_id
 
 非 sequencer Station 不能直接生成正式 event。它们只能提交 signed proposal，由 sequencer 追加为正式 event。
 
+`single_admin` 的当前签名权威由验证后的 genesis、`SequencerChanged` 和
+`StationKeyRotated` 推导。`SequencerChanged` 同时承诺后继 Station peer ID、公钥、
+Actor PTID、handle 和签名公钥，下一序号生效；创始 Actor 字段不随交接改写。
+当前 owner role 与排序节点投影必须与 ledger head 在同一事务提交。
+
 ### 3.1 Federation Ledger Proposal
 
 Ledger proposal 是治理动作进入 sequencer 前的待处理请求，不是 Federation 真源：
@@ -232,6 +237,18 @@ federation_actor_role
 
 `actor_id` 是本 Station 内部 ID；跨 Station 展示、签名和 wire payload 必须使用 `actor_ref_bytes`、`actor_federated_handle` 和 `station_peer_id`。`actor_ref_bytes` 对应 `ActorRef` 的 canonical proto bytes。
 
+当前实现以 `actor_ptid` 为角色行的 Actor 身份。角色来自 `VerifiedLedger.ActorRoles`，
+仅账本提交事务可写；bootstrap 不授予、撤销或降级治理角色。
+
+### 5.1 本地账本接收者
+
+当前 Station 使用 `federation_local_actor(federation_id, actor_ptid, station_peer_id)`
+登记创建或 bootstrap 后的本地接收者。前两列唯一，不存角色、handle、密钥或授权。
+登记是本地投递配置，不进入跨 Station 账本；读取时要求对应 Station membership 活跃。
+撤销管理员角色不删除本地接收者，Station 离开后停止向它投递。
+
+普通成员能力由活跃的本 Station membership 投影；没有管理员授权时不得继承治理能力。
+
 ---
 
 ## 6. Station Role Assignment
@@ -289,6 +306,11 @@ federation_materialized_state
 - audit summary。
 
 如果 materialized state 与 ledger head 不一致，必须丢弃并从 ledger replay。
+
+当前实现没有独立 `federation_materialized_state` 表：head 和生命周期持久化在
+`federation`，成员和角色各有投影表。committer 的 `VerifiedLedger` 缓存仅在进程内存在，
+最多 32 个 Federation，事务成功后更新；失配、淘汰和进程重启均从完整签名历史恢复。
+详细验证及事务边界见 [hardening.md](hardening.md#账本投影与增量提交)。
 
 ---
 

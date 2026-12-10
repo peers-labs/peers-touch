@@ -44,6 +44,11 @@ missing binding capability is `WORKSPACE_CAPABILITY_MISSING`, and command
 scope mismatch is `RESET_SCOPE_MISMATCH`. None may be translated into an
 authorization request.
 
+Local-source reset retains these guards at the bound slot's exact loopback
+origin. It uses Machine Dev's workspace runtime directory, never a retired
+worktree-local data path, and checks the live process and source digest before
+mutation. Local authority cannot grant remote deploy or reset another Profile.
+
 ## Why this is non-negotiable
 
 A second policy field previously contradicted the Profile naming contract,
@@ -59,6 +64,10 @@ continuous Plan execution without adding a real safety boundary.
   non-terminal `stable` token remains Agent-resettable.
 - Non-stable Profile fixtures accept reset only with matching workspace
   binding, exact scope, current Git identity, and lease.
+- The local-source regression holds a real reset lease, rejects changed
+  workspace bytes after preparation, and preserves stable, foreign-origin
+  and wrong-scope refusals. Fixture target regression rejects foreign or escaped
+  runtime directories before reading process or version.
 - A depleted PreKey or stale actor-device Fixture on a non-stable Profile is
   reset by the Agent without another user prompt.
 - Missing audit metadata is reported as an implementation defect, never as a
@@ -70,6 +79,12 @@ continuous Plan execution without adding a real safety boundary.
   resource cleanup and releases it last; post-lock validation failure releases
   the descriptor and clears metadata. Verify with the bounded
   `tooling.acceptance.tests.test_fixture_authority_lifecycle` regression.
+- Station reset exclusion uses the normalized Station origin plus exact
+  Fixture scope. Different origins must proceed concurrently; Profile aliases
+  of one origin must conflict. Preparation-to-acquisition target drift must
+  reject mutation and release the old descriptor. Verify the real-process
+  `Station reset` cases in `machine-dev.test.mjs`; a Fixture-only filename
+  creates false conflicts across independent Stations.
 
 ## Crosswalks
 

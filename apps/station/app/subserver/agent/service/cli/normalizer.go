@@ -25,14 +25,9 @@ func adapterName(program string) string {
 		return "claude"
 	case strings.Contains(base, "cursor"):
 		return "cursor"
+	case strings.Contains(base, "opencode"):
+		return "opencode"
 	default:
 		return "custom"
 	}
-}
-
-func promptMethod(adapter string) PromptDelivery {
-	if adapter == "cursor" {
-		return PromptViaArgument
-	}
-	return PromptViaStdin
 }

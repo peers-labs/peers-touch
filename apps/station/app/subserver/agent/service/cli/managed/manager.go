@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -117,6 +118,7 @@ type Job struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 
 	cancel context.CancelFunc
+	done   chan struct{}
 }
 
 func (j *Job) snapshot() Snapshot {
@@ -230,6 +232,13 @@ func Specs() []Spec {
 			Package:    "@anthropic-ai/claude-code@latest",
 			ManualURL:  "https://www.anthropic.com/claude-code",
 		},
+		{
+			ProviderID: "opencode-cli",
+			Command:    "opencode",
+			Kind:       KindNPM,
+			Package:    "opencode-ai@latest",
+			ManualURL:  "https://opencode.ai/docs",
+		},
 	}
 }
 
@@ -250,7 +259,7 @@ func (m *Manager) Snapshot(providerID, jobID string) Snapshot {
 		return Snapshot{State: StateUnsupported}
 	}
 	snapshot := Snapshot{
-		InstallSupported: spec.Kind != KindManual,
+		InstallSupported: spec.Kind != KindManual && platformSupported(spec),
 		ManualURL:        spec.ManualURL,
 	}
 
@@ -340,6 +349,7 @@ func (m *Manager) Start(parent context.Context, providerID string) (Snapshot, er
 		Message:    "preparing managed runtime",
 		StartedAt:  time.Now().UTC(),
 		UpdatedAt:  time.Now().UTC(),
+		done:       make(chan struct{}),
 	}
 	ctx, cancel := context.WithCancel(context.WithoutCancel(parent))
 	job.cancel = cancel
@@ -350,11 +360,51 @@ func (m *Manager) Start(parent context.Context, providerID string) (Snapshot, er
 	go func() {
 		defer m.workers.Done()
 		defer cancel()
+		defer close(job.done)
 		m.runInstall(ctx, job, spec)
 	}()
 	snapshot.InstallSupported = true
 	snapshot.ManualURL = spec.ManualURL
 	return snapshot, nil
+}
+
+// EnsureReady lets the execution-location launcher wait for this same
+// installation owner. It does not copy the npm/script/activation pipeline.
+// The caller owns this Manager's lifetime and must Stop it on interruption.
+func (m *Manager) EnsureReady(ctx context.Context, providerID string) error {
+	if snapshot := m.Snapshot(providerID, ""); snapshot.State == StateReady {
+		return nil
+	}
+	release, err := m.lockInstallRoot(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if snapshot := m.Snapshot(providerID, ""); snapshot.State == StateReady {
+		return nil
+	}
+	snapshot, err := m.Start(ctx, providerID)
+	if err != nil {
+		return err
+	}
+	if snapshot.State != StateInstalling {
+		return fmt.Errorf("CLI adapter is not installed at this execution location")
+	}
+	m.mu.Lock()
+	job := m.jobs[providerID]
+	done := job.done
+	m.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		return errors.Join(ctx.Err(), m.Stop(stopCtx))
+	case <-done:
+	}
+	if m.Snapshot(providerID, job.ID).State != StateReady {
+		return fmt.Errorf("CLI installation at this execution location failed")
+	}
+	return nil
 }
 
 // Stop rejects new jobs, cancels existing jobs and waits for their staged files
@@ -454,8 +504,13 @@ func (m *Manager) systemCommandAvailable(command string) bool {
 		if strings.TrimSpace(dir) == "" {
 			continue
 		}
-		candidate := filepath.Join(dir, command)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+		candidate, err := filepath.Abs(filepath.Join(dir, command))
+		if err != nil {
+			continue
+		}
+		// LookPath applies this OS's executable/extension rules without
+		// consulting another PATH once given an absolute candidate.
+		if _, err := exec.LookPath(candidate); err == nil {
 			return true
 		}
 	}
@@ -471,7 +526,8 @@ func newJobID() string {
 }
 
 func platformSupported(spec Spec) bool {
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" &&
+		!(runtime.GOOS == "windows" && spec.Kind == KindNPM) {
 		return false
 	}
 	switch runtime.GOARCH {

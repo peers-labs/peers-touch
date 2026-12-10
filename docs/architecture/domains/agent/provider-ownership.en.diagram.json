@@ -1,0 +1,62 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.provider-ownership.en",
+  "module": "agent",
+  "viewpoint": "authority-map",
+  "layout": "matrix",
+  "output": "provider-ownership.en.svg",
+  "title": "Resource and artifact ownership",
+  "canvas": {"width": 1620, "height": 1100},
+  "edgeMeaning": null,
+  "scene": {
+    "owners": [
+      {"id": "agent", "title": "Agent service"},
+      {"id": "runner", "title": "Peers Runner"},
+      {"id": "provider", "title": "Model Provider"},
+      {"id": "runtime", "title": "Agent Runtime"},
+      {"id": "cli", "title": "CLI provider"},
+      {"id": "resource", "title": "Resource / artifact"}
+    ],
+    "concerns": [
+      {"id": "conversation", "title": "Conversation / Turn history"},
+      {"id": "snapshot", "title": "Turn resource snapshot"},
+      {"id": "selection", "title": "Selection / durable events"},
+      {"id": "hook-config", "title": "Hook rules / run records"},
+      {"id": "native-hooks", "title": "Native Hook integration"},
+      {"id": "peers-loop", "title": "Peers model and tool loop"},
+      {"id": "model-call", "title": "One normalized model call"},
+      {"id": "cli-loop", "title": "Native CLI model / tool loop"},
+      {"id": "cli-model", "title": "CLI model config / accounts"},
+      {"id": "native-resources", "title": "Native rules / Skill loading"},
+      {"id": "session", "title": "Native session binding"},
+      {"id": "handoff", "title": "Resource receipt / cancel"},
+      {"id": "workspace", "title": "Workspace files / bytes"},
+      {"id": "skills", "title": "Skill catalog / versions"},
+      {"id": "permission", "title": "Read-write grants / leases"},
+      {"id": "file-event", "title": "Native changes / output refs"},
+      {"id": "artifact", "title": "Artifact bytes / versions"},
+      {"id": "feedback", "title": "View / feedback / acceptance"}
+    ],
+    "assignments": [
+      {"concern": "conversation", "owner": "agent"},
+      {"concern": "snapshot", "owner": "agent"},
+      {"concern": "selection", "owner": "agent"},
+      {"concern": "hook-config", "owner": "agent"},
+      {"concern": "native-hooks", "owner": "cli"},
+      {"concern": "peers-loop", "owner": "runner"},
+      {"concern": "model-call", "owner": "provider"},
+      {"concern": "cli-loop", "owner": "cli"},
+      {"concern": "cli-model", "owner": "cli"},
+      {"concern": "native-resources", "owner": "cli"},
+      {"concern": "session", "owner": "runtime"},
+      {"concern": "handoff", "owner": "runtime"},
+      {"concern": "workspace", "owner": "resource"},
+      {"concern": "skills", "owner": "resource"},
+      {"concern": "permission", "owner": "resource"},
+      {"concern": "file-event", "owner": "cli"},
+      {"concern": "artifact", "owner": "resource"},
+      {"concern": "feedback", "owner": "resource"}
+    ]
+  }
+}

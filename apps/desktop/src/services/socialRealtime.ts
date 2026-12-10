@@ -26,6 +26,7 @@ import { useFederationStore } from '../store/federation';
 import { projectChatFriendRequestPeers } from '../store/friendshipProjection';
 import { useSocialChatStore } from '../store/socialChat';
 import { log } from '../utils/logger';
+import { openExistingAgentConversation } from './openAgentChatSession';
 
 // Safety-net only: the unified realtime SSE stream pushes graph/profile/
 // presence changes as they happen. Each reconcile here is a full fan-out
@@ -203,8 +204,15 @@ export function dispatchSocialRuntimeHostEvent(event: SocialHostEvent): void {
   // A native notification tap carries the conversation ULID. Selecting it
   // clears unread state and opens the social chat surface.
   if (event.kind === 'notification-tap' && event.sessionUlid) {
-    useSocialChatStore.getState().selectSession(event.sessionUlid);
-    eventBus.publish(EVENT.NAVIGATION_REQUESTED, { resource: 'chat' });
+    if (event.target?.startsWith('agent/')) {
+      const [kind, agentId, conversationId] = event.target.split('/');
+      if (kind === 'agent' && agentId && conversationId === event.sessionUlid) {
+        runDetached('open scheduled Agent conversation', () => openExistingAgentConversation(agentId, conversationId));
+      }
+    } else {
+      useSocialChatStore.getState().selectSession(event.sessionUlid);
+      eventBus.publish(EVENT.NAVIGATION_REQUESTED, { resource: 'chat' });
+    }
   }
 
   if (socialHostEventTargetsNotifications(event)) {

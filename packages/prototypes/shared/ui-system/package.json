@@ -9,6 +9,7 @@
     "peer-only-gate": "node agent/peer-only-gate.mjs"
   },
   "dependencies": {
+    "@peers-touch/client-chat-core": "workspace:*",
     "@peers-touch/prototype-mobile-chat": "workspace:*",
     "@peers-touch/ui": "workspace:*",
     "@peers-touch/ui-assets": "workspace:*",

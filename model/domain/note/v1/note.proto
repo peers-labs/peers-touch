@@ -14,6 +14,8 @@ message Note {
   google.protobuf.Timestamp created_at = 5;
   google.protobuf.Timestamp updated_at = 6;
   google.protobuf.Timestamp deleted_at = 7;
+  // Monotonic resource version, including deletion and restoration.
+  uint64 revision = 8;
 
   reserved "owner_id";
 }
@@ -42,6 +44,7 @@ message GetNoteResponse {
 message CreateNoteRequest {
   string title = 1;
   string content = 2;
+  string idempotency_key = 3;
 }
 
 message CreateNoteResponse {
@@ -52,6 +55,8 @@ message UpdateNoteRequest {
   string note_id = 1;
   optional string title = 2;
   optional string content = 3;
+  optional uint64 observed_revision = 4;
+  string idempotency_key = 5;
 }
 
 message UpdateNoteResponse {
@@ -60,14 +65,19 @@ message UpdateNoteResponse {
 
 message DeleteNoteRequest {
   string note_id = 1;
+  optional uint64 observed_revision = 2;
+  string idempotency_key = 3;
 }
 
 message DeleteNoteResponse {
   bool deleted = 1;
+  Note item = 2;
 }
 
 message RestoreNoteRequest {
   string note_id = 1;
+  optional uint64 observed_revision = 2;
+  string idempotency_key = 3;
 }
 
 message RestoreNoteResponse {

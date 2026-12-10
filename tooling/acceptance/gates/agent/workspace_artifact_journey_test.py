@@ -1,11 +1,14 @@
 """System editor ownership regressions for the original workspace Journey."""
 
+import hashlib
 import inspect
+import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 from tooling.acceptance.core.errors import SuiteRuntimeError
 from tooling.acceptance.core.suite_runtime import validate_suite_runtime_report
@@ -20,12 +23,17 @@ class WorkspaceArtifactSuiteTests(unittest.TestCase):
         runner.station_readback = {}
         runner.screenshots = {}
         runner.runtime_binding.native_actor_root.return_value = Path("/native/owned")
+        runner.driver.execute_script.return_value = {
+            "count": 1, "animating": False, "hit": True,
+        }
         selected = {"currentRoot": "/native/owned/workspace", "shellAccess": "standard"}
         runner.invoke_readback_command.side_effect = [
-            {}, {}, {"currentRoot": "/previous", "shellAccess": "standard"}, selected,
+            {}, {}, selected, {"currentRoot": "/previous", "shellAccess": "standard"}, selected,
         ]
 
-        def wait_until(check, _):
+        def wait_until(check, label, **_):
+            if label == "settled original workspace menu item":
+                return check()
             self.assertIsNone(check())
             return check()
 
@@ -42,6 +50,147 @@ class WorkspaceArtifactSuiteTests(unittest.TestCase):
         runner.login.assert_not_called()
         runner.navigate_and_configure.assert_not_called()
         runner.step.assert_not_called()
+
+    def test_workspace_menu_waits_for_animation_before_one_original_item_click(self):
+        runner = MagicMock()
+        runner.client = {"id": "owned"}
+        runner.station_readback = {}
+        runner.screenshots = {}
+        runner.runtime_binding.native_actor_root.return_value = Path("/native/owned")
+        selected = {"currentRoot": "/native/owned/workspace", "shellAccess": "standard"}
+        runner.invoke_readback_command.side_effect = [{}, {}, selected, selected]
+        runner.driver.execute_script.side_effect = [
+            None,
+            {"count": 1, "animating": True, "hit": True},
+            {"count": 1, "animating": False, "hit": True},
+            {"events": []},
+        ]
+        labels = []
+
+        def wait_until(check, label, **_):
+            labels.append(label)
+            if label == "settled original workspace menu item":
+                self.assertEqual(runner.click_visible.call_count, 1)
+                self.assertIsNone(check())
+                self.assertEqual(runner.click_visible.call_count, 1)
+            return check()
+
+        self.assertEqual(journey.select_artifact_workspace(
+            runner, Path("/native/owned/workspace"), wait_until, require,
+        ), selected)
+        self.assertEqual(labels, [
+            "settled original workspace menu item", "fixture workspace selected",
+        ])
+        self.assertEqual(runner.click_visible.call_args_list[-1].args, (
+            '[role="menuitem"]:has([title="/native/owned/workspace"])',
+            "select the fixture workspace",
+        ))
+        self.assertEqual(runner.click_visible.call_count, 2)
+        self.assertEqual(runner.invoke_readback_command.call_args_list[:2], [
+            call("agent_workspace_add_directory", {"path": "/native/owned/workspace"}),
+            call("agent_workspace_activate", {"locator": None}),
+        ])
+
+    def test_original_menu_probe_rejects_hidden_ambiguous_moving_or_occluded_items(self):
+        cases = [
+            ({}, True), ({"count": 0}, False), ({"count": 2}, False),
+            ({"visibility": "hidden"}, False), ({"disabled": True}, False),
+            ({"animation": "running"}, False), ({"animation": "pending"}, False),
+            ({"parentAnimation": "running"}, False), ({"hit": False}, False),
+        ]
+        for changes, ready in cases:
+            with self.subTest(changes=changes):
+                runner = MagicMock()
+                runner.client = {"id": "owned"}
+                runner.station_readback = {}
+                runner.screenshots = {}
+                runner.runtime_binding.native_actor_root.return_value = Path("/native/owned")
+                selected = {"currentRoot": "/native/owned/workspace", "shellAccess": "standard"}
+                runner.invoke_readback_command.side_effect = [{}, {}, selected, selected]
+                fixture = {"count": 1, "visibility": "visible", "disabled": False,
+                           "animation": "finished", "parentAnimation": "finished", "hit": True,
+                           **changes}
+
+                def execute(script, *arguments):
+                    if "const rendered = node" not in script:
+                        return {"events": []}
+                    result = subprocess.run(
+                        ["node", "-e", """
+                        const fs = require('fs');
+                        const f = JSON.parse(fs.readFileSync(0, 'utf8'));
+                        const parent = {parentElement: null,
+                          getAnimations: () => [{playState: f.parentAnimation}]};
+                        const item = {parentElement: parent,
+                          getClientRects: () => [{}],
+                          getBoundingClientRect: () => ({left: 10, top: 20, width: 100, height: 40}),
+                          getAttribute: () => f.disabled ? 'true' : 'false',
+                          getAnimations: () => [{playState: f.animation}],
+                          contains: node => node === item};
+                        global.getComputedStyle = () => ({
+                          display: 'block', visibility: f.visibility, opacity: '1'});
+                        global.innerWidth = 800; global.innerHeight = 600;
+                        global.document = {
+                          querySelectorAll: () => Array(f.count).fill(item),
+                          elementFromPoint: () => f.hit ? item : {}};
+                        console.log(JSON.stringify(
+                          new Function(f.script)(...f.arguments)));
+                        """],
+                        input=json.dumps({**fixture, "script": script, "arguments": list(arguments)}),
+                        text=True, capture_output=True, check=True,
+                    )
+                    return json.loads(result.stdout)
+
+                runner.driver.execute_script.side_effect = execute
+
+                def wait_until(check, label, **_):
+                    state = check()
+                    if label == "settled original workspace menu item" and state is None:
+                        raise RuntimeError("original menu is not ready")
+                    return state
+
+                if ready:
+                    self.assertEqual(journey.select_artifact_workspace(
+                        runner, Path("/native/owned/workspace"), wait_until, require,
+                    ), selected)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "original menu is not ready"):
+                        journey.select_artifact_workspace(
+                            runner, Path("/native/owned/workspace"), wait_until, require,
+                        )
+                    self.assertNotIn("workspaceSelection", runner.station_readback)
+                self.assertEqual(runner.click_visible.call_count, 2 if ready else 1)
+
+    def test_rejected_workspace_click_retains_native_state_without_replacing_failure(self):
+        for diagnostics_fail in (False, True):
+            with self.subTest(diagnostics_fail=diagnostics_fail):
+                runner = MagicMock()
+                runner.client = {"id": "owned"}
+                runner.station_readback = {}
+                runner.runtime_binding.native_actor_root.return_value = Path("/native/owned")
+                rejected = {"currentRoot": None, "shellAccess": "standard", "choices": []}
+                runner.invoke_readback_command.side_effect = [
+                    {}, {}, RuntimeError("readback unavailable") if diagnostics_fail else rejected,
+                ]
+                failure = RuntimeError("workspace selection committed timed out")
+                runner.wait_visible_element.side_effect = failure
+                runner.driver.execute_script.side_effect = [
+                    None, {"count": 1, "animating": False, "hit": True},
+                    RuntimeError("DOM unavailable") if diagnostics_fail else {"events": []},
+                ]
+                with self.assertRaises(RuntimeError) as caught:
+                    journey.select_artifact_workspace(
+                        runner, Path("/native/owned/workspace"), lambda check, *_, **__: check(), require,
+                    )
+                self.assertIs(caught.exception, failure)
+                self.assertNotIn("workspaceSelection", runner.station_readback)
+                attempt = runner.station_readback["workspaceSelectionAttempt"]
+                if diagnostics_fail:
+                    self.assertEqual([row["source"] for row in attempt["errors"]], ["native", "dom"])
+                else:
+                    self.assertEqual(attempt["native"], rejected)
+                    self.assertEqual(attempt["dom"], {"events": []})
+                self.assertEqual(runner.click_visible.call_count, 2)
+                runner.login.assert_not_called()
 
     def test_live_artifact_fixture_preserves_original_disabled_thinking_default(self):
         with tempfile.TemporaryDirectory() as root:
@@ -218,6 +367,15 @@ class WorkspaceArtifactOriginalReaderTests(unittest.TestCase):
         journey._read_artifact_original(runner, "original-artifact")
         runner.click_visible.assert_not_called()
 
+    def test_native_original_uses_actual_portal_reader(self):
+        runner = self.runner(source=True)
+        actual = journey._read_artifact_original(runner, "native-artifact", native=True)
+        self.assertEqual(actual, "# 原件\n\n45.00\n".encode())
+        selector = runner.driver.execute_script.call_args.args[1]
+        self.assertIn('[data-pt-agent-artifact-preview-state="ready"]', selector)
+        self.assertNotIn("snapshot-feedback", selector)
+        runner.click_visible.assert_not_called()
+
     def test_waits_for_async_original_then_scrolls_that_exact_reader(self):
         runner = self.runner(source=True)
         events = []
@@ -334,6 +492,52 @@ class WorkspaceArtifactPrivateCopyTests(unittest.TestCase):
 
 
 class WorkspaceArtifactSaveTests(unittest.TestCase):
+    def test_cli_delivery_closes_original_portal_after_reopen_and_propagates_close_failure(self):
+        original = b"# CLI report\n\nTotal: 18\n"
+        artifact = {
+            "artifactId": "native-original", "name": "report.md",
+            "sha256": journey._sha256(original), "size": len(original),
+            "nativeSource": {"role": 5, "attemptId": "attempt", "nativeItemId": "item"},
+        }
+        execution = {"station": {"conversationId": "topic"}, "fixture": {"turnId": "turn"}}
+        for close_fails in (False, True):
+            with self.subTest(close_fails=close_fails):
+                events = []
+                runner = SimpleNamespace(
+                    screenshots={}, driver=MagicMock(), click_visible=MagicMock(),
+                    step=lambda _, operation: operation(),
+                )
+
+                def click(selector, _):
+                    if selector == "[data-pt-agent-portal-close]":
+                        events.append("close")
+                        if close_fails:
+                            raise RuntimeError("original portal close failed")
+
+                def reopen(*args, **kwargs):
+                    events.append("reopen")
+                    return original
+
+                runner.click_visible.side_effect = click
+                with patch.object(journey, "_artifact_rows", return_value=[artifact]), \
+                        patch.object(journey, "_read_artifact_original", return_value=original), \
+                        patch.object(journey, "_ensure_artifact_station_copy", return_value=artifact), \
+                        patch.object(journey, "_native_download_target", return_value=Path("/owned/report.md")), \
+                        patch.object(journey, "_save_download", return_value=original), \
+                        patch.object(journey, "_read_editor", side_effect=reopen):
+                    run = lambda: journey.run_cli_workspace_artifact(
+                        runner, lambda _: execution,
+                        lambda predicate, *args, **kwargs: predicate(), require,
+                    )
+                    if close_fails:
+                        with self.assertRaisesRegex(RuntimeError, "original portal close failed"):
+                            run()
+                    else:
+                        result = run()
+                        self.assertEqual(result["reopenedSha256"], artifact["sha256"])
+                        self.assertEqual(result["downloadSha256"], artifact["sha256"])
+                self.assertEqual(events, ["reopen", "close"])
+
     def test_save_uses_remote_dialog_and_actual_actor_storage_without_local_display(self):
         binding = MagicMock()
         adapter = binding.native_adapter
@@ -468,6 +672,161 @@ class WorkspaceArtifactEditorTests(unittest.TestCase):
 
 
 class NativeWorkspaceBoundaryTests(unittest.TestCase):
+    def test_cli_recapture_preserves_native_text_bytes_and_original_source_oracles(self):
+        entry = b'<link rel="stylesheet" href="theme.css"><p>CLI original</p>\n'
+        for change, error in (
+            ("original", None),
+            ("entry", "Late recapture changed"),
+            ("reader", "entry reader has different bytes"),
+            ("replay", "rewrote the original failure evidence"),
+            ("attempt", "Late recapture changed"),
+            ("item", "Late recapture changed"),
+        ):
+            with self.subTest(change=change):
+                original = {
+                    "kind": "external_activity", "capturePending": True,
+                    "itemId": "original-item", "attemptId": "original-attempt",
+                }
+                diagnostics = {
+                    "reading": {"rows": [original]},
+                    "replay": [{"sequence": 7, "payloadHash": "original-event-hash"}],
+                }
+                after = {"replay": [{
+                    "sequence": 7,
+                    "payloadHash": "changed" if change == "replay" else "original-event-hash",
+                }]}
+                artifact = {
+                    "artifactId": "original-artifact", "name": "index.html", "turnId": "original-turn",
+                    "sha256": hashlib.sha256(entry.rstrip(b"\n") if change == "entry" else entry).hexdigest(),
+                    "nativeSource": {
+                        "attemptId": "foreign" if change == "attempt" else "original-attempt",
+                        "nativeItemId": "foreign" if change == "item" else "original-item",
+                    },
+                }
+                execution = {
+                    "station": {"conversationId": "original-topic"},
+                    "fixture": {"turnId": "original-turn", "assistantMessageId": "original-message"},
+                }
+                runner = SimpleNamespace(
+                    journey_evidence={}, screenshots={}, client={"id": "original-client"},
+                    cli_provider_workspace=Path("/original/workspace"),
+                    runtime_binding=MagicMock(), driver=MagicMock(),
+                    step=lambda _name, action: action(),
+                    harness=MagicMock(side_effect=[diagnostics, after]),
+                    wait_visible_element=MagicMock(return_value={
+                        "attributes": {"aria-expanded": "true"},
+                    }),
+                    click_visible=MagicMock(),
+                    visible_element_state=MagicMock(side_effect=[
+                        {"attributes": {"aria-expanded": "false"}},
+                        {"visible": True}, None,
+                    ]),
+                )
+                send = MagicMock(return_value=execution)
+                reader_observed = False
+                captures = 0
+
+                def screenshot():
+                    nonlocal captures
+                    captures += 1
+                    if captures == 2:
+                        self.assertTrue(reader_observed, "recovery capture preceded the actual reader")
+                    return b"actual-reader-capture"
+
+                def read_original(*_args, **_options):
+                    nonlocal reader_observed
+                    reader_observed = True
+                    return entry.rstrip(b"\n") if change == "reader" else entry
+
+                runner.driver.get_screenshot_as_png.side_effect = screenshot
+
+                def wait(predicate, _description, **_options):
+                    if _description == "recovered native artifact reader closed":
+                        self.assertFalse(predicate(), "the reader was still covering the composer")
+                    return predicate()
+
+                with patch.object(journey, "_artifact_rows", side_effect=[[], [artifact]]), \
+                        patch.object(journey, "_read_artifact_original", side_effect=read_original):
+                    if error:
+                        with self.assertRaisesRegex(RuntimeError, error):
+                            journey.run_cli_native_recapture(runner, send, wait, require)
+                    else:
+                        result = journey.run_cli_native_recapture(runner, send, wait, require)
+                        self.assertIs(result["originalFailure"], diagnostics)
+                        self.assertIs(result["after"], after)
+                        self.assertIs(result["artifact"], artifact)
+                        self.assertEqual(runner.screenshots["cli-capture-recovered"], b"actual-reader-capture")
+                        runner.click_visible.assert_called_with(
+                            "[data-pt-agent-portal-close]", "close the recovered native artifact reader",
+                        )
+                        self.assertEqual(runner.visible_element_state.call_count, 3)
+                        runner.visible_element_state.assert_called_with(journey.ARTIFACT_VIEW)
+                if error:
+                    self.assertNotIn("cli-capture-recovered", runner.screenshots)
+                    self.assertFalse(any(call.args[0] == "[data-pt-agent-portal-close]"
+                                         for call in runner.click_visible.call_args_list))
+                prompt = send.call_args.args[0]
+                self.assertIn("```html\n" + entry.decode("utf-8") + "```", prompt)
+                self.assertIn("one LF newline", prompt)
+                self.assertIn("Do not create theme.css", prompt)
+                runner.runtime_binding.create_native_fixture_file.assert_called_once_with(
+                    "original-client", Path("/original/workspace/theme.css"), b"p{color:red}",
+                )
+                runner.click_visible.assert_any_call(
+                    '[data-pt-agent-message-id="original-message"]'
+                    ' [data-pt-native-activity="original-item"]'
+                    ' [data-action-id="native-output.retry.original-item"]',
+                    "retry the same native capture",
+                )
+                trigger = (
+                    '[data-pt-agent-message-id="original-message"]'
+                    ' [data-pt-native-activity="original-item"] button[aria-expanded]'
+                )
+                runner.driver.execute_script.assert_any_call(
+                    "document.querySelector(arguments[0])?.scrollIntoView({block:'center'})",
+                    trigger,
+                )
+                runner.click_visible.assert_any_call(trigger, "show the original missing dependency")
+                self.assertFalse(any(
+                    "data-pt-agent-activity-toggle" in call.args[0]
+                    for call in runner.wait_visible_element.call_args_list
+                ), "the unrelated message diagnostics cannot gate original native capture")
+
+    def test_failed_native_recapture_retains_original_diagnostics(self):
+        for rows in ([], [
+            {"kind": "external_activity", "capturePending": True, "itemId": "first"},
+            {"kind": "external_activity", "capturePending": True, "itemId": "second"},
+        ]):
+            with self.subTest(pending_count=len(rows)):
+                execution = {
+                    "station": {"conversationId": "original-topic"},
+                    "fixture": {"turnId": "original-turn"},
+                }
+                diagnostics = {
+                    "reading": {"rows": rows},
+                    "replay": [{"sequence": 7, "payloadHash": "original-hash"}],
+                }
+                runner = SimpleNamespace(
+                    journey_evidence={},
+                    step=lambda _name, action: action(),
+                    harness=MagicMock(return_value=diagnostics),
+                )
+                with self.assertRaisesRegex(
+                    RuntimeError, "no unique original capture failure",
+                ):
+                    journey.run_cli_native_recapture(
+                        runner, MagicMock(return_value=execution), None, require,
+                    )
+                retained = runner.journey_evidence["cliNativeRecapture"]
+                self.assertIs(retained["execution"], execution)
+                self.assertIs(retained["originalFailure"], diagnostics)
+                self.assertNotIn("artifact", retained)
+                self.assertNotIn("after", retained)
+                runner.harness.assert_called_once_with(
+                    "getWorkspaceOrderReadingDiagnostics",
+                    {"conversationId": "original-topic", "turnId": "original-turn"},
+                )
+
     def test_failed_write_requires_its_own_visible_original_cause(self):
         driver = MagicMock()
         driver.find_element.return_value.get_attribute.return_value = "true"
@@ -500,6 +859,7 @@ class NativeWorkspaceBoundaryTests(unittest.TestCase):
 
     def test_produced_versions_exclude_before_without_discarding_receipt_artifacts(self):
         rows = [
+            {"artifactId": "native-before", "nativeSource": {"role": 4}},
             {"artifactId": "before", "toolSource": {"role": "TOOL_ARTIFACT_ROLE_BEFORE"}},
             {"artifactId": "before-numeric", "toolSource": {"role": 4}},
             {"artifactId": "after", "toolSource": {"role": "TOOL_ARTIFACT_ROLE_AFTER"}},
@@ -508,8 +868,8 @@ class NativeWorkspaceBoundaryTests(unittest.TestCase):
         ]
         runner = SimpleNamespace(harness=MagicMock(return_value={"artifacts": rows}))
         self.assertEqual(journey._artifact_rows(runner, {"conversationId": "topic", "turnId": "turn"}),
-                         rows[2:])
-        self.assertEqual(len(rows), 5)
+                         rows[3:])
+        self.assertEqual(len(rows), 6)
     def test_same_name_downloads_keep_two_actual_directories(self):
         binding = MagicMock()
         binding.native_adapter.save_file_dialog_present.side_effect = [False, True, False] * 2

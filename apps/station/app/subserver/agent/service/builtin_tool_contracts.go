@@ -16,6 +16,7 @@ type builtinToolContract struct {
 	CapabilityID      string          `json:"capabilityId"`
 	Version           string          `json:"version"`
 	CapabilityPrimary string          `json:"capabilityPrimary"`
+	ReplayPolicy      string          `json:"replayPolicy"`
 	Schema            json.RawMessage `json:"schema"`
 }
 

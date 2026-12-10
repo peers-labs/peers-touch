@@ -1,0 +1,14 @@
+{
+  "canonicalSpec": "docs/architecture/domains/agent/provider-hooks.zh.diagram.json",
+  "locale": "zh",
+  "status": "设计已确认 · Agent Hooks 已有源码实现，原生验收待完成",
+  "intro": "一套 Agent 生命周期事件：用户提交、工具执行前后、停止判定。图展示工具成功且无需人工审批的一轮；会话开始与关闭属于会话生命周期。",
+  "notes": [
+    "Agent → Hooks 管理规则、全局继承、Agent 选择和运行记录。事件名、载荷与判定语义统一，适配器只转换真实原生协议。",
+    "SessionStart 在会话创建或实际恢复后触发，UserPromptSubmit 在每轮输入前触发。Turn 完成保留会话，真正关闭才触发 SessionEnd。",
+    "PreToolUse 通过后仍须授权；需要审批时才触发 PermissionRequest 并等待决定。拒绝不执行工具，成功和实际失败分别触发 PostToolUse 与 PostToolUseFailure。",
+    "Stop 在提交本轮完成状态前判定。阻止结束后继续原 Turn；取消和 deadline 可中断任意步骤，正常停止判定不能阻止强制终止。",
+    "PreCompact 在压缩前触发，SubagentStart / SubagentStop 随子 Agent 生命周期触发。观察结果不能撤销已执行动作；成果检查沿既有 Artifact 合同。",
+    "每个动作一个执行位置。重放只读；必需阻断不支持时启动前拒绝，超时、取消、未执行和结果未知分别记录，未知副作用不自动重试。"
+  ]
+}

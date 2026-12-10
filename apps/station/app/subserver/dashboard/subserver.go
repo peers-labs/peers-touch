@@ -22,6 +22,7 @@ import (
 	"gorm.io/gorm"
 
 	agentservice "github.com/peers-labs/peers-touch/station/app/subserver/agent/service"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/providerplugin"
 	"github.com/peers-labs/peers-touch/station/app/subserver/dashboard/application"
 	"github.com/peers-labs/peers-touch/station/app/subserver/dashboard/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/dashboard/infrastructure"
@@ -68,6 +69,8 @@ type subServer struct {
 	nodesSvc      *application.NodesService
 	ossSvc        *application.OSSService
 	aiSvc         agentservice.ProviderManagementPort
+	pluginSvc     providerplugin.ControlPort
+	agentHooks    agentservice.StationAgentHookManagement
 	federationSvc federationdomain.ManagementPort
 
 	// Infrastructure repositories (DDD infrastructure layer)
@@ -219,6 +222,16 @@ func (s *subServer) Start(ctx context.Context, opts ...option.Option) error {
 			}); ok {
 				s.aiSvc = provider.ProviderManagement()
 			}
+			if pluginProvider, ok := sub.(interface {
+				ProviderPluginControl() providerplugin.ControlPort
+			}); ok {
+				s.pluginSvc = pluginProvider.ProviderPluginControl()
+			}
+			if provider, ok := sub.(interface {
+				AgentHookManagement() agentservice.StationAgentHookManagement
+			}); ok {
+				s.agentHooks = provider.AgentHookManagement()
+			}
 			if provider, ok := sub.(interface {
 				FederationManagement() federationdomain.ManagementPort
 			}); ok {
@@ -300,6 +313,8 @@ func (s *subServer) Handlers() []server.Handler {
 	h := &dashboardHandler{sub: s}
 	handlers := h.handlers()
 	handlers = append(handlers, h.aiHandlers()...)
+	handlers = append(handlers, h.pluginHandlers()...)
+	handlers = append(handlers, h.agentHookHandlers()...)
 	handlers = append(handlers, h.federationHandlers()...)
 
 	// Append embedded static file serving handlers (SPA, assets, favicon).

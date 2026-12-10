@@ -31,6 +31,7 @@ _ADAPTER_OPERATIONS = frozenset(
         "focused_control",
         "mouse_button_down",
         "post_key",
+        "replace_text_to_process",
         "post_mouse",
         "read_clipboard",
         "reveal_file_chooser_location",
@@ -39,6 +40,7 @@ _ADAPTER_OPERATIONS = frozenset(
         "window_ids",
         "copy_window_text",
         "close_window",
+        "minimize_window",
         "open_file_to_process",
         "verify_focused_text",
         "window_stack_at_point",
@@ -68,6 +70,9 @@ elif operation == "post_mouse":
         tuple(float(value) for value in payload["point"]),
     )
     result = {}
+elif operation == "replace_text_to_process":
+    adapter.replace_text_to_process(int(payload["processId"]), payload["value"])
+    result = {}
 elif operation == "post_key":
     adapter.post_key(
         NativeKey(payload["key"]),
@@ -96,6 +101,9 @@ elif operation == "copy_window_text":
     ).decode("ascii")}
 elif operation == "close_window":
     adapter.close_window(str(payload["windowId"]))
+    result = {}
+elif operation == "minimize_window":
+    adapter.minimize_window(str(payload["windowId"]))
     result = {}
 elif operation == "open_file_to_process":
     adapter.open_file_to_process(int(payload["processId"]), str(payload["path"]))

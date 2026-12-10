@@ -5,8 +5,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -64,41 +64,34 @@ func installScriptTool(
 	reporter.report(phaseInstall, 5, "running vendor installer")
 	runCtx, cancel := context.WithTimeout(ctx, scriptInstallTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, "bash", "-s")
-	cli.PrepareCommand(cmd)
-	defer cli.CleanupCommand(cmd)
-	cmd.Stdin = strings.NewReader(script)
-	cmd.Env, err = environment.Build(staging, nil, nil)
+	childEnv, err := environment.Build(staging, nil, nil)
 	if err != nil {
 		return err
 	}
-	cmd.Dir = staging
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
+	_, err = cli.RunProcess(runCtx, cli.ProcessRequest{
+		Command: []string{"bash", "-s"}, Workspace: staging, Environment: childEnv,
+		Input: &script, Timeout: scriptInstallTimeout,
+		StderrConsumer: func(_ context.Context, stderr io.Reader) error {
+			ticks := 0
+			scanner := bufio.NewScanner(stderr)
+			scanner.Buffer(make([]byte, 0, 64*1024), 256*1024)
+			scanner.Split(scanInstallerProgress)
+			for scanner.Scan() {
+				if strings.TrimSpace(scanner.Text()) == "" {
+					continue
+				}
+				ticks++
+				if percent := 10 + ticks*3; percent <= 82 {
+					reporter.report(phaseInstall, percent, "installing CLI runtime")
+				}
+			}
+			return scanner.Err()
+		},
+	}, func(_ context.Context, stdout io.Reader) error {
+		_, err := io.Copy(io.Discard, stdout)
 		return err
-	}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start vendor installer: %w", err)
-	}
-	ticks := 0
-	scanner := bufio.NewScanner(stderr)
-	scanner.Buffer(make([]byte, 0, 64*1024), 256*1024)
-	scanner.Split(scanInstallerProgress)
-	for scanner.Scan() {
-		if strings.TrimSpace(scanner.Text()) == "" {
-			continue
-		}
-		ticks++
-		if percent := 10 + ticks*3; percent <= 82 {
-			reporter.report(phaseInstall, percent, "installing CLI runtime")
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		_ = cmd.Cancel()
-		_ = cmd.Wait()
-		return fmt.Errorf("read installer progress: %w", err)
-	}
-	if err := cmd.Wait(); err != nil {
+	})
+	if err != nil {
 		if runCtx.Err() != nil {
 			return runCtx.Err()
 		}
@@ -219,7 +212,7 @@ func rewriteStagedSymlinks(staging string) error {
 	})
 }
 
-func writeScriptWrapper(path string, env *installEnv, spec Spec) error {
+func writeScriptWrapper(path string, env *installEnv, spec Spec, _, _ string) error {
 	activeHome := filepath.Join(env.root, "tools", spec.ProviderID, "current", "home")
 	binaryPath := filepath.Join(activeHome, ".local", "bin", spec.Command)
 	content := "#!/usr/bin/env bash\n" +

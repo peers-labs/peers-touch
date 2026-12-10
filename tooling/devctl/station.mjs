@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { findExecutable } from './doctor.mjs';
 import { DevctlError, ERROR_CODES } from './errors.mjs';
 import { probeHttp, waitForHttp } from './health.mjs';
@@ -15,6 +16,56 @@ import {
 import { resolveProfile, runtimeEnvironment } from './profile.mjs';
 
 const SERVICE = 'station';
+
+function localSourceIdentity(root, environment) {
+  const python = findExecutable(
+    environment.PT_ACCEPTANCE_PYTHON || 'python3',
+    environment,
+  );
+  if (!python) {
+    throw new DevctlError(
+      ERROR_CODES.DEPENDENCY_MISSING,
+      'Python is required to identify the local Station source',
+    );
+  }
+  const moduleRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const result = spawnSync(python, [
+    '-c',
+    [
+      'import json, sys',
+      'from pathlib import Path',
+      'sys.path.insert(0, sys.argv[1])',
+      'from tooling.acceptance.core.evidence_store import source_identity',
+      'sys.stdout.write(json.dumps(source_identity(Path(sys.argv[2]))) + "\\n")',
+    ].join('; '),
+    moduleRoot,
+    root,
+  ], {
+    cwd: root,
+    env: environment,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  let identity;
+  if (result.status === 0) {
+    try {
+      identity = JSON.parse(result.stdout);
+    } catch {
+      // Invalid output must not become a source stamp.
+    }
+  }
+  if (
+    !/^[0-9a-f]{40,64}$/u.test(identity?.commit ?? '')
+    || !/^(?:clean|sha256:[0-9a-f]{64})$/u.test(identity?.workspaceDigest ?? '')
+  ) {
+    throw new DevctlError(
+      ERROR_CODES.CHECK_FAILED,
+      'Cannot identify the local Station source',
+      { status: result.status, cause: result.error?.message },
+    );
+  }
+  return identity;
+}
 
 function writeIfChanged(filePath, content) {
   if (fs.existsSync(filePath) && fs.readFileSync(filePath, 'utf8') === content) {
@@ -117,7 +168,13 @@ async function probeStationBuild(stationUrl, timeoutMs = 3_000) {
     ) {
       return { ok: false, status: response.status, url, error: 'invalid build identity' };
     }
-    return { ok: true, status: response.status, url, commit };
+    return {
+      ok: true,
+      status: response.status,
+      url,
+      commit,
+      workspaceDigest: version.build_workspace_digest ?? null,
+    };
   } catch (error) {
     return {
       ok: false,
@@ -132,6 +189,64 @@ async function probeStationBuild(stationUrl, timeoutMs = 3_000) {
 
 function commitsMatch(expected, actual) {
   return expected.startsWith(actual) || actual.startsWith(expected);
+}
+
+function remoteSourceIdentity(root, resolved, environment) {
+  const runtimeEnv = runtimeEnvironment(resolved, environment);
+  const python = findExecutable(runtimeEnv.PT_ACCEPTANCE_PYTHON || 'python3', runtimeEnv);
+  if (!python) {
+    throw new DevctlError(
+      ERROR_CODES.DEPENDENCY_MISSING,
+      'Python is required to identify the remote Station source',
+    );
+  }
+  const moduleRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const deployment = resolved.profile.PT_STATION_DEPLOY_ENV;
+  const result = spawnSync(python, [
+    '-c',
+    [
+      'import json, sys',
+      'sys.path.insert(0, sys.argv[1])',
+      'from tooling.acceptance.provisioners.remote_source_identity import resolve_remote_source_identity',
+      'sys.stdout.write(json.dumps(resolve_remote_source_identity(sys.argv[2])) + "\\n")',
+    ].join('; '),
+    moduleRoot,
+    deployment,
+  ], {
+    cwd: root,
+    env: runtimeEnv,
+    encoding: 'utf8',
+    timeout: 30_000,
+    windowsHide: true,
+  });
+  let identity;
+  if (result.status === 0) {
+    try {
+      identity = JSON.parse(result.stdout);
+    } catch {
+      // Unreadable identity cannot certify a reusable deployment.
+    }
+  }
+  if (
+    !Array.isArray(identity) || identity.length !== 3
+    || !/^[0-9a-f]{40,64}$/u.test(identity[0])
+    || !/^(?:clean|dirty)$/u.test(identity[1])
+    || !/^[0-9a-f]{64}$/u.test(identity[2])
+  ) {
+    throw new DevctlError(
+      ERROR_CODES.CHECK_FAILED,
+      'Cannot identify the remote Station deployment source',
+      { deployment, status: result.status, cause: result.error?.message },
+    );
+  }
+  if (identity[1] !== 'clean') {
+    throw new DevctlError(
+      ERROR_CODES.REMOTE_SOURCE_DIRTY,
+      'Remote Station deployment source is dirty',
+      { deployment, commit: identity[0] },
+    );
+  }
+  return { commit: identity[0], workspaceDigest: identity[1], protocolDigest: identity[2] };
 }
 
 export function prepareStationConfig(root, resolved) {
@@ -360,7 +475,7 @@ export async function stationStatus(root, environment = process.env) {
   const managed = inspectManagedProcess(resolved.paths.profileState, SERVICE);
   const [health, build] = await Promise.all([
     probeHttp(values.healthUrl),
-    values.mode === 'remote'
+    values.mode === 'remote' || values.mode === 'local'
       ? probeStationBuild(values.stationUrl)
       : Promise.resolve(null),
   ]);
@@ -396,19 +511,25 @@ export async function startStation(root, environment = process.env) {
       && commitsMatch(expectedCommit, existing.build.commit)
       && environment.PT_STATION_RECREATE_RUNTIME !== 'true'
     ) {
-      return {
-        ...existing,
-        deployed: false,
-        delegated: true,
-        reused: true,
-      };
+      const deploymentSource = remoteSourceIdentity(root, resolved, environment);
+      if (commitsMatch(expectedCommit, deploymentSource.commit)) {
+        return {
+          ...existing,
+          deploymentSource,
+          deployed: false,
+          delegated: true,
+          reused: true,
+        };
+      }
     }
     runRemoteStationBridge(root, resolved, environment);
     await waitForHttp(values.healthUrl, { label: 'Remote Station' });
     const deployed = await stationStatus(root, environment);
+    const deploymentSource = remoteSourceIdentity(root, resolved, environment);
     if (
       !deployed.build?.ok
       || !commitsMatch(expectedCommit, deployed.build.commit)
+      || !commitsMatch(expectedCommit, deploymentSource.commit)
     ) {
       throw new DevctlError(
         ERROR_CODES.REMOTE_SOURCE_MISMATCH,
@@ -416,27 +537,43 @@ export async function startStation(root, environment = process.env) {
         {
           expectedCommit,
           observedCommit: deployed.build?.commit ?? null,
+          deploymentCommit: deploymentSource.commit,
           versionUrl: deployed.build?.url ?? null,
         },
       );
     }
     return {
       ...deployed,
+      deploymentSource,
       deployed: true,
       delegated: true,
       deployLogPath: values.remoteDeployLogPath,
     };
   }
   const existing = await stationStatus(root, environment);
+  const runtimeEnv = runtimeEnvironment(resolved, environment);
+  let source;
   if (existing.health.ok) {
-    if (values.mode === 'compose' || existing.process.status === 'running') {
+    if (values.mode === 'compose') {
       return { ...existing, reused: true };
     }
-    throw new DevctlError(
-      ERROR_CODES.PORT_CONFLICT,
-      `Station endpoint is healthy but is not owned by devctl: ${values.stationUrl}`,
-      { port: values.port, processStatus: existing.process.status },
-    );
+    if (existing.process.status !== 'running') {
+      throw new DevctlError(
+        ERROR_CODES.PORT_CONFLICT,
+        `Station endpoint is healthy but is not owned by devctl: ${values.stationUrl}`,
+        { port: values.port, processStatus: existing.process.status },
+      );
+    }
+    source = localSourceIdentity(root, runtimeEnv);
+    if (
+      existing.build?.ok
+      && existing.build.commit === source.commit
+      && existing.build.workspaceDigest === source.workspaceDigest
+      && environment.PT_STATION_RECREATE_RUNTIME !== 'true'
+    ) {
+      return { ...existing, reused: true };
+    }
+    stopManagedProcess(resolved.paths.profileState, SERVICE);
   }
   if (await isPortListening(values.port)) {
     throw new DevctlError(
@@ -451,7 +588,6 @@ export async function startStation(root, environment = process.env) {
     await waitForHttp(values.healthUrl, { label: 'Station' });
     return stationStatus(root, environment);
   }
-  const runtimeEnv = runtimeEnvironment(resolved, environment);
   const go = findExecutable('go', runtimeEnv);
   if (!go) {
     throw new DevctlError(
@@ -461,6 +597,7 @@ export async function startStation(root, environment = process.env) {
   }
   fs.mkdirSync(resolved.paths.profileLogs, { recursive: true });
   const configPath = prepareStationConfig(root, resolved);
+  source = localSourceIdentity(root, runtimeEnv);
   const build = spawnSync(go, ['build', '-o', values.binaryPath, '.'], {
     cwd: values.stationDirectory,
     env: runtimeEnv,
@@ -479,16 +616,24 @@ export async function startStation(root, environment = process.env) {
     );
   }
 
-  const commit = spawnSync('git', ['rev-parse', 'HEAD'], {
-    cwd: root,
-    encoding: 'utf8',
-    windowsHide: true,
-  }).stdout.trim();
+  const compiledSource = localSourceIdentity(root, runtimeEnv);
+  if (
+    source.commit !== compiledSource.commit
+    || source.workspaceDigest !== compiledSource.workspaceDigest
+  ) {
+    throw new DevctlError(
+      ERROR_CODES.CHECK_FAILED,
+      'Local Station source changed during compilation; rebuild from stable source',
+      { expectedSource: source, observedSource: compiledSource },
+    );
+  }
   const childEnv = {
     ...runtimeEnv,
+    PEERS_NODE_ROLE: 'station',
     PEERS_AUTH_SECRET: ensureAuthSecret(values.authSecretPath),
     PEERS_PROFILE: resolved.profile.PT_DEV_PROFILE,
-    PEERS_TOUCH_BUILD_COMMIT: commit,
+    PEERS_TOUCH_BUILD_COMMIT: source.commit,
+    PEERS_TOUCH_BUILD_WORKSPACE_DIGEST: source.workspaceDigest,
     PEERS_TOUCH_BUILD_LABEL: `local-${resolved.profile.PT_DEV_PROFILE}`,
     PEERS_TOUCH_BUILD_TIME: new Date().toISOString(),
   };
@@ -516,6 +661,7 @@ export async function startStation(root, environment = process.env) {
     ports: [values.port],
     readinessUrl: values.healthUrl,
     identityTokens: [path.basename(values.binaryPath), configPath],
+    sourceCommit: source.commit,
   });
   try {
     await waitForHttp(values.healthUrl, {

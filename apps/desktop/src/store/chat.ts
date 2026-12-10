@@ -4,6 +4,7 @@ import { EVENT, eventBus } from '../kernel/events';
 import { log } from '../utils/logger';
 import i18n, { resolveI18nValue } from '../i18n/index';
 import { parseAgentAttachmentSourceJson } from '../services/agentAttachmentSource';
+import { readToolDecisionRevision, type ToolDecisionRevision } from '../services/toolDecisionRevision';
 import {
   api,
   type AgentConversation,
@@ -17,6 +18,7 @@ import {
   type AgentTypedErrorPayload,
   type AgentTurnStreamError,
   type AgentTurnQueueListOutput,
+  type AgentTurnQueueControlAction,
   type AgentTurnAdmissionIntent,
   type AgentRuntimeBudgetInput,
   classifyAgentTurnTerminalEvent,
@@ -105,11 +107,12 @@ export interface ToolCallInfo {
   approvalActor?: string;
   approvedAt?: string;
   decisionId?: string;
-  decisionRevision?: number;
+  decisionRevision?: ToolDecisionRevision;
   payloadHash?: string;
   expiresAt?: string;
   executionOwner?: ToolExecutionOwner;
   approvalPolicy?: string;
+  approvalContext?: string;
   manifestId?: string;
   manifestVersion?: string;
   bindingId?: string;
@@ -430,11 +433,12 @@ export function cachedMessageToChatMessage(message: CachedAgentMessage): ChatMes
         status?: ToolCallStatus;
         approval_id?: string;
         decision_id?: string;
-        decision_revision?: number;
+        decision_revision?: ToolDecisionRevision;
         payload_hash?: string;
         expires_at?: string;
         execution_owner?: ToolExecutionOwner;
         approval_policy?: string;
+        approval_context?: string;
         manifest_id?: string;
         manifest_version?: string;
         binding_id?: string;
@@ -459,11 +463,12 @@ export function cachedMessageToChatMessage(message: CachedAgentMessage): ChatMes
         status: toolCall.status,
         approvalId: toolCall.approval_id,
         decisionId: toolCall.decision_id,
-        decisionRevision: toolCall.decision_revision,
+        decisionRevision: readToolDecisionRevision(toolCall.decision_revision),
         payloadHash: toolCall.payload_hash,
         expiresAt: toolCall.expires_at,
         executionOwner: toolCall.execution_owner,
         approvalPolicy: toolCall.approval_policy,
+        approvalContext: toolCall.approval_context,
         manifestId: toolCall.manifest_id,
         manifestVersion: toolCall.manifest_version,
         bindingId: toolCall.binding_id,
@@ -1026,7 +1031,11 @@ function artifactKindForLanguage(language: string): MessageArtifactKind {
   const normalized = language.trim().toLowerCase();
   if (normalized === 'mermaid' || normalized === 'plantuml' || normalized === 'dot') return 'diagram';
   if (['json', 'yaml', 'yml', 'toml', 'xml', 'csv'].includes(normalized)) return 'structured';
-  if (['markdown', 'md', 'mdx'].includes(normalized)) return 'document';
+  // Markdown and plain-text fences are documents (poems, notes, prose, .txt
+  // deliverables), not runnable code — otherwise the card reads "Code #1 · text".
+  if (['markdown', 'md', 'mdx', '', 'text', 'plaintext', 'plain-text', 'plain_text', 'txt'].includes(normalized)) {
+    return 'document';
+  }
   return 'code';
 }
 
@@ -1137,7 +1146,11 @@ interface ChatState {
 
   loadSessions: () => Promise<void>;
   mergeSessions: (sessions: Session[]) => void;
-  selectSession: (key: string, sessionOverride?: Session) => Promise<void>;
+  selectSession: (key: string, sessionOverride?: Session, preserveMessageWindow?: boolean) => Promise<void>;
+  messageNavigation?: {
+    conversationId: string; messageId: string; turnId?: string;
+    requestId: string; sessionEpoch: number;
+  };
   setComposerDraft: (sessionKey: string, value: string) => void;
   setComposerAttachments: (sessionKey: string, refs: AgentAttachmentRefInput[]) => void;
   stageArtifactSelection: (artifact: ChatFileArtifact, selection: WorkspaceLineSelection, comment: string, diff?: string) => Promise<void>;
@@ -1196,6 +1209,16 @@ interface ChatState {
   ) => Promise<void>;
   syncTurnQueue: (conversationId?: string) => Promise<void>;
   cancelQueuedTurn: (conversationId: string, queueEntryId: string) => Promise<void>;
+  controlTurnQueue: (
+    conversationId: string,
+    action: AgentTurnQueueControlAction,
+    options?: {
+      /** Complete pending order for REORDER, in desired sequence. */
+      orderedQueueEntryIds?: string[];
+      /** Observed active Turn for STOP_ALL barriers. */
+      currentTurnId?: string;
+    },
+  ) => Promise<void>;
   setWideScreen: (wide: boolean) => void;
   fillComposer: (text: string) => void;
   appendComposer: (text: string) => void;
@@ -1233,6 +1256,10 @@ const pendingMessageRetries = new Map<string, Promise<void>>();
 // closes. Server-side payload-hash conflict remains the cross-client backstop.
 const inFlightSubmissions = new Map<string, string>();
 let chatProjectionEpoch = 0;
+
+export function getChatProjectionEpoch(): number {
+  return chatProjectionEpoch;
+}
 
 function submissionGuardKey(
   sessionKey: string,
@@ -1489,6 +1516,8 @@ function buildAgentTurnInput(
     topic?.provider_override || '',
     agentState.defaultModel,
     agentState.defaultProviderId,
+    topic?.execution_selection,
+    agentState.defaultExecutionSelection,
   );
   if (selection.unavailableReason) {
     throw new Error(`chat.model.unavailable.${selection.unavailableReason}`);
@@ -1509,8 +1538,9 @@ function buildAgentTurnInput(
     conversation_id: conversationId,
     agent_id: agentId,
     user_input: userInput,
-    provider: selection.inherited ? undefined : selection.providerId,
-    model: selection.inherited ? undefined : selection.modelId,
+    provider: selection.inherited || selection.executionSelection ? undefined : selection.providerId,
+    model: selection.inherited || selection.executionSelection ? undefined : selection.modelId,
+    execution_selection: selection.inherited ? undefined : selection.executionSelection,
     requested_budget: requestedBudget,
     client_capability_session_id: clientCapabilitySessionId,
     attachments: attachments
@@ -1561,6 +1591,16 @@ function hasActiveSessionOperation(
 ): boolean {
   return sessionOperationEntries(operations, sessionKey)
     .some(([, operation]) => isActiveOperation(operation));
+}
+
+const TERMINAL_CHAT_RUN_STATES = ['completed', 'failed', 'cancelled', 'interrupted'] as const;
+
+/** A turn operation has reached a terminal lifecycle phase. */
+export function isTerminalChatRunState(runState?: string | null): boolean {
+  return Boolean(
+    runState
+    && (TERMINAL_CHAT_RUN_STATES as readonly string[]).includes(runState),
+  );
 }
 
 // Resolve the live operation a recovered turn belongs to. Recovery must bind
@@ -2069,7 +2109,7 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
     });
   },
 
-  selectSession: async (key: string, sessionOverride?: Session) => {
+  selectSession: async (key: string, sessionOverride?: Session, preserveMessageWindow = false) => {
     log.info('chat', 'Selecting session', { key });
     if (sessionOverride) {
       const previousAttachments = get().composerAttachments;
@@ -2104,7 +2144,16 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       });
       releaseAbandonedAttachmentRefs(previousAttachments, get().composerAttachments);
     }
-    if (key === get().currentSessionKey) return;
+    if (key === get().currentSessionKey) {
+      if (preserveMessageWindow) await loadSessionMessages(key, get, set);
+      else if (get().messageNavigation?.conversationId === key) {
+        await agentChatCache.restoreFullConversation?.(key);
+        if (get().currentSessionKey !== key) return;
+        set({ messageNavigation: undefined });
+        await loadSessionMessages(key, get, set);
+      }
+      return;
+    }
     const liveOp = get().operations[key];
     // Adopt active streams and local pre-admission rejections. Rejections have
     // no Station message to reload, so their recovery surface remains local to
@@ -2119,12 +2168,15 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
       streamingStartedAt: liveOp?.startedAt ?? null,
       abortController: liveOp?.abortController ?? null,
       readinessErrorKey: null,
+      messageNavigation: undefined,
     });
     if (liveBuffer) return;
     if (isAgentDraftKey(key)) {
       set({ messages: [] });
       return;
     }
+    if (!preserveMessageWindow) await agentChatCache.restoreFullConversation?.(key);
+    if (get().currentSessionKey !== key) return;
     await loadSessionMessages(key, get, set);
   },
 
@@ -2963,6 +3015,51 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
     });
   },
 
+  controlTurnQueue: async (conversationId, action, options) => {
+    // Always control against a freshly observed conversation version; the queue
+    // changes as turns admit and the backend rejects stale versions.
+    const resolveActiveTurnId = () =>
+      sessionOperationEntries(get().operations, conversationId)
+        .map(([, operation]) => operation)
+        .find((operation) => isActiveOperation(operation) && operation.turnId)?.turnId;
+
+    const dispatch = async (version: number, resolvedAction: AgentTurnQueueControlAction, currentTurnId?: string) =>
+      api.controlAgentTurnQueue({
+        conversation_id: conversationId,
+        action: resolvedAction,
+        idempotency_key: tempId(),
+        expected_conversation_version: version,
+        ordered_queue_entry_ids: options?.orderedQueueEntryIds,
+        current_turn_id: currentTurnId ?? options?.currentTurnId ?? '',
+      });
+
+    const freshQueue = await api.listAgentTurnQueue(conversationId);
+    let activeTurnId = options?.currentTurnId ?? resolveActiveTurnId();
+    // STOP_ALL fences the observed active Turn and the Station rejects an empty
+    // id for a barrier. When nothing is active, stopping the remaining queue is
+    // equivalent to pausing it (pending entries are retained for resume).
+    let resolvedAction: AgentTurnQueueControlAction = action;
+    if (action === 'stop_all' && !activeTurnId) {
+      resolvedAction = 'pause';
+    }
+    try {
+      await dispatch(freshQueue.conversation_version, resolvedAction, activeTurnId);
+    } catch (firstError) {
+      const typedError = normalizeAgentTurnStreamError(firstError).typedError;
+      if (!isAgentLifecycleStaleVersionError(typedError) || action === 'reorder') {
+        // Reorder carries a complete order computed from one snapshot; after a
+        // concurrent change we cannot safely reapply the same permutation.
+        // Refresh the tray to the server order and surface the failure.
+        await get().syncTurnQueue(conversationId);
+        throw firstError;
+      }
+      const retryQueue = await api.listAgentTurnQueue(conversationId);
+      activeTurnId = options?.currentTurnId ?? resolveActiveTurnId();
+      await dispatch(retryQueue.conversation_version, resolvedAction, activeTurnId);
+    }
+    await get().syncTurnQueue(conversationId);
+  },
+
   sendMessage: (
     content: string,
     attachments: ChatComposerAttachment[] = [],
@@ -2988,16 +3085,10 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
     const isCurrentSubmission = () => submittedEpoch === useSessionStore.getState().sessionEpoch
       && submittedProjectionEpoch === chatProjectionEpoch;
     const clientIdempotencyKey = lifecycle?.clientIdempotencyKey || tempId();
-    let turnInput: ReturnType<typeof buildAgentTurnInput>;
-    try {
-      turnInput = buildAgentTurnInput(effectiveConvId, agentId, content, attachments,
-        lifecycle?.requestedBudget, clientIdempotencyKey, currentSessionKey);
-    } catch (error) {
-      set({ readinessErrorKey: error instanceof Error ? error.message : 'chat.model.unavailable.missing' });
-      lifecycle?.onRejected?.();
-      return false;
-    }
-    set({ readinessErrorKey: null });
+    const pendingModelSave = useAgentTopicStore.getState().getPendingTopicModelSave(currentSessionKey);
+    // Capture the submitted references before a model-save wait. The composer
+    // may stage a different list while this original gesture is pending.
+    attachments = [...attachments];
 
     // Suppress a duplicate submission gesture (double Enter/click) before
     // Station admits the first one: two in-flight submissions of the same
@@ -3015,529 +3106,598 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
     // as two assistant messages during the pre-identity connect window.
     inFlightSubmissions.set(guardKey, clientIdempotencyKey);
 
-    const userMsg: ChatMessage = {
-      id: tempId(),
-      role: 'user',
-      content,
-      attachments,
-      timestamp: Date.now(),
-      clientIdempotencyKey,
-    };
-
-    const assistantMsg: ChatMessage = {
-      id: tempId(),
-      role: 'assistant',
-      content: '',
-      loading: true,
-      timestamp: Date.now(),
-      clientIdempotencyKey,
-    };
-
-    const startedAt = Date.now();
-    const assistantId = assistantMsg.id;
-    let sendOperation: ChatOperation;
-    let sendOperationKey = currentSessionKey;
-    let resolvedSessionKey = currentSessionKey;
-    let acceptedByStation = false;
-    const attachmentDiagnostic = attachments.length > 0;
-    const notifyAccepted = () => {
-      if (acceptedByStation) return;
-      acceptedByStation = true;
-      const draftKey = get().draftPromotions[currentSessionKey] || currentSessionKey;
-      let draftCleared = false;
-      set((state) => {
-        const composerDrafts = { ...state.composerDrafts };
-        if ((state.composerDraftRevisions[draftKey] ?? 0) === submittedDraftRevision
-          && (composerDrafts[draftKey] ?? '').trim() === content) {
-          delete composerDrafts[draftKey];
-          draftCleared = true;
-        }
-        const composerAttachments = { ...state.composerAttachments };
-        const retained = (composerAttachments[draftKey] ?? []).filter((ref) => !attachments.some(
-          (item) => item.attachment?.attachment_id === ref.attachment_id
-            && item.attachment.object_ref === ref.object_ref,
-        ));
-        if (retained.length) composerAttachments[draftKey] = retained;
-        else delete composerAttachments[draftKey];
-        return { composerDrafts, composerAttachments };
-      });
-      lifecycle?.onAccepted?.({ sessionKey: draftKey, draftCleared });
-    };
-    if (attachmentDiagnostic) {
-      reportFoundationAttachmentReceiverDebug('N-P', 'stream-started', {
-        currentSessionPresent: currentSessionKey.length > 0,
-        currentSessionMatches: get().currentSessionKey === currentSessionKey,
-        assistantPresent: get().messages.some(
-          (message) => message.id === assistantId,
-        ),
-        bufferedAssistantPresent: (
-          get().sessionBuffers[currentSessionKey] ?? []
-        ).some((message) => message.id === assistantId),
-      });
-    }
-
-    let pendingStreamEvents: StreamEvent[] = [];
-    let streamPublicationTimer: ReturnType<typeof setTimeout> | null = null;
-    let streamController: AbortController | undefined;
-    const projectStreamEvents = (events: StreamEvent[]) => {
-      set((initialState) => {
-        let state = initialState;
-        for (const event of events) {
-          const selectedOperationKey = sendOperationKey;
-          if (state.operations[selectedOperationKey]?.clientIdempotencyKey !== clientIdempotencyKey) {
-            continue;
-          }
-          const operationEvent = applyOperationEventIdentity(
-            state.operations,
-            resolvedSessionKey,
-            event,
-            selectedOperationKey,
-          );
-          if (!operationEvent.accepted) continue;
-          toolRuntime.consume(event);
-          const isCurrent = state.currentSessionKey === resolvedSessionKey;
-          const turnId = operationEvent.operations[selectedOperationKey]?.turnId;
-          const applyTo = (list: ChatMessage[]): ChatMessage[] => {
-            list = bindTurnMessageIdentity(
-              list, 'assistant', assistantId, turnId, carryChainOfThoughtFields,
-            );
-            list = bindTurnMessageIdentity(
-              list, 'user', userMsg.id, turnId, carryChainOfThoughtFields,
-            );
-            // Snapshot reconciliation replaces optimistic IDs. The admitted
-            // turn remains the stream's identity after that replacement.
-            const assistantIndex = list.findIndex(
-              (message) => matchesTurnMessage(message, 'assistant', assistantId, turnId),
-            );
-            const userIndex = turnId
-              ? list.findIndex(
-                (message) => matchesTurnMessage(message, 'user', userMsg.id, turnId),
-              )
-              : -1;
-            if (assistantIndex === -1 && userIndex === -1) return list;
-            const next = [...list];
-            if (assistantIndex !== -1) {
-              next[assistantIndex] = applyProjectedStreamEvent(
-                next[assistantIndex],
-                event,
-              );
-            }
-            if (userIndex !== -1 && next[userIndex].turnId !== turnId) {
-              next[userIndex] = { ...next[userIndex], turnId };
-            }
-            return next;
-          };
-          state = {
-            ...state,
-            sessionBuffers: setBuffer(state.sessionBuffers, resolvedSessionKey, applyTo),
-            operations: operationEvent.operations,
-            ...(isCurrent ? { messages: applyTo(state.messages) } : {}),
-          };
-        }
-        return state;
-      });
-    };
-    const flushStreamEvents = () => {
-      if (streamPublicationTimer !== null) clearTimeout(streamPublicationTimer);
-      streamPublicationTimer = null;
-      const events = pendingStreamEvents;
-      pendingStreamEvents = [];
-      // Abort flushes already delivered text before Stop settles the operation.
-      // Reset advances the projection epoch first, so former-account text drops.
-      if (events.length && isCurrentSubmission()) projectStreamEvents(events);
-    };
-    const controller = agentService.streamTurn(
-      {
-        ...turnInput,
-        admission_intent: lifecycle?.admissionIntent,
-      },
-      (event: StreamEvent) => {
-        if (!isCurrentSubmission() || streamController?.signal.aborted) return;
-        const deferredText = event.event === 'text' || event.event === 'thinking';
-        if (!deferredText) flushStreamEvents();
-        if (event.event !== 'error') {
-          notifyAccepted();
-          // Station now owns the intent (started or queued); an intentional
-          // identical resend after this point is a new submission.
-          releaseInFlightSubmission(guardKey, clientIdempotencyKey);
-        }
-        if (event.event === 'conversation_created' && typeof event.data?.conversation_id === 'string' && isDraft) {
-          const realConvId = event.data.conversation_id.trim();
-          const topicDraft = useAgentTopicStore.getState()
-            .getTopicsForAgent(agentId).find((topic) => topic.key === currentSessionKey);
-          let promotedSession: Session | undefined;
-          set((state) => {
-            const existingPromotion = state.draftPromotions[currentSessionKey];
-            if (existingPromotion) {
-              if (existingPromotion !== realConvId) {
-                log.error('chat', 'Draft received conflicting conversation promotion', {
-                  draftKey: currentSessionKey,
-                  existingConversationId: existingPromotion,
-                  receivedConversationId: realConvId,
-                });
-              }
-              return state;
-            }
-            const byKey = new Map(state.sessions.map((s) => [s.key, s]));
-            const draft = byKey.get(currentSessionKey);
-            byKey.delete(currentSessionKey);
-            const now = new Date().toISOString();
-            promotedSession = {
-              id: realConvId,
-              key: realConvId,
-              agent_name: draft?.agent_name || agentName,
-              title: draft?.title || '',
-              message_count: draft?.message_count || 0,
-              model_override: topicDraft?.model_override,
-              provider_override: topicDraft?.provider_override,
-              created_at: draft?.created_at || now,
-              updated_at: now,
-            };
-            byKey.set(realConvId, promotedSession);
-            const nextOps = { ...state.operations };
-            for (const [key, operation] of sessionOperationEntries(state.operations, currentSessionKey)) {
-              delete nextOps[key];
-              const nextKey = key === currentSessionKey
-                ? realConvId
-                : parallelOperationKey(realConvId, operation.id);
-              nextOps[nextKey] = { ...operation, sessionKey: realConvId };
-            }
-            const nextBuffers = { ...state.sessionBuffers };
-            const draftBuffer = nextBuffers[currentSessionKey];
-            delete nextBuffers[currentSessionKey];
-            if (draftBuffer) nextBuffers[realConvId] = draftBuffer;
-            const nextComposerDrafts = { ...state.composerDrafts };
-            const nextComposerDraftRevisions = { ...state.composerDraftRevisions };
-            const composerDraftRevision = nextComposerDraftRevisions[currentSessionKey];
-            delete nextComposerDraftRevisions[currentSessionKey];
-            if (composerDraftRevision !== undefined) nextComposerDraftRevisions[realConvId] = composerDraftRevision;
-            const composerDraft = nextComposerDrafts[currentSessionKey];
-            delete nextComposerDrafts[currentSessionKey];
-            if (composerDraft) nextComposerDrafts[realConvId] = composerDraft;
-            // TW-D2: staged attachment refs follow the draft when it is
-            // promoted to its canonical conversation; no OSS reclamation.
-            const nextComposerAttachments = { ...state.composerAttachments };
-            const promotedAttachments = nextComposerAttachments[currentSessionKey];
-            delete nextComposerAttachments[currentSessionKey];
-            if (promotedAttachments?.length) {
-              nextComposerAttachments[realConvId] = promotedAttachments;
-            }
-            const isCurrent = state.currentSessionKey === currentSessionKey;
-            return {
-              currentSessionKey: isCurrent ? realConvId : state.currentSessionKey,
-              sessions: Array.from(byKey.values()),
-              operations: nextOps,
-              sessionBuffers: nextBuffers,
-              composerDrafts: nextComposerDrafts,
-              composerDraftRevisions: nextComposerDraftRevisions,
-              composerAttachments: nextComposerAttachments,
-              draftPromotions: {
-                ...state.draftPromotions,
-                [currentSessionKey]: realConvId,
-              },
-              ...(isCurrent ? { abortController: controller } : {}),
-            };
-          });
-          resolvedSessionKey =
-            get().draftPromotions[currentSessionKey] || resolvedSessionKey;
-          const promotedOperation = sessionOperationEntries(get().operations, resolvedSessionKey)
-            .find(([, operation]) => operation.clientIdempotencyKey === clientIdempotencyKey);
-          if (promotedOperation) sendOperationKey = promotedOperation[0];
-          if (promotedSession) {
-            log.info('chat', 'Draft session resolved to real conversation', {
-              draftKey: currentSessionKey,
-              convId: resolvedSessionKey,
-            });
-            useAgentTopicStore
-              .getState()
-              .promoteDraftTopic(agentId, currentSessionKey, promotedSession);
-          }
-        }
-        if (event.event === 'amended') {
-          // TW-D2: the input merged into the still-pre-dispatch Turn. Bind
-          // its user message to that Turn, mark the delivery, and settle
-          // this send's optimistic assistant placeholder (no new Turn was
-          // created). The running Turn's own stream continues independently.
-          const admissionPayload = event.data && typeof event.data.admission === 'object'
-            ? event.data.admission as Record<string, unknown>
-            : {};
-          const amendedTurnId = String(
-            admissionPayload.turnId ?? admissionPayload.turn_id ?? '',
-          );
-          set((state) => {
-            const isCurrent = state.currentSessionKey === resolvedSessionKey;
-            const applyAmendment = (list: ChatMessage[]): ChatMessage[] => list
-              .map((message) => (
-                message.id === userMsg.id
-                  ? {
-                      ...message,
-                      turnId: amendedTurnId || message.turnId,
-                      deliveryStatus: 'amended' as const,
-                    }
-                  : message
-              ))
-              .filter((message) => message.id !== assistantId);
-            return {
-              operations: completeOperationAtKey(state.operations, sendOperationKey),
-              ...(isCurrent ? { messages: applyAmendment(state.messages) } : {}),
-              sessionBuffers: setBuffer(
-                state.sessionBuffers,
-                resolvedSessionKey,
-                applyAmendment,
-              ),
-            };
-          });
-        } else {
-        if (deferredText) {
-          pendingStreamEvents.push(event);
-          if (streamPublicationTimer === null) {
-            streamPublicationTimer = setTimeout(flushStreamEvents, 16);
-          }
-        } else {
-          projectStreamEvents([event]);
-        }
-        if (
-          event.event === 'queued'
-          && !isAgentDraftKey(resolvedSessionKey)
-        ) {
-          void get().syncTurnQueue(resolvedSessionKey);
-        }
-        if (event.event === 'tool_result' && !isAgentDraftKey(resolvedSessionKey)) {
-          void useChatArtifactStore.getState().load(resolvedSessionKey).catch(() => []);
-        }
-        }
-      },
-      () => {
-        flushStreamEvents();
-        streamController?.signal.removeEventListener('abort', flushStreamEvents);
-        if (!isCurrentSubmission()) return;
-        notifyAccepted();
+    const dispatch = () => {
+      if (!isCurrentSubmission()) {
         releaseInFlightSubmission(guardKey, clientIdempotencyKey);
-        log.info('chat', 'Stream complete');
+        return false;
+      }
+      if (pendingModelSave && (
+        !useAgentStore.getState().agents.some((agent) => agent.id === agentId)
+        || !useAgentTopicStore.getState().getTopicsForAgent(agentId)
+          .some((topic) => topic.key === currentSessionKey)
+      )) {
+        releaseInFlightSubmission(guardKey, clientIdempotencyKey);
+        return false;
+      }
+      let turnInput: ReturnType<typeof buildAgentTurnInput>;
+      try {
+        turnInput = buildAgentTurnInput(effectiveConvId, agentId, content, attachments,
+          lifecycle?.requestedBudget, clientIdempotencyKey, currentSessionKey);
+      } catch (error) {
+        releaseInFlightSubmission(guardKey, clientIdempotencyKey);
+        if (get().currentSessionKey === currentSessionKey) {
+          set({ readinessErrorKey: error instanceof Error ? error.message : 'chat.model.unavailable.missing' });
+        }
+        lifecycle?.onRejected?.();
+        return false;
+      }
+      if (get().currentSessionKey === currentSessionKey) set({ readinessErrorKey: null });
+
+      const userMsg: ChatMessage = {
+        id: tempId(),
+        role: 'user',
+        content,
+        attachments,
+        timestamp: Date.now(),
+        clientIdempotencyKey,
+      };
+
+      const assistantMsg: ChatMessage = {
+        id: tempId(),
+        role: 'assistant',
+        content: '',
+        loading: true,
+        timestamp: Date.now(),
+        clientIdempotencyKey,
+      };
+
+      const startedAt = Date.now();
+      const assistantId = assistantMsg.id;
+      let sendOperation: ChatOperation;
+      let sendOperationKey = currentSessionKey;
+      let resolvedSessionKey = currentSessionKey;
+      let acceptedByStation = false;
+      const attachmentDiagnostic = attachments.length > 0;
+      const notifyAccepted = () => {
+        if (acceptedByStation) return;
+        acceptedByStation = true;
+        const draftKey = get().draftPromotions[currentSessionKey] || currentSessionKey;
+        let draftCleared = false;
         set((state) => {
-          const isCurrent = state.currentSessionKey === resolvedSessionKey;
-          const operation = state.operations[sendOperationKey];
-          if (operation?.clientIdempotencyKey !== clientIdempotencyKey) return state;
-          const stillActive = operation?.awaitingAdmission === true;
-          const nextOperations = stillActive
-            ? state.operations
-            : completeOperationAtKey(state.operations, sendOperationKey);
-          const anotherActive = hasActiveSessionOperation(nextOperations, resolvedSessionKey);
-          const pendingQueue = get().turnQueues[resolvedSessionKey]?.entries.length ?? 0;
-          return {
-            isStreaming: isCurrent ? anotherActive || pendingQueue > 0 : state.isStreaming,
-            streamingStartedAt: isCurrent && !anotherActive && pendingQueue === 0
-              ? null
-              : state.streamingStartedAt,
-            abortController: isCurrent && !anotherActive ? null : state.abortController,
-            operations: nextOperations,
-            sessionBuffers: anotherActive || pendingQueue > 0
-              ? state.sessionBuffers
-              : clearBuffer(state.sessionBuffers, resolvedSessionKey),
-          };
+          const composerDrafts = { ...state.composerDrafts };
+          if ((state.composerDraftRevisions[draftKey] ?? 0) === submittedDraftRevision
+            && (composerDrafts[draftKey] ?? '').trim() === content) {
+            delete composerDrafts[draftKey];
+            draftCleared = true;
+          }
+          const composerAttachments = { ...state.composerAttachments };
+          const retained = (composerAttachments[draftKey] ?? []).filter((ref) => !attachments.some(
+            (item) => item.attachment?.attachment_id === ref.attachment_id
+              && item.attachment.object_ref === ref.object_ref,
+          ));
+          if (retained.length) composerAttachments[draftKey] = retained;
+          else delete composerAttachments[draftKey];
+          return { composerDrafts, composerAttachments };
         });
-        get().loadSessions();
-        if (!isAgentDraftKey(resolvedSessionKey)) {
-          // Final refresh after the stream closes: the tool_result refresh can
-          // race Station artifact-claim commit; reload once and again after the
-          // claim settles instead of waiting for periodic reconciliation.
-          refreshTerminalTurnArtifacts(resolvedSessionKey);
-          void agentChatCache.syncConversation(resolvedSessionKey).catch((syncError) => {
-            log.warn('chat', 'Post-turn cache sync failed', { key: resolvedSessionKey, error: String(syncError) });
-          });
-        }
-        void get().syncMessages();
-        reconcileTopicsAfterTurn(resolvedSessionKey);
-      },
-      (err: AgentTurnStreamError) => {
-        flushStreamEvents();
-        streamController?.signal.removeEventListener('abort', flushStreamEvents);
-        if (!isCurrentSubmission()) return;
-        // Release regardless of admission state: post-admission errors are
-        // terminal Turn facts from Station (the gesture itself succeeded),
-        // and pre-admission errors must allow an immediate retry.
-        releaseInFlightSubmission(guardKey, clientIdempotencyKey);
-        const attachmentRejected =
-          err.typedError?.error_type === 'CONTEXT_ATTACHMENT_REJECTED';
-        if (attachmentDiagnostic && attachmentRejected) {
-          const stateBeforeError = get();
-          reportFoundationAttachmentReceiverDebug(
-            'N-P',
-            'error-callback-entered',
-            {
-              acceptedByStation,
-              currentSessionMatches:
-                stateBeforeError.currentSessionKey === resolvedSessionKey,
-              assistantPresent: stateBeforeError.messages.some(
-                (message) => message.id === assistantId,
-              ),
-              bufferedAssistantPresent: (
-                stateBeforeError.sessionBuffers[resolvedSessionKey] ?? []
-              ).some((message) => message.id === assistantId),
-              operationPresent:
-                stateBeforeError.operations[resolvedSessionKey] !== undefined,
-              operationRunState:
-                stateBeforeError.operations[resolvedSessionKey]?.runState
-                ?? null,
-            },
-          );
-        }
-        if (!acceptedByStation) lifecycle?.onRejected?.(err.typedError);
-        log.error('chat', 'Send message failed', { error: err.message });
-        const mappedResolution = resolveAgentTypedErrorAction(err.typedError);
-        const resolution = mappedResolution ?? (
-          err.resolution?.type === 'chooseResourceAgain'
-          || err.resolution?.type === 'removeReference'
-            ? undefined
-            : err.resolution
-        );
-        set((state) => {
-          if (state.operations[sendOperationKey]?.clientIdempotencyKey !== clientIdempotencyKey) return state;
-          const isCurrent = state.currentSessionKey === resolvedSessionKey;
-          const turnId = sessionOperationEntries(state.operations, resolvedSessionKey)
-            .find(([, operation]) => operation.clientIdempotencyKey === clientIdempotencyKey)
-            ?.[1].turnId;
-          const applyError = (m: ChatMessage): ChatMessage => {
-            if (!matchesTurnMessage(m, 'assistant', assistantId, turnId)) return m;
-            if (resolution) {
-              return {
-                ...m,
-                error: err.message,
-                typedError: err.typedError ?? m.typedError,
-                errorDetail: err.errorDetail || m.errorDetail,
-                resolution,
-                providerId: err.providerId || m.providerId,
-                loading: false,
-              };
+        lifecycle?.onAccepted?.({ sessionKey: draftKey, draftCleared });
+      };
+      if (attachmentDiagnostic) {
+        reportFoundationAttachmentReceiverDebug('N-P', 'stream-started', {
+          currentSessionPresent: currentSessionKey.length > 0,
+          currentSessionMatches: get().currentSessionKey === currentSessionKey,
+          assistantPresent: get().messages.some(
+            (message) => message.id === assistantId,
+          ),
+          bufferedAssistantPresent: (
+            get().sessionBuffers[currentSessionKey] ?? []
+          ).some((message) => message.id === assistantId),
+        });
+      }
+
+      let pendingStreamEvents: StreamEvent[] = [];
+      let streamPublicationTimer: ReturnType<typeof setTimeout> | null = null;
+      let streamController: AbortController | undefined;
+      const projectStreamEvents = (events: StreamEvent[]) => {
+        set((initialState) => {
+          let state = initialState;
+          for (const event of events) {
+            const selectedOperationKey = sendOperationKey;
+            if (state.operations[selectedOperationKey]?.clientIdempotencyKey !== clientIdempotencyKey) {
+              continue;
             }
-            return {
-              ...m,
-              error: presentChatRuntimeError(err.message),
-              typedError: err.typedError ?? m.typedError,
-              resolution: undefined,
-              loading: false,
+            const operationEvent = applyOperationEventIdentity(
+              state.operations,
+              resolvedSessionKey,
+              event,
+              selectedOperationKey,
+            );
+            if (!operationEvent.accepted) continue;
+            toolRuntime.consume(event);
+            const isCurrent = state.currentSessionKey === resolvedSessionKey;
+            const turnId = operationEvent.operations[selectedOperationKey]?.turnId;
+            const applyTo = (list: ChatMessage[]): ChatMessage[] => {
+              list = bindTurnMessageIdentity(
+                list, 'assistant', assistantId, turnId, carryChainOfThoughtFields,
+              );
+              list = bindTurnMessageIdentity(
+                list, 'user', userMsg.id, turnId, carryChainOfThoughtFields,
+              );
+              // Snapshot reconciliation replaces optimistic IDs. The admitted
+              // turn remains the stream's identity after that replacement.
+              const assistantIndex = list.findIndex(
+                (message) => matchesTurnMessage(message, 'assistant', assistantId, turnId),
+              );
+              const userIndex = turnId
+                ? list.findIndex(
+                  (message) => matchesTurnMessage(message, 'user', userMsg.id, turnId),
+                )
+                : -1;
+              if (assistantIndex === -1 && userIndex === -1) return list;
+              const next = [...list];
+              if (assistantIndex !== -1) {
+                next[assistantIndex] = applyProjectedStreamEvent(
+                  next[assistantIndex],
+                  event,
+                );
+              }
+              if (userIndex !== -1 && next[userIndex].turnId !== turnId) {
+                next[userIndex] = { ...next[userIndex], turnId };
+              }
+              return next;
             };
-          };
-          const nextOperations = failOperationAtKey(
-            state.operations,
-            sendOperationKey,
-            err.message,
-          );
-          const anotherActive = hasActiveSessionOperation(nextOperations, resolvedSessionKey);
-          return {
-            messages: isCurrent ? state.messages.map(applyError) : state.messages,
-            // Pre-admission rejection has no Station message to reload, so its
-            // editable draft and recovery surface remain conversation-scoped.
-            sessionBuffers: acceptedByStation
-              ? (anotherActive
-                  ? state.sessionBuffers
-                  : clearBuffer(state.sessionBuffers, resolvedSessionKey))
-              : setBuffer(
+            state = {
+              ...state,
+              sessionBuffers: setBuffer(state.sessionBuffers, resolvedSessionKey, applyTo),
+              operations: operationEvent.operations,
+              ...(isCurrent ? { messages: applyTo(state.messages) } : {}),
+            };
+          }
+          return state;
+        });
+      };
+      const flushStreamEvents = () => {
+        if (streamPublicationTimer !== null) clearTimeout(streamPublicationTimer);
+        streamPublicationTimer = null;
+        const events = pendingStreamEvents;
+        pendingStreamEvents = [];
+        // Abort flushes already delivered text before Stop settles the operation.
+        // Reset advances the projection epoch first, so former-account text drops.
+        if (events.length && isCurrentSubmission()) projectStreamEvents(events);
+      };
+      const controller = agentService.streamTurn(
+        {
+          ...turnInput,
+          admission_intent: lifecycle?.admissionIntent,
+        },
+        (event: StreamEvent) => {
+          if (!isCurrentSubmission() || streamController?.signal.aborted) return;
+          const deferredText = event.event === 'text' || event.event === 'thinking';
+          if (!deferredText) flushStreamEvents();
+          if (event.event !== 'error') {
+            notifyAccepted();
+            // Station now owns the intent (started or queued); an intentional
+            // identical resend after this point is a new submission.
+            releaseInFlightSubmission(guardKey, clientIdempotencyKey);
+          }
+          if (event.event === 'conversation_created' && typeof event.data?.conversation_id === 'string' && isDraft) {
+            const realConvId = event.data.conversation_id.trim();
+            const topicDraft = useAgentTopicStore.getState()
+              .getTopicsForAgent(agentId).find((topic) => topic.key === currentSessionKey);
+            let promotedSession: Session | undefined;
+            set((state) => {
+              const existingPromotion = state.draftPromotions[currentSessionKey];
+              if (existingPromotion) {
+                if (existingPromotion !== realConvId) {
+                  log.error('chat', 'Draft received conflicting conversation promotion', {
+                    draftKey: currentSessionKey,
+                    existingConversationId: existingPromotion,
+                    receivedConversationId: realConvId,
+                  });
+                }
+                return state;
+              }
+              const byKey = new Map(state.sessions.map((s) => [s.key, s]));
+              const draft = byKey.get(currentSessionKey);
+              byKey.delete(currentSessionKey);
+              const now = new Date().toISOString();
+              promotedSession = {
+                id: realConvId,
+                key: realConvId,
+                agent_name: draft?.agent_name || agentName,
+                title: draft?.title || '',
+                message_count: draft?.message_count || 0,
+                model_override: topicDraft?.model_override,
+                provider_override: topicDraft?.provider_override,
+                created_at: draft?.created_at || now,
+                updated_at: now,
+              };
+              byKey.set(realConvId, promotedSession);
+              const nextOps = { ...state.operations };
+              for (const [key, operation] of sessionOperationEntries(state.operations, currentSessionKey)) {
+                delete nextOps[key];
+                const nextKey = key === currentSessionKey
+                  ? realConvId
+                  : parallelOperationKey(realConvId, operation.id);
+                nextOps[nextKey] = { ...operation, sessionKey: realConvId };
+              }
+              const nextBuffers = { ...state.sessionBuffers };
+              const draftBuffer = nextBuffers[currentSessionKey];
+              delete nextBuffers[currentSessionKey];
+              if (draftBuffer) nextBuffers[realConvId] = draftBuffer;
+              const nextComposerDrafts = { ...state.composerDrafts };
+              const nextComposerDraftRevisions = { ...state.composerDraftRevisions };
+              const composerDraftRevision = nextComposerDraftRevisions[currentSessionKey];
+              delete nextComposerDraftRevisions[currentSessionKey];
+              if (composerDraftRevision !== undefined) nextComposerDraftRevisions[realConvId] = composerDraftRevision;
+              const composerDraft = nextComposerDrafts[currentSessionKey];
+              delete nextComposerDrafts[currentSessionKey];
+              if (composerDraft) nextComposerDrafts[realConvId] = composerDraft;
+              // TW-D2: staged attachment refs follow the draft when it is
+              // promoted to its canonical conversation; no OSS reclamation.
+              const nextComposerAttachments = { ...state.composerAttachments };
+              const promotedAttachments = nextComposerAttachments[currentSessionKey];
+              delete nextComposerAttachments[currentSessionKey];
+              if (promotedAttachments?.length) {
+                nextComposerAttachments[realConvId] = promotedAttachments;
+              }
+              const isCurrent = state.currentSessionKey === currentSessionKey;
+              return {
+                currentSessionKey: isCurrent ? realConvId : state.currentSessionKey,
+                sessions: Array.from(byKey.values()),
+                operations: nextOps,
+                sessionBuffers: nextBuffers,
+                composerDrafts: nextComposerDrafts,
+                composerDraftRevisions: nextComposerDraftRevisions,
+                composerAttachments: nextComposerAttachments,
+                draftPromotions: {
+                  ...state.draftPromotions,
+                  [currentSessionKey]: realConvId,
+                },
+                ...(isCurrent ? { abortController: controller } : {}),
+              };
+            });
+            resolvedSessionKey =
+              get().draftPromotions[currentSessionKey] || resolvedSessionKey;
+            const promotedOperation = sessionOperationEntries(get().operations, resolvedSessionKey)
+              .find(([, operation]) => operation.clientIdempotencyKey === clientIdempotencyKey);
+            if (promotedOperation) sendOperationKey = promotedOperation[0];
+            if (promotedSession) {
+              log.info('chat', 'Draft session resolved to real conversation', {
+                draftKey: currentSessionKey,
+                convId: resolvedSessionKey,
+              });
+              useAgentTopicStore
+                .getState()
+                .promoteDraftTopic(agentId, currentSessionKey, promotedSession);
+            }
+          }
+          if (event.event === 'amended') {
+            // TW-D2: the input merged into the still-pre-dispatch Turn. Bind
+            // its user message to that Turn, mark the delivery, and settle
+            // this send's optimistic assistant placeholder (no new Turn was
+            // created). The running Turn's own stream continues independently.
+            const admissionPayload = event.data && typeof event.data.admission === 'object'
+              ? event.data.admission as Record<string, unknown>
+              : {};
+            const amendedTurnId = String(
+              admissionPayload.turnId ?? admissionPayload.turn_id ?? '',
+            );
+            set((state) => {
+              const isCurrent = state.currentSessionKey === resolvedSessionKey;
+              const applyAmendment = (list: ChatMessage[]): ChatMessage[] => list
+                .map((message) => (
+                  message.id === userMsg.id
+                    ? {
+                        ...message,
+                        turnId: amendedTurnId || message.turnId,
+                        deliveryStatus: 'amended' as const,
+                      }
+                    : message
+                ))
+                .filter((message) => message.id !== assistantId);
+              return {
+                operations: completeOperationAtKey(state.operations, sendOperationKey),
+                ...(isCurrent ? { messages: applyAmendment(state.messages) } : {}),
+                sessionBuffers: setBuffer(
                   state.sessionBuffers,
                   resolvedSessionKey,
-                  (messages) => messages.map(applyError),
+                  applyAmendment,
                 ),
-            isStreaming: isCurrent ? anotherActive : state.isStreaming,
-            streamingStartedAt: isCurrent && !anotherActive ? null : state.streamingStartedAt,
-            abortController: isCurrent && !anotherActive ? null : state.abortController,
-            operations: nextOperations,
-          };
-        });
-        if (attachmentDiagnostic && attachmentRejected) {
-          const stateAfterError = get();
-          const currentAssistant = stateAfterError.messages.find(
-            (message) => message.id === assistantId,
+              };
+            });
+          } else {
+            if (deferredText) {
+              pendingStreamEvents.push(event);
+              if (streamPublicationTimer === null) {
+                streamPublicationTimer = setTimeout(flushStreamEvents, 16);
+              }
+            } else {
+              projectStreamEvents([event]);
+            }
+            if (
+              event.event === 'queued'
+              && !isAgentDraftKey(resolvedSessionKey)
+            ) {
+              void get().syncTurnQueue(resolvedSessionKey);
+            }
+            if (event.event === 'tool_result' && !isAgentDraftKey(resolvedSessionKey)) {
+              void useChatArtifactStore.getState().load(resolvedSessionKey).catch(() => []);
+            }
+          }
+        },
+        () => {
+          flushStreamEvents();
+          streamController?.signal.removeEventListener('abort', flushStreamEvents);
+          if (!isCurrentSubmission()) return;
+          notifyAccepted();
+          releaseInFlightSubmission(guardKey, clientIdempotencyKey);
+          log.info('chat', 'Stream complete');
+          set((state) => {
+            const isCurrent = state.currentSessionKey === resolvedSessionKey;
+            const operation = state.operations[sendOperationKey];
+            if (operation?.clientIdempotencyKey !== clientIdempotencyKey) return state;
+            const stillActive = operation?.awaitingAdmission === true;
+            const nextOperations = stillActive
+              ? state.operations
+              : completeOperationAtKey(state.operations, sendOperationKey);
+            const anotherActive = hasActiveSessionOperation(nextOperations, resolvedSessionKey);
+            const pendingQueue = get().turnQueues[resolvedSessionKey]?.entries.length ?? 0;
+            // A queued admission can close its transport while the turn still
+            // waits. Settle rows only after the owning operation is terminal,
+            // including persisted assistant IDs that replaced the optimistic ID.
+            const settledOperation = nextOperations[sendOperationKey];
+            const settled = !stillActive && isTerminalChatRunState(settledOperation?.runState);
+            const settleCompletedMessage = (message: ChatMessage): ChatMessage => (
+              settled
+              && matchesTurnMessage(message, 'assistant', assistantId, settledOperation?.turnId)
+              && message.loading
+                ? { ...message, loading: false, lastEventAt: Date.now() }
+                : message
+            );
+            const retainBuffer = anotherActive || pendingQueue > 0;
+            return {
+              isStreaming: isCurrent ? anotherActive || pendingQueue > 0 : state.isStreaming,
+              streamingStartedAt: isCurrent && !anotherActive && pendingQueue === 0
+                ? null
+                : state.streamingStartedAt,
+              abortController: isCurrent && !anotherActive ? null : state.abortController,
+              operations: nextOperations,
+              ...(isCurrent
+                ? { messages: state.messages.map(settleCompletedMessage) }
+                : {}),
+              sessionBuffers: retainBuffer
+                ? {
+                    ...state.sessionBuffers,
+                    [resolvedSessionKey]: (state.sessionBuffers[resolvedSessionKey] ?? [])
+                      .map(settleCompletedMessage),
+                  }
+                : clearBuffer(state.sessionBuffers, resolvedSessionKey),
+            };
+          });
+          get().loadSessions();
+          if (!isAgentDraftKey(resolvedSessionKey)) {
+            // Final refresh after the stream closes: the tool_result refresh can
+            // race Station artifact-claim commit; reload once and again after the
+            // claim settles instead of waiting for periodic reconciliation.
+            refreshTerminalTurnArtifacts(resolvedSessionKey);
+            void agentChatCache.syncConversation(resolvedSessionKey).catch((syncError) => {
+              log.warn('chat', 'Post-turn cache sync failed', { key: resolvedSessionKey, error: String(syncError) });
+            });
+          }
+          void get().syncMessages();
+          reconcileTopicsAfterTurn(resolvedSessionKey);
+        },
+        (err: AgentTurnStreamError) => {
+          flushStreamEvents();
+          streamController?.signal.removeEventListener('abort', flushStreamEvents);
+          if (!isCurrentSubmission()) return;
+          // Release regardless of admission state: post-admission errors are
+          // terminal Turn facts from Station (the gesture itself succeeded),
+          // and pre-admission errors must allow an immediate retry.
+          releaseInFlightSubmission(guardKey, clientIdempotencyKey);
+          const attachmentRejected =
+            err.typedError?.error_type === 'CONTEXT_ATTACHMENT_REJECTED';
+          if (attachmentDiagnostic && attachmentRejected) {
+            const stateBeforeError = get();
+            reportFoundationAttachmentReceiverDebug(
+              'N-P',
+              'error-callback-entered',
+              {
+                acceptedByStation,
+                currentSessionMatches:
+                  stateBeforeError.currentSessionKey === resolvedSessionKey,
+                assistantPresent: stateBeforeError.messages.some(
+                  (message) => message.id === assistantId,
+                ),
+                bufferedAssistantPresent: (
+                  stateBeforeError.sessionBuffers[resolvedSessionKey] ?? []
+                ).some((message) => message.id === assistantId),
+                operationPresent:
+                  stateBeforeError.operations[resolvedSessionKey] !== undefined,
+                operationRunState:
+                  stateBeforeError.operations[resolvedSessionKey]?.runState
+                  ?? null,
+              },
+            );
+          }
+          if (!acceptedByStation) lifecycle?.onRejected?.(err.typedError);
+          log.error('chat', 'Send message failed', { error: err.message });
+          const mappedResolution = resolveAgentTypedErrorAction(err.typedError);
+          const resolution = mappedResolution ?? (
+            err.resolution?.type === 'chooseResourceAgain'
+            || err.resolution?.type === 'removeReference'
+              ? undefined
+              : err.resolution
           );
-          const bufferedAssistant = (
-            stateAfterError.sessionBuffers[resolvedSessionKey] ?? []
-          ).find((message) => message.id === assistantId);
-          reportFoundationAttachmentReceiverDebug(
-            'N-Q',
-            'error-state-projected',
-            {
-              currentSessionMatches:
-                stateAfterError.currentSessionKey === resolvedSessionKey,
-              assistantPresent: currentAssistant !== undefined,
-              assistantErrorPresent: Boolean(currentAssistant?.error),
-              assistantTypedError:
-                currentAssistant?.typedError?.error_type ?? null,
-              bufferedAssistantPresent: bufferedAssistant !== undefined,
-              bufferedAssistantErrorPresent: Boolean(bufferedAssistant?.error),
-              bufferedAssistantTypedError:
-                bufferedAssistant?.typedError?.error_type ?? null,
-              operationRunState:
-                stateAfterError.operations[resolvedSessionKey]?.runState
-                ?? null,
-              isStreaming: stateAfterError.isStreaming,
-            },
-          );
-        }
-        reconcileTopicsAfterTurn(resolvedSessionKey);
-      },
-      currentAuthenticatedActorPtid() || '',
-    );
-    streamController = controller;
-    controller.signal.addEventListener('abort', flushStreamEvents, { once: true });
-
-    sendOperation = createOperation({
-      sessionKey: currentSessionKey,
-      type: 'sendMessage',
-      assistantMessageId: assistantId,
-      abortController: controller,
-      streamGeneration: controller.streamGeneration,
-      clientIdempotencyKey,
-    });
-    sendOperationKey = hasActiveSessionOperation(
-      get().operations,
-      currentSessionKey,
-    )
-      ? parallelOperationKey(currentSessionKey, sendOperation.id)
-      : currentSessionKey;
-
-    set((state) => {
-      const retainedMessages = discardPreAdmissionFailureMessages(
-        state.messages,
-        state.operations[currentSessionKey],
+          set((state) => {
+            if (state.operations[sendOperationKey]?.clientIdempotencyKey !== clientIdempotencyKey) return state;
+            const isCurrent = state.currentSessionKey === resolvedSessionKey;
+            const turnId = sessionOperationEntries(state.operations, resolvedSessionKey)
+              .find(([, operation]) => operation.clientIdempotencyKey === clientIdempotencyKey)
+              ?.[1].turnId;
+            const applyError = (m: ChatMessage): ChatMessage => {
+              if (!matchesTurnMessage(m, 'assistant', assistantId, turnId)) return m;
+              if (resolution) {
+                return {
+                  ...m,
+                  error: err.message,
+                  typedError: err.typedError ?? m.typedError,
+                  errorDetail: err.errorDetail || m.errorDetail,
+                  resolution,
+                  providerId: err.providerId || m.providerId,
+                  loading: false,
+                };
+              }
+              return {
+                ...m,
+                error: presentChatRuntimeError(err.message),
+                typedError: err.typedError ?? m.typedError,
+                resolution: undefined,
+                loading: false,
+              };
+            };
+            const nextOperations = failOperationAtKey(
+              state.operations,
+              sendOperationKey,
+              err.message,
+            );
+            const anotherActive = hasActiveSessionOperation(nextOperations, resolvedSessionKey);
+            return {
+              messages: isCurrent ? state.messages.map(applyError) : state.messages,
+              // Pre-admission rejection has no Station message to reload, so its
+              // editable draft and recovery surface remain conversation-scoped.
+              sessionBuffers: acceptedByStation
+                ? (anotherActive
+                    ? state.sessionBuffers
+                    : clearBuffer(state.sessionBuffers, resolvedSessionKey))
+                : setBuffer(
+                    state.sessionBuffers,
+                    resolvedSessionKey,
+                    (messages) => messages.map(applyError),
+                  ),
+              isStreaming: isCurrent ? anotherActive : state.isStreaming,
+              streamingStartedAt: isCurrent && !anotherActive ? null : state.streamingStartedAt,
+              abortController: isCurrent && !anotherActive ? null : state.abortController,
+              operations: nextOperations,
+            };
+          });
+          if (attachmentDiagnostic && attachmentRejected) {
+            const stateAfterError = get();
+            const currentAssistant = stateAfterError.messages.find(
+              (message) => message.id === assistantId,
+            );
+            const bufferedAssistant = (
+              stateAfterError.sessionBuffers[resolvedSessionKey] ?? []
+            ).find((message) => message.id === assistantId);
+            reportFoundationAttachmentReceiverDebug(
+              'N-Q',
+              'error-state-projected',
+              {
+                currentSessionMatches:
+                  stateAfterError.currentSessionKey === resolvedSessionKey,
+                assistantPresent: currentAssistant !== undefined,
+                assistantErrorPresent: Boolean(currentAssistant?.error),
+                assistantTypedError:
+                  currentAssistant?.typedError?.error_type ?? null,
+                bufferedAssistantPresent: bufferedAssistant !== undefined,
+                bufferedAssistantErrorPresent: Boolean(bufferedAssistant?.error),
+                bufferedAssistantTypedError:
+                  bufferedAssistant?.typedError?.error_type ?? null,
+                operationRunState:
+                  stateAfterError.operations[resolvedSessionKey]?.runState
+                  ?? null,
+                isStreaming: stateAfterError.isStreaming,
+              },
+            );
+          }
+          reconcileTopicsAfterTurn(resolvedSessionKey);
+        },
+        currentAuthenticatedActorPtid() || '',
       );
-      const baseMessages = [...retainedMessages, userMsg, assistantMsg];
-      return {
-        messages: baseMessages,
-        isStreaming: true,
-        streamingStartedAt: startedAt,
+      streamController = controller;
+      controller.signal.addEventListener('abort', flushStreamEvents, { once: true });
+
+      sendOperation = createOperation({
+        sessionKey: currentSessionKey,
+        type: 'sendMessage',
+        assistantMessageId: assistantId,
         abortController: controller,
-        operations: {
-          ...state.operations,
-          [sendOperationKey]: sendOperation,
-        },
-        sessionBuffers: { ...state.sessionBuffers, [currentSessionKey]: baseMessages },
-      };
+        streamGeneration: controller.streamGeneration,
+        clientIdempotencyKey,
+      });
+      sendOperationKey = hasActiveSessionOperation(
+        get().operations,
+        currentSessionKey,
+      )
+        ? parallelOperationKey(currentSessionKey, sendOperation.id)
+        : currentSessionKey;
+
+      set((state) => {
+        const isCurrent = state.currentSessionKey === currentSessionKey;
+        const retainedMessages = discardPreAdmissionFailureMessages(
+          isCurrent ? state.messages : state.sessionBuffers[currentSessionKey] ?? [],
+          state.operations[currentSessionKey],
+        );
+        const baseMessages = [...retainedMessages, userMsg, assistantMsg];
+        return {
+          ...(isCurrent ? {
+            messages: baseMessages,
+            isStreaming: true,
+            streamingStartedAt: startedAt,
+            abortController: controller,
+          } : {}),
+          operations: {
+            ...state.operations,
+            [sendOperationKey]: sendOperation,
+          },
+          sessionBuffers: { ...state.sessionBuffers, [currentSessionKey]: baseMessages },
+        };
+      });
+      if (attachmentDiagnostic) {
+        const installedState = get();
+        const currentAssistant = installedState.messages.find(
+          (message) => message.id === assistantId,
+        );
+        const bufferedAssistant = (
+          installedState.sessionBuffers[currentSessionKey] ?? []
+        ).find((message) => message.id === assistantId);
+        reportFoundationAttachmentReceiverDebug(
+          'N-P',
+          'optimistic-state-installed',
+          {
+            currentSessionMatches:
+              installedState.currentSessionKey === currentSessionKey,
+            assistantPresent: currentAssistant !== undefined,
+            assistantErrorPresent: Boolean(currentAssistant?.error),
+            bufferedAssistantPresent: bufferedAssistant !== undefined,
+            bufferedAssistantErrorPresent: Boolean(bufferedAssistant?.error),
+            operationPresent:
+              installedState.operations[currentSessionKey] !== undefined,
+            operationRunState:
+              installedState.operations[currentSessionKey]?.runState ?? null,
+            isStreaming: installedState.isStreaming,
+          },
+        );
+      }
+      return true;
+    };
+
+    if (!pendingModelSave) return dispatch();
+    // Topic owns the one authority mutation; Send reserves its original
+    // idempotency/draft scope and freezes selection only after that commit.
+    void pendingModelSave.then((outcome) => {
+      if (!isCurrentSubmission() || outcome !== 'accepted') {
+        releaseInFlightSubmission(guardKey, clientIdempotencyKey);
+        if (isCurrentSubmission() && outcome === 'rejected') lifecycle?.onRejected?.();
+        return;
+      }
+      dispatch();
+    }).catch((error: unknown) => {
+      releaseInFlightSubmission(guardKey, clientIdempotencyKey);
+      if (!isCurrentSubmission()) return;
+      log.error('chat', 'Failed to dispatch after Topic model save', { error: String(error) });
+      lifecycle?.onRejected?.();
     });
-    if (attachmentDiagnostic) {
-      const installedState = get();
-      const currentAssistant = installedState.messages.find(
-        (message) => message.id === assistantId,
-      );
-      const bufferedAssistant = (
-        installedState.sessionBuffers[currentSessionKey] ?? []
-      ).find((message) => message.id === assistantId);
-      reportFoundationAttachmentReceiverDebug(
-        'N-P',
-        'optimistic-state-installed',
-        {
-          currentSessionMatches:
-            installedState.currentSessionKey === currentSessionKey,
-          assistantPresent: currentAssistant !== undefined,
-          assistantErrorPresent: Boolean(currentAssistant?.error),
-          bufferedAssistantPresent: bufferedAssistant !== undefined,
-          bufferedAssistantErrorPresent: Boolean(bufferedAssistant?.error),
-          operationPresent:
-            installedState.operations[currentSessionKey] !== undefined,
-          operationRunState:
-            installedState.operations[currentSessionKey]?.runState ?? null,
-          isStreaming: installedState.isStreaming,
-        },
-      );
-    }
     return true;
   },
 

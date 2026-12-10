@@ -259,6 +259,7 @@ func (o *PrivateSocialResetOwner) DeleteResetObject(
 			Updates(map[string]any{
 				"deleted_at": now,
 				"updated_at": now,
+				"revision":   gorm.Expr("revision + 1"),
 			})
 		if update.Error != nil {
 			return newObjectResetError(

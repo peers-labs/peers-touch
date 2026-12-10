@@ -2,6 +2,8 @@ package native
 
 import (
 	"context"
+	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
@@ -71,7 +73,14 @@ func (n *nativeStore) Init(ctx context.Context, opts ...option.Option) (err erro
 					},
 				}
 
-				n.db[rds.Name], err = gorm.Open(dialector(rds.DSN), gormConfig)
+				dsn := rds.DSN
+				if rds.Driver == "sqlite" {
+					dsn, err = sqliteFenceDSN(dsn)
+					if err != nil {
+						return err
+					}
+				}
+				n.db[rds.Name], err = gorm.Open(dialector(dsn), gormConfig)
 				if err != nil {
 					return err
 				}
@@ -98,6 +107,26 @@ func (n *nativeStore) Init(ctx context.Context, opts ...option.Option) (err erro
 	}
 
 	return nil
+}
+
+// SQLite ignores SELECT FOR UPDATE. Reserve its writer at BEGIN so owner
+// fences also serialize read-then-external-commit callbacks across connections.
+func sqliteFenceDSN(dsn string) (string, error) {
+	_, query, hasQuery := strings.Cut(dsn, "?")
+	values, err := url.ParseQuery(query)
+	if err != nil {
+		return "", fmt.Errorf("invalid SQLite options: %w", err)
+	}
+	if locks, exists := values["_txlock"]; exists {
+		if len(locks) != 1 || (locks[0] != "immediate" && locks[0] != "exclusive") {
+			return "", fmt.Errorf("SQLite permission fences require immediate or exclusive transactions")
+		}
+		return dsn, nil
+	}
+	if hasQuery {
+		return dsn + "&_txlock=immediate", nil
+	}
+	return dsn + "?_txlock=immediate", nil
 }
 
 func (n *nativeStore) RDS(ctx context.Context, opts ...store.RDSDMLOption) (*gorm.DB, error) {

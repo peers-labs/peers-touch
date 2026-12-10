@@ -2,6 +2,21 @@
   "version": 1,
   "rules": [
     {
+      "id": "mobile-agent-turns",
+      "features": ["mobile-agent-turns"],
+      "when": {"paths": [
+        "apps/mobile/src/runtimes/agentRuntime.ts",
+        "apps/mobile/src/runtimes/agentDecisions.ts",
+        "apps/mobile/src/features/agent/agentProjection.ts",
+        "apps/mobile/src/acceptance/agentActions.ts",
+        "tooling/acceptance/features/mobile-agent-turns.yaml",
+        "tooling/acceptance/gates/agent/mobile_directory_native.py",
+        "tooling/acceptance/gates/agent/mobile_agent_journey.py",
+        "tooling/acceptance/gates/agent/mobile_turns_native.py"
+      ]},
+      "require": ["mobile-agent-turns-native-e2e"]
+    },
+    {
       "id": "desktop-startup-motion",
       "features": ["desktop-startup-motion"],
       "when": {"paths": [
@@ -3297,7 +3312,8 @@
           "apps/desktop/src/services/identityPipeline.ts",
           "apps/desktop/src/store/chat.ts",
           "apps/desktop/src/store/chatOperationEvent.test.ts",
-          "apps/desktop/src/store/session.ts"
+          "apps/desktop/src/store/session.ts",
+          "tooling/acceptance/gates/agent/native_agent_runner.py"
         ]
       },
       "require": [
@@ -3436,6 +3452,21 @@
       "require": [
         "desktop-dev-runtime-isolation-static"
       ]
+    },
+    {
+      "id": "mobile-agent-directory",
+      "features": ["mobile-agent-directory"],
+      "when": {
+        "paths": [
+          "apps/mobile/src/acceptance/agentActions.ts",
+          "apps/mobile/src/features/agent/**",
+          "apps/mobile/src/runtimes/agentDirectory.ts",
+          "tooling/acceptance/features/mobile-agent-directory.yaml",
+          "tooling/acceptance/gates/agent/mobile_directory_native.py",
+          "tooling/acceptance/gates/agent/mobile_agent_journey.py"
+        ]
+      },
+      "require": ["mobile-agent-directory-native-e2e"]
     },
     {
       "id": "agent-minimum-usable-chat",
@@ -3936,8 +3967,14 @@
       ],
       "when": {
         "paths": [
-          "apps/station/app/subserver/agent/**/scheduler*",
-          "apps/desktop/src/store/agentScheduler.ts"
+          "apps/station/app/subserver/agent/**/scheduled_job*",
+          "apps/station/app/subserver/agent/scheduled_notifications.go",
+          "apps/desktop/src-tauri/src/application/agent_scheduler/**",
+          "apps/desktop/src/components/settings/CronJobsSettings.tsx",
+          "apps/desktop/src/components/CronJobDrawer.tsx",
+          "apps/desktop/src/services/scheduledWakePresentation.ts",
+          "apps/desktop/src/services/serviceNotificationGate.ts",
+          "packages/ui/composite/src/scheduled-wake/**"
         ]
       },
       "require": [
@@ -4075,36 +4112,6 @@
         "station-agent-unit",
         "desktop-check",
         "agent-workspace-e2e"
-      ]
-    },
-    {
-      "id": "agent-stream-resilience",
-      "features": [
-        "agent-stream-resilience"
-      ],
-      "when": {
-        "paths": [
-          "apps/station/app/subserver/agent/**/turn_handler*",
-          "apps/station/app/subserver/agent/**/live_resume*",
-          "apps/desktop/src-tauri/src/application/agent_turn/mod.rs",
-          "apps/desktop/src/components/AgentSidebar.tsx",
-          "apps/desktop/src/components/messages/AssistantMessage.tsx",
-          "apps/desktop/src/components/messages/ThinkingBlock.tsx",
-          "apps/desktop/src/kernel/identityRuntime.ts",
-          "apps/desktop/src/services/desktop_api.ts",
-          "apps/desktop/src/services/eventStream*",
-          "apps/desktop/src/services/identityHandlers.ts",
-          "apps/desktop/src/services/identityPipeline.ts",
-          "apps/desktop/src/store/chat.ts",
-          "apps/desktop/src/store/chatOperationEvent.test.ts",
-          "apps/desktop/src/store/session.ts",
-          "tooling/acceptance/gates/agent/native_agent_runner.py"
-        ]
-      },
-      "require": [
-        "station-agent-unit",
-        "desktop-check",
-        "agent-stream-resilience-e2e"
       ]
     },
     {

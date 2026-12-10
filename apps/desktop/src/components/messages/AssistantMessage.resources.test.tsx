@@ -4,12 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { create } from '@bufbuild/protobuf';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BrowserArtifactSourceSchema, ToolArtifactRole, ToolArtifactSourceSchema } from '../../gen/proto/domain/agent/agent_pb';
+import { BrowserArtifactSourceSchema, NativeArtifactSourceSchema, ToolArtifactRole, ToolArtifactSourceSchema } from '../../gen/proto/domain/agent/agent_pb';
 import { CapabilityManifestSchema, type CapabilityManifest } from '../../gen/proto/domain/agent/capability_pb';
 import type { ChatMessage, ToolCallInfo } from '../../store/chat';
 import type { ChatFileArtifact } from '../../store/chatArtifacts';
 import type { ToolProjectionState } from '../../runtimes/toolRuntime';
-import { emptyTurnReading, type TurnReadingRecord } from '../../store/streaming/orderedTurnReading';
+import { emptyTurnReading, type TurnReadingRecord } from '@peers-touch/client-chat-core';
 
 const fixture = vi.hoisted(() => ({
   messages: [] as ChatMessage[],
@@ -33,9 +33,10 @@ vi.mock('@peers-touch/ui', async importOriginal => {
     // Inspect the real result composition with disclosure content open. The
     // primitive's motion/state contract has its own tests and Native coverage.
     Collapsible: ({ children, title, className, ...props }: Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
-      title?: ReactNode; 'data-pt-agent-tool-call'?: string;
+      title?: ReactNode; 'data-pt-agent-tool-call'?: string; 'data-pt-native-activity'?: string;
     }) => (
-      <div className={className} data-pt-agent-tool-call={props['data-pt-agent-tool-call']}>
+      <div className={className} data-pt-agent-tool-call={props['data-pt-agent-tool-call']}
+        data-pt-native-activity={props['data-pt-native-activity']}>
         {title}{children}
       </div>
     ),
@@ -50,10 +51,13 @@ vi.mock('../../store/chat', () => ({
   ),
   extractMessageArtifacts: () => [],
   parseDelegationResults: () => [],
+  isTerminalChatRunState: () => false,
 }));
 vi.mock('../../store/chatArtifacts', () => ({
+  nativeCaptureKey: (input: unknown) => JSON.stringify(input),
   useChatArtifactStore: (select: (state: object) => unknown) => select({
     byConversationId: { topic: fixture.artifacts },
+    nativeCaptures: {},
   }),
 }));
 vi.mock('../../store/agent', () => ({
@@ -198,9 +202,41 @@ it.each(['local_process_start', 'local_process_read', 'local_process_wait', 'loc
     ] };
     const container = document.createElement('div');
     container.innerHTML = render(<AssistantMessage message={fixture.messages[0]} />);
-    expect(container.querySelector('.sc-tool-item__name')?.textContent).toBe(name);
+    expect(container.querySelector('.ptc-agent-tool-call-name')?.textContent).toBe(name);
   },
 );
+
+it('places native After files at the tail and native Output at exactly its original item without a ToolCall', () => {
+  const native = (id: string, role: ToolArtifactRole, item = 'native-item', attempt = 'attempt'): ChatFileArtifact => ({
+    ...artifact(id), toolCallId: '', toolSource: undefined, localAvailable: false,
+    nativeSource: create(NativeArtifactSourceSchema, {
+      conversationId: 'topic', turnId: 'turn', attemptId: attempt, nativeThreadId: 'native-session',
+      nativeTurnId: '', nativeItemId: item, originalEventSeq: 3n, role, outputReference: id,
+    }),
+  });
+  fixture.artifacts = [
+    native('native-after', ToolArtifactRole.AFTER),
+    native('native-output', ToolArtifactRole.OUTPUT),
+    native('native-other-item', ToolArtifactRole.OUTPUT, 'other'),
+    native('native-other-attempt', ToolArtifactRole.OUTPUT, 'native-item', 'other'),
+    native('native-before', ToolArtifactRole.BEFORE),
+  ];
+  fixture.messages = [message('assistant')];
+  fixture.reading = { ...emptyTurnReading('attempt'), phase: 'ready', terminal: true, rows: [
+    { kind: 'external_activity', itemId: 'native-item', attemptId: 'attempt',
+      activityKind: 'command_execution', title: 'Command', status: 'completed',
+      capturePending: true, originalEventSeq: 3, sequence: 1, lastSequence: 3 },
+    { kind: 'text', text: 'Original answer', sequence: 4, lastSequence: 4 },
+  ] };
+  const html = render(<AssistantMessage message={fixture.messages[0]} />);
+  expect(count(html, 'native-after')).toBe(1);
+  expect(count(html, 'native-output')).toBe(1);
+  for (const id of ['native-other-item', 'native-other-attempt', 'native-before']) expect(count(html, id)).toBe(0);
+  expect(html).toContain('data-pt-native-activity="native-item"');
+  expect(html).toContain('native-output.retry.native-item');
+  expect(html).not.toContain('data-pt-agent-tool-call=');
+  expect(html).toContain('Original answer');
+});
 
 it('preserves a human-readable custom manifest label for an executed method', () => {
   fixture.manifests = [create(CapabilityManifestSchema, {
@@ -217,7 +253,7 @@ it('preserves a human-readable custom manifest label for an executed method', ()
   ] };
   const container = document.createElement('div');
   container.innerHTML = render(<AssistantMessage message={fixture.messages[0]} />);
-  expect(container.querySelector('.sc-tool-item__name')?.textContent).toBe('Workspace command');
+  expect(container.querySelector('.ptc-agent-tool-call-name')?.textContent).toBe('Workspace command');
 });
 
 describe('original ToolCall resource presentation', () => {
@@ -432,7 +468,7 @@ describe('original tool decision progress', () => {
           } };
           for (const listener of fixture.listeners) listener();
         });
-        expect(host.querySelector('.sc-tool-item__name[data-shimmer="on"]')).not.toBeNull();
+        expect(host.querySelector('.ptc-agent-tool-call-name[data-shimmer="on"]')).not.toBeNull();
         await act(async () => {
           fixture.projections = { call: {
             ...fixture.projections.call, status: 'success', pending: false,

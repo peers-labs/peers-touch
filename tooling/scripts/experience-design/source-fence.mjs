@@ -12,11 +12,39 @@ import {
   assertSourceBlobDigest,
   fail,
 } from './review-result-schema.mjs';
-import { validateExperienceCaseValue, loadGrammar, loadRuleCatalog } from './schema.mjs';
+import { parseExperienceCaseStructure, loadGrammar, loadRuleCatalog } from './schema.mjs';
+import { canonicalDigest, integrityDigest, ExperienceDesignError, requireVerifiedExperienceContext } from './canonical.mjs';
+import { eventSourceRefs, isEventAwareCase, isCaseBoundGraph } from './event-model.mjs';
+import { controlPlaneVersionDigest } from './source-version.mjs';
 import {
   sha256Bytes,
   validateReviewResult,
+  parseReviewResultStructure,
 } from './validator.mjs';
+
+const verifiedContexts = new WeakMap();
+
+function deepFreeze(value) {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    if (value instanceof Map || value instanceof Set) [...value.values()].forEach(deepFreeze);
+    Object.values(value).forEach(deepFreeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+function mintVerifiedExperienceContext(value) {
+  const context = deepFreeze(value);
+  verifiedContexts.set(context, integrityDigest(context));
+  return context;
+}
+
+export function requireSourceContextIdentity(context) {
+  if (!verifiedContexts.has(context) || verifiedContexts.get(context) !== integrityDigest(context)) {
+    fail('EDX_BINDING_INVALID', 'live event validation requires the exact verified source context');
+  }
+  return context;
+}
 
 function resolveInside(root, relative, context) {
   assertString(relative, context);
@@ -41,6 +69,7 @@ function resolveInside(root, relative, context) {
   if (!real.startsWith(normalizedRoot)) {
     fail('EDX_BINDING_INVALID', `${context} resolves outside the repository`);
   }
+  if (!fs.statSync(real).isFile()) fail('EDX_BINDING_INVALID', `${context} must be a regular file`);
   return real;
 }
 
@@ -174,51 +203,56 @@ function verifyPackageLinks(result, inputs, paths, root, packageBase) {
     fail('EDX_BINDING_INVALID', 'selected case or source inventory differs from EvaluationBinding');
   }
   if (selected.format === 'experience-case-json') {
-    const loaded = validateExperienceCaseValue(readPackageJson(inputs.get('caseDigest'), 'canonical case'), {
-      ruleCatalog: loadRuleCatalog(path.join(root, 'docs/architecture/engineering/experience-design/rules.json')),
-      grammar: loadGrammar(path.join(root, 'docs/client/common/ui-identity/grammar-bindings.json')),
-    });
+    const value = readPackageJson(inputs.get('caseDigest'), 'canonical case');
+    const candidate = { ...value.candidate };
+    delete candidate.evidence;
+    const digests = { case: canonicalDigest(value), contract: canonicalDigest(value.contract), candidate: canonicalDigest(candidate) };
     requireShape(selected.canonicalDigests, ['case', 'contract', 'candidate'], 'canonical case projection');
-    if (loaded.case.id !== selected.id || ['case', 'contract', 'candidate'].some(
-      (field) => selected.canonicalDigests[field] !== loaded.digests[field],
+    if (value.id !== selected.id || ['case', 'contract', 'candidate'].some(
+      (field) => selected.canonicalDigests[field] !== digests[field],
     )) {
       fail('EDX_BINDING_INVALID', 'canonical case identity or projection digests differ');
     }
   }
+  return selected;
 }
 
-export function validateSourceFence(
-  result,
-  {
+function verifyExperienceContext({
+    kind,
+    parsedResult: result,
     repoRoot,
     packageRoot,
     runEnvelopePath,
     casePath,
     manifestPath,
     rubricPath,
-  } = {},
-) {
-  validateReviewResult(result);
-  if ([repoRoot, packageRoot, runEnvelopePath, casePath, manifestPath, rubricPath]
+    ruleCatalogPath,
+    grammarPath,
+    evaluatorVersionDigest,
+  } = {}) {
+  const review = kind === 'review';
+  if (!review && kind !== 'case') fail('EDX_BINDING_INVALID', 'explicit context kind is required');
+  if ([repoRoot, casePath, ...(review ? [packageRoot, runEnvelopePath, manifestPath, rubricPath] : [])]
     .some((value) => typeof value !== 'string' || value.trim() === '')) {
     fail('EDX_BINDING_INVALID', 'source verification requires explicit repository, package and input paths');
   }
   const root = fs.realpathSync(repoRoot);
-  const packageBase = fs.realpathSync(packageRoot);
+  const packageBase = review ? fs.realpathSync(packageRoot) : undefined;
   const sourceHead = currentSourceHead(root);
-  if (sourceHead !== result.evaluationBinding.sourceHead) {
+  if (review) parseReviewResultStructure(result);
+  if (review && sourceHead !== result.evaluationBinding.sourceHead) {
     fail(
       'EDX_BINDING_INVALID',
       'current repository HEAD does not match ReviewResult',
     );
   }
 
-  const digestInputs = [
+  const digestInputs = review ? [
     ['runEnvelopeDigest', runEnvelopePath],
     ['caseDigest', casePath],
     ['manifestDigest', manifestPath],
     ['rubricDigest', rubricPath],
-  ];
+  ] : [];
   const inputs = new Map();
   for (const [field, relative] of digestInputs) {
     const absolute = resolveInside(packageBase, relative, field);
@@ -229,10 +263,31 @@ export function validateSourceFence(
       fail('EDX_BINDING_INVALID', `${field} does not match ${relative}`);
     }
   }
-  verifyPackageLinks(result, inputs, new Map(digestInputs), root, packageBase);
-
-  const lineCounts = new Map();
-  for (const blob of result.evaluationBinding.sourceBlobs) {
+  const selected = review ? verifyPackageLinks(result, inputs, new Map(digestInputs), root, packageBase) : undefined;
+  if (!review && !path.isAbsolute(casePath)) fail('EDX_BINDING_INVALID', 'Case context requires an explicit absolute Case path');
+  const caseAbsolute = review ? resolveInside(packageBase, casePath, 'Case path') : fs.realpathSync(casePath);
+  if (!fs.statSync(caseAbsolute).isFile()) fail('EDX_BINDING_INVALID', 'Case must be a regular file');
+  const caseBytes = review ? inputs.get('caseDigest') : fs.readFileSync(caseAbsolute);
+  const format = selected?.format ?? 'experience-case-json';
+  const caseValue = format === 'experience-case-json' ? readPackageJson(caseBytes, 'canonical case') : caseBytes.toString('utf8');
+  const eventAware = isEventAwareCase(caseValue) || (review && isCaseBoundGraph(result.journeyStateGraph));
+  const rulesPath = ruleCatalogPath ?? path.join(root, 'docs/architecture/engineering/experience-design/rules.json');
+  const resolvedGrammarPath = grammarPath ?? path.join(root, 'docs/client/common/ui-identity/grammar-bindings.json');
+  if (eventAware && (!fs.existsSync(rulesPath) || !fs.existsSync(resolvedGrammarPath))) {
+    fail('EDX_BINDING_INVALID', 'event context requires explicit current rules and grammar sources');
+  }
+  const ruleCatalog = fs.existsSync(rulesPath) ? loadRuleCatalog(rulesPath) : undefined;
+  const grammar = fs.existsSync(resolvedGrammarPath) ? loadGrammar(resolvedGrammarPath) : undefined;
+  let currentVersion = evaluatorVersionDigest;
+  if (eventAware) {
+    currentVersion = controlPlaneVersionDigest(path.join(root, 'tooling/scripts/experience-design'));
+    if (evaluatorVersionDigest !== currentVersion) fail('EDX_BINDING_INVALID', 'control-plane source digest is stale');
+  }
+  if (format === 'experience-case-json') {
+    parseExperienceCaseStructure(caseValue, { ruleCatalog, grammar });
+  }
+  const sourceIndex = new Map();
+  for (const blob of review ? result.evaluationBinding.sourceBlobs : []) {
     const absolute = resolveInside(root, blob.path, `source blob ${blob.path}`);
     const bytes = fs.readFileSync(absolute);
     const actual = digestSourceBlob(
@@ -245,23 +300,83 @@ export function validateSourceFence(
         `source blob digest mismatch for ${blob.path}`,
       );
     }
-    lineCounts.set(blob.path, sourceLineCount(bytes));
+    sourceIndex.set(blob.path, { path: blob.path, sha256Digest: sha256Bytes(bytes), bindingDigest: actual,
+      lineCount: sourceLineCount(bytes), text: bytes.toString('utf8') });
   }
-  for (const source of reviewSourceLocations(result)) {
-    if (source.lineEnd > lineCounts.get(source.path)) {
+  const eventSources = eventSourceRefs(caseValue);
+  for (const source of eventSources) {
+    if (review && !sourceIndex.has(source.path)) fail('EDX_BINDING_INVALID', 'Case event source is absent from SourceFence inventory');
+    if (!sourceIndex.has(source.path)) {
+      const bytes = fs.readFileSync(resolveInside(root, source.path, 'Case event source'));
+      sourceIndex.set(source.path, { path: source.path, sha256Digest: sha256Bytes(bytes),
+        lineCount: sourceLineCount(bytes), text: bytes.toString('utf8') });
+    }
+    if (source.blobDigest !== sourceIndex.get(source.path).sha256Digest) fail('EDX_BINDING_INVALID', 'Case event source digest is stale');
+  }
+  for (const source of [...(review ? reviewSourceLocations(result) : []), ...eventSources]) {
+    if (!sourceIndex.has(source.path) || source.lineEnd > sourceIndex.get(source.path).lineCount) {
       fail(
         'EDX_BINDING_INVALID',
         `source range exceeds current file for ${source.path}`,
         {
           lineEnd: source.lineEnd,
-          lineCount: lineCounts.get(source.path),
+          lineCount: sourceIndex.get(source.path)?.lineCount,
         },
       );
     }
   }
-  return {
-    ok: true,
+  return mintVerifiedExperienceContext({
+    repoRoot: root,
     sourceHead,
-    sourceBlobCount: result.evaluationBinding.sourceBlobs.length,
-  };
+    evaluatorVersionDigest: currentVersion,
+    ruleCatalog, grammar,
+    ruleCatalogDigest: ruleCatalog?.digest,
+    grammarDigest: grammar?.digest,
+    caseInput: { id: selected?.id ?? caseValue.id, path: caseAbsolute, byteDigest: sha256Bytes(caseBytes),
+      format, ...(selected?.canonicalDigests ? { canonicalDigests: selected.canonicalDigests } : {}), value: caseValue },
+    ...(review ? { packageBinding: {
+      packageRoot: packageBase, evaluationBinding: structuredClone(result.evaluationBinding),
+      reviewResultDigest: canonicalDigest(result),
+      inputPaths: { runEnvelopePath, casePath, manifestPath, rubricPath },
+    } } : {}),
+    sourceIndex: [...sourceIndex.values()].sort((a, b) => a.path < b.path ? -1 : 1),
+  });
+}
+
+export function loadVerifiedExperienceContext(inputs) {
+  try {
+    const context = verifyExperienceContext(inputs);
+    requireVerifiedExperienceContext(context, { ...inputs, repoRoot: context.repoRoot });
+    return context;
+  } catch (error) {
+    if (error instanceof ExperienceDesignError || error.code?.startsWith('EDX_')
+      || error.code?.startsWith('ED-')) throw error;
+    fail('EDX_BINDING_INVALID', 'source context input cannot be read', { reason: error.message });
+  }
+}
+
+export function validateSourceFence(result, inputs = {}) {
+  const context = loadVerifiedExperienceContext({ ...inputs, kind: 'review', parsedResult: result });
+  validateReviewResult(result, { context });
+  return { ok: true, sourceHead: context.sourceHead, sourceBlobCount: context.sourceIndex.length };
+}
+
+export function loadCurrentExperienceInputs(casePath, inputs) {
+  let value;
+  try {
+    value = JSON.parse(fs.readFileSync(casePath, 'utf8'));
+  } catch (error) {
+    // The original Case loader owns structural/JSON errors, including calibration.
+    if (error instanceof SyntaxError) return inputs;
+    throw error;
+  }
+  if (!isEventAwareCase(value)) return inputs;
+  const context = loadVerifiedExperienceContext({
+    kind: 'case', casePath: path.resolve(casePath), repoRoot: inputs.repoRoot,
+    ruleCatalogPath: inputs.ruleCatalogPath, grammarPath: inputs.grammarPath,
+    evaluatorVersionDigest: inputs.evaluatorVersionDigest,
+  });
+  requireVerifiedExperienceContext(context, inputs);
+  return { ...inputs, ruleCatalog: context.ruleCatalog, grammar: context.grammar,
+    evaluatorVersionDigest: context.evaluatorVersionDigest, repoRoot: context.repoRoot, context };
 }

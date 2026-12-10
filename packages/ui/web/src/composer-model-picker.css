@@ -27,6 +27,7 @@
 .pt-composer-model__provider > svg {
   flex-shrink: 0;
 }
+
 .pt-composer-model-menu .pt-menu-separator {
   height: auto;
   margin: 0;
@@ -63,5 +64,8 @@
 .pt-composer-model__name { flex: 1 1 auto; }
 .pt-composer-model__mark { display: inline-flex; width: 14px; min-width: 14px; flex: 0 0 14px; color: var(--pt-secondary); }
 .pt-composer-model__empty { padding: 4px 10px; color: var(--pt-secondary); font-size: 12px; }
-.pt-composer-model-trigger { min-width: 0; max-width: 100%; }
+.pt-composer-model-trigger {
+  min-width: 0; max-width: 100%;
+  padding-inline-end: var(--pt-composer-model-trailing-inset, var(--pt-space-sm));
+}
 .pt-composer-model-trigger .pt-button-content { min-width: 0; }

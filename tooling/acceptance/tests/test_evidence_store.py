@@ -1106,7 +1106,7 @@ class EvidenceStoreTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "POSIX permission scenario")
     def test_unwritable_root_fails_without_worktree_fallback(self) -> None:
         protected_parent = Path(
-            "/System" if sys.platform == "darwin" else "/proc"
+            "/System" if sys.platform == "darwin" else "/sys"
         )
         protected_root = (
             protected_parent

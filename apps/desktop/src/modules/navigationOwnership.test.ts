@@ -108,11 +108,11 @@ describe('Desktop navigation ownership', () => {
     ]));
 
     expect(groups.get('ai')).toEqual([
-      'models', 'discover', 'memory', 'skills', 'mcp', 'voice', 'cron',
+      'models', 'discover', 'knowledge', 'memory', 'skills', 'mcp', 'voice', 'cron', 'agent-growth', 'hooks',
     ]);
     expect(groups.get('channels')).toEqual(['channels', 'connections', 'bots']);
     expect(groups.get('advanced')).toEqual([
-      'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'help',
+      'network', 'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'help',
     ]);
   });
 

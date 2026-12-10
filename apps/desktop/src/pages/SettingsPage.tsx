@@ -42,6 +42,7 @@ import { SettingsScrollPresentation } from '../components/settings/SettingsScrol
 import { ChatStorageSettings } from '../components/settings/ChatStorageSettings';
 import { RecoverySettings } from '../components/settings/RecoverySettings';
 import { NetworkSettings } from '../components/settings/NetworkSettings';
+import { ComputerUseSettingsSection } from '../components/settings/ComputerUseSettingsSection';
 import { usePrefetch } from '../kernel/usePrefetch';
 import {
   markInteractionStarted,
@@ -194,7 +195,7 @@ const SETTINGS_GROUP_ORDER: TabGroupDef[] = [
     key: 'ai',
     labelKey: 'settings.group.ai',
     icon: Sparkles,
-    sectionKeys: ['models', 'discover', 'knowledge', 'memory', 'skills', 'mcp', 'voice', 'cron', 'agent-growth'],
+    sectionKeys: ['models', 'discover', 'knowledge', 'memory', 'skills', 'mcp', 'voice', 'cron', 'agent-growth', 'hooks'],
   },
   {
     key: 'channels',
@@ -1308,6 +1309,7 @@ function ToolsTab() {
 
   return (
     <SettingsContainer>
+      <ComputerUseSettingsSection />
       <SettingsSection
         icon={<Wrench size={18} />}
         title={t('settings.tools.toolsTitle', { count: tools.length })}

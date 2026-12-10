@@ -12,7 +12,7 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 DEPLOY_SCRIPT="$PROJECT_ROOT/tooling/scripts/deploy/deploy.sh"
 ENV_REPO="${PT_ENV_REPO:-$(dirname "$PROJECT_ROOT")/env}"
 DOCKERFILE="tooling/docker/builder-base.Dockerfile"
-IMAGE_TAG="peers-station-builder:go1.24.6"
+IMAGE_TAG="peers-station-builder:go1.26.0"
 
 build_on_host() {
   local env_file="$1"

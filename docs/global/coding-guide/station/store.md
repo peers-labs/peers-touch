@@ -419,6 +419,21 @@ func (s *service) TransferFunds(ctx context.Context, from, to string, amount int
 
 ---
 
+业务服务持有事务 `tx` 时，所有依赖同一状态的读取、授权校验和写入必须使用
+这个 `tx`。通过已有的 `WithDB`、事务参数或服务 DB 注入入口传递，
+不能在事务内重新调用 `store.GetRDS` 获取另一连接；单连接池会因此互相等待，
+多连接池也可能读到与当前提交不一致的状态。
+
+持久运行身份和快照中的时间使用 UTC。比较或摘要按同一规范化时间表示处理，
+不能让 DB 读回的时区或位置名称改变原执行、binding 或配置快照身份。
+
+原生文件回收跨 Agent 与 OSS Owner 时，先在 Agent 事务内核对并暂存原执行来源，
+释放事务后由 OSS 保存字节及依赖。随后开启新的 Agent 事务，重新核对原授权、
+位置和重放身份，在同一事务提交 Artifact 元数据与关联事件。只有提交成功后
+才能通知事件订阅者。存储未完成保留具体待回收状态，不发布虚假的成果完成。
+当前例子见 `apps/station/app/subserver/agent/service/native_artifact.go` 的
+`persistNativeArtifactCapture`。
+
 ## 10. Model 定义规范
 
 ### 10.1 Iron Rules

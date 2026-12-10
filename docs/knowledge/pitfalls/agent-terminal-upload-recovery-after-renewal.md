@@ -5,6 +5,7 @@ status: active
 owns:
   - apps/desktop/src-tauri/src/application/desktop_executor_worker/
   - apps/desktop/src-tauri/src/application/agent_turn/mod.rs
+  - packages/client-capability-core/
 related:
   - ../../architecture/domains/agent/modern-chat-agent/design.md
   - ../../architecture/domains/agent/modern-chat-agent/decisions.md
@@ -69,8 +70,9 @@ using that reuse path.
 Run from `apps/desktop/src-tauri` with isolated test storage:
 
 ```bash
-cargo test --bin peers-touch-desktop \
-  application::desktop_executor_worker::fenced_executor::
+cargo test --manifest-path ../../../packages/client-capability-core/Cargo.toml \
+  fenced_executor::
+cargo test --bin peers-touch-desktop application::desktop_executor_worker::
 cargo test --bin peers-touch-desktop application::agent_turn::
 ```
 

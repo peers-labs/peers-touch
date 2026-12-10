@@ -11,6 +11,8 @@ import { runCli } from './experience-design.mjs';
 import { loadGrammar, loadExperienceCase, loadRuleCatalog } from './schema.mjs';
 import { controlPlaneVersionDigest } from './source-version.mjs';
 import { createFixtureBundle } from './test-fixture.mjs';
+import { eventCase, correctionCase } from './event-test-fixture.mjs';
+import { loadCurrentExperienceInputs } from './source-fence.mjs';
 import {
   createComparativeFixture,
   writeComparativePackage,
@@ -34,7 +36,7 @@ function writeJson(root, relative, value) {
   return canonicalDigest(value);
 }
 
-function stagedPackage(t) {
+function stagedPackage(t, event = false) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cer-cli-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const pairPath = writeComparativePackage(
@@ -99,17 +101,19 @@ function stagedPackage(t) {
   };
   writeJson(root, 'blind-review.json', blindReview);
 
-  const sources = {
+  let sources = {
     ruleCatalog: loadRuleCatalog(RULES),
     grammar: loadGrammar(GRAMMAR),
     evaluatorVersionDigest: controlPlaneVersionDigest(),
+    repoRoot: REPO_ROOT,
   };
-  const edxBundle = createFixtureBundle();
+  const edxBundle = event ? { experienceCase: typeof event === 'object' ? event : eventCase() } : createFixtureBundle();
   const edxCaseDigest = writeJson(
     root,
     'identity/peers-case.json',
     edxBundle.experienceCase,
   );
+  sources = loadCurrentExperienceInputs(path.join(root, 'identity/peers-case.json'), sources);
   const loadedCase = loadExperienceCase(
     path.join(root, 'identity/peers-case.json'),
     sources,
@@ -119,6 +123,7 @@ function stagedPackage(t) {
     grammar: sources.grammar,
     evaluatorVersionDigest: sources.evaluatorVersionDigest,
     repoRoot: REPO_ROOT,
+    context: sources.context,
   });
   const edxResultDigest = writeJson(
     root,
@@ -296,6 +301,30 @@ test('CLI validates blind and disposition review before target projection', (t) 
     value.root,
   ]);
   assert.equal(projection.proposals.length, 2);
+});
+
+test('LIVE-16/EVT-H02: comparative event dispatch requires explicit current Peers root, retaining blind observations', (t) => {
+  const value = stagedPackage(t, true);
+  const evaluationDigest = canonicalDigest(value.evaluation);
+  for (const command of ['compare-review-disposition', 'compare-project-target']) {
+    assert.throws(() => runCli([command, ...value.chain, '--package-root', value.root]),
+      (error) => error.code === 'EDX_BINDING_INVALID');
+    const result = runCli([command, ...value.chain, '--package-root', value.root, '--repo-root', REPO_ROOT]);
+    assert.ok(result.decision === 'accepted' || result.proposals.length === 2);
+  }
+  assert.equal(canonicalDigest(value.evaluation), evaluationDigest);
+});
+
+test('CORR-LIVE-16: plural/raw/immediate Peers model reaches original disposition and target CLI without reinterpreting blind graphs', (t) => {
+  const value = stagedPackage(t, correctionCase());
+  const evaluationDigest = canonicalDigest(value.evaluation);
+  for (const command of ['compare-review-disposition', 'compare-project-target']) {
+    assert.throws(() => runCli([command, ...value.chain, '--package-root', value.root]),
+      (error) => error.code === 'EDX_BINDING_INVALID');
+    const result = runCli([command, ...value.chain, '--package-root', value.root, '--repo-root', REPO_ROOT]);
+    assert.ok(result.decision === 'accepted' || result.proposals.length === 2);
+  }
+  assert.equal(canonicalDigest(value.evaluation), evaluationDigest);
 });
 
 test('final projection recomputes current pair and rejects drift', (t) => {

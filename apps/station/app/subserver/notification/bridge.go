@@ -1,10 +1,12 @@
 package notification
 
 import (
+	"context"
 	"errors"
 	"sync"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/notification/application"
+	"github.com/peers-labs/peers-touch/station/app/subserver/notification/domain"
 )
 
 // ErrBridgeUnregistered is returned when a producer asks the bridge to
@@ -19,6 +21,16 @@ var ErrBridgeUnregistered = errors.New("notification bridge service is not regis
 var globalBridge struct {
 	mu      sync.RWMutex
 	service *application.Service
+}
+
+func (b *Bridge) ProduceSystemOnce(ctx context.Context, n domain.Notification) (*domain.Notification, error) {
+	globalBridge.mu.RLock()
+	svc := globalBridge.service
+	globalBridge.mu.RUnlock()
+	if svc == nil {
+		return nil, ErrBridgeUnregistered
+	}
+	return svc.ProduceSystemOnce(ctx, n)
 }
 
 // RegisterService registers the notification service globally.

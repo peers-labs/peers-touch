@@ -1622,6 +1622,26 @@ class NativeDesktopMacOSProvisionerTests(unittest.TestCase):
                     lifecycle.ready("synthetic-gate")
             self.assertFalse(lifecycle.state_path.exists())
 
+    def test_interrupted_cell_requires_original_durable_cleanup_before_stop(self) -> None:
+        module = "tooling.acceptance.provisioners.native_desktop_macos."
+        for state in (RuntimeCellState.LEASED.value, RuntimeCellState.CLEANUP_FAILED.value):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as directory:
+                lifecycle = NativeDesktopMacOSProvisioner(state_root=Path(directory))
+                reference = {"resource": "synthetic-console", "leaseId": "original"}
+                lifecycle._write_state({
+                    "state": state,
+                    "manifest": {"nativeAdapter": {"consoleLeaseRef": reference}},
+                })
+                with patch(module + "NativeConsoleLease.require_cleaned", side_effect=OSError("unconfirmed")):
+                    with self.assertRaisesRegex(ProvisioningError, "cleanup remains quarantined"):
+                        lifecycle.stop()
+                self.assertTrue(lifecycle.state_path.exists())
+                with patch(module + "NativeConsoleLease.require_cleaned") as readback:
+                    cleanup = lifecycle.stop()
+                readback.assert_called_once_with(reference)
+                self.assertTrue(cleanup["clean"])
+                self.assertFalse(lifecycle.state_path.exists())
+
     def test_failed_qualifier_cleanup_preserves_owner_and_refuses_fresh_stop(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             lifecycle = NativeDesktopMacOSProvisioner(state_root=Path(directory))

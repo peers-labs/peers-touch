@@ -216,7 +216,11 @@ export const useProviderStore = createDesktopStore<ProviderState>('provider', (s
     defaultRequest++;
     set({ defaultSaving: true });
     try {
-      const runtimeDefault = await api.setRuntimeDefault(providerId, modelId, expectedRevision);
+      const matches = useAgentStore.getState().availableModels.filter(
+        (model) => model.provider_id === providerId && model.id === modelId,
+      );
+      const selection = matches.length === 1 ? matches[0].execution_selection : undefined;
+      const runtimeDefault = await api.setRuntimeDefault(providerId, modelId, expectedRevision, selection);
       account.assertCurrent();
       set({ runtimeDefault, defaultStatus: 'ready' });
       await useAgentStore.getState().loadModels();

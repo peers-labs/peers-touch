@@ -29,7 +29,7 @@ func (s *subServer) mintEndpointGrant(ctx context.Context, g endpointGrant) (*Jo
 			if current.Status != grantIssued || !sameGrant(current, g) {
 				return server.Forbidden("group call endpoint grant cannot be reactivated")
 			}
-			allowed, err := s.checkHome(ctx, current)
+			allowed, err := s.checkHome(ctx, tx, current)
 			if err != nil {
 				return err
 			}
@@ -69,9 +69,9 @@ func (s *subServer) endpointPeerCall(ctx context.Context, g endpointGrant, kind 
 	return result, err
 }
 
-func (s *subServer) checkHome(ctx context.Context, g endpointGrant) (bool, error) {
+func (s *subServer) checkHome(ctx context.Context, tx *gorm.DB, g endpointGrant) (bool, error) {
 	if g.Home == s.federation.LocalStationPeerID() {
-		return s.authorizeHome(ctx, g)
+		return s.authorizeHome(ctx, tx, g)
 	}
 	result, err := s.endpointPeerCall(ctx, g,
 		realtime.GroupCallEndpointControlKind_GROUP_CALL_ENDPOINT_CONTROL_KIND_CHECK_HOME, g.Home)
@@ -128,7 +128,7 @@ func (s *subServer) handleEndpointControl(ctx context.Context, request server.Re
 		if claims.Issuer != g.Authority || local != g.Home {
 			return server.Forbidden("only the grant Authority may check its Home endpoint")
 		}
-		result.Allowed, err = s.authorizeHome(ctx, g)
+		result.Allowed, err = s.authorizeHome(ctx, s.db, g)
 	case realtime.GroupCallEndpointControlKind_GROUP_CALL_ENDPOINT_CONTROL_KIND_REVOKE_AUTHORITY:
 		if claims.Issuer != g.Home || local != g.Authority {
 			return server.Forbidden("only the endpoint Home may revoke its Authority grant")

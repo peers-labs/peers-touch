@@ -198,7 +198,8 @@ Renderer/candidate 均不能扩大 descriptor 的授权根集合。
 共享 query session 协调器按 generated `kinds/scopes` 集合选择并收窄来源；
 suggestions 只选 Device，主动提交明确允许 Device 与当前 Station。
 私密 Social 没有离线读租约时不生成正文建议；建议过程不得为它请求 Station。
-每来源候选上限 100，最终页默认 20、最大 100；最多三个来源，
+每来源候选上限 100，最终页默认 20、最大 100；最多四个来源，
+对应原 Messaging、私密 Social、公开 Social 与 Agent；第五个来源在读取前拒绝。
 所有来源并发共用最初 5 秒 deadline。候选、已发 identity、各来源 continuation
 和首次 expiry 由有界客户端 session 持有，opaque authenticated cursor
 仅引用 session。来源改变或到期拒绝旧 continuation，串行推进避免重复/丢失。
@@ -228,7 +229,7 @@ query 再开始 hydrate 的全局阶段屏障。接收器使用绝对 deadline�
 跨来源使用 rank 融合，不比较 raw score；来源失败独立报告 coverage，
 成功来源结果继续可用。读缓存与 session 候选共享总内容上限 8 MiB，
 沿既有 200 展示行、32 frames、640 items 上限约束 admission。
-融合前授权每来源至多 100 个候选，因此单轮最多 300 个引用，可能多于最终
+融合前授权每来源至多 100 个候选，因此单轮最多 400 个引用，可能多于最终
 20 条结果。有效原域投影缓存继续复用，no-store 来源每个未发窗口重新核权；
 临时授权投影仅活在当前 operation，session 不保存正文，只给实际展示结果
 登记签发。RRF 分数、tie-break、胜出来源、最终页上限和成功窗口消费位置

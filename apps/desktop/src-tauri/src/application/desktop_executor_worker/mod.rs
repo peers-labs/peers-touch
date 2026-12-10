@@ -2,18 +2,22 @@ use crate::error::{AppError, ErrorCode};
 use crate::state::AppState;
 use std::sync::Arc;
 
-pub(crate) mod fenced_executor;
 pub(crate) mod local_executor;
-pub(crate) mod receipt_ledger;
-pub(crate) mod recovery_signer;
-pub(crate) mod resource_registry;
+pub(crate) mod storage;
+mod native_execution;
+// The fenced executor family (receipt ledger, recovery signer, resource
+// registry and execution control) has one owner in packages/client-capability-core;
+// this worker composes that crate instead of keeping parallel local modules.
 pub(crate) mod station_transport;
 pub(crate) mod supervisor;
 pub(crate) mod workspace_choices;
 pub(crate) mod workspace_grants;
 
-pub(crate) use resource_registry::LocalArtifact;
+use client_capability_core::resource_registry::LocalArtifact;
 pub use supervisor::CapabilityWorkerSupervisor;
+
+#[cfg(test)]
+mod tests;
 
 const CANVAS_READINESS_LOCALE_KEY: &str = "agent.errors.canvasSingleAgentNotReady";
 const CANVAS_READINESS_REQUIRED_GATE: &str = "agent-v2-kernel-foundation-e2e";
@@ -43,11 +47,11 @@ pub(crate) fn resolve_local_artifact(
     device_id: &str,
     artifact_ref: &str,
 ) -> Result<LocalArtifact, String> {
-    resource_registry::ResourceRegistry::open(actor_ptid, device_id)?.resolve_artifact(artifact_ref)
+    storage::open_resource_registry(actor_ptid, device_id)?.resolve_artifact(artifact_ref)
 }
 
 #[cfg(test)]
-mod tests {
+mod readiness_tests {
     use super::{enforce_canvas_single_agent_readiness, CANVAS_READINESS_REQUIRED_GATE};
     use crate::error::ErrorCode;
     use serde_json::Value;

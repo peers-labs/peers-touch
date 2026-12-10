@@ -1,4 +1,5 @@
 export const CHAT_MESSAGE_TYPE_TEXT = 1;
+export { compareAgentTaskPlacement, type AgentTaskPlacement } from './agentTaskPlacement.js';
 export { MediaReservation } from './mediaReservation.js';
 export const CHAT_MESSAGE_TYPE_IMAGE = 2;
 export const CHAT_MESSAGE_TYPE_FILE = 3;
@@ -1429,6 +1430,7 @@ export function replyPreviewForChatMessage(
 }
 
 export * from './agentChatCache.js';
+export * from './orderedTurnReading.js';
 export * from './chatStorageProjection.js';
 export * from './storageBatch.js';
 export * from './wireCodec.js';
@@ -1439,3 +1441,5 @@ export * from './attachmentFileType.js';
 export * from './attachmentPreview.js';
 export * from './imagePreviewGeometry.js';
 export * from './chatImageObjectUrlCache.js';
+export * from './originalArtifact.js';
+export * from './originalHtmlPreview.js';

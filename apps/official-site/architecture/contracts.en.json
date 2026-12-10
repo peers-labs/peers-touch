@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/peers-labs/peers-touch",
-      "revision": "9f32b700debdc370f11b7043fd7e1ed93a05a309",
+      "revision": "cf1b76a06b4acba8e1483f928dc9848dbf8d1822",
       "provider": "github",
       "link_mode": "web"
     },
@@ -21,7 +21,8 @@
           "proto",
           "ts",
           "rust",
-          "go"
+          "go",
+          "sdk"
         ],
         "label": "Contract generation",
         "note": "One semantic source generates language-specific artifacts."
@@ -31,7 +32,8 @@
         "focus": [
           "desktop-mobile",
           "portable",
-          "station"
+          "station",
+          "plugin"
         ],
         "label": "Runtime consumers",
         "note": "Bindings are embedded into runtimes, not deployed as a service."
@@ -132,6 +134,25 @@
       ]
     },
     {
+      "id": "sdk",
+      "type": "backend",
+      "label": "Public Provider SDK",
+      "sublabel": "Proto types · Backend · Serve/Client",
+      "tag": "Independent Go module",
+      "pos": [1090, 230],
+      "size": [240, 64],
+      "sources": [{"path": "packages/sdk/go/provider/v1/contract.go", "line": 25, "end_line": 37}]
+    },
+    {
+      "id": "plugin",
+      "type": "external",
+      "label": "Independent Plugin",
+      "sublabel": "SDK dependency; no Station imports",
+      "tag": "Independent consumer build",
+      "pos": [1090, 390],
+      "size": [240, 64]
+    },
+    {
       "id": "desktop-mobile",
       "type": "external",
       "label": "Client Consumers",
@@ -183,7 +204,8 @@
       "wraps": [
         "ts",
         "rust",
-        "go"
+        "go",
+        "sdk"
       ],
       "label": "Generated artifacts",
       "pad": 18
@@ -193,7 +215,8 @@
       "wraps": [
         "desktop-mobile",
         "portable",
-        "station"
+        "station",
+        "plugin"
       ],
       "label": "Runtime consumers",
       "pad": 18
@@ -220,6 +243,20 @@
       "to": "go",
       "variant": "dashed",
       "label": "generates at build time"
+    },
+    {
+      "id": "proto-sdk",
+      "from": "proto",
+      "to": "sdk",
+      "variant": "dashed",
+      "label": "Generate provider_plugin"
+    },
+    {
+      "id": "sdk-plugin",
+      "from": "sdk",
+      "to": "plugin",
+      "variant": "dashed",
+      "label": "Compile into plugin executable"
     },
     {
       "id": "ts-clients",

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -76,6 +77,73 @@ def protected_standard(path: str) -> bool:
         or name.startswith("test_")
         or path.startswith(("tooling/acceptance/", ".github/workflows/"))
         or name in ("gates.yaml", "gates.json")
+    )
+
+
+def embedded_rust_standard(source: bytes) -> bool:
+    """Find test attributes in original Rust code, excluding comments/literals.
+
+    This only discovers protected inputs. Compilation and execution of the
+    complete original assertions remain obligations of the existing runner.
+    """
+    text = source.decode("utf-8")
+    code = []
+    index = 0
+    raw_literal = re.compile(r'(?:b|c)?r(#{0,255})"')
+    character_literal = re.compile(
+        r"(?:b)?'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|.)|[^'\\\n])'"
+    )
+    while index < len(text):
+        if text.startswith("//", index):
+            end = text.find("\n", index)
+            index = len(text) if end < 0 else end
+            code.append(" ")
+        elif text.startswith("/*", index):
+            index += 2
+            depth = 1
+            while index < len(text) and depth:
+                if text.startswith("/*", index):
+                    depth += 1
+                    index += 2
+                elif text.startswith("*/", index):
+                    depth -= 1
+                    index += 2
+                else:
+                    index += 1
+            if depth:
+                raise IntegrationError("INVALID_STANDARD_SOURCE: unclosed Rust comment")
+            code.append(" ")
+        else:
+            raw = raw_literal.match(text, index)
+            character = character_literal.match(text, index)
+            if raw:
+                end = text.find('"' + raw[1], raw.end())
+                if end < 0:
+                    raise IntegrationError("INVALID_STANDARD_SOURCE: unclosed Rust raw literal")
+                index = end + 1 + len(raw[1])
+                code.append(" ")
+            elif text[index] == '"':
+                index += 1
+                while index < len(text):
+                    if text[index] == "\\":
+                        index += 2
+                    elif text[index] == '"':
+                        index += 1
+                        break
+                    else:
+                        index += 1
+                else:
+                    raise IntegrationError("INVALID_STANDARD_SOURCE: unclosed Rust literal")
+                code.append(" ")
+            elif character:
+                index = character.end()
+                code.append(" ")
+            else:
+                code.append(text[index])
+                index += 1
+    return any(
+        re.search(r"\b(?:test|rstest|test_case)\b", attribute)
+        for attribute in re.findall(r"#\s*!?\s*\[([^]]*)\]", "".join(code))
     )
 
 
@@ -177,11 +245,25 @@ def inventory(root: Path, fence: dict) -> dict:
     paths = left | right | changed_files(root, fence["ours"], fence["candidateTree"])
     paths |= changed_files(root, fence["theirs"], fence["candidateTree"])
     entries = []
+    rust_standards = {}
     for path in sorted(paths):
         lost_from = [
             side for side, files in (("ours", ours), ("theirs", theirs))
             if files.get(path) != candidate.get(path) and path in files
         ]
+        standard = protected_standard(path)
+        if path.endswith(".rs") and not standard:
+            for files in (base, ours, theirs, candidate):
+                item = files.get(path)
+                if item is None or item["type"] != "blob":
+                    continue
+                blob = item["object"]
+                if blob not in rust_standards:
+                    original = subprocess.check_output(
+                        ["git", "cat-file", "blob", blob], cwd=root
+                    )
+                    rust_standards[blob] = embedded_rust_standard(original)
+                standard |= rust_standards[blob]
         entry = {
             "path": path, "changedOn": [
                 side for side, files in (("ours", left), ("theirs", right))
@@ -195,7 +277,7 @@ def inventory(root: Path, fence: dict) -> dict:
             "theirsEntry": theirs.get(path), "candidateEntry": candidate.get(path),
             "executable": any(int(files.get(path, {}).get("mode", "0"), 8) & 0o111
                               for files in (base, ours, theirs, candidate)),
-            "differsFrom": lost_from, "standard": protected_standard(path),
+            "differsFrom": lost_from, "standard": standard,
             "ui": ui_source(path), "historicalReversion": False,
         }
         # A blob from the ancestry of the still-new parent reappears in the

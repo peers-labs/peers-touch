@@ -45,6 +45,37 @@ BrowserSession拟保存task/执行设备/账号安全引用/page或tab/观察修
 
 插件package保存源身份、安装版本及组件引用，角色binding/readiness继续复用现有Capability合同；安装、选择、授权、账号、实际目录与运行就绪分别投影。包升级/撤权使相应组件版本/binding失效，snapshot不能继续引用旧有效集。`disabledPluginIds`是宿主选择观察，不是Peers授权字段或执行阻断证明。
 
+## 普通 Browser 接管意图
+
+> Status: proposed；边界见[内嵌 Browser §7](embedded-browser-design.md#7-普通任务接管请求)。
+
+BrowserControlIntent 归原 BrowserSession Owner。intent_id 是调用方去重身份，真实
+tool_call_id/approval_id 由原 ToolDispatch 分配。记录包含 actor/device、conversation/
+session/tab、expected lease version、来源种类、Station 核对的 Turn/attempt/runtime
+snapshot/result consumer、规范摘要、revision、接受/消费期限、状态及真实问题映射。
+retained 来源不含历史 Turn/attempt/问题身份。
+
+状态为 pending、waiting、human、return_confirmation_pending、
+returned_but_undecided、closed 或 reconciliation_required。没有可恢复边界在 60 秒内
+关闭；未知副作用/丢失 host 待核对，不自动转移。每 session 一个未结束意图，另
+保留最近 32 项、最长 24 小时的结束摘要/结果；窗口外 replay_expired，物理删除
+session_expired。RPC 取消不撤销记录，回读返回 revision 和真实 disposition。
+BrowserSession 的单调 intent generation 独立于 receipt 保留窗口。每个规范 intent_id
+包含已观察 generation/随机 nonce，摘要包含 generation；先回读保留的 exact
+receipt，首次新接受才原子推进 generation。不存在 receipt 的旧 generation 明确
+replay_expired，不能修改 generation 重用旧 ID。新请求只接受当前 generation。
+
+direct 介入保存 B/C → Q 的批次、claim fencing、消息/观察来源；Q 的原 continuation
+是唯一后续 emission Owner，B 的冻结结果和 pending directions 保持身份。CLI
+关联保存真实 callback/session custody，不伪造 CLI 工具。retained reservation 从
+接受到 worker 精确归还确认持续有效，暂停会话 successor，不复活旧 Turn。
+最后一个预留释放后，普通新 Send 也不能越过更早 pending FIFO entry；原显式
+优先级命令仍受 live reservation 约束。
+
+B/C → Q 的不可变来源关联保存于原 Q ToolBatch，随该批次保留，不依赖
+BrowserSession 的有限 intent receipt 窗口。原上下文、direction 和 media reader
+只读取并验证这一关联；receipt 过期不能删除尚未消费的来源，也不授予新的页面控制。
+
 ## 成果
 
 复用TaskArtifact / TaskArtifactBlob及事件写入事务。每次新字节产生新的不可变版本ID，逻辑成果ID连接同一文件的版本；历史正文不能通过同一个blob ID的UPDATE改写。
@@ -59,6 +90,9 @@ BrowserSession拟保存task/执行设备/账号安全引用/page或tab/观察修
 成功的设备写入 ToolCall/批次、设备、文件名、非空 UTF-8、size 和
 SHA-256。请求不能混入另一份正文或消息。源 Turn/ToolCall 由原成果推导，
 版本与不可变正文一起写入；单份成果不能用新命令重复制造版本。
+成功的 checked patch 同样可保存其 After 原件；必须核对原始
+`filesystem.patch` 调用、dispatch、fencing token 与成功回执。
+Before、失败或部分失败的调用不能成为已完成文档的来源。
 
 文件名不限定为 `summary.md`。保存支持 Markdown、纯文本、CSV/TSV、
 JSON/JSONL、YAML、TOML、XML 与常见源码文本；原件必须不超过 8 MiB，
@@ -66,8 +100,22 @@ JSON/JSONL、YAML、TOML、XML 与常见源码文本；原件必须不超过 8 M
 并核对调用方提供的类型提示，不能以改名或正文参数替代原件。
 新成果默认沿用原件名；同一逻辑成果的后续文件、人工修改与导出保留各自
 版本的内容类型。正文阅读按该类型分派，解析失败保留原文与错误。
+HTML 版本使用 `text/html`，入口与依赖保存为一个不可变 `resource_bundle`。
+依赖沿原私有 OSS 读取并核对实际字节；只改依赖也产生新版本，相同入口与
+依赖字节不重复制造版本。人工修改读取明确 base 的依赖，新依赖必须先回收，
+不能由预览或保存动作临时读取工作区。版本响应返回其原入口与资源字节，
+脚本执行仍受 reader 的隔离合同限制。读取前核对当前 Topic 与 Agent 归属；
+归属失效时拒绝读取，保留原版本字节。
+客户端以 `version_id` 同时缓存入口与依赖，摘要或数量不匹配时不发布半份内容，
+Session 退出清除两者。文档预览只能消费已核验字节，在隔离 iframe 中展示；
+脚本、表单和外部请求不运行。HTML 完整导出将原入口与全部依赖按捕获路径
+保存为 ZIP；预览的内容净化不能修改原版本或导出的字节。
 再次输入走既有文本附件消费者，导出名保留逻辑成果名和版本身份，
 明确使用 `.txt` 与 `text/plain`，原始正文 bytes 与 SHA-256 不变。
+附件 `source.logical_artifact_version_id` 保留该选定版本，独立于工作区和工具
+快照来源。原版本 Owner 核对原始正文、摘要和源/目标账号权限；同一账号可将
+自己的成果用于另一 Topic，不能因文件名相同而换用另一版本。草稿恢复、发送
+和原生输入保留这一字段，执行时再次核对其原始来源。
 
 版本保存原命令的 `claim_payload_hash` 和创建目标语义。相同账号/幂等键
 重试必须匹配 Topic、规范化目标、base、origin、来源、真实正文摘要和

@@ -23,7 +23,7 @@ tooling/skills/
 | 分组 | 数量 | 导航 |
 | --- | ---: | --- |
 | workflow | 12 | [流程与纪律](./workflow/README.md) |
-| design | 7 | [设计与原型](./design/README.md) |
+| design | 8 | [设计与原型](./design/README.md) |
 | modules | 10 | [九个业务领域及 Desktop 平台指引](./modules/README.md) |
 | quality | 5 | [质量审查](./quality/README.md) |
 | acceptance | 4 | [验收与证据](./acceptance/README.md) |

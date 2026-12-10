@@ -5,7 +5,7 @@
 
 | 用途 | Skill |
 | --- | --- |
-| 产品、架构和执行设计 | [pt-product-design-methodology](./pt-product-design-methodology/SKILL.md)、[pt-architecture-design-methodology](./pt-architecture-design-methodology/SKILL.md)、[pt-architecture-execution-methodology](./pt-architecture-execution-methodology/SKILL.md) |
+| 产品、架构和执行设计 | [pt-product-design-methodology](./pt-product-design-methodology/SKILL.md)、[pt-architecture-design-methodology](./pt-architecture-design-methodology/SKILL.md)、[pt-architecture-execution-methodology](./pt-architecture-execution-methodology/SKILL.md)、[pt-material-atlas](./pt-material-atlas/SKILL.md) |
 | 原型编写 | [pt-prototype-design](./pt-prototype-design/SKILL.md) |
 | 原型同步与实现对齐 | [pt-prototype-sync-guardian](./pt-prototype-sync-guardian/SKILL.md)、[pt-prototype-replica-guard](./pt-prototype-replica-guard/SKILL.md)、[pt-prototype-parity](./pt-prototype-parity/SKILL.md) |
 

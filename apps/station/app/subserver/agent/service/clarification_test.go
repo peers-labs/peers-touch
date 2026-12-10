@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 )
 
@@ -218,10 +220,160 @@ func TestBrowserHandoffLostTabRetainsWaitAndSameOriginReplacement(t *testing.T) 
 		browserHandoff(replaced).TabId != "new-tab" {
 		t.Fatalf("explicit same-task replacement failed: %+v %v", replaced, err)
 	}
+	// The first committed response can be lost before the target worker
+	// confirms it. An exact old-source replay must survive service restart
+	// and another original-session removal without advancing either clock.
+	restarted := NewBrowserSessionService()
+	restarted.SetDB(fixture.db)
+	if err := restarted.Remove(ctx, fixture.actorID, sessionID); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := restarted.Update(ctx, fixture.actorID, request)
+	if err != nil || !proto.Equal(BrowserSessionProto(replay), BrowserSessionProto(replaced)) {
+		t.Fatalf("replacement lost its exact source receipt: %+v %v", replay, err)
+	}
+	for _, change := range []func(*model.UpdateBrowserSessionRequest){
+		func(req *model.UpdateBrowserSessionRequest) { req.TabId = "another-tab" },
+		func(req *model.UpdateBrowserSessionRequest) { req.ReplacementSessionId = sessionID },
+		func(req *model.UpdateBrowserSessionRequest) { req.ExpectedLeaseVersion++ },
+		func(req *model.UpdateBrowserSessionRequest) { req.ReplacementExpectedLeaseVersion++ },
+	} {
+		conflict := proto.Clone(request).(*model.UpdateBrowserSessionRequest)
+		change(conflict)
+		if _, err := restarted.Update(ctx, fixture.actorID, conflict); err == nil {
+			t.Fatal("conflicting replacement replay was accepted")
+		}
+	}
+	if _, err := restarted.Update(ctx, "foreign-actor", request); err == nil {
+		t.Fatal("foreign actor replayed the original replacement")
+	}
 	if _, err := browser.Update(ctx, fixture.actorID, &model.UpdateBrowserSessionRequest{
 		SessionId: sessionID, ControlAction: "takeover", HandoffRequestId: proposal.Calls[0].ToolCallID,
 		TabId: "login-tab"}); err == nil {
 		t.Fatal("old session resumed after replacement")
+	}
+}
+
+func TestBrowserReplacementKeepsTargetClockAndRejectsSupersededReplay(t *testing.T) {
+	fixture, proposal, _, browser, sourceID := browserClarificationFixture(t, "replacement-clock")
+	targetID := "brows-01ARZ3NDEKTSV4RRFFQ69G5FAW"
+	target := persistence.BrowserSession{ID: targetID, ActorPTID: fixture.actorID,
+		ConversationID: proposal.ConversationID, DeviceID: fixture.deviceID,
+		Status: browserStatusActive, Lease: browserLeaseAgent, LeaseVersion: 9,
+		TabsJSON: `[{"tabId":"new-tab","url":"https://fixture.invalid/login"}]`}
+	if err := fixture.db.Create(&target).Error; err != nil {
+		t.Fatal(err)
+	}
+	request := &model.UpdateBrowserSessionRequest{SessionId: sourceID, ControlAction: "replace",
+		HandoffRequestId: proposal.Calls[0].ToolCallID, ReplacementSessionId: targetID,
+		TabId: "new-tab", ReplacementExpectedLeaseVersion: 9}
+	replaced, err := browser.Update(context.Background(), fixture.actorID, request)
+	if err != nil || replaced.LeaseVersion != 10 {
+		t.Fatalf("replacement reset the target clock: %+v %v", replaced, err)
+	}
+	if _, err := browser.Update(context.Background(), fixture.actorID, &model.UpdateBrowserSessionRequest{
+		SessionId: targetID, ControlAction: "return", HandoffRequestId: request.HandoffRequestId,
+		TabId: "new-tab", ExpectedLeaseVersion: 10,
+		Tabs: []*model.BrowserTab{{TabId: "new-tab", Url: "https://fixture.invalid/home", Generation: 7}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := browser.Update(context.Background(), fixture.actorID, request); err == nil {
+		t.Fatal("superseded replacement restored a previous human lease")
+	}
+}
+
+func TestBrowserReplacementUsesImmutableClocksExactlyOnce(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		source uint64
+		target uint64
+		same   bool
+		reject bool
+	}{
+		{"source-higher", 2, 1, false, false},
+		{"equal", 2, 2, false, false},
+		{"same-session", 2, 2, true, false},
+		{"source-exhausted", ^uint64(0), 1, false, true},
+		{"target-exhausted", 1, ^uint64(0), false, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture, proposal, _, browser, sourceID := browserClarificationFixture(t, "immutable-clock")
+			ctx := context.Background()
+			if test.source > uint64(^uint64(0)>>1) || test.target > uint64(^uint64(0)>>1) {
+				// SQLite's INTEGER is signed. Exercise the exact checked owner
+				// arithmetic rather than claiming a uint64 SQL scheduling test.
+				if _, err := nextBrowserControlLeaseVersion(test.source, test.target); err == nil {
+					t.Fatal("exhausted version was accepted")
+				}
+				return
+			}
+			if err := fixture.db.Model(&persistence.BrowserSession{}).Where("id = ?", sourceID).
+				Update("lease_version", test.source).Error; err != nil {
+				t.Fatal(err)
+			}
+			targetID, tabID := sourceID, "login-tab"
+			if !test.same {
+				targetID, tabID = "brows-01ARZ3NDEKTSV4RRFFQ69G5FB1", "new-tab"
+				if err := fixture.db.Create(&persistence.BrowserSession{
+					ID: targetID, ActorPTID: fixture.actorID, ConversationID: proposal.ConversationID,
+					DeviceID: fixture.deviceID, Engine: "fixture", Status: browserStatusActive,
+					Lease: browserLeaseAgent, LeaseVersion: test.target,
+					TabsJSON: `[{"tabId":"new-tab","generation":1,"url":"https://fixture.invalid/login"}]`,
+				}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			request := &model.UpdateBrowserSessionRequest{
+				SessionId: sourceID, ControlAction: "replace", TabId: tabID,
+				HandoffRequestId: proposal.Calls[0].ToolCallID, ExpectedLeaseVersion: test.source,
+				ReplacementSessionId: targetID, ReplacementExpectedLeaseVersion: test.target,
+			}
+			result, err := browser.Update(ctx, fixture.actorID, request)
+			expected := max(test.source, test.target) + 1
+			if err != nil || result.LeaseVersion != expected || result.ID != targetID {
+				t.Fatalf("first CAS = %+v, %v; want exact version %d", result, err, expected)
+			}
+			replay, err := browser.Update(ctx, fixture.actorID, request)
+			if err != nil || replay.LeaseVersion != expected || replay.ID != targetID {
+				t.Fatalf("replay advanced or changed target: %+v %v", replay, err)
+			}
+		})
+	}
+}
+
+func TestBrowserControlReceiptRetentionAndClosedSourceExpiry(t *testing.T) {
+	fixture, _, _, browser, sessionID := browserClarificationFixture(t, "receipt-retention")
+	now := time.Now().UTC()
+	browser.now = func() time.Time { return now }
+	var source persistence.BrowserSession
+	if err := fixture.db.First(&source, "id = ?", sessionID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var receipts []*model.BrowserControlReceipt
+	for i := 0; i < browserControlReceiptLimit+1; i++ {
+		receipts = append(receipts, &model.BrowserControlReceipt{SourceSessionId: sessionID,
+			ExpectedLeaseVersion: uint64(i), CommittedAt: timestamppb.New(now)})
+	}
+	if err := fixture.db.Transaction(func(tx *gorm.DB) error {
+		return persistBrowserControlReceiptsTx(tx, &source, receipts)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := browserControlReceipts(&source, now)
+	if err != nil || len(kept) != browserControlReceiptLimit || kept[0].ExpectedLeaseVersion != 1 {
+		t.Fatalf("receipt inventory was not bounded: %+v %v", kept, err)
+	}
+	if err := fixture.db.Model(&source).Updates(map[string]interface{}{
+		"status": browserStatusClosed, "handoff_request_id": "", "handoff_json": "",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(browserControlReceiptLifetime)
+	rows, err := browser.Reconcile(context.Background(), fixture.actorID,
+		&model.ReconcileBrowserSessionsRequest{DeviceId: fixture.deviceID})
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("expired closed source was retained: %+v %v", rows, err)
 	}
 }
 

@@ -4,6 +4,8 @@ package peers_touch.model.agent.v1;
 
 import "google/protobuf/timestamp.proto";
 import "domain/agent/terminal_session.proto";
+import "domain/agent/execution_selection.proto";
+import "domain/agent/hook.proto";
 
 option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model;model";
 
@@ -71,6 +73,24 @@ message ToolArtifactSource {
   ToolArtifactRole role = 9;
 }
 
+// Original native observation and execution location, independent of tool
+// permission proposals. A captured output never invents a device dispatch.
+message NativeArtifactSource {
+  string conversation_id = 1;
+  string turn_id = 2;
+  string attempt_id = 3;
+  NativeExecutionLocation execution_location = 4;
+  string native_thread_id = 5;
+  string native_turn_id = 6;
+  string native_item_id = 7;
+  uint64 original_event_seq = 8;
+  string original_item_sha256 = 9;
+  string output_reference = 10;
+  ToolArtifactRole role = 11;
+  // Nonzero only for a late capture. The producing event remains immutable.
+  uint64 producing_event_seq = 12;
+}
+
 // Display/model content from the original tool result. A resource reference
 // resolves only through its matching TurnArtifact and authorized byte reader.
 message ToolResultResource {
@@ -100,6 +120,28 @@ message TurnArtifactLocator {
   string station_object_ref = 3;
 }
 
+// A captured resource in one immutable HTML bundle. path is relative to that
+// bundle's project root; it is not permission to read a filesystem path.
+message ArtifactResource {
+  string path = 1;
+  string name = 2;
+  string mime_type = 3;
+  uint64 size = 4;
+  string sha256 = 5;
+  string station_object_ref = 6;
+}
+
+message ArtifactResourceBundle {
+  string entry_path = 1;
+  string sha256 = 2;
+  repeated ArtifactResource resources = 3;
+}
+
+message ArtifactResourceBody {
+  ArtifactResource resource = 1;
+  bytes body = 2;
+}
+
 message TurnArtifact {
   string artifact_id = 1;
   string turn_id = 2;
@@ -124,6 +166,8 @@ message TurnArtifact {
   BrowserArtifactSource browser_source = 17;
   string conversation_id = 18;
   ToolArtifactSource tool_source = 19;
+  NativeArtifactSource native_source = 20;
+  ArtifactResourceBundle resource_bundle = 21;
 }
 
 message ListTurnArtifactsRequest {
@@ -133,6 +177,18 @@ message ListTurnArtifactsRequest {
 
 message ListTurnArtifactsResponse {
   repeated TurnArtifact artifacts = 1;
+}
+
+message RetryNativeArtifactCaptureRequest {
+  string conversation_id = 1;
+  string turn_id = 2;
+  string attempt_id = 3;
+  uint64 original_event_seq = 4;
+}
+
+message RetryNativeArtifactCaptureResponse {
+  repeated TurnArtifact artifacts = 1;
+  bool pending = 2;
 }
 
 message GetTurnArtifactRequest {
@@ -260,6 +316,7 @@ message ArtifactVersion {
   string source_tool_call_id = 16;
   // Original settled file whose authorized bytes supplied this version.
   string source_turn_artifact_id = 17;
+  ArtifactResourceBundle resource_bundle = 18;
 }
 
 message ArtifactFeedback {
@@ -368,6 +425,7 @@ message GetArtifactVersionBodyRequest {
 message GetArtifactVersionBodyResponse {
   ArtifactVersion version = 1;
   string body = 2;
+  repeated ArtifactResourceBody resources = 3;
 }
 
 message SubmitArtifactFeedbackRequest {
@@ -556,6 +614,7 @@ message Conversation {
   // task owns a conversation (TaskRun.canonical_conversation_id is the
   // reverse link); empty only before the first admitted Turn.
   string task_id = 19;
+  ExecutionSelection execution_selection = 20;
 }
 
 // AgentThread is a durable sub-conversation forked from a source message
@@ -624,6 +683,18 @@ message Agent {
   // Typed AgentDefinition prompt layers. Display metadata never substitutes for these fields.
   string identity_prompt = 15;
   string agent_config_prompt = 16;
+  // Station-owned product identity; ordinary Create/Update cannot set this.
+  string builtin_key = 17;
+  // Version of the product-maintained core, independent of personal settings.
+  uint64 core_revision = 18;
+}
+
+// The authenticated subject is the owner. No caller-supplied actor or definition.
+message EnsurePersonalAssistantRequest {}
+
+message EnsurePersonalAssistantResponse {
+  Agent agent = 1;
+  bool created = 2;
 }
 
 message ListAgentsRequest {
@@ -842,6 +913,7 @@ message ExecuteTurnRequest {
   RuntimeBudget requested_budget = 24;
   TurnAdmissionIntent admission_intent = 25;
   TerminalProcessSource process_source = 26;
+  ExecutionSelection execution_selection = 27;
 }
 
 message ExecuteTurnResponse {
@@ -998,6 +1070,7 @@ message CreateConversationRequest {
   optional string description = 3;
   optional string model_name = 4;
   optional string provider_id = 5;
+  ExecutionSelection execution_selection = 6;
 }
 
 message CreateConversationResponse {
@@ -1015,6 +1088,8 @@ message UpdateConversationRequest {
   // When present, provider_id and model_name replace the Topic override together.
   // Empty values clear the override and restore Settings default inheritance.
   optional string provider_id = 8;
+  // Replaces the next-Turn selection under the same Conversation version CAS.
+  ExecutionSelection execution_selection = 9;
 }
 
 message UpdateConversationResponse {
@@ -1038,6 +1113,17 @@ message RestoreConversationRequest {
 
 message RestoreConversationResponse {
   Conversation conversation = 1;
+}
+
+// Original Conversation deletion owner validates every exact revision before
+// cleanup and commits the entire batch together.
+message ConversationDeletionTarget {
+  string conversation_id = 1;
+  uint64 expected_version = 2;
+}
+
+message DeleteConversationsRequest {
+  repeated ConversationDeletionTarget targets = 1;
 }
 
 // ============================================================================
@@ -1186,6 +1272,8 @@ enum ToolExecutionOwner {
   TOOL_EXECUTION_OWNER_UNSPECIFIED = 0;
   TOOL_EXECUTION_OWNER_STATION = 1;
   TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY = 2;
+  // Permission is governed by Station; the original CLI executes its tool.
+  TOOL_EXECUTION_OWNER_NATIVE_AGENT = 3;
 }
 
 enum ToolCallStatus {
@@ -1226,6 +1314,7 @@ enum CapabilityPermissionKind {
   CAPABILITY_PERMISSION_KIND_MICROPHONE = 4;
   CAPABILITY_PERMISSION_KIND_NOTIFICATIONS = 5;
   CAPABILITY_PERMISSION_KIND_SCREEN_CAPTURE = 6;
+  CAPABILITY_PERMISSION_KIND_SHARE = 7;
 }
 
 message AgentDefinition {
@@ -1256,6 +1345,43 @@ message ConversationRuntimeBinding {
   ExternalRuntimeBindingState state = 11;
   string last_error_code = 12;
   google.protobuf.Timestamp updated_at = 13;
+  ExecutionSelection execution_selection = 14;
+  // Native slots are owned by this Conversation. The scalar fields above
+  // project the currently activated runtime, not the next-turn preference.
+  repeated ConversationNativeRuntimeBinding native_bindings = 15;
+  string active_native_binding_key = 16;
+  uint64 activation_epoch = 17;
+}
+
+message ConversationNativeRuntimeBinding {
+  // Record UUID + target + configuration revision; model labels are not keys.
+  string binding_key = 1;
+  RuntimeSnapshot runtime_snapshot = 2;
+  string runtime_home_ref = 3;
+  ExternalRuntimeBindingState state = 4;
+  string last_error_code = 5;
+  string source_attempt_id = 6;
+  google.protobuf.Timestamp bound_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+  // Actual filesystem owner, independent of the configured target label.
+  NativeExecutionLocation execution_location = 9;
+  string location_source_attempt_id = 10;
+}
+
+enum NativeExecutionLocationKind {
+  NATIVE_EXECUTION_LOCATION_KIND_UNSPECIFIED = 0;
+  NATIVE_EXECUTION_LOCATION_KIND_STATION_PRIVATE = 1;
+  NATIVE_EXECUTION_LOCATION_KIND_DESKTOP_DEVICE = 2;
+  NATIVE_EXECUTION_LOCATION_KIND_WORKSPACE_SANDBOX = 3;
+}
+
+// A durable location identity, never a caller-supplied filesystem locator.
+// Lease expiry and capability revisions remain in the original Turn authority.
+message NativeExecutionLocation {
+  NativeExecutionLocationKind kind = 1;
+  string sandbox_ref = 2;
+  string device_id = 3;
+  string resource_integrity_hash = 4;
 }
 
 message RuntimeCapability {
@@ -1327,6 +1453,11 @@ message RuntimeSnapshot {
   string thinking_mode = 10;
   RuntimeBudget budget = 11;
   ToolApprovalRecoverySnapshot tool_approval_recovery = 12;
+  string provider_record_id = 13;
+  string provider_adapter_version = 14;
+  string provider_runtime_kind = 15;
+  ExecutionSelection execution_selection = 16;
+  AgentHookSnapshot hook_snapshot = 17;
 }
 
 // Original decision lineage and attempt-scoped restrictions, never an execution
@@ -1380,6 +1511,10 @@ message AgentAttachmentSource {
   uint32 end_line = 6;
   // Original immutable TurnArtifact for BEFORE/AFTER; empty for workspace input.
   string source_artifact_id = 7;
+  // Exact immutable LogicalArtifact version whose complete bytes were captured.
+  // Mutually exclusive with workspace paths, sides, Git/tool sources and ranges.
+  // Attachment admission verifies the original owned version, not its latest tip.
+  string logical_artifact_version_id = 8;
 }
 
 message AgentAttachmentRef {
@@ -1444,6 +1579,11 @@ message TurnQueueEntry {
   // Pinned client capability lease/snapshot authorized for this exact queued Turn.
   string client_capability_session_id = 12;
   uint64 revision = 13;
+  // Full committed request; immutable admission identities remain owner-bound.
+  ExecuteTurnRequest request_snapshot = 14;
+  // Original admission error classification; pending input remains editable.
+  string admission_error_code = 15;
+  string admission_error_locale_key = 16;
 }
 
 message TurnAdmission {
@@ -1598,6 +1738,15 @@ message ReceiptRecoveryScopePayload {
   bytes nonce = 14;
 }
 
+// Private invocation data supplied by the original Hook owner. Tool arguments
+// retain their authored schema. Command input goes to stdin; HTTP input travels
+// as JSON metadata with hook_run_id as the external idempotency key.
+message AgentHookToolInput {
+  string hook_run_id = 1;
+  string action_kind = 2;
+  bytes payload_json = 3;
+}
+
 message ClientCapabilityRequest {
   string request_id = 1;
   string turn_id = 2;
@@ -1636,6 +1785,7 @@ message ClientCapabilityRequest {
   // Station binds this before signing a browser dispatch. A command admitted
   // before a takeover cannot execute after that control generation retires.
   uint64 browser_lease_version = 29;
+  AgentHookToolInput hook_input = 30;
 }
 
 enum ClientCapabilityReceiptStatus {
@@ -1695,6 +1845,9 @@ message ClientCapabilityReceipt {
   string tool_batch_id = 20;
   ReceiptRecoveryProof recovery_proof = 21;
   repeated TurnArtifact artifacts = 22;
+  // Original device ledger's effect-start latch. PREPARED and failures before
+  // execution leave this false; terminal replay preserves the original value.
+  bool execution_started = 23;
 }
 
 enum ClientCapabilityCommandDomain {
@@ -1709,6 +1862,8 @@ enum ClientCapabilityCommandDomain {
   CLIENT_CAPABILITY_COMMAND_DOMAIN_TAKE_OVER_OPERATION = 8;
   CLIENT_CAPABILITY_COMMAND_DOMAIN_TAKE_OVER_CLEANUP = 9;
   CLIENT_CAPABILITY_COMMAND_DOMAIN_DECLARED_RESOURCE_GRANTS = 10;
+  CLIENT_CAPABILITY_COMMAND_DOMAIN_REQUEST_BROWSER_HANDOFF = 11;
+  CLIENT_CAPABILITY_COMMAND_DOMAIN_CONFIRM_BROWSER_HANDOFF_CONTROL = 12;
 }
 
 message ClientCapabilityCommandProof {
@@ -1812,6 +1967,8 @@ message PullClientCapabilityRequestsRequest {
   repeated ClientCapabilityExecutionState executions = 6;
   // Original TerminalSession resource observations; covered by command_proof.
   repeated TerminalProcessObservation process_observations = 7;
+  // Transient pipes of original native TurnAttempts, covered by command_proof.
+  repeated NativeRuntimePipeObservation native_runtime_pipes = 8;
 }
 
 message ClientCapabilityExecutionState {
@@ -1822,6 +1979,9 @@ message ClientCapabilityExecutionState {
   string payload_hash = 5;
   uint64 stdout_total_bytes = 6;
   uint64 stderr_total_bytes = 7;
+  // The original Hook execution thread has joined after terminal receipt and
+  // resource cleanup. Reported through the same device-signed pull.
+  bool execution_joined = 8;
 }
 
 message ClientCapabilityExecutionControl {
@@ -1836,6 +1996,33 @@ message PullClientCapabilityRequestsResponse {
   ClientCapabilityCommandErrorCode error_code = 3;
   repeated ClientCapabilityExecutionControl execution_controls = 4;
   repeated TerminalProcessControl process_controls = 5;
+  repeated NativeRuntimePipeFrame native_runtime_pipes = 6;
+}
+
+// These bytes carry the location-local native helper protocol. They are not
+// ToolCalls, executable argv, filesystem locators or persistent task state.
+message NativeRuntimePipeObservation {
+  string pipe_id = 1;
+  uint64 input_ack = 2;
+  uint64 output_sequence = 3;
+  bytes output = 4;
+  bool exited = 5;
+  sint32 exit_code = 6;
+  bool failed = 7;
+}
+
+message NativeRuntimePipeFrame {
+  string pipe_id = 1;
+  string agent_id = 2;
+  string conversation_id = 3;
+  string attempt_id = 4;
+  string lease_id = 5;
+  repeated ClientResourceRef resources = 6;
+  uint64 input_sequence = 7;
+  bytes input = 8;
+  bool input_closed = 9;
+  uint64 output_ack = 10;
+  bool stop_requested = 11;
 }
 
 // Declares the opaque workspace resource grants the local capability worker
@@ -1942,6 +2129,8 @@ message ToolCall {
   google.protobuf.Timestamp reconciliation_deadline = 42;
   uint64 capability_lease_revision = 43;
   string receipt_recovery_credential_id = 44;
+  // Original PermissionRequest Hook context, bound to this approval.
+  string approval_context = 45;
 }
 
 message TurnUsage {
@@ -2032,6 +2221,7 @@ message TurnDiagnosticToolFact {
   // Explicit owner decision to end handling without resolving the unknown
   // physical outcome. Original ToolCall/Attempt terminal facts remain intact.
   google.protobuf.Timestamp unknown_receipt_abandoned_at = 39;
+  string approval_context = 40;
 }
 
 message TurnDiagnosticReplay {
@@ -2094,6 +2284,9 @@ message ListQueuedTurnsResponse {
   repeated TurnQueueEntry entries = 1;
   uint32 queue_capacity = 2;
   uint64 conversation_version = 3;
+  bool paused = 4;
+  string pending_control_command_id = 5;
+  string run_next_queue_entry_id = 6;
 }
 
 message CancelQueuedTurnRequest {
@@ -2116,6 +2309,9 @@ message EditQueuedTurnRequest {
   string idempotency_key = 4;
   uint64 expected_entry_revision = 5;
   uint64 expected_conversation_version = 6;
+  // Absent means text-only edit. Present replaces editable request fields;
+  // immutable admission, thread, process and capability identities must match.
+  ExecuteTurnRequest request_snapshot = 7;
 }
 
 message EditQueuedTurnResponse {
@@ -2124,13 +2320,84 @@ message EditQueuedTurnResponse {
   bool replayed = 3;
 }
 
+enum TurnQueueControlAction {
+  TURN_QUEUE_CONTROL_ACTION_UNSPECIFIED = 0;
+  TURN_QUEUE_CONTROL_ACTION_PAUSE = 1;
+  TURN_QUEUE_CONTROL_ACTION_RESUME = 2;
+  TURN_QUEUE_CONTROL_ACTION_REORDER = 3;
+  TURN_QUEUE_CONTROL_ACTION_RUN_NOW = 4;
+  TURN_QUEUE_CONTROL_ACTION_STOP_CURRENT = 5;
+  TURN_QUEUE_CONTROL_ACTION_STOP_ALL = 6;
+}
+
+message ControlTurnQueueRequest {
+  string conversation_id = 1;
+  string idempotency_key = 2;
+  uint64 expected_conversation_version = 3;
+  TurnQueueControlAction action = 4;
+  string queue_entry_id = 5;
+  uint64 expected_entry_revision = 6;
+  repeated string ordered_queue_entry_ids = 7;
+  // Exact observed Turn; never resolved from the current UI selection later.
+  string current_turn_id = 8;
+}
+
+enum TurnQueueControlStatus {
+  TURN_QUEUE_CONTROL_STATUS_UNSPECIFIED = 0;
+  TURN_QUEUE_CONTROL_STATUS_PENDING = 1;
+  TURN_QUEUE_CONTROL_STATUS_APPLIED = 2;
+}
+
+message ControlTurnQueueResponse {
+  string command_id = 1;
+  TurnQueueControlStatus status = 2;
+  ListQueuedTurnsResponse queue = 3;
+  string stopped_turn_id = 4;
+  string stopped_turn_status = 5;
+  bool replayed = 6;
+}
+
+// Internal persisted barrier; consumed by the original admission worker.
+message TurnQueueControlBarrier {
+  string command_id = 1;
+  ControlTurnQueueRequest request = 2;
+  bool previous_paused = 3;
+}
+
+message ResolveTurnAdmissionRequest {
+  string conversation_id = 1;
+  string client_idempotency_key = 2;
+}
+message ResolveTurnAdmissionResponse {
+  TurnAdmission admission = 1;
+}
+
 message CancelTurnRequest {
   string turn_id = 1;
   string idempotency_key = 2;
+  // Present only when cancelling a retained original native attempt.
+  // An incomplete expectation must reject rather than cancel the current Turn.
+  CancelTurnExpectedAttempt expected_attempt = 3;
+}
+
+message CancelTurnExpectedAttempt {
+  string conversation_id = 1;
+  string attempt_id = 2;
+}
+
+enum TurnCancellationDisposition {
+  TURN_CANCELLATION_DISPOSITION_UNSPECIFIED = 0;
+  TURN_CANCELLATION_DISPOSITION_CANCELLED = 1;
+  TURN_CANCELLATION_DISPOSITION_UNCHANGED = 2;
+  TURN_CANCELLATION_DISPOSITION_UNKNOWN_RECEIPT_ABANDONED = 3;
 }
 
 message CancelTurnResponse {
   AgentTurn turn = 1;
+  string attempt_id = 2;
+  TurnCancellationDisposition disposition = 3;
+  // Original durable TurnEvent.EventSeq, never an echoed client value.
+  int64 cancellation_event_seq = 4;
 }
 
 message RetryTurnRequest {
@@ -2210,6 +2477,9 @@ message ResetConversationRuntimeRequest {
   uint64 expected_conversation_version = 2;
   string client_idempotency_key = 3;
   bool destructive_confirmed = 4;
+  // Optional exact slot from the owned Conversation projection. Empty resets
+  // the currently activated runtime; another slot does not change selection.
+  string native_binding_key = 5;
 }
 
 message ResetConversationRuntimeResponse {
@@ -2323,6 +2593,18 @@ enum ScheduledJobScheduleKind {
   SCHEDULED_JOB_SCHEDULE_KIND_ONCE = 3;
 }
 
+enum ScheduledJobConversationMode {
+  SCHEDULED_JOB_CONVERSATION_MODE_UNSPECIFIED = 0;
+  SCHEDULED_JOB_CONVERSATION_MODE_ATTACH_EXISTING = 1;
+  SCHEDULED_JOB_CONVERSATION_MODE_DEDICATED = 2;
+}
+
+enum ScheduledJobOrigin {
+  SCHEDULED_JOB_ORIGIN_UNSPECIFIED = 0;
+  SCHEDULED_JOB_ORIGIN_MANUAL = 1;
+  SCHEDULED_JOB_ORIGIN_AGENT = 2;
+}
+
 message ScheduledRuntimeOverride {
   optional string model = 1;
   optional string provider = 2;
@@ -2348,7 +2630,7 @@ message ScheduledJob {
   ScheduledRuntimeOverride runtime_override = 10;
   bool delete_after_run = 11;
   bool enabled = 12;
-  // Dedicated conversation that owns every turn triggered by this job.
+  // Owned existing or dedicated conversation containing every triggered turn.
   string conversation_id = 13;
   google.protobuf.Timestamp next_due_at = 14;
   google.protobuf.Timestamp last_run_at = 15;
@@ -2357,6 +2639,9 @@ message ScheduledJob {
   google.protobuf.Timestamp created_at = 18;
   google.protobuf.Timestamp updated_at = 19;
   uint64 revision = 20;
+  optional ScheduledJobOrigin origin = 22;
+  // Read-only projection of the original capability/workspace owner.
+  NativeExecutionLocation execution_location = 23;
 }
 
 enum ScheduledJobRunStatus {
@@ -2365,6 +2650,12 @@ enum ScheduledJobRunStatus {
   SCHEDULED_JOB_RUN_STATUS_RUNNING = 2;
   SCHEDULED_JOB_RUN_STATUS_SUCCESS = 3;
   SCHEDULED_JOB_RUN_STATUS_FAILED = 4;
+}
+
+enum ScheduledJobPendingReason {
+  SCHEDULED_JOB_PENDING_REASON_UNSPECIFIED = 0;
+  SCHEDULED_JOB_PENDING_REASON_CONVERSATION_BUSY = 1;
+  SCHEDULED_JOB_PENDING_REASON_DEVICE_OFFLINE = 2;
 }
 
 message ScheduledJobRun {
@@ -2381,6 +2672,8 @@ message ScheduledJobRun {
   google.protobuf.Timestamp started_at = 10;
   google.protobuf.Timestamp finished_at = 11;
   int64 duration_ms = 12;
+  ScheduledJobPendingReason pending_reason = 13;
+  google.protobuf.Timestamp created_at = 14;
 }
 
 message CreateScheduledJobRequest {
@@ -2397,6 +2690,11 @@ message CreateScheduledJobRequest {
   bool delete_after_run = 11;
   bool enabled = 12;
   string idempotency_key = 9;
+  // Omitted/UNSPECIFIED retains the existing dedicated-conversation behavior.
+  optional ScheduledJobConversationMode conversation_mode = 14;
+  optional string target_conversation_id = 15;
+  // Current signed client session, verified by Station. Never an executor override.
+  optional string client_capability_session_id = 16;
 }
 
 message CreateScheduledJobResponse {
@@ -2437,10 +2735,21 @@ message DeleteScheduledJobResponse {
 message ListScheduledJobsRequest {
   string agent_id = 1;
   bool include_paused = 2;
+  int32 page = 3;
+  int32 page_size = 4;
 }
 
 message ListScheduledJobsResponse {
   repeated ScheduledJob jobs = 1;
+  int32 next_page = 2;
+}
+
+message GetScheduledJobRequest {
+  string job_id = 1;
+}
+
+message GetScheduledJobResponse {
+  ScheduledJob job = 1;
 }
 
 message ToggleScheduledJobRequest {
@@ -2464,10 +2773,13 @@ message TriggerScheduledJobResponse {
 message ListScheduledJobRunsRequest {
   string job_id = 1;
   int32 limit = 2;
+  int32 page = 3;
+  int32 page_size = 4;
 }
 
 message ListScheduledJobRunsResponse {
   repeated ScheduledJobRun runs = 1;
+  int32 next_page = 2;
 }
 
 // Quick one-shot completion used by in-product assist surfaces. Proto-first

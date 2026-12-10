@@ -13,7 +13,32 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service"
 	coreauth "github.com/peers-labs/peers-touch/station/frame/core/auth"
+	"google.golang.org/protobuf/proto"
 )
+
+func TestRevisionConversationPreservesIndependentExecutionSelection(t *testing.T) {
+	for _, selection := range []*model.ExecutionSelection{
+		nil,
+		{Kind: model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_MODEL, RecordId: "model-record", ModelId: "model"},
+		{Kind: model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_CLI, RecordId: "cli-record", TargetId: "native-target"},
+	} {
+		t.Run(selection.GetKind().String(), func(t *testing.T) {
+			conversation := &domain.Conversation{
+				ConversationID: "conversation-1", ExecutionSelection: selection,
+			}
+			response := revisionConversationToProto(conversation)
+			if !proto.Equal(response.GetExecutionSelection(), selection) {
+				t.Fatal("revision response lost the authoritative execution selection")
+			}
+			if selection != nil {
+				response.ExecutionSelection.RecordId = "response-only"
+				if selection.RecordId == "response-only" {
+					t.Fatal("response mutation changed the domain execution selection")
+				}
+			}
+		})
+	}
+}
 
 func TestMessagesToJSONIncludesPersistedAttachments(t *testing.T) {
 	attachments := json.RawMessage(`[{"attachment_id":"attachment-1","object_ref":"oss:cas/01/object","mime_type":"image/png","size_bytes":8,"checksum":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","filename":"image.png","authorization_scope":"conversation:conversation-1"}]`)
@@ -284,7 +309,7 @@ func (r *queueCancellationStreamResponse) Flush() error {
 
 func TestTurnReplayTailsEventlessQueuedCancellation(t *testing.T) {
 	db := openTurnHandlerTestDB(t, t.Name())
-	if err := db.AutoMigrate(&persistence.TurnAttempt{}, &persistence.TurnEvent{}, &persistence.ToolCall{}); err != nil {
+	if err := db.AutoMigrate(&persistence.TurnAttempt{}, &persistence.TurnEvent{}, &persistence.ToolCall{}, &persistence.RevisionCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
