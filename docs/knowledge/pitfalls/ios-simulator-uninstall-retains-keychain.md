@@ -4,6 +4,8 @@ title: iOS Simulator uninstall does not clear Keychain
 status: active
 owns:
   - tooling/acceptance/provisioners/mobile_simulator.py
+  - tooling/acceptance/provisioners/native_tauri_embedded_webdriver.py
+  - tooling/acceptance/tests/test_native_preset_actor_identity.py
   - tooling/acceptance/tests/test_mobile_simulator_provisioner.py
   - tooling/acceptance/gates/mobile/simulator_social_e2e.py
   - tooling/acceptance/gates/mobile/simulator_settings_e2e.py
@@ -102,6 +104,17 @@ retained storage as fresh.
   rule. Desktop identity files and Mobile imports consume the original preset
   Actor fixture; a new Desktop storage directory does not authorize a new seed.
   Gate-specific actor bindings must match the retained device's actual actor.
+- Native Desktop fixture preparation also reuses the original Station/Actor
+  identity. A disposable Station reset removes enrollment authority; it does
+  not authorize a new random seed in the next temporary Desktop directory.
+  Resolve the protected preset fixture after reset and before launch, then copy
+  it into each client's owned identity directory. Same-actor clients copy the
+  same seed. Register cleanup before copying and preserve the machine fixture.
+  Otherwise one Desktop registration replaces the expected test identity and
+  blocks later iOS preparation. The observed Bob enrollment at
+  `2026-12-09T10:28:51.927651Z` matched that run's Desktop login and differed from
+  the retained fixture. Identity mismatch remains a failure; do not replace
+  metadata or import another seed to silence it.
 - Same-Station private Social must prepare both native recovery pools before
   the first publication Scenario. Reuse the original cross-Station Desktop
   recovery preparation and the Mobile backup fixture once at Suite scope.
@@ -176,6 +189,7 @@ The search must return no matches.
 PATH="$PWD/.local/acceptance/python-venv/bin:$PATH" \
   python3 -m unittest \
   tooling.acceptance.tests.test_mobile_simulator_provisioner \
+  tooling.acceptance.tests.test_native_preset_actor_identity \
   tooling.acceptance.gates.mobile.messaging_journey_test \
   tooling.acceptance.gates.station_access.provisioning_contract_test \
   tooling.acceptance.gates.station_access.scope_isolation_e2e_test

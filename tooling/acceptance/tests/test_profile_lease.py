@@ -95,6 +95,47 @@ class NativeConsoleRecoveryTests(unittest.TestCase):
             NativeConsoleLease.recover_orphaned(reference)
         self.assertEqual(self.path.read_bytes(), before)
 
+    def test_recovery_closes_only_registered_exited_actors(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan()
+        child = subprocess.run(
+            [sys.executable, "-c", "import os; print(os.getpid())"],
+            capture_output=True, text=True, check=True, timeout=10,
+        )
+        actor_pid = int(child.stdout)
+        record = json.loads(self.path.read_text())
+        actors = {"registered-child": {"pid": actor_pid}}
+        self.path.write_text(json.dumps({**record, "actors": actors}))
+        recovered = NativeConsoleLease.recover_orphaned(reference)
+        self.assertEqual(recovered["actors"], {})
+        self.assertEqual(recovered["recovery"]["exitedActors"], actors)
+        NativeConsoleLease.require_cleaned(reference)
+
+    def test_recovery_refuses_live_unknown_and_pending_bindings(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan()
+        original = json.loads(self.path.read_text())
+        for binding in (
+            {"pid": os.getpid()}, {"pid": None}, {"pid": True},
+            {"pid": -1}, {"pid": 1, "unknown": True}, None,
+        ):
+            with self.subTest(binding=binding):
+                record = {**original, "actors": {"child": binding}}
+                self.path.write_text(json.dumps(record))
+                before = self.path.read_bytes()
+                with self.assertRaises(ProfileLeaseUnavailable):
+                    NativeConsoleLease.recover_orphaned(reference)
+                self.assertEqual(self.path.read_bytes(), before)
+                with self.assertRaises(ProfileLeaseUnavailable):
+                    NativeConsoleLease.require_cleaned(reference)
+
+    def test_cleaned_readback_refuses_changed_reference(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan()
+        NativeConsoleLease.recover_orphaned(reference)
+        with self.assertRaises(ProfileLeaseUnavailable):
+            NativeConsoleLease.require_cleaned({**reference, "leaseId": "foreign"})
+
     def test_recovery_rejects_reference_drift_unknown_state_and_missing_actors(self) -> None:
         from tooling.acceptance.core.lease import NativeConsoleLease
         reference = self.orphan()

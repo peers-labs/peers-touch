@@ -79,7 +79,7 @@ func ResolveEffectiveProviderModels(
 		}
 
 		persistedModel := persistedByID[catalogModel.ID]
-		capabilities, err := resolveModelCapabilityFacts(catalogModel, persistedModel)
+		capabilities, err := resolveModelCapabilityFacts(provider.ID, catalogModel, persistedModel)
 		if err != nil {
 			return nil, fmt.Errorf(
 				"model %q capability metadata is invalid: %w",
@@ -115,7 +115,7 @@ func ResolveEffectiveProviderModels(
 			containsModelID(hidden, persistedModel.ModelID) {
 			continue
 		}
-		capabilities, err := resolveModelCapabilityFacts(nil, persistedModel)
+		capabilities, err := resolveModelCapabilityFacts("", nil, persistedModel)
 		if err != nil {
 			return nil, fmt.Errorf(
 				"model %q capability metadata is invalid: %w",

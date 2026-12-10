@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -109,6 +110,11 @@ func providerCredentialReady(provider *persistence.AgentProvider) bool {
 	return state.Source.Kind == "api_key" || state.Source.Kind == "bearer"
 }
 
+// ErrProviderCredentialExpired marks a stored source credential whose expiry
+// has passed. Transports map it to an actionable rejection (HTTP 401 plus a
+// localized key) instead of collapsing it into an opaque internal failure.
+var ErrProviderCredentialExpired = errors.New("provider credential expired")
+
 func providerCredentialState(provider *persistence.AgentProvider) (*providerv1.CredentialState, error) {
 	state := &providerv1.CredentialState{}
 	if strings.TrimSpace(provider.KeyVaults) == "" {
@@ -130,7 +136,7 @@ func providerCredentialState(provider *persistence.AgentProvider) (*providerv1.C
 		return nil, err
 	}
 	if state.Source.ExpiresAt != 0 && state.Source.ExpiresAt <= time.Now().Unix() {
-		return nil, fmt.Errorf("provider source credential expired")
+		return nil, fmt.Errorf("provider source credential expired: %w", ErrProviderCredentialExpired)
 	}
 	return state, nil
 }

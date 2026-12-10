@@ -4,6 +4,12 @@ Platform adapters own native input, screenshots and OS observations. Runtime
 bindings authorize and isolate a target process before a business Gate uses
 these adapters.
 
+`element_click.py` consumes the single DOM target owner in `drivers/dom.py`.
+It keeps Native process activation, exclusive-input admission, exact window
+ownership and final geometry requalification. Modal background, clipping,
+inert and disabled targets cannot receive a click. DOM qualification does not
+grant native authority or retry an unknown action.
+
 Native clipboard content and file drops require exclusive input in the bound
 isolated GUI session. `write_clipboard_content` keeps the existing text owner;
 the Linux adapter additionally publishes verified PNG bytes with the actual

@@ -64,12 +64,9 @@ func (p *ProviderPlugin) activateRuntime(ctx context.Context, config ProviderPlu
 		return errors.New("runtime plugin identity differs from installed configuration")
 	}
 	p.runtimeDescriptor = descriptor
-	if err := runtimeAdapters.register(p.protocol, runtimeAdapter{
+	adapter := runtimeAdapter{
 		client: p.runtimeClient, descriptor: descriptor, abort: p.state.Stop,
-	}); err != nil {
-		return err
 	}
-	p.runtimeRegistered = true
 	showKey := false
 	projection := catalog.CatalogProvider{
 		ID: config.PluginID, Name: descriptor.Name, Enabled: true, Protocol: p.protocol,
@@ -80,6 +77,12 @@ func (p *ProviderPlugin) activateRuntime(ctx context.Context, config ProviderPlu
 	if runtimev1.HasCapability(descriptor, "stream") {
 		projection.Capabilities = append(projection.Capabilities, "streaming")
 	}
+	p.runtimeAdapter = adapter
+	p.runtimeProjection = projection
+	if err := runtimeAdapters.register(p.protocol, adapter); err != nil {
+		return err
+	}
+	p.runtimeRegistered = true
 	if err := catalog.Register(projection); err != nil {
 		return err
 	}

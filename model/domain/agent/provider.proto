@@ -397,3 +397,218 @@ message SetRuntimeDefaultRequest {
   ExecutionSelection execution_selection = 4;
 }
 message SetRuntimeDefaultResponse { RuntimeDefault runtime_default = 1; }
+
+// ---------------------------------------------------------------------------
+// Managed external Provider plugin lifecycle (Dashboard admin control plane).
+//
+// These messages describe the install ledger and runtime lifecycle of
+// independently built plugin executables (kind=model HTTP backends or
+// kind=runtime native agents). The stdio wire contract itself lives in
+// domain/provider_plugin and domain/runtime_plugin; this contract is only the
+// Station-side management surface. All RPCs are authorized for Dashboard
+// super/admin sessions; Actor JWTs never authorize plugin installation.
+// ---------------------------------------------------------------------------
+
+enum ProviderPluginKind {
+  PROVIDER_PLUGIN_KIND_UNSPECIFIED = 0;
+  PROVIDER_PLUGIN_KIND_MODEL = 1; // HTTP Provider backend -> providerAdapters/catalog
+  PROVIDER_PLUGIN_KIND_RUNTIME = 2; // Native Agent Executor -> runtimeAdapters/ExternalRuntime
+}
+
+enum ProviderPluginStatus {
+  PROVIDER_PLUGIN_STATUS_UNSPECIFIED = 0;
+  PROVIDER_PLUGIN_STATUS_STAGED = 1; // package extracted and linted, not probed
+  PROVIDER_PLUGIN_STATUS_PROBING = 2; // handshake/validation in flight
+  PROVIDER_PLUGIN_STATUS_ACTIVE = 3; // registered and supervised (or restarting)
+  PROVIDER_PLUGIN_STATUS_DEGRADED = 4; // process exited; bounded restart in progress
+  PROVIDER_PLUGIN_STATUS_DISABLED = 5; // admin deactivated; package retained
+  PROVIDER_PLUGIN_STATUS_FAILED = 6; // probe/activation/restart budget exhausted
+}
+
+enum ProviderPluginErrorCategory {
+  PROVIDER_PLUGIN_ERROR_NONE = 0;
+  PROVIDER_PLUGIN_ERROR_MANIFEST_INVALID = 1;
+  PROVIDER_PLUGIN_ERROR_ARCHIVE_UNSAFE = 2;
+  PROVIDER_PLUGIN_ERROR_PACKAGE_MISSING = 3;
+  PROVIDER_PLUGIN_ERROR_SPAWN_FAILED = 4;
+  PROVIDER_PLUGIN_ERROR_HANDSHAKE_FAILED = 5;
+  PROVIDER_PLUGIN_ERROR_IDENTITY_MISMATCH = 6;
+  PROVIDER_PLUGIN_ERROR_CAPABILITY_REJECTED = 7;
+  PROVIDER_PLUGIN_ERROR_PROTOCOL_UNSUPPORTED = 8;
+  PROVIDER_PLUGIN_ERROR_CRASH_BUDGET_EXHAUSTED = 9;
+  PROVIDER_PLUGIN_ERROR_REGISTRATION_FAILED = 10;
+  PROVIDER_PLUGIN_ERROR_INTERRUPTED = 11; // stale staged/probing row after Station restart
+  PROVIDER_PLUGIN_ERROR_ENROLLMENT = 12; // PPL-D11 startup enrollment rejected; see last_error_reason kind
+}
+
+// PPL-D11 derived enrollment projection for a plugin generation.
+enum ProviderPluginEnrollmentState {
+  PROVIDER_PLUGIN_ENROLLMENT_STATE_UNSPECIFIED = 0;
+  PROVIDER_PLUGIN_ENROLLMENT_LEGACY = 1; // enrollment_required=false (manifest off/absent)
+  PROVIDER_PLUGIN_ENROLLMENT_PENDING = 2; // required but no successful enroll yet
+  PROVIDER_PLUGIN_ENROLLMENT_ENROLLED = 3; // last enroll matches the active token
+  PROVIDER_PLUGIN_ENROLLMENT_REVOKED = 4; // no usable active token
+}
+
+message ProviderPluginVersionInfo {
+  string plugin_id = 1;
+  string version = 2;
+  ProviderPluginKind kind = 3;
+  ProviderPluginStatus status = 4;
+  repeated string capabilities = 5;
+  // model wire protocols: openai, responses, anthropic, ollama
+  repeated string protocols = 6;
+  string name = 7;
+  string sha256 = 8; // archive digest
+  int64 installed_at_unix = 9;
+  int64 activated_at_unix = 10;
+  int32 restart_count = 11;
+  ProviderPluginErrorCategory last_error = 12;
+  // PPL-D11 enrollment projection (backward-compatible append).
+  bool enrollment_required = 13;
+  int64 enrolled_at_unix = 14;
+  ProviderPluginEnrollmentState enrollment_state = 15;
+  // Bounded category kind string, e.g. enrollment_revoked; never free text
+  // or secrets. Empty when there is no enrollment error.
+  string last_error_reason = 16;
+}
+
+message ProviderPluginGroup {
+  string plugin_id = 1;
+  string active_version = 2; // empty when no active generation
+  repeated ProviderPluginVersionInfo versions = 3;
+}
+
+message ListProviderPluginsRequest {}
+message ListProviderPluginsResponse {
+  repeated ProviderPluginGroup plugins = 1;
+}
+
+// The archive bytes travel as the multipart file field of the raw
+// /dashboard/api/ai/provider-plugin/install/upload endpoint (not as a JSON
+// proto body). These options are the multipart form fields; the response is
+// the proto-first job reference.
+message InstallProviderPluginStartRequest {
+  bool activate = 1; // form field; true (default): probe+activate; false: stage only
+  string expected_sha256 = 2; // form field; optional client-side integrity hint
+}
+message InstallProviderPluginStartResponse {
+  string job_id = 1;
+}
+
+message ProviderPluginInstallJob {
+  string job_id = 1;
+  // received|validating|extracting|probing|activating|done|failed
+  string phase = 2;
+  int32 progress_percent = 3; // monotonic 0..100, coarse phases
+  string plugin_id = 4;
+  string version = 5;
+  ProviderPluginErrorCategory error = 6;
+  // Bounded, host-generated category-safe message; never plugin stderr or
+  // remote response bodies or credentials.
+  string error_message = 7;
+}
+
+message GetProviderPluginInstallJobRequest {
+  string job_id = 1;
+}
+message GetProviderPluginInstallJobResponse {
+  ProviderPluginInstallJob job = 1;
+}
+
+message ActivateProviderPluginRequest {
+  string plugin_id = 1;
+  string version = 2;
+}
+message ActivateProviderPluginResponse {
+  ProviderPluginVersionInfo installation = 1;
+}
+
+message DeactivateProviderPluginRequest {
+  string plugin_id = 1;
+}
+message DeactivateProviderPluginResponse {
+  ProviderPluginGroup group = 1;
+}
+
+message RestartProviderPluginRequest {
+  string plugin_id = 1;
+  // Optional; empty resolves the current active/degraded generation. When no
+  // generation is live and multiple rows exist, the request fails with
+  // invalid_request and the caller must name the failed version.
+  string version = 2;
+}
+message RestartProviderPluginResponse {
+  ProviderPluginVersionInfo installation = 1;
+}
+
+message UninstallProviderPluginRequest {
+  string plugin_id = 1;
+  // Exact version to remove when all_versions=false. Empty removes the
+  // active/degraded generation, or the sole installed row when no live
+  // generation exists; ambiguous multiple non-live rows -> invalid_request.
+  string version = 2;
+  // When true, stop and remove every version of the plugin_id.
+  bool all_versions = 3;
+}
+message UninstallProviderPluginResponse {
+  repeated string removed_versions = 1;
+}
+
+// PPL-D11 enrollment token administration. These are admin-session HTTP
+// contract messages (the routes live under /dashboard/api/ai/...). The
+// plaintext token is returned at most once, only by Issue/Rotate; List and
+// Info never carry plaintext/hash/ciphertext.
+message ProviderPluginEnrollmentTokenInfo {
+  string token_id = 1;
+  string token_prefix = 2; // display prefix only, e.g. ppet1_t_9f3c…
+  string status = 3; // persisted lowercase domain: active|rotated|revoked
+  string plugin_id = 4;
+  string version = 5;
+  string installation_id = 6;
+  int64 created_at_unix = 7;
+  int64 last_used_at_unix = 8;
+  int64 grace_until_unix = 9;
+  int64 revoked_at_unix = 10;
+  string key_version = 11;
+}
+
+message IssueProviderPluginEnrollmentTokenRequest {
+  string installation_id = 1; // preferred unambiguous locator
+  string plugin_id = 2; // used together with version
+  string version = 3;
+}
+message IssueProviderPluginEnrollmentTokenResponse {
+  ProviderPluginEnrollmentTokenInfo token = 1;
+  string plaintext_token = 2; // exactly once; Cache-Control: no-store
+}
+
+message RotateProviderPluginEnrollmentTokenRequest {
+  string installation_id = 1;
+  string plugin_id = 2;
+  string version = 3;
+}
+message RotateProviderPluginEnrollmentTokenResponse {
+  ProviderPluginEnrollmentTokenInfo token = 1; // new active token
+  ProviderPluginEnrollmentTokenInfo previous = 2; // old rotated token
+  string plaintext_token = 3; // exactly once; Cache-Control: no-store
+}
+
+message ListProviderPluginEnrollmentTokensRequest {
+  string installation_id = 1;
+  string plugin_id = 2;
+  string version = 3;
+  bool include_rotated = 4;
+}
+message ListProviderPluginEnrollmentTokensResponse {
+  repeated ProviderPluginEnrollmentTokenInfo tokens = 1;
+}
+
+message RevokeProviderPluginEnrollmentTokenRequest {
+  string token_id = 1; // revoke a single token when set
+  string installation_id = 2; // or revoke the whole generation
+  string reason = 3;
+}
+message RevokeProviderPluginEnrollmentTokenResponse {
+  ProviderPluginEnrollmentTokenInfo token = 1;
+}

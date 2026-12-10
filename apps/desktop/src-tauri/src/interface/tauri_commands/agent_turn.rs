@@ -12,7 +12,8 @@ use crate::contracts::{
     AgentThreadCreateInput, AgentThreadListInput, AgentThreadMessagesInput,
     AgentTombstoneMessageInput, AgentToolDecisionIntentInput, AgentTurnArtifactInput,
     AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput, AgentNativeArtifactCaptureInput,
-    AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueEditInput, AgentTurnQueueListInput,
+    AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueControlInput,
+    AgentTurnQueueEditInput, AgentTurnQueueListInput,
     AgentTurnReplayStreamCancelInput, AgentTurnReplayStreamInput, AgentTurnStreamCancelInput,
     AgentTurnTraceGetInput, AgentTurnTraceListInput, AgentTurnTransportCancelInput, StubPayload,
     TopicCommentCreateInput, TopicCommentDeleteInput, TopicCommentListInput,
@@ -257,6 +258,16 @@ pub fn agent_turn_queue_edit(
 ) -> AppResult<StubPayload> {
     let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
     application_agent_turn::agent_turn_queue_edit(state.station.client(), input, &token)
+}
+
+#[tauri::command]
+pub fn agent_turn_queue_control(
+    input: AgentTurnQueueControlInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<StubPayload> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    application_agent_turn::agent_turn_queue_control(state.station.client(), input, &token)
 }
 
 #[tauri::command]

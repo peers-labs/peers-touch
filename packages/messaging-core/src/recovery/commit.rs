@@ -102,9 +102,7 @@ impl PendingRevision {
             .as_ref()
             .ok_or("pending recovery head is missing")?;
         if request.revision_id.is_empty()
-            // A reserved v5 request remains opaque and is replayed byte-for-byte.
-            || !super::types::MESSAGING_RECOVERY_SUPPORTED_FORMAT_VERSIONS
-                .contains(&request.format_version)
+            || request.format_version != super::types::MESSAGING_RECOVERY_FORMAT_VERSION
             || Some(request.recovery_epoch)
                 != next_commit_epoch(
                     &expected.revision_id,

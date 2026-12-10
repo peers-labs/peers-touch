@@ -21,11 +21,12 @@
           "desktop",
           "mobile",
           "station",
+          "turn",
           "db",
           "objects"
         ],
         "label": "Station deployment",
-        "note": "Station loads platform, business and durable providers."
+        "note": "Station loads platform, business and durable providers; TURN is an embedded subserver."
       },
       {
         "id": "relay-role",
@@ -42,10 +43,11 @@
         "id": "external",
         "focus": [
           "oauth",
-          "livekit"
+          "livekit",
+          "searxng"
         ],
         "label": "External services",
-        "note": "External services never gain Station business authority."
+        "note": "External services never gain Station business authority; SearXNG is an optional search sidecar."
       }
     ]
   },
@@ -116,6 +118,29 @@
           "label": "role.go",
           "line": 1,
           "end_line": 99
+        }
+      ]
+    },
+    {
+      "id": "turn",
+      "type": "backend",
+      "label": "Built-in TURN / STUN",
+      "sublabel": "Pion · :3478 · short-lived creds",
+      "tag": "Station subserver · not standalone",
+      "pos": [
+        280,
+        80
+      ],
+      "size": [
+        210,
+        64
+      ],
+      "sources": [
+        {
+          "path": "apps/station/frame/core/plugin/native/subserver/turn/turn.go",
+          "label": "turn.go",
+          "line": 90,
+          "end_line": 130
         }
       ]
     },
@@ -231,7 +256,7 @@
       "type": "external",
       "label": "LiveKit",
       "sublabel": "SFU + signed webhook",
-      "tag": "media service",
+      "tag": "group media · standalone",
       "pos": [
         870,
         210
@@ -239,6 +264,29 @@
       "size": [
         180,
         64
+      ]
+    },
+    {
+      "id": "searxng",
+      "type": "external",
+      "label": "SearXNG",
+      "sublabel": "optional web search · keyless",
+      "tag": "Agent search sidecar",
+      "pos": [
+        870,
+        300
+      ],
+      "size": [
+        180,
+        64
+      ],
+      "sources": [
+        {
+          "path": "apps/station/app/subserver/agent/service/web_search_searxng.go",
+          "label": "web_search_searxng.go",
+          "line": 1,
+          "end_line": 80
+        }
       ]
     },
     {
@@ -270,6 +318,7 @@
       "kind": "region",
       "wraps": [
         "station",
+        "turn",
         "db",
         "objects"
       ],
@@ -280,7 +329,8 @@
       "kind": "region",
       "wraps": [
         "oauth",
-        "livekit"
+        "livekit",
+        "searxng"
       ],
       "label": "External services",
       "pad": 18
@@ -358,6 +408,20 @@
       "label": "media control"
     },
     {
+      "id": "station-searxng",
+      "from": "station",
+      "to": "searxng",
+      "variant": "dashed",
+      "label": "web search"
+    },
+    {
+      "id": "station-turn",
+      "from": "station",
+      "to": "turn",
+      "variant": "dashed",
+      "label": "in-process subserver"
+    },
+    {
       "id": "model-station",
       "from": "model",
       "to": "station",
@@ -380,6 +444,16 @@
     }
   ],
   "cards": [
+    {
+      "dot": "violet",
+      "title": "Encryption, hole punching, media and search are different",
+      "items": [
+        "OpenMLS is a compiled-in group-message encryption library; it does not punch NAT or relay media.",
+        "1:1 calls use direct WebRTC and fall back to the Station-embedded Pion TURN (:3478); no standalone sidecar is required.",
+        "Group audio/video runs on a separately deployed LiveKit SFU; federation Circuit/Relay carries control plane and opaque tunnel bytes only.",
+        "SearXNG is an optional keyless web-search sidecar behind the SearchProvider SPI; if unavailable only the search tool degrades."
+      ]
+    },
     {
       "dot": "cyan",
       "title": "Evidence boundary",

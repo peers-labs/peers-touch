@@ -559,7 +559,7 @@ func TestResolveModelCapabilityFactsAppliesDatabaseOverrides(t *testing.T) {
 			`{"streaming":false,"vision":true,"parallel_tools":true}`,
 		),
 	}
-	facts, err := resolveModelCapabilityFacts(catalogModel, databaseModel)
+	facts, err := resolveModelCapabilityFacts("", catalogModel, databaseModel)
 	if err != nil {
 		t.Fatalf("resolve capability facts: %v", err)
 	}
@@ -692,7 +692,7 @@ func TestProviderAdvertisementRequiresImplementedRuntimeProtocolPair(t *testing.
 	}
 }
 
-func TestAdvertisedCatalogModelsDeclareRuntimeCapabilities(t *testing.T) {
+func TestAdvertisedCatalogModelsResolveRuntimeCapabilities(t *testing.T) {
 	for _, provider := range catalog.List() {
 		if !catalogProviderAdvertised(provider) {
 			continue
@@ -701,7 +701,7 @@ func TestAdvertisedCatalogModelsDeclareRuntimeCapabilities(t *testing.T) {
 			if !catalogModel.Enabled || catalogModel.Type != "chat" {
 				continue
 			}
-			facts, err := resolveModelCapabilityFacts(&catalogModel, nil)
+			facts, err := resolveModelCapabilityFacts(provider.ID, &catalogModel, nil)
 			if err != nil {
 				t.Fatalf(
 					"resolve catalog capability facts for %s/%s: %v",
@@ -710,16 +710,70 @@ func TestAdvertisedCatalogModelsDeclareRuntimeCapabilities(t *testing.T) {
 					err,
 				)
 			}
-			if len(catalogModel.Capabilities) == 0 ||
-				!facts["text-input"] ||
-				!facts["text-output"] {
+			// Every advertised chat model must resolve text basics under the
+			// new normalized snapshot + optimistic default policy.
+			if !facts["text-input"] || !facts["text-output"] {
 				t.Fatalf(
-					"advertised catalog model %s/%s lacks explicit text capability facts",
+					"advertised catalog model %s/%s lacks text capability facts: %+v",
 					provider.ID,
 					catalogModel.ID,
+					facts,
 				)
 			}
 		}
+	}
+}
+
+func TestArkSeedEndpointResolvesImageInputFromDisplayName(t *testing.T) {
+	// Regression: the Ark inference endpoint id carries no model family, but
+	// the display name does. The stale YAML capability list omitted image-input
+	// and blocked vision on a multimodal Doubao Seed 2.1 Pro.
+	ark := catalog.Find("ark")
+	if ark == nil {
+		t.Fatal("ark provider missing from catalog")
+	}
+	var endpoint *catalog.CatalogModel
+	for i := range ark.Models {
+		if ark.Models[i].ID == "ep-20260623145021-n4xdm" {
+			endpoint = &ark.Models[i]
+			break
+		}
+	}
+	if endpoint == nil {
+		t.Fatal("Doubao Seed 2.1 Pro Ark endpoint model missing")
+	}
+	facts, err := resolveModelCapabilityFacts("ark", endpoint, nil)
+	if err != nil {
+		t.Fatalf("resolve ark endpoint facts: %v", err)
+	}
+	if !facts["image-input"] {
+		t.Fatalf("Doubao Seed 2.1 Pro endpoint must allow image input: %+v", facts)
+	}
+}
+
+func TestOptimisticDefaultAllowsImageForUnknownCustomModel(t *testing.T) {
+	// A database-added OpenAI-compatible endpoint with no catalog match gets
+	// the optimistic multimodal default instead of a stale client-side block.
+	facts, err := resolveModelCapabilityFacts("custom", nil, &persistence.AgentModel{})
+	if err != nil {
+		t.Fatalf("resolve custom model facts: %v", err)
+	}
+	if !facts["image-input"] || !facts["text-input"] {
+		t.Fatalf("unknown chat model should be optimistically multimodal: %+v", facts)
+	}
+}
+
+func TestTextOnlyFamilyExplicitlyRejectsImage(t *testing.T) {
+	facts, err := resolveModelCapabilityFacts("deepseek", &catalog.CatalogModel{
+		ID:          "deepseek-chat",
+		DisplayName: "DeepSeek Chat",
+		Type:        "chat",
+	}, nil)
+	if err != nil {
+		t.Fatalf("resolve deepseek facts: %v", err)
+	}
+	if facts["image-input"] {
+		t.Fatalf("DeepSeek Chat is text-only in the bundled snapshot: %+v", facts)
 	}
 }
 

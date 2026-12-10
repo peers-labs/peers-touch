@@ -2281,6 +2281,187 @@
       "riskLevel": "high",
       "needs_approval": true,
       "schema": {"type": "object", "properties": {"job_id": {"type": "string", "minLength": 1}}, "required": ["job_id"], "additionalProperties": false}
+    },
+    {
+      "name": "web_fetch",
+      "description": "Fetch a single public HTTP/HTTPS page or JSON endpoint for evidence. Private/loopback/link-local addresses are rejected and no credentials are sent.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "web_fetch",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "max_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 524288
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "web_search",
+      "description": "Search the public web for current information and discover source URLs; then use web_fetch on relevant results.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "web_search",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "max_results": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "artifact_create",
+      "description": "Create a bounded renderable multi-file text artifact (HTML/Markdown) from a file map and return an artifact id and manifest.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "artifact_create",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "entry": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mcp_list_resources",
+      "description": "List read-only resources exposed by configured MCP servers.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "mcp_list_resources",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mcp_read_resource",
+      "description": "Read one MCP resource by exact absolute URI, optionally restricted to a server.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "mcp_read_resource",
+      "version": "1",
+      "riskLevel": "low",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "minLength": 1
+          },
+          "server": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "uri"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "run_tool_plan",
+      "description": "Execute a structured multi-step read-only tool plan with bindings, conditions and bounded parallel map; nested steps are allowlist-guarded and attributed.",
+      "category": "agent",
+      "executionOwner": "station",
+      "capabilityId": "run_tool_plan",
+      "version": "1",
+      "riskLevel": "medium",
+      "needs_approval": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "object",
+            "properties": {
+              "steps": {
+                "type": "array",
+                "minItems": 1
+              },
+              "timeout": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "steps"
+            ]
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "toolsets": {
