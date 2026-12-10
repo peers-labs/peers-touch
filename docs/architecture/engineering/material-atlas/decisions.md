@@ -5,6 +5,13 @@
 > **Created**: 2026-12-10 · **Updated**: 2026-12-10
 > **Owner**: Architecture / Acceptance Infrastructure
 
+> Note: `D-01…D-11` are **architecture decision records (ADR)** — the
+> justified design choices made while designing this program. They are **not
+> tasks and not acceptance requirements**. Work items are tracked separately
+> (the `requirement.*` ledger, `P5/P7/V/LARK` source labels, and execution
+> plans). A decision ID explains *why* a choice is locked; it does not represent
+> work to execute.
+
 ---
 
 ## 决策索引
@@ -16,11 +23,12 @@
 | D-03 | Three registration tiers: universal expression, graded certification | proposed |
 | D-04 | Canonical-only active IDs with a ratchet baseline for legacy debt | proposed |
 | D-05 | Implement tooling in Node ESM with node:test | proposed |
-| D-06 | Canonical ID grammar `<kind>.<domain>.<kebab-name>` | proposed |
+| D-06 | Canonical ID grammar is kind-first | proposed |
 | D-07 | Product availability and internal proof state are separate fields | proposed |
 | D-08 | Public Atlas is generated inside `apps/official-site` | proposed |
 | D-09 | Runtime instance and evidence IDs are immutable and never renamed | proposed |
 | D-10 | Requirements get a business-owned tracked ledger; atlas consumes it | proposed |
+| D-11 | Neutral `tooling/design-registry` root with domain packs; material is pack 1 | accepted |
 
 ---
 
@@ -85,10 +93,11 @@ chimney registries).
 
 Existing registries and source files remain authoritative. The scanner
 federates them into a generated graph. Hand-authored cards under
-`tooling/material-atlas/cards/` assert only what sources cannot derive:
-confirmed owner, semantic parent/relationship, technique, and
+`tooling/design-registry/packs/material/cards/` assert only what sources cannot
+derive: confirmed owner, semantic parent/relationship, technique, and
 non-testable rationale. Generated artifacts live under
-`tooling/material-atlas/generated/` and are deterministic.
+`tooling/design-registry/packs/material/generated/` and are deterministic. The
+scanner/gate code itself lives in `tooling/material-atlas/`.
 
 ### Rationale
 
@@ -400,3 +409,64 @@ atlas infra and business acceptance content.
 The first Chat/Lark pilot includes a one-time reviewed import task. The ledger
 must be reviewed by the acceptance business owner; the atlas gate validates
 structure and closure only.
+
+---
+
+## D-11: Neutral design-registry root with domain packs
+
+**Status**: accepted (owner chose option B on 2026-12-10)
+**Date**: 2026-12-10
+
+### Context
+
+The owner needs a git-managed data store that uniformly records which entities
+exist, expects future non-material business domains to store design data the
+same way (they will not call their entities "materials"), and does not require
+one JSON file. D-02 already makes existing registries authoritative, so a
+hand-maintained master file would duplicate them. The initial proposal placed
+the store under `tooling/material-atlas/registry/`; the owner directed a
+neutral root now rather than waiting for a second domain.
+
+### Decision
+
+Create the domain-neutral **Design Entity Registry** at
+`tooling/design-registry/`:
+
+- root `index.json` registers packs; `registry.schema.json` is the generic
+  shard envelope/entity/edge schema; `README.md` states the naming boundary.
+- the first pack is `packs/material/` with `pack.json` (shard manifest),
+  `entities/<kind>.json` (or `entities/<kind>/<domain>.json` for large kinds),
+  `relations.json`, `cards/`, `generated/`.
+- Each shard has a mode: `authored` (atlas-owned, e.g. campus/app/domain),
+  `federated` (scanner-generated identity projection of an authoritative
+  registry, committed lockfile-style), or `generated`.
+- Future domains add `packs/<domain>/` with their own vocabulary and optional
+  pack schema, reusing the core envelope.
+- The Material Atlas scanner/gate **code** stays in `tooling/material-atlas/`;
+  the neutral data lives in `tooling/design-registry/`.
+- Seed v0.1 contains campus (1), app (7), domain (12). Remaining material
+  shards are declared in `packs/material/pack.json` and populated by scanner.
+
+### Rationale
+
+A neutral root prevents the generic mechanism from being semantically locked to
+the material metaphor; pack sharding keeps files reviewable and merge-safe;
+committing federated shards gives a uniform git-visible inventory while drift
+checks prevent divergent copies. Because all files were untracked at decision
+time, the rename was cheap.
+
+### Alternatives Considered
+
+- One giant `entities.json`: rejected for 3,559+ IDs, poor diff/merge.
+- Generated-only `bom.json` not committed: rejected; the owner wants a
+  git-managed place to inspect entities.
+- Keep `tooling/material-atlas/registry/` and promote later (option A):
+  rejected by the owner in favor of the neutral root now.
+
+### Consequences
+
+The scanner reads authorities and writes/refresh federated pack shards; CI
+verifies freshness and schema. Owners in the seed are `provisional` pending
+the domain→owner map. The `channel` domain missing from `domains/index.yaml` is
+recorded as an `indexGap` for the acceptance owner. Cross-references in design
+docs and the skill point at `tooling/design-registry/`.

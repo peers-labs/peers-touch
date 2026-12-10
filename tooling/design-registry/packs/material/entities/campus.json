@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.0",
+  "pack": "material",
+  "kind": "campus",
+  "mode": "authored",
+  "entities": [
+    {
+      "id": "campus.peers-touch",
+      "kind": "campus",
+      "tier": "T1",
+      "status": "active",
+      "displayName": "Peers-Touch decentralized federated social network",
+      "owner": "architecture",
+      "ownerStatus": "provisional",
+      "sourceOfTruth": { "product": ["PROJECT.md", "AGENTS.md"] },
+      "public": true
+    }
+  ]
+}
