@@ -64,9 +64,9 @@
       "synthetic_paths": [
         "apps/oauth2-client/cmd/verify-record-envelopes/main.go",
         "apps/oauth2-client/vercel.json",
-        "tooling/skills/pt-oauth2-client-2-vercel/scripts/preflight.py",
-        "tooling/skills/pt-oauth2-client-2-vercel/scripts/sync_vercel_env.py",
-        "tooling/skills/pt-oauth2-client-2-vercel/scripts/verify_deployment.py"
+        "tooling/skills/delivery/pt-oauth2-client-2-vercel/scripts/preflight.py",
+        "tooling/skills/delivery/pt-oauth2-client-2-vercel/scripts/sync_vercel_env.py",
+        "tooling/skills/delivery/pt-oauth2-client-2-vercel/scripts/verify_deployment.py"
       ],
       "evidence": {
         "truth_sources": [

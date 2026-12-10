@@ -18,7 +18,7 @@ review-hard-rules:
 	tooling/scripts/review/hard-rules.sh --range "$(REVIEW_RANGE)"
 
 review-structure-signals:
-	node tooling/skills/pt-code-structure-review/scripts/structure-signals.mjs --range "$(REVIEW_RANGE)"
+	node tooling/skills/quality/pt-code-structure-review/scripts/structure-signals.mjs --range "$(REVIEW_RANGE)"
 
 review-frontend-runtime-registry:
 	node tooling/scripts/check-frontend-runtime-registry.mjs --range "$(REVIEW_RANGE)"

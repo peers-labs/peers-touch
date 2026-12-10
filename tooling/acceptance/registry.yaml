@@ -507,7 +507,7 @@
           "apps/oauth2-client/internal/infrastructure/provider/**",
           "apps/oauth2-client/vercel.json",
           "tooling/acceptance/features/oauth2-client-vercel-publication.yaml",
-          "tooling/skills/pt-oauth2-client-2-vercel/**"
+          "tooling/skills/delivery/pt-oauth2-client-2-vercel/**"
         ]
       },
       "require": [
@@ -650,10 +650,10 @@
       ],
       "when": {
         "paths": [
-          "tooling/skills/pt-goal-orchestrator/**",
-          "tooling/skills/pt-trae-host-adapter/**",
-          "tooling/skills/pt-cursor-host-adapter/**",
-          "tooling/skills/pt-codex-host-adapter/**",
+          "tooling/skills/workflow/pt-goal-orchestrator/**",
+          "tooling/skills/hosts/pt-trae-host-adapter/**",
+          "tooling/skills/hosts/pt-cursor-host-adapter/**",
+          "tooling/skills/hosts/pt-codex-host-adapter/**",
           "tooling/plugins/pt-ew-plugin/**",
           "tooling/scripts/local-dev/workflow-*.mjs",
           "tooling/scripts/agent-integration-control.py",
@@ -3342,12 +3342,12 @@
           "tooling/acceptance/core/execution_plan.py",
           "tooling/acceptance/tests/test_execution_plan.py",
           "tooling/make/local-dev.mk",
-          "tooling/skills/pt-architecture-execution-methodology/**",
-          "tooling/skills/pt-context-anchor/**",
-          "tooling/skills/pt-dev-workflow/**",
-          "tooling/skills/pt-execution-plan-guardian/**",
-          "tooling/skills/pt-god-view/**",
-          "tooling/skills/pt-plan-and-document/**"
+          "tooling/skills/design/pt-architecture-execution-methodology/**",
+          "tooling/skills/workflow/pt-context-anchor/**",
+          "tooling/skills/workflow/pt-dev-workflow/**",
+          "tooling/skills/workflow/pt-execution-plan-guardian/**",
+          "tooling/skills/workflow/pt-god-view/**",
+          "tooling/skills/workflow/pt-plan-and-document/**"
         ]
       },
       "require": [

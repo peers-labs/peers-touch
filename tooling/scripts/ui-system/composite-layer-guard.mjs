@@ -31,6 +31,7 @@ const repoRoot = path.resolve(here, '../../..');
 const COMPOSITE_SRC = 'packages/ui/composite/src';
 const RUNTIME_PACKAGES = ['react', 'react-dom', '@peers-touch/ui'];
 const TEST_PACKAGES = ['vitest', 'jsdom'];
+const TEST_BUILTINS = new Set(['node:fs', 'node:path', 'node:url']);
 const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs']);
 const packageMatches = (specifier, name) => specifier === name || specifier.startsWith(`${name}/`);
 const isTestSource = file => /\.(?:test|spec)\.[^.]+$/.test(file) || file.includes('/__tests__/');
@@ -75,7 +76,8 @@ export function checkDependencyClosure(root = repoRoot) {
             // Discovery exclusions never exempt a source reachable through an import.
             files.push(dependency);
           }
-        } else if (!allowed.some(name => packageMatches(specifier, name))) {
+        } else if (!allowed.some(name => packageMatches(specifier, name))
+          && !(test && TEST_BUILTINS.has(specifier))) {
           failures.push(`${file}: forbidden import '${imported}'`);
         }
       }

@@ -52,7 +52,7 @@ tooling/scripts/review/hard-rules.sh --range "$diff_range"
 
 echo
 echo "== Code structure signals =="
-node tooling/skills/pt-code-structure-review/scripts/structure-signals.mjs \
+node tooling/skills/quality/pt-code-structure-review/scripts/structure-signals.mjs \
   --range "$diff_range"
 
 # Advisory only: knip output is contextual input for the semantic structure

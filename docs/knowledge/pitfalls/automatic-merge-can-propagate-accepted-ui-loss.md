@@ -4,9 +4,9 @@ title: Automatic merges can propagate a previous merge's accepted behavior loss
 status: active
 owns:
   - tooling/scripts/review/
-  - tooling/skills/pt-branch-conflict-guardian/
-  - tooling/skills/pt-github-review/
-  - tooling/skills/pt-github-pr/
+  - tooling/skills/workflow/pt-branch-conflict-guardian/
+  - tooling/skills/quality/pt-github-review/
+  - tooling/skills/delivery/pt-github-pr/
   - tooling/make/review.mk
   - .github/workflows/review.yml
   - .github/workflows/integration-evidence.yml

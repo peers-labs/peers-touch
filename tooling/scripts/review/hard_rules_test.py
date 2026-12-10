@@ -61,6 +61,34 @@ class HardRuleScopeTest(unittest.TestCase):
                     result.stdout,
                 )
 
+    def test_portability_distinguishes_home_roots_from_relative_components(self):
+        result = self.scan({
+            "docs/architecture/design.md": "\n".join((
+                "big-a/home/nginx/conf.d/example.conf",
+                "src/routes/(main)/home/user/index.tsx",
+                "assets/Users/example/profile.json",
+                "./home/example/config.json",
+                "../home/example/config.json",
+                "/" + "Users" + "/Shared/project/config.json",
+            )),
+        })
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        roots = (
+            "/" + "Users" + "/fixture/project/config.json",
+            "/" + "home" + "/fixture/project/config.json",
+            "C:" + "\\" + "Users" + "\\fixture\\project\\config.json",
+        )
+        for root in roots:
+            with self.subTest(root=root):
+                result = self.scan({
+                    "config/runtime.json": '{"source": "' + root + '"}\n',
+                })
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.count("[user-home-absolute-path]"), 1)
+        result = self.scan({"docs/architecture/design.md": "file://" + roots[0]})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("[user-home-absolute-path]"), 1)
+
     def test_vendor_does_not_exempt_secrets_or_authored_minified_source(self):
         bad_source = "console.log('trace'); try {} catch (error) {}\n"
         for prefix in ("vendor", "third_party", "node_modules"):

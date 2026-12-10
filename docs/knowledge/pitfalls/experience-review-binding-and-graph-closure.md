@@ -4,8 +4,8 @@ title: Experience review binding and graph closure
 status: active
 owns:
   - tooling/scripts/experience-design/
-  - tooling/skills/pt-prototype-design/
-  - tooling/skills/pt-quality-check/
+  - tooling/skills/design/pt-prototype-design/
+  - tooling/skills/quality/pt-quality-check/
 referenced-by: []
 related:
   - docs/architecture/engineering/experience-design/review-result.md

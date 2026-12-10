@@ -27,13 +27,7 @@ class AgentIntegrationTests(unittest.TestCase):
             REPO_ROOT / "tooling/scripts/lib",
             REPO_ROOT / "tooling/scripts/architecture",
             REPO_ROOT / "tooling/scripts/review",
-            *(
-                REPO_ROOT / "tooling/skills" / name
-                for name in (
-                    "pt-ew", "pt-dev-workflow", "pt-goal-orchestrator",
-                    "pt-trae-host-adapter", "pt-cursor-host-adapter", "pt-codex-host-adapter",
-                )
-            ),
+            REPO_ROOT / "tooling/skills",
         ]
         fixture_files = [
             (path.relative_to(REPO_ROOT), path.read_bytes(), path.stat().st_mode & 0o777)
@@ -50,7 +44,7 @@ class AgentIntegrationTests(unittest.TestCase):
             )
 
         cls.shared = tempfile.TemporaryDirectory(prefix="pt integration source ")
-        cls.fixture = Path(cls.shared.name) / "template"
+        cls.fixture = Path(cls.shared.name).resolve(strict=True) / "template"
         cls.fixture.mkdir()
         for name in (
             "agent-integration-control.py",
@@ -250,7 +244,10 @@ class AgentIntegrationTests(unittest.TestCase):
             self.assertTrue(projected.is_symlink())
             self.assertEqual(
                 projected.resolve(strict=True),
-                (self.root / "tooling/skills" / name).resolve(strict=True),
+                next(
+                    source for source in self.control_module["discover_skills"](self.root)
+                    if source.name == name
+                ),
             )
         hooks = json.loads(
             (self.root / ".trae/hooks.json").read_text(encoding="utf-8")
@@ -274,7 +271,7 @@ class AgentIntegrationTests(unittest.TestCase):
             "docs/global/workflow.md",
         )
 
-    def test_existing_canonical_skill_root_symlink_is_accepted(self) -> None:
+    def test_existing_canonical_skill_root_symlink_is_flattened_for_groups(self) -> None:
         trae = self.root / ".trae"
         trae.mkdir()
         (trae / "skills").symlink_to(
@@ -289,13 +286,253 @@ class AgentIntegrationTests(unittest.TestCase):
         self.assertEqual(report["skills"]["status"], "PASS")
         self.assertEqual(
             report["skills"]["projection"],
-            "canonical-root-symlink",
+            "per-skill-symlinks",
         )
-        self.assertTrue((trae / "skills").is_symlink())
+        self.assertFalse((trae / "skills").is_symlink())
+        self.assertEqual(
+            (trae / "skills/pt-bot-development").resolve(strict=True),
+            self.root / "tooling/skills/modules/pt-bot-development",
+        )
 
         audited, audit = self.audit()
         self.assertEqual(audited.returncode, 0, audited.stderr)
         self.assertEqual(audit["skills"]["status"], "PASS")
+
+    def test_grouped_skills_install_and_audit_in_all_hosts(self) -> None:
+        for host in ("trae", "cursor", "codex"):
+            with self.subTest(host=host):
+                completed = self.control(host=host)
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                target = self.root / (".agents" if host == "codex" else f".{host}")
+                self.assertEqual(
+                    (target / "skills/pt-bot-development").resolve(strict=True),
+                    self.root / "tooling/skills/modules/pt-bot-development",
+                )
+                audited, report = self.audit(host=host)
+                self.assertEqual(audited.returncode, 0, audited.stderr)
+                self.assertEqual(report["skills"]["status"], "PASS")
+
+    def test_root_link_migration_preserves_existing_third_party_access(self) -> None:
+        imported_source = self.root / ".agents/skills/third-party"
+        imported_source.mkdir(parents=True)
+        (imported_source / "SKILL.md").write_text(
+            "---\nname: third-party\ndescription: Imported source.\n---\nPRIVATE_BODY\n"
+        )
+        imported = self.root / "tooling/skills/third-party"
+        imported.symlink_to("../../.agents/skills/third-party")
+        self.addCleanup(imported.unlink)
+        target = self.root / ".trae"
+        target.mkdir()
+        (target / "skills").symlink_to(self.root / "tooling/skills")
+        catalog = self.control_module["metadata_catalog"](self.root)
+        self.assertNotIn("third-party", json.dumps(catalog))
+        completed = self.control()
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(
+            (target / "skills/third-party").resolve(strict=True), imported_source
+        )
+
+    def test_owned_moved_skill_links_are_retargeted_in_all_hosts(self) -> None:
+        for host in ("trae", "cursor", "codex"):
+            with self.subTest(host=host):
+                target = self.root / (".agents" if host == "codex" else f".{host}")
+                projected = target / "skills/pt-bot-development"
+                projected.parent.mkdir(parents=True)
+                projected.symlink_to(
+                    self.root / "tooling/skills/pt-bot-development",
+                    target_is_directory=True,
+                )
+                self.assertFalse(projected.exists())
+                completed = self.control(host=host)
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertEqual(
+                    projected.resolve(strict=True),
+                    self.root / "tooling/skills/modules/pt-bot-development",
+                )
+
+    def test_owned_previous_group_links_are_retargeted_in_all_hosts(self) -> None:
+        for host in ("trae", "cursor", "codex"):
+            with self.subTest(host=host):
+                target = self.root / (".agents" if host == "codex" else f".{host}")
+                projected = target / "skills/pt-bot-development"
+                projected.parent.mkdir(parents=True)
+                projected.symlink_to(
+                    self.root / "tooling/skills/retired-group/pt-bot-development"
+                )
+                completed = self.control(host=host)
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertEqual(
+                    projected.resolve(strict=True),
+                    self.root / "tooling/skills/modules/pt-bot-development",
+                )
+
+    def test_dangling_cross_root_group_link_is_preserved(self) -> None:
+        projected = self.root / ".trae/skills/pt-bot-development"
+        projected.parent.mkdir(parents=True)
+        previous = self.base / "other-root/tooling/skills/modules/pt-bot-development"
+        projected.symlink_to(previous)
+        completed = self.control()
+        self.assertEqual(completed.returncode, 2)
+        self.assertIn("HOST_PROJECTION_CONFLICT:pt-bot-development", completed.stderr)
+        self.assertEqual(os.readlink(projected), str(previous))
+
+    def test_conflicting_link_is_preserved_before_other_links_are_retargeted(self) -> None:
+        projected = self.root / ".trae/skills"
+        projected.mkdir(parents=True)
+        moved = projected / "pt-bot-development"
+        moved.symlink_to(self.root / "tooling/skills/pt-bot-development")
+        outside = self.base / "pt-dev-workflow"
+        outside.mkdir()
+        conflict = projected / "pt-dev-workflow"
+        conflict.symlink_to(outside)
+        before = {item.name: os.readlink(item) for item in projected.iterdir()}
+        completed = self.control()
+        self.assertEqual(completed.returncode, 2)
+        self.assertIn("HOST_PROJECTION_CONFLICT:pt-dev-workflow", completed.stderr)
+        self.assertEqual(
+            {item.name: os.readlink(item) for item in projected.iterdir()}, before
+        )
+
+    def test_audit_rejects_root_link_that_hides_grouped_skills(self) -> None:
+        target = self.root / ".trae"
+        target.mkdir()
+        (target / "skills").symlink_to(self.root / "tooling/skills")
+        _completed, report = self.audit()
+        self.assertEqual(report["skills"]["status"], "BLOCKED")
+        self.assertIn(
+            "SKILL_GROUP_REQUIRES_FLAT_PROJECTION", json.dumps(report["skills"])
+        )
+        self.assertTrue((target / "skills").is_symlink())
+
+    def test_catalog_is_read_only_and_requires_no_host_or_plugin(self) -> None:
+        plugin = self.root / "tooling/plugins/pt-ew-plugin"
+        hidden = self.root / "tooling/plugins/hidden-plugin"
+        plugin.rename(hidden)
+        self.addCleanup(hidden.rename, plugin)
+        before = self.workspace_entries()
+        command = [
+            sys.executable, "tooling/scripts/agent-integration-control.py",
+            "catalog", "--root", str(self.root), "--group", "modules",
+        ]
+        completed = self.invoke_main(self.control_module, command, self.environment())
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        report = json.loads(completed.stdout)
+        self.assertEqual(len(report["skills"]), 10)
+        self.assertIn("pt-bot-development", {entry["name"] for entry in report["skills"]})
+        for entry in report["skills"]:
+            self.assertEqual(set(entry), {"name", "description", "path", "group"})
+            self.assertEqual(entry["group"], "modules")
+        self.assertEqual(self.workspace_entries(), before)
+        self.assertNotIn("Choose The Owner", completed.stdout)
+
+    def test_all_responsibility_groups_discover_and_project_by_name(self) -> None:
+        catalog = self.control_module["metadata_catalog"](self.root)
+        entries = catalog["skills"]
+        expected = {
+            "workflow": 12, "design": 8, "modules": 10, "quality": 5,
+            "acceptance": 4, "runtime": 3, "delivery": 8, "hosts": 3, "authoring": 2,
+        }
+        self.assertEqual(len(entries), 55)
+        self.assertEqual(
+            {group: sum(entry["group"] == group for entry in entries) for group in expected},
+            expected,
+        )
+        self.assertFalse(any(entry["group"] == "" for entry in entries))
+        for group, count in expected.items():
+            selected = self.control_module["metadata_catalog"](self.root, group)
+            self.assertEqual(len(selected["skills"]), count)
+        for host in ("trae", "cursor", "codex"):
+            with self.subTest(host=host):
+                completed = self.control(host=host)
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                projected = self.root / (".agents" if host == "codex" else f".{host}") / "skills"
+                for entry in entries:
+                    self.assertEqual(
+                        (projected / entry["name"]).resolve(strict=True),
+                        (self.root / entry["path"]).parent,
+                    )
+                audited, report = self.audit(host=host)
+                self.assertEqual(audited.returncode, 0, audited.stderr)
+                self.assertEqual(report["status"], "PASS")
+
+    def test_catalog_stops_reading_at_frontmatter(self) -> None:
+        class HeaderOnly(io.StringIO):
+            def readline(self, size=-1):
+                value = super().readline(size)
+                if value == "# BODY_MUST_NOT_BE_READ\n":
+                    raise AssertionError("catalog consumed the Skill body")
+                return value
+
+        header = (
+            "---\nname: 'pt-test-metadata'\ndescription: >-\n"
+            "  Discover this guide.\n  Use for metadata tests.\n"
+            "---\n# BODY_MUST_NOT_BE_READ\n"
+        )
+        source = self.root / "tooling/skills/modules/pt-test-metadata"
+        with patch.object(Path, "open", return_value=HeaderOnly(header)):
+            entry = self.control_module["skill_metadata"](source, self.root)
+        self.assertEqual(entry["description"], "Discover this guide. Use for metadata tests.")
+        self.assertEqual(entry["name"], "pt-test-metadata")
+
+    def test_metadata_accepts_existing_scalar_styles_and_rejects_mismatch(self) -> None:
+        source = self.base / "tooling/skills/pt-test-metadata"
+        source.mkdir(parents=True)
+        for scalar, expected in (
+            ('"Discover guides. Use for tests."', "Discover guides. Use for tests."),
+            ("'Discover guides. Use for tests.'", "Discover guides. Use for tests."),
+            ("Discover guides. Use for tests. # author note", "Discover guides. Use for tests."),
+            ("|\n  Discover guides.\n  Use for tests.", "Discover guides.\nUse for tests."),
+        ):
+            with self.subTest(scalar=scalar):
+                (source / "SKILL.md").write_text(
+                    f"---\nname: pt-test-metadata\ndescription: {scalar}\n---\nbody\n"
+                )
+                entry = self.control_module["skill_metadata"](source, self.base)
+                self.assertEqual(entry["description"], expected)
+        (source / "SKILL.md").write_text(
+            "---\nname: pt-wrong\ndescription: Invalid identity.\n---\nbody\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, "SKILL_FRONTMATTER_INVALID"):
+            self.control_module["skill_metadata"](source, self.base)
+
+    def test_duplicate_grouped_skill_names_are_rejected(self) -> None:
+        group = self.root / "tooling/skills/test-duplicate"
+        duplicate = group / "pt-dev-workflow"
+        duplicate.mkdir(parents=True)
+        (duplicate / "SKILL.md").write_text("---\nname: pt-dev-workflow\n---\nbody\n")
+        self.addCleanup(shutil.rmtree, group)
+        completed = self.control()
+        self.assertEqual(completed.returncode, 2)
+        self.assertIn("CANONICAL_SKILL_DUPLICATE:pt-dev-workflow", completed.stderr)
+        self.assertFalse((self.root / ".trae").exists())
+
+    def test_group_and_skill_source_symlinks_are_rejected(self) -> None:
+        for kind in ("group", "skill", "frontmatter"):
+            with self.subTest(kind=kind):
+                group = self.root / "tooling/skills/test-escape"
+                outside = self.base / kind
+                outside.mkdir()
+                if kind == "group":
+                    group.symlink_to(outside)
+                else:
+                    group.mkdir()
+                    if kind == "skill":
+                        (group / "pt-escaped").symlink_to(outside)
+                    else:
+                        skill = group / "pt-escaped"
+                        skill.mkdir()
+                        (outside / "SKILL.md").write_text("---\nname: pt-escaped\n---\n")
+                        (skill / "SKILL.md").symlink_to(outside / "SKILL.md")
+                try:
+                    completed = self.control()
+                    self.assertEqual(completed.returncode, 2)
+                    self.assertIn("CANONICAL_INTEGRATION_SYMLINK", completed.stderr)
+                    self.assertFalse((self.root / ".trae").exists())
+                finally:
+                    if group.is_symlink():
+                        group.unlink()
+                    else:
+                        shutil.rmtree(group)
 
     def test_audit_of_absent_projection_does_not_create_workspace_files(self) -> None:
         before = self.workspace_entries()

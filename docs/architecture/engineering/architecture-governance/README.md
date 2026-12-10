@@ -60,6 +60,8 @@
 | [module-layout.md](./module-layout.md) | 文档与工具的目标目录 |
 | [integration.md](./integration.md) | Plan、Hook、Review、CI 与存量模块接入 |
 | [state-machines.md](./state-machines.md) | 全端状态机目录与 owner 索引 |
+| [模块开发指引](../../../../tooling/skills/modules/README.md) | 九个领域集中入口与模块覆盖；在已有开发流程内使用 |
+| [domain-development-skills-design.md](./domain-development-skills-design.md) | 集中源、metadata 发现与按需读取；自动模块绑定另列为后续建议 |
 | [Architecture Index](../../README.md) | Registry 驱动的 active module 索引 |
 | [Diagram References](../../references.md) | canonical 架构图反向引用 |
 | [execution-plans/20260927-architecture-module-governance/plan.md](./execution-plans/20260927-architecture-module-governance/plan.md) | 实施 Plan |
