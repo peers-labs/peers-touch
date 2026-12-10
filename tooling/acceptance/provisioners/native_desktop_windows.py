@@ -1269,10 +1269,18 @@ sys.stdout.write(json.dumps(result))
                     f"git -C '{remote_source}' reset --hard "
                     f"'{source_commit}' | Out-Null; "
                     "if ($LASTEXITCODE -ne 0) { throw 'source byte restoration failed' }; "
-                    f"git -C '{remote_source}' clean -ffdqx; "
+                    # Keep only declared build-stage outputs; their original
+                    # producer verifies closed byte inventories before reuse.
+                    f"git -C '{remote_source}' clean -ffdqx "
+                    "-e node_modules/ -e /apps/desktop/dist/ "
+                    "-e /apps/desktop/applets-dist/; "
+                    "if ($LASTEXITCODE -ne 0) { throw 'source cleanup failed' }; "
                     f"$head=(git -C '{remote_source}' rev-parse HEAD).Trim(); "
                     f"$dirty=git -C '{remote_source}' status --porcelain "
-                    "--ignored --untracked-files=all; "
+                    "--ignored --untracked-files=all -- . "
+                    "':(exclude,glob)**/node_modules/**' "
+                    "':(exclude)apps/desktop/dist' "
+                    "':(exclude)apps/desktop/applets-dist'; "
                     f"if ($head -ne '{source_commit}' -or "
                     "-not [string]::IsNullOrWhiteSpace(($dirty -join ''))) { "
                     "throw 'source workspace cleanup audit failed' }"
@@ -1404,8 +1412,7 @@ sys.stdout.write(json.dumps(result))
                                 f"git -C '{remote_source}' checkout -f "
                                 f"-B '{request.branch}' '{commit}'; "
                                 f"git -C '{remote_source}' reset --hard "
-                                f"'{commit}' | Out-Null; "
-                                f"git -C '{remote_source}' clean -ffdqx"
+                                f"'{commit}' | Out-Null"
                             ),
                         ),
                         timeout=600,

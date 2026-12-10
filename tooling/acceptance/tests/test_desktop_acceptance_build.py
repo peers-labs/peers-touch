@@ -51,9 +51,9 @@ class DesktopAcceptanceBuildTests(unittest.TestCase):
             f"\t@\"{sys.executable}\" -c "
             "'import json,os; print(json.dumps({\"path\": os.environ[\"PATH\"]}))'\n"
         )
-        (self.root / "source.txt").write_text("first source")
+        (self.root / "apps/desktop/frontend.ts").write_text("first source")
         self.git("init", "-q")
-        self.git("add", ".gitignore", "source.txt", "Makefile")
+        self.git("add", ".gitignore", "apps/desktop/frontend.ts", "Makefile")
         self.commit()
         self.frontend = """
 from pathlib import Path
@@ -62,10 +62,10 @@ state = root / '.local'
 state.mkdir(exist_ok=True)
 count = state / 'count'
 count.write_text(str(int(count.read_text()) + 1 if count.exists() else 1))
-(state / 'compiler-binary').write_bytes((root / 'source.txt').read_bytes())
+(state / 'compiler-binary').write_bytes((root / 'apps/desktop/frontend.ts').read_bytes())
 dist = root / 'apps/desktop/dist'
 dist.mkdir(parents=True, exist_ok=True)
-(dist / 'index.html').write_bytes((root / 'source.txt').read_bytes())
+(dist / 'index.html').write_bytes((root / 'apps/desktop/frontend.ts').read_bytes())
 """
         self.bundle = """
 import plistlib, shutil
@@ -172,7 +172,8 @@ if '--eval' in sys.argv:
         self.assertEqual(self.count(), 1)
         (self.root / ".local/native-input").write_bytes(b"changed original helper")
         build.ensure()
-        self.assertEqual(self.count(), 2)
+        self.assertEqual(self.count(), 1)
+        self.assertEqual(build.observation["frontendReuse"], "VERIFIED_STAGE")
         self.assertNotEqual(build.observation["identity"]["nativeRuntimeHelper"]["sha256"], helper["sha256"])
 
     def test_macos_bundle_publication_and_closed_warm_reuse(self) -> None:
@@ -294,7 +295,8 @@ if '--eval' in sys.argv:
         rebuilt = DesktopAcceptanceBuild(self.root)
         rebuilt.ensure()
         self.assertEqual(rebuilt.observation["reuse"], "COLD_BUILD")
-        self.assertEqual(self.count(), 2)
+        self.assertEqual(self.count(), 1)
+        self.assertEqual(rebuilt.observation["frontendReuse"], "VERIFIED_STAGE")
 
     def test_default_budget_covers_cold_build_and_complete_input_rechecks(self) -> None:
         build = DesktopAcceptanceBuild(self.root)
@@ -376,12 +378,12 @@ if '--eval' in sys.argv:
                 self.assertEqual(first.observation["reuse"], "VERIFIED_BUILD")
                 installed["rust"] = {"bytes": "compiler2"}
                 first.ensure()
-                self.assertEqual(self.count(), 2)
-                self.assertEqual(first.observation["frontendReuse"], "BUILT_STAGE")
+                self.assertEqual(self.count(), 1)
+                self.assertEqual(first.observation["frontendReuse"], "VERIFIED_STAGE")
                 installed["sdk"] = {"bytes": "sdk2"}
                 first.ensure()
-                self.assertEqual(self.count(), 3)
-                self.assertEqual(first.observation["frontendReuse"], "BUILT_STAGE")
+                self.assertEqual(self.count(), 1)
+                self.assertEqual(first.observation["frontendReuse"], "VERIFIED_STAGE")
             compiler.assert_called()
             self.assertTrue(observed_environments)
             self.assertTrue(all(
@@ -412,8 +414,8 @@ if '--eval' in sys.argv:
             try:
                 with patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(configuration)}):
                     fixture.setUp()
-                    (fixture.root / "source.txt").write_text("next synthetic source")
-                    fixture.git("add", "source.txt")
+                    (fixture.root / "apps/desktop/frontend.ts").write_text("next synthetic source")
+                    fixture.git("add", "apps/desktop/frontend.ts")
                     fixture.commit()
                     self.assertFalse(marker.exists())
                     self.assertFalse(trace.exists())
@@ -441,7 +443,7 @@ if '--eval' in sys.argv:
         self.assertEqual(binary.read_bytes(), b"first source")
         self.assertEqual(self.count(), 1)
 
-        (self.root / "source.txt").write_text("next source")
+        (self.root / "apps/desktop/frontend.ts").write_text("next source")
         dirty = DesktopAcceptanceBuild(self.root)
         dirty.ensure()
         self.assertEqual(binary.read_bytes(), b"next source")
@@ -450,7 +452,7 @@ if '--eval' in sys.argv:
         warm_dirty.ensure()
         self.assertEqual(warm_dirty.observation["reuse"], "VERIFIED_BUILD")
         self.assertEqual(self.count(), 2)
-        self.git("add", "source.txt")
+        self.git("add", "apps/desktop/frontend.ts")
         self.commit()
         DesktopAcceptanceBuild(self.root).ensure()
         self.assertEqual(binary.read_bytes(), b"next source")
@@ -458,12 +460,12 @@ if '--eval' in sys.argv:
 
         with patch.dict(os.environ, {"RUSTFLAGS": "--cfg synthetic"}):
             DesktopAcceptanceBuild(self.root).ensure()
-            self.assertEqual(self.count(), 4)
+            self.assertEqual(self.count(), 3)
             DesktopAcceptanceBuild(self.root).ensure()
-            self.assertEqual(self.count(), 4)
+            self.assertEqual(self.count(), 3)
             self.tool("node", "print('{\"inputs\": {}, \"externalSources\": []}')\n", version="2.0")
             DesktopAcceptanceBuild(self.root).ensure()
-            self.assertEqual(self.count(), 5)
+            self.assertEqual(self.count(), 4)
         receipt = json.loads((cold.state / "receipt.json").read_text())
         self.assertEqual(receipt["identity"]["workspaceDigest"], "clean")
         self.assertNotIn("RUSTFLAGS", json.dumps(receipt))
@@ -496,6 +498,30 @@ if '--eval' in sys.argv:
         rebuilt.ensure()
         self.assertEqual(rebuilt.observation["frontendReuse"], "BUILT_STAGE")
         self.assertEqual(self.count(), 2)
+
+    def test_same_head_native_and_docs_changes_reuse_frontend_but_not_binary(self) -> None:
+        build = DesktopAcceptanceBuild(self.root)
+        build.ensure()
+        native = self.root / "apps/desktop/src-tauri/src"
+        native.mkdir()
+        (native / "lib.rs").write_text("native edit")
+        build.ensure()
+        self.assertEqual(build.observation["reuse"], "COLD_BUILD")
+        self.assertEqual(build.observation["frontendReuse"], "VERIFIED_STAGE")
+        self.assertEqual(self.count(), 1)
+        (self.root / "docs").mkdir()
+        (self.root / "docs/change.md").write_text("documentation edit")
+        build.ensure()
+        self.assertEqual(build.observation["frontendReuse"], "VERIFIED_STAGE")
+        self.assertEqual(self.count(), 1)
+        self.git("add", ".")
+        self.commit()
+        build.environment.pop("PT_BUILD_SOURCE_COMMIT", None)
+        build.ensure()
+        self.assertEqual(build.observation["frontendReuse"], "BUILT_STAGE")
+        self.assertEqual(self.count(), 2)
+        self.assertEqual(build.observation["identity"]["frontend"]["commit"],
+                         build.observation["identity"]["commit"])
 
     def test_completed_frontend_survives_input_recheck_deadline_and_is_requalified(self) -> None:
         failed = DesktopAcceptanceBuild(self.root)
@@ -542,7 +568,7 @@ if '--eval' in sys.argv:
                     with self.assertRaises(ExecutionDeadline):
                         failed.ensure()
                 if boundary == "source":
-                    (self.root / "source.txt").write_text("changed candidate")
+                    (self.root / "apps/desktop/frontend.ts").write_text("changed candidate")
                 elif boundary == "tool":
                     self.tool("node", "print('{\"inputs\": {}, \"externalSources\": []}')\n", version="changed")
                 else:
@@ -554,9 +580,9 @@ if '--eval' in sys.argv:
                 self.assertEqual(rebuilt.observation["frontendReuse"], "BUILT_STAGE")
 
     def test_staged_untracked_and_build_time_source_drift_are_bound(self) -> None:
-        (self.root / "source.txt").write_text("staged source")
-        self.git("add", "source.txt")
-        extra = self.root / "new-source.txt"
+        (self.root / "apps/desktop/frontend.ts").write_text("staged source")
+        self.git("add", "apps/desktop/frontend.ts")
+        extra = self.root / "apps/desktop/new-source.ts"
         extra.write_text("new source")
         first = DesktopAcceptanceBuild(self.root)
         first.ensure()
@@ -566,7 +592,7 @@ if '--eval' in sys.argv:
         changed.ensure()
         self.assertNotEqual(changed.observation["source"]["workspaceDigest"], original_digest)
         self.assertEqual(self.count(), 2)
-        self.tool("pnpm", self.frontend + "\n(root / 'source.txt').write_text('concurrent drift')\n")
+        self.tool("pnpm", self.frontend + "\n(root / 'apps/desktop/frontend.ts').write_text('concurrent drift')\n")
         with self.assertRaisesRegex(BlockedError, "changed during build"):
             DesktopAcceptanceBuild(self.root).ensure()
         self.assertFalse((first.state / "receipt.json").exists())
@@ -673,7 +699,8 @@ if '--eval' in sys.argv:
             invalidated = DesktopAcceptanceBuild(self.root)
             invalidated.ensure()
             self.assertEqual(invalidated.observation["reuse"], "COLD_BUILD")
-            self.assertEqual(self.count(), 2)
+            self.assertEqual(self.count(), 1)
+            self.assertEqual(invalidated.observation["frontendReuse"], "VERIFIED_STAGE")
 
     def test_outer_gate_cancellation_preserves_typed_deadline_and_owner_diagnostic(self) -> None:
         self.tool("pnpm", "import time\ntime.sleep(30)\n")

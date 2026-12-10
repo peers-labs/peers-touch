@@ -34,6 +34,7 @@ from tooling.acceptance.input_owners.rust_toolchain import rust_installation
 from tooling.acceptance.input_owners.installed_inputs import (
     application_bundle_input, verify_application_bundle,
 )
+from tooling.acceptance.provisioners.desktop_build_stages import frontend_identity
 
 
 # One cold request includes compilation and three complete installed-input
@@ -356,6 +357,15 @@ class DesktopAcceptanceBuild:
                 **helper, "sha256": file_digest(helper_path),
             },
             "features": ["acceptance-webdriver"], "tauriConfig": self.tauri_config,
+            "frontend": frontend_identity(
+                self.root, tools=tools, applets=applet_inputs,
+                environment=self.environment, commit=commit,
+                branch=self._run(("git", "rev-parse", "--abbrev-ref", "HEAD")).stdout.strip(),
+                dependencies={
+                    name: value for name, value in local_inputs.items()
+                    if "/node_modules/" in name or name.endswith("/.npmrc")
+                },
+            ),
         }
 
     @contextlib.contextmanager
@@ -550,6 +560,10 @@ class DesktopAcceptanceBuild:
                     and bool(receipt.get("frontendOutputs"))
                     and self._verified_bundle(receipt)
                 ):
+                    self.observation["stageDecisions"] = [
+                        {"stage": stage, "action": "REUSE", "reason": "complete-build-inputs-and-bytes-match"}
+                        for stage in ("frontend", "native")
+                    ]
                     return self._ready(reuse="VERIFIED_BUILD", stage="verified")
                 self.observation["reuse"] = "COLD_BUILD"
                 receipt_path.unlink(missing_ok=True)
@@ -566,7 +580,7 @@ class DesktopAcceptanceBuild:
                     and frontend_receipt.get("qualification") in {
                         "VERIFIED", "PENDING_INPUT_RECHECK",
                     }
-                    and frontend_receipt.get("identity") == identity
+                    and frontend_receipt.get("identity") == identity.get("frontend")
                     and isinstance(frontend_receipt.get("producer"), dict)
                     and outputs
                     and frontend_receipt.get("outputs") == outputs
@@ -579,8 +593,14 @@ class DesktopAcceptanceBuild:
                         frontend_receipt["qualification"] = "VERIFIED"
                         self._publish_receipt(frontend_receipt_path, frontend_receipt)
                     self.observation["frontendReuse"] = "VERIFIED_STAGE"
+                    self.observation["frontendReuseReason"] = "inputs-and-output-bytes-match"
                     self.observation["frontendProducer"] = frontend_receipt["producer"]
                 else:
+                    self.observation["frontendReuseReason"] = (
+                        "inputs-changed"
+                        if frontend_receipt.get("identity") != identity.get("frontend")
+                        else "outputs-or-receipt-invalid"
+                    ) if isinstance(frontend_receipt, dict) else "invalid-receipt"
                     frontend_receipt_path.unlink(missing_ok=True)
                     self._run(
                         ("pnpm", "--dir", "apps/desktop", "run", "build"),
@@ -592,7 +612,7 @@ class DesktopAcceptanceBuild:
                     frontend_receipt = {
                         "artifactKind": "desktop-frontend-build-receipt",
                         "qualification": "PENDING_INPUT_RECHECK",
-                        "identity": identity, "outputs": outputs,
+                        "identity": identity.get("frontend"), "outputs": outputs,
                         "producer": {
                             "attemptId": self._attempt.name,
                             "durationSeconds": self.observation["stages"][-1]["durationSeconds"],
@@ -609,6 +629,13 @@ class DesktopAcceptanceBuild:
                     frontend_receipt["qualification"] = "VERIFIED"
                     self._publish_receipt(frontend_receipt_path, frontend_receipt)
                     self.observation["frontendReuse"] = "BUILT_STAGE"
+                self.observation["stageDecisions"] = [
+                    {"stage": "frontend",
+                     "action": "REUSE" if self.observation["frontendReuse"] == "VERIFIED_STAGE" else "RUN",
+                     "reason": self.observation["frontendReuseReason"]},
+                    {"stage": "native", "action": "RUN",
+                     "reason": "native-receipt-invalid-use-incremental-cargo"},
+                ]
                 self.observation["stage"] = "rust"
                 built = self._run((
                     "cargo", "build", "--locked", "--features", "acceptance-webdriver",
