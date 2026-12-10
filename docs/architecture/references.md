@@ -22,6 +22,7 @@ image embeds targeting that exact asset are counted as diagram references.
 | `agent.provider-plugin-lifecycle.control` | `agent` | `control-plane` | [source](./domains/agent/provider-plugin-lifecycle.svg) | 2 |
 | `agent.provider-resources.en` | `agent` | `dynamic-flow` | [source](./domains/agent/provider-resources.en.svg) | 0 |
 | `agent.provider-resources.zh` | `agent` | `dynamic-flow` | [source](./domains/agent/provider-resources.zh.svg) | 1 |
+| `agent.task-browser-ownership` | `agent` | `logical-layer` | [source](./domains/agent/task-browser-ownership.svg) | 1 |
 | `chat-group-calling.runtime` | `chat-group-calling` | `runtime-topology` | [source](./domains/chat/calling/group/runtime-topology.svg) | 1 |
 | `cross-client-runtime.reuse-topology` | `cross-client-runtime` | `reuse-topology` | [source](./platform/client/cross-client-runtime/architecture.svg) | 3 |
 | `local-dev.resources.control` | `local-dev-control-plane` | `control-plane` | [source](./engineering/local-dev/resource-dependencies.svg) | 1 |
@@ -148,6 +149,15 @@ image embeds targeting that exact asset are counted as diagram references.
 - SVG asset: [docs/architecture/domains/agent/provider-resources.zh.svg](./domains/agent/provider-resources.zh.svg)
 - Referenced by:
   - [docs/architecture/domains/agent/provider-station-ownership/design.md](./domains/agent/provider-station-ownership/design.md)
+
+## `agent.task-browser-ownership`
+
+- Module: `agent`
+- Viewpoint: `logical-layer`
+- Diagram spec: [docs/architecture/domains/agent/task-browser-ownership.diagram.json](./domains/agent/task-browser-ownership.diagram.json)
+- SVG asset: [docs/architecture/domains/agent/task-browser-ownership.svg](./domains/agent/task-browser-ownership.svg)
+- Referenced by:
+  - [docs/architecture/domains/agent/task-workbench/embedded-browser-design.md](./domains/agent/task-workbench/embedded-browser-design.md)
 
 ## `chat-group-calling.runtime`
 

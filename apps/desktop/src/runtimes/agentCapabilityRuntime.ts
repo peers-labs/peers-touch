@@ -273,7 +273,16 @@ async function runFullCapabilityLoad(
       useAgentStore.getState().loadModels(),
       useAgentStore.getState().loadAgents(),
       useAgentStore.getState().loadApplets(),
-      useAgentConnectorStore.getState().loadConnectors(),
+      // OAuth connector manifest sync can reject on a stale Station revision
+      // (409 connector_projection_superseded). Connectors are independent of
+      // built-in device capabilities (browser/terminal/computer-use); a
+      // connector failure must not abort the whole projection and skip the
+      // readiness/command-snapshot reconciliation that advertises device tools.
+      useAgentConnectorStore.getState().loadConnectors().catch((error: unknown) => {
+        log.warn('agentCapabilityRuntime', 'connector load failed; continuing device capability projection', {
+          error: String(error),
+        });
+      }),
       useMCPStore.getState().loadServers(),
       useSkillStore.getState().loadSkills(),
       useToolStore.getState().loadTools(),

@@ -1075,6 +1075,59 @@
   width: 100%;
   min-width: 0;
 }
+/* The model name owns the shrinkable track so a long endpoint label ellipsizes
+   inside the 280px settings trigger instead of hard-clipping under the chevron. */
+.sc-model-select-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-model-select-vision {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+/* Agent composer footer (ChatInput): left attachments/workspace, flexible
+   model picker, right runtime actions. During a streaming turn the
+   "Adjust current task" and "Add to queue" controls join the row; the model
+   slot owns the shrinkable budget and ellipsizes its inherited label, while
+   the action clusters stay intrinsic. At extreme narrow widths the row wraps
+   instead of letting quiet borderless controls paint over each other. */
+.sc-agent-composer__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sc-agent-composer__footer-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.sc-agent-composer__footer-model {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+}
+.sc-agent-composer__footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .sc-agent-composer__footer-model {
+    flex-basis: 100%;
+    order: 3;
+    justify-content: flex-start;
+  }
+}
 
 /* Memory settings (peers-ui replacement for antd/lobehub memory section). */
 .sc-memory {

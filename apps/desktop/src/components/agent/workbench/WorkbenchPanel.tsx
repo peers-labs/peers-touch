@@ -2,7 +2,10 @@ import { useMemo } from 'react';
 import { Button, Icon, IconButton, ResizablePanel, Text, type WorkbenchGeometry } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 
-import { useWorkbenchTabsStore } from '../../../store/workbenchTabs';
+import { useWorkbenchTabsStore, type WorkbenchToolId } from '../../../store/workbenchTabs';
+import { useBrowserSessionsStore } from '../../../store/browserSessions';
+import { useChatStore } from '../../../store/chat';
+import { log } from '../../../utils/logger';
 import { TerminalDock } from './terminal/TerminalDock';
 import { BrowserDock } from './browser/BrowserDock';
 import { FileDock } from './file/FileDock';
@@ -30,6 +33,27 @@ export function WorkbenchPanel({ geometry }: { geometry: WorkbenchGeometry }) {
   const setPanelWidth = useWorkbenchTabsStore((s) => s.setPanelWidth);
 
   const metaById = useMemo(() => new Map(WORKBENCH_TOOLS.map((tool) => [tool.id, tool])), []);
+
+  // Closing the Browser tool tab is a real close, not a fold: tear down the
+  // conversation's active browser worker so the spawned local Chrome window
+  // and CDP session do not linger after the panel disappears. The fold
+  // button only hides the panel and intentionally keeps the session alive.
+  const handleCloseTool = (toolId: WorkbenchToolId) => {
+    if (toolId === 'browser') {
+      const conversationId = useChatStore.getState().currentSessionKey;
+      if (conversationId) {
+        void useBrowserSessionsStore.getState()
+          .removeSession(conversationId)
+          .catch((error: unknown) => {
+            log.warn('workbench', 'failed to tear down browser session on tab close', {
+              conversationId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          });
+      }
+    }
+    closeTool(toolId);
+  };
 
   if (!panelOpen) return null;
 
@@ -81,7 +105,7 @@ export function WorkbenchPanel({ geometry }: { geometry: WorkbenchGeometry }) {
                       density="compact"
                       {...(meta.closeAttr ? { [meta.closeAttr]: '' } : {})}
                       data-pt-workbench-close={toolId}
-                      onActivate={() => closeTool(toolId)}
+                      onActivate={() => handleCloseTool(toolId)}
                     />
                   </span>
                 );

@@ -732,6 +732,9 @@
             "apps/desktop/src-tauri/src/application/agent_turn",
             "apps/desktop/src-tauri/src/application/desktop_executor_worker",
             "apps/desktop/src-tauri/src/application/browser",
+            "apps/desktop/src-tauri/src/application/embedded_browser",
+            "apps/desktop/src/components/agent/workbench/browser",
+            "packages/agent-tool-contracts",
             "apps/desktop/src-tauri/src/application/mcp"
           ],
           "allowedDependencies": [
@@ -2196,6 +2199,10 @@
         "EDX-D06",
         "EDX-D07",
         "EDX-D08",
+        "EDX-EVT-D01",
+        "EDX-EVT-D02",
+        "EDX-EVT-D03",
+        "EDX-EVT-D04",
         "EDX-RK-D01",
         "EDX-RK-D02",
         "EDX-RK-D03",

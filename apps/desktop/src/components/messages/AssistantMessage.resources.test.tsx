@@ -51,6 +51,7 @@ vi.mock('../../store/chat', () => ({
   ),
   extractMessageArtifacts: () => [],
   parseDelegationResults: () => [],
+  isTerminalChatRunState: () => false,
 }));
 vi.mock('../../store/chatArtifacts', () => ({
   nativeCaptureKey: (input: unknown) => JSON.stringify(input),

@@ -2372,10 +2372,11 @@ fn local_contracts(
         // actually launchable and version-verified; config/MCP presence is
         // never readiness (TW-D6).
         if crate::application::browser::host_is_available() {
-            for capability_id in ["browser.observe", "browser.interact"] {
+            for capability_id in ["browser.observe", "browser.interact", "browser.debug.observe", "browser.debug.interact"] {
                 contracts.push(CapabilityContract {
                     capability_id: capability_id.to_string(),
-                    schema_version: "1".to_string(),
+                    schema_version: tools::builtin_capability_version(capability_id)
+                        .ok_or("BROWSER_CAPABILITY_DEFINITION_REQUIRED")?,
                     max_argument_bytes: MAX_ARGUMENT_BYTES,
                     max_result_bytes: MAX_RESULT_BYTES as usize,
                     supports_external_idempotency: false,

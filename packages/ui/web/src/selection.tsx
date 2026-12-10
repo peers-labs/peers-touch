@@ -94,6 +94,10 @@ export interface SelectProps<T extends string | number = string> extends Omit<HT
   options: readonly SelectionOption<T>[]; value?: T | readonly T[]; defaultValue?: T | readonly T[];
   onValueChange?: (value: T | T[] | undefined) => void;
   multiple?: boolean; searchable?: boolean; placeholder?: string; label?: string;
+  /** Visible placeholder (and accessible name fallback) for the search field
+   * inside a searchable panel. Hosts supply localized copy; the primitive
+   * keeps an English aria fallback for unlocalized callers. */
+  searchPlaceholder?: string;
   disabled?: boolean; density?: Density; clearable?: boolean; clearLabel?: string;
   /** field = bordered input box for real forms; ghost = quiet row action
       (transparent at rest, well on hover/open) for flat settings lists. */
@@ -103,7 +107,7 @@ export interface SelectProps<T extends string | number = string> extends Omit<HT
 export function Select<T extends string | number>(selectProps: SelectProps<T>) {
   const {
   options, value: controlled, defaultValue, onValueChange, multiple, searchable, placeholder = 'Select',
-  label, disabled, density, clearable, clearLabel = 'Clear selection', appearance = 'field', onQueryChange, pending, createValue, emptyLabel = 'No options', pendingLabel, className = '', style,
+  searchPlaceholder, label, disabled, density, clearable, clearLabel = 'Clear selection', appearance = 'field', onQueryChange, pending, createValue, emptyLabel = 'No options', pendingLabel, className = '', style,
   id: controlId, 'aria-label': ariaLabel, 'aria-describedby': describedBy, 'aria-invalid': invalid, ...props
   } = selectProps;
   const [local, setLocal] = useState<T | readonly T[] | undefined>(defaultValue);
@@ -155,7 +159,13 @@ export function Select<T extends string | number>(selectProps: SelectProps<T>) {
             : nextEnabledIndex(current, event.key === 'ArrowDown' ? 1 : -1, filtered.length, i => filtered[i].availability?.kind === 'disabled');
         setActive(next); list.current?.querySelectorAll<HTMLButtonElement>('[role=option]')[next]?.focus();
       }}>
-        {searchable && <TextField aria-label={accessibleName ? `${accessibleName}: search` : 'Search options'} value={query} onEnter={event=>{
+        {searchable && <TextField frameClassName="pt-select-search"
+          aria-label={searchPlaceholder ?? (accessibleName ? `${accessibleName}: search` : 'Search options')}
+          placeholder={searchPlaceholder}
+          appearance="search"
+          density="compact"
+          autoFocus
+          value={query} onEnter={event=>{
           if(!createValue||!query.trim())return;event.preventDefault();
           const next=createValue(query.trim());setCreated(old=>old.some(entry=>entry.value===next)?old:[...old,{value:next,label:query.trim()}]);
           const values=Array.isArray(value)?value:[];

@@ -145,6 +145,7 @@
   "provider.addModel.created": "模型已添加",
   "provider.modelSelect.placeholder": "选择模型……",
   "provider.modelSelect.searchPlaceholder": "搜索模型……",
+  "provider.modelSelect.cliAccountDefault": "CLI 账号默认",
   "provider.modelSelect.noMatch": "没有匹配的模型",
   "provider.modelSelect.noModels": "暂无可用模型，请先配置服务商。",
   "provider.modelSelect.configureProviders": "配置服务商",

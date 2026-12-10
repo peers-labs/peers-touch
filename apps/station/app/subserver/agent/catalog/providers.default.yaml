@@ -304,7 +304,11 @@ providers:
     default_base_url: ""
     runtime_kind: cli
     cli_argv: [traecli]
-    model_catalog_argv: [traecli, debug, models, --bundled]
+    # Use the authenticated account/remote refresh catalog so discovery lists
+    # the models the signed-in Trae account is actually entitled to. The
+    # `--bundled` flag only dumps the static catalog shipped in the binary,
+    # which does not match the account's real model set (2026-12 corpstable).
+    model_catalog_argv: [traecli, debug, models]
     default_timeout_seconds: 120
     workspace_policy: isolated-agent-workspace
     configurable: [default-model, startup-args, environment, timeout]

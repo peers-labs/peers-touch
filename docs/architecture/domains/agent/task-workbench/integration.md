@@ -41,6 +41,30 @@ Station独占用户队列和持续目标准入，不向Codex queue写待办，�
 
 **R07 交互与能力状态收口。** 历史/活动尾部、展开/滚动/选区、搜索与独立草稿沿既有Runtime/Store/缓存Owner，后台请求定位不抢焦点。插件安装/选择/账号/readiness分开回读，撤权刷新实际Skills/MCP/hooks；不拿Codex已保存`disabledPluginIds`冒充执行过滤。Browser真实session/page/account/控制租约接MCP worker，预览留Portal，Computer Use独立能力取证。删除相应仅隐藏菜单却未阻断调用、仅模拟成功及无人消费的重复状态路径。
 
+## 普通 Browser 接管的原 Owner 扩展
+
+> Status: proposed；承接[内嵌 Browser §7](embedded-browser-design.md#7-普通任务接管请求)。
+
+请求沿 browserSessions store → 原 Tauri agent_browser_session adapter →
+BrowserSessionHandlers → TurnService/BrowserSessionService；native monitor 只报告输入。
+ToolDispatch 在 Turn-first 的 transaction-taking helper 中创建真实问题、关联
+B/C → Q 并完成未 emission 的 C。原 ResumeReadyToolContinuation、processToolCalls
+和 commitContinuationDirections 消费并封住最终竞态，direction validator 仅认可
+该合法关联。原 event/result Owner 发布，不能重新 release 被介入 C 或增加 runner。
+
+CLI 在 executeExternalRuntimeTurn 的原 ToolDispatch callback、
+dispatchCallerOwnedTool 结算后/交还前等待，保留 consumer/custody/原结果来源。
+无该边界返回 runtime_boundary_unavailable，不转 direct、伪造 CLI 调用或重启。
+retained 分支放在原 BrowserSession CAS，锁序 Conversation → BrowserSession，不锁
+历史 Turn；原 Admit/AdmitNext/process 来源晋升共用 reservation 谓词，active 保持
+Turn-first。worker 精确 return acknowledgement 才释放持久预留。
+
+原 SessionHandle 在等操作锁前登记身份化 pending，许可原冻结批次及其真实
+receipt/artifact recovery 结算。原 FencedExecutor/Reporter 的 signed receipt 是
+terminal 证明，tabs report 不是。ToolRuntime 处理 returned_but_undecided 原 decision
+重试，retained return 不调用 ToolDecision。原 proto 生成各端字段/枚举；pending、
+租约和 replay 账本不放在 mounted-panel 临时状态。
+
 ## Codex复用边界
 
 复用官方执行二进制、thread/turn/item、实际命令/文件事件、沙箱、审批、中断和分页历史。协议schema固定稳定/实验版本并配合有界行为验证；Apache-2.0/NOTICE按实际源码/二进制使用和分发保留。商业账号、云端服务及插件不是仓库许可证自动授予的能力。

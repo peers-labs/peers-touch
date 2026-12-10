@@ -7,9 +7,12 @@ import io
 import hashlib
 import json
 import os
+import re
 import secrets
 import sys
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 from typing import Any
 from urllib.parse import parse_qs
@@ -58,6 +61,10 @@ def run_browser_dock_input(runner: AgentNativeJourney) -> None:
           if (event.isTrusted) events.append(`${{type}}:${{event.target.name || event.target.tagName}} `);
         }});
       }}
+      document.querySelector('form').addEventListener('keydown', event => {{
+        if (event.isTrusted && event.target.name === 'note')
+          events.append(`keydown:note:${{event.key}} `);
+      }});
       document.querySelector('form').addEventListener('submit', async event => {{
         event.preventDefault();
         const fields = event.currentTarget.elements;
@@ -190,8 +197,75 @@ def browser_control_metadata(
     return meta
 
 
+def native_content_origin(runner: AgentNativeJourney, box: dict[str, Any]) -> tuple[float, float]:
+    require(runner.runtime_binding is not None and runner.tauri_driver is not None,
+            "Native Browser observation needs the exact runtime binding")
+    process_id = runner.tauri_driver.process_id
+    require(process_id is not None, "Native Browser process identity is unavailable")
+    origin = runner.runtime_binding.native_adapter.content_origin(process_id)
+    if origin is not None:
+        return origin
+    # The embedded WebDriver returns logical window coordinates on macOS.
+    # Account for the shell's titlebar without dividing its frame by DPR.
+    window = runner.driver.get_window_rect()
+    return (
+        float(window["x"]) + max(0.0, (float(window["width"]) - box["shellWidth"]) / 2),
+        float(window["y"]) + max(0.0, float(window["height"]) - box["shellHeight"]),
+    )
+
+
+def display_native_frame(
+    runner: AgentNativeJourney, box: dict[str, Any], target: tuple[int, int, int],
+) -> dict[str, Any] | None:
+    require(sys.platform == "darwin", "Embedded native Browser requires its proved platform adapter")
+    origin = native_content_origin(runner, box)
+    point = (origin[0] + box["x"] + box["width"] - 15,
+             origin[1] + box["y"] + box["height"] - 15)
+    adapter = runner.runtime_binding.native_adapter
+    stack = adapter.window_stack_at_point(point)
+    require(not stack.error and stack.point_owned_by(runner.tauri_driver.process_id),
+            "Native viewport pixel is not owned by the Desktop process")
+    with tempfile.TemporaryDirectory(prefix="pt-native-browser-pixels-") as directory:
+        path = Path(directory) / "desktop.png"
+        adapter.capture_screenshot(path)
+        png = path.read_bytes()
+    with Image.open(io.BytesIO(png)) as captured:
+        # Full native screen pixels and screen logical bounds must describe
+        # the same display. Never sample a WebDriver shell-only screenshot.
+        require(box["screenWidth"] > 0 and box["screenHeight"] > 0,
+                "Native display bounds are unavailable")
+        scale_x = captured.width / box["screenWidth"]
+        scale_y = captured.height / box["screenHeight"]
+        require(abs(scale_x - scale_y) < 0.01 and scale_x > 0,
+                "Native screenshot does not match the declared display")
+        x, y = round(point[0] * scale_x), round(point[1] * scale_y)
+        require(0 <= x < captured.width and 0 <= y < captured.height,
+                "Native viewport is outside the captured display")
+        pixel = captured.convert("RGB").getpixel((x, y))
+    runner.screenshots["browser-native-last-observation"] = png
+    runner.dom_evidence["nativeBrowserPixels"] = {
+        "nativeScreenPoint": point, "nativePixelScale": scale_x,
+        "sampledRgb": pixel, "expectedRgb": target,
+        "processId": runner.tauri_driver.process_id,
+    }
+    if not all(abs(a - b) <= 5 for a, b in zip(pixel, target)):
+        return None
+    runner.screenshots[f"browser-native-pixels-{'-'.join(map(str, target))}"] = png
+    return {**box, "kind": "embedded", "naturalWidth": round(box["width"]),
+            "naturalHeight": round(box["height"]), "sampledRgb": pixel,
+            "nativeScreenPoint": point, "nativePixelScale": scale_x}
+
+
 def display_frame(runner: AgentNativeJourney, target: tuple[int, int, int]) -> dict[str, Any] | None:
     result = runner.driver.execute_script("""
+      const native = document.querySelector('[data-pt-browser-native-viewport]');
+      if (native) {
+        const r = native.getBoundingClientRect();
+        if (!r.width || !r.height) return null;
+        return {kind:'embedded', x:r.x, y:r.y, width:r.width, height:r.height,
+          dpr:devicePixelRatio || 1, shellWidth:innerWidth, shellHeight:innerHeight,
+          screenWidth:screen.width, screenHeight:screen.height};
+      }
       const frame = document.querySelector('[data-pt-browser-frame]');
       const image = frame?.querySelector('[data-pt-browser-frame-img]');
       if (!image?.naturalWidth || !image.complete) return null;
@@ -201,6 +275,8 @@ def display_frame(runner: AgentNativeJourney, target: tuple[int, int, int]) -> d
     """)
     if not result:
         return None
+    if result.get("kind") == "embedded":
+        return display_native_frame(runner, result, target)
     header, _, encoded = result.pop("src").partition(",")
     require(header in {"data:image/jpeg;base64", "data:image/png;base64"}, "Unexpected Dock frame encoding")
     with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as image:
@@ -216,8 +292,10 @@ def click_page_control(runner: AgentNativeJourney, box: dict[str, Any], el: dict
     x = round(box["x"] + (box["width"] - w * scale) / 2 + el["x"] * scale)
     y = round(box["y"] + (box["height"] - h * scale) / 2 + el["y"] * scale)
     require(runner.driver.execute_script("""
-      return document.elementFromPoint(arguments[0], arguments[1])?.matches('[data-pt-browser-frame]');
-    """, x, y), "Mapped control does not hit the real Dock input surface")
+      const [x, y, embedded] = arguments;
+      return document.elementFromPoint(x, y)?.matches(embedded
+        ? '[data-pt-browser-native-viewport]' : '[data-pt-browser-frame]');
+    """, x, y, box.get("kind") == "embedded"), "Mapped control does not hit the real Dock input surface")
     require(runner.tauri_driver is not None, "Native pointer requires a launched Desktop")
     process_id = runner.tauri_driver.process_id
     require(process_id is not None, "Native pointer requires the exact Desktop process")
@@ -228,9 +306,11 @@ def click_page_control(runner: AgentNativeJourney, box: dict[str, Any], el: dict
         # remote runtime binding. Use that PID on the current isolated X11.
         require(sys.platform.startswith("linux"), "Direct Dock input owns an X11 session")
         adapter = LinuxX11NativeDesktopAdapter()
-    origin = adapter.content_origin(process_id)
+    origin = (native_content_origin(runner, box) if box.get("kind") == "embedded"
+              else adapter.content_origin(process_id))
     require(origin is not None, "Cannot resolve the Desktop window origin")
-    point = (origin[0] + x * box["dpr"], origin[1] + y * box["dpr"])
+    coordinate_scale = 1 if box.get("kind") == "embedded" else box["dpr"]
+    point = (origin[0] + x * coordinate_scale, origin[1] + y * coordinate_scale)
     stack = adapter.window_stack_at_point(point)
     require(not stack.error and stack.point_owned_by(process_id), "Dock pointer point is not owned by the Desktop")
     adapter.post_mouse((MouseAction.MOVE, MouseAction.LEFT_DOWN, MouseAction.LEFT_UP), point)
@@ -291,7 +371,7 @@ def exercise_tab(
             raise
         require((first["naturalWidth"], first["naturalHeight"]) ==
                 (before["viewport"]["innerWidth"], before["viewport"]["innerHeight"]),
-                "Chromium viewport differs from the mapped Dock frame")
+                "Browser viewport differs from the mapped Dock surface")
         controls = {(row["tag"], row["inputType"]): row for row in before["elements"]}
         required = {("input", "text"), ("input", "checkbox"), ("button", "submit")}
         require(controls.keys() == required and len(before["elements"]) == len(required),
@@ -305,12 +385,13 @@ def exercise_tab(
             wait_until(lambda: "focusin:note" in runner.invoke_readback_command(
                 "browser_snapshot", readback,
             )["text"], "Dock click focuses the fixture note", timeout=5)
-            runner.driver.execute_script("""
-              window.__PT_BROWSER_NATIVE_KEYS__ = [];
-              document.querySelector('[data-pt-browser-frame]').addEventListener('keydown', event => {
-                window.__PT_BROWSER_NATIVE_KEYS__.push({key: event.key, trusted: event.isTrusted});
-              });
-            """)
+            if first.get("kind") != "embedded":
+                runner.driver.execute_script("""
+                  window.__PT_BROWSER_NATIVE_KEYS__ = [];
+                  document.querySelector('[data-pt-browser-frame]').addEventListener('keydown', event => {
+                    window.__PT_BROWSER_NATIVE_KEYS__.push({key: event.key, trusted: event.isTrusted});
+                  });
+                """)
             for key in (NativeKey.C, NativeKey.L, NativeKey.A, NativeKey.C):
                 runner.press_native_key(key)
             wait_until(lambda: any(el["name"] == expected["note"] for el in runner.invoke_readback_command(
@@ -323,7 +404,12 @@ def exercise_tab(
             click_page_control(runner, first, controls[("button", "submit")])
             wait_until(lambda: posts, "real test server receives Dock form submission", timeout=12)
             require(posts == [expected], "Page server did not receive exactly the input typed in the Dock")
-            observed = runner.driver.execute_script("return window.__PT_BROWSER_NATIVE_KEYS__;")
+            if first.get("kind") == "embedded":
+                text = runner.invoke_readback_command("browser_snapshot", readback)["text"]
+                observed = [{"key": key, "trusted": True}
+                            for key in re.findall(r"keydown:note:(\S+)", text)]
+            else:
+                observed = runner.driver.execute_script("return window.__PT_BROWSER_NATIVE_KEYS__;")
             require("".join(row["key"] for row in observed if row["trusted"]) == expected["note"],
                     "Browser text was not typed through the native Desktop keyboard")
             runner.dom_evidence["browserNativeKeys"] = observed

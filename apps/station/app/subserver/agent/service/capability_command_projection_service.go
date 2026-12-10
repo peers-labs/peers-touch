@@ -108,7 +108,7 @@ func (s *CapabilityAuthorityService) BuildCommandCapabilitySnapshot(
 			),
 			ToolNames: capabilityManifestToolNames(
 				manifest.GetSourceKind(), manifest.GetExecutionOwner(),
-				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(),
+				manifest.GetCapabilityId(), manifest.GetSourceInstanceId(), manifest.GetVersion(),
 			),
 		})
 	}

@@ -23,7 +23,7 @@ import {
   Ban,
 } from 'lucide-react';
 import type { ChatMessage, DelegationTaskInfo, MessageArtifact } from '../../store/chat';
-import { extractMessageArtifacts, useChatStore } from '../../store/chat';
+import { extractMessageArtifacts, isTerminalChatRunState, useChatStore } from '../../store/chat';
 import { useAgentStore } from '../../store/agent';
 import { useAgentTopicStore } from '../../store/agentTopics';
 import { usePortalStore } from '../../store/portal';
@@ -116,7 +116,20 @@ function ArtifactBlock({
             <span className="sc-artifact-block__row-icon">
               <ArtifactIcon kind={artifact.kind} />
             </span>
-            <div className="sc-artifact-block__row-body">
+            <div
+              className={`sc-artifact-block__row-body${onOpenArtifact ? ' is-openable' : ''}`}
+              role={onOpenArtifact ? 'button' : undefined}
+              tabIndex={onOpenArtifact ? 0 : undefined}
+              data-pt-artifact-open-row={onOpenArtifact ? artifact.id : undefined}
+              aria-label={onOpenArtifact ? t('chat.message.artifact.open') : undefined}
+              onClick={onOpenArtifact ? () => onOpenArtifact(artifact) : undefined}
+              onKeyDown={onOpenArtifact ? (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onOpenArtifact(artifact);
+                }
+              } : undefined}
+            >
               <span className="sc-artifact-block__row-title">
                 {t('chat.message.artifact.itemTitle', {
                   type: t(artifactTypeKey(artifact.kind)),
@@ -987,8 +1000,15 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
           )}
 
           {/* The original decision card owns waiting progress. Streaming and
-              reconnect progress resume after that decision has settled. */}
-          {message.loading && !message.queued && !awaitingToolDecision && (
+              reconnect progress resume after that decision has settled. The
+              indicator is also suppressed once the message or owning operation
+              is terminal, so a late loading flag can never leave a permanent
+              "Thinking" row after the turn has settled. */}
+          {message.loading
+            && !message.queued
+            && !message.terminalStatus
+            && !isTerminalChatRunState(operation?.runState)
+            && !awaitingToolDecision && (
             <ThinkingIndicator
               runState={operation?.runState ?? 'streaming'}
               startedAt={operation?.startedAt ?? null}

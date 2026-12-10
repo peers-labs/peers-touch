@@ -1033,6 +1033,8 @@ fn main() {
             applets::applets_pick_import_directory,
             applets::applets_create_session,
             applets::applets_invoke,
+            application::embedded_browser::embedded_browser_set_bounds,
+            application::embedded_browser::embedded_browser_detach,
             browser::browser_host_info,
             browser::browser_session_create,
             browser::browser_tab_open,
@@ -1379,6 +1381,30 @@ fn main() {
             application::tray::restore_main_window(app);
         }
         if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {
+            // Keep the AppKit event loop alive while WebKit completion blocks
+            // release views/data stores. Blocking here would deadlock teardown.
+            static BROWSER_SHUTDOWN_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            static BROWSER_SHUTDOWN_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !BROWSER_SHUTDOWN_READY.load(std::sync::atomic::Ordering::Acquire) {
+                api.prevent_exit();
+                if !BROWSER_SHUTDOWN_STARTED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+                    let app = app.clone();
+                    let code = code.unwrap_or(0);
+                    tauri::async_runtime::spawn(async move {
+                        match application::browser::shutdown(app.clone()).await {
+                            Ok(()) => {
+                                BROWSER_SHUTDOWN_READY.store(true, std::sync::atomic::Ordering::Release);
+                                app.exit(code);
+                            }
+                            Err(error) => {
+                                tracing::error!(error = %error, "browser teardown failed; app remains open for retry");
+                                BROWSER_SHUTDOWN_STARTED.store(false, std::sync::atomic::Ordering::Release);
+                            }
+                        }
+                    });
+                }
+                return;
+            }
             application::runtime_diagnostics::stop();
             let _ = (api, code);
             let capability_supervisor = app

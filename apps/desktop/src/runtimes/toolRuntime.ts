@@ -14,7 +14,7 @@ import {
 } from '../services/desktop_api';
 import type { DelegationTaskInfo, ToolCallInfo, ToolCallStatus } from '../store/chat';
 import { log } from '../utils/logger';
-import { AgentQuestionDraftOwner } from '../storage/desktopAgentQuestionDrafts';
+import { agentQuestionDraftOwner } from '../storage/desktopAgentQuestionDrafts';
 import { readToolExecutionFailure } from '../services/toolExecutionFailure';
 import { readToolExecutionProgress } from '../services/toolExecutionProgress';
 import { eventBus } from '../kernel/events/bus';
@@ -747,7 +747,9 @@ function projectionFromDiagnostic(
 class ToolRuntime implements RuntimeDescriptor {
   readonly id = 'agent-tool';
   readonly scope = 'session' as const;
-  readonly questionDrafts = new AgentQuestionDraftOwner();
+  // Single production draft/control-intent owner and write queue shared with the
+  // browser control store.
+  readonly questionDrafts = agentQuestionDraftOwner;
 
   private state: ToolProjectionState = {};
   private listeners = new Set<Listener>();

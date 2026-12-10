@@ -50,6 +50,7 @@ func NewToolRegistryService(
 	r.registerSkillViewTool(skillSvc)
 	r.registerSkillManageTool(skillSvc)
 	r.registerDesktopLocalBuiltinTools()
+	r.registerBuiltinAgentContractTools()
 	r.registerClarificationTool()
 	r.registerDelegationTool()
 	r.RegisterAgentManagementTools(NewAgentService())
@@ -64,7 +65,6 @@ func NewToolRegistryService(
 	r.RegisterNoteTools(nil, nil)
 	r.RegisterPlatformFileTools(nil)
 	r.RegisterPlatformFileMutationTools(nil, nil)
-	r.registerBuiltinAgentContractTools()
 
 	return r
 }

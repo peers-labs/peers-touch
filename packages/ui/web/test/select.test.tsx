@@ -114,4 +114,15 @@ describe('Select field clearing', () => {
     expect(trigger().textContent).toBe('Alpha');
     expect(portal.querySelector('[role="listbox"]')).toBeNull();
   });
+
+  it('renders a compact search field with the supplied localized placeholder', () => {
+    render(<Select options={options} searchable searchPlaceholder="Search models..." emptyLabel="No match" />);
+    act(() => trigger().click());
+    const frame = portal.querySelector<HTMLElement>('.pt-select-search');
+    const input = frame?.querySelector<HTMLInputElement>('input');
+    expect(frame?.getAttribute('data-appearance')).toBe('search');
+    expect(frame?.getAttribute('data-density')).toBe('compact');
+    expect(input?.getAttribute('placeholder')).toBe('Search models...');
+    expect(input?.getAttribute('aria-label')).toBe('Search models...');
+  });
 });

@@ -4,11 +4,12 @@ import {
 } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ConversationIndexTarget, geometry } from '@peers-touch/ui';
-import { useChatStore } from '../store/chat';
+import { useChatStore, type MessageArtifact } from '../store/chat';
 import { useSessionStore } from '../store/session';
 import { turnReadingKey, useChatTurnReadingStore } from '../store/chatTurnReading';
 import { MessageBubble } from './MessageBubble';
 import { FollowUpChips } from './chat/FollowUpChips';
+import { MessageArtifactPreviewDialog } from './messages/MessageArtifactPreviewDialog';
 
 interface MessageListProps {
   scrollRef?: React.RefObject<HTMLDivElement | null>;
@@ -45,6 +46,7 @@ export function MessageList({
   const appendComposer = useChatStore((s) => s.appendComposer);
   const sendMessage = useChatStore((s) => s.sendMessage);
   const streaming = useChatStore((s) => s.isStreaming);
+  const [previewArtifact, setPreviewArtifact] = useState<MessageArtifact | null>(null);
   const navigation = useChatStore((s) => s.messageNavigation);
   const sessionKey = useChatStore((s) => s.currentSessionKey);
   const epoch = useSessionStore(s => s.sessionEpoch);
@@ -299,6 +301,7 @@ export function MessageList({
   }, [highlightedMessageId, locateMessage]);
 
   return (
+    <>
     <div
       style={{
         height: totalSize,
@@ -342,11 +345,19 @@ export function MessageList({
                 disabled={streaming}
               />
             ) : (
-              <MessageBubble message={messages[virtualItem.index]} />
+              <MessageBubble
+                message={messages[virtualItem.index]}
+                onOpenArtifact={setPreviewArtifact}
+              />
             )}
           </ConversationIndexTarget>
         );
       })}
     </div>
+    <MessageArtifactPreviewDialog
+      artifact={previewArtifact}
+      onClose={() => setPreviewArtifact(null)}
+    />
+    </>
   );
 }
