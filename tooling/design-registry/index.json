@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0",
+  "registry": "design-registry",
+  "updatedAt": "2026-12-10",
+  "schema": "registry.schema.json",
+  "packs": [
+    {
+      "id": "material",
+      "manifest": "packs/material/pack.json",
+      "description": "Peers-Touch material entities: campus/building/floor/room/furniture and construction documents (requirements).",
+      "idGrammarDoc": "docs/architecture/engineering/material-atlas/data-model.md#1-identity-grammar",
+      "status": "draft"
+    }
+  ]
+}

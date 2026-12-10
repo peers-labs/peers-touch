@@ -191,12 +191,14 @@ new master registry:
 | UI surface/action/selector | code (`data-action-id`, `data-pt-*`, `data-testid`) + ui-identity docs | extract static + pattern |
 | skill | `tooling/skills/*/SKILL.md` | extract |
 | requirement | business-owned tracked ledger `tooling/acceptance/requirements/` (D-10) | extract + validate mapping |
-| owner / semantic relationship / technique | ID cards in `tooling/material-atlas/cards/` | **authored assertion only** |
+| owner / semantic relationship / technique | ID cards in `tooling/design-registry/packs/material/cards/` | **authored assertion only** |
 
 A card may assert what no source can express (confirmed owner, semantic
 parent, technique, non-testable rationale). It must not duplicate fields the
 scanner already derives. Generated output is deterministic and committed under
-`tooling/material-atlas/generated/`; cards are reviewed source.
+`tooling/design-registry/packs/material/generated/`; cards are reviewed source.
+The scanner/gate code lives in `tooling/material-atlas/`; the neutral data
+store is `tooling/design-registry/`.
 
 Owner resolution: T1 cards carry an explicit owner token that must exist in
 the domain→owner map (seeded from `architecture-modules.json` owners and

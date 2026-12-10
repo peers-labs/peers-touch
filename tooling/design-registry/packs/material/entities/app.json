@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "1.0",
+  "pack": "material",
+  "kind": "app",
+  "mode": "authored",
+  "entities": [
+    {
+      "id": "app.desktop",
+      "kind": "app",
+      "tier": "T1",
+      "status": "active",
+      "displayName": "Peers-Touch Desktop (Tauri + React)",
+      "owner": "desktop",
+      "ownerStatus": "provisional",
+      "platforms": ["desktop"],
+      "sourceOfTruth": { "implementation": ["apps/desktop"] },
+      "partOf": "campus.peers-touch",
+      "public": true
+    },
+    {
+      "id": "app.mobile",
+      "kind": "app",
+      "tier": "T1",
+      "status": "active",
+      "displayName": "Peers-Touch Mobile (Tauri v2 + native plugins)",
+      "owner": "mobile",
+      "ownerStatus": "provisional",
+      "platforms": ["ios", "android"],
+      "sourceOfTruth": { "implementation": ["apps/mobile"] },
+      "partOf": "campus.peers-touch",
+      "public": true
+    },
+    {
+      "id": "app.station",
+      "kind": "app",
+      "tier": "T1",
+      "status": "active",
+      "displayName": "Peers-Touch Home Station (Go DDD + Hertz)",
+      "owner": "station",
+      "ownerStatus": "provisional",
+      "platforms": ["station", "server"],
+      "sourceOfTruth": { "implementation": ["apps/station"] },
+      "partOf": "campus.peers-touch",
+      "public": true
+    },
+    {
+      "id": "app.official-site",
+      "kind": "app",
+      "tier": "T1",
+      "status": "active",
+      "displayName": "Peers-Touch Official Site (Astro bilingual)",
+      "owner": "official-site",
+      "ownerStatus": "provisional",
+      "platforms": ["web"],
+      "sourceOfTruth": { "implementation": ["apps/official-site"] },
+      "partOf": "campus.peers-touch",
+      "public": true
+    },
+    {
+      "id": "app.oauth2-client",
+      "kind": "app",
+      "tier": "T1",
+      "status": "active",
+      "displayName": "OAuth2 Client",
+      "owner": "oauth-login-broker",
+      "ownerStatus": "provisional",
+      "platforms": ["web"],
+      "sourceOfTruth": { "implementation": ["apps/oauth2-client"] },
+      "partOf": "campus.peers-touch",
+      "public": false
+    },
+    {
+      "id": "app.x-config",
+      "kind": "app",
+      "tier": "T1",
+      "status": "active",
+      "displayName": "X-Config catalog service",
+      "owner": "x-config",
+      "ownerStatus": "provisional",
+      "platforms": ["station", "server"],
+      "sourceOfTruth": { "implementation": ["apps/x-config"] },
+      "partOf": "campus.peers-touch",
+      "public": false
+    },
+    {
+      "id": "app.applets",
+      "kind": "app",
+      "tier": "T1",
+      "status": "active",
+      "displayName": "Official Applets",
+      "owner": "applet",
+      "ownerStatus": "provisional",
+      "platforms": ["desktop", "mobile"],
+      "sourceOfTruth": { "implementation": ["apps/applets", "packages/applets"] },
+      "partOf": "campus.peers-touch",
+      "public": true
+    }
+  ]
+}

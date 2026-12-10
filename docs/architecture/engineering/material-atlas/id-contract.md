@@ -47,7 +47,7 @@ must not coexist in active source after a domain migration.
 ## 3. ID card
 
 Each new T1 material requires a machine-readable YAML card under
-`tooling/material-atlas/cards/` (one card per material or a validated grouped
+`tooling/design-registry/packs/material/cards/` (one card per material or a validated grouped
 registry). The card schema is frozen in [`data-model.md`](./data-model.md#4-id-card-schema-t1-authored);
 a machine JSON Schema ships with the scanner. Field names are canonical and
 must match that document exactly (`introducedIn`, singular `partOf`,

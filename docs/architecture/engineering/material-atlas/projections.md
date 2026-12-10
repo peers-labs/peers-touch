@@ -75,9 +75,9 @@ internal proof state.
 A future generator should produce:
 
 ```text
-tooling/material-atlas/generated/bom.json
-tooling/material-atlas/generated/public-atlas.en.json
-tooling/material-atlas/generated/public-atlas.zh.json
+tooling/design-registry/packs/material/generated/bom.json
+tooling/design-registry/packs/material/generated/public-atlas.en.json
+tooling/design-registry/packs/material/generated/public-atlas.zh.json
 ```
 
 The official-site build consumes the public JSON through a stable import or a
@@ -98,3 +98,64 @@ The `pt-material-atlas` skill maintains the index of:
 
 The website search index should include only public fields. Agent-side lookup
 uses the full internal graph and skill index.
+
+## 6. Recipe explorer and role lenses (core product requirement)
+
+The atlas is not a static directory. Every material node — a product area,
+domain, capability, feature, surface, action, contract, module, or gate — must
+be openable into its **recipe (composition BOM)**: the exact set of materials
+that compose it, their relationships, and recursive recipes for each
+constituent. This is the product-line foundation; a flat list or one-level
+tree does not satisfy the requirement.
+
+### 6.1 Role lenses
+
+One graph, multiple readings. A role lens changes grouping, emphasis, and
+vocabulary, never the underlying graph:
+
+| Lens | Audience | What the recipe emphasizes |
+| --- | --- | --- |
+| `user` | End users / product | What people can do: journeys, visible surfaces and controls, platforms, user-visible outcomes |
+| `developer` | Engineers | Modules/packages, proto contracts and API routes, data/events, runtime/driver, extension points |
+| `quality` | QA / acceptance | Requirements, gates/journeys, techniques, coverage and (internal only) evidence state |
+| `architect` | Architecture / ops | Apps/services, deployment profiles, trust/federation boundaries, dependency graph |
+
+The public site exposes `user` and `developer` (and a structural `quality`
+composition view without proof claims). Internal/agent projections may expose
+all four plus `proofState`.
+
+### 6.2 Recipe panel contract
+
+Selecting any node opens a detail surface (drawer or dedicated route) with:
+
+1. Identity: canonical id, human name, description, domain, platform badges,
+   product release state (never acceptance proof).
+2. Breadcrumb / containment path and role switcher.
+3. **Composition groups** for the active lens: each constituent material is a
+   chip/row with kind icon, name, and a count; clicking it navigates to that
+   node's recipe (graph traversal, with back/history).
+4. A visual composition graph (nodes + `contains`/`implements`/`verifiedBy`
+   edges), readable at a glance and explorable; dense graphs collapse by kind
+   with expand-on-demand.
+5. Source links to public architecture/product docs (no internal paths,
+   owners, commits, or evidence on the public build).
+6. Search and filter that jumps directly to a node and opens its recipe.
+
+### 6.3 Public graph payload
+
+The generator must emit not only a hierarchy but a bounded public graph:
+
+```json
+{
+  "nodes": [{ "id", "kind", "name": {"en","zh"}, "summary": {"en","zh"},
+              "domain", "platforms": [], "releaseState": "active", "counts": {} }],
+  "edges": [{ "from", "to", "type": "contains|implements|verifiedBy|visibleOn|dependsOn" }]
+}
+```
+
+Edges are public-safe and endpoint-complete; the generator drops edges that
+point to non-public or redacted nodes rather than leaking them. Large kinds
+(proto messages, i18n keys) are aggregated as counts/expandable collections in
+v1 and exposed individually only where meaningful. The recipe must remain
+deterministic and SSR-rendered; client interactivity enhances navigation and
+graph layout, not data availability.

@@ -5,7 +5,7 @@ import { getDict, localePath, switchLocalePath, LOCALES, type Locale } from '../
 
 interface Props {
   locale: Locale;
-  page: 'home' | 'product' | 'architecture' | 'roadmap' | 'community' | 'docs';
+  page: 'home' | 'product' | 'atlas' | 'architecture' | 'roadmap' | 'community' | 'docs';
   currentPath: string;
 }
 
@@ -17,6 +17,7 @@ const GITHUB_URL = 'https://github.com/peers-labs/peers-touch';
 const navItems = [
   { key: 'home', href: localePath(locale), label: t.nav.home },
   { key: 'product', href: localePath(locale, 'product'), label: t.nav.product },
+  { key: 'atlas', href: localePath(locale, 'atlas'), label: t.nav.atlas },
   { key: 'architecture', href: localePath(locale, 'architecture'), label: t.nav.architecture },
   { key: 'roadmap', href: localePath(locale, 'roadmap'), label: t.nav.roadmap },
   { key: 'community', href: localePath(locale, 'community'), label: t.nav.community },
@@ -140,14 +141,14 @@ const navItems = [
         object-fit: contain;
       }
       .pt-nav {
-        display: grid;
-        grid-template-columns: 64px 102px 88px 78px 92px;
-        gap: var(--pt-space-sm);
+        display: flex;
+        align-items: center;
+        gap: 18px;
         margin-right: auto;
         white-space: nowrap;
       }
       .pt-nav__link {
-        display: grid;
+        display: inline-grid;
         place-items: center;
         font-size: 15px;
         color: var(--pt-text-secondary);
@@ -221,6 +222,14 @@ const navItems = [
         width: 24px;
         height: 24px;
         border-radius: 5px;
+      }
+      @media (max-width: 1180px) {
+        .pt-nav {
+          gap: 14px;
+        }
+        .pt-header__gh {
+          display: none;
+        }
       }
       @media (max-width: 920px) {
         .pt-header__inner {
