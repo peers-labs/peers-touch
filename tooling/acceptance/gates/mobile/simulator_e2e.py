@@ -549,6 +549,10 @@ class SimulatorAppiumSession:
                         IOS_WEBVIEW_CONNECT_ATTEMPT_TIMEOUT_MS
                     ),
                     "appium:includeSafariInWebviews": True,
+                    # System sheets replace XCTest query roots. Resolve native
+                    # handles by their current UID; WDA still checks staleness
+                    # before native input.
+                    "appium:useNativeCachingStrategy": False,
                     # A relaunched WKWebView first advertises about:blank.
                     # Attaching there races page/frame initialization in the
                     # remote debugger. Let XCUITest wait for the loaded page.

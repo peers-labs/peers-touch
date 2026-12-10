@@ -9,6 +9,8 @@ owns:
   - tooling/acceptance/gates/mobile/simulator_runtime_binding.py
   - tooling/acceptance/gates/mobile/draft_restore.py
   - tooling/acceptance/gates/mobile/simulator_social_e2e.py
+  - tooling/acceptance/gates/mobile/simulator_e2e.py
+  - tooling/acceptance/gates/mobile/simulator_e2e_test.py
   - tooling/acceptance/gates/mobile/native_typing_diagnostics.py
   - tooling/acceptance/gates/chat/mixed_native_text.py
 related:
@@ -98,6 +100,21 @@ The paired recovery snapshot likewise keeps admission and public state
 kind/count/actions while leaving internal `draftKeys` in the parent. Preserve
 revoked writes and pending reconciliation; omitting internal details cannot
 turn either into ready state.
+
+The subsequent formal Chat run completed all four text and typing directions
+but failed at native PhotoKit Cancel. The original Appium log showed a new
+predicate lookup after the picker capture, followed immediately by a stale
+element error in `FBElementCache.elementForUUID:checkStaleness:`. Reacquiring
+the same native handle did not establish a usable XCTest query root.
+The installed WebDriverAgent's `FBResponsePayload.m` stores the original
+XCTest query object under its default native caching strategy. Its supported
+`useNativeCachingStrategy=false` path instead resolves the same observed
+element UID through the application's current query before caching the handle.
+The iOS session now selects that strategy for native controls. WDA still
+validates staleness in the original click handler; disappeared controls and
+transport failures still fail. No click retry, coordinate fallback or PhotoKit
+assertion exception is added. The normal current-source native Chat Gate must
+verify cancellation, draft retention and all four media directions.
 
 Run the affected Native/Mobile owner regressions and explicitly equipped
 `PT_DOM_BROWSER_SELF_TEST=1 python3 -m unittest
