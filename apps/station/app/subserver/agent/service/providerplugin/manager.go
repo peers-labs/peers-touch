@@ -45,8 +45,14 @@ type Manager struct {
 	budgets        map[string]*restartBudget
 	restartAttempt map[string]int
 
-	closed      bool
-	shutdown    chan struct{}
+	closed   bool
+	shutdown chan struct{}
+	// rootCtx is the Manager-owned lifetime for background installation and
+	// exit supervision. It is canceled once Close begins; request contexts are
+	// never used for these detached loops so an HTTP response cannot stop a
+	// background job or crash restart.
+	rootCtx     context.Context
+	cancelRoot  context.CancelFunc
 	operations  sync.WaitGroup
 	watchers    sync.WaitGroup
 	retirements sync.WaitGroup
@@ -62,6 +68,7 @@ func NewManager(
 	activator Activator,
 	gate TopologyGate,
 ) *Manager {
+	rootCtx, cancelRoot := context.WithCancel(context.Background())
 	return &Manager{
 		repo:           repo,
 		store:          store,
@@ -74,6 +81,8 @@ func NewManager(
 		budgets:        make(map[string]*restartBudget),
 		restartAttempt: make(map[string]int),
 		shutdown:       make(chan struct{}),
+		rootCtx:        rootCtx,
+		cancelRoot:     cancelRoot,
 	}
 }
 
@@ -188,13 +197,15 @@ func (m *Manager) StartInstallJob(
 	}
 	jobID := uuid.NewString()
 	m.jobs.Create(jobID)
-	go m.runInstallJob(jobID, content, activate, expectedSHA256)
+	// The install outlives the admin HTTP request. Detach only cancellation
+	// and deadline while retaining values; Manager.Close drains this job via
+	// operations before retiring handles.
+	go m.runInstallJob(context.WithoutCancel(ctx), jobID, content, activate, expectedSHA256)
 	return jobID, nil
 }
 
-func (m *Manager) runInstallJob(jobID string, content []byte, activate bool, expectedSHA string) {
+func (m *Manager) runInstallJob(ctx context.Context, jobID string, content []byte, activate bool, expectedSHA string) {
 	defer m.operations.Done()
-	ctx := context.Background()
 	m.jobs.Update(jobID, "validating", 8, "", "", model.ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_NONE, "")
 	id, version, err := m.installArchive(ctx, content, activate, expectedSHA)
 	if err != nil {
@@ -485,7 +496,7 @@ func (m *Manager) activateLocked(ctx context.Context, id, version string) error 
 	// can revoke.
 	now := time.Now().UTC()
 	if txErr := m.repo.ActivateVersion(ctx, id, version, now); txErr != nil {
-		_ = cand.Close()
+		_ = cand.Close(ctx)
 		_ = m.repo.MarkFailed(ctx, id, version, persistence.ProviderPluginErrorRegistrationFailed)
 		return txErr
 	}
@@ -494,7 +505,7 @@ func (m *Manager) activateLocked(ctx context.Context, id, version string) error 
 		oldHandle.DetachProjections()
 	}
 	if attachErr := cand.AttachProjections(); attachErr != nil {
-		_ = cand.Close()
+		_ = cand.Close(ctx)
 
 		// Cancellation of the admin request must not abandon rollback of the
 		// durable generation.
@@ -514,7 +525,7 @@ func (m *Manager) activateLocked(ctx context.Context, id, version string) error 
 				restoreErr = errors.Join(
 					restoreErr,
 					m.repo.MarkFailed(restoreCtx, id, oldHandle.PluginVersion(), persistence.ProviderPluginErrorRegistrationFailed),
-					oldHandle.Close(),
+					oldHandle.Close(restoreCtx),
 				)
 			}
 		}
@@ -529,7 +540,9 @@ func (m *Manager) activateLocked(ctx context.Context, id, version string) error 
 	m.setHandle(id, cand)
 	m.clearTimer(id)
 	m.watchers.Add(1)
-	go m.watchExit(id, cand)
+	// Supervision survives the activating request; detach its cancellation
+	// while retaining values. Close joins watchers after retiring handles.
+	go m.watchExit(context.WithoutCancel(ctx), id, cand)
 
 	// Retire the previous generation after a bounded in-flight drain.
 	if oldHandle != nil {
@@ -542,20 +555,20 @@ func (m *Manager) activateLocked(ctx context.Context, id, version string) error 
 			case <-timer.C:
 			case <-m.shutdown:
 			}
-			_ = h.Close()
+			_ = h.Close(m.rootCtx)
 		}(oldHandle)
 	}
 	return nil
 }
 
 // watchExit is the sole Exited subscriber for a current handle.
-func (m *Manager) watchExit(id string, h Handle) {
+func (m *Manager) watchExit(ctx context.Context, id string, h Handle) {
 	defer m.watchers.Done()
 	<-h.Exited()
-	m.handleExited(id, h)
+	m.handleExited(ctx, id, h)
 }
 
-func (m *Manager) handleExited(id string, h Handle) {
+func (m *Manager) handleExited(ctx context.Context, id string, h Handle) {
 	if err := m.beginMutation(); err != nil {
 		return
 	}
@@ -577,7 +590,6 @@ func (m *Manager) handleExited(id string, h Handle) {
 	if m.getHandle(id) != h {
 		return // retired old generation or explicitly removed handle
 	}
-	ctx := context.Background()
 	version := h.PluginVersion()
 	_, _ = m.repo.UpdateStatusCAS(ctx, id, version,
 		[]string{persistence.ProviderPluginStatusActive},
@@ -600,11 +612,11 @@ func (m *Manager) handleExited(id string, h Handle) {
 	m.globalMu.Unlock()
 	delay := budget.backoffFor(attempt)
 	m.logf("provider plugin %s@%s exited; restart attempt %d in %s", id, version, attempt+1, delay)
-	timer := time.AfterFunc(delay, func() { m.restartCurrent(id) })
+	timer := time.AfterFunc(delay, func() { m.restartCurrent(ctx, id) })
 	m.setTimer(id, timer)
 }
 
-func (m *Manager) restartCurrent(id string) {
+func (m *Manager) restartCurrent(ctx context.Context, id string) {
 	if err := m.beginMutation(); err != nil {
 		return
 	}
@@ -617,10 +629,9 @@ func (m *Manager) restartCurrent(id string) {
 	if h == nil {
 		return
 	}
-	ctx := context.Background()
 	version := h.PluginVersion()
 	h.DetachProjections()
-	_ = h.Close()
+	_ = h.Close(ctx)
 	m.deleteHandle(id, h)
 	_ = m.repo.IncrementRestartCount(ctx, id, version)
 	if err := m.activateLocked(ctx, id, version); err != nil {
@@ -644,7 +655,7 @@ func (m *Manager) Deactivate(ctx context.Context, req *model.DeactivateProviderP
 	m.clearTimer(id)
 	if h := m.getHandle(id); h != nil {
 		h.DetachProjections()
-		_ = h.Close()
+		_ = h.Close(ctx)
 		m.deleteHandle(id, h)
 	}
 	if err := m.markPluginDisabled(ctx, id); err != nil {
@@ -722,7 +733,7 @@ func (m *Manager) Restart(ctx context.Context, req *model.RestartProviderPluginR
 	m.globalMu.Unlock()
 	if h := m.getHandle(id); h != nil && h.PluginVersion() == version {
 		h.DetachProjections()
-		_ = h.Close()
+		_ = h.Close(ctx)
 		m.deleteHandle(id, h)
 	}
 	if err := m.activateLocked(ctx, id, version); err != nil {
@@ -761,7 +772,7 @@ func (m *Manager) Uninstall(ctx context.Context, req *model.UninstallProviderPlu
 		for _, row := range rows {
 			removed = append(removed, row.Version)
 		}
-		m.stopHandleLocked(id, "")
+		m.stopHandleLocked(ctx, id, "")
 		m.clearTimer(id)
 		for _, row := range rows {
 			if err := m.deleteTokensForInstallation(ctx, row.ID); err != nil {
@@ -794,7 +805,7 @@ func (m *Manager) Uninstall(ctx context.Context, req *model.UninstallProviderPlu
 				return nil, fmt.Errorf("ambiguous uninstall target for %q: specify version or all_versions", id)
 			}
 		}
-		m.stopHandleLocked(id, version)
+		m.stopHandleLocked(ctx, id, version)
 		m.clearTimer(id)
 		if row, err := m.repo.Get(ctx, id, version); err == nil {
 			if err := m.deleteTokensForInstallation(ctx, row.ID); err != nil {
@@ -827,7 +838,7 @@ func (m *Manager) deleteTokensForInstallation(ctx context.Context, installationI
 
 // stopHandleLocked stops the current handle when it matches version (empty
 // version stops whatever is current). Caller holds the per-id lock.
-func (m *Manager) stopHandleLocked(id, version string) {
+func (m *Manager) stopHandleLocked(ctx context.Context, id, version string) {
 	h := m.getHandle(id)
 	if h == nil {
 		return
@@ -836,7 +847,7 @@ func (m *Manager) stopHandleLocked(id, version string) {
 		return
 	}
 	h.DetachProjections()
-	_ = h.Close()
+	_ = h.Close(ctx)
 	m.deleteHandle(id, h)
 }
 
@@ -886,8 +897,15 @@ func (m *Manager) Close() error {
 		m.globalMu.Unlock()
 
 		// Already-admitted mutations must finish before their handles are
-		// retired. New mutations are rejected by beginMutation.
+		// retired. New mutations are rejected by beginMutation. Keep the root
+		// context alive while draining so background installs/restarts are not
+		// canceled mid-operation.
 		m.operations.Wait()
+		// No admitted operation remains; release supervision context. Handle
+		// Close keeps its own bounded detached shutdown budget.
+		if m.cancelRoot != nil {
+			m.cancelRoot()
+		}
 
 		m.globalMu.Lock()
 		handles := make([]Handle, 0, len(m.handles))
@@ -899,7 +917,7 @@ func (m *Manager) Close() error {
 
 		for _, h := range handles {
 			h.DetachProjections()
-			m.closeErr = errors.Join(m.closeErr, h.Close())
+			m.closeErr = errors.Join(m.closeErr, h.Close(m.rootCtx))
 		}
 		m.retirements.Wait()
 		m.watchers.Wait()

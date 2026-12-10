@@ -213,7 +213,7 @@ func TestCLIReviewNativeMemorySkillAndAuthority(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer plugin.Close()
+				defer plugin.Close(context.Background())
 			}
 			record, err := providers.Create(ctx, ProviderCreateRequest{
 				Scope: ProviderScopeStation, ProviderID: adapterID,

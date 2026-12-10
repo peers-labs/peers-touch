@@ -93,9 +93,11 @@ func NewExecutor() *Executor {
 
 func (e *Executor) SetManagedRuntime(manager ManagedResolver) { e.Managed = manager }
 
-// Stop the exact daemon before its invocation HOME can be released.
-func stopTraeDaemon(program, workDir string, env []string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+// Stop the exact daemon before its invocation HOME can be released. The stop
+// owns a fixed bounded budget independent of the originating request
+// cancellation, while still inheriting its values (trace/log context).
+func stopTraeDaemon(parent context.Context, program, workDir string, env []string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 10*time.Second)
 	defer cancel()
 	_, err := RunProcess(ctx, ProcessRequest{
 		Command:   []string{program, "app-server", "daemon", "stop"},

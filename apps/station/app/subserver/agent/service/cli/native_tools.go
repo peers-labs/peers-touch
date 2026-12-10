@@ -127,9 +127,12 @@ func startNativeTools(
 		var result *domain.ToolResult
 		var err error
 		if request.Params.Name == nativeHookToolName {
-			result, err = channel.dispatchHook(dispatchCtx, original, hook)
+			// The MCP SDK Detaches request cancellation and only preserves
+			// values, so dispatchCtx restores the admitted context stored in
+			// the call record; contextcheck cannot trace across that boundary.
+			result, err = channel.dispatchHook(dispatchCtx, original, hook) //nolint:contextcheck // SDK detach/value round-trip
 		} else {
-			result, err = dispatch(dispatchCtx, original.id, request.Params.Name, request.Params.Arguments)
+			result, err = dispatch(dispatchCtx, original.id, request.Params.Name, request.Params.Arguments) //nolint:contextcheck // SDK detach/value round-trip
 		}
 		if dispatchCtx.Err() != nil {
 			err = dispatchCtx.Err()
@@ -174,11 +177,12 @@ func startNativeTools(
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return nil, err
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	lifetime, cancel := context.WithCancel(ctx)
+	listener, err := (&net.ListenConfig{}).Listen(lifetime, "tcp", "127.0.0.1:0")
 	if err != nil {
+		cancel()
 		return nil, err
 	}
-	lifetime, cancel := context.WithCancel(ctx)
 	channel = &NativeTools{
 		URL:   "http://" + listener.Addr().String() + "/mcp",
 		Token: hex.EncodeToString(nonce[:]), ctx: lifetime, cancel: cancel,
@@ -321,7 +325,10 @@ func startNativeTools(
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 			observed := &nativeResponse{ResponseWriter: w}
-			handler.ServeHTTP(observed, r.WithContext(callCtx))
+			// callCtx carries the invocation lifetime deadline/cancellation
+			// and the admitted call identity; it is intentionally not just
+			// r.Context() so Review closure cancels an in-flight SDK dispatch.
+			handler.ServeHTTP(observed, r.WithContext(callCtx)) //nolint:contextcheck // invocation lifetime context
 			if err := observed.exchangeError(envelope.ID != nil); err != nil {
 				channel.fail(err)
 			} else if envelope.Method == "tools/list" {
@@ -460,12 +467,12 @@ func (c *NativeTools) end() {
 }
 
 // Close waits for admitted callbacks before the caller persists outcomes.
-func (c *NativeTools) Close() error {
-	c.closeOnce.Do(func() { c.closeErr = c.close() })
+func (c *NativeTools) Close(ctx context.Context) error {
+	c.closeOnce.Do(func() { c.closeErr = c.close(ctx) })
 	return c.closeErr
 }
 
-func (c *NativeTools) close() error {
+func (c *NativeTools) close(ctx context.Context) error {
 	c.mu.Lock()
 	c.closing = true
 	if c.active == 0 {
@@ -473,15 +480,17 @@ func (c *NativeTools) close() error {
 	}
 	c.mu.Unlock()
 	c.cancel()
-	ctx, cancel := context.WithTimeout(context.Background(), defaultTerminationGrace)
+	// Closing must still join admitted callbacks when the originating request
+	// context is canceled; keep a bounded independent drain budget.
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultTerminationGrace)
 	defer cancel()
-	err := c.server.Shutdown(ctx)
+	err := c.server.Shutdown(shutdownCtx)
 	if err != nil {
 		_ = c.server.Close()
 	}
 	select {
 	case <-c.drained:
-	case <-ctx.Done():
+	case <-shutdownCtx.Done():
 		err = errors.Join(err, errors.New("native tool callbacks did not stop"))
 	}
 	serveErr := <-c.done

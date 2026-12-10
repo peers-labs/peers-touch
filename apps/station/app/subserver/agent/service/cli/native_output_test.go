@@ -40,7 +40,7 @@ func TestNativeOutputDocumentTypesDoNotDependOnHostMIMEMapping(t *testing.T) {
 			}
 			if len(event.Outputs) != 1 || event.Outputs[0].Error != "" ||
 				event.Outputs[0].MIMEType != want || !bytes.Equal(event.Outputs[0].Body, body) ||
-				ValidateNativeOutputSnapshots(event) != nil {
+				ValidateNativeOutputSnapshots(context.Background(), event) != nil {
 				t.Fatal("host mapping changed original type, bytes or capture", name, event.Outputs)
 			}
 		}
@@ -77,7 +77,7 @@ func TestNativeOutputReadsOnlyOriginalCandidatesAndRetainsExactBytes(t *testing.
 	}
 	wire, _ := json.Marshal(event)
 	var restored NativeItemEvent
-	if err := json.Unmarshal(wire, &restored); err != nil || ValidateNativeOutputSnapshots(&restored) != nil ||
+	if err := json.Unmarshal(wire, &restored); err != nil || ValidateNativeOutputSnapshots(context.Background(), &restored) != nil ||
 		len(restored.Outputs) != 1 || restored.Outputs[0].Error != "" ||
 		string(restored.Outputs[0].Body) != string(body) || string(restored.Params) != original ||
 		restored.Outputs[0].Name != "summary.md" || restored.Outputs[0].Role != "after" {
@@ -90,7 +90,7 @@ func TestNativeOutputReadsOnlyOriginalCandidatesAndRetainsExactBytes(t *testing.
 		t.Fatal("new project bytes replaced the original snapshot")
 	}
 	restored.Outputs[0].Body[0] = '!'
-	if ValidateNativeOutputSnapshots(&restored) == nil {
+	if ValidateNativeOutputSnapshots(context.Background(), &restored) == nil {
 		t.Fatal("changed snapshot bytes were accepted")
 	}
 	if err := CaptureNativeItemOutputs(context.Background(), project, event); err == nil {
@@ -117,11 +117,11 @@ func TestNativeOutputRefusesMissingEscapedLinkedAndOversizedOriginals(t *testing
 		}
 		if len(event.Outputs) != 1 || event.Outputs[0].Error == "" ||
 			len(event.Outputs[0].Body) != 0 || event.Outputs[0].SHA256 != "" ||
-			ValidateNativeOutputSnapshots(event) != nil {
+			ValidateNativeOutputSnapshots(context.Background(), event) != nil {
 			t.Fatal("unreadable original became an empty successful artifact", candidate)
 		}
 		event.Outputs[0].SHA256 = nativeOutputDigest(nil)
-		if ValidateNativeOutputSnapshots(event) == nil {
+		if ValidateNativeOutputSnapshots(context.Background(), event) == nil {
 			t.Fatal("failed capture claimed successful empty bytes")
 		}
 	}
@@ -134,14 +134,14 @@ func TestNativeOutputCommandRetainsFailedActualOutputWithoutGuessingFiles(t *tes
 			"exitCode": 9, "aggregatedOutput": output}})
 	event := &NativeItemEvent{Method: "item/completed", Params: item}
 	if err := CaptureNativeItemOutputs(context.Background(), "", event); err != nil ||
-		ValidateNativeOutputSnapshots(event) != nil || len(event.Outputs) != 1 ||
+		ValidateNativeOutputSnapshots(context.Background(), event) != nil || len(event.Outputs) != 1 ||
 		string(event.Outputs[0].Body) != output || event.Outputs[0].Path != "" {
 		t.Fatal("actual failed output was lost or parsed as file candidates", err)
 	}
 	event.Outputs[0].Body = []byte("different")
 	event.Outputs[0].Size = uint64(len(event.Outputs[0].Body))
 	event.Outputs[0].SHA256 = nativeOutputDigest(event.Outputs[0].Body)
-	if ValidateNativeOutputSnapshots(event) == nil {
+	if ValidateNativeOutputSnapshots(context.Background(), event) == nil {
 		t.Fatal("same-hash replacement did not compare original command bytes")
 	}
 	declined := nativeOutputFileEvent("does-not-exist.md")
@@ -160,7 +160,7 @@ func TestNativeOutputMoveReadsOriginalProtocolDestination(t *testing.T) {
 	event := &NativeItemEvent{Method: "item/completed", Params: []byte(
 		`{"threadId":"thread","turnId":"turn","item":{"id":"move","type":"fileChange","status":"completed","changes":[{"path":"old.md","kind":{"type":"update","move_path":"new.md"},"diff":"+moved"}]}}`)}
 	if err := CaptureNativeItemOutputs(context.Background(), project, event); err != nil ||
-		ValidateNativeOutputSnapshots(event) != nil || len(event.Outputs) != 1 ||
+		ValidateNativeOutputSnapshots(context.Background(), event) != nil || len(event.Outputs) != 1 ||
 		event.Outputs[0].Path != "new.md" || event.Outputs[0].Name != "new.md" ||
 		!bytes.Equal(event.Outputs[0].Body, body) {
 		t.Fatal("moved output used an unavailable source instead of its original destination", err)

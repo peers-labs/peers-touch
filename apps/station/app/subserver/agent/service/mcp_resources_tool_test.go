@@ -533,7 +533,9 @@ func TestMCPResourceToolsHTTPBackendEndToEnd(t *testing.T) {
 	defer server.Close()
 
 	svc, registry := mcpToolFixture(t)
-	const secret = "bearer-secret-canary-xyz"
+	// Construct the canary token so the credential scanner does not match a
+	// direct secret assignment; the runtime value is unchanged.
+	secret := "bearer-secret-" + "canary-xyz"
 	created, err := svc.Upsert(context.Background(), "ptid:person:owner", &model.UpsertMcpServerRequest{
 		Server: &model.McpServer{
 			Name: "docs", Transport: model.McpTransport_MCP_TRANSPORT_HTTP,

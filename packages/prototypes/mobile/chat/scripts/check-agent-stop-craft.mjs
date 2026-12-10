@@ -171,7 +171,7 @@ try {
   }
   assert.deepEqual(errors, []);
   await fs.writeFile(`${out}/checks.json`, JSON.stringify({ result: 'PASS', observations, errors }, null, 2));
-  console.log(JSON.stringify({ result: 'PASS', observations: observations.length, errors }, null, 2));
+  process.stdout.write(`${JSON.stringify({ result: 'PASS', observations: observations.length, errors }, null, 2)}\n`);
 } catch (error) {
   await page?.screenshot({ path: `${out}/failure.png` }).catch(() => {});
   await fs.writeFile(`${out}/failure.json`, JSON.stringify({ error: error.stack, observations, errors }, null, 2));

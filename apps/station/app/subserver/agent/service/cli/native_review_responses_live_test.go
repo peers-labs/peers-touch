@@ -118,7 +118,7 @@ func TestNativeReviewInstalledResponsesToolExposureAndHistorySeparation(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = channel.Close() })
+			t.Cleanup(func() { _ = channel.Close(context.Background()) })
 			endpoint := channel.URL
 			var listStarted, listReleased atomic.Int64
 			if scenario.delay != 0 || scenario.failList {
@@ -224,7 +224,7 @@ func TestNativeReviewInstalledResponsesToolExposureAndHistorySeparation(t *testi
 			}
 			launch, _, err := NewExecutor().PrepareNativeTask(channel.Context(), request, t.TempDir())
 			if err != nil {
-				_ = channel.Close()
+				_ = channel.Close(context.Background())
 				t.Fatal(err)
 			}
 			var catalog strings.Builder
@@ -236,12 +236,12 @@ func TestNativeReviewInstalledResponsesToolExposureAndHistorySeparation(t *testi
 				return err
 			})
 			if catalogErr != nil || catalog.Len() > 2<<20 || !json.Valid([]byte(catalog.String())) {
-				_ = channel.Close()
+				_ = channel.Close(context.Background())
 				t.Fatal("installed public model catalog is unavailable", catalogErr)
 			}
 			catalogPath := filepath.Join(t.TempDir(), "installed-public-models.json")
 			if err := os.WriteFile(catalogPath, []byte(catalog.String()), 0600); err != nil {
-				_ = channel.Close()
+				_ = channel.Close(context.Background())
 				t.Fatal(err)
 			}
 			fixtureArgs := []string{
@@ -284,7 +284,7 @@ func TestNativeReviewInstalledResponsesToolExposureAndHistorySeparation(t *testi
 						func(_ context.Context, events io.Reader) error { _, err := io.Copy(&output, events); return err })
 				})
 			}
-			closeErr := channel.Close()
+			closeErr := channel.Close(context.Background())
 			mu.Lock()
 			defer mu.Unlock()
 			if scenario.failList {

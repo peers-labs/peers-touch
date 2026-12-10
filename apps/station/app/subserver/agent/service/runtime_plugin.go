@@ -19,7 +19,7 @@ import (
 type runtimeAdapter struct {
 	client     *runtimev1.Client
 	descriptor *runtimev1.DescribeResponse
-	abort      func() error
+	abort      func(context.Context) error
 }
 type runtimeAdapterRegistry struct {
 	mu       sync.RWMutex

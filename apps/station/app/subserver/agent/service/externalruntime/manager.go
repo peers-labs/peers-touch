@@ -300,7 +300,8 @@ func consumeEvents(
 	sessionSink SessionSink,
 	activitySink ActivitySink,
 ) (streamResult, error) {
-	return consumeRuntimeEvents(ctx, stdout, expectedSessionID, resuming, true, normalizeEvent,
+	return consumeRuntimeEvents(ctx, stdout, expectedSessionID, resuming, true,
+		func(line string) (normalizedEvent, error) { return normalizeEvent(ctx, line) },
 		deltaSink, sessionSink, activitySink)
 }
 

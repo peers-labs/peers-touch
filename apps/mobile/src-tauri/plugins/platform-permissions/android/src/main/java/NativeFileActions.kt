@@ -305,7 +305,13 @@ class NativeFileActions(
         timeout?.let { handler.removeCallbacks(it) }
         timeout = null
         shareReceiver?.let { receiver ->
-            try { activity.unregisterReceiver(receiver) } catch (_: Exception) { }
+            try {
+                activity.unregisterReceiver(receiver)
+            } catch (e: Exception) {
+                // The receiver may already be unregistered after activity
+                // teardown; record it rather than silently swallowing.
+                Log.w("ChatFileActions", "Failed to unregister share receiver", e)
+            }
         }
         shareReceiver = null
         resolve(action.invoke, action.args.requestId, state, reason)

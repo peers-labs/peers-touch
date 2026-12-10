@@ -219,7 +219,7 @@ describe('ProviderPluginEnrollment', () => {
   });
 
   it('shows the issued plaintext exactly once and removes it after close', async () => {
-    const secret = 'ppet1_plaintext_ONLY_ONCE_secret_value';
+    const secret = 'pt-test-only:plaintext-once-value';
     harness.setHandler((config) => {
       const url = `${config.baseURL ?? ''}${config.url ?? ''}`;
       if (url.endsWith('/enrollment/list')) {

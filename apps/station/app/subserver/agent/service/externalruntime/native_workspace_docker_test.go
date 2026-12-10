@@ -213,7 +213,7 @@ exec sleep 60
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer tools.Close()
+		defer tools.Close(context.Background())
 		request.Native.Command = []string{"traecli"}
 		request.Native.Model = "selected-native-model"
 		request.Native.Tools = &cli.NativeToolConfig{URL: tools.URL, Token: tools.Token, Names: []string{"memory"}, MaxToolCalls: 1}
@@ -284,7 +284,7 @@ exec sleep 60
 	}
 	location := &model.NativeExecutionLocation{Kind: model.NativeExecutionLocationKind_NATIVE_EXECUTION_LOCATION_KIND_WORKSPACE_SANDBOX, SandboxRef: ref}
 	if withTools {
-		if err := tools.Close(); err != nil {
+		if err := tools.Close(context.Background()); err != nil {
 			t.Fatal("original container tool callback did not join", err)
 		}
 		reviewTools, err := cli.StartNativeTools(ctx, []*domain.ToolDefinition{{
@@ -301,7 +301,7 @@ exec sleep 60
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer reviewTools.Close()
+		defer reviewTools.Close(context.Background())
 		review := request
 		review.RuntimeHomeRef, _ = RuntimeHomeRef("actor", "review:actual-container", 1)
 		native := *request.Native
@@ -311,7 +311,7 @@ exec sleep 60
 		if _, err := manager.Execute(ctx, review, nil, func(context.Context, string) error { return nil }, nil); err != nil {
 			t.Fatal("actual container Review failed", err)
 		}
-		if err := reviewTools.Close(); err != nil {
+		if err := reviewTools.Close(context.Background()); err != nil {
 			t.Fatal("actual Review channel did not join", err)
 		}
 		if err := manager.Cleanup(ctx, CleanupRequest{RuntimeHomeRef: review.RuntimeHomeRef, Native: true, Ephemeral: true,

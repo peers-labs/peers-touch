@@ -142,7 +142,7 @@ func TestAuthenticationRunsInsidePackagedPlugin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = state.Stop() })
+	t.Cleanup(func() { _ = state.Stop(context.Background()) })
 	if state.Info().Protocol != 4 {
 		t.Fatal("packaged authentication protocol was not negotiated")
 	}

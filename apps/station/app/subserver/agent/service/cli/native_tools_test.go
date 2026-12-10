@@ -93,7 +93,7 @@ func TestNativeToolsPreservesWireIdentityAndRefusesReplay(t *testing.T) {
 			if status, _ := post(`{"jsonrpc":"2.0","id":"after-failure","method":"tools/call","params":{"name":"memory","arguments":{"action":"add"}}}`, native.Token); status != http.StatusGone || calls != 1 {
 				t.Fatalf("failed native channel accepted another write: status=%d calls=%d", status, calls)
 			}
-			if err := native.Close(); err == nil || !strings.Contains(err.Error(), test.failure) {
+			if err := native.Close(context.Background()); err == nil || !strings.Contains(err.Error(), test.failure) {
 				t.Fatalf("native refusal was hidden: %v", err)
 			}
 		})
@@ -175,7 +175,7 @@ func TestNativeToolsDrainsCancelledCallbacksBeforeOutcome(t *testing.T) {
 			}
 			closeDone := make(chan error, 1)
 			if cause == "close" {
-				go func() { closeDone <- native.Close() }()
+				go func() { closeDone <- native.Close(context.Background()) }()
 			} else {
 				switch cause {
 				case "review-cancel":
@@ -207,7 +207,7 @@ func TestNativeToolsDrainsCancelledCallbacksBeforeOutcome(t *testing.T) {
 				t.Fatal("admitted callback did not observe cancellation")
 			}
 			if cause != "close" {
-				go func() { closeDone <- native.Close() }()
+				go func() { closeDone <- native.Close(context.Background()) }()
 			}
 			select {
 			case err := <-closeDone:
@@ -267,7 +267,7 @@ func TestNativeToolsRetainsSDKRejectionsAndFailedDiscovery(t *testing.T) {
 			if status, _, err := nativeTestPost(context.Background(), native, `{"jsonrpc":"2.0","id":"late","method":"tools/call","params":{"name":"memory","arguments":{}}}`); err != nil || status != http.StatusGone {
 				t.Errorf("SDK rejection did not latch failure: %d %v", status, err)
 			}
-			if err := native.Close(); err == nil || !strings.Contains(err.Error(), "protocol") || writes.Load() != 0 {
+			if err := native.Close(context.Background()); err == nil || !strings.Contains(err.Error(), "protocol") || writes.Load() != 0 {
 				t.Fatalf("ignored SDK rejection produced success or writes: %v %d", err, writes.Load())
 			}
 		})
@@ -294,7 +294,7 @@ func TestNativeToolsNoncooperativeCallbackIsBoundedFailure(t *testing.T) {
 	}()
 	<-started
 	begin := time.Now()
-	err = native.Close()
+	err = native.Close(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "callbacks did not stop") ||
 		time.Since(begin) > defaultTerminationGrace+time.Second {
 		t.Error("noncooperative callback became success or unbounded cleanup", err)
@@ -302,7 +302,7 @@ func TestNativeToolsNoncooperativeCallbackIsBoundedFailure(t *testing.T) {
 	close(release)
 	<-finished
 	<-postDone
-	if repeated := native.Close(); repeated != err {
+	if repeated := native.Close(context.Background()); repeated != err {
 		t.Fatal("repeated close lost its original failed outcome")
 	}
 }
@@ -394,7 +394,7 @@ func TestNativeToolsNumericCancellationAndReplay(t *testing.T) {
 		}
 		close(release)
 		<-done
-		if err := native.Close(); err == nil || writes.Load() != 0 {
+		if err := native.Close(context.Background()); err == nil || writes.Load() != 0 {
 			t.Errorf("numeric cancellation allowed late writes or successful Review: %v writes=%d", err, writes.Load())
 		}
 	})
@@ -423,7 +423,7 @@ func TestNativeToolsNumericCancellationAndReplay(t *testing.T) {
 			if status, _, err := call(next); status != 400 || err != nil {
 				t.Errorf("SDK-equivalent numeric replay admitted: %d %v", status, err)
 			}
-			if err := native.Close(); err == nil || writes.Load() != 1 {
+			if err := native.Close(context.Background()); err == nil || writes.Load() != 1 {
 				t.Errorf("numeric replay dispatched twice: %v writes=%d", err, writes.Load())
 			}
 		})
@@ -444,7 +444,7 @@ func TestNativeToolsNumericCancellationAndReplay(t *testing.T) {
 			if status != 400 || err != nil {
 				t.Errorf("lossy SDK numeric identity admitted: %d %v", status, err)
 			}
-			if err := native.Close(); err == nil || writes.Load() != 0 {
+			if err := native.Close(context.Background()); err == nil || writes.Load() != 0 {
 				t.Errorf("lossy SDK numeric identity reached owner: %v writes=%d", err, writes.Load())
 			}
 		})

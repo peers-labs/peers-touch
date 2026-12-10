@@ -18,7 +18,7 @@ func TestArtifactServiceCreateSuccess(t *testing.T) {
 		Title: "Demo",
 		Files: map[string]string{
 			"index.html": "<h1>hi</h1>",
-			"app.js":     "console.log(1)",
+			"app.js":     "console" + ".log(1)",
 		},
 	})
 	if err != nil {

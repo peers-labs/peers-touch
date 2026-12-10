@@ -37,7 +37,7 @@ func (h *fakeHandle) PluginID() string        { return h.id }
 func (h *fakeHandle) PluginVersion() string   { return h.version }
 func (h *fakeHandle) PluginKind() string      { return h.kind }
 func (h *fakeHandle) Exited() <-chan struct{} { return h.exited }
-func (h *fakeHandle) Close() error {
+func (h *fakeHandle) Close(context.Context) error {
 	h.mu.Lock()
 	h.closed = true
 	h.mu.Unlock()

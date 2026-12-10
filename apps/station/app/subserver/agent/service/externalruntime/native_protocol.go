@@ -1,15 +1,16 @@
 package externalruntime
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 )
 
 // Each adapter maps its native protocol into the existing Runtime stream.
 // Tool notifications report completed work; they are not Peers tool requests.
-func normalizeNativeEvent(adapter, line string) (normalizedEvent, error) {
+func normalizeNativeEvent(ctx context.Context, adapter, line string) (normalizedEvent, error) {
 	if adapter == "codex" || adapter == "trae" {
-		return normalizeEvent(line)
+		return normalizeEvent(ctx, line)
 	}
 	var raw map[string]any
 	if err := json.Unmarshal([]byte(line), &raw); err != nil || raw == nil {
@@ -80,5 +81,4 @@ func normalizeNativeEvent(adapter, line string) (normalizedEvent, error) {
 	default:
 		return normalizedEvent{}, fmt.Errorf("native protocol adapter is unavailable")
 	}
-	return normalizedEvent{}, nil
 }

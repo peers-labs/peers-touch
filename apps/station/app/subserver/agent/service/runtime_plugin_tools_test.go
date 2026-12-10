@@ -37,7 +37,7 @@ func TestRuntimePluginForegroundUsesOriginalTurnToolsAndWorker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer plugin.Close()
+	defer plugin.Close(context.Background())
 	providers := NewProviderConfigService()
 	record, err := providers.Create(ctx, ProviderCreateRequest{ActorPTID: fixture.actorID, ProviderID: plugin.id})
 	if err != nil {

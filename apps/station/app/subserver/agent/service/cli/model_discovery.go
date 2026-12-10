@@ -98,7 +98,7 @@ func DiscoverModels(
 	afterExit := req.AfterExit
 	if adapter == "trae" {
 		afterExit = func() error {
-			err := stopTraeDaemon(program, req.StateRoot, env)
+			err := stopTraeDaemon(ctx, program, req.StateRoot, env)
 			if req.AfterExit != nil {
 				err = errors.Join(err, req.AfterExit())
 			}

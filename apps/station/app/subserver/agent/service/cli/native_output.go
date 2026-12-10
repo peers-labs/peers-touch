@@ -316,7 +316,7 @@ func RecaptureNativeItemOutputsWithReader(ctx context.Context, project string, o
 	if err := CaptureNativeItemOutputsWithReader(ctx, project, captured, reader); err != nil {
 		return nil, err
 	}
-	if err := ValidateNativeOutputSnapshots(captured); err != nil {
+	if err := ValidateNativeOutputSnapshots(ctx, captured); err != nil {
 		return nil, err
 	}
 	if err := ValidateNativeRecaptureMetadata(original, captured); err != nil {
@@ -421,7 +421,7 @@ func readNativeOutputFile(ctx context.Context, root *os.Root, project, candidate
 
 // The original event, candidate identity, exact size and digest are checked
 // again after transport, before any Artifact owner accepts bytes.
-func ValidateNativeOutputSnapshots(event *NativeItemEvent) error {
+func ValidateNativeOutputSnapshots(ctx context.Context, event *NativeItemEvent) error {
 	if event == nil {
 		return errors.New("native output event is missing")
 	}
@@ -470,7 +470,7 @@ func ValidateNativeOutputSnapshots(event *NativeItemEvent) error {
 				(!filepath.IsAbs(candidate.path) && snapshot.EntryPath != filepath.ToSlash(filepath.Clean(candidate.path))) {
 				return errors.New("HTML entry changed from its original candidate path")
 			}
-			if err := ValidateNativeHTMLResources(snapshot.EntryPath, snapshot.Body, snapshot.Resources,
+			if err := ValidateNativeHTMLResources(ctx, snapshot.EntryPath, snapshot.Body, snapshot.Resources,
 				snapshot.BundleError, NativeOutputTotalLimit-int(total)); err != nil {
 				return err
 			}

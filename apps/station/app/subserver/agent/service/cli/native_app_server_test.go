@@ -449,7 +449,7 @@ func TestNativeAppServerLocationPipeKeepsOriginalApprovalAndResult(t *testing.T)
 			}
 			captures := envelope.Activity.NativeItem.Outputs
 			if approved && (len(captures) != 1 || string(captures[0].Body) != "original output" ||
-				ValidateNativeOutputSnapshots(envelope.Activity.NativeItem) != nil) {
+				ValidateNativeOutputSnapshots(context.Background(), envelope.Activity.NativeItem) != nil) {
 				t.Fatal("original helper pipe discarded complete native command output")
 			}
 			if !approved && len(captures) != 0 {
@@ -534,7 +534,7 @@ func TestNativeHTMLLocationPipeKeepsOriginalEntryAndDependencies(t *testing.T) {
 		if item.ItemID != "html-output" {
 			continue
 		}
-		if ValidateNativeOutputSnapshots(envelope.Activity.NativeItem) != nil ||
+		if ValidateNativeOutputSnapshots(context.Background(), envelope.Activity.NativeItem) != nil ||
 			len(envelope.Activity.NativeItem.Outputs) != 1 {
 			t.Fatal("original helper transport lost captured HTML")
 		}

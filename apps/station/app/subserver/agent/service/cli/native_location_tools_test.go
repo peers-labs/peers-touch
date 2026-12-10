@@ -112,7 +112,7 @@ func TestNativeLocationToolPipeRunsOriginalOwnerForForegroundAndReview(t *testin
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer tools.Close()
+			defer tools.Close(context.Background())
 			project, bin := t.TempDir(), t.TempDir()
 			// Quote the known test-binary path for a shell wrapper only. All
 			// native transport configuration still enters structured argv.
@@ -147,7 +147,7 @@ func TestNativeLocationToolPipeRunsOriginalOwnerForForegroundAndReview(t *testin
 			if err != nil || calls.Load() != 2 || !strings.Contains(output.String(), "actual native pipe tools") {
 				t.Fatalf("original tools did not return to the real child: calls=%d err=%v output=%q", calls.Load(), err, output.String())
 			}
-			if err := tools.Close(); err != nil {
+			if err := tools.Close(context.Background()); err != nil {
 				t.Fatal("original tool owner did not join", err)
 			}
 		})
@@ -169,7 +169,7 @@ func TestNativeLocationToolPipeKeepsCancellationAndRejectsForeignAuth(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tools.Close()
+	defer tools.Close(context.Background())
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	toHost, fromClient := io.Pipe()
@@ -198,7 +198,7 @@ func TestNativeLocationToolPipeKeepsCancellationAndRejectsForeignAuth(t *testing
 		scanner := nativeLocationScanner(fromHost)
 		for scanner.Scan() {
 			var frame NativeLocationFrame
-			if decodeNativeLocation(scanner.Bytes(), &frame) != nil || forwarder.accept(frame) != nil {
+			if decodeNativeLocation(scanner.Bytes(), &frame) != nil || forwarder.accept(context.Background(), frame) != nil {
 				cancel()
 				return
 			}

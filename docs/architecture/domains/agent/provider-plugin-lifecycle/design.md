@@ -26,14 +26,14 @@
 | 既有合同明确"Actor JWTs MUST NOT authorize shared mutations or installation" | accepted_decision（知识不变量） | `docs/knowledge/invariants/provider-execution-owner-boundary.md` |
 | 共享进程监督器不重启；插件退出即注销适配器与 catalog | verified_fact | `infrastructure/pluginruntime/supervisor.go:79-106,134-151`；`service/provider_plugin.go:127-130,176-193` |
 | 当前 SDK 严格拒绝未知 capability 与未知 protobuf 字段 | verified_fact | `packages/sdk/go/provider/v1/validation.go:30-46`；`model/domain/provider_plugin/provider_plugin.proto:54-55,102-103`（reserved） |
-| 12-02 LLMBox 二进制被当前 SDK Describe 拒绝（`unknown field backendProtocols` → `unknown provider capability prepare_backend`） | verified_fact（时点证据） | 事故核实时点为 2026-12-08 16:2x：用 peers-lark 工作树 `94ebcde17`（16:09 HEAD）的 SDK Client 实测 `/tmp/llmbox-handshake-check`；当时运行镜像 `pt-station-c-station` label `org.opencontainers.image.revision=94ebcde17…`、由 `/home/shuxian/peers-touch/repo@94ebcde17` 构建；`peers-provider-llmbox/llmbox/backend.go:46-52,192-241` 仍引用已移除契约。同日 16:45 后并行会话把 peers-lark 与运行栈推进到 `a410bcc9e`；本文代码行号经第二轮评审在最新工作树复核仍成立 |
+| 12-02 LLMBox 二进制被当前 SDK Describe 拒绝（`unknown field backendProtocols` → `unknown provider capability prepare_backend`） | verified_fact（时点证据） | 事故核实时点为 2026-12-08 16:2x：用 peers-lark 工作树 `94ebcde17`（16:09 HEAD）的 SDK Client 实测 `/tmp/llmbox-handshake-check`；当时运行镜像 `pt-station-c-station` label `org.opencontainers.image.revision=94ebcde17…`、由 `$HOME/peers-touch/repo@94ebcde17` 构建；`peers-provider-llmbox/llmbox/backend.go:46-52,192-241` 仍引用已移除契约。同日 16:45 后并行会话把 peers-lark 与运行栈推进到 `a410bcc9e`；本文代码行号经第二轮评审在最新工作树复核仍成立 |
 | backend-prepare/CLI 上下文从 Model SDK 有意移除，CLI 走独立 Runtime 轨道 | accepted_decision | 知识不变量 `provider-plugin-contract-and-process-owner.md`（"Model SDK CLI context, backend preparation … are removed"）；`packages/sdk/go/README.md` |
 | Channel 已有 manifest + 安全安装器 + 运行时导入先例 | verified_fact | `subserver/channel/pluginpkg/manifest.go:14-117`、`install.go:25-79`；`subserver/channel/service/catalog.go:98-110` |
 | Managed CLI 已有异步安装作业、进度、原子激活与失败保留旧版合同 | accepted_decision | `provider-control-plane.md:146-150`；`handler_ai.go:114-121`；`ProviderManagementPort.Install/InstallStatus` |
 | LLMBox 网关经 JWT 换 SK 后 OpenAI 兼容链路可用（10 模型、真实对话标记） | verified_fact | 2026-12-08 实测 `llmbox.bytedance.net`：`/api/v1/auth/exchange`、`/v1/models`、`/v1/chat/completions`（glm-5.3-flash 返回 `PEERS_SK_PATH_OK`）；插件 stdio ListModels 同样成功 |
 | Station 持久化迁移为编号 SQL，最新 `017_provider_station_ownership.sql` | verified_fact | `apps/station/app/subserver/agent/infrastructure/persistence/migrations/` |
-| 运行栈为 compose 项目 `pt-station-c`，数据在命名卷 `/app/data`，当前 `PT_PROVIDER_PLUGINS` 为空 | verified_fact | `docker inspect pt-station-c-station-1`（labels/mounts/env）；`/home/shuxian/peers-touch/station.env` |
-| 不存在依赖 env 注册的已评审 Profile/env 仓库定义 | verified_fact | 对 `/home/shuxian/peers-some/env` 全仓 grep `PT_PROVIDER_PLUGINS|llmbox` 无匹配 |
+| 运行栈为 compose 项目 `pt-station-c`，数据在命名卷 `/app/data`，当前 `PT_PROVIDER_PLUGINS` 为空 | verified_fact | `docker inspect pt-station-c-station-1`（labels/mounts/env）；`$HOME/peers-touch/station.env` |
+| 不存在依赖 env 注册的已评审 Profile/env 仓库定义 | verified_fact | 对 `$HOME/peers-some/env` 全仓 grep `PT_PROVIDER_PLUGINS|llmbox` 无匹配 |
 
 中央风险（契约漂移导致加载失败）已有可复现证据，不需要诊断门即可设计；签名分发、集群多节点包分发属于未验证的未来需求，列为非目标与决策反转条件。
 

@@ -18,7 +18,7 @@ type PluginTask struct {
 	Client     *runtimev1.Client
 	Descriptor *runtimev1.DescribeResponse
 	Request    *runtimev1.ExecuteRequest
-	Abort      func() error
+	Abort      func(context.Context) error
 }
 
 func (m *Manager) executePlugin(
@@ -157,7 +157,7 @@ func (m *Manager) executePlugin(
 	}
 	if err != nil {
 		if errors.Is(err, runtimev1.ErrCancellationUnconfirmed) {
-			if task.Abort == nil || task.Abort() != nil {
+			if task.Abort == nil || task.Abort(ctx) != nil {
 				return nil, errors.Join(err, &ExecutionError{Kind: FailureCleanup})
 			}
 			return nil, &ExecutionError{Kind: FailureExit}
@@ -217,7 +217,7 @@ func pluginOutputRead(task *PluginTask, wire *runtimev1.ExecuteRequest, activity
 		}
 		body, err := task.Client.ReadNativeOutput(ctx, task.Descriptor, request)
 		if errors.Is(err, runtimev1.ErrCancellationUnconfirmed) {
-			if task.Abort == nil || task.Abort() != nil {
+			if task.Abort == nil || task.Abort(ctx) != nil {
 				return nil, errors.Join(err, &ExecutionError{Kind: FailureCleanup})
 			}
 		}

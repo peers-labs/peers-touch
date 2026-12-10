@@ -153,14 +153,14 @@ func RunNativeLocation(ctx context.Context, request NativeLocationRequest,
 		}
 		cancelTask()
 	}
-	accept := func(frame NativeLocationFrame) error {
+	accept := func(frameCtx context.Context, frame NativeLocationFrame) error {
 		if finished {
 			return errors.New("native location emitted output after shutdown")
 		}
 		switch frame.Type {
 		case "capture":
 			if request.Action != "capture" || captured ||
-				ValidateNativeOutputSnapshots(frame.Capture) != nil ||
+				ValidateNativeOutputSnapshots(frameCtx, frame.Capture) != nil ||
 				ValidateNativeRecaptureMetadata(request.Capture, frame.Capture) != nil {
 				return errors.New("native recapture differs from its original item")
 			}
@@ -284,7 +284,7 @@ func RunNativeLocation(ctx context.Context, request NativeLocationRequest,
 			if !running || tools == nil {
 				return errors.New("native tool request precedes an admitted process")
 			}
-			return tools.accept(frame)
+			return tools.accept(frameCtx, frame)
 		case "complete":
 			switch frame.FailureStage {
 			case "", "recovery", "acknowledgement", "review-removal", "state-removal",
@@ -317,7 +317,7 @@ func RunNativeLocation(ctx context.Context, request NativeLocationRequest,
 	// or goroutine stands between output backpressure and the remote process.
 	var pending []byte
 	var sinkMu sync.Mutex
-	sink := func(_ context.Context, data []byte) error {
+	sink := func(sinkCtx context.Context, data []byte) error {
 		sinkMu.Lock()
 		defer sinkMu.Unlock()
 		for _, value := range data {
@@ -333,7 +333,7 @@ func RunNativeLocation(ctx context.Context, request NativeLocationRequest,
 				return err
 			}
 			pending = pending[:0]
-			if err := accept(frame); err != nil {
+			if err := accept(sinkCtx, frame); err != nil {
 				return err
 			}
 		}

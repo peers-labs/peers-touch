@@ -178,7 +178,7 @@ func (m *Manager) RevokeEnrollmentToken(ctx context.Context, req *model.RevokePr
 	if generation != nil && tokenID == "" {
 		mu := m.lockFor(generation.PluginID)
 		mu.Lock()
-		m.stopHandleLocked(generation.PluginID, generation.Version)
+		m.stopHandleLocked(ctx, generation.PluginID, generation.Version)
 		mu.Unlock()
 	}
 	var row *persistence.ProviderPluginEnrollmentToken

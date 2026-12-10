@@ -58,10 +58,10 @@ func (s *ExternalRuntimeService) ExecuteReview(ctx context.Context, req External
 	}
 	homeRef, err := externalruntime.RuntimeHomeRef(req.ActorPTID, "review:"+req.ReviewID, 1)
 	if err != nil {
-		return errors.Join(err, tools.Close())
+		return errors.Join(err, tools.Close(reviewCtx))
 	}
 	defer func() {
-		resultErr = errors.Join(resultErr, tools.Close())
+		resultErr = errors.Join(resultErr, tools.Close(reviewCtx))
 		if native.Recovery == nil && externalruntime.IsFailureKind(resultErr, externalruntime.FailureCleanup) {
 			return
 		}

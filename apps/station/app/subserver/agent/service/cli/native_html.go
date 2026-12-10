@@ -248,7 +248,7 @@ func nativeHTMLResources(ctx context.Context, entry string, body []byte, remaini
 
 // Rebuild the dependency graph from the exact entry and resource bytes after
 // transport. Extra/unreferenced paths or changed bytes cannot enter the bundle.
-func ValidateNativeHTMLResources(entry string, body []byte, resources []*NativeOutputResource,
+func ValidateNativeHTMLResources(ctx context.Context, entry string, body []byte, resources []*NativeOutputResource,
 	bundleError string, remaining int,
 ) error {
 	originals := map[string]*NativeOutputResource{}
@@ -265,7 +265,7 @@ func ValidateNativeHTMLResources(entry string, body []byte, resources []*NativeO
 			return errors.New("failed HTML dependency cannot claim bytes")
 		}
 	}
-	reconstructed, err := nativeHTMLResources(context.Background(), entry, body, remaining,
+	reconstructed, err := nativeHTMLResources(ctx, entry, body, remaining,
 		func(name string) ([]byte, error) {
 			resource := originals[name]
 			if resource == nil || resource.Error != "" {
@@ -291,7 +291,7 @@ func ValidateNativeHTMLResources(entry string, body []byte, resources []*NativeO
 
 // Version edits select only dependencies already captured in that immutable
 // base. This reader cannot reach a newer workspace file or a network URL.
-func SelectNativeHTMLResources(entry string, body []byte, available []*NativeOutputResource) ([]*NativeOutputResource, error) {
+func SelectNativeHTMLResources(ctx context.Context, entry string, body []byte, available []*NativeOutputResource) ([]*NativeOutputResource, error) {
 	originals := map[string]*NativeOutputResource{}
 	for _, resource := range available {
 		if resource == nil || originals[resource.Path] != nil || resource.Error != "" ||
@@ -300,7 +300,7 @@ func SelectNativeHTMLResources(entry string, body []byte, available []*NativeOut
 		}
 		originals[resource.Path] = resource
 	}
-	return nativeHTMLResources(context.Background(), entry, body, NativeOutputTotalLimit-len(body),
+	return nativeHTMLResources(ctx, entry, body, NativeOutputTotalLimit-len(body),
 		func(name string) ([]byte, error) {
 			original := originals[name]
 			if original == nil {

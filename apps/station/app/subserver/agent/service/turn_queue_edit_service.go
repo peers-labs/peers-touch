@@ -199,7 +199,10 @@ func replaceQueuedRequest(input, replacement *model.ExecuteTurnRequest) error {
 		return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
 			"queued request edit changed immutable admission identity", nil)
 	}
-	*input = *proto.Clone(next).(*model.ExecuteTurnRequest)
+	// Replace the admitted message contents through the protobuf API instead
+	// of value-copying the generated struct, which contains an internal mutex.
+	proto.Reset(input)
+	proto.Merge(input, next)
 	return nil
 }
 

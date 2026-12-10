@@ -58,7 +58,7 @@ func TestNativeOutputSDKReaderUsesOriginalHTMLCaptureOwner(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || ValidateNativeOutputSnapshots(event) != nil || reads != 2 ||
+			if err != nil || ValidateNativeOutputSnapshots(context.Background(), event) != nil || reads != 2 ||
 				len(event.Outputs) != 1 || event.Outputs[0].BundleError != "" ||
 				len(event.Outputs[0].Resources) != 1 || string(event.Params) != string(params) {
 				t.Fatal("SDK outputs did not retain original HTML/dependency ownership", reads, err)

@@ -253,7 +253,7 @@ func (e *Executor) PrepareNativeTask(
 		return ProcessRequest{}, "", err
 	}
 	if adapter == "trae" {
-		launch.AfterExit = func() error { return stopTraeDaemon(program, home, env) }
+		launch.AfterExit = func() error { return stopTraeDaemon(ctx, program, home, env) }
 	}
 	return launch, adapter, nil
 }

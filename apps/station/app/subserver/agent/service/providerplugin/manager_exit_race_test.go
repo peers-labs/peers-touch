@@ -43,7 +43,7 @@ func (h *coordinatedCloseHandle) Exited() <-chan struct{}  { return h.exited }
 func (h *coordinatedCloseHandle) DetachProjections()       {}
 func (h *coordinatedCloseHandle) AttachProjections() error { return nil }
 
-func (h *coordinatedCloseHandle) Close() error {
+func (h *coordinatedCloseHandle) Close(context.Context) error {
 	h.closeOnce.Do(func() {
 		close(h.closeStarted)
 		h.exitOnce.Do(func() { close(h.exited) })

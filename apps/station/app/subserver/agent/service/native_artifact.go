@@ -117,7 +117,7 @@ func (s *TurnService) persistNativeArtifactCapture(ctx context.Context, config *
 	}
 	original := activity.NativeItem
 	item, err := cli.DecodeNativeItem(original)
-	if err != nil || !item.Complete || cli.ValidateNativeOutputSnapshots(original) != nil {
+	if err != nil || !item.Complete || cli.ValidateNativeOutputSnapshots(ctx, original) != nil {
 		return toolObservationError("native captured item or bytes are invalid")
 	}
 	retained, err := nativeArtifactActivity(activity)

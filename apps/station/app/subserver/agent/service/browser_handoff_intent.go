@@ -257,8 +257,9 @@ func (s *BrowserSessionService) RequestHandoff(ctx context.Context, actorID, dev
 		if row.DeviceID != deviceID || row.ConversationID != req.ConversationId {
 			return unauthorizedToolRequest("browser intent source does not match this signed device and conversation")
 		}
-		intent, err := browserIntent(row)
-		if err != nil {
+		// Validate the stored intent before replay-candidate processing; its
+		// value is re-read under the row lock later when fresh admission runs.
+		if _, err := browserIntent(row); err != nil {
 			return err
 		}
 		candidates, err := s.browserIntentReplayCandidatesTx(tx, row, req.IntentId)
@@ -328,7 +329,7 @@ func (s *BrowserSessionService) RequestHandoff(ctx context.Context, actorID, dev
 		if err != nil {
 			return err
 		}
-		intent, err = browserIntent(row)
+		intent, err := browserIntent(row)
 		if err != nil {
 			return err
 		}

@@ -93,7 +93,7 @@ func startNativeLocationToolProxy(ctx context.Context, task *NativeTaskRequest,
 	if endpoint == "" {
 		return proxy, nil
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(lifetime, "tcp", "127.0.0.1:0")
 	if err != nil {
 		cancel()
 		return nil, err
@@ -270,7 +270,7 @@ func newNativeLocationToolForwarder(ctx context.Context, task *NativeTaskRequest
 	return forwarder, nil
 }
 
-func (forwarder *nativeLocationToolForwarder) accept(frame NativeLocationFrame) error {
+func (forwarder *nativeLocationToolForwarder) accept(ctx context.Context, frame NativeLocationFrame) error {
 	if frame.Type == "approval-request" {
 		return forwarder.acceptApproval(frame.Approval)
 	}
@@ -293,11 +293,15 @@ func (forwarder *nativeLocationToolForwarder) accept(frame NativeLocationFrame) 
 		return errors.New("native tool pipe request order or capacity is invalid")
 	}
 	forwarder.next++
-	callCtx, cancel := context.WithCancel(forwarder.ctx)
+	callCtx, cancel := context.WithCancel(ctx)
+	// The forwarder owns its lifetime; closing it must cancel in-flight posts
+	// even after the originating frame context ends.
+	stopOnClose := context.AfterFunc(forwarder.ctx, cancel) //nolint:contextcheck // forwarder-owned lifetime, distinct from the per-frame ctx
 	forwarder.pending[exchange.ID] = cancel
 	forwarder.active.Add(1)
 	go func() {
 		defer forwarder.active.Done()
+		defer stopOnClose()
 		defer cancel()
 		response := forwarder.post(callCtx, exchange)
 		// Retain admission while waiting for the sole pipe writer. The

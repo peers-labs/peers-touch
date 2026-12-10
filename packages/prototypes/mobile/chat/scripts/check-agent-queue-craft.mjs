@@ -227,7 +227,7 @@ try {
   }
   assert.deepEqual(errors, []);
   await writeFile(resolve(out, 'checks.json'), JSON.stringify({ result: 'PASS', base, repo, observations, errors }, null, 2) + '\n');
-  console.log(JSON.stringify({ result: 'PASS', checks: observations.length, out }, null, 2));
+  process.stdout.write(`${JSON.stringify({ result: 'PASS', checks: observations.length, out }, null, 2)}\n`);
 } catch (error) {
   if (activePage && !activePage.isClosed()) await activePage.screenshot({ path: resolve(out, 'failure.png') }).catch(() => {});
   await writeFile(resolve(out, 'failure.json'), JSON.stringify({ observations, errors, error: error.stack }, null, 2) + '\n');

@@ -74,7 +74,12 @@ func RunProcess(ctx context.Context, request ProcessRequest, consume OutputConsu
 	execCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	program := request.Command[0]
-	command := exec.Command(program, request.Command[1:]...)
+	// The process-group supervisor is the sole termination owner: it sends
+	// SIGTERM to the whole group, then escalates to SIGKILL. The exec context
+	// must stay detached from cancellation so os/exec never applies its
+	// child-only default kill or races the group teardown. Cancellation and
+	// timeout still reach the supervisor through execCtx below.
+	command := exec.CommandContext(context.WithoutCancel(execCtx), program, request.Command[1:]...)
 	command.Dir, command.Env = request.Workspace, request.Environment
 	group, err := prepareRunProcessGroup(command)
 	if err != nil {
