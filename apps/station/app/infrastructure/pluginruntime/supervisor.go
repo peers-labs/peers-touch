@@ -96,7 +96,7 @@ func Start(parent context.Context, cfg ProcessConfig) (*State, error) {
 		}
 	}
 	go func() {
-		_ = s.peer.Serve(context.Background())
+		_ = s.peer.Serve(lifetime)
 		_ = s.kill()
 	}()
 	go func() {
