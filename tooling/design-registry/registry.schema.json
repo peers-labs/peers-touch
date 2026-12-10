@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://peers-touch.local/tooling/design-registry/registry.schema.json",
+  "title": "Design Entity Registry shard",
+  "description": "Domain-neutral envelope for a registry shard and its canonical entity records. Shared by the material pack and future design-data packs.",
+  "type": "object",
+  "required": ["schemaVersion", "pack", "kind", "mode", "entities"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "pack": { "type": "string", "minLength": 1, "description": "Pack id, e.g. material." },
+    "kind": { "type": "string", "minLength": 1, "description": "Primary material kind of this shard." },
+    "domain": { "type": "string", "description": "Present when sharded by domain." },
+    "mode": { "enum": ["authored", "federated", "generated"] },
+    "authority": { "type": "string", "description": "Authoritative source path/glob for federated shards." },
+    "sourceDigest": { "type": "string", "description": "Digest of the authority at generation time." },
+    "generatedAt": { "type": "string", "description": "ISO timestamp; omitted from determinism comparison." },
+    "entities": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entity" }
+    }
+  },
+  "$defs": {
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "status", "tier"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:\\.[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)+$"
+        },
+        "kind": { "type": "string", "minLength": 1 },
+        "tier": { "enum": ["T1", "T2", "T3", "reserved"] },
+        "status": { "enum": ["proposed", "active", "deprecated", "retired"] },
+        "displayName": { "type": "string" },
+        "domain": { "type": "string" },
+        "owner": { "type": "string", "description": "Resolvable owner token from the domain->owner map; provisional seeds may use architecture-team." },
+        "ownerStatus": { "enum": ["resolved", "provisional"] },
+        "platforms": {
+          "type": "array",
+          "items": { "enum": ["desktop", "ios", "android", "station", "web", "relay", "server"] }
+        },
+        "sourceOfTruth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "product": { "type": "array", "items": { "type": "string" } },
+            "contract": { "type": "array", "items": { "type": "string" } },
+            "implementation": { "type": "array", "items": { "type": "string" } },
+            "registry": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "introducedIn": { "type": "string" },
+        "sourceRefs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["system", "id"],
+            "additionalProperties": false,
+            "properties": {
+              "system": { "type": "string" },
+              "id": { "type": "string" },
+              "doc": { "type": "string" }
+            }
+          }
+        },
+        "partOf": { "type": "string", "description": "Single containment parent id." },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "public": { "type": "boolean" },
+        "attributes": {
+          "type": "object",
+          "description": "Pack/kind-specific extension fields; must remain JSON-safe and free of secrets."
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "type"],
+      "properties": {
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "type": {
+          "enum": [
+            "partOf", "contains", "realizes", "implements", "visibleOn",
+            "verifiedBy", "usesTechnique", "dependsOn", "produces",
+            "sourcesFrom", "supersedes"
+          ]
+        },
+        "cardinality": { "enum": ["one-to-one", "many-to-one", "one-to-many", "many-to-many"] }
+      }
+    }
+  }
+}

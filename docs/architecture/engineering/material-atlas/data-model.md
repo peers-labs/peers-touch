@@ -25,6 +25,7 @@ Per-kind canonical layout (every example is accepted by the conformance test):
 
 | kind | layout | valid example |
 | --- | --- | --- |
+| `campus` | `campus.<name>` | `campus.peers-touch` |
 | `domain` | `domain.<name>` | `domain.chat` |
 | `app` | `app.<name>` | `app.desktop` |
 | `module` | `module.<name>` | `module.messaging-core` |
@@ -82,7 +83,7 @@ are not canonical material IDs and are never rename targets.
   "platforms": ["desktop", "mobile", "station"],
   "public": true,
   "proofState": "unproven",
-  "card": "tooling/material-atlas/cards/chat/feature-direct-receipt.yaml",
+  "card": "tooling/design-registry/packs/material/cards/chat/feature-direct-receipt.yaml",
   "extracted": false
 }
 ```
@@ -246,3 +247,28 @@ description, public doc links. Forbidden keys: owner identities, absolute/local
 paths, host/profile names, credentials, lease/task/run ids, `proofState`,
 internal evidence refs. A redaction test asserts no forbidden key or home path
 appears.
+
+## 9. Git-managed entity registry storage
+
+The uniform, reviewable catalog of which entities exist is the **domain-neutral
+Design Entity Registry** at `tooling/design-registry/` (rules in
+[`../../../../tooling/design-registry/README.md`](../../../../tooling/design-registry/README.md),
+generic `registry.schema.json`, root `index.json`). "Material" is the first
+pack at `tooling/design-registry/packs/material/` (`pack.json` manifest,
+`entities/` shards); future domains add packs with their own vocabulary.
+
+- Storage is **sharded JSON, not one giant file**: `entities/<kind>.json` for
+  small kinds and `entities/<kind>/<domain>.json` for large ones; edges in
+  `relations.json`. The pack manifest declares every shard, its mode,
+  authority, and count.
+- Each shard envelope is `{ schemaVersion, pack, kind, domain?, mode, authority?, entities[] }`.
+  `mode` is `authored` (atlas-owned), `federated` (scanner projection of an
+  authoritative registry, committed lockfile-style), or `generated`.
+- The registry holds identity/containment/ownership only. Rich facts stay in
+  the authority; the enriched graph/BOM and ratchet live under the pack's
+  `generated/` directory, and authored T1 cards under the pack's `cards/`.
+- The root manifest is **pack-based** so future domain design-data catalogs
+  (event contracts, API design, config schema) add a pack without changing the
+  convention (decision D-11).
+- Seeded v0.1: `campus` (1), `app` (7), `domain` (12). All other shards are
+  declared `present:false` and populated by the scanner.
