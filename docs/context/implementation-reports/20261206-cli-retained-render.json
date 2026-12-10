@@ -1,0 +1,108 @@
+{
+  "evidenceClass": "UX_REVIEW",
+  "root": "/data00/home/shuxian/peers-some/peers-lark",
+  "images": [
+    {
+      "surface": "desktop-agent-request-index",
+      "path": "/data00/home/shuxian/.local/state/peers-touch/acceptance/integration-review/provider-master-20261203/current-index-light-1440-v77.png",
+      "theme": "light",
+      "width": 1440,
+      "escapeClosed": true,
+      "visuallyOpened": true,
+      "sha256": "43ee472e4b7bfaeab5af79a8a5dd8742d5857ac6b42581bcb22f4dcd28bbd335"
+    },
+    {
+      "surface": "desktop-agent-command-suggestions",
+      "path": "/data00/home/shuxian/.local/state/peers-touch/acceptance/integration-review/provider-master-20261203/current-command-light-1440-v77.png",
+      "theme": "light",
+      "width": 1440,
+      "escapeClosed": true,
+      "inputRetained": true,
+      "visuallyOpened": true,
+      "sha256": "a6ea6b64fa962b6d3a1d7501d2a1315141bfa1c7fa9966f571527b48014ff624"
+    },
+    {
+      "surface": "desktop-agent-browser",
+      "path": "/data00/home/shuxian/.local/state/peers-touch/acceptance/integration-review/provider-master-20261203/current-browser-light-1440-v77.png",
+      "theme": "light",
+      "width": 1440,
+      "originalEmptyAddress": true,
+      "visuallyOpened": true,
+      "sha256": "983cb5e0ee8d0c8bbb09d5f358623d1cfa2c4c29d9f991f31b0f7dbbeb3257ea"
+    },
+    {
+      "surface": "desktop-agent-thread",
+      "path": "/data00/home/shuxian/.local/state/peers-touch/acceptance/integration-review/provider-master-20261203/current-thread-light-1440-v77.png",
+      "theme": "light",
+      "width": 1440,
+      "context": true,
+      "exactRevision": true,
+      "originalThreadOwner": true,
+      "visuallyOpened": true,
+      "sha256": "cd4255e5e6f7c7264f629737109e26d2c975bbf60da57691eab9a49e5b5f724e"
+    },
+    {
+      "surface": "desktop-global-search",
+      "path": "/data00/home/shuxian/.local/state/peers-touch/acceptance/integration-review/provider-master-20261203/current-search-light-1440-v77.png",
+      "theme": "light",
+      "width": 1440,
+      "explanationOnDemand": true,
+      "escapeFocus": true,
+      "noPermanentFooter": true,
+      "visuallyOpened": true,
+      "sha256": "5b800bbc873f856b7ec9405b526fe921ace166e591049ee567d491f1bf1d0385"
+    },
+    {
+      "surface": "desktop-agent-request-index",
+      "path": "/data00/home/shuxian/.local/state/peers-touch/acceptance/integration-review/provider-master-20261203/current-index-dark-560-v77.png",
+      "theme": "dark",
+      "width": 560,
+      "escapeClosed": true,
+      "visuallyOpened": true,
+      "sha256": "e9393799acc05835a416827959c9800e1e53642c86ec4970aa98ab4f982ea91f"
+    },
+    {
+      "surface": "desktop-agent-command-suggestions",
+      "path": "/data00/home/shuxian/.local/state/peers-touch/acceptance/integration-review/provider-master-20261203/current-command-dark-560-v77.png",
+      "theme": "dark",
+      "width": 560,
+      "escapeClosed": true,
+      "inputRetained": true,
+      "visuallyOpened": true,
+      "sha256": "3c51bf69bdb51e63a1d305241b3df01d93e66bd97ba66dea6445a61d2d9dedc0"
+    },
+    {
+      "surface": "desktop-agent-browser",
+      "path": "/data00/home/shuxian/.local/state/peers-touch/acceptance/integration-review/provider-master-20261203/current-browser-dark-560-v77.png",
+      "theme": "dark",
+      "width": 560,
+      "originalEmptyAddress": true,
+      "visuallyOpened": true,
+      "sha256": "8a03d44dced52326d87a519bbc01c768c5c02ad2ae61b1e2923ae6d04935fc20"
+    },
+    {
+      "surface": "desktop-agent-thread",
+      "path": "/data00/home/shuxian/.local/state/peers-touch/acceptance/integration-review/provider-master-20261203/current-thread-dark-560-v77.png",
+      "theme": "dark",
+      "width": 560,
+      "context": true,
+      "exactRevision": true,
+      "originalThreadOwner": true,
+      "visuallyOpened": true,
+      "sha256": "c452fadd1d6bb3aa994e9b40bb5714292c9762ff0e3810ef65b6bffd366c58fb"
+    },
+    {
+      "surface": "desktop-global-search",
+      "path": "/data00/home/shuxian/.local/state/peers-touch/acceptance/integration-review/provider-master-20261203/current-search-dark-560-v77.png",
+      "theme": "dark",
+      "width": 560,
+      "explanationOnDemand": true,
+      "escapeFocus": true,
+      "noPermanentFooter": true,
+      "visuallyOpened": true,
+      "sha256": "ab1016f2196764b0412968aa49f8ceca69bc74d44b782f6bff809d3c6a65d2c2"
+    }
+  ],
+  "errors": [],
+  "boundary": "Current Frontend Eles rendering only; not native or vendor proof."
+}

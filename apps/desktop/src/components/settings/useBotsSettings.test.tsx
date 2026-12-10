@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { UIProvider } from '@peers-touch/ui';
 import { BotsSurface } from '@peers-touch/ui-composite/bots';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import enSettings from '../../../../../packages/locales/en/settings.json';
 import zhSettings from '../../../../../packages/locales/zh-CN/settings.json';
+
 import { useBotsSettings } from './useBotsSettings';
 
 const f = vi.hoisted(() => ({
@@ -42,6 +43,7 @@ function Harness() {
 const render = () => act(() => root.render(
   <I18nextProvider i18n={i18n}><UIProvider><Harness /></UIProvider></I18nextProvider>,
 ));
+
 const settle = () => act(async () => { await Promise.resolve(); });
 async function action(action: Parameters<typeof host.intents.onAction>[0], id?: string) {
   await act(async () => { await host.intents.onAction(action, id); });

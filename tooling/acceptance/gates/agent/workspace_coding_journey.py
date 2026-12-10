@@ -63,10 +63,14 @@ def _output(call):
     return json.loads(call["result"])["output"]
 
 
-def _process_call(runner, prompt, phase, device_id, wait_until, require):
+def _process_call(runner, prompt, phase, device_id, wait_until, require,
+                  *, tool_name, arguments):
     turn = _send_and_read(runner, prompt, phase, wait_until, require, terminal_timeout=180)
     calls = _device_calls(turn, device_id, require)
     require(turn["state"] == "completed" and len(calls) == 1, "Expected one actual process operation")
+    require(calls[0]["toolName"] == tool_name
+            and json.dumps(_arguments(calls[0]), sort_keys=True) == json.dumps(arguments, sort_keys=True),
+            "Process operation changed its original tool or arguments")
     return turn, calls[0], _output(calls[0])
 
 
@@ -134,42 +138,127 @@ def _coding(runner, workspace, device_id, wait_until, require):
 
 def _stop_process(runner, device_id, wait_until, require):
     script = "import time; print('process-ready', flush=True); time.sleep(120)"
+    start_arguments = {"command": "python3", "args": ["-u", "-c", script], "timeout_ms": 60000}
     turn, call, started = _process_call(
         runner,
         "Use local_process_start exactly once with command python3, args "
         f"{json.dumps(['-u', '-c', script])} and timeout_ms 60000. "
         "Do not use other tools. Reply with the actual running session identity.",
         "process-start", device_id, wait_until, require,
+        tool_name="local_process_start", arguments=start_arguments,
     )
     identity = started["process_identity"]
     session = identity["session_id"]
+    require(session and identity["execution_id"]
+            and identity["device_id"] == device_id
+            and identity["conversation_id"] == turn["conversationId"]
+            and identity["turn_id"] == turn["turnId"]
+            and identity["tool_call_id"] == call["toolCallId"],
+            "Process start lost its original dispatch identity")
     require(started["status"] == "running" and "exit_code" not in started,
             "Start fabricated a completed exit")
-    _, read_call, read = _process_call(
+    read_turn, read_call, read = _process_call(
         runner, f"Use local_process_read exactly once for session_id {session}. "
+        "Set cursor 0 and max_bytes 8192. "
         "Do not call other tools. Report the actual status and output.",
         "process-read", device_id, wait_until, require,
+        tool_name="local_process_read",
+        arguments={"session_id": session, "cursor": 0, "max_bytes": 8192},
     )
     require(read["process_identity"] == identity and read["status"] == "running"
             and read["exit_code"] is None and b"process-ready" in base64.b64decode(read["chunk_b64"]),
             "Read lost original process output or fabricated an exit")
-    _, wait_call, waited = _process_call(
+    wait_turn, wait_call, waited = _process_call(
         runner, f"Use local_process_wait exactly once for session_id {session} with timeout_ms 50. "
+        "Set cursor 0 and max_bytes 8192. "
         "Do not call other tools. Report actual status; waiting is not process completion.",
         "process-wait-timeout", device_id, wait_until, require,
+        tool_name="local_process_wait",
+        arguments={"session_id": session, "cursor": 0, "max_bytes": 8192, "timeout_ms": 50},
     )
     require(waited["process_identity"] == identity and waited["status"] == "running"
             and waited["exit_code"] is None, "Wait timeout fabricated success")
-    _, stop_call, stopped = _process_call(
+    stop_turn, stop_call, stopped = _process_call(
         runner, f"Use local_process_stop exactly once for session_id {session}. "
         "Do not call other tools. Report the actual observed lifecycle.",
         "process-stop", device_id, wait_until, require,
+        tool_name="local_process_stop", arguments={"session_id": session},
     )
     require(stopped["process_identity"] == identity, "Stop replaced the original resource identity")
+    require(stopped["status"] in {"running", "killed"}
+            and (stopped["status"] != "running" or stopped["exit_code"] is None),
+            "Stop request fabricated process completion")
+    receipts = [item["sideEffectReceiptId"] for item in (call, read_call, wait_call, stop_call)]
+    require(len(set(receipts)) == 4, "Process lifecycle reused a prior side effect receipt")
+    allowed_turns = {
+        entry["turn"]["turn_id"] for entry in turn["readback"]["traces"]["entries"]
+    } | {item["turnId"] for item in (turn, read_turn, wait_turn, stop_turn)}
+    station_identity = {
+        parts[0] + "".join(part.title() for part in parts[1:]): value
+        for key, value in identity.items() for parts in [key.split("_")]
+    }
+    deadline = time.monotonic() + 30
+
+    def terminated():
+        remaining = deadline - time.monotonic()
+        require(remaining > 0, "Original process readback exceeded its deadline")
+        evidence = _turn_evidence(runner, turn, timeout=remaining)
+        require(time.monotonic() < deadline,
+                "Original process readback exceeded its deadline")
+        require(all(entry["turn"]["turn_id"] in allowed_turns
+                    for entry in evidence["traces"]["entries"])
+                and all(not row.get("turnId") or row["turnId"] in allowed_turns
+                        for row in evidence["messages"]["messages"]),
+                "Stopped process admitted a forbidden notification Turn")
+        rows = [row for row in evidence["terminalSessions"] if row["sessionId"] == session]
+        require(len(rows) == 1, "Station lost or duplicated the original process resource")
+        row, = rows
+        require(row["notificationDisposition"] == "suppressed"
+                and not row.get("notificationTurnId"),
+                "Stop did not retain authoritative notification suppression")
+        require(row["deviceId"] == device_id and row["turnId"] == turn["turnId"]
+                and row["conversationId"] == turn["conversationId"]
+                and row["command"] == "python3" and row["args"] == start_arguments["args"],
+                "Station process resource replaced its original owner or command")
+        observation = row.get("processObservation")
+        if observation is None:
+            return None
+        for actual_identity in (row.get("processIdentity"), observation.get("identity")):
+            require(isinstance(actual_identity, dict)
+                    and {key: value for key, value in actual_identity.items() if key != "$typeName"}
+                    == station_identity, "Station observation replaced original execution identity")
+        require(int(observation["sequence"]) > 0 and observation.get("observedAt"),
+                "Original worker observation lacks its sequence or timestamp")
+        if row["status"] == 1 and observation["status"] == 1:
+            require(observation.get("exitCode") is None, "Running observation fabricated exit zero")
+            return None
+        require(row["status"] == 3 and observation["status"] == 3 and row.get("endedAt"),
+                "Stop did not prove termination of the original process tree")
+        require(observation["notificationSuppressed"] is True,
+                "Original terminal observation did not suppress its notification")
+        original = _device_calls({"readback": evidence}, device_id, require)
+        require(len(original) == 1 and all(
+            original[0][key] == call[key]
+            for key in ("toolCallId", "toolName", "redactedArguments", "result",
+                        "sideEffectReceiptId", "targetDeviceId", "executionOwner",
+                        "status", "dispatchCommittedAt")
+        ), "Stop changed the original start result or receipt")
+        return evidence
+
+    evidence = wait_until(terminated, "original process termination and notification suppression",
+                          timeout=30)
+    runner.station_readback["processStop"] = evidence
+    observation = next(row["processObservation"] for row in evidence["terminalSessions"]
+                       if row["sessionId"] == session)
+    require(stopped["status"] != "killed"
+            or stopped["exit_code"] == observation.get("exitCode"),
+            "Stop result fabricated an exit code absent from the original observation")
     runner.journey_evidence["processLifecycle"] = {
         "identity": identity, "originTurnId": turn["turnId"], "startReceiptId": call["sideEffectReceiptId"],
         "readReceiptId": read_call["sideEffectReceiptId"], "waitReceiptId": wait_call["sideEffectReceiptId"],
         "stopReceiptId": stop_call["sideEffectReceiptId"], "waitStatus": waited["status"],
+        "observedStatus": observation["status"], "observedExitCode": observation.get("exitCode"),
+        "observationSequence": observation["sequence"], "notificationSuppressed": True,
     }
     runner.assertions.append({"id": "UT-native-process-start-read-wait-stop", "status": "pass"})
 
@@ -185,6 +274,8 @@ def _exit_notification(runner, device_id, wait_until, require):
         "When its verified exit notification arrives, read its original output with local_process_read "
         "and report that output once. Do not start another process.",
         "process-notification-origin", device_id, wait_until, require,
+        tool_name="local_process_start",
+        arguments={"command": "python3", "args": ["-u", "-c", script], "timeout_ms": 60000},
     )
     identity = started["process_identity"]
     origin_id = origin["turnId"]

@@ -28,7 +28,7 @@ func TestValidateProviderRuntimeConfigAcceptsRegisteredDefaultWithoutCatalogRows
 	}
 }
 
-func TestValidateProviderRuntimeConfigRejectsUnknownDefaultModel(t *testing.T) {
+func TestValidateProviderRuntimeConfigAcceptsKnownNativeModelWithoutDiscovery(t *testing.T) {
 	provider := &catalog.CatalogProvider{
 		ID:             "trae-cli",
 		RuntimeKind:    "cli",
@@ -45,7 +45,14 @@ func TestValidateProviderRuntimeConfigRejectsUnknownDefaultModel(t *testing.T) {
 		DefaultModel:   "missing",
 		TimeoutSeconds: 120,
 	})
-	if err == nil || !strings.Contains(err.Error(), "not in the Station model catalog") {
-		t.Fatalf("unknown default model should be rejected, got %v", err)
+	if err != nil {
+		t.Fatalf("provider-owned native model depends on Station discovery: %v", err)
+	}
+	for _, invalid := range []string{" leading", "trailing ", "model\x00value", strings.Repeat("m", 513)} {
+		if err := ValidateProviderRuntimeConfig(provider, &model.ProviderRuntimeConfig{
+			DefaultModel: invalid, TimeoutSeconds: 120,
+		}); err == nil {
+			t.Fatalf("invalid native model was accepted: %q", invalid)
+		}
 	}
 }

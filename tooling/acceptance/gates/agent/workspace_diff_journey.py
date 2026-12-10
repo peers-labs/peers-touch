@@ -75,8 +75,8 @@ def _verify_file_tool_header(runner, turn, call, counts, wait_until, require):
     def read():
         return runner.driver.execute_script("""
           const root = document.querySelector(arguments[0]);
-          const heading = root?.querySelector('.sc-tool-item__heading');
-          const changes = heading?.querySelector('.sc-tool-item__changes');
+          const heading = root?.querySelector('.ptc-agent-tool-call-heading');
+          const changes = heading?.querySelector('.ptc-agent-tool-call-changes');
           const rect = heading?.getBoundingClientRect();
           return {
             counts: changes?.textContent ?? '',

@@ -44,6 +44,7 @@ export function DraftRestoreOverlay({
   const draftCounts = useMemo(() => ({
     chat: state.drafts.filter((draft) => draft.kind === 'chat').length,
     moments: state.drafts.filter((draft) => draft.kind === 'moments').length,
+    agent: state.drafts.filter((draft) => draft.kind === 'agent').length,
   }), [state.drafts]);
 
   useEffect(() => {
@@ -100,6 +101,11 @@ export function DraftRestoreOverlay({
               {t('mobile.recovery.draftRestore.momentsCount', {
                 count: draftCounts.moments,
               })}
+            </li>
+          ) : null}
+          {draftCounts.agent > 0 ? (
+            <li className="recovery-draft-list__item">
+              {t('mobile.recovery.draftRestore.agentCount', { count: draftCounts.agent })}
             </li>
           ) : null}
         </ul>

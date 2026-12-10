@@ -118,6 +118,7 @@ packages/search-core/target/
 packages/x-config-core/target/
 packages/schema-core/target/
 packages/device-link-core/target/
+model/conformance/federation/rust/target/
 tooling/acceptance/reports/
 apps/desktop/test-results/
 tooling/scripts/__pycache__/
@@ -132,5 +133,6 @@ apps/official-site/public/architecture-assets/
 /.archify/
 /deliverables/
 /review-reports/
+/reports/
 /output/
 /tooling/distribution/build/

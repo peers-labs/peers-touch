@@ -66,6 +66,11 @@ within a bounded task opportunity, and interrupted transitions must check
 their epoch before invoking the native command. Otherwise the force-release
 veil can reveal Ready content while the native window still has Auth chrome.
 Verify a cold background launch as well as explicit surface command calls.
+Waiting for a WebView frame before issuing native layout can prevent the
+command itself during a cold occluded launch. Follow the startup order in
+Desktop Runtime Projections: cancellation check, native confirmation, then
+destination paint. `useWindowSurface.test.tsx` verifies that native layout
+starts without a frame and that a stalled destination still retains loading.
 
 A native surface command must read back the standard buttons' hidden state
 after AppKit lays out the window on the main thread. An asynchronous dispatch

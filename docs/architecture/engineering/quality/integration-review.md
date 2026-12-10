@@ -54,6 +54,12 @@ Changed tests and Gates receive a separate standards decision. Equivalent
 rewrites explain retained assertions and baseline proof; removal or weakening
 requires an accepted requirement change. Deleted standards cannot disappear
 from scope. A passing replacement test is not automatically equivalent.
+Rust source files containing test attributes or test-only modules are also
+original standards. Discovery reads the complete parent/base/candidate Git
+blobs, excluding comments and literals; removing an embedded test module does
+not remove that input from bilateral review. Discovery establishes the
+obligation, while the original compiler and runner must still execute its
+complete assertions in the candidate's source context.
 
 For equivalent rewrites, each changed original parent standard appears in a
 required check's `baselineInputs`, as `{"side":"ours","path":"tests/example.py"}`.

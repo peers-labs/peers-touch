@@ -22,6 +22,8 @@
   "documentCollections": [
     "docs/architecture/domains/agent/modules",
     "docs/architecture/domains/agent/task-workbench",
+    "docs/architecture/domains/agent/scheduled-session-wake",
+    "docs/architecture/domains/agent/provider-plugin-lifecycle",
     "docs/architecture/domains/identity/device-login-approval",
     "docs/architecture/domains/applets/atelier",
     "docs/architecture/domains/chat/calling/prototype",
@@ -33,6 +35,7 @@
     "docs/architecture/domains/social/federation",
     "docs/architecture/domains/social/runtime",
     "docs/architecture/engineering/api-governance",
+    "docs/architecture/engineering/material-atlas",
     "docs/architecture/engineering/prototypes",
     "docs/architecture/engineering/quality",
     "docs/architecture/engineering/toolchain",
@@ -48,6 +51,30 @@
   ],
   "modules": [
     {
+      "id": "federation-governance",
+      "root": "docs/architecture/domains/federation",
+      "status": "active",
+      "owner": "Architecture Team",
+      "characteristics": {
+        "protocol": true,
+        "stateMachine": true,
+        "persistence": true,
+        "ownership": true,
+        "moduleLayout": true,
+        "crossRuntime": true,
+        "integration": true
+      },
+      "requiredDocuments": ["README.md", "design.md", "decisions.md", "data-model.md", "module-layout.md", "integration.md"],
+      "decisionIds": ["D-01", "D-02", "D-03", "D-04", "D-05", "D-06", "D-07", "D-08", "D-09", "D-10", "D-11", "FH-D01", "FH-D02", "FH-D03", "FH-D04", "FH-D05", "FH-D06"],
+      "governedPaths": [
+        "docs/architecture/domains/federation",
+        "apps/station/app/subserver/federation",
+        "model/domain/federation/federation_ledger.proto"
+      ],
+      "capabilities": [],
+      "externalCapabilityRegistries": []
+    },
+    {
       "id": "chat-group-calling",
       "root": "docs/architecture/domains/chat/calling/group",
       "status": "active",
@@ -62,7 +89,7 @@
         "integration": true
       },
       "requiredDocuments": ["README.md", "design.md", "decisions.md", "data-model.md", "module-layout.md", "integration.md"],
-      "decisionIds": ["GC-D01", "GC-D02", "GC-D03", "GC-D04", "GC-D05"],
+      "decisionIds": ["GC-D01", "GC-D02", "GC-D03", "GC-D04", "GC-D05", "GC-D06"],
       "governedPaths": [
         "docs/architecture/domains/chat/calling/group",
         "model/domain/realtime/group_call.proto",
@@ -542,6 +569,8 @@
         "MCA-D20",
         "MCA-D22",
         "MCA-D23",
+        "MCA-D30",
+        "MCA-D31",
         "UT-D01",
         "UT-D02",
         "UT-D03",
@@ -564,9 +593,36 @@
         "model/domain/agent",
         "packages/agent-catalog",
         "packages/agent-tool-contracts",
+        "packages/client-capability-core",
         "tooling/acceptance/gates/agent"
       ],
       "capabilities": [
+        {
+          "id": "agent.client.dispatch-control",
+          "owner": "agent.client",
+          "contractRoots": [
+            "model/domain/agent",
+            "packages/client-capability-core"
+          ],
+          "consumers": [
+            "apps/desktop/src-tauri/Cargo.toml",
+            "apps/mobile/src-tauri/Cargo.toml",
+            "apps/desktop/src-tauri/src/application/desktop_executor_worker",
+            "apps/desktop/src-tauri/src/application/tools",
+            "apps/mobile/src-tauri/src/runtime/reliability_proto.rs"
+          ],
+          "allowedDependencies": [
+            "messaging-core.proto.actor",
+            "model.domain.agent",
+            "rusqlite",
+            "ed25519-dalek",
+            "image"
+          ],
+          "evidenceGates": [
+            "agent-workspace-stop-native-e2e"
+          ],
+          "reuseLayer": "portable-rust-core"
+        },
         {
           "id": "agent.tools.builtin-definitions",
           "owner": "agent.station",
@@ -627,6 +683,47 @@
           ]
         },
         {
+          "id": "agent.platform.personal-profile",
+          "owner": "agent.station",
+          "contractRoots": [
+            "packages/agent-tool-contracts/catalog.json",
+            "model/domain/agent/agent.proto"
+          ],
+          "consumers": [
+            "apps/station/app/subserver/agent/service/platform_profile_tool.go",
+            "apps/station/app/subserver/agent/service/platform_tool_execution.go",
+            "apps/mobile/src/runtimes/agentPlatformEffects.ts"
+          ],
+          "allowedDependencies": [
+            "identity.actor",
+            "model.domain.actor",
+            "mobile.runtime.social"
+          ],
+          "evidenceGates": [
+            "agent-v2-governed-tool-loop"
+          ]
+        },
+        {
+          "id": "agent.platform.notification-settings",
+          "owner": "agent.station",
+          "contractRoots": [
+            "packages/agent-tool-contracts/catalog.json",
+            "model/domain/agent/agent.proto"
+          ],
+          "consumers": [
+            "apps/station/app/subserver/agent/service/platform_notification_tool.go",
+            "apps/mobile/src/runtimes/agentPlatformEffects.ts"
+          ],
+          "allowedDependencies": [
+            "station.notification",
+            "model.domain.notification",
+            "mobile.runtime.social"
+          ],
+          "evidenceGates": [
+            "agent-v2-governed-tool-loop"
+          ]
+        },
+        {
           "id": "agent.chat.production",
           "owner": "agent.station",
           "contractRoots": [
@@ -637,6 +734,9 @@
             "apps/desktop/src-tauri/src/application/agent_turn",
             "apps/desktop/src-tauri/src/application/desktop_executor_worker",
             "apps/desktop/src-tauri/src/application/browser",
+            "apps/desktop/src-tauri/src/application/embedded_browser",
+            "apps/desktop/src/components/agent/workbench/browser",
+            "packages/agent-tool-contracts",
             "apps/desktop/src-tauri/src/application/mcp"
           ],
           "allowedDependencies": [
@@ -1943,6 +2043,31 @@
             "UI-GATE-SPECIMEN",
             "UI-GATE-JOURNEY"
           ]
+        },
+        {
+          "id": "client.ui.composite",
+          "owner": "ui.system",
+          "reuseLayer": "shared-ui-primitive",
+          "contractRoots": [
+            "packages/ui/composite"
+          ],
+          "consumers": [
+            "apps/desktop/package.json",
+            "apps/mobile/package.json",
+            "apps/desktop/src",
+            "apps/mobile/src",
+            "packages/prototypes"
+          ],
+          "allowedDependencies": [
+            "client.ui.system",
+            "react",
+            "react-dom"
+          ],
+          "evidenceGates": [
+            "UI-GATE-BOUNDARY",
+            "UI-GATE-SPECIMEN",
+            "UI-GATE-JOURNEY"
+          ]
         }
       ],
       "externalCapabilityRegistries": []
@@ -2076,6 +2201,10 @@
         "EDX-D06",
         "EDX-D07",
         "EDX-D08",
+        "EDX-EVT-D01",
+        "EDX-EVT-D02",
+        "EDX-EVT-D03",
+        "EDX-EVT-D04",
         "EDX-RK-D01",
         "EDX-RK-D02",
         "EDX-RK-D03",

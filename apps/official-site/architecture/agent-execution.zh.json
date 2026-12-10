@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/peers-labs/peers-touch",
-      "revision": "9f32b700debdc370f11b7043fd7e1ed93a05a309",
+      "revision": "cf1b76a06b4acba8e1483f928dc9848dbf8d1822",
       "provider": "github",
       "link_mode": "web"
     },
@@ -141,7 +141,7 @@
       "id": "station-runtime",
       "type": "backend",
       "label": "Station Runtime",
-      "sublabel": "Provider Adapter · Tool",
+      "sublabel": "ProviderService · Tool",
       "tag": "服务端执行",
       "pos": [
         860,
@@ -186,8 +186,8 @@
     {
       "id": "providers",
       "type": "external",
-      "label": "External Providers",
-      "sublabel": "模型 · 工具 · 服务",
+      "label": "Registered Providers",
+      "sublabel": "内置 / 插件 · HTTP / CLI",
       "tag": "Adapter 边界",
       "pos": [
         1090,
@@ -306,7 +306,7 @@
       "dot": "cyan",
       "title": "单一持久 Owner",
       "items": [
-        "Agent Domain 拥有 Session、Memory Reference、Turn State 与 Recovery Cursor。"
+        "Agent Domain 拥有 Session、Memory Reference、Turn State 与 Recovery Cursor。内置与插件由 ProviderService 统一分派。"
       ]
     },
     {

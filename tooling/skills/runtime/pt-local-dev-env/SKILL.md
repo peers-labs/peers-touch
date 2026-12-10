@@ -78,7 +78,11 @@ credentials, deploy definitions, or `.local/deploy` fallbacks.
 worktree-local compose Profile. Runtime accepts it only as a non-symlink
 regular file directly under `.local/dev/profiles/`, owned by the current user,
 private to that user, and containing shell-safe literal assignments. A local
-Profile never grants remote deploy or reset. The resolver emits quoted exports;
+Profile never grants remote deploy or remote reset. A local-source Station reset
+requires the bound non-stable Profile, exact slot loopback origin, current
+workspace digest and live reset lease. The Fixture reads the Machine Dev runtime
+directory and verifies the same process before mutation.
+The resolver emits quoted exports;
 normal development never executes the file with `source`.
 
 ## Two Desktop Clients On One Station

@@ -29,6 +29,29 @@ def personal_input(**values: Any) -> dict[str, Any]:
     return {"library_scope": PERSONAL, **values}
 
 
+def foreign_skill_read_denials(
+    runner: AgentNativeJourney, skill_id: str, owner_agent: str,
+) -> dict[str, Any]:
+    denied: dict[str, Any] = {}
+    for command, values in (
+        ("skills_get", personal_input(id=skill_id)),
+        ("skills_versions", personal_input(id=skill_id)),
+        ("skills_get", {"agent_id": owner_agent, "library_scope": PRIVATE, "id": skill_id}),
+    ):
+        rejection = runner.invoke_readback_command(command, values, expect_error=True)
+        error = rejection.get("error")
+        details = error.get("details") if isinstance(error, dict) else None
+        require(
+            rejection.get("rejected") is True and isinstance(error, dict)
+            and error.get("code") == "NOT_FOUND" and isinstance(details, dict)
+            and details.get("status") == 404 and details.get("error_code") == "AGENT_4004",
+            f"{command} did not return the Skill owner's foreign-source rejection: {rejection}",
+        )
+        denied[command + ":" + str(values["library_scope"])] = rejection
+    require(len(denied) == 3, "Other-account denial checks are incomplete")
+    return denied
+
+
 def matching_skill(
     runner: AgentNativeJourney, name: str, *, agent_id: str | None = None,
 ) -> dict[str, Any] | None:
@@ -288,19 +311,7 @@ def run_skill_zip_scope(runner: AgentNativeJourney) -> None:
                 and not any(item["capabilityId"] == capability_id
                             for item in inventory(runner, other_agent)["manifests"]),
                 "Other account sees a foreign personal Skill or bindable catalog entry")
-        denied: dict[str, Any] = {}
-        for command, values in (
-            ("skills_get", personal_input(id=skill_id)),
-            ("skills_versions", personal_input(id=skill_id)),
-            ("skills_get", {"agent_id": owned["agentId"], "library_scope": PRIVATE, "id": skill_id}),
-        ):
-            try:
-                runner.invoke_readback_command(command, values)
-            except Exception as error:
-                denied[command + ":" + str(values["library_scope"])] = str(error)
-            else:
-                raise RuntimeError("Other account read the foreign personal Skill")
-        require(len(denied) == 3, "Other-account denial checks are incomplete")
+        denied = foreign_skill_read_denials(runner, skill_id, owned["agentId"])
         adopt = runner.invoke_readback_command("agent_capability_binding_upsert", {
             "binding": {
                 "agentId": other_agent, "capabilityId": capability_id, "capabilityVersion": "2",

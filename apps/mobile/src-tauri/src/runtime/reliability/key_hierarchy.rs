@@ -37,6 +37,7 @@ pub struct ActivatedReliabilityScope {
     paths: CanonicalScopePaths,
     command_key: Zeroizing<[u8; KEY_BYTES]>,
     draft_key: Zeroizing<[u8; KEY_BYTES]>,
+    capability_key: Zeroizing<[u8; KEY_BYTES]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -256,6 +257,10 @@ impl ActivatedReliabilityScope {
     pub fn draft_key(&self) -> &[u8; KEY_BYTES] {
         &self.draft_key
     }
+
+    pub(crate) fn capability_key(&self) -> &[u8; KEY_BYTES] {
+        &self.capability_key
+    }
 }
 
 impl ScopeKeyContext {
@@ -438,17 +443,23 @@ fn derive_scope_keys(
     let hkdf = Hkdf::<Sha256>::new(Some(b"peers-touch/mobile/reliability/v2"), scope_key);
     let mut command_key = Zeroizing::new([0u8; KEY_BYTES]);
     let mut draft_key = Zeroizing::new([0u8; KEY_BYTES]);
+    let mut capability_key = Zeroizing::new([0u8; KEY_BYTES]);
     let command_info = context.authenticated_context(b"hkdf-command-ledger", &[b"aes-256-gcm"])?;
     let draft_info = context.authenticated_context(b"hkdf-draft-store", &[b"aes-256-gcm"])?;
+    let capability_info =
+        context.authenticated_context(b"hkdf-client-capability", &[b"sqlcipher"])?;
     hkdf.expand(&command_info, command_key.as_mut())
         .map_err(|_| ReliabilityError::authentication("derive command-ledger key"))?;
     hkdf.expand(&draft_info, draft_key.as_mut())
         .map_err(|_| ReliabilityError::authentication("derive draft-store key"))?;
+    hkdf.expand(&capability_info, capability_key.as_mut())
+        .map_err(|_| ReliabilityError::authentication("derive client-capability key"))?;
     Ok(ActivatedReliabilityScope {
         context,
         paths,
         command_key,
         draft_key,
+        capability_key,
     })
 }
 

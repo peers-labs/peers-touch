@@ -1,5 +1,5 @@
-use super::fenced_executor::{CapabilityContract, CapabilityExecutor};
-use super::resource_registry::LocalResource;
+use client_capability_core::fenced_executor::{CapabilityContract, CapabilityExecutor};
+use client_capability_core::resource_registry::LocalResource;
 use crate::application::browser::AgentBrowserBridge;
 use crate::application::skills_market::managed_package;
 use crate::application::{mcp, oauth2, plugins, tools};
@@ -75,6 +75,8 @@ impl LocalCapabilityExecutor {
                     | "skill.resource.read"
                     | "browser.observe"
                     | "browser.interact"
+                    | "browser.debug.observe"
+                    | "browser.debug.interact"
                     | "computer.observe"
                     | "computer.interact"
             ) && !is_mcp_capability_id(&contract.capability_id)
@@ -86,8 +88,7 @@ impl LocalCapabilityExecutor {
                     contract.capability_id
                 ));
             }
-            if contract.capability_id == "browser.observe"
-                || contract.capability_id == "browser.interact"
+            if matches!(contract.capability_id.as_str(), "browser.observe" | "browser.interact" | "browser.debug.observe" | "browser.debug.interact")
             {
                 if browser.is_none() {
                     return Err(
@@ -149,6 +150,21 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
         self.contracts.get(capability_id).cloned()
     }
 
+    fn execution_error_is_indeterminate(
+        &self, request: &ClientCapabilityRequest, error: &str,
+    ) -> bool {
+        matches!(request.capability_id.as_str(), "computer.observe" | "computer.interact")
+            && error == crate::application::computer_use::SIDE_EFFECT_UNKNOWN
+    }
+
+    fn result_failure(
+        &self, request: &ClientCapabilityRequest, result: &[u8],
+    ) -> Option<crate::model::agent::ToolExecutionFailure> {
+        tools::result_failure::builtin_result_failure(
+            result, &request.tool_name, &request.tool_call_id,
+        )
+    }
+
     fn execute(
         &self,
         request: &ClientCapabilityRequest,
@@ -171,7 +187,7 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
         resources: &[LocalResource],
         external_idempotency_key: Option<&str>,
         record_side_effect_start: &mut dyn FnMut() -> Result<(), String>,
-        control: Option<Arc<tools::shell_process::ExecutionControl>>,
+        control: Option<Arc<client_capability_core::control::ExecutionControl>>,
     ) -> Result<Vec<u8>, String> {
         self.execution_attempts.fetch_add(1, Ordering::SeqCst);
         let arguments: Value = serde_json::from_slice(&request.bounded_arguments)
@@ -211,7 +227,7 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
                     record_side_effect_start()?;
                     execute_managed_skill_resource_read(arguments)?
                 }
-                "browser.observe" | "browser.interact" => {
+                "browser.observe" | "browser.interact" | "browser.debug.observe" | "browser.debug.interact" => {
                     record_side_effect_start()?;
                     let bridge = self.browser.as_ref().ok_or("BROWSER_BRIDGE_UNAVAILABLE")?;
                     bridge.execute(request, &arguments, control.clone())?
@@ -371,7 +387,7 @@ fn execute_mcp_capability(
     allowed_roots: &[String],
     tool_call_id: &str,
     tool_name: &str,
-    control: Option<Arc<tools::shell_process::ExecutionControl>>,
+    control: Option<Arc<client_capability_core::control::ExecutionControl>>,
 ) -> Result<Value, String> {
     let execution = mcp::mcp_execute_capability(
         actor_ptid,

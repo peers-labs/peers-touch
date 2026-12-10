@@ -21,11 +21,14 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
+	notestation "github.com/peers-labs/peers-touch/apps/applets/note/service/stationadapter"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/handler"
 	agentevent "github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/event"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
@@ -33,7 +36,9 @@ import (
 	providercli "github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli"
 	managedcli "github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli/managed"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/externalruntime"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/providerplugin"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/sandbox"
+	"github.com/peers-labs/peers-touch/station/app/subserver/notification"
 	ossservice "github.com/peers-labs/peers-touch/station/app/subserver/oss/service"
 	coreauth "github.com/peers-labs/peers-touch/station/frame/core/auth"
 	hertzadapter "github.com/peers-labs/peers-touch/station/frame/core/auth/adapter/hertz"
@@ -53,7 +58,35 @@ type ossFileServiceProvider interface {
 	FileService() ossservice.FileService
 }
 
+type noteServiceProvider interface {
+	NoteBundle() *notestation.Bundle
+}
+
+func resolveNoteOwner() service.NoteOwner {
+	opts := server.GetOptions()
+	if opts == nil {
+		return nil
+	}
+	if provider, ok := opts.SubserverInstances["official_applet_note"].(noteServiceProvider); ok {
+		if bundle := provider.NoteBundle(); bundle != nil {
+			return bundle.Service
+		}
+	}
+	return nil
+}
+
 func resolveOSSAttachmentReader() ossservice.AttachmentReader {
+	opts := server.GetOptions()
+	if opts == nil {
+		return nil
+	}
+	if provider, ok := opts.SubserverInstances["oss"].(ossFileServiceProvider); ok {
+		return provider.FileService()
+	}
+	return nil
+}
+
+func resolvePlatformFileReader() service.PlatformFileReader {
 	opts := server.GetOptions()
 	if opts == nil {
 		return nil
@@ -84,6 +117,7 @@ type agentSubServer struct {
 	agentDB                *gorm.DB
 	nodeID                 string
 	nodeIncarnation        string
+	providerPluginManager  *providerplugin.Manager
 }
 
 func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error {
@@ -127,6 +161,27 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	if err = persistence.MigrateProviderOwnerIndexes(rds); err != nil {
 		return fmt.Errorf("migrate provider owner indexes: %w", err)
 	}
+	if err = persistence.MigrateProviderPluginIndexes(rds); err != nil {
+		return fmt.Errorf("migrate provider plugin indexes: %w", err)
+	}
+	if err = persistence.MigrateProviderPluginEnrollmentIndexes(rds); err != nil {
+		return fmt.Errorf("migrate provider plugin enrollment indexes: %w", err)
+	}
+	pluginInstallRepo := persistence.NewProviderPluginInstallationRepository(rds)
+	pluginTokenRepo := persistence.NewProviderPluginEnrollmentTokenRepository(rds)
+	pluginTokenService := providerplugin.NewTokenService(
+		pluginTokenRepo, pluginInstallRepo, service.NewEnrollmentCipher())
+	s.providerPluginManager = providerplugin.NewManager(
+		pluginInstallRepo,
+		providerplugin.NewPackageStore(providerPluginDataDir()),
+		providerplugin.NewJobRegistry(0),
+		service.NewPluginActivator(pluginTokenService),
+		providerplugin.TopologyGate{ClusterMode: os.Getenv("PEERS_STATION_CLUSTER_MODE")},
+	)
+	s.providerPluginManager.SetTokenService(pluginTokenService)
+	s.providerPluginManager.Logger = func(format string, args ...any) {
+		logger.Infof(context.Background(), "[provider-plugin] "+format, args...)
+	}
 	if err = service.MigrateCLIAdapterIdentities(rds); err != nil {
 		return fmt.Errorf("migrate CLI adapter identities: %w", err)
 	}
@@ -138,6 +193,9 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	}
 	if err = service.MigrateRuntimeSnapshotThinkingModes(rds); err != nil {
 		return err
+	}
+	if err = service.MigrateNativeRuntimeBindings(rds); err != nil {
+		return fmt.Errorf("migrate native runtime bindings: %w", err)
 	}
 	if err = persistence.MigrateTurnEvidence(rds); err != nil {
 		return err
@@ -152,6 +210,10 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	// Station-owned builtins must seed manifests on every boot so they can be
 	// bound and admitted like the runtime registry advertises them.
 	service.RegisterWebFetchTool(capabilityBackfillRegistry, service.NewWebFetchService())
+	service.RegisterWebSearchTool(capabilityBackfillRegistry, service.NewWebSearchService())
+	service.RegisterArtifactTool(capabilityBackfillRegistry, service.NewArtifactService(nil))
+	service.RegisterMCPResourcesTools(capabilityBackfillRegistry, service.NewMCPResourcesService(nil))
+	service.NewGuardedToolPlanExecutor(capabilityBackfillRegistry).RegisterToolPlanTool(capabilityBackfillRegistry)
 	service.RegisterTodoTools(capabilityBackfillRegistry, service.NewTodoService())
 	if _, err = service.NewCapabilityBackfillService(
 		rds,
@@ -192,9 +254,23 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	return nil
 }
 
-func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) error {
+func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) (startErr error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
+	defer func() {
+		if startErr != nil {
+			s.closeProviderPlugins()
+		}
+	}()
+	if s.providerPluginManager != nil {
+		if err := s.providerPluginManager.Reconcile(ctx); err != nil {
+			if errors.Is(err, providerplugin.ErrTopologyUnsupported) {
+				logger.Warnf(ctx, "provider plugin lifecycle skipped in non-single-replica mode: %v", err)
+			} else {
+				return fmt.Errorf("reconcile Provider plugins: %w", err)
+			}
+		}
+	}
 	if s.managedCLI != nil {
 		if err := s.managedCLI.Resume(); err != nil {
 			return err
@@ -202,7 +278,12 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) error
 	}
 	workerCtx := ctx
 	if s.turnService != nil {
+		recoveryBefore := time.Now().UTC()
 		workerCtx = s.turnService.SetExecutionLifecycle(ctx)
+		if _, err := s.turnService.ReconcileInterruptedAgentSessionHooks(workerCtx, recoveryBefore); err != nil {
+			_ = s.turnService.StopExecutionLifecycle(context.WithoutCancel(ctx))
+			return fmt.Errorf("recover interrupted session Hooks: %w", err)
+		}
 	}
 	if s.externalRuntimeService != nil {
 		if err := s.externalRuntimeService.RecoverPendingResets(workerCtx); err != nil {
@@ -212,7 +293,7 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) error
 	if s.chatTaskService != nil {
 		if err := s.chatTaskService.RecoverRunningChatTasks(workerCtx); err != nil {
 			if s.turnService != nil {
-				_ = s.turnService.StopExecutionLifecycle(context.Background())
+				_ = s.turnService.StopExecutionLifecycle(context.WithoutCancel(ctx))
 			}
 			return err
 		}
@@ -220,7 +301,7 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) error
 	if s.evaluationService != nil {
 		if err := s.evaluationService.RecoverInterruptedTurns(workerCtx); err != nil {
 			if s.turnService != nil {
-				_ = s.turnService.StopExecutionLifecycle(context.Background())
+				_ = s.turnService.StopExecutionLifecycle(context.WithoutCancel(ctx))
 			}
 			return err
 		}
@@ -243,7 +324,7 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) error
 				!s.turnService.RunExecutionWorker(s.operationService.RunDeadlineSweeper)) ||
 			(s.evaluationService != nil &&
 				!s.turnService.RunExecutionWorker(s.evaluationService.RunWorker)) {
-			_ = s.turnService.StopExecutionLifecycle(context.Background())
+			_ = s.turnService.StopExecutionLifecycle(context.WithoutCancel(ctx))
 			return fmt.Errorf("start Agent execution workers: lifecycle is stopping")
 		}
 	}
@@ -254,6 +335,7 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) error
 func (s *agentSubServer) Stop(ctx context.Context) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
+	defer s.closeProviderPlugins()
 	s.status = server.StatusStopping
 	if s.managedCLI != nil {
 		if err := s.managedCLI.Stop(ctx); err != nil {
@@ -269,6 +351,26 @@ func (s *agentSubServer) Stop(ctx context.Context) error {
 	}
 	s.status = server.StatusStopped
 	return nil
+}
+
+func (s *agentSubServer) closeProviderPlugins() {
+	if s.providerPluginManager != nil {
+		_ = s.providerPluginManager.Close()
+	}
+}
+
+// ProviderPluginControl exposes the managed plugin lifecycle control port to
+// the Dashboard subserver through sibling subserver interface assertion.
+func (s *agentSubServer) ProviderPluginControl() providerplugin.ControlPort {
+	return s.providerPluginManager
+}
+
+// providerPluginDataDir resolves the persistent data root for plugin packages.
+func providerPluginDataDir() string {
+	if dir := strings.TrimSpace(os.Getenv("PEERS_DATA_DIR")); dir != "" {
+		return dir
+	}
+	return "data"
 }
 
 func (s *agentSubServer) Status() server.Status {
@@ -350,8 +452,8 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	// execution supplies private actor configuration and caches.
 	managedCLIManager := managedcli.NewManager(providercli.WorkspaceBaseDir())
 	s.managedCLI = managedCLIManager
-	providerSvc.CLIExecutor().SetManagedRuntime(managedCLIManager)
-	providerModelDiscoverySvc.SetManagedBin(managedCLIManager.BinDir)
+	nativeExecutor := providercli.NewExecutor()
+	nativeExecutor.SetManagedRuntime(managedCLIManager)
 	admissionResolver := service.NewRuntimeAdmissionResolver(providerConfigSvc, modelConfigSvc)
 	admissionResolver.SetManagedBin(managedCLIManager.BinDir)
 	admissionResolver.SetRuntimeModelCatalog(runtimeModelCatalog)
@@ -362,9 +464,15 @@ func (s *agentSubServer) Handlers() []server.Handler {
 
 	// Phase 4: Tool Registry — central dispatch for memory, skills, delegation.
 	toolRegistrySvc := service.NewToolRegistryService(memorySvc, skillSvc)
+	toolRegistrySvc.RegisterNotificationPreferencesTools(s.agentDB, notification.NewBridge())
+	toolRegistrySvc.RegisterPersonalProfileTools(s.agentDB, touchactor.NewProfileOwner(nil))
+	toolRegistrySvc.RegisterNoteTools(s.agentDB, resolveNoteOwner)
+	toolRegistrySvc.RegisterPlatformFileTools(resolvePlatformFileReader)
+	toolRegistrySvc.RegisterPlatformFileMutationTools(s.agentDB, resolvePlatformFileReader)
 
 	// Conversation service — owns conversation CRUD, message listing, seq allocation, and event persistence.
 	convSvc := service.NewConversationService()
+	convSvc.SetEventBus(eventBus)
 	var externalManager *externalruntime.Manager
 	if externalruntime.EnvironmentConfigured() {
 		var externalManagerErr error
@@ -385,14 +493,20 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		runtimeEvidenceSvc,
 		convSvc,
 	)
+	externalRuntimeSvc.SetCLIExecutor(nativeExecutor, admissionResolver)
+	providerModelDiscoverySvc.SetNativeRuntime(externalRuntimeSvc)
 	agentSvc.SetConversationDeletion(convSvc, externalRuntimeSvc)
+	toolRegistrySvc.RegisterAgentManagementTools(agentSvc)
 	runtimeEvidenceSvc.SetExternalRuntimeAvailability(externalRuntimeSvc.Available)
-	admissionResolver.SetExternalRuntimeAvailability(externalRuntimeSvc.Available)
+	admissionResolver.SetExternalRuntimeAvailability(externalRuntimeSvc.LegacyAvailable)
 
 	// Session Search — cross-session learning via keyword search.
 	sessionSearchSvc := service.NewSessionSearchService()
 	service.RegisterSessionSearchTool(toolRegistrySvc, sessionSearchSvc)
 	service.RegisterWebFetchTool(toolRegistrySvc, service.NewWebFetchService())
+	service.RegisterWebSearchTool(toolRegistrySvc, service.NewWebSearchService())
+	service.RegisterArtifactTool(toolRegistrySvc, service.NewArtifactService(service.NewGORMArtifactStore(s.agentDB)))
+	service.NewGuardedToolPlanExecutor(toolRegistrySvc).RegisterToolPlanTool(toolRegistrySvc)
 	service.RegisterTodoTools(toolRegistrySvc, service.NewTodoService())
 
 	// Phase 6: Background Review — self-review with LLM after turn completion.
@@ -405,6 +519,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		toolRegistrySvc,
 		growthMetricsSvc,
 	)
+	reviewSvc.SetExternalRuntimeService(externalRuntimeSvc)
 
 	turnSvc := service.NewTurnService(
 		errorClassifierSvc,
@@ -422,6 +537,10 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	)
 	turnSvc.SetEventBus(eventBus)
 	service.RegisterTurnArtifactReadTool(toolRegistrySvc, turnSvc, resolveOSSAttachmentReader)
+	turnSvc.SetNativeArtifactStorageResolver(func() service.NativeArtifactStorage {
+		storage, _ := resolveOSSAttachmentReader().(service.NativeArtifactStorage)
+		return storage
+	})
 	turnSvc.SetContextWindowsEnabled(s.opts.ContextWindowsEnabled)
 	turnSvc.SetExternalRuntimeService(externalRuntimeSvc)
 	reviewSvc.SetAuxiliaryDispatchReserver(turnSvc.ReserveAuxiliaryProviderDispatch)
@@ -447,12 +566,15 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	agentHandlers := handler.NewAgentHandlers(agentSvc, eventBus)
 	turnHandlers := handler.NewTurnHandlers(turnSvc, toolRegistrySvc, chatTaskSvc, convSvc)
 	turnAdmissionSvc := service.NewTurnAdmissionService()
+	turnAdmissionSvc.SetConversationService(convSvc)
 	turnHandlers.SetAdmissionService(turnAdmissionSvc)
 	turnSvc.SetTurnAdmissionService(turnAdmissionSvc)
 	turnAdmissionSvc.SetRequestPreflight(turnSvc.ResolveTurnAdmission)
+	turnAdmissionSvc.SetQueueTurnCanceller(turnSvc)
 	turnQueueHandlers := handler.NewTurnQueueHandlers(turnAdmissionSvc)
 	logicalArtifactSvc := service.NewLogicalArtifactService()
 	logicalArtifactSvc.SetAttachmentReaderResolver(resolveOSSAttachmentReader)
+	turnSvc.SetLogicalArtifactService(logicalArtifactSvc)
 	logicalArtifactHandlers := handler.NewLogicalArtifactHandlers(logicalArtifactSvc)
 	terminalSessionSvc := service.NewTerminalSessionService()
 	terminalSessionSvc.SetTurnAdmissionService(turnAdmissionSvc)
@@ -483,6 +605,9 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	eventStreamHandlers := handler.NewEventStreamHandlers(eventStreamSvc)
 	skillHandlers := handler.NewSkillHandlers(skillSvc)
 	s.scheduledJobService = service.NewScheduledJobService(turnAdmissionSvc)
+	toolRegistrySvc.RegisterScheduledJobManagementTools(s.scheduledJobService)
+	s.scheduledJobService.SetRunNotifier(notifyScheduledResult)
+	s.scheduledJobService.SetWakeNotifier(notifyScheduledWake)
 	scheduledJobHandlers := handler.NewScheduledJobHandlers(s.scheduledJobService)
 	dogfoodHandlers := handler.NewDogfoodHandlers(dogfoodSvc)
 	schedulerHandlers := handler.NewSchedulerHandlers(schedulerSvc)
@@ -526,10 +651,14 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	toolDispatchSvc.SetTerminalSessionService(terminalSessionSvc)
 	turnAdmissionSvc.SetQueueCapabilityAuthority(toolDispatchSvc)
 	toolDispatchSvc.SetCapabilityProofService(proofSvc)
+	browserSessionSvc.SetCapabilityProofService(proofSvc)
+	browserSessionSvc.SetTurnService(turnSvc)
+	turnSvc.SetBrowserSessionService(browserSessionSvc)
 	toolDispatchSvc.SetConversationService(convSvc)
 	toolDispatchSvc.SetRevisionService(revisionSvc)
 	capabilityAuthoritySvc := service.NewCapabilityAuthorityService(s.agentDB)
 	capabilityAuthoritySvc.SetEventBus(eventBus)
+	toolRegistrySvc.RegisterCapabilityManagementTools(capabilityAuthoritySvc)
 	toolDispatchSvc.SetPluginCatalog(capabilityAuthoritySvc, toolRegistrySvc)
 	if err := toolDispatchSvc.RestorePluginDefinitions(context.Background()); err != nil {
 		logger.Warnf(context.Background(), "plugin definitions unavailable until signed lease registration: %v", err)
@@ -550,6 +679,8 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		capabilityAuthoritySvc,
 		toolRegistrySvc,
 	)
+	toolRegistrySvc.RegisterMcpManagementTools(mcpServerSvc)
+	service.RegisterMCPResourcesTools(toolRegistrySvc, service.NewMCPResourcesService(mcpServerSvc))
 	if err := mcpServerSvc.RestoreRegistry(context.Background()); err != nil {
 		logger.Errorf(context.Background(), "restore MCP tool registry: %v", err)
 	}
@@ -578,6 +709,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	capabilityAcceptanceScenarios.SetCapabilityOperationService(operationSvc)
 	operationHandlers := handler.NewCapabilityOperationHandlers(operationSvc)
 	knowledgeDescriptorSvc := service.NewKnowledgeResourceService(s.agentDB, capabilityAuthoritySvc)
+	toolRegistrySvc.RegisterKnowledgeManagementTools(knowledgeDescriptorSvc)
 	knowledgeDescriptorHandlers := handler.NewKnowledgeDescriptorHandlers(knowledgeDescriptorSvc)
 	agentPackageHandlers := handler.NewAgentPackageHandlers(
 		service.NewAgentPackageService(
@@ -594,7 +726,10 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	// WE-20261104: Station-side executor for WORKSPACE_SANDBOX-bound local-*
 	// tools. Station itself never runs the command; it dispatches to the
 	// independent provisioner and fails closed without a desktop fallback.
-	turnSvc.SetSandboxLocalToolRunner(sandbox.NewStationToolRunnerFromEnv(s.agentDB))
+	sandboxToolRunner := sandbox.NewStationToolRunnerFromEnv(s.agentDB)
+	turnSvc.SetSandboxLocalToolRunner(sandboxToolRunner)
+	externalRuntimeSvc.SetWorkspaceStream(sandboxToolRunner)
+	externalRuntimeSvc.SetReviewWorkspaceOwner(turnSvc)
 	evaluationSvc := service.NewEvaluationService(
 		s.agentDB,
 		admissionResolver,
@@ -638,10 +773,18 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-list", "/agent/list", server.POST, agentHandlers.HandleListAgents, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-list-get", "/agent/list", server.GET, agentHandlers.HandleListAgents, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-get", "/agent/get", server.POST, agentHandlers.HandleGetAgent, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-personal-assistant-ensure", "/agent/personal-assistant/ensure", server.POST, agentHandlers.HandleEnsurePersonalAssistant, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-create", "/agent/create", server.POST, agentHandlers.HandleCreateAgentRaw, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-create-command", "/agent/create/command", server.POST, agentHandlers.HandleCreateAgentCommand, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-mutation-command", "/agent/mutation/command", server.POST, agentHandlers.HandleMutateAgentCommand, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-update", "/agent/update", server.POST, agentHandlers.HandleUpdateAgent, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-delete", "/agent/delete", server.POST, agentHandlers.HandleDeleteAgent, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-delete-preview", "/agent/delete/preview", server.POST, agentHandlers.HandlePreviewAgentDeletion, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-hooks-list", "/agent/hooks/list", server.POST, agentHandlers.HandleListAgentHooks, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-hooks-put", "/agent/hooks/put", server.POST, agentHandlers.HandlePutAgentHook, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-hooks-delete", "/agent/hooks/delete", server.POST, agentHandlers.HandleDeleteAgentHook, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-hooks-selection", "/agent/hooks/selection", server.POST, agentHandlers.HandleSetAgentHookSelection, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-hooks-runs", "/agent/hooks/runs", server.POST, agentHandlers.HandleListAgentHookRuns, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-package-export", "/agent/package/export", server.POST, agentPackageHandlers.HandleExport, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-package-import", "/agent/package/import", server.POST, agentPackageHandlers.HandleImport, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-package-catalog-official", "/agent/package-catalog/official", server.GET, packageCatalogHandlers.HandleOfficial, logIDWrapper, jwtWrapper),
@@ -651,10 +794,14 @@ func (s *agentSubServer) Handlers() []server.Handler {
 
 		server.NewTypedHandler("agent-turn-execute", "/agent/turn/execute", server.POST, turnHandlers.HandleExecuteTurn, logIDWrapper, jwtWrapper, handler.RejectLegacyTurnKnowledge),
 		server.NewHTTPHandler("agent-turn-stream", "/agent/turn/stream", server.POST, turnHandlers.HandleExecuteTurnStream, logIDWrapper, jwtWrapper, handler.RejectLegacyTurnKnowledge),
-		server.NewHTTPHandler("agent-turn-cancel", "/agent/turn/cancel", server.POST, turnHandlers.HandleCancelTurn, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-submit-execute", "/agent/turn/submit-execute", server.POST, turnHandlers.HandleSubmitExecuteTurn, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-cancel", "/agent/turn/cancel", server.POST, turnHandlers.HandleCancelTurn, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-queue-list", "/agent/turn/queue/list", server.POST, turnQueueHandlers.HandleListQueuedTurns, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-queue-cancel", "/agent/turn/queue/cancel", server.POST, turnQueueHandlers.HandleCancelQueuedTurn, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-queue-edit", "/agent/turn/queue/edit", server.POST, turnQueueHandlers.HandleEditQueuedTurn, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-queue-control", "/agent/turn/queue/control", server.POST, turnQueueHandlers.HandleControlTurnQueue, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-admission-resolve", "/agent/turn/admission/resolve", server.POST, turnQueueHandlers.HandleResolveTurnAdmission, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-command-lookup", "/agent/command/lookup", server.POST, turnQueueHandlers.HandleLookupAgentCommand, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-direction-submit", "/agent/turn/direction/submit", server.POST, handler.NewTurnDirectionHandlers(toolDispatchSvc).HandleSubmit, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-direction-list", "/agent/turn/direction/list", server.POST, handler.NewTurnDirectionHandlers(toolDispatchSvc).HandleList, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-direction-cancel", "/agent/turn/direction/cancel", server.POST, handler.NewTurnDirectionHandlers(toolDispatchSvc).HandleCancel, logIDWrapper, jwtWrapper),
@@ -698,6 +845,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-turn-trace-get", "/agent/turn/trace/get", server.POST, turnHandlers.HandleGetTurnTrace, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-attribution-get", "/agent/turn/attribution/get", server.POST, turnHandlers.HandleGetTurnAttributions, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-artifact-list", "/agent/turn/artifact/list", server.POST, turnHandlers.HandleListTurnArtifacts, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-artifact-retry", "/agent/turn/artifact/retry", server.POST, turnHandlers.HandleRetryNativeArtifactCapture, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-artifact-get", "/agent/turn/artifact/get", server.POST, turnHandlers.HandleGetTurnArtifact, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-artifact-upload-prepare", "/agent/turn/artifact/upload/prepare", server.POST, workspaceOSSHandlers.HandlePrepareArtifactUpload, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-artifact-upload-complete", "/agent/turn/artifact/upload/complete", server.POST, workspaceOSSHandlers.HandleCompleteArtifactUpload, logIDWrapper, jwtWrapper),
@@ -727,11 +875,19 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-browser-session-list", "/agent/browser-session/list", server.POST, browserSessionHandlers.HandleListBrowserSessions, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-browser-session-reconcile", "/agent/browser-session/reconcile", server.POST, browserSessionHandlers.HandleReconcileBrowserSessions, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-browser-session-remove", "/agent/browser-session/remove", server.POST, browserSessionHandlers.HandleRemoveBrowserSession, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-browser-handoff-request", "/agent/browser-session/request-handoff", server.POST, browserSessionHandlers.HandleRequestBrowserHandoff, logIDWrapper, jwtWrapper, deviceIDWrapper),
+		server.NewTypedHandler("agent-browser-handoff-confirm", "/agent/browser-session/confirm-handoff-control", server.POST, browserSessionHandlers.HandleConfirmBrowserHandoffControl, logIDWrapper, jwtWrapper, deviceIDWrapper),
 		server.NewTypedHandler("agent-turn-diagnostics-export", "/agent/turn/diagnostics/export", server.POST, turnHandlers.HandleExportTurnDiagnostics, logIDWrapper, jwtWrapper),
 
 		server.NewHTTPHandler("agent-conversation-list", "/agent/conversation/list", server.POST, convHandlers.HandleListConversations, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-conversation-get", "/agent/conversation/get", server.POST, convHandlers.HandleGetConversation, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-conversation-search", "/agent/conversation/search", server.POST, convHandlers.HandleSearchHistory, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-conversation-search-resolve", "/agent/conversation/search/resolve", server.POST, convHandlers.HandleResolveSearchHit, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-conversation-search-source-query", "/agent/conversation/search/source/query", server.POST, convHandlers.HandleSearchSourceQuery, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-conversation-search-source-hydrate", "/agent/conversation/search/source/hydrate", server.POST, convHandlers.HandleSearchSourceHydrate, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-conversation-search-source-resolve", "/agent/conversation/search/source/resolve", server.POST, convHandlers.HandleSearchSourceResolve, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-conversation-create", "/agent/conversation/create", server.POST, convHandlers.HandleCreateConversation, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-conversation-command", "/agent/conversation/command", server.POST, convHandlers.HandleConversationCommand, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-conversation-update", "/agent/conversation/update", server.POST, convHandlers.HandleUpdateConversation, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-conversation-archive", "/agent/conversation/archive", server.POST, convHandlers.HandleArchiveConversation, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-conversation-delete-batch", "/agent/conversation/delete-batch", server.POST, convHandlers.HandleDeleteConversations, logIDWrapper, jwtWrapper),
@@ -875,6 +1031,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-scheduled-job-update", "/agent/scheduled-job/update", server.POST, scheduledJobHandlers.HandleUpdateScheduledJob, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-scheduled-job-delete", "/agent/scheduled-job/delete", server.POST, scheduledJobHandlers.HandleDeleteScheduledJob, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-scheduled-job-list", "/agent/scheduled-job/list", server.POST, scheduledJobHandlers.HandleListScheduledJobs, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-scheduled-job-get", "/agent/scheduled-job/get", server.POST, scheduledJobHandlers.HandleGetScheduledJob, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-scheduled-job-toggle", "/agent/scheduled-job/toggle", server.POST, scheduledJobHandlers.HandleToggleScheduledJob, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-scheduled-job-trigger", "/agent/scheduled-job/trigger", server.POST, scheduledJobHandlers.HandleTriggerScheduledJob, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-scheduled-job-runs-list", "/agent/scheduled-job/runs/list", server.POST, scheduledJobHandlers.HandleListScheduledJobRuns, logIDWrapper, jwtWrapper),

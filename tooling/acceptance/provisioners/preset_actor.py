@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -400,6 +401,19 @@ def _fixture_metadata_path(identity_root: Path) -> Path:
     return identity_root.parent / "fixture.json"
 
 
+def _retained_fingerprint(identity_root: Path, *, resource: str) -> str:
+    try:
+        metadata = json.loads(
+            _fixture_metadata_path(identity_root).read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as error:
+        raise _blocked("Preset actor identity fixture metadata is unavailable", resource) from error
+    fingerprint = metadata.get("actorIdentityFingerprint") if isinstance(metadata, dict) else None
+    if not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None:
+        raise _blocked("Preset actor identity fixture fingerprint is invalid", resource)
+    return fingerprint
+
+
 def _identity_key_path(
     identity_root: Path,
     station_peer_id: str,
@@ -525,32 +539,28 @@ def _ensure_private_path(path: Path, *, root: Path) -> None:
 def _create_fixture(
     *,
     identity_root: Path,
-    migration_source: Path,
+    migration_source: Path | None,
     station_peer_id: str,
     actor_ptid: str,
     actor_identity_fingerprint: str,
     machine_root: Path,
     resource: str,
-) -> None:
+) -> str:
     expected_key_name = actor_identity_key_name(
         station_peer_id,
         actor_ptid,
     )
-    source = migration_source.expanduser()
-    if not source.is_absolute():
-        source = Path.cwd() / source
-    if source.name != expected_key_name:
-        raise _blocked(
-            "Preset actor identity import is not the expected scoped key",
-            resource,
-        )
-    if _seed_fingerprint(source, resource=resource) != (
-        actor_identity_fingerprint
-    ):
-        raise _blocked(
-            "Preset actor identity import does not match Station authority",
-            resource,
-        )
+    source = migration_source.expanduser() if migration_source is not None else None
+    if source is not None:
+        if not source.is_absolute():
+            source = Path.cwd() / source
+        if source.name != expected_key_name:
+            raise _blocked("Preset actor identity import is not the expected scoped key", resource)
+        if _seed_fingerprint(source, resource=resource) != actor_identity_fingerprint:
+            raise _blocked("Preset actor identity import does not match Station authority", resource)
+    elif actor_identity_fingerprint:
+        raise _blocked("Established actor identity requires its reviewed import", resource)
+    bootstrap = source is None
 
     actor_root = identity_root.parent
     actors_root = actor_root.parent
@@ -559,6 +569,8 @@ def _create_fixture(
         f".{actor_root.name}.tmp-{os.getpid()}-{time.time_ns()}"
     )
     if actor_root.exists():
+        if bootstrap:
+            actor_identity_fingerprint = _retained_fingerprint(identity_root, resource=resource)
         _validate_fixture(
             identity_root=identity_root,
             station_peer_id=station_peer_id,
@@ -566,7 +578,7 @@ def _create_fixture(
             actor_identity_fingerprint=actor_identity_fingerprint,
             resource=resource,
         )
-        return
+        return actor_identity_fingerprint
     try:
         key_path = _identity_key_path(
             temporary / "actor-identity",
@@ -591,7 +603,9 @@ def _create_fixture(
             key_path.parent,
         ):
             directory.chmod(0o700)
-        seed = _read_private_seed(source, resource=resource)
+        # Only verified absent authority reaches this first publication. The
+        # private file, not a Gate or a per-run seed, owns subsequent identity.
+        seed = bytearray(os.urandom(32)) if bootstrap else _read_private_seed(source, resource=resource)
         try:
             descriptor = os.open(
                 key_path,
@@ -605,6 +619,8 @@ def _create_fixture(
                 os.close(descriptor)
         finally:
             seed[:] = b"\x00" * len(seed)
+        if bootstrap:
+            actor_identity_fingerprint = _seed_fingerprint(key_path, resource=resource)
         metadata = {
             "schemaVersion": 1,
             "stationPeerId": station_peer_id,
@@ -615,14 +631,31 @@ def _create_fixture(
             "keyName": key_path.name,
         }
         metadata_path = temporary / "fixture.json"
-        metadata_path.write_text(
-            json.dumps(metadata, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
+        descriptor = os.open(metadata_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.write(descriptor, (json.dumps(metadata, indent=2, sort_keys=True) + "\n").encode())
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+        _validate_fixture(
+            identity_root=temporary / "actor-identity",
+            station_peer_id=station_peer_id, actor_ptid=actor_ptid,
+            actor_identity_fingerprint=actor_identity_fingerprint, resource=resource,
         )
-        metadata_path.chmod(0o600)
+        directories = [temporary, *(path for path in temporary.rglob("*") if path.is_dir())]
+        for directory in sorted(directories, key=lambda path: len(path.parts), reverse=True):
+            descriptor = os.open(directory, os.O_RDONLY)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
         try:
             os.rename(temporary, actor_root)
-        except FileExistsError:
+        except OSError as error:
+            if error.errno not in {errno.EEXIST, errno.ENOTEMPTY} or not actor_root.exists():
+                raise
+            if bootstrap:
+                actor_identity_fingerprint = _retained_fingerprint(identity_root, resource=resource)
             _validate_fixture(
                 identity_root=identity_root,
                 station_peer_id=station_peer_id,
@@ -630,6 +663,14 @@ def _create_fixture(
                 actor_identity_fingerprint=actor_identity_fingerprint,
                 resource=resource,
             )
+        # Publication never exposes a partial fixture. Sync the containing
+        # directory before the parent imports its retained key into a device.
+        descriptor = os.open(actors_root, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+        return actor_identity_fingerprint
     finally:
         shutil.rmtree(temporary, ignore_errors=True)
 
@@ -696,28 +737,18 @@ def ensure_preset_actor_identity_fixture(
                 "Station returned an invalid actor identity fingerprint",
                 resource,
             )
+    elif fingerprint:
+        raise _blocked("Absent Station authority must not supply an identity fingerprint", resource)
     elif identity_root.exists():
-        metadata_path = _fixture_metadata_path(identity_root)
-        try:
-            metadata = json.loads(
-                metadata_path.read_text(encoding="utf-8")
-            )
-        except (OSError, json.JSONDecodeError) as error:
-            raise _blocked(
-                "Preset actor identity fixture metadata is unavailable",
-                resource,
-            ) from error
-        fingerprint = str(
-            metadata.get("actorIdentityFingerprint") or ""
-        )
-    else:
+        fingerprint = _retained_fingerprint(identity_root, resource=resource)
+    elif source is not None or os.environ.get(ACTOR_IDENTITY_IMPORT_ENV, "").strip():
         source, fingerprint = _fixture_fingerprint_from_import(
             migration_source=migration_source,
             expected_key_name=expected_key_name,
             resource=resource,
         )
     if not identity_root.exists():
-        if source is None:
+        if source is None and authority_state == "established":
             source, source_fingerprint = _fixture_fingerprint_from_import(
                 migration_source=migration_source,
                 expected_key_name=expected_key_name,
@@ -728,7 +759,7 @@ def ensure_preset_actor_identity_fixture(
                     "Preset actor identity import does not match Station authority",
                     resource,
                 )
-        _create_fixture(
+        fingerprint = _create_fixture(
             identity_root=identity_root,
             migration_source=source,
             station_peer_id=station_peer_id,
@@ -737,6 +768,10 @@ def ensure_preset_actor_identity_fixture(
             machine_root=machine_root.expanduser(),
             resource=resource,
         )
+    elif authority_state == "absent" and not fingerprint:
+        # Another initial preparer may have published between the absence
+        # observation and this check. Consume that complete retained fixture.
+        fingerprint = _retained_fingerprint(identity_root, resource=resource)
     _validate_fixture(
         identity_root=identity_root,
         station_peer_id=station_peer_id,

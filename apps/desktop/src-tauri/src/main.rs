@@ -41,7 +41,7 @@ pub mod peers_touch {
 }
 
 use interface::tauri_commands::{
-    account, actor, admin, agent_events, agent_growth, agent_logical_artifact,
+    account, actor, admin, agent_events, agent_growth, agent_hooks, agent_logical_artifact,
     agent_orchestration, agent_turn, agent_workspace, agent_workspace_fs, agents,
     applets, auth, bot, capability_authority, channels, computer_use, conversation, cron, crypto,
     desktop_capture, evaluation, federation, frontend_log, frontend_telemetry, home, host_events,
@@ -828,14 +828,21 @@ fn main() {
             agent_turn::agent_turn_queue_list,
             agent_turn::agent_turn_queue_cancel,
             agent_turn::agent_turn_queue_edit,
+            agent_turn::agent_turn_queue_control,
             agent_turn::agent_turn_direction_submit,
             agent_turn::agent_turn_direction_list,
             agent_turn::agent_turn_direction_cancel,
+            agent_hooks::agent_hooks_list,
+            agent_hooks::agent_hooks_put,
+            agent_hooks::agent_hooks_delete,
+            agent_hooks::agent_hooks_selection,
+            agent_hooks::agent_hooks_runs,
             agent_turn::agent_turn_trace_list,
             agent_turn::agent_turn_trace_get,
             agent_turn::agent_turn_diagnostics_export,
             agent_turn::agent_turn_attributions_get,
             agent_turn::agent_turn_artifact_list,
+            agent_turn::agent_turn_artifact_retry,
             agent_turn::agent_turn_artifact_upload,
             agent_turn::agent_turn_artifact_open_local,
             agent_turn::agent_turn_artifact_download,
@@ -902,6 +909,7 @@ fn main() {
             agent_turn::agent_conversation_create,
             agent_turn::agent_conversation_messages,
             agent_turn::agent_conversation_update,
+            agent_turn::agent_conversation_placement,
             agent_turn::agent_conversation_archive,
             agent_turn::agent_conversation_delete_batch,
             agent_turn::agent_conversation_restore,
@@ -1025,6 +1033,8 @@ fn main() {
             applets::applets_pick_import_directory,
             applets::applets_create_session,
             applets::applets_invoke,
+            application::embedded_browser::embedded_browser_set_bounds,
+            application::embedded_browser::embedded_browser_detach,
             browser::browser_host_info,
             browser::browser_session_create,
             browser::browser_tab_open,
@@ -1371,6 +1381,30 @@ fn main() {
             application::tray::restore_main_window(app);
         }
         if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {
+            // Keep the AppKit event loop alive while WebKit completion blocks
+            // release views/data stores. Blocking here would deadlock teardown.
+            static BROWSER_SHUTDOWN_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            static BROWSER_SHUTDOWN_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !BROWSER_SHUTDOWN_READY.load(std::sync::atomic::Ordering::Acquire) {
+                api.prevent_exit();
+                if !BROWSER_SHUTDOWN_STARTED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+                    let app = app.clone();
+                    let code = code.unwrap_or(0);
+                    tauri::async_runtime::spawn(async move {
+                        match application::browser::shutdown(app.clone()).await {
+                            Ok(()) => {
+                                BROWSER_SHUTDOWN_READY.store(true, std::sync::atomic::Ordering::Release);
+                                app.exit(code);
+                            }
+                            Err(error) => {
+                                tracing::error!(error = %error, "browser teardown failed; app remains open for retry");
+                                BROWSER_SHUTDOWN_STARTED.store(false, std::sync::atomic::Ordering::Release);
+                            }
+                        }
+                    });
+                }
+                return;
+            }
             application::runtime_diagnostics::stop();
             let _ = (api, code);
             let capability_supervisor = app

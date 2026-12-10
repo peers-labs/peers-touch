@@ -2,6 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { nativeRuntimeResource, nativeRuntimeTarget, prepareNativeRuntime } from "./native-runtime.mjs";
+import { verifySurfaceAuthority } from "../scripts/review/ui-surface-authority.mjs";
+import { desktopDevelopmentTauriConfig, isDevelopmentDesktopPackage } from "./desktop-build.mjs";
 
 import {
   DistributionError,
@@ -50,7 +53,7 @@ function rewriteMobileDeepLinks(entries, scheme) {
   }));
 }
 
-export function tauriOverride(product, target, manifest) {
+export function tauriOverride(product, target, manifest, helper) {
   const committed = readTauriConfig(product);
   const override = {
     identifier: manifest.identifier,
@@ -61,7 +64,10 @@ export function tauriOverride(product, target, manifest) {
     override.plugins = {
       "deep-link": { desktop: { schemes: [manifest.deep_link_scheme] } },
     };
-    const resources = { ...(committed.bundle?.resources ?? {}) };
+    const resources = {
+      ...(committed.bundle?.resources ?? {}),
+      ...(helper ?? nativeRuntimeTarget(REPO_ROOT)).resources,
+    };
     // Sidecar manifest — compile-time copy remains authoritative; this is for
     // diagnostics from an installed bundle. Resource paths are resolved
     // relative to src-tauri, like the committed locales resource.
@@ -74,6 +80,11 @@ export function tauriOverride(product, target, manifest) {
       .join("/");
     resources[manifestSource] = "build-manifest.json";
     override.bundle = { resources };
+    if (isDevelopmentDesktopPackage(manifest)) {
+      const development = desktopDevelopmentTauriConfig(committed.build?.beforeBuildCommand);
+      override.build = development.build;
+      Object.assign(override.bundle, development.bundle);
+    }
     return override;
   }
   const mobileDeepLinks = committed.plugins?.["deep-link"]?.mobile ?? [];
@@ -95,7 +106,7 @@ function productManifestName(manifest) {
   return `${manifest.product}-${manifest.flavor}-build-manifest.json`;
 }
 
-function buildCommand(product, target, overridePath) {
+function buildCommand(product, target, overridePath, rustTarget) {
   if (product === "desktop") {
     const bundle = target || "all";
     if (!DESKTOP_BUNDLES.has(bundle)) {
@@ -110,6 +121,7 @@ function buildCommand(product, target, overridePath) {
         "exec",
         "tauri",
         "build",
+        ...(rustTarget ? ["--target", rustTarget] : []),
         ...(bundle === "all" ? [] : ["--bundles", bundle]),
         "--config",
         overridePath,
@@ -180,13 +192,28 @@ export function packageDistribution(options) {
     registry: loadFlavorRegistry(),
     channels: loadChannelRegistry(),
   });
-  const override = tauriOverride(product, target, manifest);
+  const helper = product === "desktop" ? nativeRuntimeTarget(REPO_ROOT, options.environment ?? process.env) : undefined;
+  if (helper && (options.platform || options.architecture)) {
+    const requested = nativeRuntimeResource(REPO_ROOT, options.platform || process.platform,
+      options.architecture || process.arch);
+    if (helper.os !== requested.os || helper.arch !== requested.arch) {
+      throw new DistributionError("target_mismatch", "Desktop platform/architecture differs from its Rust build target");
+    }
+  }
+  const override = tauriOverride(product, target, manifest, helper);
   const { manifestPath, overridePath } = writeBuildArtifacts(
     manifest,
     override,
   );
-  const command = buildCommand(product, target, overridePath);
-  return { manifest, manifestPath, overridePath, command };
+  const command = buildCommand(product, target, overridePath, helper?.rustTarget);
+  return { manifest, manifestPath, overridePath, command, helper,
+    development: isDevelopmentDesktopPackage(manifest) };
+}
+
+export function verifyPackageReview(plan, repoRoot = REPO_ROOT) {
+  if (plan.manifest.product === "desktop" && !isDevelopmentDesktopPackage(plan.manifest)) {
+    return verifySurfaceAuthority(repoRoot, { host: "apps/desktop" });
+  }
 }
 
 function main() {
@@ -194,7 +221,8 @@ function main() {
   if (args.help) {
     process.stdout.write(
       "Usage: make package PRODUCT=<desktop|mobile> FLAVOR=<name> " +
-        "[TARGET=...] [CHANNEL=...] [REGION=...] [VERSION=...] [LABELS=k=v,...]\n",
+        "[TARGET=...] [CHANNEL=...] [REGION=...] [VERSION=...] [LABELS=k=v,...]\n" +
+        "Local development: make desktop-install or make package PRODUCT=desktop FLAVOR=dev TARGET=dmg\n",
     );
     return;
   }
@@ -206,11 +234,14 @@ function main() {
     region: args.region,
     version: args.version,
     labels: args.labels,
+    platform: args.platform,
+    architecture: args.architecture,
   });
   process.stdout.write(
     `${JSON.stringify(
       {
         manifest: plan.manifest,
+        development: plan.development,
         environment: manifestEnvironment(plan.manifest),
         manifestPath: plan.manifestPath,
         overridePath: plan.overridePath,
@@ -223,10 +254,15 @@ function main() {
   if (args["dry-run"]) {
     return;
   }
+  verifyPackageReview(plan);
+  if (plan.manifest.product === "desktop") {
+    prepareNativeRuntime(REPO_ROOT, process.env, plan.helper);
+  }
   const result = spawnSync("pnpm", plan.command.args, {
     cwd: plan.command.cwd,
     stdio: "inherit",
-    env: { ...process.env, ...manifestEnvironment(plan.manifest) },
+    env: { ...process.env, ...manifestEnvironment(plan.manifest),
+      ...(plan.helper ? { PT_NATIVE_RUNTIME_HELPER: plan.helper.output } : {}) },
   });
   if (result.error) {
     throw result.error;

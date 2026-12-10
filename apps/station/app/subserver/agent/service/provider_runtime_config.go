@@ -41,6 +41,7 @@ func DefaultProviderRuntimeConfig(
 		StartupArgs:    []string{},
 		Environment:    map[string]string{},
 		TimeoutSeconds: int32(timeout),
+		TargetId:       defaultCLIExecutionTarget,
 	}
 }
 
@@ -68,6 +69,9 @@ func EffectiveProviderRuntimeConfig(
 	if configured.Environment == nil {
 		configured.Environment = map[string]string{}
 	}
+	if configured.TargetId == "" {
+		configured.TargetId = defaults.TargetId
+	}
 	return &configured
 }
 
@@ -92,24 +96,19 @@ func ValidateProviderRuntimeConfig(
 	if config == nil {
 		return fmt.Errorf("runtime configuration is required")
 	}
+	if err := validateEffectiveNativeConfig(config); err != nil {
+		return err
+	}
+	if target := config.GetTargetId(); target != "" &&
+		(strings.TrimSpace(target) != target || len(target) > 128 || strings.ContainsRune(target, '\x00')) {
+		return fmt.Errorf("native target is invalid")
+	}
 	if len(config.GlobalPrompt) > 32000 || strings.ContainsRune(config.GlobalPrompt, '\x00') {
 		return fmt.Errorf("global prompt exceeds the allowed size or contains a null byte")
 	}
 	if !provider.SupportsConfiguration("default-model") &&
 		strings.TrimSpace(config.DefaultModel) != "" {
 		return fmt.Errorf("default model is not configurable for this provider")
-	}
-	if defaultModel := strings.TrimSpace(config.DefaultModel); defaultModel != "" {
-		found := defaultModel == strings.TrimSpace(provider.DefaultModel)
-		for _, candidate := range provider.Models {
-			if candidate.ID == defaultModel {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return fmt.Errorf("default model is not in the Station model catalog")
-		}
 	}
 	if !provider.SupportsConfiguration("startup-args") && len(config.StartupArgs) > 0 {
 		return fmt.Errorf("startup arguments are not configurable for this provider")
@@ -139,6 +138,31 @@ func ValidateProviderRuntimeConfig(
 		)
 	}
 	return nil
+}
+
+func validateEffectiveNativeConfig(config *model.ProviderRuntimeConfig) error {
+	if config == nil || config.TimeoutSeconds < minCLIProviderTimeoutSeconds ||
+		config.TimeoutSeconds > maxCLIProviderTimeoutSeconds {
+		return fmt.Errorf("native timeout is outside the allowed range")
+	}
+	if len(config.DefaultModel) > 512 || strings.TrimSpace(config.DefaultModel) != config.DefaultModel ||
+		strings.ContainsRune(config.DefaultModel, '\x00') {
+		return fmt.Errorf("native model selection is invalid")
+	}
+	if target := config.GetTargetId(); len(target) > 128 ||
+		strings.TrimSpace(target) != target || strings.ContainsRune(target, '\x00') {
+		return fmt.Errorf("native target is invalid")
+	}
+	if len(config.GlobalPrompt) > 32000 || strings.ContainsRune(config.GlobalPrompt, '\x00') {
+		return fmt.Errorf("native global prompt is invalid")
+	}
+	if err := providercli.ValidateStartupArgs(config.StartupArgs); err != nil {
+		return err
+	}
+	if len(config.Environment) > 64 {
+		return fmt.Errorf("native environment exceeds its bound")
+	}
+	return environment.ValidateConfiguration(config.Environment)
 }
 
 // RuntimeDefaultService owns the actor-scoped explicit default provider/model.
@@ -184,10 +208,65 @@ func (s *RuntimeDefaultService) SetRuntimeDefault(
 	modelID string,
 	expectedRevision int64,
 ) (*persistence.AgentRuntimeDefault, error) {
+	return s.setRuntimeDefault(ctx, actorPTID, providerID, modelID, nil, true, expectedRevision)
+}
+
+// SetExecutionDefault writes the same CAS row. Choosing CLI preserves the
+// separate one-model default; choosing a model updates both projections.
+func (s *RuntimeDefaultService) SetExecutionDefault(
+	ctx context.Context, actorPTID string, selection *model.ExecutionSelection, expectedRevision int64,
+) (*persistence.AgentRuntimeDefault, error) {
+	if err := ValidateExecutionSelection(selection); err != nil {
+		return nil, err
+	}
+	configs := NewProviderConfigService()
+	providers, err := configs.ListEffective(ctx, actorPTID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range providers {
+		provider := &providers[i]
+		if provider.ID != selection.RecordId {
+			continue
+		}
+		isCLI := provider.RuntimeKind == providerRuntimeCLI
+		if isCLI != (selection.Kind == model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_CLI) {
+			return nil, invalidModelSelection("default execution kind does not match its record", nil)
+		}
+		if err := configs.Authorize(ctx, actorPTID, provider, selection.ModelId); err != nil {
+			return nil, err
+		}
+		if isCLI {
+			config, err := readProviderRuntimeConfig(providerCatalog(provider), provider)
+			if err != nil {
+				return nil, err
+			}
+			target := config.GetTargetId()
+			if target == "" {
+				target = defaultCLIExecutionTarget
+			}
+			if target != selection.TargetId {
+				return nil, invalidModelSelection("default native target does not belong to its record", nil)
+			}
+		}
+		return s.setRuntimeDefault(ctx, actorPTID, provider.Name, selection.ModelId,
+			selection, !isCLI, expectedRevision)
+	}
+	return nil, invalidModelSelection("default execution record is unavailable", nil)
+}
+
+func (s *RuntimeDefaultService) setRuntimeDefault(
+	ctx context.Context, actorPTID, providerID, modelID string,
+	selection *model.ExecutionSelection, updateModel bool, expectedRevision int64,
+) (*persistence.AgentRuntimeDefault, error) {
 	if err := ActorProviderOwner(actorPTID).Validate(); err != nil {
 		return nil, err
 	}
 	db, err := runtimeDefaultDB(ctx)
+	if err != nil {
+		return nil, err
+	}
+	encoded, err := persistence.MarshalExecutionSelection(selection)
 	if err != nil {
 		return nil, err
 	}
@@ -204,10 +283,12 @@ func (s *RuntimeDefaultService) SetRuntimeDefault(
 					existing.Revision, expectedRevision), nil)
 		}
 		updates := map[string]any{
-			"default_provider_id": providerID,
-			"default_model_id":    modelID,
+			"execution_selection": encoded,
 			"revision":            gorm.Expr("revision + 1"),
 			"updated_at":          now,
+		}
+		if updateModel {
+			updates["default_provider_id"], updates["default_model_id"] = providerID, modelID
 		}
 		result := db.WithContext(ctx).
 			Model(&persistence.AgentRuntimeDefault{}).
@@ -233,12 +314,16 @@ func (s *RuntimeDefaultService) SetRuntimeDefault(
 				"runtime default does not exist for the submitted revision", nil)
 		}
 		row := &persistence.AgentRuntimeDefault{
-			ActorPTID:         actorPTID,
-			DefaultProviderID: providerID,
-			DefaultModelID:    modelID,
-			Revision:          1,
-			CreatedAt:         now,
-			UpdatedAt:         now,
+			ActorPTID:          actorPTID,
+			DefaultProviderID:  providerID,
+			DefaultModelID:     modelID,
+			ExecutionSelection: encoded,
+			Revision:           1,
+			CreatedAt:          now,
+			UpdatedAt:          now,
+		}
+		if !updateModel {
+			row.DefaultProviderID, row.DefaultModelID = "", ""
 		}
 		result := db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(row)
 		if err := result.Error; err != nil {

@@ -139,6 +139,16 @@ Verify canonical root, branch, current HEAD, dirty state, and allowed paths.
 Preserve unrelated changes. Prepare only runtime resources needed for the next
 verification slice.
 
+Before every preparation or retry, decide separately for dependency installation,
+protocol generation, frontend build, native build, deployment and launch. Use
+each original owner's content/tool/configuration identity and verified output
+bytes. Record `RUN | REUSE`, its reason and duration in the existing preparation
+observation; missing or invalid output reruns only its stage and affected
+dependents. A new round, changed HEAD, directory existence or mtime alone cannot
+decide reuse. An embedded commit is a real build input and must remain current.
+Keep stable worktree/platform targets and compiler caches; never clean them as
+routine preparation. Preserve source, resource lease and post-lock checks.
+
 ### 5. Implement
 
 For registered UI work, run `dev-work.mjs before-implement --surface <id>`
@@ -193,6 +203,15 @@ reports, or available environments do not trigger automatic backfill.
 
 Current-source evidence must bind the current commit/workspace digest. A stale
 or caller-authored PASS is not proof. Fix failures and rerun affected evidence.
+For an incremental pass, map the actual changes to tested implementation,
+interfaces, dependencies, verification code and runtime conditions. List the
+affected scenarios to run and previously passed unaffected scenarios to skip,
+with original evidence references and reasons. Keep skipped results as reused
+historical evidence, not a new current-source PASS. Reuse valid existing smoke
+evidence when its inputs and runtime still match; run smoke for a new or changed
+runtime. Missing, failed, stale or explicitly required evidence cannot be
+skipped into a passing result. A user-stopped scope retains its failure or
+`UNPROVEN` status and is not resumed merely to validate framework changes.
 Until the selected delivery obligations cover current source, report only
 implementation/checkpoint progress, failures, or blockers; do not present a
 candidate as a staged delivery.

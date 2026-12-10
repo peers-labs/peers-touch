@@ -61,11 +61,14 @@ import type {
 } from './settingsSurfaceFixture';
 import type { MobileSearchAcceptanceContracts } from './searchActions';
 import type { MobileSocialSearchAcceptanceContracts } from './socialSearchActions';
+import type { MobileAgentAcceptanceContracts } from './agentActions';
 import type { MobileDebugSnapshot } from './debug/collectMobileDebugSnapshot';
 import type { GroupCallSnapshot } from '@peers-touch/client-chat-core/group-call';
 
 export const MOBILE_ACCEPTANCE_ACTION_NAMES = [
   'build.identity',
+  'agent.snapshot',
+  'agent.station.readback',
   'runtime.prepareActorIdentity',
   'station.add',
   'station.replace',
@@ -899,8 +902,8 @@ export interface PublicReliabilityCommand {
 
 export interface PublicReliabilityDraft {
   key: string;
-  kind: 'chat' | 'moments';
-  surfaceKind: 'chat' | 'moment';
+  kind: 'chat' | 'moments' | 'agent';
+  surfaceKind: 'chat' | 'moment' | 'agent';
   targetId: string;
   updatedAtMs: number;
   payloadSha256: string;
@@ -986,7 +989,7 @@ export type ReliabilityDraftWriteInput =
   };
 
 export interface ReliabilityDraftReadInput {
-  kind?: 'chat' | 'moment';
+  kind?: 'chat' | 'moment' | 'agent';
   targetId?: string;
 }
 
@@ -1296,7 +1299,7 @@ export interface PrepareActorIdentityInput {
   seedBase64: string;
 }
 
-export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceContracts, MobileSocialSearchAcceptanceContracts {
+export interface MobileAcceptanceActionContract extends MobileSearchAcceptanceContracts, MobileSocialSearchAcceptanceContracts, MobileAgentAcceptanceContracts {
   'build.identity': {
     input: undefined;
     output: EmbeddedMobileBuildIdentity;

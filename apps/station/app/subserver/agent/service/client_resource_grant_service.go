@@ -241,8 +241,10 @@ func activeResourceGrantTx(
 	var row persistence.ClientCapabilityResourceGrant
 	if err := tx.
 		Where(
-			"session_id = ? AND capability_id = ? AND expires_at > ?",
+			"session_id = ? AND actor_id = ? AND device_id = ? AND capability_id = ? AND expires_at > ?",
 			lease.GetCapabilitySessionId(),
+			lease.GetPtid(),
+			lease.GetDeviceId(),
 			capabilityID,
 			now,
 		).

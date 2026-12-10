@@ -136,6 +136,26 @@ class CurrentAggregateDependencyContractTests(unittest.TestCase):
 
 
 class GateLaunchContractTests(unittest.TestCase):
+    def test_rejects_duplicate_impact_rule_ids_before_catalog_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            rule = {"id": "original-impact", "when": {"paths": ["src/**"]},
+                    "features": ["original-feature"], "require": ["original-gate"]}
+            (root / "registry.yaml").write_text(json.dumps({"rules": [rule, rule]}))
+            with self.assertRaisesRegex(RuntimeError, "duplicate impact rule id: original-impact"):
+                MODULE.validate_gate_catalog({}, set(), acceptance_root=root)
+
+    def test_distinct_impact_rules_preserve_their_original_gate_mapping(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            rules = [{"id": name, "when": {"paths": ["src/**"]},
+                      "features": ["original-feature"], "require": ["original-gate"]}
+                     for name in ("first-impact", "second-impact")]
+            (root / "registry.yaml").write_text(json.dumps({"rules": rules}))
+            gate = {"argv": ["python3", "-m", "example.gate"], "environment": "local", "tier": "ci-cheap"}
+            MODULE.validate_gate_catalog({"original-gate": gate}, {"original-gate"}, acceptance_root=root)
+            self.assertEqual(MODULE.load(root / "registry.yaml")["rules"], rules)
+
     def test_rejects_duplicate_gate_catalog_keys(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             gates_path = Path(temp_dir) / "gates.yaml"

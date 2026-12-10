@@ -38,9 +38,10 @@ async function reconcileArtifacts(conversationId: string, generation: number): P
   }
 }
 
-function reconcileTopics(reason: string): Promise<void> {
+function reconcileTopics(reason: string, invalidatedAgentId?: string): Promise<void> {
   const agentState = useAgentStore.getState();
-  const agent = agentState.agents.find((item) => item.name === agentState.selectedAgent);
+  const agent = agentState.agents.find((item) => invalidatedAgentId
+    ? item.id === invalidatedAgentId : item.name === agentState.selectedAgent);
   if (!agent) return Promise.resolve();
   const generation = projectionGeneration;
   const key = `${generation}:${agent.id}`;
@@ -52,7 +53,18 @@ function reconcileTopics(reason: string): Promise<void> {
   const pending = (async () => {
     do {
       invalidatedReconciles.delete(key);
-      await reconcileSelectedAgentTopics(agent, reason, generation);
+      if (useAgentStore.getState().selectedAgent === agent.name) {
+        await reconcileSelectedAgentTopics(agent, reason, generation);
+      } else {
+        const source = useSessionStore.getState();
+        const { sessionEpoch, stationPeerId } = source;
+        const actorPtid = source.currentUser?.actorPtid;
+        const topics = await useAgentTopicStore.getState().loadTopicsForAgent(agent.id, reason).catch(() => null);
+        const latest = useSessionStore.getState();
+        if (topics && installed && generation === projectionGeneration
+          && latest.sessionEpoch === sessionEpoch && latest.stationPeerId === stationPeerId
+          && latest.currentUser?.actorPtid === actorPtid) useChatStore.getState().mergeSessions(topics);
+      }
       reason = 'turn-event';
     } while (generation === projectionGeneration && invalidatedReconciles.has(key));
   })();
@@ -193,13 +205,9 @@ export const agentTopicRuntime: RuntimeDescriptor = {
     });
     unsubscribeInvalidation = eventBus.subscribe(EVENT.AGENT_TOPIC_PROJECTION_INVALIDATED, (event) => {
       const source = useSessionStore.getState();
-      const agentState = useAgentStore.getState();
-      const selectedId = agentState.agents.find((agent) => agent.name === agentState.selectedAgent)?.id;
       if (!installed || event.actorPtid !== source.currentUser?.actorPtid
-        || event.stationPeerId !== source.stationPeerId || event.sessionEpoch !== source.sessionEpoch
-        || event.agentId !== selectedId
-        || (event.conversationId && event.conversationId !== useChatStore.getState().currentSessionKey)) return;
-      void reconcileTopics('turn-event').catch((error) => {
+        || event.stationPeerId !== source.stationPeerId || event.sessionEpoch !== source.sessionEpoch) return;
+      void reconcileTopics('turn-event', event.agentId || undefined).catch((error) => {
         log.warn('agentTopicRuntime', 'Turn event reconciliation failed', { error: String(error) });
       });
     });

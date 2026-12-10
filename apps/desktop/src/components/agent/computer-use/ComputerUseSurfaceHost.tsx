@@ -49,7 +49,12 @@ export function ComputerUseSurfaceHost({
 
   return <ComputerUseSurface
     labels={labels} presentation={presentation}
-    visible={presentation !== 'task' || Boolean(control.macPermissions) || Boolean(snapshot) && !control.projection?.taskSettled}
+    // The chat dock never hosts a static "Computer use" entry: the agent
+    // launches computer use itself when a task needs it, and the task row
+    // only appears for a live/unsettled session. Permission configuration
+    // lives in Settings → Tools; missing grants during a task are still
+    // actionable through the active task surface below.
+    visible={presentation !== 'task' || (Boolean(snapshot) && !control.projection?.taskSettled)}
     state={snapshot?.state || 'unavailable'}
     hasSession={Boolean(snapshot)}
     application={snapshot?.appName} windowTitle={snapshot?.windowTitle}

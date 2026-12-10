@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '../services/desktop_api';
 import { ArtifactStaleBaseError, useTaskArtifactStore } from './taskArtifacts';
 import { webcrypto } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { File } from 'node:buffer';
 import { uploadAgentAttachmentFile } from '../services/agentAttachments';
 import { ArtifactFeedbackKind } from '../gen/proto/domain/agent/agent_pb';
@@ -54,8 +55,8 @@ function artifactResponse(overrides: Record<string, unknown> = {}) {
       artifactId: 'art-1',
       seq: 1,
       origin: 'ARTIFACT_VERSION_ORIGIN_AGENT_OUTPUT',
-      sha256: 'abc',
-      size: 12,
+      sha256: createHash('sha256').update('# Site study').digest('hex'),
+      size: BigInt(Buffer.byteLength('# Site study')),
       sourceTurnId: 'turn-1',
       sourceMessageId: 'msg-1',
     },
@@ -93,6 +94,49 @@ const fileSource = {
   localAvailable: true, createdAt: 1,
 };
 
+function htmlVersionResponse(versionId: string, css: string) {
+  const body = '<link rel="stylesheet" href="theme.css"><h1>Original</h1>';
+  const resource = {
+    path: 'theme.css', name: 'theme.css', mimeType: 'text/css', size: BigInt(Buffer.byteLength(css)),
+    sha256: createHash('sha256').update(css).digest('hex'), stationObjectRef: `private/${versionId}/css`,
+  };
+  const sha256 = createHash('sha256').update(body).digest('hex');
+  const identity = JSON.stringify({
+    Entry: 'index.html', SHA: sha256,
+    Resources: [{ Path: resource.path, MIME: resource.mimeType, SHA: resource.sha256, Size: Number(resource.size) }],
+  });
+  return {
+    body, resources: [{ resource, body: new TextEncoder().encode(css) }],
+    version: { ...artifactResponse().version, versionId, sha256, size: BigInt(Buffer.byteLength(body)),
+      contentType: 'text/html', resourceBundle: { entryPath: 'index.html', resources: [resource],
+        sha256: createHash('sha256').update(identity).digest('hex') } },
+  };
+}
+
+it('retains v1 dependencies after a dependency-only v2 and clears both with the Session', async () => {
+  const first = htmlVersionResponse('html-v1', 'h1{color:red}');
+  const second = htmlVersionResponse('html-v2', 'h1{color:blue}');
+  vi.mocked(api.getTaskArtifactVersionBody).mockResolvedValueOnce(first as never).mockResolvedValueOnce(second as never);
+  await useTaskArtifactStore.getState().selectVersion('html-v1');
+  await useTaskArtifactStore.getState().selectVersion('html-v2');
+  const state = useTaskArtifactStore.getState();
+  expect(state.bodyByVersion['html-v1']).toBe(state.bodyByVersion['html-v2']);
+  expect(new TextDecoder().decode(state.resourcesByVersion['html-v1'][0].body)).toBe('h1{color:red}');
+  expect(new TextDecoder().decode(state.resourcesByVersion['html-v2'][0].body)).toBe('h1{color:blue}');
+  state.reset();
+  expect(useTaskArtifactStore.getState().bodyByVersion).toEqual({});
+  expect(useTaskArtifactStore.getState().resourcesByVersion).toEqual({});
+});
+
+it('refuses a changed dependency before publishing either entry or dependency cache', async () => {
+  const response = htmlVersionResponse('html-v1', 'h1{color:red}');
+  response.resources[0].body = new TextEncoder().encode('h1{color:tan}');
+  vi.mocked(api.getTaskArtifactVersionBody).mockResolvedValue(response as never);
+  await expect(useTaskArtifactStore.getState().selectVersion('html-v1')).rejects.toThrow('DEPENDENCY_INTEGRITY');
+  expect(useTaskArtifactStore.getState().bodyByVersion).toEqual({});
+  expect(useTaskArtifactStore.getState().resourcesByVersion).toEqual({});
+});
+
 it('reuses the exact original-file claim identity after a failed response', async () => {
   mockArtifactReadback();
   vi.mocked(api.claimTaskArtifactVersion).mockClear();
@@ -113,7 +157,8 @@ it('reuses the exact original-file claim identity after a failed response', asyn
 
 it('opens the version of the original file without another claim', async () => {
   mockArtifactReadback();
-  const originalVersion = { ...artifactResponse().version, sourceTurnArtifactId: fileSource.id };
+  const originalVersion = { ...artifactResponse().version, sourceTurnArtifactId: fileSource.id,
+    sha256: createHash('sha256').update('original bytes').digest('hex'), size: 14n };
   vi.mocked(api.listTaskArtifacts).mockResolvedValue({ artifacts: [artifactResponse().artifact] } as never);
   vi.mocked(api.listTaskArtifactVersions).mockResolvedValue({ versions: [originalVersion] } as never);
   vi.mocked(api.getTaskArtifactVersionBody).mockResolvedValue({ version: originalVersion, body: 'original bytes' } as never);
@@ -208,21 +253,28 @@ async function mockSelectedVersion(body: string) {
   const sha256 = Buffer.from(digest).toString('hex');
   const version = { ...artifactResponse().version, size: BigInt(bytes.length), sha256 };
   vi.mocked(api.getTaskArtifactVersionBody).mockResolvedValue({ version, body } as never);
+  return version;
 }
 
 it('attaches exact selected-version UTF-8 bytes to the explicitly chosen Topic', async () => {
   const body = '# 原始版本\n保留换行。\n';
-  await mockSelectedVersion(body);
+  const version = await mockSelectedVersion(body);
   const attachment = { id: 'uploaded-version', objectRef: 'oss/selected-version' };
   vi.mocked(uploadAgentAttachmentFile).mockResolvedValue(attachment as never);
   chat.composerAttachments['target-topic'] = [{ id: 'existing' }];
   await useTaskArtifactStore.getState().attachVersionToTopic('ver-1', 'target-topic');
-  const [scope, file] = vi.mocked(uploadAgentAttachmentFile).mock.calls[0];
+  const [scope, file, source] = vi.mocked(uploadAgentAttachmentFile).mock.calls[0];
   expect(scope.conversationId).toBe('target-topic');
   expect(scope.assertCurrent).toBeTypeOf('function');
   expect(file.type).toBe('text/plain');
   expect(file.name).toBe('art-1-v1-ver-1.txt');
   expect(await file.text()).toBe(body);
+  expect(source).toMatchObject({
+    logical_artifact_version_id: 'ver-1',
+    source_sha256: version.sha256,
+    side: 'AGENT_ATTACHMENT_SOURCE_SIDE_UNSPECIFIED', workspace_relative_path: '',
+    start_line: 0, end_line: 0,
+  });
   expect(chat.setComposerAttachments).toHaveBeenCalledWith('target-topic', [{ id: 'existing' }, attachment]);
   expect(chat.setComposerAttachments).not.toHaveBeenCalledWith(conversationId, expect.anything());
 });
@@ -350,7 +402,9 @@ it('coalesces concurrent detail and body requests for the same target', async ()
         });
       }
       return Promise.resolve({
-        version: { ...artifactResponse().version, versionId },
+        version: { ...artifactResponse().version, versionId,
+          sha256: createHash('sha256').update(`body-${versionId}`).digest('hex'),
+          size: BigInt(Buffer.byteLength(`body-${versionId}`)) },
         body: `body-${versionId}`,
       });
     }) as never,
@@ -362,7 +416,8 @@ it('coalesces concurrent detail and body requests for the same target', async ()
   expect(api.getTaskArtifactVersionBody).toHaveBeenCalledTimes(1);
   expect(api.getTaskArtifactVersionBody).toHaveBeenCalledWith('ver-pending');
   resolvePendingBody({
-    version: { ...artifactResponse().version, versionId: 'ver-pending' },
+    version: { ...artifactResponse().version, versionId: 'ver-pending',
+      sha256: createHash('sha256').update('pending body').digest('hex'), size: 12n },
     body: 'pending body',
   });
   await Promise.all([firstBody, joinedBody]);
@@ -420,7 +475,8 @@ it('re-reads current version and throws ArtifactStaleBaseError on a 409 human ed
     ],
   } as never);
   vi.mocked(api.getTaskArtifactVersionBody).mockResolvedValue({
-    version: { ...artifactResponse().version, versionId: 'ver-2', seq: 2 },
+    version: { ...artifactResponse().version, versionId: 'ver-2', seq: 2,
+      sha256: createHash('sha256').update('# Site study (revised)').digest('hex'), size: 22n },
     body: '# Site study (revised)',
   } as never);
 

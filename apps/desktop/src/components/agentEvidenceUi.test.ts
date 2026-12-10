@@ -256,6 +256,8 @@ describe('Agent evidence UI projections', () => {
     const desktopApi = readFileSync(new URL('../services/desktop_api.ts', import.meta.url), 'utf8');
     const sources = readFileSync(new URL('./messages/TurnAttribution.tsx', import.meta.url), 'utf8');
     const composer = readFileSync(new URL('./ChatInput.tsx', import.meta.url), 'utf8');
+    const palette = readFileSync(new URL('./agent/AgentCommandPalette.tsx', import.meta.url), 'utf8');
+    const suggestions = readFileSync(new URL('../../../../packages/ui/web/src/command-suggestions.tsx', import.meta.url), 'utf8');
     const attachments = readFileSync(new URL('./composer/AttachmentStage.tsx', import.meta.url), 'utf8');
     const details = readFileSync(new URL('./portal/views/TurnDetailsView.tsx', import.meta.url), 'utf8');
 
@@ -301,7 +303,9 @@ describe('Agent evidence UI projections', () => {
     expect(sources).toContain('data-attribution-detail-outcome');
     expect(composer).toContain('data-agent-capability-warning');
     expect(composer).toContain('data-pt-agent-attachment-input');
-    expect(composer).toContain('data-pt-agent-composer-slash');
+    expect(composer).toContain('<AgentCommandPalette');
+    expect(palette).toContain('<AgentCommandSuggestions');
+    expect(suggestions).toContain('data-pt-agent-command-palette');
     expect(composer).toContain('data-pt-agent-composer-attachment-choose');
     expect(composer).toContain(
       'requestAnimationFrame(() => textareaRef.current?.focus())',

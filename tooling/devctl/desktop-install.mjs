@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DevctlError, ERROR_CODES } from './errors.mjs';
 import { loadFlavorRegistry, resolveDistribution } from '../distribution/flavors.mjs';
+import { desktopDevelopmentTauriConfig } from '../distribution/desktop-build.mjs';
 
 // Local desktop installs are the registered `dev` flavor. XCFG-D05 keeps this
 // the single derivation point; PT_DESKTOP_APP_ID remains an override hatch.
@@ -166,23 +167,17 @@ export function desktopInstallSettingsForPlatform(
   );
 }
 
-export function desktopInstallTauriConfig(settings) {
+export function desktopInstallTauriConfig(settings, beforeBuildCommand) {
   return {
     productName: settings.productName,
     identifier: settings.appId,
+    ...desktopDevelopmentTauriConfig(beforeBuildCommand),
     plugins: {
       'deep-link': {
         desktop: {
           schemes: [settings.deepLinkScheme],
         },
       },
-    },
-    bundle: {
-      // A local `--bundles app` install is never an updater feed source.
-      // The release config enables updater artifacts; leaving it on here
-      // builds the .tar.gz and hard-fails on the unavailable release
-      // signing key even though the .app itself is already complete.
-      createUpdaterArtifacts: false,
     },
   };
 }
@@ -649,12 +644,31 @@ export function desktopInstallAdapter(platform) {
           `${settings.productName}.app`,
         );
       },
-      install({ settings, sourcePath }) {
+      install({ settings, sourcePath, runCommand = spawnSync }) {
         replaceDesktopApplication(
           sourcePath,
           settings.installPath,
-          signDesktopApplication,
+          (stagingPath) => signDesktopApplication(stagingPath, runCommand),
         );
+        const lsregister = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
+        const distinctBuild = fs.realpathSync(sourcePath) !== fs.realpathSync(settings.installPath);
+        const registrations = [
+          ...(distinctBuild ? [['-u', sourcePath]] : []),
+          ['-f', settings.installPath],
+        ];
+        for (const args of registrations) {
+          const result = runCommand(lsregister, args, { encoding: 'utf8', windowsHide: true });
+          if (result.error || result.status !== 0) {
+            throw new DevctlError(
+              ERROR_CODES.CHECK_FAILED,
+              `Unable to update Desktop application registration: ${args.at(-1)}`,
+              { cause: result.error?.message, status: result.status, stderr: result.stderr?.trim() },
+            );
+          }
+        }
+        // Only the installed copy belongs in Launchpad. Data lives outside
+        // both bundles and is never part of this build-artifact cleanup.
+        if (distinctBuild) fs.rmSync(sourcePath, { recursive: true, force: true });
         return { installPath: settings.installPath };
       },
     };

@@ -64,6 +64,19 @@ func TestOfficialPackageCatalogEnvelopeReturnsIndependentBytes(t *testing.T) {
 	}
 }
 
+func TestBuiltinNativeCLICatalogDeclaresOnlyExecutable(t *testing.T) {
+	RestoreForTesting()
+	for _, id := range []string{"codex-cli", "cursor-cli", "claude-cli", "trae-cli", "opencode-cli"} {
+		t.Run(id, func(t *testing.T) {
+			provider := Find(id)
+			if provider == nil || provider.RuntimeKind != "cli" || len(provider.CLIArgv) != 1 ||
+				provider.CLIArgv[0] == "" {
+				t.Fatalf("native catalog retained model-wrapper task arguments: %v", provider)
+			}
+		})
+	}
+}
+
 func repositoryRoot(t *testing.T) string {
 	t.Helper()
 	current, err := os.Getwd()

@@ -29,11 +29,60 @@ func aiEndpoint[Q, R any](h *dashboardHandler,
 		if err == nil {
 			return result, nil
 		}
-		var business *errcode.BizError
-		if errors.As(err, &business) {
-			return nil, server.NewHandlerError(business.HTTPStatus, business.Message)
+		return nil, dashboardAIError(err)
+	}
+}
+
+// dashboardAIError translates provider control-plane failures into the HTTP
+// status and Dashboard locale key the web layer renders. It keeps recoverable
+// credential/upstream rejections readable instead of collapsing them into a
+// generic 500. Vendor response bodies are never forwarded as messages.
+func dashboardAIError(err error) error {
+	var business *errcode.BizError
+	if errors.As(err, &business) {
+		return server.NewHandlerError(business.HTTPStatus, business.Message)
+	}
+	if errors.Is(err, agentservice.ErrProviderCredentialExpired) {
+		return server.NewHandlerError(http.StatusUnauthorized, "error.providerCredentialExpired")
+	}
+	var providerHTTP *agentservice.ProviderHTTPError
+	if errors.As(err, &providerHTTP) {
+		status := providerHTTP.StatusCode
+		if status < 400 || status > 599 {
+			status = http.StatusBadGateway
 		}
-		return nil, server.InternalErrorWithCause("Agent control plane request failed", err)
+		return server.NewHandlerError(status, dashboardProviderHTTPErrorKey(providerHTTP, status))
+	}
+	return server.InternalErrorWithCause("Agent control plane request failed", err)
+}
+
+// dashboardProviderHTTPErrorKey maps a typed provider HTTP failure to a
+// Dashboard locale key. Plugin calls carry a machine kind in Body; built-in
+// providers carry raw vendor text, which must never be rendered directly.
+func dashboardProviderHTTPErrorKey(providerErr *agentservice.ProviderHTTPError, status int) string {
+	if providerErr.Provider == "plugin" {
+		switch providerErr.Body {
+		case "unauthorized":
+			return "error.providerCredentialRejected"
+		case "rate_limit":
+			return "error.providerRateLimited"
+		case "unavailable":
+			return "error.providerUnavailable"
+		case "invalid_request":
+			return "error.providerInvalidRequest"
+		}
+	}
+	switch {
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		return "error.providerCredentialRejected"
+	case status == http.StatusTooManyRequests:
+		return "error.providerRateLimited"
+	case status >= http.StatusInternalServerError:
+		return "error.providerUnavailable"
+	case status >= http.StatusBadRequest:
+		return "error.providerInvalidRequest"
+	default:
+		return "error.providerRequestFailed"
 	}
 }
 

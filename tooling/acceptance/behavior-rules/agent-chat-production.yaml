@@ -81,7 +81,8 @@
       "features": ["agent-chat-production"],
       "when": {"paths": [
         "apps/desktop/src/store/streaming/handler*",
-        "apps/desktop/src/store/streaming/orderedTurnReading*",
+        "packages/client-chat-core/src/orderedTurnReading*",
+        "apps/desktop/src/store/streaming/orderedTurnReading.test.ts",
         "apps/desktop/src/components/messages/AssistantMessage*",
         "apps/desktop/src/components/messages/TurnOrderedReading*",
         "apps/desktop/src/services/toolResultContents*",

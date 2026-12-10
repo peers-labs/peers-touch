@@ -6,7 +6,7 @@ import { useChatArtifactStore, type ChatFileArtifact } from '../../store/chatArt
 import { useChatStore } from '../../store/chat';
 import { selectedCodeLines, workspaceDiffLines } from '../../services/workspaceSource';
 import type { WorkspaceLineSelection } from '../../services/agentAttachments';
-import { ArtifactTextReader } from './ArtifactTextReader';
+import { ArtifactDocumentReader } from './ArtifactDocumentReader';
 
 /** The Portal selects original snapshot coordinates; the existing draft owner
  * receives feedback and the existing Send/queue/direction command submits it. */
@@ -98,8 +98,9 @@ export function ToolSnapshotFeedback({ artifact }: { artifact: ChatFileArtifact 
         setSelection({ startLine: Math.min(...lines), endLine: Math.max(...lines) }); setFromDiff(true);
       }} />}
     {preview?.error && <Alert tone="danger" title={preview.error} />}
-    {preview?.text !== undefined && selected && <ArtifactTextReader key={selected.id}
+    {preview?.text !== undefined && selected && <ArtifactDocumentReader key={selected.id}
       body={preview.text} name={selected.name} contentType={preview.mimeType}
+      bundle={selected.resourceBundle} resources={preview.resources}
       onSelectionChange={preview.byteOffset === undefined
         ? (range) => { setSelection(range); setFromDiff(false); } : undefined}
       range={preview.byteOffset !== undefined ? {

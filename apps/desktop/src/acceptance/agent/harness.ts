@@ -2,6 +2,7 @@ import { create, fromJson, toBinary, toJson } from '@bufbuild/protobuf';
 import type { Message as ProtoMessage } from '@bufbuild/protobuf';
 import type { GenMessage } from '@bufbuild/protobuf/codegenv2';
 import { browserJourneyApi } from './browserJourneyApi';
+import { prepareScheduledWakeFixture } from './scheduledWakeFixture';
 import { identityRuntime } from '../../kernel/identityRuntime';
 import { getIdleRuntimeInstallStatus } from '../../kernel/boot';
 import { reconcileRuntime } from '../../kernel/runtime';
@@ -12,6 +13,7 @@ import {
 } from '../../services/appRuntime';
 import {
   api,
+  agentHooksApi,
   AuthCommandException,
   RustCommandException,
   browserStationList,
@@ -24,8 +26,12 @@ import {
   invokeRustProto,
   streamAgentTurn,
   streamAgentTurnReplay,
+  terminalStationList,
   turnDirectionApi,
   submitAgentFeedback,
+  getAgentGrowthSnapshot,
+  getAgentSkills,
+  listAgentMemories,
   type AgentAttachmentRefInput,
   type AgentCapabilityNegativeControlFact,
   type AgentRuntimeBudgetInput,
@@ -34,6 +40,7 @@ import {
   type MarketSkillEntry,
   type AgentTurnSourceDelivery,
   type AgentTurnStreamController,
+  type ExecutionSelection,
   type StreamEvent,
 } from '../../services/desktop_api';
 import {
@@ -56,6 +63,9 @@ import { terminalReasonFromStreamData } from '../../store/streaming/handler';
 import { usePortalStore } from '../../store/portal';
 import { useProviderStore } from '../../store/provider';
 import { useSessionStore } from '../../store/session';
+import { useSettingsStore } from '../../store/settings';
+import { hookAgents, hookCapabilities, hookRuns } from '../../services/agentHooksProjection';
+import { ListAgentHookRunsRequestSchema, DeleteAgentHookRequestSchema, SetAgentHookSelectionRequestSchema } from '../../gen/proto/domain/agent/hook_pb';
 import { createDesktopClientStorageRuntime } from '../../storage/desktopClientStorage';
 import { evaluationRevisionMutationKey } from '../../store/evaluation/commands';
 import {
@@ -1834,7 +1844,7 @@ async function foundationTurnEvidence(
   if (!agent) throw new Error('agent.acceptance.agentMissing');
   const agentId = agent.id || agent.name;
   const diagnostics = await api.exportAgentTurnDiagnostics(turnId);
-  const [traces, trace, feedback, messages] = await Promise.all([
+  const [traces, trace, feedback, messages, terminalSessions] = await Promise.all([
     api.listAgentTurnTraces(agentId, {
       conversationId,
       page: 1,
@@ -1848,6 +1858,7 @@ async function foundationTurnEvidence(
       conversation_id: conversationId,
       limit: 200,
     }),
+    terminalStationList(conversationId),
   ]);
   return evidenceValue({
     traces,
@@ -1855,6 +1866,7 @@ async function foundationTurnEvidence(
     diagnostics,
     feedback,
     messages,
+    terminalSessions,
   });
 }
 
@@ -31774,36 +31786,36 @@ async function runMarketplaceCatalogDevelopmentJourney(
   return evidenceValue({ ...capture, cleanup }) as Record<string, unknown>;
 }
 
-const CLI_PRIMARY_PROVIDER_ID = 'trae-cli';
-const CLI_PRIMARY_MODEL_ID = 'default';
-const CLI_FAILURE_PROVIDER_ID = 'codex-cli';
+interface CliProviderPrimaryInput {
+  agentId: string;
+  agentName: string;
+  conversationId: string;
+  sampleId: string;
+  providerId: string;
+  modelId: string;
+}
+
+function sameCliSelection(
+  actual: ExecutionSelection | undefined,
+  expected: ExecutionSelection,
+): boolean {
+  return actual?.kind === 2 && actual.record_id === expected.record_id
+    && actual.model_id === expected.model_id && actual.target_id === expected.target_id;
+}
 
 async function prepareCliProviderPrimaryJourney(
   sampleId: string,
+  providerId: string,
+  modelId: string,
 ): Promise<Record<string, unknown>> {
-  const providers = await api.listProviders();
-  const provider = providers.find(
-    (candidate) => candidate.id === CLI_PRIMARY_PROVIDER_ID,
-  );
-  if (
-    !provider
-    || !provider.enabled
-    || provider.runtime_kind !== 'cli'
-    || provider.requires_api_key
-    || provider.has_api_key
-  ) {
-    throw new Error('agent.acceptance.cliProviderUnavailable');
-  }
-  const detail = await api.getProvider(CLI_PRIMARY_PROVIDER_ID);
-  const model = detail.models.find(
-    (candidate) =>
-      candidate.id === CLI_PRIMARY_MODEL_ID
-      && candidate.enabled
-      && candidate.type === 'chat',
-  );
-  if (!model) {
+  const { models } = await api.listAvailableModels();
+  const model = models.find(candidate => candidate.provider_id === providerId
+    && candidate.id === modelId && candidate.enabled && candidate.execution_selection?.kind === 2);
+  if (!model?.execution_selection?.record_id) {
     throw new Error('agent.acceptance.cliProviderModelUnavailable');
   }
+  const selection = model.execution_selection;
+  await useAgentStore.getState().loadModels();
 
   const agentStore = useAgentStore.getState();
   const priorSelection = agentStore.selectedAgent;
@@ -31812,8 +31824,8 @@ async function prepareCliProviderPrimaryJourney(
     name: `cli-primary-${sampleId}-${crypto.randomUUID()}`,
     title: `CLI Provider ${sampleId}`,
     description: 'Disposable native CLI Provider acceptance Agent',
-    provider: CLI_PRIMARY_PROVIDER_ID,
-    model: CLI_PRIMARY_MODEL_ID,
+    provider: providerId,
+    model: modelId,
     thinkingMode: 'auto',
   });
   const agentId = agent.id || agent.name;
@@ -31834,8 +31846,9 @@ async function prepareCliProviderPrimaryJourney(
   const conversation = await api.createAgentConversation({
     agent_id: agentId,
     title: `CLI Provider topic ${sampleId}`,
-    provider_id: CLI_PRIMARY_PROVIDER_ID,
-    model_name: CLI_PRIMARY_MODEL_ID,
+    provider_id: providerId,
+    model_name: modelId,
+    execution_selection: selection,
   });
   const conversationId = conversation.conversation_id;
   await useAgentTopicStore.getState().loadTopicsForAgent(
@@ -31862,13 +31875,12 @@ async function prepareCliProviderPrimaryJourney(
   };
   if (
     !receiver.visible
-    || receiver.providerId !== CLI_PRIMARY_PROVIDER_ID
-    || receiver.modelId !== CLI_PRIMARY_MODEL_ID
+    || receiver.providerId !== providerId
+    || receiver.modelId !== modelId
     || receiver.messageCount !== 0
-    || authoritativeAgent.provider !== CLI_PRIMARY_PROVIDER_ID
-    || authoritativeAgent.model !== CLI_PRIMARY_MODEL_ID
-    || conversation.provider_id !== CLI_PRIMARY_PROVIDER_ID
-    || conversation.model_name !== CLI_PRIMARY_MODEL_ID
+    || authoritativeAgent.provider !== providerId
+    || authoritativeAgent.model !== modelId
+    || !sameCliSelection(conversation.execution_selection, selection)
   ) {
     throw new Error('agent.acceptance.cliProviderSelectionMismatch');
   }
@@ -31882,13 +31894,13 @@ async function prepareCliProviderPrimaryJourney(
       priorSurface,
     },
     provider: {
-      id: provider.id,
-      runtimeKind: provider.runtime_kind,
-      enabled: provider.enabled,
-      requiresApiKey: provider.requires_api_key,
-      hasApiKey: provider.has_api_key,
+      id: model.provider_id,
+      executionSelection: selection,
+      enabled: model.enabled,
       modelId: model.id,
       streaming: model.streaming === true,
+      hookEvents: model.hook_events ?? [],
+      blockingHookEvents: model.blocking_hook_events ?? [],
     },
     station: {
       agentId: authoritativeAgent.id,
@@ -31896,30 +31908,68 @@ async function prepareCliProviderPrimaryJourney(
       modelId: authoritativeAgent.model,
       conversationId,
       conversationVersion: conversation.version,
+      executionSelection: conversation.execution_selection,
       messageCount: emptyReadback.messages.length,
     },
     receiver,
   }) as Record<string, unknown>;
 }
 
-async function executeCliProviderPrimaryTurn(input: {
+type CliSessionOperation = {
+  id: string;
   agentId: string;
-  agentName: string;
-  conversationId: string;
   sampleId: string;
-}): Promise<Record<string, unknown>> {
-  const observedEvents: Array<{
+  title: string;
+  kind: 'create' | 'delete';
+  conversationId: string;
+  settled: boolean;
+  result: Promise<{ ok: true; value: unknown } | { ok: false; error: unknown }>;
+};
+// Only one original lifecycle request may be held for a native decision.
+// Its Station Hook owner bounds execution to 120 seconds. Joining never
+// issues another create/delete request.
+let cliSessionOperation: CliSessionOperation | null = null;
+
+async function cliSessionOperationReadback(operation: CliSessionOperation) {
+  if (!operation.conversationId) {
+    const matches = (await api.listAgentConversations(operation.agentId))
+      .filter(item => item.title === operation.title);
+    if (matches.length > 1) throw new Error('agent.acceptance.cliSessionDuplicateCreate');
+    if (matches.length === 1) operation.conversationId = matches[0].conversation_id;
+  }
+  if (!operation.conversationId) return { committed: false, settled: operation.settled };
+  const readback = await foundationConversationReadback(operation.conversationId);
+  const conversation = readback.conversation;
+  if (conversation.agent_id !== operation.agentId || conversation.title !== operation.title
+    || conversation.task_id || conversation.active_branch_message_id
+    || conversation.queued_turn_count !== 0 || readback.messages.length !== 0 || readback.hasMore) {
+    throw new Error('agent.acceptance.cliSessionInventedTurn');
+  }
+  return evidenceValue({ committed: true, settled: operation.settled,
+    operationId: operation.id, kind: operation.kind, conversation, messageCount: 0 });
+}
+
+type CliObservedEvent = {
     event: string;
     stage: string;
     text: string;
     turnId: string;
     sequence: number;
     transport: string;
-  }> = [];
+};
+const cliTurnObservers = new Map<string, {
+  events: CliObservedEvent[];
+  unsubscribe: () => void;
+  priorAssistantIds: Set<string>;
+}>();
+
+function observeCliProviderPrimaryTurn(conversationId: string): Record<string, unknown> {
+  if (cliTurnObservers.has(conversationId)) throw new Error('agent.acceptance.cliObserverAlreadyActive');
+  const observedEvents: CliObservedEvent[] = [];
   const unsubscribe = eventBus.subscribe(
     EVENT.AGENT_TURN_STREAM_EVENT,
     (payload) => {
-      if (payload.conversationId !== input.conversationId) return;
+      if (payload.conversationId !== conversationId) return;
       const sourceDelivery = (
         payload as typeof payload & {
           sourceDelivery?: AgentTurnSourceDelivery;
@@ -31945,16 +31995,21 @@ async function executeCliProviderPrimaryTurn(input: {
       });
     },
   );
+  cliTurnObservers.set(conversationId, {
+    events: observedEvents, unsubscribe,
+    priorAssistantIds: new Set(useChatStore.getState().messages
+      .filter(message => message.role === 'assistant').map(message => message.id)),
+  });
+  return { conversationId, observing: true };
+}
 
+async function executeCliProviderPrimaryTurn(
+  input: CliProviderPrimaryInput,
+): Promise<Record<string, unknown>> {
+  const observer = cliTurnObservers.get(input.conversationId);
+  if (!observer) throw new Error('agent.acceptance.cliObserverMissingBeforeNativeSend');
+  const observedEvents = observer.events;
   try {
-    const chatStore = useChatStore.getState();
-    const prompt = `Reply with one short sentence containing CLI-OK-${input.sampleId}.`;
-    const accepted = chatStore.sendMessage(prompt, [], {
-      clientIdempotencyKey: crypto.randomUUID(),
-    });
-    if (!accepted) {
-      throw new Error('agent.acceptance.cliProviderSendRejected');
-    }
     await waitFor(
       () => {
         const current = useChatStore.getState();
@@ -31968,6 +32023,7 @@ async function executeCliProviderPrimaryTurn(input: {
         }
         return Boolean(
           assistant
+          && !observer.priorAssistantIds.has(assistant.id)
           && assistant.loading !== true
           && assistant.terminalStatus === 'completed'
           && assistant.content.trim(),
@@ -31977,7 +32033,8 @@ async function executeCliProviderPrimaryTurn(input: {
       300_000,
     );
   } finally {
-    unsubscribe();
+    observer.unsubscribe();
+    cliTurnObservers.delete(input.conversationId);
   }
 
   await useChatStore.getState().syncMessages();
@@ -32004,19 +32061,16 @@ async function executeCliProviderPrimaryTurn(input: {
   const turnEvents = observedEvents.filter(
     (event) => !event.turnId || event.turnId === assistant.turnId,
   );
-  const providerStarts = turnEvents.filter(
-    (event) => event.stage === 'provider_call_started',
-  );
   const providerDeltas = turnEvents.filter(
     (event) =>
       event.event === 'text'
-      && event.stage === 'provider_delta'
+      && event.stage === 'external_runtime_delta'
       && event.text.length > 0,
   );
-  if (providerStarts.length === 0 || providerDeltas.length === 0) {
+  if (providerDeltas.length === 0) {
     throw new Error('agent.acceptance.cliProviderStreamEvidenceMissing');
   }
-  const assistantElement = Array.from(
+  const renderedAssistant = () => Array.from(
     document.querySelectorAll<HTMLElement>(
       '[data-pt-agent-message="assistant"]',
     ),
@@ -32025,18 +32079,30 @@ async function executeCliProviderPrimaryTurn(input: {
       element.dataset.ptAgentMessageId === assistant.messageId
       && element.getClientRects().length > 0,
   );
-  if (!assistantElement) {
+  try {
+    // syncMessages updates the projection before React and the virtualizer
+    // finish mounting the measured destination selected by the real driver.
+    await waitFor(
+      () => Boolean(renderedAssistant()),
+      'original CLI Assistant receiver destination',
+      15_000,
+    );
+  } catch {
     throw new Error('agent.acceptance.cliProviderAssistantNotVisible');
   }
+  const assistantElement = renderedAssistant();
+  if (!assistantElement) throw new Error('agent.acceptance.cliProviderAssistantNotVisible');
 
   const runtimeBinding = readback.conversation.runtime_binding;
   if (
     readback.conversation.agent_id !== input.agentId
-    || readback.conversation.provider_id !== CLI_PRIMARY_PROVIDER_ID
-    || readback.conversation.model_name !== CLI_PRIMARY_MODEL_ID
-    || runtimeBinding?.provider_id !== CLI_PRIMARY_PROVIDER_ID
-    || runtimeBinding?.model_id !== CLI_PRIMARY_MODEL_ID
-    || runtimeBinding?.runtime_kind !== 1
+    || readback.conversation.provider_id !== input.providerId
+    || readback.conversation.model_name !== input.modelId
+    || runtimeBinding?.provider_id !== input.providerId
+    || runtimeBinding?.model_id !== input.modelId
+    || runtimeBinding?.runtime_kind !== 2
+    || !readback.conversation.execution_selection
+    || !sameCliSelection(runtimeBinding.execution_selection, readback.conversation.execution_selection)
   ) {
     throw new Error('agent.acceptance.cliProviderRuntimeBindingMismatch');
   }
@@ -32051,7 +32117,6 @@ async function executeCliProviderPrimaryTurn(input: {
       assistantContentHash: await sha256Hex(assistant.content),
     },
     stream: {
-      providerStartCount: providerStarts.length,
       providerDeltaCount: providerDeltas.length,
       textLength: providerDeltas.reduce(
         (length, event) => length + event.text.length,
@@ -32068,6 +32133,9 @@ async function executeCliProviderPrimaryTurn(input: {
       providerId: readback.conversation.provider_id,
       modelId: readback.conversation.model_name,
       runtimeKind: runtimeBinding.runtime_kind,
+      executionSelection: readback.conversation.execution_selection,
+      externalSessionId: runtimeBinding.external_session_id,
+      externalSessionEpoch: runtimeBinding.external_session_epoch,
       userMessageId: user.messageId,
       assistantMessageId: assistant.messageId,
       turnId: assistant.turnId,
@@ -32088,235 +32156,41 @@ async function executeCliProviderPrimaryTurn(input: {
 }
 
 async function executeCliProviderFailureJourney(
-  sampleId: string,
+  input: { providerId: string; conversationId: string },
 ): Promise<Record<string, unknown>> {
-  const modelId = `acceptance-missing-${sampleId}`;
-  const agentStore = useAgentStore.getState();
-  const priorSelection = agentStore.selectedAgent;
-  const residueCleanup = await cleanupCliProviderPrimaryResidue(
-    sampleId,
-    priorSelection,
-  );
-  if (residueCleanup.status !== 'clean') {
-    throw new Error('agent.acceptance.cliFailureFixtureCleanupFailed');
+  const before = await foundationConversationReadback(input.conversationId);
+  const selection = before.conversation.execution_selection;
+  if (!selection || selection.kind !== 2 || before.conversation.provider_id !== input.providerId) {
+    throw new Error('agent.acceptance.cliRevocationFixtureMismatch');
   }
-  const providerBefore = await api.getProvider(CLI_FAILURE_PROVIDER_ID);
-  if (
-    providerBefore.enabled
-    || Number(providerBefore.version ?? 0) !== 0
-    || providerBefore.models.some((model) => model.id === modelId)
-  ) {
-    throw new Error('agent.acceptance.cliFailureFixtureConflict');
+  const catalog = await api.listAvailableModels();
+  if (catalog.models.some(model => model.provider_id === input.providerId)) {
+    throw new Error('agent.acceptance.cliRevokedConfigurationStillSelectable');
   }
-
-  const priorSurface = agentStore.getAgentSurface(priorSelection);
-  let agentId = '';
-  let conversationId = '';
-  let providerCreated = false;
-  let modelCreated = false;
-  let capture: Record<string, unknown> | null = null;
-  const cleanupFailures: string[] = [];
-
+  let rejected = false;
+  let rejectionCode = '';
   try {
-    await api.updateProvider(CLI_FAILURE_PROVIDER_ID, {
-      base_url: '',
-      enabled: true,
-      version: Number(providerBefore.version ?? 0),
+    await api.updateAgentConversation({
+      conversation_id: input.conversationId,
+      expected_version: before.conversation.version,
+      execution_selection: selection,
     });
-    providerCreated = true;
-    await api.addModel(CLI_FAILURE_PROVIDER_ID, {
-      id: modelId,
-      display_name: 'Missing CLI acceptance model',
-      type: 'chat',
-      context_window: 8_192,
-      enabled: true,
-      streaming: true,
-      function_call: false,
-    });
-    modelCreated = true;
-    await useProviderStore.getState().loadProviders();
-
-    const agent = await agentStore.createAgent({
-      name: `cli-primary-${sampleId}-failure-${crypto.randomUUID()}`,
-      title: `CLI Provider failure ${sampleId}`,
-      description: 'Disposable native CLI Provider failure Agent',
-      provider: CLI_FAILURE_PROVIDER_ID,
-      model: modelId,
-      thinkingMode: 'auto',
-    });
-    agentId = agent.id || agent.name;
-    await api.setSelectedAgent(agent.name);
-    useAgentStore.getState().setSelectedAgent(agent.name);
-    useAgentStore.getState().setAgentSurface(agent.name, 'chat');
-    eventBus.publish(EVENT.NAVIGATION_REQUESTED, { resource: 'sessions' });
-
-    const conversation = await api.createAgentConversation({
-      agent_id: agentId,
-      title: `CLI Provider failure ${sampleId}`,
-      provider_id: CLI_FAILURE_PROVIDER_ID,
-      model_name: modelId,
-    });
-    conversationId = conversation.conversation_id;
-    await useAgentTopicStore.getState().loadTopicsForAgent(
-      agentId,
-      'acceptance-cli-provider-failure',
-    );
-    await useChatStore.getState().loadSessions();
-    await useChatStore.getState().selectSession(conversationId);
-    await useChatStore.getState().syncMessages();
-
-    const accepted = useChatStore.getState().sendMessage(
-      `CLI failure ${sampleId}`,
-      [],
-      { clientIdempotencyKey: crypto.randomUUID() },
-    );
-    if (!accepted) {
-      throw new Error('agent.acceptance.cliFailureSendRejected');
-    }
-    let failedAssistant = [...useChatStore.getState().messages]
-      .reverse()
-      .find((message) => message.role === 'assistant');
-    await waitFor(
-      () => {
-        failedAssistant = [...useChatStore.getState().messages]
-          .reverse()
-          .find((message) => (
-            message.role === 'assistant'
-            && message.loading !== true
-            && message.typedError?.error_type === 'RUNTIME_UNAVAILABLE'
-            && message.typedError.details.reason_code === 'cli_binary_missing'
-          ));
-        return Boolean(failedAssistant);
-      },
-      'typed CLI Provider failure',
-      30_000,
-    );
-    await useChatStore.getState().syncMessages();
-    const readback = await foundationConversationReadback(conversationId);
-    const stationAssistant = [...readback.messages].reverse().find(
-      (message) => (
-        message.role === 'assistant'
-        && Boolean(message.errorJson)
-      ),
-    );
-    if (!failedAssistant || !stationAssistant) {
-      throw new Error('agent.acceptance.cliFailureProjectionMissing');
-    }
-    const persistedError = evidenceRecord(
-      JSON.parse(stationAssistant.errorJson),
-      'cliFailurePersistedError',
-    );
-    const persistedDetails = evidenceRecord(
-      persistedError.details,
-      'cliFailurePersistedDetails',
-    );
-    const completedAssistants = readback.messages.filter(
-      (message) => (
-        message.role === 'assistant'
-        && String(message.status).toLowerCase() === 'completed'
-      ),
-    );
-    const errorSurface = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '[data-pt-agent-message="assistant"]'
-        + '[data-pt-agent-error-type="RUNTIME_UNAVAILABLE"]'
-        + '[data-pt-agent-error-reason-code="cli_binary_missing"]',
-      ),
-    ).reverse().find((element) => element.getClientRects().length > 0);
-    if (
-      persistedError.error_type !== 'RUNTIME_UNAVAILABLE'
-      || persistedDetails.runtime_kind !== 'direct_model'
-      || persistedDetails.reason_code !== 'cli_binary_missing'
-      || String(stationAssistant.status).toLowerCase() !== 'failed'
-      || completedAssistants.length !== 0
-      || !errorSurface
-    ) {
-      throw new Error('agent.acceptance.cliFailureContractMismatch');
-    }
-
-    capture = evidenceValue({
-      fixture: {
-        agentId,
-        conversationId,
-        providerId: CLI_FAILURE_PROVIDER_ID,
-        modelId,
-      },
-      station: {
-        assistantMessageId: stationAssistant.messageId,
-        assistantStatus: stationAssistant.status,
-        errorType: persistedError.error_type,
-        runtimeKind: persistedDetails.runtime_kind,
-        reasonCode: persistedDetails.reason_code,
-        completedAssistantCount: completedAssistants.length,
-      },
-      receiver: {
-        visible: true,
-        assistantMessageId: failedAssistant.id,
-        terminalStatus: failedAssistant.terminalStatus,
-        errorType: failedAssistant.typedError?.error_type ?? '',
-        reasonCode:
-          failedAssistant.typedError?.details.reason_code ?? '',
-      },
-    }) as Record<string, unknown>;
-  } finally {
-    if (conversationId) {
-      clearFoundationLocalConversationProjection(conversationId);
-      try {
-        await deleteFoundationConversation(conversationId);
-      } catch (error) {
-        cleanupFailures.push(`conversation:${observedErrorCode(error)}`);
-      }
-    }
-    if (agentId) {
-      try {
-        await api.deleteAgent(agentId);
-      } catch (error) {
-        if (!isFoundationResourceNotFound(error)) {
-          cleanupFailures.push(`agent:${observedErrorCode(error)}`);
-        }
-      }
-    }
-    if (modelCreated) {
-      try {
-        await api.deleteModel(CLI_FAILURE_PROVIDER_ID, modelId);
-      } catch (error) {
-        if (!isFoundationResourceNotFound(error)) {
-          cleanupFailures.push(`model:${observedErrorCode(error)}`);
-        }
-      }
-    }
-    if (providerCreated) {
-      try {
-        await api.deleteProvider(CLI_FAILURE_PROVIDER_ID);
-      } catch (error) {
-        if (!isFoundationResourceNotFound(error)) {
-          cleanupFailures.push(`provider:${observedErrorCode(error)}`);
-        }
-      }
-    }
-    await useAgentStore.getState().loadAgents();
-    if (priorSelection) {
-      useAgentStore.getState().setSelectedAgent(priorSelection);
-      useAgentStore.getState().setAgentSurface(
-        priorSelection,
-        priorSurface,
-      );
-      await api.setSelectedAgent(priorSelection);
-    }
-    eventBus.publish(EVENT.NAVIGATION_REQUESTED, { resource: 'sessions' });
+  } catch (error) {
+    rejectionCode = observedErrorCode(error);
+    rejected = true;
   }
-
-  if (!capture || cleanupFailures.length > 0) {
-    throw new Error(
-      `agent.acceptance.cliFailureCleanupFailed:${cleanupFailures.join(',')}`,
-    );
+  if (!rejected) throw new Error('agent.acceptance.cliRevokedSelectionAccepted');
+  const after = await foundationConversationReadback(input.conversationId);
+  if (JSON.stringify(after.messages) !== JSON.stringify(before.messages)) {
+    throw new Error('agent.acceptance.cliRevocationChangedHistory');
   }
+  const composer = document.querySelector<HTMLElement>('[data-pt-agent-composer]');
   return evidenceValue({
-    ...capture,
-    cleanup: {
-      status: 'clean',
-      failures: cleanupFailures,
+    station: {
+      providerId: input.providerId, rejected, rejectionCode,
+      catalogExcluded: true, historyUnchanged: true,
     },
+    receiver: { visible: Boolean(composer?.getClientRects().length) },
   }) as Record<string, unknown>;
 }
 
@@ -32327,6 +32201,8 @@ async function restoreCliProviderPrimaryJourney(input: {
   turnId: string;
   assistantMessageId: string;
   assistantContentHash: string;
+  providerId: string;
+  modelId: string;
 }): Promise<Record<string, unknown>> {
   await useAgentStore.getState().loadAgents();
   const agent = useAgentStore.getState().agents.find(
@@ -32352,8 +32228,10 @@ async function restoreCliProviderPrimaryJourney(input: {
 
   const readback = await foundationConversationReadback(input.conversationId);
   if (
-    readback.conversation.provider_id !== CLI_PRIMARY_PROVIDER_ID
-    || readback.conversation.model_name !== CLI_PRIMARY_MODEL_ID
+    readback.conversation.provider_id !== input.providerId
+    || readback.conversation.model_name !== input.modelId
+    || readback.conversation.execution_selection?.kind !== 2
+    || readback.conversation.runtime_binding?.runtime_kind !== 2
   ) {
     throw new Error('agent.acceptance.cliProviderTopicModelRestoreMissing');
   }
@@ -32416,15 +32294,30 @@ async function restoreCliProviderPrimaryJourney(input: {
   }) as Record<string, unknown>;
 }
 
+async function clearCliProviderFixtureHookSelection(agentId: string): Promise<void> {
+  const agent = await api.getAgent(agentId);
+  if (!agent.name.startsWith('cli-primary-cli-') || !agent.hookAgentVersion) {
+    throw new Error('agent.acceptance.cliHookCleanupOwnerMismatch');
+  }
+  await agentHooksApi.select(create(SetAgentHookSelectionRequestSchema, {
+    agentId,
+    expectedAgentVersion: BigInt(agent.hookAgentVersion),
+    selection: { inheritGlobal: false, hookIds: [] },
+  }));
+}
+
 async function cleanupCliProviderPrimaryJourney(input: {
   agentId: string;
   conversationId: string;
   priorSelection: string;
   priorSurface: 'chat' | 'profile' | 'atelier';
 }): Promise<Record<string, unknown>> {
+  cliTurnObservers.get(input.conversationId)?.unsubscribe();
+  cliTurnObservers.delete(input.conversationId);
   const failures: string[] = [];
   clearFoundationLocalConversationProjection(input.conversationId);
   try {
+    await clearCliProviderFixtureHookSelection(input.agentId);
     await deleteFoundationConversation(input.conversationId);
   } catch (error) {
     failures.push(`conversation:${observedErrorCode(error)}`);
@@ -32469,9 +32362,8 @@ async function cleanupCliProviderPrimaryResidue(
   preservedAgentName = '',
 ): Promise<Record<string, unknown>> {
   const failures: string[] = [];
-  let failureProviderRemoved = false;
   await useAgentStore.getState().loadAgents();
-  const prefix = 'cli-primary-';
+  const prefix = `cli-primary-${sampleId}-`;
   const targets = useAgentStore.getState().agents.filter(
     (candidate) => (
       candidate.name.startsWith(prefix)
@@ -32480,11 +32372,14 @@ async function cleanupCliProviderPrimaryResidue(
   );
   for (const agent of targets) {
     try {
+      await clearCliProviderFixtureHookSelection(agent.id);
       const conversations = await api.listAgentConversations(agent.id, {
         page: 1,
         pageSize: 200,
       });
       for (const conversation of conversations) {
+        cliTurnObservers.get(conversation.conversation_id)?.unsubscribe();
+        cliTurnObservers.delete(conversation.conversation_id);
         clearFoundationLocalConversationProjection(
           conversation.conversation_id,
         );
@@ -32502,40 +32397,14 @@ async function cleanupCliProviderPrimaryResidue(
       && candidate.name !== preservedAgentName
     ),
   );
-  try {
-    const provider = await api.getProvider(CLI_FAILURE_PROVIDER_ID);
-    const failureModels = provider.models.filter(
-      (model) => model.id.startsWith('acceptance-missing-'),
-    );
-    for (const model of failureModels) {
-      await api.deleteModel(
-        CLI_FAILURE_PROVIDER_ID,
-        model.id,
-      ).catch((error: unknown) => {
-        if (!isFoundationResourceNotFound(error)) throw error;
-      });
-    }
-    if (Number(provider.version ?? 0) > 0) {
-      await api.deleteProvider(CLI_FAILURE_PROVIDER_ID);
-    }
-    failureProviderRemoved = true;
-  } catch (error) {
-    if (isFoundationResourceNotFound(error)) {
-      failureProviderRemoved = true;
-    } else {
-      failures.push(`failure-provider:${observedErrorCode(error)}`);
-    }
-  }
   return {
     status:
       failures.length === 0
       && remaining.length === 0
-      && failureProviderRemoved
         ? 'clean'
         : 'failed',
     removedCount: targets.length - remaining.length,
     remainingCount: remaining.length,
-    failureProviderRemoved,
     sampleId,
     preservedAgentName,
     failures,
@@ -33348,19 +33217,311 @@ export function installAcceptanceHarness(): void {
     },
 
     async prepareCliProviderPrimary({
-      sampleId,
+      sampleId, providerId, modelId,
     }: {
       sampleId: string;
+      providerId: string;
+      modelId: string;
     }) {
-      return prepareCliProviderPrimaryJourney(sampleId);
+      return prepareCliProviderPrimaryJourney(sampleId, providerId, modelId);
     },
 
-    async executeCliProviderPrimary(input: {
-      agentId: string;
-      agentName: string;
-      conversationId: string;
-      sampleId: string;
+    async observeCliProviderPrimary({ conversationId }: { conversationId: string }) {
+      return observeCliProviderPrimaryTurn(conversationId);
+    },
+
+    async openCliProviderConversation(input: {
+      agentId: string; agentName: string; conversationId: string;
     }) {
+      await activateExternalRuntimeConversation(input);
+      return { visible: Boolean(document.querySelector<HTMLElement>('[data-pt-agent-composer]')
+        ?.getClientRects().length) };
+    },
+
+    async openCliProviderHooks({ agentId, conversationId, httpToolName }: {
+      agentId: string; conversationId: string; httpToolName?: string;
+    }) {
+      const conversation = await api.getAgentConversation(conversationId);
+      if (conversation.agent_id !== agentId || conversation.execution_selection?.kind !== 2) {
+        throw new Error('agent.acceptance.cliHookConversationMismatch');
+      }
+      const sessions = await waitForCapabilitySessionEvidence();
+      const sessionId = sessions.selectedStationSession?.session_id;
+      if (!sessionId) throw new Error('agent.acceptance.cliHookSessionMissing');
+      await useAgentCapabilityStore.getState().loadAgent(agentId, {
+        executionSelection: conversation.execution_selection,
+        clientCapabilitySessionId: sessionId,
+      });
+      await useSettingsStore.getState().loadAgents();
+      await useSettingsStore.getState().loadHooks();
+      const settings = useSettingsStore.getState();
+      if (settings.hookError) throw new Error(settings.hookError);
+      const capabilities = hookCapabilities(
+        useAgentCapabilityStore.getState().commandSnapshotsByAgentId,
+        hookAgents(settings.agents), settings.hookMCPServers,
+        useSessionStore.getState().currentUser?.actorPtid ?? '',
+      );
+      const command = capabilities.find(item => item.toolName === 'local_shell_exec');
+      if (!command) throw new Error('agent.acceptance.cliHookReadyCommandMissing');
+      const http = httpToolName
+        ? capabilities.find(item => item.toolName === httpToolName && item.kinds.includes('http'))
+        : undefined;
+      if (httpToolName && !http) throw new Error('agent.acceptance.cliHookReadyHttpMissing');
+      eventBus.publish(EVENT.NAVIGATION_REQUESTED, { resource: 'settings', id: 'hooks' });
+      await waitFor(() => Boolean(document.querySelector<HTMLElement>('[data-pt-agent-hooks]')
+        ?.getClientRects().length), 'original Hook management surface', 30_000);
+      return evidenceValue({
+        command, http, agentId,
+        executor: conversation.execution_selection,
+        snapshot: useAgentCapabilityStore.getState().commandSnapshotsByAgentId[agentId],
+      });
+    },
+
+    async prepareCliProviderSessionHooks({ agentId, conversationId, name, url, toolName }: {
+      agentId: string; conversationId: string; name: string; url: string; toolName: string;
+    }) {
+      if (!name.startsWith('cli-primary-') || !/^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(url)) {
+        throw new Error('agent.acceptance.cliSessionFixtureScopeInvalid');
+      }
+      const conversation = await api.getAgentConversation(conversationId);
+      if (conversation.agent_id !== agentId || conversation.execution_selection?.kind !== 2) {
+        throw new Error('agent.acceptance.cliSessionFixtureConversationMismatch');
+      }
+      await api.createMCPServer({ name, title: name, type: 'http', executionOwner: 'station',
+        url, enabled: true, source: 'manual',
+        headers: { Accept: 'application/json, text/event-stream' } });
+      const server = await api.refreshMCPServer(name);
+      const tool = server.tools?.find(item => typeof item !== 'string' && item.name === toolName);
+      if (!tool || typeof tool === 'string' || !tool.capabilityId.startsWith('mcp.tool.')
+        || !tool.capabilityVersion || !tool.providerToolName) {
+        throw new Error('agent.acceptance.cliSessionFixtureOriginalToolMissing');
+      }
+      const bindings = await api.listAgentCapabilityBindings(agentId);
+      if (bindings.some(item => item.capabilityId === tool.capabilityId && !item.tombstonedAt)) {
+        throw new Error('agent.acceptance.cliSessionFixtureBindingConflict');
+      }
+      const agent = await api.getAgent(agentId);
+      const binding = await api.upsertAgentCapabilityBinding({
+        agentId, capabilityId: tool.capabilityId, capabilityVersion: tool.capabilityVersion,
+        expectedAgentVersion: agent.version, enabled: true, approvalPolicy: CapabilityApprovalPolicy.MANUAL,
+      }, 0n, crypto.randomUUID());
+      await reconcileRuntime('agent-capability', 'acceptance-cli-session-hooks');
+      return evidenceValue({ server, tool, binding });
+    },
+
+    async beginCliProviderSessionOperation({ agentId, sourceConversationId, sampleId, kind, conversationId }: {
+      agentId: string; sourceConversationId: string; sampleId: string;
+      kind: 'create' | 'delete'; conversationId?: string;
+    }) {
+      if (cliSessionOperation || !sampleId || (kind !== 'create' && kind !== 'delete')) {
+        throw new Error('agent.acceptance.cliSessionOperationAlreadyPending');
+      }
+      const source = await api.getAgentConversation(sourceConversationId);
+      const agent = await api.getAgent(agentId);
+      if (source.agent_id !== agentId || source.execution_selection?.kind !== 2
+        || !agent.name.startsWith(`cli-primary-${sampleId}-`)) {
+        throw new Error('agent.acceptance.cliSessionOperationOwnerMismatch');
+      }
+      let title = `cli-primary-${sampleId}-session-${crypto.randomUUID()}`;
+      if (kind === 'delete') {
+        if (!conversationId) throw new Error('agent.acceptance.cliSessionDeleteIdentityMissing');
+        const target = await api.getAgentConversation(conversationId);
+        if (target.agent_id !== agentId || !target.title.startsWith(`cli-primary-${sampleId}-session-`)
+          || !sameCliSelection(target.execution_selection, source.execution_selection)) {
+          throw new Error('agent.acceptance.cliSessionDeleteOwnerMismatch');
+        }
+        title = target.title;
+      }
+      const operation: CliSessionOperation = {
+        id: crypto.randomUUID(), agentId, sampleId, title, kind,
+        conversationId: conversationId ?? '', settled: false,
+        result: Promise.resolve({ ok: true, value: null }),
+      };
+      cliSessionOperation = operation;
+      // Keep failures attached to this original promise until the owner joins.
+      const request = kind === 'create' ? api.createAgentConversation({
+        agent_id: agentId, title, provider_id: source.provider_id, model_name: source.model_name,
+        execution_selection: source.execution_selection,
+      }) : api.getAgentConversation(operation.conversationId).then(target =>
+        api.deleteAgentConversations([{ conversation_id: target.conversation_id,
+          expected_version: target.version }]));
+      operation.result = request.then(value => {
+        operation.settled = true;
+        if ('conversation_id' in value) operation.conversationId = value.conversation_id;
+        return { ok: true as const, value };
+      }, error => {
+        operation.settled = true;
+        return { ok: false as const, error };
+      });
+      return { operationId: operation.id, kind, title };
+    },
+
+    async readCliProviderSessionOperation({ operationId }: { operationId: string }) {
+      if (!cliSessionOperation || cliSessionOperation.id !== operationId) {
+        throw new Error('agent.acceptance.cliSessionOperationIdentityMismatch');
+      }
+      return cliSessionOperationReadback(cliSessionOperation);
+    },
+
+    async joinCliProviderSessionOperation({ operationId }: { operationId: string }) {
+      const operation = cliSessionOperation;
+      if (!operation || operation.id !== operationId) {
+        throw new Error('agent.acceptance.cliSessionOperationIdentityMismatch');
+      }
+      const result = await operation.result;
+      try {
+        if (!result.ok) throw result.error;
+        return await cliSessionOperationReadback(operation);
+      } finally {
+        cliSessionOperation = null;
+      }
+    },
+
+    async cleanupCliProviderSessionOperation({ sampleId }: { sampleId: string }) {
+      const operation = cliSessionOperation;
+      if (!operation) return { status: 'clean' };
+      if (operation.sampleId !== sampleId) throw new Error('agent.acceptance.cliSessionCleanupOwnerMismatch');
+      await cliSessionOperationReadback(operation);
+      await useSettingsStore.getState().loadHooks();
+      const runs = hookRuns(useSettingsStore.getState().hookRuns).filter(run =>
+        run.conversationId === operation.conversationId && run.status === 'started'
+        && run.toolCall?.status === 'waiting_approval');
+      for (const run of runs) {
+        if (run.toolCall) await useSettingsStore.getState().decideHook(run.toolCall, false);
+      }
+      await operation.result;
+      cliSessionOperation = null;
+      return { status: 'clean' };
+    },
+
+    async getCliProviderHooks({ agentId, name }: { agentId: string; name: string }) {
+      if (!name.startsWith('cli-primary-')) throw new Error('agent.acceptance.cliHookScopeInvalid');
+      const [rules, runs, agent] = await Promise.all([
+        agentHooksApi.list(),
+        agentHooksApi.runs(create(ListAgentHookRunsRequestSchema, { agentId, limit: 50 })),
+        api.getAgent(agentId),
+      ]);
+      const owned = rules.rules.filter(rule => rule.definition?.name === name);
+      return evidenceValue({
+        rules: owned,
+        runs: runs.runs.filter(run => owned.some(rule => rule.hookId === run.hookId)),
+        selection: agent.hook_selection,
+        agentVersion: agent.hookAgentVersion,
+      });
+    },
+
+    async cleanupCliProviderHooks({ name }: { name: string }) {
+      if (!name.startsWith('cli-primary-')) throw new Error('agent.acceptance.cliHookScopeInvalid');
+      const rules = (await agentHooksApi.list()).rules.filter(rule => rule.definition?.name === name);
+      const actor = useSessionStore.getState().currentUser?.actorPtid;
+      for (const rule of rules) {
+        if (rule.ownerKind !== 'actor' || rule.ownerPtid !== actor) {
+          throw new Error('agent.acceptance.cliHookCleanupOwnerMismatch');
+        }
+        if (!(await agentHooksApi.remove(create(DeleteAgentHookRequestSchema, {
+          hookId: rule.hookId, expectedVersion: rule.version,
+        }))).deleted) throw new Error('agent.acceptance.cliHookCleanupNotConfirmed');
+      }
+      if ((await agentHooksApi.list()).rules.some(rule => rule.definition?.name === name)) {
+        throw new Error('agent.acceptance.cliHookCleanupRetainedRule');
+      }
+      return { status: 'clean' };
+    },
+
+    async resetCliProviderRuntime({ conversationId }: { conversationId: string }) {
+      const before = await foundationConversationReadback(conversationId);
+      const original = before.conversation.runtime_binding;
+      if (original?.runtime_kind !== 2 || !original.external_session_id) {
+        throw new Error('agent.acceptance.cliResetOriginalBindingMissing');
+      }
+      const request = {
+        conversation_id: conversationId,
+        expected_conversation_version: before.conversation.version,
+        client_idempotency_key: `cli-reset-${crypto.randomUUID()}`,
+        destructive_confirmed: true,
+      };
+      const reset = await api.resetAgentConversationRuntime(request);
+      const replay = await api.resetAgentConversationRuntime(request);
+      const after = await foundationConversationReadback(conversationId);
+      if (JSON.stringify(before.messages) !== JSON.stringify(after.messages)
+        || after.conversation.runtime_binding?.external_session_id
+        || reset.closed_external_session_epoch !== original.external_session_epoch
+        || !replay.replayed || replay.conversation.version !== reset.conversation.version) {
+        throw new Error('agent.acceptance.cliResetChangedHistoryOrReplay');
+      }
+      return evidenceValue({ historyUnchanged: true, original, reset, replay, after: after.conversation });
+    },
+
+    async getCliProviderActiveTurn({ conversationId }: { conversationId: string }) {
+      const operation = useChatStore.getState().operations[conversationId];
+      const active = { turnId: operation?.turnId ?? '', status: operation?.status ?? '' };
+      if (!active.turnId || active.status !== 'running') return active;
+      const [{ replay }, conversation] = await Promise.all([
+        api.exportAgentTurnDiagnostics(active.turnId), api.getAgentConversation(conversationId),
+      ]);
+      if (replay?.turnId !== active.turnId || replay.conversationId !== conversationId) {
+        throw new Error('agent.acceptance.cliActiveTurnDiagnosticsMismatch');
+      }
+      const latest = replay.attempts.reduce<(typeof replay.attempts)[number] | undefined>(
+        (current, attempt) => !current || attempt.index > current.index ? attempt : current,
+        undefined,
+      );
+      const runtimeSnapshot = latest?.runtimeSnapshot;
+      const binding = conversation.runtime_binding;
+      if (!runtimeSnapshot?.externalSessionId || !runtimeSnapshot.externalSessionEpoch) return active;
+      if (runtimeSnapshot.runtimeKind !== 2 || binding?.runtime_kind !== 2
+        || binding.external_session_id !== runtimeSnapshot.externalSessionId
+        || BigInt(binding.external_session_epoch) !== runtimeSnapshot.externalSessionEpoch) {
+        throw new Error('agent.acceptance.cliActiveTurnBindingMismatch');
+      }
+      // Public diagnostics can settle after this receiver completes or replaces
+      // the Turn. Its earlier running state cannot qualify the later Stop action.
+      const currentOperation = useChatStore.getState().operations[conversationId];
+      const current = {
+        turnId: currentOperation?.turnId ?? '',
+        status: currentOperation?.status ?? '',
+      };
+      if (current.turnId !== active.turnId || current.status !== 'running') return current;
+      return evidenceValue({ ...current, runtimeSnapshot });
+    },
+
+    async getCliProviderGrowthEvidence({ agentId, conversationId }: {
+      agentId: string; conversationId: string;
+    }) {
+      const conversation = await api.getAgentConversation(conversationId);
+      if (conversation.agent_id !== agentId || conversation.execution_selection?.kind !== 2) {
+        throw new Error('agent.acceptance.cliGrowthConversationMismatch');
+      }
+      const [snapshot, memories, skills] = await Promise.all([
+        getAgentGrowthSnapshot(agentId), listAgentMemories(agentId), getAgentSkills(agentId),
+      ]);
+      return evidenceValue({ snapshot, memories, skills, selection: conversation.execution_selection });
+    },
+
+    async openCliProviderGrowth() {
+      eventBus.publish(EVENT.NAVIGATION_REQUESTED, { resource: 'settings', id: 'agent-growth' });
+      await waitFor(() => Boolean(document.querySelector<HTMLElement>('.sc-growth')
+        ?.getClientRects().length), 'original Agent growth settings', 30_000);
+      return { visible: true };
+    },
+
+    async readCliProviderCancellation({ conversationId, turnId }: {
+      conversationId: string; turnId: string;
+    }) {
+      await waitFor(() => useChatStore.getState().messages.some(message =>
+        message.turnId === turnId && message.role === 'assistant'
+        && message.terminalStatus === 'cancelled'), 'native CLI cancelled terminal', 60_000);
+      await useChatStore.getState().syncMessages();
+      const readback = await foundationConversationReadback(conversationId);
+      const assistant = readback.messages.find(message =>
+        message.turnId === turnId && message.role === 'assistant');
+      if (assistant?.status !== 'cancelled') throw new Error('agent.acceptance.cliCancellationNotPersisted');
+      return evidenceValue({ conversation: readback.conversation, assistant,
+        visible: Boolean(document.querySelector<HTMLElement>(
+          '[data-pt-agent-terminal-status="cancelled"]')?.getClientRects().length) });
+    },
+
+    async executeCliProviderPrimary(input: CliProviderPrimaryInput) {
       return executeCliProviderPrimaryTurn(input);
     },
 
@@ -33371,16 +33532,14 @@ export function installAcceptanceHarness(): void {
       turnId: string;
       assistantMessageId: string;
       assistantContentHash: string;
+      providerId: string;
+      modelId: string;
     }) {
       return restoreCliProviderPrimaryJourney(input);
     },
 
-    async executeCliProviderFailure({
-      sampleId,
-    }: {
-      sampleId: string;
-    }) {
-      return executeCliProviderFailureJourney(sampleId);
+    async executeCliProviderFailure(input: { providerId: string; conversationId: string }) {
+      return executeCliProviderFailureJourney(input);
     },
 
     async cleanupCliProviderPrimary(input: {
@@ -33557,6 +33716,44 @@ export function installAcceptanceHarness(): void {
       };
     },
 
+    async setChatSuitePlainTopicModel({
+      providerId,
+      modelId,
+    }: {
+      providerId: string;
+      modelId: string;
+    }) {
+      await useAgentStore.getState().loadModels();
+      const key = useChatStore.getState().currentSessionKey;
+      await useAgentTopicStore.getState().setTopicModel(key, modelId, providerId);
+
+      // The composer picker automatically attaches the current Desktop execution
+      // selection to native-capable models. The scheduled-wake fixture is a
+      // remote HTTP model used for plain terminal Turns; a capability-session
+      // rotation can make that pinned execution tuple mismatch the latest
+      // projection. Remove the local Topic pin so the FIFO occupancy Turn uses
+      // the explicit remote Provider/model contract.
+      useAgentTopicStore.setState((state) => ({
+        topicsByAgentId: Object.fromEntries(
+          Object.entries(state.topicsByAgentId).map(([agentId, topics]) => [
+            agentId,
+            topics.map((topic) => (
+              topic.key === key ? { ...topic, execution_selection: undefined } : topic
+            )),
+          ]),
+        ),
+      }));
+
+      const available = useAgentStore.getState().availableModels;
+      const match = available.some(
+        (model) => model.provider_id === providerId && model.id === modelId && model.enabled,
+      );
+      if (!match) {
+        throw new Error('agent.acceptance.chatSuitePlainTopicModelUnavailable');
+      }
+      return { configured: true, key, providerId, modelId };
+    },
+
     async reconcileChatSuiteRosterProjection() {
       await useAgentStore.getState().loadAgents();
       return { reconciled: useAgentStore.getState().error === null };
@@ -33624,6 +33821,10 @@ export function installAcceptanceHarness(): void {
         api.listAgentCapabilityBindings(agentId),
       ]);
       return evidenceValue({ ...inventory, bindings });
+    },
+
+    async prepareScheduledWakeFixture(input: { agentId: string; sampleId: string }) {
+      return evidenceValue(await prepareScheduledWakeFixture(input));
     },
 
     async revokeWorkspaceWriteFixtureBinding({ agentId, turnId }: {

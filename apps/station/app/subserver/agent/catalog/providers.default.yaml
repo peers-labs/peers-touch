@@ -1,5 +1,6 @@
 providers:
   - id: ark
+    runtime_kind: http
     name: ByteDance Ark
     description: ByteDance Ark AI platform
     enabled: true
@@ -18,19 +19,18 @@ providers:
         enabled: true
         context_window: 256000
         thinking_control: ark
-        capabilities: [text-input, text-output, streaming, reasoning, structured-output, native-tools, parallel-tools]
       - id: doubao-pro-256k
         display_name: Doubao Pro
         type: chat
         enabled: true
         context_window: 256000
-        capabilities: [text-input, text-output, streaming, structured-output, native-tools, parallel-tools]
       - id: doubao-embedding
         display_name: Doubao Embedding
         type: embedding
         enabled: true
         context_window: 8192
   - id: openai
+    runtime_kind: http
     name: OpenAI
     description: GPT models from OpenAI
     enabled: true
@@ -47,14 +47,13 @@ providers:
         type: chat
         enabled: true
         context_window: 128000
-        capabilities: [text-input, text-output, streaming, structured-output, native-tools, parallel-tools]
       - id: gpt-4o-mini
         display_name: GPT-4o Mini
         type: chat
         enabled: true
         context_window: 128000
-        capabilities: [text-input, text-output, streaming, structured-output, native-tools, parallel-tools]
   - id: anthropic
+    runtime_kind: http
     name: Anthropic
     description: Claude models from Anthropic
     enabled: true
@@ -71,8 +70,8 @@ providers:
         type: chat
         enabled: true
         context_window: 200000
-        capabilities: [text-input, text-output, streaming, prompt-cache]
   - id: google
+    runtime_kind: http
     name: Google
     description: Gemini models from Google
     enabled: true
@@ -89,8 +88,8 @@ providers:
         type: chat
         enabled: true
         context_window: 1048576
-        capabilities: [text-input, text-output]
   - id: deepseek
+    runtime_kind: http
     name: DeepSeek
     description: DeepSeek models
     enabled: true
@@ -107,8 +106,8 @@ providers:
         type: chat
         enabled: true
         context_window: 128000
-        capabilities: [text-input, text-output, streaming, structured-output, native-tools]
   - id: ollama
+    runtime_kind: http
     name: Ollama
     description: Run open-source models locally
     enabled: true
@@ -122,6 +121,7 @@ providers:
     default_base_url: http://localhost:11434
     models: []
   - id: openrouter
+    runtime_kind: http
     name: OpenRouter
     description: Unified routing for multiple LLM providers
     enabled: false
@@ -138,8 +138,8 @@ providers:
         type: chat
         enabled: true
         context_window: 128000
-        capabilities: [text-input, text-output, streaming, structured-output, native-tools, parallel-tools]
   - id: mistral
+    runtime_kind: http
     name: Mistral
     description: Mistral AI models
     enabled: false
@@ -156,8 +156,8 @@ providers:
         type: chat
         enabled: true
         context_window: 131072
-        capabilities: [text-input, text-output, streaming, structured-output, native-tools]
   - id: groq
+    runtime_kind: http
     name: Groq
     description: Groq low-latency inference platform
     enabled: false
@@ -174,8 +174,8 @@ providers:
         type: chat
         enabled: true
         context_window: 131072
-        capabilities: [text-input, text-output, streaming, native-tools, parallel-tools]
   - id: together
+    runtime_kind: http
     name: Together
     description: Together AI model hosting
     enabled: false
@@ -192,8 +192,8 @@ providers:
         type: chat
         enabled: true
         context_window: 131072
-        capabilities: [text-input, text-output, streaming, native-tools, parallel-tools]
   - id: cohere
+    runtime_kind: http
     name: Cohere
     description: Cohere language models
     enabled: false
@@ -210,7 +210,6 @@ providers:
         type: chat
         enabled: true
         context_window: 128000
-        capabilities: [text-input, text-output, streaming, native-tools]
   - id: external-agent
     name: External Agent
     description: Stateful session runtime managed by the Station
@@ -230,7 +229,6 @@ providers:
         type: chat
         enabled: true
         context_window: 200000
-        capabilities: [text-input, text-output, streaming, external-resume]
   - id: codex-cli
     name: Codex CLI
     description: Local Codex CLI adapter running in the Agent workspace
@@ -244,21 +242,13 @@ providers:
     api_key_url: https://platform.openai.com/api-keys
     default_base_url: ""
     runtime_kind: cli
-    credential_env_key: CODEX_API_KEY
-    backend_protocols: [responses]
-    cli_argv: [codex, exec, --json, --skip-git-repo-check, "-"]
-    default_model: default
+    credential_environment: {api_key: CODEX_API_KEY}
+    cli_argv: [codex]
     default_timeout_seconds: 120
     workspace_policy: isolated-agent-workspace
     configurable: [default-model, startup-args, environment, timeout]
     adapter_capabilities: [streaming]
-    models:
-      - id: default
-        display_name: Default
-        type: chat
-        enabled: true
-        context_window: 200000
-        capabilities: [text-input, text-output, streaming]
+    models: []
   - id: cursor-cli
     name: Cursor CLI
     description: Local Cursor Agent CLI adapter running in the Agent workspace
@@ -272,10 +262,9 @@ providers:
     api_key_url: https://cursor.com/dashboard/cloud-agents
     default_base_url: ""
     runtime_kind: cli
-    credential_env_key: CURSOR_API_KEY
-    cli_argv: [cursor-agent, --print, --output-format, text, --trust]
+    credential_environment: {api_key: CURSOR_API_KEY}
+    cli_argv: [cursor-agent]
     model_catalog_argv: [cursor-agent, --list-models]
-    default_model: default
     default_timeout_seconds: 120
     workspace_policy: isolated-agent-workspace
     configurable: [default-model, startup-args, environment, timeout]
@@ -294,21 +283,13 @@ providers:
     api_key_url: https://platform.claude.com/settings/keys
     default_base_url: ""
     runtime_kind: cli
-    credential_env_key: ANTHROPIC_API_KEY
-    backend_protocols: [anthropic]
-    cli_argv: [claude, -p]
-    default_model: default
+    credential_environment: {api_key: ANTHROPIC_API_KEY, bearer: ANTHROPIC_AUTH_TOKEN}
+    cli_argv: [claude]
     default_timeout_seconds: 120
     workspace_policy: isolated-agent-workspace
     configurable: [default-model, startup-args, environment, timeout]
     adapter_capabilities: [streaming]
-    models:
-      - id: default
-        display_name: Default
-        type: chat
-        enabled: true
-        context_window: 200000
-        capabilities: [text-input, text-output]
+    models: []
   - id: trae-cli
     name: TRAE CLI
     description: Local TRAE CLI adapter running in the Agent workspace
@@ -322,17 +303,31 @@ providers:
     api_key_url: ""
     default_base_url: ""
     runtime_kind: cli
-    cli_argv: [traecli, --json, exec, --skip-git-repo-check, "-"]
-    model_catalog_argv: [traecli, debug, models, --bundled]
-    default_model: default
+    cli_argv: [traecli]
+    # Use the authenticated account/remote refresh catalog so discovery lists
+    # the models the signed-in Trae account is actually entitled to. The
+    # `--bundled` flag only dumps the static catalog shipped in the binary,
+    # which does not match the account's real model set (2026-12 corpstable).
+    model_catalog_argv: [traecli, debug, models]
     default_timeout_seconds: 120
     workspace_policy: isolated-agent-workspace
     configurable: [default-model, startup-args, environment, timeout]
     adapter_capabilities: [streaming, reasoning, image-input]
-    models:
-      - id: default
-        display_name: Default
-        type: chat
-        enabled: true
-        context_window: 200000
-        capabilities: [text-input, text-output, streaming]
+    models: []
+  - id: opencode-cli
+    name: OpenCode CLI
+    description: OpenCode running in the Agent workspace
+    enabled: true
+    builtin: true
+    show_checker: false
+    show_api_key: false
+    protocol: cli
+    discovery: static
+    home_url: https://opencode.ai
+    runtime_kind: cli
+    cli_argv: [opencode]
+    default_timeout_seconds: 120
+    workspace_policy: isolated-agent-workspace
+    configurable: [default-model, startup-args, environment, timeout]
+    adapter_capabilities: [streaming]
+    models: []

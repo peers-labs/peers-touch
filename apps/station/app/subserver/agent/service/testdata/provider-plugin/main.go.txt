@@ -1,0 +1,95 @@
+// This fixture is copied into an independent module with GOWORK=off.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+
+	sdk "github.com/peers-labs/peers-touch/packages/sdk/go/provider/v1"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+)
+
+type backend struct{ version string }
+
+func models() []*sdk.Model {
+	return []*sdk.Model{{Id: "external-model", DisplayName: "External Model", Type: "chat",
+		ContextWindow: 8192, Protocols: []string{"openai", "responses"},
+		Capabilities: []string{"text-input", "text-output", "streaming", "native-tools", "image-input"}}}
+}
+func (b backend) Describe(context.Context, *sdk.DescribeRequest) (*sdk.DescribeResponse, error) {
+	return &sdk.DescribeResponse{Protocol: sdk.Protocol, PluginId: "external-test",
+		Version: b.version, Name: "External test", Models: models(), Kind: "http",
+		Capabilities: []string{"connect", "list_models", "generate", "cancel", "stream"}}, nil
+}
+func (b backend) Connect(_ context.Context, req *sdk.ConnectRequest) (*sdk.ConnectResponse, error) {
+	return &sdk.ConnectResponse{Ready: req.Connection != nil}, nil
+}
+func (b backend) ListModels(context.Context, *sdk.ListModelsRequest) (*sdk.ListModelsResponse, error) {
+	return &sdk.ListModelsResponse{Models: models()}, nil
+}
+func (b backend) Generate(ctx context.Context, req *sdk.GenerateRequest, emit func(*sdk.StreamEvent) error) (*sdk.GenerateResponse, error) {
+	if req.SystemPrompt == "crash" { os.Exit(21) }
+	if req.SystemPrompt == "typed-error" {
+		return nil, &sdk.Error{Details: &sdk.ProviderError{Kind: "rate_limit", Retryable: true}}
+	}
+	key := req.Connection.GetCredential().GetValue()
+	request := proto.Clone(req).(*sdk.GenerateRequest)
+	request.Connection.Credential = nil
+	body, err := protojson.Marshal(request)
+	if err != nil { return nil, err }
+	upstream, err := http.NewRequestWithContext(ctx, http.MethodPost, req.Connection.BaseUrl, bytes.NewReader(body))
+	if err != nil { return nil, err }
+	upstream.Header.Set("Authorization", "Bearer "+key)
+	response, err := (&http.Client{Timeout: 10*time.Second}).Do(upstream)
+	if err != nil { return nil, err }
+	defer response.Body.Close()
+	reader := bufio.NewScanner(response.Body)
+	reader.Buffer(make([]byte, 4096), 4*1024*1024)
+	for reader.Scan() {
+		var frame struct {
+			Event json.RawMessage `json:"event"`
+			Result json.RawMessage `json:"result"`
+		}
+		if err := json.Unmarshal(reader.Bytes(), &frame); err != nil { return nil, err }
+		if len(frame.Event) > 0 && req.Stream {
+			event := &sdk.StreamEvent{}
+			if err := protojson.Unmarshal(frame.Event, event); err != nil { return nil, err }
+			if err := emit(event); err != nil { return nil, err }
+		}
+		if len(frame.Result) > 0 {
+			result := &sdk.GenerateResponse{}
+			if err := protojson.Unmarshal(frame.Result, result); err != nil { return nil, err }
+			return result, nil
+		}
+	}
+	if err := reader.Err(); err != nil { return nil, err }
+	return nil, errors.New("upstream ended without final result")
+}
+
+// Optional methods are genuinely absent from this method set.
+type minimalHTTPBackend struct{ version string }
+func (b minimalHTTPBackend) Describe(context.Context, *sdk.DescribeRequest) (*sdk.DescribeResponse, error) {
+	return &sdk.DescribeResponse{Protocol: sdk.Protocol, PluginId: "external-test", Version: b.version,
+		Name: "Minimal HTTP test", Kind: "http", Models: models(), Capabilities: []string{"generate", "cancel"}}, nil
+}
+func (b minimalHTTPBackend) Generate(ctx context.Context, req *sdk.GenerateRequest, emit func(*sdk.StreamEvent) error) (*sdk.GenerateResponse, error) {
+	return (backend{version: b.version}).Generate(ctx, req, emit)
+}
+func main() {
+	version := "1.0.0"
+	if len(os.Args) > 1 { version = os.Args[1] }
+	var implementation sdk.Backend = backend{version: version}
+	if len(os.Args) > 2 && os.Args[2] == "http-minimal" { implementation = minimalHTTPBackend{version: version} }
+	if err := sdk.Serve(context.Background(), os.Stdin, os.Stdout, implementation); err != nil {
+		fmt.Fprintln(os.Stderr, "fixture transport stopped")
+		os.Exit(1)
+	}
+}

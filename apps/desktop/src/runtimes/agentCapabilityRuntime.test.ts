@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AgentCapabilitySessionList } from '../services/desktop_api';
 import {
   authorityEventAgentId,
+  hookInvalidationFromAgentEvent,
   reconcileAgentCapabilityProjection,
   resolvePinnedClientCapabilitySessionId,
   selectActiveCapabilitySession,
@@ -180,6 +181,56 @@ describe('topicInvalidationFromAgentEvent', () => {
   });
 });
 
+describe('actor directory notifications', () => {
+  const scope = { actorPtid: 'actor', stationPeerId: 'station', sessionEpoch: 1, agentId: '' };
+  const payload = {
+    streamId: 'directory', agentId: '', event: 'agent.conversation.invalidated',
+    data: { actor_ptid: 'actor', agent_id: 'agent-7', event_type: 'agent.conversation.invalidated',
+      payload: { conversation_id: 'conversation-7', version: 8 } },
+  };
+  it('invalidates another Agent without a Turn identity or a per-Agent stream', () => {
+    expect(topicInvalidationFromAgentEvent(payload, scope)).toMatchObject({
+      agentId: 'agent-7', conversationId: 'conversation-7', actorPtid: 'actor',
+    });
+  });
+  it('refuses foreign or missing directory ownership', () => {
+    expect(topicInvalidationFromAgentEvent({ ...payload, data: { ...payload.data, actor_ptid: 'foreign' } }, scope)).toBeNull();
+    expect(topicInvalidationFromAgentEvent({ ...payload, data: { ...payload.data, actor_ptid: '' } }, scope)).toBeNull();
+  });
+});
+
+describe('hookInvalidationFromAgentEvent', () => {
+  const scope = { actorPtid: 'ptid:actor', stationPeerId: 'station-1', sessionEpoch: 1, agentId: 'agent-1' };
+  const original = {
+    streamId: 'stream-1', agentId: scope.agentId, event: 'agent.hook.run.invalidated',
+    data: { event_type: 'agent.hook.run.invalidated', actor_ptid: scope.actorPtid,
+      agent_id: scope.agentId, metadata: { agent_id: scope.agentId },
+      payload: { run_id: 'run-1', conversation_id: 'conversation-1', session_id: 'conversation-1' } },
+  };
+  it('projects only original Hook identity without creating a Turn or carrying private input', () => {
+    expect(hookInvalidationFromAgentEvent({
+      ...original, data: { ...original.data, payload: { ...original.data.payload, input: 'private' } },
+    }, scope)).toEqual({ ...scope, runId: 'run-1', conversationId: 'conversation-1', sessionId: 'conversation-1' });
+    expect(topicInvalidationFromAgentEvent(original, scope)).toBeNull();
+  });
+  it.each([
+    { agentId: 'other-agent' },
+    { event: 'agent.turn.started' },
+    { data: { ...original.data, actor_ptid: 'other-actor' } },
+    { data: { ...original.data, actor_ptid: undefined } },
+    { data: { ...original.data, agent_id: 'other-agent' } },
+    { data: { ...original.data, event_type: 'agent.turn.started' } },
+    { data: { ...original.data, metadata: { agent_id: 'other-agent' } } },
+    { data: { ...original.data, payload: null } },
+    { data: { ...original.data, payload: [] } },
+    { data: { ...original.data, payload: { ...original.data.payload, run_id: '' } } },
+    { data: { ...original.data, payload: { ...original.data.payload, session_id: 'other-session' } } },
+    { data: { ...original.data, payload: { ...original.data.payload, conversation_id: '' } } },
+  ])('rejects incomplete or foreign original Hook identity: %j', override => {
+    expect(hookInvalidationFromAgentEvent({ ...original, ...override }, scope)).toBeNull();
+  });
+});
+
 describe('selectAuthorityStreamAgentIds', () => {
   const agents = Array.from({ length: 7 }, (_, index) => ({
     id: `agent-${index + 1}`,
@@ -222,14 +273,18 @@ describe('reconcileAgentCapabilityProjection', () => {
     expect(authorityStore.loadCatalog).toHaveBeenCalledOnce();
     expect(authorityStore.loadKnowledgeDescriptors).toHaveBeenCalledOnce();
     expect(authorityStore.loadAgent).toHaveBeenNthCalledWith(1, 'agent-1', {
+      runtimeSnapshotId: undefined,
       clientCapabilitySessionId: 'session-desktop',
       providerId: undefined,
       modelId: undefined,
+      executionSelection: undefined,
     });
     expect(authorityStore.loadAgent).toHaveBeenNthCalledWith(2, 'agent-2', {
+      runtimeSnapshotId: undefined,
       clientCapabilitySessionId: 'session-desktop',
       providerId: undefined,
       modelId: undefined,
+      executionSelection: undefined,
     });
   });
 
@@ -252,14 +307,18 @@ describe('reconcileAgentCapabilityProjection', () => {
     );
 
     expect(authorityStore.loadAgent).toHaveBeenNthCalledWith(1, 'agent-1', {
+      runtimeSnapshotId: undefined,
       clientCapabilitySessionId: 'session-desktop',
       providerId: undefined,
       modelId: undefined,
+      executionSelection: undefined,
     });
     expect(authorityStore.loadAgent).toHaveBeenNthCalledWith(2, 'agent-2', {
+      runtimeSnapshotId: undefined,
       clientCapabilitySessionId: 'session-desktop',
       providerId: 'provider-topic',
       modelId: 'model-topic',
+      executionSelection: undefined,
     });
   });
 

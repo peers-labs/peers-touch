@@ -2987,6 +2987,7 @@ func openRuntimeAuthorityDB(t *testing.T, name string) *gorm.DB {
 	db := openConversationAuthorityDB(t, name)
 	if err := db.AutoMigrate(
 		&persistence.Agent{},
+		&persistence.AgentHook{},
 		&persistence.TurnAttempt{},
 		&persistence.ProviderPolicy{},
 		&persistence.ProviderAccessGrant{},

@@ -11,9 +11,10 @@ use crate::contracts::{
     AgentTaskStatusInput, AgentTaskSubtaskAddInput, AgentTaskSubtaskCompleteInput,
     AgentThreadCreateInput, AgentThreadListInput, AgentThreadMessagesInput,
     AgentTombstoneMessageInput, AgentToolDecisionIntentInput, AgentTurnArtifactInput,
-    AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput,
-    AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueEditInput, AgentTurnQueueListInput,
-    AgentTurnReplayStreamCancelInput, AgentTurnReplayStreamInput, AgentTurnStreamCancelInput,
+    AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput, AgentNativeArtifactCaptureInput,
+    AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueControlInput,
+    AgentTurnQueueEditInput, AgentTurnQueueListInput,
+    AgentTurnReplayStreamCancelInput, AgentTurnReplayStreamInput,
     AgentTurnTraceGetInput, AgentTurnTraceListInput, AgentTurnTransportCancelInput, StubPayload,
     TopicCommentCreateInput, TopicCommentDeleteInput, TopicCommentListInput,
 };
@@ -115,17 +116,17 @@ pub fn agent_disconnect_turn_stream(
 
 #[tauri::command]
 pub fn agent_cancel_turn(
-    input: AgentTurnStreamCancelInput,
+    input: application_agent_turn::EncodedCancelTurnRequest,
     state: State<'_, Arc<AppState>>,
     window: Window,
-) -> AppResult<StubPayload> {
+) -> AppResult<Vec<u8>> {
     let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
     let ptid = session_resolver::ptid_for_window(state.inner(), &window).unwrap_or_default();
     if token.trim().is_empty() || ptid.is_empty() {
         return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
     }
-    crate::application::computer_use::stop_turn(&ptid, input.turn_id.trim());
-    application_agent_turn::cancel_agent_turn(state.station.client(), &input.turn_id, &token)
+    application_agent_turn::cancel_agent_turn_command(state.station.client(), input, &token,
+        |request| crate::application::computer_use::stop_turn(&ptid, request.turn_id.trim()))
 }
 
 #[tauri::command]
@@ -260,6 +261,16 @@ pub fn agent_turn_queue_edit(
 }
 
 #[tauri::command]
+pub fn agent_turn_queue_control(
+    input: AgentTurnQueueControlInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<StubPayload> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    application_agent_turn::agent_turn_queue_control(state.station.client(), input, &token)
+}
+
+#[tauri::command]
 pub fn agent_turn_trace_list(
     input: AgentTurnTraceListInput,
     state: State<'_, Arc<AppState>>,
@@ -322,6 +333,19 @@ pub fn agent_turn_artifact_list(
         return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
     }
     application_agent_turn::agent_turn_artifact_list(state.station.client(), input, &token)
+}
+
+#[tauri::command]
+pub fn agent_turn_artifact_retry(
+    input: AgentNativeArtifactCaptureInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<Vec<u8>> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    if token.trim().is_empty() {
+        return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
+    }
+    application_agent_turn::agent_turn_artifact_retry(state.station.client(), input, &token)
 }
 
 #[tauri::command]
@@ -481,6 +505,12 @@ pub async fn agent_turn_artifact_preview(
                 "byte_offset": preview.byte_offset, "next_byte_offset": preview.next_byte_offset,
                 "total_size": preview.total_size, "sha256": preview.sha256,
                 "range_sha256": hex::encode(sha2::Sha256::digest(&preview.download.bytes)),
+                "resources": preview.resources.iter().filter_map(|original| original.resource.as_ref().map(|resource| serde_json::json!({
+                    "path": resource.path, "name": resource.name, "mime_type": resource.mime_type,
+                    "size": resource.size.to_string(), "sha256": resource.sha256,
+                    "station_object_ref": resource.station_object_ref,
+                    "base64": base64::engine::general_purpose::STANDARD.encode(&original.body),
+                }))).collect::<Vec<_>>(),
             }).to_string(),
         }),
         Ok(Err(failure)) => AppResult { ok: false, data: None, error: failure.error },
@@ -558,6 +588,16 @@ pub fn agent_conversation_messages(
         return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
     }
     application_agent_turn::agent_conversation_messages(state.station.client(), input, &token)
+}
+
+#[tauri::command]
+pub fn agent_conversation_placement(
+    input: application_agent_turn::EncodedConversationPlacementRequest,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<Vec<u8>> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    application_agent_turn::agent_conversation_placement(state.station.client(), input, &token)
 }
 
 #[tauri::command]

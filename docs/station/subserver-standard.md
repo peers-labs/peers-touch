@@ -181,6 +181,24 @@ Subserver 应实现当前 Station 运行时所要求的 `server.Subserver` 行�
 
 状态流转应清晰、可观测，不要静默失败。
 
+进程信号由 Station Runtime 统一处理，再通过 Subserver 的 `Stop` 释放资源。
+Subserver 不得另行注册同一进程的信号关闭流程。`Stop` 必须允许并发和重复调用，
+仅关闭一次资源，并保留真实关闭错误；状态读写应同步，关闭完成后不得重新进入运行态。
+TURN 的监听器关闭与状态回归检查位于
+`apps/station/frame/core/plugin/native/subserver/turn/turn_test.go`。
+
+HTTP Server 也沿用同一信号入口：Hertz 使用 `Run` 启动监听，由 Station 调用
+`Shutdown` 并等待监听循环结束。正常关闭应立即返回成功，不能等到关闭期限后
+再报错；真实连接未能在期限内释放时保留错误。关闭后禁止重新启动同一实例。
+真实端口与并发关闭回归检查位于
+`apps/station/frame/core/plugin/server/hertz/hertz_lifecycle_test.go`。
+
+HTTP 监听成功只代表 transport 已启动。Station Runtime 必须完成集群准入、
+节点注册和全部 `AfterStart` 初始化后，才允许请求通过现有全局准入 wrapper。
+初始化进行中或失败时保持未就绪，避免健康检查先成功、预置账号随后才创建。
+启动顺序回归检查位于
+`apps/station/frame/core/plugin/native/node/native_start_test.go`。
+
 ---
 
 ## 7. 插件注册约束
@@ -265,6 +283,11 @@ Subserver 路由必须避免与主服务器系统路由冲突。
 - 不合理：按内部 package 名另建与 resource owner 平行的公共 API
 
 具体协议兼容与路由文档更新，参见 Station API 文档与路由协议文档。
+
+`Response.Write` 及其 net/http 适配器遵循 `io.Writer` 的缓冲区归属规则：
+调用返回后，调用方可以复用传入的字节。SSE transport 必须持有自己的字节副本，
+直到 Flush 完成；`SetBodyStream` 沿用既有 reader 所有权转移。真实监听器回归检查
+位于 `apps/station/frame/core/plugin/server/hertz/hertz_buffer_ownership_test.go`。
 
 ---
 

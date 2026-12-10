@@ -1,0 +1,914 @@
+{
+  "schemaVersion": "1.0",
+  "domain": "chat",
+  "importedAt": "2026-12-10",
+  "requirements": [
+    {
+      "id": "requirement.chat.pr5-merge-conflict-resolution",
+      "title": "PR#5 两个文档冲突的只读复现与并集解决（FRESHNESS hash 重算）",
+      "domain": "chat",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "other",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P5-01",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P5-02",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "在 peers-fh-security 逻辑工作树或新的只读临时合并计算中复现 docs/research/README.md 与 tooling/skills/pt-github-review/FRESHNESS.md 两个冲突，确认 Gitea mergeable=false 不是缓存误报。",
+        "README 冲突必须保留 master 当前表头/日期事实，同时保留 PR#5 新增的 element-screenshot-source-mapping-20261208.md 索引行，不能简单选 ours/theirs。",
+        "FRESHNESS.md 必须保留双方历史条目；covered_docs_hash 不能手算或手抄，必须使用该 skill/owner 的原哈希流程在合并后的真实 covered docs 上重新生成。"
+      ],
+      "notes": "合并冲突处置属于流程项，但 hash 重算与双方历史保留是验证红线；独立验收 Agent 不自行合并。"
+    },
+    {
+      "id": "requirement.chat.pr5-postconflict-structure-checks",
+      "title": "PR#5 冲突解决后的结构与校验门禁",
+      "domain": "chat",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "other",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P5-03",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "冲突解决后运行 git diff --check。",
+        "运行相关 markdown/skill 校验。",
+        "运行 make acceptance-validate 中与这些路径相关的部分并保留结果。"
+      ]
+    },
+    {
+      "id": "requirement.chat.pr5-affected-area-source-checks",
+      "title": "PR#5 受影响的 Station Go / messaging-core Rust / Desktop / Mobile 定向检查",
+      "domain": "chat",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "station",
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P5-04",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P5-05",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P5-06",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P5-07",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "Station：从 PR#5 的 178 个变更路径反推实际 Go 包集合，先跑定向包测试，再按时间预算执行 cd apps/station && gofmt -l . && go test ./...。",
+        "messaging-core：在当前 PR#5 head 执行原 packages/messaging-core 的 Apple arm64 测试；历史 cargo test --features native-sqlite 234 passed 不能绑定当前 head。",
+        "Desktop：cd apps/desktop && pnpm run check && pnpm run test，并执行 PR#5 新增/修改的原生布局、typing、modal、runner 定向测试。",
+        "Mobile：按 docs/.agent/mobile.md 当前入口执行 web check、生命周期/恢复测试和 iOS simulator cargo check。"
+      ]
+    },
+    {
+      "id": "requirement.chat.macos-two-client-native-gate",
+      "title": "macOS 双真实 Desktop 客户端原生 Gate chat-native-single-station-two-client-e2e 完整通过",
+      "domain": "chat",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "mapped",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P5-08",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P1-cross-device",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "原 Gate chat-native-single-station-two-client-e2e 必须在 PR#5 当前 head 上完整通过，不能用历史 d40/12a 证据迁移。",
+        "两个真实 Desktop 客户端连同一 Station，使用独立 actor/device/storage。",
+        "完整通过该 Gate 的布局/资源断言（D3）与清理；历史在 innerWidth===1360 超时 FAIL 的布局问题必须在当前源码关闭。"
+      ],
+      "links": {
+        "gateIds": [
+          "chat-native-single-station-two-client-e2e"
+        ]
+      }
+    },
+    {
+      "id": "requirement.chat.macos-gate-assertion-completeness",
+      "title": "macOS Gate 断言完整性：消息、回执、角标、重启恢复、隔离与清理",
+      "domain": "chat",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "mapped",
+      "type": "functional",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P5-09",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P1-cross-device",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "双向消息、解密正文、消息 ID 一致。",
+        "发送/接收回执真实可见，composer 发送后清空。",
+        "未读角标增减正确。",
+        "重启后历史恢复。",
+        "双端身份与存储隔离。",
+        "入口/布局断言通过。",
+        "进程、端口、存储清理回读齐全。"
+      ],
+      "links": {
+        "gateIds": [
+          "chat-native-single-station-two-client-e2e"
+        ]
+      }
+    },
+    {
+      "id": "requirement.chat.ios-signed-journey-login-messaging",
+      "title": "iOS 签名真实 Journey：Keychain/激活、设备注册、好友接受与双向消息恢复",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P5-10",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P0-chat-messaging",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P0-device-recovery-identity",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "签名启用的 iOS simulator build 完成 Keychain/route activation、登录、设备注册。",
+        "好友请求接受、会话打开。",
+        "双向消息与回执真实可见。",
+        "重启后历史恢复。",
+        "历史 iOS 功能 Gate 曾 31/31 PASS、签名登录/设备注册/好友请求曾跑通，但均非当前合并源码，不能作为新结论。"
+      ]
+    },
+    {
+      "id": "requirement.chat.typing-listener-before-input",
+      "title": "typing 真实帧：监听必须先于输入，四组正反方向可见真实 typing UI",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P5-11",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P0-chat-messaging",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "A4：私聊和群聊、正反方向共四组 typing 均验证。",
+        "接收端必须看到真实 typing UI，不能是假提示。",
+        "当前修复改为输入前监听接收端真实帧；必须在当前 head 用原 Gate 证明，不能把“已改监听时机”当成通过。",
+        "首次历史 typing 失败根因仍为 UNKNOWN，必须在本轮闭环或保留第一失败证据。"
+      ]
+    },
+    {
+      "id": "requirement.chat.draft-restore-dialog-hash-identity",
+      "title": "未发送草稿重启后的 Restore 弹窗、身份/内容哈希一致与遮挡防护",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "recovery",
+      "platforms": [
+        "desktop",
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P5-12",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P0-chat-messaging",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "草稿 Restore 弹窗出现时，先点可见 Restore；弹窗消失后才能输入，恢复弹窗不能挡住输入。",
+        "验证未发送草稿重启后的 Restore 流程。",
+        "草稿恢复后身份和内容哈希一致。",
+        "不能把未发送草稿变成 Station message。",
+        "被遮挡控件不可操作，不会越权点击后台控件。"
+      ]
+    },
+    {
+      "id": "requirement.chat.formal-evidence-binding",
+      "title": "PR#5 正式证据绑定：Runner 产物、截图/DOM、日志脱敏、身份与清理回读",
+      "domain": "chat",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P5-13",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "Runner JSON/JUnit、截图/DOM、脱敏日志齐全。",
+        "记录 Station live build commit、客户端身份、workspace digest。",
+        "清理回读齐全。",
+        "每个 Gate 绑定当前 commit、构建 digest、Station version、设备 UUID、run ID、截图/AX/Appium/log、cleanup receipt；源码一变旧 PASS 立即失效。"
+      ]
+    },
+    {
+      "id": "requirement.chat.pr5-merge-adjudication-gate",
+      "title": "PR#5 合并裁决前置：冲突正确解决且当前来源 Gate 通过",
+      "domain": "chat",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P5-14",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "只有两个冲突已由 owner 正确解决并推送、当前来源 Gate 通过后，才可重新评估合并。",
+        "独立验收 Agent 不要自行合并；禁止在有冲突时直接 push 或合并 PR#5/PR#7。"
+      ],
+      "notes": "合并裁决本身是流程门，但其前置验证条件是硬性验收红线。"
+    },
+    {
+      "id": "requirement.chat.direct-message-delivery",
+      "title": "私聊/群聊四方向真实输入发送与同 message ID/正文接收",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-chat-messaging",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P1-cross-device",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "A2/C1/D2：Alice→Bob、Bob→Alice、Desktop→iOS、iOS→Desktop 四个方向都用真实输入框发送。",
+        "接收端显示同一个 message ID 和完整正文（含解密正文），不是缓存假象。",
+        "A3：群聊双向消息不串群。",
+        "C1：Desktop→iOS、iOS→Desktop 的私聊/群聊文字真实到达。"
+      ],
+      "links": {
+        "gateIds": [
+          "chat-native-single-station-two-client-e2e"
+        ]
+      },
+      "notes": "显式 Gate 覆盖 macOS 双客户端切面；iOS 方向由 P5-10 签名 Journey 承担，故 partial。"
+    },
+    {
+      "id": "requirement.chat.direct-message-delivery-receipt",
+      "title": "delivered/read 回执真实出现且发送成功后输入框清空",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "partial",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-chat-messaging",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "发送端出现 delivered/read 回执。",
+        "发送成功后输入框清空。",
+        "D2：Alice/Bob 双向正文和 delivered 回执真实可见。",
+        "回执收敛，不能出现重复或错误状态。"
+      ],
+      "links": {
+        "gateIds": [
+          "chat-native-single-station-two-client-e2e"
+        ]
+      }
+    },
+    {
+      "id": "requirement.chat.composer-input-emoji-sheet-attachment-preview",
+      "title": "A7 输入框、键盘、emoji/More、sheet 与附件预览可用",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "ux-layout",
+      "platforms": [
+        "ios",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-chat-messaging",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "输入框可正常输入。",
+        "键盘可收起。",
+        "emoji/More 面板可用。",
+        "sheet 可正常打开与操作。",
+        "附件预览可用。"
+      ]
+    },
+    {
+      "id": "requirement.chat.group-draft-isolation",
+      "title": "私聊/群聊草稿跨会话隔离，不串群不串会话",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "functional",
+      "platforms": [
+        "desktop",
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-chat-messaging",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "P1-cross-device",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "A3：群聊草稿不串群。",
+        "C3：Desktop 私聊/群聊草稿隔离，不跨会话串用。"
+      ]
+    },
+    {
+      "id": "requirement.chat.new-device-direct-history-convergence",
+      "title": "新设备登录既有账号后 Direct 历史与两端会话目录收敛",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "recovery",
+      "platforms": [
+        "ios",
+        "android",
+        "desktop",
+        "station"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-device-recovery-identity",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "A1：Station 已有 Direct、客户端本地目录为空时登录/注册新设备，打开已接受联系人，两端会话目录和聊天页收敛。",
+        "能继续发新消息。",
+        "不能靠清空 Station、重建 genesis 或补造历史 payload 绕过。",
+        "PR5 d40fec7ad 将 checkpoint 验证和 Native 原子写入收敛到 Messaging Core，需要当前 master 双端复验。"
+      ]
+    },
+    {
+      "id": "requirement.chat.cross-actor-private-agent-session-isolation",
+      "title": "跨 Actor 的 Agent/记忆/任务/会话服务端隔离与读取拒绝",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "station",
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-device-recovery-identity",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "两账号各自的 Agent、记忆、任务、会话不混用。",
+        "服务端必须拒绝跨 Actor 的私有 Agent/会话读取，不能只靠 UI 隐藏。",
+        "桌面/移动同账号同对象在审批、队列、断线重连时保持同一身份。"
+      ]
+    },
+    {
+      "id": "requirement.chat.ios-keychain-stable-preset-actor",
+      "title": "iOS Keychain 跨 Gate 轮次保持同一受保护 preset Actor",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "security",
+      "platforms": [
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-device-recovery-identity",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "other",
+          "id": "fixed-cross-gate-stable-actor-identity",
+          "doc": "PAUSED-CHECKLIST.md"
+        }
+      ],
+      "assertions": [
+        "iOS Keychain 保留身份时，跨 Gate 轮次继续使用同一受保护 preset Actor，不能每轮随机种子覆盖。",
+        "Android 线修复了随机 Actor 种子与 iOS Keychain 冲突，需要当前 master 双端复验。",
+        "历史修复仅为源码与定向回归，不能替代当前源码原生 Journey。"
+      ]
+    },
+    {
+      "id": "requirement.chat.response-loss-command-idempotent-recovery",
+      "title": "B1 response-loss 后重启按 command/request/payload hash 幂等收敛",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "desktop",
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-restart-recovery",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "B1：response-loss fixture 后正常重启，相同 command ID/request ID/payload hash 收敛。",
+        "不重复提交同一命令。"
+      ]
+    },
+    {
+      "id": "requirement.chat.kill-restart-drafts-identity-preservation",
+      "title": "B2 正常退出/重启与 SIGKILL 后运行图、身份与各类草稿保留",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "recovery",
+      "platforms": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-restart-recovery",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "B2：正常退出/重启和 SIGKILL 后 PID 变化，运行图与设备身份恢复。",
+        "历史、文字草稿、Moment 草稿、附件身份和内容保留。"
+      ]
+    },
+    {
+      "id": "requirement.chat.station-stop-restart-retry-attestation",
+      "title": "B3 专用 Station 停启后的真实不可用、Retry 恢复、route attestation 与写资格",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "reliability",
+      "platforms": [
+        "station",
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-restart-recovery",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "B3：由原 owner 停启专用 Station，观察真实不可用。",
+        "观察 Retry/自动恢复。",
+        "观察 route attestation 更新和写入资格恢复。"
+      ]
+    },
+    {
+      "id": "requirement.chat.post-recovery-media-draft-send-once",
+      "title": "B4 恢复后文字与媒体草稿重发内容一致、回执收敛且只发一次",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "recovery",
+      "platforms": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-restart-recovery",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "B4：恢复后再发文字和媒体草稿，接收端看到同一内容。",
+        "回执收敛。",
+        "同一草稿只发送一次。"
+      ]
+    },
+    {
+      "id": "requirement.chat.settings-backup-restore-roundtrip",
+      "title": "B5 Settings 完整备份/还原尾段与恢复后双向加密通信",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "recovery",
+      "platforms": [
+        "desktop",
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P0-restart-recovery",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "B5：完整 Settings 备份/还原尾段包含新 Alice 安装恢复。",
+        "revision inventory 正确。",
+        "历史/搜索可用。",
+        "编辑/引用/撤回可用。",
+        "恢复后继续双向加密通信。"
+      ]
+    },
+    {
+      "id": "requirement.chat.cross-device-attachment-preview-hash",
+      "title": "C2 Mobile 附件到达 Desktop 的 hash 一致、会话同步与真实可见预览",
+      "domain": "chat",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "media",
+      "platforms": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P1-cross-device",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "C2：Mobile 附件到达 Desktop，原预览/本地缓存 hash 一致。",
+        "会话列表同步。",
+        "还要实际打开可见预览，不能只在缓存层正确但 UI 打不开。"
+      ]
+    },
+    {
+      "id": "requirement.chat.dual-desktop-client-identity-data-root-isolation",
+      "title": "D1 两个真实 Desktop 客户端身份、窗口、构建、Actor 与独立数据根正确",
+      "domain": "chat",
+      "priority": "P1",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "mapped",
+      "type": "functional",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "P1-cross-device",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "D1：两个真实 Desktop 客户端的身份、窗口、构建、Actor、独立数据根正确。",
+        "两台 Mac 客户端同时在线时身份和存储隔离。"
+      ],
+      "links": {
+        "gateIds": [
+          "chat-native-single-station-two-client-e2e"
+        ]
+      }
+    },
+    {
+      "id": "requirement.chat.call-permission-copy-order-and-failure-card",
+      "title": "通话权限前置准确文案、失败卡片生命周期与媒体资源清理",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "permission",
+      "platforms": [
+        "desktop",
+        "android",
+        "ios"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P0-call-permission",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "中文环境拒绝麦克风：点击语音通话后先提示“麦克风权限被拒绝。请在系统设置 → 隐私与安全性 → 麦克风中允许 Peers…”，不能先出现 Hello / Connection failed · 0 participants。",
+        "英文环境显示完整英文，不出现 raw key、中文混排或乱码。",
+        "拒绝摄像头时明确说是摄像头权限，不能笼统报成麦克风。",
+        "麦克风/摄像头不存在、被占用或设备不可用时提示设备不可用；不崩溃、不留下通话卡片。",
+        "群通话失败后点挂断/关闭，卡片立即消失，群名、participants、controls 清空。",
+        "自动失败还在清理时立刻点离开，最终仍回到 idle，不能被迟到的 failure 重新覆盖。",
+        "结束后媒体 track 已 stop、摄像头灯熄灭、没有残留 call process / lease。"
+      ],
+      "notes": "移动端真实系统授权切面见 requirement.mobile.android-ios-call-permission-runtime；macOS TCC 真实设置红线见 requirement.chat.macos-tcc-real-system-settings。"
+    },
+    {
+      "id": "requirement.chat.macos-tcc-real-system-settings",
+      "title": "macOS 通话 TCC 授权/拒绝必须走真实 System Settings",
+      "domain": "chat",
+      "priority": "P0",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "permission",
+      "platforms": [
+        "desktop"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr7",
+          "id": "P0-call-permission",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "TCC 授权/拒绝必须走真实 macOS System Settings。",
+        "不能手改 TCC 数据库或伪造权限。",
+        "仅 client-chat-core 46 项、Desktop 通话相关 71 项、tsc/locale 通过属于 SOURCE_CHECK，不是真实 macOS/iOS/Android 媒体验证。"
+      ]
+    },
+    {
+      "id": "requirement.chat.fh-evidence-commit-recheck",
+      "title": "FH-01～FH-08 联邦安全证据提交在后续合并后仍成立",
+      "domain": "chat",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "federation",
+      "platforms": [
+        "station",
+        "relay"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "FH-01",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "FH-02",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "FH-03",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "FH-04",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "FH-05",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "FH-06",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "FH-07",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        },
+        {
+          "system": "handoff-pr5",
+          "id": "FH-08",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "已有 FH-01～FH-08 的算法、临时数据库、协议向量和 race 源码证据。",
+        "仍需独立复核这些证据对应的提交是否被后续合并改变。",
+        "覆盖 Federation 账本验证、信任迁移、同步/sequencer 交接、Key Exchange / signedlog canonical 编码与版本验证、Messaging Core DR/MLS/恢复格式、密钥类型归一。"
+      ]
+    },
+    {
+      "id": "requirement.chat.federation-cross-station-real-network",
+      "title": "跨 Station 真网络中断下的联邦信任、加密与同步可靠性",
+      "domain": "chat",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "federation",
+      "platforms": [
+        "station",
+        "relay"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "G-cross-station-network-interruption",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "跨 Station 真网络中断范围不能由 22 项 Chat 清单覆盖，必须真实验证。",
+        "联邦节点间信任、加密消息、密钥恢复和跨设备 MLS/DR 状态在中断后继续可靠。",
+        "失败表现不得是历史消息无法解密、设备间会话分裂或联邦同步/账本异常。"
+      ]
+    },
+    {
+      "id": "requirement.chat.native-scan-device-recovery",
+      "title": "原生扫码/设备恢复真实路径验证",
+      "domain": "chat",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "recovery",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "G-native-scan-device-recovery",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "原生扫码/设备恢复范围不能由 22 项 Chat 清单覆盖，需要真实设备 Journey。"
+      ]
+    },
+    {
+      "id": "requirement.chat.formal-installer-package-scope",
+      "title": "正式安装包范围验收",
+      "domain": "chat",
+      "priority": "P3",
+      "status": "active",
+      "proofState": "unproven",
+      "mappingStatus": "unmapped",
+      "type": "lifecycle",
+      "sourceRefs": [
+        {
+          "system": "handoff-pr5",
+          "id": "G-formal-installer-packages",
+          "doc": "ACCEPTANCE-HANDOFF.md"
+        }
+      ],
+      "assertions": [
+        "正式安装包等范围不能由 22 项 Chat 清单覆盖，需要按正式包路径单独验收。"
+      ]
+    }
+  ]
+}

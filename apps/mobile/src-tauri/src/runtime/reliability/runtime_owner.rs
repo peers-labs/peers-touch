@@ -55,6 +55,7 @@ pub(crate) struct ActiveReliabilityScope {
     pub(crate) scope: ExactScope,
     pub(crate) ledger: CommandLedger,
     pub(crate) drafts: DraftStore,
+    pub(crate) capabilities: super::capability_storage::MobileCapabilityPartitions,
     runtime_generation: AtomicU64,
     admission_open: AtomicBool,
     draft_writes_open: Mutex<bool>,
@@ -63,6 +64,8 @@ pub(crate) struct ActiveReliabilityScope {
 #[derive(Default)]
 pub struct ReliabilityRuntime {
     active: Mutex<Option<Arc<ActiveReliabilityScope>>>,
+    // One Agent resolver/consumer pass may own the existing ledger at a time.
+    pub(crate) agent_commands: tokio::sync::Mutex<()>,
 }
 
 impl ReliabilityRuntime {
@@ -155,6 +158,9 @@ impl ReliabilityRuntime {
             }
         };
         let activated = Arc::new(ActiveReliabilityScope {
+            capabilities: super::capability_storage::MobileCapabilityPartitions::from_activation(
+                &activation,
+            ),
             scope,
             ledger,
             drafts,
@@ -173,7 +179,20 @@ impl ReliabilityRuntime {
         actor_ptid: &str,
         runtime_generation: u64,
     ) -> ReliabilityResult<ReliabilityRuntimeStatus> {
-        let active = self.active_for_scope(station_peer_id, actor_ptid)?;
+        let guard = self.lock()?;
+        let active = guard.as_ref().ok_or_else(|| {
+            ReliabilityError::new(
+                ReliabilityErrorKind::StoreClosed,
+                "no reliability scope is active",
+            )
+        })?;
+        if active.scope.station_peer_id() != station_peer_id
+            || active.scope.actor_ptid() != actor_ptid
+        {
+            return Err(ReliabilityError::authentication(
+                "requested scope does not match the active reliability scope",
+            ));
+        }
         active.rebind_generation(runtime_generation)?;
         active.status()
     }
@@ -257,6 +276,7 @@ impl ReliabilityRuntime {
             records_absent = true;
         }
         let retained = current.drafts.close_retaining()?;
+        current.capabilities.close()?;
         let ledger_result = current.ledger.deactivate().map_err(map_ledger_error);
         drop(draft_writes_open);
         ledger_result?;
@@ -325,6 +345,33 @@ impl ReliabilityRuntime {
         self.active
             .lock()
             .map_err(|_| ReliabilityError::corrupt("reliability runtime lock poisoned"))
+    }
+
+    pub(crate) fn with_agent_replica<T>(
+        &self,
+        station_peer_id: &str,
+        actor_ptid: &str,
+        generation: u64,
+        work: impl FnOnce(&DraftStore) -> ReliabilityResult<T>,
+    ) -> ReliabilityResult<T> {
+        // Hold the original lifecycle lock through the local operation. Exit
+        // and generation rebind cannot race a stale cache write.
+        let guard = self.lock()?;
+        let active = guard.as_ref().ok_or_else(|| {
+            ReliabilityError::new(
+                ReliabilityErrorKind::StoreClosed,
+                "no reliability scope is active",
+            )
+        })?;
+        if active.scope.station_peer_id() != station_peer_id
+            || active.scope.actor_ptid() != actor_ptid
+            || active.runtime_generation() != generation
+        {
+            return Err(ReliabilityError::authentication(
+                "Agent replica scope superseded",
+            ));
+        }
+        work(&active.drafts)
     }
 }
 
@@ -401,6 +448,7 @@ impl ReliabilityStoreCloser for ReliabilityRuntime {
         let mut draft_writes_open = current.lock_draft_writes()?;
         *draft_writes_open = false;
         let draft_result = current.drafts.close_retaining();
+        current.capabilities.close()?;
         let ledger_result = current.ledger.deactivate().map_err(map_ledger_error);
         drop(draft_writes_open);
         draft_result?;

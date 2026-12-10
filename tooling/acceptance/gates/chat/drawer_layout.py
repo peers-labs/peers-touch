@@ -1,6 +1,7 @@
 """Drawer geometry and input in an already authenticated Native Chat client."""
 from __future__ import annotations
 
+import math
 import time
 from typing import Any
 
@@ -9,6 +10,7 @@ from selenium.webdriver.common.keys import Keys
 
 from tooling.acceptance.core.errors import BlockedError
 from tooling.acceptance.core.resource_diagnostic import ResourceDiagnostic
+from tooling.acceptance.drivers.dom import DOM_TARGET
 from tooling.acceptance.gates.chat.native_support import wait_until
 
 REQUIRED_DRAWER_ASSERTIONS = {
@@ -56,33 +58,133 @@ def drawer_geometry_valid(value: Any) -> bool:
     )
 
 
+def profile_geometry_current(value: Any) -> bool:
+    """Require the shared allocation to describe this measured native frame.
+
+    Window sizing and ResizeObserver publication are separate observable
+    events. An already-open leaf retains progress=1 across both, so that
+    progress alone cannot qualify a new frame. Do not wait away clipped or
+    unreachable controls here; the original product assertions own them.
+    """
+    if not isinstance(value, dict) or value.get("progress") != 1:
+        return False
+    stage = value.get("stage")
+    if not isinstance(stage, dict):
+        return False
+    measured, allocated = stage.get("width"), value.get("allocatedWidth")
+    if not all(isinstance(width, (int, float)) and not isinstance(width, bool)
+               and math.isfinite(width) for width in (measured, allocated)):
+        return False
+    return measured > 0 and abs(measured - allocated) < .75
+
+
+# Compact cold-launch auth-surface contract. The auth footer language control is
+# the product-owned ``[data-action-id="auth.language"]`` button (covered by
+# apps/desktop/src/pages/login/useLoginSurface.test.tsx). Its accessible name is
+# a localized switch-action label (for example "切换为中文" in an English UI), so
+# the former literal ``button[aria-label="Language"]`` selector no longer matches
+# the current surface and made the Gate time out before login. The stable action
+# hook keeps the original assertion intent while staying locale-independent.
+COMPACT_AUTH_SURFACE_SCRIPT = DOM_TARGET + """
+    const veil = document.getElementById('pt-boot-fallback');
+    return innerWidth === 360 && innerHeight === 640
+      && !!veil && veil.hasAttribute('data-hidden')
+      && !!uniqueDOMTarget('[data-action-id="auth.language"]', {action: 'observe'});
+"""
+
+AUTH_SURFACE_OBSERVATION_SCRIPT = """
+    const veil = document.getElementById('pt-boot-fallback');
+    const footer = document.querySelector('[data-action-id="auth.language"]');
+    const rect = footer?.getBoundingClientRect();
+    return {
+      width: innerWidth, height: innerHeight, scale: devicePixelRatio,
+      visibility: document.visibilityState, focused: document.hasFocus(),
+      veilPresent: !!veil, veilReleased: !!veil?.hasAttribute('data-hidden'),
+      veilOpacity: veil ? Number(getComputedStyle(veil).opacity) : null,
+      footer: rect?.toJSON() ?? null,
+      footerHit: !!rect && footer.contains(document.elementFromPoint(
+        rect.x + rect.width / 2, rect.y + rect.height / 2)),
+      paintedFrames: (window.__PT_WINDOW_OBSERVATIONS__ || []).length,
+      lastPaint: (window.__PT_WINDOW_OBSERVATIONS__ || []).slice(-1)[0] ?? null,
+    };
+"""
+
+# The enlarged native window must expose a 1200x800 CSS viewport for the
+# inherited-large-window qualification and the drawer geometry assertions.
+LARGE_AUTH_WINDOW_WIDTH = 1200
+LARGE_AUTH_WINDOW_HEIGHT = 800
+
+
+def inherited_large_window_size(
+    rect_width: int,
+    rect_height: int,
+    inner_width: int,
+    inner_height: int,
+    target_width: int = LARGE_AUTH_WINDOW_WIDTH,
+    target_height: int = LARGE_AUTH_WINDOW_HEIGHT,
+) -> tuple[int, int]:
+    """Return the outer window size that yields the target CSS viewport.
+
+    The Tauri WDIO window commands and the renderer ``innerWidth/innerHeight``
+    share one logical coordinate space (verified on a Retina host with
+    ``devicePixelRatio=2``: a 360x640 compact window reports rect 360x640 and
+    inner 360x640). Multiplying the CSS delta by the device pixel ratio double
+    scales the request (360 + (1200-360)*2 = 2040) and the exact ``innerWidth
+    === 1200`` wait then times out. Compensate only the observed outer/inner
+    difference, which also absorbs window decoration on drivers that report it.
+    """
+    return (
+        int(rect_width) + (int(target_width) - int(inner_width)),
+        int(rect_height) + (int(target_height) - int(inner_height)),
+    )
+
+
 def prove_auth_surface(gate: Any, client: Any, actor: str) -> dict[str, Any]:
     """Observe cold launch and renderer reload before the original login."""
-    def compact():
-        return client.execute_script("""
-            return innerWidth === 360 && innerHeight === 640
-              && document.querySelector('button[aria-label="Language"]')
-              && !document.querySelector('.pt-surface-veil:not(.is-leaving)');
-        """)
+    evidence: dict[str, Any] = {}
+    gate.report.runtime.setdefault("authSurfaces", {})[actor] = evidence
+    phase = "cold"
 
-    wait_until(compact, "compact native login on cold launch", timeout=15, interval=.05)
-    cold = client.execute_script("return {width: innerWidth, height: innerHeight};")
-    gate.save_screenshot(client, f"{actor}-auth-cold")
-    original = client.driver.get_window_rect()
-    viewport = client.execute_script("return {width: innerWidth, height: innerHeight, scale: devicePixelRatio};")
-    scale = viewport["scale"]
-    client.driver.set_window_size(
-        original["width"] + round((1200 - viewport["width"]) * scale),
-        original["height"] + round((800 - viewport["height"]) * scale),
-    )
-    wait_until(lambda: client.execute_script("return innerWidth === 1200;"),
-               "inherited large native window", timeout=10, interval=.05)
-    client.driver.refresh()
-    wait_until(compact, "renderer reload restores compact native login", timeout=15, interval=.05)
-    reloaded = client.execute_script("return {width: innerWidth, height: innerHeight};")
-    gate.save_screenshot(client, f"{actor}-auth-reloaded")
-    gate.assert_condition("auth_reload_restores_compact_native_window", cold == reloaded)
-    return {"cold": cold, "reloaded": reloaded, "inheritedWidth": 1200}
+    def compact():
+        evidence[f"{phase}Observation"] = client.execute_script(AUTH_SURFACE_OBSERVATION_SCRIPT)
+        return client.execute_script(COMPACT_AUTH_SURFACE_SCRIPT)
+
+    try:
+        wait_until(compact, "compact native login on cold launch", timeout=15, interval=.05)
+        cold = client.execute_script("return {width: innerWidth, height: innerHeight};")
+        gate.save_screenshot(client, f"{actor}-auth-cold")
+        original = client.driver.get_window_rect()
+        viewport = client.execute_script("return {width: innerWidth, height: innerHeight};")
+        target_width, target_height = inherited_large_window_size(
+            original["width"],
+            original["height"],
+            viewport["width"],
+            viewport["height"],
+        )
+        client.driver.set_window_size(target_width, target_height)
+        wait_until(lambda: client.execute_script("return innerWidth === 1200;"),
+                   "inherited large native window", timeout=10, interval=.05)
+        client.driver.refresh()
+        phase = "reload"
+        wait_until(compact, "renderer reload restores compact native login", timeout=15, interval=.05)
+        reloaded = client.execute_script("return {width: innerWidth, height: innerHeight};")
+        gate.save_screenshot(client, f"{actor}-auth-reloaded")
+        gate.assert_condition("auth_reload_restores_compact_native_window", cold == reloaded)
+        evidence.update(cold=cold, reloaded=reloaded, inheritedWidth=1200)
+        return evidence
+    except Exception:
+        # Keep the failed frame before the original Gate closes its clients.
+        # Diagnostic capture never alters the bounded auth predicate or input.
+        captures = (
+            ("failureScreenshot", lambda: gate.save_screenshot(client, f"{actor}-auth-{phase}-failed")),
+            ("failureObservation", lambda: client.execute_script(AUTH_SURFACE_OBSERVATION_SCRIPT)),
+        )
+        for name, capture in captures:
+            try:
+                evidence[name] = capture()
+            except Exception as error:
+                evidence[name] = {"captureErrorType": type(error).__name__}
+        raise
 
 
 def prove_profile_layout(gate: Any) -> None:
@@ -93,8 +195,7 @@ def prove_profile_layout(gate: Any) -> None:
     receiver = gate.clients["bob"]
     driver = client.driver
     original = driver.get_window_rect()
-    viewport = client.execute_script("return {width: innerWidth, height: innerHeight, scale: devicePixelRatio};")
-    scale = viewport["scale"]
+    viewport = client.execute_script("return {width: innerWidth, height: innerHeight};")
     evidence: dict[str, Any] = {"frames": []}
     gate.report.runtime["profileLayout"] = evidence
 
@@ -113,8 +214,11 @@ def prove_profile_layout(gate: Any) -> None:
             };
             const close = leaf.querySelector('[data-chat-detail-header-action="close"]');
             const style = getComputedStyle(leaf);
+            const allocation = getComputedStyle(root);
             return {
               progress: Number(root.dataset.leafProgress), docked: leaf.dataset.docked === 'true',
+              allocatedWidth: parseFloat(allocation.getPropertyValue('--sc-catalog-exposure'))
+                + parseFloat(allocation.getPropertyValue('--sc-work-width')),
               stage: box(root), leaf: box(leaf), composer: box(composer),
               editor: box(editor), editorHit: hit(editor),
               bodyInert: body.inert, closeHit: !!close && hit(close),
@@ -128,23 +232,23 @@ def prove_profile_layout(gate: Any) -> None:
 
     try:
         # A real control opens Details; small windows are reached while it is open.
-        driver.set_window_size(
-            original["width"] + round((1360 - viewport["width"]) * scale),
-            original["height"] + round((800 - viewport["height"]) * scale),
-        )
+        driver.set_window_size(*inherited_large_window_size(
+            original["width"], original["height"],
+            viewport["width"], viewport["height"], 1360, 800,
+        ))
         wait_until(lambda: client.execute_script("return innerWidth === 1360;"),
                    "wide native writing pane", timeout=10, interval=.05)
         client.semantic_click(client.find_element("[data-chat-detail-toggle]"))
         wait_until(lambda: (v := observe()) and v["progress"] == 1,
                    "native Details reaches its stop", timeout=10, interval=.05)
         for width in (1360, 1280, 1200, 1100, 900, 676):
-            driver.set_window_size(
-                original["width"] + round((width - viewport["width"]) * scale),
-                original["height"] + round((800 - viewport["height"]) * scale),
-            )
+            driver.set_window_size(*inherited_large_window_size(
+                original["width"], original["height"],
+                viewport["width"], viewport["height"], width, 800,
+            ))
             wait_until(lambda: client.execute_script("return innerWidth === arguments[0];", width),
                        f"native profile width {width}", timeout=10, interval=.05)
-            value = wait_until(lambda: v if (v := observe()) and v["progress"] == 1 else None,
+            value = wait_until(lambda: v if profile_geometry_current(v := observe()) else None,
                                "profile geometry settled", timeout=10, interval=.05)
             evidence["frames"].append(value)
             gate.save_screenshot(client, f"profile-{width}")
@@ -166,10 +270,10 @@ def prove_profile_layout(gate: Any) -> None:
             else:
                 gate.assert_condition("profile_compressed_parent_is_inert", value["bodyInert"])
         # Return to the dock and submit through the existing real composer owner.
-        driver.set_window_size(
-            original["width"] + round((1280 - viewport["width"]) * scale),
-            original["height"] + round((800 - viewport["height"]) * scale),
-        )
+        driver.set_window_size(*inherited_large_window_size(
+            original["width"], original["height"],
+            viewport["width"], viewport["height"], 1280, 800,
+        ))
         wait_until(lambda: (v := observe()) and v["docked"] and v["editorHit"] and not v["bodyInert"],
                    "writing restored beside Details", timeout=10, interval=.05)
         text = f"profile-open-send-{time.time_ns()}"
@@ -201,9 +305,7 @@ def prove_drawer_layout(gate: Any) -> None:
     client = gate.clients["bob"]
     driver = client.driver
     original = driver.get_window_rect()
-    viewport = client.execute_script("return {width: innerWidth, height: innerHeight, scale: devicePixelRatio};")
-    scale = viewport["scale"]
-    chrome = {axis: original[axis] - round(viewport[axis] * scale) for axis in ("width", "height")}
+    viewport = client.execute_script("return {width: innerWidth, height: innerHeight};")
     evidence: dict[str, Any] = {"inputMode": "semantic-nonintrusive", "frames": [], "pointer": []}
     gate.report.runtime["drawerLayout"] = evidence
 
@@ -217,7 +319,10 @@ def prove_drawer_layout(gate: Any) -> None:
         )
 
     def resize(width: int, height: int):
-        driver.set_window_size(round(width * scale) + chrome["width"], round(height * scale) + chrome["height"])
+        driver.set_window_size(*inherited_large_window_size(
+            original["width"], original["height"],
+            viewport["width"], viewport["height"], width, height,
+        ))
         wait_until(
             lambda: client.execute_script("return innerWidth === arguments[0] && innerHeight === arguments[1];", width, height),
             f"native {width}x{height} viewport", timeout=10, interval=.05,

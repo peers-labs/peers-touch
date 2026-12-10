@@ -131,7 +131,7 @@ PT_BRIDGE 换肤；生产宿主用默认主题。搬迁以「不改已接受像�
 **Alternatives**：两侧各留 CSS、组件只给结构：样式漂移根因不除，拒绝。
 在包内同时维护 sk/pt 两套样式：双真源，拒绝。
 
-**Consequences**：生产搜索浮层可能出现一次规格级像素微调（需用户确认）；
+**Consequences**：生产搜索浮层可能出现一次规格级像素微调（按原型总账 §4.2 评审放行）；
 原型侧删除对应 sk CSS 后 import-guard baseline 与 craft 断言需同步更新。
 
 **Resolution（2026-11-27）**：用户确认完整原型直接接入生产，并同意执行搜索
@@ -210,12 +210,23 @@ invariant 的真源保留原则。
 **Consequences**：复合包新增测试维护面；Desktop 测试数量可能减少但断言深度
 增加，覆盖清单在 integration.md 登记。
 
-## CMP-D08: 晋升与 registry/guard/模块登记联动，人审保留唯一晋升权
+## CMP-D08: 晋升与 registry/guard/模块登记联动，沿原型总账评审放行
 
-**Context**：自训练方法论规定「人审是唯一晋升权」，registry 三态
-（vetted/implemented/gap）与 import-guard baseline 是现有机器门禁。
+**Context**：自训练方法论允许 Agent 依据现行设计哲学、产品合同与实际渲染/交互
+证据先放行；用户验收用于校准判断，明确要求亲审时仍由用户确认。
+两条准入路径统一由 [原型总账 §4.2](../../../../engineering/prototypes/README.md#42-完整界面的确认与生产准入)
+记录当前反馈轮次、原型 ID、源码摘要、决定者与证据，不另建晋升状态库。
+registry 三态（vetted/implemented/gap）与 import-guard baseline 仍是机器门禁，
+不能替代本轮准入或产品证明。
 
-**Decision**：每个组件晋升时同步完成：
+**Decision**：每个组件先沿现有 Intake、`ui-review` 完成该轮目标和渲染/交互取证。
+Agent 以 `ui-admit` 绑定判断、规则引用和摘要，用户以 `ui-confirm` 记录原话与证据；
+显式 `require-user-confirmation` 拒绝 Agent 代替确认，既有用户确认不重复索要。
+`before-implement` 核验当前准入后才接入生产；源码、新反馈或 Agent 所依赖规则
+变化按总账使旧准入失效。Agent 放行不是用户已验收，用户否决回同一 Intake
+修订设计哲学、原型并复验。
+晋升仍须完成原始 Native Journey 及 UI-AC01/02/03，不能由准入、登记或源码测试
+代填。每个组件晋升时同步完成：
 1. `registry.ts` 对应 GAP（CommandSurface/ConversationRow 等）转 implemented
    并在原型真实消费后转 vetted；
 2. `packages/ui/contracts/src/catalogue.ts` 登记复合能力与槽位；

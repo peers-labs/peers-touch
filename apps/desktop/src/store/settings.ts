@@ -3,6 +3,7 @@ import { useSessionStore } from './session';
 import { api, type AccountIdentity, type Agent } from '../services/desktop_api';
 import { toolService, type ToolInfo } from '../services/tool-service';
 import { log } from '../utils/logger';
+import { createSettingsHooks, type SettingsHooksState } from './settingsHooks';
 import {
   DEFAULT_CHAT_SCREENSHOT_SHORTCUT,
   normalizeChatScreenshotShortcut,
@@ -46,7 +47,7 @@ function registerChatScreenshotShortcut(shortcut: string, current: () => boolean
   });
 }
 
-interface SettingsState extends RevalidationState {
+interface SettingsState extends RevalidationState, SettingsHooksState {
   agents: Agent[];
   tools: ToolInfo[];
   /**
@@ -71,7 +72,8 @@ interface SettingsState extends RevalidationState {
   resetPersonalization: () => void;
 }
 
-export const useSettingsStore = createDesktopStore<SettingsState>('settings', (set) => ({
+export const useSettingsStore = createDesktopStore<SettingsState>('settings', (set, get) => ({
+  ...createSettingsHooks(set, get, captureOperation),
   agents: [],
   tools: [],
   activeAccount: null,
@@ -251,6 +253,7 @@ export const useSettingsStore = createDesktopStore<SettingsState>('settings', (s
 
   resetPersonalization: () => {
     generation += 1;
+    get().resetHooks();
     set({
       agents: [],
       tools: [],

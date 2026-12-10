@@ -294,7 +294,14 @@ pub mod manage {
 
 pub mod agent {
     pub mod v1 {
-        include!(concat!(env!("OUT_DIR"), "/peers_touch.model.agent.v1.rs"));
+        pub use client_capability_core::proto::*;
+    }
+    pub use v1::*;
+}
+
+pub mod provider_plugin {
+    pub mod v1 {
+        include!(concat!(env!("OUT_DIR"), "/peers.provider_plugin.v1.rs"));
     }
     pub use v1::*;
 }

@@ -203,6 +203,10 @@ message NotificationPreferencePatch {
 message UpdateNotificationPreferencesRequest {
   repeated NotificationPreferencePatch updates = 1;
   uint64 observed_revision = 2;
+  // Optional caller command identity. Equal actor/key/input replays the original
+  // result for seven days, including CONFLICT/UNCHANGED, without another write.
+  // Agent tools derive it from the original ToolCall, never model arguments.
+  string idempotency_key = 3;
 }
 
 enum NotificationPreferencesUpdateOutcome {

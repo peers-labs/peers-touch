@@ -57,7 +57,7 @@ func TestLeaveImportOverlappingSyncAllowsRejoin(t *testing.T) {
 	manager := NewLedgerSyncManager(
 		replicaLedger, replicaRepos.Federation, replicaRepos.LedgerEvent,
 		replicaRepos.SyncCursor, replicaRepos.Membership,
-		NewLedgerEventPublisher(replicaRepos.ActorRole), nil, cfg.Stations[1].PeerID,
+		NewLedgerEventPublisher(replicaRepos.LocalActor), nil, cfg.Stations[1].PeerID,
 	)
 	for range 2 {
 		if err := manager.ApplyRemoteEvent(ctx, left); err != nil {
@@ -83,7 +83,7 @@ func TestLeaveImportOverlappingSyncAllowsRejoin(t *testing.T) {
 	conflict := proto.Clone(left).(*pb.LedgerEvent)
 	conflict.EventHash = append([]byte(nil), left.EventHash...)
 	conflict.EventHash[0] ^= 1
-	if err := replicaRepos.LedgerCommitter.Commit(ctx, conflict, domain.LedgerProjectionMutation{}); !errors.Is(err, domain.ErrForkDetected) {
-		t.Fatalf("same sequence with different hash must remain rejected: %v", err)
+	if _, err := replicaRepos.LedgerCommitter.Commit(ctx, conflict); err == nil || errors.Is(err, domain.ErrForkDetected) {
+		t.Fatalf("unauthenticated hash conflict must be rejected without a fork claim: %v", err)
 	}
 }

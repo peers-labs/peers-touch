@@ -146,6 +146,7 @@ describe('Lark binding authentication and recovery', () => {
     expect(onAction).toHaveBeenCalledExactlyOnceWith('begin');
     expect(document.querySelector('.ptc-lark-binding-qr-content')).not.toBeNull();
     expect(document.querySelector('.ptc-lark-binding-qr-content svg[role="img"]')).toBeNull();
+
     render({ ...initial, entry: 'account', phase: 'wait_scan', qrValue: 'peers-touch://preview' });
     expect(document.querySelector('.ptc-lark-binding-qr-content')).not.toBeNull();
     render({ ...initial, entry: 'account', error: 'Login unavailable' });

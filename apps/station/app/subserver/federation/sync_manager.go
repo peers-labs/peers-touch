@@ -1,9 +1,11 @@
 package federation
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sync"
 	"time"
 
@@ -13,7 +15,7 @@ import (
 	log "github.com/peers-labs/peers-touch/station/frame/core/logger"
 )
 
-var ErrSyncStopped = errors.New("sync stopped")
+const syncPageLimit = 100
 
 type RemoteLedgerFetcher interface {
 	FetchHead(ctx context.Context, endpoint, targetPeerID, federationID string) (headHash []byte, headSeq uint64, err error)
@@ -28,6 +30,10 @@ type RemoteGovernanceClient interface {
 	SubmitProposal(ctx context.Context, endpoint, targetPeerID string, req *pb.SubmitProposalRequest) (*pb.SubmitProposalResponse, error)
 }
 
+type LocalLedgerEventPublisher interface {
+	PublishToLocalActors(context.Context, *pb.LedgerEvent) error
+}
+
 type LedgerSyncManager struct {
 	mu       sync.Mutex
 	running  bool
@@ -40,7 +46,7 @@ type LedgerSyncManager struct {
 	eventRepo      domain.LedgerEventRepository
 	syncCursorRepo domain.SyncCursorRepository
 	membershipRepo domain.MembershipRepository
-	publisher      *LedgerEventPublisher
+	publisher      LocalLedgerEventPublisher
 	fetcher        RemoteLedgerFetcher
 	localStationID string
 }
@@ -51,7 +57,7 @@ func NewLedgerSyncManager(
 	eventRepo domain.LedgerEventRepository,
 	syncCursorRepo domain.SyncCursorRepository,
 	membershipRepo domain.MembershipRepository,
-	publisher *LedgerEventPublisher,
+	publisher LocalLedgerEventPublisher,
 	fetcher RemoteLedgerFetcher,
 	localStationID string,
 ) *LedgerSyncManager {
@@ -144,72 +150,127 @@ func (m *LedgerSyncManager) syncAllFederations(ctx context.Context) {
 }
 
 func (m *LedgerSyncManager) syncFederation(ctx context.Context, fed *domain.FederationRecord) error {
+	if fed == nil {
+		return fmt.Errorf("Federation is required for sync")
+	}
+	// SSE/import may have committed a handover since this tick listed the
+	// federations. Routing always follows the durable current authority.
+	current, err := m.federationRepo.GetByID(ctx, fed.FederationID)
+	if err != nil {
+		return err
+	}
+	if current == nil {
+		return fmt.Errorf("Federation not found: %s", fed.FederationID)
+	}
+	fed = current
 	if fed.SequencerStationPeerID == m.localStationID {
 		return nil
 	}
 
 	if m.fetcher == nil {
-		return nil
+		return fmt.Errorf("remote ledger fetcher is unavailable")
 	}
 
 	sequencerMembership, err := m.membershipRepo.GetByStation(ctx, fed.FederationID, fed.SequencerStationPeerID)
-	if err != nil || sequencerMembership == nil {
-		return nil
+	if err != nil {
+		return err
+	}
+	if sequencerMembership == nil || sequencerMembership.Status != "active" {
+		return fmt.Errorf("active Sequencer membership is unavailable")
 	}
 	endpoint := sequencerMembership.StationURL
 	if endpoint == "" {
-		return nil
+		return fmt.Errorf("Sequencer endpoint is unavailable")
 	}
 
 	remoteHeadHash, remoteHeadSeq, err := m.fetcher.FetchHead(ctx, endpoint, fed.SequencerStationPeerID, fed.FederationID)
 	if err != nil {
 		return fmt.Errorf("fetch head from %s: %w", endpoint, err)
 	}
+	if len(remoteHeadHash) != 32 || remoteHeadSeq > math.MaxInt64 {
+		return fmt.Errorf("remote ledger head is invalid")
+	}
 
 	headEvent, err := m.eventRepo.GetHead(ctx, fed.FederationID)
 	if err != nil {
 		return err
 	}
-	var localSeq uint64
-	if headEvent != nil {
-		localSeq = headEvent.Seq
+	if headEvent == nil {
+		return fmt.Errorf("Federation has no committed genesis")
 	}
+	localSeq := headEvent.Seq
 
 	if remoteHeadSeq <= localSeq {
-		m.updateCursor(ctx, fed, remoteHeadHash, remoteHeadSeq, localSeq, "healthy")
-		return nil
+		return m.recordSyncProgress(ctx, fed, remoteHeadHash, remoteHeadSeq, "healthy", nil)
 	}
 
-	events, err := m.fetcher.FetchEvents(ctx, endpoint, fed.SequencerStationPeerID, fed.FederationID, localSeq+1, 100)
+	events, err := m.fetcher.FetchEvents(ctx, endpoint, fed.SequencerStationPeerID, fed.FederationID, localSeq+1, syncPageLimit)
 	if err != nil {
-		return fmt.Errorf("fetch events from %s: %w", endpoint, err)
+		return m.recordSyncProgress(ctx, fed, remoteHeadHash, remoteHeadSeq, "remote_unreachable",
+			fmt.Errorf("fetch events from %s: %w", endpoint, err))
+	}
+	if len(events) == 0 || len(events) > syncPageLimit {
+		return m.recordSyncProgress(ctx, fed, remoteHeadHash, remoteHeadSeq, "lagging",
+			fmt.Errorf("remote ledger page size is invalid: %d", len(events)))
 	}
 
 	for _, event := range events {
-		if err := m.ApplyRemoteEvent(ctx, event); err != nil {
-			m.updateCursor(ctx, fed, remoteHeadHash, remoteHeadSeq, localSeq, "fork_detected")
-			return fmt.Errorf("apply event seq=%d: %w", event.Seq, err)
+		if event == nil || event.FederationId != fed.FederationID {
+			return m.recordSyncProgress(ctx, fed, remoteHeadHash, remoteHeadSeq, "lagging",
+				fmt.Errorf("remote page contains a nil or mismatched Federation event"))
 		}
-		localSeq = event.Seq
+		if err := m.ApplyRemoteEvent(ctx, event); err != nil {
+			status := "lagging"
+			if errors.Is(err, domain.ErrForkDetected) {
+				status = "fork_detected"
+			}
+			return m.recordSyncProgress(ctx, fed, remoteHeadHash, remoteHeadSeq, status,
+				fmt.Errorf("apply event seq=%d: %w", event.Seq, err))
+		}
 	}
 
-	m.updateCursor(ctx, fed, remoteHeadHash, remoteHeadSeq, localSeq, "healthy")
-	log.Infof(ctx, "[federation-sync] synced %s: local_seq=%d remote_seq=%d", fed.FederationID, localSeq, remoteHeadSeq)
-	return nil
+	// One bounded page per tick. A short page need not cover the advertised
+	// head, and overlapping duplicates must not move progress backwards.
+	return m.recordSyncProgress(ctx, fed, remoteHeadHash, remoteHeadSeq, "healthy", nil)
 }
 
-func (m *LedgerSyncManager) updateCursor(ctx context.Context, fed *domain.FederationRecord, headHash []byte, headSeq, appliedSeq uint64, status string) {
+func (m *LedgerSyncManager) recordSyncProgress(
+	ctx context.Context, fed *domain.FederationRecord, headHash []byte, headSeq uint64,
+	status string, cause error,
+) error {
+	head, err := m.eventRepo.GetHead(ctx, fed.FederationID)
+	if err != nil {
+		return errors.Join(cause, err)
+	}
+	if head == nil {
+		return errors.Join(cause, fmt.Errorf("Federation has no committed genesis"))
+	}
+	if head.Seq < headSeq {
+		if status == "healthy" {
+			status = "lagging"
+		}
+	} else {
+		observed, err := m.eventRepo.GetBySeq(ctx, fed.FederationID, headSeq)
+		if err != nil {
+			return errors.Join(cause, err)
+		}
+		if observed == nil || !bytes.Equal(observed.EventHash, headHash) {
+			status = "fork_detected"
+			cause = errors.Join(cause, domain.ErrForkDetected)
+		}
+	}
 	cursor := &domain.SyncCursorRecord{
 		FederationID:        fed.FederationID,
 		RemoteStationPeerID: fed.SequencerStationPeerID,
 		LastSeenHeadHash:    headHash,
 		LastSeenHeadSeq:     headSeq,
-		LastAppliedSeq:      appliedSeq,
+		LastAppliedSeq:      head.Seq,
 		Status:              status,
 	}
 	if err := m.syncCursorRepo.Upsert(ctx, cursor); err != nil {
-		log.Warnf(ctx, "[federation-sync] failed to update cursor for %s: %v", fed.FederationID, err)
+		return errors.Join(cause, fmt.Errorf("persist sync cursor for %s: %w", fed.FederationID, err))
 	}
+	return cause
 }
 
 func (m *LedgerSyncManager) ApplyRemoteEvent(ctx context.Context, event *pb.LedgerEvent) error {
@@ -224,26 +285,16 @@ func (m *LedgerSyncManager) ApplyRemoteEvent(ctx context.Context, event *pb.Ledg
 		return fmt.Errorf("federation not found: %s", event.FederationId)
 	}
 
-	if err := m.ledgerSvc.ValidateRemoteEvent(ctx, event); err != nil {
-		return fmt.Errorf(
-			"validate remote Federation event seq=%d: %w",
-			event.Seq,
-			err,
-		)
-	}
-	mutation, err := application.ProjectionMutationForEvent(event)
+	inserted, err := m.ledgerSvc.CommitRemoteEvent(ctx, event)
 	if err != nil {
 		return err
 	}
 
-	if err := m.ledgerSvc.CommitRemoteEvent(ctx, event, mutation); err != nil {
-		if errors.Is(err, domain.ErrForkDetected) {
-			if statusErr := m.federationRepo.UpdateStatus(ctx, event.FederationId, "fork_detected"); statusErr != nil {
-				log.Warnf(ctx, "[federation-sync] failed to update fork status for %s: %v", event.FederationId, statusErr)
-			}
-		}
-		return err
+	if !inserted || m.publisher == nil {
+		return nil
 	}
-
+	// This is a wake hint over an already committed ledger. Publication
+	// failure is surfaced, but does not undo the ledger or invite duplicates;
+	// the next poll reads the durable head and clients can fetch that ledger.
 	return m.publisher.PublishToLocalActors(ctx, event)
 }

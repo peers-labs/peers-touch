@@ -144,10 +144,10 @@ func (w *Wrapper[T]) Wrap(f func(*T)) Option {
 
 // GetOptions returns Options, applying provided options and ensuring WithRootCtx is set.
 func GetOptions(opts ...Option) *Options {
-	var ret *Options
-	if rootOpts != nil {
-		ret = rootOpts
-	} else {
+	ctxLock.RLock()
+	ret := rootOpts
+	ctxLock.RUnlock()
+	if ret == nil {
 		ret = &Options{}
 	}
 
@@ -159,6 +159,5 @@ func GetOptions(opts ...Option) *Options {
 		panic("WithRootCtx should be conveyed within.")
 	}
 
-	rootOpts = ret
 	return ret
 }

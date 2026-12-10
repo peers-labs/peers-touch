@@ -1,7 +1,8 @@
 """Gate action boundaries; synthetic source checks, never Native proof."""
+from copy import deepcopy
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from selenium.webdriver.common.keys import Keys
 
@@ -131,6 +132,86 @@ class DeviceSearchActionTests(unittest.TestCase):
             gate.input_action("线程", action, replay_name="backspace_cache")
         action.assert_not_called()
         gate.replay.finish_action.assert_not_called()
+
+
+class DeviceSearchClipboardTests(unittest.TestCase):
+    def gate(self):
+        gate = object.__new__(DeviceSearchGate)
+        gate.clients = {"alice": Mock()}
+        gate.runtime_binding = SimpleNamespace(native_adapter=Mock())
+        gate.report = Mock()
+        gate.report.runtime = {"search": {}}
+        gate.evidence_dir = None
+        gate.surface = Mock(return_value={"painted": True})
+        gate.assert_condition = Mock()
+        capture = {
+            "geometry": {"viewport": {"width": 900, "height": 700}},
+            "presentation": {},
+            "model": {"groups": [{"key": "messages", "rows": [{
+                "rowKey": "original-row", "copyable": True,
+                "resource": {"id": "original-message", "sourceId": "original-source"},
+            }]}]},
+        }
+        gate.presentation_frame = Mock(side_effect=lambda: deepcopy(capture))
+        gate.receiver.execute_async_script.return_value = True
+        gate.receiver.get_page_source.return_value = "<html></html>"
+        item = {
+            "sourceId": "original-source", "resource": {"id": "original-message"},
+            "title": "Original title", "snippet": "原始内容\n",
+        }
+        return gate, item, "Original title\n原始内容\n"
+
+    def capture(self, gate, item, host_text):
+        def observe(predicate, description, *, timeout):
+            result = predicate()
+            if not result:
+                raise GateError(description)
+            return result
+
+        with (
+            patch("tooling.acceptance.gates.chat.device_search_runner.async_harness",
+                  return_value={"page": {"items": [item]}}),
+            patch("tooling.acceptance.gates.chat.device_search_runner.wait_until",
+                  side_effect=observe),
+            patch("tooling.acceptance.gates.chat.device_search_runner.subprocess.check_output",
+                  return_value=host_text) as host_read,
+        ):
+            try:
+                gate.capture_presentation_body("copy", [], {}, {}, {})
+            finally:
+                host_read.assert_not_called()
+
+    def test_reads_exact_bound_receiver_bytes_after_one_copy_action(self):
+        gate, item, expected = self.gate()
+        gate.runtime_binding.native_adapter.read_clipboard.return_value = expected.encode("utf-8")
+        self.capture(gate, item, "unrelated host clipboard")
+        gate.runtime_binding.native_adapter.read_clipboard.assert_called_once_with()
+        gate.receiver.find_element.return_value.click.assert_called_once_with()
+        gate.assert_condition.assert_called_once_with("copy_action", True, "original-row")
+        self.assertEqual(gate.report.runtime["search"]["copyAction"]["text"], expected)
+        self.assertTrue(gate.report.runtime["search"]["copyAction"]["clipboardMatched"])
+
+    def test_matching_host_cannot_hide_wrong_receiver_clipboard(self):
+        for wrong in (b"", b"unrelated receiver", "Original title\n原始内容".encode("utf-8")):
+            with self.subTest(wrong=wrong):
+                gate, item, expected = self.gate()
+                gate.runtime_binding.native_adapter.read_clipboard.return_value = wrong
+                with self.assertRaisesRegex(GateError, "real Search clipboard effect"):
+                    self.capture(gate, item, expected)
+                gate.assert_condition.assert_not_called()
+                self.assertNotIn("copyAction", gate.report.runtime["search"])
+                self.assertNotIn("presentationCaptures", gate.report.runtime["search"])
+
+    def test_receiver_failure_propagates_without_publishing_success(self):
+        gate, item, expected = self.gate()
+        failure = GateError("bound receiver clipboard unavailable")
+        gate.runtime_binding.native_adapter.read_clipboard.side_effect = failure
+        with self.assertRaises(GateError) as caught:
+            self.capture(gate, item, expected)
+        self.assertIs(caught.exception, failure)
+        gate.receiver.find_element.return_value.click.assert_called_once_with()
+        gate.assert_condition.assert_not_called()
+        self.assertNotIn("copyAction", gate.report.runtime["search"])
 
 
 if __name__ == "__main__":

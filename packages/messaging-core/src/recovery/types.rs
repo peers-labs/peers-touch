@@ -3,9 +3,8 @@ use std::collections::BTreeMap;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 pub const MESSAGING_RECOVERY_FORMAT_VERSION: u32 = 6;
-pub const MESSAGING_RECOVERY_SUPPORTED_FORMAT_VERSIONS: &[u32] = &[5, 6];
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct RecoveryMessageProjection {
     pub conversation_id: String,
     pub event_id: String,
@@ -27,7 +26,16 @@ pub struct RecoveryMessageProjection {
     pub committed_at_unix_ms: i64,
 }
 
-// v6 distinguishes an explicit null from a missing field in an older format.
+impl std::fmt::Debug for RecoveryMessageProjection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RecoveryMessageProjection")
+            .field("message_id", &self.message_id)
+            .field("event_sequence", &self.event_sequence)
+            .finish_non_exhaustive()
+    }
+}
+
+// All current fields are required, including explicit nulls.
 fn present_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -42,15 +50,10 @@ pub struct RecoveryConversationProjection {
     pub authority_station_id: String,
     pub federation_id: String,
     /// ConversationScopeKind discriminator (1 = Local, 2 = Federation).
-    /// Defaults to 0 only for pre-v5 archives, whose scope is inferred from
-    /// kind and federation_id during validation.
-    #[serde(default)]
     pub scope_kind: i32,
     pub kind: i32,
     pub name: String,
-    #[serde(default)]
     pub description: String,
-    #[serde(default)]
     pub avatar_object_id: String,
     pub owner_ptid: String,
     pub member_ptids: Vec<String>,
@@ -121,11 +124,19 @@ pub struct RecoveryMessageRedactionTombstone {
     pub applied_at_unix_ms: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct RecoveryAttachmentMetadata {
     pub message_id: String,
     pub attachment_id: String,
     pub metadata: Vec<u8>,
+}
+
+impl std::fmt::Debug for RecoveryAttachmentMetadata {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RecoveryAttachmentMetadata")
+            .field("attachment_id", &self.attachment_id)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -135,7 +146,7 @@ pub struct RecoveryTrustRecord {
     pub verified_at_unix_ms: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct MessagingRecoveryArchive {
     pub ptid: String,
     pub actor_identity_seed: [u8; 32],
@@ -147,6 +158,18 @@ pub struct MessagingRecoveryArchive {
     pub redaction_tombstones: Vec<RecoveryMessageRedactionTombstone>,
     pub attachments: Vec<RecoveryAttachmentMetadata>,
     pub trust: Vec<RecoveryTrustRecord>,
+}
+
+impl std::fmt::Debug for MessagingRecoveryArchive {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MessagingRecoveryArchive")
+            .field("ptid", &self.ptid)
+            .field("actor_identity_seed", &"[REDACTED]")
+            .field("conversations", &self.conversations.len())
+            .field("messages", &self.messages.len())
+            .field("attachments", &self.attachments.len())
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]

@@ -102,6 +102,7 @@ export interface ReliabilityCheckpointProjection {
   readonly payloadSha256: readonly number[];
   readonly authoritativeLookupBytes: readonly number[];
   readonly createdAtMs: number;
+  readonly payloadCase: 'friendRequest' | 'socialRelationship' | 'agent';
 }
 
 export interface CommandProjection {
@@ -118,8 +119,8 @@ export interface CommandProjection {
 
 export interface DraftProjection {
   readonly key: string;
-  readonly kind: 'chat' | 'moments';
-  readonly surfaceKind: 'chat' | 'moment';
+  readonly kind: 'chat' | 'moments' | 'agent';
+  readonly surfaceKind: 'chat' | 'moment' | 'agent';
   readonly targetId: string;
   readonly updatedAtMs: number;
   readonly envelope: MobileDraftEnvelopeV2;
@@ -152,6 +153,12 @@ export type DraftRestorationConsumer = (
 
 const MAX_RELIABILITY_TIMER_DELAY_MS = 2_147_000_000;
 let reliabilityReconciliationWake: (() => void) | null = null;
+let agentCommandRecovery: (() => Promise<void>) | null = null;
+
+export function registerAgentCommandRecovery(recover: () => Promise<void>): () => void {
+  agentCommandRecovery = recover;
+  return () => { if (agentCommandRecovery === recover) agentCommandRecovery = null; };
+}
 // Process-local handoff only: Rust remains the sole durable draft owner.
 const draftRestorationConsumers = new Map<string, DraftRestorationConsumer>();
 const pendingDraftRestorations = new Map<string, MobileDraftEnvelopeV2>();
@@ -198,6 +205,10 @@ function assertRestorableDraftEnvelope(envelope: MobileDraftEnvelopeV2): void {
     || (
       envelope.surfaceKind === MobileDraftSurfaceKind.MOMENT_COMPOSER
       && envelope.payload.case === 'moment'
+    )
+    || (
+      envelope.surfaceKind === MobileDraftSurfaceKind.AGENT_COMPOSER
+      && envelope.payload.case === 'agent'
     );
   if (!payloadMatchesSurface) {
     throw new Error('mobile.reliability.draftPayloadMismatch');
@@ -449,11 +460,11 @@ export async function applyReliabilityProjectionCheckpoints(
   if (active) return active;
 
   const operation = (async () => {
-    const checkpoints = await listReliabilityProjectionCheckpoints(
+    const checkpoints = (await listReliabilityProjectionCheckpoints(
       stationPeerId,
       actorPtid,
       runtimeGeneration,
-    );
+    )).filter(checkpoint => checkpoint.payloadCase !== 'agent');
     if (checkpoints.length === 0) return 0;
     await applyProjection();
     for (const checkpoint of checkpoints) {
@@ -534,11 +545,16 @@ export async function applyReliabilityCommandRecoveryAction(
       });
     }
     for (const scope of scopes.values()) {
-      await reconcileReliableFriendRequests(scope.stationPeerId, scope.actorPtid);
-      await reconcileReliableSocialRelationships(
-        scope.stationPeerId,
-        scope.actorPtid,
-      );
+      const scoped = eligible.filter(command => command.envelope.stationPeerId === scope.stationPeerId &&
+        command.envelope.actorPtid === scope.actorPtid);
+      if (scoped.some(command => command.envelope.payload.case === 'agent')) {
+        if (!agentCommandRecovery) throw new Error('mobile.agent.runtimeInactive');
+        await agentCommandRecovery();
+      }
+      if (scoped.some(command => command.envelope.payload.case !== 'agent')) {
+        await reconcileReliableFriendRequests(scope.stationPeerId, scope.actorPtid);
+        await reconcileReliableSocialRelationships(scope.stationPeerId, scope.actorPtid);
+      }
     }
   } else {
     for (const command of eligible) {
@@ -728,12 +744,12 @@ function commandProjection(envelope: MobileDurableCommandEnvelopeV2): CommandPro
 }
 
 function draftProjection(envelope: MobileDraftEnvelopeV2): DraftProjection {
-  const surfaceKind = envelope.surfaceKind === MobileDraftSurfaceKind.CHAT_COMPOSER
-    ? 'chat'
-    : 'moment';
+  assertRestorableDraftEnvelope(envelope);
+  const surfaceKind = envelope.surfaceKind === MobileDraftSurfaceKind.CHAT_COMPOSER ? 'chat'
+    : envelope.surfaceKind === MobileDraftSurfaceKind.AGENT_COMPOSER ? 'agent' : 'moment';
   return {
     key: `${envelope.surfaceKind}:${envelope.targetId}`,
-    kind: surfaceKind === 'chat' ? 'chat' : 'moments',
+    kind: surfaceKind === 'moment' ? 'moments' : surfaceKind,
     surfaceKind,
     targetId: envelope.targetId,
     updatedAtMs: envelope.updatedAt ? timestampMs(envelope.updatedAt) : 0,

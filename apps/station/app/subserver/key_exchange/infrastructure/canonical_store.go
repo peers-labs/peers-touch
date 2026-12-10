@@ -6,8 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -116,23 +114,9 @@ func NewCanonicalStore(db *gorm.DB) (*CanonicalStore, error) {
 	return &CanonicalStore{db: db}, nil
 }
 
-// Migrate installs the canonical Direct and MLS public-material schema.
+// Migrate installs the current Direct and MLS schema. Old data requires reset.
 func (s *CanonicalStore) Migrate(ctx context.Context) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := migrateDirectKeyIdentity(tx); err != nil {
-			return domain.WrapError(
-				domain.ErrorCodeInternal,
-				"key_exchange.migrate",
-				err,
-			)
-		}
-		if err := migrateFederatedClaimIdentity(tx); err != nil {
-			return domain.WrapError(
-				domain.ErrorCodeInternal,
-				"key_exchange.migrate",
-				err,
-			)
-		}
 		if err := tx.AutoMigrate(
 			&IdentityKeyModel{},
 			&SignedPreKeyModel{},
@@ -167,87 +151,6 @@ func (s *CanonicalStore) Migrate(ctx context.Context) error {
 		}
 		return nil
 	})
-}
-
-func migrateDirectKeyIdentity(db *gorm.DB) error {
-	for _, table := range []string{
-		"key_exchange_identity_keys",
-		"key_exchange_signed_pre_keys",
-		"key_exchange_one_time_pre_keys",
-	} {
-		if !db.Migrator().HasTable(table) || !db.Migrator().HasColumn(table, "actor_did") {
-			continue
-		}
-		var rows int64
-		if err := db.Table(table).Count(&rows).Error; err != nil {
-			return fmt.Errorf("count legacy %s rows: %w", table, err)
-		}
-		if rows != 0 {
-			return fmt.Errorf(
-				"legacy %s contains %d rows; explicit identity migration or reset is required",
-				table,
-				rows,
-			)
-		}
-		if err := db.Migrator().DropTable(table); err != nil {
-			return fmt.Errorf("drop empty legacy %s: %w", table, err)
-		}
-	}
-	return nil
-}
-
-func migrateFederatedClaimIdentity(db *gorm.DB) error {
-	const table = "federated_mls_key_package_claims"
-	if !db.Migrator().HasTable(table) {
-		return nil
-	}
-
-	columnTypes, err := db.Migrator().ColumnTypes(table)
-	if err != nil {
-		return fmt.Errorf("inspect %s primary key: %w", table, err)
-	}
-	primaryColumns := make([]string, 0, 4)
-	for _, columnType := range columnTypes {
-		primary, ok := columnType.PrimaryKey()
-		if ok && primary {
-			primaryColumns = append(primaryColumns, columnType.Name())
-		}
-	}
-	sort.Strings(primaryColumns)
-
-	canonical := []string{"authority_station_id", "request_id"}
-	legacy := []string{
-		"authority_plan_id",
-		"authority_station_id",
-		"target_device_id",
-		"target_ptid",
-	}
-	switch strings.Join(primaryColumns, ",") {
-	case strings.Join(canonical, ","):
-		return nil
-	case strings.Join(legacy, ","):
-		var rows int64
-		if err := db.Table(table).Count(&rows).Error; err != nil {
-			return fmt.Errorf("count legacy %s rows: %w", table, err)
-		}
-		if rows != 0 {
-			return fmt.Errorf(
-				"legacy %s contains %d rows; explicit reset is required",
-				table,
-				rows,
-			)
-		}
-		if err := db.Migrator().DropTable(table); err != nil {
-			return fmt.Errorf("drop empty legacy %s: %w", table, err)
-		}
-		return nil
-	default:
-		return fmt.Errorf(
-			"%s has unsupported primary key (%s)",
-			table,
-			strings.Join(primaryColumns, ","),
-		)
-	}
 }
 
 func (s *CanonicalStore) UploadDirectBundle(
@@ -357,6 +260,10 @@ func (s *CanonicalStore) FetchDirectBundles(
 
 		bundles = make([]domain.DirectKeyBundle, 0, len(identities))
 		for _, identity := range identities {
+			versions, err := decodeSupportedVersions(identity.SupportedVersions)
+			if err != nil {
+				return err
+			}
 			var signedPreKey SignedPreKeyModel
 			if err := tx.
 				Where(
@@ -402,7 +309,7 @@ func (s *CanonicalStore) FetchDirectBundles(
 				SignedPreKeySignature: append([]byte(nil), signedPreKey.Signature...),
 				OneTimePreKeys:        keys,
 				PublishedAt:           time.UnixMilli(identity.PublishedAtUnixMs).UTC(),
-				SupportedWireVersions: decodeSupportedVersions(identity.SupportedVersions),
+				SupportedWireVersions: versions,
 			})
 		}
 		return completeDirectFetchReceipt(tx, receipt, bundles)
@@ -1743,10 +1650,6 @@ func parseMLSKeyPackageID(operation string, value string) (uint64, error) {
 }
 
 func encodeSupportedVersions(versions []uint32) string {
-	if len(versions) == 0 {
-		return "0"
-	}
-
 	parts := make([]string, 0, len(versions))
 	for _, version := range versions {
 		parts = append(parts, strconv.FormatUint(uint64(version), 10))
@@ -1755,25 +1658,24 @@ func encodeSupportedVersions(versions []uint32) string {
 	return strings.Join(parts, ",")
 }
 
-func decodeSupportedVersions(value string) []uint32 {
-	if strings.TrimSpace(value) == "" {
-		return []uint32{0}
-	}
-
+func decodeSupportedVersions(value string) ([]uint32, error) {
+	const operation = "key_exchange.store.decode_supported_versions"
 	parts := strings.Split(value, ",")
 	versions := make([]uint32, 0, len(parts))
 	for _, part := range parts {
 		version, err := strconv.ParseUint(strings.TrimSpace(part), 10, 32)
 		if err != nil {
-			continue
+			return nil, domain.NewError(domain.ErrorCodeStaleMaterial, operation,
+				"supported_wire_versions", "contains invalid stored versions")
 		}
 		versions = append(versions, uint32(version))
 	}
-	if len(versions) == 0 {
-		return []uint32{0}
+	normalized, err := domain.NormalizeSupportedWireVersions(operation, versions)
+	if err != nil {
+		return nil, domain.NewError(domain.ErrorCodeStaleMaterial, operation,
+			"supported_wire_versions", "requires current stored versions")
 	}
-
-	return versions
+	return normalized, nil
 }
 
 func cloneTime(value *time.Time) *time.Time {

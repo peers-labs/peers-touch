@@ -91,8 +91,9 @@ node tooling/scripts/ui-system/composite-layer-guard.mjs
 node --test --test-reporter=tap tooling/scripts/ui-system/composite-layer-guard.test.mjs
 
 echo
-echo "== Complete UI surface authority =="
-node tooling/scripts/review/ui-surface-authority.mjs verify
+echo "== Complete UI surface structure and review status =="
+# Submission checks structure; current review records are a formal release gate.
+node tooling/scripts/review/ui-surface-authority.mjs inspect
 node --test tooling/scripts/review/ui-surface-authority.test.mjs
 
 echo

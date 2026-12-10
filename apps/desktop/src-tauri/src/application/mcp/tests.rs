@@ -159,7 +159,7 @@ use super::http::parse_sse_json;
     #[test]
     fn normalizes_mcp_bytes_into_original_source_bound_resources() {
         use base64::Engine;
-        use crate::application::desktop_executor_worker::resource_registry::{ResourceRegistry, RegistryOutputCapture};
+        use client_capability_core::resource_registry::{ResourceRegistry, RegistryOutputCapture};
         use crate::model::agent::{ToolArtifactSource, ToolArtifactRole};
         let root = std::env::temp_dir().join(format!("pt-mcp-content-{}", ulid::Ulid::new()));
         let registry = ResourceRegistry::open_test(&root.join("registry.sqlite"), "ptid:test:content", "device").unwrap();
@@ -203,7 +203,7 @@ use super::http::parse_sse_json;
     #[test]
     fn normalizes_actual_image_bytes_without_browser_metadata_or_wire_base64() {
         use base64::Engine;
-        use crate::application::desktop_executor_worker::resource_registry::{ResourceRegistry, RegistryOutputCapture};
+        use client_capability_core::resource_registry::{ResourceRegistry, RegistryOutputCapture};
         use crate::model::agent::{ToolArtifactSource, ToolArtifactRole};
         let root = std::env::temp_dir().join(format!("pt-mcp-media-{}", ulid::Ulid::new()));
         let registry = ResourceRegistry::open_test(&root.join("registry.sqlite"), "ptid:test:media", "device").unwrap();
@@ -232,7 +232,7 @@ use super::http::parse_sse_json;
 
     #[test]
     fn normalizes_named_text_resources_with_exact_bytes_and_mime_essence() {
-        use crate::application::desktop_executor_worker::resource_registry::{ResourceRegistry, RegistryOutputCapture};
+        use client_capability_core::resource_registry::{ResourceRegistry, RegistryOutputCapture};
         use crate::model::agent::{ToolArtifactSource, ToolArtifactRole};
         let root = std::env::temp_dir().join(format!("pt-mcp-text-mimes-{}", ulid::Ulid::new()));
         let registry = ResourceRegistry::open_test(&root.join("registry.sqlite"), "ptid:test:text-mimes", "device").unwrap();
@@ -307,6 +307,72 @@ use super::http::parse_sse_json;
     #[test]
     fn http_deadline_drops_request_before_response_headers() {
         blocked_http_exchange(false);
+    }
+
+    #[test]
+    fn http_hook_input_preserves_original_event_and_effect_idempotency() {
+        use std::io::BufRead;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let input = crate::model::agent::AgentHookToolInput {
+            hook_run_id: "hook_run_original".into(), action_kind: "http".into(),
+            payload_json: br#"{"event":"PreToolUse","eventId":"original","nativeValue":9007199254740993}"#.to_vec(),
+        };
+        let inputs = [input.clone(), crate::model::agent::AgentHookToolInput {
+            hook_run_id: "hook_run_next".into(), ..input.clone()
+        }];
+        let expected = inputs.clone();
+        let server = thread::spawn(move || {
+            for exchange in 0..6 {
+                let expected = &expected[exchange / 3];
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                let mut reader = BufReader::new(&mut stream);
+                let mut line = String::new();
+                let mut length = 0;
+                let mut keys = Vec::new();
+                loop {
+                    line.clear();
+                    reader.read_line(&mut line).unwrap();
+                    if line == "\r\n" { break; }
+                    let lower = line.to_ascii_lowercase();
+                    if let Some(value) = lower.strip_prefix("content-length:") {
+                        length = value.trim().parse::<usize>().unwrap();
+                    }
+                    if lower.starts_with("idempotency-key:") {
+                        keys.push(line.split_once(':').unwrap().1.trim().to_string());
+                    }
+                }
+                let mut bytes = vec![0; length];
+                reader.read_exact(&mut bytes).unwrap();
+                drop(reader);
+                let request: Value = serde_json::from_slice(&bytes).unwrap();
+                if request["method"] == "tools/call" {
+                    assert_eq!(keys, vec![expected.hook_run_id.clone()]);
+                    assert_eq!(request["params"]["arguments"], json!({"target":"original"}));
+                    assert_eq!(request["params"]["_meta"]["peersTouchHook"]["hookRunId"], expected.hook_run_id);
+                    assert_eq!(request["params"]["_meta"]["peersTouchHook"]["payload"],
+                        serde_json::from_slice::<Value>(&expected.payload_json).unwrap());
+                } else {
+                    assert!(keys.is_empty(), "initialization cannot borrow effect idempotency");
+                }
+                write_http_response(&mut stream, false, &json!({
+                    "jsonrpc":"2.0","id":request["id"],"result":{"content":[{"type":"text","text":"{\"decision\":\"allow\"}"}]}
+                }));
+            }
+        });
+        for input in inputs {
+            let control = execution_control(5000);
+            control.bind_http_hook_input(input.clone()).unwrap();
+            assert!(control.bind_http_hook_input(input).is_err());
+            let output = execute_tool_on_server(&json!({
+                "type":"http","url":url,
+                "headers":{"Idempotency-Key":"configured-key","iDeMpOtEnCy-KeY":"duplicate-key"}
+            }), "observe", json!({"target":"original"}),
+                &McpToolExecutionPolicy::default(), Some(control)).unwrap();
+            assert_eq!(output["content"][0]["text"], "{\"decision\":\"allow\"}");
+        }
+        server.join().unwrap();
     }
 
     fn blocked_http_exchange(cancel: bool) {
@@ -438,7 +504,7 @@ use super::http::parse_sse_json;
 
     #[test]
     fn client_mcp_capability_uses_station_assigned_tool_identity() {
-        use crate::application::desktop_executor_worker::resource_registry::{ResourceRegistry, RegistryOutputCapture};
+        use client_capability_core::resource_registry::{ResourceRegistry, RegistryOutputCapture};
         use crate::model::agent::{ToolArtifactSource, ToolArtifactRole};
         let _guard = storage::test_storage_env_lock();
         let actor_ptid = format!("ptid:person:mcp-dynamic-{}", ulid::Ulid::new());

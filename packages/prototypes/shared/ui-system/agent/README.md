@@ -4,6 +4,11 @@ Agent 模块的 peers-ui 完备性验证原型。目标是把生产 Agent 域的
 （含 Settings › AI 八节）一比一表达为 **仅由 `@peers-touch/ui` 原语组成**
 的可执行界面；任何 peers-ui 缺口在库内就地补齐，不允许引入外部组件库。
 
+`TopicRail.tsx` 只投影原型话题、偏好与翻译，直接返回公共 `AgentTopicRail`；
+原话题行、搜索、批量组织和样式已经迁入 `packages/ui/composite/src/agent/`。
+Desktop 的 `AgentSidebar` 消费同一呈现，固定分区位置由原 Conversation
+元数据决定。样例 Pin 使用原 workspace 的末尾位置，不充当服务端持久化证明。
+
 ## 硬门禁
 
 ```bash

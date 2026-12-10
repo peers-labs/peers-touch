@@ -63,6 +63,7 @@ func (m *Manager) Start(
 	}
 	cfg.Authentication, cfg.ResumeAppID, cfg.OnIdentity = option.Authentication, option.AppID, option.OnIdentity
 	cfg.ResumeVersionID = option.ReleaseVersionID
+
 	cfg.AvatarDataURL, cfg.AvatarURL = option.AvatarDataURL, option.AvatarURL
 	cfg.OnAccount = option.OnAccount
 	cfg.ExistingApp, cfg.AutoAuthentication = option.ExistingApp, option.AppID == ""

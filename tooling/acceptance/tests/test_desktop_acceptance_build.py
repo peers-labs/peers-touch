@@ -20,6 +20,7 @@ from tooling.acceptance.core.errors import (
     BlockedError, EphemeralLaunchCleanupFailed, EphemeralLaunchTimeout,
 )
 from tooling.acceptance.core.execution_budget import ExecutionDeadline, deadline
+from tooling.acceptance.core.launch_context import GateProcessLauncher
 from tooling.acceptance.input_owners.native_toolchain import native_tool_observation
 from tooling.acceptance.provisioners.desktop_acceptance_build import (
     BUILD_RESOURCE,
@@ -43,16 +44,16 @@ class DesktopAcceptanceBuildTests(unittest.TestCase):
         self.tools.mkdir()
         self.git_environment = synthetic_git_environment()
         self.git_environment.pop("PT_ACCEPTANCE_PYTHON", None)
-        (self.root / ".gitignore").write_text(".local/\napps/desktop/dist/\n")
+        (self.root / ".gitignore").write_text(".local/\napps/desktop/dist/\ntooling/distribution/build/\n")
         (self.root / "Makefile").write_text(
             f"export PATH := {self.tools}:/usr/bin:/bin:$(PATH)\n"
             "acceptance-driver-build-environment:\n"
             f"\t@\"{sys.executable}\" -c "
             "'import json,os; print(json.dumps({\"path\": os.environ[\"PATH\"]}))'\n"
         )
-        (self.root / "source.txt").write_text("first source")
+        (self.root / "apps/desktop/frontend.ts").write_text("first source")
         self.git("init", "-q")
-        self.git("add", ".gitignore", "source.txt", "Makefile")
+        self.git("add", ".gitignore", "apps/desktop/frontend.ts", "Makefile")
         self.commit()
         self.frontend = """
 from pathlib import Path
@@ -61,10 +62,10 @@ state = root / '.local'
 state.mkdir(exist_ok=True)
 count = state / 'count'
 count.write_text(str(int(count.read_text()) + 1 if count.exists() else 1))
-(state / 'compiler-binary').write_bytes((root / 'source.txt').read_bytes())
+(state / 'compiler-binary').write_bytes((root / 'apps/desktop/frontend.ts').read_bytes())
 dist = root / 'apps/desktop/dist'
 dist.mkdir(parents=True, exist_ok=True)
-(dist / 'index.html').write_bytes((root / 'source.txt').read_bytes())
+(dist / 'index.html').write_bytes((root / 'apps/desktop/frontend.ts').read_bytes())
 """
         self.bundle = """
 import plistlib, shutil
@@ -75,6 +76,7 @@ if app.exists():
     shutil.rmtree(app)
 (app / 'Contents/MacOS').mkdir(parents=True)
 (app / 'Contents/Resources/cua-driver').mkdir(parents=True)
+(app / 'Contents/Resources/native-runtime').mkdir(parents=True)
 with (app / 'Contents/Info.plist').open('wb') as stream:
     plistlib.dump({
         'CFBundleIdentifier': 'com.peers.touch.desktop.dev2',
@@ -83,6 +85,10 @@ with (app / 'Contents/Info.plist').open('wb') as stream:
 shutil.copyfile(root / '.local/compiler-binary', app / 'Contents/MacOS/actual-executable')
 (app / 'Contents/MacOS/actual-executable').chmod(0o755)
 (app / 'Contents/Resources/cua-driver/worker').write_bytes(b'original-worker')
+shutil.copy2(
+    root / 'tooling/distribution/build/native-runtime/linux-amd64/native-cli-runtime',
+    app / 'Contents/Resources/native-runtime/native-cli-runtime',
+)
 print('Bundling Observed Name.app (' + str(app) + ')', file=sys.stderr)
 """
         self.tool("pnpm", "if 'bundle' in sys.argv:\n"
@@ -122,6 +128,23 @@ print(json.dumps({
         )
 
     def tool(self, name: str, body: str, version: str = "1.0") -> None:
+        if name == "node":
+            body = """
+import json
+from pathlib import Path
+if '--eval' in sys.argv:
+    helper = (Path(ROOT) / 'tooling/distribution/build/native-runtime/linux-amd64/native-cli-runtime').resolve()
+    helper.parent.mkdir(parents=True, exist_ok=True)
+    material = Path(ROOT) / '.local/native-input'
+    helper.write_bytes(material.read_bytes() if material.exists() else b'original-native-helper')
+    helper.chmod(0o755)
+    print(json.dumps({
+        'output': str(helper), 'os': 'linux', 'arch': 'amd64',
+        'resources': {'../../../tooling/distribution/build/native-runtime/linux-amd64/native-cli-runtime':
+                      'native-runtime/native-cli-runtime'},
+    }))
+    raise SystemExit(0)
+""" + body
         path = self.tools / name
         path.write_text(
             f"#!{sys.executable}\nimport sys\n"
@@ -134,6 +157,24 @@ print(json.dumps({
 
     def count(self) -> int:
         return int((self.root / ".local/count").read_text())
+
+    def test_native_helper_target_bytes_and_bundle_map_participate_in_identity(self) -> None:
+        build = DesktopAcceptanceBuild(self.root)
+        build.ensure()
+        identity = build.observation["identity"]
+        helper = identity["nativeRuntimeHelper"]
+        helper_path = Path(helper["output"])
+        self.assertEqual(build.environment["PT_NATIVE_RUNTIME_HELPER"], str(helper_path))
+        self.assertEqual(helper["sha256"], file_digest(helper_path))
+        self.assertEqual(identity["localInputs"][str(helper_path)], helper["sha256"])
+        self.assertEqual(json.loads(identity["tauriConfig"])["bundle"]["resources"], helper["resources"])
+        build.ensure()
+        self.assertEqual(self.count(), 1)
+        (self.root / ".local/native-input").write_bytes(b"changed original helper")
+        build.ensure()
+        self.assertEqual(self.count(), 1)
+        self.assertEqual(build.observation["frontendReuse"], "VERIFIED_STAGE")
+        self.assertNotEqual(build.observation["identity"]["nativeRuntimeHelper"]["sha256"], helper["sha256"])
 
     def test_macos_bundle_publication_and_closed_warm_reuse(self) -> None:
         prefix = "tooling.acceptance.provisioners.desktop_acceptance_build"
@@ -254,7 +295,8 @@ print(json.dumps({
         rebuilt = DesktopAcceptanceBuild(self.root)
         rebuilt.ensure()
         self.assertEqual(rebuilt.observation["reuse"], "COLD_BUILD")
-        self.assertEqual(self.count(), 2)
+        self.assertEqual(self.count(), 1)
+        self.assertEqual(rebuilt.observation["frontendReuse"], "VERIFIED_STAGE")
 
     def test_default_budget_covers_cold_build_and_complete_input_rechecks(self) -> None:
         build = DesktopAcceptanceBuild(self.root)
@@ -336,12 +378,12 @@ print(json.dumps({
                 self.assertEqual(first.observation["reuse"], "VERIFIED_BUILD")
                 installed["rust"] = {"bytes": "compiler2"}
                 first.ensure()
-                self.assertEqual(self.count(), 2)
-                self.assertEqual(first.observation["frontendReuse"], "BUILT_STAGE")
+                self.assertEqual(self.count(), 1)
+                self.assertEqual(first.observation["frontendReuse"], "VERIFIED_STAGE")
                 installed["sdk"] = {"bytes": "sdk2"}
                 first.ensure()
-                self.assertEqual(self.count(), 3)
-                self.assertEqual(first.observation["frontendReuse"], "BUILT_STAGE")
+                self.assertEqual(self.count(), 1)
+                self.assertEqual(first.observation["frontendReuse"], "VERIFIED_STAGE")
             compiler.assert_called()
             self.assertTrue(observed_environments)
             self.assertTrue(all(
@@ -372,8 +414,8 @@ print(json.dumps({
             try:
                 with patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(configuration)}):
                     fixture.setUp()
-                    (fixture.root / "source.txt").write_text("next synthetic source")
-                    fixture.git("add", "source.txt")
+                    (fixture.root / "apps/desktop/frontend.ts").write_text("next synthetic source")
+                    fixture.git("add", "apps/desktop/frontend.ts")
                     fixture.commit()
                     self.assertFalse(marker.exists())
                     self.assertFalse(trace.exists())
@@ -401,7 +443,7 @@ print(json.dumps({
         self.assertEqual(binary.read_bytes(), b"first source")
         self.assertEqual(self.count(), 1)
 
-        (self.root / "source.txt").write_text("next source")
+        (self.root / "apps/desktop/frontend.ts").write_text("next source")
         dirty = DesktopAcceptanceBuild(self.root)
         dirty.ensure()
         self.assertEqual(binary.read_bytes(), b"next source")
@@ -410,7 +452,7 @@ print(json.dumps({
         warm_dirty.ensure()
         self.assertEqual(warm_dirty.observation["reuse"], "VERIFIED_BUILD")
         self.assertEqual(self.count(), 2)
-        self.git("add", "source.txt")
+        self.git("add", "apps/desktop/frontend.ts")
         self.commit()
         DesktopAcceptanceBuild(self.root).ensure()
         self.assertEqual(binary.read_bytes(), b"next source")
@@ -418,12 +460,12 @@ print(json.dumps({
 
         with patch.dict(os.environ, {"RUSTFLAGS": "--cfg synthetic"}):
             DesktopAcceptanceBuild(self.root).ensure()
-            self.assertEqual(self.count(), 4)
+            self.assertEqual(self.count(), 3)
             DesktopAcceptanceBuild(self.root).ensure()
-            self.assertEqual(self.count(), 4)
+            self.assertEqual(self.count(), 3)
             self.tool("node", "print('{\"inputs\": {}, \"externalSources\": []}')\n", version="2.0")
             DesktopAcceptanceBuild(self.root).ensure()
-            self.assertEqual(self.count(), 5)
+            self.assertEqual(self.count(), 4)
         receipt = json.loads((cold.state / "receipt.json").read_text())
         self.assertEqual(receipt["identity"]["workspaceDigest"], "clean")
         self.assertNotIn("RUSTFLAGS", json.dumps(receipt))
@@ -456,6 +498,30 @@ print(json.dumps({
         rebuilt.ensure()
         self.assertEqual(rebuilt.observation["frontendReuse"], "BUILT_STAGE")
         self.assertEqual(self.count(), 2)
+
+    def test_same_head_native_and_docs_changes_reuse_frontend_but_not_binary(self) -> None:
+        build = DesktopAcceptanceBuild(self.root)
+        build.ensure()
+        native = self.root / "apps/desktop/src-tauri/src"
+        native.mkdir()
+        (native / "lib.rs").write_text("native edit")
+        build.ensure()
+        self.assertEqual(build.observation["reuse"], "COLD_BUILD")
+        self.assertEqual(build.observation["frontendReuse"], "VERIFIED_STAGE")
+        self.assertEqual(self.count(), 1)
+        (self.root / "docs").mkdir()
+        (self.root / "docs/change.md").write_text("documentation edit")
+        build.ensure()
+        self.assertEqual(build.observation["frontendReuse"], "VERIFIED_STAGE")
+        self.assertEqual(self.count(), 1)
+        self.git("add", ".")
+        self.commit()
+        build.environment.pop("PT_BUILD_SOURCE_COMMIT", None)
+        build.ensure()
+        self.assertEqual(build.observation["frontendReuse"], "BUILT_STAGE")
+        self.assertEqual(self.count(), 2)
+        self.assertEqual(build.observation["identity"]["frontend"]["commit"],
+                         build.observation["identity"]["commit"])
 
     def test_completed_frontend_survives_input_recheck_deadline_and_is_requalified(self) -> None:
         failed = DesktopAcceptanceBuild(self.root)
@@ -502,7 +568,7 @@ print(json.dumps({
                     with self.assertRaises(ExecutionDeadline):
                         failed.ensure()
                 if boundary == "source":
-                    (self.root / "source.txt").write_text("changed candidate")
+                    (self.root / "apps/desktop/frontend.ts").write_text("changed candidate")
                 elif boundary == "tool":
                     self.tool("node", "print('{\"inputs\": {}, \"externalSources\": []}')\n", version="changed")
                 else:
@@ -514,9 +580,9 @@ print(json.dumps({
                 self.assertEqual(rebuilt.observation["frontendReuse"], "BUILT_STAGE")
 
     def test_staged_untracked_and_build_time_source_drift_are_bound(self) -> None:
-        (self.root / "source.txt").write_text("staged source")
-        self.git("add", "source.txt")
-        extra = self.root / "new-source.txt"
+        (self.root / "apps/desktop/frontend.ts").write_text("staged source")
+        self.git("add", "apps/desktop/frontend.ts")
+        extra = self.root / "apps/desktop/new-source.ts"
         extra.write_text("new source")
         first = DesktopAcceptanceBuild(self.root)
         first.ensure()
@@ -526,7 +592,7 @@ print(json.dumps({
         changed.ensure()
         self.assertNotEqual(changed.observation["source"]["workspaceDigest"], original_digest)
         self.assertEqual(self.count(), 2)
-        self.tool("pnpm", self.frontend + "\n(root / 'source.txt').write_text('concurrent drift')\n")
+        self.tool("pnpm", self.frontend + "\n(root / 'apps/desktop/frontend.ts').write_text('concurrent drift')\n")
         with self.assertRaisesRegex(BlockedError, "changed during build"):
             DesktopAcceptanceBuild(self.root).ensure()
         self.assertFalse((first.state / "receipt.json").exists())
@@ -633,7 +699,8 @@ print(json.dumps({
             invalidated = DesktopAcceptanceBuild(self.root)
             invalidated.ensure()
             self.assertEqual(invalidated.observation["reuse"], "COLD_BUILD")
-            self.assertEqual(self.count(), 2)
+            self.assertEqual(self.count(), 1)
+            self.assertEqual(invalidated.observation["frontendReuse"], "VERIFIED_STAGE")
 
     def test_outer_gate_cancellation_preserves_typed_deadline_and_owner_diagnostic(self) -> None:
         self.tool("pnpm", "import time\ntime.sleep(30)\n")
@@ -649,6 +716,12 @@ print(json.dumps({
         self.assertFalse((build.state / "receipt.json").exists())
 
     def test_public_deadline_covers_synchronous_verification_and_commit(self) -> None:
+        # Qualify this fixture's immutable tool/source inputs once. The normal
+        # case still measures all real identity passes; the remaining cases
+        # measure their actual filesystem boundary within the same short limit.
+        input_owner = DesktopAcceptanceBuild(self.root)
+        input_owner._ends = time.monotonic() + input_owner.timeout
+        qualified_identity = input_owner._identity()
         for boundary in (
             "normal", "warm-read", "output-read", "binary-copy", "receipt", "outer", "observation",
         ):
@@ -658,6 +731,7 @@ print(json.dumps({
                         130 if boundary == "normal" else 8 if boundary == "outer" else 3
                     ),
                 )
+                build.environment = dict(input_owner.environment)
                 if build.state.exists():
                     shutil.rmtree(build.state)
                 retained_receipt = None
@@ -710,6 +784,10 @@ print(json.dumps({
 
                 outer = ExecutionDeadline("synthetic", "receipt-commit", "work")
                 with ExitStack() as stack:
+                    if boundary != "normal":
+                        stack.enter_context(patch.object(
+                            build, "_identity", return_value=qualified_identity,
+                        ))
                     stack.enter_context(patch.object(Path, "read_text", new=read))
                     stack.enter_context(patch.object(Path, "open", new=open_file))
                     stack.enter_context(patch.object(shutil, "copyfile", new=copy))
@@ -722,7 +800,13 @@ print(json.dumps({
                     expected_error = ExecutionDeadline if boundary == "outer" else BlockedError
                     with self.assertRaises(expected_error) as caught:
                         build.ensure()
-                self.assertEqual(len(delayed), 1)
+                self.assertEqual(len(delayed), 1, {
+                    "boundary": boundary,
+                    "stage": build.observation.get("stage"),
+                    "errorType": build.observation.get("errorType"),
+                    "durationSeconds": build.observation.get("durationSeconds"),
+                    "error": str(caught.exception),
+                })
                 self.assertEqual(build.observation["status"], "FAILED")
                 self.assertEqual(caught.exception.resource, BUILD_RESOURCE)
                 self.assertIsNotNone(caught.exception.diagnostic)
@@ -749,6 +833,78 @@ print(json.dumps({
             with self.assertRaisesRegex(BlockedError, "lock timed out"):
                 build.ensure()
         self.assertFalse((self.root / ".local/count").exists())
+
+
+class DesktopAcceptanceBuildCancellationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory(prefix="peers-build-cleanup-")
+        self.addCleanup(temporary.cleanup)
+        self.build = DesktopAcceptanceBuild(Path(temporary.name))
+        self.build._attempt = self.build.root / ".local/attempt"
+        self.build._attempt.mkdir(parents=True)
+        self.launcher = GateProcessLauncher(
+            cwd=str(self.build.root), environment=self.build.environment,
+            termination_timeout_seconds=1.0,
+        )
+        self.addCleanup(self.launcher.cleanup)
+
+    def test_nested_deadline_preserves_original_output_and_cleanup_tail(self) -> None:
+        self.build._ends = time.monotonic() + 0.8
+        cancellation = ExecutionDeadline("synthetic", "outer-operation", "work")
+        cleanup_ends = []
+        original_deadline = self.launcher._cleanup_deadline
+
+        def record_deadline() -> float:
+            end = original_deadline()
+            cleanup_ends.append(end)
+            return end
+
+        child = (
+            "import signal,time,sys;"
+            "signal.signal(signal.SIGTERM,signal.SIG_IGN);"
+            "print('synthetic compiler output',flush=True);"
+            "print('synthetic compiler diagnostic',file=sys.stderr,flush=True);"
+            "time.sleep(30)"
+        )
+        with patch(
+            "tooling.acceptance.provisioners.desktop_acceptance_build.GateProcessLauncher",
+            return_value=self.launcher,
+        ), patch.object(
+            self.launcher, "_cleanup_deadline", side_effect=record_deadline,
+        ), self.assertRaises(ExecutionDeadline) as caught:
+            with deadline(1.0, cancellation):
+                self.build._run((sys.executable, "-c", child), stage="frontend")
+        self.assertIs(caught.exception, cancellation)
+        self.assertEqual(
+            (self.build._attempt / "frontend-stdout.log").read_text(),
+            "synthetic compiler output\n",
+        )
+        self.assertEqual(
+            (self.build._attempt / "frontend-stderr.log").read_text(),
+            "synthetic compiler diagnostic\n",
+        )
+        self.assertGreaterEqual(len(cleanup_ends), 2)
+        self.assertEqual(len(set(cleanup_ends)), 1)
+        self.assertIsNone(self.launcher._process)
+        self.assertIsNone(self.launcher._communication)
+
+    def test_caller_cleanup_failure_remains_original_typed_error(self) -> None:
+        self.build._ends = time.monotonic() + 1.0
+        failure = EphemeralLaunchCleanupFailed(
+            "synthetic child extinction unconfirmed", operation="gate_process",
+        )
+        with patch(
+            "tooling.acceptance.provisioners.desktop_acceptance_build.GateProcessLauncher",
+            return_value=self.launcher,
+        ), patch.object(
+            self.launcher, "run", return_value=subprocess.CompletedProcess(
+                ("synthetic",), 0, "", "",
+            ),
+        ), patch.object(
+            self.launcher, "cleanup", side_effect=failure,
+        ), self.assertRaises(EphemeralLaunchCleanupFailed) as caught:
+            self.build._run(("synthetic",), stage="frontend")
+        self.assertIs(caught.exception, failure)
 
 
 if __name__ == "__main__":

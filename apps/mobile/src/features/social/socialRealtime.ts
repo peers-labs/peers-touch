@@ -38,7 +38,13 @@ export async function startRealtimeStream(
   let settled = false;
 
   const consume = (event: StationRealtimeEvent) => {
+    if (event.purpose !== 'social') return;
     if (streamId === null) {
+      if (pending.length >= 64) {
+        settled = true;
+        rejectCompletion(new Error('mobile.social.realtimeBufferExceeded'));
+        return;
+      }
       pending.push(event);
       return;
     }

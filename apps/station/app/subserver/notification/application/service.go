@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -18,6 +19,7 @@ var (
 	ErrEmptyPreferenceMutation     = errors.New("notification preference mutation is empty")
 	ErrInvalidPreferenceCategory   = errors.New("notification preference category is invalid")
 	ErrDuplicatePreferenceCategory = errors.New("notification preference category is duplicated")
+	ErrPreferenceCommandInvalid    = errors.New("notification preference command identity is invalid")
 	ErrPushRequestInvalid          = errors.New("push registration request is invalid")
 	ErrPushDeviceMismatch          = errors.New("push registration device does not match authenticated device")
 	ErrPushCredentialUnavailable   = errors.New("push credential protection is unavailable")
@@ -25,6 +27,7 @@ var (
 
 type Repository interface {
 	Create(n domain.Notification) (domain.Notification, error)
+	CreateOnce(ctx context.Context, n domain.Notification) (*domain.Notification, error)
 	List(recipientPTID string, category, status int32, cursor string, limit int) ([]domain.Notification, error)
 	CountByRecipient(recipientPTID string, category, status int32) (int, error)
 	MarkRead(recipientPTID string, notifIDs []string) (int, error)
@@ -32,9 +35,17 @@ type Repository interface {
 	Delete(recipientPTID string, notifIDs []string) (int, error)
 	GetUnreadCounts(recipientPTID string) (domain.UnreadCounts, error)
 	GetPreferencesSnapshot(actorPTID string) (domain.NotificationPreferencesSnapshot, error)
+	GetPreferencesSnapshotContext(context.Context, string) (domain.NotificationPreferencesSnapshot, error)
 	GetPreference(actorPTID string, category int32) (*domain.NotificationPreference, error)
 	UpdatePreferences(
 		actorPTID string,
+		observedRevision uint64,
+		updates []domain.NotificationPreferencePatch,
+	) (domain.NotificationPreferencesUpdateResult, error)
+	UpdatePreferencesCommand(
+		ctx context.Context,
+		actorPTID, key string,
+		requestSHA256 []byte,
 		observedRevision uint64,
 		updates []domain.NotificationPreferencePatch,
 	) (domain.NotificationPreferencesUpdateResult, error)
@@ -48,6 +59,16 @@ type Repository interface {
 		requestSHA256 []byte,
 	) (domain.UnregisterPushDeviceResult, error)
 	ListPushRegistrations(actorPTID string) ([]domain.PushRegistration, error)
+}
+
+// ProduceSystemOnce derives a durable service notification from an already
+// committed source occurrence. The original notification owner handles
+// idempotency, preferences and unread counters, including self-owned tasks.
+func (s *Service) ProduceSystemOnce(ctx context.Context, n domain.Notification) (*domain.Notification, error) {
+	if !strings.HasPrefix(n.RecipientPTID, "ptid:") || n.IdempotencyKey == "" || n.TargetID == "" {
+		return nil, errors.New("service notification requires recipient, target and source occurrence")
+	}
+	return s.repo.CreateOnce(ctx, n)
 }
 
 type PushCredentialProtector interface {
@@ -151,28 +172,75 @@ func (s *Service) GetPreferences(actorPTID string) (domain.NotificationPreferenc
 	return s.repo.GetPreferencesSnapshot(actorPTID)
 }
 
+func (s *Service) GetPreferencesContext(ctx context.Context, actorPTID string) (domain.NotificationPreferencesSnapshot, error) {
+	return s.repo.GetPreferencesSnapshotContext(ctx, actorPTID)
+}
+
 func (s *Service) UpdatePreferences(
 	actorPTID string,
 	observedRevision uint64,
 	updates []domain.NotificationPreferencePatch,
 ) (domain.NotificationPreferencesUpdateResult, error) {
+	if err := validatePreferenceUpdates(observedRevision, updates); err != nil {
+		return domain.NotificationPreferencesUpdateResult{}, err
+	}
+	return s.repo.UpdatePreferences(actorPTID, observedRevision, updates)
+}
+
+// The original preference owner supplies the external idempotency boundary.
+// Empty keys retain the ordinary CAS update contract.
+func (s *Service) UpdatePreferencesCommand(
+	ctx context.Context, actorPTID, key string, observedRevision uint64,
+	updates []domain.NotificationPreferencePatch,
+) (domain.NotificationPreferencesUpdateResult, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.NotificationPreferencesUpdateResult{}, err
+	}
+	if key == "" {
+		return s.UpdatePreferences(actorPTID, observedRevision, updates)
+	}
+	if !validBoundedValue(actorPTID, 255) || !validBoundedValue(key, 200) {
+		return domain.NotificationPreferencesUpdateResult{}, ErrPreferenceCommandInvalid
+	}
+	if err := validatePreferenceUpdates(observedRevision, updates); err != nil {
+		return domain.NotificationPreferencesUpdateResult{}, err
+	}
+	canonical := appendLengthPrefixed(nil, []byte("notification-preferences/v1"))
+	canonical = appendLengthPrefixed(canonical, []byte(actorPTID))
+	canonical = appendLengthPrefixed(canonical, []byte(key))
+	canonical = appendUint64(canonical, observedRevision)
+	for _, update := range updates {
+		canonical = appendUint64(canonical, uint64(update.Category))
+		for _, flag := range []bool{update.Enabled, update.PushEnabled, update.SoundEnabled} {
+			value := byte(0)
+			if flag {
+				value = 1
+			}
+			canonical = append(canonical, value)
+		}
+	}
+	digest := sha256.Sum256(canonical)
+	return s.repo.UpdatePreferencesCommand(ctx, actorPTID, key, digest[:], observedRevision, updates)
+}
+
+func validatePreferenceUpdates(observedRevision uint64, updates []domain.NotificationPreferencePatch) error {
 	if observedRevision == 0 {
-		return domain.NotificationPreferencesUpdateResult{}, ErrPreferenceRevisionRequired
+		return ErrPreferenceRevisionRequired
 	}
 	if len(updates) == 0 {
-		return domain.NotificationPreferencesUpdateResult{}, ErrEmptyPreferenceMutation
+		return ErrEmptyPreferenceMutation
 	}
 	categories := make(map[int32]struct{}, len(updates))
 	for _, update := range updates {
 		if update.Category < domain.CategorySocial || update.Category > domain.CategoryTask {
-			return domain.NotificationPreferencesUpdateResult{}, ErrInvalidPreferenceCategory
+			return ErrInvalidPreferenceCategory
 		}
 		if _, exists := categories[update.Category]; exists {
-			return domain.NotificationPreferencesUpdateResult{}, ErrDuplicatePreferenceCategory
+			return ErrDuplicatePreferenceCategory
 		}
 		categories[update.Category] = struct{}{}
 	}
-	return s.repo.UpdatePreferences(actorPTID, observedRevision, updates)
+	return nil
 }
 
 func (s *Service) RegisterPush(

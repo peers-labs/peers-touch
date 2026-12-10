@@ -9,6 +9,8 @@ struct NativeFileActionArgs: Decodable {
   let localPath: String
   let mimeType: String
   let deadlineMs: UInt64
+  let capabilitySequence: UInt64?
+  let capabilityControl: UInt64?
 }
 
 struct NativeFileActionCancellationArgs: Decodable {
@@ -27,6 +29,7 @@ final class NativeFileActions: NSObject, QLPreviewControllerDataSource,
   QLPreviewControllerDelegate, UIDocumentPickerDelegate,
   UIDocumentInteractionControllerDelegate, UIAdaptivePresentationControllerDelegate
 {
+  private let capabilityLive: (UInt64) -> Bool
   private var active: (args: NativeFileActionArgs, invoke: Invoke)?
   private var fileURL: URL?
   private weak var presenter: UIViewController?
@@ -36,6 +39,11 @@ final class NativeFileActions: NSObject, QLPreviewControllerDataSource,
   private var resolved = false
   private var cancellations: [String: UInt64] = [:]
   private var cancelledAllAt: UInt64 = 0
+
+  init(capabilityLive: @escaping (UInt64) -> Bool) {
+    self.capabilityLive = capabilityLive
+    super.init()
+  }
 
   func execute(_ args: NativeFileActionArgs, invoke: Invoke, presenter: UIViewController?) {
     dispatchPrecondition(condition: .onQueue(.main))
@@ -64,7 +72,7 @@ final class NativeFileActions: NSObject, QLPreviewControllerDataSource,
         url.path.hasPrefix($0.standardizedFileURL.resolvingSymlinksInPath().path + "/")
       }), url.pathComponents.contains("peers-touch-file-handoff"),
       FileManager.default.fileExists(atPath: url.path),
-      ["preview", "open_external", "save_copy"].contains(args.kind)
+      ["preview", "open_external", "save_copy", "share"].contains(args.kind)
     else {
       invoke.resolve(NativeFileActionResponse(
         requestId: args.requestId, state: "failed", reason: "file_action_invalid"
@@ -76,12 +84,32 @@ final class NativeFileActions: NSObject, QLPreviewControllerDataSource,
     fileURL = url
     self.presenter = presenter
     let timeout = DispatchWorkItem { [weak self] in
-      self?.finish("cancelled", reason: "file_action_expired", dismiss: true)
+      guard let self = self, self.active?.args.requestId == args.requestId,
+        self.active?.args.capabilityControl == args.capabilityControl else { return }
+      self.finish("cancelled", reason: "file_action_expired", dismiss: true)
     }
     timer = timeout
     DispatchQueue.main.asyncAfter(deadline: .now() + Double(args.deadlineMs - now) / 1000, execute: timeout)
+    observeControl(args)
 
     switch args.kind {
+    case "share":
+      let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+      share.completionWithItemsHandler = { [weak self, weak share] _, completed, _, error in
+        guard let self = self, let share = share, self.controller === share,
+          self.active?.args.requestId == args.requestId else { return }
+        if let token = args.capabilityControl, !self.capabilityLive(token) {
+          self.finish("cancelled", reason: "capability_admission_closed", dismiss: true)
+          return
+        }
+        self.finish(error != nil ? "failed" : completed ? "completed" : "cancelled",
+          reason: error != nil ? "file_share_failed" : completed ? "file_share_handed_off" : nil)
+      }
+      share.popoverPresentationController?.sourceView = presenter.view
+      share.popoverPresentationController?.sourceRect = CGRect(
+        x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+      controller = share
+      presenter.present(share, animated: true)
     case "preview":
       guard QLPreviewController.canPreview(url as NSURL) else {
         finish("unavailable", reason: "file_preview_unavailable")
@@ -115,6 +143,19 @@ final class NativeFileActions: NSObject, QLPreviewControllerDataSource,
     }
   }
 
+  private func observeControl(_ args: NativeFileActionArgs) {
+    guard let token = args.capabilityControl else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+      guard let self = self, self.active?.args.requestId == args.requestId else { return }
+      if !self.capabilityLive(token) ||
+        UInt64(Date().timeIntervalSince1970 * 1000) >= args.deadlineMs {
+        self.finish("cancelled", reason: "capability_admission_closed", dismiss: true)
+      } else {
+        self.observeControl(args)
+      }
+    }
+  }
+
   func cancel(_ requestId: String) {
     let now = UInt64(Date().timeIntervalSince1970 * 1000)
     cancellations = cancellations.filter { $0.value + 300_000 > now }
@@ -138,28 +179,34 @@ final class NativeFileActions: NSObject, QLPreviewControllerDataSource,
   }
 
   func previewControllerDidDismiss(_ controller: QLPreviewController) {
+    guard self.controller === controller else { return }
     finish("completed", reason: nil)
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    guard self.controller === controller else { return }
     finish("completed", reason: nil)
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    guard self.controller === controller else { return }
     finish("cancelled", reason: nil)
   }
 
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    guard controller === presentationController.presentedViewController else { return }
     finish("cancelled", reason: nil)
   }
 
   func documentInteractionController(
     _ controller: UIDocumentInteractionController, willBeginSendingToApplication application: String?
   ) {
+    guard documentInteraction === controller else { return }
     resolve("completed", reason: nil)
   }
 
   func documentInteractionControllerDidDismissOpenInMenu(_ controller: UIDocumentInteractionController) {
+    guard documentInteraction === controller else { return }
     finish("cancelled", reason: nil)
   }
 

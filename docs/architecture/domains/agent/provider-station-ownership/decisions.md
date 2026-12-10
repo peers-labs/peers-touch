@@ -1,54 +1,178 @@
-# Provider Station Ownership — Decisions
+# Model Provider 与 CLI Agent — Decisions
 
-Status: accepted. Owner: Agent domain. Updated: 2026-10-30.
+Status: accepted. Owner: Agent domain. Updated: 2026-12-02.
 
-## Station execution
+用户已确认以下方案：后续补齐真实能力，沿用已经统一的管理和选择入口。
+当前分支已按这些决定接入 CLI Runtime 与统一选择，并退出旧模型执行链。
+本机 Linux 原生产品 Journey 尚未完整通过；方案和源码检查不表示产品证明完成。
+既有共享管理、凭据、安装和隔离合同仍由其原文拥有。
 
-All HTTP and CLI inference executes on Station. Desktop and Mobile are
-authenticated clients. Applet one-shot inference uses Station QuickCompletion.
-Streaming inference retains the existing SSE owner.
+## 模型后端以一次调用为边界
 
-## Dashboard management
+选择：Model Backend 只要求 `Describe` 和 `Generate`；检查与发现分别可选。
+协议、身份与能力显式声明。
 
-The existing Station Dashboard is the shared configuration surface. It uses
-independent administrator sessions and delegates through Agent's management
-port. Actor JWTs cannot authorize shared mutation or CLI installation.
+理由：这是 Peers Runner 的真实调用需求。已知模型不应因缺少发现接口而不可用。
+传递 messages/tools 不等于 Provider 拥有历史或工具执行。
 
-## Explicit resource owners
+代价：Provider 不负责完整任务和原生 Agent 会话，这些需求必须由 Agent 执行 owner 承接。
 
-Provider, model and credential records name Actor or Station ownership.
-Shared Provider identity takes precedence. A denied shared record never falls
-back to the requesting Actor's same-named private record.
-Personal Providers are disabled by default and enabled through Station policy.
+## 完整 CLI Agent 由 Agent Runtime 接入
 
-## Separate revisions
+选择：Codex、Claude、OpenCode、TRAE 的原生会话、工具循环、取消和恢复归
+已有 Agent Runtime。Conversation、Turn 和持久事件仍归 Agent 服务。
+CLI Adapter 的动作和能力依据真实原生协议，不套用 Model Backend 接口。
 
-Configuration, models, policy, grants and defaults retain their appropriate
-optimistic revisions. Credential set replaces the full submitted key;
-credential deletion requires its observed version. Credential changes invalidate Provider
-snapshots. Grant replacement has a separate atomic access revision; grant
-revocation is rechecked at every dispatch and tool continuation.
+拒绝：通过 `kind=cli` 把完整 Agent 统一成单次 `Generate`，或为所有 CLI
+提前要求全套 session/tool/approval 方法。
 
-## Secret confinement
+理由：完整 CLI 有自己的循环和副作用，不能按模型调用重试或伪造统一 usage。
+当前一次 invocation 的 executor 不能替代原生会话集成。
 
-Credentials are write only in management views and encrypted at rest with the
-Station KEK envelope. Envelope authentication binds the resource and its owner.
-No consumer can retrieve shared secrets by logical ID, storage UUID, model
-selection or inference gateway.
+代价：需要具体 CLI 协议适配与事件映射。缺少 resume 或 approval 时明确暴露限制。
 
-## Shared code, private invocation
+## 完整 CLI 只有一条执行路由
 
-Station owns one managed installation per adapter and atomically activates
-verified immutable versions. Every invocation has private Actor HOME, tool
-state, cache, temporary files and workspace. Explicit environments exclude host
-login state and unrelated credentials. Directory isolation is not an OS sandbox.
+选择：沿用 `agent_providers` 的原有 record ID、Owner、Grant 和配置版本。
+统一目录返回该记录的有类型选择；完整 CLI 只由 Agent Runtime 按 `CLIAdapterID`
+执行，模型 Provider 注册表只接收单次模型调用。
 
-## Account defaults and scope
+拒绝：为 CLI 分配新记录导致授权和默认失联，或让同一完整 CLI 同时走旧
+`Generate` 包装和 Runtime。旧 backend 绑定、模型转发及 CLI 资源上下文退出
+完整 Agent 的执行链。
 
-The existing Station runtime default owns each Actor's composite Provider/model
-selection. Desktop has no app-global model registry. All async projections and
-mutation effects validate the initiating Session or administrator epoch.
+理由：统一入口必须指向同一资源身份和一个实际执行 Owner。
 
-Detailed contracts: [Control Plane](../provider-control-plane.md),
-[Managed CLI](../provider-managed-cli-install.md), [Design](design.md),
-[Data Model](data-model.md).
+代价：旧配置、默认、Grant 和绑定需要保留身份的转换；不能无损映射的限制
+明确拒绝。原生登录与模型连接需由提供方配置，不继承平台的模型转发路径。
+
+## 分类跟随责任
+
+选择：只包装一次模型调用的 CLI 可以是 Model Backend。
+
+理由：HTTP 与子进程是传输方式，不能单独决定模型或 Agent 归属。
+
+代价：注册前需明确调用语义，不能仅凭 executable 或 adapter 名称分类。
+
+## 执行合同分开，共用既有管理
+
+选择：模型连接与 CLI Agent 有各自管理对象，继续使用既有 Dashboard、
+资源授权、安装和进程治理。内部模型配置和账号归 CLI 提供方。
+
+拒绝：为 CLI Agent 新建平行凭据库、授权平台、安装器或 session 数据库；
+为“统一”建立一个塞满两类功能的大接口。
+
+理由：管理机制相同不代表执行语义相同。业务职责分开，不复制管理底座。
+
+代价：管理服务需要提供明确的对象投影；物理表与路由调整按实际接入需求决定。
+
+## CLI 提供方管理内部模型连接
+
+选择：内部 HTTP endpoint、协议、模型目录和账号由 CLI 提供方管理；
+Peers 只管理执行器准入、资源授权和运行生命周期。
+
+拒绝：在 Agent Runtime 增加 CLI → HTTP Provider 绑定、凭据投影与模型转发。
+
+理由：提供方已有原生连接能力，平台无须接管其内部模型调用。
+
+代价：CLI 内部模型访问不受 Peers HTTP Provider 的逐请求治理；
+预算和限制只能按提供方实际提供的能力与外部运行约束执行，不能伪造控制保证。
+后台 Review 已于 2026-12-03 确认按整次 CLI 任务扣一次共享辅助预算，
+保留 120 秒期限与最多八次 Memory/Skill 调用；HTTP Review 仍按每次模型调用
+扣预算。CLI 内部模型调用次数不作为 Station 已控制或已计量的事实。
+
+## 配置分开，使用统一
+
+选择：模型连接和 CLI Agent 分别配置，Agent 会话消费一个有类型的执行目录、
+一个选择器与一条时间线。默认沿现有默认 Owner 扩展，会话覆盖归 Conversation。
+
+理由：两类配置管理的是不同对象，用户执行任务时需要相同的选择和过程反馈。
+统一的是读投影与事件语义，具体执行合同仍按真实责任区分。
+
+拒绝：两个会话选择器、两份默认库、将 CLI 模型冒充 HTTP 模型，或切换后复用
+不同执行器的原生 session。
+
+代价：需要有类型的稳定身份和逐事件映射。切换只影响下一 Turn，
+缺少原生恢复、审批或 usage 时必须显示实际限制。
+
+## 会话绑定归 Conversation，按执行器保存
+
+选择：扩展现有 Conversation binding，保存当前执行选择及按 record ID、目标和
+配置版本区分的原生绑定槽。切到 B 时保留 A；切回 A 时重新校验并以新 epoch 激活
+原生会话。epoch 与原生 session ID 分别表达事件归属和恢复身份。
+
+拒绝：一个句柄供多个执行器共用；切换覆盖唯一句柄后仍宣称可以恢复 A；
+为绑定建立独立 CLI session 平台。
+
+理由：选择变化、原生会话保留和旧事件拒绝需要由同一 Conversation Owner 协调。
+
+代价：绑定需独立失效和定向清理，过期回收不得触碰当前运行。
+
+## Agent Hooks 使用同一生命周期合同
+
+选择：Agent 领域管理规则、全局继承、Agent 选择及运行记录；Turn 固定规则版本。
+事件与时点遵守 [Design 的事件表](design.md#事件与触发时机)；执行器接入同一合同，
+每个动作只有一个执行位置。会话开始/关闭与每轮输入分别触发；正常结束先经过
+`Stop` 判定，强制取消沿原有终态合同处理。成果检查仍归 Artifact Owner。
+
+理由：Hook 描述 Agent 生命周期。工具前判定作用于未执行的调用，工具后事件
+保留已发生的事实，停止判定控制是否继续原 Turn。这些语义由 Agent 统一定义。
+
+拒绝：为执行方式建立不同事件表；每轮重复触发会话开始或关闭；在提交完成状态后
+才询问能否停止；从事件重放触发动作；静默跳过必需阻断规则；在结果未知时自动
+重试有副作用的通知。
+
+代价：需要逐执行器检查真实支持范围，记录未执行、超时、取消和结果未知。
+统一不承诺所有 CLI 支持全部事件，也不承诺远端副作用绝对 exactly-once。
+
+## 资源由原 Owner 拥有，提供方负责原生接入
+
+选择：Turn 消费既有资源快照；项目规则保留原文件，Skills 交付完整选定版本，
+提供方负责原生格式、loader 与真实能力回执。
+
+拒绝：新建资源系统、覆盖项目 `AGENTS.md`、把所有 Skill 只拼成 prompt，
+或复制资源后默认获得其脚本/网络/写权限。
+
+理由：资源内容、版本、执行位置和授权已有 Owner，原生适配不能改变真源。
+
+代价：每个提供方需明确资源支持范围；不能满足必需资源时拒绝运行，
+无法回读载入结果时不能宣称资源实际采用。
+
+## 资源准备不要求预先取得原生会话
+
+选择：提交输入前固定 Turn/epoch、核对授权与必需资源、准备原生输入和文件投影。
+原生 session ID 按实际协议返回时点补入绑定；预建会话能力可选。
+
+拒绝：把“先拿到原生 session 回执”作为所有 CLI 的必需前置，或把文件复制
+成功记为原生载入成功。
+
+理由：部分协议在启动并接收输入后才发出会话事件，资源准备与会话创建有不同
+时点和证明。没有原生会话能力的执行仍由 Turn 身份关联。
+
+代价：待建立绑定需要容纳空 ID，迟到或重复回执必须按冻结身份校验。
+
+## 成果接入现有版本链
+
+选择：CLI 提供方返回真实输出引用，Runtime 通过资源 Owner 取得内容，
+现有 Artifact Owner 负责版本、查看、反馈、检查和接受。
+
+拒绝：新建 CLI 成果库、把普通文件变化全部当成果或以 stdout 文字证明产物存在。
+
+理由：用户需要长期可查看、可修订和可再次引用的同一成果，执行器只是来源。
+
+代价：回收和依赖版本绑定需要实际字节；不可读时必须保留未回收状态，
+多类型 reader 只承诺已有和经验证支持的能力。
+
+## 保留真实失败与恢复语义
+
+选择：CLI 失败保留已发生的事件与副作用，不自动重试整个 Turn；恢复失败
+不静默新建原生会话。取消和关闭回收所拥有的进程、daemon、请求与临时资源，
+可恢复状态按真实协议保留。
+
+理由：模型调用的重试规则不能直接扩展到可能已经写文件、执行命令的任务。
+
+代价：调用方需区分恢复、重试单步和显式新会话，并向用户展示实际限制。
+
+详细合同见 [Design](design.md)、[Data Model](data-model.md)、
+[Integration](integration.md)、[Control Plane](../provider-control-plane.md) 和
+[Managed CLI](../provider-managed-cli-install.md)。

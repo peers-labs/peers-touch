@@ -45,7 +45,9 @@ fn main() {
         writeln!(output, "cargo:rerun-if-changed={proto}")
             .expect("failed to emit Cargo rerun directive");
     }
-    prost_build::compile_protos(&protos, &[proto_root])
+    prost_build::Config::new()
+        .extern_path(".peers_touch.model.agent.v1", "::client_capability_core::proto")
+        .compile_protos(&protos, &[proto_root])
         .expect("failed to compile Mobile Rust proto contracts");
 }
 

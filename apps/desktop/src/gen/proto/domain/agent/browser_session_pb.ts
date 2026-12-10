@@ -6,13 +6,15 @@ import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2"
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { ClientCapabilityCommandProof } from "./agent_pb";
+import { file_domain_agent_agent } from "./agent_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file domain/agent/browser_session.proto.
  */
 export const file_domain_agent_browser_session: GenFile = /*@__PURE__*/
-  fileDesc("CiJkb21haW4vYWdlbnQvYnJvd3Nlcl9zZXNzaW9uLnByb3RvEhpwZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MSJMCgpCcm93c2VyVGFiEg4KBnRhYl9pZBgBIAEoCRISCgpnZW5lcmF0aW9uGAIgASgEEgsKA3VybBgDIAEoCRINCgV0aXRsZRgEIAEoCSJ4Cg5Ccm93c2VySGFuZG9mZhISCgpyZXF1ZXN0X2lkGAEgASgJEg8KB3R1cm5faWQYAiABKAkSEgoKYXR0ZW1wdF9pZBgDIAEoCRIOCgZ0YWJfaWQYBCABKAkSDgoGb3JpZ2luGAUgASgJEg0KBXN0YXRlGAYgASgJItsDCg5Ccm93c2VyU2Vzc2lvbhISCgpzZXNzaW9uX2lkGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRIPCgd0dXJuX2lkGAMgASgJEhEKCWRldmljZV9pZBgEIAEoCRIOCgZlbmdpbmUYBSABKAkSQAoGc3RhdHVzGAYgASgOMjAucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQnJvd3NlclNlc3Npb25TdGF0dXMSPgoFbGVhc2UYByABKA4yLy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ccm93c2VyQ29udHJvbExlYXNlEjQKBHRhYnMYCCADKAsyJi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ccm93c2VyVGFiEi4KCmNyZWF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1sZWFzZV92ZXJzaW9uGAsgASgEEjsKB2hhbmRvZmYYDCABKAsyKi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ccm93c2VySGFuZG9mZiJ+ChtDcmVhdGVCcm93c2VyU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSDwoHdHVybl9pZBgDIAEoCRIRCglkZXZpY2VfaWQYBCABKAkSDgoGZW5naW5lGAUgASgJIlsKHENyZWF0ZUJyb3dzZXJTZXNzaW9uUmVzcG9uc2USOwoHc2Vzc2lvbhgBIAEoCzIqLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJTZXNzaW9uIu0CChtVcGRhdGVCcm93c2VyU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRJACgZzdGF0dXMYAiABKA4yMC5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ccm93c2VyU2Vzc2lvblN0YXR1cxI+CgVsZWFzZRgDIAEoDjIvLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJDb250cm9sTGVhc2USNAoEdGFicxgEIAMoCzImLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJUYWISHgoWZXhwZWN0ZWRfbGVhc2VfdmVyc2lvbhgFIAEoBBIWCg5jb250cm9sX2FjdGlvbhgGIAEoCRIaChJoYW5kb2ZmX3JlcXVlc3RfaWQYByABKAkSDgoGdGFiX2lkGAggASgJEh4KFnJlcGxhY2VtZW50X3Nlc3Npb25faWQYCSABKAkiWwocVXBkYXRlQnJvd3NlclNlc3Npb25SZXNwb25zZRI7CgdzZXNzaW9uGAEgASgLMioucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQnJvd3NlclNlc3Npb24iNQoaTGlzdEJyb3dzZXJTZXNzaW9uc1JlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJIlsKG0xpc3RCcm93c2VyU2Vzc2lvbnNSZXNwb25zZRI8CghzZXNzaW9ucxgBIAMoCzIqLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJTZXNzaW9uIk4KH1JlY29uY2lsZUJyb3dzZXJTZXNzaW9uc1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEhgKEGxpdmVfc2Vzc2lvbl9pZHMYAiADKAkiYAogUmVjb25jaWxlQnJvd3NlclNlc3Npb25zUmVzcG9uc2USPAoIc2Vzc2lvbnMYASADKAsyKi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ccm93c2VyU2Vzc2lvbiIxChtSZW1vdmVCcm93c2VyU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSIvChxSZW1vdmVCcm93c2VyU2Vzc2lvblJlc3BvbnNlEg8KB3JlbW92ZWQYASABKAgqqAEKFEJyb3dzZXJTZXNzaW9uU3RhdHVzEiYKIkJST1dTRVJfU0VTU0lPTl9TVEFUVVNfVU5TUEVDSUZJRUQQABIhCh1CUk9XU0VSX1NFU1NJT05fU1RBVFVTX0FDVElWRRABEiEKHUJST1dTRVJfU0VTU0lPTl9TVEFUVVNfQ0xPU0VEEAISIgoeQlJPV1NFUl9TRVNTSU9OX1NUQVRVU19VTktOT1dOEAMqfgoTQnJvd3NlckNvbnRyb2xMZWFzZRIlCiFCUk9XU0VSX0NPTlRST0xfTEVBU0VfVU5TUEVDSUZJRUQQABIfChtCUk9XU0VSX0NPTlRST0xfTEVBU0VfQUdFTlQQARIfChtCUk9XU0VSX0NPTlRST0xfTEVBU0VfSFVNQU4QAkJLWklnaXRodWIuY29tL3BlZXJzLWxhYnMvcGVlcnMtdG91Y2gvc3RhdGlvbi9hcHAvc3Vic2VydmVyL2FnZW50L21vZGVsO21vZGVsYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("CiJkb21haW4vYWdlbnQvYnJvd3Nlcl9zZXNzaW9uLnByb3RvEhpwZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MSJMCgpCcm93c2VyVGFiEg4KBnRhYl9pZBgBIAEoCRISCgpnZW5lcmF0aW9uGAIgASgEEgsKA3VybBgDIAEoCRINCgV0aXRsZRgEIAEoCSL1AQoOQnJvd3NlckhhbmRvZmYSEgoKcmVxdWVzdF9pZBgBIAEoCRIPCgd0dXJuX2lkGAIgASgJEhIKCmF0dGVtcHRfaWQYAyABKAkSDgoGdGFiX2lkGAQgASgJEg4KBm9yaWdpbhgFIAEoCRINCgVzdGF0ZRgGIAEoCRJPCg5kZWNpc2lvbl9vd25lchgHIAEoDjI3LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJIYW5kb2ZmRGVjaXNpb25Pd25lchIRCglpbnRlbnRfaWQYCCABKAkSFwoPaW50ZW50X3JldmlzaW9uGAkgASgEIkEKGkFjdGl2ZUJyb3dzZXJIYW5kb2ZmU291cmNlEg8KB3R1cm5faWQYASABKAkSEgoKYXR0ZW1wdF9pZBgCIAEoCSIeChxSZXRhaW5lZEJyb3dzZXJIYW5kb2ZmU291cmNlIrgBChRCcm93c2VySGFuZG9mZlNvdXJjZRJICgZhY3RpdmUYASABKAsyNi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5BY3RpdmVCcm93c2VySGFuZG9mZlNvdXJjZUgAEkwKCHJldGFpbmVkGAIgASgLMjgucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuUmV0YWluZWRCcm93c2VySGFuZG9mZlNvdXJjZUgAQggKBnNvdXJjZSLrBwoUQnJvd3NlckhhbmRvZmZJbnRlbnQSEQoJaW50ZW50X2lkGAEgASgJEhIKCmdlbmVyYXRpb24YAiABKAQSEAoIcmV2aXNpb24YAyABKAQSFAoMcGF5bG9hZF9oYXNoGAQgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgFIAEoCRISCgpzZXNzaW9uX2lkGAYgASgJEg4KBnRhYl9pZBgHIAEoCRIeChZleHBlY3RlZF9sZWFzZV92ZXJzaW9uGAggASgEEkAKBnNvdXJjZRgJIAEoCzIwLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJIYW5kb2ZmU291cmNlEkQKBXN0YXRlGAogASgOMjUucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQnJvd3NlckhhbmRvZmZJbnRlbnRTdGF0ZRJPCg5kZWNpc2lvbl9vd25lchgLIAEoDjI3LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJIYW5kb2ZmRGVjaXNpb25Pd25lchIvCgthY2NlcHRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNAoQY29uc3VtZV9kZWFkbGluZRgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJY2xvc2VkX2F0GA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YDyABKAkSHAoUY2Fub25pY2FsX3Nlc3Npb25faWQYECABKAkSHQoVcXVlc3Rpb25fdG9vbF9jYWxsX2lkGBEgASgJEhMKC2FwcHJvdmFsX2lkGBIgASgJEh0KFXJ1bnRpbWVfc25hcHNob3RfaGFzaBgTIAEoCRIXCg9yZXN1bHRfY29uc3VtZXIYFCABKAkSHAoUc291cmNlX3Rvb2xfYmF0Y2hfaWQYFSABKAkSHgoWc291cmNlX2NvbnRpbnVhdGlvbl9pZBgWIAEoCRIkChxzb3VyY2VfY29udGludWF0aW9uX2xlYXNlX2lkGBcgASgJEikKIXNvdXJjZV9jb250aW51YXRpb25fZmVuY2luZ190b2tlbhgYIAEoBBIeChZxdWVzdGlvbl90b29sX2JhdGNoX2lkGBkgASgJEhoKEm5hdGl2ZV9jYWxsYmFja19pZBgaIAEoCRIaChJib3VuZGFyeV9pdGVyYXRpb24YGyABKA0SHwoXY29uZmlybWVkX2xlYXNlX3ZlcnNpb24YHCABKAQSFgoOdGFiX2dlbmVyYXRpb24YHSABKAQi7QIKHFJlcXVlc3RCcm93c2VySGFuZG9mZlJlcXVlc3QSEQoJaW50ZW50X2lkGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRISCgpzZXNzaW9uX2lkGAMgASgJEg4KBnRhYl9pZBgEIAEoCRIeChZleHBlY3RlZF9sZWFzZV92ZXJzaW9uGAUgASgEEiIKGmV4cGVjdGVkX2ludGVudF9nZW5lcmF0aW9uGAYgASgEEkkKD2V4cGVjdGVkX3NvdXJjZRgHIAEoCzIwLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJIYW5kb2ZmU291cmNlEh0KFWNhcGFiaWxpdHlfc2Vzc2lvbl9pZBgIIAEoCRJPCg1jb21tYW5kX3Byb29mGAkgASgLMjgucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQ2xpZW50Q2FwYWJpbGl0eUNvbW1hbmRQcm9vZiLAAQodUmVxdWVzdEJyb3dzZXJIYW5kb2ZmUmVzcG9uc2USOwoHc2Vzc2lvbhgBIAEoCzIqLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJTZXNzaW9uEkAKBmludGVudBgCIAEoCzIwLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJIYW5kb2ZmSW50ZW50EhAKCHJlcGxheWVkGAMgASgIEg4KBnJlYXNvbhgEIAEoCSLOAwojQ29uZmlybUJyb3dzZXJIYW5kb2ZmQ29udHJvbFJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEhkKEXNvdXJjZV9zZXNzaW9uX2lkGAIgASgJEhIKCnNlc3Npb25faWQYAyABKAkSDgoGdGFiX2lkGAQgASgJEhEKCWludGVudF9pZBgFIAEoCRIgChhleHBlY3RlZF9pbnRlbnRfcmV2aXNpb24YBiABKAQSFQoNbGVhc2VfdmVyc2lvbhgHIAEoBBJPCg5kZWNpc2lvbl9vd25lchgIIAEoDjI3LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJIYW5kb2ZmRGVjaXNpb25Pd25lchIaChJoYW5kb2ZmX3JlcXVlc3RfaWQYCSABKAkSDgoGYWN0aW9uGAogASgJEhYKDnRhYl9nZW5lcmF0aW9uGAsgASgEEh0KFWNhcGFiaWxpdHlfc2Vzc2lvbl9pZBgMIAEoCRJPCg1jb21tYW5kX3Byb29mGA0gASgLMjgucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQ2xpZW50Q2FwYWJpbGl0eUNvbW1hbmRQcm9vZiK3AQokQ29uZmlybUJyb3dzZXJIYW5kb2ZmQ29udHJvbFJlc3BvbnNlEjsKB3Nlc3Npb24YASABKAsyKi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ccm93c2VyU2Vzc2lvbhJACgZpbnRlbnQYAiABKAsyMC5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ccm93c2VySGFuZG9mZkludGVudBIQCghyZXBsYXllZBgDIAEoCCLpAwoVQnJvd3NlckNvbnRyb2xSZWNlaXB0EhkKEXNvdXJjZV9zZXNzaW9uX2lkGAEgASgJEhIKCnJlcXVlc3RfaWQYAiABKAkSDgoGYWN0aW9uGAMgASgJEg4KBnRhYl9pZBgEIAEoCRIeChZleHBlY3RlZF9sZWFzZV92ZXJzaW9uGAUgASgEEh4KFnJlcGxhY2VtZW50X3Nlc3Npb25faWQYBiABKAkSKgoicmVwbGFjZW1lbnRfZXhwZWN0ZWRfbGVhc2VfdmVyc2lvbhgHIAEoBBISCgpzZXNzaW9uX2lkGAggASgJEhUKDWxlYXNlX3ZlcnNpb24YCSABKAQSOwoHaGFuZG9mZhgKIAEoCzIqLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJIYW5kb2ZmEjAKDGNvbW1pdHRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJaW50ZW50X2lkGAwgASgJEhcKD2ludGVudF9yZXZpc2lvbhgNIAEoBBJPCg5kZWNpc2lvbl9vd25lchgOIAEoDjI3LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJIYW5kb2ZmRGVjaXNpb25Pd25lciLQBQoOQnJvd3NlclNlc3Npb24SEgoKc2Vzc2lvbl9pZBgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSDwoHdHVybl9pZBgDIAEoCRIRCglkZXZpY2VfaWQYBCABKAkSDgoGZW5naW5lGAUgASgJEkAKBnN0YXR1cxgGIAEoDjIwLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJTZXNzaW9uU3RhdHVzEj4KBWxlYXNlGAcgASgOMi8ucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQnJvd3NlckNvbnRyb2xMZWFzZRI0CgR0YWJzGAggAygLMiYucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQnJvd3NlclRhYhIuCgpjcmVhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNbGVhc2VfdmVyc2lvbhgLIAEoBBI7CgdoYW5kb2ZmGAwgASgLMioucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQnJvd3NlckhhbmRvZmYSSwoQY29udHJvbF9yZWNlaXB0cxgNIAMoCzIxLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJDb250cm9sUmVjZWlwdBIZChFpbnRlbnRfZ2VuZXJhdGlvbhgOIAEoBBJACgZpbnRlbnQYDyABKAsyMC5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ccm93c2VySGFuZG9mZkludGVudBJJCg9pbnRlbnRfcmVjZWlwdHMYECADKAsyMC5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ccm93c2VySGFuZG9mZkludGVudCJ+ChtDcmVhdGVCcm93c2VyU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSDwoHdHVybl9pZBgDIAEoCRIRCglkZXZpY2VfaWQYBCABKAkSDgoGZW5naW5lGAUgASgJIlsKHENyZWF0ZUJyb3dzZXJTZXNzaW9uUmVzcG9uc2USOwoHc2Vzc2lvbhgBIAEoCzIqLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJTZXNzaW9uItYDChtVcGRhdGVCcm93c2VyU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRJACgZzdGF0dXMYAiABKA4yMC5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ccm93c2VyU2Vzc2lvblN0YXR1cxI+CgVsZWFzZRgDIAEoDjIvLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJDb250cm9sTGVhc2USNAoEdGFicxgEIAMoCzImLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJUYWISHgoWZXhwZWN0ZWRfbGVhc2VfdmVyc2lvbhgFIAEoBBIWCg5jb250cm9sX2FjdGlvbhgGIAEoCRIaChJoYW5kb2ZmX3JlcXVlc3RfaWQYByABKAkSDgoGdGFiX2lkGAggASgJEh4KFnJlcGxhY2VtZW50X3Nlc3Npb25faWQYCSABKAkSKgoicmVwbGFjZW1lbnRfZXhwZWN0ZWRfbGVhc2VfdmVyc2lvbhgKIAEoBBIZChFoYW5kb2ZmX2ludGVudF9pZBgLIAEoCRIgChhleHBlY3RlZF9pbnRlbnRfcmV2aXNpb24YDCABKAQiWwocVXBkYXRlQnJvd3NlclNlc3Npb25SZXNwb25zZRI7CgdzZXNzaW9uGAEgASgLMioucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQnJvd3NlclNlc3Npb24iSQoaTGlzdEJyb3dzZXJTZXNzaW9uc1JlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkiWwobTGlzdEJyb3dzZXJTZXNzaW9uc1Jlc3BvbnNlEjwKCHNlc3Npb25zGAEgAygLMioucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQnJvd3NlclNlc3Npb24iTgofUmVjb25jaWxlQnJvd3NlclNlc3Npb25zUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkSGAoQbGl2ZV9zZXNzaW9uX2lkcxgCIAMoCSJgCiBSZWNvbmNpbGVCcm93c2VyU2Vzc2lvbnNSZXNwb25zZRI8CghzZXNzaW9ucxgBIAMoCzIqLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkJyb3dzZXJTZXNzaW9uIjEKG1JlbW92ZUJyb3dzZXJTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIi8KHFJlbW92ZUJyb3dzZXJTZXNzaW9uUmVzcG9uc2USDwoHcmVtb3ZlZBgBIAEoCCqoAQoUQnJvd3NlclNlc3Npb25TdGF0dXMSJgoiQlJPV1NFUl9TRVNTSU9OX1NUQVRVU19VTlNQRUNJRklFRBAAEiEKHUJST1dTRVJfU0VTU0lPTl9TVEFUVVNfQUNUSVZFEAESIQodQlJPV1NFUl9TRVNTSU9OX1NUQVRVU19DTE9TRUQQAhIiCh5CUk9XU0VSX1NFU1NJT05fU1RBVFVTX1VOS05PV04QAyp+ChNCcm93c2VyQ29udHJvbExlYXNlEiUKIUJST1dTRVJfQ09OVFJPTF9MRUFTRV9VTlNQRUNJRklFRBAAEh8KG0JST1dTRVJfQ09OVFJPTF9MRUFTRV9BR0VOVBABEh8KG0JST1dTRVJfQ09OVFJPTF9MRUFTRV9IVU1BThACKugBChtCcm93c2VySGFuZG9mZkRlY2lzaW9uT3duZXISLgoqQlJPV1NFUl9IQU5ET0ZGX0RFQ0lTSU9OX09XTkVSX1VOU1BFQ0lGSUVEEAASMAosQlJPV1NFUl9IQU5ET0ZGX0RFQ0lTSU9OX09XTkVSX1RPT0xfREVDSVNJT04QARIyCi5CUk9XU0VSX0hBTkRPRkZfREVDSVNJT05fT1dORVJfTkFUSVZFX0NBTExCQUNLEAISMwovQlJPV1NFUl9IQU5ET0ZGX0RFQ0lTSU9OX09XTkVSX1JFVEFJTkVEX0JST1dTRVIQAyqfAwoZQnJvd3NlckhhbmRvZmZJbnRlbnRTdGF0ZRIsCihCUk9XU0VSX0hBTkRPRkZfSU5URU5UX1NUQVRFX1VOU1BFQ0lGSUVEEAASKAokQlJPV1NFUl9IQU5ET0ZGX0lOVEVOVF9TVEFURV9QRU5ESU5HEAESKAokQlJPV1NFUl9IQU5ET0ZGX0lOVEVOVF9TVEFURV9XQUlUSU5HEAISJgoiQlJPV1NFUl9IQU5ET0ZGX0lOVEVOVF9TVEFURV9IVU1BThADEjwKOEJST1dTRVJfSEFORE9GRl9JTlRFTlRfU1RBVEVfUkVUVVJOX0NPTkZJUk1BVElPTl9QRU5ESU5HEAQSNwozQlJPV1NFUl9IQU5ET0ZGX0lOVEVOVF9TVEFURV9SRVRVUk5FRF9CVVRfVU5ERUNJREVEEAUSJwojQlJPV1NFUl9IQU5ET0ZGX0lOVEVOVF9TVEFURV9DTE9TRUQQBhI4CjRCUk9XU0VSX0hBTkRPRkZfSU5URU5UX1NUQVRFX1JFQ09OQ0lMSUFUSU9OX1JFUVVJUkVEEAdCS1pJZ2l0aHViLmNvbS9wZWVycy1sYWJzL3BlZXJzLXRvdWNoL3N0YXRpb24vYXBwL3N1YnNlcnZlci9hZ2VudC9tb2RlbDttb2RlbGIGcHJvdG8z", [file_google_protobuf_timestamp, file_domain_agent_agent]);
 
 /**
  * @generated from message peers_touch.model.agent.v1.BrowserTab
@@ -88,6 +90,21 @@ export type BrowserHandoff = Message<"peers_touch.model.agent.v1.BrowserHandoff"
    * @generated from field: string state = 6;
    */
   state: string;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoffDecisionOwner decision_owner = 7;
+   */
+  decisionOwner: BrowserHandoffDecisionOwner;
+
+  /**
+   * @generated from field: string intent_id = 8;
+   */
+  intentId: string;
+
+  /**
+   * @generated from field: uint64 intent_revision = 9;
+   */
+  intentRevision: bigint;
 };
 
 /**
@@ -96,6 +113,516 @@ export type BrowserHandoff = Message<"peers_touch.model.agent.v1.BrowserHandoff"
  */
 export const BrowserHandoffSchema: GenMessage<BrowserHandoff> = /*@__PURE__*/
   messageDesc(file_domain_agent_browser_session, 1);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.ActiveBrowserHandoffSource
+ */
+export type ActiveBrowserHandoffSource = Message<"peers_touch.model.agent.v1.ActiveBrowserHandoffSource"> & {
+  /**
+   * @generated from field: string turn_id = 1;
+   */
+  turnId: string;
+
+  /**
+   * @generated from field: string attempt_id = 2;
+   */
+  attemptId: string;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.ActiveBrowserHandoffSource.
+ * Use `create(ActiveBrowserHandoffSourceSchema)` to create a new message.
+ */
+export const ActiveBrowserHandoffSourceSchema: GenMessage<ActiveBrowserHandoffSource> = /*@__PURE__*/
+  messageDesc(file_domain_agent_browser_session, 2);
+
+/**
+ * Deliberately has no historical Turn identity.
+ *
+ * @generated from message peers_touch.model.agent.v1.RetainedBrowserHandoffSource
+ */
+export type RetainedBrowserHandoffSource = Message<"peers_touch.model.agent.v1.RetainedBrowserHandoffSource"> & {
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.RetainedBrowserHandoffSource.
+ * Use `create(RetainedBrowserHandoffSourceSchema)` to create a new message.
+ */
+export const RetainedBrowserHandoffSourceSchema: GenMessage<RetainedBrowserHandoffSource> = /*@__PURE__*/
+  messageDesc(file_domain_agent_browser_session, 3);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.BrowserHandoffSource
+ */
+export type BrowserHandoffSource = Message<"peers_touch.model.agent.v1.BrowserHandoffSource"> & {
+  /**
+   * @generated from oneof peers_touch.model.agent.v1.BrowserHandoffSource.source
+   */
+  source: {
+    /**
+     * @generated from field: peers_touch.model.agent.v1.ActiveBrowserHandoffSource active = 1;
+     */
+    value: ActiveBrowserHandoffSource;
+    case: "active";
+  } | {
+    /**
+     * @generated from field: peers_touch.model.agent.v1.RetainedBrowserHandoffSource retained = 2;
+     */
+    value: RetainedBrowserHandoffSource;
+    case: "retained";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.BrowserHandoffSource.
+ * Use `create(BrowserHandoffSourceSchema)` to create a new message.
+ */
+export const BrowserHandoffSourceSchema: GenMessage<BrowserHandoffSource> = /*@__PURE__*/
+  messageDesc(file_domain_agent_browser_session, 4);
+
+/**
+ * BrowserSession owns the intent and its bounded closed receipts. This is not
+ * a ToolCall, an approval, an execution lease or an execution receipt.
+ *
+ * @generated from message peers_touch.model.agent.v1.BrowserHandoffIntent
+ */
+export type BrowserHandoffIntent = Message<"peers_touch.model.agent.v1.BrowserHandoffIntent"> & {
+  /**
+   * @generated from field: string intent_id = 1;
+   */
+  intentId: string;
+
+  /**
+   * @generated from field: uint64 generation = 2;
+   */
+  generation: bigint;
+
+  /**
+   * @generated from field: uint64 revision = 3;
+   */
+  revision: bigint;
+
+  /**
+   * @generated from field: string payload_hash = 4;
+   */
+  payloadHash: string;
+
+  /**
+   * @generated from field: string conversation_id = 5;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string session_id = 6;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string tab_id = 7;
+   */
+  tabId: string;
+
+  /**
+   * @generated from field: uint64 expected_lease_version = 8;
+   */
+  expectedLeaseVersion: bigint;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoffSource source = 9;
+   */
+  source?: BrowserHandoffSource | undefined;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoffIntentState state = 10;
+   */
+  state: BrowserHandoffIntentState;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoffDecisionOwner decision_owner = 11;
+   */
+  decisionOwner: BrowserHandoffDecisionOwner;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp accepted_at = 12;
+   */
+  acceptedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp consume_deadline = 13;
+   */
+  consumeDeadline?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp closed_at = 14;
+   */
+  closedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string reason = 15;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: string canonical_session_id = 16;
+   */
+  canonicalSessionId: string;
+
+  /**
+   * @generated from field: string question_tool_call_id = 17;
+   */
+  questionToolCallId: string;
+
+  /**
+   * @generated from field: string approval_id = 18;
+   */
+  approvalId: string;
+
+  /**
+   * @generated from field: string runtime_snapshot_hash = 19;
+   */
+  runtimeSnapshotHash: string;
+
+  /**
+   * @generated from field: string result_consumer = 20;
+   */
+  resultConsumer: string;
+
+  /**
+   * @generated from field: string source_tool_batch_id = 21;
+   */
+  sourceToolBatchId: string;
+
+  /**
+   * @generated from field: string source_continuation_id = 22;
+   */
+  sourceContinuationId: string;
+
+  /**
+   * @generated from field: string source_continuation_lease_id = 23;
+   */
+  sourceContinuationLeaseId: string;
+
+  /**
+   * @generated from field: uint64 source_continuation_fencing_token = 24;
+   */
+  sourceContinuationFencingToken: bigint;
+
+  /**
+   * @generated from field: string question_tool_batch_id = 25;
+   */
+  questionToolBatchId: string;
+
+  /**
+   * Actual original callback identity, assigned only by Station's callback.
+   *
+   * @generated from field: string native_callback_id = 26;
+   */
+  nativeCallbackId: string;
+
+  /**
+   * @generated from field: uint32 boundary_iteration = 27;
+   */
+  boundaryIteration: number;
+
+  /**
+   * @generated from field: uint64 confirmed_lease_version = 28;
+   */
+  confirmedLeaseVersion: bigint;
+
+  /**
+   * @generated from field: uint64 tab_generation = 29;
+   */
+  tabGeneration: bigint;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.BrowserHandoffIntent.
+ * Use `create(BrowserHandoffIntentSchema)` to create a new message.
+ */
+export const BrowserHandoffIntentSchema: GenMessage<BrowserHandoffIntent> = /*@__PURE__*/
+  messageDesc(file_domain_agent_browser_session, 5);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.RequestBrowserHandoffRequest
+ */
+export type RequestBrowserHandoffRequest = Message<"peers_touch.model.agent.v1.RequestBrowserHandoffRequest"> & {
+  /**
+   * Canonical "bhi:<observed generation>:<32 lowercase hex nonce>" identity.
+   * An evicted old generation can never become a new request.
+   *
+   * @generated from field: string intent_id = 1;
+   */
+  intentId: string;
+
+  /**
+   * @generated from field: string conversation_id = 2;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string session_id = 3;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string tab_id = 4;
+   */
+  tabId: string;
+
+  /**
+   * @generated from field: uint64 expected_lease_version = 5;
+   */
+  expectedLeaseVersion: bigint;
+
+  /**
+   * @generated from field: uint64 expected_intent_generation = 6;
+   */
+  expectedIntentGeneration: bigint;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoffSource expected_source = 7;
+   */
+  expectedSource?: BrowserHandoffSource | undefined;
+
+  /**
+   * @generated from field: string capability_session_id = 8;
+   */
+  capabilitySessionId: string;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.ClientCapabilityCommandProof command_proof = 9;
+   */
+  commandProof?: ClientCapabilityCommandProof | undefined;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.RequestBrowserHandoffRequest.
+ * Use `create(RequestBrowserHandoffRequestSchema)` to create a new message.
+ */
+export const RequestBrowserHandoffRequestSchema: GenMessage<RequestBrowserHandoffRequest> = /*@__PURE__*/
+  messageDesc(file_domain_agent_browser_session, 6);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.RequestBrowserHandoffResponse
+ */
+export type RequestBrowserHandoffResponse = Message<"peers_touch.model.agent.v1.RequestBrowserHandoffResponse"> & {
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserSession session = 1;
+   */
+  session?: BrowserSession | undefined;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoffIntent intent = 2;
+   */
+  intent?: BrowserHandoffIntent | undefined;
+
+  /**
+   * @generated from field: bool replayed = 3;
+   */
+  replayed: boolean;
+
+  /**
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.RequestBrowserHandoffResponse.
+ * Use `create(RequestBrowserHandoffResponseSchema)` to create a new message.
+ */
+export const RequestBrowserHandoffResponseSchema: GenMessage<RequestBrowserHandoffResponse> = /*@__PURE__*/
+  messageDesc(file_domain_agent_browser_session, 7);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.ConfirmBrowserHandoffControlRequest
+ */
+export type ConfirmBrowserHandoffControlRequest = Message<"peers_touch.model.agent.v1.ConfirmBrowserHandoffControlRequest"> & {
+  /**
+   * @generated from field: string conversation_id = 1;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string source_session_id = 2;
+   */
+  sourceSessionId: string;
+
+  /**
+   * @generated from field: string session_id = 3;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string tab_id = 4;
+   */
+  tabId: string;
+
+  /**
+   * @generated from field: string intent_id = 5;
+   */
+  intentId: string;
+
+  /**
+   * @generated from field: uint64 expected_intent_revision = 6;
+   */
+  expectedIntentRevision: bigint;
+
+  /**
+   * @generated from field: uint64 lease_version = 7;
+   */
+  leaseVersion: bigint;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoffDecisionOwner decision_owner = 8;
+   */
+  decisionOwner: BrowserHandoffDecisionOwner;
+
+  /**
+   * @generated from field: string handoff_request_id = 9;
+   */
+  handoffRequestId: string;
+
+  /**
+   * @generated from field: string action = 10;
+   */
+  action: string;
+
+  /**
+   * @generated from field: uint64 tab_generation = 11;
+   */
+  tabGeneration: bigint;
+
+  /**
+   * @generated from field: string capability_session_id = 12;
+   */
+  capabilitySessionId: string;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.ClientCapabilityCommandProof command_proof = 13;
+   */
+  commandProof?: ClientCapabilityCommandProof | undefined;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.ConfirmBrowserHandoffControlRequest.
+ * Use `create(ConfirmBrowserHandoffControlRequestSchema)` to create a new message.
+ */
+export const ConfirmBrowserHandoffControlRequestSchema: GenMessage<ConfirmBrowserHandoffControlRequest> = /*@__PURE__*/
+  messageDesc(file_domain_agent_browser_session, 8);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.ConfirmBrowserHandoffControlResponse
+ */
+export type ConfirmBrowserHandoffControlResponse = Message<"peers_touch.model.agent.v1.ConfirmBrowserHandoffControlResponse"> & {
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserSession session = 1;
+   */
+  session?: BrowserSession | undefined;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoffIntent intent = 2;
+   */
+  intent?: BrowserHandoffIntent | undefined;
+
+  /**
+   * @generated from field: bool replayed = 3;
+   */
+  replayed: boolean;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.ConfirmBrowserHandoffControlResponse.
+ * Use `create(ConfirmBrowserHandoffControlResponseSchema)` to create a new message.
+ */
+export const ConfirmBrowserHandoffControlResponseSchema: GenMessage<ConfirmBrowserHandoffControlResponse> = /*@__PURE__*/
+  messageDesc(file_domain_agent_browser_session, 9);
+
+/**
+ * A bounded committed transfer, owned by the original BrowserSession CAS.
+ * It preserves the old source identity after a cross-session replacement.
+ * Reading this record does not itself grant input or resume a ToolDecision.
+ *
+ * @generated from message peers_touch.model.agent.v1.BrowserControlReceipt
+ */
+export type BrowserControlReceipt = Message<"peers_touch.model.agent.v1.BrowserControlReceipt"> & {
+  /**
+   * @generated from field: string source_session_id = 1;
+   */
+  sourceSessionId: string;
+
+  /**
+   * @generated from field: string request_id = 2;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: string action = 3;
+   */
+  action: string;
+
+  /**
+   * @generated from field: string tab_id = 4;
+   */
+  tabId: string;
+
+  /**
+   * @generated from field: uint64 expected_lease_version = 5;
+   */
+  expectedLeaseVersion: bigint;
+
+  /**
+   * @generated from field: string replacement_session_id = 6;
+   */
+  replacementSessionId: string;
+
+  /**
+   * @generated from field: uint64 replacement_expected_lease_version = 7;
+   */
+  replacementExpectedLeaseVersion: bigint;
+
+  /**
+   * @generated from field: string session_id = 8;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: uint64 lease_version = 9;
+   */
+  leaseVersion: bigint;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoff handoff = 10;
+   */
+  handoff?: BrowserHandoff | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp committed_at = 11;
+   */
+  committedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string intent_id = 12;
+   */
+  intentId: string;
+
+  /**
+   * @generated from field: uint64 intent_revision = 13;
+   */
+  intentRevision: bigint;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoffDecisionOwner decision_owner = 14;
+   */
+  decisionOwner: BrowserHandoffDecisionOwner;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.BrowserControlReceipt.
+ * Use `create(BrowserControlReceiptSchema)` to create a new message.
+ */
+export const BrowserControlReceiptSchema: GenMessage<BrowserControlReceipt> = /*@__PURE__*/
+  messageDesc(file_domain_agent_browser_session, 10);
 
 /**
  * @generated from message peers_touch.model.agent.v1.BrowserSession
@@ -163,6 +690,26 @@ export type BrowserSession = Message<"peers_touch.model.agent.v1.BrowserSession"
    * @generated from field: peers_touch.model.agent.v1.BrowserHandoff handoff = 12;
    */
   handoff?: BrowserHandoff | undefined;
+
+  /**
+   * @generated from field: repeated peers_touch.model.agent.v1.BrowserControlReceipt control_receipts = 13;
+   */
+  controlReceipts: BrowserControlReceipt[];
+
+  /**
+   * @generated from field: uint64 intent_generation = 14;
+   */
+  intentGeneration: bigint;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.BrowserHandoffIntent intent = 15;
+   */
+  intent?: BrowserHandoffIntent | undefined;
+
+  /**
+   * @generated from field: repeated peers_touch.model.agent.v1.BrowserHandoffIntent intent_receipts = 16;
+   */
+  intentReceipts: BrowserHandoffIntent[];
 };
 
 /**
@@ -170,7 +717,7 @@ export type BrowserSession = Message<"peers_touch.model.agent.v1.BrowserSession"
  * Use `create(BrowserSessionSchema)` to create a new message.
  */
 export const BrowserSessionSchema: GenMessage<BrowserSession> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 2);
+  messageDesc(file_domain_agent_browser_session, 11);
 
 /**
  * @generated from message peers_touch.model.agent.v1.CreateBrowserSessionRequest
@@ -210,7 +757,7 @@ export type CreateBrowserSessionRequest = Message<"peers_touch.model.agent.v1.Cr
  * Use `create(CreateBrowserSessionRequestSchema)` to create a new message.
  */
 export const CreateBrowserSessionRequestSchema: GenMessage<CreateBrowserSessionRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 3);
+  messageDesc(file_domain_agent_browser_session, 12);
 
 /**
  * @generated from message peers_touch.model.agent.v1.CreateBrowserSessionResponse
@@ -227,7 +774,7 @@ export type CreateBrowserSessionResponse = Message<"peers_touch.model.agent.v1.C
  * Use `create(CreateBrowserSessionResponseSchema)` to create a new message.
  */
 export const CreateBrowserSessionResponseSchema: GenMessage<CreateBrowserSessionResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 4);
+  messageDesc(file_domain_agent_browser_session, 13);
 
 /**
  * @generated from message peers_touch.model.agent.v1.UpdateBrowserSessionRequest
@@ -280,6 +827,24 @@ export type UpdateBrowserSessionRequest = Message<"peers_touch.model.agent.v1.Up
    * @generated from field: string replacement_session_id = 9;
    */
   replacementSessionId: string;
+
+  /**
+   * The replacement worker's separately observed version. A replacement
+   * advances beyond both versions instead of resetting its target's clock.
+   *
+   * @generated from field: uint64 replacement_expected_lease_version = 10;
+   */
+  replacementExpectedLeaseVersion: bigint;
+
+  /**
+   * @generated from field: string handoff_intent_id = 11;
+   */
+  handoffIntentId: string;
+
+  /**
+   * @generated from field: uint64 expected_intent_revision = 12;
+   */
+  expectedIntentRevision: bigint;
 };
 
 /**
@@ -287,7 +852,7 @@ export type UpdateBrowserSessionRequest = Message<"peers_touch.model.agent.v1.Up
  * Use `create(UpdateBrowserSessionRequestSchema)` to create a new message.
  */
 export const UpdateBrowserSessionRequestSchema: GenMessage<UpdateBrowserSessionRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 5);
+  messageDesc(file_domain_agent_browser_session, 14);
 
 /**
  * @generated from message peers_touch.model.agent.v1.UpdateBrowserSessionResponse
@@ -304,7 +869,7 @@ export type UpdateBrowserSessionResponse = Message<"peers_touch.model.agent.v1.U
  * Use `create(UpdateBrowserSessionResponseSchema)` to create a new message.
  */
 export const UpdateBrowserSessionResponseSchema: GenMessage<UpdateBrowserSessionResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 6);
+  messageDesc(file_domain_agent_browser_session, 15);
 
 /**
  * @generated from message peers_touch.model.agent.v1.ListBrowserSessionsRequest
@@ -314,6 +879,14 @@ export type ListBrowserSessionsRequest = Message<"peers_touch.model.agent.v1.Lis
    * @generated from field: string conversation_id = 1;
    */
   conversationId: string;
+
+  /**
+   * Exact read of an original session, bounded to one metadata row. Empty
+   * retains the original Desktop inventory contract.
+   *
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
 };
 
 /**
@@ -321,7 +894,7 @@ export type ListBrowserSessionsRequest = Message<"peers_touch.model.agent.v1.Lis
  * Use `create(ListBrowserSessionsRequestSchema)` to create a new message.
  */
 export const ListBrowserSessionsRequestSchema: GenMessage<ListBrowserSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 7);
+  messageDesc(file_domain_agent_browser_session, 16);
 
 /**
  * @generated from message peers_touch.model.agent.v1.ListBrowserSessionsResponse
@@ -338,7 +911,7 @@ export type ListBrowserSessionsResponse = Message<"peers_touch.model.agent.v1.Li
  * Use `create(ListBrowserSessionsResponseSchema)` to create a new message.
  */
 export const ListBrowserSessionsResponseSchema: GenMessage<ListBrowserSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 8);
+  messageDesc(file_domain_agent_browser_session, 17);
 
 /**
  * @generated from message peers_touch.model.agent.v1.ReconcileBrowserSessionsRequest
@@ -363,7 +936,7 @@ export type ReconcileBrowserSessionsRequest = Message<"peers_touch.model.agent.v
  * Use `create(ReconcileBrowserSessionsRequestSchema)` to create a new message.
  */
 export const ReconcileBrowserSessionsRequestSchema: GenMessage<ReconcileBrowserSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 9);
+  messageDesc(file_domain_agent_browser_session, 18);
 
 /**
  * @generated from message peers_touch.model.agent.v1.ReconcileBrowserSessionsResponse
@@ -380,7 +953,7 @@ export type ReconcileBrowserSessionsResponse = Message<"peers_touch.model.agent.
  * Use `create(ReconcileBrowserSessionsResponseSchema)` to create a new message.
  */
 export const ReconcileBrowserSessionsResponseSchema: GenMessage<ReconcileBrowserSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 10);
+  messageDesc(file_domain_agent_browser_session, 19);
 
 /**
  * @generated from message peers_touch.model.agent.v1.RemoveBrowserSessionRequest
@@ -397,7 +970,7 @@ export type RemoveBrowserSessionRequest = Message<"peers_touch.model.agent.v1.Re
  * Use `create(RemoveBrowserSessionRequestSchema)` to create a new message.
  */
 export const RemoveBrowserSessionRequestSchema: GenMessage<RemoveBrowserSessionRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 11);
+  messageDesc(file_domain_agent_browser_session, 20);
 
 /**
  * @generated from message peers_touch.model.agent.v1.RemoveBrowserSessionResponse
@@ -414,7 +987,7 @@ export type RemoveBrowserSessionResponse = Message<"peers_touch.model.agent.v1.R
  * Use `create(RemoveBrowserSessionResponseSchema)` to create a new message.
  */
 export const RemoveBrowserSessionResponseSchema: GenMessage<RemoveBrowserSessionResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_browser_session, 12);
+  messageDesc(file_domain_agent_browser_session, 21);
 
 /**
  * TW-D6: a device-held real browser session. The browser process and its
@@ -482,3 +1055,85 @@ export enum BrowserControlLease {
  */
 export const BrowserControlLeaseSchema: GenEnum<BrowserControlLease> = /*@__PURE__*/
   enumDesc(file_domain_agent_browser_session, 1);
+
+/**
+ * @generated from enum peers_touch.model.agent.v1.BrowserHandoffDecisionOwner
+ */
+export enum BrowserHandoffDecisionOwner {
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_DECISION_OWNER_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_DECISION_OWNER_TOOL_DECISION = 1;
+   */
+  TOOL_DECISION = 1,
+
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_DECISION_OWNER_NATIVE_CALLBACK = 2;
+   */
+  NATIVE_CALLBACK = 2,
+
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_DECISION_OWNER_RETAINED_BROWSER = 3;
+   */
+  RETAINED_BROWSER = 3,
+}
+
+/**
+ * Describes the enum peers_touch.model.agent.v1.BrowserHandoffDecisionOwner.
+ */
+export const BrowserHandoffDecisionOwnerSchema: GenEnum<BrowserHandoffDecisionOwner> = /*@__PURE__*/
+  enumDesc(file_domain_agent_browser_session, 2);
+
+/**
+ * @generated from enum peers_touch.model.agent.v1.BrowserHandoffIntentState
+ */
+export enum BrowserHandoffIntentState {
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_INTENT_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_INTENT_STATE_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_INTENT_STATE_WAITING = 2;
+   */
+  WAITING = 2,
+
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_INTENT_STATE_HUMAN = 3;
+   */
+  HUMAN = 3,
+
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_INTENT_STATE_RETURN_CONFIRMATION_PENDING = 4;
+   */
+  RETURN_CONFIRMATION_PENDING = 4,
+
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_INTENT_STATE_RETURNED_BUT_UNDECIDED = 5;
+   */
+  RETURNED_BUT_UNDECIDED = 5,
+
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_INTENT_STATE_CLOSED = 6;
+   */
+  CLOSED = 6,
+
+  /**
+   * @generated from enum value: BROWSER_HANDOFF_INTENT_STATE_RECONCILIATION_REQUIRED = 7;
+   */
+  RECONCILIATION_REQUIRED = 7,
+}
+
+/**
+ * Describes the enum peers_touch.model.agent.v1.BrowserHandoffIntentState.
+ */
+export const BrowserHandoffIntentStateSchema: GenEnum<BrowserHandoffIntentState> = /*@__PURE__*/
+  enumDesc(file_domain_agent_browser_session, 3);

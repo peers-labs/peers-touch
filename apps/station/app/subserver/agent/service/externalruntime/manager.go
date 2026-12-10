@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"strings"
+	"sync"
+
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli"
 )
 
 type ActivityKind string
@@ -17,6 +20,7 @@ const (
 	ActivityRuntimeHomeCreated ActivityKind = "runtime_home_created"
 	ActivityProcessStarted     ActivityKind = "process_started"
 	ActivitySessionCreated     ActivityKind = "session_created"
+	ActivitySessionResumed     ActivityKind = "session_resumed"
 )
 
 type ExecuteRequest struct {
@@ -28,6 +32,9 @@ type ExecuteRequest struct {
 	SessionID        string
 	SessionEpoch     uint64
 	Prompt           string
+	Native           *cli.NativeTaskRequest
+	Plugin           *PluginTask
+	Workspace        *WorkspaceExecution
 }
 
 type ExecuteResult struct {
@@ -37,8 +44,16 @@ type ExecuteResult struct {
 }
 
 type CleanupRequest struct {
-	RuntimeHomeRef string
-	SessionID      string
+	RuntimeHomeRef                  string
+	SessionID                       string
+	Native                          bool
+	Ephemeral                       bool
+	ActorPTID, AgentID              string
+	ConversationID, SourceAttemptID string
+	Location                        *model.NativeExecutionLocation
+	Workspace                       *WorkspaceExecution
+	Recoveries                      []*cli.NativeRecoveryTicket
+	RecoveryConfirmed               func(context.Context, string) error
 }
 
 type DeltaSink func(context.Context, Delta) error
@@ -46,8 +61,23 @@ type SessionSink func(context.Context, string) error
 type ActivitySink func(ActivityKind)
 
 type Manager struct {
-	config Config
+	config          Config
+	cli             *cli.Executor
+	workspaceStream WorkspaceStreamOwner
+	// Only live, bounded helper pipes. Conversation/attempt persistence and
+	// the location's original ResourceRegistry remain their existing owners.
+	devicePipesMu sync.Mutex
+	devicePipes   map[string]*nativeDevicePipe
 }
+
+func NewNativeManager(executor *cli.Executor) *Manager {
+	return &Manager{cli: executor}
+}
+
+func (m *Manager) SetCLIExecutor(executor *cli.Executor)         { m.cli = executor }
+func (m *Manager) SetWorkspaceStream(owner WorkspaceStreamOwner) { m.workspaceStream = owner }
+
+func (m *Manager) LegacyAvailable() bool { return m != nil && m.config.available() }
 
 func NewManager(config Config) (*Manager, error) {
 	normalized, err := normalizeConfig(config)
@@ -66,7 +96,7 @@ func NewManagerFromEnvironment() (*Manager, error) {
 }
 
 func (m *Manager) Available() bool {
-	return m != nil && m.config.available()
+	return m != nil && (m.LegacyAvailable() || m.cli != nil)
 }
 
 func (m *Manager) Execute(
@@ -81,6 +111,12 @@ func (m *Manager) Execute(
 	}
 	if err := validateExecuteRequest(request); err != nil {
 		return nil, err
+	}
+	if request.Native != nil {
+		return m.executeNative(ctx, request, deltaSink, sessionSink, activitySink)
+	}
+	if !m.LegacyAvailable() {
+		return nil, &ExecutionError{Kind: FailureUnavailable}
 	}
 	home, err := resolveRuntimeHome(m.config.RuntimeRoot, request.RuntimeHomeRef)
 	if err != nil {
@@ -114,6 +150,44 @@ func (m *Manager) Execute(
 func (m *Manager) Cleanup(ctx context.Context, request CleanupRequest) error {
 	if !m.Available() {
 		return &ExecutionError{Kind: FailureUnavailable}
+	}
+	if request.Native {
+		if request.Location != nil &&
+			request.Location.Kind != model.NativeExecutionLocationKind_NATIVE_EXECUTION_LOCATION_KIND_STATION_PRIVATE {
+			return m.cleanupNativeWorkspace(ctx, request)
+		}
+		home, err := m.nativeHome(request.RuntimeHomeRef)
+		if err != nil {
+			return err
+		}
+		for _, ticket := range request.Recoveries {
+			recoveryHome, err := m.nativeHome(ticket.HomeRef)
+			if err != nil {
+				return &ExecutionError{Kind: FailureCleanup, Cause: err}
+			}
+			if !ticket.ShutdownConfirmed {
+				if err := cli.RecoverNativeInvocation(ctx, recoveryHome, ticket); err != nil {
+					return &ExecutionError{Kind: FailureCleanup, Cause: err}
+				}
+				if request.RecoveryConfirmed != nil {
+					if err := request.RecoveryConfirmed(ctx, ticket.ID); err != nil {
+						return &ExecutionError{Kind: FailureCleanup, Cause: err}
+					}
+				}
+				ticket.ShutdownConfirmed = true
+			}
+			if ticket.HomeRef != request.RuntimeHomeRef {
+				if err := os.RemoveAll(recoveryHome); err != nil {
+					return &ExecutionError{Kind: FailureCleanup, Cause: err}
+				}
+			}
+		}
+		// Native state belongs to this execution home. Reset must not ask a
+		// different CLI account to remove the selected session.
+		if request.Ephemeral {
+			return os.RemoveAll(home)
+		}
+		return cli.ResetNativeState(home)
 	}
 	home, err := resolveRuntimeHome(m.config.RuntimeRoot, request.RuntimeHomeRef)
 	if err != nil {
@@ -154,12 +228,7 @@ func (m *Manager) run(
 	sessionSink SessionSink,
 	activitySink ActivitySink,
 ) (*ExecuteResult, error) {
-	execCtx, cancel := context.WithTimeout(ctx, m.config.Timeout)
-	defer cancel()
-
-	command := exec.CommandContext(execCtx, argv[0], argv[1:]...)
-	command.Dir = home
-	command.Env = append(
+	env := append(
 		restrictedEnv(),
 		"PEERS_TOUCH_AGENT_ID="+request.AgentID,
 		"PEERS_TOUCH_CONVERSATION_ID="+request.ConversationID,
@@ -167,88 +236,36 @@ func (m *Manager) run(
 		"PEERS_TOUCH_EXTERNAL_SESSION_EPOCH="+fmt.Sprintf("%d", request.SessionEpoch),
 		"PEERS_TOUCH_EXTERNAL_RUNTIME_HOME="+home,
 	)
-	configureProcessGroup(command)
-
-	stdin, err := command.StdinPipe()
+	launch := cli.ProcessRequest{
+		Command: argv, Workspace: home, Environment: env, Input: &request.Prompt,
+		Timeout: m.config.Timeout, TerminationGrace: m.config.TerminationGrace,
+		Started: func() {
+			if activitySink != nil {
+				activitySink(ActivityProcessStarted)
+			}
+		},
+	}
+	var result streamResult
+	processResult, err := cli.RunProcess(ctx, launch, func(execCtx context.Context, stdout io.Reader) error {
+		var streamErr error
+		result, streamErr = consumeEvents(execCtx, stdout, request.SessionID, resuming,
+			deltaSink, sessionSink, activitySink)
+		return streamErr
+	})
 	if err != nil {
-		return nil, &ExecutionError{Kind: FailureStart, Cause: err}
+		var runtimeErr *ExecutionError
+		if errors.As(err, &runtimeErr) || ctx.Err() != nil {
+			return nil, err
+		}
+		if resuming && processResult != nil && resumeUnavailableText(processResult.Stderr) {
+			return nil, &ExecutionError{Kind: FailureResumeUnavailable, Cause: err}
+		}
+		return nil, mapProcessError(err)
 	}
-	stdout, err := command.StdoutPipe()
-	if err != nil {
-		return nil, &ExecutionError{Kind: FailureStart, Cause: err}
-	}
-	stderr, err := command.StderrPipe()
-	if err != nil {
-		return nil, &ExecutionError{Kind: FailureStart, Cause: err}
-	}
-	if err := command.Start(); err != nil {
-		return nil, &ExecutionError{Kind: FailureStart, Cause: err}
-	}
-	if activitySink != nil {
-		activitySink(ActivityProcessStarted)
-	}
-
-	stderrCapture := &boundedCapture{limit: maxStderrCaptureLen}
-	stderrDone := make(chan struct{})
-	go func() {
-		_, _ = io.Copy(stderrCapture, stderr)
-		close(stderrDone)
-	}()
-	processDone := make(chan struct{})
-	supervisorDone := superviseProcess(
-		execCtx,
-		command.Process,
-		processDone,
-		m.config.TerminationGrace,
-	)
-
-	var inputErr error
-	if _, err := io.WriteString(stdin, request.Prompt); err != nil {
-		inputErr = err
-		cancel()
-	}
-	_ = stdin.Close()
-
-	result, streamErr := consumeEvents(
-		execCtx,
-		stdout,
-		request.SessionID,
-		resuming,
-		deltaSink,
-		sessionSink,
-		activitySink,
-		cancel,
-	)
-	scanErr := result.scanError
-	waitErr := command.Wait()
-	close(processDone)
-	<-supervisorDone
-	shutdownErr := shutdownProcessGroup(command.Process, m.config.TerminationGrace)
-	<-stderrDone
-
 	switch {
-	case inputErr != nil:
-		return nil, &ExecutionError{Kind: FailureStart, Cause: inputErr}
-	case streamErr != nil:
-		return nil, streamErr
-	case errors.Is(execCtx.Err(), context.DeadlineExceeded):
-		return nil, &ExecutionError{Kind: FailureTimeout, Cause: execCtx.Err()}
-	case errors.Is(execCtx.Err(), context.Canceled) && ctx.Err() != nil:
-		return nil, ctx.Err()
-	case scanErr != nil:
-		return nil, &ExecutionError{Kind: FailureOutput, Cause: scanErr}
-	case waitErr != nil:
-		kind := FailureExit
-		if resuming && resumeUnavailableText(stderrCapture.String()) {
-			kind = FailureResumeUnavailable
-		}
-		return nil, &ExecutionError{
-			Kind:     kind,
-			ExitCode: exitCode(waitErr),
-			Cause:    waitErr,
-		}
-	case shutdownErr != nil:
-		return nil, &ExecutionError{Kind: FailureExit, Cause: shutdownErr}
+	case !result.completed:
+		return nil, &ExecutionError{Kind: FailureOutput,
+			Cause: errors.New("external runtime did not report task completion")}
 	case !result.sessionPersisted || result.sessionID == "":
 		return nil, &ExecutionError{
 			Kind:  FailureOutput,
@@ -268,9 +285,10 @@ func (m *Manager) run(
 type streamResult struct {
 	sessionID        string
 	sessionPersisted bool
+	sessionObserved  bool
 	content          strings.Builder
 	streamed         bool
-	scanError        error
+	completed        bool
 }
 
 func consumeEvents(
@@ -281,7 +299,16 @@ func consumeEvents(
 	deltaSink DeltaSink,
 	sessionSink SessionSink,
 	activitySink ActivitySink,
-	cancel context.CancelFunc,
+) (streamResult, error) {
+	return consumeRuntimeEvents(ctx, stdout, expectedSessionID, resuming, true,
+		func(line string) (normalizedEvent, error) { return normalizeEvent(ctx, line) },
+		deltaSink, sessionSink, activitySink)
+}
+
+func consumeRuntimeEvents(
+	ctx context.Context, stdout io.Reader, expectedSessionID string, resuming, requireSession bool,
+	normalize func(string) (normalizedEvent, error),
+	deltaSink DeltaSink, sessionSink SessionSink, activitySink ActivitySink,
 ) (streamResult, error) {
 	result := streamResult{
 		sessionID:        strings.TrimSpace(expectedSessionID),
@@ -298,16 +325,22 @@ func consumeEvents(
 		eventCount++
 		totalBytes += len(scanner.Bytes()) + 1
 		if eventCount > maxEventCount || totalBytes > maxOutputBytes {
-			cancel()
 			return result, &ExecutionError{
 				Kind:  FailureOutput,
 				Cause: errors.New("external runtime output exceeded its bound"),
 			}
 		}
-		event, err := normalizeEvent(strings.TrimSpace(scanner.Text()))
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		event, err := normalize(line)
 		if err != nil {
-			cancel()
 			return result, &ExecutionError{Kind: FailureOutput, Cause: err}
+		}
+		if result.completed {
+			return result, &ExecutionError{Kind: FailureOutput,
+				Cause: errors.New("external runtime emitted an event after task completion")}
 		}
 		if err := acceptSessionEvent(
 			ctx,
@@ -316,11 +349,9 @@ func consumeEvents(
 			sessionSink,
 			activitySink,
 		); err != nil {
-			cancel()
 			return result, err
 		}
 		if event.failureCode != "" {
-			cancel()
 			kind := FailureExit
 			if resuming && event.failureCode == "resume_unavailable" {
 				kind = FailureResumeUnavailable
@@ -330,11 +361,11 @@ func consumeEvents(
 				Cause: errors.New(event.failureCode),
 			}
 		}
+		result.completed = event.terminal
 		if event.delta == nil {
 			continue
 		}
-		if !result.sessionPersisted {
-			cancel()
+		if requireSession && !result.sessionPersisted {
 			return result, &ExecutionError{
 				Kind: FailureOutput,
 				Cause: errors.New(
@@ -345,6 +376,14 @@ func consumeEvents(
 		if event.terminal &&
 			event.delta.Type == "text" &&
 			result.content.Len() > 0 {
+			if event.delta.Content == "" ||
+				(event.terminalSummary && strings.HasSuffix(result.content.String(), event.delta.Content)) {
+				continue
+			}
+			if event.delta.Content != result.content.String() {
+				return result, &ExecutionError{Kind: FailureOutput,
+					Cause: errors.New("external runtime completed content differs from streamed content")}
+			}
 			continue
 		}
 		if event.delta.Type == "text" {
@@ -352,13 +391,17 @@ func consumeEvents(
 		}
 		if deltaSink != nil {
 			if err := deltaSink(ctx, *event.delta); err != nil {
-				cancel()
 				return result, err
 			}
 			result.streamed = true
 		}
 	}
-	result.scanError = scanner.Err()
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	if err := scanner.Err(); err != nil {
+		return result, &ExecutionError{Kind: FailureOutput, Cause: err}
+	}
 	return result, nil
 }
 
@@ -378,22 +421,28 @@ func acceptSessionEvent(
 			Cause: errors.New("external runtime changed the bound session"),
 		}
 	}
-	result.sessionID = sessionID
-	if result.sessionPersisted {
+	if result.sessionObserved {
 		return nil
 	}
-	if sessionSink == nil {
+	alreadyPersisted := result.sessionPersisted
+	if sessionSink == nil && !alreadyPersisted {
 		return &ExecutionError{
 			Kind:  FailureOutput,
 			Cause: errors.New("external runtime session sink is unavailable"),
 		}
 	}
-	if err := sessionSink(ctx, sessionID); err != nil {
-		return err
+	if sessionSink != nil {
+		if err := sessionSink(ctx, sessionID); err != nil {
+			return err
+		}
 	}
-	result.sessionPersisted = true
+	result.sessionID, result.sessionPersisted, result.sessionObserved = sessionID, true, true
 	if activitySink != nil {
-		activitySink(ActivitySessionCreated)
+		kind := ActivitySessionCreated
+		if alreadyPersisted {
+			kind = ActivitySessionResumed
+		}
+		activitySink(kind)
 	}
 	return nil
 }
@@ -404,26 +453,33 @@ func (m *Manager) runCleanup(
 	home string,
 	request CleanupRequest,
 ) error {
-	execCtx, cancel := context.WithTimeout(ctx, m.config.Timeout)
-	defer cancel()
-	command := exec.CommandContext(execCtx, argv[0], argv[1:]...)
-	command.Dir = home
-	command.Env = append(
+	env := append(
 		restrictedEnv(),
 		"PEERS_TOUCH_EXTERNAL_SESSION_ID="+request.SessionID,
 		"PEERS_TOUCH_EXTERNAL_RUNTIME_HOME="+home,
 	)
-	configureProcessGroup(command)
-	output, err := command.CombinedOutput()
-	if errors.Is(execCtx.Err(), context.DeadlineExceeded) {
-		_ = shutdownProcessGroup(command.Process, m.config.TerminationGrace)
-		return &ExecutionError{Kind: FailureTimeout, Cause: execCtx.Err()}
-	}
-	if err != nil && !resumeUnavailableText(string(output)) {
-		return &ExecutionError{
-			Kind:     FailureCleanup,
-			ExitCode: exitCode(err),
-			Cause:    err,
+	output := &boundedCapture{limit: maxStderrCaptureLen}
+	result, err := cli.RunProcess(ctx, cli.ProcessRequest{
+		Command: argv, Workspace: home, Environment: env,
+		Timeout: m.config.Timeout, TerminationGrace: m.config.TerminationGrace,
+	}, func(_ context.Context, stdout io.Reader) error {
+		_, err := io.Copy(output, stdout)
+		return err
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		mapped := mapProcessError(err)
+		if mapped.Kind == FailureTimeout {
+			return mapped
+		}
+		var processErr *cli.ExecutionError
+		alreadyGone := errors.As(err, &processErr) && processErr.Kind == cli.FailureExit &&
+			(resumeUnavailableText(output.String()) || (result != nil && resumeUnavailableText(result.Stderr)))
+		if !alreadyGone {
+			mapped.Kind = FailureCleanup
+			return mapped
 		}
 	}
 	return nil
@@ -439,15 +495,39 @@ func validateExecuteRequest(request ExecuteRequest) error {
 		strings.TrimSpace(request.Prompt) == "" {
 		return &ExecutionError{Kind: FailureInvalidConfig}
 	}
+	if request.Native != nil && request.Native.Recovery != nil {
+		if request.Native.ActorPTID != request.ActorPTID ||
+			request.Native.AgentID != request.AgentID || request.Native.ConversationID != request.ConversationID {
+			return &ExecutionError{Kind: FailureInvalidConfig}
+		}
+		if err := cli.ValidateNativeRecoveryTask(request.Native, request.RuntimeHomeRef); err != nil {
+			return &ExecutionError{Kind: FailureInvalidConfig, Cause: err}
+		}
+	}
 	return nil
 }
 
-func exitCode(err error) int {
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		return exitErr.ExitCode()
+func mapProcessError(err error) *ExecutionError {
+	mapped := &ExecutionError{Kind: FailureExit, Cause: err}
+	var processErr *cli.ExecutionError
+	if errors.As(err, &processErr) {
+		mapped.ExitCode = processErr.ExitCode
+		switch processErr.Kind {
+		case cli.FailureInvalidCommand:
+			mapped.Kind = FailureInvalidConfig
+		case cli.FailureStart:
+			mapped.Kind = FailureStart
+		case cli.FailureTimeout:
+			mapped.Kind = FailureTimeout
+		case cli.FailureOutput:
+			mapped.Kind = FailureOutput
+		case cli.FailureCleanup:
+			mapped.Kind = FailureCleanup
+		}
+	} else if errors.Is(err, context.DeadlineExceeded) {
+		mapped.Kind = FailureTimeout
 	}
-	return -1
+	return mapped
 }
 
 type boundedCapture struct {

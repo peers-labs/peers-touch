@@ -145,6 +145,7 @@
   "provider.addModel.created": "Model added",
   "provider.modelSelect.placeholder": "Select model...",
   "provider.modelSelect.searchPlaceholder": "Search models...",
+  "provider.modelSelect.cliAccountDefault": "CLI account default",
   "provider.modelSelect.noMatch": "No models match your search",
   "provider.modelSelect.noModels": "No models available. Configure a provider first.",
   "provider.modelSelect.configureProviders": "Configure Providers",

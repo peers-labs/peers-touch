@@ -1027,12 +1027,13 @@
         "agent-scheduler-e2e"
       ],
       "synthetic_paths": [
-        "apps/station/app/subserver/agent/service/scheduler_service.go"
+        "apps/station/app/subserver/agent/service/scheduled_job_service.go",
+        "apps/station/app/subserver/agent/service/scheduled_job_tools.go"
       ],
       "evidence": {
         "truth_sources": [
-          "Station Agent scheduler",
-          "Desktop scheduler projection"
+          "original ScheduledJob and ScheduledJobRun",
+          "original Turn FIFO, signed device scope and Notification"
         ],
         "surfaces": [
           "Native Tauri Agent scheduler panel",
@@ -1042,10 +1043,12 @@
           "agent-scheduler-e2e"
         ],
         "proven_scope": [
-          "PENDING: Schedule create, trigger, pause, resume, delete, and cron lifecycle"
+          "PENDING: Original scheduling approval, due execution and native wake"
         ],
         "unproven_scope": [
-          "Schedule create, trigger, pause, resume, delete, and cron lifecycle"
+          "Native approval and rejection, due-time foreground, same-conversation answer",
+          "Busy FIFO, original device wait, cold-client Station completion, cancellation and retained history",
+          "Repeat schedules, exact source recovery and notification preferences"
         ]
       }
     },

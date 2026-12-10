@@ -134,6 +134,8 @@ message UpdateTerminalSessionResponse {
 
 message ListTerminalSessionsRequest {
   string conversation_id = 1;
+  // Exact original-session metadata read, bounded to one row.
+  string session_id = 2;
 }
 
 message ListTerminalSessionsResponse {
@@ -181,6 +183,8 @@ message SandboxPtyReadRequest {
   string session_id = 1;
   uint64 cursor = 2;
   uint32 max_bytes = 3;
+  // Mobile supplies the original Conversation as an additional read fence.
+  string conversation_id = 4;
 }
 message SandboxPtyReadResponse {
   bytes data = 1;

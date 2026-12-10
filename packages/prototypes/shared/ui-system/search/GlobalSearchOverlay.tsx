@@ -425,12 +425,21 @@ export function GlobalSearchOverlay({ open, grammar = 'glass', mode = 'search', 
         { id: 'functions', labelKey: 'search.tab.functions', active: filter === 'functions' },
       ],
       pendingSources: [],
-      coverage: [],
+      coverage: mode === 'search' ? [
+        { zoneKey: 'search.zone.device', detailKey: 'search.coverage.device' },
+      ] : [],
+      info: mode === 'search' ? {
+        title: t('search.range'),
+        sections: [{
+          title: t('search.zone.device'),
+          paragraphs: [t('search.boundary')],
+        }],
+      } : undefined,
       hasMore: false,
       opening: false,
       groupTitleKey: 'search.results',
     } satisfies SearchSurfaceData;
-  }, [query, filteredGroups, quickFunctions, recents, allKindsDemo, filter, mode]);
+  }, [query, filteredGroups, quickFunctions, recents, allKindsDemo, filter, mode, t]);
 
   // ── Step 2: assemble the full model by attaching host-only icon nodes ──
 

@@ -23,7 +23,7 @@ from integration_review import (
     IntegrationError, current, digest, prepare, run_checks,
     validate_plan, validate_results, validate_review, case_counts,
 )
-from merge_scope import git, inventory, source_fence
+from merge_scope import embedded_rust_standard, git, inventory, source_fence
 from integration_evidence import (
     MAX_CHUNK, MAX_DECODED, MAX_DISPATCH, MAX_PART_JSON, MAX_PART_ZIP,
     assemble, binding, decode, finalize, pack_parts, part_download, part_name,
@@ -503,6 +503,71 @@ class IntegrationRegressions(unittest.TestCase):
         plan["scope"]["files"].pop()
         self.assertBlocked("SCOPE_TAMPERED", current, plan, self.repo.root,
                            ours, theirs, tip)
+
+    def test_embedded_rust_discovery_excludes_comments_and_literals(self):
+        for source in (
+            "#[cfg(test)] mod tests { #[test] fn original() {} }",
+            "#[tokio::test] async fn original() {}",
+            "#[cfg(any(test, feature = \"native\"))] mod original {}",
+            "#[rstest::rstest] fn original() {}",
+        ):
+            with self.subTest(source=source):
+                self.assertTrue(embedded_rust_standard(source.encode()))
+        for source in (
+            "// #[test]\nfn ordinary() {}",
+            "/* nested /* #[test] */ #[cfg(test)] */ fn ordinary() {}",
+            'const TEXT: &str = "#[test] \\" #[cfg(test)]";',
+            'const TEXT: &str = r###"#[cfg(test)]"###;',
+            'const TEXT: &[u8] = br##"#[test]"##;',
+            "#[cfg(feature = \"test\")] fn ordinary<'test>() {}",
+            "const QUOTE: char = '\\''; fn ordinary() {}",
+        ):
+            with self.subTest(source=source):
+                self.assertFalse(embedded_rust_standard(source.encode()))
+        for source in ("/* #[test]", 'r##"#[test]', '"#[test]'):
+            with self.subTest(source=source):
+                self.assertBlocked("INVALID_STANDARD_SOURCE", embedded_rust_standard, source.encode())
+
+    def test_embedded_original_rust_assertions_remain_in_bilateral_scope(self):
+        path = "src/receipt_ledger.rs"
+        original = "fn value() -> u8 { 1 }\n#[cfg(test)] mod tests { #[test] fn original() { assert_eq!(super::value(), 1); } }\n"
+        replacement = "fn value() -> u8 { 2 }\n"
+        for original_side in ("ours", "theirs"):
+            with self.subTest(original_side=original_side):
+                left = {path: original if original_side == "ours" else replacement}
+                right = {path: original if original_side == "theirs" else replacement}
+                ours, theirs, candidate = self.pair(
+                    left, right, {**self.base_files, path: replacement}
+                )
+                plan = manifest(self.repo, ours, theirs, candidate)
+                entry = next(e for e in plan["scope"]["files"] if e["path"] == path)
+                self.assertTrue(entry["standard"])
+                self.assertIn(original_side, entry["differsFrom"])
+                self.assertEqual(entry[f"{original_side}Blob"], git(
+                    self.repo.root, "rev-parse", f"{locals()[original_side]}:{path}"
+                ))
+                # Schema-only fixture: no Rust baseline runner or product proof.
+                validate_plan(plan, self.repo.root)
+                baseline_checks = [
+                    check for check in plan["checks"]
+                    if {"side": original_side, "path": path} in check.get("baselineInputs", [])
+                ]
+                self.assertEqual(len(baseline_checks), 1)
+                baseline_checks[0]["baselineInputs"] = []
+                self.assertBlocked("BASELINE_REQUIRED", validate_plan, plan, self.repo.root)
+
+    def test_deleted_embedded_rust_standard_cannot_disappear(self):
+        path = "src/receipt_ledger.rs"
+        original = "#[cfg(test)] mod tests { #[test] fn original() {} }\n"
+        ours, theirs, candidate = self.pair(
+            {path: original}, {"other.rs": "fn ordinary() {}\n"}, dict(self.base_files)
+        )
+        scope = inventory(self.repo.root, source_fence(self.repo.root, ours, theirs, candidate))
+        entry = next(e for e in scope["files"] if e["path"] == path)
+        self.assertTrue(entry["standard"])
+        self.assertIsNone(entry["candidateBlob"])
+        self.assertEqual(entry["differsFrom"], ["ours"])
+        self.assertFalse(next(e for e in scope["files"] if e["path"] == "other.rs")["standard"])
 
     def test_cross_file_protocol_mismatch_executes_and_fails(self):
         ours, theirs, _ = self.pair(

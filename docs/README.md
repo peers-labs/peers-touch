@@ -125,6 +125,10 @@ Search 当前真源：[封闭域 Search](./architecture/domains/search/README.md
 包含可操作工作台线框、完整旅程、模块/内部执行设计和交付路线；状态 proposed，
 原型模拟不代表生产能力已可用。
 
+待确认设计：[Mobile Agent](./architecture/platform/client/mobile/agent-capability-design.md)，
+定义移动端完整生命周期、导航候选、原业务 Owner 接线与失败恢复；状态 proposed，
+页面草图不代表正式原型或原生能力已交付。
+
 待确认设计：[Device Login Approval](./architecture/domains/identity/device-login-approval/README.md)
 定义凭据先行、登录卡等待、已登录设备审批的 claimant-first 登录模型与恢复短语兜底定位；
 当前为 draft，未登记架构模块 registry，不表示功能已实现。
@@ -253,6 +257,7 @@ Search 当前真源：[封闭域 Search](./architecture/domains/search/README.md
   （active；定义 Social/Conversation 共用的 Native 加密、endpoint key envelope、
   opaque object 协议、stateless validation、恢复与 hard-cut 边界；不新建业务 authority）
 - 服务协调（Relay/Station/Desktop/Mobile 依赖 DAG 与凭据契约）：`architecture/platform/runtime/service-coordination.md`
+- 外部实体 / 三方服务总登记（OpenMLS 式编译库 vs SearXNG 式运行期服务、PG/LiveKit/S3/OAuth/模型/MCP、凭据边界、架构图与全量 BOM/部署清单位置）：`architecture/platform/runtime/external-services.md`
 - Node Connectivity：`architecture/platform/runtime/node-connectivity/README.md`
   （active；已评审的逻辑 Station/Node 身份、Frame 内置接入、libp2p Circuit v2、
   canonical HTTP/protobuf 与集群就绪目标；候选执行计划待批准，运行时未证明）
@@ -332,6 +337,9 @@ Search 当前真源：[封闭域 Search](./architecture/domains/search/README.md
 - Modern Chat Agent 产品与单 Agent 运行时：`architecture/domains/agent/modern-chat-agent/README.md`
   （product-accepted / design-accepted；包含 LobeHub benchmark disposition、
   产品旅程/状态/验收，以及 Station 单一真源下跨 Desktop/未来 Mobile 的运行时契约）
+- Agent 外网检索与 SearXNG 实体登记：`architecture/domains/agent/web-search.md`
+  （accepted 决策 WS-D01；`web_search` Provider SPI，免-key 自托管 SearXNG 为可选外部实体，
+  与联邦社交 Search 域边界分离；运维部署见 `station/web-search.md`）
 - Actor 隔离环境平面：`architecture/platform/station/actor-isolation.md`
 - 质量保证闭环：`architecture/engineering/quality/README.md`
 - 合码放行与行为回归：[`integration-review`](architecture/engineering/quality/integration-review.md)
@@ -371,6 +379,7 @@ Search 当前真源：[封闭域 Search](./architecture/domains/search/README.md
 - Mobile Chat 布局契约：`client/mobile/chat-layout-contract.md`
 - Mobile 表单控件布局契约：`client/mobile/form-control-layout-contract.md`
 - Station 平台总纲：`station/base.md`
+- Station Agent 外网搜索部署（免-key 自托管 SearXNG）：`station/web-search.md`
 
 ### 4.3 规范层真源
 

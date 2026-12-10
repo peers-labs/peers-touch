@@ -20,7 +20,12 @@ type Conversation struct {
 	Meta                  json.RawMessage `gorm:"type:jsonb"`
 	ActiveBranchMessageID string          `gorm:"not null;type:varchar(36);default:''"`
 	RuntimeBinding        []byte          `gorm:"type:bytea;column:runtime_binding"`
+	ExecutionSelection    []byte          `gorm:"type:bytea;column:execution_selection"`
 	QueuedTurnCount       uint32          `gorm:"not null;default:0"`
+	QueuePaused           bool            `gorm:"not null;default:false"`
+	QueueControlBarrier   []byte          `gorm:"type:bytea"`
+	QueueControlCheckedAt *time.Time      `gorm:"type:timestamp"`
+	QueueRunNextEntryID   string          `gorm:"not null;type:varchar(36);default:''"`
 	Version               uint64          `gorm:"not null;default:1"`
 	CreatedAt             time.Time       `gorm:"not null;autoCreateTime;index:idx_agent_conversations_created_at"`
 	UpdatedAt             time.Time       `gorm:"not null;autoUpdateTime"`

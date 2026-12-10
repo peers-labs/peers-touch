@@ -39,8 +39,7 @@ func validateToolObservationCapabilities(config *TurnConfig, observations []Tool
 			protocol = capability.GetReasonCode()
 		}
 	}
-	adapter, err := explicitProviderType(protocol)
-	if err != nil || adapter != providerTypeOpenAI {
+	if !providerSupportsReceiptMedia(protocol) {
 		return toolObservationError("the selected adapter does not support receipt-bound media; select an OpenAI-compatible model")
 	}
 	return nil
@@ -68,7 +67,11 @@ func validateToolObservationSourceTx(tx *gorm.DB, config *TurnConfig, observatio
 	if err != nil {
 		return err
 	}
-	if call.Status != persistence.ToolCallStatusSucceeded || call.ToolBatchID != config.toolContinuation.ToolBatchID ||
+	batchIDs, err := browserHandoffBatchIDs(tx, config, config.toolContinuation.ToolBatchID)
+	if err != nil {
+		return err
+	}
+	if call.Status != persistence.ToolCallStatusSucceeded || !containsStr(batchIDs, call.ToolBatchID) ||
 		call.ToolName != observation.ToolName || result.MessageID != observation.MessageID ||
 		row.StationObjectRef == "" || !proto.Equal(artifact.GetToolSource(), observation.ToolSource) ||
 		row.MIMEType != observation.Media.Ref.GetMimeType() || row.Size != uint64(len(observation.Media.Body)) ||
@@ -89,6 +92,10 @@ func (s *TurnService) admitToolMediaObservations(ctx context.Context, config *Tu
 	if err != nil {
 		return nil, err
 	}
+	batchIDs, err := browserHandoffBatchIDs(db, config, batch.ID)
+	if err != nil {
+		return nil, err
+	}
 	var rows []persistence.TurnArtifact
 	if err := db.Where("actor_ptid = ? AND conversation_id = ? AND turn_id = ? AND tool_source_json <> '' AND mime_type IN ?",
 		config.ActorID, config.ConversationID, config.TurnID, []string{"image/png", "image/jpeg", "image/webp", "audio/wav"}).
@@ -101,8 +108,8 @@ func (s *TurnService) admitToolMediaObservations(ctx context.Context, config *Tu
 		// Other batches, failed/unknown receipts and historical images are never
 		// injected automatically. Explicit text reads keep their own contract.
 		var candidate persistence.ToolCall
-		if err := db.Where("actor_id = ? AND tool_call_id = ? AND tool_batch_id = ? AND status = ?",
-			config.ActorID, row.ToolCallID, batch.ID, persistence.ToolCallStatusSucceeded).First(&candidate).Error; err != nil {
+		if err := db.Where("actor_id = ? AND tool_call_id = ? AND tool_batch_id IN ? AND status = ?",
+			config.ActorID, row.ToolCallID, batchIDs, persistence.ToolCallStatusSucceeded).First(&candidate).Error; err != nil {
 			if err == gorm.ErrRecordNotFound {
 				continue
 			}

@@ -109,6 +109,11 @@ impl<R: DirectOutboundRepository> DirectSessionBootstrapper<R> {
 }
 
 fn decode_bundle(bundle: &DirectKeyBundle) -> Result<PreKeyBundle, String> {
+    if bundle.supported_wire_versions.as_slice() != [crate::crypto::double_ratchet::WIRE_VERSION] {
+        return Err(
+            "messaging key bundle does not support the current ratchet wire version".into(),
+        );
+    }
     if bundle.signed_pre_key_id <= 0 {
         return Err("messaging key bundle IDs are invalid".to_string());
     }
@@ -160,6 +165,21 @@ mod tests {
 
     use super::*;
     use crate::crypto::identity::X25519KeyPair;
+
+    #[test]
+    fn bootstrap_rejects_absent_old_and_mixed_ratchet_versions() {
+        for versions in [vec![], vec![0], vec![1], vec![1, 2], vec![3]] {
+            let bundle = DirectKeyBundle {
+                signed_pre_key_id: 1,
+                supported_wire_versions: versions,
+                ..Default::default()
+            };
+            assert_eq!(
+                decode_bundle(&bundle).err().unwrap(),
+                "messaging key bundle does not support the current ratchet wire version"
+            );
+        }
+    }
     use crate::store::{DirectOutboundEditCommit, DirectOutboundSendCommit, DirectOutboundSession};
 
     struct EmptyRepository;
@@ -265,7 +285,7 @@ mod tests {
                         public_key: B64.encode(bob_opk.public_bytes()),
                     }],
                     published_at_unix_ms: 1,
-                    supported_wire_versions: vec![1],
+                    supported_wire_versions: vec![crate::crypto::double_ratchet::WIRE_VERSION],
                     signed_pre_key_id: 7,
                 }),
             )

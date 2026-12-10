@@ -55,6 +55,14 @@ func (s *TerminalSessionService) admitProcessNotificationTx(
 		deferProcessNotification(row, now)
 		return nil
 	}
+	browserHeld, err := hasLiveBrowserReservationTx(tx, conversation.ID)
+	if err != nil {
+		return err
+	}
+	if browserHeld {
+		deferProcessNotification(row, now)
+		return nil
+	}
 	if !processOriginEligible(conversation, origin) || s.admission == nil ||
 		s.admission.requestPreflight == nil {
 		row.NotificationDisposition = "suppressed"

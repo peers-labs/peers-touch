@@ -34,6 +34,7 @@ from tooling.acceptance.input_owners.rust_toolchain import rust_installation
 from tooling.acceptance.input_owners.installed_inputs import (
     application_bundle_input, verify_application_bundle,
 )
+from tooling.acceptance.provisioners.desktop_build_stages import frontend_identity
 
 
 # One cold request includes compilation and three complete installed-input
@@ -88,6 +89,8 @@ class DesktopAcceptanceBuild:
         self._ends = 0.0
         self._attempt: Path | None = None
         self.application_bundle: dict[str, Any] | None = None
+        self.tauri_config = TAURI_CONFIG
+        self.native_helper: dict[str, Any] | None = None
 
     def _blocked(self, reason: str) -> BlockedError:
         return BlockedError(
@@ -138,15 +141,19 @@ class DesktopAcceptanceBuild:
                             ).to_dict()
                         )
 
+        launcher = GateProcessLauncher(
+            cwd=str(cwd or self.root),
+            environment=self.environment,
+            termination_timeout_seconds=1.0,
+        )
         try:
-            completed = GateProcessLauncher(
-                cwd=str(cwd or self.root),
-                environment=self.environment,
-                termination_timeout_seconds=1.0,
-            ).run(
-                GateLaunchSpec(argv, remaining, ()), None,
-                capture_output=capture if stage else None,
-            )
+            try:
+                completed = launcher.run(
+                    GateLaunchSpec(argv, remaining, ()), None,
+                    capture_output=capture if stage else None,
+                )
+            finally:
+                launcher.cleanup()
         finally:
             if stage:
                 self.observation.setdefault("stages", []).append({
@@ -195,6 +202,38 @@ class DesktopAcceptanceBuild:
             "node", "tooling/scripts/computer-use/prepare-driver.mjs",
             "--profile", "dev",
         ), stage="computer-use-worker")
+        self.observation["stage"] = "native-runtime-helper"
+        helper = json.loads(self._run((
+            "node", "--input-type=module", "--eval",
+            "import {prepareNativeRuntime} from './tooling/distribution/native-runtime.mjs';"
+            "process.stdout.write(JSON.stringify(prepareNativeRuntime(process.cwd())));",
+        ), stage="native-runtime-helper").stdout)
+        if (
+            not isinstance(helper, dict)
+            or not isinstance(helper.get("output"), str)
+            or not isinstance(helper.get("resources"), dict)
+            or not helper.get("os") or not helper.get("arch")
+        ):
+            raise self._blocked("Native runtime owner did not publish its helper target")
+        helper_path = Path(helper["output"])
+        if (
+            not helper_path.is_absolute()
+            or not helper_path.resolve().is_relative_to(
+                self.root / "tooling/distribution/build/native-runtime"
+            )
+            or not helper_path.is_file() or not os.access(helper_path, os.X_OK)
+        ):
+            raise self._blocked("Native runtime owner did not produce an executable helper")
+        resource_name = f"native-runtime/{helper_path.name}"
+        source_name = os.path.relpath(helper_path, self.root / "apps/desktop/src-tauri").replace(os.sep, "/")
+        if helper["resources"] != {source_name: resource_name}:
+            raise self._blocked("Native runtime resource mapping differs from its produced helper")
+        self.native_helper = helper
+        self.environment["PT_NATIVE_RUNTIME_HELPER"] = str(helper_path)
+        configuration = json.loads(TAURI_CONFIG)
+        configuration["bundle"] = {"resources": helper["resources"]}
+        self.tauri_config = json.dumps(configuration, separators=(",", ":"))
+        self.environment["TAURI_CONFIG"] = self.tauri_config
         tools = {}
         native_installations = {}
         if platform.system() == "Darwin":
@@ -260,13 +299,14 @@ class DesktopAcceptanceBuild:
             if name.startswith((
                 "CARGO_", "RUST", "TAURI_", "VITE_", "npm_config_", "PNPM_",
                 "CC_", "CXX_", "AR_", "CFLAGS_", "LDFLAGS_", "OPENSSL_",
-                "SCCACHE_", "PROTOC",
+                "SCCACHE_", "PROTOC", "GO",
             )) or name in {
                 "PATH", "NODE_OPTIONS", "NODE_ENV", "CC", "CXX", "AR",
                 "CFLAGS", "CXXFLAGS", "LDFLAGS", "SDKROOT", "DEVELOPER_DIR",
                 "MACOSX_DEPLOYMENT_TARGET", "RANLIB",
                 "PT_BUILD_SOURCE_COMMIT", "PT_DESKTOP_E2E", "PEERS_STATION_URL",
                 "PEERS_TOUCH_EXTERNAL_LYNX_APPLETS",
+                "PT_NATIVE_RUNTIME_HELPER",
             }
         }
         cargo_home = Path(self.environment.get("CARGO_HOME", str(Path.home() / ".cargo")))
@@ -275,6 +315,7 @@ class DesktopAcceptanceBuild:
             self.root / ".npmrc",
             self.root / "node_modules/.modules.yaml",
             self.root / "node_modules/.pnpm/lock.yaml",
+            helper_path,
         }
         paths.update((self.root / ".local/tools/cua-driver").glob("*"))
         for directory in (self.root, self.root / "apps/desktop", self.root / "apps/desktop/src-tauri"):
@@ -312,7 +353,19 @@ class DesktopAcceptanceBuild:
             "nativeInstallations": native_installations,
             "localInputs": local_inputs, "binary": str(self.binary),
             "appletInputs": applet_inputs,
-            "features": ["acceptance-webdriver"], "tauriConfig": TAURI_CONFIG,
+            "nativeRuntimeHelper": {
+                **helper, "sha256": file_digest(helper_path),
+            },
+            "features": ["acceptance-webdriver"], "tauriConfig": self.tauri_config,
+            "frontend": frontend_identity(
+                self.root, tools=tools, applets=applet_inputs,
+                environment=self.environment, commit=commit,
+                branch=self._run(("git", "rev-parse", "--abbrev-ref", "HEAD")).stdout.strip(),
+                dependencies={
+                    name: value for name, value in local_inputs.items()
+                    if "/node_modules/" in name or name.endswith("/.npmrc")
+                },
+            ),
         }
 
     @contextlib.contextmanager
@@ -394,7 +447,7 @@ class DesktopAcceptanceBuild:
         completed = self._run((
             "pnpm", "--dir", "apps/desktop", "exec", "tauri", "bundle",
             "--debug", "--features", "acceptance-webdriver", "--bundles", "app",
-            "--config", TAURI_CONFIG, "--ci", "--no-sign", "--no-binary-patching",
+            "--config", self.tauri_config, "--ci", "--no-sign", "--no-binary-patching",
         ), stage="application-bundle")
         # Tauri publishes each actual artifact as `name.app (absolute/path.app)`.
         # Neither the product name nor Cargo's target layout supplies this path.
@@ -411,6 +464,15 @@ class DesktopAcceptanceBuild:
             raise self._blocked("Tauri bundle identifier differs from its original configuration")
         if descriptor["executableSha256"] != file_digest(executable):
             raise self._blocked("Tauri bundle executable differs from Cargo's exact output")
+        helper = self.native_helper
+        if helper is None:
+            raise self._blocked("Native runtime helper identity is missing before bundling")
+        bundled_helper = produced / "Contents/Resources/native-runtime" / Path(helper["output"]).name
+        if (
+            not bundled_helper.is_file() or not os.access(bundled_helper, os.X_OK)
+            or file_digest(bundled_helper) != file_digest(Path(helper["output"]))
+        ):
+            raise self._blocked("Tauri bundle did not retain the original native runtime helper bytes")
         # The linker's ad-hoc signature has no bound Info.plist. TCC can then
         # attribute child access to the executable path rather than this app.
         # Verify the original Cargo bytes before signing the complete package.
@@ -498,6 +560,10 @@ class DesktopAcceptanceBuild:
                     and bool(receipt.get("frontendOutputs"))
                     and self._verified_bundle(receipt)
                 ):
+                    self.observation["stageDecisions"] = [
+                        {"stage": stage, "action": "REUSE", "reason": "complete-build-inputs-and-bytes-match"}
+                        for stage in ("frontend", "native")
+                    ]
                     return self._ready(reuse="VERIFIED_BUILD", stage="verified")
                 self.observation["reuse"] = "COLD_BUILD"
                 receipt_path.unlink(missing_ok=True)
@@ -514,7 +580,7 @@ class DesktopAcceptanceBuild:
                     and frontend_receipt.get("qualification") in {
                         "VERIFIED", "PENDING_INPUT_RECHECK",
                     }
-                    and frontend_receipt.get("identity") == identity
+                    and frontend_receipt.get("identity") == identity.get("frontend")
                     and isinstance(frontend_receipt.get("producer"), dict)
                     and outputs
                     and frontend_receipt.get("outputs") == outputs
@@ -527,8 +593,14 @@ class DesktopAcceptanceBuild:
                         frontend_receipt["qualification"] = "VERIFIED"
                         self._publish_receipt(frontend_receipt_path, frontend_receipt)
                     self.observation["frontendReuse"] = "VERIFIED_STAGE"
+                    self.observation["frontendReuseReason"] = "inputs-and-output-bytes-match"
                     self.observation["frontendProducer"] = frontend_receipt["producer"]
                 else:
+                    self.observation["frontendReuseReason"] = (
+                        "inputs-changed"
+                        if frontend_receipt.get("identity") != identity.get("frontend")
+                        else "outputs-or-receipt-invalid"
+                    ) if isinstance(frontend_receipt, dict) else "invalid-receipt"
                     frontend_receipt_path.unlink(missing_ok=True)
                     self._run(
                         ("pnpm", "--dir", "apps/desktop", "run", "build"),
@@ -540,7 +612,7 @@ class DesktopAcceptanceBuild:
                     frontend_receipt = {
                         "artifactKind": "desktop-frontend-build-receipt",
                         "qualification": "PENDING_INPUT_RECHECK",
-                        "identity": identity, "outputs": outputs,
+                        "identity": identity.get("frontend"), "outputs": outputs,
                         "producer": {
                             "attemptId": self._attempt.name,
                             "durationSeconds": self.observation["stages"][-1]["durationSeconds"],
@@ -557,6 +629,13 @@ class DesktopAcceptanceBuild:
                     frontend_receipt["qualification"] = "VERIFIED"
                     self._publish_receipt(frontend_receipt_path, frontend_receipt)
                     self.observation["frontendReuse"] = "BUILT_STAGE"
+                self.observation["stageDecisions"] = [
+                    {"stage": "frontend",
+                     "action": "REUSE" if self.observation["frontendReuse"] == "VERIFIED_STAGE" else "RUN",
+                     "reason": self.observation["frontendReuseReason"]},
+                    {"stage": "native", "action": "RUN",
+                     "reason": "native-receipt-invalid-use-incremental-cargo"},
+                ]
                 self.observation["stage"] = "rust"
                 built = self._run((
                     "cargo", "build", "--locked", "--features", "acceptance-webdriver",

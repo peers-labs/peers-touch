@@ -50,6 +50,10 @@ def prepare_vendor_classifier(root: Path) -> None:
 def temporary_git_directory() -> Iterator[Path]:
     root = Path(tempfile.mkdtemp())
     try:
+        source = SCRIPT.parent.parent / "skills" / "pt-code-structure-review" / "scripts" / "structure-signals.mjs"
+        destination = root / "tooling" / "skills" / "pt-code-structure-review" / "scripts" / "structure-signals.mjs"
+        destination.parent.mkdir(parents=True)
+        shutil.copyfile(source, destination)
         yield root
     finally:
         def remove_readonly(function, path, _error):

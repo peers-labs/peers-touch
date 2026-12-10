@@ -29,9 +29,13 @@ package persistence
 // Station-authoritative user-visible scheduler (V11).
 // 2026-10-26 — Added BotInboundTurn for the durable bot↔Agent turn
 // projection (AUD-10).
+// 2026-12-08 — Added ProviderPluginInstallation for the managed external
+// Provider plugin lifecycle ledger (PPL-20261208).
 func AllModels() []interface{} {
 	return []interface{}{
 		&Agent{},
+		&AgentHook{},
+		&AgentHookRun{},
 		&AgentPackageImportReceipt{},
 		&CapabilityManifest{},
 		&CapabilityManifestCommand{},
@@ -84,6 +88,8 @@ func AllModels() []interface{} {
 		&Review{},
 		&Credential{},
 		&AgentProvider{},
+		&ProviderPluginInstallation{},
+		&ProviderPluginEnrollmentToken{},
 		&CLIProfileDefault{},
 		&ProviderAccessGrant{},
 		&ProviderPolicy{},
@@ -152,5 +158,6 @@ func AllModels() []interface{} {
 		&EvaluationResult{},
 		&EvaluationRunEvent{},
 		&EvaluationCommand{},
+		&ToolArtifact{},
 	}
 }

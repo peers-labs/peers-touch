@@ -1,6 +1,6 @@
 ---
 name: pt-desktop-trial-packaging
-description: Build an unsigned Desktop trial DMG with the existing distribution toolchain (make package + flavor/channel registries) and publish it to a minimal read-only HTTP download service on the SAME host as a given profile's Station. Use when handing a trial Desktop build to an internal user/friend for a specific profile. Not for signed releases, the updater pipeline, GitHub Releases, Station docker installers, or Mobile.
+description: Build and host a Desktop dev DMG using make package FLAVOR=dev and registered channels. Use for profile-specific trial handoffs. Not for signed releases, updater, Station installers, or Mobile.
 ---
 
 # PT Desktop Trial Packaging
@@ -8,7 +8,7 @@ description: Build an unsigned Desktop trial DMG with the existing distribution 
 Trial-only Desktop distribution. It reuses two existing owners and adds no
 build logic of its own:
 
-- Identity/build: `make package` over `tooling/distribution` (flavors.json,
+- Identity/build: `make package PRODUCT=desktop FLAVOR=dev` over `tooling/distribution` (flavors.json,
   channels.json, `package.mjs`).
 - Profile-scoped hosting: `tooling/distribution/publish-trial.sh` +
   `desktop-install.template.sh`.
@@ -40,17 +40,9 @@ Do not invoke for: signed/public releases (use the release lifecycle +
   project, `/sub-oss`, or x-config. Never touch Station containers or data
   volumes.
 - Build identity comes only from registered flavors/channels; do not invent
-  identifiers or hand-edit a tauri config. Trial builds use an existing flavor
-  (normally `geek`) with the target profile's `CHANNEL`.
-- `make package` supports build-time targeting labels (`LABELS=k=v,...`) that
-  the packaged client carries into x-config directive evaluation for generic
-  config rollout. Labels are fail-closed per flavor (`allowed_labels`; only
-  flavor `xx` admits them today). Read the owner doc before using them:
-  `docs/architecture/platform/client/control-plane/execution-plans/20261023-distribution-targeted-config/plan.md`
-  (XCFG-D04/D05/D06), with the registry contract in
-  `tooling/distribution/flavors.mjs` and directive authoring in
-  `pt-x-config-catalog-publish`. This skill only builds/hosts the bundle; it
-  does not author directives.
+  identifiers or hand-edit a tauri config. Trial handoffs use the registered
+  `dev` flavor with the target profile's `CHANNEL`. There is no separate
+  trial build flag. `dev` does not admit build-time targeting labels.
 - The DMG is unsigned. The install script's SHA-256 comparison is the only
   integrity gate, and it clears `com.apple.quarantine`. Tell the requester this;
   do not imply Gatekeeper/notarization approval.
@@ -74,20 +66,23 @@ Do not invoke for: signed/public releases (use the release lifecycle +
      Station HTTP 18280 → trial 18380).
 2. **Plan the build, then build** from the product repository root:
    ```sh
-   make package-dry-run PRODUCT=desktop FLAVOR=geek CHANNEL=<profile> TARGET=dmg
-   make package PRODUCT=desktop FLAVOR=geek CHANNEL=<profile> TARGET=dmg
-   # Add LABELS= only when the flavor admits them; see the targeted-config
-   # plan in Required Discipline before using label-targeted trials.
+   make package-dry-run PRODUCT=desktop FLAVOR=dev CHANNEL=<profile> TARGET=dmg
+   make package PRODUCT=desktop FLAVOR=dev CHANNEL=<profile> TARGET=dmg
    ```
+   The registered `dev` flavor selects the shared `--mode development`
+   frontend build command and disables updater artifacts. Dev builds do not require UI
+   admission, submit or Acceptance results. No extra environment variable is
+   required. Formal `make package` (non-dev) and Desktop Release
+   retain strict review verification, UI structure checks and normal Acceptance.
+   For local build and installation, use `make desktop-install`; for a dev
+   installer, use `make package PRODUCT=desktop FLAVOR=dev TARGET=dmg`.
+   `make review-ui-surfaces` checks Desktop review records independently.
    Inspect the dry-run manifest: `identifier`, `display_name`,
    `deep_link_scheme`, `x_config_origins`, `labels`, target=dmg. A requested
    label not in the flavor's `allowed_labels` must stop the build.
 3. **Verify the actual DMG, not just the manifest**: mount the produced
    `apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg`, then read the
    mounted `Info.plist` bundle id and confirm the executable is `arm64`.
-   For a label-targeted build, verify label delivery per the targeted-config
-   plan (baked compile-time identity is authoritative; the sidecar manifest is
-   diagnostic only); do not claim targeting works from the sidecar alone.
    Known tauri-cli 2.0.1 limitation: a `--config` top-level `identifier`
    override may not reach `Info.plist`; when manifest and plist disagree, the
    plist is the OS truth — report the discrepancy, do not ship pretending the
@@ -115,10 +110,6 @@ Before reporting done, with evidence:
 - `make package-dry-run` manifest matches the requested flavor/channel.
 - Mounted DMG contains the expected `.app`, plist identity inspected, `arm64`
   confirmed.
-- For a label-targeted build: dry-run `labels` equals the request and every key
-  is in the flavor's `allowed_labels`; labels are present in the baked binary
-  identity (sidecar manifest is diagnostic only) and the channel catalog's
-  matching directive evaluates as intended.
 - Remote: `systemctl is-active`/`is-enabled pt-distribution-<profile>` are
   active/enabled and the port is listening.
 - `curl -fL http://<host>:<port>/current/install.sh` returns 200 with the

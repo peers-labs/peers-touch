@@ -9,6 +9,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -45,7 +46,7 @@ func (h *RevisionHandlers) HandleRetryTurn(ctx context.Context, req *model.Retry
 	return &model.RetryTurnResponse{
 		Turn:         revisionTurnToProto(result.Turn, input.Ptid, input.IdempotencyKey, result.Message, result.AssistantMessage),
 		Attempt:      attempt,
-		Conversation: revisionConversationToProto(result.Conversation),
+		Conversation: service.ConversationToProto(result.Conversation),
 	}, nil
 }
 
@@ -60,7 +61,7 @@ func (h *RevisionHandlers) HandleRegenerateTurn(ctx context.Context, req *model.
 	return &model.RegenerateTurnResponse{
 		Turn:             revisionTurnToProto(result.Turn, input.Ptid, input.IdempotencyKey, nil, result.AssistantMessage),
 		AssistantMessage: revisionMessageToProto(result.Message),
-		Conversation:     revisionConversationToProto(result.Conversation),
+		Conversation:     service.ConversationToProto(result.Conversation),
 	}, nil
 }
 
@@ -77,7 +78,7 @@ func (h *RevisionHandlers) HandleEditAndResend(ctx context.Context, req *model.E
 	return &model.EditAndResendResponse{
 		Turn:         revisionTurnToProto(result.Turn, input.Ptid, input.IdempotencyKey, result.Message, result.AssistantMessage),
 		UserMessage:  revisionMessageToProto(result.Message),
-		Conversation: revisionConversationToProto(result.Conversation),
+		Conversation: service.ConversationToProto(result.Conversation),
 	}, nil
 }
 
@@ -88,7 +89,7 @@ func (h *RevisionHandlers) HandleSelectActiveBranch(ctx context.Context, req *mo
 	if err != nil {
 		return nil, toHandlerError(err)
 	}
-	return &model.SelectActiveBranchResponse{Conversation: revisionConversationToProto(result.Conversation)}, nil
+	return &model.SelectActiveBranchResponse{Conversation: service.ConversationToProto(result.Conversation)}, nil
 }
 
 func (h *RevisionHandlers) HandleTombstoneMessage(ctx context.Context, req *model.TombstoneMessageRequest) (*model.TombstoneMessageResponse, error) {
@@ -101,7 +102,7 @@ func (h *RevisionHandlers) HandleTombstoneMessage(ctx context.Context, req *mode
 		return nil, toHandlerError(err)
 	}
 	return &model.TombstoneMessageResponse{
-		Conversation: revisionConversationToProto(result.Conversation),
+		Conversation: service.ConversationToProto(result.Conversation),
 		Message:      revisionMessageToProto(result.Message),
 	}, nil
 }
@@ -110,7 +111,7 @@ func revisionConversationToProto(conversation *domain.Conversation) *model.Conve
 	if conversation == nil {
 		return nil
 	}
-	return &model.Conversation{
+	result := &model.Conversation{
 		ConversationId:        conversation.ConversationID,
 		AgentId:               conversation.AgentID,
 		ActorPtid:             conversation.ActorPTID,
@@ -129,6 +130,10 @@ func revisionConversationToProto(conversation *domain.Conversation) *model.Conve
 		CreatedAt:             timestampOrNil(conversation.CreatedAt),
 		UpdatedAt:             timestampOrNil(conversation.UpdatedAt),
 	}
+	if conversation.ExecutionSelection != nil {
+		result.ExecutionSelection = proto.Clone(conversation.ExecutionSelection).(*model.ExecutionSelection)
+	}
+	return result
 }
 
 func revisionMessageToProto(message *domain.Message) *model.AgentMessage {

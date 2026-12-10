@@ -5,6 +5,7 @@ import { useChatStore } from '../../../../store/chat';
 import { resolveBrowserDeviceId, useBrowserSessionsStore } from '../../../../store/browserSessions';
 import { useWorkbenchTabsStore } from '../../../../store/workbenchTabs';
 import { BrowserViewport } from './BrowserViewport';
+import { useNativeBrowserEvents } from './useNativeBrowserEvents';
 
 export function BrowserDock() {
   const conversationId = useChatStore(state => state.currentSessionKey);
@@ -44,21 +45,26 @@ export function BrowserPanel({ conversationId, deviceId }: { conversationId: str
   const navigate = useBrowserSessionsStore(state => state.navigate);
   const history = useBrowserSessionsStore(state => state.history);
   const frameByTab = useBrowserSessionsStore(state => state.frameByTab);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ owner: string; message: string }>();
   const [busy, setBusy] = useState(false);
   const session = sessions.find(candidate => candidate.sessionId === activeSessionId
     && candidate.live && candidate.status === 'active') ?? null;
   const tab = session?.tabs.find(candidate => candidate.tabId === activeTabId) ?? session?.tabs[0] ?? null;
+  const owner = `${session?.sessionId ?? conversationId}/${tab?.tabId ?? ''}`;
+  const native = useNativeBrowserEvents(session?.sessionId, tab?.tabId);
   const savedAddress = addressDrafts[tab?.tabId ?? conversationId];
   const address = !tab || tab.url === 'about:blank' ? '' : tab.url;
   const run = async (action: () => Promise<unknown>) => {
     if (busy) return;
-    setError(''); setBusy(true);
+    setError(undefined); setBusy(true);
     try { await action(); }
-    catch (error) { setError(error instanceof Error ? error.message : String(error)); }
+    catch (error) { setError({ owner, message: error instanceof Error ? error.message : String(error) }); }
     finally { setBusy(false); }
   };
-  return <BrowserSurface available={host?.available === true} busy={busy} error={error}
+  return <BrowserSurface available={host?.available === true} busy={busy}
+    error={(error?.owner === owner ? error.message : '') || tab?.pageError || native.error
+      || (native.controlRequired ? t('chat.browserHandoff.waiting') : '')}
+    shortcut={native.shortcut}
     tabs={(session?.tabs ?? []).map(item => ({ id: item.tabId, title: item.title, url: item.url }))}
     activeTabId={tab?.tabId} canGoBack={tab?.canGoBack === true} canGoForward={tab?.canGoForward === true}
     addressDraft={savedAddress?.url === (tab?.url ?? '') ? savedAddress.value : address}
@@ -86,6 +92,7 @@ export function BrowserPanel({ conversationId, deviceId }: { conversationId: str
       if (session?.tabs.length === 1) await removeSession(conversationId);
     })}
     viewport={session && tab ? <BrowserViewport key={tab.tabId} sessionId={session.sessionId}
-      tabId={tab.tabId} frame={frameByTab[tab.tabId] ?? null} /> : undefined} />;
+      tabId={tab.tabId} engine={session.engine} onError={message => setError({ owner, message })}
+      frame={frameByTab[tab.tabId] ?? null} /> : undefined} />;
 }
 const EMPTY_SESSIONS: never[] = [];

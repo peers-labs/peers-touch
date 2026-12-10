@@ -12,6 +12,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	touchmodel "github.com/peers-labs/peers-touch/station/frame/touch/model"
 	"google.golang.org/protobuf/proto"
+	"gorm.io/gorm"
 )
 
 const (
@@ -34,6 +35,13 @@ type VerifiedCapabilityCommand struct {
 type DeviceSigningKeyResolver interface {
 	ResolveSigningKey(
 		context.Context,
+		string,
+		string,
+		string,
+	) (*touchmodel.VerifiedActorDeviceSigningKey, error)
+	ResolveSigningKeyInTransaction(
+		context.Context,
+		*gorm.DB,
 		string,
 		string,
 		string,
@@ -366,6 +374,16 @@ func canonicalCapabilityCommandRequest(
 			typed.GetTargetDeviceId(),
 			"",
 			nil
+	case *model.RequestBrowserHandoffRequest:
+		typed.CommandProof = nil
+		return typed,
+			model.ClientCapabilityCommandDomain_CLIENT_CAPABILITY_COMMAND_DOMAIN_REQUEST_BROWSER_HANDOFF,
+			"", "", nil
+	case *model.ConfirmBrowserHandoffControlRequest:
+		typed.CommandProof = nil
+		return typed,
+			model.ClientCapabilityCommandDomain_CLIENT_CAPABILITY_COMMAND_DOMAIN_CONFIRM_BROWSER_HANDOFF_CONTROL,
+			"", "", nil
 	default:
 		return nil,
 			model.ClientCapabilityCommandDomain_CLIENT_CAPABILITY_COMMAND_DOMAIN_UNSPECIFIED,

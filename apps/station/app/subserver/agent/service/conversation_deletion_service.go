@@ -11,7 +11,6 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
-	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/externalruntime"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -32,7 +31,16 @@ func (s *ConversationService) DeleteConversations(
 	targets []ConversationDeletionTarget,
 	runtime *ExternalRuntimeService,
 ) error {
-	return s.deleteConversations(ctx, ptid, targets, runtime, nil, nil)
+	err := s.deleteConversations(ctx, ptid, targets, runtime, nil, nil)
+	if err == nil {
+		for _, target := range targets {
+			conversation, readErr := s.GetConversation(context.WithoutCancel(ctx), ptid, target.ConversationID)
+			if readErr == nil {
+				s.publishConversationChange(ctx, ptid, ConversationToProto(conversation))
+			}
+		}
+	}
+	return err
 }
 
 func (s *ConversationService) deleteConversations(
@@ -76,15 +84,16 @@ func (s *ConversationService) deleteConversations(
 				break
 			}
 			key := deletionResetKey(target)
-			var existing persistence.ExternalRuntimeResetCommand
+			var existing []persistence.ExternalRuntimeResetCommand
 			findErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-				Where("ptid = ? AND idempotency_key = ?", ptid, key).
-				First(&existing).Error
-			if findErr != nil && findErr != gorm.ErrRecordNotFound {
+				Where("ptid = ? AND conversation_id = ? AND (idempotency_key = ? OR idempotency_key LIKE ?)",
+					ptid, target.ConversationID, key, key+":%").
+				Order("idempotency_key ASC").Find(&existing).Error
+			if findErr != nil {
 				return findErr
 			}
-			if findErr == nil {
-				existingCommands[key] = &existing
+			for index := range existing {
+				existingCommands[existing[index].IdempotencyKey] = &existing[index]
 			}
 		}
 		if before != nil {
@@ -104,35 +113,54 @@ func (s *ConversationService) deleteConversations(
 			if err != nil {
 				return err
 			}
-			if binding == nil || binding.GetRuntimeKind() != model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT {
+			if binding == nil {
+				continue
+			}
+			keys := make([]string, 0, len(binding.GetNativeBindings())+1)
+			for _, slot := range binding.GetNativeBindings() {
+				keys = append(keys, slot.GetBindingKey())
+			}
+			if binding.GetRuntimeKind() == model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT &&
+				binding.GetActiveNativeBindingKey() == "" {
+				keys = append(keys, "")
+			}
+			sort.Strings(keys)
+			if len(keys) == 0 {
 				continue
 			}
 			if runtime == nil || !runtime.Available() {
 				return errcode.NewRuntimeUnavailable("external_agent", "adapter_unavailable")
 			}
-			request := &model.ResetConversationRuntimeRequest{
-				ConversationId:              row.ID,
-				ExpectedConversationVersion: row.Version,
-				ClientIdempotencyKey:        deletionResetKey(target),
-				DestructiveConfirmed:        true,
+			for _, key := range keys {
+				idempotencyKey := deletionResetKey(target)
+				if key != "" {
+					idempotencyKey += ":" + key
+				}
+				request := &model.ResetConversationRuntimeRequest{
+					ConversationId:              row.ID,
+					ExpectedConversationVersion: row.Version,
+					ClientIdempotencyKey:        idempotencyKey,
+					DestructiveConfirmed:        true,
+					NativeBindingKey:            key,
+				}
+				var command *persistence.ExternalRuntimeResetCommand
+				existing := existingCommands[request.ClientIdempotencyKey]
+				if existing != nil {
+					if existing.PayloadHash != externalRuntimeResetPayloadHash(ptid, request) {
+						return errcode.NewAdmissionDuplicateConflict(request.ClientIdempotencyKey, existing.ID)
+					}
+					if err := runtime.reprepareResetTx(tx, existing); err != nil {
+						return err
+					}
+					command = existing
+				} else {
+					if err := runtime.prepareNewResetTx(tx, ptid, request,
+						externalRuntimeResetPayloadHash(ptid, request), &command, key); err != nil {
+						return err
+					}
+				}
+				commands = append(commands, command)
 			}
-			var command *persistence.ExternalRuntimeResetCommand
-			existing := existingCommands[request.ClientIdempotencyKey]
-			if existing != nil {
-				if existing.PayloadHash != externalRuntimeResetPayloadHash(ptid, request) {
-					return errcode.NewAdmissionDuplicateConflict(request.ClientIdempotencyKey, existing.ID)
-				}
-				if err := runtime.reprepareResetTx(tx, existing); err != nil {
-					return err
-				}
-				command = existing
-			} else {
-				if err := runtime.prepareNewResetTx(tx, ptid, request,
-					externalRuntimeResetPayloadHash(ptid, request), &command); err != nil {
-					return err
-				}
-			}
-			commands = append(commands, command)
 		}
 		return nil
 	})
@@ -143,10 +171,7 @@ func (s *ConversationService) deleteConversations(
 		if command.CleanupCompletedAt != nil {
 			continue
 		}
-		if err := runtime.manager.Cleanup(ctx, externalruntime.CleanupRequest{
-			RuntimeHomeRef: command.OldRuntimeHomeRef,
-			SessionID:      command.OldSessionID,
-		}); err != nil {
+		if err := runtime.cleanupResetCommand(ctx, command); err != nil {
 			// Every external member remains fenced, including already cleaned
 			// members. Recovery uses the existing reset command owner.
 			for _, pending := range commands {
@@ -161,7 +186,8 @@ func (s *ConversationService) deleteConversations(
 			return err
 		}
 	}
-	return db.WithContext(context.WithoutCancel(ctx)).Transaction(func(tx *gorm.DB) error {
+	var hooks []*persistence.AgentHookRun
+	err = db.WithContext(context.WithoutCancel(ctx)).Transaction(func(tx *gorm.DB) error {
 		for _, command := range commands {
 			var persisted persistence.ExternalRuntimeResetCommand
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -176,12 +202,22 @@ func (s *ConversationService) deleteConversations(
 			}
 		}
 		for _, target := range targets {
-			if _, err := lockDeletionTarget(tx, ptid, target); err != nil {
+			row, err := lockDeletionTarget(tx, ptid, target)
+			if err != nil {
 				return err
 			}
 			if err := rejectConversationDeletionDependencies(tx, target.ConversationID); err != nil {
 				return err
 			}
+			reason := "conversation_deleted"
+			if after != nil {
+				reason = "agent_deleted"
+			}
+			acquired, err := s.prepareAgentSessionHooksTx(tx, row, "SessionEnd", reason)
+			if err != nil {
+				return err
+			}
+			hooks = append(hooks, acquired...)
 		}
 		for _, command := range commands {
 			if _, err := runtime.commitResetTx(tx, command); err != nil {
@@ -207,6 +243,10 @@ func (s *ConversationService) deleteConversations(
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	return s.executeAgentSessionHooks(ctx, hooks)
 }
 
 func deletionResetKey(target ConversationDeletionTarget) string {

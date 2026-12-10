@@ -9,7 +9,9 @@ const modelSelectSource = readFileSync(new URL('../ModelSelect.tsx', import.meta
 
 describe('Provider settings product contract', () => {
   it('keeps Models focused on the global default only', () => {
-    expect(modelServiceSource).toContain("const SLOT_KEYS = ['default'] as const");
+    expect(modelServiceSource).toContain('useActiveProviderSlice');
+    expect(modelServiceSource).toContain('await setRuntimeDefault(ref.provider, ref.model)');
+    expect(modelServiceSource.match(/<ModelSelect\b/g)).toHaveLength(1);
     expect(modelServiceSource).toContain('runtimeDefault');
     expect(modelServiceSource).not.toContain('api.getModelConfig');
     expect(modelServiceSource).toContain('className="pt-model-service-default-select"');

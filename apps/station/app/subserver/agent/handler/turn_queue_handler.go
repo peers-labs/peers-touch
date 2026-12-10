@@ -51,3 +51,34 @@ func (h *TurnQueueHandlers) HandleEditQueuedTurn(
 	}
 	return response, nil
 }
+
+func (h *TurnQueueHandlers) HandleControlTurnQueue(
+	ctx context.Context, req *model.ControlTurnQueueRequest,
+) (*model.ControlTurnQueueResponse, error) {
+	response, err := h.admission.Control(ctx, subjectActorID(ctx), req)
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	return response, nil
+}
+
+func (h *TurnQueueHandlers) HandleResolveTurnAdmission(
+	ctx context.Context, req *model.ResolveTurnAdmissionRequest,
+) (*model.ResolveTurnAdmissionResponse, error) {
+	admission, err := h.admission.ResolveAdmission(ctx, subjectActorID(ctx),
+		req.GetConversationId(), req.GetClientIdempotencyKey())
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	return &model.ResolveTurnAdmissionResponse{Admission: admission}, nil
+}
+
+func (h *TurnQueueHandlers) HandleLookupAgentCommand(
+	ctx context.Context, req *model.LookupAgentCommandRequest,
+) (*model.LookupAgentCommandResponse, error) {
+	result, err := h.admission.LookupCommand(ctx, subjectActorID(ctx), req)
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	return result, nil
+}

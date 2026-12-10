@@ -30,6 +30,14 @@ const agentRailSource = readFileSync(
   new URL('./AgentRail.tsx', import.meta.url),
   'utf8',
 );
+const sharedTopicSource = readFileSync(
+  new URL('../../../../../../packages/ui/composite/src/agent/AgentTopicRail.tsx', import.meta.url),
+  'utf8',
+);
+const sharedTopicStyles = readFileSync(
+  new URL('../../../../../../packages/ui/composite/src/agent/agent-topic-rail.css', import.meta.url),
+  'utf8',
+);
 
 describe('Agent workbench ownership contract', () => {
   it('keeps AgentChatPage as a pure workbench renderer', () => {
@@ -55,6 +63,12 @@ describe('Agent workbench ownership contract', () => {
     expect(chatSource).not.toContain('data-pt-agent-conversation-header');
     expect(chatSource).toContain('<WorkbenchRail');
     expect(chatSource).toContain('highlightedMessageId={highlightedMessageId}');
+    // The merged MessageList owns the imperative locator; the id→index lookup
+    // was evolved to also match contentMessageId and the exact Turn anchor
+    // (see MessageList.locator.test.tsx for the measured-focus contract).
+    expect(messageListSource).toContain('const locateMessage = useCallback((id: string');
+    expect(messageListSource).toContain('messages.findIndex(message =>');
+    expect(messageListSource).toContain('message.id === id');
     expect(messageListSource).toContain('virtualizer.scrollToIndex(index');
     expect(chatSource).toContain('<TurnQueueTray />');
     expect(chatSource).not.toContain('ChatTerminalPanel');
@@ -105,27 +119,31 @@ describe('Agent workbench ownership contract', () => {
     expect(profileSource).not.toContain('AgentSettingsModal');
   });
 
-  it('uses the compact Topic rail menu contract', () => {
-    expect(sidebarSource).toContain('data-pt-agent-topic-list');
-    expect(sidebarSource).toContain(
-      'data-pt-agent-topic-load-error={currentAgent?.id}',
-    );
-    expect(sidebarSource).toContain('data-pt-agent-topic-load-retry');
-    expect(sidebarSource).toContain("key: 'pin'");
-    expect(sidebarSource).toContain("key: 'rename'");
-    expect(sidebarSource).toContain("key: 'delete'");
-    expect(sidebarSource).not.toContain("key: 'smart-rename'");
-    expect(sidebarSource).not.toContain("key: 'favorite'");
-    expect(sidebarSource).not.toContain("key: 'comments'");
-    expect(sidebarSource).not.toContain('AgentPicker');
-    expect(sidebarSource).toContain("flex: '1 1 0'");
-    expect(sidebarSource).toContain("width: 'auto'");
-    expect(sidebarSource).toContain('data-pt-agent-topic-profile');
-    expect(sidebarSource).toContain('data-pt-agent-topic-search');
-    expect(sidebarSource).toContain('data-pt-agent-topic-batch-select');
-    expect(sidebarSource).toContain('data-pt-agent-topic-batch-delete');
-    expect(
-      sidebarSource.match(/style=\{TOPIC_ACTION_SLOT_STYLE\}/g),
-    ).toHaveLength(3);
+  // Topic composition is now checked by the registered complete-surface
+  // authority; behavior belongs to AgentTopicRail's rendered regressions.
+  // This source contract retains the Desktop-side wiring that the rendered
+  // rail tests do not own (sidebar props, AgentRail profile edit, CSS shape).
+  it('uses the compact Topic rail menu contract at its shared presentation owner', () => {
+    expect(sharedTopicSource).toContain('data-pt-agent-topic-list');
+    expect(sidebarSource).toContain("errorLabel={loadError ?");
+    expect(sidebarSource).toContain("reason: 'topic-rail-retry'");
+    expect(sharedTopicSource).toContain('id: `agent.topic.pin.${topic.id}`');
+    expect(sharedTopicSource).toContain('id: `agent.topic.rename.${topic.id}`');
+    expect(sharedTopicSource).toContain('id: `agent.topic.delete.${topic.id}`');
+    expect(sharedTopicSource).not.toContain('agent.topic.smart-rename');
+    expect(sharedTopicSource).not.toContain('agent.topic.favorite');
+    expect(sharedTopicSource).not.toContain('agent.topic.comments');
+    expect(sidebarSource + sharedTopicSource).not.toContain('AgentPicker');
+    expect(sharedTopicStyles).toContain('.ptc-agent-topic-list { flex: 1; min-height: 0;');
+    expect(sharedTopicSource).toContain("style={fullWidth ? { flex: 1, width: '100%' } : undefined}");
+    // Profile belongs to the selected Agent's roster, while the shared Topic
+    // toolbar retains search and batch operations. Preserve the affordance
+    // at that actual owner rather than requiring the removed inline header.
+    expect(agentRailSource).toContain('onEdit={() => onOpenProfile(agent.name)}');
+    expect(sharedTopicSource).toContain('actionId="agent.topic.search-open"');
+    expect(sharedTopicSource).toContain('actionId="agent.topic.batch-select"');
+    expect(sharedTopicSource).toContain('actionId="agent.topic.batch-delete"');
+    expect(sharedTopicSource.match(/actionId="agent.topic.(search-open|batch-select|create)"/g))
+      .toHaveLength(5); // collapsed create, three expanded actions, search batch-select
   });
 });

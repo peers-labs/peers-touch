@@ -110,12 +110,12 @@ describe('voice note transport (north-star .sk-voice-* parity)', () => {
 describe('bot credential curl shared owner', () => {
   it('renders the hairline-bordered 11.5/1.6 quiet code block', () => {
     const curl = rule(botsCss, '.ptc-bots-curl');
-    expect(curl).toContain('padding: 10px 12px');
+    expect(curl).toContain('padding: var(--pt-space-sm)');
     expect(curl).toContain('border-radius: var(--pt-radius-sm)');
     expect(curl).toContain('font-size: 11.5px');
     expect(curl).toContain('line-height: 1.6');
     expect(curl).toContain(
-      'border: 1px solid color-mix(in srgb, var(--pt-text) 6%, transparent)',
+      'border: 1px solid var(--pt-border)',
     );
     expect(curl).toContain('background: var(--pt-subtle)');
   });

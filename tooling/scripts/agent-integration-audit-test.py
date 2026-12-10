@@ -26,6 +26,7 @@ class AgentIntegrationTests(unittest.TestCase):
             REPO_ROOT / "tooling/scripts/local-dev",
             REPO_ROOT / "tooling/scripts/lib",
             REPO_ROOT / "tooling/scripts/architecture",
+            REPO_ROOT / "tooling/scripts/review",
             REPO_ROOT / "tooling/skills",
         ]
         fixture_files = [
@@ -428,10 +429,10 @@ class AgentIntegrationTests(unittest.TestCase):
         catalog = self.control_module["metadata_catalog"](self.root)
         entries = catalog["skills"]
         expected = {
-            "workflow": 12, "design": 7, "modules": 10, "quality": 5,
+            "workflow": 12, "design": 8, "modules": 10, "quality": 5,
             "acceptance": 4, "runtime": 3, "delivery": 8, "hosts": 3, "authoring": 2,
         }
-        self.assertEqual(len(entries), 54)
+        self.assertEqual(len(entries), 55)
         self.assertEqual(
             {group: sum(entry["group"] == group for entry in entries) for group in expected},
             expected,

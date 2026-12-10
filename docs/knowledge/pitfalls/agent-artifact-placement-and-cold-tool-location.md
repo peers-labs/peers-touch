@@ -9,6 +9,8 @@ owns:
   - apps/desktop/src/components/messages/TurnOrderedReading.tsx
   - apps/desktop/src/store/workspaceFs.ts
   - apps/desktop/src-tauri/src/interface/tauri_commands/agent_workspace_fs.rs
+  - tooling/acceptance/gates/agent/workspace_artifact_journey.py
+  - tooling/acceptance/gates/agent/workspace_artifact_journey_test.py
 related:
   - docs/client/desktop/runtime-projections.md
   - docs/client/common/ui-identity/modules/agent/README.md
@@ -29,6 +31,21 @@ for inspection. Typed contents select exact validated resource IDs and the
 general lists exclude those IDs. Ordered result rows retain their chronology
 without another artifact renderer. Do not hide duplicate DOM rows in an oracle
 with a Set.
+
+Native CLI OUTPUT belongs to its original native item and attempt, without
+inventing a Peers ToolCall. Native AFTER files use the same final-node placement;
+BEFORE remains inspection-only. Started, completed and late-capture events
+update one item row in the original ordered reading, while the event map keeps
+every original sequence. Retry reads the original event, never executes the
+command again or rewrites its outcome.
+
+Native capture retry opens the exact item card in ordered reading. That card
+is independent of the message's general diagnostics disclosure. The original
+CLI Journey timed out on that unrelated disclosure after creating the expected
+pending HTML source. Reveal the original item toggle before checking visibility,
+then use its real expansion and retry controls. Keep the unique pending source,
+original event hashes, complete entry bytes and recovered-reader checks; neither
+an internal capture call nor opening general diagnostics supplies that proof.
 
 After a cold restart, Provider history can contain only the ToolCall ID, name
 and arguments. The original `toolRuntime` restores result and device identity
@@ -104,3 +121,8 @@ at their ToolCall) and it must never extract artifacts from message text. The
 turn-tail card gives each artifact exactly one open entry: the file name link
 carries the `data-pt-agent-turn-artifact-open` selector the Native Journeys
 click, so no second button is rendered beside it.
+
+Run `tooling.acceptance.gates.agent.workspace_artifact_journey_test` for the
+original item reveal and refusal to depend on the unrelated diagnostics header.
+Reprove pending capture, native retry and complete recovered bytes through the
+same `agent-cli-provider-primary-native-e2e` Journey.

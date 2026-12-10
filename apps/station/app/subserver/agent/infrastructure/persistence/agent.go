@@ -15,6 +15,8 @@ type Agent struct {
 	OwnerActorPTID    string    `gorm:"column:owner_actor_ptid;not null;type:text;index:idx_agents_owner_actor_ptid"`
 	IdentityPrompt    string    `gorm:"not null;type:text;default:''"`
 	AgentConfigPrompt string    `gorm:"not null;type:text;default:''"`
+	BuiltinKey        string    `gorm:"not null;type:varchar(40);default:''"`
+	CoreRevision      uint64    `gorm:"not null;default:0"`
 	ConfigJSON        string    `gorm:"type:text"`
 	Version           int64     `gorm:"not null;default:1"`
 	CreatedAt         time.Time `gorm:"not null;autoCreateTime"`

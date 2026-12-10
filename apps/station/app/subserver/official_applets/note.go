@@ -23,6 +23,7 @@ type NoteSubServer struct {
 	status     server.Status
 	jwtWrapper server.Wrapper
 	handler    http.Handler
+	bundle     *notestation.Bundle
 }
 
 func NewNoteSubServer(_ ...option.Option) server.Subserver {
@@ -47,8 +48,12 @@ func (s *NoteSubServer) Init(ctx context.Context, _ ...option.Option) error {
 		return err
 	}
 	s.handler = bundle.Mount(noteMountPath)
+	s.bundle = bundle
 	return nil
 }
+
+// NoteBundle exposes the already-mounted resource owner, never a second service.
+func (s *NoteSubServer) NoteBundle() *notestation.Bundle { return s.bundle }
 
 func (s *NoteSubServer) Start(context.Context, ...option.Option) error {
 	s.status = server.StatusRunning

@@ -246,6 +246,13 @@ revalidated after lease acquisition. Acceptance callers share
 `tooling/acceptance/provisioners/station_equipment.py`, equip before retaining
 the remote source lease, and re-attest under that lease.
 
+Remote readiness requires both the live Station build and the reviewed
+deployment checkout to match the requested commit. The Local Dev owner reads
+checkout identity through the existing remote source adapter before reuse and
+after deployment. A clean checkout at another commit enters the canonical
+deployment bridge; a dirty or unreadable checkout cannot certify readiness.
+The retained Suite source lease and its independent attestation remain required.
+
 The selected directory name and `PT_DEV_PROFILE` value must match exactly. The
 verified canonical ID then determines reset policy:
 
@@ -258,6 +265,13 @@ There is no reset-policy environment field or machine-state override. For
 non-stable Profiles, reset still requires the workspace `station.reset`
 capability, the same exact command scope, matching tracked-clean remote
 topology and source identity, and the OS-held reset lease.
+
+Local-source Station reset uses the same lease owner. It requires the active
+non-stable Profile and its slot's exact loopback origin; it cannot target another
+Profile or grant remote deployment. Post-lock validation compares workspace
+bytes as well as Git HEAD. The Fixture resolves data and PID paths beneath
+Machine Dev's workspace runtime directory and verifies the original process,
+configuration and live build digest before resetting disposable state.
 
 Deploy/restart of an existing reviewed non-stable remote Profile is authorized
 by the Profile and workspace capability binding. It needs no separate Plan or
@@ -408,7 +422,7 @@ registered and its binding must resolve.
 | `make plan-validate PLAN=<path>` | Validate one explicit frozen Plan Version |
 | `make plan-inspect PLAN=<path>` | Inspect one explicit Plan without workspace occupancy |
 | `make plan-task PLAN=<path> TASK=<id>` | Read one explicit Plan task |
-| `make station` | Reuse a healthy source-matched Station, otherwise deploy the current commit and verify its live build identity |
+| `make station` | Reuse a healthy Station only when its live build and clean deployment checkout match the requested commit; otherwise deploy and verify both identities |
 | `make desktop` | Start Desktop Tauri app |
 | `make desktop-install` | Build the current source and atomically install the platform-native development artifact: macOS `.app` or Linux AppImage/XDG entry |
 | `make mobile` | Start Mobile iOS simulator |
@@ -475,9 +489,16 @@ Desktop development and product-proof runtime.
 `make desktop-install` uses one install orchestrator with a platform adapter.
 It prepares the same package, generated-source, applet, source-identity, build,
 installation and verification lifecycle on every supported platform.
+It selects the registered `dev` flavor and the frontend's `development` mode.
+Run this command to build and install locally; no UI review record, submit
+pipeline or Acceptance result is required. Formal release keeps its normal
+review and Acceptance chain. To produce a development installer instead, use
+`make package PRODUCT=desktop FLAVOR=dev TARGET=dmg` on macOS.
 
 - macOS builds only the Tauri `.app` bundle, ad-hoc signs and verifies it, then
-  atomically replaces `~/Applications/Peers Dev.app`.
+  atomically replaces `~/Applications/Peers Dev.app`. It unregisters and removes
+  the build copy and registers the installed app so Launchpad keeps one entry.
+  Account, chat and WebView data directories are preserved.
 - Linux builds only the Tauri AppImage and installs it without root:
   `${XDG_DATA_HOME:-$HOME/.local/share}/peers-touch/apps/peers-dev.AppImage`,
   `${PT_DESKTOP_INSTALL_BIN_DIR:-$HOME/.local/bin}/peers-dev`, the matching

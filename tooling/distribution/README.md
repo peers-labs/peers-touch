@@ -46,23 +46,56 @@ sh install.sh uninstall --version <installed-tag> --purge --confirm-purge <proje
 
 Desktop 一期输出 universal macOS dmg、Windows x64 NSIS、Linux x64 AppImage/deb。OS 安装包没有代码签名：Gatekeeper、SmartScreen 和企业策略可能阻止安装，不能承诺统一的放行操作。Linux AppImage 需可执行权限；锁定 updater `2.0.0` 的 deb 内更新行为尚未实测，deb 用户使用手动安装升级。
 
+Desktop 构建先由 `native-runtime.mjs` 编译原 Go `native-cli-runtime`，再把同目标
+helper 放入包内的 `native-runtime/`。开发和本地安装入口复用这一步；开发程序
+只在编译时固定 helper 的位置，安装包从自身资源目录读取。该步骤不安装厂商
+CLI；厂商程序仍由原安装服务放在获准项目的私有运行目录。构建失败的完整输出
+保存在 helper 旁的 `.build.log`，不能拿旧 helper 继续打包。
+跨目标构建使用 `CARGO_BUILD_TARGET`，同一目标传给 Go 构建和 Tauri。
+macOS 通用包设为 `universal-apple-darwin`，先编译两种架构的 helper，
+再由 `lipo` 合并。Rust 构建脚本核对 helper 的实际 OS 和 CPU，目标不符时
+拒绝构建。目标选择及二进制检查已有源码测试，通用包仍需 macOS 实机验证。
+
 更新包必须由 Tauri minisign 签名，公钥烘焙进客户端。当前公钥为空，发布前检查会拒绝：发布操作者需提供真实公钥并显式批准对应配置，私钥仅保存于 GitHub Secret。丢失私钥时不可无声明替换信任根，需另行设计轮换或重新安装。
 
 稳定清单入口为 GitHub `/releases/latest/download/latest.json`，包地址固定 tag。候选或公开但验收未通过的版本不会晋级 latest。
 
 维护者参见 [架构设计](../../docs/architecture/engineering/release-distribution/design.md) 与 [执行计划](../../docs/architecture/engineering/release-distribution/execution-plans/20261021-release-distribution-review/plan.md)。Station Suite 已实现真实 A/B 资产、产品数据、兼容回滚和新卷恢复；尚无 Docker/Release 运行报告。Desktop native updater 的跨平台 install/apply/restart 仍未实现，candidate/public workflow 会以 `RD_NATIVE_UPDATER_RUNTIME_UNPROVEN` 明确失败，因此当前不可发版。
 
-## 试用闭环（非正式发布）
+## Desktop 本地开发版
 
-规范操作流程见技能 `pt-desktop-trial-packaging`。`publish-trial.sh` 把一次本地 `make package PRODUCT=desktop ... TARGET=dmg` 的产物发布到目标部署机的 profile 专属目录，并以最小只读 HTTP 服务（systemd 单元 `pt-distribution-<profile>.service`，独立端口）对外提供下载。它不触碰 Station 容器与数据卷，不产出 updater 资产，也不晋级任何 Release。
+在仓库根目录执行 `make desktop-install`，即可构建并安装 `Peers Dev`。
+macOS 安装到 `~/Applications/Peers Dev.app`；Linux 使用用户目录中的 AppImage。
+需要安装包时，选择 `dev`：
 
 ```sh
-make package PRODUCT=desktop FLAVOR=geek CHANNEL=corpstable TARGET=dmg
+make package PRODUCT=desktop FLAVOR=dev TARGET=dmg
+```
+
+这两个入口使用前端 `development` 模式，生成优化后的安装产物并关闭 updater
+资产。构建安装不要求界面确认记录、submit 流水线或 Acceptance 结果。
+正式发布版继续执行原有复审、验收及签名链路。
+
+## 试用闭环（非正式发布）
+
+给其他人试用时，仍用 `make package PRODUCT=desktop FLAVOR=dev TARGET=dmg`，
+通过 `CHANNEL` 选择目标 Profile 的配置渠道。没有独立的试用构建开关。
+规范操作流程见技能 `pt-desktop-trial-packaging`。
+正式 `make package`（非 `dev`）和 Desktop Release 在构建前严格核验
+当前宿主的确认记录。开发包构建成功不表示产品已验收。
+
+`publish-trial.sh` 把试用产物发布到目标部署机的 profile 专属目录，并以最小只读 HTTP 服务（systemd 单元 `pt-distribution-<profile>.service`，独立端口）对外提供下载。它不触碰 Station 容器与数据卷，也不晋级任何 Release。
+
+```sh
+make package PRODUCT=desktop FLAVOR=dev CHANNEL=corpstable TARGET=dmg
 sh tooling/distribution/publish-trial.sh \
   --profile=corpstable --host=shuxian@10.37.195.98 --port=18380 \
   --dmg=Peers-0.1.0-mac-aarch64.dmg --version=0.1.0 --commit=<sha>
 ```
 
 远端布局为 `~/.peers-touch/distribution/<profile>/releases/<id>/` 加原子切换的 `current` 软链；安装脚本由 `desktop-install.template.sh` 渲染（SHA-256 校验、拷入 /Applications、清除下载隔离属性）。
+
+`make package-dry-run PRODUCT=desktop FLAVOR=dev CHANNEL=corpstable TARGET=dmg`
+只显示构建计划。`make review-ui-surfaces` 单独检查 Desktop 的复审记录，不启动构建。
 
 试用路径的已知边界：安装包无代码签名；tauri-cli 2.0.1 不会把 `--config` 覆盖的顶层 `identifier` 落到 Info.plist（OS 身份仍取已提交 tauri.conf.json 的值），发布前必须核对构建身份；当 channel 快照不含 `network.default_station` 指令时，使用者需要在首次运行的 StationPicker 手动填入 Station 地址。

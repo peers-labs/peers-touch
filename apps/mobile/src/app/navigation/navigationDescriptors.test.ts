@@ -22,7 +22,7 @@ describe('Mobile navigation descriptor lifetimes', () => {
 
   it('keeps every primary tab on-visit with no retained page tree', () => {
     expect(primaryTabDescriptors.map(({ routeId }) => routeId)).toEqual([
-      'tab:chat', 'tab:moments', 'tab:settings',
+      'tab:chat', 'tab:moments', 'tab:agent', 'tab:settings',
     ]);
     expect(primaryTabDescriptors.every((descriptor) => (
       descriptor.layout === 'primary' && descriptor.keepAlive === false

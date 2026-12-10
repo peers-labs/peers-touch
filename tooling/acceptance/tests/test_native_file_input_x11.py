@@ -13,6 +13,7 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+from contextlib import contextmanager
 
 from tooling.acceptance.core.errors import DriverError
 from tooling.acceptance.drivers.native.base import NativeKey, NativeModifier
@@ -57,6 +58,17 @@ def keyboard(widget, event):
         return True
     return False
 
+text_events = []
+
+def typed(widget, event):
+    text_events.append({"hardwareKeycode": event.hardware_keycode,
+                        "synthetic": bool(event.send_event)})
+    if event.keyval == Gdk.KEY_Return:
+        persist({"text": widget.get_text(), "events": text_events})
+        Gtk.main_quit()
+        return True
+    return False
+
 prefetched_uris = []
 drop_requested = False
 
@@ -90,6 +102,9 @@ if mode == "clipboard":
     entry.connect("key-press-event", pasted)
 elif mode == "keyboard":
     entry.connect("key-press-event", keyboard)
+elif mode in ("text", "blocked-text"):
+    entry.set_text("original field")
+    entry.connect("key-press-event", typed)
 elif mode == "settings":
     settings = Gtk.Settings.get_default()
     def settings_changed(*args):
@@ -110,6 +125,12 @@ entry.grab_focus()
 while Gtk.events_pending():
     Gtk.main_iteration()
 print(json.dumps({"window": window.get_window().get_xid()}), flush=True)
+if mode == "blocked-text":
+    def refused_snapshot():
+        persist({"text": entry.get_text(), "events": text_events})
+        Gtk.main_quit()
+        return False
+    GLib.timeout_add_seconds(2, refused_snapshot)
 GLib.timeout_add_seconds(8, lambda: Gtk.main_quit() or False)
 Gtk.main()
 """.strip()
@@ -281,6 +302,117 @@ class NativeFileInputX11Test(unittest.TestCase):
         self.assertEqual(observed["key"], "space")
         self.assertGreater(observed["hardwareKeycode"], 0)
         self.assertFalse(observed["synthetic"])
+
+    @contextmanager
+    def window_manager(self):
+        if not shutil.which("openbox"):
+            self.fail("Native text X11 self-test requires a real Openbox window manager")
+        log = (self.actor_root / "openbox.stderr").open("wb")
+        manager = subprocess.Popen(
+            ("openbox", "--sm-disable"), stdout=log, stderr=log,
+            env={key: value for key, value in os.environ.items()
+                 if key not in {"LD_LIBRARY_PATH", "LD_PRELOAD"}},
+        )
+        try:
+            deadline = time.monotonic() + 3
+            while True:
+                value = self.display.screen().root.get_full_property(
+                    self.display.intern_atom("_NET_SUPPORTING_WM_CHECK"), 0,
+                )
+                if value is not None and len(value.value) and value.value[0]:
+                    break
+                if manager.poll() is not None or time.monotonic() >= deadline:
+                    log.flush()
+                    self.fail("Openbox did not establish EWMH ownership: " + (
+                        self.actor_root / "openbox.stderr"
+                    ).read_text())
+                time.sleep(0.02)
+            yield
+        finally:
+            _stop(manager)
+            log.close()
+
+    def test_native_text_replaces_field_and_preserves_image_only_clipboard(self) -> None:
+        with self.window_manager():
+            self.check_native_text_replacement()
+
+    def test_passive_root_grab_refuses_before_delivery_to_foreign_client_or_target(self) -> None:
+        from Xlib import X, display
+
+        with self.window_manager():
+            receiver, destination = self.receiver("blocked-text")
+            self.adapter.activate_process(receiver.pid)
+            deadline = time.monotonic() + 2
+            while True:
+                target = self.adapter._active_window(self.display)
+                if target is not None and self.adapter._window_pid(self.display, target) == receiver.pid:
+                    break
+                if time.monotonic() >= deadline:
+                    self.fail("Openbox did not activate the original receiver")
+                time.sleep(0.02)
+            foreign = display.Display(self.display_name)
+            try:
+                from tooling.acceptance.drivers.native.linux_xkb import read_keyboard
+
+                code, shifted = read_keyboard(foreign).mapped(ord("a"))
+                self.assertFalse(shifted)
+                setup_errors = []
+
+                def rejected(error, request):
+                    del request
+                    setup_errors.append(error)
+                    return True
+
+                # Openbox already owns unrelated root shortcuts. A wildcard
+                # request would fail atomically, leaving no foreign test grab.
+                # Own the exact planned Ctrl+A route and require real success.
+                foreign.screen().root.grab_key(
+                    code, X.ControlMask, False, X.GrabModeAsync, X.GrabModeAsync,
+                    onerror=rejected,
+                )
+                foreign.sync()
+                self.assertEqual(setup_errors, [], "foreign passive-grab fixture was not established")
+                with self.assertRaisesRegex(DriverError, "passive keyboard grab"):
+                    self.adapter.replace_text_to_process(receiver.pid, "native-test0A")
+                observed = self.result(receiver, destination)
+                self.assertEqual(observed, {"text": "original field", "events": []})
+                foreign.sync()
+                keyboard_events = []
+                while foreign.pending_events():
+                    event = foreign.next_event()
+                    if event.type in (X.KeyPress, X.KeyRelease):
+                        keyboard_events.append(event.type)
+                self.assertEqual(keyboard_events, [], "native keys reached the foreign grab owner")
+            finally:
+                foreign.close()
+
+    def check_native_text_replacement(self) -> None:
+        value = png_bytes()
+        self.adapter.write_clipboard_content(value, mime_type="image/png")
+        owner = self.adapter._clipboard_selection_owner()
+        receiver, destination = self.receiver("text")
+        self.adapter.activate_process(receiver.pid)
+        deadline = time.monotonic() + 2
+        while True:
+            target = self.adapter._active_window(self.display)
+            if target is not None and self.adapter._window_pid(self.display, target) == receiver.pid:
+                break
+            if time.monotonic() >= deadline:
+                self.fail("Openbox did not activate the original receiver")
+            time.sleep(0.02)
+        self.adapter.replace_text_to_process(receiver.pid, "native-test0A")
+        self.adapter.post_key_to_process(receiver.pid, NativeKey.ENTER)
+        observed = self.result(receiver, destination)
+        self.assertEqual(observed["text"], "native-test0A")
+        self.assertTrue(observed["events"])
+        self.assertTrue(all(event["hardwareKeycode"] > 0 and not event["synthetic"]
+                            for event in observed["events"]))
+        self.assertEqual(self.adapter._clipboard_selection_owner(), owner)
+        wire = subprocess.run(
+            ("xclip", "-selection", "clipboard", "-out", "-target", "image/png"),
+            capture_output=True, check=True, timeout=2,
+        ).stdout
+        self.assertEqual(wire, value)
 
     def test_actual_gtk_animation_preference_updates_and_restores(self) -> None:
         if not shutil.which("xsettingsd"):

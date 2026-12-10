@@ -8,7 +8,7 @@ import test from 'node:test';
 import { machineRegistryPath } from '../../scripts/lib/machine-dev-paths.mjs';
 import { registerWorkspace, slotPorts } from '../../scripts/local-dev/machine-dev-registry.mjs';
 import { DevctlError, ERROR_CODES } from '../errors.mjs';
-import { startStation } from '../station.mjs';
+import { startStation, stopStation } from '../station.mjs';
 
 function removeTemporaryTree(directory) {
   fs.rmSync(directory, {
@@ -65,6 +65,27 @@ function writeRemoteBridge(root, source) {
   );
   fs.mkdirSync(path.dirname(script), { recursive: true });
   fs.writeFileSync(script, source, { mode: 0o755 });
+}
+
+function remoteSourceEnvironment(root, environment, {
+  commit = git(root, 'rev-parse', 'HEAD'),
+  workspaceDigest = 'clean',
+  invalid = false,
+} = {}) {
+  const state = path.join(root, 'remote-source.json');
+  fs.writeFileSync(state, JSON.stringify([commit, workspaceDigest, 'b'.repeat(64)]));
+  const python = path.join(root, 'source-probe');
+  fs.writeFileSync(python, [
+    `#!${process.execPath}`,
+    'const fs = require("node:fs");',
+    'const args = process.argv.slice(2);',
+    'if (args[0] !== "-c" || !args[1].includes("resolve_remote_source_identity")',
+    '    || args.at(-1) !== "fixture-station") process.exit(24);',
+    invalid ? 'process.stdout.write("invalid identity\\n");'
+      : `process.stdout.write(fs.readFileSync(${JSON.stringify(state)}, "utf8"));`,
+    '',
+  ].join('\n'), { mode: 0o755 });
+  return { ...environment, PT_ACCEPTANCE_PYTHON: python };
 }
 
 function git(root, ...args) {
@@ -153,7 +174,10 @@ async function startHealthServer(
     server.once('error', reject);
     server.listen(port, '127.0.0.1', resolve);
   });
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  t.after(() => new Promise((resolve) => {
+    server.closeAllConnections();
+    server.close(resolve);
+  }));
   const address = server.address();
   assert.ok(address && typeof address === 'object');
   return address.port;
@@ -176,7 +200,7 @@ test(
   { skip: process.platform === 'win32' },
   async (t) => {
     const root = temporaryRoot(t);
-    const environment = machineEnvironment(t, root);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root));
     const port = await startHealthServer(
       t,
       0,
@@ -211,7 +235,7 @@ test(
   { skip: process.platform === 'win32' },
   async (t) => {
     const root = temporaryRoot(t);
-    const environment = machineEnvironment(t, root);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root));
     const port = await startHealthServer(t, 0, () => true, git(root, 'rev-parse', 'HEAD'));
     const profilePath = writeProfile(root, 'remote-test', 'remote', port);
     writeRemoteBridge(root, [
@@ -232,8 +256,10 @@ test(
   { skip: process.platform === 'win32' },
   async (t) => {
     const root = temporaryRoot(t);
-    const environment = machineEnvironment(t, root);
     const productCommit = 'a'.repeat(40);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root), {
+      commit: productCommit,
+    });
     const port = await startHealthServer(
       t,
       0,
@@ -279,6 +305,7 @@ test(
     git(root, 'add', 'source-update.txt');
     git(root, 'commit', '-m', 'test: advance source after registration');
     const currentCommit = git(root, 'rev-parse', 'HEAD');
+    const remoteEnvironment = remoteSourceEnvironment(root, environment);
     const port = await startHealthServer(
       t,
       0,
@@ -297,7 +324,7 @@ test(
     );
 
     const result = await startStation(root, {
-      ...environment,
+      ...remoteEnvironment,
       PT_DEV_PROFILE_FILE: profilePath,
     });
 
@@ -313,7 +340,7 @@ test(
   async (t) => {
     const root = temporaryRoot(t);
     const markerPath = path.join(root, 'remote-lease-inherited');
-    const environment = machineEnvironment(t, root);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root));
     const port = await startHealthServer(
       t,
       0,
@@ -346,6 +373,92 @@ test(
       fs.readFileSync(markerPath, 'utf8'),
       'inherited\n',
     );
+  },
+);
+
+test(
+  'remote start repairs a stale checkout even when the live Station matches',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = temporaryRoot(t);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root), {
+      commit: 'a'.repeat(40),
+    });
+    const currentCommit = git(root, 'rev-parse', 'HEAD');
+    const port = await startHealthServer(t, 0, () => true, currentCommit);
+    const profilePath = writeProfile(root, 'remote-checkout', 'remote', port);
+    writeRemoteBridge(root, [
+      '#!/usr/bin/env bash',
+      'set -euo pipefail',
+      `printf '%s\\n' '${JSON.stringify([currentCommit, 'clean', 'b'.repeat(64)])}' > "$PWD/remote-source.json"`,
+      'printf "repaired\\n" > "$PWD/remote-bridge-ran"',
+      '',
+    ].join('\n'));
+    const result = await startStation(root, {
+      ...environment, PT_DEV_PROFILE_FILE: profilePath,
+    });
+    assert.equal(result.deployed, true);
+    assert.equal(result.deploymentSource.commit, currentCommit);
+    assert.equal(result.deploymentSource.workspaceDigest, 'clean');
+    assert.equal(fs.readFileSync(path.join(root, 'remote-bridge-ran'), 'utf8'), 'repaired\n');
+  },
+);
+
+test(
+  'remote start refuses a dirty checkout before invoking the bridge',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = temporaryRoot(t);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root), {
+      workspaceDigest: 'dirty',
+    });
+    const port = await startHealthServer(t, 0, () => true, git(root, 'rev-parse', 'HEAD'));
+    const profilePath = writeProfile(root, 'remote-dirty', 'remote', port);
+    writeRemoteBridge(root, '#!/usr/bin/env bash\ntouch "$PWD/remote-bridge-ran"\n');
+    await assert.rejects(startStation(root, {
+      ...environment, PT_DEV_PROFILE_FILE: profilePath,
+    }), (error) => error instanceof DevctlError
+      && error.code === ERROR_CODES.REMOTE_SOURCE_DIRTY);
+    assert.equal(fs.existsSync(path.join(root, 'remote-bridge-ran')), false);
+  },
+);
+
+test(
+  'remote start cannot reuse an unreadable checkout identity',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = temporaryRoot(t);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root), {
+      invalid: true,
+    });
+    const port = await startHealthServer(t, 0, () => true, git(root, 'rev-parse', 'HEAD'));
+    const profilePath = writeProfile(root, 'remote-unreadable', 'remote', port);
+    writeRemoteBridge(root, '#!/usr/bin/env bash\ntouch "$PWD/remote-bridge-ran"\n');
+    await assert.rejects(startStation(root, {
+      ...environment, PT_DEV_PROFILE_FILE: profilePath,
+    }), (error) => error instanceof DevctlError
+      && error.code === ERROR_CODES.CHECK_FAILED);
+    assert.equal(fs.existsSync(path.join(root, 'remote-bridge-ran')), false);
+  },
+);
+
+test(
+  'remote start rejects checkout drift after a successful deployment bridge',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = temporaryRoot(t);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root), {
+      commit: 'a'.repeat(40),
+    });
+    const port = await startHealthServer(t, 0, () => true, git(root, 'rev-parse', 'HEAD'));
+    const profilePath = writeProfile(root, 'remote-post-deploy', 'remote', port);
+    writeRemoteBridge(root, '#!/usr/bin/env bash\ntouch "$PWD/remote-bridge-ran"\n');
+    await assert.rejects(startStation(root, {
+      ...environment, PT_DEV_PROFILE_FILE: profilePath,
+    }), (error) => error instanceof DevctlError
+      && error.code === ERROR_CODES.REMOTE_SOURCE_MISMATCH
+      && error.details.deploymentCommit === 'a'.repeat(40));
+    assert.equal(fs.existsSync(path.join(root, 'remote-bridge-ran')), true);
   },
 );
 
@@ -451,3 +564,124 @@ test('local start still rejects a healthy unowned Station port', async (t) => {
       && error.code === ERROR_CODES.PORT_CONFLICT,
   );
 });
+
+async function localSourceFixture(t, { drift = false } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'devctl-local-source-'));
+  let env;
+  t.after(() => env && stopStation(root, env));
+  t.after(() => removeTemporaryTree(root));
+  let slot;
+  for (let candidate = 0; candidate <= 99; candidate += 1) {
+    const reservation = http.createServer();
+    try {
+      await new Promise((resolve, reject) => {
+        reservation.once('error', reject);
+        reservation.listen(slotPorts(candidate).station, '127.0.0.1', resolve);
+      });
+      slot = candidate;
+      await new Promise((resolve) => reservation.close(resolve));
+      break;
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+    }
+  }
+  assert.notEqual(slot, undefined, 'a canonical fixture port is required');
+  const environment = machineEnvironment(t, root, slot);
+  const profilePath = writeProfile(root, 'local-source', 'local', slotPorts(slot).station);
+  const tools = path.join(root, 'fixture-tools');
+  const conf = path.join(root, 'apps', 'station', 'app', 'conf');
+  fs.mkdirSync(tools, { recursive: true });
+  fs.mkdirSync(conf, { recursive: true });
+  fs.writeFileSync(path.join(conf, 'peers-sqlite.yml'), 'fixture: true\n');
+  fs.writeFileSync(path.join(root, '.gitignore'), '.local/\ndata/\nlogs/\n/station.json\n');
+  const runtime = path.join(tools, 'runtime.mjs');
+  fs.writeFileSync(runtime, [
+    '#!/usr/bin/env node',
+    'import http from "node:http";',
+    'if (process.env.PEERS_NODE_ROLE !== "station") process.exit(29);',
+    'http.createServer((request, response) => {',
+    '  response.writeHead(200, {"content-type": "application/json"});',
+    '  response.end(JSON.stringify({',
+    '    service: "peers-touch-station",',
+    '    build_commit: process.env.PEERS_TOUCH_BUILD_COMMIT,',
+    '    build_workspace_digest: process.env.PEERS_TOUCH_BUILD_WORKSPACE_DIGEST,',
+    '    role: process.env.PEERS_NODE_ROLE,',
+    '    pid: process.pid',
+    '  }));',
+    '}).listen(Number(process.env.PT_STATION_PORT), "127.0.0.1");',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  fs.writeFileSync(path.join(tools, 'go'), [
+    '#!/usr/bin/env node',
+    'import fs from "node:fs";',
+    'import path from "node:path";',
+    'const args = process.argv.slice(2);',
+    'const output = args[args.indexOf("-o") + 1];',
+    `fs.copyFileSync(${JSON.stringify(runtime)}, output);`,
+    'fs.chmodSync(output, 0o755);',
+    'if (process.env.FIXTURE_SOURCE_DRIFT === "true") {',
+    '  fs.appendFileSync(path.join(process.env.PROJECT_ROOT, "README.md"), "drift\\n");',
+    '}',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  git(root, 'add', '.');
+  git(root, 'commit', '-m', 'test: local source runtime fixture');
+  env = {
+    ...environment,
+    PT_DEV_PROFILE_FILE: profilePath,
+    PATH: `${tools}${path.delimiter}${environment.PATH}`,
+    FIXTURE_SOURCE_DRIFT: String(drift),
+  };
+  return { root, env, port: slotPorts(slot).station };
+}
+
+test(
+  'local source launch stamps the real source, sets Station role and rebuilds changed workspaces',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const { root, env, port } = await localSourceFixture(t);
+    const first = await startStation(root, env);
+    assert.equal(first.health.ok, true);
+    assert.equal(first.build.commit, git(root, 'rev-parse', 'HEAD'));
+    assert.equal(first.build.workspaceDigest, 'clean');
+    const version = await (await fetch(`http://127.0.0.1:${port}/app-meta/version`)).json();
+    assert.equal(version.role, 'station');
+
+    const reused = await startStation(root, env);
+    assert.equal(reused.reused, true);
+    assert.equal(reused.process.record.pid, first.process.record.pid);
+
+    fs.appendFileSync(path.join(root, 'README.md'), 'uncommitted source\n');
+    const rebuilt = await startStation(root, env);
+    assert.equal(rebuilt.health.ok, true);
+    assert.notEqual(rebuilt.process.record.pid, first.process.record.pid);
+    const expected = execFileSync(
+      env.PT_ACCEPTANCE_PYTHON || 'python3',
+      [
+        '-c',
+        'from pathlib import Path; import sys; from tooling.acceptance.core.attestation import source_workspace_digest; sys.stdout.write(source_workspace_digest(Path(sys.argv[1])) + "\\n")',
+        root,
+      ],
+      { cwd: path.resolve(import.meta.dirname, '..', '..', '..'), env, encoding: 'utf8' },
+    ).trim();
+    assert.match(expected, /^sha256:[0-9a-f]{64}$/u);
+    assert.equal(rebuilt.build.workspaceDigest, expected);
+  },
+);
+
+test(
+  'local source drift during compilation refuses to launch the produced binary',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const { root, env, port } = await localSourceFixture(t, { drift: true });
+    await assert.rejects(
+      startStation(root, env),
+      (error) => error instanceof DevctlError
+        && error.code === ERROR_CODES.CHECK_FAILED
+        && error.message.includes('changed during compilation')
+        && error.details.expectedSource.workspaceDigest === 'clean'
+        && error.details.observedSource.workspaceDigest.startsWith('sha256:'),
+    );
+    await assert.rejects(fetch(`http://127.0.0.1:${port}/app-meta/version`));
+  },
+);

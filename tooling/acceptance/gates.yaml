@@ -1,6 +1,77 @@
 {
   "version": 1,
   "gates": {
+    "agent-provider-llmbox-journey": {
+      "argv": ["python3", "-m", "tooling.acceptance.gates.agent.external_plugin_journey", "--plugin", "llmbox"],
+      "timeout_seconds": 600,
+      "environment": "local",
+      "tier": "local-evidence",
+      "description": "Generic injection entry for the LLMBox managed-Provider Journey owned by the external peers-plugins repository (llmbox/acceptance/journey.manifest.json). This gate resolves the external manifest (--manifest, PEERS_PLUGIN_JOURNEY_MANIFEST, PEERS_PLUGINS_HOME, or sibling ../peers-plugins), delegates to the plugin-repo runner, binds main/plugin source commits and hands off evidence. It contains no LLM-specific steps. Requires a live Station and DASHBOARD_USERNAME/DASHBOARD_PASSWORD; exits 3 BLOCKED when the external journey or preconditions are missing.",
+      "initial_proof_status": "UNPROVEN",
+      "externalJourney": {
+        "repository": "shuxian/peers-plugins",
+        "manifest": "llmbox/acceptance/journey.manifest.json",
+        "scenario": "panel-lifecycle"
+      }
+    },
+    "mobile-agent-turns-native-e2e": {
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
+      "argv": ["python3", "-m", "tooling.acceptance.gates.agent.mobile_turns_native"],
+      "timeout_seconds": 1800,
+      "environment": "chat-mobile-search-simulator",
+      "provisioner": "chat-mobile-search-simulator",
+      "tier": "env-evidence",
+      "description": "One source-bound iOS/Android Suite: real model/history, paused queue edit/stop-all/resume/run-now, same-Turn clarification, Agent creation approval/refusal, OS photo cancellation and exact photo upload/real-model reading, imported version reading/exact native Save and system share presentation/cancellation, using original native controls and Station readback.",
+      "initial_proof_status": "UNPROVEN",
+      "e2e": {
+        "journeys": [{
+          "id": "mobile-agent-turns",
+          "uses": [
+            "tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite",
+            "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.prepare_suite",
+            "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.model_history",
+            "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.queue",
+            "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.run_now",
+            "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.clarification",
+            "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.approval_create",
+            "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.approval_reject",
+            "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.material_cancel",
+            "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.material_model",
+            "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.artifact_versions",
+            "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.execute"
+          ]
+        }],
+        "implementations": [
+          {"ref": "tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite", "purpose": "Reuse original dual-mobile build, actors, login and Suite runtime", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/mobile/messaging_journey.py#MobileMessagingJourney.authenticate", "tooling/acceptance/gates/mobile/simulator_e2e.py#SimulatorAppiumSession.start"], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/mobile/messaging_journey.py#MobileMessagingJourney.authenticate", "purpose": "Use original native Station and Actor authentication", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/mobile/simulator_e2e.py#SimulatorAppiumSession.start", "purpose": "Use original Appium native/WebView lifecycle", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "toolchain", "client"]},
+          {"ref": "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.execute", "purpose": "Use original failure capture, cleanup and immutable result publication", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.prepare_suite", "purpose": "Use one original Dashboard, the Profile-pinned vendor, two explicit Actor grants, exact leased photo sources and original imported artifact versions before scenarios", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/agent/chat_dashboard_session.py#ChatDashboardSession.start", "tooling/acceptance/gates/agent/chat_dashboard_session.py#ChatDashboardSession.prepare_existing_live_provider", "tooling/acceptance/gates/agent/chat_dashboard_session.py#ChatDashboardSession.grant_existing_model", "tooling/acceptance/gates/agent/chat_dashboard_session.py#ChatDashboardSession.stop", "tooling/acceptance/gates/agent/mobile_materials_native.py#MobileAgentMaterialJourney.prepare_suite", "tooling/acceptance/gates/agent/mobile_artifacts_native.py#MobileAgentArtifactJourney.prepare_suite"], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/chat_dashboard_session.py#ChatDashboardSession.start", "purpose": "Start the original source-bound Dashboard Fixture session", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/agent/chat_dashboard_session.py#ChatDashboardSession.prepare_existing_live_provider", "purpose": "Prepare the approved vendor after reset through the original Dashboard owner, retaining credential and Provider revision restoration facts", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "session"]},
+          {"ref": "tooling/acceptance/gates/agent/chat_dashboard_session.py#ChatDashboardSession.grant_existing_model", "purpose": "Prepare explicit Suite Actor/model grants with one original CAS revision and retained restoration facts", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "session"]},
+          {"ref": "tooling/acceptance/gates/agent/chat_dashboard_session.py#ChatDashboardSession.stop", "purpose": "Restore original grants and release the Dashboard; external revision conflicts fail closed and retain recovery ownership", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "session"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.model_history", "purpose": "Send actual native text using a configured real model and reopen the same original completed answer", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.queue", "purpose": "Use original model clarification to queue natural sends, edit, stop all and resume original bound Turns", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.run_now", "purpose": "Cancel the original active Turn before the selected queued Turn starts, retain the original unselected request, paused state and unsent draft", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.clarification", "purpose": "Answer the original live-model question with native text and verify same-Turn decision continuation", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.approval_create", "purpose": "Approve the original model-proposed Agent creation, preserve the same Turn and draft, compare the exact original result and show one private Agent in the native directory", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite", "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.agent_creation_decision"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.approval_reject", "purpose": "Refuse the original model-proposed Agent creation, continue the same Turn with one original decision and verify no write or native directory entry", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite", "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.agent_creation_decision"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.agent_creation_decision", "purpose": "Use native preview and approval controls with original proposal, decision and Agent identity readback; never directly mutate an Agent from the harness", "lifetime": "scenario", "dependsOn": [], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.material_cancel", "purpose": "Present and cancel the original OS photo picker, retain the same durable draft and verify no original message or queue entry was submitted", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.material_model", "purpose": "Select a photo with actual OS controls, verify its exact uploaded original attachment and visibly read an image-only answer from the configured real model", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_materials_native.py#MobileAgentMaterialJourney.select_and_read"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_materials_native.py#MobileAgentMaterialJourney.prepare_suite", "purpose": "Prepare one immutable random-digit PNG in each original leased Simulator before scenarios; require actual image-input support without changing model metadata", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/agent/mobile_materials_native.py#MobileAgentMaterialJourney.cleanup"], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_materials_native.py#MobileAgentMaterialJourney.select_and_read", "purpose": "Capture real external OS picker, select and confirm a photo, compare original bytes/receipt/message and real-model answer visible in the native conversation", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_materials_native.py#MobileAgentMaterialJourney.prepare_suite", "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate", "purpose": "Reuse the existing inherited native photo selection, confirmation and picker closure implementation at its original business owner", "lifetime": "scenario", "dependsOn": [], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_materials_native.py#MobileAgentMaterialJourney.cleanup", "purpose": "Remove only this Suite's Android source copies and retain original disposable Simulator ownership of imported assets", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_turns_native.py#MobileAgentTurnsGate.artifact_versions", "purpose": "Select exact imported versions with native controls, compare actual OS saved bytes and cancel the original system share panel with the independent draft retained", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_artifacts_native.py#MobileAgentArtifactJourney.run"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_artifacts_native.py#MobileAgentArtifactJourney.prepare_suite", "purpose": "Prepare two distinct explicit-byte imports per original Actor through the canonical Access client and artifact owner, release Fixture sessions before scenarios", "lifetime": "suite", "dependsOn": ["tooling/acceptance/gates/agent/mobile_artifacts_native.py#MobileAgentArtifactJourney.cleanup", "tooling/acceptance/provisioners/relay_attachment.py#relay_json_request"], "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]},
+          {"ref": "tooling/acceptance/provisioners/relay_attachment.py#relay_json_request", "purpose": "Reuse the original bounded authenticated JSON Fixture transport", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "session"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_artifacts_native.py#MobileAgentArtifactJourney.run", "purpose": "Read original immutable bytes visibly, save with OS controls and verify Simulator files independently; share cancellation does not claim external consumption", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/mobile_artifacts_native.py#MobileAgentArtifactJourney.prepare_suite"], "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/agent/mobile_artifacts_native.py#MobileAgentArtifactJourney.cleanup", "purpose": "Remove only unique Suite output names under the original leased Simulator file providers; preserve original retained handoff lifecycle", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "client"]}
+        ]
+      }
+    },
     "applet-desktop-lifecycle-native-e2e": {
       "argv": ["python3", "-m", "tooling.acceptance.gates.applet.lifecycle_smoothness", "--native"],
       "timeout_seconds": 2400,
@@ -1179,7 +1250,7 @@
     "chat-native-group-mls-e2e": {
       "e2e": {
         "journeys": [{"id": "original-native-group-mls", "uses": ["tooling/acceptance/gates/chat/native_group_mls_runner.py#NativeGroupMlsGate.run"]}],
-        "implementations": [{"ref": "tooling/acceptance/gates/chat/native_group_mls_runner.py#NativeGroupMlsGate.run", "purpose": "Execute all original group creation, membership, MLS and encrypted receiver assertions", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}]
+        "implementations": [{"ref": "tooling/acceptance/gates/chat/native_group_mls_runner.py#NativeGroupMlsGate.run", "purpose": "Execute all original group creation, membership, MLS and encrypted receiver assertions", "lifetime": "suite", "dependsOn": ["tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session"], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session", "oracle", "action-plan"]}, {"ref": "tooling/acceptance/drivers/native/runtime.py#NativeDesktopRuntimeBinding.create_bound_session", "purpose": "Consume the parent's exact-source Desktop executable and current Cell binding", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]}]
       },
       "command": "python3 -m tooling.acceptance.gates.chat.native_group_mls_runner",
       "timeout_seconds": 2400,
@@ -1774,6 +1845,7 @@
         "acceptance-infra-validation",
         "acceptance-workflow-contract",
         "acceptance-runtime-provisioning-self",
+        "desktop-startup-motion-native-e2e",
         "desktop-command-dispatch-source",
         "desktop-command-dispatch-native-e2e",
         "desktop-primary-navigation-e2e",
@@ -2965,6 +3037,76 @@
       "tier": "local-evidence",
       "description": "Validate the Agent managed domain profile against station turn, context intelligence, tool authority, attachments, diagnostics, and desktop surface contracts."
     },
+    "mobile-agent-directory-native-e2e": {
+      "ephemeralCapabilities": ["mobile.social.actor-identity"],
+      "argv": ["python3", "-m", "tooling.acceptance.gates.agent.mobile_directory_native"],
+      "timeout_seconds": 900,
+      "environment": "chat-mobile-search-simulator",
+      "provisioner": "chat-mobile-search-simulator",
+      "tier": "env-evidence",
+      "description": "Reuse the existing two-actor iOS/Android Station Suite for the real Agent directory, cancellation, original empty conversation, unsent draft, ordinary Agent creation and account isolation.",
+      "initial_proof_status": "UNPROVEN",
+      "e2e": {
+        "journeys": [
+          {
+            "id": "mobile-agent-directory",
+            "uses": [
+              "tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite",
+              "tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.directory",
+              "tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.create",
+              "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.execute"
+            ]
+          }
+        ],
+        "implementations": [
+          {
+            "ref": "tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite",
+            "purpose": "Prepare the original source-bound dual-mobile Station actors and one reusable Suite",
+            "lifetime": "suite",
+            "dependsOn": [
+              "tooling/acceptance/gates/mobile/messaging_journey.py#MobileMessagingJourney.authenticate",
+              "tooling/acceptance/gates/mobile/simulator_e2e.py#SimulatorAppiumSession.start"
+            ],
+            "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/mobile/messaging_journey.py#MobileMessagingJourney.authenticate",
+            "purpose": "Reuse original native Station entry and disposable Actor login",
+            "lifetime": "suite",
+            "dependsOn": [],
+            "invalidatedBy": ["source", "environment", "fixture", "client", "session"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/mobile/simulator_e2e.py#SimulatorAppiumSession.start",
+            "purpose": "Reuse the original Appium native/WebView session lifecycle",
+            "lifetime": "suite",
+            "dependsOn": [],
+            "invalidatedBy": ["source", "environment", "toolchain", "client"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/mobile/simulator_social_e2e.py#SimulatorSocialGate.execute",
+            "purpose": "Reuse original failure capture, terminal client cleanup and immutable result publication",
+            "lifetime": "suite",
+            "dependsOn": [],
+            "invalidatedBy": ["source", "environment", "fixture", "client", "session", "oracle"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.directory",
+            "purpose": "Exercise four primary tabs, Task cancel, original Peer conversation and unsent draft Return",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite"],
+            "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]
+          },
+          {
+            "ref": "tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.create",
+            "purpose": "Create an ordinary Agent through its native form and independently read the original Station object",
+            "lifetime": "scenario",
+            "dependsOn": ["tooling/acceptance/gates/agent/mobile_agent_journey.py#MobileAgentDirectoryGate.run_suite"],
+            "invalidatedBy": ["source", "client", "session", "oracle", "action-plan"]
+          }
+        ]
+      }
+    },
     "agent-minimum-usable-chat-native-e2e": {
       "argv": [
         "python3",
@@ -3021,13 +3163,22 @@
       "environment": "home-station",
       "provisioner": "home-station",
       "tier": "env-evidence",
-      "description": "Run the profile-two native CLI Provider journey: discover trae-cli without HTTP credentials, stream and persist a response, restore it after native restart, prove a missing CLI binary produces a visible Station-backed typed failure without a fabricated completion, and clean up.",
+      "description": "Run the original CLI Agent journey on the selected reviewed Profile, using native account configuration, actual execution choices, real client input, Conversation binding recovery, revocation and cleanup evidence.",
+      "e2e": {
+        "journeys": [{"id": "cli-provider-native", "uses": ["tooling/acceptance/gates/agent/native_agent_runner.py#AgentNativeJourney.run_cli_provider"]}],
+        "implementations": [
+          {"ref": "tooling/acceptance/provisioners/home_station.py#HomeStationProvisioner.provision", "purpose": "Prepare the selected Profile, original Station and isolated client", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "environment", "fixture", "client", "session"]},
+          {"ref": "tooling/acceptance/drivers/native/runtime.py#resolve_native_desktop_runtime", "purpose": "Resolve the existing Native binding and its platform-owned launch, input and cleanup", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/agent/native_agent_runner.py#AgentNativeJourney.start", "purpose": "Launch and bind the original Native Tauri runtime", "lifetime": "suite", "dependsOn": ["tooling/acceptance/provisioners/home_station.py#HomeStationProvisioner.provision", "tooling/acceptance/drivers/native/runtime.py#resolve_native_desktop_runtime"], "invalidatedBy": ["source", "toolchain", "environment", "client", "session"]},
+          {"ref": "tooling/acceptance/gates/agent/native_agent_runner.py#AgentNativeJourney.run_cli_provider", "purpose": "Drive the original CLI Provider product Journey and receiver assertions", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/agent/native_agent_runner.py#AgentNativeJourney.start"], "invalidatedBy": ["source", "session", "oracle", "action-plan", "verification-mode"]}
+        ]
+      },
       "runtime_matrix": {
         "id": "agent-cli-provider-primary-native-matrix",
-        "version": "2026-09-29.2",
-        "sha256": "32e35baec617aeed3b9e0b6c62f8655e148456a725ddce580f04f0f7447a18a4",
-        "expected_tuple_count": 5,
-        "expected_assertion_count": 13
+        "version": "2026-12-05.1",
+        "sha256": "fd774c32c32321de78578c327afca2f4d01cec54053f7b27fefb45451d661d1d",
+        "expected_tuple_count": 13,
+        "expected_assertion_count": 30
       },
       "required_artifact_roles": [
         "receiver-dom",
@@ -3125,12 +3276,26 @@
       "description": "Task management: create, assign, progress, complete, cancel, retry."
     },
     "agent-scheduler-e2e": {
-      "command": "python3 tooling/acceptance/gates/agent/native_agent_runner.py --journey scheduler",
-      "timeout_seconds": 300,
+      "requiredRuntimeCells": ["desktop-linux-native"],
+      "e2e": {
+        "journeys": [{
+          "id": "scheduled-session-wake",
+          "uses": ["tooling/acceptance/gates/agent/scheduled_wake_journey.py#run_scheduled_wake"]
+        }],
+        "implementations": [{
+          "ref": "tooling/acceptance/gates/agent/scheduled_wake_journey.py#run_scheduled_wake",
+          "purpose": "Approve scheduling in the real Desktop and inspect original Station runs and conversation delivery",
+          "lifetime": "scenario",
+          "dependsOn": [],
+          "invalidatedBy": ["source", "oracle", "action-plan"]
+        }]
+      },
+      "argv": ["python3", "tooling/acceptance/gates/agent/native_agent_runner.py", "--journey", "scheduler"],
+      "timeout_seconds": 1200,
       "environment": "home-station",
       "provisioner": "home-station",
       "tier": "env-evidence",
-      "description": "Scheduler: create, trigger, pause, resume, delete, cron."
+      "description": "Original ScheduledJob approval, same-conversation due execution, native wake, queue and cold-client history."
     },
     "agent-quick-completion-e2e": {
       "command": "python3 tooling/acceptance/gates/agent/native_agent_runner.py --journey quick-completion",
@@ -3930,7 +4095,7 @@
       "description": "U22 original screenshot delivery and scoped recovery, with opt-in U23 live visual action and unsupported or historical image checks."
     },
     "agent-browser-dock-input-native-development": {
-      "requiredRuntimeCells": ["desktop-linux-native"],
+      "requiredRuntimeCells": ["desktop-linux-native", "desktop-macos-native"],
       "e2e": {
         "journeys": [{
           "id": "agent-browser-dock-input-baseline",
@@ -3938,7 +4103,7 @@
         }],
         "implementations": [{
           "ref": "tooling/acceptance/gates/agent/browser_dock_input_journey.py#run_browser_dock_input",
-          "purpose": "Verify native input, durable same-task handoff and same-origin tab replacement, human login, fresh-image live continuation, duplicate return and stale leases",
+          "purpose": "Verify native input and actual embedded viewport pixels where supported, durable same-task handoff and same-origin tab replacement, human login, fresh-image live continuation, duplicate return and stale leases",
           "lifetime": "scenario",
           "dependsOn": [],
           "invalidatedBy": ["source", "oracle", "action-plan"]
@@ -4630,6 +4795,8 @@
         "acceptance-workflow-contract",
         "acceptance-runtime-provisioning-self",
         "machine-dev-registry-self",
+        "mobile-agent-directory-native-e2e",
+        "mobile-agent-turns-native-e2e",
         "mobile-contract-static",
         "mobile-hard-cut-static",
         "mobile-identity-contract",

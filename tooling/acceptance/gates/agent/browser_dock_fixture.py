@@ -76,7 +76,8 @@ def close_browser_tab(
 ) -> None:
     observations = runner.dom_evidence.setdefault("browserCloseAttempts", [])
     def observe(phase: str) -> None:
-        observations.append(runner.driver.execute_script("""
+        try:
+            observations.append(runner.driver.execute_script("""
           const [phase, tabId] = arguments;
           const selectors = [
             '[data-pt-workbench-panel]', '[data-pt-workbench-rail-item="browser"]',
@@ -90,7 +91,12 @@ def close_browser_tab(
                 .filter(a => a.name.startsWith('data-pt-')).map(a => [a.name, a.value])),
                 rect: {x:r.x, y:r.y, width:r.width, height:r.height}};
             }))};
-        """, phase, tab_id))
+            """, phase, tab_id))
+        except Exception as error:
+            runner.dom_evidence.setdefault("browserCloseDiagnosticErrors", []).append({
+                "phase": phase, "tabId": tab_id,
+                "type": type(error).__name__, "error": str(error),
+            })
     observe("before-open")
     if not runner.visible_element_state(f'[data-pt-browser-tab-close="{tab_id}"]'):
         runner.click_visible(

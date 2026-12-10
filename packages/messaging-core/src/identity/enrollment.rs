@@ -1,4 +1,4 @@
-use super::keys::{DeviceSigningKey, IdentityKeyPair};
+use crate::crypto::identity::{DeviceSigningKey, IdentityKeyPair};
 use crate::proto::actor::{
     ActorDevice, ActorDeviceCertificate, ActorDeviceStatus, EnrollActorDeviceRequest,
     EnrollActorDeviceResponse,

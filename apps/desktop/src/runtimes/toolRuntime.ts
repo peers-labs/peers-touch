@@ -14,11 +14,12 @@ import {
 } from '../services/desktop_api';
 import type { DelegationTaskInfo, ToolCallInfo, ToolCallStatus } from '../store/chat';
 import { log } from '../utils/logger';
-import { AgentQuestionDraftOwner } from '../storage/desktopAgentQuestionDrafts';
+import { agentQuestionDraftOwner } from '../storage/desktopAgentQuestionDrafts';
 import { readToolExecutionFailure } from '../services/toolExecutionFailure';
 import { readToolExecutionProgress } from '../services/toolExecutionProgress';
 import { eventBus } from '../kernel/events/bus';
 import { EVENT } from '../kernel/events/catalog';
+import { readToolDecisionRevision, type ToolDecisionRevision } from '../services/toolDecisionRevision';
 
 export interface ToolProjection {
   toolCallId: string;
@@ -36,13 +37,14 @@ export interface ToolProjection {
   executionProgress?: string;
   approvalId?: string;
   decisionId?: string;
-  decisionRevision: number;
+  decisionRevision: ToolDecisionRevision;
   payloadHash?: string;
   expiresAt?: string;
   approvalActor?: string;
   decidedAt?: string;
   executionOwner?: ToolExecutionOwner;
   approvalPolicy?: string;
+  approvalContext?: string;
   manifestId?: string;
   manifestVersion?: string;
   bindingId?: string;
@@ -86,6 +88,13 @@ function numberValue(data: Record<string, unknown>, ...keys: string[]): number {
       const parsed = Number(value);
       if (Number.isSafeInteger(parsed)) return parsed;
     }
+  }
+  return 0;
+}
+
+function decisionRevisionValue(data: Record<string, unknown>): ToolDecisionRevision | undefined {
+  for (const key of ['decisionRevisionDecimal', 'decision_revision_decimal', 'decisionRevision', 'decision_revision']) {
+    if (data[key] !== undefined) return readToolDecisionRevision(data[key]);
   }
   return 0;
 }
@@ -167,7 +176,7 @@ function projectionIdentity(data: Record<string, unknown>) {
 function sameDecisionIdentity(
   current: ToolProjection,
   decisionId: string,
-  revision: number,
+  revision: ToolDecisionRevision,
   payloadHash: string,
 ): boolean {
   if (revision !== current.decisionRevision) return false;
@@ -316,10 +325,10 @@ export function reduceToolProjection(
   if (event.event === 'tool_approval_required') {
     const approvalId = stringValue(data, 'approvalId', 'approval_id');
     const decisionId = stringValue(data, 'decisionId', 'decision_id');
-    const decisionRevision = numberValue(data, 'decisionRevision', 'decision_revision');
+    const decisionRevision = decisionRevisionValue(data);
     const payloadHash = stringValue(data, 'payloadHash', 'payload_hash');
-    if (!approvalId) return state;
-    if (current && decisionRevision < current.decisionRevision) return state;
+    if (!approvalId || decisionRevision === undefined) return state;
+    if (current && BigInt(decisionRevision) < BigInt(current.decisionRevision)) return state;
     if (current &&
       decisionRevision === current.decisionRevision &&
       current.approvalId &&
@@ -342,6 +351,8 @@ export function reduceToolProjection(
       expiresAt:
         stringValue(data, 'expiresAt', 'expires_at')
         || current?.expiresAt,
+      approvalContext: stringValue(data, 'approvalContext', 'approval_context')
+        || (current?.approvalId === approvalId ? current.approvalContext : undefined),
     };
     return { ...state, [toolCallId]: next };
   }
@@ -349,9 +360,10 @@ export function reduceToolProjection(
   if (event.event === 'tool_approval_decision') {
     if (!current) return state;
     const decisionId = stringValue(data, 'decisionId', 'decision_id');
-    const decisionRevision = numberValue(data, 'decisionRevision', 'decision_revision');
+    const decisionRevision = decisionRevisionValue(data);
     const payloadHash = stringValue(data, 'payloadHash', 'payload_hash');
-    if (!decisionId || decisionRevision < current.decisionRevision) return state;
+    if (!decisionId || decisionRevision === undefined ||
+      BigInt(decisionRevision) < BigInt(current.decisionRevision)) return state;
     if (decisionRevision === current.decisionRevision &&
       !sameDecisionIdentity(current, decisionId, decisionRevision, payloadHash)) {
       return state;
@@ -423,6 +435,7 @@ function toToolCallInfo(projection: ToolProjection): ToolCallInfo {
     expiresAt: projection.expiresAt,
     executionOwner: projection.executionOwner,
     approvalPolicy: projection.approvalPolicy,
+    approvalContext: projection.approvalContext,
     manifestId: projection.manifestId,
     manifestVersion: projection.manifestVersion,
     bindingId: projection.bindingId,
@@ -442,7 +455,7 @@ export function resolveToolCallProjection(
   projection: ToolProjection | undefined,
 ): ToolCallInfo {
   if (!projection || projection.toolCallId !== source.id || projection.toolName !== source.name
-    || projection.decisionRevision < (source.decisionRevision ?? 0)) return source;
+    || BigInt(projection.decisionRevision) < BigInt(source.decisionRevision ?? 0)) return source;
 
   const sourceIsTerminal = isTerminalToolStatus(source.status);
   const projectionAddsTypedTerminalOutcome = (
@@ -465,11 +478,9 @@ export function resolveToolCallProjection(
     projection.status === 'approval_required'
     && isExecutorUnavailableProjection(projection);
   if (
-    (
-      sourceIsTerminal
-      && !projectionAddsTypedTerminalOutcome
-      && !projectionRetainsWaitingApproval
-    )
+    sourceIsTerminal
+    && !projectionAddsTypedTerminalOutcome
+    && !projectionRetainsWaitingApproval
   ) {
     // A terminal live receipt owns its result, while original diagnostics may
     // arrive later with the execution device needed to reopen its location.
@@ -592,6 +603,7 @@ function sameToolProjection(
     && left.decidedAt === right.decidedAt
     && left.executionOwner === right.executionOwner
     && left.approvalPolicy === right.approvalPolicy
+    && left.approvalContext === right.approvalContext
     && left.manifestId === right.manifestId
     && left.manifestVersion === right.manifestVersion
     && left.bindingId === right.bindingId
@@ -620,7 +632,7 @@ export function reconcileToolProjectionState(
     if (
       current
       && (
-        projection.decisionRevision < current.decisionRevision
+        BigInt(projection.decisionRevision) < BigInt(current.decisionRevision)
         || (
           projection.decisionRevision === current.decisionRevision
           && !refinesUnclassifiedError
@@ -654,6 +666,8 @@ export function reconcileToolProjectionState(
             projection.executionOwner ?? current.executionOwner,
           approvalPolicy:
             projection.approvalPolicy ?? current.approvalPolicy,
+          approvalContext: projection.approvalContext
+            ?? (projection.approvalId === current.approvalId ? current.approvalContext : undefined),
           manifestId: projection.manifestId ?? current.manifestId,
           manifestVersion:
             projection.manifestVersion ?? current.manifestVersion,
@@ -692,7 +706,8 @@ function projectionFromDiagnostic(
   const status = toolStatusFromDiagnostic(fact.status);
   if (!fact.toolCallId || !status) return undefined;
 
-  const decisionRevision = Number(fact.decisionRevision);
+  const decisionRevision = readToolDecisionRevision(fact.decisionRevision);
+  if (decisionRevision === undefined) return undefined;
   return {
     toolCallId: fact.toolCallId,
     turnId,
@@ -711,13 +726,13 @@ function projectionFromDiagnostic(
     decisionErrorCode: fact.errorCode || undefined,
     approvalId: fact.approvalId || source.approvalId,
     decisionId: fact.decisionId || source.decisionId,
-    decisionRevision: Number.isSafeInteger(decisionRevision)
-      ? decisionRevision
-      : 0,
+    decisionRevision,
     payloadHash: source.payloadHash,
     expiresAt: source.expiresAt,
     executionOwner: fact.executionOwner,
     approvalPolicy: fact.approvalPolicy || source.approvalPolicy,
+    approvalContext: fact.approvalContext
+      || (fact.approvalId === source.approvalId ? source.approvalContext : undefined),
     manifestId: fact.manifestId || source.manifestId,
     manifestVersion: fact.manifestVersion || source.manifestVersion,
     bindingId: fact.bindingId || source.bindingId,
@@ -732,7 +747,9 @@ function projectionFromDiagnostic(
 class ToolRuntime implements RuntimeDescriptor {
   readonly id = 'agent-tool';
   readonly scope = 'session' as const;
-  readonly questionDrafts = new AgentQuestionDraftOwner();
+  // Single production draft/control-intent owner and write queue shared with the
+  // browser control store.
+  readonly questionDrafts = agentQuestionDraftOwner;
 
   private state: ToolProjectionState = {};
   private listeners = new Set<Listener>();
@@ -939,7 +956,10 @@ class ToolRuntime implements RuntimeDescriptor {
     const { toolCallId, turnId } = projectionIdentity(event.data);
     if (toolCallId && !this.state[toolCallId]) {
       const persisted = existing?.find((toolCall) => toolCall.id === toolCallId);
-      if (persisted) {
+      const persistedRevision = readToolDecisionRevision(persisted?.decisionRevision);
+      // A cached approval needs its exact revision. Only authoritative replay
+      // or diagnostics may restore an approval whose cached identity is invalid.
+      if (persisted && (!persisted.approvalId || persistedRevision !== undefined)) {
         this.state = {
           ...this.state,
           [toolCallId]: {
@@ -958,13 +978,14 @@ class ToolRuntime implements RuntimeDescriptor {
             executionProgress: persisted.executionProgress,
             approvalId: persisted.approvalId,
             decisionId: persisted.decisionId,
-            decisionRevision: persisted.decisionRevision ?? 0,
+            decisionRevision: persistedRevision ?? 0,
             payloadHash: persisted.payloadHash,
             expiresAt: persisted.expiresAt,
             approvalActor: persisted.approvalActor,
             decidedAt: persisted.approvedAt,
             executionOwner: persisted.executionOwner,
             approvalPolicy: persisted.approvalPolicy,
+            approvalContext: persisted.approvalContext,
             manifestId: persisted.manifestId,
             manifestVersion: persisted.manifestVersion,
             bindingId: persisted.bindingId,
@@ -1094,7 +1115,7 @@ class ToolRuntime implements RuntimeDescriptor {
             approvalId: response.approval_id,
             toolCallId: response.tool_call_id,
             decisionId: response.decision_id,
-            decisionRevision: response.decision_revision,
+            decisionRevision: response.decision_revision_decimal ?? response.decision_revision,
             approved: response.approved,
             idempotencyKey: response.idempotency_key,
             payloadHash: response.payload_hash,

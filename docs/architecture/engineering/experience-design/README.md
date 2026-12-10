@@ -90,6 +90,47 @@ reviewed Target Contract projection 扩展控制面；其 source mechanics 与�
 incremental-value blind A/B 是不同证据，后者在 fresh proof 前保持 `UNPROVEN`。
 架构 registry 同时登记 `experience.design.compare`。
 
+### Event Binding
+
+EDX-EVT (2026-12-09) is an **accepted architecture** correction for the action-only
+transition representation, integrated at the existing schema/evaluator owner:
+[design section 12](./design.md#12-proposed-event-aware-transition-binding),
+[accepted decisions](./decisions.md#edx-evt-d01-closed-trigger-union-at-the-existing-owner),
+[exact Case union](./data-model.md#18-proposed-event-aware-case-contract),
+[Reasoning projection](./review-result.md#15-proposed-event-aware-reasoning-projection)
+and [consumer/registry boundary](./integration.md#11-proposed-event-binding-integration).
+The original independent final review accepted the exact six-document revision
+(`event-design-independent-final-review.md`, SHA-256
+`a19ecbcc5317ff939d907047cf260fd0de91643c4fe8c61fccc88accd51d9c43`;
+JSON SHA-256 `ff2d57c047d5ca500ebfb9cdeb613c4f484213ebc034c1dc4fac84b3779a82eb`).
+This acceptance is architecture-only. No new approval workflow,
+production capability, evidence waiver or full149 admission is declared.
+The accepted model addresses EDX-EVT-AR01/02/03 with captured/current epoch
+equality and finite guarded applicability, one explicit binding-first verified
+context API, and canonical transition/state lineage for every behavior edge
+in a mixed Reasoning graph. Synchronous-only shapes and historical integrity
+remain separate and unchanged. Independent implementation review and product
+evidence are separate from architecture acceptance and source regression tests.
+The AR04 correction adds a closed Case-bound per-Journey root
+inventory, preserving every actual entry and the whole original Case scope.
+Independent root causality feeds one deterministic global order/ledger under
+the existing total bounds. No artificial combined user Journey, entry action,
+cross-Journey recovery or partial admission is introduced.
+
+The separately [accepted source-model correction](./data-model.md#19-delivery-and-independent-fence-correction)
+(2026-12-10) distinguishes raw read classes from exact contextual presentation,
+retains independent task/permission capture fences, and supports current-only
+diagnostics without facts publication. The same original reviewer accepted
+its exact six-document ready revision, SHA-256
+`537795fb757d94fa3b860871d5278250401c0b206467c916eea8a8f96a751c20`,
+and the source-bound immediate-task handler interpretation, architecture only:
+`event-correction-independent-rereview.md`, SHA-256
+`d7ac91a183b942f523cd939425296bbd12fe32c57a398a0cdb25b0f9cc706144`;
+JSON SHA-256 `d285316f7d19afb9e56b7f35f89a1a42b7985f7d9fcb198ae51ecc5d7c14391d`.
+The live schema uses one plural model with no singular decoder; the immediate
+handler advances task only with its atomic matched delivery. Exact implementation
+review, original frozen 32/17 challenges and full149 evidence remain separate.
+
 典型比较入口：
 
 ```bash

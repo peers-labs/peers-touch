@@ -35,6 +35,7 @@ from tooling.acceptance.core.provisioning import (
 )
 from tooling.acceptance.fixtures.chat_native_actors import (
     ACTOR_ACCOUNTS,
+    fixture_password,
     persist_actor_manifest,
     produce_actor_manifest,
     resolve_existing_actor_identity as resolve_public_actor_identity,
@@ -66,9 +67,11 @@ from tooling.acceptance.provisioners.preset_actor import (
     ResolvedPresetActorIdentity,
     resolve_existing_preset_actor_identity,
 )
+from tooling.acceptance.provisioners.station_equipment import equip_station_profile
 
 
 GATE_ROLES = {
+    "agent-scheduler-e2e": ("charlie",),
     "desktop-startup-motion-native-e2e": ("alice",),
     "applet-desktop-lifecycle-native-e2e": ("alice",),
     "agent-chat-profile-native": ("alice",),
@@ -158,6 +161,7 @@ AGENT_DEPTH_GATES = frozenset(
 )
 AGENT_NATIVE_GATES = frozenset(
     {
+        "agent-scheduler-e2e",
         "agent-chat-profile-native", "agent-chat-models-native",
         "agent-chat-topics-native", "agent-chat-conversation-native",
         "agent-chat-layout-native", "agent-chat-workspace-native",
@@ -255,6 +259,8 @@ def agent_native_uses_receipt_scenario_control(gate_id: str) -> bool:
 
 
 def agent_profile_for_gate(gate_id: str) -> str:
+    if gate_id == AGENT_CLI_PROVIDER_GATE:
+        return os.environ.get("PT_ACCEPTANCE_APPROVED_PROFILE", AGENT_V2_BINDING_PROFILE)
     if gate_id.startswith("agent-chat-"):
         return os.environ.get("PT_ACCEPTANCE_APPROVED_PROFILE", "one-slave")
     if gate_id in AGENT_DEPTH_GATES:
@@ -268,9 +274,11 @@ def agent_native_requires_runtime_binding(gate_id: str) -> bool:
     return (
         gate_id.startswith("agent-chat-")
         or gate_id in AGENT_DEPTH_GATES
+        or gate_id == AGENT_CLI_PROVIDER_GATE
         or gate_id == AGENT_CORE_LIFECYCLE_GATE
         or gate_id == "agent-native-turn-e2e"
         or gate_id in {
+            "agent-scheduler-e2e",
             "agent-first-turn-native-e2e",
             "agent-computer-use-native-e2e",
             "agent-workspace-read-native-e2e",
@@ -298,7 +306,6 @@ def agent_native_requires_disposable_fixture(gate_id: str) -> bool:
     if gate_id in AGENT_DEPTH_GATES:
         return False
     return gate_id not in {
-        AGENT_CLI_PROVIDER_GATE,
         AGENT_CORE_LIFECYCLE_GATE,
         AGENT_MINIMUM_USABLE_CHAT_GATE,
         MESSAGE_PUBLISHING_GATE,
@@ -310,6 +317,7 @@ def agent_native_requires_provider(gate_id: str) -> bool:
     if gate_id.startswith("agent-chat-") or gate_id in AGENT_DEPTH_GATES:
         return False
     return gate_id not in {
+        "agent-scheduler-e2e",
         AGENT_CLI_PROVIDER_GATE,
         AGENT_CORE_LIFECYCLE_GATE,
         AGENT_MINIMUM_USABLE_CHAT_GATE,
@@ -589,6 +597,7 @@ class HomeStationProvisioner(EnvironmentProvisioner):
 
     def _resolve_credentials(self) -> tuple[tuple[str, ...], dict[str, str]]:
         refs, values = super()._resolve_credentials()
+        sensitive_values = dict(values)
         _, _, _, profile_env = self._resolve_active_profile()
         # Core freezes the child/log redaction values before provision(). Profile
         # secrets must join the contract credentials at that original boundary.
@@ -597,7 +606,13 @@ class HomeStationProvisioner(EnvironmentProvisioner):
             if value:
                 refs += (f"profile:{name}",)
                 values[name] = value
-        return self._remember_resolved_credentials(refs, values)
+                # The committed disposable Actor fixture is public test data.
+                # Only that exact value is exempt; private Profile credentials
+                # still pass Core's unchanged safe-redaction validation.
+                if name != "CHAT_NATIVE_DEMO_PASSWORD" or value != fixture_password():
+                    sensitive_values[name] = value
+        self._remember_resolved_credentials(refs, sensitive_values)
+        return refs, values
 
     def _clients(
         self,
@@ -1141,7 +1156,7 @@ class HomeStationProvisioner(EnvironmentProvisioner):
             slot,
             profile_env,
             journey="cli-provider",
-            profile=AGENT_V2_BINDING_PROFILE,
+            profile=agent_profile_for_gate(AGENT_CLI_PROVIDER_GATE),
             worktree_variable="PT_AGENT_CLI_PROVIDER_WORKTREE",
             gateway_port_variable="PT_AGENT_CLI_PROVIDER_GATEWAY_PORT",
             renderer_port_variable="PT_AGENT_CLI_PROVIDER_RENDERER_PORT",
@@ -1912,13 +1927,14 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                 manifest.profile_slot,
                 profile_env,
             )
-            self.register_cleanup(
-                "remote-station-cli-process-audit:"
-                f"{deployment_environment}",
-                lambda: audit_remote_station_cli_processes(
-                    deployment_environment
-                ),
-            )
+            if profile_env.get("PT_STATION_MODE") == "remote":
+                self.register_cleanup(
+                    "remote-station-cli-process-audit:"
+                    f"{deployment_environment}",
+                    lambda: audit_remote_station_cli_processes(
+                        deployment_environment
+                    ),
+                )
         elif gate_id == AGENT_MINIMUM_USABLE_CHAT_GATE:
             client = self._agent_minimum_usable_chat_client(
                 manifest.run_id,
@@ -2007,6 +2023,10 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     observed={"profile": profile_name},
                 ),
             )
+        if gate_id == AGENT_CLI_PROVIDER_GATE and profile_env.get("PT_STATION_MODE") == "local":
+            # The current Machine Dev binding and local Profile own the endpoint;
+            # the ordinary provision() path still attests source and protocol.
+            return
         if profile_env.get("PT_STATION_MODE", "local") != "remote":
             raise BlockedError(
                 reason=f"{gate_id} requires a source-attested remote Station",
@@ -2089,13 +2109,20 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     reason="Native receipt scenario control requires the reviewed two Profile",
                     resource="profile:two",
                 )
-            if (gate_id in AGENT_V2_SCENARIO_CONTROL_GATES or receipt_scenario
-                    or gate_id == CONTEXT_WINDOW_DEVELOPMENT_GATE):
+            scenario_control = (
+                gate_id in AGENT_V2_SCENARIO_CONTROL_GATES
+                or receipt_scenario
+                or gate_id == CONTEXT_WINDOW_DEVELOPMENT_GATE
+            )
+            external_runtime = gate_id in {
+                AGENT_V2_EXTERNAL_RUNTIME_GATE, "agent-delete-scope-native-development",
+            }
+            if scenario_control:
                 self._deploy_agent_v2_scenario_control(
                     gate_id=gate_id,
                     profile_env=profile_env,
                 )
-            if gate_id in {AGENT_V2_EXTERNAL_RUNTIME_GATE, "agent-delete-scope-native-development"}:
+            if external_runtime:
                 if gate_id == AGENT_V2_EXTERNAL_RUNTIME_GATE and manifest.workspace_digest != "clean":
                     raise BlockedError(
                         reason=(
@@ -2110,6 +2137,10 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     deployment_environment=deployment_environment,
                 )
             if profile_env.get("PT_STATION_MODE", "local") == "remote":
+                if not scenario_control and not external_runtime:
+                    equip_station_profile(
+                        profile_name, manifest.source_commit, repo_root=REPO_ROOT,
+                    )
                 self.acquire_remote_git_source_lease(
                     deployment_environment,
                     f"acceptance:{gate_id}:{manifest.run_id}",
@@ -2188,6 +2219,7 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     or gate_id == MESSAGE_PUBLISHING_GATE
                 ),
                 remote_source_identity_provider=resolve_remote_source_identity,
+                execution_policy=self.execution_policy,
             )
             local_proto_digest = source_proto_digest(REPO_ROOT)
             if not commits_match(attestation.live_commit, manifest.source_commit):

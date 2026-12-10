@@ -3,24 +3,20 @@ include!("../../../packages/x-config-core/dist-build.rs");
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const AGENT_V2_PROTO_FILES: &[&str] = &[
-    "domain/agent/agent.proto",
-    "domain/agent/agent_config.proto",
-    "domain/agent/turn_stream.proto",
-    "domain/agent/home.proto",
-    "domain/agent/capability.proto",
-    "domain/agent/evaluation.proto",
-    "domain/agent/package_catalog.proto",
-    "domain/agent/terminal_session.proto",
-    "domain/agent/browser_session.proto",
-];
+mod native_runtime_build;
 
+// Agent contract Rust projections have a single native owner:
+// packages/client-capability-core builds them from model/domain/agent, and
+// crate::model::agent re-exports client_capability_core::proto. The parallel
+// in-build AGENT_V2_PROTO_FILES list from the Lark integration line is
+// intentionally superseded; keeping it would duplicate the Agent types.
 fn main() {
     emit_source_commit();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         // Cua's Swift bridges resolve their concurrency runtime from the OS.
         println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     }
+    native_runtime_build::bind();
     peers_distribution_emit_env();
     sync_playwright_capability();
     tauri_build::build();
@@ -105,15 +101,6 @@ fn compile_protos() {
         return;
     }
 
-    for proto_file in AGENT_V2_PROTO_FILES {
-        let path = proto_root.join(proto_file);
-        assert!(
-            path.is_file(),
-            "Required Modern Chat Agent V2 proto is missing: {}",
-            path.display()
-        );
-    }
-
     let proto_files: Vec<PathBuf> = [
         "domain/notification/notification.proto",
         "domain/actor/actor.proto",
@@ -157,9 +144,6 @@ fn compile_protos() {
         "domain/social/circle.proto",
         "domain/social/private_content.proto",
         "domain/social/private_federation.proto",
-        "domain/agent/skill.proto",
-        "domain/agent/provider.proto",
-        "domain/agent/memory.proto",
         "domain/realtime/event.proto",
         "domain/federation/federation_resolve.proto",
         "domain/federation/federation_discovery.proto",
@@ -169,7 +153,6 @@ fn compile_protos() {
         "domain/recovery/recovery.proto",
     ]
     .iter()
-    .chain(AGENT_V2_PROTO_FILES.iter())
     .map(|p| proto_root.join(p))
     .filter(|p| p.exists())
     .collect();
@@ -182,9 +165,21 @@ fn compile_protos() {
         println!("cargo:rerun-if-changed={}", pf.display());
     }
 
+    let provider_plugin_proto = proto_root.join("domain/provider_plugin/provider_plugin.proto");
+    println!("cargo:rerun-if-changed={}", provider_plugin_proto.display());
     prost_build::Config::new()
+        .extern_path(".peers_touch.model.common.v1", "crate::model::common")
+        .compile_protos(&[provider_plugin_proto], &[&proto_root])
+        .expect("Failed to compile provider plugin proto");
+
+    prost_build::Config::new()
+        .extern_path(".peers_touch.model.agent.v1", "::client_capability_core::proto")
         .extern_path(".peers_touch.model.chat.v1", "crate::model::chat")
         .extern_path(".peers_touch.model.common.v1", "crate::model::common")
+        .extern_path(
+            ".peers.provider_plugin.v1",
+            "crate::model::provider_plugin::v1",
+        )
         .compile_protos(&proto_files, &[&proto_root])
         .expect("Failed to compile proto files");
 }

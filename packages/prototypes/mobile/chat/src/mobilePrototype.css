@@ -7,6 +7,7 @@
  * bezel, so this frame collapses to screen-filling content. */
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+.mp-provider { height: 100%; min-height: 0; }
 
 /* ── Review workbench (outside the device) ─────────────────────── */
 .mp-workbench {
@@ -87,3 +88,15 @@
   background: transparent; box-shadow: none;
 }
 .nb-phone-body .mp-device-screen { border-radius: 0; }
+
+/* On a real narrow viewport the product owns the full available screen. */
+@media (max-width: 600px) {
+  .mp-provider { height: min(100dvh, var(--mp-vv-height, 100dvh)); }
+  /* Portal reserves its own toolbar above the product; use the remaining
+     host height instead of adding another full viewport below that toolbar. */
+  .prototype-portal-preview-body .mp-provider { height: min(100%, var(--mp-vv-height, 100dvh)); }
+  .mp-workbench { height: 100%; min-height: 0; padding: 0; gap: 0; overflow: hidden; }
+  .mp-evidence-toolbar, .mp-scene-label { display: none; }
+  .mp-device { width: 100%; height: 100%; padding: 0; border-radius: 0; box-shadow: none; background: transparent; flex: 1; min-height: 0; }
+  .mp-device-screen { border-radius: 0; }
+}

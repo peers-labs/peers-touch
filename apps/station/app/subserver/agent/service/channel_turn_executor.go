@@ -73,7 +73,7 @@ func (a *ChannelTurnExecutor) EnsureConversation(
 		return nil
 	}
 	_, err := a.convs.CreateConversationWithID(
-		ctx, conversationID, agentID, actorPTID, title, "", "", "",
+		ctx, conversationID, agentID, actorPTID, title, "", "", "", nil,
 	)
 	if err != nil && errors.Is(err, gorm.ErrDuplicatedKey) {
 		return nil
@@ -248,7 +248,7 @@ func (a *ChannelTurnExecutor) CancelTurn(
 	if a == nil || a.turns == nil {
 		return errors.New("turn service unavailable")
 	}
-	_, err := a.turns.RequestCancelTurn(ctx, actorPTID, turnID)
+	_, err := a.turns.RequestCancelTurn(ctx, actorPTID, &model.CancelTurnRequest{TurnId: turnID})
 	return err
 }
 

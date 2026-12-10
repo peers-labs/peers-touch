@@ -20,7 +20,7 @@ const clone = <T,>(value: T): T => structuredClone(value);
 export function createWorkspace(): ConversationWorkspace {
   return {
     version: 1,
-    topics: SEED_TOPICS.map(topic => ({ ...topic })),
+    topics: SEED_TOPICS.map(topic => ({ ...topic, createdAt: topic.createdAt ?? topic.updatedAt })),
     selectedByAgent: {},
     sessions: Object.fromEntries(SEED_TOPICS.map(topic => [sessionKey(topic.agentId, topic.id), {
       messages: clone(seedForTopic(topic.id).filter(message => message.status !== 'queued')),
@@ -39,7 +39,8 @@ export function selectTopic(state: ConversationWorkspace, agentId: string, topic
 export function createTopic(state: ConversationWorkspace, agentId: string, title: string, draft: ComposerDraft) {
   const id = `topic-${draftId()}`;
   const topic: TopicRecord = {
-    id, agentId, title, updatedAt: new Date().toISOString(), messageCount: 0, draft: '',
+    id, agentId, title, updatedAt: new Date().toISOString(), createdAt: new Date().toISOString(),
+    messageCount: 0, draft: '',
   };
   return selectTopic({
     ...state, topics: [topic, ...state.topics],
@@ -104,7 +105,7 @@ export function forkTopic(
   const history = cloneHistory(session.messages.slice(0, index));
   const topic: TopicRecord = {
     id, agentId, title: `${source.title} (fork #${number})`,
-    updatedAt: createdAt, messageCount: history.length, draft: draft.text,
+    updatedAt: createdAt, createdAt, messageCount: history.length, draft: draft.text,
     fork: {
       sourceTopicId: source.id, sourceTitle: source.title,
       beforeMessageId: boundary === 'before' ? messageId : undefined,
@@ -202,8 +203,11 @@ function validDraft(draft: ComposerDraft | undefined): boolean {
 }
 
 function normalizeDraft(draft: ComposerDraft): ComposerDraft {
+  // Preserve the optional legacy workspace selector: historical requestDraft
+  // snapshots must survive restoration verbatim for result retry.
   return { text: draft.text, resources: draft.resources ?? [], fullAccess: draft.fullAccess,
-    modelId: draft.modelId, attachments: draft.attachments, extensionIds: draft.extensionIds };
+    modelId: draft.modelId, attachments: draft.attachments, extensionIds: draft.extensionIds,
+    ...(draft.workspaceId !== undefined ? { workspaceId: draft.workspaceId } : {}) };
 }
 
 /** Initial confirmation is the only write to this Conversation's space. */

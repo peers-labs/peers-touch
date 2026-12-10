@@ -591,6 +591,17 @@ event hash chain，使用 genesis snapshot 建立 actor-level Direct projection�
 epochs 完全一致；否则 fail closed。旧 plaintext/history 仍只能通过 MP-D08 Recovery
 取得。
 
+Desktop 和 Mobile 共用 `packages/messaging-core/src/inbox/direct_checkpoint.rs`
+的分页、genesis、成员身份与完整事件链校验，以及
+`packages/messaging-core/src/store/direct_checkpoint.rs` 的 Native 事务。事务同时
+建立缺失的 Direct 投影和 authority head；已有投影必须与验证后的 snapshot
+一致，已有 head、消息、session、consumption marker 或 command 不得被覆盖。
+Mobile 启动时通过认证会话目录发现本地缺失的 Direct；重新打开既有 deterministic
+Direct 时，由 create 响应触发同一恢复入口。先消费当前设备的 live queue，再为仍无
+head 的会话建立 checkpoint。接收端首条 Direct ciphertext 到达时，共享
+`BeforeConsumeHook` 路径只恢复其 previous head，当前消息仍由原 receive 事务
+消费并 ACK。事件链校验、投影与事务不依赖 TypeScript 页面或验收专用入口。
+
 ## 6. End-To-End Send
 
 ```text
@@ -1157,6 +1168,28 @@ client cancel 终止当前 stream，但不自动 cancel durable session；只有
   history、receipts 或 recovery。
 - follower Home Station deciding final Group typing recipients。
 - Conversation-owned peer transport parallel to shared Federation。
+
+### Agent text-command admission
+
+The Agent is a consumer of this original Message owner. Its approved native
+text send uses the same Direct/MLS preparation and atomic outbox/session
+transactions as the UI; there is no Agent Message service or second journal.
+`messaging_command_outbox.admission_context_sha256` is an additive empty-or-32
+byte field owned by the original outbox. An empty value preserves ordinary UI
+commands; a native send binds the exact approved input digest in its original
+commit. This digest is not a permission or recipient-delivery fact.
+
+Native network preparation runs outside account, foreground, active-engine and
+send locks. The original publication guard precedes the send lock and Store
+transaction, preserving suspend/worker ordering. Shared preparers expose the
+same commit callback for ordinary and approved consumers. A refused callback
+advances neither durable Direct/MLS state nor installed MLS state. Original
+membership and authority CAS apply before admission. Stable original IDs and
+immutable outbox readback prevent an ambiguous Agent result from creating a
+replacement message; original lifecycle recovery remains the only retry owner.
+Readback cannot advance the authority chain, mark recipient delivery, or replace
+missing original bytes. The bounded reader uses the existing merged projection
+and redaction mapper without setting a read cursor.
 
 ## 14. Architecture Gates
 

@@ -474,6 +474,7 @@ fn mcp_owner_name(value: i32) -> &'static str {
     match ToolExecutionOwner::try_from(value).unwrap_or(ToolExecutionOwner::Unspecified) {
         ToolExecutionOwner::Station => "station",
         ToolExecutionOwner::ClientCapability => "client",
+        ToolExecutionOwner::NativeAgent => "native_agent",
         ToolExecutionOwner::Unspecified => "unknown",
     }
 }

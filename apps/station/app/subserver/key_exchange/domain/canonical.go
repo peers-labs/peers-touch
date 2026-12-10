@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 )
@@ -297,17 +296,18 @@ func (b DirectKeyBundle) Validate(operation string) error {
 	return nil
 }
 
+const CurrentDirectWireVersion uint32 = 2
+
 func NormalizeSupportedWireVersions(
 	operation string,
 	versions []uint32,
 ) ([]uint32, error) {
 	if len(versions) == 0 {
-		return []uint32{0}, nil
+		return nil, NewError(ErrorCodeInvalidArgument, operation,
+			"supported_wire_versions", "current wire version is required")
 	}
-	seen := make(map[uint32]struct{}, len(versions))
-	normalized := make([]uint32, 0, len(versions))
 	for _, version := range versions {
-		if version > 1 {
+		if version != CurrentDirectWireVersion {
 			return nil, NewError(
 				ErrorCodeInvalidArgument,
 				operation,
@@ -315,16 +315,8 @@ func NormalizeSupportedWireVersions(
 				"contains an unsupported version",
 			)
 		}
-		if _, exists := seen[version]; exists {
-			continue
-		}
-		seen[version] = struct{}{}
-		normalized = append(normalized, version)
 	}
-	sort.Slice(normalized, func(i, j int) bool {
-		return normalized[i] < normalized[j]
-	})
-	return normalized, nil
+	return []uint32{CurrentDirectWireVersion}, nil
 }
 
 type MLSKeyPackage struct {

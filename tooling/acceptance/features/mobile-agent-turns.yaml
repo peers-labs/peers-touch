@@ -1,0 +1,46 @@
+{
+  "id": "mobile-agent-turns",
+  "status": "active",
+  "initial_proof_status": "UNPROVEN",
+  "product_area": "mobile",
+  "owners": [
+    "apps/mobile/src/runtimes/agentRuntime.ts",
+    "apps/mobile/src/runtimes/agentDecisions.ts",
+    "apps/mobile/src/runtimes/agentMaterials.ts",
+    "apps/mobile/src/acceptance/agentActions.ts",
+    "apps/mobile/src/features/agent/agentProjection.ts",
+    "tooling/acceptance/gates/agent/mobile_turns_native.py",
+    "tooling/acceptance/gates/agent/mobile_materials_native.py",
+    "tooling/acceptance/gates/agent/mobile_artifacts_native.py"
+  ],
+  "truth_sources": ["Original Station TurnAdmission, TurnQueueEntry, ToolCall and Provider", "Original Mobile session runtime and encrypted draft"],
+  "visible_surfaces": [
+    {"type": "mobile-native", "route": "Installed iOS and Android Agent conversation"},
+    {"type": "station-readback", "surface": "Original Turn, message, queue request snapshot and decision receipt"}
+  ],
+  "required_gates": ["mobile-agent-turns-native-e2e"],
+  "acceptance": {
+    "product_assertions": ["MA-A02 native model and queue subset", "MA-A03 native photo selection/upload/model and cancellation subset", "MA-A04 same-Turn clarification and Agent creation approval subset", "MA-A05 imported immutable versions/native output subset", "MA-A07 navigation and unsent draft subset", "MA-A11 original Agent creation subset"],
+    "visible": [
+      "Both native platforms select a configured real model, submit text and render the original completed answer after reopening",
+      "While the original model waits for clarification, natural sends become distinct original queued requests",
+      "Editing a queued request preserves its ID, bound Turn, model and independent unsent composer draft",
+      "Stop all waits for the original cancelled terminal and retains a paused queue; resume promotes each original request once",
+      "Run-now waits for the original cancellation terminal, executes the selected original queued Turn once, and retains the unselected request and prior pause",
+      "Answering the original model question continues the same Turn and records exactly one accepted decision",
+      "The model proposes exact ordinary-Agent creation parameters; native approval creates one original private Agent visible in the directory, while refusal records one decision and performs no write",
+      "Both native platforms present the original OS photo picker; native Cancel retains the same encrypted draft and submits no request",
+      "Both native platforms select a Suite-prepared photo through the original OS controls, visibly receive its exact upload receipt, and submit its original attachment; the approved real model reads digits present only in the image",
+      "Both native platforms visibly select two distinct original imported versions, save exact selected UTF-8 bytes with native Files controls, present and cancel the real system share panel, retain the independent encrypted draft and submit no Turn"
+    ],
+    "service": ["Native messages, revisions, pinned request fields, completed Turns and decision identities match original Station readback"]
+  },
+  "negative": [
+    "No model mock, timer, Store injection, or direct mutation action substitutes for real native input and clicks",
+    "Model and Provider must be prepared at their original Suite owner before scenarios; a missing grant fails closed",
+    "No API-only success or source check proves a native receiver",
+    "This subset does not prove queue or decision CAS competition, other material formats, camera or permission refusal, other write approvals, process kill, physical OS behavior, generated workspace artifacts, external share receiver bytes, Agent update/delete or configuration conflicts, extensions, reminders, cross-device execution or accessibility",
+    "The artifact Fixture imports explicit bytes through the original owner before scenarios and never labels them model-generated; share presentation/cancellation does not prove an external receiver consumed those bytes",
+    "Original cached artifact metadata and Station version/file provenance are supporting observations; actual native visible reading and saved bytes are separately required"
+  ]
+}

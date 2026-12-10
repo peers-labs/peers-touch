@@ -166,6 +166,9 @@ func (s *AttachmentAdmissionService) Admit(
 		if err := s.validateToolSnapshotSelection(ctx, actorID, conversationID, candidate.GetSource(), body); err != nil {
 			return nil, attachmentRejected(attachmentID, err.Error())
 		}
+		if err := s.validateArtifactVersionSelection(ctx, actorID, conversationID, candidate.GetSource(), body); err != nil {
+			return nil, attachmentRejected(attachmentID, err.Error())
+		}
 
 		normalized := proto.Clone(candidate).(*model.AgentAttachmentRef)
 		normalized.MimeType = mimeType
@@ -243,7 +246,7 @@ func attachmentOmissionReason(
 	mimeType string,
 	input *model.RuntimeInputCapabilities,
 ) string {
-	if mimeType == "image/png" && !input.GetImage() {
+	if (mimeType == "image/png" || mimeType == "image/jpeg") && !input.GetImage() {
 		return "selected_model_has_no_image_input"
 	}
 	if mimeType == "application/pdf" && !input.GetFile() {

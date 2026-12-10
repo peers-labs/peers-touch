@@ -28,10 +28,12 @@ func artifactDocumentContentType(name string) string {
 		return "application/toml"
 	case ".xml":
 		return "application/xml"
+	case ".html", ".htm":
+		return "text/html"
 	case ".txt", ".log", ".go", ".rs", ".js", ".jsx", ".ts", ".tsx",
 		".mjs", ".cjs", ".py", ".rb", ".java", ".kt", ".swift", ".c",
 		".h", ".cpp", ".hpp", ".cs", ".sh", ".bash", ".sql", ".css",
-		".scss", ".html", ".htm", ".vue", ".svelte", ".ini", ".conf":
+		".scss", ".vue", ".svelte", ".ini", ".conf":
 		return "text/plain"
 	}
 	return ""

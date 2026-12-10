@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Alert, Button, CodeBlock, CopyButton, DataTable, Segmented } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { LazyMarkdown } from '../LazyMarkdown';
-import { artifactDocumentLanguage, parseArtifactTable } from '../../services/artifactDocument';
+import { artifactDocumentLanguage } from '../../services/artifactDocument';
+import { parseArtifactTable } from '@peers-touch/ui-composite/document-reader';
 import { selectedCodeLines } from '../../services/workspaceSource';
 import type { WorkspaceLineSelection } from '../../services/agentAttachments';
 

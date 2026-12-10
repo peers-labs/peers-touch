@@ -2,6 +2,7 @@ package auth
 
 import (
 	"os"
+	"sync"
 	"time"
 )
 
@@ -11,7 +12,10 @@ type Config struct {
 	AccessTTL      time.Duration
 }
 
-var cfg Config
+var (
+	cfg   Config
+	cfgMu sync.Mutex
+)
 
 // defaultAccessTTL is the JWT lifetime for chat-client tokens. Pinned to 30
 // days to match touch.DefaultSessionDuration so a token never outlives — and
@@ -21,6 +25,8 @@ var cfg Config
 const defaultAccessTTL = 30 * 24 * time.Hour
 
 func Init(c Config) {
+	cfgMu.Lock()
+	defer cfgMu.Unlock()
 	cfg = c
 	if cfg.AccessTTL == 0 {
 		cfg.AccessTTL = defaultAccessTTL
@@ -28,6 +34,8 @@ func Init(c Config) {
 }
 
 func Get() Config {
+	cfgMu.Lock()
+	defer cfgMu.Unlock()
 	if cfg.Secret == "" {
 		cfg.Secret = os.Getenv("PEERS_AUTH_SECRET")
 	}

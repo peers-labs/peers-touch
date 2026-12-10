@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { resultAnswerText, resultFileChanges, resultTurnExport, requestForResult } from './result-state';
+import { resultAnswerText, resultFileChanges, resultTurnExport, requestForResult, resultRetry } from './result-state';
+import { INITIAL_PROVIDERS, modelKey } from '../../ai-catalog';
+import { emptyDraft } from './composer-state';
+
 import { createWorkspace, forkTopic, restoreWorkspace, sessionKey } from './workspace-state';
 import type { ConversationMessage, ToolCallView } from './types';
 
@@ -9,6 +12,31 @@ const write = (id: string, patch: Partial<ToolCallView> = {}): ToolCallView => (
 });
 
 describe('result ownership', () => {
+  it('rejects legacy display labels and missing saved pairs instead of borrowing the current default', () => {
+    const state = createWorkspace();
+    const messages = state.sessions[sessionKey('agent-dogfood', 'topic-dogfood')].messages;
+    const catalog = { providers: INITIAL_PROVIDERS, defaultModel: modelKey('openai', 'gpt-5.4') };
+    expect(resultRetry(messages, 'm-assistant-1', catalog).unavailable).toBe('missing-context');
+    const saved = messages.map(message => message.id === 'm-user-1'
+      ? { ...message, requestDraft: { ...emptyDraft([]), text: message.content! } } : message);
+    expect(resultRetry(saved, 'm-assistant-1', catalog).unavailable).toBe('unset');
+  });
+  it('retains the complete saved request and only resumes after its exact pair is restored', () => {
+    const state = createWorkspace();
+    const messages = state.sessions[sessionKey('agent-dogfood', 'topic-dogfood')].messages;
+    const draft = { ...emptyDraft(['original-extension']), text: 'original prompt', fullAccess: true,
+      workspaceId: 'original-workspace', modelId: modelKey('anthropic', 'claude-sonnet-4'),
+      attachments: [{ id: 'original-file', name: 'evidence.md', kind: 'file' as const, sizeLabel: '1 KB' }] };
+    const saved = messages.map(message => message.id === 'm-user-1' ? { ...message, requestDraft: draft } : message);
+    const catalog = { providers: structuredClone(INITIAL_PROVIDERS), defaultModel: modelKey('openai', 'gpt-5.4') };
+    expect(resultRetry(saved, 'm-assistant-1', catalog)).toEqual({ draft, unavailable: 'disabled' });
+    const provider = catalog.providers.find(item => item.id === 'anthropic')!;
+    provider.enabled = true;
+    expect(resultRetry(saved, 'm-assistant-1', catalog)).toEqual({ draft, unavailable: null });
+    provider.models = [];
+    expect(resultRetry(saved, 'm-assistant-1', catalog)).toEqual({ draft, unavailable: 'missing' });
+    expect(draft.modelId).toBe(modelKey('anthropic', 'claude-sonnet-4'));
+  });
   it('aggregates repeated completed paths from first before to last after, excluding failed and running tools', () => {
     const changes = resultFileChanges([
       write('first'), write('last', { diffBefore: 'two\n', diffAfter: 'three\n' }),

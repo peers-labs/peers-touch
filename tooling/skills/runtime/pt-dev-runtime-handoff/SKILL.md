@@ -129,6 +129,23 @@ Restart Station when changes touch Station, schema, or generated protocol code.
 Rebuild the Acceptance binary when changes touch Desktop Rust, Desktop UI, the
 Acceptance harness, or driver feature wiring.
 
+Rebuild through the original producer, which decides each stage independently.
+Windows `windows-desktop-build.ps1` retains its toolchain and Cargo target and
+delegates dependency/protocol/frontend reuse to `desktop_build_stages.py`.
+Local `desktop_acceptance_build.py` keeps a separate frontend identity from the
+full native binary identity. Preserve embedded HEAD/branch inputs, output-byte
+checks, source rechecks and exact executable attestation. Source cleanup retains
+only declared dependency and frontend outputs; retention alone does not qualify
+them. Every preparation reports stage action, reason and duration. Never rerun
+install, generation and frontend build unconditionally, or delete caches to
+start a new verification round.
+
+Select smoke from the changed runtime and existing valid observations. Skip
+previously passed unaffected scenarios with their original evidence references;
+do not relabel them as freshly executed or as formal proof of another source.
+Keep full/release verification explicit and preserve user-stopped platform
+results.
+
 Before either policy, resolve the exact canonical worktree binding, reviewed
 Profile, current source identity, requested target or reset scope, and required
 capability. The runtime entrypoint owns the OS-held lease and post-lock

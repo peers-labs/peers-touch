@@ -1,7 +1,7 @@
 import { createDesktopStore } from './createDesktopStore';
 import { replaceEqualDeep } from '@tanstack/query-core';
 import { chatService, type Session } from '../services/chat-service';
-import { api } from '../services/desktop_api';
+import { api, type ExecutionSelection } from '../services/desktop_api';
 import { useAgentStore } from './agent';
 import { log } from '../utils/logger';
 import { resolveI18nValue } from '../i18n/index';
@@ -58,7 +58,8 @@ interface AgentTopicState {
   smartRenameTopic: (key: string) => Promise<{ title: string }>;
   revertGeneratedTitle: (key: string) => Promise<void>;
   pinTopic: (key: string, pinned: boolean) => Promise<void>;
-  setTopicModel: (key: string, model: string, provider: string) => Promise<void>;
+  setTopicModel: (key: string, model: string, provider: string, execution?: ExecutionSelection) => Promise<void>;
+  getPendingTopicModelSave: (key: string) => Promise<TopicModelSaveOutcome> | undefined;
   favoriteTopic: (key: string, favorite: boolean) => Promise<void>;
   setSearchQuery: (query: string) => void;
   setSearchMode: (mode: TopicSearchMode) => void;
@@ -123,7 +124,10 @@ function findSelectedAgentId(): string {
 }
 
 const topicLoadsByAgentId = new Map<string, Promise<AgentTopic[]>>();
-const topicModelMutations = new Map<string, symbol>();
+type TopicModelSaveOutcome = 'accepted' | 'rejected' | 'retired';
+const topicModelMutations = new Map<string, { completion: Promise<TopicModelSaveOutcome> }>();
+const topicPlacementMutations = new Map<string, symbol>();
+let projectionEpoch = 0;
 
 export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopics', (set, get) => ({
   topicsByAgentId: {},
@@ -152,7 +156,7 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
         const loadErrorsByAgentId = { ...state.loadErrorsByAgentId };
         delete loadErrorsByAgentId[agentId];
         return {
-          activeAgentId: agentId,
+          activeAgentId: findSelectedAgentId() === agentId ? agentId : state.activeAgentId,
           loadingAgentIds: { ...state.loadingAgentIds, [agentId]: true },
           loadErrorsByAgentId,
           lastError: undefined,
@@ -289,6 +293,7 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
           created_at: draft?.created_at || session.created_at,
           model_override: session.model_override ?? draft?.model_override,
           provider_override: session.provider_override ?? draft?.provider_override,
+          execution_selection: session.execution_selection ?? draft?.execution_selection,
         },
         draft,
       );
@@ -308,9 +313,13 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
   },
 
   deleteTopics: async (keys: string[]) => {
+    const generation = projectionEpoch;
+    const epoch = useSessionStore.getState().sessionEpoch;
     const selected = [...new Set(keys)];
     const persisted = selected.filter((key) => !isAgentDraftKey(key));
     if (persisted.length) await chatService.deleteSessions(persisted);
+    for (const key of selected) topicModelMutations.delete(key);
+    if (projectionEpoch !== generation || useSessionStore.getState().sessionEpoch !== epoch) return;
     set((state) => ({
       topicsByAgentId: selected.reduce(removeTopic, state.topicsByAgentId),
       generatingTitleKeys: Object.fromEntries(
@@ -325,7 +334,9 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
   renameTopic: async (key: string, title: string) => {
     const nextTitle = title.trim();
     if (!nextTitle) return;
-    const before = get().topicsByAgentId;
+    const generation = projectionEpoch;
+    const epoch = useSessionStore.getState().sessionEpoch;
+    const previous = Object.values(get().topicsByAgentId).flat().find(topic => topic.key === key);
     set((state) => ({
       topicsByAgentId: replaceTopic(state.topicsByAgentId, key, (topic) => ({
         ...topic,
@@ -339,7 +350,14 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
     try {
       await chatService.renameSession(key, nextTitle);
     } catch (error) {
-      set({ topicsByAgentId: before });
+      if (projectionEpoch === generation && useSessionStore.getState().sessionEpoch === epoch && previous) {
+        set(state => ({
+          topicsByAgentId: replaceTopic(state.topicsByAgentId, key, topic => topic.title === nextTitle
+            && topic.previousTitle === previous.title ? { ...topic, title: previous.title,
+              titleState: previous.titleState, previousTitle: previous.previousTitle,
+              titleError: previous.titleError, titleUpdatedAt: previous.titleUpdatedAt } : topic),
+        }));
+      }
       throw error;
     }
   },
@@ -399,28 +417,38 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
   },
 
   pinTopic: async (key: string, pinned: boolean) => {
-    const before = get().topicsByAgentId;
-    set((state) => ({
-      topicsByAgentId: replaceTopic(state.topicsByAgentId, key, (topic) => ({
-        ...topic,
-        pinned,
-      })),
-    }));
+    const epoch = useSessionStore.getState().sessionEpoch;
+    if (!Object.values(get().topicsByAgentId).some(topics => topics.some(topic => topic.key === key))) return;
+    if (topicPlacementMutations.has(key)) throw new Error('Conversation placement is already being saved');
+    const mutation = Symbol(key);
+    topicPlacementMutations.set(key, mutation);
+    const current = () => useSessionStore.getState().sessionEpoch === epoch
+      && topicPlacementMutations.get(key) === mutation;
     try {
       const conversation = await api.getAgentConversation(key);
-      await api.updateAgentConversation({
-        conversation_id: key,
-        expected_version: conversation.version,
-        meta: { pinned: String(pinned) },
-      });
+      if (!current()) return;
+      const accepted = await api.pinAgentConversation(key, conversation.version, pinned);
+      if (!current()) return;
+      if (accepted.conversation_id !== key || accepted.agent_id !== conversation.agent_id
+        || accepted.ptid !== conversation.ptid) throw new Error('search.error.resourceUnavailable');
+      set(state => ({
+        topicsByAgentId: replaceTopic(state.topicsByAgentId, key, topic =>
+          accepted.agent_id !== topic.agent_name || accepted.version <= (topic.version ?? 0)
+            ? topic : normalizeTopic(chatService.projectConversation(accepted), topic)),
+        lastError: undefined,
+      }));
     } catch (error) {
-      log.warn('agentTopics', 'Failed to persist pin state, rolling back', { key, pinned, error: String(error) });
-      set({ topicsByAgentId: before });
+      if (!current()) return;
+      log.error('agentTopics', 'Failed to persist pin state', { key, pinned, error: String(error) });
+      set({ lastError: error instanceof Error ? error.message : String(error) });
+      throw error;
+    } finally {
+      if (topicPlacementMutations.get(key) === mutation) topicPlacementMutations.delete(key);
     }
   },
 
-  setTopicModel: async (key, model, provider) => {
-    if (!key || (Boolean(model) !== Boolean(provider))) {
+  setTopicModel: async (key, model, provider, execution) => {
+    if (!key || (!execution && Boolean(model) !== Boolean(provider))) {
       throw new Error('Topic model selection requires both Provider and model');
     }
     if (!Object.values(get().topicsByAgentId).some((topics) => (
@@ -431,7 +459,11 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
     if (topicModelMutations.has(key)) {
       throw new Error('Topic model selection is already being saved');
     }
-    const mutation = Symbol(key);
+    let settle!: (outcome: TopicModelSaveOutcome) => void;
+    const mutation = {
+      completion: new Promise<TopicModelSaveOutcome>((resolve) => { settle = resolve; }),
+    };
+    let outcome: TopicModelSaveOutcome = 'retired';
     const epoch = useSessionStore.getState().sessionEpoch;
     const isCurrent = () => topicModelMutations.get(key) === mutation
       && useSessionStore.getState().sessionEpoch === epoch;
@@ -444,8 +476,10 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
         accepted = await api.updateAgentConversation({
           conversation_id: key,
           expected_version: conversation.version,
-          model_name: model,
-          provider_id: provider,
+          ...(execution ? { execution_selection: execution } : {
+            model_name: model,
+            provider_id: provider,
+          }),
         });
       }
       if (!isCurrent()) return;
@@ -456,6 +490,7 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
             ...topic,
             model_override: (accepted ? accepted.model_name : model) || undefined,
             provider_override: (accepted ? accepted.provider_id : provider) || undefined,
+            execution_selection: accepted ? accepted.execution_selection : execution,
             ...(accepted ? {
               version: accepted.version,
               updated_at: toISODate(accepted.updated_at),
@@ -463,10 +498,17 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
           };
         }),
       }));
+      outcome = isCurrent() ? 'accepted' : 'retired';
+    } catch (error) {
+      outcome = isCurrent() ? 'rejected' : 'retired';
+      throw error;
     } finally {
       if (topicModelMutations.get(key) === mutation) topicModelMutations.delete(key);
+      settle(outcome);
     }
   },
+
+  getPendingTopicModelSave: (key) => topicModelMutations.get(key)?.completion,
 
   favoriteTopic: async (key: string, favorite: boolean) => {
     const before = get().topicsByAgentId;
@@ -505,7 +547,10 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
     const keys = new Set((get().topicsByAgentId[agentId] || []).map((topic) => topic.key));
     keys.add(createAgentDraftKey(agentId));
     topicLoadsByAgentId.delete(agentId);
-    for (const key of keys) topicModelMutations.delete(key);
+    for (const key of keys) {
+      topicModelMutations.delete(key);
+      topicPlacementMutations.delete(key);
+    }
     const without = <T,>(records: Record<string, T>, removed: Set<string>) =>
       Object.fromEntries(Object.entries(records).filter(([key]) => !removed.has(key)));
     set((state) => ({
@@ -519,8 +564,10 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
   },
 
   resetProjection: () => {
+    projectionEpoch++;
     topicLoadsByAgentId.clear();
     topicModelMutations.clear();
+    topicPlacementMutations.clear();
     set({
       topicsByAgentId: {},
       activeAgentId: '',

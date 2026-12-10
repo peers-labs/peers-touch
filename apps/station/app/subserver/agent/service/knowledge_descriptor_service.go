@@ -67,6 +67,15 @@ func (s *KnowledgeResourceService) Create(
 	ptid string,
 	req *model.CreateKnowledgeResourceDescriptorRequest,
 ) (*model.KnowledgeResourceDescriptor, *model.CapabilityManifest, error) {
+	return s.createWithGuard(ctx, ptid, req, nil)
+}
+
+func (s *KnowledgeResourceService) createWithGuard(
+	ctx context.Context,
+	ptid string,
+	req *model.CreateKnowledgeResourceDescriptorRequest,
+	guard func(*gorm.DB) error,
+) (*model.KnowledgeResourceDescriptor, *model.CapabilityManifest, error) {
 	ptid = strings.TrimSpace(ptid)
 	if err := validateKnowledgeCreate(ptid, req); err != nil {
 		return nil, nil, err
@@ -76,7 +85,14 @@ func (s *KnowledgeResourceService) Create(
 		return nil, nil, capabilityInternal("failed to hash knowledge create command", err)
 	}
 	var mutation knowledgeDescriptorMutation
+	guardFailed := false
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				guardFailed = true
+				return err
+			}
+		}
 		result, createErr := s.createTx(ctx, tx, ptid, req, payloadHash)
 		if createErr != nil {
 			return createErr
@@ -85,6 +101,9 @@ func (s *KnowledgeResourceService) Create(
 		return nil
 	})
 	if err != nil {
+		if guardFailed {
+			return nil, nil, err
+		}
 		if replayed, replayErr := s.recoverKnowledgeDescriptorReplay(
 			ctx,
 			ptid,
@@ -196,6 +215,15 @@ func (s *KnowledgeResourceService) Update(
 	ptid string,
 	req *model.UpdateKnowledgeResourceDescriptorRequest,
 ) (*model.KnowledgeResourceDescriptor, *model.CapabilityManifest, error) {
+	return s.updateWithGuard(ctx, ptid, req, nil)
+}
+
+func (s *KnowledgeResourceService) updateWithGuard(
+	ctx context.Context,
+	ptid string,
+	req *model.UpdateKnowledgeResourceDescriptorRequest,
+	guard func(*gorm.DB) error,
+) (*model.KnowledgeResourceDescriptor, *model.CapabilityManifest, error) {
 	ptid = strings.TrimSpace(ptid)
 	if err := validateKnowledgeUpdate(ptid, req); err != nil {
 		return nil, nil, err
@@ -205,7 +233,14 @@ func (s *KnowledgeResourceService) Update(
 		return nil, nil, capabilityInternal("failed to hash knowledge update command", err)
 	}
 	var mutation knowledgeDescriptorMutation
+	guardFailed := false
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				guardFailed = true
+				return err
+			}
+		}
 		replayed, replayErr := replayKnowledgeDescriptorCommand(
 			tx,
 			ptid,
@@ -299,6 +334,9 @@ func (s *KnowledgeResourceService) Update(
 		return nil
 	})
 	if err != nil {
+		if guardFailed {
+			return nil, nil, err
+		}
 		if replayed, replayErr := s.recoverKnowledgeDescriptorReplay(
 			ctx,
 			ptid,
@@ -446,6 +484,15 @@ func (s *KnowledgeResourceService) Tombstone(
 	ptid string,
 	req *model.TombstoneKnowledgeResourceDescriptorRequest,
 ) (*model.KnowledgeResourceDescriptor, *model.CapabilityManifest, error) {
+	return s.tombstoneWithGuard(ctx, ptid, req, nil)
+}
+
+func (s *KnowledgeResourceService) tombstoneWithGuard(
+	ctx context.Context,
+	ptid string,
+	req *model.TombstoneKnowledgeResourceDescriptorRequest,
+	guard func(*gorm.DB) error,
+) (*model.KnowledgeResourceDescriptor, *model.CapabilityManifest, error) {
 	ptid = strings.TrimSpace(ptid)
 	if ptid == "" || req == nil ||
 		strings.TrimSpace(req.GetResourceId()) == "" ||
@@ -462,7 +509,14 @@ func (s *KnowledgeResourceService) Tombstone(
 		return nil, nil, capabilityInternal("failed to hash knowledge tombstone command", err)
 	}
 	var mutation knowledgeDescriptorMutation
+	guardFailed := false
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				guardFailed = true
+				return err
+			}
+		}
 		replayed, replayErr := replayKnowledgeDescriptorCommand(
 			tx,
 			ptid,
@@ -550,6 +604,9 @@ func (s *KnowledgeResourceService) Tombstone(
 		return nil
 	})
 	if err != nil {
+		if guardFailed {
+			return nil, nil, err
+		}
 		if replayed, replayErr := s.recoverKnowledgeDescriptorReplay(
 			ctx,
 			ptid,

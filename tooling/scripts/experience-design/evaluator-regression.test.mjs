@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +14,7 @@ import {
 } from './schema.mjs';
 import { controlPlaneVersionDigest } from './source-version.mjs';
 import { createFixtureBundle } from './test-fixture.mjs';
+import { eventCase, bindEventCase, sealEvidence } from './event-test-fixture.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '../../..');
@@ -87,6 +90,134 @@ function adapters(...ids) {
     ),
   );
 }
+
+// Synthetic source fixture for the evaluator's evidence boundary. This file
+// is not a native cancellation observation and establishes no product proof.
+function readbackBundle({ mutate = () => {}, observed = true } = {}) {
+  const artifact = 'tooling/scripts/experience-design/test-fixture.mjs';
+  return createFixtureBundle({
+    mutate: ({ contract, candidate }) => {
+      Object.assign(contract.actions[0], {
+        mutation: 'external-reversible',
+        authoritativeOwner: 'owner.original-turn',
+        readbackContract: 'Exact original attempt cancellation event',
+        expectedAuthorityResultId: 'result.cancelled',
+      });
+      contract.pathBudgets[0].max.commitments = 1;
+      candidate.transitions[0].authoritativeReadback = true;
+      contract.requiredEvidence.push({
+        ...structuredClone(contract.requiredEvidence[0]),
+        id: 'evidence-requirement.readback',
+        level: 'L3_DYNAMIC',
+        assertionIds: ['assertion.original-cancellation'],
+      });
+      candidate.authorityAssertions.push({
+        id: 'assertion.original-cancellation',
+        actionCandidateId: candidate.actions[0].id,
+        transitionId: candidate.transitions[0].id,
+        authoritativeOwner: 'owner.original-turn',
+        readbackContract: 'Exact original attempt cancellation event',
+        expectedAuthorityResultId: 'result.cancelled',
+        evidenceRequirementId: 'evidence-requirement.readback',
+        minimumEvidenceLevel: 'L3_DYNAMIC',
+      });
+      mutate({ contract, candidate });
+    },
+    mutateEvidence: ({ contract, candidate }) => {
+      candidate.evidence.push({
+        ...structuredClone(candidate.evidence[0]),
+        id: 'evidence.readback',
+        requirementId: 'evidence-requirement.readback',
+        level: contract.requiredEvidence[1].level,
+        stateIds: contract.requiredEvidence[1].stateIds,
+        assertionIds: contract.requiredEvidence[1].assertionIds,
+        status: observed ? 'observed' : 'unproven',
+        artifact,
+        artifactDigest: `sha256:${createHash('sha256')
+          .update(fs.readFileSync(path.join(REPO_ROOT, artifact))).digest('hex')}`,
+        inspectedById: 'evidence-author',
+        observedAt: '2026-12-09T00:00:00.000Z',
+      });
+    },
+  });
+}
+
+test('post-request authority preserves initiating consent and commitment cost', () => {
+  const bundle = readbackBundle();
+  assert.equal(bundle.experienceCase.contract.actions[0].confirmationPolicy, 'none');
+  assert.equal(bundle.experienceCase.candidate.actions[0].confirmation, 'none');
+  const result = evaluateBundle(bundle);
+  assertClean(result);
+  assert.equal(result.derivedPathCosts['journey.connect'].commitments, 1);
+});
+
+test('post-request readback rejects missing or unrelated authority', async (t) => {
+  for (const [name, mutate] of [
+    ['missing assertion', ({ candidate }) => { candidate.authorityAssertions = []; }],
+    ['wrong owner', ({ candidate }) => { candidate.authorityAssertions[0].authoritativeOwner = 'owner.successor'; }],
+    ['wrong result', ({ candidate }) => { candidate.authorityAssertions[0].expectedAuthorityResultId = 'result.unchanged'; }],
+    ['non-readback transition', ({ candidate }) => { candidate.transitions[0].authoritativeReadback = false; }],
+    ['unrelated assertion evidence', ({ contract }) => { contract.requiredEvidence[1].assertionIds = ['assertion.trace']; }],
+    ['unrelated destination evidence', ({ contract }) => { contract.requiredEvidence[1].stateIds = ['state.entry']; }],
+    ['missing accepted authority tuple', ({ contract }) => {
+      delete contract.actions[0].authoritativeOwner;
+      delete contract.actions[0].readbackContract;
+      delete contract.actions[0].expectedAuthorityResultId;
+    }],
+  ]) {
+    await t.test(name, () => {
+      const result = evaluateBundle(readbackBundle({ mutate }));
+      assert.equal(result.disposition, 'changes-required');
+      assert.ok(result.findings.some((finding) => finding.ruleId === 'ED-ACTION-001'));
+    });
+  }
+});
+
+test('readback assertion cannot replace missing or lower-level observation', async (t) => {
+  for (const [name, options] of [
+    ['unobserved', { observed: false }],
+    ['source-only', { mutate: ({ contract }) => { contract.requiredEvidence[1].level = 'L1_CONTRACT'; } }],
+  ]) {
+    await t.test(name, () => {
+      const result = evaluateBundle(readbackBundle(options));
+      assert.equal(result.disposition, 'changes-required');
+      assert.ok(result.findings.some((finding) =>
+        finding.ruleId === 'ED-ACTION-001'
+          && finding.observed.includes('exact observed runtime evidence')));
+    });
+  }
+});
+
+test('async authority belongs to the exact completion, never its pending start', async (t) => {
+  for (const startBound of [false, true]) await t.test(startBound ? 'start rejected' : 'completion accepted', (t) => {
+    const original = readbackBundle().experienceCase;
+    const value = eventCase((contract, candidate) => {
+      Object.assign(contract.actions[0], original.contract.actions[0]);
+      const assertion = structuredClone(original.candidate.authorityAssertions[0]);
+      assertion.transitionId = startBound ? 'transition.connect' : 'transition.complete';
+      candidate.authorityAssertions.push(assertion);
+      candidate.transitions[0].authoritativeReadback = startBound;
+      candidate.transitions[1].authoritativeReadback = !startBound;
+      const requirement = structuredClone(original.contract.requiredEvidence[1]);
+      requirement.stateIds = [startBound ? 'state.pending' : 'state.success'];
+      contract.requiredEvidence.push(requirement);
+    });
+    const record = structuredClone(original.candidate.evidence[1]);
+    record.stateIds = [...value.contract.requiredEvidence[1].stateIds];
+    value.candidate.evidence.push(record);
+    sealEvidence(value);
+    const bound = bindEventCase(t, value);
+    const loaded = validateExperienceCaseValue(value, bound);
+    const result = evaluateExperienceCase(loaded, bound);
+    if (startBound) {
+      assert.equal(result.disposition, 'changes-required');
+      assert.ok(result.findings.some((finding) => finding.ruleId === 'ED-ACTION-001'));
+    } else {
+      assertClean(result);
+      assert.equal(result.derivedPathCosts['journey.connect'].commitments, 1);
+    }
+  });
+});
 
 function addSupportingAction(
   { contract, candidate },

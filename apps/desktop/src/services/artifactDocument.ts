@@ -22,45 +22,11 @@ export function artifactDocumentLanguage(name: string, contentType?: string): st
   const formats: Record<string, string> = {
     'text/markdown': 'markdown', 'text/csv': 'csv', 'text/tab-separated-values': 'tsv',
     'application/json': 'json', 'application/x-ndjson': 'jsonl', 'application/yaml': 'yaml',
-    'application/toml': 'toml', 'application/xml': 'xml',
+    'application/toml': 'toml', 'application/xml': 'xml', 'text/html': 'html',
   };
   if (formats[contentType ?? '']) return formats[contentType ?? ''];
   if (extension === 'jsonl' || extension === 'ndjson') return 'jsonl';
   return aliases[extension] ?? (DOCUMENT_EXTENSIONS.has(extension) ? extension : 'text');
-}
-
-/** Parse document data, never spreadsheet formulas or executable HTML. */
-export function parseArtifactTable(body: string, delimiter: ',' | '\t'): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  let closed = false;
-  for (let index = 0; index < body.length; index += 1) {
-    const char = body[index];
-    if (quoted) {
-      if (char === '"' && body[index + 1] === '"') { cell += '"'; index += 1; }
-      else if (char === '"') { quoted = false; closed = true; }
-      else cell += char;
-    } else if (char === '"' && cell === '' && !closed) {
-      quoted = true;
-    } else if (char === delimiter || char === '\r' || char === '\n') {
-      row.push(cell);
-      cell = '';
-      closed = false;
-      if (char !== delimiter) {
-        rows.push(row);
-        row = [];
-        if (char === '\r' && body[index + 1] === '\n') index += 1;
-      }
-    } else {
-      if (closed || char === '"') throw new Error('invalid_delimited_document');
-      cell += char;
-    }
-  }
-  if (quoted) throw new Error('unterminated_quoted_cell');
-  if (cell || row.length || closed) rows.push([...row, cell]);
-  return rows;
 }
 
 export function artifactVersionExportName(name: string, sequence: number, contentType?: string): string {
@@ -74,6 +40,7 @@ export function artifactVersionExportName(name: string, sequence: number, conten
     'application/yaml': '.yaml',
     'application/toml': '.toml',
     'application/xml': '.xml',
+    'text/html': '.html',
   };
   const extension = versionExtension[contentType ?? ''] ?? (dot > 0 ? name.slice(dot) : '.txt');
   return dot > 0

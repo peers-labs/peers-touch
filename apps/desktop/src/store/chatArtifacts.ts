@@ -1,12 +1,25 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { toBinary } from '@bufbuild/protobuf';
+import { create, toBinary } from '@bufbuild/protobuf';
+import { verifyOriginalArtifact } from '@peers-touch/client-chat-core';
 
-import { BrowserArtifactSourceSchema, ToolArtifactSourceSchema, type ToolArtifactSource, type BrowserArtifactSource, type TurnArtifact } from '../gen/proto/domain/agent/agent_pb';
+import { BrowserArtifactSourceSchema, ToolArtifactSourceSchema, NativeArtifactSourceSchema, ArtifactResourceBodySchema, ToolArtifactRole, type ToolArtifactSource, type BrowserArtifactSource, type NativeArtifactSource, type ArtifactResourceBundle, type ArtifactResourceBody, type TurnArtifact } from '../gen/proto/domain/agent/agent_pb';
 import { api } from '../services/desktop_api';
 import { createDesktopStore } from './createDesktopStore';
 import { useSessionStore } from './session';
 import { isArtifactDocument } from '../services/artifactDocument';
 import { isArtifactMedia, isToolImageMime } from '../services/artifactMedia';
+import { turnReadingKey, useChatTurnReadingStore } from './chatTurnReading';
+
+export interface NativeCaptureInput {
+  conversationId: string;
+  turnId: string;
+  attemptId: string;
+  originalEventSeq: number;
+}
+
+export function nativeCaptureKey(input: NativeCaptureInput): string {
+  return JSON.stringify([input.conversationId, input.turnId, input.attemptId, input.originalEventSeq]);
+}
 
 export interface ChatFileArtifact {
   id: string;
@@ -21,6 +34,8 @@ export interface ChatFileArtifact {
   mimeType?: string;
   browserSource?: BrowserArtifactSource;
   toolSource?: ToolArtifactSource;
+  nativeSource?: NativeArtifactSource;
+  resourceBundle?: ArtifactResourceBundle;
   changeType?: 'created' | 'modified';
   beforeSha256: string;
   unifiedDiff: string;
@@ -42,6 +57,7 @@ interface ArtifactPreview {
   nextByteOffset?: number | null;
   totalSize?: number;
   pageOffsets?: number[];
+  resources?: ArtifactResourceBody[];
 }
 
 interface ChatArtifactState {
@@ -49,6 +65,8 @@ interface ChatArtifactState {
   loadingConversationId: string | null;
   error: string | null;
   previews: Record<string, ArtifactPreview>;
+  nativeCaptures: Record<string, { loading: boolean; pending: boolean; error?: string }>;
+  retryNativeCapture: (input: NativeCaptureInput) => Promise<void>;
   load: (conversationId: string) => Promise<ChatFileArtifact[]>;
   upload: (conversationId: string, artifactId: string) => Promise<void>;
   openLocal: (artifact: ChatFileArtifact, reveal?: boolean) => Promise<void>;
@@ -65,6 +83,21 @@ export function projectTurnArtifact(
   if (artifact.conversationId && artifact.conversationId !== conversationId) {
     throw new Error('artifact belongs to another task');
   }
+  if (artifact.nativeSource) {
+    const source = artifact.nativeSource;
+    if (artifact.conversationId !== conversationId || source.conversationId !== conversationId
+      || source.turnId !== artifact.turnId || !source.attemptId || !source.nativeThreadId
+      || !source.nativeItemId || source.originalEventSeq === 0n
+      || source.producingEventSeq >= source.originalEventSeq
+      || !/^[a-f0-9]{64}$/.test(source.originalItemSha256) || !source.outputReference
+      || !source.executionLocation?.kind || !source.executionLocation.resourceIntegrityHash
+      || ![ToolArtifactRole.AFTER, ToolArtifactRole.OUTPUT].includes(source.role)
+      || artifact.toolCallId || artifact.toolSource || artifact.browserSource
+      || artifact.locator?.clientLocalRef || artifact.locator?.clientDeviceId
+      || !artifact.locator?.stationObjectRef) {
+      throw new Error('native resource source does not match the task');
+    }
+  }
   if (artifact.toolSource && (
     artifact.toolSource.conversationId !== conversationId
     || artifact.toolSource.turnId !== artifact.turnId || artifact.toolSource.toolCallId !== artifact.toolCallId
@@ -73,7 +106,7 @@ export function projectTurnArtifact(
     || !artifact.toolSource.requestId || !artifact.toolSource.capabilitySessionId
     || artifact.toolSource.fencingToken === 0n || artifact.toolSource.role === 0 || artifact.browserSource
   )) throw new Error('tool resource source does not match the task');
-  if (artifact.kind === 2 && !artifact.toolSource && (
+  if (artifact.kind === 2 && !artifact.toolSource && !artifact.nativeSource && (
     artifact.conversationId !== conversationId || artifact.mimeType !== 'image/png'
     || !artifact.browserSource || artifact.browserSource.conversationId !== conversationId
     || artifact.browserSource.turnId !== artifact.turnId
@@ -83,7 +116,7 @@ export function projectTurnArtifact(
     || !artifact.browserSource.browserSessionId || !artifact.browserSource.tabId
     || artifact.browserSource.generation === 0n
   )) throw new Error('screenshot source does not match the task');
-  if (artifact.kind === 2 && artifact.toolSource && !isToolImageMime(artifact.mimeType)) {
+  if (artifact.kind === 2 && (artifact.toolSource || artifact.nativeSource) && !isToolImageMime(artifact.mimeType)) {
     throw new Error('tool image MIME does not match its kind');
   }
   return {
@@ -99,6 +132,8 @@ export function projectTurnArtifact(
     mimeType: artifact.mimeType,
     browserSource: artifact.browserSource,
     toolSource: artifact.toolSource,
+    nativeSource: artifact.nativeSource,
+    resourceBundle: artifact.resourceBundle,
     changeType: artifact.changeType === 'created' || artifact.changeType === 'modified'
       ? artifact.changeType
       : undefined,
@@ -118,9 +153,10 @@ export function projectTurnArtifact(
 
 let projectionGeneration = 0;
 const previewRequests = new Map<string, number>();
+const artifactLoads = new Map<string, number>();
 const TOOL_PREVIEW_BYTES = 64 * 1024;
 
-function artifactScope(artifact: ChatFileArtifact, selectedConversationId: string) {
+export function artifactScope(artifact: ChatFileArtifact, selectedConversationId: string) {
   if (!selectedConversationId || artifact.conversationId !== selectedConversationId) {
     throw new Error('artifact does not belong to the selected task');
   }
@@ -130,6 +166,8 @@ function artifactScope(artifact: ChatFileArtifact, selectedConversationId: strin
       ? Array.from(toBinary(BrowserArtifactSourceSchema, artifact.browserSource)) : [],
     expected_tool_source: artifact.toolSource
       ? Array.from(toBinary(ToolArtifactSourceSchema, artifact.toolSource)) : [],
+    expected_native_source: artifact.nativeSource
+      ? Array.from(toBinary(NativeArtifactSourceSchema, artifact.nativeSource)) : [],
   };
 }
 
@@ -140,13 +178,84 @@ export const useChatArtifactStore = createDesktopStore<ChatArtifactState>(
     loadingConversationId: null,
     error: null,
     previews: {},
+    nativeCaptures: {},
+
+    retryNativeCapture: async (input) => {
+      const key = nativeCaptureKey(input);
+      if (get().nativeCaptures[key]?.loading) return;
+      const record = useChatTurnReadingStore.getState().records[
+        turnReadingKey(input.conversationId, input.turnId)
+      ];
+      const row = record?.rows.find(row => row.kind === 'external_activity'
+        && row.attemptId === input.attemptId && row.originalEventSeq === input.originalEventSeq
+        && row.capturePending);
+      const source = record?.events.get(input.originalEventSeq);
+      const scope = useChatTurnReadingStore.getState().scope;
+      const epoch = useSessionStore.getState().sessionEpoch;
+      if (!row || !source || !scope || scope.epoch !== epoch || record?.phase !== 'ready' || !record.terminal
+        || source.ptid !== scope.actorId || source.conversationId !== input.conversationId || source.turnId !== input.turnId) {
+        throw new Error('native recapture requires the original scoped event');
+      }
+      const generation = projectionGeneration;
+      const current = () => generation === projectionGeneration
+        && epoch === useSessionStore.getState().sessionEpoch
+        && useChatTurnReadingStore.getState().scope === scope
+        && JSON.stringify(useChatTurnReadingStore.getState().records[turnReadingKey(input.conversationId, input.turnId)]
+          ?.events.get(input.originalEventSeq)?.rawPayload) === JSON.stringify(source.rawPayload);
+      set(state => ({ nativeCaptures: { ...state.nativeCaptures,
+        [key]: { loading: true, pending: true } } }));
+      try {
+        const [response, accountDevice] = await Promise.all([
+          api.retryNativeArtifactCapture(input), api.accountGetDeviceId(),
+        ]);
+        if (!current()) return;
+        const artifacts = response.artifacts.map(
+          artifact => projectTurnArtifact(artifact, accountDevice.device_id, input.conversationId),
+        );
+        if (artifacts.some(artifact => artifact.turnId !== input.turnId)) {
+          throw new Error('native recapture returned files from another turn');
+        }
+        // An older list response cannot erase the authoritative recapture.
+        artifactLoads.set(input.conversationId, (artifactLoads.get(input.conversationId) ?? 0) + 1);
+        set(state => ({
+          byConversationId: { ...state.byConversationId, [input.conversationId]: [
+            ...(state.byConversationId[input.conversationId] ?? []).filter(artifact => artifact.turnId !== input.turnId),
+            ...artifacts,
+          ] },
+          nativeCaptures: { ...state.nativeCaptures,
+            [key]: { loading: false, pending: response.pending } },
+          loadingConversationId: state.loadingConversationId === input.conversationId
+            ? null : state.loadingConversationId,
+        }));
+        const runtime = await import('../runtimes/chatRuntime');
+        if (current()) runtime.refreshAgentTurnReading(input.conversationId, input.turnId);
+      } catch (cause) {
+        if (!current()) return;
+        set(state => ({ nativeCaptures: { ...state.nativeCaptures, [key]: {
+          loading: false, pending: true, error: cause instanceof Error ? cause.message : String(cause),
+        } } }));
+        throw cause;
+      } finally {
+        if (generation === projectionGeneration && epoch === useSessionStore.getState().sessionEpoch
+          && !current()) {
+          set(state => {
+            const captures = { ...state.nativeCaptures };
+            delete captures[key];
+            return { nativeCaptures: captures };
+          });
+        }
+      }
+    },
 
     load: async (conversationId) => {
       if (!conversationId) return [];
       const generation = projectionGeneration;
       const epoch = useSessionStore.getState().sessionEpoch;
+      const revision = (artifactLoads.get(conversationId) ?? 0) + 1;
+      artifactLoads.set(conversationId, revision);
       const current = () => generation === projectionGeneration
-        && epoch === useSessionStore.getState().sessionEpoch;
+        && epoch === useSessionStore.getState().sessionEpoch
+        && artifactLoads.get(conversationId) === revision;
       set({ loadingConversationId: conversationId, error: null });
       try {
         const [response, accountDevice] = await Promise.all([
@@ -190,11 +299,11 @@ export const useChatArtifactStore = createDesktopStore<ChatArtifactState>(
     },
 
     openLocal: async (artifact, reveal = false) => {
-      if (!artifact.clientLocalRef) throw new Error('artifact local reference is unavailable');
-      if (artifact.toolSource) {
+      if (artifact.toolSource || artifact.nativeSource) {
         await get().download(artifact.id, artifact.conversationId);
         return;
       }
+      if (!artifact.clientLocalRef) throw new Error('artifact local reference is unavailable');
       await api.openAgentTurnArtifact(artifact.clientLocalRef, reveal);
     },
 
@@ -229,7 +338,7 @@ export const useChatArtifactStore = createDesktopStore<ChatArtifactState>(
       const previous = get().previews[artifact.id];
       set((state) => ({ previews: { ...state.previews, [artifact.id]: { loading: true } } }));
       try {
-        const range = Boolean(artifact.toolSource && !media);
+        const range = Boolean((artifact.toolSource || artifact.nativeSource) && !media && !artifact.resourceBundle);
         const result = await api.previewAgentTurnArtifact(artifact.id, {
           ...scope,
           ...(range ? { byte_offset: byteOffset, byte_limit: TOOL_PREVIEW_BYTES } : {}),
@@ -270,12 +379,27 @@ export const useChatArtifactStore = createDesktopStore<ChatArtifactState>(
           // parse it. Partial pages retain their cursor and never get parsed.
           const complete = byteOffset === 0 && bytes.length === artifact.size;
           if (complete && hash !== artifact.sha256) throw new Error('original document changed; reload its artifact');
+          let resources: ArtifactResourceBody[] | undefined;
+          if (artifact.resourceBundle) {
+            const originals = result.resources ?? [];
+            if (originals.length > 128 || originals.some(original => original.base64.length > 12 * 1024 * 1024)
+              || originals.reduce((total, original) => total + original.base64.length, 0) > 24 * 1024 * 1024) {
+              throw new Error('original document dependencies exceed the size limit');
+            }
+            resources = originals.map(original => create(ArtifactResourceBodySchema, {
+              resource: { path: original.path, name: original.name, mimeType: original.mime_type,
+                size: BigInt(original.size), sha256: original.sha256, stationObjectRef: original.station_object_ref },
+              body: Uint8Array.from(atob(original.base64), char => char.charCodeAt(0)),
+            }));
+            await verifyOriginalArtifact(bytes, BigInt(artifact.size), artifact.sha256, artifact.resourceBundle, resources);
+            if (!current()) return;
+          } else if (result.resources?.length) throw new Error('original document has unexpected dependencies');
           const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
           const offsets = byteOffset === 0 ? [0] : [...(previous?.pageOffsets ?? [0])];
           if (!offsets.includes(byteOffset)) offsets.push(byteOffset);
           set((state) => ({ previews: {
             ...state.previews, [artifact.id]: {
-              loading: false, text, mimeType: result.mime_type,
+              loading: false, text, mimeType: result.mime_type, resources,
               ...(range && !complete ? {
                 byteOffset, nextByteOffset: result.next_byte_offset, totalSize: result.total_size, pageOffsets: offsets,
               } : {}),
@@ -293,11 +417,13 @@ export const useChatArtifactStore = createDesktopStore<ChatArtifactState>(
     clear: () => {
       projectionGeneration += 1;
       previewRequests.clear();
+      artifactLoads.clear();
       set({
       byConversationId: {},
       loadingConversationId: null,
       error: null,
       previews: {},
+      nativeCaptures: {},
       });
     },
   }),

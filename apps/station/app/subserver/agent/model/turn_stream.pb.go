@@ -10,6 +10,7 @@ import (
 	model "github.com/peers-labs/peers-touch/station/frame/touch/model"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -117,6 +118,10 @@ type TurnStreamEvent struct {
 	Sequence       uint64                 `protobuf:"varint,5,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	EventId        string                 `protobuf:"bytes,6,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	OccurredAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	// Original Station envelope. Hidden/future events still count in the fence.
+	AttemptId       string           `protobuf:"bytes,8,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	SourceEventType string           `protobuf:"bytes,9,opt,name=source_event_type,json=sourceEventType,proto3" json:"source_event_type,omitempty"`
+	SourcePayload   *structpb.Struct `protobuf:"bytes,24,opt,name=source_payload,json=sourcePayload,proto3" json:"source_payload,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*TurnStreamEvent_Text
@@ -213,6 +218,27 @@ func (x *TurnStreamEvent) GetEventId() string {
 func (x *TurnStreamEvent) GetOccurredAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.OccurredAt
+	}
+	return nil
+}
+
+func (x *TurnStreamEvent) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *TurnStreamEvent) GetSourceEventType() string {
+	if x != nil {
+		return x.SourceEventType
+	}
+	return ""
+}
+
+func (x *TurnStreamEvent) GetSourcePayload() *structpb.Struct {
+	if x != nil {
+		return x.SourcePayload
 	}
 	return nil
 }
@@ -528,11 +554,12 @@ type TurnSnapshot struct {
 	UpdatedAt      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// Boundary of the selected attempt, including non-reader events.
 	// Turn sequence numbers need not begin at 1 for a retried attempt.
-	AttemptId     string `protobuf:"bytes,9,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
-	FirstSequence uint64 `protobuf:"varint,10,opt,name=first_sequence,json=firstSequence,proto3" json:"first_sequence,omitempty"`
-	EventCount    uint64 `protobuf:"varint,11,opt,name=event_count,json=eventCount,proto3" json:"event_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AttemptId        string   `protobuf:"bytes,9,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	FirstSequence    uint64   `protobuf:"varint,10,opt,name=first_sequence,json=firstSequence,proto3" json:"first_sequence,omitempty"`
+	EventCount       uint64   `protobuf:"varint,11,opt,name=event_count,json=eventCount,proto3" json:"event_count,omitempty"`
+	SourceAttemptIds []string `protobuf:"bytes,12,rep,name=source_attempt_ids,json=sourceAttemptIds,proto3" json:"source_attempt_ids,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *TurnSnapshot) Reset() {
@@ -642,6 +669,13 @@ func (x *TurnSnapshot) GetEventCount() uint64 {
 	return 0
 }
 
+func (x *TurnSnapshot) GetSourceAttemptIds() []string {
+	if x != nil {
+		return x.SourceAttemptIds
+	}
+	return nil
+}
+
 type CancelledPayload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
@@ -739,8 +773,10 @@ func (x *CatchupDonePayload) GetLastSequence() uint64 {
 }
 
 type TextPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	// Assigned by the original message/event transaction, including process text.
+	MessageId     string `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -778,6 +814,13 @@ func (*TextPayload) Descriptor() ([]byte, []int) {
 func (x *TextPayload) GetText() string {
 	if x != nil {
 		return x.Text
+	}
+	return ""
+}
+
+func (x *TextPayload) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
 	}
 	return ""
 }
@@ -958,6 +1001,7 @@ type ToolApprovalRequiredPayload struct {
 	DecisionRevision uint64                 `protobuf:"varint,8,opt,name=decision_revision,json=decisionRevision,proto3" json:"decision_revision,omitempty"`
 	ExpiresAt        *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	PayloadHash      string                 `protobuf:"bytes,10,opt,name=payload_hash,json=payloadHash,proto3" json:"payload_hash,omitempty"`
+	ApprovalContext  string                 `protobuf:"bytes,11,opt,name=approval_context,json=approvalContext,proto3" json:"approval_context,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1058,6 +1102,13 @@ func (x *ToolApprovalRequiredPayload) GetExpiresAt() *timestamppb.Timestamp {
 func (x *ToolApprovalRequiredPayload) GetPayloadHash() string {
 	if x != nil {
 		return x.PayloadHash
+	}
+	return ""
+}
+
+func (x *ToolApprovalRequiredPayload) GetApprovalContext() string {
+	if x != nil {
+		return x.ApprovalContext
 	}
 	return ""
 }
@@ -1534,7 +1585,7 @@ var File_domain_agent_turn_stream_proto protoreflect.FileDescriptor
 
 const file_domain_agent_turn_stream_proto_rawDesc = "" +
 	"\n" +
-	"\x1edomain/agent/turn_stream.proto\x12\x1apeers_touch.model.agent.v1\x1a\x18domain/agent/agent.proto\x1a\x18domain/actor/actor.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa2\v\n" +
+	"\x1edomain/agent/turn_stream.proto\x12\x1apeers_touch.model.agent.v1\x1a\x18domain/agent/agent.proto\x1a\x18domain/actor/actor.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xad\f\n" +
 	"\x0fTurnStreamEvent\x12C\n" +
 	"\x04type\x18\x01 \x01(\x0e2/.peers_touch.model.agent.v1.TurnStreamEventTypeR\x04type\x12\x17\n" +
 	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12'\n" +
@@ -1543,7 +1594,11 @@ const file_domain_agent_turn_stream_proto_rawDesc = "" +
 	"\bsequence\x18\x05 \x01(\x04R\bsequence\x12\x19\n" +
 	"\bevent_id\x18\x06 \x01(\tR\aeventId\x12;\n" +
 	"\voccurred_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"occurredAt\x12=\n" +
+	"occurredAt\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\b \x01(\tR\tattemptId\x12*\n" +
+	"\x11source_event_type\x18\t \x01(\tR\x0fsourceEventType\x12>\n" +
+	"\x0esource_payload\x18\x18 \x01(\v2\x17.google.protobuf.StructR\rsourcePayload\x12=\n" +
 	"\x04text\x18\n" +
 	" \x01(\v2'.peers_touch.model.agent.v1.TextPayloadH\x00R\x04text\x12I\n" +
 	"\bthinking\x18\v \x01(\v2+.peers_touch.model.agent.v1.ThinkingPayloadH\x00R\bthinking\x12J\n" +
@@ -1568,7 +1623,7 @@ const file_domain_agent_turn_stream_proto_rawDesc = "" +
 	"\n" +
 	"attempt_id\x18\x04 \x01(\tR\tattemptId\x12\x1f\n" +
 	"\vreplay_only\x18\x05 \x01(\bR\n" +
-	"replayOnly\"\xaf\x03\n" +
+	"replayOnly\"\xdd\x03\n" +
 	"\fTurnSnapshot\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12\x19\n" +
@@ -1584,14 +1639,17 @@ const file_domain_agent_turn_stream_proto_rawDesc = "" +
 	"\x0efirst_sequence\x18\n" +
 	" \x01(\x04R\rfirstSequence\x12\x1f\n" +
 	"\vevent_count\x18\v \x01(\x04R\n" +
-	"eventCount\"y\n" +
+	"eventCount\x12,\n" +
+	"\x12source_attempt_ids\x18\f \x03(\tR\x10sourceAttemptIds\"y\n" +
 	"\x10CancelledPayload\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12M\n" +
 	"\routcome_error\x18\x02 \x01(\v2(.peers_touch.model.agent.v1.ErrorPayloadR\foutcomeError\"9\n" +
 	"\x12CatchupDonePayload\x12#\n" +
-	"\rlast_sequence\x18\x01 \x01(\x04R\flastSequence\"!\n" +
+	"\rlast_sequence\x18\x01 \x01(\x04R\flastSequence\"@\n" +
 	"\vTextPayload\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"9\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x02 \x01(\tR\tmessageId\"9\n" +
 	"\x0fThinkingPayload\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04done\x18\x02 \x01(\bR\x04done\"e\n" +
@@ -1603,7 +1661,7 @@ const file_domain_agent_turn_stream_proto_rawDesc = "" +
 	"\x11ToolResultPayload\x12 \n" +
 	"\ftool_call_id\x18\x01 \x01(\tR\n" +
 	"toolCallId\x12\x16\n" +
-	"\x06result\x18\x02 \x01(\tR\x06result\"\x80\x03\n" +
+	"\x06result\x18\x02 \x01(\tR\x06result\"\xab\x03\n" +
 	"\x1bToolApprovalRequiredPayload\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x1b\n" +
@@ -1620,7 +1678,8 @@ const file_domain_agent_turn_stream_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12!\n" +
 	"\fpayload_hash\x18\n" +
-	" \x01(\tR\vpayloadHash\"\x94\x03\n" +
+	" \x01(\tR\vpayloadHash\x12)\n" +
+	"\x10approval_context\x18\v \x01(\tR\x0fapprovalContext\"\x94\x03\n" +
 	"\x1bToolApprovalDecisionPayload\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12 \n" +
@@ -1718,40 +1777,42 @@ var file_domain_agent_turn_stream_proto_goTypes = []any{
 	(*TurnSummary)(nil),                 // 17: peers_touch.model.agent.v1.TurnSummary
 	nil,                                 // 18: peers_touch.model.agent.v1.ErrorPayload.DetailsEntry
 	(*timestamppb.Timestamp)(nil),       // 19: google.protobuf.Timestamp
-	(TurnStatus)(0),                     // 20: peers_touch.model.agent.v1.TurnStatus
-	(*model.ActorRef)(nil),              // 21: peers_touch.model.actor.v1.ActorRef
+	(*structpb.Struct)(nil),             // 20: google.protobuf.Struct
+	(TurnStatus)(0),                     // 21: peers_touch.model.agent.v1.TurnStatus
+	(*model.ActorRef)(nil),              // 22: peers_touch.model.actor.v1.ActorRef
 }
 var file_domain_agent_turn_stream_proto_depIdxs = []int32{
 	0,  // 0: peers_touch.model.agent.v1.TurnStreamEvent.type:type_name -> peers_touch.model.agent.v1.TurnStreamEventType
 	19, // 1: peers_touch.model.agent.v1.TurnStreamEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	6,  // 2: peers_touch.model.agent.v1.TurnStreamEvent.text:type_name -> peers_touch.model.agent.v1.TextPayload
-	7,  // 3: peers_touch.model.agent.v1.TurnStreamEvent.thinking:type_name -> peers_touch.model.agent.v1.ThinkingPayload
-	8,  // 4: peers_touch.model.agent.v1.TurnStreamEvent.tool_call:type_name -> peers_touch.model.agent.v1.ToolCallPayload
-	9,  // 5: peers_touch.model.agent.v1.TurnStreamEvent.tool_result:type_name -> peers_touch.model.agent.v1.ToolResultPayload
-	10, // 6: peers_touch.model.agent.v1.TurnStreamEvent.tool_approval_required:type_name -> peers_touch.model.agent.v1.ToolApprovalRequiredPayload
-	12, // 7: peers_touch.model.agent.v1.TurnStreamEvent.progress:type_name -> peers_touch.model.agent.v1.ProgressPayload
-	13, // 8: peers_touch.model.agent.v1.TurnStreamEvent.image:type_name -> peers_touch.model.agent.v1.ImagePayload
-	14, // 9: peers_touch.model.agent.v1.TurnStreamEvent.conversation_created:type_name -> peers_touch.model.agent.v1.ConversationCreatedPayload
-	15, // 10: peers_touch.model.agent.v1.TurnStreamEvent.error:type_name -> peers_touch.model.agent.v1.ErrorPayload
-	16, // 11: peers_touch.model.agent.v1.TurnStreamEvent.done:type_name -> peers_touch.model.agent.v1.DonePayload
-	11, // 12: peers_touch.model.agent.v1.TurnStreamEvent.tool_approval_decision:type_name -> peers_touch.model.agent.v1.ToolApprovalDecisionPayload
-	4,  // 13: peers_touch.model.agent.v1.TurnStreamEvent.cancelled:type_name -> peers_touch.model.agent.v1.CancelledPayload
-	3,  // 14: peers_touch.model.agent.v1.TurnStreamEvent.snapshot:type_name -> peers_touch.model.agent.v1.TurnSnapshot
-	5,  // 15: peers_touch.model.agent.v1.TurnStreamEvent.catchup_done:type_name -> peers_touch.model.agent.v1.CatchupDonePayload
-	20, // 16: peers_touch.model.agent.v1.TurnSnapshot.status:type_name -> peers_touch.model.agent.v1.TurnStatus
-	19, // 17: peers_touch.model.agent.v1.TurnSnapshot.updated_at:type_name -> google.protobuf.Timestamp
-	15, // 18: peers_touch.model.agent.v1.CancelledPayload.outcome_error:type_name -> peers_touch.model.agent.v1.ErrorPayload
-	19, // 19: peers_touch.model.agent.v1.ToolApprovalRequiredPayload.expires_at:type_name -> google.protobuf.Timestamp
-	21, // 20: peers_touch.model.agent.v1.ToolApprovalDecisionPayload.actor_ref:type_name -> peers_touch.model.actor.v1.ActorRef
-	19, // 21: peers_touch.model.agent.v1.ToolApprovalDecisionPayload.decided_at:type_name -> google.protobuf.Timestamp
-	18, // 22: peers_touch.model.agent.v1.ErrorPayload.details:type_name -> peers_touch.model.agent.v1.ErrorPayload.DetailsEntry
-	17, // 23: peers_touch.model.agent.v1.DonePayload.turn_summary:type_name -> peers_touch.model.agent.v1.TurnSummary
-	20, // 24: peers_touch.model.agent.v1.TurnSummary.status:type_name -> peers_touch.model.agent.v1.TurnStatus
-	25, // [25:25] is the sub-list for method output_type
-	25, // [25:25] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	20, // 2: peers_touch.model.agent.v1.TurnStreamEvent.source_payload:type_name -> google.protobuf.Struct
+	6,  // 3: peers_touch.model.agent.v1.TurnStreamEvent.text:type_name -> peers_touch.model.agent.v1.TextPayload
+	7,  // 4: peers_touch.model.agent.v1.TurnStreamEvent.thinking:type_name -> peers_touch.model.agent.v1.ThinkingPayload
+	8,  // 5: peers_touch.model.agent.v1.TurnStreamEvent.tool_call:type_name -> peers_touch.model.agent.v1.ToolCallPayload
+	9,  // 6: peers_touch.model.agent.v1.TurnStreamEvent.tool_result:type_name -> peers_touch.model.agent.v1.ToolResultPayload
+	10, // 7: peers_touch.model.agent.v1.TurnStreamEvent.tool_approval_required:type_name -> peers_touch.model.agent.v1.ToolApprovalRequiredPayload
+	12, // 8: peers_touch.model.agent.v1.TurnStreamEvent.progress:type_name -> peers_touch.model.agent.v1.ProgressPayload
+	13, // 9: peers_touch.model.agent.v1.TurnStreamEvent.image:type_name -> peers_touch.model.agent.v1.ImagePayload
+	14, // 10: peers_touch.model.agent.v1.TurnStreamEvent.conversation_created:type_name -> peers_touch.model.agent.v1.ConversationCreatedPayload
+	15, // 11: peers_touch.model.agent.v1.TurnStreamEvent.error:type_name -> peers_touch.model.agent.v1.ErrorPayload
+	16, // 12: peers_touch.model.agent.v1.TurnStreamEvent.done:type_name -> peers_touch.model.agent.v1.DonePayload
+	11, // 13: peers_touch.model.agent.v1.TurnStreamEvent.tool_approval_decision:type_name -> peers_touch.model.agent.v1.ToolApprovalDecisionPayload
+	4,  // 14: peers_touch.model.agent.v1.TurnStreamEvent.cancelled:type_name -> peers_touch.model.agent.v1.CancelledPayload
+	3,  // 15: peers_touch.model.agent.v1.TurnStreamEvent.snapshot:type_name -> peers_touch.model.agent.v1.TurnSnapshot
+	5,  // 16: peers_touch.model.agent.v1.TurnStreamEvent.catchup_done:type_name -> peers_touch.model.agent.v1.CatchupDonePayload
+	21, // 17: peers_touch.model.agent.v1.TurnSnapshot.status:type_name -> peers_touch.model.agent.v1.TurnStatus
+	19, // 18: peers_touch.model.agent.v1.TurnSnapshot.updated_at:type_name -> google.protobuf.Timestamp
+	15, // 19: peers_touch.model.agent.v1.CancelledPayload.outcome_error:type_name -> peers_touch.model.agent.v1.ErrorPayload
+	19, // 20: peers_touch.model.agent.v1.ToolApprovalRequiredPayload.expires_at:type_name -> google.protobuf.Timestamp
+	22, // 21: peers_touch.model.agent.v1.ToolApprovalDecisionPayload.actor_ref:type_name -> peers_touch.model.actor.v1.ActorRef
+	19, // 22: peers_touch.model.agent.v1.ToolApprovalDecisionPayload.decided_at:type_name -> google.protobuf.Timestamp
+	18, // 23: peers_touch.model.agent.v1.ErrorPayload.details:type_name -> peers_touch.model.agent.v1.ErrorPayload.DetailsEntry
+	17, // 24: peers_touch.model.agent.v1.DonePayload.turn_summary:type_name -> peers_touch.model.agent.v1.TurnSummary
+	21, // 25: peers_touch.model.agent.v1.TurnSummary.status:type_name -> peers_touch.model.agent.v1.TurnStatus
+	26, // [26:26] is the sub-list for method output_type
+	26, // [26:26] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_turn_stream_proto_init() }

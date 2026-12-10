@@ -15,8 +15,18 @@ asset at compilation. Definitions include stable tool name, description,
 input schema, functional category, execution owner and capability identity.
 Capability bindings, readiness, approval and live enabled state remain in the
 existing authority; static definitions cannot grant execution.
+The legacy `desktop-rust` definition marker projects to the original
+CLIENT_CAPABILITY execution owner. Optional `nativePlatforms` metadata
+restricts the compiled definition to `desktop`, `android` or `ios`; omission
+retains the existing Desktop placement. A mobile-only definition cannot
+become executable through Desktop's local-tool bridge. Actual advertised
+methods, Agent binding and native permission remain independent requirements.
 Changed filesystem and shell definitions carry catalog version `2`; both
 Station manifests and Desktop advertisements consume that exact version.
+The native-device clipboard definitions also carry version `2` after their
+description changed. Mobile consumes the authored versions for its implemented
+methods; legacy clipboard manifests and existing native bindings remain
+unchanged, including disabled bindings and tombstones.
 Process methods declare `local_shell_exec` as their capability's primary
 manifest, so registration order cannot replace the shell authority. Historical
 versions and bindings remain immutable. A new catalog version never grants
@@ -71,6 +81,13 @@ SDK. Status reads and Agent calls never request system permissions. A denied
 grant retains the entry and identifies the missing permission; returning from
 System Settings updates the actual OS status automatically. These grants do not
 enable an Agent binding or change its approval policy.
+Settings consumes the same native permission subscription as active-task views.
+Window return and periodic reconciliation read current grants without prompting;
+failed reads retain the last confirmed grants and a retryable reason. Device
+permission observations have their own publication ordering: task events cannot
+discard a valid permission read, and a late authorization reply cannot overwrite
+a newer OS observation. Direct-capture consent still retains its original
+session/attempt fence.
 Application/window discovery, accessibility observations, screenshots and
 input apply to native applications across macOS, Windows and Linux. Platform
 refusals remain explicit; a failed background action cannot silently become
@@ -118,6 +135,18 @@ tool and action details appear on demand. The menu-bar monitor exposes the
 actual current tool, application and resource state, plus the original task's
 controls and mirror entry. It never opens or focuses the main application
 merely because the resource status changes.
+
+When more than one object is currently used, the shared mirror keeps a stack
+of resource-bound cards, with the lower cards' headers visible and the selected
+card brought to the front. A layer identifies its
+application/window and current state. Selecting a lower layer changes only
+view order and the observed resource; it does not pause, resume, restart or
+transfer execution. Independent documents and resource state survive viewing
+another layer. Stopping use removes that layer immediately; completed objects
+are not a mirror history. Unknown cancellation remains recoverable in the
+original task, separately from the active object list. The status-bar monitor
+reads that same active resource set, while the corner badge stays attached to
+its exact target. View selection never issues a tool admission.
 
 The macOS task monitor binds its retained native menu directly to its
 `NSStatusItem`. AppKit owns mouse and accessibility activation of that same
@@ -188,9 +217,28 @@ reaping. An interrupted call with unknown completion retains that uncertainty
 in the original receipt and is never automatically replayed.
 The stop response reports local worker retirement and the matching Station
 cancellation acknowledgement separately. A missing response remains unconfirmed.
+The original `CancelTurnRequest.expected_attempt` carries the retained
+conversation and attempt when Stop targets a native resource. The original Turn
+transaction verifies actor, conversation and latest attempt before any terminal
+or receipt mutation. `CancelTurnResponse` distinguishes cancellation, unchanged
+state and receipt abandonment; only a cancelled result for that exact scope with
+a positive original `TurnEvent.EventSeq` confirms cancellation. Repeating the
+request reads the same durable cancellation event, without another terminal
+write, cleanup, publication or execution signal. A newer attempt rejects an
+older resource's request. The original registry binds each execution generation
+to its admitted attempt under the live Turn lock; initial attempt creation uses
+that same lock and cannot insert a running attempt after cancellation. Registry
+coordination precedes the Turn lock and ends at commit or rollback. After the
+first commit, cancellation signals only the matching attempt's retained
+registration, outside all registry and transaction locks. An unbound execution
+cannot be signalled for another attempt and cannot later bind a cancelled Turn.
+A replacement is never looked up by Turn ID after commit. General human and queue callers retain current-Turn intent,
+and ending unknown receipt handling remains a separate disposition.
 Control projections merge only facts from the same native session, Turn and
-attempt. A later task in the same conversation replaces the earlier projection,
-including its completion and cancellation acknowledgement. A recoverable Tool
+attempt. Concurrent active resources remain separate, even in one conversation.
+A successor replaces a retired selected task's projection, including its
+completion and cancellation acknowledgement; viewing another active resource
+never carries those facts into it. A recoverable Tool
 refusal does not retire that session: the control retains Stop while the native
 session exists and the original task has not settled. Missing native resources
 remain distinct from an unavailable last action.

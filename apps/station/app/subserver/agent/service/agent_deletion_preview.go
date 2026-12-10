@@ -38,6 +38,9 @@ func (s *AgentService) previewAgentDeletionTx(ctx context.Context, tx *gorm.DB, 
 	if err != nil {
 		return nil, err
 	}
+	if err := rejectBuiltinDeletion(agent); err != nil {
+		return nil, err
+	}
 	result := &model.PreviewAgentDeletionResponse{AgentId: agent.ID}
 	result.Removed = append(result.Removed, &model.AgentDeletionImpact{
 		Kind: "agent", Id: agent.ID, Name: agent.Name, Revision: uint64(agent.Version),
@@ -62,27 +65,45 @@ func (s *AgentService) previewAgentDeletionTx(ctx context.Context, tx *gorm.DB, 
 		if err != nil {
 			return nil, err
 		}
-		if binding == nil || binding.GetRuntimeKind() != model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT {
+		if binding == nil {
 			continue
 		}
-		result.Removed = append(result.Removed, &model.AgentDeletionImpact{
-			Kind: "runtime", Id: binding.GetExternalSessionId(), ConversationId: row.ID,
-			Revision: binding.GetExternalSessionEpoch(), Detail: strings.Join([]string{
-				binding.GetRuntimeHomeRef(), binding.GetProviderId(), binding.GetModelId(),
-				binding.GetRuntimeProfileId(), binding.GetCapabilitySnapshotHash(), binding.GetConfigSnapshotHash(),
-			}, ":"),
-		})
-		var command persistence.ExternalRuntimeResetCommand
-		err = tx.Where("ptid = ? AND idempotency_key = ?", actorPTID,
-			deletionResetKey(ConversationDeletionTarget{ConversationID: row.ID, ExpectedVersion: row.Version})).
-			First(&command).Error
-		if err != nil && err != gorm.ErrRecordNotFound {
-			return nil, err
+		runtimes := make([]*model.ConversationRuntimeBinding, 0, len(binding.GetNativeBindings())+1)
+		keys := make([]string, 0, cap(runtimes))
+		for _, slot := range binding.GetNativeBindings() {
+			projected, err := projectNativeBinding(slot)
+			if err != nil {
+				return nil, err
+			}
+			runtimes, keys = append(runtimes, projected), append(keys, slot.GetBindingKey())
 		}
-		if command.CleanupCompletedAt != nil {
-			result.CleanedSessionIds = append(result.CleanedSessionIds, binding.GetExternalSessionId())
-		} else {
-			result.PendingSessionIds = append(result.PendingSessionIds, binding.GetExternalSessionId())
+		if binding.GetRuntimeKind() == model.RuntimeKind_RUNTIME_KIND_EXTERNAL_AGENT && binding.GetActiveNativeBindingKey() == "" {
+			runtimes, keys = append(runtimes, binding), append(keys, "")
+		}
+		for index, binding := range runtimes {
+			result.Removed = append(result.Removed, &model.AgentDeletionImpact{
+				Kind: "runtime", Id: binding.GetExternalSessionId(), ConversationId: row.ID,
+				Revision: binding.GetExternalSessionEpoch(), Detail: strings.Join([]string{
+					binding.GetRuntimeHomeRef(), binding.GetProviderId(), binding.GetModelId(),
+					binding.GetRuntimeProfileId(), binding.GetCapabilitySnapshotHash(), binding.GetConfigSnapshotHash(),
+				}, ":"),
+			})
+			key := deletionResetKey(ConversationDeletionTarget{ConversationID: row.ID, ExpectedVersion: row.Version})
+			if keys[index] != "" {
+				key += ":" + keys[index]
+			}
+			var command persistence.ExternalRuntimeResetCommand
+			err = tx.Where("ptid = ? AND idempotency_key = ?", actorPTID,
+				key).
+				First(&command).Error
+			if err != nil && err != gorm.ErrRecordNotFound {
+				return nil, err
+			}
+			if command.CleanupCompletedAt != nil {
+				result.CleanedSessionIds = append(result.CleanedSessionIds, binding.GetExternalSessionId())
+			} else {
+				result.PendingSessionIds = append(result.PendingSessionIds, binding.GetExternalSessionId())
+			}
 		}
 	}
 	// These predicates are the existing turn, queue and evaluation deletion

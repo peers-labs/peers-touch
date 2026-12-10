@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/catalog"
@@ -23,11 +24,17 @@ func directProviderConnectionFingerprint(
 	capabilities *model.RuntimeCapabilitySnapshot,
 ) (string, error) {
 	if provider == nil || provider.ID == "" ||
-		provider.RuntimeKind != "http" || provider.BackendProviderID != "" {
+		provider.RuntimeKind != "http" || provider.LegacyBackendProviderID != "" {
 		return "", nil
 	}
 	if err := providerOwner(provider).Validate(); err != nil {
 		return "", err
+	}
+	// Plugin Config and adapter upgrades can change invocation behavior beyond
+	// the builtin endpoint. Without a plugin-owned behavior identity, no
+	// credential-only renewal can safely reuse its original attempt.
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(provider.Protocol)), "plugin:") {
+		return "", nil
 	}
 	facts := portableRuntimeCapabilities(capabilities, false)
 	delete(facts, "provenance")
@@ -102,6 +109,7 @@ func runtimeSnapshotMatchesBinding(snapshot *model.RuntimeSnapshot, binding *mod
 		binding.GetRuntimeProfileId() == snapshot.GetRuntimeProfileId() &&
 		binding.GetExternalSessionId() == snapshot.GetExternalSessionId() &&
 		binding.GetExternalSessionEpoch() == snapshot.GetExternalSessionEpoch() &&
+		proto.Equal(binding.GetExecutionSelection(), snapshot.GetExecutionSelection()) &&
 		binding.GetConfigSnapshotHash() == configHash &&
 		binding.GetCapabilitySnapshotHash() == capabilityHash, nil
 }
@@ -194,6 +202,56 @@ func runtimeRetryBehaviorHash(snapshot *model.RuntimeSnapshot) (string, error) {
 	return canonicalJSONHash(payload)
 }
 
+func qualifyLegacyHTTPRuntimeSnapshot(original, candidate *model.RuntimeSnapshot,
+	originalFingerprint, candidateFingerprint string) *model.RuntimeSnapshot {
+	// The original fingerprint binds record, owner, endpoint, protocol and
+	// model. Qualify only missing fields of that same builtin HTTP identity,
+	// on a copy; partial or contradictory evidence never becomes authority.
+	if original.GetRuntimeKind() != model.RuntimeKind_RUNTIME_KIND_DIRECT_MODEL ||
+		candidate.GetRuntimeKind() != model.RuntimeKind_RUNTIME_KIND_DIRECT_MODEL ||
+		candidate.GetProviderRecordId() == "" || candidate.GetProviderRuntimeKind() != "http" ||
+		candidate.GetProviderAdapterVersion() != "" ||
+		len(originalFingerprint) != 64 || originalFingerprint != candidateFingerprint {
+		return original
+	}
+	missingMetadata := original.GetProviderRecordId() == "" &&
+		original.GetProviderAdapterVersion() == "" && original.GetProviderRuntimeKind() == ""
+	sameMetadata := original.GetProviderRecordId() == candidate.GetProviderRecordId() &&
+		original.GetProviderAdapterVersion() == candidate.GetProviderAdapterVersion() &&
+		original.GetProviderRuntimeKind() == candidate.GetProviderRuntimeKind()
+	if !missingMetadata && !sameMetadata {
+		return original
+	}
+	if selection := candidate.GetExecutionSelection(); selection != nil &&
+		(ValidateExecutionSelection(selection) != nil ||
+			selection.GetKind() != model.ExecutionSelectionKind_EXECUTION_SELECTION_KIND_MODEL ||
+			selection.GetRecordId() != candidate.GetProviderRecordId() ||
+			selection.GetModelId() != candidate.GetModelId()) {
+		return original
+	}
+	qualified := proto.Clone(original).(*model.RuntimeSnapshot)
+	if missingMetadata {
+		qualified.ProviderRecordId = candidate.GetProviderRecordId()
+		qualified.ProviderAdapterVersion = candidate.GetProviderAdapterVersion()
+		qualified.ProviderRuntimeKind = candidate.GetProviderRuntimeKind()
+	}
+	if qualified.GetExecutionSelection() == nil {
+		qualified.ExecutionSelection = cloneExecutionSelection(candidate.GetExecutionSelection())
+	}
+	return qualified
+}
+
+func runtimeRetryBehaviorMatches(original, candidate *model.RuntimeSnapshot,
+	originalFingerprint, candidateFingerprint string) (bool, error) {
+	original = qualifyLegacyHTTPRuntimeSnapshot(original, candidate, originalFingerprint, candidateFingerprint)
+	before, err := runtimeRetryBehaviorHash(original)
+	if err != nil {
+		return false, err
+	}
+	after, err := runtimeRetryBehaviorHash(candidate)
+	return err == nil && before == after, err
+}
+
 func safeOriginalCredentialRenewalTx(
 	tx *gorm.DB, config *TurnConfig, source *persistence.TurnAttempt,
 	original, candidate *model.RuntimeSnapshot, fingerprint string,
@@ -206,12 +264,9 @@ func safeOriginalCredentialRenewalTx(
 		original.GetProviderConfigVersion() == candidate.GetProviderConfigVersion() {
 		return false, nil
 	}
-	before, err := runtimeRetryBehaviorHash(original)
-	if err != nil {
-		return false, err
-	}
-	after, err := runtimeRetryBehaviorHash(candidate)
-	if err != nil || before != after {
+	matches, err := runtimeRetryBehaviorMatches(original, candidate,
+		source.ProviderConnectionFingerprint, fingerprint)
+	if err != nil || !matches {
 		return false, err
 	}
 	var toolCount int64
@@ -226,6 +281,12 @@ func (s *TurnService) reconcileRuntimeAdmissionTx(
 	ctx context.Context, tx *gorm.DB, config *TurnConfig,
 	binding *model.ConversationRuntimeBinding, candidate *model.RuntimeSnapshot, fingerprint string,
 ) (*model.RuntimeSnapshot, *model.ConversationRuntimeBinding, error) {
+	if err := rejectNativeBindingDeletionFenceTx(tx, config.ConversationID); err != nil {
+		return nil, nil, err
+	}
+	if snapshot, next, handled, err := s.activateNativeRuntimeTx(ctx, tx, config, binding, candidate); handled {
+		return snapshot, next, err
+	}
 	boundAttempt, bound, err := loadBoundRuntimeSnapshotTx(tx, config.ConversationID, binding)
 	if err != nil {
 		return nil, nil, err
@@ -245,13 +306,13 @@ func (s *TurnService) reconcileRuntimeAdmissionTx(
 			return nil, nil, err
 		}
 		if original.GetRuntimeKind() == model.RuntimeKind_RUNTIME_KIND_DIRECT_MODEL {
-			before, beforeErr := runtimeRetryBehaviorHash(original)
-			after, afterErr := runtimeRetryBehaviorHash(candidate)
-			if beforeErr != nil || afterErr != nil {
+			matches, err := runtimeRetryBehaviorMatches(original, candidate,
+				source.ProviderConnectionFingerprint, fingerprint)
+			if err != nil {
 				return nil, nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-					"compare original retry runtime behavior", errors.Join(beforeErr, afterErr))
+					"compare original retry runtime behavior", err)
 			}
-			if before != after || (source.ProviderConnectionFingerprint != "" &&
+			if !matches || (source.ProviderConnectionFingerprint != "" &&
 				source.ProviderConnectionFingerprint != fingerprint) {
 				return nil, nil, errcode.New(errcode.AgentVersionConflict, http.StatusConflict,
 					"original retry runtime behavior changed", nil)
@@ -269,22 +330,40 @@ func (s *TurnService) reconcileRuntimeAdmissionTx(
 		}
 	}
 	if safeRenewal {
-		before, err := runtimeRetryBehaviorHash(bound)
+		matches, err := runtimeRetryBehaviorMatches(bound, candidate,
+			boundAttempt.ProviderConnectionFingerprint, fingerprint)
 		if err != nil {
 			return nil, nil, err
 		}
-		after, err := runtimeRetryBehaviorHash(candidate)
-		if err != nil {
-			return nil, nil, err
-		}
-		if before != after || boundAttempt.ProviderConnectionFingerprint != fingerprint {
+		if !matches || boundAttempt.ProviderConnectionFingerprint != fingerprint {
 			return nil, nil, errcode.New(errcode.AgentVersionConflict, http.StatusConflict,
 				"credential repair conflicts with the current conversation binding", nil)
 		}
 		// Keep current resolver provenance so the next strict dispatch
 		// validates against the new credential revision.
 		renewed, err := newConversationRuntimeBinding(candidate, config.ActorID, config.ConversationID, time.Now().UTC())
+		if err == nil {
+			retainNativeBindingSlots(renewed, binding)
+		}
 		return candidate, renewed, err
+	}
+	if bound.GetExecutionSelection() == nil && candidate.GetExecutionSelection() != nil &&
+		bound.GetProviderConfigVersion() == candidate.GetProviderConfigVersion() {
+		matches, err := runtimeRetryBehaviorMatches(bound, candidate,
+			boundAttempt.ProviderConnectionFingerprint, fingerprint)
+		if err != nil {
+			return nil, nil, err
+		}
+		if matches {
+			// Advance only the current binding and new attempt. The verified
+			// historical source and its hash remain byte-for-byte unchanged.
+			candidate.Capabilities = proto.Clone(bound.GetCapabilities()).(*model.RuntimeCapabilitySnapshot)
+			next, err := newConversationRuntimeBinding(candidate, config.ActorID, config.ConversationID, time.Now().UTC())
+			if err == nil {
+				retainNativeBindingSlots(next, binding)
+			}
+			return candidate, next, err
+		}
 	}
 	advance, err := directSelectionAdvancesBindingTx(tx, config, bound, candidate)
 	if err != nil {
@@ -292,6 +371,9 @@ func (s *TurnService) reconcileRuntimeAdmissionTx(
 	}
 	if advance {
 		next, err := newConversationRuntimeBinding(candidate, config.ActorID, config.ConversationID, time.Now().UTC())
+		if err == nil {
+			retainNativeBindingSlots(next, binding)
+		}
 		return candidate, next, err
 	}
 	snapshot, err := s.reconcileBoundRuntimeSnapshot(
@@ -325,13 +407,17 @@ func directSelectionAdvancesBindingTx(tx *gorm.DB, config *TurnConfig, bound, ca
 		turn.AdmittedModelID != candidate.GetModelId() {
 		return false, nil
 	}
+	execution, err := persistence.UnmarshalExecutionSelection(turn.AdmittedExecutionSelection)
+	if err != nil || !proto.Equal(execution, candidate.GetExecutionSelection()) {
+		return false, err
+	}
 	if turn.AdmittedSelectionSource == modelSelectionTopic || turn.AdmittedSelectionSource == modelSelectionDefault {
 		return true, nil
 	}
 	// A queued request keeps its own exact admitted tuple even if the Topic or
 	// default changed before promotion. Caller tuple hints alone are insufficient.
 	var entry persistence.TurnQueueEntry
-	err := tx.Where("admitted_turn_id = ? AND conversation_id = ? AND ptid = ? AND status = ?",
+	err = tx.Where("admitted_turn_id = ? AND conversation_id = ? AND ptid = ? AND status = ?",
 		turn.ID, config.ConversationID, config.ActorID, queueStatusAdmitted).First(&entry).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil

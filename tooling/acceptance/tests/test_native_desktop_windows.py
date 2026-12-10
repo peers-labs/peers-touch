@@ -531,6 +531,9 @@ class WindowsProvisionerContractTest(unittest.TestCase):
         cleanup = provisioner.transport.run_argv.call_args_list[1].args[0]
         self.assertIn("reset --hard", cleanup[-1])
         self.assertIn("clean -ffdqx", cleanup[-1])
+        self.assertIn("-e node_modules/", cleanup[-1])
+        self.assertIn("-e /apps/desktop/dist/", cleanup[-1])
+        self.assertIn("':(exclude,glob)**/node_modules/**'", cleanup[-1])
         self.assertLess(
             cleanup[-1].index("config core.autocrlf false"),
             cleanup[-1].index("read-tree --empty"),
@@ -560,22 +563,11 @@ class WindowsProvisionerContractTest(unittest.TestCase):
             source,
         )
         self.assertIn("Split-Path -Parent $ProtocPath", source)
-        self.assertIn("protoc-gen-es.CMD", source)
-        self.assertIn('Get-ChildItem (', source)
-        self.assertIn('-Recurse -Filter "*.proto"', source)
-        self.assertIn('"--es_opt=target=ts"', source)
-        install = source.index(
-            'Invoke-NativeCommand "pnpm.cmd" @("install", "--frozen-lockfile")'
-        )
-        generate = source.index(
-            "Invoke-NativeCommand $ProtocPath"
-        )
-        desktop_build = source.index(
-            'Invoke-NativeCommand "pnpm.cmd" '
-            '@("--dir", "apps/desktop", "run", "build")'
-        )
-        self.assertLess(install, generate)
-        self.assertLess(generate, desktop_build)
+        self.assertIn('"tooling/acceptance/provisioners/desktop_build_stages.py"', source)
+        self.assertIn('"--cargo-target-root", $CargoTargetRoot', source)
+        self.assertIn('"--protoc", $ProtocPath', source)
+        self.assertLess(source.index("desktop_build_stages"), source.index("prepare-driver.py"))
+        self.assertLess(source.index("prepare-driver.py"), source.index('"cargo.exe"'))
         self.assertIn("$env:VITE_ACCEPTANCE_HARNESS = \"1\"", source)
         self.assertIn("$env:TAURI_CONFIG =", source)
 

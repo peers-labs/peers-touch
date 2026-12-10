@@ -78,22 +78,24 @@ type conversationListRequest struct {
 }
 
 type conversationCreateRequest struct {
-	AgentID     string `json:"agent_id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	ModelName   string `json:"model_name"`
-	ProviderID  string `json:"provider_id"`
+	AgentID            string                    `json:"agent_id"`
+	Title              string                    `json:"title"`
+	Description        string                    `json:"description"`
+	ModelName          string                    `json:"model_name"`
+	ProviderID         string                    `json:"provider_id"`
+	ExecutionSelection *model.ExecutionSelection `json:"execution_selection"`
 }
 
 type conversationUpdateRequest struct {
-	ConversationID        string            `json:"conversation_id"`
-	Title                 string            `json:"title"`
-	Description           string            `json:"description"`
-	ModelName             *string           `json:"model_name"`
-	ProviderID            *string           `json:"provider_id"`
-	Meta                  map[string]string `json:"meta"`
-	ExpectedVersion       uint64            `json:"expected_version"`
-	ActiveBranchMessageID *string           `json:"active_branch_message_id"`
+	ConversationID        string                    `json:"conversation_id"`
+	Title                 string                    `json:"title"`
+	Description           string                    `json:"description"`
+	ModelName             *string                   `json:"model_name"`
+	ProviderID            *string                   `json:"provider_id"`
+	Meta                  map[string]string         `json:"meta"`
+	ExpectedVersion       uint64                    `json:"expected_version"`
+	ActiveBranchMessageID *string                   `json:"active_branch_message_id"`
+	ExecutionSelection    *model.ExecutionSelection `json:"execution_selection"`
 }
 
 type conversationArchiveRequest struct {
@@ -204,7 +206,7 @@ func (h *ConversationHandlers) HandleCreateConversation(ctx context.Context, req
 		return nil
 	}
 	ptid := subjectActorID(ctx)
-	conv, err := h.convService.CreateConversation(ctx, input.AgentID, ptid, input.Title, input.Description, input.ModelName, input.ProviderID)
+	conv, err := h.convService.CreateConversation(ctx, input.AgentID, ptid, input.Title, input.Description, input.ModelName, input.ProviderID, input.ExecutionSelection)
 	if err != nil {
 		writeJSON(resp, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 		return nil
@@ -214,6 +216,14 @@ func (h *ConversationHandlers) HandleCreateConversation(ctx context.Context, req
 		"conversation": conversationToJSON(conv),
 	})
 	return nil
+}
+
+func (h *ConversationHandlers) HandleConversationCommand(ctx context.Context, request *model.ConversationCommand) (*model.ConversationCommandReceipt, error) {
+	result, err := h.convService.ExecuteConversationCommand(ctx, subjectActorID(ctx), request, h.externalRuntime)
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	return result, nil
 }
 
 func (h *ConversationHandlers) HandleUpdateConversation(ctx context.Context, req server.Request, resp server.Response) error {
@@ -237,6 +247,7 @@ func (h *ConversationHandlers) HandleUpdateConversation(ctx context.Context, req
 		input.ProviderID,
 		input.Meta,
 		input.ActiveBranchMessageID,
+		input.ExecutionSelection,
 	)
 	if err != nil {
 		writeJSON(resp, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
@@ -356,7 +367,7 @@ func (h *ConversationHandlers) HandleResetConversationRuntime(
 		return nil, toHandlerError(err)
 	}
 	return &model.ResetConversationRuntimeResponse{
-		Conversation:               revisionConversationToProto(result.Conversation),
+		Conversation:               service.ConversationToProto(result.Conversation),
 		ClosedExternalSessionEpoch: result.ClosedEpoch,
 		Replayed:                   result.Replayed,
 	}, nil
@@ -700,6 +711,7 @@ func conversationToJSON(c *domain.Conversation) map[string]any {
 		"description":              c.Description,
 		"provider_id":              c.ProviderID,
 		"model_name":               c.ModelName,
+		"execution_selection":      c.ExecutionSelection,
 		"status":                   string(c.Status),
 		"parent_id":                c.ParentID,
 		"meta":                     c.Meta,
@@ -722,6 +734,7 @@ func conversationRuntimeBindingToJSON(
 		"runtime_kind":             binding.GetRuntimeKind(),
 		"provider_id":              binding.GetProviderId(),
 		"model_id":                 binding.GetModelId(),
+		"execution_selection":      binding.GetExecutionSelection(),
 		"runtime_profile_id":       binding.GetRuntimeProfileId(),
 		"external_session_id":      binding.GetExternalSessionId(),
 		"external_session_epoch":   binding.GetExternalSessionEpoch(),

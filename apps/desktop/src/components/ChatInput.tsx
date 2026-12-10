@@ -50,6 +50,7 @@ import { WorkspaceSelector } from './composer/WorkspaceSelector';
 import { log } from '../utils/logger';
 import { CapabilityReadinessState, type AgentCapabilityBinding } from '../gen/proto/domain/agent/capability_pb';
 import { AgentCommandPalette } from './agent/AgentCommandPalette';
+import { localAgentCommand, projectCommandInspection, type LocalAgentCommand } from './agent/agentCommandInspection';
 import { createStationAgentTopic } from '../services/openAgentChatSession';
 import { CurrentTurnDirectionControl, TurnDirectionTray } from './chat/TurnDirectionControls';
 import { readWorkspaceAttachment } from '../services/agentAttachments';
@@ -114,6 +115,7 @@ export interface ChatInputProps {
 export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: ChatInputProps) {
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
   const [creatingTopic, setCreatingTopic] = useState(false);
+  const [localView, setLocalView] = useState<LocalAgentCommand | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropTargetRef = useRef<HTMLDivElement>(null);
@@ -194,6 +196,10 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         )
       : 'unavailable'
   ));
+  useEffect(() => { setLocalView(null); }, [currentSessionKey, selectedAgentName]);
+  const commandInspection = localView
+    ? projectCommandInspection(localView, commandSnapshot, commandProjectionState, t)
+    : undefined;
 
   // Mention (@) system — wires the standalone mention store/popup/trigger into
   // the live agent composer. Aligns Peers @mention with LobeHub composer-level
@@ -292,6 +298,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     }
     const frame = requestAnimationFrame(() => {
       if (useChatStore.getState().currentSessionKey !== composerFill.sessionKey) return;
+      setLocalView(null);
       setInput((current) => composerFill.append
         ? `${current}${current && !/\s$/.test(current) ? '\n' : ''}${composerFill.text}`
         : composerFill.text);
@@ -404,6 +411,9 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
 
   const handleSend = useCallback((admissionIntent?: AgentTurnAdmissionIntent) => {
     const text = input.trim();
+    const command = localAgentCommand(input);
+    if (command) { setLocalView(command); return; }
+    if (localView) return;
     const latestAgentState = useAgentStore.getState();
     const latestAgent = latestAgentState.agents.find(
       (agent) => agent.name === latestAgentState.selectedAgent,
@@ -444,10 +454,11 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         );
       },
     });
-  }, [input, readyAttachments, uploading, failed, sendMessage, toComposerAttachments, acceptDrafts, clearMentions, rejectDraft]);
+  }, [input, localView, readyAttachments, uploading, failed, sendMessage, toComposerAttachments, acceptDrafts, clearMentions, rejectDraft]);
 
   // Scan the draft for "@" triggers whenever it changes, driving the popup.
   const handleInputChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>) => {
+    setLocalView(null);
     requestHistory.reset();
     const value = event.target.value;
     // #region debug-point Q:context-overflow-native-input
@@ -491,18 +502,45 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   ], [commandProjectionState, commandSnapshot, t]);
   const commandSuggestions = useCommandSuggestions(input, commandCandidates, command => {
     if (command.id === 'clear') void clearToStationTopic();
+    else if (command.id === 'help' || command.id === 'tools' || command.id === 'skills') setLocalView(command.id);
     else setInput(`/${command.token} `);
     requestAnimationFrame(() => textareaRef.current?.focus());
   });
+  const selectCommand = (command: CommandSuggestion) => {
+    if (!localView) { commandSuggestions.select(command); return; }
+    if (localView === 'help' || !selectedAgentData || command.disabled) return;
+    const state = useAgentCapabilityStore.getState();
+    if (selectAgentCommandCapabilityProjectionState(state, selectedAgentData.id) !== 'ready') return;
+    const item = state.commandSnapshotsByAgentId[selectedAgentData.id]?.items.find(
+      item => item.capabilityId === command.id && item.capabilityVersion === command.version,
+    );
+    if (!item || item.readiness !== CapabilityReadinessState.READY) return;
+    const token = command.token.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!token) return;
+    setLocalView(null);
+    setInput(`/${token} `);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
 
+  const dismissCommandInspection = useCallback(() => {
+    setLocalView(null);
+    commandSuggestions.dismiss();
+    textareaRef.current?.focus();
+  }, [commandSuggestions.dismiss]);
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (commandSuggestions.onKeyDown(event)) return;
+    const native = event.nativeEvent as unknown as { isComposing?: boolean; keyCode?: number };
+    if (event.key === 'Enter' && (isComposingRef.current || native.isComposing || native.keyCode === 229)) return;
+    if (localView) {
+      if (event.key === 'Escape') { event.preventDefault(); dismissCommandInspection(); return; }
+      if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault(); return;
+      }
+    }
+    if (!localView && commandSuggestions.onKeyDown(event)) return;
     // Let the mention popup consume navigation keys while it is open.
     if (mentionKeyDown(event)) return;
     if (requestHistory.handleKeyDown(event)) return;
     if (event.key !== 'Enter') return;
-    const native = event.nativeEvent as unknown as { isComposing?: boolean; keyCode?: number };
-    if (isComposingRef.current || native.isComposing || native.keyCode === 229) return;
     if (event.shiftKey) return;
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
@@ -517,7 +555,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     }
     event.preventDefault();
     handleSend();
-  }, [commandSuggestions.onKeyDown, handleSend, mentionKeyDown, requestHistory.handleKeyDown]);
+  }, [localView, dismissCommandInspection, commandSuggestions.onKeyDown, handleSend, mentionKeyDown, requestHistory.handleKeyDown]);
 
   const clearToStationTopic = useCallback(async () => {
     if (!selectedAgentData || creatingTopic) return;
@@ -562,13 +600,17 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const handlePickWorkspaceFile = useCallback(async (path: string, root: string) => {
     const key = useChatStore.getState().currentSessionKey;
     const epoch = useSessionStore.getState().sessionEpoch;
+    const inputScope = getInputScope();
     const { file, source } = await readWorkspaceAttachment(path, root);
-    if (key !== useChatStore.getState().currentSessionKey || epoch !== useSessionStore.getState().sessionEpoch) {
+    if (inputScope !== getInputScope()
+      || key !== useChatStore.getState().currentSessionKey || epoch !== useSessionStore.getState().sessionEpoch) {
       throw new Error('chat.input.workspaceChanged');
     }
     addFiles([file], source);
-    requestAnimationFrame(() => textareaRef.current?.focus());
-  }, [addFiles]);
+    requestAnimationFrame(() => {
+      if (inputScope === getInputScope()) textareaRef.current?.focus();
+    });
+  }, [addFiles, getInputScope]);
 
   const handleDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
     const files = Array.from(event.dataTransfer.files);
@@ -735,7 +777,11 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         </Flexbox>
       )}
 
-      {readinessErrorKey && (
+      {/* The live model-resolution alert above already owns the
+          `chat.model.unavailable.*` cause; the send-time echo must not render
+          the same message a second time after a rejected send. */}
+      {readinessErrorKey
+        && !(unavailableReason && readinessErrorKey.startsWith('chat.model.unavailable.')) && (
         <div style={{ color: token.colorError, fontSize: 12 }}>
           {t(readinessErrorKey)}
         </div>
@@ -767,7 +813,8 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}>
         {showMentionPopup && <MentionPopup onSelect={handleMentionSelect} />}
         <AgentCommandPalette items={commandSuggestions.items} activeIndex={commandSuggestions.activeIndex}
-          label={t('chat.input.commands.title')} onSelect={commandSuggestions.select} />
+          label={t('chat.input.commands.title')} inspection={commandInspection} onSelect={selectCommand}
+          onDismissInspection={dismissCommandInspection} />
         <TextArea
           data-pt-agent-composer-input
           ref={textareaRef}
@@ -789,24 +836,22 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         />
       </div>
 
-      <Flexbox horizontal align="center" gap={8}>
-        <Flexbox horizontal align="center" gap={8}>
+      <div className="sc-agent-composer__footer">
+        <div className="sc-agent-composer__footer-left">
           <ComposerAddMenu onPickAttachment={handlePickImages} onPickWorkspaceFile={handlePickWorkspaceFile} />
           <WorkspaceSelector
             agentId={selectedAgentData?.id}
             agentVersion={selectedAgentData?.version}
           />
-        </Flexbox>
+        </div>
 
-        <div style={{ flex: 1, minWidth: 8 }} />
-
-        <div style={{ minWidth: 0, display: 'flex', justifyContent: 'flex-end' }}>
+        <div className="sc-agent-composer__footer-model">
           <AgentModelPicker models={availableModels} modelId={currentModelId} providerId={currentProviderId}
             inherited={inherited} unavailableReason={unavailableReason ?? null}
             open={modelDropdownOpen} onOpenChange={setModelDropdownOpen} onSelect={setSelectedModel} />
         </div>
 
-        <Flexbox horizontal align="center" gap={8} justify="flex-end">
+        <div className="sc-agent-composer__footer-actions">
           <CurrentTurnDirectionControl hasLocalAttachments={drafts.length > 0} />
           {isStreaming && (
             <PtButton
@@ -833,8 +878,8 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
             onSend={() => handleSend()}
             onStop={stopStreaming}
           />
-        </Flexbox>
-      </Flexbox>
+        </div>
+      </div>
 
       <input
         data-pt-agent-attachment-input

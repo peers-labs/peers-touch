@@ -3,9 +3,59 @@
 > Step 1b of the architecture design methodology.
 > Source: LobeHub `src/store/aiInfra/`, `src/features/ModelSwitchPanel/`, `src/services/aiModel`, `src/services/aiProvider`
 > Comparison: Peers-Touch `peers-ai-agent/apps/desktop/src/store/provider.ts`, `store/agent.ts`, `components/ModelSelect.tsx`
-> Historical benchmark only. Current Peers contract: `peers-design.md`.
+> Sections 1–5 are historical UI benchmarks. The current HTTP source comparison
+> below was verified on 2026-12-02. Governing Peers contract:
+> [Provider Station Ownership](../../provider-station-ownership/design.md).
 
 ---
+
+## Current HTTP Provider comparison
+
+This comparison uses the local source revisions below. Reference designs are
+evidence for the engineering choice; they do not define the Peers contract.
+
+| Reference | Verified revision | Core HTTP contract | Model discovery and checks |
+| --- | --- | --- | --- |
+| OpenCode | `68ea328db1978f31bc0ab42e1cba618d79eeac92` | `ProviderPackage.Definition.model(modelID, settings)` creates a model; `ai.generate` / `ai.stream` execute one model call | Neither connection checks nor discovery are required factory methods; Core owns auth, permissions and orchestration |
+| LobeHub | `483c4a343e437bf6e812b5f71a9a47ce7b5c7be4` | Provider factories construct a protocol client; `chat(payload, options)` makes the call and normalizes the response | `LobeRuntimeAI.models?` is optional; connectivity testing is a separate server management operation |
+
+OpenCode's [`packages/ai/src/provider-package.ts:14–20`](https://github.com/anomalyco/opencode/blob/68ea328db1978f31bc0ab42e1cba618d79eeac92/packages/ai/src/provider-package.ts#L14-L20)
+requires the model factory. Its
+[`packages/ai/AGENTS.md:8–11`](https://github.com/anomalyco/opencode/blob/68ea328db1978f31bc0ab42e1cba618d79eeac92/packages/ai/AGENTS.md#L8-L11)
+explicitly separates the AI package from Session, runs one model call and
+requires reuse of protocol routes through one HTTP executor.
+[`providers/openai.ts:93–111`](https://github.com/anomalyco/opencode/blob/68ea328db1978f31bc0ab42e1cba618d79eeac92/packages/ai/src/providers/openai.ts#L93-L111)
+composes Responses and Chat Completions routes with endpoint and authentication.
+`providers/openai-compatible.ts` reuses the same protocol implementations.
+`route/client.ts` implements streaming and folds stream events into a generated
+result; a missing terminal result fails. `route/auth.ts` applies the
+authentication material to each request.
+
+LobeHub's
+[`packages/model-runtime/src/core/BaseAI.ts:36–77`](https://github.com/lobehub/lobehub/blob/483c4a343e437bf6e812b5f71a9a47ce7b5c7be4/packages/model-runtime/src/core/BaseAI.ts#L36-L77)
+declares runtime capabilities as optional methods. The
+`openaiCompatibleFactory` constructor builds the official OpenAI client and its
+`chat` method handles protocol selection, request mapping and stream/non-stream
+normalization.
+[`openaiCompatibleFactory/index.ts:679–683`](https://github.com/lobehub/lobehub/blob/483c4a343e437bf6e812b5f71a9a47ce7b5c7be4/packages/model-runtime/src/core/openaiCompatibleFactory/index.ts#L679-L683)
+passes the cancellation signal to the SDK request.
+Its `models()` uses a custom implementation or `client.models.list()`;
+[`anthropicCompatibleFactory/index.ts:806–812`](https://github.com/lobehub/lobehub/blob/483c4a343e437bf6e812b5f71a9a47ce7b5c7be4/packages/model-runtime/src/core/anthropicCompatibleFactory/index.ts#L806-L812)
+returns an empty catalog when no implementation is supplied.
+`apps/server/src/routers/lambda/aiProvider.ts:76–140` verifies connectivity
+with a small real chat request outside the runtime interface.
+
+The Peers engineering choice follows the common boundary: a configured
+connection plus model and complete call input produce normalized output.
+The Go implementation requires `Describe` and `Generate`, while SDK `Serve`
+owns cancellation. `Connector` and `ModelLister` are optional for HTTP;
+backend preparation remains independently optional. Station retains configured
+models, credentials and grants, and Agent retains thread/turn orchestration.
+CLI requirements remain unchanged.
+
+This does not copy LobeHub's full multimodal interface or OpenCode's Effect
+runtime. Shared protocol implementation, capability composition and separation
+of discovery from generation are the relevant mechanisms.
 
 ## 1. Data Flow Diagram
 

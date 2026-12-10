@@ -4,13 +4,15 @@ import {
   Link, Menu, MessageActions, Text, summarizeCodeDiff,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
-import { resultAnswerText, resultFileChanges, resultTurnExport, type ResultFileChange } from './result-state';
+import { resultAnswerText, resultFileChanges, resultTurnExport, type ResultFileChange, type resultRetry } from './result-state';
+
 import type { ConversationMessage } from './types';
 
 /** A turn's deliverables and actions share its actual content and write receipts. */
-export function ResultView({ message, onRetry, onFork, onFeedback, onFollowUp }: {
+export function ResultView({ message, onRetry, retryUnavailable, onFork, onFeedback, onFollowUp }: {
   message: ConversationMessage;
   onRetry?: () => void;
+  retryUnavailable?: ReturnType<typeof resultRetry>['unavailable'];
   onFork?: () => void;
   onFeedback?: (value: 'up' | 'down' | undefined) => void;
   onFollowUp?: (text: string) => void;
@@ -71,8 +73,9 @@ export function ResultView({ message, onRetry, onFork, onFeedback, onFollowUp }:
                 <Text tone={file.kind === 'added' ? 'success' : file.kind === 'deleted' ? 'danger' : 'warning'}>
                   <Icon iconId={file.kind === 'added' ? 'file-plus-corner' : 'file-diff'} size={16} />
                 </Text>
-                <Text truncate className="pa-result__filename">{name}</Text>
-                <Text tone="muted" truncate className="pa-result__path">{file.path}</Text>
+                <Text truncate title={name} className="pa-result__filename">{name}</Text>
+                <Text tone="muted" truncate title={file.path} className="pa-result__path">{file.path}</Text>
+
               </Link>}
               control={stats(file)} />;
           })}
@@ -86,6 +89,8 @@ export function ResultView({ message, onRetry, onFork, onFeedback, onFollowUp }:
             iconOnly copiedLabel={t('agent.result.copied')} aria-label={t('agent.result.copy')} title={t('agent.result.copy')}
             emphasis="quiet" density="compact" onCopyError={() => setCopyFailed(true)} />}
           {onRetry && <IconButton actionId={actionId('retry')} iconId="rotate-cw" label={t('agent.result.retry')}
+            availability={retryUnavailable
+              ? { kind: 'disabled', reason: t(`agent.result.retryUnavailable.${retryUnavailable}`) } : undefined}
             emphasis="quiet" density="compact" onActivate={onRetry} />}
           {onFork && <IconButton actionId={actionId('fork')} iconId="git-branch" label={t('agent.result.fork')}
             emphasis="quiet" density="compact" onActivate={onFork} />}

@@ -94,6 +94,10 @@ export interface SelectProps<T extends string | number = string> extends Omit<HT
   options: readonly SelectionOption<T>[]; value?: T | readonly T[]; defaultValue?: T | readonly T[];
   onValueChange?: (value: T | T[] | undefined) => void;
   multiple?: boolean; searchable?: boolean; placeholder?: string; label?: string;
+  /** Visible placeholder (and accessible name fallback) for the search field
+   * inside a searchable panel. Hosts supply localized copy; the primitive
+   * keeps an English aria fallback for unlocalized callers. */
+  searchPlaceholder?: string;
   disabled?: boolean; density?: Density; clearable?: boolean; clearLabel?: string;
   /** field = bordered input box for real forms; ghost = quiet row action
       (transparent at rest, well on hover/open) for flat settings lists. */
@@ -103,7 +107,7 @@ export interface SelectProps<T extends string | number = string> extends Omit<HT
 export function Select<T extends string | number>(selectProps: SelectProps<T>) {
   const {
   options, value: controlled, defaultValue, onValueChange, multiple, searchable, placeholder = 'Select',
-  label, disabled, density, clearable, clearLabel = 'Clear selection', appearance = 'field', onQueryChange, pending, createValue, emptyLabel = 'No options', pendingLabel, className = '', style,
+  searchPlaceholder, label, disabled, density, clearable, clearLabel = 'Clear selection', appearance = 'field', onQueryChange, pending, createValue, emptyLabel = 'No options', pendingLabel, className = '', style,
   id: controlId, 'aria-label': ariaLabel, 'aria-describedby': describedBy, 'aria-invalid': invalid, ...props
   } = selectProps;
   const [local, setLocal] = useState<T | readonly T[] | undefined>(defaultValue);
@@ -155,7 +159,13 @@ export function Select<T extends string | number>(selectProps: SelectProps<T>) {
             : nextEnabledIndex(current, event.key === 'ArrowDown' ? 1 : -1, filtered.length, i => filtered[i].availability?.kind === 'disabled');
         setActive(next); list.current?.querySelectorAll<HTMLButtonElement>('[role=option]')[next]?.focus();
       }}>
-        {searchable && <TextField aria-label={accessibleName ? `${accessibleName}: search` : 'Search options'} value={query} onEnter={event=>{
+        {searchable && <TextField frameClassName="pt-select-search"
+          aria-label={searchPlaceholder ?? (accessibleName ? `${accessibleName}: search` : 'Search options')}
+          placeholder={searchPlaceholder}
+          appearance="search"
+          density="compact"
+          autoFocus
+          value={query} onEnter={event=>{
           if(!createValue||!query.trim())return;event.preventDefault();
           const next=createValue(query.trim());setCreated(old=>old.some(entry=>entry.value===next)?old:[...old,{value:next,label:query.trim()}]);
           const values=Array.isArray(value)?value:[];
@@ -211,6 +221,8 @@ export function shouldCollapseToIcons(requiredWidth: number, containerWidth: num
 }
 export interface SegmentedProps<T extends string | number> extends RadioGroupProps<T> {
   density?: Density; fullWidth?: boolean; className?: string;
+  /** Compact navigation paint with comfortable touch targets. */
+  appearance?: 'control' | 'navigation';
   /** Island mode: the group stays on ONE line and scrolls horizontally
       1 instead of wrapping — used when a narrow container must preserve the
       peer elements' relative positions under spatial squeeze. */
@@ -220,7 +232,7 @@ export interface SegmentedProps<T extends string | number> extends RadioGroupPro
       groups are never affected. Defaults to true for unified cramp behavior. */
   autoIconOnly?: boolean;
 }
-export function Segmented<T extends string | number>({ options, value, onValueChange, disabled, label, style, fullWidth, density, scrollable, autoIconOnly = true, className = '' }: SegmentedProps<T>) {
+export function Segmented<T extends string | number>({ options, value, onValueChange, disabled, label, style, fullWidth, density, appearance = 'control', scrollable, autoIconOnly = true, className = '' }: SegmentedProps<T>) {
   const ref = useRef<HTMLDivElement | null>(null);
   // Off-screen probe that always renders the FULL icon+label content in
   // non-shrinking boxes. Its width is the intrinsic labelled width,
@@ -320,6 +332,7 @@ export function Segmented<T extends string | number>({ options, value, onValueCh
     data-crampable={collapseEligible || undefined}
     data-icon-only={collapsed || undefined}
     data-density={density}
+    data-appearance={appearance}
     // A full-width island stretches only while labelled. Once cramp fires it
     // must hug its fixed icon tiles (drawer-assembly.md "28px icon island"),
     // otherwise the host keeps filling the flex budget and paints a wide

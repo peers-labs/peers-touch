@@ -74,6 +74,7 @@ describe('Recovery Desktop command admission', () => {
     expect(messagingRecoveryService.retryRevision).toHaveBeenCalledExactlyOnceWith('reserved');
     expect(messagingRecoveryService.createRevision).not.toHaveBeenCalled();
     expect(messagingRecoveryService.generatePhrase).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-recovery-backup-issue]')).toBeNull();
     expect(container.querySelector('[data-recovery-backup-progress]')).toBeNull();
     expect(useMessagingRecoveryStore.getState().pending).toBeNull();
   });

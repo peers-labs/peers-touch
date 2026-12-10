@@ -10,7 +10,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   emphasis?: Emphasis;
   tone?: ActionTone;
   density?: Density;
-  /** Identity owns the image hit area; composer carries the writing control role. */
+  /** Identity makes the image itself the complete hit control with no second
+   *  button frame; composer carries the writing-control role and dock geometry. */
   appearance?: 'control' | 'identity' | 'composer';
   behavior?: ActionBehavior;
   availability?: Availability;
@@ -46,6 +47,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-label={props['aria-label'] ?? label}
       aria-describedby={reason ? `${reasonId} ${props['aria-describedby'] ?? ''}`.trim() : props['aria-describedby']}
       title={reason ?? props.title}
+      onKeyDown={event => {
+        if (!allowed && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+          event.preventDefault();
+          return;
+        }
+        props.onKeyDown?.(event);
+      }}
       onClick={event => {
         if (!allowed) { event.preventDefault(); return; }
         (onActivate ?? onClick)?.(event);
@@ -146,9 +154,39 @@ export function CopyButton({ text, copiedLabel, copiedDurationMs = 2500, label, 
 }
 export interface DownloadButtonProps extends Omit<LinkProps, 'href' | 'download'> {
   source: string; filename: string; label: string;
+  /** File actions share Button geometry; inline downloads remain text links. */
+  appearance?: 'inline' | 'control';
+  actionId?: string;
+  density?: Density;
+  availability?: Availability;
 }
-export function DownloadButton({ source, filename, label, ...props }: DownloadButtonProps) {
-  return <Link {...props} href={source} download={filename}>{label}</Link>;
+export function DownloadButton({ source, filename, label, appearance = 'inline', actionId, density = 'compact',
+  availability, emphasis = 'inline', className = '', onClick, ...props }: DownloadButtonProps) {
+  const reasonId = useId();
+  const reason = disabledReason(availability);
+  const allowed = activationAllowed(availability, 'idle');
+  const attributes = {
+    ...props, href: allowed ? source : undefined, download: filename,
+    role: props.role ?? 'link',
+    tabIndex: props.tabIndex ?? (!allowed ? 0 : undefined),
+    'aria-label': props['aria-label'] ?? label,
+    'aria-disabled': !allowed || undefined,
+    'aria-describedby': reason ? `${reasonId} ${props['aria-describedby'] ?? ''}`.trim() : props['aria-describedby'],
+    title: reason ?? props.title,
+    onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (!allowed) { event.preventDefault(); return; }
+      onClick?.(event);
+    },
+  };
+  if (appearance === 'inline') return <Link {...attributes} className={className} emphasis={emphasis}>
+    {label}{reason && <span id={reasonId} className="pt-sr-only">{reason}</span>}
+  </Link>;
+  return <a {...attributes} tabIndex={props.tabIndex ?? 0}
+    className={`pt-button ${className}`} data-action-id={actionId} data-emphasis="quiet"
+    data-density={density} data-tone="neutral" data-appearance="control" data-execution="idle">
+    <span className="pt-button-content"><Icon iconId="download" />{label}</span>
+    {reason && <span id={reasonId} className="pt-sr-only">{reason}</span>}
+  </a>;
 }
 export interface ActionGroupProps { label: string; children: ReactNode; className?: string }
 export function ActionGroup({ label, children, className = '' }: ActionGroupProps) {

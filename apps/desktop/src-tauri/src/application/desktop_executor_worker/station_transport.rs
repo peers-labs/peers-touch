@@ -1,10 +1,13 @@
-use super::fenced_executor::ReceiptReporter;
+use client_capability_core::fenced_executor::ReceiptReporter;
+use client_capability_core::command::{
+    sign_command, validate_command_response, validate_lease, validate_receipt_response,
+};
 use crate::application::station_runtime::client::{
     StationClient, StationClientError, StationClientErrorKind,
 };
 use crate::model::agent::{
     ClientCapabilityAdvertisement, ClientCapabilityCommandDomain, ClientCapabilityCommandErrorCode,
-    ClientCapabilityCommandProof, ClientCapabilityCommandSigningPayload,
+    ClientCapabilityCommandProof,
     ClientCapabilityExecutionState, ClientCapabilityLease, ClientCapabilityLeaseRevokeReason,
     ClientCapabilityReceipt, ClientResourceRef, DeclareClientResourceGrantsRequest,
     DeclareClientResourceGrantsResponse, PullClientCapabilityRequestsRequest,
@@ -17,7 +20,6 @@ use crate::model::agent::{
     SubmitClientCapabilityRecoveryReceiptResponse,
 };
 use prost::Message;
-use rand::RngCore;
 use reqwest::Method;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -224,6 +226,17 @@ impl<'a> CapabilityStationTransport<'a> {
         limit: u32,
         executions: Vec<ClientCapabilityExecutionState>,
     ) -> Result<PullClientCapabilityRequestsResponse, String> {
+        self.pull_with_native_pipes(capability_session_id, after_sequence, limit, executions, Vec::new())
+    }
+
+    pub(super) fn pull_with_native_pipes(
+        &self,
+        capability_session_id: &str,
+        after_sequence: u64,
+        limit: u32,
+        executions: Vec<ClientCapabilityExecutionState>,
+        native_runtime_pipes: Vec<crate::model::agent::NativeRuntimePipeObservation>,
+    ) -> Result<PullClientCapabilityRequestsResponse, String> {
         let mut request = PullClientCapabilityRequestsRequest {
             capability_session_id: capability_session_id.to_string(),
             device_id: self.device_id.to_string(),
@@ -233,6 +246,7 @@ impl<'a> CapabilityStationTransport<'a> {
             executions,
             process_observations: crate::application::terminal::background::observations(
                 self.actor_ptid, capability_session_id),
+            native_runtime_pipes,
         };
         request.command_proof = Some(self.sign_command(
             ClientCapabilityCommandDomain::PullRequests,
@@ -396,6 +410,7 @@ impl<'a> CapabilityStationTransport<'a> {
             command_proof: None,
             executions: Vec::new(),
             process_observations: Vec::new(),
+            native_runtime_pipes: Vec::new(),
         };
         request.command_proof = Some(self.sign_command(
             ClientCapabilityCommandDomain::PullRequests,
@@ -492,26 +507,8 @@ impl<'a> CapabilityStationTransport<'a> {
         body: &M,
     ) -> Result<ClientCapabilityCommandProof, String> {
         use ed25519_dalek::Signer;
-        let mut nonce = vec![0u8; 32];
-        rand::rngs::OsRng.fill_bytes(&mut nonce);
-        let issued_at = now_timestamp();
-        let payload = ClientCapabilityCommandSigningPayload {
-            domain: domain as i32,
-            actor_ptid: self.actor_ptid.to_string(),
-            device_id: self.device_id.to_string(),
-            command_id: format!("capability_command_{}", ulid::Ulid::new()),
-            body_hash: Sha256::digest(body.encode_to_vec()).to_vec(),
-            nonce: nonce.clone(),
-            issued_at: Some(issued_at.clone()),
-        };
-        let signature = self.signing_key.sign(&payload.encode_to_vec());
-        Ok(ClientCapabilityCommandProof {
-            command_id: payload.command_id.clone(),
-            device_signing_key_id: self.signing_key_id.to_string(),
-            nonce,
-            issued_at: Some(issued_at),
-            signature: signature.to_bytes().to_vec(),
-        })
+        sign_command(self.actor_ptid, self.device_id, self.signing_key_id, domain, body,
+            |bytes| self.signing_key.sign(bytes).to_bytes().to_vec())
     }
 }
 
@@ -539,13 +536,17 @@ fn request_without_revoke_proof(
     canonical
 }
 
-impl ReceiptReporter for CapabilityStationTransport<'_> {
-    fn submit(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
+impl CapabilityStationTransport<'_> {
+    pub(super) fn submit_receipt(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
         if receipt.recovery_proof.is_some() {
             self.submit_recovery(receipt)?;
         } else {
             self.submit_active(receipt)?;
         }
+        Ok(())
+    }
+
+    pub(super) fn upload_artifacts(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
         // The signed receipt owns creation of the original artifact row. Only
         // after it is accepted can the existing private upload owner link bytes.
         // A failure keeps this receipt in the original recovery outbox.
@@ -561,6 +562,7 @@ impl ReceiptReporter for CapabilityStationTransport<'_> {
                     conversation_id: artifact.conversation_id.clone(),
                     expected_browser_source: artifact.browser_source.as_ref().map(Message::encode_to_vec).unwrap_or_default(),
                     expected_tool_source: artifact.tool_source.as_ref().map(Message::encode_to_vec).unwrap_or_default(),
+                    expected_native_source: Vec::new(),
                     byte_offset: None, byte_limit: None,
                 },
                 self.token,
@@ -573,6 +575,13 @@ impl ReceiptReporter for CapabilityStationTransport<'_> {
             }
         }
         Ok(())
+    }
+}
+
+impl ReceiptReporter for CapabilityStationTransport<'_> {
+    fn submit(&self, receipt: &ClientCapabilityReceipt) -> Result<(), String> {
+        self.submit_receipt(receipt)?;
+        self.upload_artifacts(receipt)
     }
 }
 
@@ -598,27 +607,6 @@ fn request_without_receipt_proof(
     let mut canonical = request.clone();
     canonical.command_proof = None;
     canonical
-}
-
-fn validate_receipt_response(
-    response: SubmitClientCapabilityReceiptResponse,
-) -> Result<SubmitClientCapabilityReceiptResponse, String> {
-    if response.command_error_code != 0 || response.error_code != 0 || !response.accepted {
-        return Err(format!(
-            "Station rejected client capability receipt: command_error={}, receipt_error={}",
-            response.command_error_code, response.error_code
-        ));
-    }
-    Ok(response)
-}
-
-fn validate_command_response(error_code: i32, operation: &str) -> Result<(), String> {
-    if error_code != 0 {
-        return Err(format!(
-            "Station rejected {operation} with command error {error_code}"
-        ));
-    }
-    Ok(())
 }
 
 fn negative_control_station_fact(
@@ -677,35 +665,6 @@ fn station_error_kind_name(value: &StationClientErrorKind) -> &'static str {
         StationClientErrorKind::StaleRoute => "staleRoute",
         StationClientErrorKind::NoRoute => "noRoute",
         StationClientErrorKind::RoutePolicyConflict => "routePolicyConflict",
-    }
-}
-
-fn validate_lease(
-    lease: ClientCapabilityLease,
-    actor_ptid: &str,
-    device_id: &str,
-) -> Result<ClientCapabilityLease, String> {
-    if lease.ptid != actor_ptid
-        || lease.device_id != device_id
-        || lease.capability_session_id.trim().is_empty()
-        || lease.lease_id.trim().is_empty()
-        || lease.lease_revision == 0
-        || lease.capability_set_hash.trim().is_empty()
-        || lease.device_signing_key_id.trim().is_empty()
-        || lease.expires_at.is_none()
-    {
-        return Err("CLIENT_CAPABILITY_LEASE_RESPONSE_MISMATCH".to_string());
-    }
-    Ok(lease)
-}
-
-fn now_timestamp() -> prost_types::Timestamp {
-    let duration = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    prost_types::Timestamp {
-        seconds: duration.as_secs().min(i64::MAX as u64) as i64,
-        nanos: duration.subsec_nanos() as i32,
     }
 }
 

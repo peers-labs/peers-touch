@@ -356,3 +356,200 @@ non-zero exit and structured error; it never rewrites the input.
 
 These gates prove the control plane's source behavior. They do not prove a
 future design is usable or a production UI is ready.
+
+## 12. Proposed Event-Aware Transition Binding
+
+> **Status**: accepted architecture; source implementation subject to independent review
+> **Decision family**: EDX-EVT-D01..04
+> **Date**: 2026-12-09
+> **Owner**: Experience Design
+>
+> The original independent final review accepted this six-document architecture
+> on 2026-12-09. Sections 1-11 retain shared and legitimate synchronous semantics;
+> this section governs the event-aware extension at the same owner. Registry
+> projection records accepted decisions, not product/runtime/PR admission.
+
+### 12.1 Verified Problem And Scope
+
+The control plane currently assumes that every visible transition is a new
+action. A real request can instead have one activation, a pending presentation,
+and a later response. Settings can also change on OS return or publication
+without a button. The defect is in representation and evaluation, not missing
+permission or cancellation authority.
+
+| Claim | Class | Source | Limit |
+| --- | --- | --- | --- |
+| Case transitions require an action on every edge | verified_fact | `schema.mjs:1366-1401`; data model section 7 | No event/occurrence arm exists |
+| Every selected edge incurs action costs and an action-trace entry | verified_fact | `evaluator.mjs:772-909` | Repeating the Retry control miscounts its completion |
+| Recovery currently binds one direct action-to-return edge | verified_fact | `evaluator.mjs:628-678` | An intermediate pending phase cannot replace that direct edge |
+| Reasoning requires an action fact at every edge's source | verified_fact | `validator.mjs:278-325` | The initiating unknown-state fact cannot be the pending-state activation |
+| Ranking increments action distance on every edge | verified_fact | `ranking.mjs:45-87` | Passive response phases appear to be additional actions |
+| Settings already refreshes automatically and fences older replies | verified_fact | `apps/desktop/src/services/computerUseControl.ts:138-180,251-283`; [UT-D05](../../domains/agent/modern-chat-agent/unified-tool-contracts.md) | Source is not observed TCC or rendered evidence |
+| Authorize accepts captured/current permission-epoch equality and publishes without advancing that epoch; successful background read advances it | verified_fact | `computerUseControl.ts:142-149,255-272` | A response `r+1` would be fictional; generation and pending remain separate |
+| SourceFence, CLI and admission currently validate/rank before supplying verified Case links; live loaders accept rules/grammar only | verified_fact | `source-fence.mjs:177,190-232`; `validator.mjs:859,1031`; `schema.mjs:2009`; `experience-design.mjs:360-390`; `admission.mjs:4-6` | Event-aware implementation requires explicit context and changed call order |
+| Canonical Case owns multiple disjoint Journey entries, but current Reasoning has one starting graph node | verified_fact | `schema.mjs:1543-1570`; `validator.mjs:224-278`; `ranking.mjs:45-87`; original full149 has nine distinct entries | Collapsing entries contradicts global canonical state mapping; validating only one narrows scope |
+| Full149 pending and Settings projections remain incomplete | verified_fact | Original independent review, EXPCUA-R01/R02; [feedback149 Wireflow](../../../../packages/prototypes/desktop/shell/src/computer-use/feedback149-wireflow.md) | Authoring defects remain; no admission |
+| Typed causal binding can separate activation from completion | accepted architecture | EDX-EVT-D01 through D04 | Source implementation still requires independent review and product evidence |
+
+In scope: the existing Case/Reasoning schemas, causal graph validation, derived
+cost, trace, recovery, source binding and their direct consumers. Out of scope:
+production code, cancellation protocol, OS permissions, UI Grammar, evidence
+levels, `requiredFor`, Case reduction, Plan/North Star creation, and immutable
+holdout or evaluator-snapshot changes. Full149 is a public regression input,
+not fresh blind evidence.
+
+### 12.2 Single Ownership And Data Flow
+
+Product/Client contracts own which events and outcomes are legal, identity
+scope, publication ordering and required evidence. Experience owns only their
+closed design-time representation and deterministic checks. Prototype authors
+bind concrete controls, callbacks and state presentations. Runtime/evidence
+owners supply actual occurrence identities, acknowledgements and L1-L4 proof.
+Independent review decides acceptance; Quality retains calibration/holdouts.
+
+The control-plane data flow is binding-first: closed Case/ReviewResult shape
+parse -> explicit repository/package/envelope/manifest/rubric/Case and source
+verification -> opaque `VerifiedExperienceContext` -> pure canonical Case
+and every-edge Reasoning causal/guard validation -> deterministic ranking and
+current evaluation -> independent decision/receipt validation -> fresh-context
+final admission. [Integration section 11.1](./integration.md#111-binding-first-api-and-dependency-order)
+owns the exact API, private registration and binding-first phase order. This is validation data flow,
+not runtime topology or a new workflow diagram.
+
+There is no runtime event broker, new task store, protocol hop or second CLI.
+An evaluator traversal token is a proof-local symbol, not a dispatched request
+or a durable invocation ID. Source inspection can validate the declared
+mechanism; it cannot establish that its runtime condition was observed.
+
+### 12.3 Selected Structure
+
+The exact union and field ownership are in [data-model.md section 18](./data-model.md#18-proposed-event-aware-case-contract).
+The original synchronous action arm remains a legitimate atomic
+activation/response pair. It is not reinterpreted as a deferred operation.
+Triggered arms separately express action start, completion bound to that
+start, and an external lifecycle/publication event. Mixing arms is invalid.
+No completion owns an action tuple or may dispatch another effect.
+
+Every path reaching a completion must carry the live token of its named
+initiator with the same identity binding. The completion consumes that token.
+A repeated activation after settlement creates a fresh token and incurs its
+own cost; a duplicate while live is invalid. Identity is not inferred from
+control label, conversation alone, graph reachability or a newer resource.
+Settings facts and request liveness remain separate dimensions of the visible
+state, including when newer OS facts win before an older request finishes.
+Publication is source-backed captured-epoch equality, not an invented response
+revision. Authorize capture advances the current fence, its equal-current
+reply publishes without advancing it, and a successful background publication
+advances the fence and supersedes live captures. A superseded completion
+settles only its same-generation occurrence and retains current facts.
+Foreign generation never publishes or settles a successor.
+
+Every behavior edge in a Case-bound event-aware Reasoning graph maps to one
+canonical transition, including synchronous actions. A global endpoint map
+preserves canonical state/identity/pending/outcome lineage through joins.
+Unmapped old-shaped Retry shortcuts cannot bypass a canonical async lifecycle.
+The same Case-bound result has a closed per-Journey root arm with an exact
+inventory of all original Case Journeys and actual entry states. Each root
+initializes independent empty live/guard slots and expands only its canonical
+Journey. No aggregate action, combined user Journey, synthetic entry/link or
+cross-Journey behavior/recovery is added. Total state/transition/outcome
+coverage precedes global ordering and whole-Case admission.
+Synchronous-only packages retain their exact original arm and standalone
+validation behavior; they do not acquire an implicit Case binding.
+
+### 12.4 Bounds, Failure And Quality
+
+The verifier explores `(state, live-start set, guardEnvironment)`
+configurations, not arbitrary user histories. Source-backed capture slots
+have finite absent/equal-current/superseded/foreign-generation classes; capture,
+advance, retain and generation-end updates follow the original owner.
+Outcome applicability is evaluated in that environment, so contradictory
+freshness branches never count as valid routes. Event-aware graphs are
+limited to 256 states, 1024 transitions, 16 start definitions, eight
+simultaneously live starts and 65,536
+reachable configurations. Exceeding a limit is a structured non-admitting
+graph error, never truncation or a successful prefix. The configuration bound
+includes guard valuations and source-only capture/update closure across
+**all** roots. State/transition/start-definition budgets also cover the total
+result, never separately multiplied components. Eight live starts is the
+maximum per reachable configuration. These are
+proposal implementation budgets, not new product limits or evidence thresholds.
+
+Selected success paths remain contiguous and acyclic and settle every started
+operation. Supporting recovery may revisit a visible unknown state after a
+completion, then activate Retry again. Event-only cycles are permitted only
+for contract-declared recurring publication/lifecycle observation; they cannot
+consume a missing token, repeat a completion, perform an effect, or manufacture
+success. The verifier proves possible legal outcomes and complete branches,
+not eventual network response or OS scheduling fairness.
+Each actual entry has zero path distance without a fabricated edge. The
+validated union of states is ordered by minimum own-root activation/phase
+distance then existing explicit/source/ASCII ties, with one global ordinal
+and candidate ledger. This ordering introduces no Journey weight, runtime
+chronology or cross-root path. Original authority/`requiredFor` remain one
+whole-Case boundary, not independent admission of clean components.
+
+Existing EDX-G01/G02/G03/G04/G05 cover the corrected contracts, graph/cost
+regressions, positive/negative/boundary fixtures, thin consumers and known
+failure detection. EDX-G06 protects comparative integration without changing
+its independent observation contract. Required challenges are enumerated in
+[integration.md section 11](./integration.md#11-proposed-event-binding-integration).
+Code, source tests, visible samples and original authority evidence are
+different gates. No source-only check clears full149's authority or native
+`UNPROVEN` cells.
+
+### 12.5 Consequences
+
+The design removes the false choice between duplicating an action and hiding
+pending. It also increases validation work: topology alone is insufficient,
+source contracts and causal tokens must agree, and all direct consumers need
+arm-aware handling. Bounded configuration exploration can reject a graph that
+is too complex to prove. Such rejection remains explicit; it does not justify
+dropping a required branch or widening limits merely to admit PR7.
+
+The IO context owner and pure consumers must change together: no ranking
+before binding, context-free nested revalidation, validator/SourceFence import
+cycle or ambient current Case. Historical addressed integrity is separate
+from current reevaluation; drift only makes the latter unproven.
+Synchronous cases keep their existing serialized shape and meanings. One
+closed evaluator handles every arm; there is no fallback evaluator, alias,
+compatibility mode or bulk rewrite of immutable fixtures.
+
+### 12.6 Source-Model Correction
+
+**Status: accepted architecture amendment, 2026-12-10.**
+The same original independent reviewer accepted ready digest `537795fb...`
+and the separately bound immediate-handler analysis. Original acceptance and
+frozen expectations remain unchanged; implementation review is separate.
+
+Two verified source facts require a narrower separation of inputs and state:
+
+| Claim | Class | Source | Consequence |
+| --- | --- | --- | --- |
+| Reconcile captures both task and permission fences; they guard different updates | verified_fact | `computerUseControl.ts:141-160` | A single captured channel cannot honestly represent the complete read |
+| Authorize errors are current-only diagnostics with no facts publication/epoch increment | verified_fact | `computerUseControl.ts:255-282` | `none` must support the actual equality guard, not imply an unguarded stale error |
+| A pending read may deliver after Authorize settles | inference | Await at `:146`, independent permission action at `:255-282` | Raw payload class must resolve to the current context's exact presentation |
+| Independent channel arrays and explicit raw-to-presentation mapping | accepted_decision | [data model section 19](./data-model.md#19-delivery-and-independent-fence-correction) | One bounded model, no singular decoder or relaxed target comparison |
+
+The source remains with its existing client owner. Experience only validates
+its representation. Capture belongs to one read, even with two fences;
+external delivery retires only that read, and completion settles only its
+initiating occurrence. Task and permission advances affect independent capture
+relations. No error is called permission publication and no delivery creates
+a new action or synthetic control.
+
+Raw results are finite contract inputs. The current source state and actual
+captured relations select one literal presentation outcome. Missing or
+ambiguous raw projection rejects; every required state and edge remains in
+the whole Case. This increases authored branch detail but avoids inventing
+payloads from outgoing graph labels. Limits, root independence, all-path
+completion checks, exact authority evidence and source-first API order stay
+unchanged.
+
+Verification challenges delayed pending-to-settled reads, fresh and
+stale diagnostics, the three source-possible incoming pairs and unsupported
+converse, absent/duplicate
+raw projection, and duplicate channel advances. Acceptance does not imply
+full149 readiness. The capture-free task-status handler advances only at its
+atomic matched delivery, not an interleavable read initiation. The same event
+fields and every live consumer integrate atomically; no singular path remains.

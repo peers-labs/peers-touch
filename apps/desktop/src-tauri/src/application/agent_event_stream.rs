@@ -58,6 +58,7 @@ pub fn stream(
     agent_id: &str,
     task_id: Option<&str>,
     after_event_seq: i64,
+    directory: bool,
     token: &str,
     cancellation: CancellationToken,
 ) -> Result<(), String> {
@@ -65,7 +66,9 @@ pub fn stream(
         "agent_id": agent_id,
         "after_event_seq": after_event_seq.max(0),
     });
-    if let Some(task_id) = task_id.map(str::trim).filter(|value| !value.is_empty()) {
+    if directory {
+        body["directory"] = json!(true);
+    } else if let Some(task_id) = task_id.map(str::trim).filter(|value| !value.is_empty()) {
         body["task_id"] = json!(task_id);
     }
     let mut headers = HeaderMap::new();

@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from tooling.acceptance.core import BlockedError, EnvironmentContract, GateError
 from tooling.acceptance.core._paths import ENVIRONMENTS_DIR, REPO_ROOT
+from tooling.acceptance.gates.chat.mixed_native_runtime import MixedNativeRuntime
 from tooling.acceptance.gates.mobile.simulator_harness_contract import (
     SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS,
     SOCIAL_SAME_STATION_MIXED_GATE_ID,
@@ -121,7 +122,7 @@ class SameStationSocialContractTest(unittest.TestCase):
 
 
 class SameStationSocialActionTest(unittest.TestCase):
-    def test_retained_actor_backup_is_not_replaced_by_disposable_desktop(self):
+    def test_both_recovery_pools_are_prepared_before_publication(self):
         gate = object.__new__(Gate)
         runtime = SameStationSocialContractTest().runtime()
         runtime.start_client = Mock()
@@ -132,15 +133,19 @@ class SameStationSocialActionTest(unittest.TestCase):
         gate.ledger = Mock()
         gate.report = SimpleNamespace(runtime={}, add_actor=Mock())
         gate.save_app_log = Mock()
-        gate._prepare_desktop_private_keys = Mock(
-            side_effect=AssertionError("retained backup must not be replaced"),
-        )
+        preparation = Mock()
+        gate._prepare_desktop_private_keys = preparation.desktop
         gate._wait_for_mobile_private_prekeys = Mock(
             side_effect=GateError("receiver preparation boundary"),
         )
+        preparation.attach_mock(gate._wait_for_mobile_private_prekeys, "mobile")
         with self.assertRaisesRegex(GateError, "receiver preparation boundary"):
             gate.run()
-        gate._prepare_desktop_private_keys.assert_not_called()
+        self.assertEqual(
+            preparation.mock_calls,
+            [unittest.mock.call.desktop("desktop-alice"),
+             unittest.mock.call.mobile("sim-ios-peer")],
+        )
         gate._wait_for_mobile_private_prekeys.assert_called_once_with("sim-ios-peer")
         runtime.cleanup.assert_called_once()
 
@@ -222,6 +227,38 @@ class SameStationSocialActionTest(unittest.TestCase):
         with self.assertRaisesRegex(GateError, "recipients ready"):
             gate.publish_desktop_via_ui("desktop-alice", "native input", ui)
         self.assertEqual(ui.click.call_count, 2)
+
+    def test_desktop_publication_reports_terminal_prepare_and_submit_refusals(self):
+        for state in (
+            "PRIVATE_UNSUPPORTED", "RECIPIENT_KEY_UNAVAILABLE",
+            "AUDIENCE_TOO_LARGE", "PUBLISH_FAILED",
+        ):
+            for phase in ("prepare", "submit"):
+                with self.subTest(state=state, phase=phase):
+                    gate, _, ui = self.desktop_publication()
+                    gate.runtime.wait_until = lambda predicate, description, **_: (
+                        MixedNativeRuntime.wait_until(
+                            predicate, description, timeout_seconds=0.05,
+                        )
+                    )
+                    refused = {"publishState": state, "publishErrorCode": "SOCIAL_PRIVATE_TEST_REFUSAL"}
+                    gate._desktop_moments_action.side_effect = (
+                        [{"present": True}, refused] if phase == "prepare"
+                        else [{"present": True}, {"publishState": "READY_PRIVATE"}, refused]
+                    )
+                    with self.assertRaises(GateError) as error:
+                        gate.publish_desktop_via_ui("desktop-alice", "native input", ui)
+                    self.assertEqual(
+                        str(error.exception),
+                        f"Desktop FRIENDS publication rejected: state={state}, "
+                        "code=SOCIAL_PRIVATE_TEST_REFUSAL",
+                    )
+                    self.assertEqual(ui.click.call_count, 2 if phase == "prepare" else 3)
+                    self.assertEqual(
+                        [call.args[1] for call in gate._desktop_moments_action.call_args_list],
+                        ["stageFriendsDraft", "snapshot"] if phase == "prepare"
+                        else ["stageFriendsDraft", "snapshot", "snapshot"],
+                    )
 
     def test_ios_reaction_needs_exact_remote_count_and_visible_native_count(self):
         gate = object.__new__(Gate)
