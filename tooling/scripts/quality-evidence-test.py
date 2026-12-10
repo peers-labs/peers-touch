@@ -40,7 +40,7 @@ def script_command(path: Path, *args: str) -> list[str]:
 
 
 def prepare_vendor_classifier(root: Path) -> None:
-    relative = Path("tooling/skills/pt-code-structure-review/scripts/structure-signals.mjs")
+    relative = Path("tooling/skills/quality/pt-code-structure-review/scripts/structure-signals.mjs")
     target = root / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(SCRIPT.parents[2] / relative, target)

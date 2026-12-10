@@ -232,7 +232,7 @@ func TestNativeHookInstalledLocationRecoveryReachesOriginalSession(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer channel.Close()
+	defer channel.Close(context.Background())
 	project := t.TempDir()
 	request := nativeLocationTestRequest()
 	request.Task.Command = []string{filepath.Base(binary)}

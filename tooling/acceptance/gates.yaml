@@ -792,7 +792,7 @@
       "description": "Validate transaction-owned provider denial routing, GitHub verified-primary email normalization, provider-scoped no-email identity, and Station actor-binding conflict behavior."
     },
     "oauth2-client-vercel-publication": {
-      "command": "sh -c 'cd apps/oauth2-client && go test ./... && cd ../.. && python3 -m unittest discover -s tooling/skills/pt-oauth2-client-2-vercel/tests -p \"test_*.py\" && python3 tooling/skills/pt-oauth2-client-2-vercel/scripts/verify_deployment.py --self-test'",
+      "command": "sh -c 'cd apps/oauth2-client && go test ./... && cd ../.. && python3 -m unittest discover -s tooling/skills/delivery/pt-oauth2-client-2-vercel/tests -p \"test_*.py\" && python3 tooling/skills/delivery/pt-oauth2-client-2-vercel/scripts/verify_deployment.py --self-test'",
       "timeout_seconds": 600,
       "environment": "local",
       "tier": "ci-cheap",

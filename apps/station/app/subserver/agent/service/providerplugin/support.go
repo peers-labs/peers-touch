@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	model "github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 )
 
@@ -34,7 +36,10 @@ type Handle interface {
 	PluginVersion() string
 	PluginKind() string
 	Exited() <-chan struct{}
-	Close() error
+	// Close stops the process and releases its projections. The context carries
+	// caller values; implementations keep a bounded independent shutdown
+	// budget so a canceled request cannot abandon process cleanup.
+	Close(ctx context.Context) error
 	// DetachProjections removes adapter/catalog registrations without stopping
 	// the process (used during hot swap and crash restart).
 	DetachProjections()
@@ -253,8 +258,8 @@ func (r *JobRegistry) Get(jobID string) (*model.ProviderPluginInstallJob, bool) 
 	if !ok {
 		return nil, false
 	}
-	cp := *job
-	return &cp, true
+	// Clone the proto message instead of value-copying its internal mutex.
+	return proto.Clone(job).(*model.ProviderPluginInstallJob), true
 }
 
 func (r *JobRegistry) evictLocked() {

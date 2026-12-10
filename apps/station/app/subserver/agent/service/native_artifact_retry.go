@@ -206,7 +206,7 @@ func (s *TurnService) RetryNativeArtifactCapture(ctx context.Context, actor stri
 	if err != nil {
 		return nil, err
 	}
-	if cli.ValidateNativeOutputSnapshots(captured) != nil ||
+	if cli.ValidateNativeOutputSnapshots(ctx, captured) != nil ||
 		cli.ValidateNativeRecaptureMetadata(retry.activity.NativeItem, captured) != nil {
 		return nil, toolObservationError("original native recapture bytes or source changed")
 	}

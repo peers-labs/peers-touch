@@ -99,7 +99,9 @@ func (m *Manager) executeNative(
 		return cli.ConsumeNativeTaskOutput(execCtx, &native, stdout, func(eventCtx context.Context, events io.Reader) error {
 			var consumeErr error
 			result, consumeErr = consumeRuntimeEvents(eventCtx, events, request.SessionID, resuming, false,
-				func(line string) (normalizedEvent, error) { return normalizeNativeEvent(adapter, line) },
+				func(line string) (normalizedEvent, error) {
+					return normalizeNativeEvent(eventCtx, adapter, line)
+				},
 				deltaSink, sessionSink, activitySink)
 			return consumeErr
 		})

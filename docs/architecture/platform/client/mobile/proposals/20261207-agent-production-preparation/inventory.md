@@ -7,7 +7,7 @@
 
 路径均相对仓库根。下列 `verified_fact` 指源码中已观察到的行为或结构，
 不表示端到端能力已经运行通过。HEAD 不包含当前未提交原型内容；
-[源码记录](file:///home/shuxian/peers-some/peers-agent/deliverables/mobile-agent-landing-preparation-20261207/source-evidence.json)
+[源码记录](file://$HOME/peers-some/peers-agent/deliverables/mobile-agent-landing-preparation-20261207/source-evidence.json)
 保存相关文件摘要及工作树状态。
 
 ## 源码事实

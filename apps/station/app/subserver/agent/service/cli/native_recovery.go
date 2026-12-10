@@ -318,7 +318,7 @@ func RecoverNativeInvocation(ctx context.Context, home string, ticket *NativeRec
 				return errors.New("native recovery original daemon executable changed")
 			}
 			stopEnvironment := append(append([]string{}, record.Environment...), nativeRecoveryMarker+"="+ticket.ID)
-			if err := stopTraeDaemon(record.Program, home, stopEnvironment); err != nil {
+			if err := stopTraeDaemon(ctx, record.Program, home, stopEnvironment); err != nil {
 				return err
 			}
 			// The native stop command and detached descendants must also join.

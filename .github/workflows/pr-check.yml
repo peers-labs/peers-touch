@@ -39,7 +39,7 @@ jobs:
       - name: Check new Go resource issues
         uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.1.6
+          version: v2.16.0
           working-directory: ${{ matrix.module }}
           args: >-
             --config=${{ github.workspace }}/.golangci-resource.yml

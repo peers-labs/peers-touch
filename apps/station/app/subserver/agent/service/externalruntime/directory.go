@@ -21,7 +21,7 @@ type PluginDirectory struct {
 	Client     *runtimev1.Client
 	Descriptor *runtimev1.DescribeResponse
 	Request    *runtimev1.ListNativeModelsRequest
-	Abort      func() error
+	Abort      func(context.Context) error
 }
 
 // Account resources stay under the original owner/record/target. The actor
@@ -97,7 +97,7 @@ func (m *Manager) DiscoverNativeModels(ctx context.Context, req DirectoryRequest
 	result, err := task.Client.ListNativeModels(ctx, task.Descriptor, wire)
 	if err != nil {
 		if errors.Is(err, runtimev1.ErrCancellationUnconfirmed) {
-			if task.Abort == nil || task.Abort() != nil {
+			if task.Abort == nil || task.Abort(ctx) != nil {
 				canRelease = false
 				return nil, &ExecutionError{Kind: FailureCleanup}
 			}

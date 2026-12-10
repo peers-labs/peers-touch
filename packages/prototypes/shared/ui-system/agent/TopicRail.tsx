@@ -1,4 +1,5 @@
 import { AgentTopicRail } from '@peers-touch/ui-composite';
+import { compareAgentTaskPlacement } from '@peers-touch/client-chat-core/agent-task-placement';
 import { makeTranslate, usePrefs } from '../prefs';
 import type { TopicRecord } from './types';
 
@@ -24,6 +25,7 @@ export function TopicRail({
       createdAt: topic.createdAt ?? topic.updatedAt, sortOrder: topic.sortOrder,
     }))}
     t={(key, vars) => t(key as Parameters<typeof t>[0], vars)}
+    comparePlacement={compareAgentTaskPlacement}
     selectedTopicId={selectedTopicId} collapsed={collapsed} fullWidth={fullWidth}
     onToggle={onToggle} onSelect={onSelect} onNewTopic={onNewTopic}
     onRename={onRename} onPin={onPin} onDelete={onDelete}

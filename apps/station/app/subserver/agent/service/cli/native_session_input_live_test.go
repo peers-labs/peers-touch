@@ -295,7 +295,7 @@ func TestNativeReviewInstalledToolExposureAndHistorySeparation(t *testing.T) {
 			} else {
 				launch, _, err := NewExecutor().PrepareNativeTask(channel.Context(), request, home)
 				if err != nil {
-					_ = channel.Close()
+					_ = channel.Close(context.Background())
 					t.Fatal(err)
 				}
 				launch.Command = append(launch.Command, modelArgs...)
@@ -304,7 +304,7 @@ func TestNativeReviewInstalledToolExposureAndHistorySeparation(t *testing.T) {
 						func(_ context.Context, events io.Reader) error { _, err := io.Copy(&output, events); return err })
 				})
 			}
-			closeErr := channel.Close()
+			closeErr := channel.Close(context.Background())
 			mu.Lock()
 			defer mu.Unlock()
 			wantCalls, wantModels := 2, 3

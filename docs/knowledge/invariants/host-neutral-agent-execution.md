@@ -6,11 +6,11 @@ owns:
   - AGENTS.md
   - docs/global/workflow.md
   - docs/architecture/engineering/development-workflow/
-  - tooling/skills/pt-goal-orchestrator/
-  - tooling/skills/pt-dev-runtime-handoff/
-  - tooling/skills/pt-trae-host-adapter/
-  - tooling/skills/pt-cursor-host-adapter/
-  - tooling/skills/pt-codex-host-adapter/
+  - tooling/skills/workflow/pt-goal-orchestrator/
+  - tooling/skills/runtime/pt-dev-runtime-handoff/
+  - tooling/skills/hosts/pt-trae-host-adapter/
+  - tooling/skills/hosts/pt-cursor-host-adapter/
+  - tooling/skills/hosts/pt-codex-host-adapter/
 referenced-by:
   - docs/architecture/engineering/development-workflow/decisions.md
 related:

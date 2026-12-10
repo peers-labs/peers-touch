@@ -75,11 +75,11 @@ export const ALLOWED_NEGATIVE_REFERENCES = [
   'tooling/scripts/local-dev/development-flow-residue.mjs',
   'tooling/scripts/local-dev/development-flow-residue.test.mjs',
   'tooling/scripts/review/skill-check.sh',
-  'tooling/skills/pt-completion-auditor/SKILL.md',
-  'tooling/skills/pt-context-anchor/SKILL.md',
-  'tooling/skills/pt-dev-workflow/SKILL.md',
-  'tooling/skills/pt-execution-plan-guardian/SKILL.md',
-  'tooling/skills/pt-plan-and-document/SKILL.md',
+  'tooling/skills/quality/pt-completion-auditor/SKILL.md',
+  'tooling/skills/workflow/pt-context-anchor/SKILL.md',
+  'tooling/skills/workflow/pt-dev-workflow/SKILL.md',
+  'tooling/skills/workflow/pt-execution-plan-guardian/SKILL.md',
+  'tooling/skills/workflow/pt-plan-and-document/SKILL.md',
 ];
 
 const RETIRED_TOKENS = [

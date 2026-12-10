@@ -60,7 +60,7 @@ func loadIndependentProvider(t *testing.T, binary, version string) *ProviderPlug
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = plugin.Close() })
+	t.Cleanup(func() { _ = plugin.Close(context.Background()) })
 	return plugin
 }
 
@@ -308,7 +308,7 @@ func TestProviderPluginLoadRollbackAndVersion(t *testing.T) {
 	if _, _, ok := snapshots.Models(record); !ok {
 		t.Fatal("model snapshot was not stored")
 	}
-	_ = plugin.Close()
+	_ = plugin.Close(context.Background())
 	if ProviderRuntimeAdvertised("http", "plugin:external-test") {
 		t.Fatal("unloaded plugin remains admitted")
 	}
@@ -360,7 +360,7 @@ func testProviderPluginMinimalHTTP(t *testing.T, sink ProviderDeltaSink) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer plugin.Close()
+	defer plugin.Close(context.Background())
 	management := NewProviderManagementService(NewProviderConfigService(), NewModelConfigService(),
 		NewCredentialConfigService(), NewRuntimeModelCatalog(), nil, nil)
 	projection, err := management.project(context.Background(), StationProviderOwner(), catalog.Find("external-test"), nil)

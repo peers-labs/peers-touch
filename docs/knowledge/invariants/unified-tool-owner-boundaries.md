@@ -11,7 +11,6 @@ owns:
   - apps/mobile/src-tauri/src/social/public_feed
   - apps/mobile/src-tauri/src/runtime/agent_capability/
   - apps/desktop/src-tauri/src/application/desktop_executor_worker/
-  - apps/desktop/src-tauri/src/application/desktop_executor_worker/fenced_executor.rs
   - apps/desktop/src-tauri/src/application/desktop_executor_worker/local_executor.rs
   - apps/desktop/src-tauri/src/application/desktop_executor_worker/supervisor.rs
   - apps/desktop/src-tauri/src/application/computer_use/

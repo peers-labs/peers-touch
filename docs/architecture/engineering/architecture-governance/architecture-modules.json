@@ -23,6 +23,7 @@
     "docs/architecture/domains/agent/modules",
     "docs/architecture/domains/agent/task-workbench",
     "docs/architecture/domains/agent/scheduled-session-wake",
+    "docs/architecture/domains/agent/provider-plugin-lifecycle",
     "docs/architecture/domains/identity/device-login-approval",
     "docs/architecture/domains/applets/atelier",
     "docs/architecture/domains/chat/calling/prototype",
@@ -34,6 +35,7 @@
     "docs/architecture/domains/social/federation",
     "docs/architecture/domains/social/runtime",
     "docs/architecture/engineering/api-governance",
+    "docs/architecture/engineering/material-atlas",
     "docs/architecture/engineering/prototypes",
     "docs/architecture/engineering/quality",
     "docs/architecture/engineering/toolchain",
@@ -353,9 +355,9 @@
         "tooling/scripts/plan/planctl.test.mjs",
         "tooling/scripts/review/knowledge-match.sh",
         "tooling/scripts/review/skill-check.sh",
-        "tooling/skills/pt-architecture-design-methodology",
-        "tooling/skills/pt-github-review",
-        "tooling/skills/pt-plan-and-document"
+        "tooling/skills/design/pt-architecture-design-methodology",
+        "tooling/skills/quality/pt-github-review",
+        "tooling/skills/workflow/pt-plan-and-document"
       ],
       "capabilities": [
         {
@@ -523,15 +525,15 @@
         "tooling/scripts/local-dev/worktree-observation-store.test.mjs",
         "tooling/scripts/local-dev/worktree-observe.mjs",
         "tooling/scripts/plan/planctl.mjs",
-        "tooling/skills/pt-acceptance-gap-detector",
-        "tooling/skills/pt-agent-development",
-        "tooling/skills/pt-architecture-execution-methodology",
-        "tooling/skills/pt-completion-auditor",
-        "tooling/skills/pt-context-anchor",
-        "tooling/skills/pt-dev-runtime-handoff",
-        "tooling/skills/pt-dev-workflow",
-        "tooling/skills/pt-execution-plan-guardian",
-        "tooling/skills/pt-goal-orchestrator"
+        "tooling/skills/acceptance/pt-acceptance-gap-detector",
+        "tooling/skills/modules/pt-agent-development",
+        "tooling/skills/design/pt-architecture-execution-methodology",
+        "tooling/skills/quality/pt-completion-auditor",
+        "tooling/skills/workflow/pt-context-anchor",
+        "tooling/skills/runtime/pt-dev-runtime-handoff",
+        "tooling/skills/workflow/pt-dev-workflow",
+        "tooling/skills/workflow/pt-execution-plan-guardian",
+        "tooling/skills/workflow/pt-goal-orchestrator"
       ],
       "capabilities": [],
       "externalCapabilityRegistries": []
@@ -2224,9 +2226,9 @@
         "docs/client/common/interaction-design-methodology.md",
         "docs/client/common/ui-identity/grammar-bindings.json",
         "tooling/scripts/experience-design",
-        "tooling/skills/pt-product-design-methodology",
-        "tooling/skills/pt-prototype-design",
-        "tooling/skills/pt-quality-check"
+        "tooling/skills/design/pt-product-design-methodology",
+        "tooling/skills/design/pt-prototype-design",
+        "tooling/skills/quality/pt-quality-check"
       ],
       "capabilities": [
         {
@@ -2239,9 +2241,9 @@
             "tooling/scripts/experience-design"
           ],
           "consumers": [
-            "tooling/skills/pt-product-design-methodology/SKILL.md",
-            "tooling/skills/pt-prototype-design/SKILL.md",
-            "tooling/skills/pt-quality-check/SKILL.md"
+            "tooling/skills/design/pt-product-design-methodology/SKILL.md",
+            "tooling/skills/design/pt-prototype-design/SKILL.md",
+            "tooling/skills/quality/pt-quality-check/SKILL.md"
           ],
           "allowedDependencies": [
             "node.crypto",
@@ -2263,9 +2265,9 @@
             "tooling/scripts/experience-design"
           ],
           "consumers": [
-            "tooling/skills/pt-product-design-methodology/SKILL.md",
-            "tooling/skills/pt-prototype-design/SKILL.md",
-            "tooling/skills/pt-quality-check/SKILL.md"
+            "tooling/skills/design/pt-product-design-methodology/SKILL.md",
+            "tooling/skills/design/pt-prototype-design/SKILL.md",
+            "tooling/skills/quality/pt-quality-check/SKILL.md"
           ],
           "allowedDependencies": [
             "node.crypto",

@@ -232,7 +232,7 @@ func (c *Catalog) Enable(ctx context.Context, id string) (PluginView, error) {
 }
 
 // Disable stops the process and marks the record disabled.
-func (c *Catalog) Disable(_ context.Context, id string) (PluginView, error) {
+func (c *Catalog) Disable(ctx context.Context, id string) (PluginView, error) {
 	c.lifecycleMu.Lock()
 	defer c.lifecycleMu.Unlock()
 	c.mu.Lock()
@@ -247,7 +247,7 @@ func (c *Catalog) Disable(_ context.Context, id string) (PluginView, error) {
 		}
 		return c.Get(id)
 	}
-	if err := state.Stop(); err != nil {
+	if err := state.Stop(ctx); err != nil {
 		return PluginView{}, fmt.Errorf("stop plugin: %w", err)
 	}
 	exitAt := time.Now().UTC()

@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { ActionGroup, Avatar, BottomSheet, Button, CopyButton, DownloadButton, Field, FieldFrame, geometry, Icon, IconButton, Markdown, ScrollArea, Segmented, TerminalSurface, TextArea, TextField } from '@peers-touch/ui';
 import { ConversationList } from '../conversation-list/ConversationList';
+import type { CompositeTranslate } from '../i18n';
 import type { MobileAgentAction, MobileAgentModel } from './mobile-agent.types';
 import { resourceSource } from './MobileAgentPages';
 import { MobileAgentMessageActions } from './MobileAgentMessageActions';
@@ -15,63 +16,64 @@ interface Props {
   model: MobileAgentModel;
   dispatch: (action: MobileAgentAction) => void;
   modelPicker: ReactNode;
+  t: CompositeTranslate;
   returnFocus?: () => HTMLElement | null;
 }
-export function MobileAgentLayers({ model, dispatch, modelPicker, returnFocus }: Props) {
+export function MobileAgentLayers({ model, dispatch, modelPicker, returnFocus, t }: Props) {
   const managementHintId = useId();
   const { overlay } = model;
   const agent = model.agents.find(item => item.id === model.agentId && mobileAgentVisible(item, model.actor.id));
   const topic = agent ? model.topics.find(item => item.id === model.topicId && item.agentId === agent.id) : undefined;
   const busy = topic?.turns.some(turn => ['running', 'waiting-device', 'stopping', 'approval', 'clarification'].includes(turn.phase));
-  const mutationReason = model.offline ? '当前离线。恢复连接后再提交。' : model.confirming ? '先确认原请求是否已提交。' : '';
+  const mutationReason = model.offline ? t('mobile.agent.ui.reason.offlineSubmit') : model.confirming ? t('mobile.agent.ui.reason.confirmRequestFirst') : '';
   const disable = (reason: string) => reason ? { kind: 'disabled' as const, reason } : undefined;
   const close = () => dispatch({ type: 'back' });
   const managementTarget = overlay.kind === 'management'
     ? model.agents.find(item => item.id === overlay.target)?.name || model.tasks.find(item => item.id === overlay.target)?.title
     : undefined;
-  const title = overlay.kind === 'approval' ? '允许这次操作？'
-      : overlay.kind === 'artifact' ? '成果预览' : overlay.kind === 'ai' ? '账号 AI 设置'
-        : overlay.kind === 'rename' ? '修改话题名称' : overlay.kind === 'delete-topic' ? '删除这个话题？'
-          : overlay.kind === 'task' ? '提醒安排' : overlay.kind === 'management'
-            ? managementTarget ? `调整「${managementTarget}」` : overlay.purpose === 'create' ? '创建助手' : '安排提醒'
-              : overlay.kind === 'resource' ? '资料预览' : overlay.kind === 'submitted-material' ? '已提交材料'
-                : overlay.kind === 'new-task' ? '新增 Task' : overlay.kind === 'new-agent' ? '新增 Agent'
-                  : overlay.kind === 'forward-message' ? '转发给 Agent' : overlay.kind === 'delete-message' ? '删除这条回答？'
-                    : overlay.kind === 'turn-details' ? '本轮工作过程'
-                      : overlay.kind === 'process-details' ? '操作详情' : '回答操作';
+  const title = overlay.kind === 'approval' ? t('mobile.agent.ui.layers.titleApproval')
+      : overlay.kind === 'artifact' ? t('mobile.agent.ui.layers.titleArtifact') : overlay.kind === 'ai' ? t('mobile.agent.ui.layers.titleAi')
+        : overlay.kind === 'rename' ? t('mobile.agent.ui.common.renameTopic') : overlay.kind === 'delete-topic' ? t('mobile.agent.ui.layers.titleDeleteTopic')
+          : overlay.kind === 'task' ? t('mobile.agent.ui.layers.titleTask') : overlay.kind === 'management'
+            ? managementTarget ? t('mobile.agent.ui.layers.managementAdjust', { target: managementTarget }) : overlay.purpose === 'create' ? t('mobile.agent.ui.layers.titleCreateAgent') : t('mobile.agent.ui.layers.titleScheduleReminder')
+              : overlay.kind === 'resource' ? t('mobile.agent.ui.layers.titleResource') : overlay.kind === 'submitted-material' ? t('mobile.agent.ui.pages.submittedMaterials')
+                : overlay.kind === 'new-task' ? t('mobile.agent.ui.common.newTask') : overlay.kind === 'new-agent' ? t('mobile.agent.ui.common.newAgent')
+                  : overlay.kind === 'forward-message' ? t('mobile.agent.ui.actions.forward') : overlay.kind === 'delete-message' ? t('mobile.agent.ui.layers.titleDeleteMessage')
+                    : overlay.kind === 'turn-details' ? t('mobile.agent.ui.layers.titleTurnDetails')
+                      : overlay.kind === 'process-details' ? t('mobile.agent.ui.layers.titleProcessDetails') : t('mobile.agent.ui.layers.titleMessageActions');
   let content: ReactNode;
   let heading: ReactNode;
   let footer: ReactNode;
   if (overlay.kind === 'new-task') {
     const agents = model.agents.filter(item => mobileAgentVisible(item, model.actor.id));
     content = <>
-      <p>选择一个 Agent，开始全新的会话。</p>
+      <p>{t('mobile.agent.ui.layers.newTaskHint')}</p>
       {mutationReason && <p role="status">{mutationReason}</p>}
-      <ConversationList items={agents} itemKey={item => item.id} label="选择 Agent" row={item => ({
+      <ConversationList items={agents} itemKey={item => item.id} label={t('mobile.agent.ui.layers.chooseAgent')} row={item => ({
         actionId: `agent.task.choose.${item.id}`, title: item.name, preview: item.description,
         avatar: <Avatar name={item.name} fallback={item.initial} {...geometry.avatar.catalog} />,
-        metadata: !item.enabled ? '已停用' : item.systemOwned ? '内置' : undefined,
-        availability: disable(mutationReason || (!item.enabled ? '该 Agent 已停用。请选择可用 Agent。' : '')),
+        metadata: !item.enabled ? t('mobile.agent.ui.common.disabled') : item.systemOwned ? t('mobile.agent.ui.common.builtIn') : undefined,
+        availability: disable(mutationReason || (!item.enabled ? t('mobile.agent.ui.reason.agentDisabledChoose') : '')),
         onOpen: () => dispatch({ type: 'start-task', agentId: item.id }),
       })} />
-      {!agents.some(item => item.enabled) && <p>当前没有可用 Agent。请先创建或启用一个 Agent。</p>}
+      {!agents.some(item => item.enabled) && <p>{t('mobile.agent.ui.layers.noAvailableAgents')}</p>}
     </>;
-    footer = <Button actionId="agent.task.cancel" label="取消" emphasis="quiet" density="compact" onActivate={close} />;
+    footer = <Button actionId="agent.task.cancel" label={t('mobile.agent.ui.common.cancel')} emphasis="quiet" density="compact" onActivate={close} />;
   } else if (overlay.kind === 'new-agent') {
     content = <>
-      <Field label="Agent 名称"><TextField aria-label="Agent 名称" value={model.newAgentName}
+      <Field label={t('mobile.agent.ui.layers.agentName')}><TextField aria-label={t('mobile.agent.ui.layers.agentName')} value={model.newAgentName}
         onValueChange={value => dispatch({ type: 'field', field: 'newAgentName', value })} /></Field>
-      <Field label="用途"><TextField aria-label="Agent 用途" value={model.newAgentDescription}
+      <Field label={t('mobile.agent.ui.layers.agentPurpose')}><TextField aria-label={t('mobile.agent.ui.layers.agentPurpose')} value={model.newAgentDescription}
         onValueChange={value => dispatch({ type: 'field', field: 'newAgentDescription', value })} /></Field>
-      <Field label="指令（可选）"><TextArea aria-label="Agent 指令" value={model.newAgentInstructions}
+      <Field label={t('mobile.agent.ui.layers.agentInstructions')}><TextArea aria-label={t('mobile.agent.ui.layers.agentInstructions')} value={model.newAgentInstructions}
         minimumRows={3} maximumRows={5} autoGrow
         onValueChange={value => dispatch({ type: 'field', field: 'newAgentInstructions', value })} /></Field>
       {mutationReason && <p role="status">{mutationReason}</p>}
       {model.error && <p role="alert">{model.error}</p>}
     </>;
-    footer = <><Button actionId="agent.new-agent.cancel" label="取消" emphasis="quiet" density="compact" onActivate={close} />
-        <Button actionId="agent.new-agent.save" label="创建" emphasis="primary" density="compact"
-          availability={disable(mutationReason || (!model.newAgentName.trim() || !model.newAgentDescription.trim() ? '请填写名称和用途。' : ''))}
+    footer = <><Button actionId="agent.new-agent.cancel" label={t('mobile.agent.ui.common.cancel')} emphasis="quiet" density="compact" onActivate={close} />
+        <Button actionId="agent.new-agent.save" label={t('mobile.agent.ui.common.create')} emphasis="primary" density="compact"
+          availability={disable(mutationReason || (!model.newAgentName.trim() || !model.newAgentDescription.trim() ? t('mobile.agent.ui.reason.namePurposeRequired') : ''))}
           onActivate={() => dispatch({ type: 'create-agent' })} /></>;
   } else if (overlay.kind === 'approval') {
     const turn = topic?.turns.find(item => item.id === overlay.turnId);
@@ -80,27 +82,27 @@ export function MobileAgentLayers({ model, dispatch, modelPicker, returnFocus }:
       || !approval || (overlay.toolCallId && overlay.toolCallId !== approval.toolCallId)
       || (overlay.selection && (overlay.selection.topicId !== topic?.id || overlay.selection.actorId !== model.actor.id
         || overlay.selection.generation !== model.actor.generation))
-      ? '这次操作已经处理，不能再次决定。'
-      : approval.reason || (approval.pending ? '正在确认原决定是否已提交。'
-        : turn.approvalExpired ? '确认已过期，请读取最新状态。' : ''));
+      ? t('mobile.agent.ui.layers.approvalHandled')
+      : approval.reason || (approval.pending ? t('mobile.agent.ui.reason.confirmDecisionFirst')
+        : turn.approvalExpired ? t('mobile.agent.ui.reason.decisionExpiredRead') : ''));
     content = <>
-      <section className="ptc-mobile-agent-layer-section"><h3>{approval?.title ?? '原操作暂不可用'}</h3>
-        <p>请核对具体参数。允许仅适用于本次操作。</p>
-        <dl><dt>执行端</dt><dd>{mobileAgentPlacementLabel(topic)}</dd></dl>
+      <section className="ptc-mobile-agent-layer-section"><h3>{approval?.title ?? t('mobile.agent.ui.layers.approvalTitleFallback')}</h3>
+        <p>{t('mobile.agent.ui.layers.approvalCheckParams')}</p>
+        <dl><dt>{t('mobile.agent.ui.layers.fieldExecutor')}</dt><dd>{mobileAgentPlacementLabel(topic)}</dd></dl>
         {topic?.continuation && !topic.continuation.placement.ready
-          && <p role="status">电脑尚未连接。允许后仍会等待原电脑，不会改到手机执行。</p>}</section>
-      <details className="ptc-mobile-agent-layer-section"><summary>查看具体操作</summary><pre>{approval?.arguments || '等待读取原参数。'}</pre></details>
+          && <p role="status">{t('mobile.agent.ui.layers.approvalPcOffline')}</p>}</section>
+      <details className="ptc-mobile-agent-layer-section"><summary>{t('mobile.agent.ui.layers.viewDetails')}</summary><pre>{approval?.arguments || t('mobile.agent.ui.layers.waitingArguments')}</pre></details>
       {reason && <p className="ptc-mobile-agent-reason" role="status">{reason}</p>}
-      <p className="ptc-mobile-agent-secondary">关闭后仍会等待确认。</p>
+      <p className="ptc-mobile-agent-secondary">{t('mobile.agent.ui.layers.closeStillWaiting')}</p>
     </>;
     footer = <>
-        <Button actionId="agent.approval.reject" label="拒绝" emphasis="quiet" density="compact" availability={disable(reason)}
+        <Button actionId="agent.approval.reject" label={t('mobile.agent.ui.common.reject')} emphasis="quiet" density="compact" availability={disable(reason)}
           onActivate={() => dispatch({ type: 'approval', turnId: overlay.turnId, toolCallId: overlay.toolCallId,
             topicId: topic?.id, actorId: model.actor.id, generation: model.actor.generation, allow: false })} />
         {turn?.approvalExpired
-          ? <Button actionId="agent.approval.renew" label="读取最新状态" emphasis="primary" density="compact"
+          ? <Button actionId="agent.approval.renew" label={t('mobile.agent.ui.layers.readLatestStatus')} emphasis="primary" density="compact"
             availability={disable(mutationReason)} onActivate={() => dispatch({ type: 'renew-approval' })} />
-          : <Button actionId="agent.approval.allow" label="允许一次" emphasis="primary" density="compact" availability={disable(reason)}
+          : <Button actionId="agent.approval.allow" label={t('mobile.agent.ui.layers.allowOnce')} emphasis="primary" density="compact" availability={disable(reason)}
             onActivate={() => dispatch({ type: 'approval', turnId: overlay.turnId, toolCallId: overlay.toolCallId,
               topicId: topic?.id, actorId: model.actor.id, generation: model.actor.generation, allow: true })} />}
     </>;
@@ -115,102 +117,102 @@ export function MobileAgentLayers({ model, dispatch, modelPicker, returnFocus }:
     if (artifact) {
       heading = <div className="ptc-mobile-agent-artifact-header">
         <strong className="ptc-mobile-agent-filename" title={artifact.name}>{artifact.name}</strong>
-        <Segmented label="成果版本" appearance="navigation" density="compact" scrollable value={artifact.version}
+        <Segmented label={t('mobile.agent.ui.layers.artifactVersions')} appearance="navigation" density="compact" scrollable value={artifact.version}
           options={versions.map(version => ({ value: version, label: `v${version}` }))}
           onValueChange={version => dispatch({ type: 'overlay', value: { kind: 'artifact', artifactId: artifact.id, version } })} />
       </div>;
       const native = artifact.native;
-      const outputReason = artifact.localOnly ? '手机尚未取得文件内容。'
-        : native && !native.canOutput ? native.reason || '请在原电脑下载此文件。'
-          : native?.busy ? '系统正在处理这份文件。' : model.offline && native ? '连接恢复后再读取这份成果。' : '';
-      footer = <ActionGroup label="成果操作" className="ptc-mobile-agent-artifact-actions">
-        {native ? <Button actionId="agent.artifact.download" label="下载" leading={<Icon iconId="download" />}
+      const outputReason = artifact.localOnly ? t('mobile.agent.ui.layers.artifactLocalOnly')
+        : native && !native.canOutput ? native.reason || t('mobile.agent.ui.layers.artifactDownloadOnPc')
+          : native?.busy ? t('mobile.agent.ui.layers.artifactBusy') : model.offline && native ? t('mobile.agent.ui.layers.artifactOffline') : '';
+      footer = <ActionGroup label={t('mobile.agent.ui.layers.artifactActions')} className="ptc-mobile-agent-artifact-actions">
+        {native ? <Button actionId="agent.artifact.download" label={t('mobile.agent.ui.common.download')} leading={<Icon iconId="download" />}
           emphasis="quiet" density="compact" availability={disable(outputReason)}
           onActivate={() => dispatch({ type: 'artifact-output', artifactId: artifact.id, version: artifact.version,
             operation: 'download', actorId: model.actor.id, generation: model.actor.generation })} />
           : <DownloadButton actionId="agent.artifact.download" source={artifact.href} filename={artifact.name}
-          appearance="control" label="下载" aria-label={`下载第 ${artifact.version} 版`}
+          appearance="control" label={t('mobile.agent.ui.common.download')} aria-label={t('mobile.agent.ui.layers.downloadVersionAria', { version: artifact.version })}
           availability={disable(outputReason)} />}
         <CopyButton key={`${artifact.id}:${artifact.version}`} actionId="agent.artifact.copy" text={artifact.content}
-          emphasis="quiet" density="compact" label="复制" copiedLabel="已复制"
-          availability={disable(artifact.localOnly ? '手机尚未取得文件内容。'
-            : native && (native.state !== 'ready' || native.binary) ? '此文件没有可复制的文字预览。' : '')} />
-        <Button actionId="agent.artifact.share" label="分享" leading={<Icon iconId="share-2" />}
-          emphasis="quiet" density="compact" availability={disable(native ? outputReason : '当前未接入系统分享，可下载或复制。')}
+          emphasis="quiet" density="compact" label={t('mobile.agent.ui.common.copy')} copiedLabel={t('mobile.agent.ui.common.copied')}
+          availability={disable(artifact.localOnly ? t('mobile.agent.ui.layers.artifactLocalOnly')
+            : native && (native.state !== 'ready' || native.binary) ? t('mobile.agent.ui.layers.noCopyableText') : '')} />
+        <Button actionId="agent.artifact.share" label={t('mobile.agent.ui.common.share')} leading={<Icon iconId="share-2" />}
+          emphasis="quiet" density="compact" availability={disable(native ? outputReason : t('mobile.agent.ui.layers.shareUnavailable'))}
           onActivate={() => dispatch({ type: 'artifact-output', artifactId: artifact.id, version: artifact.version,
             operation: 'share', actorId: model.actor.id, generation: model.actor.generation })} />
         {native?.sourceTurnId && model.topics.some(item => item.id === native.conversationId
-          && mobileAgentTopicVisible(item, model)) && <Button actionId="agent.artifact.origin" label="回到回答"
+          && mobileAgentTopicVisible(item, model)) && <Button actionId="agent.artifact.origin" label={t('mobile.agent.ui.layers.backToAnswer')}
           emphasis="quiet" density="compact" onActivate={() => dispatch({ type: 'open-topic',
             id: native.conversationId, turnId: native.sourceTurnId })} />}
       </ActionGroup>;
     }
     content = artifact ? <div className="ptc-mobile-agent-artifact-preview">{artifact.localOnly
-      ? <p>文件仅在该电脑，尚未可在手机读取。</p>
-        : artifact.native?.state === 'unread' || artifact.native?.state === 'loading' ? <p>正在读取所选版本…</p>
-          : artifact.native?.state === 'failed' ? <p>{artifact.native.reason || '读取失败。请关闭后重新选择。'}</p>
-            : artifact.native?.binary ? <p>此文件没有文字预览。可下载或通过系统分享读取原文件。</p>
+      ? <p>{t('mobile.agent.ui.layers.fileOnPcOnly')}</p>
+        : artifact.native?.state === 'unread' || artifact.native?.state === 'loading' ? <p>{t('mobile.agent.ui.layers.readingVersion')}</p>
+          : artifact.native?.state === 'failed' ? <p>{artifact.native.reason || t('mobile.agent.ui.layers.readFailed')}</p>
+            : artifact.native?.binary ? <p>{t('mobile.agent.ui.layers.binaryNoPreview')}</p>
               : <Markdown content={artifact.content} />}</div>
-      : <p>找不到这份成果。关闭后重新选择。</p>;
+      : <p>{t('mobile.agent.ui.layers.artifactNotFound')}</p>;
   } else if (overlay.kind === 'ai') {
     content = <>
-      <p>模型与授权属于当前账号，同一个账号的 Agent 共用目录。</p>
-      <section className="ptc-mobile-agent-layer-section"><h3>模型账号</h3><strong>火山方舟</strong>
-        <p>{model.modelsAvailable ? '已授权 · 模型目录可用' : '账号已授权，模型目录尚未就绪。'}</p>
+      <p>{t('mobile.agent.ui.layers.aiAccountSharing')}</p>
+      <section className="ptc-mobile-agent-layer-section"><h3>{t('mobile.agent.ui.layers.modelAccount')}</h3><strong>{t('mobile.agent.ui.layers.volcengineArk')}</strong>
+        <p>{model.modelsAvailable ? t('mobile.agent.ui.layers.modelCatalogReady') : t('mobile.agent.ui.layers.modelCatalogNotReady')}</p>
       </section>
-      {model.modelsAvailable && <section className="ptc-mobile-agent-layer-section"><h3>账号默认模型</h3>{modelPicker}
-        <p>话题可以选择自己的模型。修改默认值不改变已提交的工作。</p></section>}
+      {model.modelsAvailable && <section className="ptc-mobile-agent-layer-section"><h3>{t('mobile.agent.ui.layers.defaultModel')}</h3>{modelPicker}
+        <p>{t('mobile.agent.ui.layers.defaultModelHint')}</p></section>}
     </>;
-    footer = !model.modelsAvailable && <Button actionId="agent.ai.connect" label="同步模型" emphasis="primary" density="compact"
+    footer = !model.modelsAvailable && <Button actionId="agent.ai.connect" label={t('mobile.agent.ui.layers.syncModels')} emphasis="primary" density="compact"
       availability={disable(mutationReason)} onActivate={() => dispatch({ type: 'restore-models' })} />;
   } else if (overlay.kind === 'rename') {
-    content = <><Field label="话题名称"><TextField value={model.formName}
+    content = <><Field label={t('mobile.agent.ui.layers.topicName')}><TextField value={model.formName}
       onValueChange={value => dispatch({ type: 'field', field: 'formName', value })} /></Field>
     </>;
-    footer = <><Button actionId="agent.rename.cancel" label="取消" emphasis="quiet" density="compact" onActivate={close} />
-        <Button actionId="agent.rename.save" label="保存" emphasis="primary" density="compact"
-          availability={disable(mutationReason || (!model.formName.trim() ? '名称不能为空。' : ''))}
+    footer = <><Button actionId="agent.rename.cancel" label={t('mobile.agent.ui.common.cancel')} emphasis="quiet" density="compact" onActivate={close} />
+        <Button actionId="agent.rename.save" label={t('mobile.agent.ui.common.save')} emphasis="primary" density="compact"
+          availability={disable(mutationReason || (!model.formName.trim() ? t('mobile.agent.ui.reason.nameRequired') : ''))}
           onActivate={() => dispatch({ type: 'rename-topic' })} /></>;
   } else if (overlay.kind === 'delete-topic') {
-    const reason = mutationReason || (busy ? '还有活动工作，请先处理或停止。' : '');
+    const reason = mutationReason || (busy ? t('mobile.agent.ui.layers.busyDeleteReason') : '');
     content = <><strong>{topic?.title}</strong>
-      <p>将移除话题与对话记录。</p>
-      <p>成果和账号资料会保留，可从 Agent 目录的「我的成果」打开。</p>{reason && <p role="status">{reason}</p>}
+      <p>{t('mobile.agent.ui.layers.deleteTopicWillRemove')}</p>
+      <p>{t('mobile.agent.ui.layers.deleteTopicRetainHint')}</p>{reason && <p role="status">{reason}</p>}
     </>;
-    footer = <><Button actionId="agent.delete.cancel" label="取消" emphasis="quiet" density="compact" onActivate={close} />
-        <Button actionId="agent.delete.confirm" label="删除" tone="danger" emphasis="primary" density="compact" availability={disable(reason)}
+    footer = <><Button actionId="agent.delete.cancel" label={t('mobile.agent.ui.common.cancel')} emphasis="quiet" density="compact" onActivate={close} />
+        <Button actionId="agent.delete.confirm" label={t('mobile.agent.ui.common.delete')} tone="danger" emphasis="primary" density="compact" availability={disable(reason)}
           onActivate={() => dispatch({ type: 'delete-topic' })} /></>;
   } else if (overlay.kind === 'task') {
     const task = model.tasks.find(item => item.id === overlay.taskId && item.ownerId === model.actor.id);
-    content = <MobileAgentReminderDetail model={model} task={task} dispatch={dispatch} />;
+    content = <MobileAgentReminderDetail model={model} task={task} dispatch={dispatch} t={t} />;
     const readReason = model.reminderReadback && (model.reminderReadback.detail?.jobId !== task?.id
-      || model.reminderReadback.detail?.phase !== 'ready') ? '先读取这条提醒的最新状态。' : '';
-    footer = task && <Button actionId="agent.task.ask" label="调整" emphasis="primary" density="compact"
-      availability={disable(mutationReason || readReason || (task.status === 'cancelled' ? '提醒已取消。可回到对话创建新的提醒。' : ''))}
+      || model.reminderReadback.detail?.phase !== 'ready') ? t('mobile.agent.ui.layers.readReminderLatest') : '';
+    footer = task && <Button actionId="agent.task.ask" label={t('mobile.agent.ui.common.adjust')} emphasis="primary" density="compact"
+      availability={disable(mutationReason || readReason || (task.status === 'cancelled' ? t('mobile.agent.ui.layers.reminderCancelledAdjust') : ''))}
       onActivate={() => dispatch({ type: 'prepare-management', purpose: 'task', target: task.id })} />;
   } else if (overlay.kind === 'management') {
     content = <div className="ptc-mobile-agent-management-writing">
       <FieldFrame appearance="composer" className="ptc-mobile-agent-management-input">
-        <TextArea aria-label="交给小派的要求" aria-describedby={managementHintId}
-          placeholder={managementTarget ? '写下要调整的内容…' : overlay.purpose === 'create' ? '写下助手名称、用途和要求…' : '写下时间和要提醒的事情…'}
+        <TextArea aria-label={t('mobile.agent.ui.layers.managementAria')} aria-describedby={managementHintId}
+          placeholder={managementTarget ? t('mobile.agent.ui.layers.managementPlaceholderAdjust') : overlay.purpose === 'create' ? t('mobile.agent.ui.layers.managementPlaceholderCreate') : t('mobile.agent.ui.layers.managementPlaceholderReminder')}
           value={model.managementDraft} framing="embedded" density="comfortable"
           minimumRows={4} maximumRows={4} autoGrow
           onValueChange={value => dispatch({ type: 'field', field: 'managementDraft', value })} />
       </FieldFrame>
-      <p id={managementHintId}>小派会先给出改动预览，确认后再应用。</p>
+      <p id={managementHintId}>{t('mobile.agent.ui.layers.managementHint')}</p>
     </div>;
     footer = <>
-        <Button actionId="agent.management.cancel" label="取消" emphasis="quiet" density="compact" onActivate={close} />
-        <Button actionId="agent.management.continue" label="交给小派" emphasis="primary" density="compact"
-          availability={disable(mutationReason || (!model.managementDraft.trim() ? '先写下你的要求。' : ''))}
+        <Button actionId="agent.management.cancel" label={t('mobile.agent.ui.common.cancel')} emphasis="quiet" density="compact" onActivate={close} />
+        <Button actionId="agent.management.continue" label={t('mobile.agent.ui.layers.submitToPeer')} emphasis="primary" density="compact"
+          availability={disable(mutationReason || (!model.managementDraft.trim() ? t('mobile.agent.ui.reason.managementRequired') : ''))}
           onActivate={() => dispatch({ type: 'submit-management' })} />
     </>;
   } else if (overlay.kind === 'resource') {
     const resource = model.resources.find(item => item.id === overlay.resourceId
       && (item.ownerId === model.actor.id || item.grantedActorIds.includes(model.actor.id)));
     content = resource ? <>
-      <strong>{resource.label}</strong><p>{resourceSource(resource, model.actor.id)}</p><Markdown content={resource.content} />
-    </> : <p>这份资料已不可访问。</p>;
+      <strong>{resource.label}</strong><p>{resourceSource(resource, model.actor.id, t)}</p><Markdown content={resource.content} />
+    </> : <p>{t('mobile.agent.ui.layers.resourceUnavailable')}</p>;
   } else if (overlay.kind === 'submitted-material') {
     const source = model.topics.find(item => item.id === overlay.topicId
       && mobileAgentTopicVisible(item, model));
@@ -219,57 +221,57 @@ export function MobileAgentLayers({ model, dispatch, modelPicker, returnFocus }:
     const readable = file && (!file.resourceId || model.resources.some(item => item.id === file.resourceId
       && (item.ownerId === model.actor.id || item.grantedActorIds.includes(model.actor.id))));
     content = readable ? <>
-      <strong>{file.name}</strong><p>用于「{turn!.request}」 · 提交时的内容</p>
-      {file.contentSnapshot !== undefined ? <Markdown content={file.contentSnapshot || '这份文本材料内容为空。'} />
-        : <p>已保留文件名称和大小。当前浏览器原型无法预览这份文件的内容。</p>}
-    </> : <p>这份材料已不可访问。</p>;
+      <strong>{file.name}</strong><p>{t('mobile.agent.ui.layers.submittedForRequest', { request: turn!.request })}</p>
+      {file.contentSnapshot !== undefined ? <Markdown content={file.contentSnapshot || t('mobile.agent.ui.layers.emptyTextMaterial')} />
+        : <p>{t('mobile.agent.ui.layers.fileMetadataOnly')}</p>}
+    </> : <p>{t('mobile.agent.ui.layers.materialUnavailable')}</p>;
   } else if (overlay.kind === 'message-actions') {
-    content = <MobileAgentMessageActions model={model} selection={overlay} dispatch={dispatch} />;
+    content = <MobileAgentMessageActions model={model} selection={overlay} dispatch={dispatch} t={t} />;
   } else if (overlay.kind === 'forward-message') {
     const source = mobileAgentMessageSelection(model, overlay);
     const reason = mobileAgentMessageReason(model, overlay, 'forward') || (!model.modelsAvailable
-      || !model.choices.some(item => item.id === model.defaultModel) ? '账号默认模型已不可用，请先打开 AI 设置。' : '');
+      || !model.choices.some(item => item.id === model.defaultModel) ? t('mobile.agent.ui.reason.defaultModelUnavailable') : '');
     const targets = model.agents.filter(item => item.id !== source?.agent.id && mobileAgentVisible(item, model.actor.id));
     content = <>
-      <p>选择一个 Agent，将这轮请求与回答交给它的全新会话。</p>
+      <p>{t('mobile.agent.ui.layers.forwardHint')}</p>
       {reason && <p role="status">{reason}</p>}
       {source && <blockquote className="ptc-mobile-agent-forward-preview">{source.turn.output}</blockquote>}
-      {!targets.length && <p>当前没有其他 Agent。可先回到 Agents 列表创建。</p>}
-      <ConversationList items={targets} itemKey={item => item.id} label="转发给 Agent" row={item => ({
+      {!targets.length && <p>{t('mobile.agent.ui.layers.noOtherAgents')}</p>}
+      <ConversationList items={targets} itemKey={item => item.id} label={t('mobile.agent.ui.actions.forward')} row={item => ({
         actionId: `agent.answer.forward-to.${item.id}`, title: item.name, preview: item.description,
         avatar: <Avatar name={item.name} fallback={item.initial} {...geometry.avatar.catalog} />,
-        metadata: item.enabled ? undefined : '已停用',
-        availability: disable(reason || (!item.enabled ? '该 Agent 已停用。请选择可用 Agent。' : '')),
+        metadata: item.enabled ? undefined : t('mobile.agent.ui.common.disabled'),
+        availability: disable(reason || (!item.enabled ? t('mobile.agent.ui.reason.agentDisabledChoose') : '')),
         onOpen: () => dispatch({ type: 'message-action', ...overlay, intent: 'forward', targetAgentId: item.id }),
       })} />
     </>;
-    footer = <Button actionId="agent.answer.forward.cancel" label="返回" emphasis="quiet" density="compact"
+    footer = <Button actionId="agent.answer.forward.cancel" label={t('mobile.agent.ui.common.back')} emphasis="quiet" density="compact"
       onActivate={() => dispatch({ type: 'overlay', value: { ...overlay, kind: 'message-actions' } })} />;
   } else if (overlay.kind === 'delete-message') {
     const source = mobileAgentMessageSelection(model, overlay);
     const reason = mobileAgentMessageReason(model, overlay, 'delete');
     content = <>
-      <p>仅删除这条回答的正文。原请求、工作过程、已生成的成果和后续轮次会保留。</p>
+      <p>{t('mobile.agent.ui.layers.deleteMessageHint')}</p>
       {source && <blockquote className="ptc-mobile-agent-forward-preview">{source.turn.output}</blockquote>}
       {reason && <p role="status">{reason}</p>}
     </>;
     footer = <>
-        <Button actionId="agent.answer.delete.cancel" label="取消" emphasis="quiet" density="compact" onActivate={() =>
+        <Button actionId="agent.answer.delete.cancel" label={t('mobile.agent.ui.common.cancel')} emphasis="quiet" density="compact" onActivate={() =>
           dispatch({ type: 'overlay', value: { ...overlay, kind: 'message-actions' } })} />
-        <Button actionId="agent.answer.delete.confirm" label="删除" tone="danger" emphasis="primary" density="compact"
+        <Button actionId="agent.answer.delete.confirm" label={t('mobile.agent.ui.common.delete')} tone="danger" emphasis="primary" density="compact"
           availability={disable(reason)} onActivate={() => dispatch({ type: 'message-action', ...overlay, intent: 'delete' })} />
     </>;
   } else if (overlay.kind === 'turn-details') {
     const source = mobileAgentMessageSelection(model, overlay);
     content = source ? <>
-      <section className="ptc-mobile-agent-layer-section"><h3>原请求</h3><p>{source.turn.request}</p></section>
-      <section className="ptc-mobile-agent-layer-section"><h3>工作 {source.turn.seconds} 秒</h3>
-        <MobileAgentProcess records={source.turn.process} sample={source.turn.processOrigin === 'sample'}
+      <section className="ptc-mobile-agent-layer-section"><h3>{t('mobile.agent.ui.layers.originalRequest')}</h3><p>{source.turn.request}</p></section>
+      <section className="ptc-mobile-agent-layer-section"><h3>{t('mobile.agent.ui.layers.workSeconds', { seconds: source.turn.seconds })}</h3>
+        <MobileAgentProcess records={source.turn.process} sample={source.turn.processOrigin === 'sample'} t={t}
           onSelect={entry => dispatch({ type: 'overlay', value: { ...overlay, kind: 'process-details',
             processId: entry.id, returnTo: 'turn-details' } })} /></section>
-      {source.turn.receipt && <p>操作回执：{source.turn.receipt.label}</p>}
-    </> : <p role="status">这条回答已不可访问。请关闭后重新选择。</p>;
-    footer = source && <Button actionId="agent.answer.process.back" label="返回" emphasis="quiet" density="compact"
+      {source.turn.receipt && <p>{t('mobile.agent.ui.layers.receiptPrefix')}{source.turn.receipt.label}</p>}
+    </> : <p role="status">{t('mobile.agent.ui.actions.answerUnavailable')}</p>;
+    footer = source && <Button actionId="agent.answer.process.back" label={t('mobile.agent.ui.common.back')} emphasis="quiet" density="compact"
       onActivate={() => dispatch({ type: 'overlay', value: { ...overlay, kind: 'message-actions' } })} />;
   } else if (overlay.kind === 'process-details') {
     const source = mobileAgentMessageSelection(model, overlay);
@@ -277,36 +279,36 @@ export function MobileAgentLayers({ model, dispatch, modelPicker, returnFocus }:
     const entry = path[path.length - 1];
     const parent = path[path.length - 2];
     content = entry ? <>
-      {source?.turn.processOrigin === 'sample' && <small className="ptc-mobile-agent-secondary">原型样例</small>}
-      {parent && <Button actionId="agent.process.parent" label={`返回${parent.title}`} emphasis="quiet"
+      {source?.turn.processOrigin === 'sample' && <small className="ptc-mobile-agent-secondary">{t('mobile.agent.ui.process.sampleBadge')}</small>}
+      {parent && <Button actionId="agent.process.parent" label={t('mobile.agent.ui.layers.backToParent', { title: parent.title })} emphasis="quiet"
         leading={<Icon iconId="arrow-left" size={16} />} contentAlign="start"
         onActivate={() => dispatch({ type: 'overlay', value: { ...overlay, processId: parent.id } })} />}
-      <MobileAgentProcessDetail key={entry.id} entry={entry} onSelect={child =>
+      <MobileAgentProcessDetail key={entry.id} entry={entry} t={t} onSelect={child =>
         dispatch({ type: 'overlay', value: { ...overlay, processId: child.id } })} />
       {entry.source && model.toolReadback
         && entry.source.conversationId === model.toolReadback.conversationId
         && entry.source.turnId === model.toolReadback.turnId && entry.source.attemptId === model.toolReadback.attemptId
         && entry.source.toolCallId === model.toolReadback.toolCallId && entry.source.sequence === model.toolReadback.sequence
         && <section className="ptc-mobile-agent-layer-section">
-          {model.toolReadback.phase === 'loading' ? <p role="status">正在读取原工具会话…</p> : <>
+          {model.toolReadback.phase === 'loading' ? <p role="status">{t('mobile.agent.ui.layers.readingToolSession')}</p> : <>
             {model.toolReadback.facts.map(fact => <p key={fact}>{fact}</p>)}
             {model.toolReadback.error && <p role="alert">{model.toolReadback.error}</p>}
             {model.toolReadback.output && <TerminalSurface
               lines={[{ id: entry.id, stream: 'stdout', text: model.toolReadback.output.text }]}
               status={model.toolReadback.output.status} exitCode={model.toolReadback.output.exitCode}
-              runningLabel="进行中" exitedLabel="已退出" killedLabel="已停止" unknownLabel="执行状态未提供"
-              exitLabel="退出码" emptyLabel="此游标之后尚无输出" maxHeight={220} />}
-            {model.toolReadback.output?.truncated && <p>原终端已截断较早的输出，当前片段保留原游标。</p>}
-            <Button actionId="agent.process.refresh" label={model.toolReadback.phase === 'failed' ? '重试读取' : '读取最新状态'}
+              runningLabel={t('mobile.agent.ui.process.running')} exitedLabel={t('mobile.agent.ui.process.exited')} killedLabel={t('mobile.agent.ui.process.killed')} unknownLabel={t('mobile.agent.ui.process.statusUnknown')}
+              exitLabel={t('mobile.agent.ui.process.exitCode')} emptyLabel={t('mobile.agent.ui.process.emptyAfterCursor')} maxHeight={220} />}
+            {model.toolReadback.output?.truncated && <p>{t('mobile.agent.ui.layers.terminalTruncated')}</p>}
+            <Button actionId="agent.process.refresh" label={model.toolReadback.phase === 'failed' ? t('mobile.agent.ui.layers.retryRead') : t('mobile.agent.ui.layers.readLatest')}
               emphasis="secondary" density="compact" leading={<Icon iconId="refresh-cw" size={16} />}
               onActivate={() => dispatch({ type: 'tool-view-read', ...overlay, mode: 'refresh' })} />
-            {model.toolReadback.output && <Button actionId="agent.process.next" label="读取后续输出" emphasis="quiet" density="compact"
+            {model.toolReadback.output && <Button actionId="agent.process.next" label={t('mobile.agent.ui.layers.readNextOutput')} emphasis="quiet" density="compact"
               onActivate={() => dispatch({ type: 'tool-view-read', ...overlay, mode: 'next' })} />}
           </>}
         </section>}
-    </> : <p role="status">这条执行记录已不可访问。请关闭后重新选择。</p>;
+    </> : <p role="status">{t('mobile.agent.ui.layers.processRecordUnavailable')}</p>;
     footer = overlay.returnTo === 'turn-details' && <Button actionId="agent.process.return"
-      label="返回工作过程" emphasis="quiet" density="compact"
+      label={t('mobile.agent.ui.layers.backToProcess')} emphasis="quiet" density="compact"
       onActivate={() => dispatch({ type: 'overlay', value: { kind: 'turn-details', turnId: overlay.turnId,
         topicId: overlay.topicId, actorId: overlay.actorId, generation: overlay.generation } })} />;
   }
@@ -317,7 +319,7 @@ export function MobileAgentLayers({ model, dispatch, modelPicker, returnFocus }:
     returnFocus={returnFocus} footer={footer}
     data-agent-layer-kind={overlay.kind}
     className="ptc-mobile-agent-layer">
-    <IconButton actionId="agent.layer.close" iconId="close" label="关闭浮层" emphasis="quiet"
+    <IconButton actionId="agent.layer.close" iconId="close" label={t('mobile.agent.ui.layers.closeLayer')} emphasis="quiet"
       className="ptc-mobile-agent-layer-close" onActivate={close} />
     {heading}
     <ScrollArea className="ptc-mobile-agent-layer-scroll" scrollbarVisibility="activity"

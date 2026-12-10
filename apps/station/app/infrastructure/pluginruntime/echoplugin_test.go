@@ -56,7 +56,7 @@ func TestStartHandshakeAndHealth(t *testing.T) {
 	if !health.OK {
 		t.Fatalf("health not ok: %+v", health)
 	}
-	if err := state.Stop(); err != nil {
+	if err := state.Stop(context.Background()); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
 }
@@ -82,7 +82,7 @@ func TestCrashMarkedObservable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	t.Cleanup(func() { _ = state.Stop() })
+	t.Cleanup(func() { _ = state.Stop(context.Background()) })
 	select {
 	case <-state.Exited():
 		t.Fatal("plugin should be running")

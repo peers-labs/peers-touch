@@ -67,7 +67,7 @@ func LoadProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*Prov
 		return nil, err
 	}
 	if err := plugin.AttachProjections(); err != nil {
-		_ = plugin.Close()
+		_ = plugin.Close(ctx)
 		return nil, err
 	}
 	return plugin, nil
@@ -95,7 +95,7 @@ func probeProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*Pro
 	}
 	defer func() {
 		if err != nil {
-			_ = plugin.Close()
+			_ = plugin.Close(ctx)
 		}
 	}()
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
@@ -220,7 +220,7 @@ func (p *ProviderPlugin) listModels(ctx context.Context, record *persistence.Age
 	return models, time.Now().UTC(), nil
 }
 
-func (p *ProviderPlugin) Close() error {
+func (p *ProviderPlugin) Close(ctx context.Context) error {
 	p.closeOnce.Do(func() {
 		if p.registered {
 			providerAdapters.remove(p.protocol)
@@ -232,7 +232,7 @@ func (p *ProviderPlugin) Close() error {
 			catalog.Unregister(p.id)
 		}
 		if p.state != nil {
-			_ = p.state.Stop()
+			_ = p.state.Stop(ctx)
 		}
 		_ = os.RemoveAll(p.dir)
 	})

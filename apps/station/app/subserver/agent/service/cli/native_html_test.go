@@ -33,7 +33,7 @@ func TestNativeHTMLCapturesExplicitRecursiveDependenciesAndNoWorkspaceScan(t *te
 	}
 	output := event.Outputs[0]
 	if output.BundleError != "" || output.EntryPath != "report/index.html" || len(output.Resources) != 4 ||
-		ValidateNativeOutputSnapshots(event) != nil {
+		ValidateNativeOutputSnapshots(context.Background(), event) != nil {
 		t.Fatal("original dependency bundle was not complete", output.BundleError, output.Resources)
 	}
 	for _, resource := range output.Resources {
@@ -47,7 +47,7 @@ func TestNativeHTMLCapturesExplicitRecursiveDependenciesAndNoWorkspaceScan(t *te
 	}
 	output.Resources[1].Body = []byte("changed original")
 	output.Resources[1].Size = uint64(len(output.Resources[1].Body))
-	if ValidateNativeOutputSnapshots(event) == nil {
+	if ValidateNativeOutputSnapshots(context.Background(), event) == nil {
 		t.Fatal("modified dependency bytes survived original transport validation")
 	}
 }
@@ -63,7 +63,7 @@ func TestNativeHTMLRefusesForeignMissingLinkedAndUnboundedDependencies(t *testin
 			event := nativeOutputFileEvent("index.html")
 			if err := CaptureNativeItemOutputs(context.Background(), project, event); err != nil ||
 				len(event.Outputs) != 1 || event.Outputs[0].Error != "" || event.Outputs[0].BundleError == "" ||
-				ValidateNativeOutputSnapshots(event) != nil {
+				ValidateNativeOutputSnapshots(context.Background(), event) != nil {
 				t.Fatal("unavailable dependency was silently considered a complete bundle", err)
 			}
 		})
@@ -75,29 +75,29 @@ func TestNativeHTMLSelectionCannotReadNewWorkspaceOrInventDependency(t *testing.
 	cssBody := []byte(`h1{color:red}`)
 	available := []*NativeOutputResource{{Path: "theme.css", Name: "theme.css", MIMEType: "text/css",
 		Body: cssBody, Size: uint64(len(cssBody)), SHA256: nativeOutputDigest(cssBody)}}
-	selected, err := SelectNativeHTMLResources("index.html", body, available)
+	selected, err := SelectNativeHTMLResources(context.Background(), "index.html", body, available)
 	if err != nil || len(selected) != 1 || !bytes.Equal(selected[0].Body, cssBody) {
 		t.Fatal("immutable base dependencies could not supply the edited entry", err)
 	}
-	if _, err := SelectNativeHTMLResources("index.html", []byte(`<img src="new.png">`), available); err == nil {
+	if _, err := SelectNativeHTMLResources(context.Background(), "index.html", []byte(`<img src="new.png">`), available); err == nil {
 		t.Fatal("HTML edit acquired an uncaptured dependency")
 	}
 	extra := append(selected, &NativeOutputResource{Path: "extra.css", Name: "extra.css", MIMEType: "text/css",
 		Body: nil, SHA256: nativeOutputDigest(nil)})
-	if ValidateNativeHTMLResources("index.html", body, extra, "", NativeOutputTotalLimit) == nil {
+	if ValidateNativeHTMLResources(context.Background(), "index.html", body, extra, "", NativeOutputTotalLimit) == nil {
 		t.Fatal("unreferenced dependency was added after capture")
 	}
-	if _, err := SelectNativeHTMLResources("index.html", []byte(`<style>@import "\74 heme.css";</style>`), available); err == nil {
+	if _, err := SelectNativeHTMLResources(context.Background(), "index.html", []byte(`<style>@import "\74 heme.css";</style>`), available); err == nil {
 		t.Fatal("unsupported escaped resource URL disappeared silently")
 	}
-	_, err = SelectNativeHTMLResources("index.html", []byte(`<img src="data:image/png;base64,aGVsbG8=">`), nil)
+	_, err = SelectNativeHTMLResources(context.Background(), "index.html", []byte(`<img src="data:image/png;base64,aGVsbG8=">`), nil)
 	if err != nil {
 		t.Fatal("self-contained HTML acquired a filesystem dependency", err)
 	}
 	huge := &NativeOutputResource{Path: "theme.css", Name: "theme.css", MIMEType: "text/css",
 		Body: []byte(strings.Repeat(" ", NativeOutputFileLimit+1))}
 	huge.Size, huge.SHA256 = uint64(len(huge.Body)), nativeOutputDigest(huge.Body)
-	if _, err := SelectNativeHTMLResources("index.html", body, []*NativeOutputResource{huge}); err == nil {
+	if _, err := SelectNativeHTMLResources(context.Background(), "index.html", body, []*NativeOutputResource{huge}); err == nil {
 		t.Fatal("HTML edit escaped the original dependency size limit")
 	}
 }

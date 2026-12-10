@@ -11,7 +11,7 @@ import { mobileAgentReducer } from './agent-state';
 vi.mock('shiki', () => ({ bundledLanguages: {}, codeToTokens: async () => ({ tokens: [] }) }));
 let root: ReturnType<typeof createRoot>, container: HTMLDivElement, model: MobileAgentModel;
 const render = () => act(() => root.render(<UIProvider>
-  <MobileAgentLayers model={model} dispatch={dispatch} modelPicker={null} />
+  <MobileAgentLayers model={model} dispatch={dispatch} modelPicker={null} t={(key: string) => key} />
 </UIProvider>));
 const dispatch = (action: MobileAgentAction) => { model = mobileAgentReducer(model, action); render(); };
 const topic = () => model.topics.find(item => item.id === model.topicId)!;
@@ -52,7 +52,7 @@ it('rejects stale actor, generation, topic, turn and record selections instead o
     invalidate();
     render();
     expect(document.querySelector('[data-process-detail-id]')).toBeNull();
-    expect(document.body.textContent).toContain('这条执行记录已不可访问');
+    expect(document.body.textContent).toContain('mobile.agent.ui.layers.processRecordUnavailable');
   }
 });
 it('uses one layer for recorded child invocations and returns to the exact original parent', () => {
