@@ -3,6 +3,7 @@ kind: invariant
 title: Provider plugins use the managed install ledger and a single lifecycle owner
 status: active
 created: 2026-12-09
+detected: 2026-12-09
 owns:
   - apps/station/app/subserver/agent/service/providerplugin/
   - apps/station/app/subserver/agent/service/providerplugin_activator.go
@@ -168,6 +169,15 @@ through the managed lifecycle introduced by PPL-20261208.
     unmount. Preserve these
     assertions alongside the original wire-enum and URL tests. Prototype
     replay and jsdom tests do not prove the real Station installation Journey.
+
+## How to verify
+
+Run the `providerplugin` race suite and persistence migration/CAS tests from
+`apps/station/app`, including `TestManagerDeactivateFencesPlannedExit`; run the
+Dashboard provider plugin API and manager contract suites. Archive/descriptor,
+real upload, restart reconciliation and real generation require the reviewed
+Profile Journey described in Evidence; unit and jsdom tests do not prove that
+delivery path.
 
 ## Evidence
 

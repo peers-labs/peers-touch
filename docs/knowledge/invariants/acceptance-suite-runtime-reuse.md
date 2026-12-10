@@ -12,8 +12,8 @@ owns:
   - tooling/skills/acceptance/pt-acceptance-pipeline-auditor/
   - tooling/development/
   - tooling/scripts/windows-desktop-build.ps1
-  - tooling/skills/pt-dev-workflow/
-  - tooling/skills/pt-dev-runtime-handoff/
+  - tooling/skills/workflow/pt-dev-workflow/
+  - tooling/skills/runtime/pt-dev-runtime-handoff/
 referenced-by:
   - docs/architecture/engineering/acceptance/decisions.md
 related:

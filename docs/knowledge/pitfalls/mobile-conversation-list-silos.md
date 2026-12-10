@@ -31,6 +31,8 @@ original data, unread/phase projections and commands. Do not recreate
 resource records are separate business content, not an alternate conversation
 skin.
 
+## How to detect a recurrence
+
 Verify both visible lists in the same phone frame. Compare actual row edges,
 avatar dimensions, title/preview/time sizes and action targets. Open more,
 close it and check focus and row geometry. Exercise Chat pin/mute/search/open

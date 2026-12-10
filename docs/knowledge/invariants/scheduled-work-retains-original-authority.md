@@ -36,6 +36,8 @@ Desktop confirmation copy must describe the actual create, update, cancel or
 trigger action. Absent update/cancel fields cannot be filled with create defaults.
 Cold-start notification history cannot become a new due-time window wake.
 
+## How to verify
+
 Run the `scheduled_job_*` Station tests for original approval, FIFO identity,
 failure, scope denial and recovery. Then run `agent-scheduler-e2e` in the declared
 native cell for actual approval, background wake, closed Station execution,

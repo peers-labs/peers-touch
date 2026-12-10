@@ -116,9 +116,13 @@ transport failures still fail. No click retry, coordinate fallback or PhotoKit
 assertion exception is added. The normal current-source native Chat Gate must
 verify cancellation, draft retention and all four media directions.
 
+## How to detect a recurrence
+
 Run the affected Native/Mobile owner regressions and explicitly equipped
 `PT_DOM_BROWSER_SELF_TEST=1 python3 -m unittest
-tooling.acceptance.tests.test_dom_rendered_browser`. Real-browser synthetic
-success proves the Driver defect closure only. The original current-source
-Mobile Journey and selected Native Gate still supply separate product proof;
-keep the first failure and every unexecuted assertion unproven.
+tooling.acceptance.tests.test_dom_rendered_browser`. Require unoccluded hit
+qualification, fresh observation arming, stale-positive rejection and bounded
+receiver-frame evidence. Real-browser synthetic success proves the Driver
+defect closure only. The original current-source Mobile Journey and selected
+Native Gate still supply separate product proof; keep the first failure and
+every unexecuted assertion unproven.
