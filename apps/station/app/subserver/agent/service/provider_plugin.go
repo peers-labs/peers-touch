@@ -17,6 +17,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/infrastructure/pluginruntime"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/catalog"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/providerplugin"
 )
 
 type ProviderPluginConfig struct {
@@ -25,6 +26,12 @@ type ProviderPluginConfig struct {
 	Version  string   `json:"version"`
 	ExecPath string   `json:"exec_path"`
 	Args     []string `json:"args,omitempty"`
+	// PPL-D11 managed enrollment. EnrollmentToken is injected as
+	// PEERS_PLUGIN_ENROLLMENT_TOKEN; EnrollmentRequired fences registration on
+	// a successful plugin.enroll verified by EnrollmentVerifier.
+	EnrollmentToken    string
+	EnrollmentRequired bool
+	EnrollmentVerifier enrollmentVerifier
 }
 
 type ProviderPlugin struct {
@@ -77,14 +84,43 @@ func LoadProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*Prov
 			_ = plugin.Close()
 		}
 	}()
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
+		"XDG_CONFIG_HOME=" + dir, "XDG_CACHE_HOME=" + dir, "LANG=C.UTF-8"}
+	if config.EnrollmentToken != "" {
+		env = append(env, providerplugin.EnvEnrollmentToken+"="+config.EnrollmentToken)
+	}
+	var gate *enrollmentGate
+	hostHandlers := map[string]pluginruntime.HostMethodHandler{}
+	if config.EnrollmentRequired {
+		if config.EnrollmentVerifier == nil {
+			return nil, &providerplugin.EnrollmentError{Kind: providerplugin.EnrollmentUnavailable, Reason: "enrollment verifier not configured"}
+		}
+		gate = newEnrollmentGate()
+		hostHandlers[providerv1.MethodEnroll] = enrollHandler(gate, config.EnrollmentVerifier)
+	}
 	plugin.state, err = pluginruntime.Start(ctx, pluginruntime.ProcessConfig{
 		ExecPath: config.ExecPath, Args: config.Args, Dir: dir,
-		Env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
-			"XDG_CONFIG_HOME=" + dir, "XDG_CACHE_HOME=" + dir, "LANG=C.UTF-8"},
-		StopGrace: time.Second,
+		Env: env, StopGrace: time.Second, HostHandlers: hostHandlers,
 	})
 	if err != nil {
+		// If the initialize-time enroll was rejected, the enroll handler already
+		// captured the typed EnrollmentError on the gate; surface it instead of
+		// the generic handshake failure so code 12/reason reaches the ledger/UI.
+		if gate != nil {
+			if gateErr := gate.terminalError(); gateErr != nil {
+				return nil, gateErr
+			}
+		}
 		return nil, err
+	}
+	if gate != nil {
+		claim, gateErr := gate.wait(ctx, 10*time.Second)
+		if gateErr != nil {
+			return nil, gateErr
+		}
+		if claim.PluginID != config.PluginID || claim.Version != config.Version {
+			return nil, &providerplugin.EnrollmentError{Kind: providerplugin.EnrollmentInvalid, Reason: "enrollment identity mismatch"}
+		}
 	}
 	if kind == "runtime" {
 		if err = plugin.activateRuntime(ctx, config); err != nil {

@@ -54,7 +54,8 @@
 | `name` | 非空 ≤ 128；仅展示用，运行时以 Describe `name` 为准并在激活时比对 |
 | `entry.<GOOS>/<GOARCH>` | 必须包含 Station 宿主平台键（`runtime.GOOS+"/"+runtime.GOARCH`）；`path` 为包内相对路径，禁止绝对路径与 `..`；`args` 为固定参数，不接受管理员在安装时追加任意 argv |
 | `protocol` | `min ≥ 1` 且 `max ≥ min`，且与 SDK peer 协议区间（当前 1..4；Provider 业务 Protocol=1）存在交集；实际握手由 SDK `initialize` 协商 |
-| `capabilities` | `kind=model`：每项必须属于 `{connect, list_models, generate, stream, cancel}` 且含 `generate,cancel`，无重复；`kind=runtime`：按 runtime Describe 能力白名单校验。**`prepare_backend`、`backend_protocols` 等已移除契约不得出现** |
+| `capabilities` | `kind=model`：每项必须属于 `{connect, list_models, generate, stream, cancel}` 且含 `generate,cancel`，无重复；`kind=runtime`：按 runtime Describe 能力白名单校验。**`prepare_backend`、`backend_protocols` 等已移除契约不得出现**。enroll 不是业务能力，**不得**加入此白名单（见下 `enrollment`，R3-B1） |
+| `enrollment` | **D11 可选对象** `{ "mode": "off"\|"required" }`，缺省 `off`（v3.2 定稿为二态，不设影子 `enroll`）。`off`=旧包免 enroll（legacy）；`required`=实现 `plugin.enroll` 且必须 enroll 才准入。lint 拒绝未知 mode；声明 `required` 但探测期运行时不支持 `plugin.enroll` → `ENROLLMENT_UNSUPPORTED`。安装时唯一裁决 `enrollment_required = (mode=="required")` 落台账 bool；无服务端策略端口。见 enrollment-token.md §4.4 |
 | `models` | 可选静态目录；若提供则逐项满足 `ValidateDescriptor` 模型规则（id 非空、context_window>1、protocols 合法）；运行时仍以 Describe/发现为准 |
 | `provenance` | 归因信息（source/importedAt），不是安全边界；由安装作业写入/校正，不信任包自报的来源声明 |
 
@@ -306,3 +307,47 @@ $PEERS_DATA_DIR/plugins/provider/
 - 线协议 `Model.Protocols`（`openai/responses/anthropic/ollama`）↔ 管理投影 `protocols` 直接透传；manifest `capabilities` 是宿主准入集合，Describe `capabilities` 是运行时实际声明，**安装时要求 manifest 集合与 Describe 声明在 model 白名单内一致**（以 Describe 为注册依据，manifest 为安装门禁）。
 - `Connection`/`Credential`/`DerivedCredential` 结构不变；`CredentialCacheEntry.plugin_version` 已提供派生凭据的版本域隔离，换版后旧派生缓存不会被新版本复用（现有 `matchingDerivedCredential` 按 adapter version 匹配）。
 - 既有 `agent_providers.protocol` 值 `plugin:<plugin_id>` 成为稳定外键式引用（无 DB 外键，跨表生命周期由 Manager/删除服务在应用层保证 fail-closed）。
+
+---
+
+## 附：PPL-D11 enrollment token 数据模型（proposed，2026-12-09）
+
+详见 [enrollment-token.md](./enrollment-token.md) §4/§7。
+
+### `agent_provider_plugin_enrollment_tokens`
+
+| 列 | 类型 | 约束/说明 |
+|---|---|---|
+| `token_id` | text | PK，公开标识 `t_<12hex>`；明文展示串才带 `ppet1_` 前缀 |
+| `token_hash` | text | NOT NULL UNIQUE，`sha256(secret)`（只哈希 secret 段），用于 enroll 常量时间查找/比对 |
+| `token_ciphertext` | text | NOT NULL，`secret.Envelope` JSON（`secret.Seal(kek, "", PurposePluginEnrollment, "enrollment-token:<installationID>:<tokenID>", plaintext)`，AAD 绑定）；用于 Manager 重启后 Open 还原同一明文并经 env 注入。**不是明文、也不是哈希**；与 `token_hash` 双列并存（N1，R3-M5） |
+| `key_version` | text | NOT NULL，取 `secret.Envelope.KEKVersion`（现有 16 hex），不另造 `v1`；与信封内不一致即 fail-closed，保留未来换 KEK 重封（R3-M5） |
+| `plugin_id` | text | NOT NULL，绑定插件 |
+| `version` | text | NOT NULL，绑定版本 |
+| `installation_id` | uuid | NOT NULL，绑定 `agent_provider_plugin_installations.id` 世代 |
+| `scopes` | jsonb/text[] | 默认 `["plugin.enroll"]` |
+| `status` | text | 三态 `active` / `rotated` / `revoked`（**无独立 `grace` 态**；grace 是 `rotated` + `grace_until`，N5） |
+| `created_by` | text | 签发管理员 ptid（审计）；auto-mint 时记 `system:install` |
+| `created_at` / `last_used_at` / `rotated_at` / `revoked_at` / `grace_until` / `expires_at` | timestamptz | 生命周期；`expires_at` 可空，v1 不写入（默认不过期，Q2） |
+| `revoke_reason` | text | 可空 |
+
+索引（N2：部分唯一索引必须以 `installation_id` 为键，约束的是“每世代至多一个 active”，而不是每插件）：
+
+```sql
+CREATE UNIQUE INDEX uq_enrollment_token_active_per_installation
+    ON agent_provider_plugin_enrollment_tokens (installation_id)
+    WHERE status = 'active';
+
+CREATE UNIQUE INDEX uq_enrollment_token_hash
+    ON agent_provider_plugin_enrollment_tokens (token_hash);
+
+CREATE INDEX idx_enrollment_token_installation
+    ON agent_provider_plugin_enrollment_tokens (installation_id);
+
+CREATE INDEX idx_enrollment_token_plugin_status
+    ON agent_provider_plugin_enrollment_tokens (plugin_id, version, status);
+```
+
+轮换必须在单事务 + per-installation 锁内按序“旧 active→rotated（写 `grace_until`/`rotated_at`）→ 插入新 active（含新 hash 与新 ciphertext）”，否则撞 `uq_enrollment_token_active_per_installation`。env 在进程启动时固定，**Rotate 不改写运行进程环境**：新 active 密文只在下次 spawn/监督重启/Reconcile 被取用，需立即生效由 Dashboard 显式 Restart（R4-m3/m7）。grace 过期采用 enroll 校验时懒过期（`rotated AND grace_until < now()` 即拒）；可选 sweeper 只做指标/派生清理，**不**把过期 rotated 改写成 revoked，不依赖内存 timer。按 installation 级 Revoke 同时把该世代 active 与 grace 内 rotated 置 revoked（R4-m1）。**仅存 hash 无法在 Manager 重启后还原明文注入**，故 `token_ciphertext` 为 NOT NULL；密文列的读取/解密只发生在受管启动路径，不进入任何管理列表响应（列表只回前缀/元数据）。
+
+`agent_provider_plugin_installations` 增补：`enrollment_required bool NOT NULL DEFAULT false`、`enrolled_at timestamptz`、`last_enrollment_id text`。迁移走 GORM `AllModels()` + 幂等 Go 迁移 + `migrations/019_provider_plugin_enrollment_tokens.sql` 快照（Up/Down）。token 明文只在签发响应出现一次；密文/哈希不写入安装作业结果、日志或证据。

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Popconfirm, Progress, Spin, Tag, Tooltip, Upload } from 'antd';
-import { RefreshCw, UploadCloud, Power, RotateCw, Trash2 } from 'lucide-react';
+import { RefreshCw, UploadCloud, Power, RotateCw, Trash2, KeyRound } from 'lucide-react';
 import {
   providerPluginsApi,
   ProviderPluginErrorCategory,
@@ -10,6 +10,10 @@ import {
   type ProviderPluginVersionInfo,
 } from '../api/providerPlugins';
 import { t } from '../i18n';
+import ProviderPluginEnrollment, {
+  EnrollmentReasonText,
+  EnrollmentStateTags,
+} from './ProviderPluginEnrollment';
 import './ProviderPluginManager.css';
 
 const STATUS_COLOR: Partial<Record<ProviderPluginStatus, string>> = {
@@ -20,6 +24,13 @@ const STATUS_COLOR: Partial<Record<ProviderPluginStatus, string>> = {
   [ProviderPluginStatus.Disabled]: 'default',
   [ProviderPluginStatus.Failed]: 'error',
 };
+
+// Legacy convergence count only covers live generations per design §8.1.
+const LIVE_STATUSES = new Set<ProviderPluginStatus>([
+  ProviderPluginStatus.Probing,
+  ProviderPluginStatus.Active,
+  ProviderPluginStatus.Degraded,
+]);
 
 function errorCategoryLabel(category: ProviderPluginErrorCategory | string): string {
   if (!category || category === ProviderPluginErrorCategory.None) return '';
@@ -37,58 +48,73 @@ function VersionRow({
   busyId: string | null;
   onAction: (action: 'activate' | 'restart' | 'uninstall', group: ProviderPluginGroup, version: ProviderPluginVersionInfo) => void;
 }) {
+  const [enrollmentOpen, setEnrollmentOpen] = useState(false);
   const isActive = version.status === ProviderPluginStatus.Active || version.status === ProviderPluginStatus.Degraded;
   const actionKey = `${group.plugin_id}@${version.version}`;
+  const isEnrollmentError = version.last_error === ProviderPluginErrorCategory.Enrollment;
   return (
-    <div className="ppl-version-row">
-      <div className="ppl-version-main">
-        <div className="ppl-version-title">
-          <span className="ppl-version-id">{version.version}</span>
-          <Tag color={STATUS_COLOR[version.status] ?? 'default'}>{t(`ai.plugins.status.${version.status}`)}</Tag>
-          <Tag>{t(`ai.plugins.kind.${version.kind}`)}</Tag>
-          {version.restart_count > 0 && (
-            <Tooltip title={t('ai.plugins.restartCountTitle')}>
-              <Tag color="orange">{t('ai.plugins.restartCount', { count: version.restart_count })}</Tag>
-            </Tooltip>
-          )}
+    <div className="ppl-version-block">
+      <div className="ppl-version-row">
+        <div className="ppl-version-main">
+          <div className="ppl-version-title">
+            <span className="ppl-version-id">{version.version}</span>
+            <Tag color={STATUS_COLOR[version.status] ?? 'default'}>{t(`ai.plugins.status.${version.status}`)}</Tag>
+            <Tag>{t(`ai.plugins.kind.${version.kind}`)}</Tag>
+            <EnrollmentStateTags version={version} />
+            {version.restart_count > 0 && (
+              <Tooltip title={t('ai.plugins.restartCountTitle')}>
+                <Tag color="orange">{t('ai.plugins.restartCount', { count: version.restart_count })}</Tag>
+              </Tooltip>
+            )}
+          </div>
+          <div className="ppl-meta">
+            <span>{version.name || group.plugin_id}</span>
+            {version.capabilities?.length > 0 && (
+              <span className="ppl-tags">
+                {version.capabilities.map((c) => <Tag key={c} className="ppl-cap">{c}</Tag>)}
+              </span>
+            )}
+            {isEnrollmentError ? (
+              <EnrollmentReasonText reason={version.last_error_reason} />
+            ) : version.last_error !== ProviderPluginErrorCategory.None && (
+              <span className="ppl-error">{errorCategoryLabel(version.last_error)}</span>
+            )}
+          </div>
         </div>
-        <div className="ppl-meta">
-          <span>{version.name || group.plugin_id}</span>
-          {version.capabilities?.length > 0 && (
-            <span className="ppl-tags">
-              {version.capabilities.map((c) => <Tag key={c} className="ppl-cap">{c}</Tag>)}
-            </span>
+        <div className="ppl-version-actions">
+          <Button size="small" type="link" icon={<KeyRound size={13} />}
+            aria-expanded={enrollmentOpen}
+            onClick={() => setEnrollmentOpen((open) => !open)}>
+            {t('providerPlugin.enrollment.toggle')}
+          </Button>
+          {!isActive && (
+            <Button size="small" type="link" loading={busyId === actionKey}
+              onClick={() => onAction('activate', group, version)}>
+              {t('ai.plugins.activate')}
+            </Button>
           )}
-          {version.last_error !== ProviderPluginErrorCategory.None && (
-            <span className="ppl-error">{errorCategoryLabel(version.last_error)}</span>
+          {isActive && (
+            <Button size="small" type="link" icon={<RotateCw size={13} />} loading={busyId === actionKey}
+              onClick={() => onAction('restart', group, version)}>
+              {t('ai.plugins.restart')}
+            </Button>
           )}
+          <Popconfirm
+            title={t('ai.plugins.uninstallConfirm', { id: group.plugin_id, version: version.version })}
+            okText={t('ai.plugins.uninstall')}
+            cancelText={t('cancel')}
+            okButtonProps={{ danger: true }}
+            onConfirm={() => onAction('uninstall', group, version)}
+          >
+            <Button size="small" type="link" danger icon={<Trash2 size={13} />} loading={busyId === actionKey}>
+              {t('ai.plugins.uninstall')}
+            </Button>
+          </Popconfirm>
         </div>
       </div>
-      <div className="ppl-version-actions">
-        {!isActive && (
-          <Button size="small" type="link" loading={busyId === actionKey}
-            onClick={() => onAction('activate', group, version)}>
-            {t('ai.plugins.activate')}
-          </Button>
-        )}
-        {isActive && (
-          <Button size="small" type="link" icon={<RotateCw size={13} />} loading={busyId === actionKey}
-            onClick={() => onAction('restart', group, version)}>
-            {t('ai.plugins.restart')}
-          </Button>
-        )}
-        <Popconfirm
-          title={t('ai.plugins.uninstallConfirm', { id: group.plugin_id, version: version.version })}
-          okText={t('ai.plugins.uninstall')}
-          cancelText={t('cancel')}
-          okButtonProps={{ danger: true }}
-          onConfirm={() => onAction('uninstall', group, version)}
-        >
-          <Button size="small" type="link" danger icon={<Trash2 size={13} />} loading={busyId === actionKey}>
-            {t('ai.plugins.uninstall')}
-          </Button>
-        </Popconfirm>
-      </div>
+      {enrollmentOpen && (
+        <ProviderPluginEnrollment pluginId={group.plugin_id} version={version.version} />
+      )}
     </div>
   );
 }
@@ -190,6 +216,12 @@ export default function ProviderPluginManager() {
 
   const jobFailed = job?.phase === 'failed';
   const jobDone = job?.phase === 'done' || job?.phase === 'staged';
+  const liveLegacyCount = groups.reduce(
+    (count, group) => count + group.versions.filter(
+      (version) => version.enrollment_required === false && LIVE_STATUSES.has(version.status),
+    ).length,
+    0,
+  );
 
   return (
     <Card className="ppl-card" size="small" title={t('ai.plugins.title')}
@@ -199,6 +231,10 @@ export default function ProviderPluginManager() {
         </Button>
       }>
       <p className="ppl-hint">{t('ai.plugins.hint')}</p>
+      {liveLegacyCount > 0 && (
+        <Alert className="ppl-alert" type="warning" showIcon
+          message={t('providerPlugin.enrollment.legacyCount', { count: liveLegacyCount })} />
+      )}
       {error && <Alert className="ppl-alert" type="error" showIcon message={error} />}
       {job && !jobDone && (
         <div className="ppl-job">

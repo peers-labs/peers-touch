@@ -1,8 +1,8 @@
 # Provider 插件受管生命周期 — 设计决策
 
 > **Status**: active
-> **Version**: v1.0
-> **Created**: 2026-12-08 | **Updated**: 2026-12-08
+> **Version**: v1.1
+> **Created**: 2026-12-08 | **Updated**: 2026-12-09
 > **Owner**: Peers-Touch Agent Team
 
 ---
@@ -21,6 +21,7 @@
 | PPL-D08 | Model 与 Runtime 两类插件纳入同一 Manager 生命周期，按 kind 分流注册；首个落地包为 rebase 到当前 SDK 的 LLMBox | accepted |
 | PPL-D09 | 安装作业采用内存作业 + 持久台账分离，上传走 Dashboard 边界，作业进度单调可轮询 | accepted |
 | PPL-D10 | v1 生命周期管理仅支持单副本 Station；非 single 集群模式 fail-closed，多副本包分发/fencing 列为后续模块 | accepted |
+| PPL-D11 | 引入按安装世代绑定、哈希+KEK 密文双列、可轮换/吊销的 plugin enrollment token；manifest `enrollment.mode=off|required` 二态裁决；插件启动必须 enroll 准入（host 侧完成闸门）；v1 走双向 stdio，契约预留 HTTPS | proposed（经 4 轮独立评审修订至 v3.2，0 BLOCKING，待用户批准后进入 Plan，详见 [enrollment-token.md](./enrollment-token.md)） |
 
 ---
 
@@ -278,3 +279,43 @@ Managed CLI 安装使用作业对象报告单调阶段进度并支持轮询（`I
 ### Consequences
 
 执行计划的 Journey 在单副本评审 Profile 上验证；Dashboard 在非 single 部署显示"插件管理仅支持单副本"。反转触发条件：出现多副本 Station 部署或插件需要跨节点一致分发时，本决策被新的"插件制品分发与 fencing"架构模块取代，届时 PPL-D01 的存储布局与 Reconcile 语义相应演进。
+
+---
+
+## PPL-D11: Plugin Enrollment Token 与启动认证引导
+
+**Status**: proposed（r1 B1–B3/M1–M4、r2 N1–N5、r3 R3-B1/M1–M6、r4 R4-M1/M2；已修订 v3.2，评审 0 BLOCKING，可进入执行方法论） · **Date**: 2026-12-09
+**Detail**: 完整设计见 [enrollment-token.md](./enrollment-token.md)（含评审修订记录）。
+
+### Context
+
+正式 Gate 验收（2026-12-09，Profile two）暴露两点：植入/验收自动化必须持有 Dashboard 管理员密码（Owner 明确否定），且被管插件进程只有“本地拉起 + Describe 身份比对”的隐式信任、无可吊销的运行时身份；同时存储的上游 `bytecloud_jwt` 短过期会导致 data-plane 500/502。Owner 要求改为“Dashboard 申请插件 token，插件启动持 token 注入后才能加入模块”。源码证据：`LoadProviderPlugin` 净化 env 且无认证字段（`service/provider_plugin.go:80-108`）；`InitializeParams` 无 token（`packages/sdk/go/pluginrpc/wire.go:77`）；双向 `Peer.Call` 已被插件用于 `provider.event`，支持插件反向 enroll。
+
+### Decision
+
+1. **权力分离**：安装/签发/授权仍是 Dashboard super/admin 会话专属（PPL-D02 不变）；新增的 enrollment token 只授予“证明本安装世代身份 + 领取本代运行配置”，不是管理凭证。此条是对 D02 当年否决“独立插件管理 token”的边界澄清：被否的是第二套**管理/安装平面**，而非运行时引导秘密。
+2. **世代绑定 token（哈希 + KEK 密文双列，N1）**：每安装世代签发 ≥256bit 高熵 `ppet1_*`；`token_hash=sha256(secret)` 用于 enroll 常量时间校验，`token_ciphertext` 用既有 KEK AEAD 密封同一明文，供 Manager 重启/Reconcile unseal 后继续经 env 注入——只存哈希无法还原注入。明文仅签发响应一次。状态**三态** `active/rotated/revoked`，grace 不是独立状态而是 `rotated + grace_until`（N5）；每世代至多一个 active，由 `(installation_id) WHERE status='active'` 部分唯一索引保证（N2）。不可跨插件/版本/世代。
+3. **统一 Enroll 契约 + host 完成闸门（N3）**：proto-first 定义 `PluginEnrollRequest/Response`；v1 经双向 stdio 的插件→Host `plugin.enroll` 实现，token 经 `PEERS_PLUGIN_ENROLLMENT_TOKEN` env 注入。supervisor 在发送 initialize 前预注册 enroll handler；每个进程世代一个一次性 `EnrollmentGate`（chan+Once+不可变 claim），激活序列在 Start 后、Describe/注册前 `Wait(10s)`，校验通过且 Describe 身份一致才注册/置 ACTIVE，失败即停进程退避。`EnrollmentVerifier` 经装配根注入 `PluginActivator`。契约同时冻结未来 HTTPS enrollment 端点形态（随 PPL-D10 另案实现）。
+4. **配置/凭据边界**：enroll 只返回连接锚点与 `config_version`；上游凭据仍管理员配置、加密存储、按请求 `Connection` 下发。token 不替代上游 `bytecloud_jwt`，也不解决其长效化。
+5. **兼容过渡与收敛判据（N4）**：旧包（manifest `mode=off`/缺省）在既有世代上以可观测的 `legacy_local` 模式有限过渡，不等待 gate；`mode=required` 世代在安装事务内 auto-mint。收敛以可验证条件为准（非日历期限，计数仅 live 世代）：LLMBox required 新版在 Profile two 通过完整 Gate（含吊销重启拒绝/Rotate 重启恢复/KEK 重启硬门）→ 该版本成为舰队升级目标、新安装即 required → Dashboard 暴露 legacy 计数与升级动作 → legacy live 计数为 0 后下一 major 移除 legacy 免 enroll 旁路（控制面管理员密码自动化归 D12，不在此列）。
+6. **交付面（Q4）**：本期同时交付管理 API 与 Dashboard 最小控件（签发/轮换/一次明文/列表元数据/吊销 + legacy 徽标计数），文案走 i18n、`web/dist` 重建提交。
+7. **包声明契约（R3-B1/R4-M1，v3.2 二态）**：manifest 新增专用可选对象 `enrollment.mode = off|required`（缺省 off；不设影子 `enroll`），**不**进入封闭业务 `capabilities` 白名单；lint 校验枚举，探测期与运行时 `plugin.enroll` 支持做一致性检查。唯一裁决 `enrollment_required = (mode=="required")` 落台账 bool，gate/状态/计数全读它。v1 **不引入服务端 EnrollmentPolicy/TCC**（Station 无 TCC 落点）；灰度由“发布并升级到声明 required 的 LLMBox 新版本”表达。
+8. **明文交付与作业解耦（R3-M2）**：安装是异步作业，auto-mint 明文**不**进作业 DTO/内存/日志；受管路径由 Manager 用密文 unseal 注入。明文只在同步 `Issue/Rotate` 响应返回一次（no-store）；幂等重放不返明文。Issue 仅在无 active 时可用，已有 active 走 Rotate（否则 409）。
+9. **生命周期终结与审计（R3-M3/M4/R4-m1）**：卸载同操作吊销并删除该世代全部 token，verifier 强校验 installation 存在且状态 ∈ probing/active/degraded；deactivate/换版保留 token 以支持回滚。按 installation 级 Revoke 同时终结 active 与 grace 内 rotated（token_id 单吊保留 grace）。`enrollment_id` 即 `token_id`；v1 审计落 `last_used_at` + 管理操作显式 `RecordAudit`，不新增逐次 enroll 事件表。
+10. **KEK/AAD 硬约束（R3-M5）**：新增 `secret.PurposePluginEnrollment`，固定 AAD `(actorPTID="", purpose, secretID="enrollment-token:<installationID>:<tokenID>")`；密文存 `Envelope` JSON，`key_version` 对齐 `KEKVersion`。稳定 `PT_SECRET_KEK` 跨重启 + “mint→重启→unseal→enroll”是验收硬门，缺 KEK fail-closed。
+11. **错误链（R3-M6/R4-M2）**：类型化 `EnrollmentError{Kind}` 经 `categoryFromError` 最前映射到 `enrollment_*` 持久化类别，再映射 proto `PROVIDER_PLUGIN_ERROR_ENROLLMENT=12`；`ProviderPluginVersionInfo.last_error_reason=16` 透传 kind 供 List/重启路径 i18n，前端枚举/locale 同步；不新增插件状态，enroll 仅为 PROBING 子阶段。
+
+### Rationale
+
+token 把“隐式本地拉起信任”升级为“世代绑定、可吊销、跨传输一致”的显式准入，满足 Owner 的启动准入模型；受管 stdio 下 token 由 Manager 自动注入，插件运行时加入不再依赖密码。注意边界（评审 B1）：安装/建连接/写上游密钥/授权四步仍是 D02 管理员权力，植入控制面自动化是否可去密码需另立“部署自动化凭据”决策（D11 Q5），不在本决策内宣称已解决。复用已验证的双向 stdio 与管理员控制面，避免在单副本阶段过度建设网络端点。v1 stdio token 不是同 UID/host 级敌手边界（评审 M1），价值在显式准入/审计/世代控制与未来传输契约。
+
+### Alternatives Considered
+
+- 继续用管理员密码做自动化：被 Owner 否定，密码扩散、不可按世代吊销。
+- 直接做 HTTPS 独立/远端插件自注册：目标形态正确但依赖 PPL-D10 多副本/网络与限流，当前过度建设；先冻结契约。
+- 把 `bytecloud_jwt` 当插件 token：信任域错误且会过期，拒绝。
+- 维持纯本地 spawn 信任：不满足启动准入与吊销/未来独立插件需求。
+
+### Consequences
+
+新增 token 表/迁移、管理 API、SDK enroll、Manager 握手前 handler 注册与准入闸门、Dashboard 签发 UI；LLMBox 需升级 SDK 重打包。收益是插件运行时准入显式化、可审计/吊销/轮换且为未来独立部署定契约；代价是协议/迁移与一套新密钥生命周期。**不**消除控制面植入对管理员会话的需要（另案 D12）。反转触发：若插件全面走向独立网络部署，则以 HTTPS enrollment + 短期 session token 取代 stdio 绑定（契约已预留）。

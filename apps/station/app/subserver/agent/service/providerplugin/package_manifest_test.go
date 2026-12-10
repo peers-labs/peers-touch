@@ -164,3 +164,52 @@ func TestModelAllowlistMatchesSDKDescriptor(t *testing.T) {
 		t.Fatalf("drifted descriptor must be rejected by SDK, got: %v", err)
 	}
 }
+
+func TestEnrollmentModeLint(t *testing.T) {
+	base := `"schemaVersion":1,"kind":"model","id":"ok","version":"0.2.0","name":"X",` +
+		`"entry":{"linux/amd64":{"path":"b"}},"protocol":{"min":1,"max":1},` +
+		`"capabilities":["generate","cancel"]`
+
+	cases := []struct {
+		name    string
+		extra   string
+		wantReq bool
+		wantErr string
+	}{
+		{name: "absent defaults off", extra: ``, wantReq: false},
+		{name: "explicit off", extra: `,"enrollment":{"mode":"off"}`, wantReq: false},
+		{name: "empty mode defaults off", extra: `,"enrollment":{}`, wantReq: false},
+		{name: "required", extra: `,"enrollment":{"mode":"required"}`, wantReq: true},
+		{name: "unknown mode rejected", extra: `,"enrollment":{"mode":"shadow"}`, wantErr: `enrollment.mode`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte("{" + base + tc.extra + "}")
+			m, _, err := ParseManifest(raw)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("want error containing %q, got %v", tc.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("expected valid manifest, got %v", err)
+			}
+			if got := m.EnrollmentRequired(); got != tc.wantReq {
+				t.Fatalf("EnrollmentRequired=%v want %v", got, tc.wantReq)
+			}
+		})
+	}
+}
+
+func TestEnrollMustNotBeBusinessCapability(t *testing.T) {
+	// "enroll" is an admission declaration, not a model capability; the
+	// closed allow-list must reject it inside capabilities.
+	raw := []byte(`{"schemaVersion":1,"kind":"model","id":"ok","version":"1","name":"X",` +
+		`"entry":{"linux/amd64":{"path":"b"}},"protocol":{"min":1,"max":1},` +
+		`"capabilities":["generate","cancel","enroll"]}`)
+	_, _, err := ParseManifest(raw)
+	if err == nil || !strings.Contains(err.Error(), "unknown model capability") {
+		t.Fatalf("enroll as capability must be rejected, got %v", err)
+	}
+}

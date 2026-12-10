@@ -33,6 +33,7 @@ type Manager struct {
 	jobs      *JobRegistry
 	activator Activator
 	gate      TopologyGate
+	tokens    *TokenService
 
 	// logger is an optional host-injected diagnostic sink.
 	Logger func(format string, args ...any)
@@ -74,6 +75,10 @@ func (m *Manager) logf(format string, args ...any) {
 		m.Logger(format, args...)
 	}
 }
+
+// SetTokenService injects the enrollment token service after construction
+// (composition root wires repos/cipher first).
+func (m *Manager) SetTokenService(tokens *TokenService) { m.tokens = tokens }
 
 func (m *Manager) lockFor(id string) *sync.Mutex {
 	m.globalMu.Lock()
@@ -248,22 +253,32 @@ func (m *Manager) installArchive(
 	protosJSON, _ := json.Marshal(protos)
 
 	row := &persistence.ProviderPluginInstallation{
-		ID:            uuid.NewString(),
-		PluginID:      manifest.ID,
-		Version:       manifest.Version,
-		Kind:          manifest.Kind,
-		Name:          manifest.Name,
-		ManifestJSON:  manifestBytes,
-		ArchiveSHA256: sha,
-		PackagePath:   versionDir,
-		EntryPath:     entry.Path,
-		Capabilities:  capsJSON,
-		Protocols:     protosJSON,
-		Status:        persistence.ProviderPluginStatusStaged,
-		LastError:     persistence.ProviderPluginErrorNone,
+		ID:                 uuid.NewString(),
+		PluginID:           manifest.ID,
+		Version:            manifest.Version,
+		Kind:               manifest.Kind,
+		Name:               manifest.Name,
+		ManifestJSON:       manifestBytes,
+		ArchiveSHA256:      sha,
+		PackagePath:        versionDir,
+		EntryPath:          entry.Path,
+		Capabilities:       capsJSON,
+		Protocols:          protosJSON,
+		Status:             persistence.ProviderPluginStatusStaged,
+		LastError:          persistence.ProviderPluginErrorNone,
+		EnrollmentRequired: manifest.EnrollmentRequired(),
 	}
 	if err := m.repo.Create(ctx, row); err != nil {
 		return manifest.ID, manifest.Version, err
+	}
+	// PPL-D11: required generations get an active token in the same install
+	// action. Mint failure removes the just-created ledger row (compensating
+	// rollback; the token row is never created before successful sealing).
+	if row.EnrollmentRequired && m.tokens != nil {
+		if _, err := m.tokens.Mint(ctx, row, "system:install"); err != nil {
+			_ = m.repo.Delete(ctx, manifest.ID, manifest.Version)
+			return manifest.ID, manifest.Version, err
+		}
 	}
 	if !activate {
 		return manifest.ID, manifest.Version, nil
@@ -296,7 +311,32 @@ func (m *Manager) ListPlugins(ctx context.Context) (*model.ListProviderPluginsRe
 	if err != nil {
 		return nil, err
 	}
-	return &model.ListProviderPluginsResponse{Plugins: groupRows(rows)}, nil
+	groups := groupRows(rows)
+	// Enrich enrollment_state with the actual active token so a revoked
+	// generation is shown REVOKED even though its last_enrollment_id remains.
+	if m.tokens != nil {
+		for i := range rows {
+			row := &rows[i]
+			hasActive := false
+			activeID := ""
+			if tok, err := m.tokens.tokens.ActiveByInstallation(ctx, row.ID); err == nil && tok != nil {
+				hasActive = true
+				activeID = tok.TokenID
+			}
+			state := EnrollmentStateForRow(row, hasActive, activeID)
+			for _, g := range groups {
+				if g.PluginId != row.PluginID {
+					continue
+				}
+				for _, v := range g.Versions {
+					if v.Version == row.Version {
+						v.EnrollmentState = state
+					}
+				}
+			}
+		}
+	}
+	return &model.ListProviderPluginsResponse{Plugins: groups}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -358,12 +398,40 @@ func (m *Manager) activateLocked(ctx context.Context, id, version string) error 
 			return nil
 		}
 	}
+	// A retry/re-activate starts from a non-live state. Move such a generation
+	// to probing before spawning so the enrollment verifier accepts it (it only
+	// admits probing/active/degraded). Active/degraded rows keep their state.
+	if row.Status == persistence.ProviderPluginStatusFailed ||
+		row.Status == persistence.ProviderPluginStatusDisabled ||
+		row.Status == persistence.ProviderPluginStatusStaged {
+		if _, err := m.repo.UpdateStatusCAS(ctx, id, version,
+			[]string{row.Status},
+			map[string]any{"status": persistence.ProviderPluginStatusProbing, "last_error": persistence.ProviderPluginErrorNone}); err != nil {
+			return err
+		}
+		row.Status = persistence.ProviderPluginStatusProbing
+	}
 
 	spec := ActivationSpec{
 		Kind:     row.Kind,
 		PluginID: id,
 		Version:  version,
 		ExecPath: filepath.Join(row.PackagePath, row.EntryPath),
+	}
+	if row.EnrollmentRequired {
+		spec.EnrollmentRequired = true
+		if m.tokens == nil {
+			return &EnrollmentError{Kind: EnrollmentUnavailable, Reason: "token service not configured"}
+		}
+		tokenRow, err := m.tokens.tokens.ActiveByInstallation(ctx, row.ID)
+		if err != nil {
+			return &EnrollmentError{Kind: EnrollmentUnavailable, Reason: fmt.Sprintf("active enrollment token missing: %v", err)}
+		}
+		plaintext, err := m.tokens.OpenInjection(ctx, tokenRow)
+		if err != nil {
+			return err
+		}
+		spec.Token = plaintext
 	}
 
 	old := m.getHandle(id)
@@ -619,6 +687,11 @@ func (m *Manager) Uninstall(ctx context.Context, req *model.UninstallProviderPlu
 		}
 		m.stopHandleLocked(id, "")
 		m.clearTimer(id)
+		for _, row := range rows {
+			if err := m.deleteTokensForInstallation(ctx, row.ID); err != nil {
+				return nil, err
+			}
+		}
 		if _, err := m.repo.DeleteAllVersions(ctx, id); err != nil && !errors.Is(err, persistence.ErrProviderPluginInstallationNotFound) {
 			return nil, err
 		}
@@ -647,6 +720,11 @@ func (m *Manager) Uninstall(ctx context.Context, req *model.UninstallProviderPlu
 		}
 		m.stopHandleLocked(id, version)
 		m.clearTimer(id)
+		if row, err := m.repo.Get(ctx, id, version); err == nil {
+			if err := m.deleteTokensForInstallation(ctx, row.ID); err != nil {
+				return nil, err
+			}
+		}
 		if err := m.repo.Delete(ctx, id, version); err != nil && !errors.Is(err, persistence.ErrProviderPluginInstallationNotFound) {
 			return nil, err
 		}
@@ -660,6 +738,15 @@ func (m *Manager) Uninstall(ctx context.Context, req *model.UninstallProviderPlu
 	delete(m.restartAttempt, id)
 	m.globalMu.Unlock()
 	return &model.UninstallProviderPluginResponse{RemovedVersions: removed}, nil
+}
+
+// deleteTokensForInstallation terminates every token of a generation during
+// uninstall so no orphan active credential survives the ledger row.
+func (m *Manager) deleteTokensForInstallation(ctx context.Context, installationID string) error {
+	if m.tokens == nil || installationID == "" {
+		return nil
+	}
+	return m.tokens.tokens.DeleteByInstallation(ctx, installationID)
 }
 
 // stopHandleLocked stops the current handle when it matches version (empty

@@ -438,6 +438,16 @@ enum ProviderPluginErrorCategory {
   PROVIDER_PLUGIN_ERROR_CRASH_BUDGET_EXHAUSTED = 9;
   PROVIDER_PLUGIN_ERROR_REGISTRATION_FAILED = 10;
   PROVIDER_PLUGIN_ERROR_INTERRUPTED = 11; // stale staged/probing row after Station restart
+  PROVIDER_PLUGIN_ERROR_ENROLLMENT = 12; // PPL-D11 startup enrollment rejected; see last_error_reason kind
+}
+
+// PPL-D11 derived enrollment projection for a plugin generation.
+enum ProviderPluginEnrollmentState {
+  PROVIDER_PLUGIN_ENROLLMENT_STATE_UNSPECIFIED = 0;
+  PROVIDER_PLUGIN_ENROLLMENT_LEGACY = 1; // enrollment_required=false (manifest off/absent)
+  PROVIDER_PLUGIN_ENROLLMENT_PENDING = 2; // required but no successful enroll yet
+  PROVIDER_PLUGIN_ENROLLMENT_ENROLLED = 3; // last enroll matches the active token
+  PROVIDER_PLUGIN_ENROLLMENT_REVOKED = 4; // no usable active token
 }
 
 message ProviderPluginVersionInfo {
@@ -454,6 +464,13 @@ message ProviderPluginVersionInfo {
   int64 activated_at_unix = 10;
   int32 restart_count = 11;
   ProviderPluginErrorCategory last_error = 12;
+  // PPL-D11 enrollment projection (backward-compatible append).
+  bool enrollment_required = 13;
+  int64 enrolled_at_unix = 14;
+  ProviderPluginEnrollmentState enrollment_state = 15;
+  // Bounded category kind string, e.g. enrollment_revoked; never free text
+  // or secrets. Empty when there is no enrollment error.
+  string last_error_reason = 16;
 }
 
 message ProviderPluginGroup {
@@ -536,4 +553,62 @@ message UninstallProviderPluginRequest {
 }
 message UninstallProviderPluginResponse {
   repeated string removed_versions = 1;
+}
+
+// PPL-D11 enrollment token administration. These are admin-session HTTP
+// contract messages (the routes live under /dashboard/api/ai/...). The
+// plaintext token is returned at most once, only by Issue/Rotate; List and
+// Info never carry plaintext/hash/ciphertext.
+message ProviderPluginEnrollmentTokenInfo {
+  string token_id = 1;
+  string token_prefix = 2; // display prefix only, e.g. ppet1_t_9f3c…
+  string status = 3; // persisted lowercase domain: active|rotated|revoked
+  string plugin_id = 4;
+  string version = 5;
+  string installation_id = 6;
+  int64 created_at_unix = 7;
+  int64 last_used_at_unix = 8;
+  int64 grace_until_unix = 9;
+  int64 revoked_at_unix = 10;
+  string key_version = 11;
+}
+
+message IssueProviderPluginEnrollmentTokenRequest {
+  string installation_id = 1; // preferred unambiguous locator
+  string plugin_id = 2; // used together with version
+  string version = 3;
+}
+message IssueProviderPluginEnrollmentTokenResponse {
+  ProviderPluginEnrollmentTokenInfo token = 1;
+  string plaintext_token = 2; // exactly once; Cache-Control: no-store
+}
+
+message RotateProviderPluginEnrollmentTokenRequest {
+  string installation_id = 1;
+  string plugin_id = 2;
+  string version = 3;
+}
+message RotateProviderPluginEnrollmentTokenResponse {
+  ProviderPluginEnrollmentTokenInfo token = 1; // new active token
+  ProviderPluginEnrollmentTokenInfo previous = 2; // old rotated token
+  string plaintext_token = 3; // exactly once; Cache-Control: no-store
+}
+
+message ListProviderPluginEnrollmentTokensRequest {
+  string installation_id = 1;
+  string plugin_id = 2;
+  string version = 3;
+  bool include_rotated = 4;
+}
+message ListProviderPluginEnrollmentTokensResponse {
+  repeated ProviderPluginEnrollmentTokenInfo tokens = 1;
+}
+
+message RevokeProviderPluginEnrollmentTokenRequest {
+  string token_id = 1; // revoke a single token when set
+  string installation_id = 2; // or revoke the whole generation
+  string reason = 3;
+}
+message RevokeProviderPluginEnrollmentTokenResponse {
+  ProviderPluginEnrollmentTokenInfo token = 1;
 }

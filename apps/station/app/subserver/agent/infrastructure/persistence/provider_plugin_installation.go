@@ -74,10 +74,16 @@ type ProviderPluginInstallation struct {
 	Status        string          `gorm:"column:status;not null;type:varchar(16);index:idx_provider_plugin_status" json:"status"`
 	LastError     string          `gorm:"column:last_error;not null;type:varchar(48);default:'none'" json:"lastError"`
 	RestartCount  int             `gorm:"column:restart_count;not null;default:0" json:"restartCount"`
-	InstalledAt   time.Time       `gorm:"column:installed_at;not null;autoCreateTime" json:"installedAt"`
-	ActivatedAt   *time.Time      `gorm:"column:activated_at" json:"activatedAt,omitempty"`
-	CreatedAt     time.Time       `gorm:"column:created_at;not null;autoCreateTime" json:"createdAt"`
-	UpdatedAt     time.Time       `gorm:"column:updated_at;not null;autoUpdateTime" json:"updatedAt"`
+	// PPL-D11 enrollment projection. enrollment_required is the single
+	// manifest-derived gate switch; enrolled_at/last_enrollment_id are set on
+	// a successful plugin.enroll.
+	EnrollmentRequired bool       `gorm:"column:enrollment_required;not null;default:false" json:"enrollmentRequired"`
+	EnrolledAt         *time.Time `gorm:"column:enrolled_at" json:"enrolledAt,omitempty"`
+	LastEnrollmentID   string     `gorm:"column:last_enrollment_id;type:varchar(32);default:''" json:"lastEnrollmentId,omitempty"`
+	InstalledAt        time.Time  `gorm:"column:installed_at;not null;autoCreateTime" json:"installedAt"`
+	ActivatedAt        *time.Time `gorm:"column:activated_at" json:"activatedAt,omitempty"`
+	CreatedAt          time.Time  `gorm:"column:created_at;not null;autoCreateTime" json:"createdAt"`
+	UpdatedAt          time.Time  `gorm:"column:updated_at;not null;autoUpdateTime" json:"updatedAt"`
 }
 
 // TableName sets the table name.
@@ -108,6 +114,19 @@ func (r *ProviderPluginInstallationRepository) Create(ctx context.Context, row *
 		row.LastError = ProviderPluginErrorNone
 	}
 	return r.db.WithContext(ctx).Create(row).Error
+}
+
+// GetByID returns one installation row by its UUID primary key.
+func (r *ProviderPluginInstallationRepository) GetByID(ctx context.Context, id string) (*ProviderPluginInstallation, error) {
+	var row ProviderPluginInstallation
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrProviderPluginInstallationNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
 }
 
 // Get returns one installation by (plugin_id, version).
@@ -160,6 +179,17 @@ func (r *ProviderPluginInstallationRepository) UpdateStatusCAS(
 		return false, res.Error
 	}
 	return res.RowsAffected == 1, nil
+}
+
+// MarkEnrolled records a successful plugin.enroll against the generation.
+func (r *ProviderPluginInstallationRepository) MarkEnrolled(ctx context.Context, id, enrollmentID string, at time.Time) error {
+	return r.db.WithContext(ctx).Model(&ProviderPluginInstallation{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"enrolled_at":        at,
+			"last_enrollment_id": enrollmentID,
+			"updated_at":         at,
+		}).Error
 }
 
 // IncrementRestartCount bumps the supervised restart counter.

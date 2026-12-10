@@ -60,7 +60,8 @@
 |------|------|
 | [design.md](./design.md) | 核心原则、目标控制面架构、信任边界、组件与 API、失败语义、质量门 |
 | [data-model.md](./data-model.md) | 管理面 proto、包 manifest、安装台账表、生命周期状态机、存储布局 |
-| [decisions.md](./decisions.md) | PPL-D01～PPL-D10 关键决策、备选方案与后果（accepted，两轮独立评审通过） |
+| [decisions.md](./decisions.md) | PPL-D01～PPL-D11 关键决策、备选方案与后果（D01–D10 accepted；D11 proposed 待评审） |
+| [enrollment-token.md](./enrollment-token.md) | **PPL-D11** 插件 enrollment token、启动认证引导契约、token 数据模型与 stdio/HTTPS 绑定、兼容迁移与安全分析（proposed） |
 | [integration.md](./integration.md) | 与现有代码/SDK/Dashboard/compose/LLMBox 仓库的映射、影响面与旧实现/旧文档删除清单 |
 | [module-layout.md](./module-layout.md) | 目标模块目录树、文件职责与依赖规则 |
 | [provider-plugin-lifecycle.svg](../provider-plugin-lifecycle.svg) | canonical 控制面视图（spec 为 Agent 根模块的 [provider-plugin-lifecycle.diagram.json](../provider-plugin-lifecycle.diagram.json)，经统一 renderer 生成；按治理规则图归 `agent` 模块根） |
@@ -91,3 +92,11 @@ PPL-20261208 的代码纵向闭包已在 `feat/provider-plugin-sdk-lark` 工作�
 - `0e394569e`：`handleExited` 未与 per-id 生命周期锁串行，计划内 Restart/Deactivate 的句柄关闭被误判崩溃（DEGRADED 回写 + 竞争重启，覆盖 DISABLED）→ 退出监督在同一 per-id 锁内做身份判定与状态转移；新增确定性竞态回归测试（旧码必失败、修复 + `-race` 通过）。
 
 以上提交（含 `abf1e4dd1` 图站集成、`1c0416735` 文档、`796f1e313` gofmt）均在本机 `feat/provider-plugin-sdk-lark`，**尚未 push/开 PR**；独立仓库 `peers-provider-llmbox` 的包适配提交为 `233e682`（同样未 push）。
+
+## 7. PPL-D11 进展（2026-12-09，proposed）
+
+在 PPL-20261208 已合并（peers-touch master PR #9 `126f68b9`）、跨仓 Journey 注入/发现入口合并（PR #10 `8f7cb3ff`、PR #11 `ddf9477`）并在分配的 Profile two 经正式 Gate 双 scenario 验收 FUNCTIONAL_PASS 后，Owner 确认 Journey 方案，启动 **PPL-D11 插件 enrollment token**：用 Dashboard 签发、插件启动持有的世代 token，把“本地拉起即信任”升级为可吊销、跨 stdio/HTTPS 的显式准入；受管 stdio 下 token 由 Manager 自动注入，**插件运行时加入不再依赖密码/隐式信任**。注意边界：安装/建连接/写上游密钥/授权四步仍是 Dashboard 管理员权力，植入控制面去密码归后续 D12「部署自动化凭据」，不在 D11 内。
+
+设计见 [enrollment-token.md](./enrollment-token.md)，当前为 `proposed` **v3.2**，已经 4 轮独立架构评审（r1/r2/r3/r4），最终 `DESIGN_READY_FOR_PLAN`（0 BLOCKING）：manifest `enrollment.mode=off|required` 二态、hash+KEK 密文双列、per-generation EnrollmentGate、四个管理 RPC 与字段 13–16、KEK/AAD 硬门、类型化错误链、legacy 收敛判据。
+
+执行模型已由架构执行方法论派生并经独立 plan-model 评审（`PLAN_READY`），冻结为 Plan Version `plugin-enrollment-token-20261209-v2`（plan digest `aad3ce52…346`，outcome digest `b85e46a9…daad`）：[execution-plans/20261209-plugin-enrollment-token/plan.md](../execution-plans/20261209-plugin-enrollment-token/plan.md)（含 outcome-comparison 与 T1–T8 纵向切片）。待 Owner 批准 Plan North Star 后进入 EXECUTE（SDK enroll、token 表/019 迁移、管理 API/UI、Manager 准入闸门、LLMBox required 新版重打包、KEK 重启与 Profile two 正式 Gate）。

@@ -26,6 +26,11 @@ const (
 	KindModel   = "model"
 	KindRuntime = "runtime"
 
+	// Enrollment modes (PPL-D11). off/absent is the legacy spawn-trust path;
+	// required mandates a successful plugin.enroll before registration.
+	EnrollmentModeOff      = "off"
+	EnrollmentModeRequired = "required"
+
 	maxIDLength      = 128
 	maxVersionLength = 64
 	maxNameLength    = 128
@@ -67,7 +72,22 @@ type Manifest struct {
 	// Describe response remains the authoritative registration contract.
 	Capabilities []string    `json:"capabilities,omitempty"`
 	Models       []ModelDecl `json:"models,omitempty"`
-	Provenance   Provenance  `json:"provenance,omitempty"`
+	// Enrollment is the PPL-D11 startup admission declaration. It is a
+	// dedicated field and MUST NOT be folded into the closed capabilities
+	// allow-list. Absent/nil means mode=off (legacy).
+	Enrollment *EnrollmentDecl `json:"enrollment,omitempty"`
+	Provenance Provenance      `json:"provenance,omitempty"`
+}
+
+// EnrollmentDecl declares the plugin's startup enrollment requirement.
+type EnrollmentDecl struct {
+	// Mode is one of off|required. Empty decodes to off.
+	Mode string `json:"mode,omitempty"`
+}
+
+// EnrollmentRequired reports whether the package mandates enrollment.
+func (m *Manifest) EnrollmentRequired() bool {
+	return m != nil && m.Enrollment != nil && strings.TrimSpace(m.Enrollment.Mode) == EnrollmentModeRequired
 }
 
 // Entrypoint names the executable relative to the package root.
@@ -175,6 +195,7 @@ func (m *Manifest) Lint(hostPlatform string) (Entrypoint, error) {
 	}
 
 	lintCapabilities(m.Kind, m.Capabilities, &problems)
+	lintEnrollment(m.Enrollment, &problems)
 	lintModels(m.Models, &problems)
 
 	if len(problems) > 0 {
@@ -209,6 +230,20 @@ func lintCapabilities(kind string, caps []string, problems *[]string) {
 				*problems = append(*problems, "model plugin must declare required capability: "+required)
 			}
 		}
+	}
+}
+
+// lintEnrollment validates the PPL-D11 declaration. An absent/empty mode is
+// the legacy "off" default; any other value is a contract error so a typo
+// can never silently downgrade a required package.
+func lintEnrollment(enrollment *EnrollmentDecl, problems *[]string) {
+	if enrollment == nil {
+		return
+	}
+	switch strings.TrimSpace(enrollment.Mode) {
+	case "", EnrollmentModeOff, EnrollmentModeRequired:
+	default:
+		*problems = append(*problems, `enrollment.mode must be "off" or "required"`)
 	}
 }
 

@@ -135,3 +135,135 @@
   gap: 2px;
   flex-shrink: 0;
 }
+
+.ppl-version-block {
+  border-top: 1px dashed var(--ant-color-border-secondary, #f0f0f0);
+}
+
+.ppl-version-block .ppl-version-row {
+  border-top: none;
+}
+
+/* PPL-D11 enrollment token panel */
+.ppe-panel {
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ant-color-border-secondary, #eee);
+  border-radius: 8px;
+  background: var(--ant-color-bg-layout, #fafafa);
+}
+
+.ppe-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ppe-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.ppe-locator {
+  font-family: var(--ant-font-family-code, monospace);
+  font-size: 12px;
+  color: var(--ant-color-text-secondary, #888);
+}
+
+.ppe-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.ppe-disabled-wrap {
+  display: inline-flex;
+}
+
+.ppe-hint {
+  margin: 6px 0 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ant-color-text-secondary, #777);
+}
+
+.ppe-empty {
+  padding: 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ant-color-text-secondary, #888);
+}
+
+.ppe-tokens {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ppe-token-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--ant-color-border-secondary, #f0f0f0);
+  border-radius: 8px;
+  background: var(--ant-color-bg-container, #fff);
+}
+
+.ppe-token-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.ppe-token-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ppe-token-prefix {
+  font-family: var(--ant-font-family-code, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.ppe-token-meta {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--ant-color-text-secondary, #777);
+}
+
+.ppe-token-actions {
+  flex-shrink: 0;
+}
+
+.ppe-legacy-tag {
+  color: var(--ant-color-warning-text, #d48806);
+  border-color: var(--ant-color-warning-border, #ffd591);
+}
+
+.ppe-reveal-warning {
+  margin-bottom: 12px;
+}
+
+.ppe-plaintext {
+  font-family: var(--ant-font-family-code, monospace);
+  font-size: 12px;
+}
+
+.ppe-reveal-footer {
+  display: inline-flex;
+  gap: 8px;
+}

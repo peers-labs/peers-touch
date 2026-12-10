@@ -2,6 +2,7 @@ package providerplugin
 
 import (
 	"encoding/json"
+	"errors"
 	"sort"
 	"strings"
 
@@ -63,15 +64,55 @@ func toProtoErrorCategory(code string) model.ProviderPluginErrorCategory {
 		return model.ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_REGISTRATION_FAILED
 	case persistence.ProviderPluginErrorInterrupted:
 		return model.ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_INTERRUPTED
+	case persistence.ProviderPluginErrorEnrollmentInvalid,
+		persistence.ProviderPluginErrorEnrollmentRevoked,
+		persistence.ProviderPluginErrorEnrollmentTimeout,
+		persistence.ProviderPluginErrorEnrollmentUnsupported,
+		persistence.ProviderPluginErrorEnrollmentUnavailable:
+		return model.ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_ENROLLMENT
 	default:
 		return model.ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_NONE
 	}
+}
+
+// enrollmentCategoryForKind maps the typed enrollment kind to a bounded
+// persistence category.
+func enrollmentCategoryForKind(kind EnrollmentErrorKind) string {
+	switch kind {
+	case EnrollmentRevoked:
+		return persistence.ProviderPluginErrorEnrollmentRevoked
+	case EnrollmentTimeout:
+		return persistence.ProviderPluginErrorEnrollmentTimeout
+	case EnrollmentUnsupported:
+		return persistence.ProviderPluginErrorEnrollmentUnsupported
+	case EnrollmentUnavailable:
+		return persistence.ProviderPluginErrorEnrollmentUnavailable
+	case EnrollmentInvalid:
+		fallthrough
+	default:
+		return persistence.ProviderPluginErrorEnrollmentInvalid
+	}
+}
+
+// EnrollmentReasonFromCategory returns the bounded kind string carried in
+// last_error_reason (e.g. enrollment_revoked) for frontend i18n.
+func EnrollmentReasonFromCategory(category string) string {
+	if strings.HasPrefix(category, "enrollment_") {
+		return category
+	}
+	return ""
 }
 
 // categoryFromError maps a launch/validation failure to a bounded ledger code.
 func categoryFromError(err error) string {
 	if err == nil {
 		return persistence.ProviderPluginErrorNone
+	}
+	// Typed enrollment failures take precedence over substring matching so
+	// they never collapse into spawn_failed.
+	var enrollmentErr *EnrollmentError
+	if errors.As(err, &enrollmentErr) {
+		return enrollmentCategoryForKind(enrollmentErr.Kind)
 	}
 	msg := err.Error()
 	switch {
@@ -135,7 +176,49 @@ func toVersionInfo(row *persistence.ProviderPluginInstallation) *model.ProviderP
 	if row.ActivatedAt != nil {
 		info.ActivatedAtUnix = row.ActivatedAt.Unix()
 	}
+	info.EnrollmentRequired = row.EnrollmentRequired
+	if row.EnrolledAt != nil {
+		info.EnrolledAtUnix = row.EnrolledAt.Unix()
+	}
+	info.LastErrorReason = EnrollmentReasonFromCategory(row.LastError)
+	info.EnrollmentState = enrollmentStateCoarse(row)
 	return info
+}
+
+// enrollmentStateCoarse derives state from the ledger columns alone. It is
+// used for single action responses where the just-completed gate guarantees
+// the projection; list views use EnrollmentStateForRow for token accuracy.
+func enrollmentStateCoarse(row *persistence.ProviderPluginInstallation) model.ProviderPluginEnrollmentState {
+	if row == nil || !row.EnrollmentRequired {
+		return model.ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_LEGACY
+	}
+	if row.EnrolledAt == nil || row.LastEnrollmentID == "" {
+		return model.ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_PENDING
+	}
+	return model.ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_ENROLLED
+}
+
+// EnrollmentStateForRow derives the precise list state using the generation's
+// active token. With no active token a previously enrolled generation is
+// REVOKED; a never-enrolled one is PENDING. A present active token whose id
+// differs from the last successful enrollment is awaiting re-enrollment.
+func EnrollmentStateForRow(row *persistence.ProviderPluginInstallation, hasActiveToken bool, activeTokenID string) model.ProviderPluginEnrollmentState {
+	if row == nil || !row.EnrollmentRequired {
+		return model.ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_LEGACY
+	}
+	neverEnrolled := row.EnrolledAt == nil || row.LastEnrollmentID == ""
+	if !hasActiveToken {
+		if neverEnrolled {
+			return model.ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_PENDING
+		}
+		return model.ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_REVOKED
+	}
+	if !neverEnrolled && row.LastEnrollmentID == activeTokenID {
+		return model.ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_ENROLLED
+	}
+	// New active token not yet used by a successful enroll (rotation/restart
+	// in flight); surface PENDING rather than a stale ENROLLED.
+	return model.ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_PENDING
 }
 
 // groupRows groups ledger rows by plugin id with a deterministic active version.
