@@ -131,7 +131,7 @@ func emitEvent(t *testing.T, state *pluginruntime.State, eventID, messageID stri
 func TestV2InboundAcceptedThenDuplicate(t *testing.T) {
 	host := newTestInboundHost()
 	state := startV2Plugin(t, host)
-	defer func() { _ = state.Stop() }()
+	defer func() { _ = state.Stop(context.Background()) }()
 
 	if got := emitEvent(t, state, "evt-1", "om-1"); got != model.InboundAckState_INBOUND_ACK_STATE_ACCEPTED {
 		t.Fatalf("first delivery: want ACCEPTED, got %v", got)
@@ -155,7 +155,7 @@ func TestV2InboundRetryBeforeAdmission(t *testing.T) {
 	host := newTestInboundHost()
 	host.failNext = true
 	state := startV2Plugin(t, host)
-	defer func() { _ = state.Stop() }()
+	defer func() { _ = state.Stop(context.Background()) }()
 
 	if got := emitEvent(t, state, "evt-2", "om-2"); got != model.InboundAckState_INBOUND_ACK_STATE_RETRY {
 		t.Fatalf("failed admission: want RETRY, got %v", got)
@@ -169,7 +169,7 @@ func TestV2InboundRetryBeforeAdmission(t *testing.T) {
 func TestV2BindingAndDeliveryCalls(t *testing.T) {
 	host := newTestInboundHost()
 	state := startV2Plugin(t, host)
-	defer func() { _ = state.Stop() }()
+	defer func() { _ = state.Stop(context.Background()) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

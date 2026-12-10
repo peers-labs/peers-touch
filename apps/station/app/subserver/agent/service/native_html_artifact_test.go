@@ -29,7 +29,7 @@ func capturedNativeHTML(t *testing.T, itemID, css string) *externalruntime.Activ
 			"changes": []any{map[string]any{"path": "index.html", "kind": map[string]string{"type": "add"}, "diff": "+actual HTML"}}}})
 	event := &cli.NativeItemEvent{Method: "item/completed", Params: params}
 	if err := cli.CaptureNativeItemOutputs(context.Background(), project, event); err != nil ||
-		cli.ValidateNativeOutputSnapshots(event) != nil {
+		cli.ValidateNativeOutputSnapshots(context.Background(), event) != nil {
 		t.Fatal("HTML fixture did not capture actual original dependencies", err)
 	}
 	return &externalruntime.Activity{ID: itemID, Kind: "file_change", Status: "completed",

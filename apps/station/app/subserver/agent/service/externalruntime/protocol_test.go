@@ -29,27 +29,27 @@ func TestNativeActivityPreservesOriginalItemAndRejectsChangedMetadata(t *testing
 		`{"threadId":"thread","turnId":"turn","item":{"id":"file","type":"fileChange","status":"completed","changes":[{"path":"output.html","diff":"+original"}],"durationMs":9007199254740993}}`)}
 	activity := &Activity{ID: "file", Kind: "file_change", Status: "completed", Title: "File", NativeItem: source}
 	body, _ := json.Marshal(map[string]any{"type": "activity", "activity": activity})
-	event, err := normalizeEvent(string(body))
+	event, err := normalizeEvent(context.Background(), string(body))
 	if err != nil || event.delta == nil || event.delta.Activity.NativeItem == nil ||
 		string(event.delta.Activity.NativeItem.Params) != string(source.Params) {
 		t.Fatal("native item metadata was discarded", event, err)
 	}
 	activity.Status = "failed"
 	body, _ = json.Marshal(map[string]any{"type": "activity", "activity": activity})
-	if _, err := normalizeEvent(string(body)); err == nil {
+	if _, err := normalizeEvent(context.Background(), string(body)); err == nil {
 		t.Fatal("native activity metadata replaced the actual outcome")
 	}
 	original := `{"id":"original","type":"file_change","status":"failed","changes":[{"path":"output.html","diff":"+real"}],"extension":9007199254740993}`
-	event, err = normalizeEvent(`{"type":"item.completed","item":` + original + `}`)
+	event, err = normalizeEvent(context.Background(), `{"type":"item.completed","item":`+original+`}`)
 	if err != nil || event.delta == nil || event.delta.Activity.Status != "failed" ||
 		string(event.delta.Activity.Item) != original {
 		t.Fatal("native exec item lost its full original payload", event, err)
 	}
-	event, err = normalizeEvent(`{"type":"item.completed","item":{"id":"command","type":"command_execution","status":"completed","exit_code":8,"aggregated_output":"actual error"}}`)
+	event, err = normalizeEvent(context.Background(), `{"type":"item.completed","item":{"id":"command","type":"command_execution","status":"completed","exit_code":8,"aggregated_output":"actual error"}}`)
 	if err != nil || event.delta == nil || event.delta.Activity.Status != "failed" {
 		t.Fatal("native exec nonzero exit became success", event, err)
 	}
-	event, err = normalizeEvent(`{"type":"item.completed","item":{"id":"file","type":"file_change"}}`)
+	event, err = normalizeEvent(context.Background(), `{"type":"item.completed","item":{"id":"file","type":"file_change"}}`)
 	if err != nil || event.delta == nil || event.delta.Activity.Status != "unknown" {
 		t.Fatal("native exec missing outcome became success", event, err)
 	}
@@ -70,7 +70,7 @@ func TestNativeActivityPreservesOriginalNonExecutionKind(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			event, err := normalizeEvent(string(body))
+			event, err := normalizeEvent(context.Background(), string(body))
 			if err != nil || event.delta == nil || event.delta.Activity == nil {
 				t.Fatal("original non-execution item was refused", err)
 			}
@@ -86,7 +86,7 @@ func TestNativeActivityPreservesOriginalNonExecutionKind(t *testing.T) {
 			}
 			activity.Kind = "foreign"
 			body, _ = json.Marshal(map[string]any{"type": "activity", "activity": activity})
-			if _, err := normalizeEvent(string(body)); err == nil {
+			if _, err := normalizeEvent(context.Background(), string(body)); err == nil {
 				t.Fatal("changed native kind bypassed original metadata validation")
 			}
 		})

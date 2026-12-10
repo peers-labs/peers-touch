@@ -31,7 +31,7 @@ func TestRuntimePluginOriginalTurnSessionResumeAndAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer plugin.Close()
+	defer plugin.Close(context.Background())
 	if _, ok := providerAdapters.resolve(plugin.protocol); ok {
 		t.Fatal("complete native runtime was registered as a model adapter")
 	}
@@ -208,7 +208,7 @@ func TestRuntimePluginOriginalTurnSessionResumeAndAuthority(t *testing.T) {
 	if _, err := resolver.ResolveSelection(ctx, record.ActorPTID, admission.ExecutionSelection); err == nil {
 		t.Fatal("disabled original runtime remained admitted")
 	}
-	_ = plugin.Close()
+	_ = plugin.Close(context.Background())
 	if _, ok := runtimeAdapters.resolve(plugin.protocol); ok {
 		t.Fatal("shutdown retained a callable runtime installation")
 	}
@@ -230,7 +230,7 @@ func TestRuntimePluginRequiredAccountCannotUseAccessCredentialAsNativeLogin(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer plugin.Close()
+	defer plugin.Close(context.Background())
 	providers := NewProviderConfigService()
 	record, err := providers.Create(ctx, ProviderCreateRequest{ActorPTID: "owner", ProviderID: plugin.id})
 	if err != nil {

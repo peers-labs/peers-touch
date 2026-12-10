@@ -40,6 +40,13 @@ type State struct {
 	mu      sync.Mutex
 	exitErr error
 	info    pluginrpc.InitializeResult
+
+	// lifetime is the State-owned process context. It detaches cancellation
+	// from the probe/request that started the plugin so a long-lived managed
+	// process is not killed when that caller returns; Stop cancels it after
+	// the process has been reaped.
+	lifetime       context.Context
+	cancelLifetime context.CancelFunc
 }
 
 var (
@@ -57,24 +64,31 @@ func Start(parent context.Context, cfg ProcessConfig) (*State, error) {
 	if cfg.StopGrace <= 0 {
 		cfg.StopGrace = 5 * time.Second
 	}
-	cmd := exec.Command(cfg.ExecPath, cfg.Args...)
+	// The process outlives the initiating probe/request. Inherit values but
+	// detach request cancellation; the State cancels this lifetime on Stop.
+	lifetime, cancelLifetime := context.WithCancel(context.WithoutCancel(parent))
+	cmd := exec.CommandContext(lifetime, cfg.ExecPath, cfg.Args...)
 	cmd.Env, cmd.Dir = cfg.Env, cfg.Dir
 	configureProcessGroup(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		cancelLifetime()
 		return nil, err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		cancelLifetime()
 		_ = stdin.Close()
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
+		cancelLifetime()
 		_ = stdin.Close()
 		_ = stdout.Close()
 		return nil, err
 	}
-	s := &State{cfg: cfg, cmd: cmd, stdin: stdin, stdout: stdout, exited: make(chan struct{})}
+	s := &State{cfg: cfg, cmd: cmd, stdin: stdin, stdout: stdout, exited: make(chan struct{}),
+		lifetime: lifetime, cancelLifetime: cancelLifetime}
 	s.peer = pluginrpc.NewPeer(stdout, stdin, 8)
 	for method, handler := range cfg.HostHandlers {
 		if handler != nil {
@@ -108,6 +122,7 @@ func Start(parent context.Context, cfg ProcessConfig) (*State, error) {
 	if err != nil {
 		_ = s.kill()
 		<-s.exited
+		s.cancelLifetime()
 		// Remote error messages are not trusted diagnostics or credential-safe.
 		return nil, ErrHandshake
 	}
@@ -140,19 +155,22 @@ func (s *State) Health(ctx context.Context) (pluginrpc.HealthResult, error) {
 	}
 	return result, err
 }
-func (s *State) Stop() error {
+func (s *State) Stop(ctx context.Context) error {
+	defer s.cancelLifetime()
 	select {
 	case <-s.exited:
 		return nil
 	default:
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.StopGrace)
+	// Shutdown keeps a bounded independent budget even when the caller's
+	// context is already canceled; inherit values for diagnostics.
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.StopGrace)
 	defer cancel()
-	_, _ = s.Call(ctx, pluginrpc.MethodShutdown, struct{}{})
+	_, _ = s.Call(stopCtx, pluginrpc.MethodShutdown, struct{}{})
 	_ = s.stdin.Close()
 	select {
 	case <-s.exited:
-	case <-ctx.Done():
+	case <-stopCtx.Done():
 		_ = s.kill()
 		<-s.exited
 	}

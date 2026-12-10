@@ -38,9 +38,9 @@ func TestManagerRepeatedSuccessfulRecoveryExhaustsOriginalBudget(t *testing.T) {
 	budget.backoffs = []time.Duration{time.Hour}
 	for i := 0; i < 5; i++ {
 		old := mgr.getHandle("budget")
-		mgr.handleExited("budget", old)
+		mgr.handleExited(ctx, "budget", old)
 		mgr.clearTimer("budget")
-		mgr.restartCurrent("budget")
+		mgr.restartCurrent(ctx, "budget")
 		if current := mgr.getHandle("budget"); current == nil || current == old {
 			t.Fatalf("recovery %d did not publish a new generation", i+1)
 		}
@@ -55,10 +55,10 @@ func TestManagerRepeatedSuccessfulRecoveryExhaustsOriginalBudget(t *testing.T) {
 		}
 	}
 	last := mgr.getHandle("budget")
-	mgr.handleExited("budget", last)
+	mgr.handleExited(ctx, "budget", last)
 	// This direct exit observation stands in for the unit fake's Exited event.
 	// Release that exact fake so its original watcher can finish at cleanup.
-	if err := last.Close(); err != nil {
+	if err := last.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
 	row, err := repo.Get(ctx, "budget", "1.0.0")
@@ -91,8 +91,8 @@ func TestManagerCloseFencesExitTimersAndPreservesDurableActivation(t *testing.T)
 		t.Fatal(err)
 	}
 	// Already-delivered timer/exit callbacks must remain inert after Close.
-	mgr.handleExited("closing", h)
-	mgr.restartCurrent("closing")
+	mgr.handleExited(ctx, "closing", h)
+	mgr.restartCurrent(ctx, "closing")
 	mgr.globalMu.Lock()
 	handles, timers := len(mgr.handles), len(mgr.timers)
 	mgr.globalMu.Unlock()

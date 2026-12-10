@@ -1,6 +1,7 @@
 package externalruntime
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -34,7 +35,7 @@ type normalizedEvent struct {
 	terminalSummary bool
 }
 
-func normalizeEvent(line string) (normalizedEvent, error) {
+func normalizeEvent(ctx context.Context, line string) (normalizedEvent, error) {
 	if line == "" {
 		return normalizedEvent{}, nil
 	}
@@ -59,7 +60,7 @@ func normalizeEvent(line string) (normalizedEvent, error) {
 			Content: stringField(raw, "content"),
 		}}, nil
 	case "activity":
-		activity, err := normalizeActivity(raw["activity"])
+		activity, err := normalizeActivity(ctx, raw["activity"])
 		if err != nil {
 			return normalizedEvent{}, err
 		}
@@ -165,7 +166,7 @@ func normalizeCompletedItem(value any, original json.RawMessage) (normalizedEven
 	}
 }
 
-func normalizeActivity(value any) (*Activity, error) {
+func normalizeActivity(ctx context.Context, value any) (*Activity, error) {
 	raw, _ := value.(map[string]any)
 	activity := &Activity{
 		ID:     safeIdentifier(stringField(raw, "id")),
@@ -181,7 +182,7 @@ func normalizeActivity(value any) (*Activity, error) {
 		}
 		item, err := cli.DecodeNativeItem(activity.NativeItem)
 		if err != nil || activity.ID != item.ItemID || activity.Kind != safeToken(item.Kind) ||
-			activity.Status != item.Status || cli.ValidateNativeOutputSnapshots(activity.NativeItem) != nil {
+			activity.Status != item.Status || cli.ValidateNativeOutputSnapshots(ctx, activity.NativeItem) != nil {
 			return nil, fmt.Errorf("external runtime changed native item metadata")
 		}
 		// Native source checks compare the original decoded kind. Generic

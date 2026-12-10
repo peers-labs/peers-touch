@@ -97,7 +97,7 @@ func (m *Manager) executeNativeWorkspace(ctx context.Context, request ExecuteReq
 		var err error
 		result, err = consumeRuntimeEvents(execCtx, output, request.SessionID, request.SessionID != "", false,
 			func(line string) (normalizedEvent, error) {
-				return normalizeNativeEvent(adapterNameForCommand(native.Command[0]), line)
+				return normalizeNativeEvent(execCtx, adapterNameForCommand(native.Command[0]), line)
 			},
 			deltaSink, sessionSink, activitySink)
 		return err

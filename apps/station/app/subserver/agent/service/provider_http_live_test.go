@@ -40,7 +40,7 @@ func TestProviderPluginLiveManagementDiscoveryDispatchAndRevocation(t *testing.T
 	if err != nil {
 		t.Fatal("independent live plugin did not load")
 	}
-	defer plugin.Close()
+	defer plugin.Close(context.Background())
 	providers, models := NewProviderConfigService(), NewModelConfigService()
 	runtimeModels := NewRuntimeModelCatalog()
 	management := NewProviderManagementService(providers, models, NewCredentialConfigService(),

@@ -71,7 +71,7 @@ func TestNativeHookChannelRetainsOriginalBytesAndWaitsForDecision(t *testing.T) 
 				t.Fatal(err)
 			}
 			t.Cleanup(func() {
-				if err := channel.Close(); err != nil {
+				if err := channel.Close(context.Background()); err != nil {
 					t.Error(err)
 				}
 			})
@@ -145,7 +145,7 @@ func TestNativeHookChannelDoesNotConsumeForegroundToolBudget(t *testing.T) {
 	if hooks.Load() != 1 || tools.Load() != 1 {
 		t.Fatal("native Hook substituted or consumed a foreground tool")
 	}
-	if err := channel.Close(); err != nil {
+	if err := channel.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -189,7 +189,7 @@ func TestNativeHookChannelRefusesChangedSourceAndDecision(t *testing.T) {
 				body = strings.Replace(body, "PreToolUse", "PostToolUse", 1)
 			}
 			_, _, _ = nativeTestPost(context.Background(), channel, body)
-			if err := channel.Close(); err == nil {
+			if err := channel.Close(context.Background()); err == nil {
 				t.Fatal("invalid callback became successful native completion")
 			}
 			if (cause == "turn" || cause == "session" || cause == "replay") && called.Load() != 1 {
@@ -234,7 +234,7 @@ func TestNativeHookChannelCancellationJoinsOriginalCallback(t *testing.T) {
 			}
 			switch cause {
 			case "close":
-				_ = channel.Close()
+				_ = channel.Close(context.Background())
 			case "cancel-wire":
 				nativeTestPost(context.Background(), channel,
 					`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"original-hook"}}`)
@@ -249,7 +249,7 @@ func TestNativeHookChannelCancellationJoinsOriginalCallback(t *testing.T) {
 				t.Fatal("cancelled native Hook callback was not joined")
 			}
 			<-done
-			_ = channel.Close()
+			_ = channel.Close(context.Background())
 			if channel.Context().Err() == nil {
 				t.Fatal("original Execute context did not receive native cancellation")
 			}
