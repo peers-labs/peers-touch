@@ -117,7 +117,7 @@ func buildPluginZip(t *testing.T, id, version string, caps []string) []byte {
 	manifest := `{
   "schemaVersion": 1, "kind": "model", "id": "` + id + `", "version": "` + version + `",
   "name": "` + id + `",
-  "entry": { "linux/amd64": { "path": "bin/plugin" } },
+  "entry": ` + testEntryJSON("bin/plugin") + `,
   "protocol": { "min": 1, "max": 1 },
   "capabilities": [` + quoteJoin(caps) + `]
 }`
@@ -217,8 +217,9 @@ func TestManagerHotSwapFailureRollsBackRegistration(t *testing.T) {
 	if err == nil {
 		t.Fatal("v2 start failure must propagate")
 	}
-	if attachN, _ := h1.counts(); attachN < 1 {
-		t.Fatalf("old handle should be re-attached after failed swap, attach=%d", attachN)
+	// A failed private probe must not remove the healthy registration at all.
+	if detachN, attachN := h1.counts(); detachN != 0 || attachN != 1 {
+		t.Fatalf("failed probe changed live projections: detach=%d attach=%d", detachN, attachN)
 	}
 	v1, _ := repo.Get(ctx, "llmbox", "0.1.0")
 	if v1.Status != persistence.ProviderPluginStatusActive {

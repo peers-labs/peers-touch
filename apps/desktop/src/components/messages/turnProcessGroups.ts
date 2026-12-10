@@ -1,5 +1,5 @@
 import type { ToolCallInfo, ToolCallStatus } from '../../store/chat';
-import type { OrderedTurnReadingRow } from '../../store/streaming/orderedTurnReading';
+import type { OrderedTurnReadingRow } from '@peers-touch/client-chat-core';
 
 /**
  * Pure projection for the compact Turn process timeline.

@@ -248,7 +248,7 @@ func (a *ChannelTurnExecutor) CancelTurn(
 	if a == nil || a.turns == nil {
 		return errors.New("turn service unavailable")
 	}
-	_, err := a.turns.RequestCancelTurn(ctx, actorPTID, turnID)
+	_, err := a.turns.RequestCancelTurn(ctx, actorPTID, &model.CancelTurnRequest{TurnId: turnID})
 	return err
 }
 

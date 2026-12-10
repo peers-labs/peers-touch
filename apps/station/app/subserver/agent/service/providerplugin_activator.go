@@ -6,17 +6,17 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/providerplugin"
 )
 
-// PluginActivator adapts the existing validated LoadProviderPlugin activation
-// primitive to the providerplugin.Manager Activator port. LoadProviderPlugin
-// performs transport start, initialize, Describe/SDK validation, identity
-// comparison and adapter/catalog registration; the Manager owns lifecycle,
-// supervision and the Exited subscription.
+// PluginActivator adapts the private validated ProviderPlugin probe to the
+// providerplugin.Manager Activator port. probeProviderPlugin performs
+// transport start, initialize, Describe/SDK validation, identity comparison
+// and prepares adapter/catalog projections without publishing them; the
+// Manager owns publication, lifecycle, supervision and the Exited subscription.
 type PluginActivator struct {
 	tokens *providerplugin.TokenService
 }
 
 // NewPluginActivator constructs the production activator. tokens may be nil in
-// legacy/test wiring; a required generation then fails closed in Load.
+// legacy/test wiring; a required generation then fails closed during probe.
 func NewPluginActivator(tokens *providerplugin.TokenService) *PluginActivator {
 	return &PluginActivator{tokens: tokens}
 }
@@ -27,7 +27,7 @@ func (a *PluginActivator) Start(ctx context.Context, spec providerplugin.Activat
 	if a != nil && a.tokens != nil {
 		verifier = a.tokens
 	}
-	plugin, err := LoadProviderPlugin(ctx, ProviderPluginConfig{
+	plugin, err := probeProviderPlugin(ctx, ProviderPluginConfig{
 		Kind:               spec.Kind,
 		PluginID:           spec.PluginID,
 		Version:            spec.Version,

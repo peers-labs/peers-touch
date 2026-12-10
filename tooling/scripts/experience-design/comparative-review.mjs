@@ -15,6 +15,7 @@ import {
 } from './comparative-schema.mjs';
 import { validateReviewReceipt } from './review-receipt.mjs';
 import { loadExperienceCase } from './schema.mjs';
+import { loadCurrentExperienceInputs } from './source-fence.mjs';
 
 export const BLINDED_REPORT_KIND =
   'peers-touch-blinded-delta-report';
@@ -640,6 +641,8 @@ export function validateCurrentPeersBinding(
     grammar,
     evaluatorVersionDigest,
     repoRoot,
+    ruleCatalogPath,
+    grammarPath,
   },
 ) {
   const refs = identityMap.peersBinding;
@@ -664,16 +667,11 @@ export function validateCurrentPeersBinding(
     noOpValidator,
     'EDX_COMPARE_LEG_INVALID',
   );
-  const loadedCase = loadExperienceCase(caseArtifact.absolute, {
-    ruleCatalog,
-    grammar,
+  const currentInputs = loadCurrentExperienceInputs(caseArtifact.absolute, {
+    ruleCatalog, grammar, evaluatorVersionDigest, repoRoot, ruleCatalogPath, grammarPath,
   });
-  const expectedResult = evaluateExperienceCase(loadedCase, {
-    ruleCatalog,
-    grammar,
-    evaluatorVersionDigest,
-    repoRoot,
-  });
+  const loadedCase = loadExperienceCase(caseArtifact.absolute, currentInputs);
+  const expectedResult = evaluateExperienceCase(loadedCase, currentInputs);
   if (
     canonicalDigest(resultArtifact.value) !== canonicalDigest(expectedResult)
   ) {
@@ -685,6 +683,7 @@ export function validateCurrentPeersBinding(
   validateReviewReceipt(receiptArtifact.value, {
     loadedCase,
     result: resultArtifact.value,
+    context: currentInputs.context,
   });
   return {
     legAlias: refs.legAlias,

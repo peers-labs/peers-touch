@@ -112,8 +112,31 @@ func TestAgentHookStopContinuesOriginalLoopWithoutAnotherInputOrAttempt(t *testi
 	s.providerService.SetAdmissionResolver(s.admissionResolver)
 	s.credentialPool, s.compression = NewCredentialPoolService(), NewCompressionService()
 	initializeHookContextLedger(t, s, config)
+	if err := db.AutoMigrate(&persistence.BrowserSession{}); err != nil {
+		t.Fatal(err)
+	}
+	browser := NewBrowserSessionService()
+	browser.SetDB(db)
+	s.SetBrowserSessionService(browser)
+	row := &persistence.BrowserSession{ID: "original-zero-tool-browser", ActorPTID: config.ActorID,
+		ConversationID: config.ConversationID, DeviceID: "original-device", Status: browserStatusActive, Lease: browserLeaseAgent}
+	if err := db.Create(row).Error; err != nil {
+		t.Fatal(err)
+	}
+	intent := &model.BrowserHandoffIntent{IntentId: "original-zero-tool-intent", Revision: 1,
+		SessionId: row.ID, CanonicalSessionId: row.ID, ConversationId: config.ConversationID,
+		State: model.BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_PENDING,
+		Source: &model.BrowserHandoffSource{Source: &model.BrowserHandoffSource_Active{
+			Active: &model.ActiveBrowserHandoffSource{TurnId: config.TurnID, AttemptId: config.AttemptID}}}}
+	if err := persistBrowserIntentTx(db, row, intent); err != nil {
+		t.Fatal(err)
+	}
 	var foreground int
 	s.providerCall = func(ctx context.Context, request *ProviderCallRequest) (*ProviderCallResponse, error) {
+		var current persistence.BrowserSession
+		if err := db.First(&current, "id = ?", row.ID).Error; err != nil || current.IntentJSON != "" {
+			t.Fatal("zero-tool Hook denial emitted Provider before closing the original intent", err)
+		}
 		if err := request.BeforeDispatch(ctx); err != nil {
 			return nil, err
 		}

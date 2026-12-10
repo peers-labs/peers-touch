@@ -1,0 +1,23 @@
+.ptc-provider-plugins { min-width: 0; padding: var(--pt-space-md); background: var(--pt-canvas); color: var(--pt-text); }
+.ptc-provider-plugins-hint, .ptc-provider-plugins-empty { color: var(--pt-secondary); }
+.ptc-provider-plugins-feedback { min-height: 80px; display: flex; flex-direction: column; justify-content: center; gap: var(--pt-space-sm); }
+.ptc-provider-plugins-job { display: flex; flex-direction: column; gap: var(--pt-space-sm); }
+.ptc-provider-plugins-id { font-family: var(--pt-mono); overflow-wrap: anywhere; }
+.ptc-provider-plugins-upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pt-space-md); margin-block: var(--pt-space-md); }
+.ptc-provider-plugins-upload > span { color: var(--pt-secondary); font-size: var(--pt-type-small-size); }
+.ptc-provider-plugins-groups { min-height: 260px; display: flex; flex-direction: column; gap: var(--pt-space-md); }
+.ptc-provider-plugins-empty { text-align: center; padding-block: var(--pt-space-xl); }
+.ptc-provider-plugins-group { min-width: 0; border-block-start: 1px solid var(--pt-border); padding-block: var(--pt-space-md); }
+.ptc-provider-plugins-group-head, .ptc-provider-plugins-tags, .ptc-provider-plugins-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pt-space-sm); min-width: 0; }
+.ptc-provider-plugins-version-block { min-width: 0; border-block-start: 1px dashed var(--pt-border); padding-block: var(--pt-space-sm); }
+.ptc-provider-plugins-version-block:first-of-type { border-block-start: none; }
+.ptc-provider-plugins-version { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pt-space-md); }
+.ptc-provider-plugins-version-main { flex: 1; min-width: 0; }
+.ptc-provider-plugins-meta { margin-block-start: var(--pt-space-xs); color: var(--pt-secondary); overflow-wrap: anywhere; }
+.ptc-provider-plugins-error { color: var(--pt-danger); }
+.ptc-provider-plugins-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pt-space-xs); }
+.ptc-provider-plugins-legacy-tag { color: var(--pt-warning); }
+.ptc-provider-plugins-enrollment-slot { margin-block-start: var(--pt-space-sm); }
+@media (max-width: 640px) {
+  .ptc-provider-plugins-version { flex-direction: column; }
+}

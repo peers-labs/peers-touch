@@ -13,15 +13,36 @@ pub(super) struct WorkerFixture(PathBuf);
 
 impl WorkerFixture {
     pub(super) fn new() -> Self {
+        Self::from_source(include_str!("testdata/retirement_worker.py"))
+    }
+
+    pub(super) fn from_source(source: &str) -> Self {
         let root = std::env::temp_dir().join(format!("computer-retirement-{}", ulid::Ulid::new()));
         std::fs::create_dir(&root).unwrap();
         let path = root.join("worker.py");
-        std::fs::write(&path, include_str!("testdata/retirement_worker.py")).unwrap();
+        std::fs::write(&path, source).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
         Self(root)
     }
 
     pub(super) fn session(&self, turn_id: &str) -> Arc<session::ComputerSession> {
+        let request = ClientCapabilityRequest {
+            target_device_id: "device".into(),
+            capability_session_id: "capability".into(),
+            conversation_id: "conversation".into(),
+            turn_id: turn_id.into(),
+            attempt_id: "attempt".into(),
+            ..Default::default()
+        };
+        self.session_for(&request)
+    }
+
+    pub(super) fn calls(&self) -> Vec<serde_json::Value> {
+        std::fs::read_to_string(self.0.join("calls.jsonl")).unwrap_or_default()
+            .lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+    }
+
+    pub(super) fn session_for(&self, request: &ClientCapabilityRequest) -> Arc<session::ComputerSession> {
         let driver = CuaDriver::create_private_worker(PrivateWorkerOptions {
             binary_path: self.0.join("worker.py").to_string_lossy().into_owned(),
             host_bundle_id: "test.peers.computer-retirement".into(),
@@ -42,16 +63,8 @@ impl WorkerFixture {
             environment: Vec::new(),
             inherit_stderr: false,
         }).unwrap();
-        let request = ClientCapabilityRequest {
-            target_device_id: "device".into(),
-            capability_session_id: "capability".into(),
-            conversation_id: "conversation".into(),
-            turn_id: turn_id.into(),
-            attempt_id: "attempt".into(),
-            ..Default::default()
-        };
         Arc::new(session::ComputerSession::from_driver(
-            session::TaskScope::from_request(&request, "device").unwrap(), driver,
+            session::TaskScope::from_request(request, &request.target_device_id).unwrap(), driver,
         ).unwrap())
     }
 

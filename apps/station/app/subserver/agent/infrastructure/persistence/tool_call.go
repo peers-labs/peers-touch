@@ -254,34 +254,35 @@ func (ClientCapabilityResourceGrant) TableName() string {
 }
 
 type ToolBatch struct {
-	ID                  string     `gorm:"primaryKey;type:varchar(64)"`
-	ActorID             string     `gorm:"not null;type:varchar(255);index"`
-	TurnID              string     `gorm:"not null;type:varchar(36);uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:1"`
-	AttemptID           string     `gorm:"not null;type:varchar(36);uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:2"`
-	ConversationID      string     `gorm:"not null;type:varchar(36);index"`
-	AgentID             string     `gorm:"not null;type:varchar(36);index"`
-	Provider            string     `gorm:"not null;type:varchar(100)"`
-	Model               string     `gorm:"not null;type:varchar(200)"`
-	Effort              string     `gorm:"not null;type:varchar(20);default:''"`
-	ThinkingMode        string     `gorm:"not null;type:varchar(20);default:'auto'"`
-	SystemPrompt        string     `gorm:"not null;type:text"`
-	Iteration           uint32     `gorm:"not null;uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:5"`
-	MaxRetries          uint32     `gorm:"not null"`
-	ContextWindowSize   uint32     `gorm:"not null"`
-	DelegationDepth     uint32     `gorm:"not null;default:0"`
-	RestrictedToolsJSON []byte     `gorm:"type:jsonb;column:restricted_tools_json"`
-	TaskID              string     `gorm:"not null;type:varchar(64);default:''"`
-	StepID              string     `gorm:"not null;type:varchar(64);default:''"`
-	CapabilitySessionID string     `gorm:"not null;type:varchar(64);default:''"`
-	ResultConsumer      string     `gorm:"not null;type:varchar(20);default:'';uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:3"`
-	HookRunID           string     `gorm:"not null;type:varchar(64);default:'';uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:4"`
-	ExpectedCallCount   uint32     `gorm:"not null"`
-	TerminalCallCount   uint32     `gorm:"not null;default:0"`
-	AppliedCallCount    uint32     `gorm:"not null;default:0"`
-	Status              string     `gorm:"not null;type:varchar(32);index"`
-	CreatedAt           time.Time  `gorm:"not null"`
-	UpdatedAt           time.Time  `gorm:"not null"`
-	SettledAt           *time.Time `gorm:"type:timestamp"`
+	ID                            string     `gorm:"primaryKey;type:varchar(64)"`
+	ActorID                       string     `gorm:"not null;type:varchar(255);index"`
+	TurnID                        string     `gorm:"not null;type:varchar(36);uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:1"`
+	AttemptID                     string     `gorm:"not null;type:varchar(36);uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:2"`
+	ConversationID                string     `gorm:"not null;type:varchar(36);index"`
+	AgentID                       string     `gorm:"not null;type:varchar(36);index"`
+	Provider                      string     `gorm:"not null;type:varchar(100)"`
+	Model                         string     `gorm:"not null;type:varchar(200)"`
+	Effort                        string     `gorm:"not null;type:varchar(20);default:''"`
+	ThinkingMode                  string     `gorm:"not null;type:varchar(20);default:'auto'"`
+	SystemPrompt                  string     `gorm:"not null;type:text"`
+	Iteration                     uint32     `gorm:"not null;uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:5"`
+	MaxRetries                    uint32     `gorm:"not null"`
+	ContextWindowSize             uint32     `gorm:"not null"`
+	DelegationDepth               uint32     `gorm:"not null;default:0"`
+	RestrictedToolsJSON           []byte     `gorm:"type:jsonb;column:restricted_tools_json"`
+	TaskID                        string     `gorm:"not null;type:varchar(64);default:''"`
+	StepID                        string     `gorm:"not null;type:varchar(64);default:''"`
+	CapabilitySessionID           string     `gorm:"not null;type:varchar(64);default:''"`
+	ResultConsumer                string     `gorm:"not null;type:varchar(20);default:'';uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:3"`
+	BrowserHandoffAssociationJSON string     `gorm:"not null;type:text;default:''"`
+	HookRunID                     string     `gorm:"not null;type:varchar(64);default:'';uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:4"`
+	ExpectedCallCount             uint32     `gorm:"not null"`
+	TerminalCallCount             uint32     `gorm:"not null;default:0"`
+	AppliedCallCount              uint32     `gorm:"not null;default:0"`
+	Status                        string     `gorm:"not null;type:varchar(32);index"`
+	CreatedAt                     time.Time  `gorm:"not null"`
+	UpdatedAt                     time.Time  `gorm:"not null"`
+	SettledAt                     *time.Time `gorm:"type:timestamp"`
 }
 
 func (ToolBatch) TableName() string { return "agent_tool_batches" }

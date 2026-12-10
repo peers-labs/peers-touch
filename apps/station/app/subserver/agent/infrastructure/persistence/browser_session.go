@@ -23,6 +23,16 @@ type BrowserSession struct {
 	LeaseVersion     uint64 `gorm:"not null;default:0"`
 	HandoffRequestID string `gorm:"type:varchar(100);not null;default:'';index"`
 	HandoffJSON      string `gorm:"type:text;not null;default:''"`
+	// Recent exact source-to-canonical transfer results. Closed source rows
+	// remain tombstones until this bounded 24-hour replay window expires.
+	ControlReceiptsJSON string `gorm:"type:text;not null;default:'[]'"`
+	// Monotonic even after bounded intent receipts are evicted.
+	IntentGeneration   uint64 `gorm:"not null;default:0"`
+	IntentJSON         string `gorm:"type:text;not null;default:''"`
+	IntentReceiptsJSON string `gorm:"type:text;not null;default:'[]'"`
+	// Retained-page admission hold, released only by exact worker confirmation
+	// or reconciliation of known resource closure.
+	ReservationActive bool `gorm:"not null;default:false;index"`
 	// JSON-encoded []BrowserTab: tab id, observation generation, url, title.
 	TabsJSON  string `gorm:"column:tabs_json;type:TEXT;not null;default:'[]'"`
 	CreatedAt time.Time

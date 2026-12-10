@@ -25,7 +25,7 @@ func newTurnDirectionFixture(t *testing.T) turnDirectionFixture {
 	t.Helper()
 	db := openConversationAuthorityDB(t, t.Name())
 	if err := db.AutoMigrate(&persistence.AgentTurnDirection{}, &persistence.ToolCall{},
-		&persistence.ToolBatch{}, &persistence.ToolContinuation{}); err != nil {
+		&persistence.ToolBatch{}, &persistence.ToolContinuation{}, &persistence.BrowserSession{}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()

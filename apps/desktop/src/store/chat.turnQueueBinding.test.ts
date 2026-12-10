@@ -108,7 +108,7 @@ describe('syncTurnQueue pre-bound turn identity', () => {
         queueEntry('queue-2', 'turn-2', 2, 2),
       ],
       conversation_version: 4,
-      queue_capacity: 8,
+      queue_capacity: 8, paused: false,
     });
     const admitted: Array<{
       conversationId: string;
@@ -146,12 +146,12 @@ describe('syncTurnQueue pre-bound turn identity', () => {
       .mockResolvedValueOnce({
         entries: [queueEntry('queue-1', 'turn-1', 1, 1)],
         conversation_version: 4,
-        queue_capacity: 8,
+        queue_capacity: 8, paused: false,
       })
       .mockResolvedValueOnce({
         entries: [],
         conversation_version: 5,
-        queue_capacity: 8,
+        queue_capacity: 8, paused: false,
       });
     const cancelSpy = vi
       .spyOn(api, 'cancelQueuedAgentTurn')
@@ -186,7 +186,7 @@ describe('syncTurnQueue pre-bound turn identity', () => {
     useChatStore.setState({ messages: [user], sessionBuffers: { [conversationId]: [user] } });
     vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
       entries: [{ ...queueEntry('queue-1', 'turn-1', 1, 1), user_input: 'committed edit', revision: 2 }],
-      conversation_version: 5, queue_capacity: 8,
+      conversation_version: 5, queue_capacity: 8, paused: false,
     });
     await useChatStore.getState().syncTurnQueue(conversationId);
     expect(useChatStore.getState().messages).toEqual([{ ...user, content: 'committed edit' }]);
@@ -213,7 +213,7 @@ describe('syncTurnQueue pre-bound turn identity', () => {
       },
     });
     vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
-      entries: [], conversation_version: 7, queue_capacity: 8,
+      entries: [], conversation_version: 7, queue_capacity: 8, paused: false,
     });
     const admitted: unknown[] = [];
     const unsubscribe = bus.subscribe(TURN_ADMITTED, (payload) => admitted.push(payload));
@@ -255,21 +255,21 @@ describe('syncTurnQueue pre-bound turn identity', () => {
 
   it('rejects a queue read that completes after the authenticated session epoch changes', async () => {
     const epoch = useSessionStore.getState().sessionEpoch;
-    let resolve!: (value: { entries: ReturnType<typeof queueEntry>[]; conversation_version: number; queue_capacity: number }) => void;
+    let resolve!: (value: { entries: ReturnType<typeof queueEntry>[]; conversation_version: number; queue_capacity: number; paused: boolean }) => void;
     vi.spyOn(api, 'listAgentTurnQueue').mockReturnValue(new Promise((done) => { resolve = done; }));
     const reading = useChatStore.getState().syncTurnQueue(conversationId);
     useSessionStore.setState({ sessionEpoch: epoch + 1 });
-    resolve({ entries: [queueEntry('queue-1', 'turn-1', 1, 1)], conversation_version: 4, queue_capacity: 8 });
+    resolve({ entries: [queueEntry('queue-1', 'turn-1', 1, 1)], conversation_version: 4, queue_capacity: 8, paused: false });
     await reading;
     expect(useChatStore.getState().turnQueues[conversationId]).toBeUndefined();
     useSessionStore.setState({ sessionEpoch: epoch });
   });
 
   it('keeps a newer committed queue snapshot when an older list completes later', async () => {
-    const newer = { entries: [queueEntry('queue-1', 'turn-1', 1, 1)], conversation_version: 6, queue_capacity: 8 };
+    const newer = { entries: [queueEntry('queue-1', 'turn-1', 1, 1)], conversation_version: 6, queue_capacity: 8, paused: false };
     useChatStore.setState({ turnQueues: { [conversationId]: newer } });
     vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
-      entries: [], conversation_version: 5, queue_capacity: 8,
+      entries: [], conversation_version: 5, queue_capacity: 8, paused: false,
     });
     await useChatStore.getState().syncTurnQueue(conversationId);
     expect(useChatStore.getState().turnQueues[conversationId]).toBe(newer);
@@ -291,7 +291,7 @@ describe('syncTurnQueue pre-bound turn identity', () => {
     useChatStore.setState({ operations });
     vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
       entries: [queueEntry('queue-1', 'turn-1', 1, 1), queueEntry('queue-2', 'turn-2', 2, 2)],
-      conversation_version: 6, queue_capacity: 8,
+      conversation_version: 6, queue_capacity: 8, paused: false,
     });
     const observed: Array<string | undefined> = [];
     const unsubscribe = bus.subscribe(TURN_ADMITTED, () => {
@@ -341,7 +341,7 @@ describe('syncTurnQueue pre-bound turn identity', () => {
   it('forwards the complete pending order for reorder', async () => {
     vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
       entries: [queueEntry('queue-1', 'turn-1', 1, 1), queueEntry('queue-2', 'turn-2', 2, 2)],
-      conversation_version: 3, queue_capacity: 8,
+      conversation_version: 3, queue_capacity: 8, paused: false,
     });
     const controlSpy = vi
       .spyOn(api, 'controlAgentTurnQueue')
@@ -362,7 +362,7 @@ describe('syncTurnQueue pre-bound turn identity', () => {
   it('passes an explicit observed current turn for stop_all', async () => {
     vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
       entries: [queueEntry('queue-1', 'turn-1', 1, 1)],
-      conversation_version: 4, queue_capacity: 8,
+      conversation_version: 4, queue_capacity: 8, paused: false,
     });
     const controlSpy = vi
       .spyOn(api, 'controlAgentTurnQueue')
@@ -383,7 +383,7 @@ describe('syncTurnQueue pre-bound turn identity', () => {
     useChatStore.setState({ operations: {} });
     vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
       entries: [queueEntry('queue-1', 'turn-1', 1, 1)],
-      conversation_version: 4, queue_capacity: 8,
+      conversation_version: 4, queue_capacity: 8, paused: false,
     });
     const controlSpy = vi
       .spyOn(api, 'controlAgentTurnQueue')

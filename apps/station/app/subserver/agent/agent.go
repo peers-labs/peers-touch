@@ -651,6 +651,9 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	toolDispatchSvc.SetTerminalSessionService(terminalSessionSvc)
 	turnAdmissionSvc.SetQueueCapabilityAuthority(toolDispatchSvc)
 	toolDispatchSvc.SetCapabilityProofService(proofSvc)
+	browserSessionSvc.SetCapabilityProofService(proofSvc)
+	browserSessionSvc.SetTurnService(turnSvc)
+	turnSvc.SetBrowserSessionService(browserSessionSvc)
 	toolDispatchSvc.SetConversationService(convSvc)
 	toolDispatchSvc.SetRevisionService(revisionSvc)
 	capabilityAuthoritySvc := service.NewCapabilityAuthorityService(s.agentDB)
@@ -792,7 +795,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-turn-execute", "/agent/turn/execute", server.POST, turnHandlers.HandleExecuteTurn, logIDWrapper, jwtWrapper, handler.RejectLegacyTurnKnowledge),
 		server.NewHTTPHandler("agent-turn-stream", "/agent/turn/stream", server.POST, turnHandlers.HandleExecuteTurnStream, logIDWrapper, jwtWrapper, handler.RejectLegacyTurnKnowledge),
 		server.NewTypedHandler("agent-turn-submit-execute", "/agent/turn/submit-execute", server.POST, turnHandlers.HandleSubmitExecuteTurn, logIDWrapper, jwtWrapper),
-		server.NewHTTPHandler("agent-turn-cancel", "/agent/turn/cancel", server.POST, turnHandlers.HandleCancelTurn, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-turn-cancel", "/agent/turn/cancel", server.POST, turnHandlers.HandleCancelTurn, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-queue-list", "/agent/turn/queue/list", server.POST, turnQueueHandlers.HandleListQueuedTurns, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-queue-cancel", "/agent/turn/queue/cancel", server.POST, turnQueueHandlers.HandleCancelQueuedTurn, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-queue-edit", "/agent/turn/queue/edit", server.POST, turnQueueHandlers.HandleEditQueuedTurn, logIDWrapper, jwtWrapper),
@@ -872,6 +875,8 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-browser-session-list", "/agent/browser-session/list", server.POST, browserSessionHandlers.HandleListBrowserSessions, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-browser-session-reconcile", "/agent/browser-session/reconcile", server.POST, browserSessionHandlers.HandleReconcileBrowserSessions, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-browser-session-remove", "/agent/browser-session/remove", server.POST, browserSessionHandlers.HandleRemoveBrowserSession, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-browser-handoff-request", "/agent/browser-session/request-handoff", server.POST, browserSessionHandlers.HandleRequestBrowserHandoff, logIDWrapper, jwtWrapper, deviceIDWrapper),
+		server.NewTypedHandler("agent-browser-handoff-confirm", "/agent/browser-session/confirm-handoff-control", server.POST, browserSessionHandlers.HandleConfirmBrowserHandoffControl, logIDWrapper, jwtWrapper, deviceIDWrapper),
 		server.NewTypedHandler("agent-turn-diagnostics-export", "/agent/turn/diagnostics/export", server.POST, turnHandlers.HandleExportTurnDiagnostics, logIDWrapper, jwtWrapper),
 
 		server.NewHTTPHandler("agent-conversation-list", "/agent/conversation/list", server.POST, convHandlers.HandleListConversations, logIDWrapper, jwtWrapper),

@@ -101,6 +101,142 @@ class BrowserCloseDiagnosticTests(unittest.TestCase):
                     self.assertEqual(len(runner.dom_evidence["browserCloseAttempts"]), 4)
 
 
+class BrowserNativePixelTests(unittest.TestCase):
+    def test_negative_display_origin_samples_the_exact_window_pixels(self):
+        from PIL import Image
+        from tooling.acceptance.drivers.native.base import NativeWindowBounds
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = BrowserNativeCoordinateTests().runner()
+        runner.screenshots, runner.dom_evidence = {}, {}
+        runner.runtime_binding.native_adapter.content_origin.return_value = (-1000, 140)
+        box = {"x": 20, "y": 100, "width": 600, "height": 400,
+               "shellWidth": 800, "shellHeight": 560}
+        capture_point = (-395, 625)
+        window = SimpleNamespace(owner_pid=314, window_id=71,
+                                 bounds=NativeWindowBounds(-1000, 100, 800, 600))
+        adapter = runner.runtime_binding.native_adapter
+
+        def capture(path, **kwargs):
+            self.assertEqual(kwargs, {"process_id": 314, "point": capture_point})
+            image = Image.new("RGB", (1600, 1200), "black")
+            image.putpixel((1210, 1050), owner.START_RGB)
+            image.save(path)
+            return window
+
+        adapter.capture_window_screenshot.side_effect = capture
+        with mock.patch.object(owner.sys, "platform", "darwin"):
+            result = owner.display_native_frame(runner, box, owner.START_RGB)
+        self.assertEqual(result["sampledRgb"], owner.START_RGB)
+        self.assertEqual(result["nativePixelScale"], 2)
+        self.assertEqual(runner.dom_evidence["nativeBrowserPixels"]["windowId"], 71)
+        adapter.capture_screenshot.assert_not_called()
+
+    def test_incompatible_backing_dimensions_fail_before_color_sample(self):
+        from PIL import Image
+        from tooling.acceptance.drivers.native.base import NativeWindowBounds
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = BrowserNativeCoordinateTests().runner()
+        runner.screenshots, runner.dom_evidence = {}, {}
+        window = SimpleNamespace(owner_pid=314, window_id=71,
+                                 bounds=NativeWindowBounds(100, 200, 1200, 840))
+
+        def capture(path, **_kwargs):
+            Image.new("RGB", (1200, 600), owner.START_RGB).save(path)
+            return window
+
+        runner.runtime_binding.native_adapter.capture_window_screenshot.side_effect = capture
+        box = {"x": 20, "y": 100, "width": 600, "height": 400,
+               "shellWidth": 1200, "shellHeight": 800}
+        with mock.patch.object(owner.sys, "platform", "darwin"):
+            with self.assertRaises(owner.JourneyError):
+                owner.display_native_frame(runner, box, owner.START_RGB)
+        self.assertEqual(runner.dom_evidence, {})
+
+
+class BrowserNativeLoginTests(unittest.TestCase):
+    def test_page_observes_trusted_input_without_clipboard_access(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = mock.Mock()
+        runner.tauri_driver.process_id = 314
+        adapter = runner.runtime_binding.native_adapter
+        order = []
+        adapter.replace_text_to_process.side_effect = lambda *_: order.append(("native", "same-process"))
+        runner.invoke_readback_command.side_effect = lambda *_args: (
+            order.append(("observation", "trusted-length")) or {"text": "input:password:6"}
+        )
+        owner.enter_browser_login_input(runner, {"sessionId": "owned"}, "password", "secret")
+        adapter.replace_text_to_process.assert_called_once_with(314, "secret")
+        self.assertEqual(order, [
+            ("native", "same-process"), ("observation", "trusted-length"),
+        ])
+        adapter.read_clipboard.assert_not_called()
+        adapter.write_clipboard.assert_not_called()
+        adapter.post_key_to_process.assert_not_called()
+        runner.driver.assert_not_called()
+
+    def test_native_failure_survives_without_clipboard_cleanup(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = mock.Mock()
+        runner.tauri_driver.process_id = 314
+        adapter = runner.runtime_binding.native_adapter
+        original = OSError("native input failed")
+        adapter.replace_text_to_process.side_effect = original
+        with self.assertRaises(OSError) as caught:
+            owner.enter_browser_login_input(runner, {"sessionId": "owned"}, "password", "secret")
+        self.assertIs(caught.exception, original)
+        adapter.read_clipboard.assert_not_called()
+        adapter.write_clipboard.assert_not_called()
+        runner.invoke_readback_command.assert_not_called()
+
+    def test_input_refusal_touches_no_clipboard(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        runner = mock.Mock()
+        runner.tauri_driver.process_id = 314
+        adapter = runner.runtime_binding.native_adapter
+        adapter.require_exclusive_input.side_effect = OSError("native isolation unavailable")
+        with self.assertRaises(OSError):
+            owner.enter_browser_login_input(runner, {"sessionId": "owned"}, "password", "secret")
+        adapter.read_clipboard.assert_not_called()
+        adapter.write_clipboard.assert_not_called()
+        adapter.post_key_to_process.assert_not_called()
+        adapter.replace_text_to_process.assert_not_called()
+
+    def test_image_and_multi_format_clipboards_are_never_read_or_replaced(self):
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+
+        for original in (
+            {"public.png": b"image-only"},
+            {"public.utf8-plain-text": b"text", "public.rtf": b"rich", "public.png": b"image"},
+        ):
+            with self.subTest(types=list(original)):
+                runner = mock.Mock()
+                runner.tauri_driver.process_id = 314
+                adapter = runner.runtime_binding.native_adapter
+                adapter.read_clipboard.side_effect = AssertionError("clipboard read")
+                adapter.write_clipboard.side_effect = AssertionError("clipboard write")
+                runner.invoke_readback_command.return_value = {"text": "input:password:6"}
+                owner.enter_browser_login_input(runner, {"sessionId": "owned"}, "password", "secret")
+                adapter.replace_text_to_process.assert_called_once_with(314, "secret")
+                adapter.read_clipboard.assert_not_called()
+                adapter.write_clipboard.assert_not_called()
+
+    def test_actual_macos_font_produces_original_size_visual_only_challenge(self):
+        from PIL import Image
+        from tooling.acceptance.gates.agent import browser_dock_input_journey as owner
+        import io
+
+        if owner.sys.platform != "darwin":
+            self.skipTest("requires the actual qualified macOS font")
+        with Image.open(io.BytesIO(owner.browser_handoff_visual("876543"))) as image:
+            self.assertEqual(image.size, (360, 120))
+            self.assertLess(image.convert("L").getextrema()[0], 255)
+
+
 class NativeAgentInputRestorationTests(unittest.TestCase):
     def attempt(self, *, primary_error=None, cleanup_error=None):
         from tooling.acceptance.gates.agent import native_agent_runner as owner

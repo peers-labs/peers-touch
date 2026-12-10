@@ -9,6 +9,7 @@
 // axios/i18n stack with the exact wire payload shape.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { UIProvider } from '@peers-touch/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import client, { setAuthToken } from '../api/client';
@@ -107,7 +108,7 @@ describe('ProviderPluginManager wire enum contract', () => {
 
   async function renderPanel() {
     await act(async () => {
-      root.render(<ProviderPluginManager />);
+      root.render(<UIProvider theme="light"><ProviderPluginManager /></UIProvider>);
       // Flush the initial list promise and its React state update.
       await new Promise((resolve) => setTimeout(resolve, 50));
     });

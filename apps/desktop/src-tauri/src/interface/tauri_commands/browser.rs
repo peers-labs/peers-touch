@@ -409,6 +409,17 @@ pub struct BrowserControlInput {
     action: String,
     #[serde(default)]
     replacement_session_id: String,
+    replacement_expected_lease_version: Option<u64>,
+}
+
+impl BrowserControlInput {
+    fn replacement_expectation(&self) -> Result<u64, &'static str> {
+        match (self.action.as_str(), self.replacement_expected_lease_version) {
+            ("replace", Some(version)) if !self.replacement_session_id.is_empty() => Ok(version),
+            ("takeover" | "return", None) if self.replacement_session_id.is_empty() => Ok(0),
+            _ => Err("Browser control requires the original source and replacement expectations."),
+        }
+    }
 }
 
 #[tauri::command]
@@ -428,6 +439,10 @@ pub(crate) async fn browser_control_with_station(
     app: AppHandle, input: BrowserControlInput,
     station: crate::application::station_runtime::client::StationClient, token: String,
 ) -> AppResult<BrowserMeta> {
+    let replacement_expected_version = match input.replacement_expectation() {
+        Ok(version) => version,
+        Err(message) => return AppResult::fail(ErrorCode::InvalidArgument, message, None),
+    };
     let list_station = station.clone();
     let list_token = token.clone();
     let list_request = agent::ListBrowserSessionsRequest { conversation_id: input.conversation_id.clone(), ..Default::default() };
@@ -444,15 +459,16 @@ pub(crate) async fn browser_control_with_station(
         Ok(response) => response.sessions,
         Err(error) => return AppResult::fail(ErrorCode::InvalidArgument, format!("decode browser inventory: {error}"), None),
     };
-    let Some(original) = sessions.iter().find(|row| row.session_id == input.session_id &&
-        row.handoff.as_ref().is_some_and(|handoff| handoff.request_id == input.request_id)) else {
+    let Some(original) = sessions.iter().find(|row| row.session_id == input.session_id) else {
         return AppResult::fail(ErrorCode::InvalidArgument, "The original task browser handoff is unavailable.", None);
     };
-    let handoff = original.handoff.as_ref().expect("matched handoff");
-    let repeated = original.lease_version == input.expected_lease_version.saturating_add(1) &&
-        ((input.action == "takeover" && handoff.state == "human") ||
-         (input.action == "return" && handoff.state == "returned" && handoff.tab_id == input.tab_id));
-    if !repeated && (original.lease_version != input.expected_lease_version ||
+    let receipt = original.control_receipts.iter().find(|receipt|
+        control_receipt_matches(receipt, &input));
+    let handoff = receipt.and_then(|receipt| receipt.handoff.as_ref()).or(original.handoff.as_ref());
+    let Some(handoff) = handoff.filter(|handoff| handoff.request_id == input.request_id) else {
+        return AppResult::fail(ErrorCode::InvalidArgument, "The original task browser handoff is unavailable.", None);
+    };
+    if receipt.is_none() && (original.lease_version != input.expected_lease_version ||
         match input.action.as_str() {
             "takeover" => handoff.state != "waiting" || handoff.tab_id != input.tab_id,
             "return" => handoff.state != "human" || handoff.tab_id != input.tab_id,
@@ -465,6 +481,13 @@ pub(crate) async fn browser_control_with_station(
     if !sessions.iter().any(|row| row.session_id == target_id && row.device_id == original.device_id) {
         return AppResult::fail(ErrorCode::InvalidArgument, "Use this task's browser on the original device.", None);
     }
+    if let Some(receipt) = receipt {
+        let target = sessions.iter().find(|row| row.session_id == target_id).expect("matched target");
+        if !control_receipt_is_current(receipt, target) {
+            return AppResult::fail(ErrorCode::InvalidArgument,
+                "The original browser control result has been superseded.", None);
+        }
+    }
     let worker = match browser::inspect(&target_id).await {
         Ok(meta) => meta,
         Err(error) => return browser_fail(error),
@@ -472,17 +495,25 @@ pub(crate) async fn browser_control_with_station(
     if !worker.tabs.iter().any(|tab| tab.tab_id == input.tab_id) {
         return AppResult::fail(ErrorCode::InvalidArgument, "The selected browser tab is no longer alive.", None);
     }
-    if input.action == "replace" {
+    if input.action == "replace" && receipt.is_none() {
         let selected = sessions.iter().find(|row| row.session_id == target_id).expect("matched target");
         let origin = worker.tabs.iter().find(|tab| tab.tab_id == input.tab_id)
             .and_then(|tab| reqwest::Url::parse(&tab.url).ok()).map(|url| url.origin().ascii_serialization());
-        if origin.as_deref() != Some(handoff.origin.as_str()) ||
+        if selected.lease_version != replacement_expected_version ||
+            worker.lease_version != replacement_expected_version ||
+            origin.as_deref() != Some(handoff.origin.as_str()) ||
             (selected.session_id != original.session_id && selected.handoff.is_some()) {
-            return AppResult::fail(ErrorCode::InvalidArgument, "Select an available tab from the original site.", None);
+            return AppResult::fail(ErrorCode::InvalidArgument,
+                "The selected browser changed; recover the original transfer before selecting another tab.", None);
         }
     }
-    let expected_worker_version = if input.action == "replace" { worker.lease_version } else { input.expected_lease_version };
-    let Some(receipt_version) = input.expected_lease_version.checked_add(1) else {
+    let expected_worker_version = if input.action == "replace" { replacement_expected_version } else { input.expected_lease_version };
+    let receipt_version = if let Some(receipt) = receipt {
+        Some(receipt.lease_version)
+    } else {
+        input.expected_lease_version.max(replacement_expected_version).checked_add(1)
+    };
+    let Some(receipt_version) = receipt_version else {
         return AppResult::fail(ErrorCode::InvalidArgument, "Browser lease version is invalid.", None);
     };
     let request_id = input.request_id.clone();
@@ -498,6 +529,7 @@ pub(crate) async fn browser_control_with_station(
                 control_action: input.action,
                 tab_id: input.tab_id,
                 replacement_session_id: input.replacement_session_id,
+                replacement_expected_lease_version: replacement_expected_version,
                 tabs,
                 ..Default::default()
             };
@@ -517,6 +549,125 @@ pub(crate) async fn browser_control_with_station(
     match result {
         Ok(meta) => AppResult::success(meta),
         Err(error) => browser_fail(error),
+    }
+}
+
+fn control_receipt_matches(receipt: &agent::BrowserControlReceipt, input: &BrowserControlInput) -> bool {
+    let target = if input.action == "replace" { &input.replacement_session_id } else { &input.session_id };
+    receipt.source_session_id == input.session_id && receipt.request_id == input.request_id &&
+        receipt.action == input.action && receipt.tab_id == input.tab_id &&
+        receipt.expected_lease_version == input.expected_lease_version &&
+        receipt.replacement_session_id == input.replacement_session_id &&
+        Some(receipt.replacement_expected_lease_version) == input.replacement_expectation().ok() &&
+        receipt.session_id == *target &&
+        receipt.handoff.as_ref().is_some_and(|handoff|
+            handoff.request_id == input.request_id && handoff.tab_id == input.tab_id)
+}
+
+fn control_receipt_is_current(receipt: &agent::BrowserControlReceipt, target: &agent::BrowserSession) -> bool {
+    let expected_lease = if receipt.action == "return" { agent::BrowserControlLease::Agent }
+        else { agent::BrowserControlLease::Human };
+    target.session_id == receipt.session_id && target.lease_version == receipt.lease_version &&
+        target.status == agent::BrowserSessionStatus::Active as i32 &&
+        target.lease == expected_lease as i32 && receipt.handoff.is_some() &&
+        target.handoff == receipt.handoff
+}
+
+#[cfg(test)]
+mod control_recovery_tests {
+    use super::*;
+
+    #[test]
+    fn replacement_receipt_keeps_the_old_source_and_exact_transition() {
+        let input = BrowserControlInput {
+            session_id: "old".into(), conversation_id: "conversation".into(),
+            request_id: "question".into(), tab_id: "new-tab".into(),
+            expected_lease_version: 2, action: "replace".into(),
+            replacement_session_id: "new".into(),
+            replacement_expected_lease_version: Some(9),
+        };
+        let receipt = agent::BrowserControlReceipt {
+            source_session_id: "old".into(), request_id: "question".into(),
+            action: "replace".into(), tab_id: "new-tab".into(),
+            expected_lease_version: 2, replacement_session_id: "new".into(),
+            session_id: "new".into(), lease_version: 10,
+            replacement_expected_lease_version: 9,
+            handoff: Some(agent::BrowserHandoff {
+                request_id: "question".into(), tab_id: "new-tab".into(), ..Default::default()
+            }), ..Default::default()
+        };
+        assert!(control_receipt_matches(&receipt, &input));
+        let mut target = agent::BrowserSession {
+            session_id: "new".into(), lease_version: 10,
+            status: agent::BrowserSessionStatus::Active as i32,
+            lease: agent::BrowserControlLease::Human as i32,
+            handoff: receipt.handoff.clone(), ..Default::default()
+        };
+        assert!(control_receipt_is_current(&receipt, &target));
+        // A pending newer return must not be cleared by an older replacement
+        // replay, including the worker's already-confirmed fast path.
+        target.lease_version += 1;
+        target.lease = agent::BrowserControlLease::Agent as i32;
+        assert!(!control_receipt_is_current(&receipt, &target));
+        for field in ["source", "request", "action", "tab", "version", "replacement-version", "target"] {
+            let mut wrong = receipt.clone();
+            match field {
+                "source" => wrong.source_session_id = "other".into(),
+                "request" => wrong.request_id = "other".into(),
+                "action" => wrong.action = "return".into(),
+                "tab" => wrong.tab_id = "other".into(),
+                "version" => wrong.expected_lease_version += 1,
+                "replacement-version" => wrong.replacement_expected_lease_version += 1,
+                "target" => wrong.session_id = "other".into(),
+                _ => unreachable!(),
+            }
+            assert!(!control_receipt_matches(&wrong, &input), "{field}");
+        }
+    }
+
+    #[test]
+    fn replacement_recovery_never_reconstructs_either_clock_from_current_inventory() {
+        let mut input: BrowserControlInput = serde_json::from_value(serde_json::json!({
+            "sessionId": "old", "conversationId": "conversation", "requestId": "question",
+            "tabId": "new-tab", "expectedLeaseVersion": 2, "action": "replace",
+            "replacementSessionId": "new", "replacementExpectedLeaseVersion": 9,
+        })).unwrap();
+        let receipt = agent::BrowserControlReceipt {
+            source_session_id: "old".into(), request_id: "question".into(),
+            action: "replace".into(), tab_id: "new-tab".into(),
+            expected_lease_version: 2, replacement_session_id: "new".into(),
+            replacement_expected_lease_version: 9, session_id: "new".into(), lease_version: 10,
+            handoff: Some(agent::BrowserHandoff {
+                request_id: "question".into(), tab_id: "new-tab".into(), ..Default::default()
+            }), ..Default::default()
+        };
+        assert!(control_receipt_matches(&receipt, &input));
+        // Station has committed version 10 while the source worker still has
+        // version 2. Neither a refreshed target nor a refreshed source is the
+        // immutable request whose lost response is being recovered.
+        input.replacement_expected_lease_version = Some(10);
+        assert!(!control_receipt_matches(&receipt, &input));
+        input.replacement_expected_lease_version = Some(9);
+        input.expected_lease_version = 10;
+        assert!(!control_receipt_matches(&receipt, &input));
+        input.expected_lease_version = 2;
+        input.replacement_expected_lease_version = None;
+        assert!(input.replacement_expectation().is_err());
+        assert!(!control_receipt_matches(&receipt, &input));
+    }
+
+    #[test]
+    fn single_session_transfer_has_no_replacement_clock_or_target() {
+        let mut input: BrowserControlInput = serde_json::from_value(serde_json::json!({
+            "sessionId": "old", "conversationId": "conversation", "requestId": "question",
+            "tabId": "tab", "expectedLeaseVersion": 0, "action": "takeover",
+        })).unwrap();
+        assert_eq!(input.replacement_expectation(), Ok(0));
+        input.replacement_expected_lease_version = Some(0);
+        assert!(input.replacement_expectation().is_err());
+        input.replacement_expected_lease_version = None;
+        input.replacement_session_id = "another".into();
+        assert!(input.replacement_expectation().is_err());
     }
 }
 

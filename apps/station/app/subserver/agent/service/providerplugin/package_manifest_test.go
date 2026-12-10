@@ -17,7 +17,7 @@ func validManifestRaw() []byte {
   "id": "llmbox",
   "version": "0.1.0",
   "name": "LLMBox Provider",
-  "entry": { "linux/amd64": { "path": "bin/peers-provider-llmbox", "args": [] } },
+  "entry": ` + testEntryJSON("bin/peers-provider-llmbox") + `,
   "protocol": { "min": 1, "max": 1 },
   "capabilities": ["connect", "list_models", "generate", "stream", "cancel"],
   "models": [
@@ -121,7 +121,7 @@ func TestManifestLintTable(t *testing.T) {
 func TestRuntimeKindAllowsNativeCapabilities(t *testing.T) {
 	raw := []byte(`{
   "schemaVersion": 1, "kind": "runtime", "id": "codex-cli", "version": "1.2.3", "name": "Codex Runtime",
-  "entry": { "linux/amd64": { "path": "bin/codex-plugin" } },
+  "entry": ` + testEntryJSON("bin/codex-plugin") + `,
   "protocol": { "min": 1, "max": 4 },
   "capabilities": ["native_tools", "native_approval", "native_resume"]
 }`)
@@ -167,7 +167,7 @@ func TestModelAllowlistMatchesSDKDescriptor(t *testing.T) {
 
 func TestEnrollmentModeLint(t *testing.T) {
 	base := `"schemaVersion":1,"kind":"model","id":"ok","version":"0.2.0","name":"X",` +
-		`"entry":{"linux/amd64":{"path":"b"}},"protocol":{"min":1,"max":1},` +
+		`"entry":` + testEntryJSON("b") + `,"protocol":{"min":1,"max":1},` +
 		`"capabilities":["generate","cancel"]`
 
 	cases := []struct {

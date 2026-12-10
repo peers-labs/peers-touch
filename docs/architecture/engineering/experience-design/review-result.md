@@ -647,3 +647,306 @@ The ReviewResult validator uses stable error codes:
 
 Validation errors identify the failing path and invariant. They never repair or
 rewrite the supplied result.
+
+## 15. Proposed Event-Aware Reasoning Projection
+
+> **Status**: accepted architecture, EDX-EVT-D01..04
+> **Date**: 2026-12-09
+>
+> This is subordinate to [data-model section 18](./data-model.md#18-proposed-event-aware-case-contract).
+> Sections 1-14 remain active. New arms are not executable until the existing
+> owner implementation and independent architecture review complete.
+
+### 15.1 Closed Edge And Fact Arms
+
+The original `JourneyEdge` field set remains the synchronous action/response
+arm for **synchronous-only** packages, including `actionFactId`,
+`responseFactId` and `sourceRefs`. A Case-bound event-aware graph uses a
+separate closed union in which every behavior edge has `caseTransitionId`,
+including genuine synchronous action/response edges:
+
+```ts
+type CaseBoundSynchronousEdge = JourneyEdge & {
+  caseTransitionId: StableId;   // resolves to a SynchronousTransition only
+};
+
+type TriggeredJourneyEdge = {
+  id: StableId;
+  fromStateId: StableId;
+  toStateId: StableId;
+  responseFactId: StableId;
+  sourceRefs: SourceLocation[];
+  caseTransitionId: StableId;   // exact bound canonical Case transition
+  trigger:
+    | { kind: "action-start"; actionFactId: StableId }
+    | {
+        kind: "action-completion";
+        startEdgeId: StableId;
+        occurrenceRef: StableId; // same Case live occurrence binding
+        outcomeId: StableId;
+      }
+    | {
+        kind: "external-event";
+        eventFactId: StableId;
+        eventContractId: StableId;
+        outcomeId: StableId;
+      };
+};
+
+type EventAwareJourneyEdge = CaseBoundSynchronousEdge | TriggeredJourneyEdge;
+
+type CaseJourneyRoot = {
+  journeyId: StableId;          // exact verified Case Journey
+  entryStateId: StableId;       // its actual Reasoning starting StateNode
+};
+
+type CaseBoundJourneyGraph = {
+  kind: "case-journey-graph";
+  roots: CaseJourneyRoot[];
+  states: JourneyState[];       // one globally unique inventory
+  edges: EventAwareJourneyEdge[];
+};
+
+type EventAwareJourneyStateGraph = JourneyStateGraph | CaseBoundJourneyGraph;
+
+type EventFact = {
+  id: StableId;
+  stateId: StableId;
+  source: SourceLocation;
+  statement: string;
+  visibleEvent: string;
+  eventContractId: StableId;    // bound Case ExternalEventContract
+};
+
+type EventAwareFact = Fact | EventFact;
+```
+
+A Case-bound synchronous edge forbids `trigger`. A triggered edge forbids
+top-level `actionFactId`. Completion has no new action
+fact; its original activation fact resolves through `startEdgeId`. An
+EventFact forbids `visibleAction` and `visibleResponse`; the destination retains
+its own response Fact. A proposed external response cannot be relabeled a
+button to satisfy the current validator. All fact, contract, outcome, source
+and Case references remain closed.
+
+The existing `ReviewResult.journeyStateGraph` field is a closed union:
+the exact original `JourneyStateGraph` arm for synchronous-only independent
+packages, or `CaseBoundJourneyGraph` for Case-bound graphs. The latter has
+no global `entryStateId`; `kind`, `roots`, `states` and `edges` are its exact
+fields. Mixing the arms or treating roots as behavior edges is invalid.
+Event-aware input requires this Case-bound arm even with one Journey; a
+Case-bound synchronous multi-Journey projection may also use it. Unchanged
+synchronous-only packages do not acquire new fields, roots or Case identity.
+
+Case-bound graphs require a source-fenced `experience-case-json` manifest
+entry with canonical digests and the explicit verified context in
+[integration section 11.1](./integration.md#111-binding-first-api-and-dependency-order).
+Mode is derived from the bound Case's event-aware contract or any
+trigger/`caseTransitionId` edge; it is not a caller-supplied downgrade flag.
+Every edge's `caseTransitionId` resolves to exactly one transition in that
+Case and has the same closed arm. An unmapped old-shaped action edge cannot
+coexist in this mode. A completion's `startEdgeId` resolves to an action-start edge
+mapped to the Case's exact `startTransitionId`; its occurrence, outcome,
+identity and publication predicates come from that same binding.
+
+The validator derives a single global map `canonicalState(reasoningStateId)`
+from all incident mapped endpoints and exact root bindings. Each Reasoning ID
+maps to exactly one canonical StateNode; conflicting assignments at joins or
+roots are invalid. Each root maps to its canonical Journey entry. Distinct
+Reasoning IDs may map to one canonical state, but their `visibleMeaning` must equal that
+StateNode's meaning and their cited facts must support the same state.
+The mapped StateNode supplies Journey, surface, product trace, kind, identity
+and pending/outcome constraints; Reasoning does not author a second state
+registry or guess these from label similarity.
+
+For every reachable configuration, mapping the Reasoning walk must produce
+a contiguous legal Case walk with the same live occurrences and finite guard
+environment. A synchronous edge resolves its initiating candidate action
+through its mapped synchronous Case transition, never through `actionFactId`
+text. Action facts remain source-backed presentations of that exact action;
+destination facts belong to the mapped target and outcome. A synchronous
+Retry edge mapped to the canonical async start, or an unknown-to-confirmed
+shortcut absent from the Case, is invalid even if mapped completion edges
+exist elsewhere. All paths, not just the chosen recovery, satisfy this rule.
+
+Incoming and outgoing edges at a join must agree on canonical state, immutable
+request/resource/generation identity, pending membership and outcome meaning.
+Different live-set/guard configurations remain legal only when that canonical
+state and its source-backed variant admit each one; a join cannot merge
+foreign starts or hide a missing pending phase. Required conditional recovery
+and completion coverage is checked on the mapped graph, not inferred from
+the fact that the complete Case was valid. Source/meaning inspection remains
+independent review work; hashing sources alone proves none of these mappings.
+
+### 15.2 Total Per-Journey Roots And Coverage
+
+`roots` is a non-empty, exact inventory of the verified Case's
+`contract.productIntent.journeyIds` and `candidate.journeys`, once each.
+There is exactly one root for each Journey. Its `entryStateId` is a distinct
+Reasoning node with `origin=starting`; starting nodes equal the root inventory,
+and that node maps to the same candidate Journey's exact `startStateId`.
+Duplicate Journey roots, shared/conflicting entry nodes, missing roots or
+roots outside that Case fail closed. A root is analysis metadata, not a new
+Product Journey, visible surface, control, activation or transition.
+
+Every graph node and behavior edge has exactly one Journey owner derived from
+its canonical mapping. Endpoints, initiating/completion edges, recovery and
+exit/retry paths must stay within that Journey. Even shared device permission
+channels or equivalent surfaces cannot link roots, transfer live tokens, or
+combine their state identities. No synthetic super-entry, aggregate action,
+membership edge or inter-Journey behavior is created.
+
+All bound Case StateNodes and Transitions must appear in the graph's canonical
+mapping inventory, including every actual entry presentation and off-path
+conditional branch; legitimate multiple Reasoning IDs may still map to one
+Case state/transition. No extra behavior is legal. All graph nodes are
+reachable from their own root, in the bound Case's scope; an `inScope:false`
+flag cannot hide a required canonical state. The same totality applies to
+accepted state/trigger traces, declared conditional outcomes and recovery
+regions. Validating the whole Case separately cannot compensate for an
+omitted Reasoning component.
+
+Each root independently initializes `(entryStateId, empty live-start set,
+empty guardEnvironment)` and expands only its Journey-owned component.
+`empty guardEnvironment` means all capture/outcome slots are absent with
+the source-backed entry generation current, never a fabricated fresh reply.
+Only the original source capture/update steps can establish further guards.
+Alternative root contexts are not simultaneous runtime executions; numeric
+epochs, occurrence tokens and callback settlement are not shared between them.
+Unproven entry-generation/source initialization fails closed.
+
+The state/transition/start-definition limits and 65,536 reachable configuration
+budget apply to the **total result across all roots**, including guard
+valuations and capture/update closure. Eight simultaneous live starts remains
+the maximum in any one configuration. Root count is bounded by the total
+256-state inventory and must equal the original Case Journey count, not a
+new product limit. A budget cannot reset for each component, and one valid
+component cannot admit the remaining unproven components.
+
+Accepted EventSourceContracts project to existing `ContractRef` entries with
+the same ID, authority, clause, source and statement; none may become
+rubric-only. An EventFact must expose its actual entry/lifecycle/publication
+signal at the edge's source and cite its original producer. Responses remain
+visible target facts. Proposed content may be inspected as L1; a callback or
+runtime occurrence is not reported observed without its actual evidence.
+
+Synchronous Markdown packages remain supported unchanged. They do not gain
+an implicit Case or new contract from this proposal. A Markdown-only package
+needing these new causal arms first needs an explicit canonical Case binding;
+until then the reviewer records the representation gap/unproven boundary.
+This bounded integration does not rewrite every existing Markdown package.
+
+### 15.3 Causal Validation, Recovery And Ranking
+
+Reasoning applies the Case's all-path live-token and finite publication-guard
+rules to the mapped edge graph, not just ordinary state reachability.
+Every behavior edge participates, including the Case-bound synchronous arm.
+Reusing a fact whose state is the
+initiating unknown state does not invent an activation in pending. Every
+completion inherits the original scope and consumes only its live occurrence.
+External events cannot create or settle an action occurrence. All graph paths,
+joins and cycles are subject to the same budgets and fail-closed limits.
+
+Existing ExitAndRetryPath fields remain unchanged. A retry/recovery realizes
+the initiating action edge and its immediate pending destination, then
+reaches the declared eventual return through a complete, identity-bound chain.
+Every source-possible conditional outcome has a satisfiable guarded route;
+equal-current and superseded branches are not simultaneously applicable.
+An unknown return stays
+unresolved and retains recovery. Exit remains exit, never a RecoveryPath.
+No extra focus command, automatic grant or local cancellation success is
+introduced.
+
+Ordering uses the minimum lexicographic path distance
+`(activationDistance, phaseDistance)` from each state's own Journey root:
+
+- A synchronous/action-start edge adds `(1, 1)`.
+- A completion/external-event edge adds `(0, 1)`, only after causal validation.
+- Compute distances over reachable `(state, live-start set, guardEnvironment)`
+  configurations initialized independently per root; take each visible
+  state's minimum valid pair. Sort the **union** of validated reachable
+  states by that pair, then apply explicit-order, source-path/line and
+  ASCII-ID ties exactly as today. Assign contiguous global ordinals once.
+  Explicit orders retain their current uniqueness across the entire graph.
+- `OrderedState.distance` remains activation distance; phase distance is a
+  recomputable sorting intermediate, not a caller-supplied priority.
+- Every actual root begins at `(0, 0)` without a synthetic edge, activation
+  or charge. Root/Journey array order adds no priority or new weight.
+
+Positive phase distance prevents event cycles from improving a state's
+priority. Repeated visits do not duplicate states, and permutation of arrays
+does not change the result. For synchronous-only graphs both distances are
+equal, so original ordering and tuples remain unchanged. A state reached
+through an invalid completion cannot participate in ranking.
+The worklist settles minimum lexicographic distances with relaxation, not
+first FIFO discovery. Source-only capture/update guard steps add `(0, 0)`:
+they do not create visible states or priority, and closure is visited under
+the same finite configuration budget. Each visible event edge still adds
+positive phase distance. Ranking receives a validated causal graph from the
+pure validator, not a raw graph plus a claimed `ok` flag.
+Cross-Journey ordering is deterministic review order, not asserted user
+chronology or a combined path. The global candidate ledger, primary/secondary
+tuple rules and `statesChecked` use this total union. `statesChecked` covers
+every reachable graph state across all roots exactly once. Permuting roots,
+states or edges cannot change ordered findings or turn a missing component
+into successful coverage. Costs and recovery remain per canonical Journey.
+
+An eligible event-driven Finding needs a validated reachable event/response
+pair and accepted Product/Client support; an arbitrary `visibleEvent` string
+does not replace `visible-action-missing`. Completion-driven Findings resolve
+their initiating action and exact completion response through the live
+binding. Existing action-driven eligibility remains effective. The
+non-weighted primary tuple, candidate-ledger completeness and evidence-only
+unproven separation are retained.
+
+### 15.4 Source And Admission Boundary
+
+SourceFence includes every Case event basis/binding and Reasoning event fact,
+response and source range. Current package/Case/source digest checks,
+reviewer non-overlap and original report binding remain mandatory; a
+`review-verify` summary never becomes later admission authority.
+Closed shape parsing precedes IO verification, which returns the explicit
+context; pure Case/mapped-Reasoning validation then precedes ranking and
+independent decision validation. Final admission reloads current context
+before validating that decision. Missing context at any live nested consumer
+fails closed. Validator does not import SourceFence or perform repository IO.
+The context and final result bind the whole original Case and root inventory,
+not a separate Case, report or accepted receipt per component. One global
+independent decision and final admission retain all original `requiredFor`
+obligations; a clean Journey cannot bypass another Journey's blocking cell.
+
+Original `AuthorityAssertion` and observed L3/L4 matching remain in the
+canonical Case owner. A valid causal graph is not an acknowledgement.
+Unproven points retain every original `requiredFor` entry, including full149's
+review/high-fidelity/production authority and sample obligations. Neither a
+clean candidate ledger nor infrastructure architecture acceptance admits that
+Case. Historical holdout bytes, first results and evaluator snapshots are
+untouched; current reevaluation remains separately bound.
+
+### 15.5 Delivery And Fence Projection
+
+**Status: accepted architecture amendment, 2026-12-10, same original reviewer.**
+The exact fields and source semantics are in [data model section 19](./data-model.md#19-delivery-and-independent-fence-correction).
+
+Reasoning retains `caseTransitionId` and the existing closed trigger arms.
+It does not duplicate raw/presentation mappings or channel guards. Every
+mapped edge imports the same canonical transition's presentation outcome,
+publication conditions, epoch advances, and binding capture group. The global
+state map must still agree with its exact destination kind/visible meaning
+through the canonical Case. A raw class alone cannot support a visible
+response fact, eligibility, ordering or authority assertion.
+
+The shared finite analysis carries per-channel captured relations and a
+contract raw input at delivery. The current source state's unique applicable
+presentation supplies the visible edge; missing or ambiguous projection is
+a non-admitting error before ranking. Missing-start/replay checks precede
+every diagnostic/publication condition. Internal capture/input closure has
+zero distance, visible responses retain positive phase distance, and global
+relaxation/permutation rules remain unchanged.
+An admitted capture-free task handler has no read capture/initiation closure:
+its advance accompanies its own visible delivery atomically.
+
+All original root/state/behavior coverage, checked inventory, candidate
+ledger, independent decision, source/context identity and `requiredFor` are
+whole-Case obligations. Neither a successful raw read nor an infrastructure
+correction admits full149, or clears an unobserved L3/L4 cell.

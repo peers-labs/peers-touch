@@ -136,6 +136,18 @@ actual current tool, application and resource state, plus the original task's
 controls and mirror entry. It never opens or focuses the main application
 merely because the resource status changes.
 
+When more than one object is currently used, the shared mirror keeps a stack
+of resource-bound cards, with the lower cards' headers visible and the selected
+card brought to the front. A layer identifies its
+application/window and current state. Selecting a lower layer changes only
+view order and the observed resource; it does not pause, resume, restart or
+transfer execution. Independent documents and resource state survive viewing
+another layer. Stopping use removes that layer immediately; completed objects
+are not a mirror history. Unknown cancellation remains recoverable in the
+original task, separately from the active object list. The status-bar monitor
+reads that same active resource set, while the corner badge stays attached to
+its exact target. View selection never issues a tool admission.
+
 The macOS task monitor binds its retained native menu directly to its
 `NSStatusItem`. AppKit owns mouse and accessibility activation of that same
 menu; a mouse-only SDK overlay must not become a separate action path.
@@ -205,9 +217,28 @@ reaping. An interrupted call with unknown completion retains that uncertainty
 in the original receipt and is never automatically replayed.
 The stop response reports local worker retirement and the matching Station
 cancellation acknowledgement separately. A missing response remains unconfirmed.
+The original `CancelTurnRequest.expected_attempt` carries the retained
+conversation and attempt when Stop targets a native resource. The original Turn
+transaction verifies actor, conversation and latest attempt before any terminal
+or receipt mutation. `CancelTurnResponse` distinguishes cancellation, unchanged
+state and receipt abandonment; only a cancelled result for that exact scope with
+a positive original `TurnEvent.EventSeq` confirms cancellation. Repeating the
+request reads the same durable cancellation event, without another terminal
+write, cleanup, publication or execution signal. A newer attempt rejects an
+older resource's request. The original registry binds each execution generation
+to its admitted attempt under the live Turn lock; initial attempt creation uses
+that same lock and cannot insert a running attempt after cancellation. Registry
+coordination precedes the Turn lock and ends at commit or rollback. After the
+first commit, cancellation signals only the matching attempt's retained
+registration, outside all registry and transaction locks. An unbound execution
+cannot be signalled for another attempt and cannot later bind a cancelled Turn.
+A replacement is never looked up by Turn ID after commit. General human and queue callers retain current-Turn intent,
+and ending unknown receipt handling remains a separate disposition.
 Control projections merge only facts from the same native session, Turn and
-attempt. A later task in the same conversation replaces the earlier projection,
-including its completion and cancellation acknowledgement. A recoverable Tool
+attempt. Concurrent active resources remain separate, even in one conversation.
+A successor replaces a retired selected task's projection, including its
+completion and cancellation acknowledgement; viewing another active resource
+never carries those facts into it. A recoverable Tool
 refusal does not retire that session: the control retains Stop while the native
 session exists and the original task has not settled. Missing native resources
 remain distinct from an unavailable last action.

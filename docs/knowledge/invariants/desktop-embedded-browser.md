@@ -7,6 +7,10 @@ owns:
   - apps/desktop/src-tauri/src/application/embedded_browser/
   - apps/desktop/src/store/browserSessions.ts
   - apps/desktop/src/components/agent/workbench/browser/
+  - apps/desktop/src-tauri/src/interface/tauri_commands/browser.rs
+  - apps/station/app/subserver/agent/service/browser_session_service.go
+  - apps/station/app/subserver/agent/infrastructure/persistence/browser_session.go
+  - model/domain/agent/browser_session.proto
 referenced-by: []
 related:
   - docs/architecture/domains/agent/task-workbench/embedded-browser-design.md
@@ -35,6 +39,13 @@ UUID 数据仓在 macOS 14 起可用，readiness 和分配都须检查系统支�
 所有页面内容为不可信观察，网页不得获得 Tauri IPC。
 控制转移 pending 不等于 human 租约。真实 Station 回执确认前阻止页面输入和新 Agent 动作；
 失败按原请求重试，回执须匹配 session/request/tab、操作、租约与版本。
+原 CAS 的控制回执在源 session 中有限保留（32 项、24 小时），跨 session 替换不能
+删掉唯一的原请求回读身份。重试先解析回执，再以 Turn-first 顺序核对原 attempt、
+问题和规范目标。规范目标的版本、handoff 或状态已变时拒绝旧回执；worker 已确认
+快速路径也须先核对当前 Station 结果。替换版本高于两端时钟，不能回退目标版本。
+原设备 reconciliation 只清理回执过期且已关闭、无待决 handoff 的源 metadata。
+原 Q ToolBatch 保留不可变 B/C → Q 来源关联。上下文、direction 和 media reader
+不得依赖有限 BrowserSession intent receipts；请求回读过期不能删除未消费的批次来源。
 
 停止加载不证明任意 JS 已停止。原生未知执行结果返回
 `BROWSER_STOP_UNCONFIRMED`，后续 Agent 修改须等待显式 reload；禁止自动重放。
@@ -57,3 +68,5 @@ WebKit 地址仅用于委托映射，不能作为异步票据身份。
 Station `TestBrowserCapabilityToolGroupKeepsOriginalAuthority` 与共享生成检查。
 这些是源码证据。真实 native input、页面服务器接收、同任务租约、同页 Debug、
 原生像素、遮挡及清理须走原 browser Dock Journey；历史 spike 和 mock 不能代替。
+原 `clarification_test.go` 的替换响应丢失/服务重启、旧源移除、冲突重试、目标时钟、
+已取代回执与期限清理用例，以及 Rust 控制前置核对回归，须保持通过。

@@ -58,6 +58,10 @@ dispatchCallerOwnedTool 结算后/交还前等待，保留 consumer/custody/原�
 retained 分支放在原 BrowserSession CAS，锁序 Conversation → BrowserSession，不锁
 历史 Turn；原 Admit/AdmitNext/process 来源晋升共用 reservation 谓词，active 保持
 Turn-first。worker 精确 return acknowledgement 才释放持久预留。
+普通立即 Admit 还须检查没有更早 pending entry，保留释放后的 FIFO；Run Now 和
+prepared promotion 在最终 Conversation 事务中仍重验 browser reservation。
+原 BrowserSession 增加独立单调 intent generation，规范 ID/摘要绑定它；
+先回读保留 receipt，再接受当前 generation，原子推进后旧缺失 receipt 只可过期。
 
 原 SessionHandle 在等操作锁前登记身份化 pending，许可原冻结批次及其真实
 receipt/artifact recovery 结算。原 FencedExecutor/Reporter 的 signed receipt 是

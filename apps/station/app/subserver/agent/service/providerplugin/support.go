@@ -2,6 +2,7 @@ package providerplugin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -132,12 +133,20 @@ func (s *PackageStore) Promote(jobID, pluginID, version string) (string, error) 
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return "", err
 	}
+	// Reserve a new destination exclusively. Even an empty existing version
+	// belongs to its original publisher and must never be replaced.
+	if err := os.Mkdir(dst, 0o700); err != nil {
+		return "", err
+	}
 	if err := os.Rename(src, dst); err != nil {
-		// Cross-device or existing destination fallback: copy then remove.
+		// The fallback can write only our freshly reserved destination, never
+		// an installed version. No ledger row exposes it until copy completes.
 		if err := copyDir(src, dst); err != nil {
-			return "", err
+			return "", errors.Join(err, os.RemoveAll(dst))
 		}
-		_ = os.RemoveAll(src)
+		if err := os.RemoveAll(src); err != nil {
+			return "", errors.Join(err, os.RemoveAll(dst))
+		}
 	}
 	return dst, nil
 }

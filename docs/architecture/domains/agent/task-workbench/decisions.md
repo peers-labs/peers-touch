@@ -101,7 +101,7 @@ CDP 专属能力后端，不再作为 Desktop 产品面板的默认呈现，也�
 
 ## D12 普通 Browser 接管沿原执行边界和保留页预留
 
-> 状态：proposed；独立架构审查通过前不作为实现授权或功能证明。
+> 状态：accepted architecture；独立架构审查已通过，不代表实现完成或功能证明。
 > 合同：[内嵌 Browser §7](embedded-browser-design.md#7-普通任务接管请求)、
 > [意图数据](data-model.md#普通-browser-接管意图)、
 > [原 Owner 映射](integration.md#普通-browser-接管的原-owner-扩展)。
@@ -124,3 +124,6 @@ CLI 在真实原 callback 结算后/交还前等待，失去 custody 明确结�
 PostgreSQL 事务竞态、CLI 原 callback、原生输入及断连恢复证据。有限 replay 为
 每 session 最近 32 项/24 小时，过期明确失败。若原 callback 或原子关联无法证明
 唯一结果交付，保持 proposed/边界不可用并修正原 Owner，不降级成客户端临时控制。
+规范意图 ID 绑定持久单调 generation，receipt 淘汰不重置它；旧缺失 ID 不能成为
+新请求。最后一个 retained hold 释放后，普通立即 Send 仍不得越过既有 FIFO，
+显式优先级命令也不得越过 live browser reservation。

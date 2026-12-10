@@ -3468,14 +3468,44 @@ mod tests {
                     "Desktop must advertise {expected}; got {capability_ids:?}"
                 );
             }
-            // Browser capabilities join only when a managed host is actually
-            // verifiable on this machine; the contract count follows that probe.
-            let browser_contracts = if crate::application::browser::host_is_available() {
-                2
-            } else {
-                0
-            };
-            assert_eq!(contracts.len(), 12 + browser_contracts);
+            let mut native_contracts = 0;
+            for (available, expected_ids) in [
+                (
+                    crate::application::browser::host_is_available(),
+                    &[
+                        "browser.observe",
+                        "browser.interact",
+                        "browser.debug.observe",
+                        "browser.debug.interact",
+                    ][..],
+                ),
+                (
+                    crate::application::computer_use::is_available(),
+                    &["computer.observe", "computer.interact"][..],
+                ),
+            ] {
+                for capability_id in expected_ids {
+                    let matching: Vec<_> = contracts
+                        .iter()
+                        .filter(|contract| contract.capability_id == *capability_id)
+                        .collect();
+                    assert_eq!(
+                        matching.len(),
+                        usize::from(available),
+                        "native availability must govern {capability_id}",
+                    );
+                    if let Some(contract) = matching.first() {
+                        assert_eq!(
+                            Some(contract.schema_version.clone()),
+                            tools::builtin_capability_version(capability_id),
+                            "{capability_id} must retain its original method version",
+                        );
+                        assert!(!contract.supports_external_idempotency);
+                        native_contracts += 1;
+                    }
+                }
+            }
+            assert_eq!(contracts.len(), 12 + native_contracts);
         });
     }
 

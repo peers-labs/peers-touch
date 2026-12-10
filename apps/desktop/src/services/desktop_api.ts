@@ -4019,6 +4019,29 @@ export interface AgentTurnQueueListOutput {
   entries: AgentTurnQueueEntry[];
   queue_capacity: number;
   conversation_version: number;
+  paused: boolean;
+}
+
+export type AgentTurnQueueControlAction = 'pause' | 'resume' | 'reorder' | 'stop_all';
+
+export interface AgentTurnQueueControlInput {
+  conversation_id: string;
+  action: AgentTurnQueueControlAction;
+  idempotency_key: string;
+  expected_conversation_version: number;
+  queue_entry_id?: string;
+  expected_entry_revision?: number;
+  ordered_queue_entry_ids?: string[];
+  current_turn_id?: string;
+}
+
+export interface AgentTurnQueueControlOutput {
+  command_id?: string;
+  status: number;
+  stopped_turn_id?: string;
+  stopped_turn_status?: string;
+  replayed: boolean;
+  queue?: AgentTurnQueueListOutput;
 }
 
 export interface AgentTurnQueueCancelInput {
@@ -7186,6 +7209,10 @@ export const api = {
   editQueuedAgentTurn: (input: AgentTurnQueueEditInput) =>
     invokeRustDataFromStatus<AgentTurnQueueEditInput, AgentTurnQueueEditOutput>(
       'agent_turn_queue_edit', input,
+    ),
+  controlAgentTurnQueue: (input: AgentTurnQueueControlInput) =>
+    invokeRustDataFromStatus<AgentTurnQueueControlInput, AgentTurnQueueControlOutput>(
+      'agent_turn_queue_control', input,
     ),
 
   submitAgentToolDecision: (input: AgentToolDecisionIntentInput) =>

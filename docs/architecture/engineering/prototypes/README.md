@@ -378,32 +378,32 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:Trae_GPT6",
-        "request": "Restore the accepted lifecycle §6 whole plugin-management panel in shared peers UI. Preserve wire-name enums, version actions, file selection and uninstall confirmation; only nonterminal jobs show progress; host fences stale requests and polls serially.",
-        "evidence": "/tmp/peers-touch-show-gitea-20261209/browser-review/g3-prototype-render-4.log and g3-render/results.json: actual canonical Make Portal at 3291 bound to peers-touch-show/work/peers-touch-show-next, all 3 cases passed (1440/light/en,760/dark/zh,390/light/en). Real clicks cover deactivate/reactivate, keyboard uninstall/cancel with restored focus, confirm uninstall, same-file chooser/upload completion, failed-job dismissal, zero-progress received job and all visual row bounds. No page errors. Viewed current entry-1440-light.png, entry-390-light.png and failed-760-dark.png. Earlier render-1 caught the intentional sr-only box, render-2 caught a wrong expected Chinese test label; render-3 passed interactions but actual screenshot exposed unthemed Card canvas. Shared canvas fixed; final render-4 adds actual canvas assertion. These are prototype action-port/render observations, not Station, native file chooser, real auth or formal Acceptance proof.",
-        "sourceDigest": "71c93674fe0774b9a1ee61d5001145d7ee7f1ad51cec2a1938c9f9475e249cc6",
+        "by": "agent:Trae",
+        "request": "Agent merge-integration admission for PPL-D11 enrollment folded into the shared provider plugin surface; preserves WIP lifecycle fences and all master enrollment behavior; real Journey still required.",
+        "evidence": "Same current-source round as ui-review: dashboard check clean, targeted 19/19 and full dashboard suite 43/43 pass, vite build + dist rebuild succeed, composite 150/150 and prototype check clean. Philosophy review is source-level only; native/real Station Journey and formal Acceptance remain UNPROVEN; no user confirmation or browser replay is claimed.",
+        "sourceDigest": "5c9509d390671f190ee5ed193467757865460d3faca6cc5d2553eae937d2c745",
         "feedbackId": "feedback-6117d8c47658026ce59c8358",
         "prototypeId": "station-dashboard",
         "philosophyReview": {
+          "judgment": "The managed generation is the single subject: identity state tags, the live-legacy convergence count and bounded enrollment reason stay on the version row in the shared surface, while token issue/rotate/revoke retains its request lifetime in the Dashboard host behind a typed accessory seam. The shared surface owns presentation, overlay focus and the overlay host boundary so a direct host mount cannot crash; the host keeps its antd token workspace. Wire enum names and locale suffixes remain identities rather than numbers, and one-time plaintext is never persisted. This admits the merged source contract after jsdom, type and build evidence only; real Station, authenticated browser and native-file Journey proof remains separate and UNPROVEN.",
           "refs": [
             "docs/architecture/domains/agent/provider-plugin-lifecycle/design.md",
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/platform/client/ui-system/composite-promotion/design.md",
             "docs/client/common/ui-identity/craft-quality.md"
           ],
-          "sourceDigest": "faac9303aae4be714db149133a3ba3c4608a7c5ff4cff33f05a979e976325153",
-          "judgment": "The installed plugin/version is the single subject; upload is the primary action and version operations stay local. Shared primitives retain keyboard and modal focus ownership. Real wide/narrow and themed evidence checks long identity wrapping, readable dark canvas, translated wire states and stopped terminal progress. This admits the existing accepted management contract for host integration; real authorized Station responses, adverse request order and native/formal proof remain required separately. No user acceptance is recorded."
+          "sourceDigest": "9eb5d8281ddc360a07f25e226eeb41af7b910150132cfedced915ffc09566a6e"
         }
       },
       "feedback": {
         "id": "feedback-6117d8c47658026ce59c8358",
-        "revision": 3,
+        "revision": 5,
         "request": "PR7 integration G3: restore accepted shared Provider plugin manager; prevent late job A responses replacing job B and stop terminal progress.",
         "requestRef": "/tmp/peers-touch-show-gitea-20261209/browser-review/g3-provider-plugin-polling",
         "review": {
-          "sourceDigest": "71c93674fe0774b9a1ee61d5001145d7ee7f1ad51cec2a1938c9f9475e249cc6",
-          "evidence": "/tmp/peers-touch-show-gitea-20261209/browser-review/g3-prototype-render-4.log and g3-render/results.json: actual canonical Make Portal at 3291 bound to peers-touch-show/work/peers-touch-show-next, all 3 cases passed (1440/light/en,760/dark/zh,390/light/en). Real clicks cover deactivate/reactivate, keyboard uninstall/cancel with restored focus, confirm uninstall, same-file chooser/upload completion, failed-job dismissal, zero-progress received job and all visual row bounds. No page errors. Viewed current entry-1440-light.png, entry-390-light.png and failed-760-dark.png. Earlier render-1 caught the intentional sr-only box, render-2 caught a wrong expected Chinese test label; render-3 passed interactions but actual screenshot exposed unthemed Card canvas. Shared canvas fixed; final render-4 adds actual canvas assertion. These are prototype action-port/render observations, not Station, native file chooser, real auth or formal Acceptance proof.",
-          "target": "Restore the accepted lifecycle §6 whole plugin-management panel in shared peers UI. Preserve wire-name enums, version actions, file selection and uninstall confirmation; only nonterminal jobs show progress; host fences stale requests and polls serially."
+          "sourceDigest": "5c9509d390671f190ee5ed193467757865460d3faca6cc5d2553eae937d2c745",
+          "evidence": "Canonical worktree peers-touch-show work/peers-touch-show-next merge integration. Dashboard web pnpm run check (tsc) clean; targeted vitest contract 2/2, lifecycle 9/9, enrollment 8/8; full pnpm test src = 9 files 43/43 passing; pnpm run build success and rebuilt dist assets index-DIWWglMt.js + index-BG47odc9.css containing enrollment toggle/enum markers; @peers-touch/ui-composite check clean and its tests 19 files 150/150; station-dashboard prototype check clean. Evidence is source/jsdom/build only: no real Station, authenticated Chromium panel Journey, native file chooser or formal Acceptance was run, so native/real Journey acceptance remains UNPROVEN and no user confirmation is claimed.",
+          "target": "Merge PPL-D11 enrollment projection into the shared ProviderPluginManagerSurface/types: state tags, live legacy count, bounded reason copy, toggle and a typed host enrollmentPanel seam; preserve WIP epoch/generation/serial-poll fences and master issue/rotate/revoke/plaintext/409 behavior."
         }
       }
     },
@@ -511,32 +511,32 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:Trae_GPT6",
-        "request": "PR7 shared export integration: re-review the unchanged Provider settings against the current complete source and philosophy; preserve model input, credential/file contract and configuration draft.",
-        "evidence": "/tmp/peers-touch-show-gitea-20261209/browser-review/g3-settings-replay-1.log and g3-settings-render/results.json: 4 current canonical Make Portal cases, 1440/760 x light/dark. Bound root/branch before interaction. Native model type/save/clear, duplicate file refusal then remove/save, credential change and remove/cancel retaining configuration draft, HTTP URL error recovery and key save clearing input all passed. No page errors or visual row overflow. Viewed cli-760-dark.png and http-1440-light.png. This rebinds unchanged settings after shared export/root additions and current philosophy; real authentication/Station/native-file/committed Journey remain separate.",
-        "sourceDigest": "dad2d5781596c4a0c194f5e0f1466c042073a9825777967cad4fff6564f1d30c",
+        "by": "agent:Trae",
+        "request": "Agent digest rebind for dashboard-ai-provider-settings after the shared ai-provider-settings barrel/directory gained the PPL-D11 enrollment contract; settings surface itself unchanged.",
+        "evidence": "Digest-only rebind: AIProviderSettingsSurface/settings.types unchanged; shared barrel and sibling provider-plugin files changed for the enrollment merge. composite check + 150 tests, dashboard check + 43 tests + build, prototype check all pass. No new settings browser replay; real Settings Journey remains UNPROVEN.",
+        "sourceDigest": "cdd2e5df7d0cf2df29d0178cc4aeb6fc5eed9826afcd1560d79ba67d290444f7",
         "feedbackId": "feedback-65a2b06f21161389f2c8244f",
         "prototypeId": "station-dashboard",
         "philosophyReview": {
+          "judgment": "Current settings retain the shared input/form/file/confirmation owners, original native model and approved path mapping, explicit concurrent-config reload, and credential-only updates preserving the draft. Actual current themed wide/narrow replay verifies these paths. Rebinding source metadata admits continued production verification, not user acceptance or live credential success.",
           "refs": [
             "docs/architecture/domains/agent/provider-station-ownership/design.md",
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/platform/client/ui-system/composite-promotion/design.md",
             "docs/client/common/ui-identity/craft-quality.md"
           ],
-          "sourceDigest": "e0129b17670b3fe19bfb4b5442ab9d8c4f7dc1119d514b5b75c2e2fe3eb0e4c2",
-          "judgment": "Current settings retain the shared input/form/file/confirmation owners, original native model and approved path mapping, explicit concurrent-config reload, and credential-only updates preserving the draft. Actual current themed wide/narrow replay verifies these paths. Rebinding source metadata admits continued production verification, not user acceptance or live credential success."
+          "sourceDigest": "e0129b17670b3fe19bfb4b5442ab9d8c4f7dc1119d514b5b75c2e2fe3eb0e4c2"
         }
       },
       "feedback": {
         "id": "feedback-65a2b06f21161389f2c8244f",
-        "revision": 26,
+        "revision": 28,
         "request": "PR7 shared export integration: re-review the unchanged Provider settings against the current complete source and philosophy; preserve model input, credential/file contract and configuration draft.",
         "requestRef": "/tmp/peers-touch-show-gitea-20261209/browser-review/g3-settings-replay-1.log",
         "review": {
-          "sourceDigest": "dad2d5781596c4a0c194f5e0f1466c042073a9825777967cad4fff6564f1d30c",
-          "evidence": "/tmp/peers-touch-show-gitea-20261209/browser-review/g3-settings-replay-1.log and g3-settings-render/results.json: 4 current canonical Make Portal cases, 1440/760 x light/dark. Bound root/branch before interaction. Native model type/save/clear, duplicate file refusal then remove/save, credential change and remove/cancel retaining configuration draft, HTTP URL error recovery and key save clearing input all passed. No page errors or visual row overflow. Viewed cli-760-dark.png and http-1440-light.png. This rebinds unchanged settings after shared export/root additions and current philosophy; real authentication/Station/native-file/committed Journey remain separate.",
-          "target": "PR7 shared export integration: re-review the unchanged Provider settings against the current complete source and philosophy; preserve model input, credential/file contract and configuration draft."
+          "sourceDigest": "cdd2e5df7d0cf2df29d0178cc4aeb6fc5eed9826afcd1560d79ba67d290444f7",
+          "evidence": "Current-source merge integration touched the shared ai-provider-settings directory (provider-plugin types/surface/css and index barrel) for the separate dashboard-provider-plugins surface; AIProviderSettingsSurface.tsx and settings.types.ts were not modified. @peers-touch/ui-composite check clean and its 150/150 tests pass; dashboard web check/43 tests/build pass; station-dashboard prototype check clean. This is a digest rebind of the unchanged settings UX, not a new settings review; real Settings Journey and user acceptance remain UNPROVEN.",
+          "target": "Rebind the AI provider settings surface digest after the shared ai-provider-settings directory and barrel gained the PPL-D11 enrollment contract; AIProviderSettingsSurface and settings types are unchanged."
         }
       }
     },
@@ -2521,10 +2521,10 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:pr2-mobile-integration-review",
-        "request": "复核本地 PR2 合并后的 Mobile Agent 原呈现；共享生成协议新增定时字段，保持原设备、过程、审批与只读边界。",
-        "evidence": "/tmp/peers-agent-pr2-browser/current-flow/report.json; inspected light.png and original-process.png; /tmp/peers-agent-pr2-browser/attachment/results.json; browser fixtures only, native acceptance remains deferred.",
-        "sourceDigest": "1dd42b83a46a16760f1798fb396a5e2f2ff1bad3839c8ba05d73c31579177a65",
+        "by": "agent:merge-recovery-20261210",
+        "request": "合并恢复大 WIP 与 master 后，按当前设计哲学和未变化的 Mobile Agent 原型/共享展示源码放行当前摘要；仅证明源码、原型构建与 Web 类型检查，不替代原生 Journey。",
+        "evidence": "merge-recovery-20261210: presentation/prototype/contract unchanged vs stash df61289fa; prototype tsc and vite build passed; mobile check:web boundaries and tsc passed. Logs: .local/reports/material-atlas-inventory-20261210/recovery/mobile-prototype-check.log, mobile-prototype-build.log, mobile-check.log. Native visual/runtime acceptance remains UNPROVEN.",
+        "sourceDigest": "c39387e6edd1c1ffeae473a34abc31118963235ef0f1ea8c7b96df9dab62fe47",
         "feedbackId": "pr2-mobile-protocol-integration-20261209",
         "prototypeId": "mobile-chat",
         "philosophyReview": {
@@ -2534,18 +2534,18 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
           "sourceDigest": "840fc8bd8c94ba0ebc23c38fce74c769db17797d47f0774bca4b87da9c7e6828",
-          "judgment": "共享生成协议的新增字段触发摘要变化；实际检查当前 390px 原型的过程展开、原设备详情、批准后唯一本轮、离线保持原设备等待、只读不可提交、深浅主题，以及附件选取保留草稿和缩放后的 8px 入口定位。原呈现继续满足手机读取进展及处理原请求的边界。本记录为 Agent 对当前原型与接线的复核，不声称用户重新确认，不替代原生平台与实模验收。"
+          "judgment": "本次大合并恢复未修改 mobile-agent 展示、原型适配或合同；变化来自 master/WIP 合并后的依赖闭包与重新生成 Proto。原型 tsc/build 与 Mobile Web 边界/类型检查通过，原设计仍保持手机端过程、队列、审批、原设备和只读边界。该放行仅覆盖当前源码摘要与构建门禁，不声称 Native 视觉或真实链路已验收。"
         }
       },
       "feedback": {
         "id": "pr2-mobile-protocol-integration-20261209",
-        "revision": 79,
+        "revision": 81,
         "request": "复核本地 PR2 合并后的 Mobile Agent 原呈现；共享生成协议新增定时字段，保持原设备、过程、审批与只读边界。",
         "requestRef": "user-local-pr2-merge-before-native-acceptance",
         "review": {
-          "sourceDigest": "1dd42b83a46a16760f1798fb396a5e2f2ff1bad3839c8ba05d73c31579177a65",
-          "evidence": "/tmp/peers-agent-pr2-browser/current-flow/report.json; inspected light.png and original-process.png; /tmp/peers-agent-pr2-browser/attachment/results.json; browser fixtures only, native acceptance remains deferred.",
-          "target": "原设备与唯一本轮、过程详情、只读审批限制、深浅主题和随入口定位的附件弹层。"
+          "sourceDigest": "c39387e6edd1c1ffeae473a34abc31118963235ef0f1ea8c7b96df9dab62fe47",
+          "evidence": "merge-recovery-20261210: presentation/prototype/contract unchanged vs stash df61289fa; prototype tsc and vite build passed under .local/reports/material-atlas-inventory-20261210/recovery/mobile-prototype-check.log and mobile-prototype-build.log; mobile check:web boundaries and tsc passed in mobile-check.log. Source digest moved because merged/regenerated proto and dependency closure changed; no native visual acceptance claimed.",
+          "target": "合并恢复后的 Mobile Agent 原呈现、共享 mobile-agent 组件与生成协议闭包；展示源码未被合并改动。"
         }
       }
     }

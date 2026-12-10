@@ -67,6 +67,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // ---------------------------------------------------------------------------
@@ -193,6 +194,7 @@ var errTurnExecutionSuperseded = errors.New("turn execution superseded by a newe
 
 type activeTurnRegistration struct {
 	generation uint64
+	attemptID  string
 	cancel     context.CancelCauseFunc
 }
 
@@ -204,9 +206,11 @@ type turnExecutionOwnership struct {
 type turnExecutionOwnershipContextKey struct{}
 
 type turnCancellationResult struct {
-	Event     TurnEvent
-	Status    string
-	Cancelled bool
+	Event        TurnEvent
+	Status       string
+	Cancelled    bool
+	Response     *model.CancelTurnResponse
+	registration activeTurnRegistration
 }
 
 func IsTurnEventPersistenceError(err error) bool {
@@ -304,6 +308,9 @@ type TurnService struct {
 	nudgeState            *domain.NudgeState
 	liveResumeBroker      *LiveResumeBroker
 	toolDispatch          *ToolDispatchService
+	browserSessions       *BrowserSessionService
+	nativeBrowserCalls    sync.Mutex
+	nativeBrowserCallers  map[string]nativeBrowserCallback
 	chatTaskService       *ChatTaskService
 	eventBus              domain.EventBus
 	eventWriter           *TaskEventWriter
@@ -357,6 +364,13 @@ func (s *TurnService) SetCapabilityReadiness(
 
 func (s *TurnService) SetTurnAdmissionService(admission *TurnAdmissionService) {
 	s.turnAdmission = admission
+}
+
+func (s *TurnService) SetBrowserSessionService(sessions *BrowserSessionService) {
+	s.browserSessions = sessions
+	if s.toolDispatch != nil {
+		s.toolDispatch.browserHandoff = s
+	}
 }
 
 func (s *TurnService) SetAttachmentAdmissionService(admission *AttachmentAdmissionService) {
@@ -465,6 +479,9 @@ func (s *TurnService) ResolveTurnAdmission(
 // SetToolDispatch injects the durable ToolDispatchService for F4 tool governance.
 func (s *TurnService) SetToolDispatch(td *ToolDispatchService) {
 	s.toolDispatch = td
+	if td != nil && s.browserSessions != nil {
+		td.browserHandoff = s
+	}
 	if td != nil {
 		td.nativeAuthority = s.validateNativeApprovalAuthority
 	}
@@ -1111,33 +1128,28 @@ func (s *TurnService) fenceActiveTurnExecution(turnID string) bool {
 	return true
 }
 
-func (s *TurnService) RequestCancelTurn(ctx context.Context, ptid, turnID string) (string, error) {
-	result, err := s.cancelTurnWithResult(
-		ctx,
-		"",
-		strings.TrimSpace(turnID),
-		"",
-		"",
-		strings.TrimSpace(ptid),
-	)
-	if err != nil {
-		return "", err
-	}
-	if result.Cancelled {
-		s.cancelActiveTurn(turnID)
-	}
-	return result.Status, nil
-}
-
 func (s *TurnService) RegisterTurn(
 	ctx context.Context,
 	turnID string,
 ) (context.Context, func()) {
+	executionCtx, release, _ := s.registerTurn(ctx, turnID, true)
+	return executionCtx, release
+}
+
+func (s *TurnService) registerTurn(
+	ctx context.Context, turnID string, replaceExisting bool,
+) (context.Context, func(), bool) {
 	parent, releaseLifecycle, accepted := s.acquireExecutionLifecycle(ctx)
 	if !accepted {
-		return parent, func() {}
+		return parent, func() {}, false
 	}
 	s.activeTurns.Lock()
+	previous, replaced := s.activeTurnCancel[turnID]
+	if replaced && !replaceExisting {
+		s.activeTurns.Unlock()
+		releaseLifecycle()
+		return parent, func() {}, false
+	}
 	executionCtx, cancel := context.WithCancelCause(parent)
 	if s.activeTurnCancel == nil {
 		s.activeTurnCancel = make(map[string]activeTurnRegistration)
@@ -1147,11 +1159,16 @@ func (s *TurnService) RegisterTurn(
 		generation: s.activeTurnGeneration,
 		cancel:     cancel,
 	}
-	previous, replaced := s.activeTurnCancel[turnID]
 	s.activeTurnCancel[turnID] = registration
 	s.activeTurns.Unlock()
 	if replaced && previous.cancel != nil {
 		previous.cancel(errTurnExecutionSuperseded)
+	}
+	var stopCallerCancellation func() bool
+	if !replaceExisting {
+		// Continuations retain their worker cancellation as well as Station
+		// lifecycle custody; ordinary detached Turn admission is unchanged.
+		stopCallerCancellation = context.AfterFunc(ctx, func() { cancel(context.Cause(ctx)) })
 	}
 	executionCtx = context.WithValue(executionCtx, turnExecutionOwnershipContextKey{}, turnExecutionOwnership{
 		turnID:     turnID,
@@ -1160,6 +1177,9 @@ func (s *TurnService) RegisterTurn(
 	var once sync.Once
 	return executionCtx, func() {
 		once.Do(func() {
+			if stopCallerCancellation != nil {
+				stopCallerCancellation()
+			}
 			cancel(nil)
 			s.activeTurns.Lock()
 			if current, exists := s.activeTurnCancel[turnID]; exists &&
@@ -1169,7 +1189,7 @@ func (s *TurnService) RegisterTurn(
 			s.activeTurns.Unlock()
 			releaseLifecycle()
 		})
-	}
+	}, true
 }
 
 func (s *TurnService) acquireExecutionLifecycle(
@@ -1676,17 +1696,15 @@ func (s *TurnService) ExecuteTurn(ctx context.Context, config *TurnConfig, userI
 		return nil, settleAdmissionFailure("failed to establish admitted turn record", err)
 	}
 	turnID := turnRecord.ID
-	if config.AttemptID == "" {
-		config.AttemptID, err = s.ensureInitialTurnAttempt(ctx, turnID)
-		if err != nil {
-			return nil, s.settleAdmittedTurnAfterError(
-				ctx,
-				config,
-				turnID,
-				"failed to establish admitted turn attempt",
-				err,
-			)
-		}
+	config.AttemptID, err = s.bindTurnExecutionAttempt(ctx, turnID, config.AttemptID)
+	if err != nil {
+		return nil, s.settleAdmittedTurnAfterError(
+			ctx,
+			config,
+			turnID,
+			"failed to establish admitted turn attempt",
+			err,
+		)
 	}
 	ctx, cancelRuntimeBudget := withRuntimeBudgetDeadline(
 		ctx,
@@ -2324,35 +2342,6 @@ func (s *TurnService) finishTurnExecution(
 	}
 
 	return turn, nil
-}
-
-func (s *TurnService) ensureInitialTurnAttempt(ctx context.Context, turnID string) (string, error) {
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return "", err
-	}
-	var existing persistence.TurnAttempt
-	err = db.WithContext(ctx).
-		Where("turn_id = ?", turnID).
-		Order("attempt_index ASC").
-		First(&existing).Error
-	if err == nil {
-		return existing.ID, nil
-	}
-	if err != gorm.ErrRecordNotFound {
-		return "", fmt.Errorf("load initial turn attempt: %w", err)
-	}
-	attempt := &persistence.TurnAttempt{
-		ID:           generateID("attempt"),
-		TurnID:       turnID,
-		AttemptIndex: 1,
-		Status:       string(domain.TurnStatusRunning),
-		StartedAt:    time.Now().UTC(),
-	}
-	if err := db.WithContext(ctx).Create(attempt).Error; err != nil {
-		return "", fmt.Errorf("persist initial turn attempt: %w", err)
-	}
-	return attempt.ID, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -3401,6 +3390,9 @@ func (s *TurnService) providerCallWithRetry(
 		})
 
 		callDuration := time.Since(callStart)
+		if errors.Is(callErr, errBrowserHandoffMaterialized) {
+			return "", nil, providerCalls, false, callErr
+		}
 
 		// Build provider call record for trace regardless of outcome.
 		callRecord := domain.ProviderCallRecord{
@@ -4075,6 +4067,9 @@ func (s *TurnService) processToolCalls(
 			})
 		}
 		if len(toolCalls) == 0 {
+			if err := s.closeBrowserIntentsForTerminal(ctx, config, "no_recoverable_boundary"); err != nil {
+				return iterations, false, err
+			}
 			outcome, err := s.agentHookCompletion(ctx, config)
 			if err != nil {
 				return iterations, false, err
@@ -5626,6 +5621,11 @@ func (s *TurnService) interruptTurnWithOutcomeErrorForActor(
 			if agentID == "" {
 				agentID = turn.AgentID
 			}
+			if s.browserSessions != nil {
+				if err := closeTurnBrowserIntentsTx(tx, turnID, reasonCode, now); err != nil {
+					return err
+				}
+			}
 			if err := fenceTurnToolExecutionTx(
 				tx,
 				conversation.ActorPTID,
@@ -5937,6 +5937,8 @@ func (s *TurnService) ResumeReadyToolContinuation(
 			)
 		}
 	}()
+	releaseTurn := func() {}
+	defer func() { releaseTurn() }()
 
 	db, err := s.getDB(ctx)
 	if err != nil {
@@ -5950,6 +5952,10 @@ func (s *TurnService) ResumeReadyToolContinuation(
 	explicitRecovery := continuation.AttemptID != batch.AttemptID
 	defer func() {
 		if explicitRecovery && resumeErr != nil && !isStationLifecycleCancellation(ctx, resumeErr) {
+			if cause := context.Cause(ctx); errors.Is(cause, errExplicitUserCancellation) ||
+				errors.Is(cause, errTurnExecutionSuperseded) {
+				return
+			}
 			if err := s.settleToolRecoveryFailure(context.WithoutCancel(ctx), continuation, &sourceBatch, resumeErr); err != nil {
 				resumeErr = errors.Join(resumeErr, err)
 			} else {
@@ -6003,6 +6009,27 @@ func (s *TurnService) ResumeReadyToolContinuation(
 		return true, fmt.Errorf("turn %s is not waiting for a local tool", turnRecord.ID)
 	}
 
+	// The initial execution may still be releasing its local-tool wait. A
+	// continuation cannot replace that registration or a newer admitted attempt.
+	var registered bool
+	ctx, releaseTurn, registered = s.registerTurn(ctx, continuation.TurnID, false)
+	if !registered {
+		return false, nil
+	}
+	if _, err := s.bindTurnExecutionAttempt(ctx, continuation.TurnID, continuation.AttemptID); err != nil {
+		return true, err
+	}
+	var executionClaim persistence.ToolContinuation
+	if err := db.WithContext(ctx).
+		Where("id = ? AND turn_id = ? AND attempt_id = ? AND tool_batch_id = ? AND status = ? "+
+			"AND lease_id = ? AND fencing_token = ? AND provider_request_emitted = ? AND lease_expires_at > ?",
+			continuation.ID, continuation.TurnID, continuation.AttemptID, continuation.ToolBatchID,
+			persistence.ToolContinuationStatusClaimed, continuation.LeaseID, continuation.FencingToken,
+			false, s.toolDispatch.now()).
+		First(&executionClaim).Error; err != nil {
+		return true, invalidToolState("continuation execution lease is stale")
+	}
+
 	config, attemptStartedAt, err := s.loadToolBatchRuntimeConfig(
 		ctx,
 		db,
@@ -6044,8 +6071,8 @@ func (s *TurnService) ResumeReadyToolContinuation(
 			config.LeaseFencingToken,
 		)
 		defer stopLeaseMaintenance()
-		config.ExecutionContext = ctx
 	}
+	config.ExecutionContext = ctx
 	settleExpiredContinuation := func(operationErr error) (bool, error) {
 		deadlineErr := executionContextError(ctx)
 		reason, exhausted := runtimeBudgetExhaustionReason(deadlineErr)
@@ -6160,6 +6187,16 @@ func (s *TurnService) ResumeReadyToolContinuation(
 
 	config.ToolObservations = observations
 	hookObservationErr := s.observeAgentHookToolResults(ctx, config, sourceBatch.ID)
+	if observationErr == nil && hookObservationErr == nil {
+		materialized, err := s.materializeBrowserHandoff(ctx, config, continuation)
+		if err != nil {
+			return true, err
+		}
+		if materialized {
+			releaseContinuationClaim = false
+			return true, nil
+		}
+	}
 	providerCall := s.resumeProviderCall
 	if providerCall == nil {
 		providerCall = s.providerCallWithRetry
@@ -6171,6 +6208,10 @@ func (s *TurnService) ResumeReadyToolContinuation(
 		}
 		messages, err = s.commitContinuationProviderInput(ctx, config, request)
 		if err != nil {
+			if errors.Is(err, errBrowserHandoffMaterialized) {
+				releaseContinuationClaim = false
+				return true, nil
+			}
 			return true, err
 		}
 	}
@@ -6191,6 +6232,10 @@ func (s *TurnService) ResumeReadyToolContinuation(
 			messages,
 		)
 	}
+	if errors.Is(callErr, errBrowserHandoffMaterialized) {
+		releaseContinuationClaim = false
+		return true, nil
+	}
 	releaseContinuationClaim = !continuation.ProviderRequestEmitted
 	if config.continuationInput != nil {
 		messages = config.continuationInput
@@ -6199,6 +6244,24 @@ func (s *TurnService) ResumeReadyToolContinuation(
 	config.continuationInput = nil
 	config.ToolObservations = nil
 	trace.ProviderCalls = append(trace.ProviderCalls, providerCalls...)
+	if cause := context.Cause(ctx); errors.Is(cause, errExplicitUserCancellation) {
+		settlementCtx := context.WithoutCancel(ctx)
+		if usageErr := s.persistAttemptUsage(settlementCtx, batch.TurnID, batch.AttemptID, trace); usageErr != nil {
+			return true, errors.Join(callErr, cause, fmt.Errorf("persist cancelled continuation usage: %w", usageErr))
+		}
+		// Usage guards its own write. Recheck ownership for the trace so a
+		// replacement between the two writes cannot be overwritten.
+		unlockOwnership, ownershipErr := s.lockTurnExecutionOwnership(settlementCtx, batch.TurnID)
+		if ownershipErr != nil {
+			return true, errors.Join(callErr, cause, ownershipErr)
+		}
+		traceErr := s.saveTurnTrace(settlementCtx, trace)
+		unlockOwnership()
+		return true, errors.Join(callErr, cause, traceErr)
+	}
+	if cause := context.Cause(ctx); errors.Is(cause, errTurnExecutionSuperseded) {
+		return true, errors.Join(callErr, cause)
+	}
 	if callErr != nil {
 		if isStationLifecycleCancellation(ctx, callErr) {
 			return true, fmt.Errorf("Station lifecycle interrupted provider continuation: %w", callErr)
@@ -8483,7 +8546,7 @@ func truncateRunes(value string, limit int) string {
 }
 
 func (s *TurnService) cancelTurn(ctx context.Context, agentID, turnID, taskID, stepID string) error {
-	_, err := s.cancelTurnWithResult(ctx, agentID, turnID, taskID, stepID, "")
+	_, err := s.cancelTurnWithResult(ctx, agentID, turnID, taskID, stepID, "", nil)
 	return err
 }
 
@@ -8494,7 +8557,7 @@ func (s *TurnService) cancelTurnWithEvent(
 	taskID string,
 	stepID string,
 ) (TurnEvent, error) {
-	result, err := s.cancelTurnWithResult(ctx, agentID, turnID, taskID, stepID, "")
+	result, err := s.cancelTurnWithResult(ctx, agentID, turnID, taskID, stepID, "", nil)
 	return result.Event, err
 }
 
@@ -8505,6 +8568,7 @@ func (s *TurnService) cancelTurnWithResult(
 	taskID string,
 	stepID string,
 	expectedPtid string,
+	expectedAttempt *model.CancelTurnExpectedAttempt,
 ) (turnCancellationResult, error) {
 	ownershipCtx := ctx
 	ctx = context.WithoutCancel(ctx)
@@ -8517,9 +8581,15 @@ func (s *TurnService) cancelTurnWithResult(
 	var committedEvent TurnEvent
 	result := turnCancellationResult{}
 	transactionErr := func() error {
-		unlockOwnership, err := s.lockTurnExecutionOwnership(ownershipCtx, turnID)
-		if err != nil {
-			return err
+		var unlockOwnership func()
+		if _, owned := ownershipCtx.Value(turnExecutionOwnershipContextKey{}).(turnExecutionOwnership); owned {
+			unlockOwnership, err = s.lockTurnExecutionOwnership(ownershipCtx, turnID)
+			if err != nil {
+				return err
+			}
+		} else {
+			s.activeTurns.Lock()
+			unlockOwnership = s.activeTurns.Unlock
 		}
 		defer unlockOwnership()
 
@@ -8548,8 +8618,35 @@ func (s *TurnService) cancelTurnWithResult(
 				return errcode.New(errcode.AgentNotFound, http.StatusNotFound, "turn not found", nil)
 			}
 			result.Status = turn.Status
+			result.Response = &model.CancelTurnResponse{
+				Turn:        cancellationTurnProjection(&turn, conversation.ActorPTID),
+				Disposition: model.TurnCancellationDisposition_TURN_CANCELLATION_DISPOSITION_UNCHANGED,
+			}
+			if expectedAttempt != nil {
+				attempt, err := exactCancellationAttemptTx(tx, &turn, expectedAttempt)
+				if err != nil {
+					return err
+				}
+				result.Response.AttemptId = attempt.ID
+				if turn.Status == string(domain.TurnStatusCancelled) {
+					event, err := originalCancellationEventTx(tx, &turn, attempt)
+					if err != nil {
+						return err
+					}
+					result.Event = event
+					result.Response.Disposition = model.TurnCancellationDisposition_TURN_CANCELLATION_DISPOSITION_CANCELLED
+					result.Response.CancellationEventSeq = event.Seq
+					// A replay reads the original fact. It is not a new
+					// terminal commit, publication, cleanup or live signal.
+					return nil
+				}
+				if attempt.EndedAt != nil || (attempt.Status != string(domain.TurnStatusRunning) &&
+					attempt.Status != string(domain.TurnStatusWaitingLocalTool)) {
+					return cancellationScopeConflict()
+				}
+			}
 			if isTerminalTurnDomainStatus(domain.TurnStatus(turn.Status)) {
-				if expectedPtid != "" && turn.Status != string(domain.TurnStatusCompleted) && s.toolDispatch != nil {
+				if expectedAttempt == nil && expectedPtid != "" && turn.Status != string(domain.TurnStatusCompleted) && s.toolDispatch != nil {
 					abandoned, err := s.toolDispatch.abandonUnknownToolReceiptsTx(
 						tx, conversation.ActorPTID, turnID, now,
 					)
@@ -8560,6 +8657,7 @@ func (s *TurnService) cancelTurnWithResult(
 						// This acknowledges a receipt disposition, not a new
 						// Turn/Attempt terminal state or an execution cancel.
 						result.Status = unknownReceiptAbandoned
+						result.Response.Disposition = model.TurnCancellationDisposition_TURN_CANCELLATION_DISPOSITION_UNKNOWN_RECEIPT_ABANDONED
 						return nil
 					}
 				}
@@ -8576,6 +8674,7 @@ func (s *TurnService) cancelTurnWithResult(
 			if err != nil {
 				return err
 			}
+			result.Response.AttemptId = attemptID
 			outcomeError := errcode.NewLifecycleCancelledPayload("turn", turnID)
 			outcomeErrorJSON, err := (protojson.MarshalOptions{
 				UseProtoNames:   true,
@@ -8598,8 +8697,12 @@ func (s *TurnService) cancelTurnWithResult(
 				}).Error; err != nil {
 				return err
 			}
-			if err := tx.Model(&persistence.TurnAttempt{}).
-				Where("turn_id = ? AND ended_at IS NULL", turnID).
+			attemptUpdate := tx.Model(&persistence.TurnAttempt{}).
+				Where("turn_id = ? AND ended_at IS NULL", turnID)
+			if expectedAttempt != nil {
+				attemptUpdate = attemptUpdate.Where("id = ?", expectedAttempt.GetAttemptId())
+			}
+			if err := attemptUpdate.
 				Updates(map[string]interface{}{
 					"status":   string(domain.TurnStatusCancelled),
 					"ended_at": now,
@@ -8650,6 +8753,11 @@ func (s *TurnService) cancelTurnWithResult(
 					return err
 				}
 			}
+			if s.browserSessions != nil {
+				if err := closeTurnBrowserIntentsTx(tx, turnID, "turn_cancelled", now); err != nil {
+					return err
+				}
+			}
 			if err := fenceTurnToolExecutionTx(
 				tx,
 				conversation.ActorPTID,
@@ -8692,6 +8800,18 @@ func (s *TurnService) cancelTurnWithResult(
 			result.Event = event
 			result.Status = string(domain.TurnStatusCancelled)
 			result.Cancelled = true
+			result.Response.Turn.Status = model.AgentTurnStatus_AGENT_TURN_STATUS_CANCELLED
+			result.Response.Turn.TerminalReason = "cancelled_by_user"
+			result.Response.Turn.EndedAt = timestamppb.New(now)
+			result.Response.Disposition = model.TurnCancellationDisposition_TURN_CANCELLATION_DISPOSITION_CANCELLED
+			result.Response.CancellationEventSeq = event.Seq
+			// The registry is held across the original transaction. Retain only
+			// the execution bound to the attempt this transaction cancelled.
+			// Release the registry before all publication and live signalling.
+			if registration := s.activeTurnCancel[turnID]; attemptID != "" &&
+				registration.attemptID == attemptID {
+				result.registration = registration
+			}
 			if strings.TrimSpace(taskID) != "" && strings.TrimSpace(stepID) != "" {
 				writer := s.eventWriter
 				if writer == nil {

@@ -88,10 +88,6 @@ func hasLegacyTurnKnowledge(contentType string, body []byte) bool {
 	return false
 }
 
-type cancelTurnRequest struct {
-	TurnID string `json:"turn_id"`
-}
-
 func NewTurnHandlers(turnService *service.TurnService, toolRegistry *service.ToolRegistryService, chatTaskService *service.ChatTaskService, convService *service.ConversationService) *TurnHandlers {
 	return &TurnHandlers{turnService: turnService, toolRegistry: toolRegistry, chatTaskService: chatTaskService, convService: convService}
 }
@@ -679,21 +675,14 @@ func decodeExecuteTurnRequest(body []byte, request *model.ExecuteTurnRequest) er
 	return (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(body, request)
 }
 
-func (h *TurnHandlers) HandleCancelTurn(ctx context.Context, req server.Request, resp server.Response) error {
-	resp.SetHeader("Content-Type", "application/json")
-	var input cancelTurnRequest
-	if err := json.Unmarshal(req.Body(), &input); err != nil || strings.TrimSpace(input.TurnID) == "" {
-		resp.WriteHeader(400)
-		_, _ = resp.Write([]byte(`{"ok":false,"error":"turn_id is required"}`))
-		return nil
-	}
-	status, err := h.turnService.RequestCancelTurn(ctx, subjectActorID(ctx), input.TurnID)
+func (h *TurnHandlers) HandleCancelTurn(ctx context.Context,
+	req *model.CancelTurnRequest,
+) (*model.CancelTurnResponse, error) {
+	response, err := h.turnService.RequestCancelTurn(ctx, subjectActorID(ctx), req)
 	if err != nil {
-		return toHandlerError(err)
+		return nil, toHandlerError(err)
 	}
-	out, _ := json.Marshal(map[string]any{"ok": true, "turn_id": input.TurnID, "status": status})
-	_, _ = resp.Write(out)
-	return nil
+	return response, nil
 }
 
 // HandleQuickCompletion performs a one-shot LLM call using the agent's provider.

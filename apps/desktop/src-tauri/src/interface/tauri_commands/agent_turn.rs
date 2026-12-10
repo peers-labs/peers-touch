@@ -14,7 +14,7 @@ use crate::contracts::{
     AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput, AgentNativeArtifactCaptureInput,
     AgentTurnDiagnosticsInput, AgentTurnQueueCancelInput, AgentTurnQueueControlInput,
     AgentTurnQueueEditInput, AgentTurnQueueListInput,
-    AgentTurnReplayStreamCancelInput, AgentTurnReplayStreamInput, AgentTurnStreamCancelInput,
+    AgentTurnReplayStreamCancelInput, AgentTurnReplayStreamInput,
     AgentTurnTraceGetInput, AgentTurnTraceListInput, AgentTurnTransportCancelInput, StubPayload,
     TopicCommentCreateInput, TopicCommentDeleteInput, TopicCommentListInput,
 };
@@ -116,17 +116,17 @@ pub fn agent_disconnect_turn_stream(
 
 #[tauri::command]
 pub fn agent_cancel_turn(
-    input: AgentTurnStreamCancelInput,
+    input: application_agent_turn::EncodedCancelTurnRequest,
     state: State<'_, Arc<AppState>>,
     window: Window,
-) -> AppResult<StubPayload> {
+) -> AppResult<Vec<u8>> {
     let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
     let ptid = session_resolver::ptid_for_window(state.inner(), &window).unwrap_or_default();
     if token.trim().is_empty() || ptid.is_empty() {
         return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
     }
-    crate::application::computer_use::stop_turn(&ptid, input.turn_id.trim());
-    application_agent_turn::cancel_agent_turn(state.station.client(), &input.turn_id, &token)
+    application_agent_turn::cancel_agent_turn_command(state.station.client(), input, &token,
+        |request| crate::application::computer_use::stop_turn(&ptid, request.turn_id.trim()))
 }
 
 #[tauri::command]

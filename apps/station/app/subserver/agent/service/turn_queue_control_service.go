@@ -21,7 +21,7 @@ import (
 const controlTurnQueueCommand = "control_turn_queue"
 
 type queueTurnCanceller interface {
-	RequestCancelTurn(context.Context, string, string) (string, error)
+	RequestCancelTurn(context.Context, string, *model.CancelTurnRequest) (*model.CancelTurnResponse, error)
 }
 
 func (s *TurnAdmissionService) SetQueueTurnCanceller(canceller queueTurnCanceller) {
@@ -317,7 +317,7 @@ func (s *TurnAdmissionService) reconcileQueueControl(
 			if s.queueTurnCanceller == nil {
 				return nil, queueControlConflict()
 			}
-			if _, err := s.queueTurnCanceller.RequestCancelTurn(ctx, actorID, turnID); err != nil {
+			if _, err := s.queueTurnCanceller.RequestCancelTurn(ctx, actorID, &model.CancelTurnRequest{TurnId: turnID}); err != nil {
 				// Completion can win cancellation; exact terminal readback below arbitrates.
 				var business *errcode.BizError
 				if !errors.As(err, &business) || business.Code != errcode.AgentLifecycleTerminalMutation {

@@ -31,6 +31,7 @@ func openTurnAdmissionDB(t *testing.T, name string) *gorm.DB {
 		&persistence.TurnQueueEntry{},
 		&persistence.AgentTurnAmendment{},
 		&persistence.RevisionCommand{},
+		&persistence.BrowserSession{},
 	); err != nil {
 		t.Fatalf("migrate admission db: %v", err)
 	}

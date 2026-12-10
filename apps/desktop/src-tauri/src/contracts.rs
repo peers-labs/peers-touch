@@ -995,11 +995,6 @@ pub enum AgentTurnAdmissionIntent {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AgentTurnStreamCancelInput {
-    pub turn_id: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentComputerUsePauseInput {
     pub session_ref: String,
     pub paused: bool,

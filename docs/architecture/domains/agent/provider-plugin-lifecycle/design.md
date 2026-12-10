@@ -136,7 +136,7 @@ type ProviderPluginManager interface {
 }
 ```
 
-激活原语复用并重构现有 `LoadProviderPlugin`：它负责"启动进程 → initialize → 按 kind Describe 校验 → 构造 client → 注册适配器/catalog"，但不再读取环境变量、不再自建临时目录作为长期 HOME；其调用方变为 Manager 的状态机。
+激活原语复用并重构现有 `LoadProviderPlugin`：它负责“启动进程 → initialize → 按 kind Describe 校验 → 构造 client”，但不再读取环境变量、不再把自建临时目录作为长期 HOME。激活拆为两阶段：`probeProviderPlugin` 只准备候选句柄与未发布投影、不改动在线注册表；Manager 在台账事务成功后显式调用句柄的 `AttachProjections` 发布。原有直接加载调用方的 `LoadProviderPlugin` 复用同一探测原语、随后发布，不另建加载器或监督器。私有 runtime 目录仍由句柄拥有并在进程关闭时清理；包与安装台账由 Manager 长期拥有。
 
 ### 4.4 热切换算法（同协议换版）
 
@@ -147,7 +147,7 @@ type ProviderPluginManager interface {
 3. **台账切换事务**（单事务、固定语句顺序）：① 旧活代际 `active/degraded → disabled`；② 新行 `probing → active`、写 `activated_at`。这一顺序满足 `uq_provider_plugin_active_one` 谓词。
 4. **注册表切换**（旧进程此时仍存活，可供在途调用与回滚）：`providerAdapters.remove`/`catalog.Unregister` 旧投影 → register 提升后的新句柄与 catalog 投影；`kind=runtime` 对称走 `runtimeAdapters` 与 ExternalRuntime 注册。
 5. 注册成功后对旧句柄发起有界 drain（在途调用继续走旧适配器闭包，上限建议 5s 可配置），到期停止旧进程并 join；推进 adapter revision，既有派生凭据缓存按 `(source, plugin_version, endpoint)` 版本域自然隔离（`CredentialCacheEntry.plugin_version` 已存在）。
-6. **失败回滚与候选清理**：步骤 1–3 失败时旧代际完全未受影响，候选进程按失败路径停止清理；步骤 4 注册失败时，在同一锁内重新注册仍存活的旧句柄，停止并 join 新候选句柄，并把台账事务反向（新行 → `failed(registration_failed)`、旧行恢复 `active`）；回滚也失败则该 `id` 置 `failed` 并注销投影、发出告警。原子激活合同与 Managed CLI"失败保留先前活跃版本"一致。
+6. **失败回滚与候选清理**：步骤 1–3 失败时旧代际完全未受影响，候选进程按失败路径停止清理。步骤 4 注册失败时，在同一 per-id 锁内停止并 join 新候选句柄，再使用独立于管理员请求取消的 5 秒补偿上下文恢复旧代际台账、新行置 `failed(registration_failed)`；台账事务成功后才重新发布仍存活的旧句柄。台账恢复或旧投影发布失败时，删除并关闭旧句柄、注销该插件投影、将相关行标为 `failed` 并发出告警，不保留已发布但台账不匹配的代际。原子激活合同与 Managed CLI"失败保留先前活跃版本"一致。
 
 ## 5. 生命周期与失败语义
 

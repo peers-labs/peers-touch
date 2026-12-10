@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { loadCurrentExperienceInputs } from './source-fence.mjs';
 import path from 'node:path';
 
 import {
@@ -14,6 +15,7 @@ import {
 import { loadExperienceCase } from './schema.mjs';
 import { controlPlaneVersionDigest } from './source-version.mjs';
 import { validateHoldoutLedger } from './holdout.mjs';
+import { ExperienceReviewError } from './review-result-schema.mjs';
 
 const CLASSES = ['positive', 'negative', 'boundary'];
 
@@ -217,6 +219,8 @@ export function runCalibration({
   ruleCatalog,
   grammar,
   repoRoot,
+  ruleCatalogPath,
+  grammarPath,
 }) {
   const manifestPath = path.join(fixturesRoot, 'calibration-manifest.json');
   const manifest = readJson(manifestPath, 'calibration manifest');
@@ -240,6 +244,8 @@ export function runCalibration({
     ruleCatalog,
     grammar,
     repoRoot,
+    ruleCatalogPath,
+    grammarPath,
   });
 
   const results = [];
@@ -253,12 +259,11 @@ export function runCalibration({
     if (fixtureCase.mode === 'validation-error') {
       let observedError = null;
       try {
-        loadExperienceCase(sourcePath, {
-          ruleCatalog,
-          grammar,
-        });
+        loadExperienceCase(sourcePath, loadCurrentExperienceInputs(sourcePath, {
+          ruleCatalog, grammar, repoRoot, evaluatorVersionDigest, ruleCatalogPath, grammarPath,
+        }));
       } catch (error) {
-        if (error instanceof ExperienceDesignError) observedError = error;
+        if (error instanceof ExperienceDesignError || error instanceof ExperienceReviewError) observedError = error;
         else throw error;
       }
       if (observedError?.code !== fixtureCase.expectedErrorCode) {
@@ -285,10 +290,10 @@ export function runCalibration({
       resultsByPath.set(fixtureCase.path, fixtureResult);
       continue;
     }
-    const loaded = loadExperienceCase(sourcePath, {
-      ruleCatalog,
-      grammar,
+    const currentInputs = loadCurrentExperienceInputs(sourcePath, {
+      ruleCatalog, grammar, repoRoot, evaluatorVersionDigest, ruleCatalogPath, grammarPath,
     });
+    const loaded = loadExperienceCase(sourcePath, currentInputs);
     if (materialCaseIds.has(loaded.case.id)) {
       fail(
         'CALIBRATION_INCOMPLETE',
@@ -309,10 +314,7 @@ export function runCalibration({
       );
     }
     const result = evaluateExperienceCase(loaded, {
-      ruleCatalog,
-      grammar,
-      evaluatorVersionDigest,
-      repoRoot,
+      ...currentInputs,
     });
     assertExpectedCalibration(result, loaded.case.expected);
     const fixtureResult = {

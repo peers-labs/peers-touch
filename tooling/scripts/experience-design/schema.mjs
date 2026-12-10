@@ -7,7 +7,12 @@ import {
   equalStringSets,
   fail,
   isPlainObject,
+  requireVerifiedExperienceContext,
 } from './canonical.mjs';
+import {
+  isEventAwareCase, validateEventCaseStructure, validateEventCase,
+  validateEventTransitionShape, activationActionId,
+} from './event-model.mjs';
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 const CALIBRATIONS = new Set(['positive', 'negative', 'boundary', 'blind']);
@@ -240,8 +245,8 @@ function assertReference(value, targetSet, context) {
   }
 }
 
-function assertReferenceArray(value, targetSet, context, { min = 0 } = {}) {
-  assertStringArray(value, context, { min, ids: true });
+function assertReferenceArray(value, targetSet, context, { min = 0, unique = true } = {}) {
+  assertStringArray(value, context, { min, ids: true, unique });
   value.forEach((item, index) =>
     assertReference(item, targetSet, `${context}[${index}]`));
 }
@@ -612,7 +617,7 @@ function validateContract(value, context) {
       'requiredEvidence',
       'performanceBudgets',
     ],
-    [],
+    ['eventSources', 'asyncActions', 'externalEvents'],
     context,
   );
   validateProductIntent(value.productIntent, `${context}.productIntent`);
@@ -997,7 +1002,7 @@ function validateContract(value, context) {
         'orderedStateKinds',
         'requiredActionIds',
       ],
-      [],
+      ['triggerTrace'],
       itemContext,
     );
     assertReference(
@@ -1027,7 +1032,7 @@ function validateContract(value, context) {
       trace.requiredActionIds,
       actionIds,
       `${itemContext}.requiredActionIds`,
-      { min: 1 },
+      { min: trace.triggerTrace === undefined ? 1 : 0, unique: trace.triggerTrace === undefined },
     );
   });
 
@@ -1199,7 +1204,7 @@ function validateCandidate(value, context, contractRefs) {
       'traces',
       'evidence',
     ],
-    [],
+    ['asyncBindings', 'eventBindings'],
     context,
   );
   assertEnum(value.platform, PLATFORMS, `${context}.platform`);
@@ -1365,20 +1370,7 @@ function validateCandidate(value, context, contractRefs) {
   );
   value.transitions.forEach((transition, index) => {
     const itemContext = `${context}.transitions[${index}]`;
-    assertClosedObject(
-      transition,
-      [
-        'id',
-        'journeyId',
-        'fromStateId',
-        'toStateId',
-        'candidateActionId',
-        'preserves',
-        'authoritativeReadback',
-      ],
-      [],
-      itemContext,
-    );
+    validateEventTransitionShape(transition);
     assertId(transition.id, `${itemContext}.id`);
     assertReference(
       transition.journeyId,
@@ -1387,11 +1379,8 @@ function validateCandidate(value, context, contractRefs) {
     );
     assertReference(transition.fromStateId, stateIds, `${itemContext}.fromStateId`);
     assertReference(transition.toStateId, stateIds, `${itemContext}.toStateId`);
-    assertReference(
-      transition.candidateActionId,
-      actionIds,
-      `${itemContext}.candidateActionId`,
-    );
+    const actionId = activationActionId(transition);
+    if (actionId !== undefined) assertReference(actionId, actionIds, `${itemContext}.candidateActionId`);
     assertStringArray(transition.preserves, `${itemContext}.preserves`, {
       ids: true,
     });
@@ -1471,7 +1460,7 @@ function validateCandidate(value, context, contractRefs) {
         'focusTargetId',
         'returnStateId',
       ],
-      ['authorityAssertionId'],
+      ['authorityAssertionId', 'completionPaths'],
       itemContext,
     );
     assertReference(branch.sourceStateId, stateIds, `${itemContext}.sourceStateId`);
@@ -1837,7 +1826,7 @@ function requiredLevelsForClaim(claim) {
   return ['L1_CONTRACT', 'L2_VISUAL', 'L3_DYNAMIC', 'L4_RUNTIME'];
 }
 
-export function validateExperienceCaseValue(
+export function parseExperienceCaseStructure(
   value,
   { ruleCatalog, grammar },
 ) {
@@ -1877,6 +1866,7 @@ export function validateExperienceCaseValue(
     'case.candidate',
     contractRefs,
   );
+  validateEventCaseStructure(value);
 
   const hasExpected = Object.hasOwn(value, 'expected');
   const hasExpectationAuthorId = Object.hasOwn(
@@ -2006,13 +1996,22 @@ export function validateExperienceCaseValue(
   };
 }
 
+export function validateExperienceCaseValue(value, { ruleCatalog, grammar, context, evaluatorVersionDigest, repoRoot } = {}) {
+  const loaded = parseExperienceCaseStructure(value, { ruleCatalog, grammar });
+  if (isEventAwareCase(value)) {
+    requireVerifiedExperienceContext(context, { caseValue: value, ruleCatalog, grammar, evaluatorVersionDigest, repoRoot });
+    loaded.causalGraph = validateEventCase(value, context);
+    loaded.context = context;
+  }
+  return loaded;
+}
+
 export function loadExperienceCase(
   sourcePath,
-  { ruleCatalog, grammar },
+  inputs = {},
 ) {
   return validateExperienceCaseValue(readJson(sourcePath, 'experience case'), {
-    ruleCatalog,
-    grammar,
+    ...inputs,
   });
 }
 

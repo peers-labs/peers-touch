@@ -4168,7 +4168,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
             }))
         }
         "agent_cancel_turn" => {
-            let input = match parse_args::<AgentTurnStreamCancelInput>(args) {
+            let input = match parse_args::<app_agent_turn::EncodedCancelTurnRequest>(args) {
                 Ok(v) => v,
                 Err(e) => return e,
             };
@@ -4176,10 +4176,11 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 Some(token) => token,
                 None => return to_json(unauthorized_error()),
             };
-            to_json(app_agent_turn::cancel_agent_turn(
+            to_json(app_agent_turn::cancel_agent_turn_command(
                 state.station.client(),
-                &input.turn_id,
+                input,
                 &token,
+                |_| {},
             ))
         }
         "agent_turn_queue_list" => {

@@ -150,6 +150,13 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
         self.contracts.get(capability_id).cloned()
     }
 
+    fn execution_error_is_indeterminate(
+        &self, request: &ClientCapabilityRequest, error: &str,
+    ) -> bool {
+        matches!(request.capability_id.as_str(), "computer.observe" | "computer.interact")
+            && error == crate::application::computer_use::SIDE_EFFECT_UNKNOWN
+    }
+
     fn result_failure(
         &self, request: &ClientCapabilityRequest, result: &[u8],
     ) -> Option<crate::model::agent::ToolExecutionFailure> {

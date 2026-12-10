@@ -170,6 +170,17 @@ func (s *TurnService) dispatchCallerOwnedTool(ctx context.Context, original *Tur
 	if err != nil {
 		return nil, err
 	}
+	if consumer == persistence.ToolResultConsumerNative {
+		release, err := s.registerNativeBrowserCallback(ctx, &config, wireID, batchID)
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err := release(); err != nil {
+				returned, returnedErr = nil, errors.Join(returnedErr, err)
+			}
+		}()
+	}
 	if projected && consumer != persistence.ToolResultConsumerHook {
 		if s.convService != nil {
 			s.convService.notifyTurnEvent(config.ConversationID, config.TurnID)
@@ -195,6 +206,17 @@ func (s *TurnService) dispatchCallerOwnedTool(ctx context.Context, original *Tur
 	if consumer != persistence.ToolResultConsumerHook {
 		if err := s.publishClientToolResultEvents(ctx, &config, config.TurnID, batchID); err != nil {
 			return nil, err
+		}
+	}
+	if consumer == persistence.ToolResultConsumerNative && claim != nil {
+		held, err := s.awaitBrowserHandoffForNativeCallback(ctx, &config, wireID, proposal, claim)
+		if err != nil {
+			return nil, err
+		}
+		if held {
+			// C was atomically completed by the real question; deliver the
+			// original settled tool result once to the same CLI callback.
+			return result, nil
 		}
 	}
 	if claim != nil {

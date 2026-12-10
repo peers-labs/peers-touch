@@ -1203,6 +1203,15 @@ class RemoteNativeDesktopAdapter(NativeDesktopAdapter):
             },
         )
 
+    def replace_text_to_process(self, process_id: int, value: str) -> None:
+        if self._platform != "linux":
+            super().replace_text_to_process(process_id, value)
+            return
+        self.require_exclusive_input("replace remote native focused text")
+        self._execute("replace_text_to_process", {
+            "processId": process_id, "value": value,
+        })
+
     def post_key_sequence_to_process(
         self,
         process_id: int,

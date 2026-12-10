@@ -1,8 +1,11 @@
 package dashboard
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
+	"os"
 	"testing"
 	"time"
 
@@ -17,6 +20,30 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
+
+type multipartPluginPortTest struct {
+	pluginPortTest
+	t          *testing.T
+	spillRoot  string
+	installN   int
+	sawSpill   bool
+	contentLen int
+}
+
+func (p *multipartPluginPortTest) StartInstallJob(_ context.Context, name string, content []byte, activate bool, _ string) (string, error) {
+	p.t.Helper()
+	p.installN++
+	p.contentLen = len(content)
+	entries, err := os.ReadDir(p.spillRoot)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.sawSpill = len(entries) > 0
+	if name != "large.zip" || !activate || len(content) != 33<<20 || content[0] != 'x' || content[len(content)-1] != 'x' {
+		p.t.Fatalf("original upload delegation changed: name=%s activate=%t size=%d", name, activate, len(content))
+	}
+	return "large-upload-job", nil
+}
 
 type pluginPortTest struct {
 	providerplugin.ControlPort
@@ -192,5 +219,68 @@ func TestProviderPluginHandlersUnavailableWithoutManager(t *testing.T) {
 	// No auth token -> 401 before the nil service check.
 	if status, _ := invokePluginRoute(t, byName["dashboard-ai-provider-plugin-list"], "", "{}"); status != 401 {
 		t.Fatalf("expected 401 without session, got %d", status)
+	}
+}
+
+func TestProviderPluginUploadReleasesMultipartSpillThroughHertzBridge(t *testing.T) {
+	for _, activate := range []string{"true", "invalid"} {
+		t.Run(activate, func(t *testing.T) {
+			spillRoot := t.TempDir()
+			t.Setenv("TMPDIR", spillRoot)
+			port := &multipartPluginPortTest{t: t, spillRoot: spillRoot}
+			h, token := newPluginDashboardHandler(t, port)
+			var route server.Handler
+			for _, candidate := range h.pluginHandlers() {
+				if candidate.Name() == "dashboard-ai-provider-plugin-upload" {
+					route = candidate
+				}
+			}
+			if route == nil {
+				t.Fatal("original upload route missing")
+			}
+			var body bytes.Buffer
+			form := multipart.NewWriter(&body)
+			if err := form.WriteField("activate", activate); err != nil {
+				t.Fatal(err)
+			}
+			file, err := form.CreateFormFile("archive", "large.zip")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = file.Write(bytes.Repeat([]byte{'x'}, 33<<20)); err != nil {
+				t.Fatal(err)
+			}
+			if err = form.Close(); err != nil {
+				t.Fatal(err)
+			}
+			req := &connectionMaterialRequest{path: route.Path(), headers: map[string]string{
+				"Content-Type": form.FormDataContentType(), "Authorization": "Bearer " + token,
+			}, body: body.Bytes()}
+			resp := &connectionMaterialResponse{headers: map[string]string{}}
+			endpoint := route.Handler()
+			for _, wrapper := range route.Wrappers() {
+				endpoint = wrapper(endpoint)
+			}
+			if err = endpoint(context.Background(), req, resp); err != nil {
+				t.Fatalf("original Hertz bridge: %v", err)
+			}
+			wantStatus := 200
+			if activate == "invalid" {
+				wantStatus = 400
+			}
+			if resp.status != wantStatus {
+				t.Fatalf("status=%d want=%d body=%s", resp.status, wantStatus, resp.body.String())
+			}
+			if activate == "true" && (port.installN != 1 || !port.sawSpill || port.contentLen != 33<<20) {
+				t.Fatalf("large upload did not exercise actual spill/delegation: %+v", port)
+			}
+			if activate == "invalid" && port.installN != 0 {
+				t.Fatal("rejected upload reached installation")
+			}
+			entries, err := os.ReadDir(spillRoot)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("multipart spill survived request: entries=%v err=%v", entries, err)
+			}
+		})
 	}
 }

@@ -127,6 +127,7 @@ type ToolDispatchService struct {
 	now                 func() time.Time
 	capabilityProof     *ClientCapabilityProofService
 	conversations       *ConversationService
+	browserHandoff      *TurnService
 	revisions           *RevisionService
 	acceptanceScenarios *CapabilityAcceptanceScenarioService
 	terminalSessions    *TerminalSessionService
@@ -1133,6 +1134,27 @@ func (s *ToolDispatchService) proposeBatch(
 	var decisions []ProposalDecision
 	projected := false
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var proposalErr error
+		decisions, projected, proposalErr = s.proposeBatchTx(tx, proposal, project)
+		return proposalErr
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return decisions, projected, nil
+}
+
+// Joins the original admission/projection algorithm to an existing Turn-first
+// transaction. Browser interruption must commit Q, intent and C atomically.
+func (s *ToolDispatchService) proposeBatchTx(
+	tx *gorm.DB, proposal ToolBatchProposal, project func(*gorm.DB) error,
+) ([]ProposalDecision, bool, error) {
+	if err := validateToolBatchProposal(proposal); err != nil {
+		return nil, false, err
+	}
+	var decisions []ProposalDecision
+	projected := false
+	err := func() error {
 		now := s.now()
 		deadline := canonicalToolDeadline(proposal.Deadline)
 		if deadline.IsZero() {
@@ -1180,7 +1202,7 @@ func (s *ToolDispatchService) proposeBatch(
 			return internalToolError("load existing tool batch", err)
 		}
 
-		if project != nil {
+		if project != nil || (s.browserHandoff != nil && proposal.ResultConsumer == "") {
 			// Terminal settlement owns turn -> message -> conversation locks.
 			// Join that order before capability/batch writes or projection so
 			// cancellation cannot wait on a conversation held by this batch.
@@ -1188,7 +1210,9 @@ func (s *ToolDispatchService) proposeBatch(
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 				Where("id = ? AND conversation_id = ?", proposal.TurnID, proposal.ConversationID).
 				First(&turn).Error; err != nil {
-				return internalToolError("lock projected tool batch turn", err)
+				if project != nil || !errors.Is(err, gorm.ErrRecordNotFound) {
+					return internalToolError("lock projected tool batch turn", err)
+				}
 			}
 			if isTerminalTurnDomainStatus(domain.TurnStatus(turn.Status)) {
 				return errcode.NewLifecycleTerminalMutation(turn.ID, turn.Status)
@@ -1328,8 +1352,11 @@ func (s *ToolDispatchService) proposeBatch(
 			decisions[index].Status = call.Status
 			decisions[index].FencingToken = call.FencingToken
 		}
+		if s.browserHandoff != nil {
+			return bindPendingBrowserBatchTx(tx, batch)
+		}
 		return nil
-	})
+	}()
 	if err != nil {
 		return nil, false, err
 	}
@@ -4865,6 +4892,40 @@ func validateBrowserArtifactSourceTx(
 	tx *gorm.DB, call *persistence.ToolCall, batch *persistence.ToolBatch,
 	receipt *model.ClientCapabilityReceipt, artifact *model.TurnArtifact,
 ) (string, error) {
+	encoded, err := validateBrowserArtifactCapture(call, batch, receipt, artifact)
+	if err != nil {
+		return "", err
+	}
+	source := artifact.GetBrowserSource()
+	var session persistence.BrowserSession
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+		Where("id = ? AND actor_ptid = ? AND conversation_id = ? AND device_id = ?",
+			source.GetBrowserSessionId(), call.ActorID, batch.ConversationID, call.TargetDeviceID).
+		First(&session).Error; err != nil {
+		return "", invalidToolRequest("browser screenshot session is unavailable in this task")
+	}
+	if session.Status != "active" || session.Lease != "agent" {
+		return "", invalidToolRequest("browser screenshot session is not held by the agent")
+	}
+	matches := false
+	for _, tab := range browserTabsProto(session.TabsJSON) {
+		if tab.GetTabId() == source.GetTabId() && tab.GetGeneration() == source.GetGeneration() {
+			matches = true
+			break
+		}
+	}
+	if !matches {
+		return "", invalidToolRequest("browser screenshot tab generation is stale")
+	}
+	return encoded, nil
+}
+
+// Immutable capture validation is shared by receipt admission and the
+// qualified B/C -> Q reader. Only receipt admission grants live page refs.
+func validateBrowserArtifactCapture(
+	call *persistence.ToolCall, batch *persistence.ToolBatch,
+	receipt *model.ClientCapabilityReceipt, artifact *model.TurnArtifact,
+) (string, error) {
 	source, locator := artifact.GetBrowserSource(), artifact.GetLocator()
 	if call.CapabilityID != "browser.observe" || call.ToolName != "browser_screenshot" ||
 		batch.ActorID != call.ActorID || batch.TurnID != call.TurnID ||
@@ -4886,26 +4947,6 @@ func validateBrowserArtifactSourceTx(
 		artifact.GetBeforeSha256() != "" || artifact.GetBeforeSize() != 0 ||
 		artifact.GetUnifiedDiff() != "" || artifact.GetDiffTruncated() {
 		return "", invalidToolRequest("browser screenshot source does not match the signed call")
-	}
-	var session persistence.BrowserSession
-	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
-		Where("id = ? AND actor_ptid = ? AND conversation_id = ? AND device_id = ?",
-			source.GetBrowserSessionId(), call.ActorID, batch.ConversationID, call.TargetDeviceID).
-		First(&session).Error; err != nil {
-		return "", invalidToolRequest("browser screenshot session is unavailable in this task")
-	}
-	if session.Status != "active" || session.Lease != "agent" {
-		return "", invalidToolRequest("browser screenshot session is not held by the agent")
-	}
-	matches := false
-	for _, tab := range browserTabsProto(session.TabsJSON) {
-		if tab.GetTabId() == source.GetTabId() && tab.GetGeneration() == source.GetGeneration() {
-			matches = true
-			break
-		}
-	}
-	if !matches {
-		return "", invalidToolRequest("browser screenshot tab generation is stale")
 	}
 	body, err := protojson.Marshal(source)
 	if err != nil {

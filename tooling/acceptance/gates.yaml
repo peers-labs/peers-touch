@@ -4795,6 +4795,8 @@
         "acceptance-workflow-contract",
         "acceptance-runtime-provisioning-self",
         "machine-dev-registry-self",
+        "mobile-agent-directory-native-e2e",
+        "mobile-agent-turns-native-e2e",
         "mobile-contract-static",
         "mobile-hard-cut-static",
         "mobile-identity-contract",

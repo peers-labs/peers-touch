@@ -13,6 +13,7 @@ const SOURCE_FILES = [
   'comparative-review.mjs',
   'comparative-schema.mjs',
   'evaluator.mjs',
+  'event-model.mjs',
   'evidence.mjs',
   'experience-design.mjs',
   'holdout.mjs',

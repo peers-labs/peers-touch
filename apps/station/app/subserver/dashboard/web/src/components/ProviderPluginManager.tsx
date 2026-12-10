@@ -1,295 +1,174 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Card, Popconfirm, Progress, Spin, Tag, Tooltip, Upload } from 'antd';
-import { RefreshCw, UploadCloud, Power, RotateCw, Trash2, KeyRound } from 'lucide-react';
 import {
-  providerPluginsApi,
-  ProviderPluginErrorCategory,
-  ProviderPluginStatus,
-  type ProviderPluginGroup,
-  type ProviderPluginInstallJob,
-  type ProviderPluginVersionInfo,
-} from '../api/providerPlugins';
+  ProviderPluginManagerSurface, ProviderPluginStatus, ProviderPluginErrorCategory,
+  type ProviderPluginManagerState, type ProviderPluginManagerActions, type ProviderPluginAction,
+  type ProviderPluginGroup, type ProviderPluginVersionInfo,
+} from '@peers-touch/ui-composite/ai-provider-settings';
+import { providerPluginsApi } from '../api/providerPlugins';
+import { getAuthEpoch, getAuthToken, onAuthChange } from '../api/client';
 import { t } from '../i18n';
-import ProviderPluginEnrollment, {
-  EnrollmentReasonText,
-  EnrollmentStateTags,
-} from './ProviderPluginEnrollment';
-import './ProviderPluginManager.css';
+import ProviderPluginEnrollment from './ProviderPluginEnrollment';
 
-const STATUS_COLOR: Partial<Record<ProviderPluginStatus, string>> = {
-  [ProviderPluginStatus.Staged]: 'default',
-  [ProviderPluginStatus.Probing]: 'processing',
-  [ProviderPluginStatus.Active]: 'success',
-  [ProviderPluginStatus.Degraded]: 'warning',
-  [ProviderPluginStatus.Disabled]: 'default',
-  [ProviderPluginStatus.Failed]: 'error',
+const initialState: ProviderPluginManagerState = {
+  groups: [], loading: true, error: null, job: null, uploading: false, busyId: null,
 };
-
-// Legacy convergence count only covers live generations per design §8.1.
-const LIVE_STATUSES = new Set<ProviderPluginStatus>([
-  ProviderPluginStatus.Probing,
-  ProviderPluginStatus.Active,
-  ProviderPluginStatus.Degraded,
-]);
-
-function errorCategoryLabel(category: ProviderPluginErrorCategory | string): string {
-  if (!category || category === ProviderPluginErrorCategory.None) return '';
-  return t(`ai.plugins.error.${category}`);
-}
-
-function VersionRow({
-  group,
-  version,
-  busyId,
-  onAction,
-}: {
-  group: ProviderPluginGroup;
-  version: ProviderPluginVersionInfo;
-  busyId: string | null;
-  onAction: (action: 'activate' | 'restart' | 'uninstall', group: ProviderPluginGroup, version: ProviderPluginVersionInfo) => void;
-}) {
-  const [enrollmentOpen, setEnrollmentOpen] = useState(false);
-  const isActive = version.status === ProviderPluginStatus.Active || version.status === ProviderPluginStatus.Degraded;
-  const actionKey = `${group.plugin_id}@${version.version}`;
-  const isEnrollmentError = version.last_error === ProviderPluginErrorCategory.Enrollment;
-  return (
-    <div className="ppl-version-block">
-      <div className="ppl-version-row">
-        <div className="ppl-version-main">
-          <div className="ppl-version-title">
-            <span className="ppl-version-id">{version.version}</span>
-            <Tag color={STATUS_COLOR[version.status] ?? 'default'}>{t(`ai.plugins.status.${version.status}`)}</Tag>
-            <Tag>{t(`ai.plugins.kind.${version.kind}`)}</Tag>
-            <EnrollmentStateTags version={version} />
-            {version.restart_count > 0 && (
-              <Tooltip title={t('ai.plugins.restartCountTitle')}>
-                <Tag color="orange">{t('ai.plugins.restartCount', { count: version.restart_count })}</Tag>
-              </Tooltip>
-            )}
-          </div>
-          <div className="ppl-meta">
-            <span>{version.name || group.plugin_id}</span>
-            {version.capabilities?.length > 0 && (
-              <span className="ppl-tags">
-                {version.capabilities.map((c) => <Tag key={c} className="ppl-cap">{c}</Tag>)}
-              </span>
-            )}
-            {isEnrollmentError ? (
-              <EnrollmentReasonText reason={version.last_error_reason} />
-            ) : version.last_error !== ProviderPluginErrorCategory.None && (
-              <span className="ppl-error">{errorCategoryLabel(version.last_error)}</span>
-            )}
-          </div>
-        </div>
-        <div className="ppl-version-actions">
-          <Button size="small" type="link" icon={<KeyRound size={13} />}
-            aria-expanded={enrollmentOpen}
-            onClick={() => setEnrollmentOpen((open) => !open)}>
-            {t('providerPlugin.enrollment.toggle')}
-          </Button>
-          {!isActive && (
-            <Button size="small" type="link" loading={busyId === actionKey}
-              onClick={() => onAction('activate', group, version)}>
-              {t('ai.plugins.activate')}
-            </Button>
-          )}
-          {isActive && (
-            <Button size="small" type="link" icon={<RotateCw size={13} />} loading={busyId === actionKey}
-              onClick={() => onAction('restart', group, version)}>
-              {t('ai.plugins.restart')}
-            </Button>
-          )}
-          <Popconfirm
-            title={t('ai.plugins.uninstallConfirm', { id: group.plugin_id, version: version.version })}
-            okText={t('ai.plugins.uninstall')}
-            cancelText={t('cancel')}
-            okButtonProps={{ danger: true }}
-            onConfirm={() => onAction('uninstall', group, version)}
-          >
-            <Button size="small" type="link" danger icon={<Trash2 size={13} />} loading={busyId === actionKey}>
-              {t('ai.plugins.uninstall')}
-            </Button>
-          </Popconfirm>
-        </div>
-      </div>
-      {enrollmentOpen && (
-        <ProviderPluginEnrollment pluginId={group.plugin_id} version={version.version} />
-      )}
-    </div>
-  );
-}
+const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+const terminal = (phase: string) => ['done', 'failed', 'staged'].includes(phase);
 
 export default function ProviderPluginManager() {
-  const [groups, setGroups] = useState<ProviderPluginGroup[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [job, setJob] = useState<ProviderPluginInstallJob | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const pollRef = useRef<number | null>(null);
+  const [state, setState] = useState(initialState);
+  const lifetime = useRef(0);
+  const listSequence = useRef(0);
+  const jobGeneration = useRef(0);
+  const activeJob = useRef<string | null>(null);
+  const uploadOwner = useRef<object | null>(null);
+  const actionOwner = useRef<object | null>(null);
+  const current = useCallback((scope: number, auth: number) =>
+    lifetime.current === scope && getAuthEpoch() === auth, []);
 
   const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
+    const scope = lifetime.current, auth = getAuthEpoch(), sequence = ++listSequence.current;
+    const accepted = () => current(scope, auth) && sequence === listSequence.current;
+    if (!silent) setState(previous => ({ ...previous, loading: true }));
     try {
-      setGroups(await providerPluginsApi.list());
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoading(false);
+      const groups = await providerPluginsApi.list();
+      if (accepted()) setState(previous => ({ ...previous, groups, loading: false, error: null }));
+    } catch (error) {
+      if (accepted()) setState(previous => ({ ...previous, loading: false, error: message(error) }));
     }
-  }, []);
+  }, [current]);
 
   useEffect(() => {
+    ++lifetime.current;
     void load();
+    const unsubscribe = onAuthChange(() => {
+      ++lifetime.current;
+      ++jobGeneration.current;
+      activeJob.current = null;
+      uploadOwner.current = null;
+      actionOwner.current = null;
+      setState({ ...initialState, loading: Boolean(getAuthToken()) });
+      if (getAuthToken()) void load();
+    });
+    return () => {
+      ++lifetime.current;
+      ++jobGeneration.current;
+      activeJob.current = null;
+      unsubscribe();
+    };
   }, [load]);
 
-  // Poll the active install job until it reaches a terminal phase.
+  const jobId = state.job?.job_id;
+  const renderedJobGeneration = jobGeneration.current;
   useEffect(() => {
-    if (!job) return;
-    const terminal = job.phase === 'done' || job.phase === 'failed' || job.phase === 'staged';
-    if (terminal) {
-      if (job.phase === 'done' || job.phase === 'staged') void load(true);
-      return;
-    }
-    pollRef.current = window.setInterval(() => {
-      providerPluginsApi.job(job.job_id).then((next) => setJob(next)).catch(() => undefined);
-    }, 1000);
-    return () => {
-      if (pollRef.current) window.clearInterval(pollRef.current);
+    if (!jobId) return;
+    const scope = lifetime.current, auth = getAuthEpoch(), generation = jobGeneration.current;
+    let stopped = false;
+    let timer: number | undefined;
+    const accepted = () => !stopped && current(scope, auth)
+      && generation === jobGeneration.current && activeJob.current === jobId;
+    const poll = async () => {
+      try {
+        const next = await providerPluginsApi.job(jobId);
+        if (!accepted()) return;
+        if (next.job_id !== jobId) throw new Error(t('ai.configurationChanged'));
+        setState(previous => ({ ...previous, job: next, error: null }));
+        if (terminal(next.phase)) {
+          if (next.phase !== 'failed') void load(true);
+          return;
+        }
+      } catch (error) {
+        if (!accepted()) return;
+        setState(previous => ({ ...previous, error: message(error) }));
+      }
+      // A new request starts only after this request settles. Clearing a timer
+      // is insufficient: the identity check above also fences in-flight replies.
+      if (accepted()) timer = window.setTimeout(() => void poll(), 1000);
     };
-  }, [job, load]);
+    timer = window.setTimeout(() => void poll(), 1000);
+    return () => { stopped = true; if (timer !== undefined) window.clearTimeout(timer); };
+  }, [jobId, renderedJobGeneration, current, load]);
 
-  // Light refresh while any plugin is degraded/restarting.
+  const recovering = state.groups.some(group => group.versions.some(version =>
+    version.status === ProviderPluginStatus.Degraded || version.status === ProviderPluginStatus.Probing));
   useEffect(() => {
-    const hasDegraded = groups.some((g) => g.versions.some((v) => v.status === ProviderPluginStatus.Degraded || v.status === ProviderPluginStatus.Probing));
-    if (!hasDegraded) return;
-    const timer = window.setInterval(() => void load(true), 4000);
-    return () => window.clearInterval(timer);
-  }, [groups, load]);
-
-  const doUpload = async (file: File) => {
-    setUploading(true);
-    setError(null);
-    try {
-      const jobId = await providerPluginsApi.upload(file, true);
-      setJob({ job_id: jobId, phase: 'received', progress_percent: 0, plugin_id: '', version: '', error: ProviderPluginErrorCategory.None, error_message: '' });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setUploading(false);
-    }
-    return false;
-  };
-
-  const onAction = async (
-    action: 'activate' | 'restart' | 'uninstall',
-    group: ProviderPluginGroup,
-    version: ProviderPluginVersionInfo,
-  ) => {
-    const key = `${group.plugin_id}@${version.version}`;
-    setBusyId(key);
-    setError(null);
-    try {
-      if (action === 'activate') await providerPluginsApi.activate(group.plugin_id, version.version);
-      if (action === 'restart') await providerPluginsApi.restart(group.plugin_id, version.version);
-      if (action === 'uninstall') await providerPluginsApi.uninstall(group.plugin_id, version.version, false);
+    if (!recovering) return;
+    let stopped = false;
+    let timer: number;
+    const refresh = async () => {
       await load(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusyId(null);
-    }
-  };
+      if (!stopped) timer = window.setTimeout(() => void refresh(), 4000);
+    };
+    timer = window.setTimeout(() => void refresh(), 4000);
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [recovering, load]);
 
-  const onDeactivate = async (group: ProviderPluginGroup) => {
-    setBusyId(`${group.plugin_id}:deactivate`);
+  const upload = async (file: File) => {
+    if (uploadOwner.current) return;
+    const owner = {}, scope = lifetime.current, auth = getAuthEpoch();
+    uploadOwner.current = owner;
+    const generation = ++jobGeneration.current;
+    activeJob.current = null;
+    setState(previous => ({ ...previous, job: null, uploading: true, error: null }));
+    const accepted = () => current(scope, auth) && jobGeneration.current === generation;
     try {
-      await providerPluginsApi.deactivate(group.plugin_id);
-      await load(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const id = await providerPluginsApi.upload(file, true);
+      if (!accepted()) return;
+      activeJob.current = id;
+      setState(previous => ({ ...previous, job: {
+        job_id: id, phase: 'received', progress_percent: 0, plugin_id: '', version: '',
+        error: ProviderPluginErrorCategory.None, error_message: '',
+      } }));
+    } catch (error) {
+      if (accepted()) setState(previous => ({ ...previous, error: message(error) }));
     } finally {
-      setBusyId(null);
+      if (uploadOwner.current === owner) {
+        uploadOwner.current = null;
+        if (accepted()) setState(previous => ({ ...previous, uploading: false }));
+      }
     }
   };
 
-  const jobFailed = job?.phase === 'failed';
-  const jobDone = job?.phase === 'done' || job?.phase === 'staged';
-  const liveLegacyCount = groups.reduce(
-    (count, group) => count + group.versions.filter(
-      (version) => version.enrollment_required === false && LIVE_STATUSES.has(version.status),
-    ).length,
-    0,
-  );
-
-  return (
-    <Card className="ppl-card" size="small" title={t('ai.plugins.title')}
-      extra={
-        <Button size="small" icon={<RefreshCw size={13} />} onClick={() => void load()} loading={loading}>
-          {t('refresh')}
-        </Button>
-      }>
-      <p className="ppl-hint">{t('ai.plugins.hint')}</p>
-      {liveLegacyCount > 0 && (
-        <Alert className="ppl-alert" type="warning" showIcon
-          message={t('providerPlugin.enrollment.legacyCount', { count: liveLegacyCount })} />
-      )}
-      {error && <Alert className="ppl-alert" type="error" showIcon message={error} />}
-      {job && !jobDone && (
-        <div className="ppl-job">
-          <div className="ppl-job-head">
-            <Spin size="small" />
-            <span>{t(`ai.plugins.phase.${job.phase}`, { defaultValue: job.phase })}</span>
-            {job.plugin_id && <span className="ppl-job-id">{job.plugin_id}@{job.version}</span>}
-          </div>
-          <Progress percent={job.progress_percent || 10} size="small" status="active" />
-        </div>
-      )}
-      {jobFailed && job && (
-        <Alert className="ppl-alert" type="error" showIcon
-          message={t('ai.plugins.installFailed')}
-          description={job.error_message || errorCategoryLabel(job.error)}
-          closable onClose={() => setJob(null)} />
-      )}
-      {jobDone && job && (
-        <Alert className="ppl-alert" type="success" showIcon
-          message={t('ai.plugins.installDone')} closable onClose={() => setJob(null)} />
-      )}
-
-      <div className="ppl-upload-row">
-        <Upload accept=".zip,application/zip" maxCount={1} showUploadList={false} beforeUpload={doUpload} disabled={uploading}>
-          <Button type="primary" icon={<UploadCloud size={15} />} loading={uploading}>
-            {t('ai.plugins.upload')}
-          </Button>
-        </Upload>
-        <span className="ppl-upload-note">{t('ai.plugins.uploadNote')}</span>
-      </div>
-
-      {loading && groups.length === 0 ? (
-        <div className="ppl-loading"><Spin /></div>
-      ) : groups.length === 0 ? (
-        <div className="ppl-empty">{t('ai.plugins.empty')}</div>
-      ) : (
-        <div className="ppl-groups">
-          {groups.map((group) => (
-            <div key={group.plugin_id} className="ppl-group">
-              <div className="ppl-group-head">
-                <span className="ppl-group-id">{group.plugin_id}</span>
-                {group.active_version && <Tag color="success">{t('ai.plugins.activeVersion', { version: group.active_version })}</Tag>}
-                <Button size="small" icon={<Power size={13} />}
-                  loading={busyId === `${group.plugin_id}:deactivate`}
-                  onClick={() => void onDeactivate(group)}>
-                  {t('ai.plugins.deactivate')}
-                </Button>
-              </div>
-              {group.versions.map((v) => (
-                <VersionRow key={`${v.plugin_id}@${v.version}`} group={group} version={v} busyId={busyId} onAction={onAction} />
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-    </Card>
-  );
+  const mutate = async (key: string, action: () => Promise<unknown>) => {
+    if (actionOwner.current) return;
+    const owner = {}, scope = lifetime.current, auth = getAuthEpoch();
+    actionOwner.current = owner;
+    setState(previous => ({ ...previous, busyId: key, error: null }));
+    try {
+      await action();
+      if (current(scope, auth)) await load(true);
+    } catch (error) {
+      if (current(scope, auth)) setState(previous => ({ ...previous, error: message(error) }));
+      throw error; // ConfirmAction retains its own failure and remains open.
+    } finally {
+      if (actionOwner.current === owner) {
+        actionOwner.current = null;
+        if (current(scope, auth)) setState(previous => ({ ...previous, busyId: null }));
+      }
+    }
+  };
+  const act = async (action: ProviderPluginAction, group: ProviderPluginGroup, version: ProviderPluginVersionInfo) => {
+    try {
+      await mutate(`${group.plugin_id}@${version.version}`, () =>
+        action === 'activate' ? providerPluginsApi.activate(group.plugin_id, version.version)
+          : action === 'restart' ? providerPluginsApi.restart(group.plugin_id, version.version)
+            : providerPluginsApi.uninstall(group.plugin_id, version.version, false));
+    } catch (error) {
+      if (action === 'uninstall') throw error;
+    }
+  };
+  const actions: ProviderPluginManagerActions = {
+    refresh: () => void load(),
+    upload: file => void upload(file),
+    act,
+    deactivate: group => void mutate(`${group.plugin_id}:deactivate`, () =>
+      providerPluginsApi.deactivate(group.plugin_id)).catch(() => undefined),
+    dismissJob: () => {
+      ++jobGeneration.current;
+      activeJob.current = null;
+      setState(previous => ({ ...previous, job: null }));
+    },
+  };
+  return <ProviderPluginManagerSurface state={state} actions={actions} t={t}
+    enrollmentPanel={ProviderPluginEnrollment} />;
 }

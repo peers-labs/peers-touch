@@ -169,7 +169,9 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
         text: str = "",
         private_source: bool = False,
     ) -> None:
-        del text, private_source
+        if text:
+            raise DriverError("Linux native text requires replace_text_to_process")
+        del private_source
         display = self._open_display()
         try:
             from Xlib import X, XK
@@ -198,6 +200,181 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
             raise DriverError(f"Linux Native key input failed: {error}") from error
         finally:
             display.close()
+
+    def replace_text_to_process(self, process_id: int, value: str) -> None:
+        self.require_exclusive_input("replace Linux native focused text")
+        process_id = self._validated_process_id(process_id)
+        if not isinstance(value, str) or not value or any(
+            not 32 <= ord(character) <= 126 for character in value
+        ):
+            raise DriverError("Linux native text replacement requires printable ASCII")
+        display = self._open_display()
+        grabbed = False
+        keyboard_grabbed = False
+        try:
+            from Xlib import X, XK
+            from Xlib.ext import xtest
+            from tooling.acceptance.drivers.native.linux_xkb import read_keyboard, require_default_state
+
+            # Read actual server mappings, not Xlib's possibly stale key cache.
+            first = display.display.info.min_keycode
+            rows = display.get_keyboard_mapping(
+                first, display.display.info.max_keycode - first + 1,
+            )
+
+            keyboard = read_keyboard(display)
+            bindings = display.get_modifier_mapping()
+            keys = [keyboard.mapped(ord(character)) for character in value]
+            select, shifted = keyboard.mapped(XK.string_to_keysym("a"))
+            if shifted:
+                raise DriverError("Linux native select-all has no unshifted mapping")
+            control = keyboard.modifier(XK.string_to_keysym("Control_L"), X.ControlMapIndex, bindings)
+            shift = keyboard.modifier(XK.string_to_keysym("Shift_L"), X.ShiftMapIndex, bindings)
+            self.activate_process(process_id)
+            display.grab_server()
+            grabbed = True
+            display.sync()
+            # The grab prevents another client's focus or mapping mutation during
+            # this bounded native sequence. Refuse held keys/locks and groups.
+            target = self._active_window(display)
+            if target is None or self._window_pid(display, target) != process_id:
+                raise DriverError("Linux native text target is not the original process")
+            focus = display.get_input_focus().focus
+            if (
+                not hasattr(focus, "id")
+                or not self._focus_belongs_to_window(display, focus, target)
+            ):
+                raise DriverError("Linux native keyboard focus is outside the target window")
+            if display.screen().root.query_pointer().mask & 0x60FF or any(
+                display.query_keymap()
+            ):
+                raise DriverError("Linux native text requires released keys and default group")
+            require_default_state(display)
+            if (
+                rows != display.get_keyboard_mapping(first, len(rows))
+                or bindings != display.get_modifier_mapping()
+                or keyboard.wire != read_keyboard(display).wire
+            ):
+                raise DriverError("Linux native text key mapping changed before input")
+            if focus.grab_keyboard(False, X.GrabModeAsync, X.GrabModeAsync, X.CurrentTime) != X.GrabSuccess:
+                raise DriverError("Linux native text keyboard is already grabbed")
+            keyboard_grabbed = True
+            # A grab would deliver events to this connection instead of GTK.
+            # Release the probe before typing. The server grab prevents another
+            # client from acquiring a keyboard grab between this check and input.
+            display.ungrab_keyboard(X.CurrentTime)
+            keyboard_grabbed = False
+            self._require_ungrabbed_key_routes(
+                display, focus,
+                {(select, X.ControlMask), (control, 0), (shift, 0)}
+                | {(code, X.ShiftMask if shifted else 0) for code, shifted in keys},
+            )
+
+            def press_pair(code: int, modifier: int | None = None) -> None:
+                if modifier is not None:
+                    xtest.fake_input(display, X.KeyPress, modifier)
+                try:
+                    try:
+                        xtest.fake_input(display, X.KeyPress, code)
+                    finally:
+                        xtest.fake_input(display, X.KeyRelease, code)
+                finally:
+                    if modifier is not None:
+                        xtest.fake_input(display, X.KeyRelease, modifier)
+
+            press_pair(select, control)
+            for code, shifted in keys:
+                press_pair(code, shift if shifted else None)
+            display.sync()
+        except DriverError:
+            raise
+        except Exception as error:
+            raise DriverError(f"Linux native text replacement failed: {type(error).__name__}") from error
+        finally:
+            try:
+                try:
+                    if keyboard_grabbed:
+                        display.ungrab_keyboard(X.CurrentTime)
+                finally:
+                    if grabbed:
+                        display.ungrab_server()
+                        display.sync()
+            finally:
+                display.close()
+
+    @staticmethod
+    def _focus_belongs_to_window(display: Any, focus: Any, target: Any) -> bool:
+        root_id = display.screen().root.id
+        for _ in range(32):
+            if focus.id == target.id:
+                return True
+            if focus.id == root_id:
+                return False
+            parent = focus.query_tree().parent
+            if parent is None or parent.id == focus.id:
+                return False
+            focus = parent
+        return False
+
+    @staticmethod
+    def _require_ungrabbed_key_routes(
+        display: Any, focus: Any, combinations: set[tuple[int, int]],
+    ) -> None:
+        from Xlib import X
+
+        # XGrabKey can activate on the focus ancestry or on a pointer descendant
+        # of focus. Probe both complete paths, including the root and WM frames.
+        root = display.screen().root
+        windows = {root.id: root}
+        current = focus
+        for _ in range(32):
+            windows[current.id] = current
+            if current.id == root.id:
+                break
+            current = current.query_tree().parent
+            if current is None:
+                raise DriverError("Linux native keyboard focus ancestry is unavailable")
+        else:
+            raise DriverError("Linux native keyboard focus ancestry exceeds its bound")
+        current = root
+        for _ in range(32):
+            child = current.query_pointer().child
+            if not hasattr(child, "id") or not child.id:
+                break
+            if child.id in windows and child.id == current.id:
+                raise DriverError("Linux native keyboard pointer ancestry is invalid")
+            windows[child.id] = child
+            current = child
+        else:
+            raise DriverError("Linux native keyboard pointer ancestry exceeds its bound")
+
+        errors = []
+        probes = []
+
+        def rejected(error, request):
+            del request
+            errors.append(error)
+            return True
+
+        try:
+            for window in windows.values():
+                for code, modifiers in sorted(combinations):
+                    probes.append((window, code, modifiers))
+                    # BadAccess proves another client already owns this route,
+                    # including overlapping AnyKey/AnyModifier registrations.
+                    window.grab_key(
+                        code, modifiers, False, X.GrabModeAsync, X.GrabModeAsync,
+                        onerror=rejected,
+                    )
+            display.sync()
+            if errors:
+                raise DriverError("Linux native text has a conflicting passive keyboard grab")
+        finally:
+            # This fresh connection owns no prior passive grabs. UngrabKey only
+            # removes its own probes; existing foreign registrations survive.
+            for window, code, modifiers in reversed(probes):
+                window.ungrab_key(code, modifiers)
+            display.sync()
 
     def reveal_file_chooser_location(self) -> None:
         display = self._open_display()

@@ -1677,12 +1677,13 @@ func TestRequestCancelWaitingToolPersistsCancelledEvent(t *testing.T) {
 	}
 
 	svc := TurnService{convService: NewConversationService()}
-	status, err := svc.RequestCancelTurn(context.Background(), "actor_1", "turn_cancel")
+	response, err := svc.RequestCancelTurn(context.Background(), "actor_1", &model.CancelTurnRequest{TurnId: "turn_cancel"})
 	if err != nil {
 		t.Fatalf("cancel waiting turn: %v", err)
 	}
-	if status != string(domain.TurnStatusCancelled) {
-		t.Fatalf("cancel status = %q, want cancelled", status)
+	if response.GetTurn().GetStatus() != model.AgentTurnStatus_AGENT_TURN_STATUS_CANCELLED ||
+		response.GetDisposition() != model.TurnCancellationDisposition_TURN_CANCELLATION_DISPOSITION_CANCELLED {
+		t.Fatalf("cancel response = %v, want cancelled", response)
 	}
 
 	var event persistence.TurnEvent
@@ -1815,7 +1816,7 @@ func TestRequestCancelMissingTurnReturnsTypedNotFound(t *testing.T) {
 	_, err := svc.RequestCancelTurn(
 		context.Background(),
 		"actor_1",
-		"missing_turn",
+		&model.CancelTurnRequest{TurnId: "missing_turn"},
 	)
 	var businessError *errcode.BizError
 	if !errors.As(err, &businessError) {
@@ -1846,11 +1847,14 @@ func TestRequestCancelDoesNotSignalBeforeDurableCommit(t *testing.T) {
 	svc := TurnService{convService: NewConversationService()}
 	executionCtx, release := svc.RegisterTurn(context.Background(), "turn_cancel_crash")
 	defer release()
+	if _, err := svc.bindTurnExecutionAttempt(executionCtx, "turn_cancel_crash", ""); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Migrator().DropTable(&persistence.TurnEvent{}); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := svc.RequestCancelTurn(context.Background(), "actor_1", "turn_cancel_crash"); err == nil {
+	if _, err := svc.RequestCancelTurn(context.Background(), "actor_1", &model.CancelTurnRequest{TurnId: "turn_cancel_crash"}); err == nil {
 		t.Fatal("cancellation must fail when durable terminal event cannot commit")
 	}
 	select {
@@ -1901,7 +1905,7 @@ func TestRequestCancelRejectsDurableTerminalWinnerWithoutMutation(t *testing.T) 
 			executionCtx, release := svc.RegisterTurn(context.Background(), turnID)
 			defer release()
 
-			_, err = svc.RequestCancelTurn(context.Background(), "actor_1", turnID)
+			_, err = svc.RequestCancelTurn(context.Background(), "actor_1", &model.CancelTurnRequest{TurnId: turnID})
 			var businessError *errcode.BizError
 			if !errors.As(err, &businessError) {
 				t.Fatalf("request cancellation error = %T %v, want BizError", err, err)
@@ -1983,13 +1987,17 @@ func TestRequestCancelAllowsCurrentExecutionToFinalizeUsageAndTrace(t *testing.T
 	svc := TurnService{convService: NewConversationService()}
 	executionCtx, release := svc.RegisterTurn(context.Background(), "turn_cancel_usage")
 	defer release()
+	if _, err := svc.bindTurnExecutionAttempt(executionCtx, "turn_cancel_usage", "attempt_cancel_usage"); err != nil {
+		t.Fatal(err)
+	}
 
-	status, err := svc.RequestCancelTurn(context.Background(), "actor_1", "turn_cancel_usage")
+	response, err := svc.RequestCancelTurn(context.Background(), "actor_1", &model.CancelTurnRequest{TurnId: "turn_cancel_usage"})
 	if err != nil {
 		t.Fatalf("request cancellation: %v", err)
 	}
-	if status != string(domain.TurnStatusCancelled) {
-		t.Fatalf("cancel status = %q, want cancelled", status)
+	if response.GetTurn().GetStatus() != model.AgentTurnStatus_AGENT_TURN_STATUS_CANCELLED ||
+		response.GetDisposition() != model.TurnCancellationDisposition_TURN_CANCELLATION_DISPOSITION_CANCELLED {
+		t.Fatalf("cancel response = %v, want cancelled", response)
 	}
 	if !errors.Is(context.Cause(executionCtx), errExplicitUserCancellation) {
 		t.Fatalf("execution cancellation cause = %v", context.Cause(executionCtx))

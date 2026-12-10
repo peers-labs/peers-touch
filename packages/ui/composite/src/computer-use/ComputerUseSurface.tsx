@@ -18,6 +18,14 @@ export interface ComputerUseFrame {
   reason?: string;
 }
 
+/** Currently used native objects, not a history of earlier targets. */
+export interface ComputerUseActiveObject {
+  id: string;
+  application: string;
+  windowTitle?: string;
+  state: ComputerUseState;
+}
+
 export interface ComputerUseLabels {
   title: string;
   application: string;
@@ -96,6 +104,10 @@ export interface ComputerUseSurfaceProps {
   frame?: ComputerUseFrame;
   /** A visibly labelled prototype document, never substituted for native pixels. */
   sampleDocument?: string;
+  activeObjects?: ComputerUseActiveObject[];
+  selectedObjectId?: string;
+  /** Changes the viewed object only; execution stays with its original owner. */
+  onViewObject?: (id: string) => void;
 }
 
 /** One presentation owner; hosts supply native projections or labelled samples. */
@@ -107,6 +119,7 @@ export function ComputerUseSurface({
   macPermissions, onRequestPermissions, onRequestCaptureConsent,
   captureConsentRequired = false, captureConsentReason, captureConsentPending = false,
   toolName, onMirror, frame, sampleDocument,
+  activeObjects = [], selectedObjectId, onViewObject,
 }: ComputerUseSurfaceProps) {
   const returnRef = useRef<HTMLButtonElement>(null);
   const [localExpanded, setExpanded] = useState(false);
@@ -122,6 +135,20 @@ export function ComputerUseSurface({
     : undefined;
 
   if (!visible) return null;
+
+  const objectLayers = activeObjects.length > 0 && onViewObject
+    && (activeObjects.length > 1 || !activeObjects.some(object => object.id === selectedObjectId))
+    ? <nav className="ptc-computer-stack" aria-label={labels.application}>
+      {activeObjects.map(object => <Button key={object.id}
+        actionId="computer.view-object" data-object-id={object.id}
+        aria-label={`${object.application} · ${object.windowTitle || labels.noApplication}`}
+        aria-pressed={object.id === selectedObjectId}
+        label={`${object.application} · ${object.windowTitle || labels.noApplication}`}
+        density="compact" emphasis="quiet" contentAlign="start" fullWidth
+        leading={<Icon iconId="monitor" size={16} />}
+        trailing={<Text tone="secondary">{labels.states[object.state]}</Text>}
+        onActivate={() => onViewObject(object.id)} />)}
+    </nav> : null;
 
   const needsCaptureConsent = captureConsentRequired || macPermissions?.directCaptureConsent === 'required';
   const captureRecovery = needsCaptureConsent || captureConsentReason
@@ -189,6 +216,7 @@ export function ComputerUseSurface({
       </div>;
     }
     return <div className="ptc-computer-task" data-entity="computer-use" data-state={state}>
+      {objectLayers}
       {macPermissions && (!macPermissions.accessibility || !macPermissions.screenRecording)
         && <Button actionId="computer.authorize" label={labels.authorize} density="compact"
           emphasis="secondary" availability={pending ? blocked : undefined}
@@ -228,36 +256,66 @@ export function ComputerUseSurface({
       && !unavailable && frame?.status === 'live';
     const realFrame = canShowFrame && frame?.url;
     const sampleFrame = canShowFrame && sampleDocument !== undefined && !realFrame;
-    return <section className="ptc-computer-mirror" data-entity="computer-use"
-      data-state={state} data-native-viewport={nativeViewport} aria-label={labels.mirror}>
-      <header className="ptc-computer-mirror__header">{context}
+    const viewport = <div className="ptc-computer-mirror__viewport" data-frame-state={
+      realFrame || sampleFrame ? 'live' : frame?.status === 'waiting' && !terminal
+        && state !== 'stopping' && !taskSettled ? 'waiting' : 'unavailable'
+    }>
+      {realFrame ? <img className="ptc-computer-mirror__image" src={realFrame}
+        alt={`${application} · ${windowTitle || labels.mirror}`} />
+        : sampleFrame ? <div className="ptc-computer-mirror__sample">
+          <Text tone="secondary">{labels.sample}</Text>
+          <pre>{sampleDocument}</pre>
+        </div>
+        : <div className="ptc-computer-mirror__empty" role="status">
+          <Icon iconId="monitor" size={24} />
+          <Text>{frame?.status === 'waiting' && !terminal && state !== 'stopping'
+            && !taskSettled ? labels.frameWaiting : labels.frameUnavailable}</Text>
+          {(frame?.reason || reason) && <Text tone="secondary">{frame?.reason || reason}</Text>}
+          {captureRecovery}
+          {terminal && description && <Text tone="secondary">{description}</Text>}
+        </div>}
+    </div>;
+    const footer = <footer className="ptc-computer-mirror__actions">{actions}
+      <Button actionId="computer.hide" label={labels.closeMirror} density="compact"
+        emphasis="quiet" onActivate={onHide} />
+    </footer>;
+    const header = <header className="ptc-computer-mirror__header">{context}
         <Text role="status" tone={unavailable || retry ? 'warning' : 'secondary'}>
           {labels.states[displayState]}
         </Text>
-      </header>
-      <div className="ptc-computer-mirror__viewport" data-frame-state={
-        realFrame || sampleFrame ? 'live' : frame?.status === 'waiting' && !terminal
-          && state !== 'stopping' && !taskSettled ? 'waiting' : 'unavailable'
-      }>
-        {realFrame ? <img className="ptc-computer-mirror__image" src={realFrame}
-          alt={`${application} · ${windowTitle || labels.mirror}`} />
-          : sampleFrame ? <div className="ptc-computer-mirror__sample">
-            <Text tone="secondary">{labels.sample}</Text>
-            <pre>{sampleDocument}</pre>
-          </div>
-          : <div className="ptc-computer-mirror__empty" role="status">
-            <Icon iconId="monitor" size={24} />
-            <Text>{frame?.status === 'waiting' && !terminal && state !== 'stopping'
-              && !taskSettled ? labels.frameWaiting : labels.frameUnavailable}</Text>
-            {(frame?.reason || reason) && <Text tone="secondary">{frame?.reason || reason}</Text>}
-            {captureRecovery}
-            {terminal && description && <Text tone="secondary">{description}</Text>}
-          </div>}
-      </div>
-      <footer className="ptc-computer-mirror__actions">{actions}
-        <Button actionId="computer.hide" label={labels.closeMirror} density="compact"
-          emphasis="quiet" onActivate={onHide} />
-      </footer>
+      </header>;
+    const layers = onViewObject && selectedObjectId
+      ? [...activeObjects.filter(object => object.id !== selectedObjectId),
+        ...activeObjects.filter(object => object.id === selectedObjectId)] : [];
+    return <section className="ptc-computer-mirror" data-entity="computer-use"
+      data-state={state} data-native-viewport={nativeViewport}
+      data-layered={layers.length > 0} aria-label={labels.mirror}>
+      {layers.length > 0 ? <div className="ptc-computer-mirror__layers">
+        {layers.map(object => <section key={object.id}
+          className="ptc-computer-mirror__layer" data-layer-id={object.id}
+          data-selected={object.id === selectedObjectId}
+          aria-label={`${object.application} · ${object.windowTitle || labels.noApplication}`}>
+          <header className="ptc-computer-mirror__layer-header">
+            <Button actionId="computer.view-object" data-object-id={object.id}
+              aria-label={`${object.application} · ${object.windowTitle || labels.noApplication}`}
+              aria-pressed={object.id === selectedObjectId} density="compact"
+              emphasis="quiet" contentAlign="start" fullWidth
+              children={<span className="ptc-computer-mirror__identity">
+                <Text strong>{object.application}</Text>
+                <Text tone="secondary">{object.windowTitle || labels.noApplication}</Text>
+              </span>}
+              leading={<Icon iconId="monitor" size={16} />}
+              trailing={<Text tone="secondary">{labels.states[object.state]}</Text>}
+              onActivate={() => onViewObject!(object.id)} />
+          </header>
+          {object.id === selectedObjectId && <>
+            <Text className="ptc-computer-mirror__tool" tone="secondary">
+              {currentTool ? `${labels.tool} · ${currentTool}` : labels.noTool}
+            </Text>
+            {viewport}{footer}
+          </>}
+        </section>)}
+      </div> : <>{header}{viewport}{footer}</>}
     </section>;
   }
 
@@ -273,6 +331,7 @@ export function ComputerUseSurface({
         setExpanded(open);
         onExpandedChange?.(open);
       }} content={<div className="ptc-computer-menu__content">
+        {objectLayers}
         {context}
         <div className="ptc-computer-menu__status" role="status" aria-live="polite" aria-atomic="true">
           <Text shimmer={state === 'running'} tone={unavailable || retry ? 'warning' : 'secondary'}>

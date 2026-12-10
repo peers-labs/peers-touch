@@ -245,7 +245,7 @@ func (k *CanonicalEvaluationTurnKernel) Cancel(
 	if k == nil || k.turns == nil {
 		return fmt.Errorf("canonical Turn cancellation is unavailable")
 	}
-	_, err := k.turns.RequestCancelTurn(ctx, ptid, turnID)
+	_, err := k.turns.RequestCancelTurn(ctx, ptid, &model.CancelTurnRequest{TurnId: turnID})
 	return err
 }
 

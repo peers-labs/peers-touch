@@ -489,6 +489,16 @@ class NativeDesktopAdapterInputTest(unittest.TestCase):
     def test_shared_local_binding_records_actual_isolation(self) -> None:
         from tooling.acceptance.core.lease import NativeConsoleLease
         import time
+        # This synthetic binding has no OS actor. Keep the real lease
+        # implementation and validation, but never acquire the operator console.
+        directory = tempfile.TemporaryDirectory(prefix="pt-binding-lease-test-")
+        self.addCleanup(directory.cleanup)
+        lease_path = patch(
+            "tooling.acceptance.core.lease.native_console_lease_path",
+            side_effect=lambda resource: Path(directory.name) / resource,
+        )
+        lease_path.start()
+        self.addCleanup(lease_path.stop)
         lease = NativeConsoleLease("binding-test", time.time() + 30)
         lease.acquire()
         self.addCleanup(lease.release)
