@@ -15,8 +15,9 @@ const records: MobileAgentProcessRecord[] = [
   { id: 'file', kind: 'file-write', title: '更新文件', status: 'complete', path: 'a.md', before: 'old\n', after: 'new\n' },
 ];
 const select = vi.fn();
-const mount = (entries = records) => act(() => root.render(<UIProvider><MobileAgentProcess records={entries} sample onSelect={select} /></UIProvider>));
-const detail = (entry: MobileAgentProcessRecord) => act(() => root.render(<UIProvider><MobileAgentProcessDetail entry={entry} onSelect={select} /></UIProvider>));
+const t = (key: string) => key;
+const mount = (entries = records) => act(() => root.render(<UIProvider><MobileAgentProcess records={entries} sample t={t} onSelect={select} /></UIProvider>));
+const detail = (entry: MobileAgentProcessRecord) => act(() => root.render(<UIProvider><MobileAgentProcessDetail entry={entry} t={t} onSelect={select} /></UIProvider>));
 const open = (id: string) => act(() => container.querySelector<HTMLButtonElement>(`[data-process-id="${id}"] button`)!.click());
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -45,14 +46,14 @@ it('interleaves public narrative and operation entrances without mounting inline
   expect(container.querySelectorAll('.ptc-mobile-agent-process-detail')).toHaveLength(0);
   expect(container.textContent).not.toContain('test first');
   detail(records[0]);
-  expect(container.textContent).toContain('退出码 1');
+  expect(container.textContent).toContain('mobile.agent.ui.process.exitCode 1');
   expect(container.textContent).toContain('0 ms');
 });
 it('does not infer an exit code or duration from missing output and distinguishes pending execution', () => {
   detail(records[1]);
   const body = container.querySelector('[data-process-detail-id="retry"]')!;
   expect(body.textContent).toContain('进行中');
-  expect(body.textContent).toContain('尚无输出');
+  expect(body.textContent).toContain('mobile.agent.ui.process.emptyOutput');
   expect(body.textContent).not.toContain('退出码');
   expect(body.textContent).not.toContain('0 秒');
 });
@@ -62,7 +63,7 @@ it('resolves children only within their original ordered parent and retains pare
   expect(mobileAgentProcessPath([parent], 'failed')).toEqual([parent, records[0]]);
   expect(mobileAgentProcessPath([parent], 'missing')).toEqual([]);
   detail(parent);
-  expect(container.textContent).toContain('未提供结果。');
+  expect(container.textContent).toContain('mobile.agent.ui.process.noResult');
   expect(container.querySelectorAll('[data-process-detail-id]')).toHaveLength(1);
   open('file');
   expect(select.mock.calls[0][0]).toEqual(records[2]);
@@ -72,13 +73,13 @@ it('resolves children only within their original ordered parent and retains pare
 });
 it('distinguishes empty snapshots, missing snapshots and unknown execution without inferring success', () => {
   detail({ id: 'empty', kind: 'file-read', title: '空文件', path: 'empty.md', status: 'complete', content: '' });
-  expect(container.textContent).toContain('文件快照');
-  expect(container.textContent).not.toContain('未提供文件快照');
+  expect(container.textContent).toContain('mobile.agent.ui.process.fileSnapshot');
+  expect(container.textContent).not.toContain('mobile.agent.ui.process.noFileSnapshot');
   detail({ id: 'missing', kind: 'file-read', title: '缺少快照', path: 'missing.md', status: 'complete' });
-  expect(container.textContent).toContain('未提供文件快照');
+  expect(container.textContent).toContain('mobile.agent.ui.process.noFileSnapshot');
   detail({ id: 'unknown', kind: 'shell', title: '未取得执行结果', command: 'pwd', status: 'failed',
     lines: [], truncation: '输出尚未取得。' });
-  expect(container.textContent).toContain('执行状态未提供');
+  expect(container.textContent).toContain('mobile.agent.ui.process.statusUnknown');
   expect(container.textContent).toContain('输出尚未取得。');
   expect(container.textContent).not.toContain('退出码');
 });

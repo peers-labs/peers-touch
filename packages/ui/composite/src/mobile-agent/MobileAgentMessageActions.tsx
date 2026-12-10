@@ -1,14 +1,16 @@
 import { Button, CopyButton, Icon, Link } from '@peers-touch/ui';
+import type { CompositeTranslate } from '../i18n';
 import type { MobileAgentAction, MobileAgentMessageSelection, MobileAgentModel } from './mobile-agent.types';
 import { mobileAgentMessageReason, mobileAgentMessageSelection, mobileAgentTurnMarkdown } from './mobile-agent-message';
 
-export function MobileAgentMessageActions({ model, selection, dispatch }: {
+export function MobileAgentMessageActions({ model, selection, dispatch, t }: {
   model: MobileAgentModel;
   selection: MobileAgentMessageSelection;
   dispatch: (action: MobileAgentAction) => void;
+  t: CompositeTranslate;
 }) {
   const source = mobileAgentMessageSelection(model, selection);
-  if (!source) return <p role="status">这条回答已不可访问。请关闭后重新选择。</p>;
+  if (!source) return <p role="status">{t('mobile.agent.ui.actions.answerUnavailable')}</p>;
   const { turn } = source;
   const disable = (reason: string) => reason ? { kind: 'disabled' as const, reason } : undefined;
   const row = (intent: 'regenerate' | 'continue' | 'fork' | 'forward' | 'delete', label: string,
@@ -24,34 +26,34 @@ export function MobileAgentMessageActions({ model, selection, dispatch }: {
     </Button>;
   };
   return <div className="ptc-mobile-agent-message-actions">
-    <div role="group" aria-label="回答内容">
-      <CopyButton actionId="agent.answer.copy" text={turn.output} label="复制回答" copiedLabel="已复制"
+    <div role="group" aria-label={t('mobile.agent.ui.actions.groupContent')}>
+      <CopyButton actionId="agent.answer.copy" text={turn.output} label={t('mobile.agent.ui.actions.copyAnswer')} copiedLabel={t('mobile.agent.ui.common.copied')}
         emphasis="quiet" fullWidth contentAlign="start" className="ptc-mobile-agent-message-action"
-        availability={disable(!turn.output || turn.answerDeleted ? '没有可复制的回答。' : '')}
-        onCopyError={() => dispatch({ type: 'notice', value: '未能复制，请选择正文后使用系统复制。' })} />
-      {row('regenerate', '重新生成', 'rotate-cw')}
-      {row('continue', '继续生成', 'chevron-right')}
+        availability={disable(!turn.output || turn.answerDeleted ? t('mobile.agent.ui.actions.noCopyableAnswer') : '')}
+        onCopyError={() => dispatch({ type: 'notice', value: t('mobile.agent.ui.actions.copyFailedNotice') })} />
+      {row('regenerate', t('mobile.agent.ui.actions.regenerate'), 'rotate-cw')}
+      {row('continue', t('mobile.agent.ui.actions.continueGenerate'), 'chevron-right')}
     </div>
-    <div role="group" aria-label="继续使用">
-      {row('fork', '从这里创建分支', 'git-branch')}
+    <div role="group" aria-label={t('mobile.agent.ui.actions.groupContinue')}>
+      {row('fork', t('mobile.agent.ui.actions.forkHere'), 'git-branch')}
       <Button actionId="agent.answer.thread" emphasis="quiet" fullWidth contentAlign="start"
         className="ptc-mobile-agent-message-action" leading={<Icon iconId="message-square-more" size={18} />}
-        availability={disable('手机原型暂未接入线程，可创建分支话题。')}>
-        <span><span>发起线程</span><small>手机原型暂未接入，可创建分支话题。</small></span>
+        availability={disable(t('mobile.agent.ui.actions.threadUnavailableReason'))}>
+        <span><span>{t('mobile.agent.ui.actions.threadTitle')}</span><small>{t('mobile.agent.ui.actions.threadHint')}</small></span>
       </Button>
       <Button actionId="agent.answer.translate" emphasis="quiet" fullWidth contentAlign="start"
         className="ptc-mobile-agent-message-action" leading={<Icon iconId="languages" size={18} />}
-        availability={disable('手机原型暂未接入翻译服务，可复制回答。')}>
-        <span><span>翻译回答</span><small>手机原型暂未接入，可复制回答。</small></span>
+        availability={disable(t('mobile.agent.ui.actions.translateUnavailableReason'))}>
+        <span><span>{t('mobile.agent.ui.actions.translateTitle')}</span><small>{t('mobile.agent.ui.actions.translateHint')}</small></span>
       </Button>
-      {row('forward', '转发给 Agent', 'forward')}
+      {row('forward', t('mobile.agent.ui.actions.forward'), 'forward')}
     </div>
-    <div role="group" aria-label="过程与成果">
-      {!!turn.process.length && <Button actionId="agent.answer.process" label="查看工作过程" emphasis="quiet"
+    <div role="group" aria-label={t('mobile.agent.ui.actions.groupProcess')}>
+      {!!turn.process.length && <Button actionId="agent.answer.process" label={t('mobile.agent.ui.actions.viewProcess')} emphasis="quiet"
         leading={<Icon iconId="activity" size={18} />} fullWidth contentAlign="start"
         className="ptc-mobile-agent-message-action"
         onActivate={() => dispatch({ type: 'overlay', value: { ...selection, kind: 'turn-details' } })} />}
-      {!!turn.artifacts.length && <Button actionId="agent.answer.artifacts" label="查看本轮成果" emphasis="quiet"
+      {!!turn.artifacts.length && <Button actionId="agent.answer.artifacts" label={t('mobile.agent.ui.actions.viewArtifacts')} emphasis="quiet"
         leading={<Icon iconId="file-text" size={18} />} fullWidth contentAlign="start"
         className="ptc-mobile-agent-message-action"
         onActivate={() => {
@@ -59,10 +61,10 @@ export function MobileAgentMessageActions({ model, selection, dispatch }: {
           dispatch({ type: 'overlay', value: { kind: 'artifact', artifactId: artifact.id, version: artifact.version } });
         }} />}
       <Link emphasis="quiet" className="ptc-mobile-agent-message-download" href={`data:text/markdown;charset=utf-8,${encodeURIComponent(mobileAgentTurnMarkdown(turn))}`}
-        download={`agent-turn-${turn.id}.md`} aria-label="导出本轮 Markdown" data-action-id="agent.answer.export">
-        <Icon iconId="download" size={18} /><span>导出本轮 Markdown</span>
+        download={`agent-turn-${turn.id}.md`} aria-label={t('mobile.agent.ui.actions.exportAria')} data-action-id="agent.answer.export">
+        <Icon iconId="download" size={18} /><span>{t('mobile.agent.ui.actions.export')}</span>
       </Link>
     </div>
-    <div role="group" aria-label="删除回答">{row('delete', '删除回答', 'delete')}</div>
+    <div role="group" aria-label={t('mobile.agent.ui.actions.groupDelete')}>{row('delete', t('mobile.agent.ui.actions.deleteAnswer'), 'delete')}</div>
   </div>;
 }
