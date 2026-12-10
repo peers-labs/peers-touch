@@ -32,7 +32,9 @@ A fresh Cell stop reads matching durable console cleanup before retiring an
 interrupted shared-console state. The live owner retains its lease object until
 Cell state deletion succeeds, so a failed deletion remains retryable.
 
-Verify the original `NativeConsoleRecoveryTests`, `ProfileLeaseTests` and
+## How to detect a recurrence
+
+Run the original `NativeConsoleRecoveryTests`, `ProfileLeaseTests` and
 `test_native_desktop_macos` suite. Check live/pending/unknown bindings, reference
 drift, durable-write failure and both LEASED/CLEANUP_FAILED state refusal.
 Recovery evidence does not replace an interrupted parent Gate result; repeat

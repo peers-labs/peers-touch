@@ -64,9 +64,14 @@ pagehide/cache pageshow 清除旧 undo IDs、Picker 和高亮，不重放或自�
 导航票据使用主线程单调 occurrence 身份，原生对象保留到其有界结果过期；
 WebKit 地址仅用于委托映射，不能作为异步票据身份。
 
-验证：Desktop `pnpm run check`、Rust browser/geometry 回归、page bridge 行为测试、
-Station `TestBrowserCapabilityToolGroupKeepsOriginalAuthority` 与共享生成检查。
-这些是源码证据。真实 native input、页面服务器接收、同任务租约、同页 Debug、
-原生像素、遮挡及清理须走原 browser Dock Journey；历史 spike 和 mock 不能代替。
-原 `clarification_test.go` 的替换响应丢失/服务重启、旧源移除、冲突重试、目标时钟、
-已取代回执与期限清理用例，以及 Rust 控制前置核对回归，须保持通过。
+## How to verify
+
+Desktop `pnpm run check`, Rust browser/geometry regressions, page-bridge
+behavior tests, and Station `TestBrowserCapabilityToolGroupKeepsOriginalAuthority`
+plus shared generated checks. These are source evidence. Real native input,
+page-server receipt, same-task lease, same-page Debug, native pixels, occlusion
+and cleanup must pass the original browser Dock Journey; historical spikes and
+mocks cannot replace that product proof. The original `clarification_test.go`
+replace-response loss/restart, removed-source, conflict-retry, target-clock and
+expired-receipt cleanup cases, plus Rust control-precheck regressions, must keep
+passing.

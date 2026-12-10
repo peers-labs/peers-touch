@@ -7,7 +7,6 @@ owns:
   - tooling/scripts/ui-system/suites/
   - tooling/make/prototypes.mk
   - packages/prototypes/portal/
-  - .trae/environments/run.json
 related:
   - docs/knowledge/playbooks/ui-primitive-promotion.md
   - docs/knowledge/invariants/worktree-observation-is-diagnostic.md
