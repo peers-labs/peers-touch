@@ -81,7 +81,7 @@ func (b *OCICLIBBackend) ExecStream(
 	}
 	conn, err := docker.execStartStream(ctx, execID, false)
 	if err != nil {
-		return nil, errors.Join(err, b.stopStream(docker, req.SandboxRef, execID, 0))
+		return nil, errors.Join(err, b.stopStream(ctx, docker, req.SandboxRef, execID, 0))
 	}
 	defer conn.Close()
 	stopHandshake := context.AfterFunc(ctx, func() { _ = conn.Close() })
@@ -90,14 +90,14 @@ func (b *OCICLIBBackend) ExecStream(
 	_ = conn.SetReadDeadline(time.Time{})
 	stopHandshake()
 	if handshakeErr != nil {
-		return nil, errors.Join(handshakeErr, b.stopStream(docker, req.SandboxRef, execID, 0))
+		return nil, errors.Join(handshakeErr, b.stopStream(ctx, docker, req.SandboxRef, execID, 0))
 	}
 	// Cancellation closes both protocol directions, then proves that the
 	// container process stopped. Killing a host-side docker client is not proof.
 	cleanupDone := make(chan error, 1)
 	stopCleanup := context.AfterFunc(ctx, func() {
 		_ = conn.Close()
-		cleanupDone <- b.stopStream(docker, req.SandboxRef, execID, group)
+		cleanupDone <- b.stopStream(ctx, docker, req.SandboxRef, execID, group)
 	})
 	defer func() {
 		_ = conn.Close()
@@ -105,7 +105,7 @@ func (b *OCICLIBBackend) ExecStream(
 		if !stopCleanup() {
 			cleanupErr = <-cleanupDone
 		} else {
-			cleanupErr = b.stopStream(docker, req.SandboxRef, execID, group)
+			cleanupErr = b.stopStream(ctx, docker, req.SandboxRef, execID, group)
 		}
 		if cleanupErr != nil {
 			result = nil
@@ -253,8 +253,12 @@ func readStreamGroup(stream io.Reader, gate string) (int, error) {
 	return 0, errors.New("sandbox process group handshake is too large")
 }
 
-func (b *OCICLIBBackend) stopStream(docker *dockerClient, ref, execID string, group int) error {
-	ctx, cancel := context.WithTimeout(context.Background(), streamStopWait)
+func (b *OCICLIBBackend) stopStream(
+	parent context.Context, docker *dockerClient, ref, execID string, group int,
+) error {
+	// Cleanup must finish after request cancellation; inherit values but keep
+	// the original bounded shutdown budget.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), streamStopWait)
 	defer cancel()
 	for {
 		groupStopped := group == 0
