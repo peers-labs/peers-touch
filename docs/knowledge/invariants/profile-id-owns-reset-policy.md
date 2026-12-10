@@ -8,7 +8,7 @@ owns:
   - docs/global/local-dev-environment.md
   - tooling/devctl/
   - tooling/scripts/local-dev/
-  - tooling/skills/pt-local-dev-env/
+  - tooling/skills/runtime/pt-local-dev-env/
 referenced-by:
   - docs/architecture/engineering/local-dev/decisions.md
 related:

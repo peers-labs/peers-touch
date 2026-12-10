@@ -7,9 +7,9 @@ owns:
   - docs/architecture/engineering/acceptance/
   - tooling/acceptance/
   - tooling/scripts/plan/
-  - tooling/skills/pt-acceptance-engineering/
-  - tooling/skills/pt-acceptance-infra-engineering/
-  - tooling/skills/pt-acceptance-pipeline-auditor/
+  - tooling/skills/acceptance/pt-acceptance-engineering/
+  - tooling/skills/acceptance/pt-acceptance-infra-engineering/
+  - tooling/skills/acceptance/pt-acceptance-pipeline-auditor/
   - tooling/development/
   - tooling/scripts/windows-desktop-build.ps1
   - tooling/skills/pt-dev-workflow/

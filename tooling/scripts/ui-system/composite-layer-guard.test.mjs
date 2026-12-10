@@ -30,6 +30,57 @@ test('allowed React, UI, local source and test-only dependencies remain usable',
   assert.deepEqual(checkDependencyClosure(root), []);
 });
 
+test('recognized test sources may read local source through the explicit Node builtins', t => {
+  for (const file of ['View.test.tsx', 'View.spec.ts', '__tests__/source-helper.mjs']) {
+    const root = fixture(t, {
+      [`${src}${file}`]: "import { readFileSync } from 'node:fs'; const path = import('node:path'); const url = require('node:url');",
+    });
+    assert.deepEqual(checkDependencyClosure(root), [], file);
+  }
+});
+
+test('production source still rejects the same Node builtins', t => {
+  const root = fixture(t, {
+    [`${src}View.tsx`]: "import { readFileSync } from 'node:fs'; const path = import('node:path'); const url = require('node:url');",
+  });
+  const failures = checkDependencyClosure(root);
+  assert.equal(failures.length, 3);
+  for (const builtin of ['node:fs', 'node:path', 'node:url']) {
+    assert.ok(failures.some(value => value.includes(`forbidden import '${builtin}'`)));
+  }
+});
+
+test('test builtin permissions require exact module names', t => {
+  const root = fixture(t, {
+    [`${src}View.test.tsx`]: "import fs from 'fs'; import promises from 'node:fs/promises'; import process from 'node:child_process';",
+  });
+  const failures = checkDependencyClosure(root);
+  assert.equal(failures.length, 3);
+  for (const builtin of ['fs', 'node:fs/promises', 'node:child_process']) {
+    assert.ok(failures.some(value => value.includes(`forbidden import '${builtin}'`)));
+  }
+});
+
+test('production source cannot acquire Node permissions through a test helper', t => {
+  const root = fixture(t, {
+    [`${src}entry.mjs`]: "import './__tests__/source-helper.mjs';",
+    [`${src}__tests__/source-helper.mjs`]: "import { readFileSync } from 'node:fs';",
+  });
+  assert.deepEqual(checkDependencyClosure(root), [
+    `${src}entry.mjs: runtime dependency reaches test source './__tests__/source-helper.mjs'`,
+  ]);
+});
+
+test('ordinary local helpers do not inherit their test importers Node permissions', t => {
+  const root = fixture(t, {
+    [`${src}View.test.tsx`]: "import './source-helper.mjs';",
+    [`${src}source-helper.mjs`]: "import { readFileSync } from 'node:fs';",
+  });
+  assert.deepEqual(checkDependencyClosure(root), [
+    `${src}source-helper.mjs: forbidden import 'node:fs'`,
+  ]);
+});
+
 for (const [name, text] of [
   ['unlisted runtime package', "import api from 'unapproved-network-sdk';"],
   ['dynamic forbidden package', "const store = import('zustand');"],

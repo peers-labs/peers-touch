@@ -63,9 +63,9 @@ RECORD_KEYS = {
     "exceptionsApplied",
 }
 RUBRIC_FILES = (
-    "tooling/skills/pt-code-structure-review/SKILL.md",
-    "tooling/skills/pt-code-structure-review/references/rubric.md",
-    "tooling/skills/pt-code-structure-review/references/examples.md",
+    "tooling/skills/quality/pt-code-structure-review/SKILL.md",
+    "tooling/skills/quality/pt-code-structure-review/references/rubric.md",
+    "tooling/skills/quality/pt-code-structure-review/references/examples.md",
     "tooling/review-fixtures/code-structure/cases.json",
 )
 
@@ -171,6 +171,7 @@ def classify_source_paths(
         repo_root
         / "tooling"
         / "skills"
+        / "quality"
         / "pt-code-structure-review"
         / "scripts"
         / "structure-signals.mjs"
@@ -204,6 +205,7 @@ def structure_signals(
         repo_root
         / "tooling"
         / "skills"
+        / "quality"
         / "pt-code-structure-review"
         / "scripts"
         / "structure-signals.mjs"

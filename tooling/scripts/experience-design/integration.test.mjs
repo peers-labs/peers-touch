@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '../../..');
 const SKILLS = {
-  product: 'tooling/skills/pt-product-design-methodology/SKILL.md',
-  prototype: 'tooling/skills/pt-prototype-design/SKILL.md',
-  quality: 'tooling/skills/pt-quality-check/SKILL.md',
+  product: 'tooling/skills/design/pt-product-design-methodology/SKILL.md',
+  prototype: 'tooling/skills/design/pt-prototype-design/SKILL.md',
+  quality: 'tooling/skills/quality/pt-quality-check/SKILL.md',
 };
 
 function read(relativePath) {
