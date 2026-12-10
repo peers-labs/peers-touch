@@ -1,0 +1,23 @@
+.pt-computer-perm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pt-computer-perm-status__dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--pt-warning, #d97706);
+}
+
+.pt-computer-perm-status[data-granted] .pt-computer-perm-status__dot {
+  background: var(--pt-accent);
+}
+
+.pt-computer-perm-hint {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+}

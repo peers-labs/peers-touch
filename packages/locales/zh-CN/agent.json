@@ -56,6 +56,8 @@
   "agent.computerUse.missing": "未授予",
   "agent.computerUse.permissionRequired": "请在系统设置中允许辅助功能与屏幕录制；Linux 需可用的桌面显示会话。",
   "agent.computerUse.driverUnavailable": "电脑操作组件不可用。请重新安装完整 Desktop，或查看原任务中的具体原因。",
+  "agent.computerUse.settings.description": "当任务需要电脑操作时，Agent 会自动拉起并操作你的 Mac，对话中不再放置手动入口。这里只需授予 macOS 权限；任务执行中出现权限提示时也可以当场授权。",
+  "agent.computerUse.settings.checking": "正在检查权限状态…",
   "agent.portal.childExecution": "子任务执行记录",
   "agent.profile.title": "智能体档案",
   "agent.profile.notFound": "未找到智能体",

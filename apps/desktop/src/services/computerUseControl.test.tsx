@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isDirectCaptureConsentRequired, useComputerUseControl, type ComputerUseSnapshot } from './computerUseControl';
 import { ComputerUseSurfaceHost } from '../components/agent/computer-use/ComputerUseSurfaceHost';
+import { ComputerUseSettingsSection } from '../components/settings/ComputerUseSettingsSection';
 import { UIProvider } from '@peers-touch/ui';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -163,12 +164,16 @@ describe('original native control projection', () => {
     expect(native.invoke.mock.calls.filter(([name]) => name === 'agent_computer_use_request_permissions')).toHaveLength(1);
   });
 
-  it('keeps the missing-permission task entry visible and prevents duplicate authorization', async () => {
+  it('hides the idle task entry in chat (permissions live in Settings) and guards duplicate authorization', async () => {
     sessions = [];
     native.invoke.mockResolvedValue(reply({ available: false, sessions,
       macPermissions: { accessibility: false, screenRecording: false } }));
     await mount(true);
-    expect(container.querySelector('[data-action-id="computer.permissions"]')).not.toBeNull();
+    // The chat dock must not render a static Computer-use button even when
+    // grants are missing; the Settings card owns configuration and an active
+    // task surface owns contextual authorization.
+    expect(container.querySelector('[data-action-id="computer.permissions"]')).toBeNull();
+    expect(container.querySelector('[data-entity="computer-use"]')).toBeNull();
     let finish!: (result: object) => void;
     await mount();
     native.invoke.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
@@ -190,6 +195,112 @@ describe('original native control projection', () => {
     await act(async () => control.requestPermissions());
     await act(async () => oldStatus(reply({ available: false, sessions,
       macPermissions: { accessibility: false, screenRecording: false } })));
+    expect(control.macPermissions).toEqual({ accessibility: true, screenRecording: true });
+  });
+
+  it('keeps Settings current when macOS grants and revokes permissions without reopening', async () => {
+    sessions = [];
+    native.invoke.mockResolvedValue(reply({ available: false, sessions,
+      reason: 'COMPUTER_OS_PERMISSION_REQUIRED',
+      macPermissions: { accessibility: false, screenRecording: false } }));
+    await act(async () => root.render(<UIProvider><ComputerUseSettingsSection /></UIProvider>));
+    expect(container.querySelectorAll('[data-granted="true"]')).toHaveLength(0);
+    expect(container.textContent).toContain('agent.computerUse.permissionRequired');
+
+    native.invoke.mockResolvedValue(reply({ available: true, sessions,
+      macPermissions: { accessibility: true, screenRecording: true } }));
+    await reconcile();
+    expect(container.querySelectorAll('[data-granted="true"]')).toHaveLength(2);
+    expect(container.textContent).not.toContain('agent.computerUse.permissionRequired');
+
+    native.invoke.mockResolvedValue(reply({ available: false, sessions,
+      reason: 'COMPUTER_OS_PERMISSION_REQUIRED',
+      macPermissions: { accessibility: false, screenRecording: true } }));
+    await reconcile();
+    expect(container.querySelectorAll('[data-granted="true"]')).toHaveLength(1);
+    expect(container.textContent).toContain('agent.computerUse.permissionRequired');
+    expect(native.invoke.mock.calls.every(([name]) => name === 'agent_computer_use_status')).toBe(true);
+  });
+
+  it('rechecks Settings after returning and discards an old unmounted status failure', async () => {
+    sessions = [];
+    let oldStatus!: (value: object) => void;
+    native.invoke.mockReturnValueOnce(new Promise(resolve => { oldStatus = resolve; }));
+    await act(async () => root.render(<UIProvider><ComputerUseSettingsSection /></UIProvider>));
+    await act(async () => root.render(null));
+    native.invoke.mockResolvedValue(reply({ available: true, sessions,
+      macPermissions: { accessibility: true, screenRecording: true } }));
+    await act(async () => root.render(<UIProvider><ComputerUseSettingsSection /></UIProvider>));
+    await act(async () => oldStatus({ ok: false, error: { message: 'old status failure' } }));
+    expect(container.querySelectorAll('[data-granted="true"]')).toHaveLength(2);
+    expect(container.textContent).not.toContain('old status failure');
+  });
+
+  it('refreshes permissions immediately when the window returns from System Settings', async () => {
+    sessions = [];
+    await mount();
+    native.invoke.mockResolvedValue(reply({ available: true, sessions,
+      macPermissions: { accessibility: true, screenRecording: true } }));
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(control.macPermissions).toEqual({ accessibility: true, screenRecording: true });
+    expect(native.invoke.mock.calls).toHaveLength(2);
+  });
+
+  it('preserves the last confirmed Settings grants when a fresh status read fails', async () => {
+    sessions = [];
+    native.invoke.mockResolvedValue(reply({ available: true, sessions,
+      macPermissions: { accessibility: true, screenRecording: true } }));
+    await act(async () => root.render(<UIProvider><ComputerUseSettingsSection /></UIProvider>));
+    native.invoke.mockResolvedValueOnce({ ok: false, error: { message: 'status read failed' } });
+    await reconcile();
+    expect(container.querySelectorAll('[data-granted="true"]')).toHaveLength(2);
+    expect(container.textContent).toContain('status read failed');
+  });
+
+  it('keeps a failed Settings authorization retryable and prevents duplicate native requests', async () => {
+    sessions = [];
+    native.invoke.mockResolvedValue(reply({ available: false, sessions,
+      macPermissions: { accessibility: false, screenRecording: false } }));
+    await act(async () => root.render(<UIProvider><ComputerUseSettingsSection /></UIProvider>));
+    let finish!: (value: object) => void;
+    native.invoke.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const button = container.querySelector<HTMLButtonElement>('[data-action-id="computer.settings.authorize"]')!;
+    await act(async () => { button.click(); button.click(); });
+    expect(native.invoke.mock.calls.filter(([name]) => name === 'agent_computer_use_request_permissions')).toHaveLength(1);
+    await act(async () => finish({ ok: false, error: { message: 'permission request failed' } }));
+    expect(container.textContent).toContain('permission request failed');
+    expect(button.getAttribute('aria-disabled')).not.toBe('true');
+    native.invoke.mockResolvedValueOnce(reply({ available: true, sessions,
+      macPermissions: { accessibility: true, screenRecording: true } }));
+    await act(async () => button.click());
+    expect(container.querySelectorAll('[data-granted="true"]')).toHaveLength(2);
+    expect(container.textContent).not.toContain('permission request failed');
+  });
+
+  it.each([false, true])('does not overwrite a newer OS permission read with a delayed authorization reply (granted=%s)', async granted => {
+    sessions = [];
+    await mount();
+    let finish!: (value: object) => void;
+    native.invoke.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await act(async () => { void control.requestPermissions(); });
+    native.invoke.mockResolvedValue(reply({ available: granted, sessions,
+      macPermissions: { accessibility: granted, screenRecording: granted } }));
+    await reconcile();
+    await act(async () => finish(reply({ available: !granted, sessions,
+      macPermissions: { accessibility: !granted, screenRecording: !granted } })));
+    expect(control.macPermissions).toEqual({ accessibility: granted, screenRecording: granted });
+    expect(control.permissionsPending).toBe(false);
+  });
+
+  it('reads device permissions even when a newer task event fences an in-flight task projection', async () => {
+    await mount();
+    let finish!: (value: object) => void;
+    native.invoke.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await reconcile();
+    await emit({ local: snapshot({ state: 'paused' }) });
+    await act(async () => finish(reply({ available: true, sessions,
+      macPermissions: { accessibility: true, screenRecording: true } })));
+    expect(control.projection?.local.state).toBe('paused');
     expect(control.macPermissions).toEqual({ accessibility: true, screenRecording: true });
   });
 

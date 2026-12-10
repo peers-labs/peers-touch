@@ -24,6 +24,12 @@ export interface MarkdownProps extends HTMLAttributes<HTMLDivElement> {
   renderReasoning?: (content: string) => ReactNode;
   reasoningLabel?: string;
   codeActions?: (block: DocumentCode) => ReactNode;
+  /**
+   * Label for the built-in Copy button. A function receives the block so the
+   * host can use neutral "Copy" wording for text-like fences and "Copy code"
+   * for real code. Falls back to CodeBlock's default when omitted.
+   */
+  codeCopyLabel?: string | ((block: DocumentCode) => string);
   resolveImage?: (image: DocumentImage) => ResourceView | undefined;
   onOpenLink?: (url: string) => void;
   /** Turn tokens backed by real receipts; unmatched plain text never becomes a link. */
@@ -204,7 +210,7 @@ export function findMarkdownMentions(content: string, mentions: readonly Markdow
   return [...found.values()];
 }
 
-export function Markdown({ content, features, streaming, renderReasoning, reasoningLabel = 'Reasoning', codeActions, resolveImage,
+export function Markdown({ content, features, streaming, renderReasoning, reasoningLabel = 'Reasoning', codeActions, codeCopyLabel, resolveImage,
   className = '', onOpenLink, mentions, ...props }: MarkdownProps) {
   const id = `pt-document-${useId().replace(/[^a-z0-9]/gi, '')}`;
   const math = features?.math ?? false, diagrams = features?.diagrams ?? false;
@@ -237,7 +243,9 @@ export function Markdown({ content, features, streaming, renderReasoning, reason
       if (!item) return null;
       if (item.kind === 'code') return features?.diagrams && item.language === 'mermaid'
         ? <DiagramPreview key={key} source={item.code} label="Diagram" />
-        : <CodeBlock key={key} code={item.code} language={item.language} actions={codeActions?.(item)} />;
+        : <CodeBlock key={key} code={item.code} language={item.language}
+            copyLabel={typeof codeCopyLabel === 'function' ? codeCopyLabel(item) : codeCopyLabel}
+            actions={codeActions?.(item)} />;
       if (item.kind === 'math') return <MathContent key={key} text={item.text} display={item.display} />;
       if (item.kind === 'reasoning') return <div key={key}>{renderReasoning?.(item.text)
         ?? <details><summary>{reasoningLabel}</summary><div style={{ whiteSpace: 'pre-wrap' }}>{item.text}</div></details>}</div>;

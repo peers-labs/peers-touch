@@ -482,9 +482,14 @@ pub(crate) async fn browser_control_with_station(
         }
     }
     let expected_worker_version = if input.action == "replace" { worker.lease_version } else { input.expected_lease_version };
+    let Some(receipt_version) = input.expected_lease_version.checked_add(1) else {
+        return AppResult::fail(ErrorCode::InvalidArgument, "Browser lease version is invalid.", None);
+    };
     let request_id = input.request_id.clone();
+    let expected_tab_id = input.tab_id.clone();
     let return_to_agent = input.action == "return";
-    let result = browser::transfer_control(app, &target_id, expected_worker_version, &request_id, return_to_agent,
+    let result = browser::transfer_control(app, &target_id, expected_worker_version, &request_id,
+        receipt_version, &expected_tab_id, return_to_agent,
         move |tabs| async move {
             let request = agent::UpdateBrowserSessionRequest {
                 session_id: input.session_id,

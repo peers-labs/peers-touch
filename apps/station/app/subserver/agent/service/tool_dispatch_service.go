@@ -4200,7 +4200,7 @@ func capabilityManifestMatchesToolCall(
 		for _, name := range capabilityManifestToolNames(
 			model.CapabilitySourceKind(manifest.SourceKind),
 			model.ToolExecutionOwner(manifest.ExecutionOwner),
-			manifest.CapabilityID, manifest.SourceInstanceID,
+			manifest.CapabilityID, manifest.SourceInstanceID, manifest.Version,
 		) {
 			if name == call.ToolName {
 				return true

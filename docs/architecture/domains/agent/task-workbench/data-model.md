@@ -45,6 +45,27 @@ BrowserSession拟保存task/执行设备/账号安全引用/page或tab/观察修
 
 插件package保存源身份、安装版本及组件引用，角色binding/readiness继续复用现有Capability合同；安装、选择、授权、账号、实际目录与运行就绪分别投影。包升级/撤权使相应组件版本/binding失效，snapshot不能继续引用旧有效集。`disabledPluginIds`是宿主选择观察，不是Peers授权字段或执行阻断证明。
 
+## 普通 Browser 接管意图
+
+> Status: proposed；边界见[内嵌 Browser §7](embedded-browser-design.md#7-普通任务接管请求)。
+
+BrowserControlIntent 归原 BrowserSession Owner。intent_id 是调用方去重身份，真实
+tool_call_id/approval_id 由原 ToolDispatch 分配。记录包含 actor/device、conversation/
+session/tab、expected lease version、来源种类、Station 核对的 Turn/attempt/runtime
+snapshot/result consumer、规范摘要、revision、接受/消费期限、状态及真实问题映射。
+retained 来源不含历史 Turn/attempt/问题身份。
+
+状态为 pending、waiting、human、return_confirmation_pending、
+returned_but_undecided、closed 或 reconciliation_required。没有可恢复边界在 60 秒内
+关闭；未知副作用/丢失 host 待核对，不自动转移。每 session 一个未结束意图，另
+保留最近 32 项、最长 24 小时的结束摘要/结果；窗口外 replay_expired，物理删除
+session_expired。RPC 取消不撤销记录，回读返回 revision 和真实 disposition。
+
+direct 介入保存 B/C → Q 的批次、claim fencing、消息/观察来源；Q 的原 continuation
+是唯一后续 emission Owner，B 的冻结结果和 pending directions 保持身份。CLI
+关联保存真实 callback/session custody，不伪造 CLI 工具。retained reservation 从
+接受到 worker 精确归还确认持续有效，暂停会话 successor，不复活旧 Turn。
+
 ## 成果
 
 复用TaskArtifact / TaskArtifactBlob及事件写入事务。每次新字节产生新的不可变版本ID，逻辑成果ID连接同一文件的版本；历史正文不能通过同一个blob ID的UPDATE改写。

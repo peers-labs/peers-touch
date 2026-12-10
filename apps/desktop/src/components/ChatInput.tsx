@@ -777,7 +777,11 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         </Flexbox>
       )}
 
-      {readinessErrorKey && (
+      {/* The live model-resolution alert above already owns the
+          `chat.model.unavailable.*` cause; the send-time echo must not render
+          the same message a second time after a rejected send. */}
+      {readinessErrorKey
+        && !(unavailableReason && readinessErrorKey.startsWith('chat.model.unavailable.')) && (
         <div style={{ color: token.colorError, fontSize: 12 }}>
           {t(readinessErrorKey)}
         </div>
@@ -832,24 +836,22 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         />
       </div>
 
-      <Flexbox horizontal align="center" gap={8}>
-        <Flexbox horizontal align="center" gap={8}>
+      <div className="sc-agent-composer__footer">
+        <div className="sc-agent-composer__footer-left">
           <ComposerAddMenu onPickAttachment={handlePickImages} onPickWorkspaceFile={handlePickWorkspaceFile} />
           <WorkspaceSelector
             agentId={selectedAgentData?.id}
             agentVersion={selectedAgentData?.version}
           />
-        </Flexbox>
+        </div>
 
-        <div style={{ flex: 1, minWidth: 8 }} />
-
-        <div style={{ minWidth: 0, display: 'flex', justifyContent: 'flex-end' }}>
+        <div className="sc-agent-composer__footer-model">
           <AgentModelPicker models={availableModels} modelId={currentModelId} providerId={currentProviderId}
             inherited={inherited} unavailableReason={unavailableReason ?? null}
             open={modelDropdownOpen} onOpenChange={setModelDropdownOpen} onSelect={setSelectedModel} />
         </div>
 
-        <Flexbox horizontal align="center" gap={8} justify="flex-end">
+        <div className="sc-agent-composer__footer-actions">
           <CurrentTurnDirectionControl hasLocalAttachments={drafts.length > 0} />
           {isStreaming && (
             <PtButton
@@ -876,8 +878,8 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
             onSend={() => handleSend()}
             onStop={stopStreaming}
           />
-        </Flexbox>
-      </Flexbox>
+        </div>
+      </div>
 
       <input
         data-pt-agent-attachment-input

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronRight,
   File as FileIcon,
@@ -8,6 +8,11 @@ import {
   ArrowLeft,
   FolderTree,
   GitBranch,
+  Code2,
+  Braces,
+  Workflow,
+  Image as ImageIcon,
+  Files,
 } from 'lucide-react';
 import { theme } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -18,9 +23,20 @@ import {
   ROOT_DIR_KEY,
   useWorkspaceFsStore,
 } from '../../../../store/workspaceFs';
+import { extractMessageArtifacts, useChatStore, type MessageArtifact } from '../../../../store/chat';
+import { useChatArtifactStore, type ChatFileArtifact } from '../../../../store/chatArtifacts';
+import { useSessionStore } from '../../../../store/session';
 import type { AgentWorkspaceEntry } from '../../../../services/desktop_api';
 import { WorkspaceFileContent } from './WorkspaceFileContent';
+import {
+  buildConversationFileEntries,
+  type ConversationFileEntry,
+} from './conversationFiles';
+import { openTurnArtifact } from '../../../messages/TurnArtifactBar';
+import { MessageArtifactPreviewDialog } from '../../../messages/MessageArtifactPreviewDialog';
 import { ScrollArea } from '@peers-touch/ui';
+
+const EMPTY_TURN_ARTIFACTS: readonly ChatFileArtifact[] = [];
 
 function statusColor(status: string, token: ReturnType<typeof theme.useToken>['token']): string {
   if (status === '??' || status === 'A') return token.colorSuccess;
@@ -185,6 +201,61 @@ function TreeRow({
   );
 }
 
+function ConversationFileIcon({ entry }: { entry: ConversationFileEntry }) {
+  // Mirror the ArtifactIcon mapping used by in-message ArtifactBlock so the
+  // same deliverable reads with the same glyph across surfaces.
+  if (entry.icon === 'diagram') return <Workflow size={14} />;
+  if (entry.icon === 'structured') return <Braces size={14} />;
+  if (entry.icon === 'code') return <Code2 size={14} />;
+  if (entry.icon === 'image') return <ImageIcon size={14} />;
+  return <FileIcon size={14} />;
+}
+
+function ConversationFileRow({
+  entry,
+  onOpen,
+}: {
+  entry: ConversationFileEntry;
+  onOpen: (entry: ConversationFileEntry) => void;
+}) {
+  const { t } = useTranslation('chat');
+  const title = entry.name
+    || t('chat.message.artifact.itemTitle', {
+      type: t(`chat.message.artifact.kind.${entry.titleKind}`),
+      index: entry.itemIndex || 1,
+      language: entry.language || t('chat.message.code.plainText'),
+    });
+  const sourceLabel = entry.sourceKind === 'message'
+    ? t('chat.message.artifact.sourceMessage', { id: entry.sourceShortId })
+    : t('chat.workbench.file.conversation.sourceTurn', { id: entry.sourceShortId });
+
+  return (
+    <button
+      type="button"
+      className="sc-file-dock-conversation__row"
+      data-pt-conversation-file={entry.key}
+      data-pt-conversation-file-action={entry.action}
+      aria-label={t('chat.message.artifact.open')}
+      title={title}
+      onClick={() => onOpen(entry)}
+    >
+      <span className="sc-file-dock-conversation__row-icon">
+        <ConversationFileIcon entry={entry} />
+      </span>
+      <span className="sc-file-dock-conversation__row-body">
+        <span className="sc-file-dock-conversation__row-name">{title}</span>
+        <span className="sc-file-dock-conversation__row-meta">
+          {entry.language && (
+            <span className="sc-file-dock-conversation__lang">{entry.language}</span>
+          )}
+          <span className="sc-file-dock-conversation__row-source">{sourceLabel}</span>
+        </span>
+      </span>
+      <ChevronRight size={13} className="sc-file-dock-conversation__row-chevron" />
+    </button>
+  );
+}
+
 export function FileDock() {
   const { token } = theme.useToken();
   const { t } = useTranslation('chat');
@@ -202,33 +273,73 @@ export function FileDock() {
   const openFile = useWorkspaceFsStore((s) => s.openFile);
   const closeFile = useWorkspaceFsStore((s) => s.closeFile);
   const [view, setView] = useState<'tree' | 'changes'>('tree');
+  // Local state only: fence artifacts carry their full content in the message
+  // projection, so the existing preview dialog needs no store/portal round trip.
+  const [previewArtifact, setPreviewArtifact] = useState<{
+    artifact: MessageArtifact; sessionKey: string; sessionEpoch: number;
+  } | null>(null);
+
+  const sessionKey = useChatStore((s) => s.currentSessionKey);
+  const sessionEpoch = useSessionStore((s) => s.sessionEpoch);
+  // Retire transient content before rendering a different Topic or account;
+  // returning to the old Topic cannot resurrect an old Copy/Export target.
+  const previewInScope = previewArtifact?.sessionKey === sessionKey
+    && previewArtifact.sessionEpoch === sessionEpoch;
+  if (previewArtifact && !previewInScope) setPreviewArtifact(null);
+  const messages = useChatStore((s) => s.messages);
+  const turnArtifacts = useChatArtifactStore(
+    (s) => s.byConversationId[sessionKey] ?? EMPTY_TURN_ARTIFACTS,
+  );
+
+  // Re-derive the conversation-file section reactively: a completed turn or a
+  // new fence artifact updates `messages`/`byConversationId` and the rows
+  // appear without a manual refresh.
+  const messageArtifacts = useMemo(
+    () => messages.flatMap((message) => extractMessageArtifacts(message)),
+    [messages],
+  );
+  const conversationFiles = useMemo(
+    () => buildConversationFileEntries({ messageArtifacts, turnArtifacts }),
+    [messageArtifacts, turnArtifacts],
+  );
 
   useEffect(() => {
     if (active && !loaded) void bootstrap();
   }, [active, loaded, bootstrap]);
 
-  if (!active) return null;
+  // The inline TurnArtifactBar only mounts inside message rows; when the Files
+  // tab is opened directly, ensure the server receipt list is projected once.
+  useEffect(() => {
+    if (!active || !sessionKey) return;
+    const artifactStore = useChatArtifactStore.getState();
+    if (
+      artifactStore.byConversationId[sessionKey] === undefined
+      && artifactStore.loadingConversationId !== sessionKey
+    ) {
+      void artifactStore.load(sessionKey).catch(() => undefined);
+    }
+  }, [active, sessionKey]);
 
-  if (errorKind === 'remoteSandbox') {
-    return (
-      <div
-        data-pt-workspace-file-remote
-        style={{
-          flex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: 24,
-          fontSize: 12,
-          color: token.colorTextTertiary,
-          textAlign: 'center',
-          lineHeight: 1.7,
-        }}
-      >
-        {t('chat.workbench.file.remoteSandbox')}
-      </div>
-    );
-  }
+  const handleRefresh = useCallback(() => {
+    void refresh();
+    if (sessionKey) {
+      void useChatArtifactStore.getState().load(sessionKey).catch(() => undefined);
+    }
+  }, [refresh, sessionKey]);
+
+  const openConversationEntry = useCallback((entry: ConversationFileEntry) => {
+    if (entry.action === 'turnDetail' && entry.turnArtifact) {
+      // Same receipt-bound owner as TurnArtifactBar: it guards the current
+      // session and pushes the authoritative artifact detail portal.
+      openTurnArtifact(entry.turnArtifact);
+      return;
+    }
+    if (entry.messageArtifact) setPreviewArtifact({
+      artifact: entry.messageArtifact, sessionKey, sessionEpoch,
+    });
+  }, [sessionKey, sessionEpoch]);
+
+  if (!active) return null;
 
   // File detail view with diff and contents.
   if (opened) {
@@ -292,6 +403,7 @@ export function FileDock() {
   }
 
   return (
+    <>
     <div
       data-pt-workbench-file
       style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
@@ -315,7 +427,7 @@ export function FileDock() {
           data-pt-workspace-fs-refresh
           aria-label={t('chat.workbench.file.refresh')}
           title={t('chat.workbench.file.refresh')}
-          onClick={() => void refresh()}
+          onClick={handleRefresh}
           style={{
             border: 'none',
             background: 'transparent',
@@ -402,6 +514,27 @@ export function FileDock() {
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '6px 4px' }}>
+        {conversationFiles.length > 0 && (
+          <section
+            className="sc-file-dock-conversation"
+            data-pt-conversation-files
+            aria-label={t('chat.workbench.file.conversation.title')}
+          >
+            <header className="sc-file-dock-conversation__head">
+              <Files size={13} className="sc-file-dock-conversation__head-icon" />
+              <span className="sc-file-dock-conversation__title">
+                {t('chat.workbench.file.conversation.title')}
+              </span>
+              <span className="sc-file-dock-conversation__count">{conversationFiles.length}</span>
+            </header>
+            <div className="sc-file-dock-conversation__list">
+              {conversationFiles.map((entry) => (
+                <ConversationFileRow key={entry.key} entry={entry} onOpen={openConversationEntry} />
+              ))}
+            </div>
+          </section>
+        )}
+
         {loading && !rootEntries && (
           <div style={{ padding: 16, fontSize: 12, color: token.colorTextTertiary }}>
             {t('chat.workbench.file.loading')}
@@ -468,7 +601,17 @@ export function FileDock() {
                 <TreeRow key={entry.relativePath} entry={entry} depth={0} token={token} onOpenFile={(path) => void openFile(path)} />
               ))}
             </div>
-            {loaded && !loading && rootEntries && rootEntries.length === 0 && (
+            {!rootEntries && errorKind === 'remoteSandbox' && (
+              <div className="sc-file-dock-note" data-pt-workspace-file-remote>
+                {t('chat.workbench.file.remoteSandbox')}
+              </div>
+            )}
+            {!rootEntries && errorKind && errorKind !== 'remoteSandbox' && (
+              <div className="sc-file-dock-note" data-pt-workspace-file-error={errorKind}>
+                {t('chat.workbench.file.loadFailed')}
+              </div>
+            )}
+            {loaded && !loading && !errorKind && rootEntries && rootEntries.length === 0 && (
               <div style={{ padding: 16, fontSize: 12, color: token.colorTextTertiary }}>
                 {t('chat.workbench.file.empty')}
               </div>
@@ -477,5 +620,10 @@ export function FileDock() {
         )}
       </div>
     </div>
+    <MessageArtifactPreviewDialog
+      artifact={previewInScope ? previewArtifact?.artifact ?? null : null}
+      onClose={() => setPreviewArtifact(null)}
+    />
+    </>
   );
 }

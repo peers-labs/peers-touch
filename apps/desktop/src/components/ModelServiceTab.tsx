@@ -83,7 +83,7 @@ export function ModelServiceTab() {
                   models={models}
                   allowClear={false}
                   showWarning={!!isInvalid}
-                  style={{ width: 280, maxWidth: '100%' }}
+                  style={{ width: 320, maxWidth: '100%' }}
                   disabled={noModels || defaultSaving || defaultStatus !== 'ready'}
                 />
               {isInvalid && (

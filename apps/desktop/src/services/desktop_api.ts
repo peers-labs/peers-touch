@@ -4019,29 +4019,6 @@ export interface AgentTurnQueueListOutput {
   entries: AgentTurnQueueEntry[];
   queue_capacity: number;
   conversation_version: number;
-  paused?: boolean;
-}
-
-export type AgentTurnQueueControlAction = 'pause' | 'resume' | 'reorder' | 'stop_all';
-
-export interface AgentTurnQueueControlInput {
-  conversation_id: string;
-  action: AgentTurnQueueControlAction;
-  queue_entry_id?: string;
-  expected_entry_revision?: number;
-  ordered_queue_entry_ids?: string[];
-  current_turn_id?: string;
-  idempotency_key: string;
-  expected_conversation_version: number;
-}
-
-export interface AgentTurnQueueControlOutput {
-  command_id?: string;
-  status: number;
-  stopped_turn_id?: string;
-  stopped_turn_status?: string;
-  replayed: boolean;
-  queue?: AgentTurnQueueListOutput | null;
 }
 
 export interface AgentTurnQueueCancelInput {
@@ -7209,10 +7186,6 @@ export const api = {
   editQueuedAgentTurn: (input: AgentTurnQueueEditInput) =>
     invokeRustDataFromStatus<AgentTurnQueueEditInput, AgentTurnQueueEditOutput>(
       'agent_turn_queue_edit', input,
-    ),
-  controlAgentTurnQueue: (input: AgentTurnQueueControlInput) =>
-    invokeRustDataFromStatus<AgentTurnQueueControlInput, AgentTurnQueueControlOutput>(
-      'agent_turn_queue_control', input,
     ),
 
   submitAgentToolDecision: (input: AgentToolDecisionIntentInput) =>
@@ -11028,6 +11001,8 @@ export interface BrowserTabMeta {
   title: string;
   canGoBack?: boolean;
   canGoForward?: boolean;
+  pageError?: string | null;
+  crashed?: boolean;
 }
 
 export type BrowserSessionStatus = 'active' | 'closed' | 'unknown';
@@ -11224,16 +11199,34 @@ export async function browserWorkerInspect(sessionId: string): Promise<BrowserSe
   return invokeRustData<Record<string, unknown>, BrowserSessionMeta>('browser_inspect', { sessionId });
 }
 
-export async function browserWorkerControl(input: {
+export interface BrowserControlScope {
   sessionId: string;
   conversationId: string;
   requestId: string;
   tabId: string;
   expectedLeaseVersion: number;
-  action: 'takeover' | 'return' | 'replace' | 'end';
-  replacementSessionId?: string;
-}): Promise<BrowserSessionMeta> {
-  return invokeRustData<typeof input, BrowserSessionMeta>('browser_control', input);
+}
+
+// Exact control intent. `0` is a valid lease clock; callers must parse clocks
+// strictly and never substitute a truthiness default. Replace carries an
+// independently observed target clock; non-replace actions must not carry one.
+export type BrowserControlInput = BrowserControlScope & (
+  | {
+      action: 'takeover' | 'return' | 'end';
+      replacementSessionId?: never;
+      replacementExpectedLeaseVersion?: never;
+    }
+  | {
+      action: 'replace';
+      replacementSessionId: string;
+      replacementExpectedLeaseVersion: number;
+    }
+);
+
+export async function browserWorkerControl(
+  input: BrowserControlInput,
+): Promise<BrowserSessionMeta> {
+  return invokeRustData<BrowserControlInput, BrowserSessionMeta>('browser_control', input);
 }
 
 export async function browserWorkerRemove(sessionId: string): Promise<boolean> {

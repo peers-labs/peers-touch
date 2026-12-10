@@ -514,6 +514,8 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-select-popover{min-width:0;padding:0}
 .pt-select-panel{width:max-content;min-width:100%;max-width:100%;padding:var(--pt-space-xxs)}
 .pt-select-options{max-height:280px;overflow:auto;width:max-content;min-width:100%;max-width:100%}
+/* Search field owns the panel's top rail; keep a rhythm gap before the list. */
+.pt-select-search{margin-bottom:var(--pt-space-xxs)}
 .pt-select-option{display:grid;grid-template-columns:minmax(0,1fr) 14px;align-items:center;gap:var(--pt-space-xs);width:100%;min-height:var(--pt-control-row);padding:0 var(--pt-space-xs);border:0;border-radius:var(--pt-radius-sm);text-align:start;background:transparent;color:var(--pt-text);cursor:pointer;white-space:nowrap}
 .pt-select-option:has(.pt-select-option-leading){grid-template-columns:auto minmax(0,1fr) 14px}
 .pt-ui .pt-select-option{font:inherit}

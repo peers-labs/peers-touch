@@ -1568,6 +1568,109 @@ mod tests {
     }
 
     #[test]
+    fn public_head_requires_the_exact_committed_stored_context() {
+        let alice = MlsGroupManager::new();
+        let bob = MlsGroupManager::new();
+        alice
+            .actor_identity()
+            .init("ptid:test:alice", "alice-device")
+            .unwrap();
+        bob.actor_identity()
+            .init("ptid:test:bob", "bob-device")
+            .unwrap();
+        let conversation_id = "conv-public-context";
+        let created = alice
+            .create_group(
+                conversation_id,
+                &[member_key_package(
+                    "ptid:test:bob",
+                    "bob-device",
+                    bob.generate_key_package().unwrap(),
+                )],
+            )
+            .unwrap();
+        let initial_context = {
+            let pending = alice.pending_transitions.lock().unwrap();
+            let session = &pending.get(conversation_id).unwrap().session;
+            session
+                .provider
+                .storage()
+                .group_context::<GroupId, GroupContext>(session.group.group_id())
+                .unwrap()
+                .unwrap()
+        };
+        accept_genesis(&alice, conversation_id, &created);
+        bob.join_group(conversation_id, &created.welcome_bytes)
+            .unwrap();
+        let head = alice.public_head(conversation_id).unwrap();
+        assert_eq!(
+            head.group_context_sha256,
+            bob.public_head(conversation_id).unwrap().group_context_sha256
+        );
+        {
+            let sessions = alice.sessions.lock().unwrap();
+            let session = sessions.get(conversation_id).unwrap();
+            let context = session
+                .provider
+                .storage()
+                .group_context::<GroupId, GroupContext>(session.group.group_id())
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                head.group_context_sha256,
+                hex::encode(Sha256::digest(context.tls_serialize_detached().unwrap()))
+            );
+            session
+                .provider
+                .storage()
+                .delete_context(session.group.group_id())
+                .unwrap();
+        }
+        assert_eq!(
+            alice.public_head(conversation_id).unwrap_err(),
+            "public group context is missing from storage"
+        );
+        {
+            let sessions = alice.sessions.lock().unwrap();
+            let session = sessions.get(conversation_id).unwrap();
+            session
+                .provider
+                .storage()
+                .write_context(session.group.group_id(), &initial_context)
+                .unwrap();
+        }
+        assert_eq!(
+            alice.public_head(conversation_id).unwrap_err(),
+            "stored public group context does not match live group"
+        );
+        {
+            let (signer, credential) = alice.actor_identity().snapshot().unwrap();
+            let provider = PeersMLSProvider::new();
+            let foreign = MlsGroup::builder()
+                .ciphersuite(PEERS_CIPHERSUITE)
+                .with_group_id(GroupId::from_slice(b"foreign-conversation"))
+                .build(&provider, &signer, credential)
+                .unwrap();
+            let context = provider
+                .storage()
+                .group_context::<GroupId, GroupContext>(foreign.group_id())
+                .unwrap()
+                .unwrap();
+            let sessions = alice.sessions.lock().unwrap();
+            let session = sessions.get(conversation_id).unwrap();
+            session
+                .provider
+                .storage()
+                .write_context(session.group.group_id(), &context)
+                .unwrap();
+        }
+        assert_eq!(
+            alice.public_head(conversation_id).unwrap_err(),
+            "stored public group context does not match live group"
+        );
+    }
+
+    #[test]
     fn application_receive_does_not_advance_live_state_before_install() {
         let alice = MlsGroupManager::new();
         let bob = MlsGroupManager::new();

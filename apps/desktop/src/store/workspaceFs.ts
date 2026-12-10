@@ -71,14 +71,32 @@ interface WorkspaceFsState {
   reset: () => void;
 }
 
-function classifyError(error: unknown): WorkspaceFsErrorKind {
-  const code = (error as { code?: string; message?: string })?.code
-    ?? (error as { message?: string })?.message
-    ?? '';
-  if (code.includes('workspaceRemoteSandbox')) return 'remoteSandbox';
-  if (code.includes('BinaryFile')) return 'binary';
-  if (code.includes('NotFound') || code.includes('PathNotFound')) return 'notFound';
+/**
+ * Classify a Tauri command rejection into a FileDock error kind.
+ *
+ * The Rust AppError serializes the domain ErrorCode as the uppercase status
+ * (`code`, e.g. `UNAVAILABLE`) while the i18n message key travels in
+ * `message` (e.g. `agent.workspaceRemoteSandbox`). Matching only `code`
+ * collapsed the remote-sandbox condition into generic `unavailable`, so the
+ * dock skipped its sandbox placeholder and rendered neither tree nor empty
+ * state. Scan both fields (and raw string errors) for the stable key tokens.
+ */
+export function classifyWorkspaceFsError(error: unknown): WorkspaceFsErrorKind {
+  const candidate = error as { code?: unknown; message?: unknown } | null | undefined;
+  const haystack = [
+    typeof error === 'string' ? error : '',
+    typeof candidate?.code === 'string' ? candidate.code : '',
+    typeof candidate?.message === 'string' ? candidate.message : '',
+  ].join('\n');
+  // Covers agent.workspaceRemoteSandbox and chat.*.remoteSandbox key variants.
+  if (/remoteSandbox/i.test(haystack)) return 'remoteSandbox';
+  if (haystack.includes('BinaryFile')) return 'binary';
+  if (haystack.includes('NotFound') || haystack.includes('PathNotFound')) return 'notFound';
   return 'unavailable';
+}
+
+function classifyError(error: unknown): WorkspaceFsErrorKind {
+  return classifyWorkspaceFsError(error);
 }
 
 function changeStatusOf(changes: AgentWorkspaceChange[], path: string): string {

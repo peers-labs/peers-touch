@@ -56,6 +56,8 @@
   "agent.computerUse.missing": "Not granted",
   "agent.computerUse.permissionRequired": "Enable Accessibility and Screen Recording in system settings. Linux requires a usable desktop display session.",
   "agent.computerUse.driverUnavailable": "The computer-use component is unavailable. Reinstall the complete Desktop, or check the original task for the specific reason.",
+  "agent.computerUse.settings.description": "The agent automatically opens and operates your Mac when a task needs Computer use; there is no manual entry in the conversation. These macOS permissions are the only setup, and you can also grant them from the prompt during a task.",
+  "agent.computerUse.settings.checking": "Checking permission status…",
   "agent.portal.childExecution": "Child execution",
   "agent.profile.title": "Agent Profile",
   "agent.profile.notFound": "Agent not found",

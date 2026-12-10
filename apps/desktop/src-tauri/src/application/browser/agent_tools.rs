@@ -71,11 +71,16 @@ impl AgentBrowserBridge {
         let (session_id, tab_id) = self.resolve_tab(
             arguments, request.tool_name == "browser_navigate", request, &execution,
         )?;
-        let mutation = matches!(request.tool_name.as_str(), "browser_navigate" | "browser_click" | "browser_fill" | "browser_submit");
+        let mutation = super::debug_tools::mutates(&request.tool_name, arguments);
         let _control = match block_on(execution.run(super::acquire_agent_control(&session_id, request.browser_lease_version, mutation))) {
             Ok(guard) => guard,
             Err(error) => return business_or_exec_error(error),
         };
+        let recovery = request.tool_name == "browser_navigate"
+            || (request.tool_name == "browser_history" && arguments.get("action").and_then(Value::as_str) == Some("reload"));
+        if let Err(error) = super::require_execution_state(&session_id, &tab_id, mutation, recovery) {
+            return business_or_exec_error(error);
+        }
         let mut scoped = arguments.clone();
         let scoped_object = scoped.as_object_mut().ok_or_else(|| "BROWSER_ARGUMENTS_REQUIRED".to_string())?;
         scoped_object.insert("session_id".to_string(), json!(session_id.clone()));
@@ -88,7 +93,7 @@ impl AgentBrowserBridge {
             "browser_click" => self.interact("click", arguments, request, &execution),
             "browser_fill" => self.interact("fill", arguments, request, &execution),
             "browser_submit" => self.interact("submit", arguments, request, &execution),
-            other => Err(format!("BROWSER_TOOL_UNSUPPORTED: {other}")),
+            _ => self.debug(arguments, request, &execution),
         };
         let result = result.and_then(|value| {
             execution.check().map_err(browser_exec_error)?;
@@ -108,6 +113,20 @@ impl AgentBrowserBridge {
             }
         }
         result
+    }
+
+    fn debug(&self, arguments: &Value, request: &agent::ClientCapabilityRequest, execution: &AgentExecution)
+        -> Result<Value, String>
+    {
+        let (session_id, tab_id) = self.resolve_tab(arguments, false, request, execution)?;
+        let (value, meta) = match block_on(execution.run(super::debug_tools::execute(
+            &session_id, &tab_id, &request.tool_name, arguments,
+        ))) {
+            Ok(result) => result, Err(error) => return business_or_exec_error(error),
+        };
+        self.report_tabs(&session_id, &meta, request)?;
+        Ok(json!({ "session_id": session_id, "tab_id": meta.tab_id, "generation": meta.generation,
+            "untrusted_page_data": value }))
     }
 
     fn navigate(
@@ -465,7 +484,7 @@ fn require_string<'a>(arguments: &'a Value, key: &str) -> Result<&'a str, String
 fn business_or_exec_error(error: BrowserError) -> Result<Value, String> {
     match error.code {
         "BROWSER_HUMAN_TAKEOVER_HELD" | "BROWSER_SNAPSHOT_REF_STALE" |
-        "BROWSER_CONTROL_LEASE_STALE" | "BROWSER_FRESH_SCREENSHOT_REQUIRED" => {
+        "BROWSER_CONTROL_LEASE_STALE" | "BROWSER_FRESH_SCREENSHOT_REQUIRED" | "BROWSER_STOP_UNCONFIRMED" => {
             Ok(business_result(error.code, &error.message))
         }
         _ => Err(format!("{}: {}", error.code, error.message)),

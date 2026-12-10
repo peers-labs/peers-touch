@@ -20,7 +20,8 @@ func modelSelectionFixture(t *testing.T) (*gorm.DB, *TurnService, *TurnAdmission
 	db := openAdmissionTestDB(t, t.Name())
 	if err := db.AutoMigrate(&persistence.Agent{}, &persistence.Conversation{},
 		&persistence.AgentTurn{}, &persistence.TurnQueueEntry{}, &persistence.AgentTurnAmendment{},
-		&persistence.RevisionCommand{}, &persistence.AgentRuntimeDefault{}); err != nil {
+		&persistence.RevisionCommand{}, &persistence.AgentRuntimeDefault{},
+		&persistence.BrowserSession{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&persistence.Agent{ID: "agent-1", OwnerActorPTID: selectionTestActor,

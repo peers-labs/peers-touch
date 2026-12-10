@@ -88,6 +88,40 @@ describe('sendMessage in-flight submission dedupe (D1)', () => {
     expect(stream).toHaveBeenCalledTimes(2);
   });
 
+  it('settles the persisted assistant row when its admitted stream completes', () => {
+    const stream = mockStreamTransport();
+    vi.spyOn(useChatStore.getState(), 'syncMessages').mockResolvedValue(undefined);
+    vi.spyOn(useChatStore.getState(), 'loadSessions').mockResolvedValue(undefined);
+    expect(useChatStore.getState().sendMessage('complete the answer')).toBe(true);
+    stream.mock.calls[0][1]({
+      event: 'turn_identity', data: { turnId: 'settled-turn', conversationId },
+    });
+    useChatStore.setState((state) => ({
+      messages: state.messages.map(message => message.role === 'assistant'
+        ? { ...message, id: 'persisted-assistant', turnId: 'settled-turn', loading: true }
+        : message),
+    }));
+    stream.mock.calls[0][2]();
+    expect(useChatStore.getState().messages.find(message => message.id === 'persisted-assistant'))
+      .toMatchObject({ loading: false });
+  });
+
+  it('keeps a queued assistant waiting when only its admission transport closes', () => {
+    const stream = mockStreamTransport();
+    vi.spyOn(useChatStore.getState(), 'syncMessages').mockResolvedValue(undefined);
+    vi.spyOn(useChatStore.getState(), 'loadSessions').mockResolvedValue(undefined);
+    expect(useChatStore.getState().sendMessage('wait for admission')).toBe(true);
+    stream.mock.calls[0][1]({
+      event: 'queued', data: { conversationId, queueEntryId: 'waiting-queue' },
+    });
+    const waiting = useChatStore.getState().messages.find(message => message.role === 'assistant');
+    expect(waiting?.queued).toBe(true);
+    stream.mock.calls[0][2]();
+    expect(useChatStore.getState().operations[conversationId].awaitingAdmission).toBe(true);
+    expect(useChatStore.getState().messages.find(message => message.role === 'assistant'))
+      .toEqual(waiting);
+  });
+
   it('distinguishes explicit queue admission from an ordinary send of identical text', () => {
     const stream = mockStreamTransport();
     expect(useChatStore.getState().sendMessage('same text')).toBe(true);

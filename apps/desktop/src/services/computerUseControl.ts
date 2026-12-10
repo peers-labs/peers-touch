@@ -83,6 +83,9 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
   const localPresentationIntents = useRef(new Set<number>());
   const generation = useRef(0);
   const publication = useRef(0);
+  // OS permissions are device facts. Task events must not fence their reads,
+  // and a delayed permission action must not replace a newer OS observation.
+  const permissionPublication = useRef(0);
   const selected = useRef<ComputerUseSnapshot | undefined>(undefined);
   const activeCommand = useRef<{
     generation: number; publication: number; target?: ComputerUseSnapshot;
@@ -136,13 +139,18 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
       if (disposed || reading) return;
       reading = true;
       const observedPublication = publication.current;
+      const observedPermissions = permissionPublication.current;
       try {
         const status = await command<Status>('agent_computer_use_status');
-        if (disposed || observedPublication !== publication.current) return;
+        if (disposed) return;
+        if (observedPermissions === permissionPublication.current) {
+          permissionPublication.current += 1;
+          setMacPermissions(status.macPermissions ?? null);
+          if (status.macPermissions?.directCaptureConsent === 'granted') setCaptureConsentReason(undefined);
+        }
+        if (observedPublication !== publication.current) return;
         const snapshot = status.sessions.find(matches);
         setReason(status.reason);
-        setMacPermissions(status.macPermissions ?? null);
-        if (status.macPermissions?.directCaptureConsent === 'granted') setCaptureConsentReason(undefined);
         acceptPresentation(status.presentation);
         setProjection(previous => snapshot ? mergeControlUpdate(previous, { local: snapshot })
           : previous?.local.state === 'stopped' || previous?.local.state === 'stop_unconfirmed'
@@ -167,12 +175,17 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
     }, { target: { kind: 'WebviewWindow', label: `computer-use-${sessionRef}` } }) : undefined;
     void reconcile();
     const timer = window.setInterval(() => void reconcile(), 750);
+    const returnToView = () => { if (!document.hidden) void reconcile(); };
+    window.addEventListener('focus', returnToView);
+    document.addEventListener('visibilitychange', returnToView);
     return () => {
       disposed = true;
       generation.current += 1;
       presentationIntent.current += 1;
       activeCommand.current = null;
       window.clearInterval(timer);
+      window.removeEventListener('focus', returnToView);
+      document.removeEventListener('visibilitychange', returnToView);
       void events.then(unlisten => unlisten());
       void collapse?.then(unlisten => unlisten());
     };
@@ -239,11 +252,13 @@ export function useComputerUseControl(sessionRef?: string, conversationId?: stri
     if (permissionsRequest.current) return;
     permissionsRequest.current = true;
     publication.current += 1;
+    const permissionRequestPublication = ++permissionPublication.current;
     const mountedGeneration = generation.current;
     const target = selected.current;
     const current = () => generation.current === mountedGeneration
-      && (target ? sameNativeScope(target, selected.current)
-        && !['stopping', 'stopped', 'stop_unconfirmed'].includes(selected.current!.state) : !selected.current);
+      && permissionPublication.current === permissionRequestPublication
+      && (!directCapture || (target ? sameNativeScope(target, selected.current)
+        && !['stopping', 'stopped', 'stop_unconfirmed'].includes(selected.current!.state) : !selected.current));
     if (directCapture) { setCaptureConsentPending(true); setCaptureConsentReason(undefined); }
     else setPermissionsPending(true);
     try {
