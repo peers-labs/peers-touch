@@ -35,6 +35,10 @@ import {
 } from './useActiveSocialChatStore';
 import { SearchMessagesModal } from './SearchMessagesModal';
 import { callP2p } from '../../modules/p2p/callP2p';
+import {
+  callMediaPermissionMessageKey,
+  ensureCallMediaPermission,
+} from '../../modules/p2p/callMediaPermission';
 import { groupCallManager } from '../../modules/groupCall';
 import { api } from '../../services/desktop_api';
 import { log } from '../../utils/logger';
@@ -908,6 +912,8 @@ export function ChatMessageArea({
 
   const handleStartCall = async (kind: 'audio' | 'video') => {
     try {
+      // Resolve OS media access before creating a call card or signaling.
+      await ensureCallMediaPermission(kind);
       if (activeTab === 'group') {
         if (!groupCallsAvailable || !activeUlid) return;
         await groupCallManager.joinGroupCall(activeUlid, kind);
@@ -917,7 +923,8 @@ export function ChatMessageArea({
       await callP2p.startCall(currentUserPtid, activePeerDid, kind);
     } catch (err) {
       log.error('chat', 'startCall failed', err);
-      notifyError(t('chat.social.call.mediaDenied'));
+      const permissionKey = callMediaPermissionMessageKey(err);
+      notifyError(t(permissionKey ?? 'chat.social.call.failed'));
     }
   };
 

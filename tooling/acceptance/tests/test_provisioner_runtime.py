@@ -723,6 +723,13 @@ class ProfileResolutionTests(unittest.TestCase):
                     provisioner._resolve_active_profile()
 
 class ProvisionerBlockingTests(unittest.TestCase):
+    def setUp(self):
+        equipment = patch(
+            "tooling.acceptance.provisioners.home_station.equip_station_profile",
+        )
+        equipment.start()
+        self.addCleanup(equipment.stop)
+
     def test_queue_edit_resets_one_actor_without_profile_provider(self):
         gate = "agent-queue-edit-native-development"
         self.assertIn(gate, AGENT_NATIVE_GATES)
@@ -3324,6 +3331,7 @@ class LocalMachineProfileResolutionTests(unittest.TestCase):
                 "authority": "machine-control-plane",
                 "binding": {"profile": "cli-linux", "slot": 3},
                 "profile": {
+                    "profile": "cli-linux",
                     "profileFile": str(profile), "sourceState": "local",
                     "stationMode": "local",
                 },

@@ -67,6 +67,27 @@ function writeRemoteBridge(root, source) {
   fs.writeFileSync(script, source, { mode: 0o755 });
 }
 
+function remoteSourceEnvironment(root, environment, {
+  commit = git(root, 'rev-parse', 'HEAD'),
+  workspaceDigest = 'clean',
+  invalid = false,
+} = {}) {
+  const state = path.join(root, 'remote-source.json');
+  fs.writeFileSync(state, JSON.stringify([commit, workspaceDigest, 'b'.repeat(64)]));
+  const python = path.join(root, 'source-probe');
+  fs.writeFileSync(python, [
+    `#!${process.execPath}`,
+    'const fs = require("node:fs");',
+    'const args = process.argv.slice(2);',
+    'if (args[0] !== "-c" || !args[1].includes("resolve_remote_source_identity")',
+    '    || args.at(-1) !== "fixture-station") process.exit(24);',
+    invalid ? 'process.stdout.write("invalid identity\\n");'
+      : `process.stdout.write(fs.readFileSync(${JSON.stringify(state)}, "utf8"));`,
+    '',
+  ].join('\n'), { mode: 0o755 });
+  return { ...environment, PT_ACCEPTANCE_PYTHON: python };
+}
+
 function git(root, ...args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 }
@@ -153,7 +174,10 @@ async function startHealthServer(
     server.once('error', reject);
     server.listen(port, '127.0.0.1', resolve);
   });
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  t.after(() => new Promise((resolve) => {
+    server.closeAllConnections();
+    server.close(resolve);
+  }));
   const address = server.address();
   assert.ok(address && typeof address === 'object');
   return address.port;
@@ -176,7 +200,7 @@ test(
   { skip: process.platform === 'win32' },
   async (t) => {
     const root = temporaryRoot(t);
-    const environment = machineEnvironment(t, root);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root));
     const port = await startHealthServer(
       t,
       0,
@@ -211,7 +235,7 @@ test(
   { skip: process.platform === 'win32' },
   async (t) => {
     const root = temporaryRoot(t);
-    const environment = machineEnvironment(t, root);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root));
     const port = await startHealthServer(t, 0, () => true, git(root, 'rev-parse', 'HEAD'));
     const profilePath = writeProfile(root, 'remote-test', 'remote', port);
     writeRemoteBridge(root, [
@@ -232,8 +256,10 @@ test(
   { skip: process.platform === 'win32' },
   async (t) => {
     const root = temporaryRoot(t);
-    const environment = machineEnvironment(t, root);
     const productCommit = 'a'.repeat(40);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root), {
+      commit: productCommit,
+    });
     const port = await startHealthServer(
       t,
       0,
@@ -279,6 +305,7 @@ test(
     git(root, 'add', 'source-update.txt');
     git(root, 'commit', '-m', 'test: advance source after registration');
     const currentCommit = git(root, 'rev-parse', 'HEAD');
+    const remoteEnvironment = remoteSourceEnvironment(root, environment);
     const port = await startHealthServer(
       t,
       0,
@@ -297,7 +324,7 @@ test(
     );
 
     const result = await startStation(root, {
-      ...environment,
+      ...remoteEnvironment,
       PT_DEV_PROFILE_FILE: profilePath,
     });
 
@@ -313,7 +340,7 @@ test(
   async (t) => {
     const root = temporaryRoot(t);
     const markerPath = path.join(root, 'remote-lease-inherited');
-    const environment = machineEnvironment(t, root);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root));
     const port = await startHealthServer(
       t,
       0,
@@ -346,6 +373,92 @@ test(
       fs.readFileSync(markerPath, 'utf8'),
       'inherited\n',
     );
+  },
+);
+
+test(
+  'remote start repairs a stale checkout even when the live Station matches',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = temporaryRoot(t);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root), {
+      commit: 'a'.repeat(40),
+    });
+    const currentCommit = git(root, 'rev-parse', 'HEAD');
+    const port = await startHealthServer(t, 0, () => true, currentCommit);
+    const profilePath = writeProfile(root, 'remote-checkout', 'remote', port);
+    writeRemoteBridge(root, [
+      '#!/usr/bin/env bash',
+      'set -euo pipefail',
+      `printf '%s\\n' '${JSON.stringify([currentCommit, 'clean', 'b'.repeat(64)])}' > "$PWD/remote-source.json"`,
+      'printf "repaired\\n" > "$PWD/remote-bridge-ran"',
+      '',
+    ].join('\n'));
+    const result = await startStation(root, {
+      ...environment, PT_DEV_PROFILE_FILE: profilePath,
+    });
+    assert.equal(result.deployed, true);
+    assert.equal(result.deploymentSource.commit, currentCommit);
+    assert.equal(result.deploymentSource.workspaceDigest, 'clean');
+    assert.equal(fs.readFileSync(path.join(root, 'remote-bridge-ran'), 'utf8'), 'repaired\n');
+  },
+);
+
+test(
+  'remote start refuses a dirty checkout before invoking the bridge',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = temporaryRoot(t);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root), {
+      workspaceDigest: 'dirty',
+    });
+    const port = await startHealthServer(t, 0, () => true, git(root, 'rev-parse', 'HEAD'));
+    const profilePath = writeProfile(root, 'remote-dirty', 'remote', port);
+    writeRemoteBridge(root, '#!/usr/bin/env bash\ntouch "$PWD/remote-bridge-ran"\n');
+    await assert.rejects(startStation(root, {
+      ...environment, PT_DEV_PROFILE_FILE: profilePath,
+    }), (error) => error instanceof DevctlError
+      && error.code === ERROR_CODES.REMOTE_SOURCE_DIRTY);
+    assert.equal(fs.existsSync(path.join(root, 'remote-bridge-ran')), false);
+  },
+);
+
+test(
+  'remote start cannot reuse an unreadable checkout identity',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = temporaryRoot(t);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root), {
+      invalid: true,
+    });
+    const port = await startHealthServer(t, 0, () => true, git(root, 'rev-parse', 'HEAD'));
+    const profilePath = writeProfile(root, 'remote-unreadable', 'remote', port);
+    writeRemoteBridge(root, '#!/usr/bin/env bash\ntouch "$PWD/remote-bridge-ran"\n');
+    await assert.rejects(startStation(root, {
+      ...environment, PT_DEV_PROFILE_FILE: profilePath,
+    }), (error) => error instanceof DevctlError
+      && error.code === ERROR_CODES.CHECK_FAILED);
+    assert.equal(fs.existsSync(path.join(root, 'remote-bridge-ran')), false);
+  },
+);
+
+test(
+  'remote start rejects checkout drift after a successful deployment bridge',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const root = temporaryRoot(t);
+    const environment = remoteSourceEnvironment(root, machineEnvironment(t, root), {
+      commit: 'a'.repeat(40),
+    });
+    const port = await startHealthServer(t, 0, () => true, git(root, 'rev-parse', 'HEAD'));
+    const profilePath = writeProfile(root, 'remote-post-deploy', 'remote', port);
+    writeRemoteBridge(root, '#!/usr/bin/env bash\ntouch "$PWD/remote-bridge-ran"\n');
+    await assert.rejects(startStation(root, {
+      ...environment, PT_DEV_PROFILE_FILE: profilePath,
+    }), (error) => error instanceof DevctlError
+      && error.code === ERROR_CODES.REMOTE_SOURCE_MISMATCH
+      && error.details.deploymentCommit === 'a'.repeat(40));
+    assert.equal(fs.existsSync(path.join(root, 'remote-bridge-ran')), true);
   },
 );
 

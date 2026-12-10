@@ -422,7 +422,13 @@ Gate 子进程和 cleanup。上下文退出恢复原值，子进程只借用、�
 每次 SSH 命令先验证完整 host/user/port/known-host path/platform 目标和
 部署调用方显式绑定的 source lease resource。同一主机上的多个部署连接按
 目标与 resource 联合选择；无绑定、遗漏或重复匹配仍拒绝，命令守卫使用
-同一选择结果对应的 resource/owner，不按主机取第一条连接。
+同一选择结果对应的 resource/owner/deployPath，不按主机取第一条连接。
+resource 保留 reviewed Environment 的权限身份；实际互斥键由远端在当前
+SSH 用户的命名空间内解析 `home/deployPath` 的真实路径并摘要得到，不采用
+Environment 名。不同 Environment 或路径别名指向同一 checkout 时共用文件锁，
+不同 checkout 保持独立。普通、persistent、Windows 租约、源码同步和逐操作
+守卫共用 `core/lease.py` 的远端路径/锁协议；held 模式还核对原 resource 与
+owner，不能借用同目录另一个 Environment 的授权。
 随后检查私有 socket 权限和实际 master PID，再在同一远端调用内重查 source 文件锁
 确实被记录 owner 持有。主连接存活不能代替实际租约检查；远端租约提前释放
 时仍拒绝新操作。`ProxyCommand=false` 禁止 master 丢失后的隐式 TCP 重连。

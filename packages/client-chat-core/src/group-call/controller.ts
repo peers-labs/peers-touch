@@ -21,6 +21,7 @@ interface Attempt {
   setup?: Promise<void>;
   controls: Promise<void>;
   cleanup?: Promise<void>;
+  leaveRequested?: boolean;
 }
 
 export class GroupCallController {
@@ -64,8 +65,10 @@ export class GroupCallController {
   }
 
   async leaveGroupCall(): Promise<void> {
-    if (this.attempt) await this.finish(this.attempt);
-    else this.update(createIdleSnapshot());
+    if (this.attempt) {
+      this.attempt.leaveRequested = true;
+      await this.finish(this.attempt);
+    } else this.update(createIdleSnapshot());
   }
   setMicEnabled(enabled: boolean): Promise<void> {
     return this.control('microphone', enabled);
@@ -161,7 +164,7 @@ export class GroupCallController {
       if (this.attempt !== attempt) return;
       attempt.release();
       this.attempt = null;
-      this.update(errorCode ? {
+      this.update(errorCode && !attempt.leaveRequested ? {
         state: 'failed', errorCode, participants: [], activeSpeakerPtid: null,
         localMicEnabled: false, localCameraEnabled: false,
       } : createIdleSnapshot());

@@ -76,6 +76,13 @@ an approval that its manifest omitted. The full binding regression exposed
 AUTO defaults for the new Note and OSS mutations; the original manifest owner
 must apply their manual policy before those bindings are seeded. Existing
 user-disabled and tombstoned bindings remain authoritative.
+Changing a native tool description or schema must advance its authored manifest
+version. Startup must retain the previous immutable manifest and any existing
+actor/Agent/capability binding, including a user-created opaque binding ID.
+Looking only for the legacy importer's deterministic binding ID can create a
+second enabled grant beside a disabled or tombstoned original. Mobile must
+advertise the same authored version as Station and Desktop for each method it
+actually implements.
 
 File path strings can differ while identifying the same workspace target.
 Duplicate patch checks must compare normalized locators before the first write.
@@ -415,6 +422,10 @@ after a PREPARED interruption.
 
 - `python3 packages/agent-tool-contracts/generate.py --check` checks the
   Station projection against the only authored builtin asset.
+- Run `TestBuiltinClipboardBackfillKeepsOriginalManifestAndConfiguredBinding`
+  and Mobile `runtime::agent_capability::executor::tests`. Existing clipboard
+  databases must start repeatedly without changing old manifests, versions,
+  disabled policies or tombstones, or creating duplicate native grants.
 - From `apps/station`, run `go test ./app/subserver/agent/service -run
   'Test(Builtin|Plugin|Process|Terminal)'`; inspect immutable historical
   bindings, shared shell methods and original receipt preservation.

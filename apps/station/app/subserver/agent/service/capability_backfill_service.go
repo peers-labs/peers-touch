@@ -74,6 +74,7 @@ type capabilityBindingSeed struct {
 	enabled           bool
 	approvalPolicy    model.CapabilityApprovalPolicy
 	preservePolicy    bool
+	preserveExisting  bool
 	reconcileVersion  bool
 }
 
@@ -1068,6 +1069,8 @@ func bindingFromManifest(
 		capabilityVersion: manifest.GetVersion(),
 		enabled:           enabled,
 		approvalPolicy:    manifest.GetDefaultApprovalPolicy(),
+		preserveExisting: manifest.GetSourceKind() ==
+			model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE,
 		reconcileVersion: manifest.GetSourceKind() ==
 			model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_BUILTIN_TOOL,
 	}
@@ -1125,6 +1128,19 @@ func upsertBackfillBinding(
 		Revision:          1,
 		UpdatedAt:         now,
 	}
+	if seed.preserveExisting {
+		// User commands may have created a binding under a different ID.
+		// Include tombstones so legacy config cannot restore a removed grant.
+		var count int64
+		if err := tx.Model(&persistence.AgentCapabilityBinding{}).
+			Where("ptid = ? AND agent_id = ? AND capability_id = ?",
+				seed.ptid, seed.agentID, seed.capabilityID).Count(&count).Error; err != nil {
+			return false, err
+		}
+		if count != 0 {
+			return false, nil
+		}
+	}
 	result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(record)
 	if result.Error != nil {
 		return false, result.Error
@@ -1140,6 +1156,11 @@ func upsertBackfillBinding(
 		existing.AgentID != record.AgentID ||
 		existing.CapabilityID != record.CapabilityID {
 		return false, fmt.Errorf("binding identity conflict")
+	}
+	// Legacy config is not permission authority once a native binding exists.
+	// Keep its exact version, user policy, revision and tombstone unchanged.
+	if seed.preserveExisting {
+		return false, nil
 	}
 	if !seed.preservePolicy && (existing.Enabled != record.Enabled ||
 		existing.ApprovalPolicy != record.ApprovalPolicy) {

@@ -10560,6 +10560,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         context: EphemeralGateLaunchContext,
         *,
         execution_guard: Callable[[], float] | None = None,
+        client_roles: Mapping[str, str] | None = None,
     ) -> EphemeralCapabilityHandler:
         from tooling.acceptance.provisioners.mobile_social_identity import (
             CAPABILITY_ID,
@@ -10581,6 +10582,7 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
                 session_factory=transport_adapter,
                 station_url=service["endpoint"],
                 station_peer_id=service["runtimeIdentity"],
+                client_roles=client_roles,
             )
         context.register_capability(CAPABILITY_ID, handler)
         return handler

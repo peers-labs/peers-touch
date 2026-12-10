@@ -79,6 +79,10 @@ remote source lease 并重新执行健康、源码与协议 attestation；这避
 source-sync 重复取锁，也拒绝装备与验收间发生的部署竞态。
 Current-Profile Native 使用同一装备入口，健康检查必须在持续租约内执行；
 运行账号与客户端准备只能消费装备后的独立 attestation。
+`HomeStationProvisioner` 的普通 remote 路径也在健康检查前装备当前
+Profile 与源码。Agent scenario-control、receipt/context 和
+external-runtime/delete-scope 继续使用各自的部署入口，随后持租约
+复验；普通装备不能覆盖这些场景变体。
 装备子进程只承担普通 Station readiness/deploy，不继承父验收的环境 ID、
 运行 ID、Agent scenario control 或 external-runtime 参数。失败日志仍由
 父装备 Owner 使用原验收上下文发布，保留相同 run、原错误码与 ArtifactRef。
