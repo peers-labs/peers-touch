@@ -3,7 +3,6 @@ use super::types::{
     RecoveryAttachmentMetadata, RecoveryAuthorityHead, RecoveryConversationProjection,
     RecoveryMessageProjection, RecoveryMessageRedactionTombstone, RecoveryRetentionFloor,
     RecoveryTrustRecord, MESSAGING_RECOVERY_FORMAT_VERSION,
-    MESSAGING_RECOVERY_SUPPORTED_FORMAT_VERSIONS,
 };
 use crate::codec::private_content::validate_attachment_plaintext_metadata;
 use crate::proto::actor_ref;
@@ -33,7 +32,6 @@ pub trait RecoveryKdf: Send + Sync {
 #[derive(Serialize, Deserialize)]
 struct RecoveryRevisionEnvelope<P> {
     kdf: P,
-    #[serde(default = "initial_recovery_epoch")]
     recovery_epoch: u64,
     manifest: Vec<u8>,
 }
@@ -42,54 +40,16 @@ struct RecoveryRevisionEnvelope<P> {
 struct ActorIdentitySection {
     seed: [u8; 32],
     profile_version: u64,
-    #[serde(default = "initial_recovery_epoch")]
     recovery_epoch: u64,
 }
 
 #[derive(Deserialize, Zeroize, ZeroizeOnDrop)]
-struct MessageHistorySection<M: Zeroize = RecoveryMessageProjection> {
+struct MessageHistorySection {
     conversations: Vec<RecoveryConversationProjection>,
-    messages: Vec<M>,
+    messages: Vec<RecoveryMessageProjection>,
     retention_floors: Vec<RecoveryRetentionFloor>,
     authority_heads: Vec<RecoveryAuthorityHead>,
     redaction_tombstones: Vec<RecoveryMessageRedactionTombstone>,
-}
-
-#[derive(Deserialize, Zeroize, ZeroizeOnDrop)]
-#[serde(deny_unknown_fields)]
-struct RecoveryMessageProjectionV5 {
-    conversation_id: String,
-    event_id: String,
-    event_sequence: i64,
-    authority_event_hash: Vec<u8>,
-    message_id: String,
-    sender_ptid: String,
-    sender_device_id: String,
-    plaintext: String,
-    retracted: bool,
-    committed_at_unix_ms: i64,
-}
-
-impl From<RecoveryMessageProjectionV5> for RecoveryMessageProjection {
-    fn from(mut legacy: RecoveryMessageProjectionV5) -> Self {
-        Self {
-            conversation_id: std::mem::take(&mut legacy.conversation_id),
-            event_id: std::mem::take(&mut legacy.event_id),
-            event_sequence: legacy.event_sequence,
-            authority_event_hash: std::mem::take(&mut legacy.authority_event_hash),
-            message_id: std::mem::take(&mut legacy.message_id),
-            sender_ptid: std::mem::take(&mut legacy.sender_ptid),
-            sender_device_id: std::mem::take(&mut legacy.sender_device_id),
-            plaintext: std::mem::take(&mut legacy.plaintext),
-            // v5 never recorded these values. Do not infer them from text or heads.
-            reply_to_message_id: None,
-            thread_root_message_id: None,
-            edited_text: None,
-            edited_at_unix_ms: None,
-            retracted: legacy.retracted,
-            committed_at_unix_ms: legacy.committed_at_unix_ms,
-        }
-    }
 }
 
 #[derive(Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -258,7 +218,7 @@ pub fn decode_recovery_revision<K: RecoveryKdf>(
     let manifest = OpaqueRecoveryArchiveManifest::decode(envelope.manifest.as_slice())
         .map_err(|_| "messaging recovery manifest invalid")?;
     let manifest_ptid = recovery_manifest_ptid(&manifest)?.to_string();
-    if !MESSAGING_RECOVERY_SUPPORTED_FORMAT_VERSIONS.contains(&manifest.format_version)
+    if manifest.format_version != MESSAGING_RECOVERY_FORMAT_VERSION
         || manifest_ptid != expected_ptid
         || manifest.revision_id != expected_revision_id
         || manifest.archive_sha256.len() != 32
@@ -275,30 +235,11 @@ pub fn decode_recovery_revision<K: RecoveryKdf>(
     if identity.recovery_epoch != envelope.recovery_epoch {
         return Err("messaging recovery epoch binding is invalid".to_string());
     }
-    let mut history: MessageHistorySection = if manifest.format_version == 5 {
-        let mut legacy: MessageHistorySection<RecoveryMessageProjectionV5> =
-            decrypt_required_section(
-                &key,
-                &manifest,
-                OpaqueRecoveryArchiveSectionKind::MessageHistory,
-            )?;
-        MessageHistorySection {
-            conversations: std::mem::take(&mut legacy.conversations),
-            messages: std::mem::take(&mut legacy.messages)
-                .into_iter()
-                .map(RecoveryMessageProjection::from)
-                .collect(),
-            retention_floors: std::mem::take(&mut legacy.retention_floors),
-            authority_heads: std::mem::take(&mut legacy.authority_heads),
-            redaction_tombstones: std::mem::take(&mut legacy.redaction_tombstones),
-        }
-    } else {
-        decrypt_required_section(
-            &key,
-            &manifest,
-            OpaqueRecoveryArchiveSectionKind::MessageHistory,
-        )?
-    };
+    let mut history: MessageHistorySection = decrypt_required_section(
+        &key,
+        &manifest,
+        OpaqueRecoveryArchiveSectionKind::MessageHistory,
+    )?;
     let mut attachments: AttachmentSection = decrypt_required_section(
         &key,
         &manifest,
@@ -325,31 +266,18 @@ pub fn decode_recovery_revision<K: RecoveryKdf>(
     })
 }
 
-fn initial_recovery_epoch() -> u64 {
-    1
-}
-
-fn recovery_conversation_scope_valid(
-    conversation: &RecoveryConversationProjection,
-) -> bool {
+fn recovery_conversation_scope_valid(conversation: &RecoveryConversationProjection) -> bool {
     use crate::proto::chat::{ConversationKind, ConversationScopeKind};
 
     let kind = ConversationKind::try_from(conversation.kind).ok();
     let federation_empty = conversation.federation_id.trim().is_empty();
-    // Pre-v5 archives carry no scope discriminator: a Direct with an empty
-    // federation id is a Local conversation; everything else was Federation.
     let scope = match ConversationScopeKind::try_from(conversation.scope_kind) {
         Ok(ConversationScopeKind::Local) => ConversationScopeKind::Local,
         Ok(ConversationScopeKind::Federation) => ConversationScopeKind::Federation,
-        _ if kind == Some(ConversationKind::Direct) && federation_empty => {
-            ConversationScopeKind::Local
-        }
-        _ => ConversationScopeKind::Federation,
+        _ => return false,
     };
     match scope {
-        ConversationScopeKind::Local => {
-            kind == Some(ConversationKind::Direct) && federation_empty
-        }
+        ConversationScopeKind::Local => kind == Some(ConversationKind::Direct) && federation_empty,
         ConversationScopeKind::Federation => !federation_empty,
         ConversationScopeKind::Unspecified => false,
     }
@@ -821,7 +749,11 @@ mod tests {
         let mut envelope: RecoveryRevisionEnvelope<TestKdfParams> =
             serde_json::from_slice(&encoded.bytes).unwrap();
         let original = OpaqueRecoveryArchiveManifest::decode(envelope.manifest.as_slice()).unwrap();
-        let key = Zeroizing::new(TestKdf.derive_key(PHRASE.as_bytes(), &envelope.kdf).unwrap());
+        let key = Zeroizing::new(
+            TestKdf
+                .derive_key(PHRASE.as_bytes(), &envelope.kdf)
+                .unwrap(),
+        );
         let fixture = archive();
         let mut manifest = original.clone();
         manifest.format_version = format_version;
@@ -860,7 +792,7 @@ mod tests {
     }
 
     #[test]
-    fn supported_format_relabelling_fails_section_authentication() {
+    fn recovery_format_relabelling_cannot_authenticate_old_sections() {
         let encoded = encode_recovery_revision(
             &TestKdf,
             PHRASE,
@@ -871,20 +803,8 @@ mod tests {
             &archive(),
         )
         .unwrap();
-        let legacy = rewrite_fixture_history(&encoded, 5, |history| {
-            for message in history["messages"].as_array_mut().unwrap() {
-                let message = message.as_object_mut().unwrap();
-                for key in [
-                    "reply_to_message_id",
-                    "thread_root_message_id",
-                    "edited_text",
-                    "edited_at_unix_ms",
-                ] {
-                    message.remove(key);
-                }
-            }
-        });
-        for (source, other_version) in [(&encoded, 5), (&legacy, 6)] {
+        let old = rewrite_fixture_history(&encoded, 5, |_| {});
+        for (source, other_version) in [(&encoded, 5), (&old, 6)] {
             let mut envelope: RecoveryRevisionEnvelope<TestKdfParams> =
                 serde_json::from_slice(&source.bytes).unwrap();
             let mut manifest =
@@ -894,62 +814,28 @@ mod tests {
             envelope.manifest = manifest.encode_to_vec();
             let bytes = serde_json::to_vec(&envelope).unwrap();
             let hash = Sha256::digest(&bytes);
-            assert_eq!(
-                decode_recovery_revision(
-                    &TestKdf,
-                    PHRASE,
-                    "ptid:alice",
-                    "revision-1",
-                    &bytes,
-                    &hash,
-                )
-                .unwrap_err(),
-                "messaging recovery phrase or section integrity invalid"
-            );
+            assert!(decode_recovery_revision(
+                &TestKdf,
+                PHRASE,
+                "ptid:alice",
+                "revision-1",
+                &bytes,
+                &hash,
+            )
+            .is_err());
         }
-    }
-
-    #[test]
-    fn v5_archives_remain_readable_without_inventing_edit_or_reply_metadata() {
-        let expected = archive();
-        let encoded = encode_recovery_revision(
-            &TestKdf, PHRASE, "revision-1", "alice-device", 10, 7, &expected,
-        )
-        .unwrap();
-        assert_eq!(encoded.format_version, 6);
-        // Re-encrypt every section with the real v5 AAD and v5 message shape.
-        let legacy = rewrite_fixture_history(&encoded, 5, |history| {
-            for message in history["messages"].as_array_mut().unwrap() {
-                let message = message.as_object_mut().unwrap();
-                for key in [
-                    "reply_to_message_id",
-                    "thread_root_message_id",
-                    "edited_text",
-                    "edited_at_unix_ms",
-                ] {
-                    message.remove(key);
-                }
-            }
-        });
-        let decoded = decode_recovery_revision(
-            &TestKdf, PHRASE, "ptid:alice", "revision-1", &legacy.bytes, &legacy.sha256,
-        )
-        .unwrap();
-        assert_eq!(decoded.recovery_epoch, 7);
-        assert_eq!(decoded.archive, expected);
-
-        let ambiguous = rewrite_fixture_history(&encoded, 5, |_| {});
-        assert!(decode_recovery_revision(
-            &TestKdf, PHRASE, "ptid:alice", "revision-1",
-            &ambiguous.bytes, &ambiguous.sha256,
-        )
-        .is_err());
     }
 
     #[test]
     fn v6_requires_explicit_edit_and_reply_fields_and_rejects_unknown_formats() {
         let encoded = encode_recovery_revision(
-            &TestKdf, PHRASE, "revision-1", "alice-device", 10, 1, &archive(),
+            &TestKdf,
+            PHRASE,
+            "revision-1",
+            "alice-device",
+            10,
+            1,
+            &archive(),
         )
         .unwrap();
         for key in [
@@ -961,16 +847,28 @@ mod tests {
             let missing = rewrite_fixture_history(&encoded, 6, |history| {
                 history["messages"][0].as_object_mut().unwrap().remove(key);
             });
-            assert!(decode_recovery_revision(
-                &TestKdf, PHRASE, "ptid:alice", "revision-1", &missing.bytes, &missing.sha256,
-            )
-            .is_err(), "missing v6 field {key} was accepted");
+            assert!(
+                decode_recovery_revision(
+                    &TestKdf,
+                    PHRASE,
+                    "ptid:alice",
+                    "revision-1",
+                    &missing.bytes,
+                    &missing.sha256,
+                )
+                .is_err(),
+                "missing v6 field {key} was accepted"
+            );
         }
-        for version in [4, 7] {
+        for version in [0, 1, 2, 3, 4, 5, 7] {
             let unsupported = rewrite_fixture_history(&encoded, version, |_| {});
             assert!(decode_recovery_revision(
-                &TestKdf, PHRASE, "ptid:alice", "revision-1",
-                &unsupported.bytes, &unsupported.sha256,
+                &TestKdf,
+                PHRASE,
+                "ptid:alice",
+                "revision-1",
+                &unsupported.bytes,
+                &unsupported.sha256,
             )
             .is_err());
         }
@@ -1005,18 +903,18 @@ mod tests {
     #[test]
     fn local_direct_recovery_archive_allows_empty_federation() {
         let mut local = archive();
-        local.conversations[0].scope_kind =
-            crate::proto::chat::ConversationScopeKind::Local as i32;
+        local.conversations[0].scope_kind = crate::proto::chat::ConversationScopeKind::Local as i32;
         local.conversations[0].federation_id.clear();
         assert!(validate_archive(&local).is_ok());
 
-        // Legacy pre-v5 projection without scope_kind infers Local for a
-        // Direct with an empty federation id.
-        let mut legacy = serde_json::to_value(archive()).unwrap();
-        legacy["conversations"][0].as_object_mut().unwrap().remove("scope_kind");
-        legacy["conversations"][0]["federation_id"] = serde_json::json!("");
-        let legacy: MessagingRecoveryArchive = serde_json::from_value(legacy).unwrap();
-        assert!(validate_archive(&legacy).is_ok());
+        let mut missing_scope = serde_json::to_value(archive()).unwrap();
+        missing_scope["conversations"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("scope_kind");
+        assert!(serde_json::from_value::<MessagingRecoveryArchive>(missing_scope).is_err());
+        local.conversations[0].scope_kind = 0;
+        assert!(validate_archive(&local).is_err());
 
         // Local scope is restricted to Direct conversations.
         let mut group_local = archive();
@@ -1041,17 +939,30 @@ mod tests {
         conversation.scope_kind = ConversationScopeKind::Local as i32;
         conversation.federation_id.clear();
         conversation.member_ptids = vec!["ptid:alice".to_string()];
-        conversation.member_roles =
-            std::collections::BTreeMap::from([("ptid:alice".to_string(), MemberRole::Member as i32)]);
+        conversation.member_roles = std::collections::BTreeMap::from([(
+            "ptid:alice".to_string(),
+            MemberRole::Member as i32,
+        )]);
         expected.messages[0].sender_ptid = "ptid:alice".to_string();
         expected.messages[0].sender_device_id = "alice-device".to_string();
 
         let encoded = encode_recovery_revision(
-            &TestKdf, PHRASE, "saved-messages-1", "alice-device", 10, 1, &expected,
+            &TestKdf,
+            PHRASE,
+            "saved-messages-1",
+            "alice-device",
+            10,
+            1,
+            &expected,
         )
         .unwrap();
         let restored = decode_recovery_revision(
-            &TestKdf, PHRASE, "ptid:alice", "saved-messages-1", &encoded.bytes, &encoded.sha256,
+            &TestKdf,
+            PHRASE,
+            "ptid:alice",
+            "saved-messages-1",
+            &encoded.bytes,
+            &encoded.sha256,
         )
         .unwrap();
         assert_eq!(restored.archive, expected);
@@ -1126,14 +1037,16 @@ mod tests {
         edited.messages[0].edited_at_unix_ms = Some(20);
         edited.messages[0].plaintext.clear();
         edited.messages[0].retracted = true;
-        edited.redaction_tombstones.push(RecoveryMessageRedactionTombstone {
-            conversation_id: "conversation-1".into(),
-            message_id: "message-1".into(),
-            kind: "retracted".into(),
-            authority_sequence: 7,
-            authority_event_hash: vec![7; 32],
-            applied_at_unix_ms: 20,
-        });
+        edited
+            .redaction_tombstones
+            .push(RecoveryMessageRedactionTombstone {
+                conversation_id: "conversation-1".into(),
+                message_id: "message-1".into(),
+                kind: "retracted".into(),
+                authority_sequence: 7,
+                authority_event_hash: vec![7; 32],
+                applied_at_unix_ms: 20,
+            });
         assert!(validate_archive(&edited).is_err());
         edited.messages[0].edited_text = None;
         edited.messages[0].edited_at_unix_ms = None;

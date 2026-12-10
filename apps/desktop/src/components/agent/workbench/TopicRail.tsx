@@ -24,7 +24,6 @@ export function TopicRail({
   collapsed,
   fullWidth = false,
   onToggle,
-  onOpenProfile,
   onOpenChat,
 }: TopicRailProps) {
   const { t } = useTranslation('agent');
@@ -63,7 +62,6 @@ export function TopicRail({
           alignItems: 'center',
           gap: 4,
           padding: '12px 0 52px',
-          borderRight: `1px solid ${token.colorBorderSecondary}`,
           background: token.colorBgContainer,
           boxSizing: 'border-box',
         }}
@@ -101,7 +99,6 @@ export function TopicRail({
         minWidth: fullWidth ? 0 : 238,
         height: '100%',
         position: 'relative',
-        borderRight: `1px solid ${token.colorBorderSecondary}`,
         background: token.colorBgContainer,
         boxSizing: 'border-box',
         overflow: 'hidden',
@@ -109,7 +106,6 @@ export function TopicRail({
       }}
     >
       <AgentSidebar
-        onNavigateProfile={onOpenProfile}
         onNavigateChat={() => onOpenChat(selectedAgent)}
       />
       {!fullWidth && (

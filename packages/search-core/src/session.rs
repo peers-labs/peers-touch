@@ -26,6 +26,9 @@ use crate::runtime::{
 use crate::{CancelToken, SearchError};
 
 const MAX_SESSIONS: usize = 32;
+// Closed host composition: Messaging, private Social, public Social and Agent.
+// Per-source windows, total byte capacity and the shared deadline stay bounded.
+const MAX_SOURCES: usize = 4;
 const MAX_ITEMS: usize = 640;
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const SESSION_MS: u64 = 300_000;
@@ -375,7 +378,7 @@ impl<E: SearchExecutor> SearchRuntime<E> {
         &self,
         bindings: &[B],
     ) -> Result<SearchReadState, SearchError> {
-        if bindings.is_empty() || bindings.len() > 3 {
+        if bindings.is_empty() || bindings.len() > MAX_SOURCES {
             return Err(SearchError::Protocol);
         }
         let partition = bindings[0].partition();
@@ -432,7 +435,7 @@ impl<E: SearchExecutor> SearchRuntime<E> {
         let deadline = Instant::now() + READ_BUDGET;
         cancel.check()?;
         let mut input = normalize_intent(input)?;
-        if bindings.is_empty() || bindings.len() > 3 {
+        if bindings.is_empty() || bindings.len() > MAX_SOURCES {
             return Err(SearchError::Protocol);
         }
         let partition = bindings[0].partition();

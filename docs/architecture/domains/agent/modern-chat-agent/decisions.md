@@ -356,6 +356,16 @@ This preserves natural conversation order without an unbounded queue.
   interrupt command is accepted later.
 - Clients must render queue state.
 
+The approved Mobile C04 control refinement uses the same admission owner:
+full-snapshot edits and complete-ID reorder are CAS commands; pause lives on
+Conversation. Stop and run-now use a persisted barrier before the original
+Turn-first cancellation, followed by terminal readback and a one-use selected
+entry pin. Agent architecture review accepted this refinement against MCA-D06:
+no parallel executor, no client-assumed terminal state, no lock-order inversion,
+and original receipt recovery after restart. An in-memory pause or a second
+Mobile scheduler would lose cross-client ordering and was rejected. The cost
+is an additional durable pending state; worker failure leaves it visibly pending.
+
 ### Review Condition
 
 Revisit after receiver testing determines whether explicit interrupt should be
@@ -2291,3 +2301,128 @@ keeps deployments without a configured external runtime honest.
 Revisit when another adapter requires a non-CLI transport or when process-local
 sessions move to a remote runtime service. The Station binding, epoch,
 confirmation, idempotency, and cleanup semantics remain unchanged.
+
+## MCA-D30: Mobile Recovery Reads Original Agent Mutation Receipts
+
+**Status**: accepted by the Development Run's source-backed review, 2026-12-07.
+
+### Context
+
+The original admission owner stores the deterministic submit hash in Turn and
+queue records. Edit and control already store their hashes and responses in
+RevisionCommand; cancellation previously retained only a key on the queue row.
+The narrower Channel admission resolver cannot verify an entire Mobile intent.
+These are verified source facts; no native product Journey is implied.
+
+### Decision
+
+The generated AgentCommand wraps one original submit/edit/cancel/control and
+keeps its inner idempotency key. Lookup checks Conversation ownership first and
+compares the original inner hash, then returns the wrapper hash, exact command
+snapshot and original typed receipt. It does not dispatch or create another
+Station ledger. Cancellation adds its full receipt to the existing
+RevisionCommand transaction; replay precedes archive/lifecycle/CAS checks.
+
+The original encrypted Mobile command ledger adds one Agent oneof and native
+resolver. Unknown outcomes are read before an identical-byte retry, including a
+crash between draft persistence and native admission. Transport retries use the
+existing attempt/backoff bounds and expire after 24 hours; exhausted intent stays
+unresolved. A definite original rejection plus authoritative absence releases
+tracking while retaining the authored draft. Mutation commitment does not imply
+completion of a model Turn. Pending cancellation barriers remain tracked until
+their original worker returns APPLIED.
+
+Mobile has one serialized Agent checkpoint consumer. It applies the original
+readback and durable draft cleanup before acknowledgement; a failed projection
+remains replayable. Social selects only its own families. Queue edit commitment
+and restoration of its former pause policy are distinct local recovery facts.
+
+### Alternatives And Consequences
+
+A new Station command table would duplicate the original owners. Reconstructing
+another submission key would permit duplicate model/tool work. Recovering only
+by the Channel resolver would miss changed payloads and queue mutations.
+These alternatives are rejected.
+
+The retained complete request costs encrypted local storage within the existing
+256 KiB payload and 16 MiB partition bounds. An unavailable lookup deliberately
+keeps writes closed rather than inferring absence; a lost projection
+acknowledgement repeats readback without repeating mutation.
+
+### Evidence And Review Condition
+
+Focused source tests cover scope/hash refusal, rollback, archive replay, pending
+barrier restart, encrypted close/reopen, identical-byte retry, and independent
+Social checkpoint consumption. Android/iOS process death, actual model effects
+and cross-end contention still require the original source-bound Journeys.
+Revisit this contract when adding another original mutation family; it must
+have a full typed receipt/absence contract before becoming a ledger member.
+
+## MCA-D31: Clients Compose The Original Fenced Capability Owner
+
+**Status**: accepted by a separate findings-first, source-backed review in the
+Development Run, 2026-12-07. Native execution proof remains required.
+
+### Context
+
+Before this cut, `FencedExecutor`, its receipt ledger and resource registry
+lived in the Desktop application. Their protocol types and `ExecutionControl`
+referred to that application's generated Agent types and shell module. Mobile already has
+authenticated native session, media picker, private file staging and output
+adapters. These are verified source facts. A picker invocation does not create
+an Agent approval, capability lease or prepared execution claim.
+
+### Decision
+
+`packages/client-capability-core` owns the shared Rust Agent proto projection
+and the original dispatch control, fence, receipt and resource algorithms.
+Desktop and Mobile compose this owner through host adapters; neither imports
+the other's application startup layer. The shared package generates the current
+Agent package from `model/domain/agent`, using the existing Messaging Actor
+projection for `ActorRef`. Applications no longer generate an independent
+Agent Rust package. Other business protocol projections retain their owners.
+
+The original dispatch control retains one immutable monotonic deadline,
+cancellation observation and original-receipt check. It cannot mint permissions,
+retarget an envelope or reopen an expired dispatch. The original ledger and
+resource registry retain their schemas and actor/device partitions. A host
+provides an encrypted database connection factory and secure signing context;
+the shared owner does not select profiles, store keys, log in, launch a worker
+or choose an execution device.
+
+Station remains the only capability-session, manifest/binding, lease, approval,
+claim and continuation authority. Each host advertises only its implemented
+methods and current device permissions. Mobile device methods use the original
+OS adapters after the exact approved claim passes the shared fence. UI picker,
+OS permission and Agent approval remain distinct. Cancellation, backgrounding
+and account teardown retire admission before any late callback can publish.
+
+### Alternatives And Consequences
+
+A Mobile copy of the fence or ledger would create two security and recovery
+implementations. Importing Desktop startup would couple Mobile to shell,
+Browser, plugin and desktop storage assumptions. Both are rejected. Shared
+source inclusion without a package boundary would leave host dependencies
+implicit and is also rejected.
+
+The shared protocol projection adds one dependency to both native builds.
+Desktop shell and resource integration tests stay in the Desktop host, while
+portable fence and storage tests run against the shared owner. Host encryption
+and OS lifecycle tests are still platform-specific. The extraction does not
+make an unimplemented method ready or remove an existing readiness gate.
+
+### Review And Evidence
+
+Review checked the actual type dependency, original deadline and receipt
+contracts, independent resource storage, host lifecycle and absence of another
+Station API or permission owner. The internally complete cuts are protocol and
+dispatch control, then fence and durable resources, then one original native
+device operation. Each cut removes its old implementation and migrates all
+consumers before source verification.
+
+Required evidence includes unchanged Desktop process cancellation and retained
+output tests, identical persisted receipt recovery, unavailable/expired/revoked
+Mobile dispatch refusal, account teardown during an OS callback and real
+Android/iOS original operations. Revisit if a host cannot supply the existing
+encrypted storage or secure device-signing contract; do not add a plaintext
+fallback or a second trust root.

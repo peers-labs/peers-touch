@@ -114,8 +114,10 @@ type CompleteUploadRequest struct {
 // size class, and switching between them is per-request, not
 // per-server.
 type FileService interface {
+	ExecuteFileCommand(context.Context, string, FileCommandRequest) (*ossmodel.FileMeta, error)
 	SaveFile(ctx context.Context, attr UploadAttribution, file multipart.File, header *multipart.FileHeader) (*ossmodel.FileMeta, error)
 	GetFileMeta(ctx context.Context, key string) (*ossmodel.FileMeta, error)
+	GetOwnedFileMeta(ctx context.Context, ownerPTID, key string) (*ossmodel.FileMeta, error)
 	ReadOwnedFile(ctx context.Context, ownerActorID, key string, maxBytes uint64) (*ossmodel.FileMeta, []byte, error)
 	OpenOwnedFile(ctx context.Context, ownerActorID, key string, maxBytes uint64) (*ossmodel.FileMeta, io.ReadCloser, error)
 	ReadOwnedFileRange(ctx context.Context, ownerActorID, key string, offset, maxBytes uint64) (*ossmodel.FileMeta, []byte, error)
@@ -342,13 +344,14 @@ var (
 // Optional: `Strategy` (defaults to random), `Clock` (defaults to
 // time.Now), `MimeBlocklist` (empty disables the gate).
 type Config struct {
-	Files       ossrepo.FileRepository
-	Buckets     ossrepo.BucketRepository
-	Blobs       ossrepo.BlobRepository
-	Meta        ossrepo.MetaRepository
-	Backend     storage.Backend
-	BackendName string
-	Strategy    KeyStrategy
+	SoftDeleteGrace time.Duration
+	Files           ossrepo.FileRepository
+	Buckets         ossrepo.BucketRepository
+	Blobs           ossrepo.BlobRepository
+	Meta            ossrepo.MetaRepository
+	Backend         storage.Backend
+	BackendName     string
+	Strategy        KeyStrategy
 
 	// MimeBlocklist is the same prefix list the OSS subserver
 	// publishes via `Options.MimeBlocklist`. Compared against the
@@ -363,13 +366,14 @@ type Config struct {
 }
 
 type fileService struct {
-	repo        ossrepo.FileRepository
-	buckets     ossrepo.BucketRepository
-	blobs       ossrepo.BlobRepository
-	meta        ossrepo.MetaRepository
-	backend     storage.Backend
-	backendName string
-	strategy    KeyStrategy
+	softDeleteGrace time.Duration
+	repo            ossrepo.FileRepository
+	buckets         ossrepo.BucketRepository
+	blobs           ossrepo.BlobRepository
+	meta            ossrepo.MetaRepository
+	backend         storage.Backend
+	backendName     string
+	strategy        KeyStrategy
 
 	mimeBlocklist []string
 	clock         func() time.Time
@@ -394,15 +398,16 @@ func NewFileService(cfg Config) FileService {
 		cfg.Clock = time.Now
 	}
 	return &fileService{
-		repo:          cfg.Files,
-		buckets:       cfg.Buckets,
-		blobs:         cfg.Blobs,
-		meta:          cfg.Meta,
-		backend:       cfg.Backend,
-		backendName:   cfg.BackendName,
-		strategy:      cfg.Strategy,
-		mimeBlocklist: normaliseMimeBlocklist(cfg.MimeBlocklist),
-		clock:         cfg.Clock,
+		softDeleteGrace: cfg.SoftDeleteGrace,
+		repo:            cfg.Files,
+		buckets:         cfg.Buckets,
+		blobs:           cfg.Blobs,
+		meta:            cfg.Meta,
+		backend:         cfg.Backend,
+		backendName:     cfg.BackendName,
+		strategy:        cfg.Strategy,
+		mimeBlocklist:   normaliseMimeBlocklist(cfg.MimeBlocklist),
+		clock:           cfg.Clock,
 	}
 }
 
@@ -1136,6 +1141,9 @@ func (s *fileService) DeleteFile(ctx context.Context, ownerPTID, key string) (*D
 	// Best-effort accounting. Drift here is benign — the bucket
 	// reconciler and BlobGC each have their own ground truth.
 	if uerr := s.buckets.AddUsage(ctx, row.BucketID, -row.Size); uerr != nil {
+		if ossrepo.FileCommandInProgress(ctx) {
+			return nil, uerr
+		}
 		// Swallowed deliberately: the row IS deleted; the
 		// reconciler will fix usage drift on the next sweep.
 		_ = uerr
@@ -1144,7 +1152,10 @@ func (s *fileService) DeleteFile(ctx context.Context, ownerPTID, key string) (*D
 		// Release does not delete the physical blob — that is
 		// BlobGC's job after the grace window. We only decrement
 		// the refcount here.
-		_, _, _ = s.blobs.Release(ctx, s.backendName, row.Key)
+		_, _, releaseErr := s.blobs.Release(ctx, s.backendName, row.Key)
+		if releaseErr != nil && ossrepo.FileCommandInProgress(ctx) {
+			return nil, releaseErr
+		}
 	}
 
 	// Reflect the post-delete state without an extra read by
@@ -1152,6 +1163,7 @@ func (s *fileService) DeleteFile(ctx context.Context, ownerPTID, key string) (*D
 	deletedAt := now
 	row.DeletedAt = &deletedAt
 	row.UpdatedAt = now
+	row.Revision++
 	return &DeleteResult{Meta: row}, nil
 }
 
@@ -1224,6 +1236,7 @@ func (s *fileService) RestoreFile(ctx context.Context, ownerPTID, key string, gr
 		row.DeletedAt = nil
 		row.ExpiresAt = expiry
 		row.UpdatedAt = now
+		row.Revision++
 		return &RestoreResult{Meta: row}, nil
 	}
 	return &RestoreResult{Meta: out}, nil
@@ -1335,6 +1348,9 @@ func (s *fileService) PatchFile(ctx context.Context, ownerPTID, key string, req 
 		// dashboard can manually re-roll. We swallow into a log
 		// so the user-facing mutate stays atomic.
 		v, verr := s.meta.SetCapabilityVersion(ctx, s.clock())
+		if verr != nil && ossrepo.FileCommandInProgress(ctx) {
+			return nil, verr
+		}
 		if verr == nil {
 			capabilityVersion = v
 		}
@@ -1405,6 +1421,7 @@ func (s *fileService) PatchFile(ctx context.Context, ownerPTID, key string, req 
 		row.ExpiresAt = patch.ExpiresAt
 	}
 	row.UpdatedAt = now
+	row.Revision++
 
 	return &PatchResult{
 		Meta:                row,

@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::tools::shell_process::ExecutionControl;
+use client_capability_core::control::ExecutionControl;
 use crate::model::agent::ClientCapabilityRequest;
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicU64, Ordering};

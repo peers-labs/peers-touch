@@ -5,11 +5,14 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping
 from typing import Any, TypeVar
+from contextlib import AbstractContextManager
 
-from tooling.acceptance.core import AcceptanceGate, GateError
+from tooling.acceptance.core import AcceptanceGate, DriverError, GateError
 from tooling.acceptance.gates.chat.mixed_native_runtime import MixedNativeRuntime
 from tooling.acceptance.gates.chat.native_support import cleanup_preserving_primary_failure
 from tooling.acceptance.gates.mobile.simulator_runtime_binding import MobileSimulatorRuntimeBinding
+from tooling.acceptance.gates.mobile.draft_restore import DraftRestoration
+from tooling.acceptance.drivers.dom import DOMObservation, DOM_SET_VALUE
 
 
 _DESKTOP_COMPOSER = '[data-pt-text-input="chat-composer"]'
@@ -33,14 +36,24 @@ def _attribute(name: str, value: str) -> str:
 
 
 def _exercise_typing(
-    *, write: Callable[[str], None], receiver_typing: Callable[[], bool],
+    *, write: Callable[[str], None], observe: Callable[[], AbstractContextManager[Any]],
     wait: Callable[[Callable[[], bool], str], bool], text: str, direction: str,
-) -> None:
-    wait(lambda: not receiver_typing(), f"{direction} typing baseline")
-    write(f"draft-{text}")
-    wait(receiver_typing, f"{direction} visible typing")
-    write("")
-    wait(lambda: not receiver_typing(), f"{direction} visible typing clear")
+) -> dict[str, Any]:
+    # Arm in the receiver's document before input. A later RPC cannot miss a
+    # rendered pulse or reinterpret a stale positive as this sender's typing.
+    with observe() as observation:
+        write(f"draft-{text}")
+        wait(
+            lambda: observation.read()["matchedAtMs"] is not None,
+            f"{direction} visible typing",
+        )
+        write("")
+        wait(
+            lambda: (state := observation.read())["clearedAtMs"] is not None
+            and state["visible"] is False,
+            f"{direction} visible typing clear",
+        )
+        return observation.read()
 
 
 class MobileChatSurface:
@@ -67,6 +80,7 @@ class MobileChatSurface:
         )
 
     def open(self, conversation_id: str, kind: str) -> None:
+        self.draft_restoration().restore_visible()
         if self.visible(_MOBILE_THREAD):
             self.click(f"{_MOBILE_THREAD} .chat-thread-header > button:first-child")
         else:
@@ -94,8 +108,19 @@ class MobileChatSurface:
     def send(self) -> None:
         self.click(_MOBILE_SEND)
 
-    def typing(self) -> bool:
-        return any(self.visible(_MOBILE_TYPING, text) for text in ("Typing...", "正在输入..."))
+    def observe_typing(self) -> AbstractContextManager[Any]:
+        return self.binding.observe_rendered_state(
+            self.client_id, _MOBILE_TYPING, ["Typing...", "正在输入..."], self.timeout,
+        )
+
+    def draft_restoration(self) -> DraftRestoration:
+        return DraftRestoration(
+            wait=self.wait, visible=self.visible, click=self.click,
+            absent=lambda selector: self.binding.semantic_observe(
+                self.client_id, selector,
+            )["found"] is False,
+            call_action=lambda action: self.runtime.call_action(self.client_id, action),
+        )
 
     def wait_message(self, message_id: str, text: str, *, own: bool) -> None:
         row = self.message_row(message_id, own=own)
@@ -172,32 +197,19 @@ class MixedNativeText:
         if client_id == self.mobile_id:
             self.mobile.write(text)
             return
-        composer = self.desktop.find_element(_DESKTOP_COMPOSER)
-        if not composer.is_displayed():
-            raise GateError("Desktop composer is hidden")
         actual = self.desktop.execute_script(
-            """
-const [input, text] = arguments;
-input.focus();
-const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-setter.call(input, text);
-input.dispatchEvent(new InputEvent('input', {
-  bubbles: true, data: text, inputType: text ? 'insertText' : 'deleteContentBackward',
-}));
-return input.value;
-""",
-            composer, text,
+            DOM_SET_VALUE, _DESKTOP_COMPOSER, text,
         )
-        if actual != text:
+        if not isinstance(actual, dict) or not _is_visible(actual, "updated"):
             raise GateError("Desktop composer did not accept typed text")
 
-    def _typing(self, client_id: str) -> bool:
+    def _observe_typing(self, client_id: str) -> AbstractContextManager[Any]:
         if client_id == self.desktop_id:
-            return any(
-                item.is_displayed()
-                for item in self.desktop.find_elements('[data-chat-typing-indicator="active"]')
+            return DOMObservation(
+                self.desktop, '[data-chat-typing-indicator="active"]',
+                None, self.timeout,
             )
-        return self.mobile.typing()
+        return self.mobile.observe_typing()
 
     def _desktop_message_id(self, conversation_id: str, text: str, *, own: bool) -> str:
         pane = _attribute("data-chat-conversation-pane", conversation_id)
@@ -302,12 +314,12 @@ return Array.from(document.querySelectorAll(pane + ' [data-message-ulid]'))
         ):
             text = f"{sample}-{kind}-{direction}"
             try:
-                _exercise_typing(
+                typing_observation = _exercise_typing(
                     write=lambda value: self._write(sender, value),
-                    receiver_typing=lambda: self._typing(receiver),
+                    observe=lambda: self._observe_typing(receiver),
                     wait=self._wait, text=text, direction=direction,
                 )
-            except GateError:
+            except (GateError, DriverError):
                 self._capture_failed_exchange(conversation_id, None, kind, direction, sample)
                 raise
             if sender == self.desktop_id:
@@ -352,6 +364,7 @@ return Array.from(document.querySelectorAll(pane + ' [data-message-ulid]'))
                 "messageId": message_id, "plaintext": text,
                 "sender": sender, "receiver": receiver,
                 "desktopAndMobileVisible": True, "typingCleared": True,
+                "typingObservation": typing_observation,
                 "mobileCapture": self.mobile.capture(capture_id),
                 **({"senderReceipt": "read"} if kind == "direct" else {}),
             }
@@ -446,8 +459,8 @@ def exchange_mobile_pair_text(
     for direction, sender, receiver in (("forward", first, second), ("reverse", second, first)):
         capture_id = f"{sample}-{kind}-{direction}"
         text = f"mobile-{capture_id}"
-        _exercise_typing(
-            write=sender.write, receiver_typing=receiver.typing,
+        typing_observation = _exercise_typing(
+            write=sender.write, observe=receiver.observe_typing,
             wait=receiver.wait, text=text, direction=direction,
         )
         sender.write(text)
@@ -478,6 +491,7 @@ def exchange_mobile_pair_text(
             "sender": sender.client_id, "receiver": receiver.client_id,
             "messageId": message_id, "plaintext": text,
             "typingCleared": True,
+            "typingObservation": typing_observation,
             "senderCapture": sender.capture(capture_id),
             "receiverCapture": receiver.capture(capture_id),
             **({"senderReceipt": "read"} if kind == "direct" else {}),

@@ -2219,7 +2219,7 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
 
 .sc-queue {
   width: 100%;
-  max-height: 132px;
+  max-height: 240px;
   overflow-y: auto;
   margin-bottom: 8px;
   padding: 8px 10px;
@@ -2231,6 +2231,39 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   flex-direction: column;
   gap: 6px;
 }
+.sc-queue__head {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 2px 0 4px;
+  background: var(--pt-subtle);
+}
+.sc-queue__controls { display: inline-flex; align-items: center; gap: 4px; }
+.sc-queue__control.pt-button {
+  min-height: 24px;
+  padding-inline: 6px;
+  font-size: 11px;
+}
+.sc-queue__control--danger { color: var(--pt-danger, #c0392b); }
+.sc-queue__confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--pt-border);
+  border-radius: var(--pt-radius-sm, 8px);
+  background: var(--pt-raised);
+  font-size: 12px;
+  color: var(--pt-text);
+}
+.sc-queue__confirm > span { flex: 1 1 200px; min-width: 0; }
+.sc-queue__order { display: inline-flex; align-items: center; gap: 0; }
 .sc-queue__title { display: inline-flex; align-items: center; gap: 6px; color: var(--pt-secondary); font-size: 12px; font-weight: 600; }
 .sc-queue__entry { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .sc-queue__position {
@@ -2255,6 +2288,18 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   min-width: 24px;
   height: 24px;
   padding: 0;
+}
+
+/* Contextual "adjust the running task" affordance: a quiet but delineated
+   capsule so it reads as an active-turn action rather than a stray text link. */
+.sc-direction-adjust.pt-button {
+  flex: 0 0 auto;
+  border: 1px solid var(--pt-border);
+  background: var(--pt-subtle);
+  font-weight: 600;
+}
+.sc-direction-adjust.pt-button:hover:not(:disabled) {
+  background: var(--pt-raised);
 }
 
 /* ── Group call surface ─────────────────────────────────────────────────── */
@@ -2300,6 +2345,7 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
 .sc-gcall__heading { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sc-gcall__heading strong { font-size: 13px; color: var(--pt-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-gcall__heading span { font-size: 11px; color: var(--pt-muted); }
+.sc-gcall__error { margin: -2px 0 8px; font-size: 11px; line-height: 1.45; color: var(--pt-danger); }
 .sc-gcall__display-toggle { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .sc-gcall__badges { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .sc-gcall__badge { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }

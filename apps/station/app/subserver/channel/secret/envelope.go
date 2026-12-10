@@ -55,6 +55,8 @@ const (
 	PurposeChannelRequesterOAuth Purpose = "channel_requester_oauth"
 	// PurposeAgentRuntime covers external CLI/agent provider credentials (codex/traex).
 	PurposeAgentRuntime Purpose = "agent_runtime"
+	// PurposePluginEnrollment covers managed Provider plugin enrollment tokens.
+	PurposePluginEnrollment Purpose = "plugin_enrollment"
 )
 
 var (

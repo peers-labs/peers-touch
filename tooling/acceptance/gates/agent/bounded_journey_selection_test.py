@@ -64,7 +64,7 @@ ADDITIONAL_SOURCES = {
         "store/taskArtifacts.ts",
     ],
     "agent-workspace-order-native-e2e": [
-        "store/streaming/orderedTurnReading.ts",
+        "packages/client-chat-core/src/orderedTurnReading.ts",
         "components/messages/TurnOrderedReading.tsx",
     ],
     "agent-clarification-restore-native-e2e": ["service/tool_dispatch_service.go"],
@@ -257,7 +257,7 @@ def entrypoint_test(gate: str, path: str):
 
 for _gate, _paths in ADDITIONAL_SOURCES.items():
     for _index, _path in enumerate(_paths):
-        _source = _path if _path.startswith(("apps/", "model/")) else source_path(_path)
+        _source = _path if _path.startswith(("apps/", "model/", "packages/")) else source_path(_path)
         _name = "test_entrypoint_" + _gate.replace("-", "_") + f"_{_index}"
         setattr(BoundedJourneySelectionTest, _name, entrypoint_test(_gate, _source))
 

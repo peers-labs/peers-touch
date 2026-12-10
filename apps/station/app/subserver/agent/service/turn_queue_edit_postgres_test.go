@@ -6,7 +6,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
@@ -15,7 +14,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestPostgresQueueRejectionSettlesBoundTurn(t *testing.T) {
+func TestPostgresQueueRejectionRetainsPausedInput(t *testing.T) {
 	for _, message := range []string{
 		"queued device or workspace authority is unavailable",
 		strings.Repeat("工作区授权已撤回", 30),
@@ -55,10 +54,8 @@ func TestPostgresQueueRejectionSettlesBoundTurn(t *testing.T) {
 			if err := db.First(&turn, "id = ?", queued.GetTurnId()).Error; err != nil {
 				t.Fatal(err)
 			}
-			if turn.Status != string(domain.TurnStatusCancelled) || turn.EndedAt == nil ||
-				turn.UserInput == nil || *turn.UserInput != input.GetUserInput() ||
-				!utf8.ValidString(turn.TerminalReason) || utf8.RuneCountInString(turn.TerminalReason) > 100 ||
-				!strings.HasPrefix(turn.TerminalReason, "queued turn rejected at admission: ") {
+			if turn.Status != string(domain.TurnStatusQueued) || turn.EndedAt != nil ||
+				turn.UserInput == nil || *turn.UserInput != input.GetUserInput() {
 				t.Fatalf("rejected Turn lost its original facts: %+v", turn)
 			}
 			var entry persistence.TurnQueueEntry
@@ -73,9 +70,9 @@ func TestPostgresQueueRejectionSettlesBoundTurn(t *testing.T) {
 			if err := db.Model(&persistence.TurnAttempt{}).Where("turn_id = ?", turn.ID).Count(&attempts).Error; err != nil {
 				t.Fatal(err)
 			}
-			if entry.Status != queueStatusCancelled || entry.CancelledAt == nil ||
-				conversation.QueuedTurnCount != 0 || attempts != 0 {
-				t.Fatalf("rejection left pending work or an attempt: entry=%+v count=%d attempts=%d",
+			if entry.Status != queueStatusPending || entry.CancelledAt != nil || entry.AdmissionErrorCode == "" ||
+				!conversation.QueuePaused || conversation.QueuedTurnCount != 1 || attempts != 0 {
+				t.Fatalf("rejection consumed input or made an attempt: entry=%+v count=%d attempts=%d",
 					entry, conversation.QueuedTurnCount, attempts)
 			}
 			if again, err := svc.AdmitNext(ctx, "ptid:actor-1", "conversation-1"); err != nil || again != nil {

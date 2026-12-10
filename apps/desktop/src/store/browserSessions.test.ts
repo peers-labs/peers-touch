@@ -1,16 +1,21 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const transport = vi.hoisted(() => ({
   browserStationCreate: vi.fn(), browserStationList: vi.fn(), browserStationReconcile: vi.fn(),
   browserStationUpdate: vi.fn(), browserWorkerList: vi.fn(), browserWorkerCreate: vi.fn(),
   browserWorkerInspect: vi.fn(), browserWorkerOpenTab: vi.fn(), browserWorkerCloseTab: vi.fn(),
   browserWorkerScreencastStop: vi.fn(), browserWorkerNavigate: vi.fn(), browserWorkerRemove: vi.fn(),
-  browserStationRemove: vi.fn(),
+  browserStationRemove: vi.fn(), browserWorkerControl: vi.fn(),
 }));
 const chat = vi.hoisted(() => ({ draftPromotions: {} as Record<string, string> }));
+const identity = vi.hoisted(() => ({
+  currentUser: { actorPtid: 'actor-a' }, stationPeerId: 'station-a', sessionEpoch: 1,
+}));
 const events = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>());
 vi.mock('../services/desktop_api', () => transport);
 vi.mock('./chat', () => ({ useChatStore: { getState: () => chat } }));
+vi.mock('./session', () => ({ useSessionStore: { getState: () => identity } }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 import { listen } from '@tauri-apps/api/event';
 import { useBrowserSessionsStore } from './browserSessions';
@@ -30,6 +35,10 @@ function deferred<T>() {
 describe('browser draft ownership and tab lifecycle', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    window.localStorage.clear();
+    identity.currentUser = { actorPtid: 'actor-a' };
+    identity.stationPeerId = 'station-a';
+    identity.sessionEpoch = 1;
     vi.mocked(listen).mockImplementation(async (name, handler) => {
       events.set(name, handler as (event: { payload: unknown }) => void);
       return () => {};
@@ -47,6 +56,7 @@ describe('browser draft ownership and tab lifecycle', () => {
     transport.browserWorkerRemove.mockResolvedValue(undefined);
     transport.browserStationRemove.mockResolvedValue(undefined);
   });
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it('retains hidden native page failures across tab selection and reconciles only recovered metadata', async () => {
     const hidden = { ...tab, tabId: 'tab-hidden' };
@@ -296,5 +306,194 @@ describe('browser draft ownership and tab lifecycle', () => {
     expect(creationError.failures).toContain(failure);
     expect(closeError.code).toBe('BROWSER_SESSION_CLEANUP_FAILED');
     expect(closeError.failures).toContain(creationError);
+  });
+
+  it('retains the original takeover version after Station commits but worker receipt is lost', async () => {
+    const handoff = {
+      requestId: 'question-a', turnId: 'turn-a', attemptId: 'attempt-a',
+      tabId: tab.tabId, origin: 'https://example.com', state: 'waiting' as const,
+    };
+    const worker = { ...live, leaseVersion: 0, handoffRequestId: handoff.requestId };
+    const waiting = { ...row, leaseVersion: 0, handoff,
+      lease: 'BROWSER_CONTROL_LEASE_AGENT' };
+    transport.browserWorkerList.mockResolvedValue([worker]);
+    transport.browserStationList.mockResolvedValue([waiting]);
+    await useBrowserSessionsStore.getState().initConversation('conv-a', 'device-a');
+    transport.browserWorkerControl.mockImplementationOnce(async () => {
+      transport.browserStationList.mockResolvedValue([{ ...waiting, leaseVersion: 1,
+        lease: 'BROWSER_CONTROL_LEASE_HUMAN', handoff: { ...handoff, state: 'human' },
+      }]);
+      throw new Error('committed response lost before worker confirmation');
+    });
+    await expect(useBrowserSessionsStore.getState().changeControl('conv-a', handoff.requestId, 'takeover'))
+      .rejects.toThrow('committed response lost');
+    // Reentry sees Station version one but the worker remains version zero.
+    // Exact recovery must retain the originally authorized expected version.
+    await useBrowserSessionsStore.getState().initConversation('conv-a', 'device-a');
+    transport.browserWorkerControl.mockRejectedValueOnce(new Error('recovery probe'));
+    await useBrowserSessionsStore.getState().changeControl('conv-a', handoff.requestId, 'takeover')
+      .catch(() => undefined);
+    expect(transport.browserWorkerControl).toHaveBeenCalledTimes(2);
+    expect(transport.browserWorkerControl.mock.calls[1][0].expectedLeaseVersion).toBe(0);
+    expect(transport.browserWorkerControl.mock.calls[1][0]).toMatchObject({
+      sessionId: live.sessionId, conversationId: 'conv-a',
+      requestId: handoff.requestId, tabId: tab.tabId, action: 'takeover',
+      expectedLeaseVersion: 0,
+    });
+  });
+
+  it('recovers replacement from the old source with both original clocks after the handoff moves', async () => {
+    const handoff = {
+      requestId: 'question-replace', turnId: 'turn-a', attemptId: 'attempt-a',
+      tabId: tab.tabId, origin: 'https://example.com', state: 'waiting' as const,
+    };
+    const replacementTab = { ...tab, tabId: 'replacement-tab' };
+    const replacementWorker = { ...live, sessionId: 'brows-replacement', tabs: [replacementTab],
+      leaseVersion: 9, handoffRequestId: '' };
+    const source = { ...row, leaseVersion: 2, handoff, lease: 'BROWSER_CONTROL_LEASE_AGENT' };
+    const target = { ...row, sessionId: replacementWorker.sessionId, tabs: [replacementTab],
+      leaseVersion: 9, lease: 'BROWSER_CONTROL_LEASE_AGENT' };
+    transport.browserWorkerList.mockResolvedValue([{ ...live, leaseVersion: 2 }, replacementWorker]);
+    transport.browserStationList.mockResolvedValue([source, target]);
+    await useBrowserSessionsStore.getState().initConversation('conv-a', 'device-a');
+    transport.browserWorkerControl.mockImplementationOnce(async () => {
+      transport.browserStationList.mockResolvedValue([
+        { ...source, handoff: undefined },
+        { ...target, leaseVersion: 10, lease: 'BROWSER_CONTROL_LEASE_HUMAN',
+          handoff: { ...handoff, tabId: replacementTab.tabId, state: 'human' } },
+      ]);
+      throw new Error('replacement committed, response lost');
+    });
+    const replacement = { sessionId: replacementWorker.sessionId, tabId: replacementTab.tabId };
+    await expect(useBrowserSessionsStore.getState().changeControl('conv-a', handoff.requestId, 'replace', replacement))
+      .rejects.toThrow('response lost');
+    await useBrowserSessionsStore.getState().initConversation('conv-a', 'device-a');
+    transport.browserWorkerControl.mockRejectedValueOnce(new Error('exact recovery probe'));
+    await useBrowserSessionsStore.getState().changeControl('conv-a', handoff.requestId, 'replace', replacement)
+      .catch(() => undefined);
+    expect(transport.browserWorkerControl).toHaveBeenCalledTimes(2);
+    for (const [input] of transport.browserWorkerControl.mock.calls) expect(input).toMatchObject({
+      sessionId: live.sessionId, conversationId: 'conv-a', requestId: handoff.requestId,
+      tabId: replacementTab.tabId, action: 'replace', expectedLeaseVersion: 2,
+      replacementSessionId: replacementWorker.sessionId, replacementExpectedLeaseVersion: 9,
+    });
+  });
+
+  it('refuses the first transfer when its exact intent cannot be durably written', async () => {
+    const handoff = {
+      requestId: 'question-quota', turnId: 'turn-a', attemptId: 'attempt-a',
+      tabId: tab.tabId, origin: 'https://example.com', state: 'waiting' as const,
+    };
+    useBrowserSessionsStore.setState({ sessionsByConversation: { 'conv-a': [{
+      ...view, conversationId: 'conv-a', handoff, leaseVersion: 0,
+    }] } });
+    transport.browserWorkerControl.mockResolvedValue({ ...live, leaseVersion: 1,
+      lease: 'human', handoffRequestId: handoff.requestId });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage quota unavailable'); });
+    await expect(useBrowserSessionsStore.getState().changeControl('conv-a', handoff.requestId, 'takeover'))
+      .rejects.toThrow('storage');
+    expect(transport.browserWorkerControl).not.toHaveBeenCalled();
+  });
+
+  it('restores the original replacement intent after renderer restart and epoch renewal', async () => {
+    const handoff = {
+      requestId: 'question-restart', turnId: 'turn-a', attemptId: 'attempt-a',
+      tabId: tab.tabId, origin: 'https://example.com', state: 'waiting' as const,
+    };
+    const replacementTab = { ...tab, tabId: 'restart-target-tab' };
+    const replacementWorker = {
+      ...live, sessionId: 'brows-restart-target', tabs: [replacementTab], leaseVersion: 9,
+    };
+    const source = {
+      ...row, leaseVersion: 2, handoff, lease: 'BROWSER_CONTROL_LEASE_AGENT',
+    };
+    const target = {
+      ...row, sessionId: replacementWorker.sessionId, tabs: [replacementTab],
+      leaseVersion: 9, lease: 'BROWSER_CONTROL_LEASE_AGENT',
+    };
+    transport.browserWorkerList.mockResolvedValue([{ ...live, leaseVersion: 2 }, replacementWorker]);
+    transport.browserStationList.mockResolvedValue([source, target]);
+    await useBrowserSessionsStore.getState().initConversation('conv-a', 'device-a');
+    transport.browserWorkerControl.mockImplementationOnce(async () => {
+      transport.browserStationList.mockResolvedValue([
+        { ...source, handoff: undefined },
+        { ...target, leaseVersion: 10, lease: 'BROWSER_CONTROL_LEASE_HUMAN',
+          handoff: { ...handoff, tabId: replacementTab.tabId, state: 'human' } },
+      ]);
+      throw new Error('replacement committed before renderer restart');
+    });
+    const replacement = { sessionId: replacementWorker.sessionId, tabId: replacementTab.tabId };
+    await expect(useBrowserSessionsStore.getState().changeControl(
+      'conv-a', handoff.requestId, 'replace', replacement,
+    )).rejects.toThrow('renderer restart');
+
+    // A new module has no volatile recovery map; the renewed epoch must not
+    // change the persisted actor/Station/device/request identity.
+    vi.resetModules();
+    identity.sessionEpoch += 1;
+    const { useBrowserSessionsStore: restored } = await import('./browserSessions');
+    await restored.getState().initConversation('conv-a', 'device-a');
+    transport.browserWorkerControl.mockRejectedValueOnce(new Error('restart recovery probe'));
+    await restored.getState().changeControl('conv-a', handoff.requestId, 'replace', replacement)
+      .catch(() => undefined);
+    expect(transport.browserWorkerControl).toHaveBeenCalledTimes(2);
+    expect(transport.browserWorkerControl.mock.calls[1][0]).toMatchObject({
+      sessionId: live.sessionId, conversationId: 'conv-a', requestId: handoff.requestId,
+      action: 'replace', tabId: replacementTab.tabId, expectedLeaseVersion: 2,
+      replacementSessionId: replacementWorker.sessionId, replacementExpectedLeaseVersion: 9,
+    });
+  });
+
+  it('fences a late worker result after epoch renewal for the same actor and Station', async () => {
+    const handoff = {
+      requestId: 'question-epoch', turnId: 'turn-a', attemptId: 'attempt-a',
+      tabId: tab.tabId, origin: 'https://example.com', state: 'waiting' as const,
+    };
+    useBrowserSessionsStore.setState({ sessionsByConversation: { 'conv-a': [{
+      ...view, conversationId: 'conv-a', handoff, leaseVersion: 0,
+    }] } });
+    const response = deferred<typeof live & { leaseVersion: number; handoffRequestId: string }>();
+    transport.browserWorkerControl.mockReturnValue(response.promise);
+    const transfer = useBrowserSessionsStore.getState().changeControl(
+      'conv-a', handoff.requestId, 'takeover',
+    ).catch(() => undefined);
+    await vi.waitFor(() => expect(transport.browserWorkerControl).toHaveBeenCalledTimes(1));
+    identity.sessionEpoch += 1;
+    useBrowserSessionsStore.setState({
+      sessionsByConversation: {}, activeSessionByConversation: {}, activeTabByConversation: {},
+    });
+    response.resolve({
+      ...live, leaseVersion: 1, lease: 'human', handoffRequestId: handoff.requestId,
+    });
+    await transfer;
+    expect(transport.browserStationList).not.toHaveBeenCalled();
+    expect(useBrowserSessionsStore.getState().sessionsByConversation['conv-a']).toBeUndefined();
+    expect(useBrowserSessionsStore.getState().activeSessionByConversation['conv-a']).toBeUndefined();
+  });
+
+  it('does not publish an old worker result into a replacement actor and Station', async () => {
+    const handoff = {
+      requestId: 'question-identity', turnId: 'turn-a', attemptId: 'attempt-a',
+      tabId: tab.tabId, origin: 'https://example.com', state: 'waiting' as const,
+    };
+    useBrowserSessionsStore.setState({ sessionsByConversation: { 'conv-a': [{
+      ...view, conversationId: 'conv-a', handoff, leaseVersion: 0,
+    }] } });
+    const response = deferred<typeof live & { leaseVersion: number; handoffRequestId: string }>();
+    transport.browserWorkerControl.mockReturnValue(response.promise);
+    const transfer = useBrowserSessionsStore.getState().changeControl('conv-a', handoff.requestId, 'takeover');
+    const outcome = transfer.catch(() => undefined);
+    await vi.waitFor(() => expect(transport.browserWorkerControl).toHaveBeenCalledTimes(1));
+    identity.currentUser = { actorPtid: 'actor-b' };
+    identity.stationPeerId = 'station-b';
+    identity.sessionEpoch = 2;
+    useBrowserSessionsStore.setState({
+      sessionsByConversation: {}, activeSessionByConversation: {}, activeTabByConversation: {},
+    });
+    response.resolve({ ...live, leaseVersion: 1, lease: 'human', handoffRequestId: handoff.requestId });
+    await outcome;
+    expect(useBrowserSessionsStore.getState().sessionsByConversation['conv-a']).toBeUndefined();
+    expect(useBrowserSessionsStore.getState().activeSessionByConversation['conv-a']).toBeUndefined();
+    expect(transport.browserStationList).not.toHaveBeenCalled();
   });
 });

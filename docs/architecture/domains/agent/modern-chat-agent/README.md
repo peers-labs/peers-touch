@@ -31,6 +31,11 @@ It defines:
   Desktop-local execution.
 - Architecture quality gates required before execution planning.
 
+Native clients compose the original Agent projection and dispatch control
+through `client-capability-core`. The portable execution/storage boundary is
+defined in [MCA-D31](./decisions.md#mca-d31-clients-compose-the-original-fenced-capability-owner);
+platform operation readiness still requires the original native evidence.
+
 It does not define:
 
 - Multi-Agent planning and collaboration, governed by

@@ -1794,7 +1794,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                         },
                     )
                     .collect(),
-                supported_wire_versions: vec![1],
+                supported_wire_versions: vec![messaging_core::crypto::double_ratchet::WIRE_VERSION],
             };
             match state.station.client().request_proto::<
                 model::key_exchange::UploadDirectKeyBundleRequest,
@@ -3859,6 +3859,17 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 &token,
             ))
         }
+        "agent_conversation_placement" => {
+            let input = match parse_args::<app_agent_turn::EncodedConversationPlacementRequest>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_agent_turn::agent_conversation_placement(state.station.client(), input, &token))
+        }
         "agent_conversation_archive" => {
             let input = match parse_args::<AgentConversationArchiveInput>(args) {
                 Ok(v) => v,
@@ -4211,6 +4222,21 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 None => return to_json(unauthorized_error()),
             };
             to_json(app_agent_turn::agent_turn_queue_edit(
+                state.station.client(),
+                input,
+                &token,
+            ))
+        }
+        "agent_turn_queue_control" => {
+            let input = match parse_args::<AgentTurnQueueControlInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_agent_turn::agent_turn_queue_control(
                 state.station.client(),
                 input,
                 &token,
@@ -7433,6 +7459,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                     })
                     .collect(),
                 observed_revision: input.observed_revision,
+                idempotency_key: String::new(),
             };
             match state.station.client().request_proto::<
                 model::notification::UpdateNotificationPreferencesRequest,
@@ -8969,6 +8996,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 &token,
                 &model::agent::v1::ListBrowserSessionsRequest {
                     conversation_id: input.conversation_id,
+                    ..Default::default()
                 },
             ))
         }
@@ -9056,6 +9084,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
             };
             let request = model::agent::ListTerminalSessionsRequest {
                 conversation_id: input.conversation_id,
+                ..Default::default()
             };
             to_json_proto(app_terminal_session_rpc::list(state.station.client(), &token, &request))
         }
@@ -9156,6 +9185,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 session_id: input.session_id,
                 cursor: input.cursor,
                 max_bytes: input.max_bytes,
+                ..Default::default()
             };
             to_json_proto(app_terminal_session_rpc::sandbox_pty_read(
                 state.station.client(),

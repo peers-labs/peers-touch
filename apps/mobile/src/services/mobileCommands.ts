@@ -66,7 +66,7 @@ export interface NativeMediaPickInput {
   actorPtid: string;
   sessionId: string;
   requestId: string;
-  surfaceKind: 'chat_attachment' | 'moment_media' | 'profile_image';
+  surfaceKind: 'chat_attachment' | 'moment_media' | 'profile_image' | 'agent_attachment';
   capability: 'photo_library' | 'camera' | 'document';
   deadlineMs: number;
   acceptedMediaKinds: Array<'image' | 'video' | 'file'>;
@@ -76,6 +76,7 @@ export interface NativeMediaPickInput {
 
 export interface NativeStagedMediaHandle {
   handle: string;
+  filename: string;
   mediaKind: 'image' | 'video' | 'file';
   mimeType: string;
   byteLength: number;

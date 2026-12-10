@@ -5,6 +5,8 @@ const ports = vi.hoisted(() => ({
     stationPeerId: 'station-a',
     actorPtid: 'ptid:alice',
     sessionId: 'session-a',
+    deviceId: 'device-a',
+    lifecycleGeneration: 1,
   },
   invoke: vi.fn(),
 }));

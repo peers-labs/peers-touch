@@ -31,6 +31,13 @@ Deployments sharing a host must bind their source lease resource explicitly.
 Target and resource select one descriptor for both the connection check and
 the remote lock guard; an absent or duplicate match cannot borrow a sibling
 deployment's socket or owner.
+The descriptor also carries the reviewed `deployPath`. All source lock users
+resolve that path on the remote host and key the lock by its canonical checkout
+path in the SSH user's namespace. Environment names select authority, not
+physical exclusion: two environments sharing one checkout must contend, and a
+symlink alias must not create a second lock. Lock records retain both the
+environment resource and owner, so held-mode sync and borrowed commands cannot
+reuse another environment's authority even at the same physical path.
 Runner projects only this Environment's descriptors to parent preparation,
 ordinary Gate children and cleanup. Borrowers do not release the master.
 Runtime descriptors and socket paths are not evidence or repository artifacts.
@@ -56,3 +63,7 @@ The original cleanup regression must observe a live descriptor in a borrower
 child, then no descriptor in the restoration child after source-lease release.
 Runner sealing must retain an initial refusal's diagnostic in `primaryFailure`
 when a separate cleanup failure makes the aggregate `FAILED/UNPROVEN`.
+`test_source_sync_windows` also executes the original checkout script against a
+real process-held lock: a second environment and a path alias must fail before
+Git or file mutation. Persistent release by a sibling environment must leave
+the original lock held; distinct checkouts remain independently available.

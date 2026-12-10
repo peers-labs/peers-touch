@@ -7,6 +7,7 @@ option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/age
 import "domain/agent/agent.proto";
 import "domain/actor/actor.proto";
 import "google/protobuf/timestamp.proto";
+import "google/protobuf/struct.proto";
 
 enum TurnStreamEventType {
   TURN_STREAM_EVENT_TYPE_UNSPECIFIED = 0;
@@ -36,6 +37,10 @@ message TurnStreamEvent {
   uint64 sequence = 5;
   string event_id = 6;
   google.protobuf.Timestamp occurred_at = 7;
+  // Original Station envelope. Hidden/future events still count in the fence.
+  string attempt_id = 8;
+  string source_event_type = 9;
+  google.protobuf.Struct source_payload = 24;
 
   oneof payload {
     TextPayload text = 10;
@@ -79,6 +84,7 @@ message TurnSnapshot {
   string attempt_id = 9;
   uint64 first_sequence = 10;
   uint64 event_count = 11;
+  repeated string source_attempt_ids = 12;
 }
 
 message CancelledPayload {
@@ -92,6 +98,8 @@ message CatchupDonePayload {
 
 message TextPayload {
   string text = 1;
+  // Assigned by the original message/event transaction, including process text.
+  string message_id = 2;
 }
 
 message ThinkingPayload {

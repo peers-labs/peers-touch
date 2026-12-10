@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	log "github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 	modelpb "github.com/peers-labs/peers-touch/station/frame/touch/model"
 	"github.com/peers-labs/peers-touch/station/frame/touch/model/db"
@@ -79,6 +78,10 @@ type UpdateProfileRequest struct {
 	AutoExpireDays            *int                     `json:"auto_expire_days"`
 	Discoverability           *modelpb.ActorVisibility `json:"discoverability"`
 	ObservedRevision          uint64                   `json:"observed_revision"`
+	// Set only by the original profile command owner. HTTP/model payloads
+	// cannot choose these internal execution fields.
+	CommandKey       string `json:"-"`
+	CommandActorPTID string `json:"-"`
 }
 
 type ProfileUpdateResult struct {
@@ -146,10 +149,13 @@ func getWebProfileFromActor(c context.Context, rds *gorm.DB, actor *db.Actor, ba
 	var meta db.ActorTouchMeta
 	err := rds.Where("actor_id = ?", actor.ID).First(&meta).Error
 	if err != nil && err != gorm.ErrRecordNotFound {
-		log.Warnf(c, "Failed to fetch actor meta: %v", err)
+		return nil, err
 	}
 
 	activityPubID := fmt.Sprintf("%s/users/%s", baseURL, actor.PreferredUsername)
+	if baseURL == "" {
+		activityPubID = actor.Url
+	}
 
 	statusesCount := int64(meta.StatusesCount)
 	followingCount := int64(meta.FollowingCount)
@@ -293,132 +299,143 @@ func updateProfileInternal(
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&actor, actorID).Error; err != nil {
 			return err
 		}
-		if req.Discoverability != nil && actor.Origin != OriginLocal {
-			return ErrRemoteProfileMutation
-		}
-
-		var meta db.ActorTouchMeta
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("actor_id = ?", actor.ID).
-			First(&meta).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			meta = db.ActorTouchMeta{
-				ActorID:         actor.ID,
-				ProfileRevision: 1,
-			}
-			if err := tx.Create(&meta).Error; err != nil {
-				return err
-			}
-		} else if err != nil {
+		replayed, err := readProfileCommandReceipt(tx, &actor, req, &result)
+		if err != nil || replayed {
 			return err
 		}
-		meta.ProfileRevision = canonicalProfileRevision(meta.ProfileRevision)
+		// All existing CAS branches run inside the same resource transaction
+		// as the optional immutable command receipt.
+		if err := func() error {
+			if req.Discoverability != nil && actor.Origin != OriginLocal {
+				return ErrRemoteProfileMutation
+			}
 
-		if req.ObservedRevision != meta.ProfileRevision {
+			var meta db.ActorTouchMeta
+			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("actor_id = ?", actor.ID).
+				First(&meta).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				meta = db.ActorTouchMeta{
+					ActorID:         actor.ID,
+					ProfileRevision: 1,
+				}
+				if err := tx.Create(&meta).Error; err != nil {
+					return err
+				}
+			} else if err != nil {
+				return err
+			}
+			meta.ProfileRevision = canonicalProfileRevision(meta.ProfileRevision)
+
+			if req.ObservedRevision != meta.ProfileRevision {
+				profile, err := getWebProfileFromActor(c, tx, &actor, baseURL)
+				if err != nil {
+					return err
+				}
+				result = ProfileUpdateResult{
+					Outcome: modelpb.ProfileUpdateOutcome_PROFILE_UPDATE_OUTCOME_CONFLICT,
+					Profile: profile,
+				}
+				return nil
+			}
+
+			actorUpdates := map[string]interface{}{}
+			if req.DisplayName != nil && *req.DisplayName != actor.Name {
+				actorUpdates["name"] = *req.DisplayName
+			}
+			if req.Note != nil && *req.Note != actor.Summary {
+				actorUpdates["summary"] = *req.Note
+			}
+			if req.Avatar != nil && *req.Avatar != actor.Icon {
+				actorUpdates["icon"] = *req.Avatar
+			}
+			if req.Header != nil && *req.Header != actor.Image {
+				actorUpdates["image"] = *req.Header
+			}
+			if req.Discoverability != nil && int16(*req.Discoverability) != actor.Visibility {
+				actorUpdates["visibility"] = int16(*req.Discoverability)
+			}
+
+			metaUpdates := map[string]interface{}{}
+			if req.Region != nil && *req.Region != meta.Region {
+				metaUpdates["region"] = *req.Region
+			}
+			if req.Timezone != nil && *req.Timezone != meta.Timezone {
+				metaUpdates["timezone"] = *req.Timezone
+			}
+			if req.Tags != nil {
+				tagsJSON, err := json.Marshal(*req.Tags)
+				if err != nil {
+					return err
+				}
+				if string(tagsJSON) != meta.Tags {
+					metaUpdates["tags"] = string(tagsJSON)
+				}
+			}
+			if req.Links != nil {
+				linksJSON, err := json.Marshal(*req.Links)
+				if err != nil {
+					return err
+				}
+				if string(linksJSON) != meta.Links {
+					metaUpdates["links"] = string(linksJSON)
+				}
+			}
+			if req.DefaultVisibility != nil && *req.DefaultVisibility != meta.DefaultVisibility {
+				metaUpdates["default_visibility"] = *req.DefaultVisibility
+			}
+			if req.ManuallyApprovesFollowers != nil &&
+				*req.ManuallyApprovesFollowers != meta.ManuallyApprovesFollowers {
+				metaUpdates["manually_approves_followers"] = *req.ManuallyApprovesFollowers
+			}
+			if req.MessagePermission != nil && *req.MessagePermission != meta.MessagePermission {
+				metaUpdates["message_permission"] = *req.MessagePermission
+			}
+			if req.AutoExpireDays != nil && *req.AutoExpireDays != meta.AutoExpireDays {
+				metaUpdates["auto_expire_days"] = *req.AutoExpireDays
+			}
+
+			if len(actorUpdates) == 0 && len(metaUpdates) == 0 {
+				profile, err := getWebProfileFromActor(c, tx, &actor, baseURL)
+				if err != nil {
+					return err
+				}
+				result = ProfileUpdateResult{
+					Outcome: modelpb.ProfileUpdateOutcome_PROFILE_UPDATE_OUTCOME_UNCHANGED,
+					Profile: profile,
+				}
+				return nil
+			}
+
+			if len(actorUpdates) > 0 {
+				if err := tx.Model(&actor).Updates(actorUpdates).Error; err != nil {
+					return err
+				}
+			}
+			nextRevision := meta.ProfileRevision + 1
+			metaUpdates["profile_revision"] = nextRevision
+			if err := tx.Model(&meta).Updates(metaUpdates).Error; err != nil {
+				return err
+			}
+			if err := tx.First(&actor, actorID).Error; err != nil {
+				return err
+			}
+
 			profile, err := getWebProfileFromActor(c, tx, &actor, baseURL)
 			if err != nil {
 				return err
 			}
 			result = ProfileUpdateResult{
-				Outcome: modelpb.ProfileUpdateOutcome_PROFILE_UPDATE_OUTCOME_CONFLICT,
+				Outcome: modelpb.ProfileUpdateOutcome_PROFILE_UPDATE_OUTCOME_APPLIED,
 				Profile: profile,
 			}
+			changed = true
+			changedActorPtid = actor.PTID
 			return nil
-		}
-
-		actorUpdates := map[string]interface{}{}
-		if req.DisplayName != nil && *req.DisplayName != actor.Name {
-			actorUpdates["name"] = *req.DisplayName
-		}
-		if req.Note != nil && *req.Note != actor.Summary {
-			actorUpdates["summary"] = *req.Note
-		}
-		if req.Avatar != nil && *req.Avatar != actor.Icon {
-			actorUpdates["icon"] = *req.Avatar
-		}
-		if req.Header != nil && *req.Header != actor.Image {
-			actorUpdates["image"] = *req.Header
-		}
-		if req.Discoverability != nil && int16(*req.Discoverability) != actor.Visibility {
-			actorUpdates["visibility"] = int16(*req.Discoverability)
-		}
-
-		metaUpdates := map[string]interface{}{}
-		if req.Region != nil && *req.Region != meta.Region {
-			metaUpdates["region"] = *req.Region
-		}
-		if req.Timezone != nil && *req.Timezone != meta.Timezone {
-			metaUpdates["timezone"] = *req.Timezone
-		}
-		if req.Tags != nil {
-			tagsJSON, err := json.Marshal(*req.Tags)
-			if err != nil {
-				return err
-			}
-			if string(tagsJSON) != meta.Tags {
-				metaUpdates["tags"] = string(tagsJSON)
-			}
-		}
-		if req.Links != nil {
-			linksJSON, err := json.Marshal(*req.Links)
-			if err != nil {
-				return err
-			}
-			if string(linksJSON) != meta.Links {
-				metaUpdates["links"] = string(linksJSON)
-			}
-		}
-		if req.DefaultVisibility != nil && *req.DefaultVisibility != meta.DefaultVisibility {
-			metaUpdates["default_visibility"] = *req.DefaultVisibility
-		}
-		if req.ManuallyApprovesFollowers != nil &&
-			*req.ManuallyApprovesFollowers != meta.ManuallyApprovesFollowers {
-			metaUpdates["manually_approves_followers"] = *req.ManuallyApprovesFollowers
-		}
-		if req.MessagePermission != nil && *req.MessagePermission != meta.MessagePermission {
-			metaUpdates["message_permission"] = *req.MessagePermission
-		}
-		if req.AutoExpireDays != nil && *req.AutoExpireDays != meta.AutoExpireDays {
-			metaUpdates["auto_expire_days"] = *req.AutoExpireDays
-		}
-
-		if len(actorUpdates) == 0 && len(metaUpdates) == 0 {
-			profile, err := getWebProfileFromActor(c, tx, &actor, baseURL)
-			if err != nil {
-				return err
-			}
-			result = ProfileUpdateResult{
-				Outcome: modelpb.ProfileUpdateOutcome_PROFILE_UPDATE_OUTCOME_UNCHANGED,
-				Profile: profile,
-			}
-			return nil
-		}
-
-		if len(actorUpdates) > 0 {
-			if err := tx.Model(&actor).Updates(actorUpdates).Error; err != nil {
-				return err
-			}
-		}
-		nextRevision := meta.ProfileRevision + 1
-		metaUpdates["profile_revision"] = nextRevision
-		if err := tx.Model(&meta).Updates(metaUpdates).Error; err != nil {
+		}(); err != nil {
 			return err
 		}
-		if err := tx.First(&actor, actorID).Error; err != nil {
-			return err
-		}
-
-		profile, err := getWebProfileFromActor(c, tx, &actor, baseURL)
-		if err != nil {
-			return err
-		}
-		result = ProfileUpdateResult{
-			Outcome: modelpb.ProfileUpdateOutcome_PROFILE_UPDATE_OUTCOME_APPLIED,
-			Profile: profile,
-		}
-		changed = true
-		changedActorPtid = actor.PTID
-		return nil
+		return writeProfileCommandReceipt(tx, &actor, req, &result)
 	})
 	if err != nil {
 		return nil, err

@@ -45,6 +45,9 @@ Rules:
 - Primitive tokens are raw color, size, radius, and timing values.
 - Semantic tokens express product meaning, such as `surface.base`, `text.secondary`, or `action.primary`.
 - Component tokens express reusable anatomy, such as `button.primary.height` or `feed.card.radius`.
+- `--pt-mobile-reading-header` takes the current canvas color with the existing
+  header material alpha (light 0.54 / dark 0.60); it keeps the Mobile reading
+  header continuous with its page instead of tinting it as a separate surface.
 - Module refinements may narrow usage but must not redefine global meaning.
 
 ## 3. Color Roles

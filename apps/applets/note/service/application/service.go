@@ -38,6 +38,9 @@ func (s *Service) Create(ctx context.Context, ownerPtid string, req *model.Creat
 	}
 	title := strings.TrimSpace(req.GetTitle())
 	content := strings.TrimSpace(req.GetContent())
+	if err := checkContentBounds(title, content); err != nil {
+		return nil, err
+	}
 	if title == "" && content == "" {
 		return nil, domain.ErrEmptyContent
 	}
@@ -50,11 +53,13 @@ func (s *Service) Create(ctx context.Context, ownerPtid string, req *model.Creat
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	created, err := s.repo.Create(ctx, note)
-	if err != nil {
-		return nil, err
-	}
-	return &model.CreateNoteResponse{Item: created}, nil
+	response := &model.CreateNoteResponse{}
+	err := s.repo.RunCommand(ctx, ownerPtid, req.GetIdempotencyKey(), req, response, func(repo domain.Repository) error {
+		var err error
+		response.Item, err = repo.Create(ctx, note)
+		return err
+	})
+	return response, err
 }
 
 func (s *Service) Get(ctx context.Context, ownerPtid string, req *model.GetNoteRequest) (*model.GetNoteResponse, error) {
@@ -95,7 +100,10 @@ func (s *Service) Update(ctx context.Context, ownerPtid string, req *model.Updat
 	if err := requireNoteID(req.GetNoteId()); err != nil {
 		return nil, err
 	}
-	patch := domain.UpdatePatch{Title: req.Title, Content: req.Content}
+	if req == nil {
+		return nil, domain.ErrNoUpdateFields
+	}
+	patch := domain.UpdatePatch{Title: req.Title, Content: req.Content, ObservedRevision: req.ObservedRevision}
 	if patch.Title == nil && patch.Content == nil {
 		return nil, domain.ErrNoUpdateFields
 	}
@@ -110,11 +118,16 @@ func (s *Service) Update(ctx context.Context, ownerPtid string, req *model.Updat
 	if patch.Title != nil && patch.Content != nil && *patch.Title == "" && *patch.Content == "" {
 		return nil, domain.ErrEmptyContent
 	}
-	updated, err := s.repo.Update(ctx, ownerPtid, req.GetNoteId(), patch)
-	if err != nil {
+	if err := checkContentBounds(req.GetTitle(), req.GetContent()); err != nil {
 		return nil, err
 	}
-	return &model.UpdateNoteResponse{Item: updated}, nil
+	response := &model.UpdateNoteResponse{}
+	err := s.repo.RunCommand(ctx, ownerPtid, req.GetIdempotencyKey(), req, response, func(repo domain.Repository) error {
+		var err error
+		response.Item, err = repo.Update(ctx, ownerPtid, req.GetNoteId(), patch)
+		return err
+	})
+	return response, err
 }
 
 func (s *Service) Delete(ctx context.Context, ownerPtid string, req *model.DeleteNoteRequest) (*model.DeleteNoteResponse, error) {
@@ -124,11 +137,14 @@ func (s *Service) Delete(ctx context.Context, ownerPtid string, req *model.Delet
 	if err := requireNoteID(req.GetNoteId()); err != nil {
 		return nil, err
 	}
-	deleted, err := s.repo.Delete(ctx, ownerPtid, req.GetNoteId())
-	if err != nil {
-		return nil, err
-	}
-	return &model.DeleteNoteResponse{Deleted: deleted}, nil
+	response := &model.DeleteNoteResponse{}
+	err := s.repo.RunCommand(ctx, ownerPtid, req.GetIdempotencyKey(), req, response, func(repo domain.Repository) error {
+		var err error
+		response.Item, err = repo.Delete(ctx, ownerPtid, req.GetNoteId(), req.ObservedRevision)
+		response.Deleted = err == nil
+		return err
+	})
+	return response, err
 }
 
 func (s *Service) Restore(ctx context.Context, ownerPtid string, req *model.RestoreNoteRequest) (*model.RestoreNoteResponse, error) {
@@ -138,11 +154,13 @@ func (s *Service) Restore(ctx context.Context, ownerPtid string, req *model.Rest
 	if err := requireNoteID(req.GetNoteId()); err != nil {
 		return nil, err
 	}
-	restored, err := s.repo.Restore(ctx, ownerPtid, req.GetNoteId())
-	if err != nil {
-		return nil, err
-	}
-	return &model.RestoreNoteResponse{Item: restored}, nil
+	response := &model.RestoreNoteResponse{}
+	err := s.repo.RunCommand(ctx, ownerPtid, req.GetIdempotencyKey(), req, response, func(repo domain.Repository) error {
+		var err error
+		response.Item, err = repo.Restore(ctx, ownerPtid, req.GetNoteId(), req.ObservedRevision)
+		return err
+	})
+	return response, err
 }
 
 func (s *Service) Search(ctx context.Context, ownerPtid string, req *model.SearchNotesRequest) (*model.SearchNotesResponse, error) {
@@ -175,6 +193,13 @@ func requireOwner(ownerPtid string) error {
 func requireNoteID(noteID string) error {
 	if strings.TrimSpace(noteID) == "" {
 		return domain.ErrNoteIDRequired
+	}
+	return nil
+}
+
+func checkContentBounds(title, content string) error {
+	if len(title) > 512 || len(content) > 64<<10 {
+		return domain.ErrContentTooLarge
 	}
 	return nil
 }

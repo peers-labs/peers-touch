@@ -3,6 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use tauri::{plugin::Builder, Manager, Runtime};
 
+pub mod native_action_control;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 use tauri::plugin::PluginHandle;
 
@@ -94,6 +95,7 @@ pub enum NativeSystemActionState {
 pub struct NativeSystemActionOutcome {
     pub state: NativeSystemActionState,
     pub reason: Option<String>,
+    pub text: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -104,6 +106,10 @@ pub struct NativeFileActionRequest<'a> {
     pub local_path: &'a str,
     pub mime_type: &'a str,
     pub deadline_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capability_sequence: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capability_control: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -202,12 +208,17 @@ pub struct NativeMediaPickRequest<'a> {
     pub accepted_media_kinds: &'a [String],
     pub max_item_count: u32,
     pub max_total_bytes: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capability_sequence: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capability_control: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeMediaPickItem {
     pub local_path: String,
+    pub filename: String,
     pub media_kind: String,
     pub mime_type: String,
     pub byte_length: u64,
@@ -313,7 +324,8 @@ impl<R: Runtime> PlatformPermissions<R> {
                 .plugin_handle
                 .run_mobile_plugin_async(
                     "executeSystemAction",
-                    SystemActionArgs { kind, text, url },
+                    SystemActionArgs { kind, text, url,
+                        capability_deadline_ms: None, capability_sequence: None, capability_control: None },
                 )
                 .await
                 .map_err(|error| Error::invoke("execute system action", error));
@@ -325,6 +337,32 @@ impl<R: Runtime> PlatformPermissions<R> {
             Ok(NativeSystemActionOutcome {
                 state: NativeSystemActionState::Unavailable,
                 reason: Some("mobile host is unavailable".to_string()),
+                text: None,
+            })
+        }
+    }
+
+    /// Same native clipboard owner, bounded by one admitted Agent dispatch.
+    pub async fn execute_capability_clipboard(
+        &self, text: Option<&str>, deadline_ms: u64, sequence: u64,
+        control: &native_action_control::NativeActionControl,
+    ) -> Result<NativeSystemActionOutcome> {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            return self.plugin_handle.run_mobile_plugin_async(
+                "executeSystemAction",
+                SystemActionArgs { kind: if text.is_some() { "copy_text" } else { "read_clipboard" }, text, url: None,
+                    capability_deadline_ms: Some(deadline_ms), capability_sequence: Some(sequence),
+                    capability_control: Some(control.token()) },
+            ).await.map_err(|error| Error::invoke("execute capability clipboard", error));
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let _ = (text, deadline_ms, sequence, control);
+            Ok(NativeSystemActionOutcome {
+                state: NativeSystemActionState::Unavailable,
+                reason: Some("mobile host is unavailable".into()),
+                text: None,
             })
         }
     }
@@ -594,6 +632,12 @@ struct SystemActionArgs<'a> {
     kind: &'a str,
     text: Option<&'a str>,
     url: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    capability_deadline_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    capability_sequence: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    capability_control: Option<u64>,
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]

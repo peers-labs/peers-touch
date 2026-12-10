@@ -1193,6 +1193,12 @@ The existing resource owner persists preparation intent/nonce before create,
 holds physical locks during mutations, and reconciles OS/provider evidence on
 retry, failure, cancellation and abnormal exit. Prefix matching alone never
 proves ownership. Ambiguous creation stays ownership-unknown.
+Creation retries serialize only on the persisted preparation's resource ID
+until a UUID exists. Provider calls and native artifact checks run outside
+global registry transactions; the original owner revalidates instance,
+operation and source before publication. Running operations freeze changes
+to their Profile references. Independent UUIDs and Station resolution must
+not wait for another device's provider work.
 Releasing an operation preserves user assignments and shared contents.
 Detach does not delete another Profile's reference or physical device.
 Explicitly requested provider deletion is complete only after scoped device/

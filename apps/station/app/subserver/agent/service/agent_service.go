@@ -9,6 +9,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 	"gorm.io/gorm"
@@ -82,7 +83,11 @@ func (s *AgentService) CreateAgent(ctx context.Context, options domain.AgentUpse
 	if err != nil {
 		return nil, err
 	}
-	return s.createAgentTx(ctx, db.WithContext(ctx), options)
+	agent, err := s.createAgentTx(ctx, db.WithContext(ctx), options)
+	if err == nil {
+		s.PublishAgentObjectEvent(ctx, domain.EventTypeAgentCreated, agent)
+	}
+	return agent, err
 }
 
 func (s *AgentService) createAgentTx(
@@ -137,23 +142,49 @@ func (s *AgentService) createAgentTx(
 }
 
 func (s *AgentService) UpdateAgent(ctx context.Context, options domain.AgentUpsertOptions) (*domain.Agent, error) {
+	return s.updateAgent(ctx, options, nil, nil, nil)
+}
+
+func (s *AgentService) updateAgent(ctx context.Context, options domain.AgentUpsertOptions,
+	before func(*gorm.DB) error, after func(*gorm.DB, *domain.Agent) error,
+	details *model.AgentDetailsPatch) (*domain.Agent, error) {
 	db, err := s.getDB(ctx)
-	if err != nil {
-		return nil, err
-	}
-	configJSON, err := normalizeAgentConfigJSON(options.ConfigJSON)
 	if err != nil {
 		return nil, err
 	}
 	var updatedAgent domain.Agent
 	var casLostResourceID string
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if before != nil {
+			if err := before(tx); err != nil {
+				return err
+			}
+		}
 		record, loadErr := getOwnedAgentWithDB(ctx, tx, options.ActorPTID, options.AgentID)
 		if loadErr != nil {
 			return loadErr
 		}
 		if options.Version <= 0 || record.Version != options.Version {
 			return errcode.NewActiveMutationConflict(record.ID, options.Version, record.Version)
+		}
+		if details != nil {
+			options = agentUpdateOptions(options.ActorPTID, agentUpdateRequestFromRecord(record))
+			if details.Name != nil {
+				options.Name, options.Title = *details.Name, *details.Name
+			}
+			if details.Description != nil {
+				options.Description = *details.Description
+			}
+			if details.AgentConfigPrompt != nil {
+				options.AgentConfigPrompt = *details.AgentConfigPrompt
+			}
+		}
+		configJSON, err := normalizeAgentConfigJSON(options.ConfigJSON)
+		if err != nil {
+			return err
+		}
+		if err := protectBuiltinCore(record, &options); err != nil {
+			return err
 		}
 		requestedThinkingMode := options.ThinkingMode
 		if strings.TrimSpace(string(requestedThinkingMode)) == "" {
@@ -164,7 +195,7 @@ func (s *AgentService) UpdateAgent(ctx context.Context, options domain.AgentUpse
 			return normalizeErr
 		}
 		requestedName := strings.TrimSpace(options.Name)
-		if requestedName != "" {
+		if requestedName != "" && requestedName != record.Name {
 			if nameErr := ensureAgentNameAvailable(
 				ctx,
 				tx,
@@ -238,6 +269,9 @@ func (s *AgentService) UpdateAgent(ctx context.Context, options domain.AgentUpse
 			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to re-read agent after update", err)
 		}
 		updatedAgent = persistenceAgentToDomain(record)
+		if after != nil {
+			return after(tx, &updatedAgent)
+		}
 		return nil
 	})
 	if err != nil {
@@ -266,8 +300,26 @@ func (s *AgentService) UpdateAgent(ctx context.Context, options domain.AgentUpse
 }
 
 func (s *AgentService) DeleteAgent(ctx context.Context, actorPTID, agentID string, expectedScopeHash ...string) error {
+	err := s.deleteAgent(ctx, actorPTID, agentID, nil, nil, expectedScopeHash...)
+	if err == nil {
+		s.PublishAgentObjectEvent(ctx, domain.EventTypeAgentDeleted, &domain.Agent{
+			AgentID: agentID, OwnerActorPTID: actorPTID,
+		})
+	}
+	return err
+}
+
+func (s *AgentService) deleteAgent(ctx context.Context, actorPTID, agentID string,
+	before func(*gorm.DB) error, after func(*gorm.DB) error, expectedScopeHash ...string) error {
 	db, err := s.getDB(ctx)
 	if err != nil {
+		return err
+	}
+	record, err := getOwnedAgentWithDB(ctx, db, actorPTID, agentID)
+	if err != nil {
+		return err
+	}
+	if err := rejectBuiltinDeletion(record); err != nil {
 		return err
 	}
 	if s.conversations != nil {
@@ -286,6 +338,11 @@ func (s *AgentService) DeleteAgent(ctx context.Context, actorPTID, agentID strin
 		}
 		return s.conversations.deleteConversations(ctx, actorPTID, targets, s.externalRuntime,
 			func(tx *gorm.DB) error {
+				if before != nil {
+					if err := before(tx); err != nil {
+						return err
+					}
+				}
 				if err := s.checkAgentDeletion(ctx, tx, actorPTID, agentID); err != nil {
 					return err
 				}
@@ -335,7 +392,13 @@ func (s *AgentService) DeleteAgent(ctx context.Context, actorPTID, agentID strin
 				if err := tx.Where("agent_id = ?", agentID).Delete(&persistence.AgentWorkspace{}).Error; err != nil {
 					return err
 				}
-				return tx.Where("id = ? AND owner_actor_ptid = ?", agentID, actorPTID).Delete(&persistence.Agent{}).Error
+				if err := tx.Where("id = ? AND owner_actor_ptid = ?", agentID, actorPTID).Delete(&persistence.Agent{}).Error; err != nil {
+					return err
+				}
+				if after != nil {
+					return after(tx)
+				}
+				return nil
 			})
 	}
 	return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
@@ -350,6 +413,9 @@ func (s *AgentService) checkAgentDeletion(ctx context.Context, tx *gorm.DB, acto
 		agentID,
 	)
 	if err != nil {
+		return err
+	}
+	if err := rejectBuiltinDeletion(record); err != nil {
 		return err
 	}
 	var activeRuns int64
@@ -524,6 +590,7 @@ func ensureAgentNameAvailable(
 ) error {
 	query := db.WithContext(ctx).
 		Model(&persistence.Agent{}).
+		Where("builtin_key = ?", "").
 		Where(
 			"owner_actor_ptid = ? AND name = ?",
 			strings.TrimSpace(actorPTID),
@@ -594,6 +661,8 @@ func persistenceAgentToDomain(record *persistence.Agent) domain.Agent {
 		OwnerActorPTID:    record.OwnerActorPTID,
 		IdentityPrompt:    record.IdentityPrompt,
 		AgentConfigPrompt: record.AgentConfigPrompt,
+		BuiltinKey:        record.BuiltinKey,
+		CoreRevision:      record.CoreRevision,
 		ConfigJSON:        record.ConfigJSON,
 		Version:           record.Version,
 		CreatedAt:         record.CreatedAt,

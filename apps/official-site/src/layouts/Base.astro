@@ -5,7 +5,7 @@ import { getDict, localePath, switchLocalePath, LOCALES, type Locale } from '../
 
 interface Props {
   locale: Locale;
-  page: 'home' | 'product' | 'architecture' | 'roadmap' | 'community';
+  page: 'home' | 'product' | 'architecture' | 'roadmap' | 'community' | 'docs';
   currentPath: string;
 }
 
@@ -20,6 +20,7 @@ const navItems = [
   { key: 'architecture', href: localePath(locale, 'architecture'), label: t.nav.architecture },
   { key: 'roadmap', href: localePath(locale, 'roadmap'), label: t.nav.roadmap },
   { key: 'community', href: localePath(locale, 'community'), label: t.nav.community },
+  { key: 'docs', href: localePath(locale, 'docs'), label: t.nav.docs },
 ] as const;
 ---
 

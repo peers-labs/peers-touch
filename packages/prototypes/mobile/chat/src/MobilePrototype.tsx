@@ -19,6 +19,43 @@ import './mobilePrototype.css';
 interface ScenarioOption { value: ProductScenario; label: string; scene: string }
 
 const SCENARIOS: ScenarioOption[] = [
+  { value: 'agent-tool-view', label: 'Agent · 原工具查看', scene: 'Agent / Recorded tool views' },
+  { value: 'agent-tool-view-loading', label: 'Agent · 工具会话读取', scene: 'Agent / Tool session loading' },
+  { value: 'agent-reminder-loading', label: 'Agent · 提醒读取', scene: 'Agent / Reminder loading' },
+  { value: 'agent-reminder-empty', label: 'Agent · 提醒空态', scene: 'Agent / Reminder empty' },
+  { value: 'agent-reminder-error', label: 'Agent · 提醒恢复', scene: 'Agent / Reminder retry' },
+  { value: 'agent-reminder-page', label: 'Agent · 提醒分页', scene: 'Agent / Reminder page' },
+  { value: 'agent-reminder-detail-loading', label: 'Agent · 提醒详情读取', scene: 'Agent / Reminder detail loading' },
+  { value: 'agent-reminder-detail-error', label: 'Agent · 提醒历史恢复', scene: 'Agent / Reminder history retry' },
+  { value: 'agent', label: 'Agent · 小派对话', scene: 'Agent / Peer' },
+  { value: 'agent-empty', label: 'Agent · 首次使用', scene: 'Agent / First use' },
+  { value: 'agent-directory', label: 'Agent · 助手目录', scene: 'Agent / Directory' },
+  { value: 'agent-search-loading', label: 'Agent · 检索中', scene: 'Agent / Search loading' },
+  { value: 'agent-search-page', label: 'Agent · 检索分页', scene: 'Agent / Search page' },
+  { value: 'agent-search-error', label: 'Agent · 检索恢复', scene: 'Agent / Search retry' },
+  { value: 'agent-search-process', label: 'Agent · 过程定位', scene: 'Agent / Search process' },
+  { value: 'agent-search-request', label: 'Agent · 请求定位', scene: 'Agent / Search request' },
+  { value: 'agent-search-legacy', label: 'Agent · 旧消息定位', scene: 'Agent / Search legacy' },
+  { value: 'agent-scope-denied', label: 'Agent · 超出账号范围', scene: 'Agent / Scope denial' },
+  { value: 'agent-approval', label: 'Agent · 工具审批', scene: 'Agent / Approval' },
+  { value: 'agent-expired', label: 'Agent · 审批过期', scene: 'Agent / Expired' },
+  { value: 'agent-clarification', label: 'Agent · 等待回答', scene: 'Agent / Clarification' },
+  { value: 'agent-offline', label: 'Agent · 离线恢复', scene: 'Agent / Offline' },
+  { value: 'agent-model-missing', label: 'Agent · 无可用模型', scene: 'Agent / AI recovery' },
+  { value: 'agent-upload-error', label: 'Agent · 附件失败', scene: 'Agent / Attachment error' },
+  { value: 'agent-material-unknown', label: 'Agent · 上传待确认', scene: 'Agent / Material readback' },
+  { value: 'agent-artifact-native', label: 'Agent · 成果版本与系统操作', scene: 'Agent / Exact artifact version' },
+  { value: 'agent-profile-conflict', label: 'Agent · 资料版本冲突', scene: 'Agent / Conflict' },
+  { value: 'agent-long-content', label: 'Agent · 长标题与文件名', scene: 'Agent / Long content' },
+  { value: 'agent-command-unknown', label: 'Agent · 原请求待确认', scene: 'Agent / Unknown result' },
+  { value: 'agent-material-snapshot', label: 'Agent · 已提交资料版本', scene: 'Agent / Submitted material' },
+  { value: 'agent-material-revoked', label: 'Agent · 资料授权已撤回', scene: 'Agent / Revoked material' },
+  { value: 'agent-desktop-approval', label: 'Agent · 跟进电脑任务', scene: 'Agent / Desktop task' },
+  { value: 'agent-desktop-offline', label: 'Agent · 电脑离线', scene: 'Agent / Desktop offline' },
+  { value: 'agent-desktop-reconnect', label: 'Agent · 读回电脑恢复', scene: 'Agent / Desktop readback' },
+  { value: 'agent-desktop-readonly', label: 'Agent · 任务只可查看', scene: 'Agent / Read only' },
+  { value: 'agent-desktop-result', label: 'Agent · 电脑任务成果', scene: 'Agent / Desktop result' },
+  { value: 'agent-desktop-local-file', label: 'Agent · 电脑本地文件', scene: 'Agent / Local file' },
   { value: 'default', label: '产品默认（消息）', scene: 'Shell / Chats' },
   { value: 'primary-continuity', label: '一级页面 · 空态与静默同步', scene: 'Shell / Confirmed empty → settled update' },
   { value: 'me-cover', label: '我的 · 封面与下拉', scene: 'Me / Cover pull' },
@@ -72,7 +109,7 @@ export function MobilePrototype() {
   const meta = SCENARIOS.find(s => s.value === scenario) ?? SCENARIOS[0];
 
   return (
-    <UIProvider theme="light" style={northStarVariables('light')}>
+    <UIProvider theme="light" className="mp-provider" style={northStarVariables('light')}>
       <div className="mp-workbench">
         <div className="mp-evidence-toolbar">
           <span>Scenario</span>

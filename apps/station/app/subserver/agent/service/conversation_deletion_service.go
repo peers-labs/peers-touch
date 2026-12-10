@@ -31,7 +31,16 @@ func (s *ConversationService) DeleteConversations(
 	targets []ConversationDeletionTarget,
 	runtime *ExternalRuntimeService,
 ) error {
-	return s.deleteConversations(ctx, ptid, targets, runtime, nil, nil)
+	err := s.deleteConversations(ctx, ptid, targets, runtime, nil, nil)
+	if err == nil {
+		for _, target := range targets {
+			conversation, readErr := s.GetConversation(context.WithoutCancel(ctx), ptid, target.ConversationID)
+			if readErr == nil {
+				s.publishConversationChange(ctx, ptid, ConversationToProto(conversation))
+			}
+		}
+	}
+	return err
 }
 
 func (s *ConversationService) deleteConversations(

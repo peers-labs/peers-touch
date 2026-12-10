@@ -181,6 +181,24 @@ describe('topicInvalidationFromAgentEvent', () => {
   });
 });
 
+describe('actor directory notifications', () => {
+  const scope = { actorPtid: 'actor', stationPeerId: 'station', sessionEpoch: 1, agentId: '' };
+  const payload = {
+    streamId: 'directory', agentId: '', event: 'agent.conversation.invalidated',
+    data: { actor_ptid: 'actor', agent_id: 'agent-7', event_type: 'agent.conversation.invalidated',
+      payload: { conversation_id: 'conversation-7', version: 8 } },
+  };
+  it('invalidates another Agent without a Turn identity or a per-Agent stream', () => {
+    expect(topicInvalidationFromAgentEvent(payload, scope)).toMatchObject({
+      agentId: 'agent-7', conversationId: 'conversation-7', actorPtid: 'actor',
+    });
+  });
+  it('refuses foreign or missing directory ownership', () => {
+    expect(topicInvalidationFromAgentEvent({ ...payload, data: { ...payload.data, actor_ptid: 'foreign' } }, scope)).toBeNull();
+    expect(topicInvalidationFromAgentEvent({ ...payload, data: { ...payload.data, actor_ptid: '' } }, scope)).toBeNull();
+  });
+});
+
 describe('hookInvalidationFromAgentEvent', () => {
   const scope = { actorPtid: 'ptid:actor', stationPeerId: 'station-1', sessionEpoch: 1, agentId: 'agent-1' };
   const original = {

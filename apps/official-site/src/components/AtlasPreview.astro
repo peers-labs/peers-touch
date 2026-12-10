@@ -37,6 +37,8 @@ const copy = zh
         ['secret-provisioning', '部署密钥配给安全管道', 'Bridge 等 Class B 密钥的五段密文/明文边界，以及目标主机 root 这一显式信任边界。'],
         ['agent-execution', 'Agent 执行架构', 'Session 与 Turn 的权威归 Agent Domain；具体落在 Station 还是 Client Capability，显式声明。'],
         ['provider-plugins', 'Model Provider 与 CLI Agent（设计修订）', '模型调用与原生执行分开；资源和成果使用已有 Owner，CLI 内部模型连接归提供方。'],
+        ['provider-plugin-domains', 'Provider 插件三域关系', '插件运行域是 Station 监督的独立子进程；Desktop 只消费获准目录，安装权威、台账与凭据归 Dashboard/Station。机制已在 851c58cb8 落地并经 Profile two 真机 Journey 验证。'],
+        ['provider-plugin-loading', 'Provider 插件安装与加载时序', '上传校验、台账、Describe 强校验、事务切换注册与重启对账的完整加载链。'],
         ['provider-contract', '资源、执行与成果的职责', '项目规则、Skills、工作区、原生接入与 Artifacts 各有唯一 Owner，模型接口保持最小。'],
         ['applet-runtime', 'Applet 运行时架构', 'Lynx 沙箱、类型化 Bridge、带权限的 Host Capability Gateway 与 Station Service。'],
         ['contracts', '共享契约底座', 'Proto 是唯一语义真源，TS、Rust、Go 的 Binding 都由它派生，本身不是在线服务。'],
@@ -57,7 +59,7 @@ const copy = zh
         ['journey-group-call', '群组音视频通话', 'Home Station 校验成员并换取 LiveKit Token，媒体单点上行、由 SFU 分发，房间事件仍走 SSE。'],
       ],
       evidenceTitle: '证据边界',
-      evidence: 'Model Provider / CLI 三张图来自 Agent 模块已确认的 canonical spec，CLI 职责收敛、资源交付和 Hooks 已有源码实现。Agent 执行图和共享契约图保留 cf1b76a0，其余图保留 9f32b700。生成 HTML 展示结构与职责；真实厂商执行、原生 Journey 与正式验收须由各自的当前源码证据证明。',
+      evidence: 'Model Provider / CLI 三张图来自 Agent 模块已确认的 canonical spec，CLI 职责收敛、资源交付和 Hooks 已有源码实现。Agent 执行图和共享契约图保留 cf1b76a0，其余图保留 9f32b700。「Provider 插件三域关系」与「安装加载时序」两张图来自 2026-12-08 已通过独立评审的 Provider 插件受管生命周期架构（PPL-D01～D10、冻结计划 PPL-20261208）。实现已于 checkpoint 851c58cb8 全量落地（proto 合同、安全包内核、Manager 热切换/监督/对账、Dashboard 端点与管理面板、硬切删除 PT_PROVIDER_PLUGINS），并于 2026-12-09 在 Profile two（pt-station-two）完成 exact-source 真机 Journey：真实 LLMBox zip 上传安装约 3 秒完成、热注册 ACTIVE、发现 10 个模型、glm-5.3-flash 真实生成成功、重启后台账对账恢复（证据见 deliverables/provider-plugin-lifecycle-20261209/profile-two-journey.md）。生成 HTML 展示结构与职责；Desktop 原生选择器接线与正式 Acceptance 套件按各自范围另行验证。',
     }
   : {
       title: 'A multicenter product on one open network.',
@@ -86,6 +88,8 @@ const copy = zh
         ['secret-provisioning', 'Deployment secret provisioning pipeline', 'The five ciphertext/plaintext stages for Class B secrets like the bridge key, with the host root as an explicit trust boundary.'],
         ['agent-execution', 'Agent execution architecture', 'Agent Domain owns sessions and turns while placement explicitly selects Station or Client Capability.'],
         ['provider-plugins', 'Model Provider and CLI Agent (design amendment)', 'Model calls and native execution stay separate. Existing services own resources and artifacts; CLI providers own model configuration.'],
+        ['provider-plugin-domains', 'Provider plugin domains', 'The plugin runtime is a Station-supervised child process; Desktop only consumes the approved catalog; install authority, ledger and credentials belong to Dashboard/Station. Shipped at 851c58cb8 and verified by the Profile two real-machine Journey.'],
+        ['provider-plugin-loading', 'Provider plugin install & loading sequence', 'Upload checks, ledger, strict Describe validation, transactional switch/registration and restart reconciliation.'],
         ['provider-contract', 'Resource, execution and artifact owners', 'Project rules, Skills, workspace resources, native loading and Artifacts have distinct owners; the model contract stays minimal.'],
         ['applet-runtime', 'Applet runtime architecture', 'Lynx sandbox, typed Bridge, permissioned Host Capability Gateway and Station service.'],
         ['contracts', 'Shared contract substrate', 'Proto owns semantics; TS, Rust and Go bindings are derived artifacts, not online services.'],
@@ -106,7 +110,7 @@ const copy = zh
         ['journey-group-call', 'Group voice and video calls', 'The Home Station verifies membership and mints a LiveKit token; media uploads once to the SFU for distribution, while room events stay on SSE.'],
       ],
       evidenceTitle: 'Evidence boundary',
-      evidence: 'The three Model Provider / CLI views consume accepted canonical Agent specs. CLI consolidation, resource handoff and Hooks have source implementations. Agent execution and shared-contract views retain cf1b76a0; other views retain 9f32b700. Readers show structure and responsibilities; live vendor execution, native Journeys and formal acceptance each require current-source evidence.',
+      evidence: 'The three Model Provider / CLI views consume accepted canonical Agent specs. CLI consolidation, resource handoff and Hooks have source implementations. Agent execution and shared-contract views retain cf1b76a0; other views retain 9f32b700. The two Provider plugin domain and loading-sequence views come from the 2026-12-08 reviewed architecture for the managed Provider plugin lifecycle (PPL-D01–D10, frozen plan PPL-20261208). The full implementation landed at checkpoint 851c58cb8 (proto contract, safe package kernel, Manager hot switch/supervision/reconcile, Dashboard endpoints and panel, removal of PT_PROVIDER_PLUGINS) and passed an exact-source Profile two (pt-station-two) Journey on 2026-12-09: the real LLMBox zip installed in about 3s and registered ACTIVE, 10 models discovered, a real glm-5.3-flash generation succeeded, and restart reconciliation restored the plugin from the ledger (evidence: deliverables/provider-plugin-lifecycle-20261209/profile-two-journey.md). The generated readers show structure and responsibilities; Desktop native selector wiring and formal Acceptance suites are verified under their own scopes.',
     };
 
 /* SVG viewBox artboards of the generated readers; frame geometry is
@@ -124,6 +128,8 @@ const DIAGRAM_VIEWBOX: Record<string, [number, number]> = {
   'secret-provisioning': [1302, 482],
   'agent-execution': [1300, 492],
   'provider-plugins': [1580, 780],
+  'provider-plugin-domains': [1850, 742],
+  'provider-plugin-loading': [1180, 1160],
   'provider-contract': [providerOwnership.canvas.width, providerOwnership.canvas.height],
   'applet-runtime': [1300, 472],
   contracts: [1388, 542],

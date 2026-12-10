@@ -44,7 +44,7 @@ import { ForwardMessageModal } from './ForwardMessageModal';
 import { TurnArtifactBar } from './TurnArtifactBar';
 import { TurnOrderedReading } from './TurnOrderedReading';
 import { turnReadingKey, useChatTurnReadingStore } from '../../store/chatTurnReading';
-import { orderedReadingText, splitTurnReading } from '../../store/streaming/orderedTurnReading';
+import { orderedReadingText, splitTurnReading } from '@peers-touch/client-chat-core';
 import { useSessionStore } from '../../store/session';
 import { useDocumentArtifactActions } from './actions/useDocumentArtifactActions';
 import { hasUnknownToolSideEffect } from './actions/registry';

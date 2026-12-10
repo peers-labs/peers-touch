@@ -31,6 +31,7 @@ import (
 	"unicode/utf8"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
@@ -278,7 +279,8 @@ func (s *MemoryService) updateMemoryEmbedding(ctx context.Context, db *gorm.DB, 
 	if !ok {
 		return
 	}
-	if err := db.Exec(`UPDATE agent_memories SET embedding = ?::vector WHERE id = ?`, vector, memoryID).Error; err != nil {
+	if err := db.Exec(`UPDATE agent_memories SET embedding = ?::vector WHERE id = ? AND summary = ? AND content = ?`,
+		vector, memoryID, summary, content).Error; err != nil {
 		logger.Warnf(ctx, "memory embedding update failed: memory=%s err=%v", memoryID, err)
 	}
 }
@@ -518,129 +520,146 @@ func (s *MemoryService) Add(ctx context.Context, agentID, target, content, turnI
 }
 
 func (s *MemoryService) AddMemory(ctx context.Context, item domain.MemoryItem) (*domain.MemoryItem, error) {
-	agentID := strings.TrimSpace(item.AgentID)
-	if agentID == "" {
-		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "agent_id is required", nil)
-	}
-	target := strings.TrimSpace(item.Target)
-	if target == "" {
-		target = targetForLayer(item.Layer)
-	}
-	if err := validateTarget(target); err != nil {
-		return nil, err
-	}
+	return s.addMemory(ctx, item, nil)
+}
 
-	content := strings.TrimSpace(item.Content)
-	if content == "" {
-		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "content is required", nil)
-	}
-	if err := scanContent(content); err != nil {
-		logger.Warnf(ctx, "memory add rejected for agent %s: %v", item.AgentID, err)
-		return nil, err
-	}
+func (s *MemoryService) addMemory(ctx context.Context, item domain.MemoryItem, mutation *memoryToolMutation) (*domain.MemoryItem, error) {
+	var record persistence.Memory
+	out, err := s.writeMemory(ctx, mutation, false, func(db *gorm.DB) (*domain.MemoryItem, error) {
+		agentID := strings.TrimSpace(item.AgentID)
+		if agentID == "" {
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "agent_id is required", nil)
+		}
+		target := strings.TrimSpace(item.Target)
+		if target == "" {
+			target = targetForLayer(item.Layer)
+		}
+		if err := validateTarget(target); err != nil {
+			return nil, err
+		}
 
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return nil, err
-	}
+		content := strings.TrimSpace(item.Content)
+		if content == "" || !utf8.ValidString(content) {
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "content is required", nil)
+		}
+		if err := scanContent(content); err != nil {
+			logger.Warnf(ctx, "memory add rejected for agent %s: %v", item.AgentID, err)
+			return nil, err
+		}
+		if err := lockMemoryAgent(db, agentID); err != nil {
+			return nil, err
+		}
 
-	// Take a snapshot of current state before mutation (fire-and-forget).
-	s.takeSnapshotQuiet(ctx, agentID, "mutation", nil)
+		if err := s.takeMutationSnapshot(ctx, db, agentID, "mutation", mutation); err != nil {
+			return nil, err
+		}
 
-	// The char budget bounds what can be assembled and injected into a Turn,
-	// and only confirmed entries are consumable. Candidates await review and
-	// rejected entries are excluded from every consumption path (domain
-	// contract), so counting either against the budget would let dead/pending
-	// content permanently shrink the live budget and block extraction even
-	// with zero confirmed memories (real acceptance failure).
-	var existing []persistence.Memory
-	if err := db.Where(
-		"agent_id = ? AND target = ? AND status = ?",
-		agentID, target, string(domain.MemoryStatusConfirmed),
-	).
-		Order("created_at asc").Find(&existing).Error; err != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to query existing memories", err)
-	}
+		// The char budget bounds what can be assembled and injected into a Turn,
+		// and only confirmed entries are consumable. Candidates await review and
+		// rejected entries are excluded from every consumption path (domain
+		// contract), so counting either against the budget would let dead/pending
+		// content permanently shrink the live budget and block extraction even
+		// with zero confirmed memories (real acceptance failure).
+		var existing []persistence.Memory
+		if err := db.Where(
+			"agent_id = ? AND target = ? AND status = ?",
+			agentID, target, string(domain.MemoryStatusConfirmed),
+		).
+			Order("created_at asc").Find(&existing).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+				"failed to query existing memories", err)
+		}
 
-	used := currentUsage(existing)
-	newChars := utf8.RuneCountInString(content)
-	limit := charLimitForTarget(target)
+		used := currentUsage(existing)
+		newChars := utf8.RuneCountInString(content)
+		limit := charLimitForTarget(target)
 
-	sepCost := 0
-	if len(existing) > 0 {
-		sepCost = utf8.RuneCountInString(domain.MemorySeparator)
-	}
+		sepCost := 0
+		if len(existing) > 0 {
+			sepCost = utf8.RuneCountInString(domain.MemorySeparator)
+		}
 
-	if used+sepCost+newChars > limit {
-		return nil, errcode.New(
-			errcode.AgentInvalidRequest, http.StatusBadRequest,
-			fmt.Sprintf("char limit exceeded for target %q: used %d + new %d (+sep %d) > limit %d",
-				target, used, newChars, sepCost, limit),
-			nil,
-		)
-	}
+		if used+sepCost+newChars > limit {
+			return nil, errcode.New(
+				errcode.AgentInvalidRequest, http.StatusBadRequest,
+				fmt.Sprintf("char limit exceeded for target %q: used %d + new %d (+sep %d) > limit %d",
+					target, used, newChars, sepCost, limit),
+				nil,
+			)
+		}
 
-	now := time.Now()
-	source := strings.TrimSpace(item.Source)
-	if source == "" {
-		source = domain.MemorySourceTurn
-	}
-	summary := strings.TrimSpace(item.Summary)
-	if summary == "" {
-		summary = summarizeMemoryContent(content)
-	}
-	record := persistence.Memory{
-		ID:         generateID("mem"),
-		AgentID:    agentID,
-		Target:     target,
-		Layer:      string(normalizeMemoryLayer(item.Layer, target, content)),
-		SessionID:  strings.TrimSpace(item.SessionID),
-		Content:    content,
-		Summary:    summary,
-		Relevance:  item.Relevance,
-		Source:     source,
-		TrustScore: domain.MemoryDefaultTrustScore,
-		// Explicit writes are immediately consumable; only extraction creates
-		// gated candidates. Empty/unknown normalizes to confirmed.
-		Status:    string(domain.NormalizeMemoryStatus(string(item.Status))),
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
-	if item.TrustScore > 0 {
-		record.TrustScore = item.TrustScore
-	}
-	if item.SourceTurnID != "" {
-		turnID := item.SourceTurnID
-		record.SourceTurnID = &turnID
-	}
+		now := time.Now()
+		source := strings.TrimSpace(item.Source)
+		if source == "" {
+			source = domain.MemorySourceTurn
+		}
+		summary := strings.TrimSpace(item.Summary)
+		if summary == "" {
+			summary = summarizeMemoryContent(content)
+		}
+		record = persistence.Memory{
+			ID:         generateID("mem"),
+			AgentID:    agentID,
+			Target:     target,
+			Layer:      string(normalizeMemoryLayer(item.Layer, target, content)),
+			SessionID:  strings.TrimSpace(item.SessionID),
+			Content:    content,
+			Summary:    summary,
+			Relevance:  item.Relevance,
+			Source:     source,
+			TrustScore: domain.MemoryDefaultTrustScore,
+			// Explicit writes are immediately consumable; only extraction creates
+			// gated candidates. Empty/unknown normalizes to confirmed.
+			Status:    string(domain.NormalizeMemoryStatus(string(item.Status))),
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		if item.TrustScore > 0 {
+			record.TrustScore = item.TrustScore
+		}
+		if item.SourceTurnID != "" {
+			turnID := item.SourceTurnID
+			record.SourceTurnID = &turnID
+		}
 
-	if err := db.Create(&record).Error; err != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to create memory entry", err)
+		if err := db.Create(&record).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+				"failed to create memory entry", err)
+		}
+		var stored persistence.Memory
+		if err := db.Where("id = ?", record.ID).First(&stored).Error; err != nil {
+			return nil, err
+		}
+		record = stored
+		result := memoryRowToDomain(record)
+		return &result, nil
+	})
+	if err != nil || out == nil {
+		return out, err
 	}
-	s.updateMemoryEmbedding(ctx, db, record.ID, record.Summary, record.Content)
+	if db, err := s.getDB(ctx); err == nil {
+		s.updateMemoryEmbedding(ctx, db, record.ID, record.Summary, record.Content)
+	}
 
 	logger.Infof(ctx, "memory added for agent %s target %s, id=%s, chars=%d",
-		agentID, target, record.ID, newChars)
+		record.AgentID, record.Target, record.ID, utf8.RuneCountInString(record.Content))
 
 	s.notifyProvider(ctx, domain.MemoryWriteEvent{
 		Action:  domain.MemoryActionAdd,
-		Target:  target,
-		Content: content,
+		Target:  record.Target,
+		Content: record.Content,
 	})
 
-	s.recordGrowthEvent(ctx, agentID, EventMemoryCreated, target, record.ID)
+	s.recordGrowthEvent(ctx, record.AgentID, EventMemoryCreated, record.Target, record.ID)
 	s.emitMemoryEvent(ctx, domain.MemoryEvent{
 		Type:     domain.MemoryEventExtraction,
 		MemoryID: record.ID,
-		AgentID:  agentID,
+		AgentID:  record.AgentID,
 		Layer:    domain.MemoryLayer(record.Layer),
 		Detail:   fmt.Sprintf(`{"source":%q}`, record.Source),
 	})
 
-	out := memoryRowToDomain(record)
-	return &out, nil
+	return out, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -648,75 +667,93 @@ func (s *MemoryService) AddMemory(ctx context.Context, item domain.MemoryItem) (
 // ---------------------------------------------------------------------------
 
 func (s *MemoryService) Replace(ctx context.Context, agentID, target, oldText, newContent string) error {
-	if err := validateTarget(target); err != nil {
-		return err
-	}
-
-	if err := scanContent(newContent); err != nil {
-		logger.Warnf(ctx, "memory replace rejected for agent %s: %v", agentID, err)
-		return err
-	}
-
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return err
-	}
-
-	var entries []persistence.Memory
-	if err := db.Where("agent_id = ? AND target = ?", agentID, target).
-		Order("created_at asc").Find(&entries).Error; err != nil {
-		return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to query memories for replace", err)
-	}
-
-	var matched *persistence.Memory
-	for i := range entries {
-		if strings.Contains(entries[i].Content, oldText) {
-			matched = &entries[i]
-			break
+	var matched persistence.Memory
+	changed := false
+	_, err := s.writeMemory(ctx, nil, false, func(db *gorm.DB) (*domain.MemoryItem, error) {
+		if err := validateTarget(target); err != nil {
+			return nil, err
 		}
-	}
-	if matched == nil {
-		return errcode.New(errcode.AgentNotFound, http.StatusNotFound,
-			fmt.Sprintf("no memory entry containing %q found for agent %s target %s",
-				oldText, agentID, target),
-			nil,
-		)
-	}
 
-	// Reject mutation on frozen memories.
-	if matched.IsFrozen {
-		return errcode.New(errcode.AgentInvalidRequest, http.StatusForbidden,
-			fmt.Sprintf("memory %s is frozen and cannot be replaced", matched.ID), nil)
+		if err := scanContent(newContent); err != nil {
+			logger.Warnf(ctx, "memory replace rejected for agent %s: %v", agentID, err)
+			return nil, err
+		}
+		if strings.TrimSpace(newContent) == "" || !utf8.ValidString(newContent) {
+			return nil, capabilityInvalid("replacement Memory content is required")
+		}
+		if err := lockMemoryAgent(db, agentID); err != nil {
+			return nil, err
+		}
+
+		var entries []persistence.Memory
+		if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("agent_id = ? AND target = ?", agentID, target).
+			Order("created_at asc").Find(&entries).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+				"failed to query memories for replace", err)
+		}
+
+		found := false
+		for i := range entries {
+			if strings.Contains(entries[i].Content, oldText) {
+				matched = entries[i]
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound,
+				fmt.Sprintf("no memory entry containing %q found for agent %s target %s",
+					oldText, agentID, target),
+				nil,
+			)
+		}
+
+		// Reject mutation on frozen memories.
+		if matched.IsFrozen {
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusForbidden,
+				fmt.Sprintf("memory %s is frozen and cannot be replaced", matched.ID), nil)
+		}
+
+		if matched.Content == newContent {
+			out := memoryRowToDomain(matched)
+			return &out, nil
+		}
+		if err := s.takeMutationSnapshot(ctx, db, agentID, "mutation", nil); err != nil {
+			return nil, err
+		}
+
+		oldChars := utf8.RuneCountInString(matched.Content)
+		newChars := utf8.RuneCountInString(newContent)
+		used := currentUsage(entries)
+		limit := charLimitForTarget(target)
+
+		if used-oldChars+newChars > limit {
+			return nil, errcode.New(
+				errcode.AgentInvalidRequest, http.StatusBadRequest,
+				fmt.Sprintf("char limit exceeded after replace for target %q: used %d - old %d + new %d > limit %d",
+					target, used, oldChars, newChars, limit),
+				nil,
+			)
+		}
+
+		now := time.Now()
+		if err := db.Model(&matched).UpdateColumns(map[string]interface{}{
+			"content":    newContent,
+			"summary":    summarizeMemoryContent(newContent),
+			"updated_at": now,
+		}).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+				"failed to update memory entry", err)
+		}
+		changed = true
+		return getMemoryWithDB(db, agentID, matched.ID)
+	})
+	if err != nil || !changed {
+		return err
 	}
-
-	// Take a snapshot of current state before mutation (fire-and-forget).
-	s.takeSnapshotQuiet(ctx, agentID, "mutation", nil)
-
-	oldChars := utf8.RuneCountInString(matched.Content)
-	newChars := utf8.RuneCountInString(newContent)
-	used := currentUsage(entries)
-	limit := charLimitForTarget(target)
-
-	if used-oldChars+newChars > limit {
-		return errcode.New(
-			errcode.AgentInvalidRequest, http.StatusBadRequest,
-			fmt.Sprintf("char limit exceeded after replace for target %q: used %d - old %d + new %d > limit %d",
-				target, used, oldChars, newChars, limit),
-			nil,
-		)
+	if db, err := s.getDB(ctx); err == nil {
+		s.updateMemoryEmbedding(ctx, db, matched.ID, summarizeMemoryContent(newContent), newContent)
 	}
-
-	now := time.Now()
-	if err := db.Model(matched).Updates(map[string]interface{}{
-		"content":    newContent,
-		"summary":    summarizeMemoryContent(newContent),
-		"updated_at": now,
-	}).Error; err != nil {
-		return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to update memory entry", err)
-	}
-	s.updateMemoryEmbedding(ctx, db, matched.ID, summarizeMemoryContent(newContent), newContent)
 
 	logger.Infof(ctx, "memory replaced for agent %s target %s, id=%s",
 		agentID, target, matched.ID)
@@ -745,55 +782,90 @@ func (s *MemoryService) Replace(ctx context.Context, agentID, target, oldText, n
 // ---------------------------------------------------------------------------
 
 func (s *MemoryService) UpdateMemoryByID(ctx context.Context, memoryID, newContent string) (*domain.MemoryItem, error) {
-	if memoryID == "" {
-		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "memory ID is required", nil)
-	}
-	if newContent == "" {
-		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "content is required", nil)
-	}
-	if err := scanContent(newContent); err != nil {
-		logger.Warnf(ctx, "memory update rejected for %s: %v", memoryID, err)
-		return nil, err
-	}
+	return s.updateMemoryByID(ctx, memoryID, newContent, nil)
+}
 
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return nil, err
+func (s *MemoryService) updateMemoryByID(ctx context.Context, memoryID, newContent string, mutation *memoryToolMutation) (*domain.MemoryItem, error) {
+	var previous persistence.Memory
+	item, err := s.writeMemory(ctx, mutation, false, func(db *gorm.DB) (*domain.MemoryItem, error) {
+		if memoryID == "" {
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "memory ID is required", nil)
+		}
+		if strings.TrimSpace(newContent) == "" || !utf8.ValidString(newContent) {
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "content is required", nil)
+		}
+		if err := scanContent(newContent); err != nil {
+			logger.Warnf(ctx, "memory update rejected for %s: %v", memoryID, err)
+			return nil, err
+		}
+
+		// Establish the original Agent scope before locking the item, so
+		// lifecycle, budget and rollback writers acquire locks in one order.
+		var identity persistence.Memory
+		if err := db.Select("agent_id").Where("id = ?", memoryID).First(&identity).Error; err != nil {
+			return nil, err
+		}
+		if err := lockMemoryAgent(db, identity.AgentID); err != nil {
+			return nil, err
+		}
+		var entry persistence.Memory
+		query := db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", memoryID)
+		if mutation != nil {
+			query = query.Where("agent_id = ?", mutation.agentID)
+		}
+		if err := query.First(&entry).Error; err != nil {
+			return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound,
+				fmt.Sprintf("memory %s not found", memoryID), err)
+		}
+		if err := mutation.observed(&entry); err != nil {
+			return nil, err
+		}
+
+		if entry.IsFrozen {
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusForbidden,
+				fmt.Sprintf("memory %s is frozen and cannot be updated", memoryID), nil)
+		}
+
+		if entry.Content == newContent {
+			out := memoryRowToDomain(entry)
+			return &out, nil
+		}
+		if err := validateMemoryBudget(db, entry.AgentID, entry.Target, entry.ID, newContent, domain.NormalizeMemoryStatus(entry.Status)); err != nil {
+			return nil, err
+		}
+		if err := s.takeMutationSnapshot(ctx, db, entry.AgentID, "mutation", mutation); err != nil {
+			return nil, err
+		}
+		previous = entry
+
+		now := time.Now()
+		summary := summarizeMemoryContent(newContent)
+		if err := db.Model(&entry).UpdateColumns(map[string]interface{}{
+			"content":    newContent,
+			"summary":    summary,
+			"updated_at": now,
+		}).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+				"failed to update memory entry", err)
+		}
+		return getMemoryWithDB(db, entry.AgentID, entry.ID)
+	})
+	if err != nil || item == nil || previous.ID == "" {
+		return item, err
 	}
-
-	var entry persistence.Memory
-	if err := db.Where("id = ?", memoryID).First(&entry).Error; err != nil {
-		return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound,
-			fmt.Sprintf("memory %s not found", memoryID), err)
+	if db, err := s.getDB(ctx); err == nil {
+		s.updateMemoryEmbedding(ctx, db, item.MemoryID, item.Summary, item.Content)
 	}
-
-	if entry.IsFrozen {
-		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusForbidden,
-			fmt.Sprintf("memory %s is frozen and cannot be updated", memoryID), nil)
-	}
-
-	s.takeSnapshotQuiet(ctx, entry.AgentID, "mutation", nil)
-
-	now := time.Now()
-	summary := summarizeMemoryContent(newContent)
-	if err := db.Model(&entry).Updates(map[string]interface{}{
-		"content":    newContent,
-		"summary":    summary,
-		"updated_at": now,
-	}).Error; err != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to update memory entry", err)
-	}
-	s.updateMemoryEmbedding(ctx, db, entry.ID, summary, newContent)
-
-	logger.Infof(ctx, "memory updated by ID: agent=%s id=%s", entry.AgentID, entry.ID)
-	s.recordGrowthEvent(ctx, entry.AgentID, EventMemoryReplaced, entry.Target, entry.ID)
-
-	entry.Content = newContent
-	entry.Summary = summary
-	entry.UpdatedAt = now
-	result := memoryRowToDomain(entry)
-	return &result, nil
+	logger.Infof(ctx, "memory updated by ID: agent=%s id=%s", item.AgentID, item.MemoryID)
+	s.notifyProvider(ctx, domain.MemoryWriteEvent{
+		Action: domain.MemoryActionReplace, Target: item.Target, Content: item.Content, OldText: previous.Content,
+	})
+	s.recordGrowthEvent(ctx, item.AgentID, EventMemoryReplaced, item.Target, item.MemoryID)
+	s.emitMemoryEvent(ctx, domain.MemoryEvent{
+		Type: domain.MemoryEventExtraction, MemoryID: item.MemoryID, AgentID: item.AgentID,
+		Layer: item.Layer, Detail: `{"action":"replace"}`,
+	})
+	return item, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -801,49 +873,57 @@ func (s *MemoryService) UpdateMemoryByID(ctx context.Context, memoryID, newConte
 // ---------------------------------------------------------------------------
 
 func (s *MemoryService) Remove(ctx context.Context, agentID, target, oldText string) error {
-	if err := validateTarget(target); err != nil {
-		return err
-	}
+	var matched persistence.Memory
+	_, err := s.writeMemory(ctx, nil, true, func(db *gorm.DB) (*domain.MemoryItem, error) {
+		if err := validateTarget(target); err != nil {
+			return nil, err
+		}
+		if err := lockMemoryAgent(db, agentID); err != nil {
+			return nil, err
+		}
 
-	db, err := s.getDB(ctx)
+		var entries []persistence.Memory
+		if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("agent_id = ? AND target = ?", agentID, target).
+			Order("created_at asc").Find(&entries).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+				"failed to query memories for remove", err)
+		}
+
+		found := false
+		for i := range entries {
+			if strings.Contains(entries[i].Content, oldText) {
+				matched = entries[i]
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound,
+				fmt.Sprintf("no memory entry containing %q found for agent %s target %s",
+					oldText, agentID, target),
+				nil,
+			)
+		}
+
+		// Reject mutation on frozen memories.
+		if matched.IsFrozen {
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusForbidden,
+				fmt.Sprintf("memory %s is frozen and cannot be removed", matched.ID), nil)
+		}
+
+		if err := s.takeMutationSnapshot(ctx, db, agentID, "mutation", nil); err != nil {
+			return nil, err
+		}
+
+		if err := db.Delete(&matched).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+				"failed to delete memory entry", err)
+		}
+		out := memoryRowToDomain(matched)
+		return &out, nil
+	})
 	if err != nil {
 		return err
-	}
-
-	var entries []persistence.Memory
-	if err := db.Where("agent_id = ? AND target = ?", agentID, target).
-		Order("created_at asc").Find(&entries).Error; err != nil {
-		return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to query memories for remove", err)
-	}
-
-	var matched *persistence.Memory
-	for i := range entries {
-		if strings.Contains(entries[i].Content, oldText) {
-			matched = &entries[i]
-			break
-		}
-	}
-	if matched == nil {
-		return errcode.New(errcode.AgentNotFound, http.StatusNotFound,
-			fmt.Sprintf("no memory entry containing %q found for agent %s target %s",
-				oldText, agentID, target),
-			nil,
-		)
-	}
-
-	// Reject mutation on frozen memories.
-	if matched.IsFrozen {
-		return errcode.New(errcode.AgentInvalidRequest, http.StatusForbidden,
-			fmt.Sprintf("memory %s is frozen and cannot be removed", matched.ID), nil)
-	}
-
-	// Take a snapshot of current state before mutation (fire-and-forget).
-	s.takeSnapshotQuiet(ctx, agentID, "mutation", nil)
-
-	if err := db.Delete(matched).Error; err != nil {
-		return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to delete memory entry", err)
 	}
 
 	logger.Infof(ctx, "memory removed for agent %s target %s, id=%s",
@@ -880,12 +960,15 @@ func (s *MemoryService) List(ctx context.Context, agentID, target string) ([]dom
 }
 
 func (s *MemoryService) ListWithOptions(ctx context.Context, opts domain.MemoryListOptions) ([]domain.MemoryItem, int, error) {
-	if err := validateOptionalTarget(opts.Target); err != nil {
-		return nil, 0, err
-	}
-
 	db, err := s.getDB(ctx)
 	if err != nil {
+		return nil, 0, err
+	}
+	return listMemoriesWithDB(db.WithContext(ctx), opts)
+}
+
+func listMemoriesWithDB(db *gorm.DB, opts domain.MemoryListOptions) ([]domain.MemoryItem, int, error) {
+	if err := validateOptionalTarget(opts.Target); err != nil {
 		return nil, 0, err
 	}
 
@@ -911,7 +994,7 @@ func (s *MemoryService) ListWithOptions(ctx context.Context, opts domain.MemoryL
 
 	var rows []persistence.Memory
 	if err := applyMemoryFilters(db.Model(&persistence.Memory{}), opts).
-		Order(orderByMemory(opts.OrderBy)).
+		Order(orderByMemory(opts.OrderBy) + ", id ASC").
 		Limit(pageSize).
 		Offset(offset).
 		Find(&rows).Error; err != nil {
@@ -932,8 +1015,16 @@ func (s *MemoryService) GetMemory(ctx context.Context, id string) (*domain.Memor
 	if err != nil {
 		return nil, err
 	}
+	return getMemoryWithDB(db.WithContext(ctx), "", id)
+}
+
+func getMemoryWithDB(db *gorm.DB, agentID, id string) (*domain.MemoryItem, error) {
 	var row persistence.Memory
-	if err := db.Where("id = ?", id).First(&row).Error; err != nil {
+	query := db.Where("id = ?", id)
+	if agentID != "" {
+		query = query.Where("agent_id = ?", agentID)
+	}
+	if err := query.First(&row).Error; err != nil {
 		return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound,
 			fmt.Sprintf("memory not found: %s", id), err)
 	}
@@ -1561,42 +1652,51 @@ func (s *MemoryService) hasDuplicateMemory(ctx context.Context, agentID string, 
 }
 
 func (s *MemoryService) RecordFeedback(ctx context.Context, memoryID string, helpful bool, reason string) (*domain.MemoryItem, error) {
-	db, err := s.getDB(ctx)
+	item, err := s.writeMemory(ctx, nil, false, func(db *gorm.DB) (*domain.MemoryItem, error) {
+		var identity persistence.Memory
+		if err := db.Select("agent_id").Where("id = ?", memoryID).First(&identity).Error; err != nil {
+			return nil, err
+		}
+		if err := lockMemoryAgent(db, identity.AgentID); err != nil {
+			return nil, err
+		}
+		var row persistence.Memory
+		if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", memoryID).First(&row).Error; err != nil {
+			return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound, "memory not found", err)
+		}
+		trust := row.TrustScore
+		if helpful {
+			trust += domain.TrustScorePositiveDelta
+			row.HelpfulCount++
+		} else {
+			trust -= domain.TrustScoreNegativeDelta
+			row.HarmfulCount++
+		}
+		if trust > 1 {
+			trust = 1
+		}
+		if trust < 0.01 {
+			trust = 0.01
+		}
+		if err := db.Model(&row).UpdateColumns(map[string]interface{}{
+			"trust_score": trust, "helpful_count": row.HelpfulCount, "harmful_count": row.HarmfulCount,
+			"updated_at": time.Now(),
+		}).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to save memory feedback", err)
+		}
+		return getMemoryWithDB(db, row.AgentID, row.ID)
+	})
 	if err != nil {
 		return nil, err
 	}
-	var row persistence.Memory
-	if err := db.Where("id = ?", memoryID).First(&row).Error; err != nil {
-		return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound, "memory not found", err)
-	}
-	trust := row.TrustScore
-	if helpful {
-		trust += domain.TrustScorePositiveDelta
-		row.HelpfulCount++
-	} else {
-		trust -= domain.TrustScoreNegativeDelta
-		row.HarmfulCount++
-	}
-	if trust > 1 {
-		trust = 1
-	}
-	if trust < 0.01 {
-		trust = 0.01
-	}
-	row.TrustScore = trust
-	row.UpdatedAt = time.Now()
-	if err := db.Save(&row).Error; err != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to save memory feedback", err)
-	}
 	s.emitMemoryEvent(ctx, domain.MemoryEvent{
 		Type:     domain.MemoryEventFeedback,
-		MemoryID: row.ID,
-		AgentID:  row.AgentID,
-		Layer:    domain.MemoryLayer(row.Layer),
+		MemoryID: item.MemoryID,
+		AgentID:  item.AgentID,
+		Layer:    item.Layer,
 		Detail:   fmt.Sprintf(`{"helpful":%t,"reason":%q}`, helpful, reason),
 	})
-	item := memoryRowToDomain(row)
-	return &item, nil
+	return item, nil
 }
 
 func (s *MemoryService) ExtractFromTurn(ctx context.Context, agentID, conversationID, turnID, userInput, assistantResponse string) {
@@ -1791,7 +1891,10 @@ func (s *MemoryService) TakeSnapshot(ctx context.Context, agentID, trigger strin
 	if err != nil {
 		return err
 	}
+	return takeMemorySnapshot(db.WithContext(ctx), agentID, trigger, turnID)
+}
 
+func takeMemorySnapshot(db *gorm.DB, agentID, trigger string, turnID *string) error {
 	// Query all current memories.
 	var memories []persistence.Memory
 	if err := db.Where("agent_id = ?", agentID).Find(&memories).Error; err != nil {
@@ -1816,6 +1919,56 @@ func (s *MemoryService) TakeSnapshot(ctx context.Context, agentID, trigger strin
 	return db.Create(&snapshot).Error
 }
 
+// Controlled mutations require their recoverable snapshot in the same
+// transaction. Existing internal callers retain non-fatal snapshot failure.
+func (s *MemoryService) takeMutationSnapshot(ctx context.Context, tx *gorm.DB, agentID, trigger string, mutation *memoryToolMutation) error {
+	if mutation != nil {
+		return takeMemorySnapshot(tx, agentID, trigger, nil)
+	}
+	if err := tx.SavePoint("memory_snapshot").Error; err != nil {
+		return err
+	}
+	if err := takeMemorySnapshot(tx, agentID, trigger, nil); err != nil {
+		if rollbackErr := tx.RollbackTo("memory_snapshot").Error; rollbackErr != nil {
+			return rollbackErr
+		}
+		logger.Warnf(ctx, "memory snapshot failed (non-fatal): agent=%s trigger=%s err=%v", agentID, trigger, err)
+	}
+	return tx.Exec("RELEASE SAVEPOINT memory_snapshot").Error
+}
+
+// Production Memory mutations serialize against the original Agent row,
+// including internal Review tools and manual rollback. SQLite tests obtain
+// serialization from their write transaction; no substitute lock store exists.
+func lockMemoryAgent(tx *gorm.DB, agentID string) error {
+	if tx.Dialector.Name() != "postgres" {
+		return nil
+	}
+	var agent persistence.Agent
+	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Select("id").Where("id = ?", agentID).First(&agent).Error
+}
+
+func validateMemoryBudget(db *gorm.DB, agentID, target, excludeID, content string, status domain.MemoryStatus) error {
+	if status != domain.MemoryStatusConfirmed {
+		return nil
+	}
+	var live []persistence.Memory
+	if err := db.Where("agent_id = ? AND target = ? AND status = ? AND id <> ?",
+		agentID, target, string(domain.MemoryStatusConfirmed), excludeID).Find(&live).Error; err != nil {
+		return err
+	}
+	separator := 0
+	if len(live) > 0 {
+		separator = utf8.RuneCountInString(domain.MemorySeparator)
+	}
+	if currentUsage(live)+separator+utf8.RuneCountInString(content) > charLimitForTarget(target) {
+		return errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+			fmt.Sprintf("char limit exceeded for target %q", target), nil)
+	}
+	return nil
+}
+
 // ListSnapshots returns snapshot history for an agent, newest first.
 func (s *MemoryService) ListSnapshots(ctx context.Context, agentID string, limit, offset int) ([]persistence.MemorySnapshot, int64, error) {
 	db, err := s.getDB(ctx)
@@ -1838,51 +1991,57 @@ func (s *MemoryService) ListSnapshots(ctx context.Context, agentID string, limit
 // RollbackToSnapshot restores all memories to the state captured in the given snapshot.
 // Takes a new "rollback" snapshot before restoring, so the rollback itself is reversible.
 func (s *MemoryService) RollbackToSnapshot(ctx context.Context, agentID, snapshotID string) error {
-	db, err := s.getDB(ctx)
+	restoredCount := 0
+	_, err := s.writeMemory(ctx, nil, false, func(db *gorm.DB) (*domain.MemoryItem, error) {
+		if err := lockMemoryAgent(db, agentID); err != nil {
+			return nil, err
+		}
+		// Load the target snapshot.
+		var snapshot persistence.MemorySnapshot
+		if err := db.Where("id = ? AND agent_id = ?", snapshotID, agentID).First(&snapshot).Error; err != nil {
+			return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound,
+				fmt.Sprintf("snapshot %s not found for agent %s", snapshotID, agentID), err)
+		}
+
+		// Deserialize the target snapshot.
+		var targetMemories []persistence.Memory
+		if err := json.Unmarshal([]byte(snapshot.Content), &targetMemories); err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+				"invalid snapshot content", err)
+		}
+		for _, row := range targetMemories {
+			if row.AgentID != agentID || row.ID == "" {
+				return nil, capabilityInvalid("snapshot does not contain the original Agent's memories")
+			}
+		}
+		if err := s.takeMutationSnapshot(ctx, db, agentID, "rollback", nil); err != nil {
+			return nil, err
+		}
+
+		// Delete all current memories for this agent.
+		if err := db.Where("agent_id = ?", agentID).Delete(&persistence.Memory{}).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+				"failed to clear memories during rollback", err)
+		}
+
+		// Re-insert the snapshot memories.
+		now := time.Now()
+		for i := range targetMemories {
+			targetMemories[i].UpdatedAt = now
+			if err := db.Create(&targetMemories[i]).Error; err != nil {
+				return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+					"failed to restore original snapshot memory", err)
+			}
+			restoredCount++
+		}
+		return &domain.MemoryItem{AgentID: agentID}, nil
+	})
 	if err != nil {
 		return err
 	}
 
-	// Load the target snapshot.
-	var snapshot persistence.MemorySnapshot
-	if err := db.Where("id = ? AND agent_id = ?", snapshotID, agentID).First(&snapshot).Error; err != nil {
-		return errcode.New(errcode.AgentNotFound, http.StatusNotFound,
-			fmt.Sprintf("snapshot %s not found for agent %s", snapshotID, agentID), err)
-	}
-
-	// Take a "rollback" snapshot of current state before overwriting.
-	if snapErr := s.TakeSnapshot(ctx, agentID, "rollback", nil); snapErr != nil {
-		logger.Warnf(ctx, "memory rollback: failed to take pre-rollback snapshot: %v", snapErr)
-	}
-
-	// Deserialize the target snapshot.
-	var targetMemories []persistence.Memory
-	if err := json.Unmarshal([]byte(snapshot.Content), &targetMemories); err != nil {
-		return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"invalid snapshot content", err)
-	}
-
-	// Delete all current memories for this agent.
-	if err := db.Where("agent_id = ?", agentID).Delete(&persistence.Memory{}).Error; err != nil {
-		return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to clear memories during rollback", err)
-	}
-
-	// Re-insert the snapshot memories.
-	now := time.Now()
-	restoredCount := 0
-	for i := range targetMemories {
-		targetMemories[i].UpdatedAt = now
-		if err := db.Create(&targetMemories[i]).Error; err != nil {
-			logger.Warnf(ctx, "memory rollback: failed to restore memory %s: %v",
-				targetMemories[i].ID, err)
-			continue
-		}
-		restoredCount++
-	}
-
-	logger.Infof(ctx, "memory rollback completed: agent=%s snapshot=%s restored=%d/%d memories",
-		agentID, snapshotID, restoredCount, len(targetMemories))
+	logger.Infof(ctx, "memory rollback completed: agent=%s snapshot=%s restored=%d memories",
+		agentID, snapshotID, restoredCount)
 
 	return nil
 }
@@ -1890,33 +2049,49 @@ func (s *MemoryService) RollbackToSnapshot(ctx context.Context, agentID, snapsho
 // DeleteMemoryByID allows manual deletion of a specific memory item (admin override).
 // Takes a snapshot before deletion so the action is reversible.
 func (s *MemoryService) DeleteMemoryByID(ctx context.Context, agentID, memoryID string) error {
-	db, err := s.getDB(ctx)
-	if err != nil {
+	return s.deleteMemoryByID(ctx, agentID, memoryID, nil)
+}
+
+func (s *MemoryService) deleteMemoryByID(ctx context.Context, agentID, memoryID string, mutation *memoryToolMutation) error {
+	item, err := s.writeMemory(ctx, mutation, true, func(db *gorm.DB) (*domain.MemoryItem, error) {
+		if err := lockMemoryAgent(db, agentID); err != nil {
+			return nil, err
+		}
+		var row persistence.Memory
+		if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND agent_id = ?", memoryID, agentID).First(&row).Error; err != nil {
+			return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound,
+				fmt.Sprintf("memory not found: %s", memoryID), err)
+		}
+		if err := mutation.observed(&row); err != nil {
+			return nil, err
+		}
+		// LLM management does not inherit the HTTP admin's frozen override.
+		if mutation != nil && row.IsFrozen {
+			return nil, capabilityInvalid("a frozen Memory cannot be deleted; unfreeze it with explicit approval first")
+		}
+		if err := s.takeMutationSnapshot(ctx, db, agentID, "manual_delete", mutation); err != nil {
+			return nil, err
+		}
+		if err := db.Delete(&row).Error; err != nil {
+			return nil, err
+		}
+		out := memoryRowToDomain(row)
+		return &out, nil
+	})
+	if err != nil || item == nil {
 		return err
 	}
-
-	// Take snapshot before deletion.
-	s.takeSnapshotQuiet(ctx, agentID, "manual_delete", nil)
-
-	var row persistence.Memory
-	_ = db.Where("id = ? AND agent_id = ?", memoryID, agentID).First(&row).Error
-
-	result := db.Where("id = ? AND agent_id = ?", memoryID, agentID).Delete(&persistence.Memory{})
-	if result.Error != nil {
-		return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to delete memory", result.Error)
-	}
-	if result.RowsAffected == 0 {
-		return errcode.New(errcode.AgentNotFound, http.StatusNotFound,
-			fmt.Sprintf("memory not found: %s", memoryID), nil)
-	}
-
-	logger.Infof(ctx, "memory deleted by admin: agent=%s memory=%s", agentID, memoryID)
+	logger.Infof(ctx, "memory deleted: agent=%s memory=%s", agentID, memoryID)
+	s.notifyProvider(ctx, domain.MemoryWriteEvent{
+		Action: domain.MemoryActionRemove, Target: item.Target, OldText: item.Content,
+	})
+	s.recordGrowthEvent(ctx, agentID, EventMemoryRemoved, item.Target, memoryID)
 	s.emitMemoryEvent(ctx, domain.MemoryEvent{
 		Type:     domain.MemoryEventDeletion,
 		MemoryID: memoryID,
 		AgentID:  agentID,
-		Layer:    domain.MemoryLayer(row.Layer),
+		Layer:    item.Layer,
 		Detail:   `{"action":"manual_delete"}`,
 	})
 	return nil
@@ -1927,36 +2102,57 @@ func (s *MemoryService) DeleteMemoryByID(ctx context.Context, agentID, memoryID 
 // becomes retrievable by future Turns, a rejected entry never is. Rejecting a
 // frozen entry is refused (frozen memories are protected from non-admin loss).
 func (s *MemoryService) ReviewMemory(ctx context.Context, agentID, memoryID string, target domain.MemoryStatus) (*domain.MemoryItem, error) {
-	if target != domain.MemoryStatusConfirmed && target != domain.MemoryStatusRejected {
-		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
-			"review status must be confirmed or rejected", nil)
-	}
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return nil, err
-	}
+	return s.reviewMemory(ctx, agentID, memoryID, target, nil)
+}
 
-	var row persistence.Memory
-	if err := db.Where("id = ? AND agent_id = ?", memoryID, agentID).First(&row).Error; err != nil {
-		return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound,
-			fmt.Sprintf("memory not found: %s", memoryID), err)
-	}
-	if target == domain.MemoryStatusRejected && row.IsFrozen {
-		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusForbidden,
-			"a frozen memory cannot be rejected; unfreeze it first", nil)
-	}
-	if domain.NormalizeMemoryStatus(row.Status) == target {
-		out := memoryRowToDomain(row)
-		return &out, nil
-	}
+func (s *MemoryService) reviewMemory(ctx context.Context, agentID, memoryID string, target domain.MemoryStatus, mutation *memoryToolMutation) (*domain.MemoryItem, error) {
+	changed := false
+	item, err := s.writeMemory(ctx, mutation, false, func(db *gorm.DB) (*domain.MemoryItem, error) {
+		if err := lockMemoryAgent(db, agentID); err != nil {
+			return nil, err
+		}
+		if target != domain.MemoryStatusConfirmed && target != domain.MemoryStatusRejected {
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+				"review status must be confirmed or rejected", nil)
+		}
+		var row persistence.Memory
+		if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND agent_id = ?", memoryID, agentID).First(&row).Error; err != nil {
+			return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound,
+				fmt.Sprintf("memory not found: %s", memoryID), err)
+		}
+		if err := mutation.observed(&row); err != nil {
+			return nil, err
+		}
+		if target == domain.MemoryStatusRejected && row.IsFrozen {
+			return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusForbidden,
+				"a frozen memory cannot be rejected; unfreeze it first", nil)
+		}
+		if domain.NormalizeMemoryStatus(row.Status) == target {
+			out := memoryRowToDomain(row)
+			return &out, nil
+		}
+		if err := validateMemoryBudget(db, agentID, row.Target, row.ID, row.Content, target); err != nil {
+			return nil, err
+		}
+		if mutation != nil {
+			if err := s.takeMutationSnapshot(ctx, db, agentID, "mutation", mutation); err != nil {
+				return nil, err
+			}
+		}
 
-	if err := db.Model(&persistence.Memory{}).
-		Where("id = ? AND agent_id = ?", memoryID, agentID).
-		Update("status", string(target)).Error; err != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to review memory", err)
+		if err := db.Model(&persistence.Memory{}).
+			Where("id = ? AND agent_id = ?", memoryID, agentID).
+			UpdateColumns(map[string]interface{}{"status": string(target), "updated_at": time.Now()}).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
+				"failed to review memory", err)
+		}
+		changed = true
+		return getMemoryWithDB(db, agentID, memoryID)
+	})
+	if err != nil || item == nil || !changed {
+		return item, err
 	}
-
 	eventType := domain.MemoryEventCandidateConfirmed
 	if target == domain.MemoryStatusRejected {
 		eventType = domain.MemoryEventCandidateRejected
@@ -1966,40 +2162,52 @@ func (s *MemoryService) ReviewMemory(ctx context.Context, agentID, memoryID stri
 		Type:     eventType,
 		MemoryID: memoryID,
 		AgentID:  agentID,
-		Layer:    domain.MemoryLayer(row.Layer),
+		Layer:    item.Layer,
 		Detail:   fmt.Sprintf(`{"status":%q}`, string(target)),
 	})
 
-	var updated persistence.Memory
-	if err := db.Where("id = ? AND agent_id = ?", memoryID, agentID).First(&updated).Error; err != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to reload reviewed memory", err)
-	}
-	out := memoryRowToDomain(updated)
-	return &out, nil
+	return item, nil
 }
 
 // FreezeMemory marks a specific memory as frozen (cannot be modified/deleted
 // by the LLM). Only admin actions can unfreeze it.
 func (s *MemoryService) FreezeMemory(ctx context.Context, agentID, memoryID string, frozen bool) error {
-	db, err := s.getDB(ctx)
-	if err != nil {
+	return s.freezeMemory(ctx, agentID, memoryID, frozen, nil)
+}
+
+func (s *MemoryService) freezeMemory(ctx context.Context, agentID, memoryID string, frozen bool, mutation *memoryToolMutation) error {
+	item, err := s.writeMemory(ctx, mutation, false, func(db *gorm.DB) (*domain.MemoryItem, error) {
+		if err := lockMemoryAgent(db, agentID); err != nil {
+			return nil, err
+		}
+		var row persistence.Memory
+		if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND agent_id = ?", memoryID, agentID).First(&row).Error; err != nil {
+			return nil, errcode.New(errcode.AgentNotFound, http.StatusNotFound,
+				fmt.Sprintf("memory not found: %s", memoryID), err)
+		}
+		if err := mutation.observed(&row); err != nil {
+			return nil, err
+		}
+		if row.IsFrozen == frozen {
+			out := memoryRowToDomain(row)
+			return &out, nil
+		}
+		if mutation != nil {
+			if err := s.takeMutationSnapshot(ctx, db, agentID, "mutation", mutation); err != nil {
+				return nil, err
+			}
+		}
+		if err := db.Model(&row).UpdateColumns(map[string]interface{}{
+			"is_frozen": frozen, "updated_at": time.Now(),
+		}).Error; err != nil {
+			return nil, err
+		}
+		return getMemoryWithDB(db, agentID, memoryID)
+	})
+	if err != nil || item == nil {
 		return err
 	}
-
-	result := db.Model(&persistence.Memory{}).
-		Where("id = ? AND agent_id = ?", memoryID, agentID).
-		Update("is_frozen", frozen)
-
-	if result.Error != nil {
-		return errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to update freeze status", result.Error)
-	}
-	if result.RowsAffected == 0 {
-		return errcode.New(errcode.AgentNotFound, http.StatusNotFound,
-			fmt.Sprintf("memory not found: %s", memoryID), nil)
-	}
-
 	action := "frozen"
 	if !frozen {
 		action = "unfrozen"

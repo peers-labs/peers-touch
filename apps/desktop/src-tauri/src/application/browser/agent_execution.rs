@@ -1,5 +1,5 @@
 use super::{now_ms, BrowserError};
-use crate::application::tools::shell_process::ExecutionControl;
+use client_capability_core::control::ExecutionControl;
 use crate::model::agent::ClientCapabilityRequest;
 use std::future::Future;
 use std::sync::atomic::Ordering;

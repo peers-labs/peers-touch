@@ -114,6 +114,14 @@ func (s *ProjectionService) ListFederations(ctx context.Context, stationPeerID, 
 		if role != nil {
 			summary.MyRole = role.Role
 			summary.Capability = computeCapability(role.Role)
+		} else {
+			for _, member := range members {
+				if member.StationPeerID == stationPeerID && member.Status == "active" {
+					summary.MyRole = "federation_member"
+					summary.Capability = computeCapability(summary.MyRole)
+					break
+				}
+			}
 		}
 
 		resp.Federations = append(resp.Federations, summary)

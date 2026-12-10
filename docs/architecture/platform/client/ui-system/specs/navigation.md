@@ -16,6 +16,24 @@
 - [CommandPalette](#ui.spec.commandpalette)
 - [ConversationIndex](#ui.spec.conversationindex)
 
+## MobileNavBar
+
+Mobile 的 pushed 页面复用 `packages/ui/web/src/mobile.tsx`，调用者只提供标题、
+返回与尾部动作。默认 compact：44px 高、两侧 4px 内距；显式 comfortable
+增加 8px 垂直空间。两种密度的返回键和尾部动作均保留 44px 热区，标题使用
+body / strong 角色，长标题单行省略。密度由页面角色指定，不能随标题或动作数量改变。
+
+`titleAlign="center"` 对齐整栏中线。组件以 ResizeObserver 读取左右内容的自然
+宽度，两侧 grid 轨道均使用较大宽度，至少 44px；无尾部动作、一个动作、两个动作、
+文字动作变长和容器重排均不能挤偏中线。`start` 使用自然动作轨道，保持 Task 标题
+与副行的同一起边。组件卸载或切换对齐方式时释放观察器和测量值。
+几何和字形由公共组件拥有，业务页不覆盖 h1 或写局部偏移。
+
+原型检查 `packages/prototypes/mobile/chat/scripts/check-mobile-navbar.mjs` 覆盖
+Agent 会话、资料、文件、话题、Chat、查找用户，以及公共组件的动态动作、长标题、
+resize 和卸载；注入旧 flex、非对称 padding、36px 热区和业务 h1 覆盖时必须失败。
+这些证据限于 Web 原型与公共组件，不证明已安装原生客户端。
+
 <a id="ui.spec.conversationindex"></a>
 ## ConversationIndex
 
@@ -31,7 +49,6 @@
 不随可用高度拉散。当前圆点通过 transform 高亮，不改变布局高度。
 指针揭示保留阅读焦点；方向键激活由原 Overlay Owner 将焦点移交列表。
 轨道通过 Popover 的 `inputMode` 声明输入来源，消费按键不取消这次焦点移交。
-
 
 列表和刻度支持 Arrow、Home、End、PageUp、PageDown、Enter 与 Space。
 轨道和列表共用一个键盘选择。Escape 关闭当前入口，恢复来源焦点时保持关闭，

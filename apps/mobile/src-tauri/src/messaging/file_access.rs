@@ -173,6 +173,8 @@ pub async fn messaging_attachment_file_action<R: Runtime>(
                 .ok_or_else(|| MobileError::messaging("FILE_NAME_INVALID"))?,
             mime_type: &mime_type,
             deadline_ms,
+            capability_sequence: None,
+            capability_control: None,
         })
         .await;
     let outcome = match outcome {

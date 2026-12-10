@@ -70,8 +70,22 @@ unchanged so all worktrees can read the shared resource document. Legacy
 terminal shutdown records are repaired only by the original owner's explicit
 scoped transaction, with a byte backup and no changes to foreign records.
 
+The transaction boundary in LDCP-D25 and the Local Dev design must also hold:
+provider creation/install/readback and native artifact checks never occupy the
+global registry transaction. Before a UUID exists, only retries of the exact
+persisted preparation share its process lock. The owner revalidates selected
+state/source after observation and freezes reference changes while running.
+Lock errors must identify the observed holder; a lock missing after failure
+does not establish who held it earlier.
+
 ## How to verify
 
+- `machine-dev-resource-concurrency.test.mjs` uses actual child processes and
+  the canonical registry owner to prove independent-resource publication
+  during provider work, duplicate-preparation exclusion, creator-crash
+  recovery, stale instance/source/assignment refusal, foreign recovery denial
+  and exact live-holder diagnostics. These synthetic provider cases prove
+  framework concurrency, not native Agent business behavior.
 - `node --test --test-timeout=1200000 tooling/scripts/local-dev/machine-dev*.test.mjs`
   runs the existing owner suite. The implementation must extend it with shared
   user ID assignments, visible cross-Profile sharing, exact overwrite notice/

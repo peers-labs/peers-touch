@@ -38,6 +38,8 @@ const SESSION_WARMUP_MAX_INTERVAL_MS = 10_000;
 // the full provider/agent/catalog projection.
 const SESSION_WARMUP_ATTEMPTS = 20;
 const AGENT_PROJECTION_CONCURRENCY = 2;
+// Bounded roster policy retained for the pure authority-stream selector; the
+// transport itself is the single Actor-scoped directory subscription below.
 const MAX_AUTHORITY_STREAMS = 4;
 const AUTHORITY_ONLY_REASONS = new Set([
   'capability-session-warmup',
@@ -55,7 +57,7 @@ let warmupIntervalMs = SESSION_WARMUP_INTERVAL_MS;
 let fullLoadInFlight: Promise<void> | null = null;
 let pendingFullLoadReason: string | null = null;
 let runtimeUnsubscribers: Array<() => void> = [];
-const authorityStreams = new Map<string, AbortController>();
+let authorityStream: AbortController | null = null;
 
 export type CapabilitySession = AgentCapabilitySessionList['sessions'][number];
 type AgentCapabilityProjectionStore = Pick<
@@ -239,6 +241,11 @@ export async function reconcileAgentCapabilityProjection(
   }
 }
 
+// Pure roster policy from the bounded per-Agent stream design. The merged
+// transport owns one Actor-scoped directory subscription (see
+// docs/client/desktop/runtime-projections.md), so this selector no longer
+// allocates streams; it remains the tested ordering contract for authority
+// roster selection.
 export function selectAuthorityStreamAgentIds(
   agents: ReadonlyArray<{ id: string; name: string }>,
   selectedAgentName: string,
@@ -321,10 +328,7 @@ async function runFullCapabilityLoad(
       }
     : undefined;
   const agentIds = selectedAgent?.id.trim() ? [selectedAgent.id.trim()] : [];
-  syncAuthorityStreams(selectAuthorityStreamAgentIds(
-    agentState.agents,
-    agentState.selectedAgent,
-  ));
+  syncAuthorityStream();
   await reconcileAgentCapabilityProjection(
     authorityStore,
     agentIds,
@@ -377,7 +381,7 @@ function requestFullCapabilityLoad(reason: string): Promise<void> {
 export function authorityEventAgentId(
   payload: AgentEventStreamPayload,
 ): string {
-  if (payload.event !== 'agent.authority.invalidated') return '';
+  if (!['agent.authority.invalidated', 'agent.created', 'agent.deleted'].includes(payload.event)) return '';
   const envelope = payload.data.payload;
   if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) {
     return '';
@@ -393,30 +397,35 @@ export function topicInvalidationFromAgentEvent(
 ): AgentTopicProjectionInvalidatedPayload | null {
   if (payload.agentId !== scope.agentId) return null;
   if (payload.event === 'connected') return { ...scope, event: payload.event };
-  if (!['agent.turn.started', 'agent.turn.completed', 'agent.turn.failed', 'agent.turn.cancelled']
+  const agentId = scope.agentId || (typeof payload.data.agent_id === 'string' ? payload.data.agent_id.trim() : '');
+  if (!agentId) return null;
+  if (!['agent.turn.started', 'agent.turn.completed', 'agent.turn.failed', 'agent.turn.cancelled',
+    'agent.conversation.invalidated']
     .includes(payload.event)) return null;
   const body = payload.data.payload;
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const event = body as Record<string, unknown>;
-  if (typeof event.turn_id !== 'string' || !event.turn_id.trim()) return null;
+  if (payload.event !== 'agent.conversation.invalidated'
+    && (typeof event.turn_id !== 'string' || !event.turn_id.trim())) return null;
   if (payload.data.event_type && payload.data.event_type !== payload.event) return null;
-  if (payload.data.actor_ptid && payload.data.actor_ptid !== scope.actorPtid) return null;
-  if (payload.data.agent_id && payload.data.agent_id !== scope.agentId) return null;
+  if ((!scope.agentId || payload.data.actor_ptid) && payload.data.actor_ptid !== scope.actorPtid) return null;
+  if (payload.data.agent_id && payload.data.agent_id !== agentId) return null;
   const metadata = payload.data.metadata;
   if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
     const agentId = (metadata as Record<string, unknown>).agent_id;
-    if (agentId && agentId !== scope.agentId) return null;
+    if (agentId && agentId !== (scope.agentId || payload.data.agent_id)) return null;
   }
   const conversationId = typeof event.conversation_id === 'string'
     ? event.conversation_id.trim() : '';
-  if (!conversationId && (payload.event === 'agent.turn.started'
+  if (!conversationId && (payload.event === 'agent.conversation.invalidated' || payload.event === 'agent.turn.started'
     || payload.event === 'agent.turn.completed')) return null;
   // These events only wake an authorized history read. No message, operation,
   // execution status or admission is synthesized from a domain notification.
-  return { ...scope, event: payload.event, conversationId: conversationId || undefined };
+  return { ...scope, agentId, event: payload.event, conversationId: conversationId || undefined };
 }
 
-function syncAuthorityStreams(agentIds: readonly string[]): void {
+function syncAuthorityStream(): void {
+  if (authorityStream && !authorityStream.signal.aborted) return;
   const session = useSessionStore.getState();
   const actorPtid = session.currentUser?.actorPtid;
   const stationPeerId = session.stationPeerId;
@@ -430,49 +439,53 @@ function syncAuthorityStreams(agentIds: readonly string[]): void {
       && current.currentUser?.actorPtid === actorPtid
       && current.stationPeerId === stationPeerId;
   };
-  const desired = new Set(agentIds);
-  for (const [agentId, controller] of authorityStreams) {
-    if (desired.has(agentId)) continue;
-    controller.abort();
-    authorityStreams.delete(agentId);
-  }
-  for (const agentId of desired) {
-    if (authorityStreams.has(agentId)) continue;
-    const controller = streamAgentEvents(
-      agentId,
-      (payload) => {
-        if (!sourceIsCurrent()) return;
-        const invalidation = topicInvalidationFromAgentEvent(payload, {
-          actorPtid, stationPeerId, sessionEpoch, agentId,
-        });
-        if (invalidation) eventBus.publish(EVENT.AGENT_TOPIC_PROJECTION_INVALIDATED, invalidation);
-        const hookInvalidation = hookInvalidationFromAgentEvent(payload, {
-          actorPtid, stationPeerId, sessionEpoch, agentId,
-        });
-        if (hookInvalidation) eventBus.publish(EVENT.AGENT_HOOK_RUN_INVALIDATED, hookInvalidation);
-        const changedAgentId = authorityEventAgentId(payload);
-        if (changedAgentId !== agentId || !installed) return;
-        void requestFullCapabilityLoad('authority-invalidated').catch((error) => {
-          log.warn('agentCapabilityRuntime', 'authority event refresh failed', {
-            agentId,
-            error: String(error),
-          });
-        });
-      },
-      (error) => {
-        if (!sourceIsCurrent()) return;
-        if (authorityStreams.get(agentId) === controller) {
-          controller.abort();
-          authorityStreams.delete(agentId);
-        }
-        log.warn('agentCapabilityRuntime', 'authority event stream failed', {
-          agentId,
+  const controller = streamAgentEvents(
+    '',
+    (payload) => {
+      if (!sourceIsCurrent()) return;
+      // The directory subscription envelopes every owned Agent with the empty
+      // selector id; the Topic projection derives the owning Agent from the
+      // original event identity.
+      const invalidation = topicInvalidationFromAgentEvent(payload, {
+        actorPtid, stationPeerId, sessionEpoch, agentId: '',
+      });
+      if (invalidation) eventBus.publish(EVENT.AGENT_TOPIC_PROJECTION_INVALIDATED, invalidation);
+      // Hook invalidation keeps its strict original-identity projection. The
+      // directory frame's envelope agentId is the transport selector ('');
+      // adapt only that envelope field to the event's own Agent so the
+      // projector still validates the original event_type/actor/agent/metadata.
+      const hookAgentId = typeof payload.data.agent_id === 'string'
+        ? payload.data.agent_id.trim()
+        : '';
+      const hookPayload = hookAgentId && payload.agentId === ''
+        ? { ...payload, agentId: hookAgentId }
+        : payload;
+      const hookInvalidation = hookInvalidationFromAgentEvent(hookPayload, {
+        actorPtid, stationPeerId, sessionEpoch, agentId: hookAgentId,
+      });
+      if (hookInvalidation) eventBus.publish(EVENT.AGENT_HOOK_RUN_INVALIDATED, hookInvalidation);
+      const changedAgentId = authorityEventAgentId(payload);
+      if (!changedAgentId || payload.data.actor_ptid !== actorPtid || !installed) return;
+      void requestFullCapabilityLoad('authority-invalidated').catch((error) => {
+        log.warn('agentCapabilityRuntime', 'authority event refresh failed', {
+          agentId: changedAgentId,
           error: String(error),
         });
-      },
-    );
-    authorityStreams.set(agentId, controller);
-  }
+      });
+    },
+    (error) => {
+      if (!sourceIsCurrent()) return;
+      if (authorityStream === controller) {
+        controller.abort();
+        authorityStream = null;
+      }
+      log.warn('agentCapabilityRuntime', 'authority event stream failed', {
+        error: String(error),
+      });
+    },
+    true,
+  );
+  authorityStream = controller;
 }
 
 export function hookInvalidationFromAgentEvent(
@@ -495,9 +508,9 @@ export function hookInvalidationFromAgentEvent(
   return { ...scope, runId, conversationId, sessionId };
 }
 
-function clearAuthorityStreams(): void {
-  authorityStreams.forEach((controller) => controller.abort());
-  authorityStreams.clear();
+function clearAuthorityStream(): void {
+  authorityStream?.abort();
+  authorityStream = null;
 }
 
 function installReconcileTimer(): void {
@@ -609,7 +622,7 @@ export const agentCapabilityRuntime: RuntimeDescriptor = {
     clearReconcileTimer();
     clearCapabilitySessionWarmup();
     clearProjectionInvalidation();
-    clearAuthorityStreams();
+    clearAuthorityStream();
     fullLoadInFlight = null;
     pendingFullLoadReason = null;
     useProviderStore.getState().reset();

@@ -67,11 +67,21 @@ private struct SystemActionArgs: Decodable {
   let kind: String
   let text: String?
   let url: String?
+  let capabilityDeadlineMs: Int?
+  let capabilitySequence: Int?
+  let capabilityControl: UInt64?
 }
+
+@_silgen_name("peers_mobile_capability_permitted")
+private func capabilityPermitted(_ token: UInt64) -> UInt8
+
+@_silgen_name("peers_mobile_capability_live")
+private func capabilityLive(_ token: UInt64) -> UInt8
 
 private struct SystemActionResponse: Encodable {
   let state: SystemActionState
   let reason: String?
+  var text: String? = nil
 }
 
 private struct LifecycleSignal: Encodable {
@@ -160,10 +170,13 @@ private struct MediaPickArgs: Decodable {
   let acceptedMediaKinds: [String]
   let maxItemCount: Int
   let maxTotalBytes: Int
+  let capabilitySequence: Int?
+  let capabilityControl: UInt64?
 }
 
 private struct NativeMediaPickItem: Encodable {
   let localPath: String
+  let filename: String
   let mediaKind: String
   let mimeType: String
   let byteLength: Int
@@ -250,7 +263,7 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
   private var registeredScheduledIdentifiers: Set<String> = []
   private var activeMediaPick: (args: MediaPickArgs, invoke: Invoke)?
   private weak var activeMediaPickerController: UIViewController?
-  private let fileActions = NativeFileActions()
+  private let fileActions = NativeFileActions(capabilityLive: { capabilityLive($0) == 1 })
 
   override func load(webview: WKWebView) {
     super.load(webview: webview)
@@ -349,6 +362,17 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
     do {
       let args = try invoke.parseArgs(NativeFileActionArgs.self)
       DispatchQueue.main.async {
+        if args.capabilitySequence != nil || args.capabilityControl != nil {
+          guard args.kind == "share", args.capabilitySequence == UInt64(self.lifecycleSequence),
+            UIApplication.shared.applicationState == .active,
+            let token = args.capabilityControl, capabilityPermitted(token) == 1
+          else {
+            invoke.resolve([
+              "requestId": args.requestId, "state": "cancelled", "reason": "capability_admission_closed"
+            ])
+            return
+          }
+        }
         self.fileActions.execute(args, invoke: invoke, presenter: self.manager.viewController)
       }
     } catch {
@@ -372,7 +396,26 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
     do {
       let args = try invoke.parseArgs(SystemActionArgs.self)
       DispatchQueue.main.async {
+        if args.kind == "read_clipboard" || args.capabilityDeadlineMs != nil || args.capabilitySequence != nil || args.capabilityControl != nil {
+          guard ["copy_text", "read_clipboard"].contains(args.kind),
+            let deadline = args.capabilityDeadlineMs,
+            args.capabilitySequence == self.lifecycleSequence,
+            let token = args.capabilityControl, capabilityPermitted(token) == 1,
+            Int(Date().timeIntervalSince1970 * 1_000) < deadline,
+            UIApplication.shared.applicationState == .active
+          else {
+            invoke.resolve(SystemActionResponse(state: .cancelled, reason: "capability_admission_closed"))
+            return
+          }
+        }
         switch args.kind {
+        case "read_clipboard":
+          let text = UIPasteboard.general.string ?? ""
+          guard text.utf8.count <= 64 * 1024 else {
+            invoke.resolve(SystemActionResponse(state: .failed, reason: "clipboard_text_too_large"))
+            return
+          }
+          invoke.resolve(SystemActionResponse(state: .completed, reason: nil, text: text))
         case "copy_text":
           guard let text = args.text, !text.isEmpty, text.utf8.count <= 64 * 1024 else {
             invoke.resolve(SystemActionResponse(state: .failed, reason: "clipboard_text_invalid"))
@@ -646,6 +689,17 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
           )
           return
         }
+        if args.capabilitySequence != nil || args.capabilityControl != nil {
+          guard args.surfaceKind == "agent_attachment",
+            args.capabilitySequence == self.lifecycleSequence,
+            UIApplication.shared.applicationState == .active,
+            let token = args.capabilityControl, capabilityPermitted(token) == 1
+          else {
+            self.resolveMediaPick(invoke, args: args, outcome: "cancelled", items: [],
+              errorCode: "capability_admission_closed")
+            return
+          }
+        }
         guard let presenter = self.manager.viewController else {
           self.resolveMediaPick(
             invoke,
@@ -708,6 +762,7 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
         self.activeMediaPick = (args, invoke)
         self.activeMediaPickerController = picker
         presenter.present(picker, animated: true)
+        self.observeMediaPick(args)
 
         let delay = max(
           0,
@@ -728,6 +783,18 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
       }
     } catch {
       invoke.reject("invalid media picker request", code: "PLATFORM_PICKER_INVALID")
+    }
+  }
+
+  private func observeMediaPick(_ args: MediaPickArgs) {
+    guard let token = args.capabilityControl else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+      guard let self = self, self.activeMediaPick?.args.requestId == args.requestId else { return }
+      if capabilityLive(token) != 1 || Int(Date().timeIntervalSince1970 * 1000) >= args.deadlineMs {
+        self.finishMediaPick(outcome: "cancelled", items: [], errorCode: "capability_admission_closed")
+      } else {
+        self.observeMediaPick(args)
+      }
     }
   }
 
@@ -818,7 +885,7 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
     _ controller: UIDocumentPickerViewController,
     didPickDocumentsAt urls: [URL]
   ) {
-    guard let active = activeMediaPick else {
+    guard let active = activeMediaPick, activeMediaPickerController === controller else {
       deleteNativePickerFiles(urls)
       return
     }
@@ -836,10 +903,12 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
   }
 
   public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    guard activeMediaPickerController === controller else { return }
     finishMediaPick(outcome: "cancelled", items: [], errorCode: nil)
   }
 
   public func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+    guard activeMediaPickerController === picker else { return }
     finishMediaPick(outcome: "cancelled", items: [], errorCode: nil)
   }
 
@@ -847,7 +916,7 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
     _ picker: UIImagePickerController,
     didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
   ) {
-    guard let active = activeMediaPick else {
+    guard let active = activeMediaPick, activeMediaPickerController === picker else {
       return
     }
     do {
@@ -1340,7 +1409,7 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
   private func validMediaPickArgs(_ args: MediaPickArgs) -> Bool {
     let nowMs = Int(Date().timeIntervalSince1970 * 1_000)
     return !args.requestId.isEmpty
-      && (args.surfaceKind == "chat_attachment" || args.surfaceKind == "moment_media" || args.surfaceKind == "profile_image")
+      && (args.surfaceKind == "chat_attachment" || args.surfaceKind == "moment_media" || args.surfaceKind == "profile_image" || args.surfaceKind == "agent_attachment")
       && (
         args.capability == "photo_library"
           || args.capability == "camera"
@@ -1430,6 +1499,7 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
         result.append(
           NativeMediaPickItem(
             localPath: destination.path,
+            filename: url.lastPathComponent,
             mediaKind: mediaKind,
             mimeType: mimeTypeForPath(destination.path, mediaKind: mediaKind),
             byteLength: size.intValue,
@@ -1456,6 +1526,12 @@ final class PlatformPermissionsPlugin: Plugin, UNUserNotificationCenterDelegate,
     activeMediaPickerController?.dismiss(animated: true)
     activeMediaPick = nil
     activeMediaPickerController = nil
+    if outcome == "selected", let token = active.args.capabilityControl, capabilityLive(token) != 1 {
+      deleteNativePickerFiles(items.map { URL(fileURLWithPath: $0.localPath) })
+      resolveMediaPick(active.invoke, args: active.args, outcome: "cancelled", items: [],
+        errorCode: "capability_admission_closed")
+      return
+    }
     resolveMediaPick(
       active.invoke,
       args: active.args,

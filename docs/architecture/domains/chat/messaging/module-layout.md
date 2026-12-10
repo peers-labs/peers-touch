@@ -106,12 +106,12 @@ packages/messaging-core/
     │   └── store_policy.rs
     ├── crypto/
     ├── mls/
-    ├── inbox/
+    ├── inbox/                 # shared receive and fresh Direct checkpoint validation
     ├── outbox/
     ├── recovery/
     ├── attachment/
     ├── storage_governance/
-    ├── store/
+    ├── store/                 # shared repository contracts and Native checkpoint transaction
     └── ports/
         ├── encrypted_store.rs
         ├── attachment_blob.rs
@@ -156,6 +156,21 @@ command reconciliation policy 或 duplicated SQL schema definition。
 Argon2id parameters and archive encoding/decoding for both Desktop and Mobile.
 Host adapters supply active identity, protected storage and Station requests;
 they do not define a second archive derivation.
+The current archive and pending-request decoder accepts format 6 only, with
+explicit scope and epoch. DR wire version 2 authenticates the complete header.
+Failure and membership evidence is recorded in
+[`crypto-hardening-verification.md`](crypto-hardening-verification.md).
+
+`crypto/identity.rs` owns the shared IK, DSK, X25519 and fingerprint implementation.
+Enrollment consumes these types; its public `identity` module exposes the same
+types without another implementation. The duplicate `identity/keys.rs` is
+deleted. DR wire/state types belong to `crypto/double_ratchet.rs`; there is no
+unused parallel Direct crypto port or separate wire DTO.
+Station Key Exchange rejects missing, malformed and obsolete persisted wire
+versions before consuming an OPK, using the current-version domain validator.
+Federation and Key Exchange schema installers create the current schema without
+old-column rename or old-key migration branches. Existing old data requires an
+operator reset; the application does not delete it automatically.
 
 `messaging-native-filesystem` is the single native adapter for physical storage
 measurement, immutable cleanup capture, inode identity and bounded deletion.

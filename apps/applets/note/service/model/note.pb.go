@@ -23,14 +23,16 @@ const (
 )
 
 type Note struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NoteId        string                 `protobuf:"bytes,1,opt,name=note_id,json=noteId,proto3" json:"note_id,omitempty"`
-	OwnerPtid     string                 `protobuf:"bytes,2,opt,name=owner_ptid,json=ownerPtid,proto3" json:"owner_ptid,omitempty"`
-	Title         string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
-	Content       string                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	DeletedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=deleted_at,json=deletedAt,proto3" json:"deleted_at,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	NoteId    string                 `protobuf:"bytes,1,opt,name=note_id,json=noteId,proto3" json:"note_id,omitempty"`
+	OwnerPtid string                 `protobuf:"bytes,2,opt,name=owner_ptid,json=ownerPtid,proto3" json:"owner_ptid,omitempty"`
+	Title     string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
+	Content   string                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	DeletedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=deleted_at,json=deletedAt,proto3" json:"deleted_at,omitempty"`
+	// Monotonic resource version, including deletion and restoration.
+	Revision      uint64 `protobuf:"varint,8,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -112,6 +114,13 @@ func (x *Note) GetDeletedAt() *timestamppb.Timestamp {
 		return x.DeletedAt
 	}
 	return nil
+}
+
+func (x *Note) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
 }
 
 type ListNotesRequest struct {
@@ -331,11 +340,12 @@ func (x *GetNoteResponse) GetItem() *Note {
 }
 
 type CreateNoteRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Title         string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
-	Content       string                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Title          string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	Content        string                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateNoteRequest) Reset() {
@@ -378,6 +388,13 @@ func (x *CreateNoteRequest) GetTitle() string {
 func (x *CreateNoteRequest) GetContent() string {
 	if x != nil {
 		return x.Content
+	}
+	return ""
+}
+
+func (x *CreateNoteRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
 	}
 	return ""
 }
@@ -427,12 +444,14 @@ func (x *CreateNoteResponse) GetItem() *Note {
 }
 
 type UpdateNoteRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NoteId        string                 `protobuf:"bytes,1,opt,name=note_id,json=noteId,proto3" json:"note_id,omitempty"`
-	Title         *string                `protobuf:"bytes,2,opt,name=title,proto3,oneof" json:"title,omitempty"`
-	Content       *string                `protobuf:"bytes,3,opt,name=content,proto3,oneof" json:"content,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NoteId           string                 `protobuf:"bytes,1,opt,name=note_id,json=noteId,proto3" json:"note_id,omitempty"`
+	Title            *string                `protobuf:"bytes,2,opt,name=title,proto3,oneof" json:"title,omitempty"`
+	Content          *string                `protobuf:"bytes,3,opt,name=content,proto3,oneof" json:"content,omitempty"`
+	ObservedRevision *uint64                `protobuf:"varint,4,opt,name=observed_revision,json=observedRevision,proto3,oneof" json:"observed_revision,omitempty"`
+	IdempotencyKey   string                 `protobuf:"bytes,5,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *UpdateNoteRequest) Reset() {
@@ -486,6 +505,20 @@ func (x *UpdateNoteRequest) GetContent() string {
 	return ""
 }
 
+func (x *UpdateNoteRequest) GetObservedRevision() uint64 {
+	if x != nil && x.ObservedRevision != nil {
+		return *x.ObservedRevision
+	}
+	return 0
+}
+
+func (x *UpdateNoteRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
 type UpdateNoteResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *Note                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
@@ -531,10 +564,12 @@ func (x *UpdateNoteResponse) GetItem() *Note {
 }
 
 type DeleteNoteRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NoteId        string                 `protobuf:"bytes,1,opt,name=note_id,json=noteId,proto3" json:"note_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NoteId           string                 `protobuf:"bytes,1,opt,name=note_id,json=noteId,proto3" json:"note_id,omitempty"`
+	ObservedRevision *uint64                `protobuf:"varint,2,opt,name=observed_revision,json=observedRevision,proto3,oneof" json:"observed_revision,omitempty"`
+	IdempotencyKey   string                 `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *DeleteNoteRequest) Reset() {
@@ -574,9 +609,24 @@ func (x *DeleteNoteRequest) GetNoteId() string {
 	return ""
 }
 
+func (x *DeleteNoteRequest) GetObservedRevision() uint64 {
+	if x != nil && x.ObservedRevision != nil {
+		return *x.ObservedRevision
+	}
+	return 0
+}
+
+func (x *DeleteNoteRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
 type DeleteNoteResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Deleted       bool                   `protobuf:"varint,1,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	Item          *Note                  `protobuf:"bytes,2,opt,name=item,proto3" json:"item,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -618,11 +668,20 @@ func (x *DeleteNoteResponse) GetDeleted() bool {
 	return false
 }
 
+func (x *DeleteNoteResponse) GetItem() *Note {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
 type RestoreNoteRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NoteId        string                 `protobuf:"bytes,1,opt,name=note_id,json=noteId,proto3" json:"note_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NoteId           string                 `protobuf:"bytes,1,opt,name=note_id,json=noteId,proto3" json:"note_id,omitempty"`
+	ObservedRevision *uint64                `protobuf:"varint,2,opt,name=observed_revision,json=observedRevision,proto3,oneof" json:"observed_revision,omitempty"`
+	IdempotencyKey   string                 `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RestoreNoteRequest) Reset() {
@@ -658,6 +717,20 @@ func (*RestoreNoteRequest) Descriptor() ([]byte, []int) {
 func (x *RestoreNoteRequest) GetNoteId() string {
 	if x != nil {
 		return x.NoteId
+	}
+	return ""
+}
+
+func (x *RestoreNoteRequest) GetObservedRevision() uint64 {
+	if x != nil && x.ObservedRevision != nil {
+		return *x.ObservedRevision
+	}
+	return 0
+}
+
+func (x *RestoreNoteRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
 	}
 	return ""
 }
@@ -830,7 +903,7 @@ var File_domain_note_v1_note_proto protoreflect.FileDescriptor
 
 const file_domain_note_v1_note_proto_rawDesc = "" +
 	"\n" +
-	"\x19domain/note/v1/note.proto\x12\x19peers_touch.model.note.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa9\x02\n" +
+	"\x19domain/note/v1/note.proto\x12\x19peers_touch.model.note.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc5\x02\n" +
 	"\x04Note\x12\x17\n" +
 	"\anote_id\x18\x01 \x01(\tR\x06noteId\x12\x1d\n" +
 	"\n" +
@@ -842,7 +915,8 @@ const file_domain_note_v1_note_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x129\n" +
 	"\n" +
-	"deleted_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tdeletedAtR\bowner_id\"\x92\x01\n" +
+	"deleted_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tdeletedAt\x12\x1a\n" +
+	"\brevision\x18\b \x01(\x04R\brevisionR\bowner_id\"\x92\x01\n" +
 	"\x10ListNotesRequest\x12\x1b\n" +
 	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
@@ -856,27 +930,38 @@ const file_domain_note_v1_note_proto_rawDesc = "" +
 	"\anote_id\x18\x01 \x01(\tR\x06noteId\x12'\n" +
 	"\x0finclude_deleted\x18\x02 \x01(\bR\x0eincludeDeleted\"F\n" +
 	"\x0fGetNoteResponse\x123\n" +
-	"\x04item\x18\x01 \x01(\v2\x1f.peers_touch.model.note.v1.NoteR\x04item\"C\n" +
+	"\x04item\x18\x01 \x01(\v2\x1f.peers_touch.model.note.v1.NoteR\x04item\"l\n" +
 	"\x11CreateNoteRequest\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x18\n" +
-	"\acontent\x18\x02 \x01(\tR\acontent\"I\n" +
+	"\acontent\x18\x02 \x01(\tR\acontent\x12'\n" +
+	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\"I\n" +
 	"\x12CreateNoteResponse\x123\n" +
-	"\x04item\x18\x01 \x01(\v2\x1f.peers_touch.model.note.v1.NoteR\x04item\"|\n" +
+	"\x04item\x18\x01 \x01(\v2\x1f.peers_touch.model.note.v1.NoteR\x04item\"\xed\x01\n" +
 	"\x11UpdateNoteRequest\x12\x17\n" +
 	"\anote_id\x18\x01 \x01(\tR\x06noteId\x12\x19\n" +
 	"\x05title\x18\x02 \x01(\tH\x00R\x05title\x88\x01\x01\x12\x1d\n" +
-	"\acontent\x18\x03 \x01(\tH\x01R\acontent\x88\x01\x01B\b\n" +
+	"\acontent\x18\x03 \x01(\tH\x01R\acontent\x88\x01\x01\x120\n" +
+	"\x11observed_revision\x18\x04 \x01(\x04H\x02R\x10observedRevision\x88\x01\x01\x12'\n" +
+	"\x0fidempotency_key\x18\x05 \x01(\tR\x0eidempotencyKeyB\b\n" +
 	"\x06_titleB\n" +
 	"\n" +
-	"\b_content\"I\n" +
+	"\b_contentB\x14\n" +
+	"\x12_observed_revision\"I\n" +
 	"\x12UpdateNoteResponse\x123\n" +
-	"\x04item\x18\x01 \x01(\v2\x1f.peers_touch.model.note.v1.NoteR\x04item\",\n" +
+	"\x04item\x18\x01 \x01(\v2\x1f.peers_touch.model.note.v1.NoteR\x04item\"\x9d\x01\n" +
 	"\x11DeleteNoteRequest\x12\x17\n" +
-	"\anote_id\x18\x01 \x01(\tR\x06noteId\".\n" +
+	"\anote_id\x18\x01 \x01(\tR\x06noteId\x120\n" +
+	"\x11observed_revision\x18\x02 \x01(\x04H\x00R\x10observedRevision\x88\x01\x01\x12'\n" +
+	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKeyB\x14\n" +
+	"\x12_observed_revision\"c\n" +
 	"\x12DeleteNoteResponse\x12\x18\n" +
-	"\adeleted\x18\x01 \x01(\bR\adeleted\"-\n" +
+	"\adeleted\x18\x01 \x01(\bR\adeleted\x123\n" +
+	"\x04item\x18\x02 \x01(\v2\x1f.peers_touch.model.note.v1.NoteR\x04item\"\x9e\x01\n" +
 	"\x12RestoreNoteRequest\x12\x17\n" +
-	"\anote_id\x18\x01 \x01(\tR\x06noteId\"J\n" +
+	"\anote_id\x18\x01 \x01(\tR\x06noteId\x120\n" +
+	"\x11observed_revision\x18\x02 \x01(\x04H\x00R\x10observedRevision\x88\x01\x01\x12'\n" +
+	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKeyB\x14\n" +
+	"\x12_observed_revision\"J\n" +
 	"\x13RestoreNoteResponse\x123\n" +
 	"\x04item\x18\x01 \x01(\v2\x1f.peers_touch.model.note.v1.NoteR\x04item\"\x81\x01\n" +
 	"\x12SearchNotesRequest\x12\x14\n" +
@@ -939,27 +1024,28 @@ var file_domain_note_v1_note_proto_depIdxs = []int32{
 	0,  // 4: peers_touch.model.note.v1.GetNoteResponse.item:type_name -> peers_touch.model.note.v1.Note
 	0,  // 5: peers_touch.model.note.v1.CreateNoteResponse.item:type_name -> peers_touch.model.note.v1.Note
 	0,  // 6: peers_touch.model.note.v1.UpdateNoteResponse.item:type_name -> peers_touch.model.note.v1.Note
-	0,  // 7: peers_touch.model.note.v1.RestoreNoteResponse.item:type_name -> peers_touch.model.note.v1.Note
-	0,  // 8: peers_touch.model.note.v1.SearchNotesResponse.items:type_name -> peers_touch.model.note.v1.Note
-	1,  // 9: peers_touch.model.note.v1.NoteService.ListNotes:input_type -> peers_touch.model.note.v1.ListNotesRequest
-	3,  // 10: peers_touch.model.note.v1.NoteService.GetNote:input_type -> peers_touch.model.note.v1.GetNoteRequest
-	5,  // 11: peers_touch.model.note.v1.NoteService.CreateNote:input_type -> peers_touch.model.note.v1.CreateNoteRequest
-	7,  // 12: peers_touch.model.note.v1.NoteService.UpdateNote:input_type -> peers_touch.model.note.v1.UpdateNoteRequest
-	9,  // 13: peers_touch.model.note.v1.NoteService.DeleteNote:input_type -> peers_touch.model.note.v1.DeleteNoteRequest
-	11, // 14: peers_touch.model.note.v1.NoteService.RestoreNote:input_type -> peers_touch.model.note.v1.RestoreNoteRequest
-	13, // 15: peers_touch.model.note.v1.NoteService.SearchNotes:input_type -> peers_touch.model.note.v1.SearchNotesRequest
-	2,  // 16: peers_touch.model.note.v1.NoteService.ListNotes:output_type -> peers_touch.model.note.v1.ListNotesResponse
-	4,  // 17: peers_touch.model.note.v1.NoteService.GetNote:output_type -> peers_touch.model.note.v1.GetNoteResponse
-	6,  // 18: peers_touch.model.note.v1.NoteService.CreateNote:output_type -> peers_touch.model.note.v1.CreateNoteResponse
-	8,  // 19: peers_touch.model.note.v1.NoteService.UpdateNote:output_type -> peers_touch.model.note.v1.UpdateNoteResponse
-	10, // 20: peers_touch.model.note.v1.NoteService.DeleteNote:output_type -> peers_touch.model.note.v1.DeleteNoteResponse
-	12, // 21: peers_touch.model.note.v1.NoteService.RestoreNote:output_type -> peers_touch.model.note.v1.RestoreNoteResponse
-	14, // 22: peers_touch.model.note.v1.NoteService.SearchNotes:output_type -> peers_touch.model.note.v1.SearchNotesResponse
-	16, // [16:23] is the sub-list for method output_type
-	9,  // [9:16] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	0,  // 7: peers_touch.model.note.v1.DeleteNoteResponse.item:type_name -> peers_touch.model.note.v1.Note
+	0,  // 8: peers_touch.model.note.v1.RestoreNoteResponse.item:type_name -> peers_touch.model.note.v1.Note
+	0,  // 9: peers_touch.model.note.v1.SearchNotesResponse.items:type_name -> peers_touch.model.note.v1.Note
+	1,  // 10: peers_touch.model.note.v1.NoteService.ListNotes:input_type -> peers_touch.model.note.v1.ListNotesRequest
+	3,  // 11: peers_touch.model.note.v1.NoteService.GetNote:input_type -> peers_touch.model.note.v1.GetNoteRequest
+	5,  // 12: peers_touch.model.note.v1.NoteService.CreateNote:input_type -> peers_touch.model.note.v1.CreateNoteRequest
+	7,  // 13: peers_touch.model.note.v1.NoteService.UpdateNote:input_type -> peers_touch.model.note.v1.UpdateNoteRequest
+	9,  // 14: peers_touch.model.note.v1.NoteService.DeleteNote:input_type -> peers_touch.model.note.v1.DeleteNoteRequest
+	11, // 15: peers_touch.model.note.v1.NoteService.RestoreNote:input_type -> peers_touch.model.note.v1.RestoreNoteRequest
+	13, // 16: peers_touch.model.note.v1.NoteService.SearchNotes:input_type -> peers_touch.model.note.v1.SearchNotesRequest
+	2,  // 17: peers_touch.model.note.v1.NoteService.ListNotes:output_type -> peers_touch.model.note.v1.ListNotesResponse
+	4,  // 18: peers_touch.model.note.v1.NoteService.GetNote:output_type -> peers_touch.model.note.v1.GetNoteResponse
+	6,  // 19: peers_touch.model.note.v1.NoteService.CreateNote:output_type -> peers_touch.model.note.v1.CreateNoteResponse
+	8,  // 20: peers_touch.model.note.v1.NoteService.UpdateNote:output_type -> peers_touch.model.note.v1.UpdateNoteResponse
+	10, // 21: peers_touch.model.note.v1.NoteService.DeleteNote:output_type -> peers_touch.model.note.v1.DeleteNoteResponse
+	12, // 22: peers_touch.model.note.v1.NoteService.RestoreNote:output_type -> peers_touch.model.note.v1.RestoreNoteResponse
+	14, // 23: peers_touch.model.note.v1.NoteService.SearchNotes:output_type -> peers_touch.model.note.v1.SearchNotesResponse
+	17, // [17:24] is the sub-list for method output_type
+	10, // [10:17] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_domain_note_v1_note_proto_init() }
@@ -968,6 +1054,8 @@ func file_domain_note_v1_note_proto_init() {
 		return
 	}
 	file_domain_note_v1_note_proto_msgTypes[7].OneofWrappers = []any{}
+	file_domain_note_v1_note_proto_msgTypes[9].OneofWrappers = []any{}
+	file_domain_note_v1_note_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

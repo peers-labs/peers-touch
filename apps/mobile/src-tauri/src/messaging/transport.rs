@@ -36,7 +36,8 @@ use messaging_core::proto::chat::{
     CreateGroupConversationRequest, CreateGroupConversationResponse, CryptoEndpoint,
     DeviceConsumptionReceipt, EncryptedObjectDescriptor, GetConversationPublicHeadRequest,
     GetConversationPublicHeadResponse, GetConversationRequest, GetConversationResponse,
-    ListConversationsRequest, ListConversationsResponse, MemberRole, MessagingMembershipAction,
+    ListConversationEventsRequest, ListConversationEventsResponse, ListConversationsRequest,
+    ListConversationsResponse, MemberRole, MessagingMembershipAction,
     PrepareConversationCommandRequest, PrepareConversationCommandResponse,
     PrepareConversationGroupRequest, PrepareConversationGroupResponse,
     PrepareConversationMembershipRequest, PrepareConversationMembershipResponse,
@@ -53,9 +54,8 @@ use messaging_core::proto::chat::{
 use messaging_core::proto::common::PeersResponse;
 use messaging_core::proto::key_exchange::{
     CountMlsKeyPackagesRequest, CountMlsKeyPackagesResponse, DirectKeyBundle,
-    FetchDirectKeyBundlesRequest, FetchDirectKeyBundlesResponse,
-    UploadDirectKeyBundleRequest, UploadDirectKeyBundleResponse, UploadMlsKeyPackageRequest,
-    UploadMlsKeyPackageResponse,
+    FetchDirectKeyBundlesRequest, FetchDirectKeyBundlesResponse, UploadDirectKeyBundleRequest,
+    UploadDirectKeyBundleResponse, UploadMlsKeyPackageRequest, UploadMlsKeyPackageResponse,
 };
 use messaging_core::proto::social::{
     AcceptSocialFriendRequestRequest, AcceptSocialFriendRequestResponse, BlockSocialActorRequest,
@@ -1180,6 +1180,29 @@ impl StationConversationTransport {
             return Err("mobile messaging Station returned another Conversation".to_string());
         }
         Ok(conversation)
+    }
+
+    pub fn list_events(
+        &self,
+        conversation_id: &str,
+        after_seq: i64,
+        limit: i32,
+    ) -> Result<ListConversationEventsResponse, String> {
+        if conversation_id.trim().is_empty() || after_seq < 0 || !(1..=100).contains(&limit) {
+            return Err("mobile messaging public event page is invalid".to_string());
+        }
+        get_proto(
+            &self.station_origin,
+            self.access_token.as_str(),
+            &self.device_id,
+            "/conversation/events",
+            &ListConversationEventsRequest {
+                conversation_id: conversation_id.to_string(),
+                after_seq,
+                limit,
+            },
+        )
+        .map_err(|error| error.to_string())
     }
 
     pub fn create_direct(
@@ -2368,7 +2391,11 @@ where
     Response: Message + Default,
 {
     post_proto_bytes(
-        station_origin, access_token, device_id, path, request.encode_to_vec(),
+        station_origin,
+        access_token,
+        device_id,
+        path,
+        request.encode_to_vec(),
         std::any::type_name::<Request>(),
     )
 }
@@ -2384,9 +2411,7 @@ pub(super) fn post_proto_bytes<Response: Message + Default>(
     let client = reqwest::blocking::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
-        .map_err(|error| {
-            classify_request_error(error, operation, RequestStage::Build)
-        })?;
+        .map_err(|error| classify_request_error(error, operation, RequestStage::Build))?;
     let response = client
         .post(format!("{}{path}", station_origin.trim_end_matches('/')))
         .bearer_auth(access_token)
@@ -2395,9 +2420,7 @@ pub(super) fn post_proto_bytes<Response: Message + Default>(
         .header("Accept", "application/protobuf")
         .body(bytes)
         .send()
-        .map_err(|error| {
-            classify_request_error(error, operation, RequestStage::Send)
-        })?;
+        .map_err(|error| classify_request_error(error, operation, RequestStage::Send))?;
     let status = response.status();
     let headers = response.headers().clone();
     let bytes = response.bytes().map_err(classify_response_error)?;
@@ -2622,18 +2645,19 @@ mod tests {
                 &self,
                 request: ClaimDeviceInboxRequest,
             ) -> Result<ClaimDeviceInboxResponse, String> {
-                self.0.claims.borrow_mut().push((
-                    request.after_lane_sequence,
-                    request.expected_consumer_epoch,
-                ));
+                self.0
+                    .claims
+                    .borrow_mut()
+                    .push((request.after_lane_sequence, request.expected_consumer_epoch));
                 if request.after_lane_sequence > 0 {
                     let mut headers = HeaderMap::new();
                     headers.insert(
                         "X-Peers-Error-Code",
                         "DEVICE_INBOX_ITEM_NOT_HEAD".parse().unwrap(),
                     );
-                    return Err(station_http_error(409, &headers, b"unacknowledged lane head")
-                        .to_string());
+                    return Err(
+                        station_http_error(409, &headers, b"unacknowledged lane head").to_string(),
+                    );
                 }
                 Ok(ClaimDeviceInboxResponse {
                     consumer_epoch: 4,
@@ -2647,7 +2671,10 @@ mod tests {
                 })
             }
 
-            fn acknowledge(&self, request: AcknowledgeDeviceInboxItemRequest) -> Result<(), String> {
+            fn acknowledge(
+                &self,
+                request: AcknowledgeDeviceInboxItemRequest,
+            ) -> Result<(), String> {
                 assert_eq!(self.0.cursor.get(), 1);
                 assert_eq!(request.lane_sequence, 1);
                 let attempts = self.0.ack_attempts.get() + 1;

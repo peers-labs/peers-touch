@@ -57,6 +57,9 @@ func TestPrivateSocialResetOwnerReleasesExclusiveLegacyClaim(t *testing.T) {
 	if metadata.DeletedAt == nil {
 		t.Fatal("legacy OSS metadata remains live")
 	}
+	if metadata.Revision != 2 {
+		t.Fatal("reset or repeated reset did not preserve the exact metadata revision")
+	}
 	var blob ossmodel.Blob
 	if err := fixture.database.
 		Where("backend = ? AND key = ?", "local", fixture.key).

@@ -295,6 +295,8 @@ CREATE TABLE IF NOT EXISTS messaging_command_outbox (
     command_id TEXT PRIMARY KEY,
     conversation_id TEXT NOT NULL,
     command_bytes BLOB NOT NULL,
+    admission_context_sha256 BLOB NOT NULL DEFAULT X''
+        CHECK(length(admission_context_sha256) IN (0, 32)),
     state TEXT NOT NULL,
     attempt_count INTEGER NOT NULL,
     next_attempt_at_unix_ms INTEGER NOT NULL,
@@ -619,6 +621,15 @@ pub trait MessagingSchemaBackend {
 /// most once. New columns MUST be additive (`NOT NULL DEFAULT` on existing
 /// rows); destructive changes require a new baseline, never an entry here.
 const ADDITIVE_COLUMN_MIGRATIONS: &[(&str, &str, &str)] = &[
+    (
+        // Original outbox owns the immutable approved native send context.
+        // Empty means an ordinary UI command, never an Agent replay locator.
+        "messaging_command_outbox",
+        "admission_context_sha256",
+        "ALTER TABLE messaging_command_outbox \
+         ADD COLUMN admission_context_sha256 BLOB NOT NULL DEFAULT X'' \
+         CHECK(length(admission_context_sha256) IN (0, 32))",
+    ),
     (
         // MP-D33: device-local send-intent idempotency.
         "messaging_pending_messages",

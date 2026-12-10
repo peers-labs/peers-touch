@@ -675,6 +675,45 @@ fn bounded_hydration_publication_cost_preserves_three_source_results() {
 }
 
 #[test]
+fn four_original_sources_preserve_budget_and_reject_fifth_before_reads() {
+    let runtime = SearchRuntime::<Executor>::default();
+    let guard = Arc::new(std::sync::Mutex::new(()));
+    let mut bindings: Vec<_> = ["device", "private", "station", "agent"]
+        .into_iter()
+        .map(|id| {
+            let remote = matches!(id, "station" | "agent");
+            let mut source = Source::new(id, if remote { SearchScope::Station } else { SearchScope::Device });
+            // The real composition has two original local snapshots and two
+            // whole-batch remote owners; it does not admit 400 local flights.
+            source.remote = remote;
+            source.no_store = true;
+            let mut binding = GuardedBinding::new(source);
+            binding.guard = guard.clone();
+            binding
+        })
+        .collect();
+    assert_eq!(runtime.read_states(&bindings).unwrap().sources.len(), 4);
+    let started = Instant::now();
+    let page = runtime.query_all(&bindings, intent(), &CancelToken::new()).unwrap();
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_eq!(page.items.len(), 20);
+    assert_eq!(page.items[0].score, 4.0 / 61.0);
+    assert_eq!(page.sources.len(), 4);
+    assert!(page.sources.iter().all(|source| source.no_store));
+    assert!(page.coverage.iter().all(|source| source.state == SourceState::Ready as i32));
+    let publications: usize = bindings.iter().map(|binding| binding.publications.load(Ordering::SeqCst)).sum();
+    // Preserve the existing 10-per-source + 2 final publication bound:
+    // the three-source regression above retains its original <=32 ceiling.
+    assert!(publications <= bindings.len() * 10 + 2, "bounded authority cost: {publications}");
+    assert!(bindings.iter().all(|binding| binding.inner.source.hydrates.load(Ordering::SeqCst) == 1));
+    let fifth = GuardedBinding::new(Source::new("outside", SearchScope::Device));
+    bindings.push(fifth);
+    assert_eq!(runtime.read_states(&bindings), Err(SearchError::Protocol));
+    assert_eq!(runtime.query_all(&bindings, intent(), &CancelToken::new()), Err(SearchError::Protocol));
+    assert_eq!(bindings[4].inner.source.query_reads.load(Ordering::SeqCst), 0);
+}
+
+#[test]
 fn hydration_batch_rejects_revocation_and_cancellation_at_commit_or_consumption() {
     for remote in [false, true] {
         for stop_at in [1, 2] {

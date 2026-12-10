@@ -95,6 +95,47 @@ class NativeConsoleRecoveryTests(unittest.TestCase):
             NativeConsoleLease.recover_orphaned(reference)
         self.assertEqual(self.path.read_bytes(), before)
 
+    def test_recovery_closes_only_registered_exited_actors(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan()
+        child = subprocess.run(
+            [sys.executable, "-c", "import os; print(os.getpid())"],
+            capture_output=True, text=True, check=True, timeout=10,
+        )
+        actor_pid = int(child.stdout)
+        record = json.loads(self.path.read_text())
+        actors = {"registered-child": {"pid": actor_pid}}
+        self.path.write_text(json.dumps({**record, "actors": actors}))
+        recovered = NativeConsoleLease.recover_orphaned(reference)
+        self.assertEqual(recovered["actors"], {})
+        self.assertEqual(recovered["recovery"]["exitedActors"], actors)
+        NativeConsoleLease.require_cleaned(reference)
+
+    def test_recovery_refuses_live_unknown_and_pending_bindings(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan()
+        original = json.loads(self.path.read_text())
+        for binding in (
+            {"pid": os.getpid()}, {"pid": None}, {"pid": True},
+            {"pid": -1}, {"pid": 1, "unknown": True}, None,
+        ):
+            with self.subTest(binding=binding):
+                record = {**original, "actors": {"child": binding}}
+                self.path.write_text(json.dumps(record))
+                before = self.path.read_bytes()
+                with self.assertRaises(ProfileLeaseUnavailable):
+                    NativeConsoleLease.recover_orphaned(reference)
+                self.assertEqual(self.path.read_bytes(), before)
+                with self.assertRaises(ProfileLeaseUnavailable):
+                    NativeConsoleLease.require_cleaned(reference)
+
+    def test_cleaned_readback_refuses_changed_reference(self) -> None:
+        from tooling.acceptance.core.lease import NativeConsoleLease
+        reference = self.orphan()
+        NativeConsoleLease.recover_orphaned(reference)
+        with self.assertRaises(ProfileLeaseUnavailable):
+            NativeConsoleLease.require_cleaned({**reference, "leaseId": "foreign"})
+
     def test_recovery_rejects_reference_drift_unknown_state_and_missing_actors(self) -> None:
         from tooling.acceptance.core.lease import NativeConsoleLease
         reference = self.orphan()
@@ -554,6 +595,8 @@ class RemoteGitSourceLeaseTests(unittest.TestCase):
         self,
         home: str,
         owner: str,
+        resource: str = "station-three",
+        deploy_path: str = "runtime/repo",
     ) -> subprocess.Popen[str]:
         environment = os.environ.copy()
         environment["HOME"] = home
@@ -561,7 +604,7 @@ class RemoteGitSourceLeaseTests(unittest.TestCase):
             [
                 "/bin/sh",
                 "-c",
-                _remote_git_source_lease_script("station-three", owner),
+                _remote_git_source_lease_script(resource, owner, deploy_path),
             ],
             env=environment,
             stdin=subprocess.PIPE,
@@ -587,21 +630,21 @@ class RemoteGitSourceLeaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             first = self._start_lease(directory, "first-owner")
             try:
-                lease_path = (
+                lease_paths = list((
                     Path(directory)
                     / ".cache"
                     / "peers-touch"
                     / "source-leases"
-                    / "station-three.lock"
-                )
-                self.assertTrue(lease_path.is_file())
+                ).glob("*.lock"))
+                self.assertEqual(len(lease_paths), 1)
                 competing = subprocess.run(
                     [
                         "/bin/sh",
                         "-c",
                         _remote_git_source_lease_script(
-                            "station-three",
+                            "different-environment",
                             "second-owner",
+                            "runtime/repo",
                         ),
                     ],
                     env={**os.environ, "HOME": directory},
@@ -621,6 +664,28 @@ class RemoteGitSourceLeaseTests(unittest.TestCase):
 
             replacement = self._start_lease(directory, "replacement-owner")
             self._release_process(replacement)
+
+    def test_checkout_alias_contends_but_distinct_checkout_remains_independent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            (home / "runtime/repo").mkdir(parents=True)
+            (home / "alias").symlink_to(home / "runtime/repo", target_is_directory=True)
+            first = self._start_lease(directory, "first-owner")
+            try:
+                blocked = subprocess.run(
+                    ["/bin/sh", "-c", _remote_git_source_lease_script(
+                        "different-environment", "alias-owner", "alias",
+                    )],
+                    env={**os.environ, "HOME": directory},
+                    input="", capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(blocked.returncode, 73, blocked.stderr)
+                independent = self._start_lease(
+                    directory, "independent-owner", deploy_path="runtime/other",
+                )
+                self._release_process(independent)
+            finally:
+                self._release_process(first)
 
     def test_remote_script_process_exit_releases_source_lease(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

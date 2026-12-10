@@ -38,6 +38,7 @@ type turnEventSubscription struct {
 }
 
 type ConversationService struct {
+	eventBus           domain.EventBus
 	hookOwner          *TurnService
 	subscriptionsMu    sync.Mutex
 	subscriptions      map[string]map[*turnEventSubscription]struct{}
@@ -271,7 +272,7 @@ func (s *ConversationService) ListConversations(ctx context.Context, agentID, pt
 	}
 
 	var rows []persistence.Conversation
-	if err := query.Order("updated_at DESC").
+	if err := query.Order("updated_at DESC").Order("id DESC").
 		Limit(pageSize).
 		Offset((page - 1) * pageSize).
 		Find(&rows).Error; err != nil {
@@ -333,66 +334,11 @@ func (s *ConversationService) GetConversation(ctx context.Context, ptid, convers
 	return conversation, nil
 }
 
+// CreateConversation is the caller-facing contract: the ExecutionSelection is
+// authorized and persisted on the canonical CreateConversationWithID path so
+// the generated ID, SessionStart hooks and change event have one owner.
 func (s *ConversationService) CreateConversation(ctx context.Context, agentID, ptid, title, description, modelName, providerID string, selection *model.ExecutionSelection) (*domain.Conversation, error) {
-	db, err := s.getDB(ctx)
-	if err != nil {
-		return nil, err
-	}
-	agentID = strings.TrimSpace(agentID)
-	ptid = strings.TrimSpace(ptid)
-	if agentID == "" || ptid == "" {
-		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "agent_id and ptid are required", nil)
-	}
-	title = strings.TrimSpace(title)
-	if title == "" {
-		title = "New Chat"
-	}
-	providerID, modelName, encoded, err := authorizeConversationSelection(ctx, ptid, providerID, modelName, selection)
-	if err != nil {
-		return nil, err
-	}
-
-	now := time.Now()
-	row := &persistence.Conversation{
-		ID:                 generateID("conv"),
-		AgentID:            agentID,
-		ActorPTID:          ptid,
-		Title:              title,
-		ProviderID:         firstNonEmpty(providerID, ""),
-		ExecutionSelection: encoded,
-		Status:             string(domain.ConversationStatusActive),
-		CreatedAt:          now,
-		UpdatedAt:          now,
-	}
-	if description != "" {
-		row.Description = &description
-	}
-	if modelName != "" {
-		row.ModelName = &modelName
-	}
-	var hooks []*persistence.AgentHookRun
-	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := getVisibleAgentForConversationTx(tx, ptid, agentID); err != nil {
-			return err
-		}
-		if err := tx.Create(row).Error; err != nil {
-			return err
-		}
-		hooks, err = s.prepareAgentSessionHooksTx(tx, row, "SessionStart", "")
-		return err
-	}); err != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to create conversation", err)
-	}
-	if err := s.executeAgentSessionHooks(ctx, hooks); err != nil {
-		return nil, err
-	}
-	logger.Infof(ctx, "conversation created: conv_id=%s agent_id=%s ptid=%s", row.ID, agentID, ptid)
-	conversation, conversionErr := persistenceConversationToDomain(row)
-	if conversionErr != nil {
-		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
-			"failed to decode conversation runtime binding", conversionErr)
-	}
-	return conversation, nil
+	return s.CreateConversationWithID(ctx, "", agentID, ptid, title, description, modelName, providerID, selection)
 }
 
 func (s *ConversationService) CreateConversationWithID(ctx context.Context, conversationID, agentID, ptid, title, description, modelName, providerID string, selection *model.ExecutionSelection) (*domain.Conversation, error) {
@@ -403,11 +349,11 @@ func (s *ConversationService) CreateConversationWithID(ctx context.Context, conv
 	conversationID = strings.TrimSpace(conversationID)
 	agentID = strings.TrimSpace(agentID)
 	ptid = strings.TrimSpace(ptid)
-	if conversationID == "" {
-		return s.CreateConversation(ctx, agentID, ptid, title, description, modelName, providerID, selection)
-	}
 	if agentID == "" || ptid == "" {
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "agent_id and ptid are required", nil)
+	}
+	if conversationID == "" {
+		conversationID = generateID("conv")
 	}
 	title = strings.TrimSpace(title)
 	if title == "" {
@@ -426,6 +372,7 @@ func (s *ConversationService) CreateConversationWithID(ctx context.Context, conv
 		ProviderID:         firstNonEmpty(providerID, ""),
 		ExecutionSelection: encoded,
 		Status:             string(domain.ConversationStatusActive),
+		Version:            1,
 		CreatedAt:          now,
 		UpdatedAt:          now,
 	}
@@ -457,6 +404,9 @@ func (s *ConversationService) CreateConversationWithID(ctx context.Context, conv
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError,
 			"failed to decode conversation runtime binding", conversionErr)
 	}
+	// Publish only after the row, selection and SessionStart claims committed
+	// and the original caller executed the acquired hooks.
+	s.publishConversationChange(ctx, ptid, ConversationToProto(conversation))
 	return conversation, nil
 }
 
@@ -483,6 +433,10 @@ func (s *ConversationService) UpdateConversation(
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "ptid, conversation_id and expected_version are required", nil)
 	}
 
+	// One CAS update path owns title/description, the composite
+	// model/provider/selection identity, merged meta and the active branch.
+	// The expected version predicate makes the field map a single optimistic
+	// commit; RowsAffected != 1 is the AgentVersionConflict contract.
 	updates := map[string]interface{}{
 		"updated_at": time.Now(),
 		"version":    gorm.Expr("version + 1"),
@@ -501,10 +455,10 @@ func (s *ConversationService) UpdateConversation(
 		if providerID != nil {
 			providerProjection = *providerID
 		}
-		provider, modelID, encoded, err := authorizeConversationSelection(
+		provider, modelID, encoded, authErr := authorizeConversationSelection(
 			ctx, ptid, providerProjection, modelProjection, selection)
-		if err != nil {
-			return nil, err
+		if authErr != nil {
+			return nil, authErr
 		}
 		updates["model_name"] = optionalString(modelID)
 		updates["provider_id"] = provider
@@ -525,12 +479,12 @@ func (s *ConversationService) UpdateConversation(
 	}
 	if len(meta) > 0 {
 		var row persistence.Conversation
-		if err := db.WithContext(ctx).
+		if metaErr := db.WithContext(ctx).
 			Select("meta").
 			Where("id = ? AND actor_ptid = ? AND version = ?", conversationID, ptid, expectedVersion).
-			First(&row).Error; err != nil {
+			First(&row).Error; metaErr != nil {
 			return nil, errcode.New(errcode.AgentVersionConflict, http.StatusConflict,
-				"conversation missing, not owned, or version changed", err)
+				"conversation missing, not owned, or version changed", metaErr)
 		}
 		mergedMeta := make(map[string]string, len(meta))
 		if len(row.Meta) > 0 {
@@ -555,7 +509,12 @@ func (s *ConversationService) UpdateConversation(
 	if result.RowsAffected != 1 {
 		return nil, errcode.New(errcode.AgentVersionConflict, http.StatusConflict, "conversation missing, not owned, or version changed", nil)
 	}
-	return s.GetConversation(ctx, ptid, conversationID)
+	conversation, err := s.GetConversation(ctx, ptid, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	s.publishConversationChange(ctx, ptid, ConversationToProto(conversation))
+	return conversation, nil
 }
 
 // SetMessageTranslation persists a translation for an existing message by
@@ -602,6 +561,10 @@ func (s *ConversationService) SetMessageTranslation(ctx context.Context, ptid, m
 	return nil
 }
 
+// ArchiveConversation performs the non-destructive Archived state transition
+// with an optimistic version CAS. permanent routes to the full deletion
+// closure, which owns dependency rejection, SessionEnd hooks and external
+// runtime reset cleanup through the wired TurnService runtime.
 func (s *ConversationService) ArchiveConversation(ctx context.Context, ptid, conversationID string, permanent bool, expectedVersion uint64) error {
 	db, err := s.getDB(ctx)
 	if err != nil {
@@ -641,9 +604,8 @@ func (s *ConversationService) ArchiveConversation(ctx context.Context, ptid, con
 				nil,
 			)
 		}
-		status := string(domain.ConversationStatusArchived)
 		if updateErr := tx.Model(&conversation).Updates(map[string]interface{}{
-			"status":     status,
+			"status":     string(domain.ConversationStatusArchived),
 			"updated_at": time.Now(),
 			"version":    gorm.Expr("version + 1"),
 		}).Error; updateErr != nil {
@@ -654,10 +616,18 @@ func (s *ConversationService) ArchiveConversation(ctx context.Context, ptid, con
 	if err != nil {
 		return err
 	}
+	conversation, err := s.GetConversation(ctx, ptid, conversationID)
+	if err != nil {
+		return err
+	}
+	s.publishConversationChange(ctx, ptid, ConversationToProto(conversation))
 	logger.Infof(ctx, "conversation archived: conv_id=%s permanent=%v", conversationID, permanent)
 	return nil
 }
 
+// RestoreConversation moves an Archived conversation back to Active under the
+// expected version CAS and starts a fresh SessionStart hook journal for the new
+// revision. The change event is published after the hooks are executed.
 func (s *ConversationService) RestoreConversation(
 	ctx context.Context,
 	ptid string,
@@ -671,15 +641,11 @@ func (s *ConversationService) RestoreConversation(
 	ptid = strings.TrimSpace(ptid)
 	conversationID = strings.TrimSpace(conversationID)
 	if ptid == "" || conversationID == "" || expectedVersion == 0 {
-		return nil, errcode.New(
-			errcode.AgentInvalidRequest,
-			http.StatusBadRequest,
-			"ptid, conversation_id and expected_version are required",
-			nil,
-		)
+		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest,
+			"ptid, conversation_id and expected_version are required", nil)
 	}
 	var hooks []*persistence.AgentHookRun
-	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	if txErr := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row persistence.Conversation
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("id = ? AND actor_ptid = ? AND version = ? AND status = ?",
@@ -694,15 +660,21 @@ func (s *ConversationService) RestoreConversation(
 		if err := tx.Save(&row).Error; err != nil {
 			return err
 		}
-		hooks, err = s.prepareAgentSessionHooksTx(tx, &row, "SessionStart", "")
-		return err
-	}); err != nil {
-		return nil, err
+		var prepareErr error
+		hooks, prepareErr = s.prepareAgentSessionHooksTx(tx, &row, "SessionStart", "")
+		return prepareErr
+	}); txErr != nil {
+		return nil, txErr
 	}
 	if err := s.executeAgentSessionHooks(ctx, hooks); err != nil {
 		return nil, err
 	}
-	return s.GetConversation(ctx, ptid, conversationID)
+	conversation, err := s.GetConversation(ctx, ptid, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	s.publishConversationChange(ctx, ptid, ConversationToProto(conversation))
+	return conversation, nil
 }
 
 func rejectConversationDeletionDependencies(tx *gorm.DB, conversationID string) error {
@@ -802,11 +774,20 @@ func (s *ConversationService) ListMessages(ctx context.Context, ptid, conversati
 	}
 	hasMore := len(filtered) > limit
 	if hasMore {
-		filtered = filtered[:limit]
+		if beforeSeq > 0 {
+			// Backward pages are the nearest predecessors, still delivered ASC.
+			filtered = filtered[len(filtered)-limit:]
+		} else {
+			filtered = filtered[:limit]
+		}
 	}
 	nextCursor := int64(0)
 	if len(filtered) > 0 {
-		nextCursor = filtered[len(filtered)-1].Seq
+		if beforeSeq > 0 {
+			nextCursor = filtered[0].Seq
+		} else {
+			nextCursor = filtered[len(filtered)-1].Seq
+		}
 	}
 	if !hasMore {
 		nextCursor = 0
@@ -886,6 +867,11 @@ func (s *ConversationService) PersistTurnTextEvent(
 	}
 	var seq int64
 	persistedAssistantMessageID := strings.TrimSpace(assistantMessageID)
+	createAssistant := persistedAssistantMessageID == ""
+	var originalPayload map[string]interface{}
+	if err := json.Unmarshal(payloadBytes, &originalPayload); err != nil || originalPayload == nil {
+		return 0, "", errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "turn text event requires an object payload", err)
+	}
 	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var turn persistence.AgentTurn
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -902,6 +888,14 @@ func (s *ConversationService) PersistTurnTextEvent(
 				nil,
 			)
 		}
+		if createAssistant {
+			persistedAssistantMessageID = generateID("msg")
+		}
+		originalPayload["messageId"] = persistedAssistantMessageID
+		payloadBytes, err = json.Marshal(originalPayload)
+		if err != nil {
+			return err
+		}
 		var persistErr error
 		seq, persistErr = s.persistTurnEventTx(
 			tx,
@@ -915,7 +909,7 @@ func (s *ConversationService) PersistTurnTextEvent(
 		if persistErr != nil {
 			return persistErr
 		}
-		if persistedAssistantMessageID == "" {
+		if createAssistant {
 			var conversation persistence.Conversation
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 				Where("id = ?", conversationID).
@@ -929,7 +923,6 @@ func (s *ConversationService) PersistTurnTextEvent(
 				Scan(&maxSeq).Error; err != nil {
 				return err
 			}
-			persistedAssistantMessageID = generateID("msg")
 			effectiveParentID := strings.TrimSpace(parentMessageID)
 			if effectiveParentID == "" {
 				effectiveParentID = conversation.ActiveBranchMessageID

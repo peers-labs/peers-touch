@@ -39,7 +39,9 @@ pub fn ingest_native_lifecycle_signal<R: Runtime>(
 ) -> MobileResult<LifecycleBridgeResult> {
     let acceptance = lifecycle_bridge::process_native_signal(&signal)?;
     if let Some(event) = acceptance.event {
-        if event.state == NativeLifecycleState::Background {
+        if acceptance.result.accepted && event.state == NativeLifecycleState::Background {
+            app.state::<crate::runtime::agent_capability::MobileAgentCapabilityRuntime>()
+                .fence().map_err(MobileError::reliability)?;
             app.state::<crate::runtime::device_link::MobileDeviceLinkRuntime>().invalidate();
             let app = app.clone();
             tauri::async_runtime::spawn(async move {

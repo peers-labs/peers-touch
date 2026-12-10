@@ -93,6 +93,8 @@ pub(crate) struct WindowSizingState {
     last_programmatic: Mutex<Option<WindowGeometry>>,
     #[cfg(feature = "acceptance-webdriver")]
     placement: OnceLock<AcceptancePlacement>,
+    #[cfg(all(feature = "acceptance-webdriver", target_os = "linux"))]
+    placement_applied: AtomicBool,
 }
 
 impl WindowSizingState {
@@ -139,9 +141,11 @@ impl WindowSizingState {
             self.applying_programmatic.store(true, Ordering::Release);
             self.motion_generation.fetch_add(1, Ordering::AcqRel) + 1
         };
-        let result = self
-            .animate(window, geometry, generation, reduced_motion)
-            .await;
+        let result = async {
+            #[cfg(all(feature = "acceptance-webdriver", target_os = "linux"))]
+            self.apply_pending_acceptance_placement(window, generation).await?;
+            self.animate(window, geometry, generation, reduced_motion).await
+        }.await;
         let resting = observed_geometry(window);
         let mut running = self.motion.lock().unwrap();
         if self.motion_generation.load(Ordering::Acquire) == generation {
@@ -153,6 +157,49 @@ impl WindowSizingState {
             self.applying_programmatic.store(false, Ordering::Release);
         }
         result.map(|()| geometry)
+    }
+
+    #[cfg(all(feature = "acceptance-webdriver", target_os = "linux"))]
+    async fn apply_pending_acceptance_placement(
+        &self,
+        window: &Window<tauri::Wry>,
+        generation: u64,
+    ) -> Result<(), String> {
+        let Some(placement) = self.placement.get() else { return Ok(()) };
+        if self.placement_applied.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let ready = load_geometry().unwrap_or(WindowGeometry::new(
+            DEFAULT_READY_WIDTH, DEFAULT_READY_HEIGHT,
+        ));
+        let (current, target) = window_frame::read(window, ready)?;
+        let frame = placement.anchored_frame(current, target)?;
+        if !window_frame::apply(
+            window, frame,
+            (target.width - ready.width, target.height - ready.height),
+            self, generation,
+        )? {
+            return Err("window surface superseded".into());
+        }
+        let deadline = Instant::now() + Duration::from_millis(350);
+        loop {
+            if self.motion_generation.load(Ordering::Acquire) != generation {
+                return Err("window surface superseded".into());
+            }
+            let (actual, _) = window_frame::read(window, ready)?;
+            if (actual.center().0 - frame.center().0).abs() <= 0.5
+                && (actual.center().1 - frame.center().1).abs() <= 0.5
+                && (actual.width - frame.width).abs() <= 1.0
+                && (actual.height - frame.height).abs() <= 1.0
+            {
+                self.placement_applied.store(true, Ordering::Release);
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err("initial native window placement did not settle".into());
+            }
+            tokio::time::sleep(Duration::from_micros(16_667)).await;
+        }
     }
 
     async fn animate(
@@ -356,10 +403,27 @@ impl AcceptancePlacement {
         };
         Ok(self.monitor_x + (self.monitor_width - width) * ratio)
     }
+
+    fn anchored_frame(
+        self,
+        current: super::window_motion::Frame,
+        target: super::window_motion::Frame,
+    ) -> Result<super::window_motion::Frame, String> {
+        if !current.width.is_finite() || current.width <= 0.0
+            || !current.height.is_finite() || current.height <= 0.0
+            || !current.x.is_finite() || !current.y.is_finite()
+        {
+            return Err("initial native window frame is not configured".into());
+        }
+        let anchor = self.x(target.width)? + target.width / 2.0;
+        Ok(super::window_motion::Frame::around(
+            (anchor, current.center().1), current.width, current.height,
+        ))
+    }
 }
 
-/// Slot placement runs once before visibility. Native surface motion then
-/// preserves this physical anchor just as it does in business clients.
+/// Slot placement runs once before surface motion. Linux records the slot
+/// before visibility and applies it only after GTK configures the native frame.
 #[cfg(feature = "acceptance-webdriver")]
 pub(crate) fn initialize_acceptance_placement(
     window: &Window<tauri::Wry>,
@@ -381,28 +445,22 @@ pub(crate) fn initialize_acceptance_placement(
         slot: read("PT_ACCEPTANCE_WINDOW_SLOT")?,
         count: read("PT_ACCEPTANCE_WINDOW_COUNT")?,
     };
-    let ready = load_geometry().unwrap_or(WindowGeometry::new(
-        DEFAULT_READY_WIDTH,
-        DEFAULT_READY_HEIGHT,
-    ));
-    let (current, target) = window_frame::read(window, ready)?;
-    let anchor = placement.x(target.width)? + target.width / 2.0;
-    let frame = super::window_motion::Frame::around(
-        (anchor, current.center().1),
-        current.width,
-        current.height,
-    );
     state
         .placement
         .set(placement)
         .map_err(|_| "acceptance placement already initialized")?;
-    window_frame::apply(
-        window,
-        frame,
-        (target.width - ready.width, target.height - ready.height),
-        state,
-        0,
-    )?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let ready = load_geometry().unwrap_or(WindowGeometry::new(
+            DEFAULT_READY_WIDTH, DEFAULT_READY_HEIGHT,
+        ));
+        let (current, target) = window_frame::read(window, ready)?;
+        window_frame::apply(
+            window, placement.anchored_frame(current, target)?,
+            (target.width - ready.width, target.height - ready.height),
+            state, 0,
+        )?;
+    }
     Ok(())
 }
 
@@ -477,6 +535,32 @@ mod tests {
         assert!(AcceptancePlacement { slot: 2, ..first }.x(360.0).is_err());
         assert!(first.x(f64::NAN).is_err());
         assert!(first.x(1729.0).is_err());
+    }
+
+    #[cfg(feature = "acceptance-webdriver")]
+    #[test]
+    fn initial_placement_rejects_unconfigured_frames_and_preserves_native_height() {
+        use super::super::window_motion::Frame;
+        let placement = AcceptancePlacement {
+            monitor_x: 0.0, monitor_width: 1920.0, slot: 0, count: 1,
+        };
+        let current = Frame { x: 780.0, y: 210.0, width: 360.0, height: 660.0 };
+        let target = Frame::around(current.center(), 1200.0, 820.0);
+        let anchored = placement.anchored_frame(current, target).unwrap();
+        assert_eq!(anchored, current);
+        assert_eq!(Frame::around(anchored.center(), target.width, target.height).y, 130.0);
+        for unconfigured in [
+            Frame { width: 0.0, ..current },
+            Frame { height: 0.0, ..current },
+            Frame { x: f64::NAN, ..current },
+        ] {
+            assert!(placement.anchored_frame(unconfigured, target).is_err());
+        }
+        let last = AcceptancePlacement { slot: 1, count: 2, ..placement };
+        let placed = last.anchored_frame(current, target).unwrap();
+        assert_eq!(placed.center().0, 1320.0);
+        assert_eq!(placed.center().1, current.center().1);
+        assert_eq!((placed.width, placed.height), (current.width, current.height));
     }
 
     #[test]

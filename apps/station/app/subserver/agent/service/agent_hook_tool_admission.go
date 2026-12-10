@@ -110,7 +110,7 @@ func (s *TurnService) prepareAgentHookToolAdmission(ctx context.Context, config 
 				ManifestID: call.CapabilityID, ManifestVersion: call.SchemaVersion,
 				BindingID: call.BindingID, BindingRevision: call.BindingRevision,
 				ReadinessSnapshotID: proposal.ReadinessSnapshotID, ExecutionOwner: call.ExecutionOwner,
-				Risk: ToolRiskLevel(tool.Manifest.RiskClass), Policy: policy,
+				Risk: normalizeToolCallRisk(tool.Manifest.RiskClass), Policy: policy,
 				BoundedArguments: append([]byte(nil), call.Arguments...),
 			}
 		} else {

@@ -1,0 +1,32 @@
+---
+import Base from '../../../layouts/Base.astro';
+import HelpDocs from '../../../components/HelpDocs.astro';
+import {
+  getDict,
+  localeParams,
+  localePath,
+  isLocale,
+  DEFAULT_LOCALE,
+  type Locale,
+} from '../../../i18n';
+
+export function getStaticPaths() {
+  return localeParams();
+}
+
+const { lang } = Astro.params;
+const locale: Locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
+const t = getDict(locale);
+
+const moduleHref = (id: string) =>
+  id ? localePath(locale, `docs/${id}`) : localePath(locale, 'docs');
+---
+
+<Base locale={locale} page="docs" currentPath={Astro.url.pathname}>
+  <HelpDocs
+    locale={locale}
+    mode="index"
+    docs={t.docs}
+    moduleHref={moduleHref}
+  />
+</Base>

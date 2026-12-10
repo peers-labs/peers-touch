@@ -21,7 +21,6 @@ import { conversationContentWidth, CONVERSATION_DOCK_WIDTH, CONVERSATION_TOOL_LA
 import { useAgentStore } from '../store/agent';
 import { extractMessageArtifacts, useChatStore } from '../store/chat';
 import { ComputerUseTaskEntry } from '../components/agent/computer-use/ComputerUseTaskEntry';
-
 import { WorkbenchRail } from '../components/agent/workbench/WorkbenchRail';
 import { useWorkbenchTabsStore } from '../store/workbenchTabs';
 

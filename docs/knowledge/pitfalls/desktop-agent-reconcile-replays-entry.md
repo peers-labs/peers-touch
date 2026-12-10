@@ -70,13 +70,15 @@ Checking feedback applies only when admission is unresolved or a save is in
 progress. A ready model-only composer retains its admission state while
 capability discovery runs.
 
-The same bounded native Agent streams publish scoped Topic invalidations for
-Turn lifecycle and connection events. The Topic runtime refreshes its current
-authoritative projection, and the original reading runtime consumes the
+The original session-owned Actor directory stream now replaces the former
+selected-first per-Agent stream set. It publishes scoped Topic invalidations
+for Turn lifecycle, committed Conversation changes and connection events.
+The Topic runtime refreshes the affected Agent without selecting its Topic;
+message and artifact reads stay on the current selection. The original reading runtime consumes the
 synchronized Turn's original events. An invalidation during a read requires one
 trailing read. Capture Actor, Station and Session epoch values before awaiting;
 Agent selection generations retire A → B → A work. Keep periodic recovery,
-without additional page effects, streams, synthetic messages or admissions.
+without additional page effects, per-row streams, synthetic messages or admissions.
 
 An accepted Topic model save retains Station's new Conversation version and
 update time. The existing Topic runtime projects that advancing revision into

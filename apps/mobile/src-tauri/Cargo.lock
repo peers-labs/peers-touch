@@ -855,6 +855,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "client-capability-core"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek 2.2.0",
+ "hex",
+ "image",
+ "messaging-core",
+ "prost",
+ "prost-build",
+ "prost-types",
+ "rand 0.8.5",
+ "rusqlite",
+ "serde_json",
+ "sha2 0.10.9",
+ "ulid",
+]
+
+[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4637,9 +4655,9 @@ dependencies = [
 
 [[package]]
 name = "openmls"
-version = "0.8.1"
+version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dcb512bfe6a55777518853ea535c6241f069cb0e8984678c117151d2a1e7e903"
+checksum = "380199a3bd922198b71a834e8acec831798f1eacf8fa472eb012c35d28ffb3e2"
 dependencies = [
  "log",
  "openmls_traits",
@@ -4874,6 +4892,7 @@ dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "bip39",
+ "client-capability-core",
  "device-link-core",
  "ed25519-dalek 2.2.0",
  "futures-lite",
@@ -7015,6 +7034,7 @@ dependencies = [
 name = "tauri-plugin-peers-platform-permissions"
 version = "0.1.0"
 dependencies = [
+ "rand 0.8.5",
  "serde",
  "tauri",
  "tauri-plugin",

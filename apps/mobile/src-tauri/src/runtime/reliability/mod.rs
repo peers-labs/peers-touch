@@ -1,5 +1,7 @@
 #[cfg(feature = "acceptance-harness")]
 pub mod acceptance;
+pub(crate) mod agent;
+pub(crate) mod capability_storage;
 mod cleanup;
 pub(crate) mod codec;
 mod error;

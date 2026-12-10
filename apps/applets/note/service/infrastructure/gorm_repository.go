@@ -11,6 +11,7 @@ import (
 	"github.com/peers-labs/peers-touch/apps/applets/note/service/model"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type NoteRecord struct {
@@ -22,6 +23,7 @@ type NoteRecord struct {
 	CreatedAt time.Time  `gorm:"column:created_at"`
 	UpdatedAt time.Time  `gorm:"column:updated_at;index:idx_note_owner_updated"`
 	DeletedAt *time.Time `gorm:"column:deleted_at;index"`
+	Revision  uint64     `gorm:"column:revision;not null;default:1"`
 }
 
 func (*NoteRecord) TableName() string {
@@ -40,7 +42,10 @@ func (r *GormRepository) AutoMigrate(ctx context.Context) error {
 	if err := schema.MigrateOwnerPTIDColumn(r.db.WithContext(ctx)); err != nil {
 		return err
 	}
-	return r.db.WithContext(ctx).AutoMigrate(&NoteRecord{})
+	if err := r.db.WithContext(ctx).AutoMigrate(&NoteRecord{}, &NoteCommandReceipt{}); err != nil {
+		return err
+	}
+	return r.db.WithContext(ctx).Model(&NoteRecord{}).Where("revision = 0").UpdateColumn("revision", 1).Error
 }
 
 func (r *GormRepository) Create(ctx context.Context, note *model.Note) (*model.Note, error) {
@@ -86,8 +91,12 @@ func (r *GormRepository) List(ctx context.Context, query domain.ListQuery) (doma
 
 func (r *GormRepository) Update(ctx context.Context, ownerPtid string, noteID string, patch domain.UpdatePatch) (*model.Note, error) {
 	var record NoteRecord
-	if err := r.ownerQuery(ctx, ownerPtid).Where("note_id = ? AND deleted_at IS NULL", noteID).First(&record).Error; err != nil {
+	if err := r.ownerQuery(ctx, ownerPtid).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("note_id = ? AND deleted_at IS NULL", noteID).First(&record).Error; err != nil {
 		return nil, mapGormLookupError(err)
+	}
+	if err := checkRevision(record.Revision, patch.ObservedRevision); err != nil {
+		return nil, err
 	}
 	if patch.Title != nil {
 		record.Title = *patch.Title
@@ -99,34 +108,45 @@ func (r *GormRepository) Update(ctx context.Context, ownerPtid string, noteID st
 		return nil, domain.ErrEmptyContent
 	}
 	record.UpdatedAt = time.Now().UTC()
-	if err := r.db.WithContext(ctx).Save(&record).Error; err != nil {
+	if err := r.saveRevision(ctx, &record); err != nil {
 		return nil, err
 	}
 	return toProto(record), nil
 }
 
-func (r *GormRepository) Delete(ctx context.Context, ownerPtid string, noteID string) (bool, error) {
+func (r *GormRepository) Delete(ctx context.Context, ownerPtid string, noteID string, observedRevision *uint64) (*model.Note, error) {
 	var record NoteRecord
-	if err := r.ownerQuery(ctx, ownerPtid).Where("note_id = ? AND deleted_at IS NULL", noteID).First(&record).Error; err != nil {
-		return false, mapGormLookupError(err)
+	if err := r.ownerQuery(ctx, ownerPtid).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("note_id = ? AND deleted_at IS NULL", noteID).First(&record).Error; err != nil {
+		return nil, mapGormLookupError(err)
+	}
+	if err := checkRevision(record.Revision, observedRevision); err != nil {
+		return nil, err
 	}
 	now := time.Now().UTC()
 	record.DeletedAt = &now
 	record.UpdatedAt = now
-	if err := r.db.WithContext(ctx).Save(&record).Error; err != nil {
-		return false, err
+	if err := r.saveRevision(ctx, &record); err != nil {
+		return nil, err
 	}
-	return true, nil
+	return toProto(record), nil
 }
 
-func (r *GormRepository) Restore(ctx context.Context, ownerPtid string, noteID string) (*model.Note, error) {
+func (r *GormRepository) Restore(ctx context.Context, ownerPtid string, noteID string, observedRevision *uint64) (*model.Note, error) {
 	var record NoteRecord
-	if err := r.ownerQuery(ctx, ownerPtid).Where("note_id = ?", noteID).First(&record).Error; err != nil {
+	if err := r.ownerQuery(ctx, ownerPtid).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("note_id = ?", noteID).First(&record).Error; err != nil {
 		return nil, mapGormLookupError(err)
+	}
+	if err := checkRevision(record.Revision, observedRevision); err != nil {
+		return nil, err
+	}
+	if record.DeletedAt == nil {
+		return toProto(record), nil
 	}
 	record.DeletedAt = nil
 	record.UpdatedAt = time.Now().UTC()
-	if err := r.db.WithContext(ctx).Save(&record).Error; err != nil {
+	if err := r.saveRevision(ctx, &record); err != nil {
 		return nil, err
 	}
 	return toProto(record), nil
@@ -227,6 +247,7 @@ func toRecord(note *model.Note) NoteRecord {
 		Content:   note.GetContent(),
 		CreatedAt: timestampToTime(note.GetCreatedAt()),
 		UpdatedAt: timestampToTime(note.GetUpdatedAt()),
+		Revision:  1,
 	}
 	if note.GetDeletedAt() != nil {
 		deletedAt := timestampToTime(note.GetDeletedAt())
@@ -243,11 +264,40 @@ func toProto(record NoteRecord) *model.Note {
 		Content:   record.Content,
 		CreatedAt: timestamppb.New(record.CreatedAt),
 		UpdatedAt: timestamppb.New(record.UpdatedAt),
+		Revision:  record.Revision,
 	}
 	if record.DeletedAt != nil {
 		note.DeletedAt = timestamppb.New(*record.DeletedAt)
 	}
 	return note
+}
+
+func checkRevision(current uint64, observed *uint64) error {
+	if observed != nil && (*observed == 0 || *observed != current) {
+		return domain.ErrRevisionConflict
+	}
+	return nil
+}
+
+func (r *GormRepository) saveRevision(ctx context.Context, record *NoteRecord) error {
+	if record.Revision == 0 || record.Revision == ^uint64(0) {
+		return domain.ErrRevisionConflict
+	}
+	previous := record.Revision
+	record.Revision++
+	result := r.db.WithContext(ctx).Model(&NoteRecord{}).
+		Where("note_id = ? AND owner_ptid = ? AND revision = ?", record.NoteID, record.OwnerPTID, previous).
+		Updates(map[string]interface{}{
+			"title": record.Title, "content": record.Content, "updated_at": record.UpdatedAt,
+			"deleted_at": record.DeletedAt, "revision": record.Revision,
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return domain.ErrRevisionConflict
+	}
+	return nil
 }
 
 func timestampToTime(value *timestamppb.Timestamp) time.Time {

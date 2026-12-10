@@ -47,6 +47,16 @@ Canonical source-sync takes that lease itself. Holding it in the parent first
 would deadlock nested deployment. After equipment, the Suite acquires its
 retained lease and repeats health/source/protocol attestation to close the race.
 
+Health and a matching live build do not establish a matching deployment
+checkout. Different reviewed Profiles can share a checkout while retaining
+independent running containers. Local Dev must read the checkout through the
+existing remote source identity adapter before reusing a healthy Station and
+after the canonical deployment bridge. A clean checkout at another commit
+requires source preparation; dirty or unreadable identity is refused before
+reuse. The Suite still repeats its full attestation under the retained source
+lease. Skipping that attestation or treating the live commit as checkout
+identity would hide the same drift.
+
 Native and Mobile use the shared Station equipment caller. It delegates to
 Local Dev and owns only its bounded process lifetime and diagnostic logs.
 The deployment child must not inherit the parent's Acceptance environment/run
@@ -109,3 +119,7 @@ key. A distinct operation log is required even at the same source commit.
 - Run current-source Native/Mobile product Gates. Independent attestation
   after retained source-lease acquisition must match the candidate commit and
   protocol. Self-tests alone do not prove product readiness.
+- Run `node --test tooling/devctl/test/station.test.mjs`: a matching live build
+  with a stale checkout must invoke the canonical bridge, dirty or unreadable
+  checkout identity must refuse reuse without mutation, and checkout drift
+  after a successful bridge must refuse readiness.

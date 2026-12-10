@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, readFileSync, constants } from 'node:fs';
 import { machineResourcesPath } from '../lib/machine-dev-paths.mjs';
 import {
   checkWorkspace, mutateMachineResources, observeLeases, verifyHeldLease, writeMachineDocumentAtomic,
+  withMachineResourcePreparationLock,
 } from './machine-dev-registry.mjs';
 import { fail } from './machine-dev-primitives.mjs';
 import {
@@ -40,6 +41,8 @@ export class MachineResourceOwner {
     this.provider = dependencies.provider ?? new IOSResourceProvider();
     this.admit = dependencies.admit ?? (() => checkWorkspace(options));
     this.transaction = dependencies.transaction ?? ((callback) => mutateMachineResources(options, callback));
+    this.creationLock = dependencies.creationLock ??
+      ((id, callback) => withMachineResourcePreparationLock(options, id, callback));
     this.leases = dependencies.leases ?? (() => observeLeases(options).activeLeases);
     this.source = dependencies.source ?? ((resolved) => {
       const snapshot = inspectGitWorkspace(resolved.binding.canonicalRoot, {
@@ -62,6 +65,14 @@ export class MachineResourceOwner {
       writeMachineDocumentAtomic(machineResourcesPath(this.options.home), state);
       return result;
     });
+  }
+
+  unchangedInstance(state, prepared) {
+    const instance = state.instances.find((item) => item.id === prepared.id);
+    if (!instance || resourceDigest(instance) !== resourceDigest(prepared)) {
+      fail('RESOURCE_DECISION_STALE', 'resource changed during provider observation; prepare a current operation');
+    }
+    return instance;
   }
 
   migrateTerminalShutdowns() {
@@ -241,26 +252,32 @@ export class MachineResourceOwner {
     }
     for (const id of ids) {
       const reference = assignment.resources.find((item) => item.id === id);
+      const instance = state.instances.find((item) => item.id === id);
+      if (instance.activeOperation && (!reference || reference.purpose !== purpose)) {
+        fail('RESOURCE_OPERATION_ACTIVE', 'Profile sharing cannot change during an active device operation');
+      }
       if (reference) reference.purpose = purpose;
       else assignment.resources.push({ id, purpose });
     }
   }
 
   recoverCreation(id) {
-    // Registry lock spans the provider create/readback so concurrent retries
-    // cannot create two devices for one persisted preparation.
-    return this.change((state) => {
-      const instance = state.instances.find((item) => item.id === id);
-      if (!instance) fail('RESOURCE_NOT_FOUND', 'unknown preparation resource');
-      if (instance.progress === 'present') return instance;
-      if (instance.progress !== 'preparing') fail('RESOURCE_RECOVERY_BLOCKED', 'resource is not preparing');
-      const observation = this.provider.create(instance.preparation);
-      requireCompatible(instance.preparation, observation);
-      instance.providerId = observation.providerId;
-      instance.progress = 'present';
-      instance.revision += 1;
-      instance.lastObservation = observation;
-      return instance;
+    return this.creationLock(id, () => {
+      this.admit();
+      const prepared = readResourceState(this.options).instances.find((item) => item.id === id);
+      if (!prepared) fail('RESOURCE_NOT_FOUND', 'unknown preparation resource');
+      if (prepared.progress === 'present') return prepared;
+      if (prepared.progress !== 'preparing') fail('RESOURCE_RECOVERY_BLOCKED', 'resource is not preparing');
+      const observation = this.provider.create(prepared.preparation);
+      requireCompatible(prepared.preparation, observation);
+      return this.change((state) => {
+        const instance = this.unchangedInstance(state, prepared);
+        instance.providerId = observation.providerId;
+        instance.progress = 'present';
+        instance.revision += 1;
+        instance.lastObservation = observation;
+        return instance;
+      });
     });
   }
 
@@ -308,8 +325,7 @@ export class MachineResourceOwner {
     });
   }
 
-  impact(state, instance, target, action, activity) {
-    const observation = this.provider.inspect(instance.providerId, target?.bundleId ?? instance.content?.bundleId);
+  impact(state, instance, target, action, activity, observation) {
     const projection = this.projection(state, instance, observation);
     return {
       resourceId: instance.id, providerId: instance.providerId,
@@ -345,11 +361,13 @@ export class MachineResourceOwner {
         fail('RUNTIME_IDENTITY_MISMATCH', 'target source differs from the current workspace');
       }
     }
-    const instance = assignedResource(this.options, resolved, resourceId ?? selector);
+    const selected = assignedResource(this.options, resolved, resourceId ?? selector);
+    const instance = readResourceState(this.options).instances.find((item) => item.id === selected.id);
+    if (!instance) fail('RESOURCE_DECISION_STALE', 'selected resource no longer exists');
     if (['reset', 'delete'].includes(action) && resolved.profile.resetPolicy === 'stable-protected') {
       fail('PROFILE_RESET_PROTECTED', 'stable Profile device destruction is protected');
     }
-    const observed = this.provider.inspect(instance.providerId);
+    const observed = this.provider.inspect(instance.providerId, target?.bundleId ?? instance.content?.bundleId);
     if (observed.exists || action !== 'delete') requireCompatible(iosRequirement(resolved.profile), observed);
     if (action === 'install') {
       resourceText(appPath, 'appPath');
@@ -357,10 +375,16 @@ export class MachineResourceOwner {
       target = { ...target, artifactDigest: appArtifactDigest(appPath) };
     }
     return this.change((state, current) => {
-      const resource = state.instances.find((item) => item.id === instance.id);
+      const resource = this.unchangedInstance(state, instance);
+      if (!state.assignments.find((item) => item.profile === current.profile.profile)?.resources.some((item) => item.id === resource.id)) {
+        fail('RESOURCE_NOT_ASSIGNED', 'selected resource was detached during provider observation');
+      }
+      if (target?.source && resourceDigest(target.source) !== resourceDigest(this.source(current))) {
+        fail('RUNTIME_IDENTITY_MISMATCH', 'target source changed during provider observation');
+      }
       if (resource.activeOperation) fail('RESOURCE_RECOVERY_REQUIRED', 'reconcile the interrupted operation before another mutation');
       if (!['present', 'cleanup-failed'].includes(resource.progress)) fail('RESOURCE_RECOVERY_BLOCKED', 'reconcile resource progress before use');
-      const impact = this.impact(state, resource, target, action, activity);
+      const impact = this.impact(state, resource, target, action, activity, observed);
       const { verified, ...currentBinding } = resource.content ?? {};
       if (action === 'use' && !target?.artifactDigest) delete currentBinding.artifactDigest;
       const sameContent = resourceDigest(resource.content === null ? null : currentBinding) === resourceDigest(target);
@@ -405,19 +429,31 @@ export class MachineResourceOwner {
   }
 
   begin(operationId) {
-    const prepared = readResourceState(this.options).operations.find((item) => item.id === operationId);
+    const snapshot = readResourceState(this.options);
+    const prepared = snapshot.operations.find((item) => item.id === operationId);
     if (!prepared) fail('RESOURCE_OPERATION_MISMATCH', 'unknown operation');
     this.verifyLease({ providerId: prepared.providerId });
+    this.requireOperation(prepared, this.admit());
+    if (prepared.status !== 'ready') fail('RESOURCE_DECISION_REQUIRED', 'operation is not ready; show its overwrite notice first');
+    const resource = snapshot.instances.find((item) => item.id === prepared.resourceId);
+    const observed = this.provider.inspect(resource.providerId, prepared.target?.bundleId ?? resource.content?.bundleId);
+    if (observed.exists || prepared.action !== 'delete') requireCompatible(iosRequirement(this.admit().profile), observed);
+    if (prepared.action === 'install') {
+      if (appArtifactDigest(prepared.appPath) !== prepared.target.artifactDigest) {
+        fail('RESOURCE_ARTIFACT_CHANGED', 'installation artifact changed after preparation');
+      }
+      this.verifyNativeTarget(prepared.appPath, prepared.target);
+    }
     const result = this.change((state, resolved) => {
       const operation = state.operations.find((item) => item.id === operationId);
       this.requireOperation(operation, resolved);
       if (operation.status !== 'ready') fail('RESOURCE_DECISION_REQUIRED', 'operation is not ready; show its overwrite notice first');
-      const instance = state.instances.find((item) => item.id === operation.resourceId);
+      const instance = this.unchangedInstance(state, resource);
       if (instance.activeOperation) fail('RESOURCE_OPERATION_ACTIVE', 'another operation is already running on this device');
       if (!state.assignments.find((item) => item.profile === operation.profile)?.resources.some((item) => item.id === instance.id)) {
         fail('RESOURCE_NOT_ASSIGNED', 'operation resource was detached');
       }
-      const impact = this.impact(state, instance, operation.target, operation.action, operation.activity);
+      const impact = this.impact(state, instance, operation.target, operation.action, operation.activity, observed);
       // This operation's newly acquired holder is not a change to user impact.
       impact.holders = impact.holders.filter((item) => item.workspaceId !== operation.workspaceId ||
         item.leaseId !== process.env.PT_MACHINE_LEASE_ID);
@@ -428,12 +464,6 @@ export class MachineResourceOwner {
         operation.status = 'pending';
         return { changed: true, operation };
       }
-      const observed = this.provider.inspect(instance.providerId);
-      if (observed.exists || operation.action !== 'delete') requireCompatible(iosRequirement(resolved.profile), observed);
-      if (operation.action === 'install' && appArtifactDigest(operation.appPath) !== operation.target.artifactDigest) {
-        fail('RESOURCE_ARTIFACT_CHANGED', 'installation artifact changed after preparation');
-      }
-      if (operation.action === 'install') this.verifyNativeTarget(operation.appPath, operation.target);
       operation.status = 'running';
       instance.progress = operation.action === 'delete' ? 'removing' : 'present';
       instance.activeOperation = operation.id;
@@ -448,7 +478,7 @@ export class MachineResourceOwner {
     const prepared = readResourceState(this.options).operations.find((item) => item.id === operationId);
     if (!prepared) fail('RESOURCE_OPERATION_MISMATCH', 'unknown runtime operation');
     this.verifyLease({ providerId: prepared.providerId });
-    return this.change((state, resolved) => {
+    const admitted = this.change((state, resolved) => {
       const operation = state.operations.find((item) => item.id === operationId);
       this.requireOperation(operation, resolved);
       const instance = state.instances.find((item) => item.id === operation.resourceId);
@@ -460,13 +490,25 @@ export class MachineResourceOwner {
       if (resourceDigest(references) !== resourceDigest(operation.impact.sharedProfiles)) {
         fail('RESOURCE_DECISION_STALE', 'Profile sharing changed during the build; reconcile and show a new impact before installation');
       }
-      const bundleId = this.provider.bundleIdentity(appPath);
-      if (bundleId !== operation.target?.bundleId) fail('RESOURCE_ARTIFACT_INVALID', 'built app bundle does not match the displayed target');
-      this.verifyNativeTarget(appPath, operation.target);
-      const digest = appArtifactDigest(appPath);
-      this.provider.install(instance.providerId, appPath);
-      const observation = this.provider.inspect(instance.providerId, bundleId);
-      if (observation.installed?.artifactDigest !== digest) fail('RESOURCE_INSTALL_UNVERIFIED', 'installed runtime differs from the built app');
+      return { operation, instance };
+    });
+    const bundleId = this.provider.bundleIdentity(appPath);
+    if (bundleId !== admitted.operation.target?.bundleId) fail('RESOURCE_ARTIFACT_INVALID', 'built app bundle does not match the displayed target');
+    this.verifyNativeTarget(appPath, admitted.operation.target);
+    const digest = appArtifactDigest(appPath);
+    this.provider.install(admitted.instance.providerId, appPath);
+    const observation = this.provider.inspect(admitted.instance.providerId, bundleId);
+    if (observation.installed?.artifactDigest !== digest) fail('RESOURCE_INSTALL_UNVERIFIED', 'installed runtime differs from the built app');
+    return this.change((state, resolved) => {
+      const operation = state.operations.find((item) => item.id === operationId);
+      this.requireOperation(operation, resolved);
+      const instance = this.unchangedInstance(state, admitted.instance);
+      if (resourceDigest(operation) !== resourceDigest(admitted.operation)) {
+        fail('RESOURCE_OPERATION_MISMATCH', 'runtime operation changed during installation');
+      }
+      if (resourceDigest(this.projection(state, instance).sharedProfiles) !== resourceDigest(operation.impact.sharedProfiles)) {
+        fail('RESOURCE_DECISION_STALE', 'Profile sharing changed during installation');
+      }
       operation.installedTarget = { ...operation.target, artifactDigest: digest };
       instance.content = { ...operation.installedTarget, verified: true };
       instance.lastObservation = observation;
@@ -524,17 +566,25 @@ export class MachineResourceOwner {
   }
 
   finish(operationId, error = null) {
-    const prepared = readResourceState(this.options).operations.find((item) => item.id === operationId);
+    const snapshot = readResourceState(this.options);
+    const prepared = snapshot.operations.find((item) => item.id === operationId);
     if (!prepared) fail('RESOURCE_OPERATION_MISMATCH', 'unknown operation');
     this.verifyLease({ providerId: prepared.providerId });
+    this.requireOperation(prepared, this.admit());
+    if (prepared.status !== 'running') fail('RESOURCE_OPERATION_MISMATCH', 'operation is not running');
+    const resource = snapshot.instances.find((item) => item.id === prepared.resourceId);
+    let observation;
+    try {
+      observation = this.provider.inspect(resource.providerId, prepared.target?.bundleId ?? resource.content?.bundleId);
+    } catch (readbackError) {
+      error ??= readbackError;
+    }
     return this.change((state, resolved) => {
       const operation = state.operations.find((item) => item.id === operationId);
       this.requireOperation(operation, resolved);
       if (operation.status !== 'running') fail('RESOURCE_OPERATION_MISMATCH', 'operation is not running');
-      const instance = state.instances.find((item) => item.id === operation.resourceId);
-      let observation;
-      try {
-        observation = this.provider.inspect(instance.providerId, operation.target?.bundleId ?? instance.content?.bundleId);
+      const instance = this.unchangedInstance(state, resource);
+      if (observation) {
         if (!error && operation.action === 'delete' && (observation.exists || observation.directoryExists)) {
           error = new Error('provider device or associated directory still exists');
         }
@@ -550,8 +600,6 @@ export class MachineResourceOwner {
             (!operation.installedTarget || observation.installed?.artifactDigest !== operation.installedTarget.artifactDigest)) {
           error = new Error('runtime installation has no matching provider readback');
         }
-      } catch (readbackError) {
-        error ??= readbackError;
       }
       operation.status = error ? 'failed' : 'succeeded';
       operation.error = error ? String(error.message ?? error) : null;
@@ -649,17 +697,27 @@ export class MachineResourceOwner {
   }
 
   recoverOperation(operationId) {
-    const prepared = readResourceState(this.options).operations.find((item) => item.id === operationId);
+    const snapshot = readResourceState(this.options);
+    const prepared = snapshot.operations.find((item) => item.id === operationId);
     if (!prepared) fail('RESOURCE_OPERATION_MISMATCH', 'unknown interrupted operation');
     this.verifyLease({ providerId: prepared.providerId });
+    const resolved = this.admit();
+    if (prepared.profile !== resolved.profile.profile || prepared.workspaceId !== resolved.binding.workspaceId) {
+      fail('RESOURCE_OPERATION_MISMATCH', 'recovery belongs to a different workspace/Profile');
+    }
+    const resource = snapshot.instances.find((item) => item.id === prepared.resourceId);
+    const observation = prepared.status === 'running'
+      ? this.provider.inspect(resource.providerId, prepared.target?.bundleId) : null;
     return this.change((state, resolved) => {
       const operation = state.operations.find((item) => item.id === operationId);
       if (operation.profile !== resolved.profile.profile || operation.workspaceId !== resolved.binding.workspaceId) {
         fail('RESOURCE_OPERATION_MISMATCH', 'recovery belongs to a different workspace/Profile');
       }
-      const instance = state.instances.find((item) => item.id === operation.resourceId);
+      const instance = this.unchangedInstance(state, resource);
       if (operation.status !== 'running') return this.projection(state, instance);
-      const observation = this.provider.inspect(instance.providerId, operation.target?.bundleId);
+      if (resourceDigest(operation) !== resourceDigest(prepared)) {
+        fail('RESOURCE_OPERATION_MISMATCH', 'interrupted operation changed during provider observation');
+      }
       const removed = operation.action === 'delete' && !observation.exists && !observation.directoryExists;
       const shutDown = isResourceShutdown(operation) && observation.exists &&
         observation.directoryExists && observation.state === 'Shutdown';

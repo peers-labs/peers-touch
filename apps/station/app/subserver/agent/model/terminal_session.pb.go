@@ -941,8 +941,10 @@ func (x *UpdateTerminalSessionResponse) GetSession() *TerminalSession {
 type ListTerminalSessionsRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ConversationId string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Exact original-session metadata read, bounded to one row.
+	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListTerminalSessionsRequest) Reset() {
@@ -978,6 +980,13 @@ func (*ListTerminalSessionsRequest) Descriptor() ([]byte, []int) {
 func (x *ListTerminalSessionsRequest) GetConversationId() string {
 	if x != nil {
 		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *ListTerminalSessionsRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
 	}
 	return ""
 }
@@ -1328,12 +1337,14 @@ func (x *SandboxPtyWriteResponse) GetBytesWritten() uint64 {
 }
 
 type SandboxPtyReadRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Cursor        uint64                 `protobuf:"varint,2,opt,name=cursor,proto3" json:"cursor,omitempty"`
-	MaxBytes      uint32                 `protobuf:"varint,3,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Cursor    uint64                 `protobuf:"varint,2,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	MaxBytes  uint32                 `protobuf:"varint,3,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	// Mobile supplies the original Conversation as an additional read fence.
+	ConversationId string `protobuf:"bytes,4,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SandboxPtyReadRequest) Reset() {
@@ -1385,6 +1396,13 @@ func (x *SandboxPtyReadRequest) GetMaxBytes() uint32 {
 		return x.MaxBytes
 	}
 	return 0
+}
+
+func (x *SandboxPtyReadRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
 }
 
 type SandboxPtyReadResponse struct {
@@ -1916,9 +1934,11 @@ const file_domain_agent_terminal_session_proto_rawDesc = "" +
 	"\texit_code\x18\x03 \x01(\x05R\bexitCode\x12!\n" +
 	"\foutput_bytes\x18\x04 \x01(\x04R\voutputBytes\"f\n" +
 	"\x1dUpdateTerminalSessionResponse\x12E\n" +
-	"\asession\x18\x01 \x01(\v2+.peers_touch.model.agent.v1.TerminalSessionR\asession\"F\n" +
+	"\asession\x18\x01 \x01(\v2+.peers_touch.model.agent.v1.TerminalSessionR\asession\"e\n" +
 	"\x1bListTerminalSessionsRequest\x12'\n" +
-	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\"g\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"g\n" +
 	"\x1cListTerminalSessionsResponse\x12G\n" +
 	"\bsessions\x18\x01 \x03(\v2+.peers_touch.model.agent.v1.TerminalSessionR\bsessions\"\xe2\x01\n" +
 	" ReconcileTerminalSessionsRequest\x12\x1b\n" +
@@ -1939,12 +1959,13 @@ const file_domain_agent_terminal_session_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\">\n" +
 	"\x17SandboxPtyWriteResponse\x12#\n" +
-	"\rbytes_written\x18\x01 \x01(\x04R\fbytesWritten\"k\n" +
+	"\rbytes_written\x18\x01 \x01(\x04R\fbytesWritten\"\x94\x01\n" +
 	"\x15SandboxPtyReadRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\x04R\x06cursor\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\rR\bmaxBytes\"\xf6\x01\n" +
+	"\tmax_bytes\x18\x03 \x01(\rR\bmaxBytes\x12'\n" +
+	"\x0fconversation_id\x18\x04 \x01(\tR\x0econversationId\"\xf6\x01\n" +
 	"\x16SandboxPtyReadResponse\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\x04R\n" +

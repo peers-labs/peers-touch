@@ -683,6 +683,18 @@ message Agent {
   // Typed AgentDefinition prompt layers. Display metadata never substitutes for these fields.
   string identity_prompt = 15;
   string agent_config_prompt = 16;
+  // Station-owned product identity; ordinary Create/Update cannot set this.
+  string builtin_key = 17;
+  // Version of the product-maintained core, independent of personal settings.
+  uint64 core_revision = 18;
+}
+
+// The authenticated subject is the owner. No caller-supplied actor or definition.
+message EnsurePersonalAssistantRequest {}
+
+message EnsurePersonalAssistantResponse {
+  Agent agent = 1;
+  bool created = 2;
 }
 
 message ListAgentsRequest {
@@ -1103,6 +1115,17 @@ message RestoreConversationResponse {
   Conversation conversation = 1;
 }
 
+// Original Conversation deletion owner validates every exact revision before
+// cleanup and commits the entire batch together.
+message ConversationDeletionTarget {
+  string conversation_id = 1;
+  uint64 expected_version = 2;
+}
+
+message DeleteConversationsRequest {
+  repeated ConversationDeletionTarget targets = 1;
+}
+
 // ============================================================================
 // Message listing + event streaming (cursor replay)
 // ============================================================================
@@ -1291,6 +1314,7 @@ enum CapabilityPermissionKind {
   CAPABILITY_PERMISSION_KIND_MICROPHONE = 4;
   CAPABILITY_PERMISSION_KIND_NOTIFICATIONS = 5;
   CAPABILITY_PERMISSION_KIND_SCREEN_CAPTURE = 6;
+  CAPABILITY_PERMISSION_KIND_SHARE = 7;
 }
 
 message AgentDefinition {
@@ -1555,6 +1579,11 @@ message TurnQueueEntry {
   // Pinned client capability lease/snapshot authorized for this exact queued Turn.
   string client_capability_session_id = 12;
   uint64 revision = 13;
+  // Full committed request; immutable admission identities remain owner-bound.
+  ExecuteTurnRequest request_snapshot = 14;
+  // Original admission error classification; pending input remains editable.
+  string admission_error_code = 15;
+  string admission_error_locale_key = 16;
 }
 
 message TurnAdmission {
@@ -2253,6 +2282,9 @@ message ListQueuedTurnsResponse {
   repeated TurnQueueEntry entries = 1;
   uint32 queue_capacity = 2;
   uint64 conversation_version = 3;
+  bool paused = 4;
+  string pending_control_command_id = 5;
+  string run_next_queue_entry_id = 6;
 }
 
 message CancelQueuedTurnRequest {
@@ -2275,12 +2307,67 @@ message EditQueuedTurnRequest {
   string idempotency_key = 4;
   uint64 expected_entry_revision = 5;
   uint64 expected_conversation_version = 6;
+  // Absent means text-only edit. Present replaces editable request fields;
+  // immutable admission, thread, process and capability identities must match.
+  ExecuteTurnRequest request_snapshot = 7;
 }
 
 message EditQueuedTurnResponse {
   TurnQueueEntry entry = 1;
   uint64 conversation_version = 2;
   bool replayed = 3;
+}
+
+enum TurnQueueControlAction {
+  TURN_QUEUE_CONTROL_ACTION_UNSPECIFIED = 0;
+  TURN_QUEUE_CONTROL_ACTION_PAUSE = 1;
+  TURN_QUEUE_CONTROL_ACTION_RESUME = 2;
+  TURN_QUEUE_CONTROL_ACTION_REORDER = 3;
+  TURN_QUEUE_CONTROL_ACTION_RUN_NOW = 4;
+  TURN_QUEUE_CONTROL_ACTION_STOP_CURRENT = 5;
+  TURN_QUEUE_CONTROL_ACTION_STOP_ALL = 6;
+}
+
+message ControlTurnQueueRequest {
+  string conversation_id = 1;
+  string idempotency_key = 2;
+  uint64 expected_conversation_version = 3;
+  TurnQueueControlAction action = 4;
+  string queue_entry_id = 5;
+  uint64 expected_entry_revision = 6;
+  repeated string ordered_queue_entry_ids = 7;
+  // Exact observed Turn; never resolved from the current UI selection later.
+  string current_turn_id = 8;
+}
+
+enum TurnQueueControlStatus {
+  TURN_QUEUE_CONTROL_STATUS_UNSPECIFIED = 0;
+  TURN_QUEUE_CONTROL_STATUS_PENDING = 1;
+  TURN_QUEUE_CONTROL_STATUS_APPLIED = 2;
+}
+
+message ControlTurnQueueResponse {
+  string command_id = 1;
+  TurnQueueControlStatus status = 2;
+  ListQueuedTurnsResponse queue = 3;
+  string stopped_turn_id = 4;
+  string stopped_turn_status = 5;
+  bool replayed = 6;
+}
+
+// Internal persisted barrier; consumed by the original admission worker.
+message TurnQueueControlBarrier {
+  string command_id = 1;
+  ControlTurnQueueRequest request = 2;
+  bool previous_paused = 3;
+}
+
+message ResolveTurnAdmissionRequest {
+  string conversation_id = 1;
+  string client_idempotency_key = 2;
+}
+message ResolveTurnAdmissionResponse {
+  TurnAdmission admission = 1;
 }
 
 message CancelTurnRequest {
@@ -2485,6 +2572,18 @@ enum ScheduledJobScheduleKind {
   SCHEDULED_JOB_SCHEDULE_KIND_ONCE = 3;
 }
 
+enum ScheduledJobConversationMode {
+  SCHEDULED_JOB_CONVERSATION_MODE_UNSPECIFIED = 0;
+  SCHEDULED_JOB_CONVERSATION_MODE_ATTACH_EXISTING = 1;
+  SCHEDULED_JOB_CONVERSATION_MODE_DEDICATED = 2;
+}
+
+enum ScheduledJobOrigin {
+  SCHEDULED_JOB_ORIGIN_UNSPECIFIED = 0;
+  SCHEDULED_JOB_ORIGIN_MANUAL = 1;
+  SCHEDULED_JOB_ORIGIN_AGENT = 2;
+}
+
 message ScheduledRuntimeOverride {
   optional string model = 1;
   optional string provider = 2;
@@ -2510,7 +2609,7 @@ message ScheduledJob {
   ScheduledRuntimeOverride runtime_override = 10;
   bool delete_after_run = 11;
   bool enabled = 12;
-  // Dedicated conversation that owns every turn triggered by this job.
+  // Owned existing or dedicated conversation containing every triggered turn.
   string conversation_id = 13;
   google.protobuf.Timestamp next_due_at = 14;
   google.protobuf.Timestamp last_run_at = 15;
@@ -2519,6 +2618,9 @@ message ScheduledJob {
   google.protobuf.Timestamp created_at = 18;
   google.protobuf.Timestamp updated_at = 19;
   uint64 revision = 20;
+  optional ScheduledJobOrigin origin = 22;
+  // Read-only projection of the original capability/workspace owner.
+  NativeExecutionLocation execution_location = 23;
 }
 
 enum ScheduledJobRunStatus {
@@ -2527,6 +2629,12 @@ enum ScheduledJobRunStatus {
   SCHEDULED_JOB_RUN_STATUS_RUNNING = 2;
   SCHEDULED_JOB_RUN_STATUS_SUCCESS = 3;
   SCHEDULED_JOB_RUN_STATUS_FAILED = 4;
+}
+
+enum ScheduledJobPendingReason {
+  SCHEDULED_JOB_PENDING_REASON_UNSPECIFIED = 0;
+  SCHEDULED_JOB_PENDING_REASON_CONVERSATION_BUSY = 1;
+  SCHEDULED_JOB_PENDING_REASON_DEVICE_OFFLINE = 2;
 }
 
 message ScheduledJobRun {
@@ -2543,6 +2651,8 @@ message ScheduledJobRun {
   google.protobuf.Timestamp started_at = 10;
   google.protobuf.Timestamp finished_at = 11;
   int64 duration_ms = 12;
+  ScheduledJobPendingReason pending_reason = 13;
+  google.protobuf.Timestamp created_at = 14;
 }
 
 message CreateScheduledJobRequest {
@@ -2559,6 +2669,11 @@ message CreateScheduledJobRequest {
   bool delete_after_run = 11;
   bool enabled = 12;
   string idempotency_key = 9;
+  // Omitted/UNSPECIFIED retains the existing dedicated-conversation behavior.
+  optional ScheduledJobConversationMode conversation_mode = 14;
+  optional string target_conversation_id = 15;
+  // Current signed client session, verified by Station. Never an executor override.
+  optional string client_capability_session_id = 16;
 }
 
 message CreateScheduledJobResponse {
@@ -2599,10 +2714,21 @@ message DeleteScheduledJobResponse {
 message ListScheduledJobsRequest {
   string agent_id = 1;
   bool include_paused = 2;
+  int32 page = 3;
+  int32 page_size = 4;
 }
 
 message ListScheduledJobsResponse {
   repeated ScheduledJob jobs = 1;
+  int32 next_page = 2;
+}
+
+message GetScheduledJobRequest {
+  string job_id = 1;
+}
+
+message GetScheduledJobResponse {
+  ScheduledJob job = 1;
 }
 
 message ToggleScheduledJobRequest {
@@ -2626,10 +2752,13 @@ message TriggerScheduledJobResponse {
 message ListScheduledJobRunsRequest {
   string job_id = 1;
   int32 limit = 2;
+  int32 page = 3;
+  int32 page_size = 4;
 }
 
 message ListScheduledJobRunsResponse {
   repeated ScheduledJobRun runs = 1;
+  int32 next_page = 2;
 }
 
 // Quick one-shot completion used by in-product assist surfaces. Proto-first

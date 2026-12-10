@@ -47,6 +47,12 @@ The accepted 2026-11-25 U07 cutover uses Station event order for the default
 reader. `chatRuntime` owns the bounded Topic/Turn/Attempt reading cache inside
 the Station/actor/Session-epoch scope. Live delivery, recovery, historical
 reopening and gap repair share its reducer and the original replay owner.
+The reducer lives once in `packages/client-chat-core/src/orderedTurnReading.ts`.
+Desktop's `chatTurnReading` and Mobile's session Agent runtime adapt their
+authenticated envelopes to it; no client owns a separate text/snapshot merger.
+Mobile retains the generated source event type, raw payload and attempt lineage
+in its encrypted event/cursor checkpoint. It replays the loaded history serially
+through its single native Turn slot before reopening the current live tail.
 Boundary counts validate all durable events, including invisible progress.
 Rendering retains the original event stream in the folded Turn record and
 shows its final answer by default. Copy writes only that final answer; export
@@ -333,16 +339,160 @@ Rules:
 5. Retry creates an attempt; regenerate creates an immutable message branch.
 6. Stateful resume/reset records an external-session epoch change.
 
+Mobile durable recovery uses `AgentCommand` to bind one original submit, queue
+edit, queue cancellation, queue control, Tool decision, ordinary Agent creation
+or mutation request to its unchanged inner idempotency key.
+`AgentCreationCommand` holds the original `CreateAgentRequest`; authenticated
+`/agent/create/command` invokes the same `AgentService.createAgentTx` as existing
+CRUD. Agent creation and its immutable `RevisionCommand(create_agent)` receipt
+commit together. Concurrent equal keys return one object; changed inputs conflict.
+Creation lookup is actor-scoped and needs no pre-existing Conversation. It
+retains the original receipt after later updates or deletion; Mobile reads the
+current resource separately and cannot recreate a deleted object through recovery.
+The authenticated `command/lookup` reads the original
+TurnAdmission and RevisionCommand owners; it does not dispatch, preflight or
+create another Station command store. It verifies the deterministic inner
+request hash before returning the original receipt, and returns the wrapper
+hash for the device ledger. A missing receipt is `NOT_FOUND`, a different
+payload is `CONFLICT`, and a cancellation barrier is `ACCEPTED_PENDING` until
+the original worker applies it. Conversation ownership is checked before any
+receipt or absence is disclosed, including archived conversations.
+
+The Station-owned `agent_create` tool shares that creation owner. The original
+capability manifest requires manual approval; its execution checks the exact
+prepared ToolCall, authenticated actor, bounded arguments and deadline within
+the creation transaction. Its idempotency key derives from the durable original
+ToolCall ID. The schema creates only an ordinary private Agent with name,
+purpose and instructions; it cannot grant capabilities or set product identity.
+`EnsurePersonalAssistant` installs this product default through the original
+catalog/binding helpers, preserving every existing disabled or tombstoned user
+policy. Mobile identifies that original builtin by `builtin_key=peer`.
+
+`AgentMutationCommand` wraps the original complete CAS update, a sparse
+`AgentDetailsPatch`, or the original `DeleteAgentRequest` with reviewed scope
+hash. `/agent/mutation/command` calls the existing AgentService update/deletion
+owners. The sparse personal details are merged under the existing CAS
+transaction, preserving model, identity, visibility, configuration and capability
+policy. Its immutable `RevisionCommand(mutate_agent)` receipt commits with the
+original mutation; lookup is actor-scoped and remains readable after deletion.
+The original deletion owner checks scope and approved ToolCall before and after
+external cleanup. Final receipt failure rolls back visible deletion while
+existing reset fences retain completed cleanup for recovery.
+
+The authored Agent tools also expose original directory/detail reads, sparse
+update and deletion preview/deletion. Create, update and delete retain manual
+approval and the same exact prepared ToolCall guard. Their original ToolCall ID
+is the mutation key; retries read the immutable receipt before lifecycle or CAS.
+The runtime registry binds these tools to the original AgentService, including
+its external cleanup owner. Peer default bindings for each tool preserve every
+existing disabled or tombstoned policy. No keyword planner or new permission
+owner is introduced. CRUD and command/tool owners share one Agent object-event
+projection; lookup and replay do not republish mutations.
+
+The same authored directory exposes `capability_inventory` and
+`capability_bindings` through the original CapabilityAuthority. `capability_bind`
+and `capability_unbind` are manual-approved adapters of the existing
+Upsert/DeleteAgentCapabilityBinding requests. The transaction checks the exact
+prepared Station ToolCall before committing or replaying its actor-scoped
+CapabilityBindingCommand. Its ToolCall ID supplies the idempotency key; an
+altered payload or revoked approval cannot fall through to receipt recovery.
+Creating, upgrading, enabling and disabling consume the observed Agent version
+and binding revision. Unbinding tombstones only that binding; personal library
+resources, immutable versions and old Turn pins retain their original owners.
+Catalog availability is not model/device readiness and cannot change execution
+placement. The real runtime registry binds the adapters to the same authority
+used by CRUD, and Peer Ensure retains disabled/tombstoned management policies.
+
+Conversation inventories use bounded reads at that same owner: 20 entries by
+default, at most 100 per page, and an explicit next-page result. Tool output is
+limited to 256 KiB; an over-budget page fails explicitly rather than truncating
+resource identities. Existing non-tool consumers retain their original service
+contracts. Catalog diagnostics are cloned only for the requested page.
+
+The same directory exposes `knowledge_list`, `knowledge_read`,
+`knowledge_create`, `knowledge_update` and `knowledge_delete` through the
+original KnowledgeResourceService. Reads use its actor-scoped cursor and exact
+resource revision, content integrity and tombstone checks. Conversation writes
+use UTF-8 Station content within the original 48 KiB byte budget; client-owned
+bytes remain with their original executor. Creation and update return the
+original descriptor and manifest and do not install an Agent binding. Manual
+approval is checked inside the original descriptor transaction before its
+command receipt is committed or replayed. Updates require the observed
+revision, preserve historical content pins and return the new revision;
+deletion tombstones the source and retires every version. Original CRUD calls
+share the same transaction and version owners. Peer Ensure preserves existing
+disabled and tombstoned policies for each knowledge management tool.
+
+The original EventStreamService also offers an authenticated Actor directory
+subscription through the existing `/agent/events/subscribe` boundary. Its
+`directory=true` selector excludes Agent, Task and replay cursor selectors.
+It delivers original Actor-scoped lifecycle and Conversation invalidations,
+bounded to 64 buffered events, four directory connections per Actor and 1024
+globally. The original ConversationService publishes only after its mutation
+and immutable receipt commit. CRUD and command replay share that publication
+owner; failure never announces a committed mutation.
+
+Desktop replaces per-Agent authority subscriptions with one directory reader.
+Mobile keeps one directory reader alongside its original selected Task and
+Turn readers. Directory notifications only coalesce and invalidate original
+owner reads. Task replay cursors and Turn text cursors remain separate and
+cannot advance from directory notifications; reconnect and periodic
+reconciliation recover dropped notifications. No notification supplies an
+answer, resource permission or execution admission.
+
+Queue cancellation persists its complete request hash and exact response in
+the original RevisionCommand transaction, before returning. Replay precedes
+lifecycle and version checks, so later edits, promotion or archive cannot
+change an accepted command's receipt. Mobile keeps one consumer for this
+checkpoint family, separate from Social. Unknown outcomes are looked up before
+retrying the identical command; recovery never generates another mutation key.
+The original Channel admission resolver remains a read of its narrower
+admission identity and is not the Mobile durable command contract.
+
 `ExecuteTurnRequest.admission_intent=QUEUE_ONLY` skips amendments whenever
 work is active; an idle conversation reports its actual started admission.
-Ordinary sends keep their existing admission semantics. Pending text edits
+Ordinary sends keep their existing admission semantics. Pending request edits
 belong to the Turn Admission Service and serialize with enqueue, cancellation,
 promotion and coherent queue reads on the Conversation row. The edit command
 checks its actor-scoped `RevisionCommand` replay before pending-state and
 revision checks. It atomically updates the queue payload, pre-bound Turn input,
 entry revision and Conversation version, retaining the original enqueue hash,
-key, attachments, capability lease, Turn ID and FIFO sequence. Promotion
-revalidates the latest committed payload against current authority.
+key, capability lease, Turn ID and FIFO sequence. The optional full
+`request_snapshot` replaces text, attachments, Provider/model, reasoning,
+thinking, memory and budget settings after the original preflight; immutable
+Conversation/Agent/key/thread/device/process identity must remain equal.
+The pre-bound Turn's admitted model pair changes atomically with the payload.
+Existing text-only consumers use the same edit command and preserve all other
+fields. Promotion revalidates the latest committed payload against current authority.
+
+Queue control uses the same Conversation lock and `RevisionCommand` ledger.
+Pause/resume and complete stable-ID reorder check the observed Conversation
+version; reorder never accepts a subset, duplicate or foreign ID. Queue reads
+include paused state, complete frozen requests and any pending control identity.
+Editing begins with a durable pause; the consumer restores its observed prior
+pause state only after saving/cancelling its separate edit draft.
+
+Stop-current, stop-all and run-now store one durable cancellation barrier on
+the Conversation before invoking the original Turn cancellation owner. The
+barrier pins the observed Turn and, for run-now, selected entry/revision.
+No Conversation lock is held while cancellation takes the original Turn-first
+lock. Enqueue may append during the barrier, but new execution, edit, removal,
+reorder and resume cannot cross it. The queue worker reconciles pending barriers
+after restart; a committed terminal Turn is the confirmation, including a Turn
+that completed before cancellation. The command ledger updates its original
+receipt, so a lost response never selects a later Turn.
+
+Run-now sets a one-use selected-entry pin after the barrier; `AdmitNext` consumes
+that original frozen entry even if the queue was paused, then returns to the
+previous pause policy and remaining order. Stop-all retains every pending request
+and pauses; stop-current restores the prior pause policy. The original worker
+remains the only promotion/execution mechanism.
+
+If ordinary queued input fails promotion reauthorization, admission retains its
+original Turn/request, records the original typed error classification and
+pauses the queue. Explicit edit, remove or authority recovery followed by resume
+is required; no model or device fallback is selected. Terminal process
+notifications keep their original suppression/cancellation lifecycle.
 
 For an unstarted queued Turn, the admission transaction captures the original
 device, signing key, capability-set identity and opaque workspace grants.
@@ -690,6 +840,134 @@ Tool. The manifest inherits the Server's concrete `STATION` or
 capability lease. Transport (`stdio`, `http`, or `sse`) is independent of
 execution owner.
 
+Skill library management uses `skill_library_list`, `skill_library_get`,
+`skill_create`, `skill_update` and `skill_delete` from the authored catalog.
+The original Skill owner resolves an actor's personal library or owned
+Agent-private library; library management does not replace a Turn's pinned
+`skill_view` or grant a binding. Update/delete require the observed Skill
+version. Community scanning, immutable version/resource history, personal pins,
+capability registration and retirement stay with that owner. The HTTP and
+ToolCall consumers share its generated-model readback projection.
+
+These new Skill mutations require exact manual approval and the original
+Station execution claim. They recheck actor, library, arguments, Topic, Turn,
+deadline and claim/fence inside the original write transaction. Resource
+changes and the original `ToolCall.StationReceiptResult` commit atomically
+through the existing ToolDispatch receipt writer; no Skill command store or
+second result authority is introduced. The dispatcher still settles results
+and continuations. Valid duplicate delivery returns the immutable receipt
+without republishing manifests; expired/revoked authority or inconsistent
+receipt rejects. The last deleted Skill version is retained. Inventory and
+result bounds follow the existing management-tool contract.
+
+Memory management uses `memory_list`, `memory_get`, `memory_create`,
+`memory_update`, `memory_delete`, `memory_review` and `memory_freeze`. The
+original Memory service owns all persistence, scanning, confirmed-only
+consumption, live character budgets, recoverable snapshots and best-effort
+provider/growth/event notifications. An Agent's workspace visibility does not
+grant access to its private memories: management requires its original owner.
+The HTTP and ToolCall consumers share the original generated-model projection.
+
+Memory has no durable row revision counter. A management read returns
+`observedStateHash`, a canonical fingerprint of the actual original item.
+Updates, deletion, review and freeze require that observed state; retrieval,
+feedback or Review attribution may invalidate it and require fresh readback.
+This fingerprint is derived state, not a new persistence or version authority.
+New manual writes recheck the exact approval, execution claim, Agent ownership
+and resource state in the write transaction. The mutation, recoverable snapshot
+and original Station effect receipt commit together. Valid duplicate delivery
+returns that immutable receipt without repeating snapshots or callbacks.
+ToolDispatch still owns final result settlement and continuation.
+
+The original internal Memory/Review calls share these resource mutation
+owners. Production mutations serialize on the original Agent row before
+locking Memory rows, including manual rollback; rollback restores the complete
+original snapshot or leaves current memory intact. Frozen entries cannot be
+updated, rejected or deleted through LLM management; explicit owner approval
+can unfreeze them first. The original HTTP admin override remains an admin
+operation. Snapshot history/rollback and complex bulk editing retain their
+existing Desktop/admin surfaces. Provider, embedding and event notifications
+remain best-effort after the committed mutation; they are not a second effect
+receipt or a guarantee of delivery after process failure.
+
+Reminder management uses `scheduled_job_list`, `scheduled_job_get`,
+`scheduled_job_runs`, `scheduled_job_create`, `scheduled_job_update`,
+`scheduled_job_pause`, `scheduled_job_resume` and `scheduled_job_cancel`.
+The original `ScheduledJobService` owns the persisted jobs, next due times,
+dedicated conversations, due worker and trigger history. Conversation Tasks
+and the internal silent-review/dogfood scheduler are separate owners.
+Management requires the original invoking and target Agent ownership;
+workspace visibility does not grant another actor's reminder access.
+List/history pages default to 20 and are bounded at 100; tool output is
+bounded by the original 256 KiB management result contract.
+HTTP and model tools share those same bounded list/history query owners.
+The read-only `/agent/scheduled-job/get` contract resolves the current actor
+and original Agent ownership without acquiring a mutation lock. History
+additionally matches the original Agent/Conversation binding. Mobile holds
+one replaceable inventory page and one replaceable history page in its session
+runtime, fencing old-account and superseded reads. Details reopen, management
+return and foreground resume read the original object again; a missing object
+does not become a local cancelled-job authority. Management preparation uses
+typed Agent/reminder targets and original revision context in an ordinary
+visible Peer draft; preparation never submits a Turn or authorizes a mutation.
+
+Creation names an explicit owned Agent, actual work prompt, schedule,
+timezone and enabled choice. Paused jobs have no next due time. Changing a
+paused schedule preserves pause; resume computes a future occurrence from
+the saved schedule and timezone. Expired one-shots require an explicit
+reschedule. Intervals must fit the scheduler's duration representation.
+Sparse updates preserve existing runtime overrides and unrelated fields.
+Update, pause, resume and cancel require the caller's observed job revision.
+Original user mutations serialize on Agent then job and compare the live
+revision at persistence; they cannot overwrite a newer sweep/update or
+resurrect a deleted job.
+
+These tools require exact manual approval and the original Station execution
+claim. The original resource transaction rechecks actor, Topic, Turn,
+arguments, deadline, claim/fence and revision. Mutation and exact original
+Station effect receipt commit atomically; final ToolCall settlement and
+continuation remain in ToolDispatch. The receipt includes the actual job,
+revision, dedicated conversation and next due time, with the same persisted
+timestamp. Valid duplicate delivery recovers that immutable receipt after
+later changes or cancellation; revoked/expired authority and inconsistent
+receipts refuse. Cancellation follows the original deletion owner: remove the
+job and job-scoped run rows, retain its dedicated conversation and admitted
+Turns. Pause/cancel do not implicitly stop those Turns. Execution history
+reports the original run/Turn identity and pending/running/success/failure;
+neither a due timestamp nor successful creation proves the work succeeded.
+Complex runtime rules and historical analysis retain Desktop management.
+
+The original due worker serializes with user mutations on Agent then job.
+Advancing the due time, retiring a one-shot and persisting its pending run
+with the original request bytes/hash commit in one transaction. A bounded
+restart scan consumes that request, never the latest edited job prompt.
+Before first admission it rechecks the claimed job revision; pause, update
+or cancellation prevents an unadmitted occurrence from executing. The
+original TurnAdmissionService uses the same transaction for Turn/queue
+creation and run association. Each occurrence uses queue-only admission so
+it cannot amend another active occurrence. A cancelled Station context
+rolls back admission and retains pending work for recovery.
+
+Legacy pending records without an original request can recover an existing
+actor-scoped admission by their original conversation/idempotency key; absent
+that receipt they report failure rather than inventing input. Corrupt original
+requests also refuse execution. Already admitted Turns retain their ordinary
+execution lifecycle after pause/update/cancel. Delete-after-run removes a
+one-shot only after an actual Turn is associated, inside the same transaction
+and at the claimed revision; failed admission retains its failure for readback.
+The worker settles bounded pages of actually terminal Turns rather than
+polling each run independently or letting active old runs starve terminal
+history. Only the latest occurrence updates a job's last-result projection.
+Due, pending-recovery and terminal-settlement scans each keep a worker-local
+timestamp/ID cursor and inspect at most 32 rows per pass. The cursor advances
+after each attempted row even when its original owner or storage is unavailable,
+and wraps after the ordered tail. Each cycle fixes its timestamp horizon so
+continuous new arrivals cannot postpone retries indefinitely.
+Unfinished or repeatedly failing older rows
+cannot monopolize the next window. Deleting a boundary row does not shift the
+keyset. Cursors are disposable scan hints: they grant no authority, change no
+persisted request, and never replace transaction-level ownership/revision checks.
+
 Accepted Knowledge refinement (`MCA-D15K`):
 
 - Station owns an actor-scoped, versioned Knowledge resource descriptor.
@@ -743,6 +1021,27 @@ MCP Server create, update, refresh, enable/disable, and delete are represented
 by idempotent Station-owned `McpServerCommand` revisions. The declared
 execution owner performs discovery, and Station publishes the resulting
 per-Tool manifests. MCP does not use `CapabilityOperation`.
+
+Conversation management uses `mcp_list`, `mcp_get`, `mcp_create`,
+`mcp_update`, `mcp_refresh`, and `mcp_delete` from the authored builtin
+catalog, composed with this same service. Mutations default to manual approval.
+The exact prepared Station ToolCall is checked before any live probe or receipt
+recovery and again inside the original configuration transaction. Public model
+arguments cannot supply executor secrets or client discovery declarations.
+Updates preserve those declarations at the observed source revision. Client
+discovery and invocation remain with the original client executor.
+
+Refresh commands hash the original refresh request and retain an immutable
+result under the original `McpServerCommand` owner. Retry after later updates
+or deletion returns that result without probing or republishing old manifests.
+Update and delete compare both revision and live-head state at the final write;
+an explicit server ID never falls back to another server with a matching name.
+The head, revision and command receipt use the same committed timestamps.
+
+Tool inventories paginate the existing owner query (default 20, maximum 100)
+and carry `nextPage` in tool metadata. Tool output is capped at 256 KiB.
+Unreportable mutation results fail inside the original transaction rather than
+committing a revision whose successful receipt cannot be returned.
 
 Connector connect, reconnect, cancel, and cleanup remain Station-owned
 `CapabilityOperation` records executed by their declared owner.
@@ -1452,3 +1751,381 @@ Forbidden:
 - local-ledger-only Agent, Skill, or MCP installation success;
 - silent installation of high-risk or revoked packages;
 - silent deletion of installed user resources after source revocation.
+
+## 26. Mobile Original Tool Viewing
+
+Mobile consumes the original ordered Turn reader. One recorded ToolCall and its
+same-attempt ToolResult project to one operation row; source Conversation, Turn,
+attempt, call and event sequences remain attached. A completed assistant cannot
+settle an unresolved call. Retained recovery-source calls keep their identities,
+and another attempt's result cannot settle them.
+
+File reads use the original bounded content receipt. Writes and patches use
+the original `unified_diff` and full `diff_stats`; absent full-file snapshots
+must not become invented before/after content. A multi-file patch keeps each
+original applied, failed or not-applied state. Public process details and export
+consume this same projection. Display bounds never rewrite the cached original
+event or split the accepted JSON before parsing.
+
+Browser details show recorded observation text, tab and generation. They do not
+create a live page, expose cookies or transfer control. Screenshots remain
+original exact-version artifacts. Terminal start/read/wait/stop results show
+their original session locator and bounded output chunk; completing a tool call
+does not declare its background process exited.
+
+An exact `session_id` on the existing Browser/Terminal list request reads at most
+one original metadata row. The query checks the authenticated actor, original
+Conversation and session together, including current Conversation readability.
+Archived history is readable; deleted, detached and foreign sessions are not.
+The existing Desktop inventory remains its original contract; Mobile cannot
+request an unbounded inventory through its native operation allowlist.
+
+Mobile's session-owned viewer retains one selected read, aborts it on close,
+selection/account replacement and lifecycle pause, and rejects late results.
+Desktop terminal output remains on its original device. Sandbox output uses
+the original PTY read route with the Conversation fence, exact cursor and a
+16 KiB mobile page; the service rejects requests above 64 KiB and malformed
+or oversized provisioner responses. A following read replaces that page.
+Persisted Browser/Terminal metadata is last-reported state, not live readiness.
+No Mobile browser-control, PTY-write, process-stop, generic shell or stdio
+execution operation is added by this viewing contract.
+
+## 27. Original Platform Profile and Settings Tools
+
+The authored directory exposes `notification_preferences_get` and
+`notification_preferences_update` for the authenticated account's original
+Notification preference aggregate. A read returns all four effective categories
+and their aggregate revision. A change carries that observed revision and
+complete boolean values for each selected category; the original ToolCall
+preview is the only proposed change, and the manifest requires manual approval.
+Neither tool may select another actor, register push credentials or request an
+OS permission.
+
+Notification and Agent use separate databases. Agent holds its exact prepared
+ToolCall and owning Agent locks while calling the registered Notification
+capability with a bounded context. Notification retains its own validation,
+aggregate CAS and transactional command receipt. It never writes an Agent
+result or continuation. The command key derives from the original ToolCall ID;
+the model cannot provide it. Equal actor/key/input returns the immutable
+original APPLIED, UNCHANGED or CONFLICT result; changed input conflicts.
+The original Notification HTTP update consumes the same optional command key.
+The seven-day receipt lifetime exceeds the original ToolCall execution deadline.
+
+Each implemented, externally idempotent Station mutation declares
+`with_external_idempotency` in the builtin asset. The original dispatch owner
+persists that replay policy and derived key before execution. Recovery checks
+current pinned authority and the same approved call before redispatch; it reads
+the original Notification receipt after an effect-before-Agent-receipt crash.
+Tools without a resource idempotency owner retain their existing no-replay policy. A cancellation cannot
+interrupt a committed resource transaction or change its old receipt.
+Notification's current snapshot is read separately from an old mutation receipt.
+No Notification resource copy, second executor or permission authority exists.
+Mobile consumes an admitted same-attempt call/result pair as an invalidation
+hint and asks the existing Social/Notification projection owner to read current
+settings. It never copies receipt bytes into the settings store. The wake is
+session-fenced, deduplicated within the Agent scope and bounded to 128 retained
+keys; pause/teardown aborts its scope. Failed reads retain original content and
+the existing periodic repair. The receipt does not change the conversation
+draft or grant any other platform operation.
+
+Architecture review: accepted owner extension under MA-C14/V15. Source evidence
+is the original Notification aggregate CAS and Agent prepared-call/receipt
+pipeline. The independent databases rule excludes cross-database atomicity.
+Required checks cover exact approval, lost receipt, replay after later changes,
+stale revision, invalid patches, actor isolation and failure before resource
+commit. Real-model and Android/iOS settings Journeys remain required for product
+proof. Message, Social, Applet and mobile OS tool admission remain separate.
+
+### Note Applet operations
+
+The original authored catalog exposes `applet_note_get/list/search` and approved
+`applet_note_create/update/delete/restore`. Reads are actor-scoped and bounded
+to three original objects per page. Note IDs and monotonic revisions come from
+the original Note Applet service; they are not Agent knowledge or Artifact
+identifiers. Mutations retain the original prepared ToolCall guard and manual
+approval. The model cannot select an actor or command key.
+
+Station resolves the already-mounted Note bundle through its original adapter.
+It never creates another Note service or imports Note business rules into Agent.
+Note's original HTTP consumers and this internal port share the same resource
+transaction, revision CAS and actor/key/request-bound protobuf receipt. Agent
+derives the command key from the original ToolCall ID; Note commits its result
+atomically with the effect. A lost Agent receipt can therefore recover the
+original Note result without another effect. Later Note edits cannot rewrite
+that receipt. Current state is read separately.
+
+Update, deletion and restore tools require an exact observed revision and
+return an explicit conflict before a stale mutation. Soft-delete returns the
+deleted original object and version; restore returns the same Note ID. Foreign,
+missing, malformed, unavailable and oversized results cannot become success.
+Historical Note receipts do not grant access to another account. Seven-day
+resource receipt retention exceeds the original Agent execution deadline;
+normal dispatch expiry still prevents late replay.
+
+This is the MA-C14/V15 Applet owner extension. Source tests prove original
+resource transactions, approval refusal, exact-version mutation and recovery
+after an effect-before-Agent-receipt failure. Real-model and Android/iOS/Desktop
+readback Journeys remain required. Other Applet services are not advertised by
+these tools.
+
+### Original signed public Social operations
+
+`local_social_public_head/publish/status` use the original mobile public-feed
+owner. These are three separately bound, manually approved native capabilities.
+The manifest retains CLIENT_CAPABILITY placement on Android/iOS; Desktop and
+Station do not obtain a public writer from the definition. Readiness comes
+from the original Actor root, enrolled Device signer and retained writer grant,
+not an OS permission or another identity. v1's single fixed writer remains
+authoritative; a different Device cannot silently take its place.
+
+The supported mutation is exact plain-text PUBLIC creation. Model input cannot
+select an Actor, Device, destination URL, private audience or command key.
+The head reader verifies the original local signed head; without a local
+journal it probes the original Station read before returning the deterministic
+initial genesis head. An existing remote feed requires original Social sync
+and cannot be reset by the Agent.
+
+Publishing binds the observed sequence/hash and exact text to the original
+ToolCall approval. Station persists its derived key and externally idempotent
+replay policy before native execution. Original higher-fence takeover remains
+the only way to resume PREPARED work after restart. The Social journal checks
+the observed head in the same transaction as its signed event, then consumes
+the original execution admission before durable intent. Retained actor/key/
+payload commands return their immutable signed event even after later original
+UI writes; changed input conflicts and a new command cannot bypass a different
+pending event.
+
+Native OAuth/visibility/Messaging publication covers the durable signing
+boundary. Network waiting never holds those locks and remains bounded by
+original Stop, lease expiry and execution budget. Once the signed intent is
+retained, original Social owns its submission and retry; Agent cannot allocate
+a replacement event. A network failure returns PENDING_SUBMISSION with the
+same original command/post locator. COMMITTED requires the original verified
+acknowledgement. The status reader verifies the signed journal without
+submitting or advancing it. A native callback/deadline failure after the effect
+latch remains unobserved in the original capability ledger, never permission
+to repeat an effect. Subsequent reads can observe the original pending command.
+
+An admitted same-attempt publish/status result is a deduplicated invalidation
+hint for the original Mobile moments projection. It requests that owner's
+normal read/recovery, never copies ToolResult bytes into a feed or creates a
+new retry timer. The returned Actor and original post/command identity must
+match; prose, wrong calls, foreign scopes and malformed results cannot wake it.
+Session teardown cancels the original scope and preserves unrelated drafts.
+
+These are MA-C14/V15 owner-local operations, not all Social functionality.
+Source checks must cover head CAS, cancellation, actor/writer isolation,
+immutable payload conflict, lost-ack reopen, later UI events, corrupt
+readback and exact native binding. Real model, original signed HTTP exchange,
+painted original Social readback and Android/iOS/Desktop Journeys remain
+required for delivery.
+
+### Original encrypted Message operations
+
+`local_message_conversations/read/send/status` are four separately bound,
+manually approved native Mobile capabilities. Conversation selection does not
+grant message-text access; reading exposes only an approved bounded recent page
+to the current model. Existing Direct/Group membership and original redaction
+remain authoritative. Model arguments cannot select an Actor, Device, URL,
+command key, attachments, edit, reply or a new Conversation.
+
+Sending binds exact Conversation, text and the original observed authority
+sequence/hash. Station derives the key from the original ToolCall and retains
+its higher-fence restart takeover. Stable command/message IDs derive from that
+key and Actor; changed arguments cannot allocate a replacement under the same
+key. The original Message outbox retains an additive 32-byte admission-context
+digest alongside immutable command bytes, in the same transaction as pending
+projection and Direct ratchet or MLS session state. Ordinary UI commands have
+an empty digest and are not native Agent replay locators.
+
+Network plan convergence and Direct key bootstrap occur outside OAuth,
+foreground, active-engine and send locks. Publication acquires the original
+account/foreground/active-engine guard before the send lock, then runs the
+shared Direct/MLS preparer with the original atomic store callback. Membership,
+authority head, native Stop/expiry/budget and the original effect admission are
+checked before durable intent. MLS prepared state installs only after that
+commit. This ordering avoids a cycle with original suspend waiting for its
+Messaging worker. Single-device Saved Messages retain the original singleton
+Direct shape and public-event delivery with no pairwise ciphertext.
+
+The original worker submits/retries the same encrypted command and emits its
+normal projection events. The status reader never wakes a replacement send or
+advances the authority head. It checks original local/outbox bytes, attempt,
+sender and message identity; COMMITTED additionally requires the original
+consumed authority event and message projection. COMMITTED is authority
+consumption, not recipient delivery. Missing, contradictory or corrupt original
+readback fails closed. Lost Agent receipts and later UI edits recover the same
+command/message and admission digest. Actual model use, sender/receiver native
+painting, offline/reopen and Android/iOS evidence remain required.
+
+### Original platform file operations
+
+`platform_file_list/get/read` resolve the mounted original OSS FileService.
+List uses its owner-scoped paging and filters, with at most eight items per
+Agent result. Metadata uses the same live actor/expiry/blob-generation check as
+the original byte reader. No file row, bucket, credential or grant is created.
+Backend paths and storage details never enter model results or errors.
+
+The read command binds the exact original key and observed SHA-256. That digest
+identifies content, not a metadata revision or a permission. The original
+stream must reach verified EOF before any text page is returned; the adapter
+also checks identity, length and digest at its result boundary. Input is capped
+at 1 MiB and UTF-8 pages at 16 KiB; the next byte offset preserves code-point
+boundaries. Changed, expired, deleted, foreign, non-text, missing or corrupt
+bytes fail rather than becoming a successful download. Computer workspace
+paths, Agent knowledge and conversation Artifacts retain their own readers.
+
+These three read operations have separate exact-version bindings in the
+original directory and dispatch; metadata listing cannot grant content reads.
+`platform_file_rename/visibility/delete/restore` require exact manual approval
+and the original metadata revision. The original OSS command owner encloses
+its existing lifecycle algorithms, quota, blob references and policy version in
+one resource transaction, retaining an immutable result under the original
+ToolCall-derived command key. Agent records its own separate execution receipt;
+a lost Agent receipt recovers the original OSS result without another mutation
+or overwriting a later edit. Content SHA-256 cannot authorize these changes.
+
+The original repository advances metadata revision for upload revival, patch,
+deletion and restoration; the legacy private-Social reset writer advances the
+same column. Tombstones are discoverable only through the explicitly requested
+owned `include_deleted` listing, without deleted-byte access. Restore retains
+the original configured grace window, quota and blob generation, and verifies
+the original stream before commit. Visibility commands support public/private;
+they cannot invent a Chat audience. Model results still omit backend locators.
+
+The personal assistant's default bindings cover these exact file tools and the
+seven implemented Note tools through the original capability owner; existing
+user policies and tombstones remain authoritative. Actual model consumption,
+native readback and cross-device concurrency still require current-source
+Journeys.
+
+## 28. Portable Original Client Capability Execution
+
+[MCA-D31](./decisions.md#mca-d31-clients-compose-the-original-fenced-capability-owner)
+defines the shared client execution boundary for MA-C12/C14 and V15.
+`client-capability-core` is a library composed by a native host, not another
+runtime or Station business service.
+
+| Concern | Owner | Host contribution |
+|---|---|---|
+| Rust Agent protocol projection | `client-capability-core::proto` from the original Agent proto package | Consume the same types; keep other business protocol projections |
+| Dispatch deadline, cancellation and retained output control | `client-capability-core::control` | Observe cancellation and provide original resource output; no new authorization |
+| Prepared/terminal replay, claim fence and recovery signature | Original fenced execution owner in the shared package | Secure device signer, original Station reporter and current lease observations |
+| Receipt and resource storage semantics | Original shared ledger/registry | Actor/device-scoped encrypted connection factory; no plaintext production fallback |
+| Local business and OS operation | Original resource/OS owner | Execute an implemented method after admission, then return original readback |
+| Session, approval, claim and continuation | Original Station Agent owner | Host consumes its signed control plane and cannot supply another execution placement |
+
+Desktop composes the shared stores through
+`desktop_executor_worker/storage.rs`, retaining receipt schema 2, resource
+schema 1, original L2 partitions and key references. The managed Browser
+artifact path remains host-owned and unchanged. The original local executor
+classifies its qualified builtin failure through `CapabilityExecutor`;
+arbitrary output cannot supply another receipt-status authority. Host
+dev-dependencies alone enable the shared plaintext test factory.
+
+Mobile composes those same owners through
+`runtime/reliability/capability_storage.rs`. The existing device-only secure
+vault unwraps the authenticated Station/PTID scope key. HKDF separates the
+capability key from command/draft keys, then separates receipt/resource keys by
+device and original schema. Files remain under the canonical reliability
+scope, so the original missing-key and whole-app reset owners see this
+ciphertext. Each SQLCipher connection verifies its exact install/scope/device/
+domain/schema binding before shared storage can initialize or mutate.
+No plain database, unbound existing schema, foreign binding or symlink
+main/WAL/SHM path is accepted. Background execution fences do not erase durable
+receipts. After worker drain, scope close retires every retained connection
+factory before another account or reset may proceed.
+
+Mobile publishes only installed native methods and current permission
+readiness. Camera/file selection and clipboard/share actions remain bounded by
+the admitted request's scope and deadline. The host revalidates the authenticated
+session before and after an OS operation. A late result after account change,
+teardown, cancellation or expiry cannot become a result for a new account.
+Receipt recovery can report an identical original terminal result, but cannot
+grant an unknown or PREPARED operation permission to execute.
+
+`client-capability-core::command` retains the original capability command
+signing and response validation, shared by both hosts. Mobile's native worker
+uses the original enrolled Messaging signer and Station route; one bounded
+execution thread leaves original pull/Stop observation active. The installed
+clipboard adapters use the original OS clipboard owner with native
+foreground-sequence and deadline checks. A process-local single-use control
+handle observes the original Stop, worker shutdown, live lease expiry and
+execution budget directly at the native callback through C/JNI; it never
+provides another grant. Timeout/unwind retires the handle, so a queued callback
+cannot act after that retirement or consume the same handle twice.
+Account publication is held across
+that bounded OS operation; all worker exits cancel and drain before scope
+close/reset. An indeterminate callback after the original effect latch is
+RECONCILED_UNKNOWN; before-latch refusal remains FAILED. The original terminal
+ledger row prevents another effect on redelivery. The shared original
+`LiveReceiptReporter` retains the lease gate through retirement revalidation,
+recovery signing and terminal submission in both hosts. Desktop's previous
+reporter is removed. App Exit drains Mobile's worker and releases its retained
+AppHandle; Drop covers construction/unwind.
+
+Camera composes the original native picker, private staging and image
+integrity owner. It consumes one opaque dispatch claim on the native main
+thread, then observes that same claimed control while the user chooses.
+Observation cannot launch again. Stop, worker retirement, lease or execution
+expiry and handle Drop close the presentation. Short account admission
+surrounds launch and result publication; no account or Messaging lock is held
+while waiting for the user. Android owns its camera-induced activity stop
+under the original presentation lifecycle; expiry while backgrounded emits
+the pending background observation. Original picker callbacks match their
+request or controller so an old callback cannot consume the next picker.
+
+The native picker keeps its original ULID request contract; the outer
+Station request and retained artifact source keep the original immutable
+dispatch tuple. Camera accepts only an empty object and at most one 10 MiB
+image. Original staging verifies name, MIME, length and SHA-256; the shared
+registry retains the exact image as an opaque ToolArtifact. A scoped Drop
+guard cleans the native selection even when account admission rejects before
+staging. Cancelled and permission-required outcomes do not fabricate images.
+Camera advertisement reads the native permission owner and publishes Camera
+permission kind with Granted, Prompt, Denied or Unavailable. A definition is
+not an enabled Agent binding, OS permission or runtime proof.
+The legacy authored `desktop-rust` definition marker still maps to the
+existing CLIENT_CAPABILITY execution owner; it does not create a Mobile
+dispatch service. Actual Android/iOS C/JNI linkage, permission prompts,
+capture and original Station/model continuation remain unproven until native
+Journeys. Share still requires its original native file presentation
+composition and proof before advertisement.
+
+The core imports neither Tauri, host storage/key providers, Desktop shell,
+Browser, plugins, nor Mobile lifecycle. Its cancellation and output ports do
+not advertise any of those capabilities. Desktop keeps real process and
+workspace integration tests; shared tests cover the original portable
+algorithms. Actual Mobile device work and signed Station readback require
+Android/iOS source-bound evidence.
+
+`personal_profile_get/update` extend the original Actor profile owner for the
+authenticated local person's display name, bio, region and IANA timezone.
+`ActorRef.ptid` is the only account identity at this boundary; numeric IDs remain
+inside the original Actor adapter. The model cannot select another actor, set an
+idempotency key, edit identity/keys, upload an avatar or change privacy policy.
+The update requires the exact original `profile_revision`, at least one field
+and manual approval. Supplied empty bio/region/timezone clears that field;
+null, empty display name, oversized fields and unknown timezones are rejected.
+
+Actor and Agent databases remain independent. The original profile CAS writer
+locks Actor then metadata and records the seven-day actor/key/input receipt in
+that same resource transaction, including APPLIED, UNCHANGED and CONFLICT.
+Failed receipt insertion rolls back the profile effect. Expired, corrupt,
+changed-input or no-longer-local-person replay is rejected. Ordinary HTTP
+profile writes keep the original CAS and never acquire an Agent command
+identity. The internal Actor adapter supplies the key; it is not a new HTTP or
+model field. Current reads use the original persisted ActorRef and profile,
+with a shared Actor lock across the metadata read. Metadata read failures
+cannot become default-looking successful profiles.
+
+Notification and profile adapters share the original prepared-call handoff in
+`platform_tool_execution.go`; it does not schedule, decide permissions or
+settle a ToolCall/Turn. It rechecks the original approval/owner/claim/deadline
+before recording the original readback. The existing dispatch owner handles
+effect-before-Agent-receipt recovery using the same resource command key.
+Profile change hooks and federation publication remain post-commit,
+best-effort effects of actual changes; receipt replay does not republish them.
+Mobile routes admitted receipt hints to the existing `notification` or
+`profile` reconcile owner and retains the original draft. Source tests do not
+prove real model dispatch, cross-device projection or Android/iOS operation.

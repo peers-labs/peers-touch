@@ -34,7 +34,7 @@ const fullscreenSource = `/architecture-assets/${slug}.${locale}.html?theme=ligh
 ---
 
 {collapsible ? (
-  <details class="diagram-detail" data-diagram-detail={slug}>
+  <details class="diagram-detail" id={slug} data-diagram-detail={slug}>
     <summary>
       <span class="diagram-summary__text">
         <strong>{title}</strong>

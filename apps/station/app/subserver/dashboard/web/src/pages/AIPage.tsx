@@ -11,6 +11,7 @@ import AIModelVerification from '../components/AIModelVerification';
 import AIProviderSettings from '../components/AIProviderSettings';
 import AIModelEditor from '../components/AIModelEditor';
 import AIGrantEditor from '../components/AIGrantEditor';
+import ProviderPluginManager from '../components/ProviderPluginManager';
 import PageHeader from '../components/PageHeader';
 import { t } from '../i18n';
 
@@ -69,6 +70,7 @@ export default function AIPage() {
       {(error || localError) && <Alert type="error" showIcon title={error || localError}
         action={<Button onClick={() => void refresh()}>{t('refresh')}</Button>} />}
       {policy && <AIUserPolicy key={String(policy.revision)} policy={policy} />}
+      <ProviderPluginManager />
       <div className="ai-provider-toolbar">
         <div className="ai-provider-controls">
           <Segmented aria-label={t('ai.connectionMethod')} value={method}

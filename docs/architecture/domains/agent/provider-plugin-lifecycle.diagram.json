@@ -1,0 +1,33 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "agent.provider-plugin-lifecycle.control",
+  "module": "agent",
+  "viewpoint": "control-plane",
+  "layout": "control-loop",
+  "output": "provider-plugin-lifecycle.svg",
+  "title": "Provider 插件受管生命周期控制面（目标设计）",
+  "canvas": {"width": 1560, "height": 680},
+  "edgeMeaning": "箭头仅表示控制与状态流：管理员操作、管理调用、注册切换、生命周期监督与持久化；数据面模型调用不在本图",
+  "scene": {
+    "stages": [
+      {"id": "admin", "role": "stage", "x": 50, "y": 300, "width": 240, "height": 120, "title": "Dashboard 管理员", "caption": "super / admin 会话", "tone": "secondary"},
+      {"id": "api", "role": "stage", "x": 380, "y": 300, "width": 300, "height": 120, "title": "Provider 插件管理 API", "caption": "7 个管理员端点", "tone": "secondary"},
+      {"id": "manager", "role": "stage", "x": 770, "y": 290, "width": 320, "height": 140, "title": "ProviderPluginManager", "caption": "台账 · 作业 · 监督 · 热切换", "tone": "primary"},
+      {"id": "registry", "role": "stage", "x": 1180, "y": 300, "width": 300, "height": 120, "title": "适配器 / Catalog 注册表", "caption": "plugin:<id> 稳定协议投影", "tone": "neutral"},
+      {"id": "process", "role": "stage", "x": 770, "y": 80, "width": 320, "height": 110, "title": "插件进程（model / runtime）", "caption": "pluginruntime · stdio 合同", "tone": "external"},
+      {"id": "store", "role": "stage", "x": 770, "y": 520, "width": 320, "height": 110, "title": "安装台账 + 不可变包存储", "caption": "RDS 台账 · 数据卷包目录", "tone": "neutral"}
+    ],
+    "guards": [
+      {"title": "管理员会话鉴权 · 拒绝 Actor JWT", "target": "api", "x": 380, "y": 540, "width": 300, "tone": "primary"},
+      {"title": "注册只由 Manager 状态转换触发", "target": "registry", "x": 1180, "y": 210, "width": 300, "tone": "primary"}
+    ],
+    "relations": [
+      {"from": "admin", "to": "api", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "primary", "via": []},
+      {"from": "api", "to": "manager", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "primary", "via": []},
+      {"from": "manager", "to": "registry", "fromAnchor": "right", "toAnchor": "left", "label": null, "style": "secondary", "via": []},
+      {"from": "manager", "to": "process", "fromAnchor": "top", "toAnchor": "bottom", "label": null, "style": "secondary", "via": []},
+      {"from": "manager", "to": "store", "fromAnchor": "bottom", "toAnchor": "top", "label": null, "style": "secondary", "via": []}
+    ]
+  }
+}

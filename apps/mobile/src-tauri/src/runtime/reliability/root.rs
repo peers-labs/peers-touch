@@ -166,6 +166,7 @@ impl CanonicalReliabilityRoot {
             self.draft_database_path(scope),
             self.draft_metadata_path(scope),
             self.command_database_path(scope),
+            self.scope_paths(scope).capability_root(),
         ] {
             if self.fixed_path_exists(&path)? {
                 return Ok(true);
@@ -225,6 +226,10 @@ impl CanonicalScopePaths {
 
     pub fn draft_metadata(&self) -> &Path {
         &self.draft_metadata
+    }
+
+    pub(crate) fn capability_root(&self) -> PathBuf {
+        self.scope_root.join("client-capability")
     }
 }
 

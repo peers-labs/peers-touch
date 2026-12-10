@@ -349,6 +349,11 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
         window_id = self._checked_window_id(window_id)
         self._run(("wmctrl", "-ic", window_id), operation="close owned window")
 
+    def minimize_window(self, window_id: str) -> None:
+        self.require_exclusive_input("minimize Linux native window")
+        window_id = self._checked_window_id(window_id)
+        self._run(("xdotool", "windowminimize", window_id), operation="minimize owned window")
+
     def open_file_to_process(self, process_id: int, path: str) -> None:
         self.require_exclusive_input("open Linux native file")
         environment = self._process_file_environment(process_id, (path,))
@@ -482,7 +487,7 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
             focused_window = display.get_input_focus().focus
             focused_pid = (
                 self._window_pid(display, focused_window)
-                if focused_window is not None
+                if getattr(focused_window, "id", 0)
                 else -1
             )
             owned_dialog_count = sum(
@@ -876,23 +881,33 @@ class LinuxX11NativeDesktopAdapter(NativeDesktopAdapter):
             "_NET_ACTIVE_WINDOW",
             "WINDOW",
         )
-        if value is None or not len(value.value):
+        if value is None or not len(value.value) or int(value.value[0]) == 0:
+            # Openbox can publish no active window while the only actor window
+            # is minimized. Resource 0 is the X root/none sentinel, not a window.
             return None
         return display.create_resource_object("window", value.value[0])
 
     def _window_pid(self, display: Any, window: Any) -> int:
+        from Xlib.error import BadWindow
+
         root_id = display.screen().root.id
         current = window
         for _ in range(32):
-            value = self._property(
-                display,
-                current,
-                "_NET_WM_PID",
-                "CARDINAL",
-            )
+            try:
+                value = self._property(
+                    display,
+                    current,
+                    "_NET_WM_PID",
+                    "CARDINAL",
+                )
+            except BadWindow:
+                return -1
             if value is not None and len(value.value):
                 return int(value.value[0])
-            tree = current.query_tree()
+            try:
+                tree = current.query_tree()
+            except BadWindow:
+                return -1
             parent = tree.parent
             if parent is None or parent.id in (current.id, root_id):
                 break

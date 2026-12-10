@@ -6,7 +6,6 @@ import (
 	"time"
 
 	ossmodel "github.com/peers-labs/peers-touch/station/app/subserver/oss/db/model"
-	"github.com/peers-labs/peers-touch/station/frame/core/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -66,11 +65,7 @@ func NewMetaRepository(dbName string) MetaRepository {
 }
 
 func (r *metaRepo) getDB(ctx context.Context) (*gorm.DB, error) {
-	db, err := store.GetRDS(ctx, store.WithRDSDBName(r.dbName))
-	if err != nil {
-		return nil, errors.New("database '" + r.dbName + "' not found: " + err.Error())
-	}
-	return db, nil
+	return fileDatabase(ctx, r.dbName)
 }
 
 func (r *metaRepo) Get(ctx context.Context, key string) (string, error) {

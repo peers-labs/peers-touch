@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use crate::application::tools::shell_process::ExecutionControl;
+use client_capability_core::control::ExecutionControl;
 
 mod contents;
 mod http;

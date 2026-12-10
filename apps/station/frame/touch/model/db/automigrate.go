@@ -25,7 +25,7 @@ func init() {
 
 		err := rds.AutoMigrate(
 			// Actor models
-			&Actor{}, &ActorTouchMeta{}, &PeerAddress{}, &ActorStatus{},
+			&Actor{}, &ActorTouchMeta{}, &ActorProfileMutationReceipt{}, &PeerAddress{}, &ActorStatus{},
 			// OAuth models
 			&OAuthClient{}, &OAuthAuthCode{}, &OAuthToken{},
 			&OAuth2IdentityBinding{}, &OAuth2TokenState{}, &OAuth2ConnectionState{},

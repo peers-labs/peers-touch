@@ -1,6 +1,6 @@
 use super::*;
 use super::capability::check_execution;
-use crate::application::tools::shell_process::ExecutionControl;
+use client_capability_core::control::ExecutionControl;
 
 pub(super) fn execute(runtime: &PluginToolRuntime, arguments: &Value, control: &ExecutionControl, cap: usize) -> Result<Value, String> {
     check_execution(control)?;
