@@ -1,9 +1,9 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-11-17
+updated: 2026-12-07
 review-cadence: quarterly
-next-review: 2027-02-17
+next-review: 2027-03-07
 ---
 
 # UI Identity Components
@@ -55,6 +55,19 @@ Rules:
 - Action groups inside a row share one horizontal center line and one
   trailing edge (button bottoms and centers align); an action that floats
   off the shared line is a defect.
+- Mobile preview actions occupy the BottomSheet footer, outside the scrolling
+  document. Download, Copy and Share use the same quiet compact icon-and-label
+  grammar with short captions; their order and baseline stay fixed across
+  versions. Compact version selection stays beside the filename. Touch targets
+  retain 44px without turning secondary actions into full-width outlined CTAs.
+  Form confirmation uses this same footer with an intrinsic-width primary
+  action and a quiet cancel action.
+- Mobile attachment choices use a compact glass Popover directly above the
+  plus trigger with an 8px gap. The trigger owns placement, dismissal and focus;
+  growing the composer must not increase the distance from that owner.
+  It must not cover the text field or bottom actions. Photo, Camera and File share three flat quiet rows with equal
+  small icons, short captions and 44px targets. The popover fits those rows;
+  it has no visible title, close button, scrim or drawer reservation.
 - List and catalog rows keep meaning on the left and operations on the far
   right of the row's content rail. Add, Remove and selection affordances
   share that right edge across rows; they must not follow the intrinsic
@@ -69,6 +82,11 @@ Rules:
   and a stable selection track. It does not concatenate metadata into a
   centered action caption. Web list actions consume the public
   `contentAlign="start"` slot; menu ownership stays with the shared Menu.
+- Mobile Chat and Agent catalogue rows consume the common
+  `ConversationListViewport / ConversationList / ConversationRow` presentation
+  from `@peers-touch/ui-composite`. Same anatomy shares geometry and paint;
+  domain adapters supply unread/mute or phase/order behavior. See
+  [ConversationItem](../../../architecture/platform/client/ui-system/specs/domain.md#ui.spec.conversationitem).
 - A Select's accessible field name reaches its actual combobox trigger and
   listbox, rather than only an outer container. Form-choice menus use an opaque
   reading surface (`--pt-reading`, falling back to `--pt-surface`) so underlying
@@ -223,6 +241,18 @@ Rules:
 - Tabs and primary CTA must share one header rhythm.
 - Do not mix pill tabs, underlined tabs, and segmented buttons in one module without a module contract.
 - **Cross-module hierarchy symmetry (spatial symmetry).** Controls at the SAME navigation hierarchy level across DIFFERENT modules must be the same primitive with the identical geometry — component, density, height, font size, icon size, corner radius, sub-bar insets. In the desktop prototype every level-2 surface partition (moments 动态/圈友, chat 消息/联系人, settings 通用/网络/AI/通道/高级) is the **compact-density** peers-ui `Segmented` island (36px island / 28px targets / 12px / 13px icon / 6px radius) — the thin grammar, never one module's underline tab beside another module's thicker default-density pill. "Same level, same expression" is judged by the whole-app hierarchy, not by a surface-local renumbering. A new level may introduce a new grammar; a reused level may not drift in size or thickness per module. Geometry equality across surfaces is machine-asserted, not eyeballed.
+- Mobile 消息/联系人、动态/圈友、Tasks/Agents 使用同一 `Segmented density="compact" appearance="navigation"`：选中面可见高度 28px、岛可见高度 36px，文字 12px、图标 13px。实际点击盒为 44px，由公共 primitive 将点击范围与可见填色分开；触屏不得把选中面一起撑到 44px。顶部布局轨道保持原有 52px。
+- 上述顶栏原位搜索使用 `TextField appearance="search" framing="navigation"`：
+  可见输入外框与 tab 选中面同为 28px，输入命中范围保持 44px，展开/取消不改变
+  顶栏轨道。焦点线只由可见输入外框绘制，不在外层 44px 命中盒再画一道框。
+- 顶栏搜索的占位与输入文字、相邻“取消”统一使用当前 UI 字体、14px / 21px、
+  regular 400；Agent 搜索结果标题使用同字体 14px / 600，分组、摘要和提示使用
+  small 12px / 18px。字号取公共 typography 角色，不按入口另造字体或 13px 中间档。
+  公共搜索控件保留原生 16px 输入，通过只缩放文字视口呈现 14px；原生 ref、选区、
+  组合输入和焦点不改用代理。外框、图标、取消与真实输入命中范围不随文字缩小。
+- 原位搜索的图标和范围由输入框表达；初始正文只承载低权重操作提示。
+  查询后的无结果反馈使用公共 `Empty`，说明与下一步组成一组。不得把模块
+  标题和大图标再堆成欢迎区；section 标题内距只用于实际分组，空态不继承。
 
 ## 6. Chips And Badges
 
@@ -233,6 +263,18 @@ Rules:
 - Trust chips must not look like marketing tags.
 - Audience, station, and reason chips should be quiet by default and expand on demand.
 
+Mobile 阅读顶栏可使用 `MobileNavBar titleAlign="start" appearance="translucent"`。
+Task/话题标题与 Agent 副行共用起边；右侧动作独立，长标题省略但保留完整名称。
+会话可用 `density="compact"`：44px 高度、0px 纵向和两侧 4px 内距，控件热区
+保持 44px。完整阅读区域拥有固定顶栏层，正文滚动面延伸到其下方，初始内容
+以同一高度令牌避让；顶栏不受正文滚动条的占位影响。恢复提示固定于顶栏下缘，
+搜索定位使用顶栏与提示的实际高度。不要用负边距补偿滚动条把按钮推离边缘。
+顶栏底色使用 `--pt-mobile-reading-header`，从当前 canvas 取色，静止时与页面
+背景连续，不使用白色或其它色相的独立条带。透光与模糊仍由公共控件的材质
+角色提供，不能以降低整个顶栏 opacity 使
+标题与按钮一起变淡。减少透明度偏好或浏览器不支持模糊时回退不透明 canvas。
+这项材质不用于菜单、输入框或其它页面的默认顶栏。
+
 ## 7. Inputs And Composers
 
 Rules:
@@ -242,6 +284,21 @@ Rules:
 - Placeholder text should guide the task, not replace labels.
 - Error and loading states belong to the composer surface before child controls show local state.
 - Inputs use bounded rounded rectangles, never full pills. Adjacent send/tool buttons use the same radius family rather than circular geometry.
+
+Mobile 的多行写入区使用 16px 外框圆角，沿用既有 Mobile composer 合同；
+四角、描边与 focus ring 由同一个 `FieldFrame appearance="composer"` 拥有。
+外框通过公开 `--pt-composer-frame-radius` 消费 `composer.mobileRadius`；
+Mobile 写入动作使用 `IconButton appearance="composer" density="compact"`：
+44px 热区内绘制 28px、8px 圆角的发送/停止标点，使用既有 accent/onAccent
+松绿角色；禁用为中性，附件 ＋ 仅保留 16px 字形与轻量反馈。此小面积发送
+标点属于接受/回答语义，普通主动作仍沿用墨黑角色。相邻热区直接衔接，
+不用额外空白撑大操作栏，也不把整个按钮热区涂成实心方块。
+模型选择与发送靠右组成一组；模型触发器按内容收宽，长名称可收缩，剩余
+空间留在附件与这组动作之间。公共 `ComposerModelPicker` 通过
+`--pt-composer-model-trailing-inset` 保留默认内距，Mobile 相邻动作上下文消费
+0px 末端内距；模型箭头与发送可见面之间只留下发送的热区内缩，不积累两段留白。
+按钮继续使用自己的圆角，不能跟随外框半径放大为圆形。输入、附件和动作
+保留在单一外框内部，不增加第二道输入边框。
 
 ## 8. User Identity And Avatars
 
@@ -271,6 +328,7 @@ Rules:
   cannot establish this relationship.
 - Popovers must not cover the content the user is acting on unless no safe position exists.
 - A menu/select panel hugs its content: its width is exactly `max(anchor width, widest item)` plus the panel's own padding. Arbitrary fixed min-widths (e.g. a hardcoded 220px under four short options) that paint dead space are prohibited; text-to-container proportion is owned by this rule, not per-call-site guesses.
+- 公共 Menu 的短动作列表必须按最长一行的图标、文字及既定内距自然定宽，不能保留 180px 等固定下限。触发控件较宽时以其宽度为下限；窄屏由原浮层边界约束。核对实际文字到右边缘的距离，不能用菜单行 `width:100%` 作为“贴合内容”的证明。
 - Reaction pickers must remain compact and reversible.
 - Reaction cells use the shared control and spacing scale. Selection stays inside
   each cell's border; keyboard focus remains distinct. Floating panels stay inside
@@ -293,13 +351,21 @@ Rules:
   `northStarVariables` palette after the legacy skin bridge. Light fallback
   values must not overwrite dark roles in portaled Dialogs; verify text and
   field-label contrast as well as geometry in each theme.
-- A Dialog task that navigates to a replacement surface supplies the public
+- A Dialog or BottomSheet task that navigates to a replacement surface supplies the public
   `returnFocus` resolver; the Overlay Owner resolves it after close. Cancel
   returns to the original trigger. App pages do not add competing focus timers.
+  A non-null task destination explicitly requests focus after modal inert is
+  released, including a new branch composer on Mobile. Null retains ordinary
+  navigation restoration and does not reopen the old soft keyboard.
 - Overlay triggers retain the consumer's original ref, including callback-ref
   cleanup. Input triggers keep native focus and arrow-key editing; Escape
   restores the live trigger, while outside click preserves the newly chosen
   focus target.
+- Modal bottom sheets use the modal surface role, like dialogs: glass mode
+  keeps the near-opaque modal fill; flat mode is opaque. Underlying text must
+  not compete with the sheet's fields or choices. Opening and Tab traversal
+  preserve the host frame's scroll position; focus reveals controls only in
+  the layer's own scrolling content.
 - Expanding a compact preview into a complete viewer replaces the preview
   with one dialog and retains the same data and row components. Search and
   pagination preserve the dialog's bounds; closing restores source focus.

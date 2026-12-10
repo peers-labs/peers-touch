@@ -7,6 +7,11 @@ import {
   toJson,
 } from '@bufbuild/protobuf';
 import { PreviewAgentDeletionResponseSchema } from '../gen/proto/domain/agent/agent_pb';
+import {
+  ConversationCommandSchema, ConversationCommandReceiptSchema, PinConversationRequestSchema,
+} from '../gen/proto/domain/agent/agent_command_pb';
+import type { AgentTurnSourceDelivery } from '@peers-touch/client-chat-core';
+export type { AgentTurnSourceDelivery } from '@peers-touch/client-chat-core';
 import { ExecutionSelectionSchema } from '../gen/proto/domain/agent/execution_selection_pb';
 import type { JsonValue, Message as ProtoMessage } from '@bufbuild/protobuf';
 import type { GenMessage } from '@bufbuild/protobuf/codegenv2';
@@ -1011,6 +1016,7 @@ export interface Session {
   created_at: string;
   updated_at: string;
   pinned?: boolean;
+  sort_order?: string;
   favorite?: boolean;
 }
 
@@ -1069,6 +1075,8 @@ export interface AgentChatConfig {
 
 export interface Agent {
   id: string;
+  builtinKey?: string;
+  coreRevision?: string;
   name: string;
   title: string;
   description: string;
@@ -2004,6 +2012,13 @@ export interface CronJob {
   timeoutSec: number;
   deleteAfterRun: boolean;
   conversationId: string;
+  origin?: 'agent' | 'manual';
+  executionLocation?: {
+    kind: number;
+    deviceId: string;
+    sandboxRef: string;
+    resourceIntegrityHash: string;
+  } | null;
   nextRunAt: string;
   lastRunAt: string;
   lastStatus: string;
@@ -2032,6 +2047,10 @@ export interface CronJobCreate {
   };
   deleteAfterRun?: boolean;
   enabled?: boolean;
+  idempotencyKey?: string;
+  conversationMode?: 'attach_existing' | 'dedicated';
+  targetConversationId?: string;
+  clientCapabilitySessionId?: string;
 }
 
 // ── Model Service types ──
@@ -2075,7 +2094,10 @@ export interface CronRun {
   trigger: string;
   startedAt: string;
   endedAt: string;
-  status: string; // 'ok' | 'error' | 'running'
+  scheduledFor: string;
+  createdAt: string;
+  pendingReason: string;
+  status: string; // 'ok' | 'error' | 'running' | 'pending'
   error: string;
   output: string;
   durationMs: number;
@@ -3997,6 +4019,29 @@ export interface AgentTurnQueueListOutput {
   entries: AgentTurnQueueEntry[];
   queue_capacity: number;
   conversation_version: number;
+  paused?: boolean;
+}
+
+export type AgentTurnQueueControlAction = 'pause' | 'resume' | 'reorder' | 'stop_all';
+
+export interface AgentTurnQueueControlInput {
+  conversation_id: string;
+  action: AgentTurnQueueControlAction;
+  queue_entry_id?: string;
+  expected_entry_revision?: number;
+  ordered_queue_entry_ids?: string[];
+  current_turn_id?: string;
+  idempotency_key: string;
+  expected_conversation_version: number;
+}
+
+export interface AgentTurnQueueControlOutput {
+  command_id?: string;
+  status: number;
+  stopped_turn_id?: string;
+  stopped_turn_status?: string;
+  replayed: boolean;
+  queue?: AgentTurnQueueListOutput | null;
 }
 
 export interface AgentTurnQueueCancelInput {
@@ -6407,11 +6452,11 @@ export const api = {
       { stream_id: streamId },
     ),
 
-  startAgentEventStream: (agentId: string, streamId: string) =>
+  startAgentEventStream: (agentId: string, streamId: string, directory = false) =>
     invokeRustDataFromStatus<
-      { agent_id: string; stream_id: string },
+      { agent_id: string; stream_id: string; directory: boolean },
       { stream_id: string }
-    >('agent_events_subscribe', { agent_id: agentId, stream_id: streamId }),
+    >('agent_events_subscribe', { agent_id: agentId, stream_id: streamId, directory }),
 
   cancelAgentEventStream: (streamId: string) =>
     invokeRustDataFromStatus<{ stream_id: string }, { stream_id: string }>(
@@ -7165,6 +7210,10 @@ export const api = {
     invokeRustDataFromStatus<AgentTurnQueueEditInput, AgentTurnQueueEditOutput>(
       'agent_turn_queue_edit', input,
     ),
+  controlAgentTurnQueue: (input: AgentTurnQueueControlInput) =>
+    invokeRustDataFromStatus<AgentTurnQueueControlInput, AgentTurnQueueControlOutput>(
+      'agent_turn_queue_control', input,
+    ),
 
   submitAgentToolDecision: (input: AgentToolDecisionIntentInput) =>
     invokeRustDataFromStatus<AgentToolDecisionIntentInput, AgentToolDecisionIntentResponse>(
@@ -7618,6 +7667,27 @@ export const api = {
       'agent_conversation_update',
       input,
     ).then((r) => r.conversation),
+
+  pinAgentConversation: async (conversationId: string, expectedVersion: number, pinned: boolean) => {
+    if (!conversationId || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      throw new Error('search.error.resourceUnavailable');
+    }
+    const request = create(ConversationCommandSchema, {
+      idempotencyKey: crypto.randomUUID(),
+      request: { case: 'pin', value: create(PinConversationRequestSchema, {
+        conversationId, expectedVersion: BigInt(expectedVersion), pinned,
+      }) },
+    });
+    const receipt = await invokeRustProtoRequest('agent_conversation_placement',
+      ConversationCommandSchema, ConversationCommandReceiptSchema, request);
+    const conversation = receipt.conversations[0];
+    if (receipt.conversations.length !== 1 || conversation.conversationId !== conversationId
+      || conversation.version !== BigInt(expectedVersion) + 1n || conversation.status === 'deleted'
+      || conversation.meta.pinned !== String(pinned)) {
+      throw new Error('search.error.resourceUnavailable');
+    }
+    return agentConversationFromProto(conversation);
+  },
 
   archiveAgentConversation: (conversationId: string, expectedVersion: number, permanent?: boolean) =>
     invokeRustDataFromStatus<AgentConversationArchiveInput, { ok: boolean }>(
@@ -9470,6 +9540,7 @@ export interface NativeNotificationShowInput {
   target?: string;
   groupKey?: string;
   playSound?: boolean;
+  activateWindow?: boolean;
 }
 
 export interface NativeNotificationShowResult {
@@ -9511,20 +9582,6 @@ export interface StreamEvent {
   data: Record<string, unknown>;
   ptid?: string;
   sourceDelivery?: AgentTurnSourceDelivery;
-}
-
-export interface AgentTurnSourceDelivery {
-  transport: 'station-sse';
-  ptid: string;
-  stationPeerId?: string;
-  sessionEpoch?: number;
-  conversationId: string;
-  turnId: string;
-  sequence: number;
-  rawPayload: {
-    eventType: string;
-    data: Record<string, unknown>;
-  };
 }
 
 export interface AgentTurnStreamController extends AbortController {
@@ -10456,6 +10513,7 @@ export function streamAgentEvents(
   agentId: string,
   onEvent: (payload: AgentEventStreamPayload) => void,
   onError: (error: Error) => void,
+  directory = false,
 ): AbortController {
   const controller = new AbortController();
   void (async () => {
@@ -10479,7 +10537,7 @@ export function streamAgentEvents(
           onEvent(payload);
         },
       );
-      const result = await api.startAgentEventStream(agentId, streamId);
+      const result = await api.startAgentEventStream(agentId, streamId, directory);
       if (result.stream_id !== streamId) {
         throw new Error('agent.capabilityEventStreamIdentityMismatch');
       }

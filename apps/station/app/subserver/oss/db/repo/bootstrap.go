@@ -75,6 +75,7 @@ func Bootstrap(ctx context.Context, deps BootstrapDeps) (*BootstrapResult, error
 		&ossmodel.Blob{},
 		&ossmodel.BlobGCGeneration{},
 		&ossmodel.Bucket{},
+		&ossmodel.FileCommand{},
 		&ossmodel.FileMeta{},
 		&ossmodel.Meta{},
 		&ossmodel.WorkerLease{},

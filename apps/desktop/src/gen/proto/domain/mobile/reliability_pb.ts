@@ -8,6 +8,10 @@ import type { Audience } from "../social/post_pb";
 import { file_domain_social_post } from "../social/post_pb";
 import type { FriendRequestCommand, SocialRelationshipCommand } from "../social/relationship_pb";
 import { file_domain_social_relationship } from "../social/relationship_pb";
+import type { ExecuteTurnRequest, TurnQueueEntry } from "../agent/agent_pb";
+import { file_domain_agent_agent } from "../agent/agent_pb";
+import type { AgentCommand } from "../agent/agent_command_pb";
+import { file_domain_agent_agent_command } from "../agent/agent_command_pb";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -16,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file domain/mobile/reliability.proto.
  */
 export const file_domain_mobile_reliability: GenFile = /*@__PURE__*/
-  fileDesc("Ch9kb21haW4vbW9iaWxlL3JlbGlhYmlsaXR5LnByb3RvEhtwZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEipAYKHk1vYmlsZUR1cmFibGVDb21tYW5kRW52ZWxvcGVWMhIXCg9zY2hlbWFfcmV2aXNpb24YASABKA0SEgoKY29tbWFuZF9pZBgCIAEoCRIXCg9zdGF0aW9uX3BlZXJfaWQYAyABKAkSEgoKYWN0b3JfcHRpZBgEIAEoCRIZChFvcmlnaW5fZ2VuZXJhdGlvbhgFIAEoBBIUCgxvcmRlcmluZ19rZXkYBiABKAkSFgoOcGF5bG9hZF9zaGEyNTYYByABKAwSLgoKY3JlYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNYXR0ZW1wdF9jb3VudBgLIAEoDRJFCgVzdGF0ZRgMIAEoDjI2LnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5Nb2JpbGVEdXJhYmxlQ29tbWFuZFN0YXRlElQKEHR5cGVkX2xhc3RfZXJyb3IYDSABKA4yOi5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuTW9iaWxlRHVyYWJsZUNvbW1hbmRFcnJvckNvZGUSNwoTZGlzcGF0Y2hfc3RhcnRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMwoPbmV4dF9hdHRlbXB0X2F0GA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBJLCg5mcmllbmRfcmVxdWVzdBgUIAEoCzIxLnBlZXJzX3RvdWNoLm1vZGVsLnNvY2lhbC52MS5GcmllbmRSZXF1ZXN0Q29tbWFuZEgAElUKE3NvY2lhbF9yZWxhdGlvbnNoaXAYFSABKAsyNi5wZWVyc190b3VjaC5tb2RlbC5zb2NpYWwudjEuU29jaWFsUmVsYXRpb25zaGlwQ29tbWFuZEgAQgkKB3BheWxvYWQiKQoWRW5jcnlwdGVkQmxvYlJlZmVyZW5jZRIPCgdibG9iX2lkGAEgASgJIuYBChBDaGF0RHJhZnRQYXlsb2FkEgwKBHRleHQYASABKAkSGwoTcmVwbHlfdG9fbWVzc2FnZV9pZBgCIAEoCRJMCg9hdHRhY2htZW50X3JlZnMYAyADKAsyMy5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuRW5jcnlwdGVkQmxvYlJlZmVyZW5jZRIdChVzdGFnZWRfYXR0YWNobWVudF9pZHMYBCADKAkSHgoWdGhyZWFkX3Jvb3RfbWVzc2FnZV9pZBgFIAEoCRIaChJwZW5kaW5nX21lc3NhZ2VfaWQYBiABKAkipAEKEk1vbWVudERyYWZ0UGF5bG9hZBIMCgR0ZXh0GAEgASgJEjcKCGF1ZGllbmNlGAIgASgLMiUucGVlcnNfdG91Y2gubW9kZWwuc29jaWFsLnYxLkF1ZGllbmNlEkcKCm1lZGlhX3JlZnMYAyADKAsyMy5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuRW5jcnlwdGVkQmxvYlJlZmVyZW5jZSL4AgoVTW9iaWxlRHJhZnRFbnZlbG9wZVYyEhcKD3NjaGVtYV9yZXZpc2lvbhgBIAEoDRIXCg9zdGF0aW9uX3BlZXJfaWQYAiABKAkSEgoKYWN0b3JfcHRpZBgDIAEoCRJJCgxzdXJmYWNlX2tpbmQYBCABKA4yMy5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuTW9iaWxlRHJhZnRTdXJmYWNlS2luZBIRCgl0YXJnZXRfaWQYBSABKAkSLgoKdXBkYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASPQoEY2hhdBgKIAEoCzItLnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5DaGF0RHJhZnRQYXlsb2FkSAASQQoGbW9tZW50GAsgASgLMi8ucGVlcnNfdG91Y2gubW9kZWwubW9iaWxlLnYxLk1vbWVudERyYWZ0UGF5bG9hZEgAQgkKB3BheWxvYWQq0wUKGU1vYmlsZUR1cmFibGVDb21tYW5kU3RhdGUSLAooTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9TVEFURV9VTlNQRUNJRklFRBAAEicKI01PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfUVVFVUVEEAESMAosTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9TVEFURV9ESVNQQVRDSF9GRU5DRUQQAhIrCidNT0JJTEVfRFVSQUJMRV9DT01NQU5EX1NUQVRFX1NVQk1JVFRJTkcQAxIxCi1NT0JJTEVfRFVSQUJMRV9DT01NQU5EX1NUQVRFX0FDQ0VQVEVEX1BFTkRJTkcQBBIqCiZNT0JJTEVfRFVSQUJMRV9DT01NQU5EX1NUQVRFX0NPTU1JVFRFRBAFEisKJ01PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfUkVUUllfV0FJVBAGEjAKLE1PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfVU5LTk9XTl9PVVRDT01FEAcSLAooTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9TVEFURV9SRUNPTkNJTElORxAIEisKJ01PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfVU5SRVNPTFZFRBAJEjAKLE1PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfRkFJTEVEX1RFUk1JTkFMEAoSLgoqTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9TVEFURV9DSEVDS1BPSU5USU5HEAsSKgomTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9TVEFURV9DQU5DRUxMRUQQDBItCilNT0JJTEVfRFVSQUJMRV9DT01NQU5EX1NUQVRFX0FDS05PV0xFREdFRBANEioKJk1PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfRElTQ0FSREVEEA4qlgUKHU1vYmlsZUR1cmFibGVDb21tYW5kRXJyb3JDb2RlEjEKLU1PQklMRV9EVVJBQkxFX0NPTU1BTkRfRVJST1JfQ09ERV9VTlNQRUNJRklFRBAAEi0KKU1PQklMRV9EVVJBQkxFX0NPTU1BTkRfRVJST1JfQ09ERV9JTlZBTElEEAESMgouTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9FUlJPUl9DT0RFX1VOQVVUSE9SSVpFRBACEjUKMU1PQklMRV9EVVJBQkxFX0NPTU1BTkRfRVJST1JfQ09ERV9QT0xJQ1lfUkVKRUNURUQQAxI3CjNNT0JJTEVfRFVSQUJMRV9DT01NQU5EX0VSUk9SX0NPREVfTE9DQUxfVU5BVkFJTEFCTEUQBBIvCitNT0JJTEVfRFVSQUJMRV9DT01NQU5EX0VSUk9SX0NPREVfVFJBTlNQT1JUEAUSLgoqTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9FUlJPUl9DT0RFX0RFQURMSU5FEAYSNQoxTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9FUlJPUl9DT0RFX1JFU1BPTlNFX0RFQ09ERRAHEjUKMU1PQklMRV9EVVJBQkxFX0NPTU1BTkRfRVJST1JfQ09ERV9SRVNVTFRfTUlTTUFUQ0gQCBI3CjNNT0JJTEVfRFVSQUJMRV9DT01NQU5EX0VSUk9SX0NPREVfQVRURU1QVF9FWEhBVVNURUQQCRI0CjBNT0JJTEVfRFVSQUJMRV9DT01NQU5EX0VSUk9SX0NPREVfRE9NQUlOX0VYUElSRUQQChIxCi1NT0JJTEVfRFVSQUJMRV9DT01NQU5EX0VSUk9SX0NPREVfTEVER0VSX0ZVTEwQCyqfAQoWTW9iaWxlRHJhZnRTdXJmYWNlS2luZBIpCiVNT0JJTEVfRFJBRlRfU1VSRkFDRV9LSU5EX1VOU1BFQ0lGSUVEEAASKwonTU9CSUxFX0RSQUZUX1NVUkZBQ0VfS0lORF9DSEFUX0NPTVBPU0VSEAESLQopTU9CSUxFX0RSQUZUX1NVUkZBQ0VfS0lORF9NT01FTlRfQ09NUE9TRVIQAkJLWklnaXRodWIuY29tL3BlZXJzLWxhYnMvcGVlcnMtdG91Y2gvc3RhdGlvbi9mcmFtZS90b3VjaC9tb2RlbC9tb2JpbGU7bW9iaWxlYgZwcm90bzM", [file_domain_social_post, file_domain_social_relationship, file_google_protobuf_timestamp]);
+  fileDesc("Ch9kb21haW4vbW9iaWxlL3JlbGlhYmlsaXR5LnByb3RvEhtwZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEi3wYKHk1vYmlsZUR1cmFibGVDb21tYW5kRW52ZWxvcGVWMhIXCg9zY2hlbWFfcmV2aXNpb24YASABKA0SEgoKY29tbWFuZF9pZBgCIAEoCRIXCg9zdGF0aW9uX3BlZXJfaWQYAyABKAkSEgoKYWN0b3JfcHRpZBgEIAEoCRIZChFvcmlnaW5fZ2VuZXJhdGlvbhgFIAEoBBIUCgxvcmRlcmluZ19rZXkYBiABKAkSFgoOcGF5bG9hZF9zaGEyNTYYByABKAwSLgoKY3JlYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNYXR0ZW1wdF9jb3VudBgLIAEoDRJFCgVzdGF0ZRgMIAEoDjI2LnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5Nb2JpbGVEdXJhYmxlQ29tbWFuZFN0YXRlElQKEHR5cGVkX2xhc3RfZXJyb3IYDSABKA4yOi5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuTW9iaWxlRHVyYWJsZUNvbW1hbmRFcnJvckNvZGUSNwoTZGlzcGF0Y2hfc3RhcnRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMwoPbmV4dF9hdHRlbXB0X2F0GA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBJLCg5mcmllbmRfcmVxdWVzdBgUIAEoCzIxLnBlZXJzX3RvdWNoLm1vZGVsLnNvY2lhbC52MS5GcmllbmRSZXF1ZXN0Q29tbWFuZEgAElUKE3NvY2lhbF9yZWxhdGlvbnNoaXAYFSABKAsyNi5wZWVyc190b3VjaC5tb2RlbC5zb2NpYWwudjEuU29jaWFsUmVsYXRpb25zaGlwQ29tbWFuZEgAEjkKBWFnZW50GBYgASgLMigucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQWdlbnRDb21tYW5kSABCCQoHcGF5bG9hZCIpChZFbmNyeXB0ZWRCbG9iUmVmZXJlbmNlEg8KB2Jsb2JfaWQYASABKAki5gEKEENoYXREcmFmdFBheWxvYWQSDAoEdGV4dBgBIAEoCRIbChNyZXBseV90b19tZXNzYWdlX2lkGAIgASgJEkwKD2F0dGFjaG1lbnRfcmVmcxgDIAMoCzIzLnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5FbmNyeXB0ZWRCbG9iUmVmZXJlbmNlEh0KFXN0YWdlZF9hdHRhY2htZW50X2lkcxgEIAMoCRIeChZ0aHJlYWRfcm9vdF9tZXNzYWdlX2lkGAUgASgJEhoKEnBlbmRpbmdfbWVzc2FnZV9pZBgGIAEoCSKkAQoSTW9tZW50RHJhZnRQYXlsb2FkEgwKBHRleHQYASABKAkSNwoIYXVkaWVuY2UYAiABKAsyJS5wZWVyc190b3VjaC5tb2RlbC5zb2NpYWwudjEuQXVkaWVuY2USRwoKbWVkaWFfcmVmcxgDIAMoCzIzLnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5FbmNyeXB0ZWRCbG9iUmVmZXJlbmNlIpkCChNBZ2VudFF1ZXVlRWRpdERyYWZ0EkIKDm9yaWdpbmFsX2VudHJ5GAEgASgLMioucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuVHVyblF1ZXVlRW50cnkSSAoQcmVxdWVzdF9zbmFwc2hvdBgCIAEoCzIuLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkV4ZWN1dGVUdXJuUmVxdWVzdBISCgp3YXNfcGF1c2VkGAMgASgIEhwKFGNvbW1pdHRlZF9jb21tYW5kX2lkGAQgASgJEkIKCW1hdGVyaWFscxgFIAMoCzIvLnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5BZ2VudE1hdGVyaWFsRHJhZnQirQUKEUFnZW50RHJhZnRQYXlsb2FkEkgKEHJlcXVlc3Rfc25hcHNob3QYASABKAsyLi5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5FeGVjdXRlVHVyblJlcXVlc3QSGgoScGVuZGluZ19jb21tYW5kX2lkGAIgASgJEkQKCnF1ZXVlX2VkaXQYAyABKAsyMC5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuQWdlbnRRdWV1ZUVkaXREcmFmdBIPCgd0dXJuX2lkGAQgASgJEhIKCmF0dGVtcHRfaWQYBSABKAkSGwoTdHVybl9ldmVudF9zZXF1ZW5jZRgGIAEoBBIgChhkaXJlY3RvcnlfZXZlbnRfc2VxdWVuY2UYByABKAQSFwoPcmVhZF9tZXNzYWdlX2lkGAggASgJEhwKFGV4cGFuZGVkX3Byb2Nlc3NfaWRzGAkgAygJEhYKDnF1ZXVlX2V4cGFuZGVkGAogASgIEkcKD3BlbmRpbmdfcmVxdWVzdBgLIAEoCzIuLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkV4ZWN1dGVUdXJuUmVxdWVzdBJICg9kZWNpc2lvbl9kcmFmdHMYDCADKAsyLy5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuQWdlbnREZWNpc2lvbkRyYWZ0EkIKCW1hdGVyaWFscxgNIAMoCzIvLnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5BZ2VudE1hdGVyaWFsRHJhZnQSEAoIcmV2aXNpb24YDiABKAQSUAoUcGVuZGluZ19tb2RlbF9jaGFuZ2UYDyABKAsyMi5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuQWdlbnRNb2RlbENoYW5nZURyYWZ0Im0KFUFnZW50TW9kZWxDaGFuZ2VEcmFmdBI5Cgdjb21tYW5kGAEgASgLMigucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQWdlbnRDb21tYW5kEhkKEWF1dGhvcmVkX3JldmlzaW9uGAIgASgEIpYBChJBZ2VudE1hdGVyaWFsRHJhZnQSDgoGaGFuZGxlGAEgASgJEhAKCGZpbGVuYW1lGAIgASgJEhEKCW1pbWVfdHlwZRgDIAEoCRISCgpzaXplX2J5dGVzGAQgASgEEhUKDXNoYTI1Nl9iYXNlNjQYBSABKAkSDQoFc3RhdGUYBiABKAkSEQoJZXJyb3Jfa2V5GAcgASgJIr4BChJBZ2VudERlY2lzaW9uRHJhZnQSDwoHdHVybl9pZBgBIAEoCRIUCgx0b29sX2NhbGxfaWQYAiABKAkSEwoLYXBwcm92YWxfaWQYAyABKAkSGQoRZGVjaXNpb25fcmV2aXNpb24YBCABKAQSDgoGYW5zd2VyGAUgASgJEkEKD3BlbmRpbmdfY29tbWFuZBgGIAEoCzIoLnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLkFnZW50Q29tbWFuZCJmChFBZ2VudFZpZXdMb2NhdGlvbhIMCgRwYWdlGAEgASgJEhAKCGFnZW50X2lkGAIgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgDIAEoCRIYChBwcm9maWxlX2FnZW50X2lkGAQgASgJIo4DChNBZ2VudFZpZXdDaGVja3BvaW50Ej8KB2N1cnJlbnQYASABKAsyLi5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuQWdlbnRWaWV3TG9jYXRpb24SQgoKYmFja19zdGFjaxgCIAMoCzIuLnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5BZ2VudFZpZXdMb2NhdGlvbhIRCglob21lX3BhbmUYAyABKAkSFQoNc2hvd19hcmNoaXZlZBgEIAEoCBIWCg5hdHRlbnRpb25fb25seRgFIAEoCBIWCg5hY3RpdmVfcHJpbWFyeRgGIAEoCBJJChFtYW5hZ2VtZW50X29yaWdpbhgHIAEoCzIuLnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5BZ2VudFZpZXdMb2NhdGlvbhJNChVtYW5hZ2VtZW50X2JhY2tfc3RhY2sYCCADKAsyLi5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuQWdlbnRWaWV3TG9jYXRpb24iuQMKFU1vYmlsZURyYWZ0RW52ZWxvcGVWMhIXCg9zY2hlbWFfcmV2aXNpb24YASABKA0SFwoPc3RhdGlvbl9wZWVyX2lkGAIgASgJEhIKCmFjdG9yX3B0aWQYAyABKAkSSQoMc3VyZmFjZV9raW5kGAQgASgOMjMucGVlcnNfdG91Y2gubW9kZWwubW9iaWxlLnYxLk1vYmlsZURyYWZ0U3VyZmFjZUtpbmQSEQoJdGFyZ2V0X2lkGAUgASgJEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEj0KBGNoYXQYCiABKAsyLS5wZWVyc190b3VjaC5tb2RlbC5tb2JpbGUudjEuQ2hhdERyYWZ0UGF5bG9hZEgAEkEKBm1vbWVudBgLIAEoCzIvLnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5Nb21lbnREcmFmdFBheWxvYWRIABI/CgVhZ2VudBgMIAEoCzIuLnBlZXJzX3RvdWNoLm1vZGVsLm1vYmlsZS52MS5BZ2VudERyYWZ0UGF5bG9hZEgAQgkKB3BheWxvYWQq0wUKGU1vYmlsZUR1cmFibGVDb21tYW5kU3RhdGUSLAooTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9TVEFURV9VTlNQRUNJRklFRBAAEicKI01PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfUVVFVUVEEAESMAosTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9TVEFURV9ESVNQQVRDSF9GRU5DRUQQAhIrCidNT0JJTEVfRFVSQUJMRV9DT01NQU5EX1NUQVRFX1NVQk1JVFRJTkcQAxIxCi1NT0JJTEVfRFVSQUJMRV9DT01NQU5EX1NUQVRFX0FDQ0VQVEVEX1BFTkRJTkcQBBIqCiZNT0JJTEVfRFVSQUJMRV9DT01NQU5EX1NUQVRFX0NPTU1JVFRFRBAFEisKJ01PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfUkVUUllfV0FJVBAGEjAKLE1PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfVU5LTk9XTl9PVVRDT01FEAcSLAooTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9TVEFURV9SRUNPTkNJTElORxAIEisKJ01PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfVU5SRVNPTFZFRBAJEjAKLE1PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfRkFJTEVEX1RFUk1JTkFMEAoSLgoqTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9TVEFURV9DSEVDS1BPSU5USU5HEAsSKgomTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9TVEFURV9DQU5DRUxMRUQQDBItCilNT0JJTEVfRFVSQUJMRV9DT01NQU5EX1NUQVRFX0FDS05PV0xFREdFRBANEioKJk1PQklMRV9EVVJBQkxFX0NPTU1BTkRfU1RBVEVfRElTQ0FSREVEEA4qlgUKHU1vYmlsZUR1cmFibGVDb21tYW5kRXJyb3JDb2RlEjEKLU1PQklMRV9EVVJBQkxFX0NPTU1BTkRfRVJST1JfQ09ERV9VTlNQRUNJRklFRBAAEi0KKU1PQklMRV9EVVJBQkxFX0NPTU1BTkRfRVJST1JfQ09ERV9JTlZBTElEEAESMgouTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9FUlJPUl9DT0RFX1VOQVVUSE9SSVpFRBACEjUKMU1PQklMRV9EVVJBQkxFX0NPTU1BTkRfRVJST1JfQ09ERV9QT0xJQ1lfUkVKRUNURUQQAxI3CjNNT0JJTEVfRFVSQUJMRV9DT01NQU5EX0VSUk9SX0NPREVfTE9DQUxfVU5BVkFJTEFCTEUQBBIvCitNT0JJTEVfRFVSQUJMRV9DT01NQU5EX0VSUk9SX0NPREVfVFJBTlNQT1JUEAUSLgoqTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9FUlJPUl9DT0RFX0RFQURMSU5FEAYSNQoxTU9CSUxFX0RVUkFCTEVfQ09NTUFORF9FUlJPUl9DT0RFX1JFU1BPTlNFX0RFQ09ERRAHEjUKMU1PQklMRV9EVVJBQkxFX0NPTU1BTkRfRVJST1JfQ09ERV9SRVNVTFRfTUlTTUFUQ0gQCBI3CjNNT0JJTEVfRFVSQUJMRV9DT01NQU5EX0VSUk9SX0NPREVfQVRURU1QVF9FWEhBVVNURUQQCRI0CjBNT0JJTEVfRFVSQUJMRV9DT01NQU5EX0VSUk9SX0NPREVfRE9NQUlOX0VYUElSRUQQChIxCi1NT0JJTEVfRFVSQUJMRV9DT01NQU5EX0VSUk9SX0NPREVfTEVER0VSX0ZVTEwQCyrNAQoWTW9iaWxlRHJhZnRTdXJmYWNlS2luZBIpCiVNT0JJTEVfRFJBRlRfU1VSRkFDRV9LSU5EX1VOU1BFQ0lGSUVEEAASKwonTU9CSUxFX0RSQUZUX1NVUkZBQ0VfS0lORF9DSEFUX0NPTVBPU0VSEAESLQopTU9CSUxFX0RSQUZUX1NVUkZBQ0VfS0lORF9NT01FTlRfQ09NUE9TRVIQAhIsCihNT0JJTEVfRFJBRlRfU1VSRkFDRV9LSU5EX0FHRU5UX0NPTVBPU0VSEANCS1pJZ2l0aHViLmNvbS9wZWVycy1sYWJzL3BlZXJzLXRvdWNoL3N0YXRpb24vZnJhbWUvdG91Y2gvbW9kZWwvbW9iaWxlO21vYmlsZWIGcHJvdG8z", [file_domain_social_post, file_domain_social_relationship, file_domain_agent_agent, file_domain_agent_agent_command, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message peers_touch.model.mobile.v1.MobileDurableCommandEnvelopeV2
@@ -112,6 +116,12 @@ export type MobileDurableCommandEnvelopeV2 = Message<"peers_touch.model.mobile.v
      */
     value: SocialRelationshipCommand;
     case: "socialRelationship";
+  } | {
+    /**
+     * @generated from field: peers_touch.model.agent.v1.AgentCommand agent = 22;
+     */
+    value: AgentCommand;
+    case: "agent";
   } | { case: undefined; value?: undefined };
 };
 
@@ -213,6 +223,351 @@ export const MomentDraftPayloadSchema: GenMessage<MomentDraftPayload> = /*@__PUR
   messageDesc(file_domain_mobile_reliability, 3);
 
 /**
+ * The normal composer and queue editor remain independent within one
+ * Conversation-scoped encrypted record. Requests are original Agent contracts.
+ *
+ * @generated from message peers_touch.model.mobile.v1.AgentQueueEditDraft
+ */
+export type AgentQueueEditDraft = Message<"peers_touch.model.mobile.v1.AgentQueueEditDraft"> & {
+  /**
+   * @generated from field: peers_touch.model.agent.v1.TurnQueueEntry original_entry = 1;
+   */
+  originalEntry?: TurnQueueEntry | undefined;
+
+  /**
+   * @generated from field: peers_touch.model.agent.v1.ExecuteTurnRequest request_snapshot = 2;
+   */
+  requestSnapshot?: ExecuteTurnRequest | undefined;
+
+  /**
+   * @generated from field: bool was_paused = 3;
+   */
+  wasPaused: boolean;
+
+  /**
+   * The edit committed; only the original pause policy still needs restoring.
+   *
+   * @generated from field: string committed_command_id = 4;
+   */
+  committedCommandId: string;
+
+  /**
+   * @generated from field: repeated peers_touch.model.mobile.v1.AgentMaterialDraft materials = 5;
+   */
+  materials: AgentMaterialDraft[];
+};
+
+/**
+ * Describes the message peers_touch.model.mobile.v1.AgentQueueEditDraft.
+ * Use `create(AgentQueueEditDraftSchema)` to create a new message.
+ */
+export const AgentQueueEditDraftSchema: GenMessage<AgentQueueEditDraft> = /*@__PURE__*/
+  messageDesc(file_domain_mobile_reliability, 4);
+
+/**
+ * @generated from message peers_touch.model.mobile.v1.AgentDraftPayload
+ */
+export type AgentDraftPayload = Message<"peers_touch.model.mobile.v1.AgentDraftPayload"> & {
+  /**
+   * @generated from field: peers_touch.model.agent.v1.ExecuteTurnRequest request_snapshot = 1;
+   */
+  requestSnapshot?: ExecuteTurnRequest | undefined;
+
+  /**
+   * An uncertain send restores tracking, never a second send.
+   *
+   * @generated from field: string pending_command_id = 2;
+   */
+  pendingCommandId: string;
+
+  /**
+   * @generated from field: peers_touch.model.mobile.v1.AgentQueueEditDraft queue_edit = 3;
+   */
+  queueEdit?: AgentQueueEditDraft | undefined;
+
+  /**
+   * @generated from field: string turn_id = 4;
+   */
+  turnId: string;
+
+  /**
+   * @generated from field: string attempt_id = 5;
+   */
+  attemptId: string;
+
+  /**
+   * @generated from field: uint64 turn_event_sequence = 6;
+   */
+  turnEventSequence: bigint;
+
+  /**
+   * @generated from field: uint64 directory_event_sequence = 7;
+   */
+  directoryEventSequence: bigint;
+
+  /**
+   * @generated from field: string read_message_id = 8;
+   */
+  readMessageId: string;
+
+  /**
+   * @generated from field: repeated string expanded_process_ids = 9;
+   */
+  expandedProcessIds: string[];
+
+  /**
+   * @generated from field: bool queue_expanded = 10;
+   */
+  queueExpanded: boolean;
+
+  /**
+   * Immutable submitted request; typing ahead only changes request_snapshot.
+   *
+   * @generated from field: peers_touch.model.agent.v1.ExecuteTurnRequest pending_request = 11;
+   */
+  pendingRequest?: ExecuteTurnRequest | undefined;
+
+  /**
+   * Per original approval/revision; never shared with another question.
+   *
+   * @generated from field: repeated peers_touch.model.mobile.v1.AgentDecisionDraft decision_drafts = 12;
+   */
+  decisionDrafts: AgentDecisionDraft[];
+
+  /**
+   * @generated from field: repeated peers_touch.model.mobile.v1.AgentMaterialDraft materials = 13;
+   */
+  materials: AgentMaterialDraft[];
+
+  /**
+   * Monotonic local draft edits fence delayed model acknowledgements.
+   *
+   * @generated from field: uint64 revision = 14;
+   */
+  revision: bigint;
+
+  /**
+   * @generated from field: peers_touch.model.mobile.v1.AgentModelChangeDraft pending_model_change = 15;
+   */
+  pendingModelChange?: AgentModelChangeDraft | undefined;
+};
+
+/**
+ * Describes the message peers_touch.model.mobile.v1.AgentDraftPayload.
+ * Use `create(AgentDraftPayloadSchema)` to create a new message.
+ */
+export const AgentDraftPayloadSchema: GenMessage<AgentDraftPayload> = /*@__PURE__*/
+  messageDesc(file_domain_mobile_reliability, 5);
+
+/**
+ * A Topic model command survives a crash before native ledger admission.
+ * Only an unchanged authored revision adopts the current original override.
+ *
+ * @generated from message peers_touch.model.mobile.v1.AgentModelChangeDraft
+ */
+export type AgentModelChangeDraft = Message<"peers_touch.model.mobile.v1.AgentModelChangeDraft"> & {
+  /**
+   * @generated from field: peers_touch.model.agent.v1.AgentCommand command = 1;
+   */
+  command?: AgentCommand | undefined;
+
+  /**
+   * @generated from field: uint64 authored_revision = 2;
+   */
+  authoredRevision: bigint;
+};
+
+/**
+ * Describes the message peers_touch.model.mobile.v1.AgentModelChangeDraft.
+ * Use `create(AgentModelChangeDraftSchema)` to create a new message.
+ */
+export const AgentModelChangeDraftSchema: GenMessage<AgentModelChangeDraft> = /*@__PURE__*/
+  messageDesc(file_domain_mobile_reliability, 6);
+
+/**
+ * Native picker handles and upload progress use the original encrypted draft.
+ * The ready reference lives only in ExecuteTurnRequest.attachments.
+ *
+ * @generated from message peers_touch.model.mobile.v1.AgentMaterialDraft
+ */
+export type AgentMaterialDraft = Message<"peers_touch.model.mobile.v1.AgentMaterialDraft"> & {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+
+  /**
+   * @generated from field: string filename = 2;
+   */
+  filename: string;
+
+  /**
+   * @generated from field: string mime_type = 3;
+   */
+  mimeType: string;
+
+  /**
+   * @generated from field: uint64 size_bytes = 4;
+   */
+  sizeBytes: bigint;
+
+  /**
+   * @generated from field: string sha256_base64 = 5;
+   */
+  sha256Base64: string;
+
+  /**
+   * staged | uploading | unknown | failed | ready
+   *
+   * @generated from field: string state = 6;
+   */
+  state: string;
+
+  /**
+   * @generated from field: string error_key = 7;
+   */
+  errorKey: string;
+};
+
+/**
+ * Describes the message peers_touch.model.mobile.v1.AgentMaterialDraft.
+ * Use `create(AgentMaterialDraftSchema)` to create a new message.
+ */
+export const AgentMaterialDraftSchema: GenMessage<AgentMaterialDraft> = /*@__PURE__*/
+  messageDesc(file_domain_mobile_reliability, 7);
+
+/**
+ * @generated from message peers_touch.model.mobile.v1.AgentDecisionDraft
+ */
+export type AgentDecisionDraft = Message<"peers_touch.model.mobile.v1.AgentDecisionDraft"> & {
+  /**
+   * @generated from field: string turn_id = 1;
+   */
+  turnId: string;
+
+  /**
+   * @generated from field: string tool_call_id = 2;
+   */
+  toolCallId: string;
+
+  /**
+   * @generated from field: string approval_id = 3;
+   */
+  approvalId: string;
+
+  /**
+   * @generated from field: uint64 decision_revision = 4;
+   */
+  decisionRevision: bigint;
+
+  /**
+   * @generated from field: string answer = 5;
+   */
+  answer: string;
+
+  /**
+   * Immutable original decision survives a crash before ledger admission.
+   *
+   * @generated from field: peers_touch.model.agent.v1.AgentCommand pending_command = 6;
+   */
+  pendingCommand?: AgentCommand | undefined;
+};
+
+/**
+ * Describes the message peers_touch.model.mobile.v1.AgentDecisionDraft.
+ * Use `create(AgentDecisionDraftSchema)` to create a new message.
+ */
+export const AgentDecisionDraftSchema: GenMessage<AgentDecisionDraft> = /*@__PURE__*/
+  messageDesc(file_domain_mobile_reliability, 8);
+
+/**
+ * Device-local presentation, stored by the original encrypted replica owner.
+ * Restoring a page never admits a request or restores a dismissed decision.
+ *
+ * @generated from message peers_touch.model.mobile.v1.AgentViewLocation
+ */
+export type AgentViewLocation = Message<"peers_touch.model.mobile.v1.AgentViewLocation"> & {
+  /**
+   * @generated from field: string page = 1;
+   */
+  page: string;
+
+  /**
+   * @generated from field: string agent_id = 2;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: string conversation_id = 3;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string profile_agent_id = 4;
+   */
+  profileAgentId: string;
+};
+
+/**
+ * Describes the message peers_touch.model.mobile.v1.AgentViewLocation.
+ * Use `create(AgentViewLocationSchema)` to create a new message.
+ */
+export const AgentViewLocationSchema: GenMessage<AgentViewLocation> = /*@__PURE__*/
+  messageDesc(file_domain_mobile_reliability, 9);
+
+/**
+ * @generated from message peers_touch.model.mobile.v1.AgentViewCheckpoint
+ */
+export type AgentViewCheckpoint = Message<"peers_touch.model.mobile.v1.AgentViewCheckpoint"> & {
+  /**
+   * @generated from field: peers_touch.model.mobile.v1.AgentViewLocation current = 1;
+   */
+  current?: AgentViewLocation | undefined;
+
+  /**
+   * @generated from field: repeated peers_touch.model.mobile.v1.AgentViewLocation back_stack = 2;
+   */
+  backStack: AgentViewLocation[];
+
+  /**
+   * @generated from field: string home_pane = 3;
+   */
+  homePane: string;
+
+  /**
+   * @generated from field: bool show_archived = 4;
+   */
+  showArchived: boolean;
+
+  /**
+   * @generated from field: bool attention_only = 5;
+   */
+  attentionOnly: boolean;
+
+  /**
+   * @generated from field: bool active_primary = 6;
+   */
+  activePrimary: boolean;
+
+  /**
+   * @generated from field: peers_touch.model.mobile.v1.AgentViewLocation management_origin = 7;
+   */
+  managementOrigin?: AgentViewLocation | undefined;
+
+  /**
+   * @generated from field: repeated peers_touch.model.mobile.v1.AgentViewLocation management_back_stack = 8;
+   */
+  managementBackStack: AgentViewLocation[];
+};
+
+/**
+ * Describes the message peers_touch.model.mobile.v1.AgentViewCheckpoint.
+ * Use `create(AgentViewCheckpointSchema)` to create a new message.
+ */
+export const AgentViewCheckpointSchema: GenMessage<AgentViewCheckpoint> = /*@__PURE__*/
+  messageDesc(file_domain_mobile_reliability, 10);
+
+/**
  * @generated from message peers_touch.model.mobile.v1.MobileDraftEnvelopeV2
  */
 export type MobileDraftEnvelopeV2 = Message<"peers_touch.model.mobile.v1.MobileDraftEnvelopeV2"> & {
@@ -261,6 +616,12 @@ export type MobileDraftEnvelopeV2 = Message<"peers_touch.model.mobile.v1.MobileD
      */
     value: MomentDraftPayload;
     case: "moment";
+  } | {
+    /**
+     * @generated from field: peers_touch.model.mobile.v1.AgentDraftPayload agent = 12;
+     */
+    value: AgentDraftPayload;
+    case: "agent";
   } | { case: undefined; value?: undefined };
 };
 
@@ -269,7 +630,7 @@ export type MobileDraftEnvelopeV2 = Message<"peers_touch.model.mobile.v1.MobileD
  * Use `create(MobileDraftEnvelopeV2Schema)` to create a new message.
  */
 export const MobileDraftEnvelopeV2Schema: GenMessage<MobileDraftEnvelopeV2> = /*@__PURE__*/
-  messageDesc(file_domain_mobile_reliability, 4);
+  messageDesc(file_domain_mobile_reliability, 11);
 
 /**
  * @generated from enum peers_touch.model.mobile.v1.MobileDurableCommandState
@@ -446,6 +807,11 @@ export enum MobileDraftSurfaceKind {
    * @generated from enum value: MOBILE_DRAFT_SURFACE_KIND_MOMENT_COMPOSER = 2;
    */
   MOMENT_COMPOSER = 2,
+
+  /**
+   * @generated from enum value: MOBILE_DRAFT_SURFACE_KIND_AGENT_COMPOSER = 3;
+   */
+  AGENT_COMPOSER = 3,
 }
 
 /**

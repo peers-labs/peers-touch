@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const maxMcpIdempotencyKeyBytes = 160
@@ -82,6 +83,27 @@ func (s *McpServerService) Upsert(
 	ptid string,
 	req *model.UpsertMcpServerRequest,
 ) (*model.UpsertMcpServerResponse, error) {
+	return s.upsertWithGuard(ctx, ptid, req, nil)
+}
+
+func (s *McpServerService) upsertWithGuard(
+	ctx context.Context,
+	ptid string,
+	req *model.UpsertMcpServerRequest,
+	guard func(*gorm.DB) error,
+) (*model.UpsertMcpServerResponse, error) {
+	return s.upsertCommand(ctx, ptid, req, "upsert", "", guard)
+}
+
+// Refresh uses the same mutation owner with its original, immutable request
+// hash rather than hashing a configuration reconstructed from a later head.
+func (s *McpServerService) upsertCommand(
+	ctx context.Context,
+	ptid string,
+	req *model.UpsertMcpServerRequest,
+	commandKind, commandHash string,
+	guard func(*gorm.DB) error,
+) (*model.UpsertMcpServerResponse, error) {
 	ptid = strings.TrimSpace(ptid)
 	if ptid == "" || req == nil || req.GetServer() == nil {
 		return nil, capabilityInvalid("ptid and MCP server are required")
@@ -117,10 +139,20 @@ func (s *McpServerService) Upsert(
 	if err != nil {
 		return nil, err
 	}
+	if commandHash != "" {
+		payloadHash = commandHash
+	}
+	// A live Station probe can start a process or make a network request.
+	// Check exact approval before both the probe and fast receipt recovery.
+	if guard != nil {
+		if err := s.db.WithContext(ctx).Transaction(guard); err != nil {
+			return nil, err
+		}
+	}
 	replayed, err := replayMcpCommand(
 		s.db.WithContext(ctx),
 		ptid,
-		"upsert",
+		commandKind,
 		req.GetIdempotencyKey(),
 		payloadHash,
 	)
@@ -137,12 +169,13 @@ func (s *McpServerService) Upsert(
 	}
 
 	var existing persistence.McpServer
-	query := s.db.WithContext(ctx).Where(
-		"ptid = ? AND deleted_at IS NULL AND (server_id = ? OR name = ?)",
-		ptid,
-		strings.TrimSpace(input.GetServerId()),
-		input.Name,
-	).First(&existing)
+	query := s.db.WithContext(ctx).Where("ptid = ? AND deleted_at IS NULL", ptid)
+	if id := strings.TrimSpace(input.GetServerId()); id != "" {
+		query = query.Where("server_id = ?", id)
+	} else {
+		query = query.Where("name = ?", input.Name)
+	}
+	query = query.First(&existing)
 	if query.Error != nil && !errors.Is(query.Error, gorm.ErrRecordNotFound) {
 		return nil, capabilityInternal("load MCP server", query.Error)
 	}
@@ -214,6 +247,19 @@ func (s *McpServerService) Upsert(
 	}
 
 	tools := normalizeMcpToolDescriptors(input.GetTools())
+	if guard != nil && found && existing.ExecutionOwner == int32(input.GetExecutionOwner()) {
+		// Preserve executor-owned declarations after hashing the exact
+		// approved request. Later heads cannot change receipt identity.
+		current, err := mcpServerModel(&existing)
+		if err != nil {
+			return nil, err
+		}
+		publicConfig.EnvKeys = sortedMcpKeys(secrets.Env, current.GetEnvKeys())
+		publicConfig.HeaderKeys = sortedMcpKeys(secrets.Headers, current.GetHeaderKeys())
+		if input.GetExecutionOwner() == model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY {
+			tools = normalizeMcpToolDescriptors(current.GetTools())
+		}
+	}
 	status := model.McpServerStatus_MCP_SERVER_STATUS_DISCONNECTED
 	lastError := ""
 	var lastTestedAt *time.Time
@@ -280,10 +326,15 @@ func (s *McpServerService) Upsert(
 		oldManifests = mcpManifestModels(old)
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				return err
+			}
+		}
 		replayed, replayErr := replayMcpCommand(
 			tx,
 			ptid,
-			"upsert",
+			commandKind,
 			req.GetIdempotencyKey(),
 			payloadHash,
 		)
@@ -304,7 +355,7 @@ func (s *McpServerService) Upsert(
 				return err
 			}
 			result := tx.Model(&persistence.McpServer{}).
-				Where("server_id = ? AND ptid = ? AND revision = ?", serverID, ptid, existing.Revision).
+				Where("server_id = ? AND ptid = ? AND revision = ? AND deleted_at IS NULL", serverID, ptid, existing.Revision).
 				Select(
 					"name",
 					"revision",
@@ -319,7 +370,7 @@ func (s *McpServerService) Upsert(
 					"last_tested_at",
 					"updated_at",
 				).
-				Updates(record)
+				UpdateColumns(record)
 			if result.Error != nil {
 				return capabilityInternal("update MCP server", result.Error)
 			}
@@ -349,6 +400,11 @@ func (s *McpServerService) Upsert(
 			Server:    projected,
 			Manifests: manifests,
 		}
+		if guard != nil {
+			if _, err := managementToolPageResult(result, 0, false); err != nil {
+				return err
+			}
+		}
 		resultPayload, marshalErr := proto.Marshal(result)
 		if marshalErr != nil {
 			return capabilityInternal("encode MCP upsert result", marshalErr)
@@ -356,7 +412,7 @@ func (s *McpServerService) Upsert(
 		command := &persistence.McpServerCommand{
 			ID:             uuid.NewString(),
 			Ptid:           ptid,
-			CommandKind:    "upsert",
+			CommandKind:    commandKind,
 			IdempotencyKey: req.GetIdempotencyKey(),
 			PayloadHash:    payloadHash,
 			ServerID:       serverID,
@@ -371,6 +427,9 @@ func (s *McpServerService) Upsert(
 	})
 	if err != nil {
 		return nil, err
+	}
+	if result.GetReplayed() {
+		return result, nil
 	}
 	s.registerServerTools(result.GetServer())
 	for _, manifest := range oldManifests {
@@ -418,6 +477,15 @@ func (s *McpServerService) List(
 	ptid string,
 	req *model.ListMcpServersRequest,
 ) ([]*model.McpServer, error) {
+	return s.listPage(ctx, ptid, req, 0, 0)
+}
+
+func (s *McpServerService) listPage(
+	ctx context.Context,
+	ptid string,
+	req *model.ListMcpServersRequest,
+	limit, offset int,
+) ([]*model.McpServer, error) {
 	ptid = strings.TrimSpace(ptid)
 	if ptid == "" {
 		return nil, capabilityInvalid("ptid is required")
@@ -427,6 +495,9 @@ func (s *McpServerService) List(
 		Order("name, server_id")
 	if req == nil || !req.GetIncludeDisabled() {
 		query = query.Where("enabled = ?", true)
+	}
+	if limit > 0 {
+		query = query.Limit(limit).Offset(offset)
 	}
 	var records []persistence.McpServer
 	if err := query.Find(&records).Error; err != nil {
@@ -448,8 +519,50 @@ func (s *McpServerService) Refresh(
 	ptid string,
 	req *model.RefreshMcpServerRequest,
 ) (*model.RefreshMcpServerResponse, error) {
-	if req == nil {
-		return nil, capabilityInvalid("MCP refresh request is required")
+	return s.refreshWithGuard(ctx, ptid, req, nil)
+}
+
+func (s *McpServerService) refreshWithGuard(
+	ctx context.Context,
+	ptid string,
+	req *model.RefreshMcpServerRequest,
+	guard func(*gorm.DB) error,
+) (*model.RefreshMcpServerResponse, error) {
+	ptid = strings.TrimSpace(ptid)
+	if ptid == "" || req == nil || strings.TrimSpace(req.GetServerId()) == "" {
+		return nil, capabilityInvalid("ptid and original MCP server identity are required")
+	}
+	if err := validateMcpIdempotencyKey(req.GetIdempotencyKey()); err != nil {
+		return nil, err
+	}
+	hash, err := mcpMutationHash(req)
+	if err != nil {
+		return nil, err
+	}
+	var previous *model.RefreshMcpServerResponse
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				return err
+			}
+		}
+		command, err := replayMcpCommand(tx, ptid, "refresh", req.GetIdempotencyKey(), hash)
+		if err != nil || command == nil {
+			return err
+		}
+		var result model.UpsertMcpServerResponse
+		if err := proto.Unmarshal(command.ResultPayload, &result); err != nil {
+			return capabilityInternal("decode MCP refresh replay", err)
+		}
+		previous = &model.RefreshMcpServerResponse{
+			Server: result.GetServer(), Manifests: result.GetManifests(), Replayed: true,
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if previous != nil {
+		return previous, nil
 	}
 	server, err := s.Get(ctx, ptid, &model.GetMcpServerRequest{
 		ServerId: req.GetServerId(),
@@ -461,7 +574,7 @@ func (s *McpServerService) Refresh(
 		model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION {
 		return nil, capabilityInvalid("client-owned MCP tools must be discovered by that client")
 	}
-	upsert, err := s.Upsert(ctx, ptid, &model.UpsertMcpServerRequest{
+	upsert, err := s.upsertCommand(ctx, ptid, &model.UpsertMcpServerRequest{
 		Server: &model.McpServer{
 			ServerId:       server.GetServerId(),
 			Name:           server.GetName(),
@@ -478,7 +591,7 @@ func (s *McpServerService) Refresh(
 		},
 		ExpectedRevision: req.GetExpectedRevision(),
 		IdempotencyKey:   req.GetIdempotencyKey(),
-	})
+	}, "refresh", hash, guard)
 	if err != nil {
 		return nil, err
 	}
@@ -494,6 +607,16 @@ func (s *McpServerService) Delete(
 	ptid string,
 	req *model.DeleteMcpServerRequest,
 ) (*model.DeleteMcpServerResponse, error) {
+	return s.deleteWithGuard(ctx, ptid, req, nil)
+}
+
+func (s *McpServerService) deleteWithGuard(
+	ctx context.Context,
+	ptid string,
+	req *model.DeleteMcpServerRequest,
+	guard func(*gorm.DB) error,
+) (*model.DeleteMcpServerResponse, error) {
+	ptid = strings.TrimSpace(ptid)
 	if strings.TrimSpace(ptid) == "" || req == nil ||
 		strings.TrimSpace(req.GetServerId()) == "" {
 		return nil, capabilityInvalid("ptid and server_id are required")
@@ -505,26 +628,13 @@ func (s *McpServerService) Delete(
 	if err != nil {
 		return nil, err
 	}
-	replayed, err := replayMcpCommand(
-		s.db.WithContext(ctx),
-		ptid,
-		"delete",
-		req.GetIdempotencyKey(),
-		payloadHash,
-	)
-	if err != nil {
-		return nil, err
-	}
-	if replayed != nil {
-		var response model.DeleteMcpServerResponse
-		if err := proto.Unmarshal(replayed.ResultPayload, &response); err != nil {
-			return nil, capabilityInternal("decode MCP delete replay", err)
-		}
-		response.Replayed = true
-		return &response, nil
-	}
 	var result *model.DeleteMcpServerResponse
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				return err
+			}
+		}
 		replayed, replayErr := replayMcpCommand(
 			tx,
 			ptid,
@@ -535,14 +645,6 @@ func (s *McpServerService) Delete(
 		if replayErr != nil {
 			return replayErr
 		}
-		record, loadErr := loadMcpServerRecord(tx, ptid, req.GetServerId())
-		if loadErr != nil {
-			return loadErr
-		}
-		server, modelErr := mcpServerModel(record)
-		if modelErr != nil {
-			return modelErr
-		}
 		if replayed != nil {
 			var response model.DeleteMcpServerResponse
 			if err := proto.Unmarshal(replayed.ResultPayload, &response); err != nil {
@@ -551,6 +653,14 @@ func (s *McpServerService) Delete(
 			response.Replayed = true
 			result = &response
 			return nil
+		}
+		record, loadErr := loadMcpServerRecord(tx.Clauses(clause.Locking{Strength: "UPDATE"}), ptid, req.GetServerId())
+		if loadErr != nil {
+			return loadErr
+		}
+		server, modelErr := mcpServerModel(record)
+		if modelErr != nil {
+			return modelErr
 		}
 		if record.Revision != req.GetExpectedRevision() {
 			return errcode.New(
@@ -570,18 +680,31 @@ func (s *McpServerService) Delete(
 		); err != nil {
 			return err
 		}
-		if err := tx.Model(record).Updates(map[string]interface{}{
-			"deleted_at": now,
-			"updated_at": now,
-			"enabled":    false,
-		}).Error; err != nil {
-			return capabilityInternal("delete MCP server", err)
+		deleted := tx.Model(&persistence.McpServer{}).
+			Where("server_id = ? AND ptid = ? AND revision = ? AND deleted_at IS NULL",
+				record.ServerID, ptid, req.GetExpectedRevision()).
+			Updates(map[string]interface{}{
+				"deleted_at": now,
+				"updated_at": now,
+				"enabled":    false,
+			})
+		if deleted.Error != nil {
+			return capabilityInternal("delete MCP server", deleted.Error)
+		}
+		if deleted.RowsAffected != 1 {
+			return errcode.New(errcode.AgentVersionConflict, http.StatusConflict,
+				"MCP server revision changed during delete", nil)
 		}
 		server.Enabled = false
 		server.UpdatedAt = timestamppb.New(now)
 		result = &model.DeleteMcpServerResponse{
 			Server:           server,
 			RetiredManifests: mcpManifestModels(server),
+		}
+		if guard != nil {
+			if _, err := managementToolPageResult(result, 0, false); err != nil {
+				return err
+			}
 		}
 		resultPayload, marshalErr := proto.Marshal(result)
 		if marshalErr != nil {
@@ -604,6 +727,9 @@ func (s *McpServerService) Delete(
 	})
 	if err != nil {
 		return nil, err
+	}
+	if result.GetReplayed() {
+		return result, nil
 	}
 	for _, manifest := range result.GetRetiredManifests() {
 		s.authority.publishManifestInvalidations(

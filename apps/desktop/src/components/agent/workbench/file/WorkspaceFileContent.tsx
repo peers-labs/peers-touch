@@ -28,7 +28,6 @@ export function WorkspaceFileContent({ opened }: { opened: OpenedFile }) {
     <div>
       <div data-pt-workspace-file-content>
         <ArtifactDocumentReader body={opened.content} name={opened.path} editor
-
           onSelectionChange={selected => {
             setSelection(selected); setSide(opened.side); setFromDiff(false);
           }} />

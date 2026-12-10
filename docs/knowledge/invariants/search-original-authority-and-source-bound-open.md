@@ -232,6 +232,20 @@ stay inside the existing SQLCipher owner; Station public Search reads the
 original public tables. Search MUST NOT create a parallel authority store,
 public subserver or plaintext mirror.
 
+Agent history uses the original `ConversationService.SearchHistory` and its
+locked exact-resource checks. Desktop's `station.agent` contributor retains the
+same no-store/zero-lease/owner-check read policy through the original native
+Station transport. Its message resource revision binds the original content
+hash and sequence; canonical message anchors retain the exact original ID.
+Whole-batch hydration uses one repeatable-read original database transaction,
+never per-resource HTTP reads or a mixed set of independent owner snapshots.
+The closed composition admits at most four sources before reading, while the
+existing five-second total deadline, 100 candidates per source, byte capacity
+and publication budget remain enforced. A fifth source fails before reads.
+The unused 50-topic renderer transcript scanner and its selector are removed.
+Native compilation and owner unit tests do not prove an installed client's
+original message focus, archived-history opening or cross-device freshness.
+
 Public Social and private Social have no offline read lease. Their generated
 read metadata MUST retain `no_store`, zero freshness/lease deadlines, and
 `owner_check_required`. A PostgreSQL snapshot describes an observation; it is

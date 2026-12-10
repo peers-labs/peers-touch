@@ -76,4 +76,27 @@ describe('TurnTranscript duration disclosure', () => {
     expect(record.querySelector('[data-turn-process]')?.textContent).toContain('工具过程');
     expect(node.querySelector('[data-turn-answer]')?.textContent).toContain('最终回答');
   });
+
+  it('reveals a new navigation once and still lets the reader collapse it', () => {
+    const paint = (key?: string) => render(
+      <TurnTranscript recordLabel="Turn record" revealProcessKey={key} process={<p>原过程</p>}>
+        <p>原回答</p>
+      </TurnTranscript>,
+    );
+    const node = paint();
+    const record = node.querySelector('details')!;
+    expect(record.open).toBe(false);
+    paint('original-message:1');
+    expect(record.open).toBe(true);
+    act(() => {
+      (node.querySelector('summary') as HTMLElement).click();
+      record.dispatchEvent(new Event('toggle'));
+    });
+    expect(record.open).toBe(false);
+    paint('original-message:1');
+    expect(record.open).toBe(false);
+    paint('original-message:2');
+    expect(record.open).toBe(true);
+    expect(node.querySelector('[data-turn-answer]')?.textContent).toBe('原回答');
+  });
 });

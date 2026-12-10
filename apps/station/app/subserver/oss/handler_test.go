@@ -267,11 +267,18 @@ type stubFileService struct {
 	listFn    func(ctx context.Context, owner string, req service.ListMyFilesRequest) (*service.ListMyFilesResult, error)
 }
 
+func (s *stubFileService) ExecuteFileCommand(context.Context, string, service.FileCommandRequest) (*ossmodel.FileMeta, error) {
+	return nil, errors.New("unused stub file command")
+}
+
 func (s *stubFileService) SaveFile(context.Context, service.UploadAttribution, multipart.File, *multipart.FileHeader) (*ossmodel.FileMeta, error) {
 	return nil, nil
 }
 func (s *stubFileService) GetFileMeta(context.Context, string) (*ossmodel.FileMeta, error) {
 	return nil, nil
+}
+func (s *stubFileService) GetOwnedFileMeta(context.Context, string, string) (*ossmodel.FileMeta, error) {
+	return nil, errors.New("unused stub owned metadata")
 }
 func (s *stubFileService) ReadOwnedFile(context.Context, string, string, uint64) (*ossmodel.FileMeta, []byte, error) {
 	return nil, nil, nil

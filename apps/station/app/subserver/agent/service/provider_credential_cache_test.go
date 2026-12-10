@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -137,5 +138,21 @@ func TestProviderCredentialEncryptedPlaintextMigration(t *testing.T) {
 	}
 	if err := db.First(&migrated, "id = ?", record.ID).Error; err != nil || migrated.Version != 2 {
 		t.Fatal("migration is not idempotent")
+	}
+}
+
+func TestProviderCredentialExpiredWrapsSentinel(t *testing.T) {
+	t.Setenv("PT_SECRET_KEK", strings.Repeat("a", 64))
+	record := &persistence.AgentProvider{ID: "expired-record", Name: "expired-provider",
+		Scope: ProviderScopeStation, Enabled: true, Version: 1}
+	vault, err := sealProviderCredentialState(record, &sdk.CredentialState{
+		Source: &sdk.Credential{Kind: "bearer", Value: "sk-expired", ExpiresAt: time.Now().Add(-time.Hour).Unix()},
+	})
+	if err != nil {
+		t.Fatalf("seal expired credential: %v", err)
+	}
+	record.KeyVaults = vault
+	if _, err := providerCredentialState(record); !errors.Is(err, ErrProviderCredentialExpired) {
+		t.Fatalf("expected ErrProviderCredentialExpired, got %v", err)
 	}
 }

@@ -159,7 +159,7 @@ use super::http::parse_sse_json;
     #[test]
     fn normalizes_mcp_bytes_into_original_source_bound_resources() {
         use base64::Engine;
-        use crate::application::desktop_executor_worker::resource_registry::{ResourceRegistry, RegistryOutputCapture};
+        use client_capability_core::resource_registry::{ResourceRegistry, RegistryOutputCapture};
         use crate::model::agent::{ToolArtifactSource, ToolArtifactRole};
         let root = std::env::temp_dir().join(format!("pt-mcp-content-{}", ulid::Ulid::new()));
         let registry = ResourceRegistry::open_test(&root.join("registry.sqlite"), "ptid:test:content", "device").unwrap();
@@ -203,7 +203,7 @@ use super::http::parse_sse_json;
     #[test]
     fn normalizes_actual_image_bytes_without_browser_metadata_or_wire_base64() {
         use base64::Engine;
-        use crate::application::desktop_executor_worker::resource_registry::{ResourceRegistry, RegistryOutputCapture};
+        use client_capability_core::resource_registry::{ResourceRegistry, RegistryOutputCapture};
         use crate::model::agent::{ToolArtifactSource, ToolArtifactRole};
         let root = std::env::temp_dir().join(format!("pt-mcp-media-{}", ulid::Ulid::new()));
         let registry = ResourceRegistry::open_test(&root.join("registry.sqlite"), "ptid:test:media", "device").unwrap();
@@ -232,7 +232,7 @@ use super::http::parse_sse_json;
 
     #[test]
     fn normalizes_named_text_resources_with_exact_bytes_and_mime_essence() {
-        use crate::application::desktop_executor_worker::resource_registry::{ResourceRegistry, RegistryOutputCapture};
+        use client_capability_core::resource_registry::{ResourceRegistry, RegistryOutputCapture};
         use crate::model::agent::{ToolArtifactSource, ToolArtifactRole};
         let root = std::env::temp_dir().join(format!("pt-mcp-text-mimes-{}", ulid::Ulid::new()));
         let registry = ResourceRegistry::open_test(&root.join("registry.sqlite"), "ptid:test:text-mimes", "device").unwrap();
@@ -504,7 +504,7 @@ use super::http::parse_sse_json;
 
     #[test]
     fn client_mcp_capability_uses_station_assigned_tool_identity() {
-        use crate::application::desktop_executor_worker::resource_registry::{ResourceRegistry, RegistryOutputCapture};
+        use client_capability_core::resource_registry::{ResourceRegistry, RegistryOutputCapture};
         use crate::model::agent::{ToolArtifactSource, ToolArtifactRole};
         let _guard = storage::test_storage_env_lock();
         let actor_ptid = format!("ptid:person:mcp-dynamic-{}", ulid::Ulid::new());

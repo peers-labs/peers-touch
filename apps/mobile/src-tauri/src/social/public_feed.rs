@@ -1,4 +1,8 @@
 mod trust;
+mod agent_action;
+pub(crate) use agent_action::{
+    agent_public_feed_ready, prepare_agent_public_text, read_agent_public_head, read_agent_public_command,
+};
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -59,11 +63,18 @@ struct Context {
 
 impl Context {
     fn admit<R: Runtime>(app: &AppHandle<R>, scope: &FeedScope) -> Result<Self, String> {
+        Self::admit_at(app, scope, None, None)
+    }
+
+    fn admit_at<R: Runtime>(
+        app: &AppHandle<R>, scope: &FeedScope,
+        oauth_revision: Option<u64>, os_generation: Option<u64>,
+    ) -> Result<Self, String> {
         app.state::<OAuthCoordinator>().with_read_admission(
-            None,
+            oauth_revision,
             CHANGED.into(),
             |oauth_revision| {
-                with_visible_generation(None, CHANGED.into(), |os_generation| {
+                with_visible_generation(os_generation, CHANGED.into(), |os_generation| {
                     let session =
                         current_authenticated_native_session(&app.state::<SecureStorage>())
                             .map_err(|_| "FEED_AUTHENTICATION_REQUIRED")?;
@@ -264,6 +275,13 @@ async fn stage<R: Runtime>(
     ctx: &Context,
     input: &WriteInput,
 ) -> Result<(FeedBundle, [u8; 32], FeedHead), String> {
+    stage_with_admission(app, ctx, input, None, &mut || Ok(())).await
+}
+
+async fn stage_with_admission<R: Runtime>(
+    app: &AppHandle<R>, ctx: &Context, input: &WriteInput,
+    expected: Option<(u64, &[u8])>, admit: &mut impl FnMut() -> Result<(), String>,
+) -> Result<(FeedBundle, [u8; 32], FeedHead), String> {
     if input.payload_b64.len() > feed::MAX_FEED_BYTES * 2 {
         return Err(INVALID.into());
     }
@@ -325,7 +343,7 @@ async fn stage<R: Runtime>(
             &identity,
             &writer,
         )?;
-        let bundle = store.stage(
+        let bundle = store.stage_with_admission(
             actor,
             &root,
             &input.command_id,
@@ -333,6 +351,8 @@ async fn stage<R: Runtime>(
             &payload,
             now_ms()?,
             &writer,
+            expected,
+            admit,
         )?;
         Ok((bundle, root, store.head(actor)?))
     })
@@ -384,6 +404,13 @@ pub(crate) async fn social_public_feed_submit<R: Runtime>(
 ) -> Result<Value, String> {
     let ctx = Context::admit(&app, &scope)?;
     let (bundle, root, previous) = stage(&app, &ctx, &input).await?;
+    submit_staged(&app, &ctx, &input.command_id, bundle, root, previous).await
+}
+
+async fn submit_staged<R: Runtime>(
+    app: &AppHandle<R>, ctx: &Context, command_id: &str,
+    bundle: FeedBundle, root: [u8; 32], previous: FeedHead,
+) -> Result<Value, String> {
     let actor = ctx.session.actor_ptid();
     let event = bundle.events.first().ok_or(INVALID)?;
     let sequence = event.statement.as_ref().ok_or(INVALID)?.sequence;
@@ -394,7 +421,7 @@ pub(crate) async fn social_public_feed_submit<R: Runtime>(
         // exact successor first; a network failure never releases the sequence.
         let read = read_request(actor, previous.sequence, 1);
         let confirmed = match ctx
-            .request::<_, ReadFeedResponse>(&app, READ, &[], Some(read.encode_to_vec()))
+            .request::<_, ReadFeedResponse>(app, READ, &[], Some(read.encode_to_vec()))
             .await
         {
             Ok(response) => {
@@ -418,7 +445,7 @@ pub(crate) async fn social_public_feed_submit<R: Runtime>(
         } else {
             let response: SubmitFeedEventResponse = ctx
                 .request(
-                    &app,
+                    app,
                     SUBMIT,
                     &[],
                     Some(
@@ -432,15 +459,15 @@ pub(crate) async fn social_public_feed_submit<R: Runtime>(
             (response.head.ok_or(INVALID)?, response.duplicate)
         }
     };
-    ctx.publish(&app, || {
-        if root_bytes(&ctx.actor_key(&app)?)? != root { return Err(CHANGED.into()); }
+    ctx.publish(app, || {
+        if root_bytes(&ctx.actor_key(app)?)? != root { return Err(CHANGED.into()); }
         let (key_id, writer) = ctx.writer(&root)?;
         let grant = bundle.writer_grant.as_ref().and_then(|g| g.statement.as_ref()).ok_or(INVALID)?;
         if key_id != grant.signing_key_id || root_bytes(&writer)?.as_slice() != grant.device_public_key.as_slice() {
             return Err(CHANGED.into());
         }
-        ctx.open(&app)?.confirm(actor, &root, &input.command_id, &ack)?;
-        Ok(json!({"commandId": input.command_id, "state": "COMMITTED", "duplicate": duplicate,
+        ctx.open(app)?.confirm(actor, &root, command_id, &ack)?;
+        Ok(json!({"commandId": command_id, "state": "COMMITTED", "duplicate": duplicate,
             "bundleB64": B64.encode(bundle.encode_to_vec()), "homeStationPeerId": ctx.session.station_peer_id()}))
     })
 }

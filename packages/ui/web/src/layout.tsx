@@ -43,9 +43,11 @@ export interface ScrollAreaProps extends HTMLAttributes<HTMLDivElement> {
   maxHeight?: number | string;
   /** Keep native scrolling; reveal the quiet scrollbar only while scrolling. */
   scrollbarVisibility?: 'native' | 'activity';
+  /** Balance reserved native scrollbar space for centered rows. */
+  gutterAlignment?: 'end' | 'symmetric';
 }
 export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function ScrollArea({
-  maxHeight, scrollbarVisibility = 'native', style, className = '', tabIndex,
+  maxHeight, scrollbarVisibility = 'native', gutterAlignment = 'end', style, className = '', tabIndex,
   onScroll, onWheel, onKeyDown, onPointerDown, onPointerMove, onTouchMove, ...props
 }, ref) {
   const viewport = useRef<HTMLDivElement | null>(null);
@@ -88,6 +90,7 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
   }, [scrollbarVisibility]);
   return <div {...props} ref={attachViewport} className={`pt-scrollarea ${className}`}
     data-scrollbar-visibility={scrollbarVisibility}
+    data-scrollbar-gutter={gutterAlignment}
     tabIndex={tabIndex ?? (scrollbarVisibility === 'activity' ? 0 : undefined)}
     onWheel={event => { markUserScroll(); onWheel?.(event); }}
     onKeyDown={event => {

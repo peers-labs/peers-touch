@@ -1,10 +1,13 @@
-use super::fenced_executor::ReceiptReporter;
+use client_capability_core::fenced_executor::ReceiptReporter;
+use client_capability_core::command::{
+    sign_command, validate_command_response, validate_lease, validate_receipt_response,
+};
 use crate::application::station_runtime::client::{
     StationClient, StationClientError, StationClientErrorKind,
 };
 use crate::model::agent::{
     ClientCapabilityAdvertisement, ClientCapabilityCommandDomain, ClientCapabilityCommandErrorCode,
-    ClientCapabilityCommandProof, ClientCapabilityCommandSigningPayload,
+    ClientCapabilityCommandProof,
     ClientCapabilityExecutionState, ClientCapabilityLease, ClientCapabilityLeaseRevokeReason,
     ClientCapabilityReceipt, ClientResourceRef, DeclareClientResourceGrantsRequest,
     DeclareClientResourceGrantsResponse, PullClientCapabilityRequestsRequest,
@@ -17,7 +20,6 @@ use crate::model::agent::{
     SubmitClientCapabilityRecoveryReceiptResponse,
 };
 use prost::Message;
-use rand::RngCore;
 use reqwest::Method;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -505,26 +507,8 @@ impl<'a> CapabilityStationTransport<'a> {
         body: &M,
     ) -> Result<ClientCapabilityCommandProof, String> {
         use ed25519_dalek::Signer;
-        let mut nonce = vec![0u8; 32];
-        rand::rngs::OsRng.fill_bytes(&mut nonce);
-        let issued_at = now_timestamp();
-        let payload = ClientCapabilityCommandSigningPayload {
-            domain: domain as i32,
-            actor_ptid: self.actor_ptid.to_string(),
-            device_id: self.device_id.to_string(),
-            command_id: format!("capability_command_{}", ulid::Ulid::new()),
-            body_hash: Sha256::digest(body.encode_to_vec()).to_vec(),
-            nonce: nonce.clone(),
-            issued_at: Some(issued_at.clone()),
-        };
-        let signature = self.signing_key.sign(&payload.encode_to_vec());
-        Ok(ClientCapabilityCommandProof {
-            command_id: payload.command_id.clone(),
-            device_signing_key_id: self.signing_key_id.to_string(),
-            nonce,
-            issued_at: Some(issued_at),
-            signature: signature.to_bytes().to_vec(),
-        })
+        sign_command(self.actor_ptid, self.device_id, self.signing_key_id, domain, body,
+            |bytes| self.signing_key.sign(bytes).to_bytes().to_vec())
     }
 }
 
@@ -625,27 +609,6 @@ fn request_without_receipt_proof(
     canonical
 }
 
-fn validate_receipt_response(
-    response: SubmitClientCapabilityReceiptResponse,
-) -> Result<SubmitClientCapabilityReceiptResponse, String> {
-    if response.command_error_code != 0 || response.error_code != 0 || !response.accepted {
-        return Err(format!(
-            "Station rejected client capability receipt: command_error={}, receipt_error={}",
-            response.command_error_code, response.error_code
-        ));
-    }
-    Ok(response)
-}
-
-fn validate_command_response(error_code: i32, operation: &str) -> Result<(), String> {
-    if error_code != 0 {
-        return Err(format!(
-            "Station rejected {operation} with command error {error_code}"
-        ));
-    }
-    Ok(())
-}
-
 fn negative_control_station_fact(
     result: Result<PullClientCapabilityRequestsResponse, StationClientError>,
     request_hash: Option<String>,
@@ -702,35 +665,6 @@ fn station_error_kind_name(value: &StationClientErrorKind) -> &'static str {
         StationClientErrorKind::StaleRoute => "staleRoute",
         StationClientErrorKind::NoRoute => "noRoute",
         StationClientErrorKind::RoutePolicyConflict => "routePolicyConflict",
-    }
-}
-
-fn validate_lease(
-    lease: ClientCapabilityLease,
-    actor_ptid: &str,
-    device_id: &str,
-) -> Result<ClientCapabilityLease, String> {
-    if lease.ptid != actor_ptid
-        || lease.device_id != device_id
-        || lease.capability_session_id.trim().is_empty()
-        || lease.lease_id.trim().is_empty()
-        || lease.lease_revision == 0
-        || lease.capability_set_hash.trim().is_empty()
-        || lease.device_signing_key_id.trim().is_empty()
-        || lease.expires_at.is_none()
-    {
-        return Err("CLIENT_CAPABILITY_LEASE_RESPONSE_MISMATCH".to_string());
-    }
-    Ok(lease)
-}
-
-fn now_timestamp() -> prost_types::Timestamp {
-    let duration = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    prost_types::Timestamp {
-        seconds: duration.as_secs().min(i64::MAX as u64) as i64,
-        nanos: duration.subsec_nanos() as i32,
     }
 }
 

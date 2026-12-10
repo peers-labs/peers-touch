@@ -122,6 +122,7 @@ const glass = {
     surfaceModal: 'rgba(255,255,255,0.94)',
     // Secondary card one tonal step deeper (nav wells, nested panels).
     surfaceAlt: 'rgba(255,255,255,0.54)',
+    readingHeader: 'color-mix(in srgb, var(--pt-canvas) 54%, transparent)',
     // Subtle fill inside a glass card (segmented tracks, presses).
     tile: 'rgba(255,255,255,0.52)',
     border: 'rgba(22,26,24,0.09)',
@@ -133,6 +134,7 @@ const glass = {
     surface: 'rgba(33,37,36,0.66)',
     surfaceModal: 'rgba(40,44,43,0.94)',
     surfaceAlt: 'rgba(28,32,31,0.60)',
+    readingHeader: 'color-mix(in srgb, var(--pt-canvas) 60%, transparent)',
     tile: 'rgba(40,44,43,0.55)',
     border: 'rgba(255,255,255,0.10)',
     topLight: 'rgba(255,255,255,0.06)',
@@ -169,6 +171,7 @@ export function northStarVariables(
   // Modal surface frosts under glass, but stays fully opaque in flat mode.
   vars['--pt-glass-surface-modal'] = material === 'glass' ? g.surfaceModal : palette.raised;
   vars['--pt-glass-surface-alt'] = g.surfaceAlt;
+  vars['--pt-mobile-reading-header'] = g.readingHeader;
   vars['--pt-glass-tile'] = g.tile;
   vars['--pt-glass-border'] = g.border;
   vars['--pt-glass-top-light'] = g.topLight;

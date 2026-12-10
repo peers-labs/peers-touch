@@ -25,7 +25,8 @@ const report = {};
 async function sampleFrames(root, duration) {
   return root.evaluate((el, duration) => new Promise(resolve => {
     const start = performance.now(), frames = [];
-    const content = { chats: '.ma-conv-item', moments: '.ma-moment', settings: '[data-me-profile]' };
+    const content = { chats: '[data-conversation-row]', moments: '.ma-moment',
+      agent: '[data-conversation-row]', settings: '[data-me-profile]' };
     function capture() {
       const tab = el.dataset.tab;
       const page = el.querySelector(`[data-ma-page="${tab}"]`);
@@ -133,11 +134,12 @@ try {
   const switching = sampleFrames(root, 1000);
   await page.waitForTimeout(70);
   await tab(frame, '动态').tap();
+  await tab(frame, 'Agent').tap();
   await tab(frame, '我的').tap();
   await tab(frame, '动态').tap();
   const frames = await switching;
   assertFrames(frames);
-  assert.deepEqual([...new Set(frames.map(frame => frame.tab))].sort(), ['chats', 'moments', 'settings']);
+  assert.deepEqual([...new Set(frames.map(frame => frame.tab))].sort(), ['agent', 'chats', 'moments', 'settings']);
 
   // Chromium touch input, not a synthetic JavaScript click or tab dispatch.
   const touch = await page.context().newCDPSession(page);
@@ -151,13 +153,14 @@ try {
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const gestureFrames = await gesture;
   assertFrames(gestureFrames);
-  assert.equal(gestureFrames.at(-1).tab, 'settings');
+  assert.equal(gestureFrames.at(-1).tab, 'agent');
+  await tab(frame, '我的').tap();
 
   const slot = primary.locator('[data-hero-cover]');
   const empty = await cover(slot);
   assert.deepEqual(empty.outline, empty.bounds);
   assert.equal(empty.outlineStyle, 'dashed');
-  assert.ok(Math.abs(empty.bounds[3] - empty.bounds[2] / 2) <= 1);
+  assert.ok(Math.abs(empty.bounds[3] - Math.min(248, Math.max(174, empty.bounds[2] / 2))) <= 1);
   assert.equal(empty.bounds[1], empty.statusTop);
   assert.ok(empty.nameGap >= 8);
   assert.deepEqual(empty.avatarSplit, [34, 34]);
@@ -182,7 +185,7 @@ try {
 
   const coverUrl = new URL(portal);
   coverUrl.searchParams.set('scenario', 'me-cover');
-  const pullPage = await browser.newPage({ viewport: { width: 554, height: 1000 }, hasTouch: true });
+  const pullPage = await browser.newPage({ viewport: { width: 554, height: 700 }, hasTouch: true });
   const pullErrors = [];
   pullPage.on('pageerror', error => pullErrors.push(error.message));
   await pullPage.goto(coverUrl.href, { waitUntil: 'networkidle' });
@@ -213,6 +216,7 @@ try {
   ), home.bounds[3]);
   assert.deepEqual((await cover(photo)).bounds, home.bounds, 'release returns to the resting geometry');
 
+  assert.ok(await scrollPage.evaluate(el => el.scrollHeight > el.clientHeight), 'ordinary-scroll probe must overflow');
   await scrollPage.evaluate(el => { el.scrollTop = 220; });
   await pullPage.waitForFunction(() => document.querySelector('.ma-me').hasAttribute('data-cover-scrolled'));
   const scrolled = await scrollPage.evaluate(el => el.scrollTop);

@@ -1,0 +1,42 @@
+{
+  "id": "mobile-agent-directory",
+  "status": "active",
+  "initial_proof_status": "UNPROVEN",
+  "product_area": "mobile",
+  "owners": [
+    "apps/mobile/src/acceptance/agentActions.ts",
+    "apps/mobile/src/features/agent/**",
+    "apps/mobile/src/runtimes/agentDirectory.ts",
+    "tooling/acceptance/gates/agent/mobile_directory_native.py",
+    "tooling/acceptance/gates/agent/mobile_agent_journey.py"
+  ],
+  "truth_sources": [
+    "Original Station Agent and Conversation owners",
+    "Mobile session-scoped encrypted draft and original navigation owner"
+  ],
+  "visible_surfaces": [
+    {"type": "mobile-native", "route": "Agent directory and empty conversation on installed iOS and Android"},
+    {"type": "station-readback", "surface": "Same original Agent and Conversation IDs, versions and actor ownership"}
+  ],
+  "required_gates": ["mobile-agent-directory-native-e2e"],
+  "acceptance": {
+    "product_assertions": ["MA-A01 subset V01/V02", "MA-A07 navigation-draft subset", "MA-A10 first-login and two-account subset"],
+    "visible": [
+      "Both installed platforms expose the four original primary entries and Tasks/Agents",
+      "Canceling new Task creates no Conversation",
+      "Choosing Peer creates one empty original Conversation and no model response",
+      "Return and reopen preserve the unsent draft",
+      "Independent Agent creation returns to Agents and does not create a Conversation",
+      "Each account receives its own builtin Peer and cannot read the other account's private Peer"
+    ],
+    "service": [
+      "Native displayed identities match original Station Agent/Conversation readback"
+    ]
+  },
+  "negative": [
+    "Harness reads support real clicks and native text input; they cannot substitute for them",
+    "No timer, model mock, prototype imports, direct Store mutation or fabricated native identity",
+    "This Gate does not prove MA-A02 through MA-A11 in full",
+    "Real model, queue competition, approvals, physical OS behavior, files, extensions and native accessibility remain UNPROVEN"
+  ]
+}

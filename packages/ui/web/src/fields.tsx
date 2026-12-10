@@ -1,6 +1,6 @@
 import {
   cloneElement, forwardRef, isValidElement, useCallback, useId, useLayoutEffect, useRef, useState,
-  type HTMLAttributes, type InputHTMLAttributes, type TextareaHTMLAttributes, type ReactNode,
+  type HTMLAttributes, type InputHTMLAttributes, type TextareaHTMLAttributes, type ReactNode, type Ref,
 } from 'react';
 import type { Availability, Density, FieldValidation } from '@peers-touch/ui-contracts';
 import { disabledReason } from '@peers-touch/ui-semantics';
@@ -23,6 +23,7 @@ export function Field({ fieldId, label, description, validation, required, child
   </div>;
 }
 export interface FieldFrameProps extends HTMLAttributes<HTMLDivElement> {
+  ref?: Ref<HTMLDivElement>;
   invalid?: boolean; disabled?: boolean; children: ReactNode;
   /** A single writing dock for input, tools and submit; children use embedded framing. */
   appearance?: 'composer';
@@ -36,8 +37,8 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   leading?: ReactNode; trailing?: ReactNode; density?: Density;
   /** Search owns the shared accent focus and in-place reveal grammar. */
   appearance?: 'field' | 'search';
-  /** Inline identity editing keeps a quiet resting plane and frames focus. */
-  framing?: 'field' | 'inline-edit';
+  /** Inline editing frames on focus; navigation search separates paint and hit size. */
+  framing?: 'field' | 'inline-edit' | 'navigation';
   characterCount?: boolean;
   reveal?: boolean;
   availability?: Availability; clearable?: boolean; onClear?: () => void;
@@ -59,9 +60,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
   const inputFocus = useInputFocusPolicy();
   const countId = useId();
   const reason = disabledReason(availability), disabled = props.disabled || availability?.kind === 'disabled';
-  return <FieldFrame disabled={disabled} invalid={!!props['aria-invalid']} style={style} className={frameClassName}
-    data-appearance={appearance} data-framing={framing} data-density={density} data-reveal={reveal || undefined}>
-    {leading}<input {...props}
+  const input = <input {...props}
       aria-describedby={[props['aria-describedby'], characterCount ? countId : undefined].filter(Boolean).join(' ') || undefined}
       autoFocus={inputFocus === 'automatic' && props.autoFocus} ref={ref} className={`pt-input ${className}`} disabled={disabled}
       title={reason ?? props.title} data-density={density}
@@ -69,7 +68,11 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       onKeyDown={event => {
         onKeyDown?.(event);
         if (!event.defaultPrevented && event.key === 'Enter' && !event.nativeEvent.isComposing) onEnter?.(event);
-      }} />
+      }} />;
+  return <FieldFrame disabled={disabled} invalid={!!props['aria-invalid']} style={style} className={frameClassName}
+    data-appearance={appearance} data-framing={framing} data-density={density} data-reveal={reveal || undefined}>
+    {leading}{appearance === 'search' && framing === 'navigation'
+      ? <span className="pt-navigation-search-text">{input}</span> : input}
     {clearable && props.value !== '' && props.value !== undefined && (
       <IconButton actionId="field.clear" iconId="close" label={clearLabel} density="compact" emphasis="quiet"
         onActivate={() => onClear?.()} />)}

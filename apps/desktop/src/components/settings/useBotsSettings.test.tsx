@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { UIProvider } from '@peers-touch/ui';
 import { BotsSurface } from '@peers-touch/ui-composite/bots';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import enSettings from '../../../../../packages/locales/en/settings.json';
 import zhSettings from '../../../../../packages/locales/zh-CN/settings.json';
 
@@ -17,7 +17,6 @@ const f = vi.hoisted(() => ({
     botUploadAvatar: vi.fn(), botSetProfile: vi.fn() },
   settings: { agents: [{ id: 'helper', name: 'Helper' }], error: null as string | null, loadAgents: vi.fn() },
   session: { sessionEpoch: 1 },
-
   error: vi.fn(), success: vi.fn(),
   loadPeerProfile: vi.fn(),
 }));
@@ -26,7 +25,6 @@ vi.mock('../../store/settings', () => ({ useSettingsStore: Object.assign(
   (selector: (state: typeof f.settings) => unknown) => selector(f.settings), { getState: () => f.settings }) }));
 vi.mock('../../store/session', () => ({ useSessionStore: Object.assign(
   (selector: (state: typeof f.session) => unknown) => selector(f.session), { getState: () => f.session }) }));
-
 vi.mock('../../ui/feedback', () => ({ notifyError: f.error, notifySuccess: f.success }));
 vi.mock('../../store/socialChat', () => ({ useSocialChatStore: { getState: () => ({ loadPeerProfile: f.loadPeerProfile }) } }));
 const bot = { botPtid: 'build', name: 'Build', publishingId: 'program/build', state: 2, rateLimitPerMinute: 60 };
@@ -58,7 +56,6 @@ beforeEach(async () => {
   await i18n.init({ lng: 'en', fallbackLng: 'en', ns: ['settings'], defaultNS: 'settings',
     keySeparator: false, resources: { en: { settings: enSettings }, 'zh-CN': { settings: zhSettings } } });
   f.session.sessionEpoch = 1; f.settings.error = null;
-
   f.api.botList.mockResolvedValue({ bots: [bot] });
   f.settings.loadAgents.mockResolvedValue({ status: 'loaded' });
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
@@ -286,5 +283,4 @@ describe('Bot owner-scoped reads and management', () => {
     expect(f.api.botSetProfile).toHaveBeenCalledTimes(1);
     expect(f.api.botList).toHaveBeenCalledTimes(1);
   });
-
 });

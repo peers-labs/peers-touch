@@ -221,7 +221,11 @@ func (s *BrowserSessionService) List(
 	ctx context.Context,
 	actorID string,
 	conversationID string,
+	sessionID ...string,
 ) ([]persistence.BrowserSession, error) {
+	if len(sessionID) > 0 && strings.TrimSpace(sessionID[0]) != "" {
+		return s.ReadSession(ctx, actorID, conversationID, sessionID[0])
+	}
 	db, err := s.getDB(ctx)
 	if err != nil {
 		return nil, err

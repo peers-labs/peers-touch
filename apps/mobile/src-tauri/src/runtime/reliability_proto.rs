@@ -15,6 +15,12 @@ pub mod peers_touch {
             }
         }
 
+        pub mod agent {
+            pub mod v1 {
+                pub use client_capability_core::proto::*;
+            }
+        }
+
         pub mod common {
             pub mod v1 {
                 include!(concat!(env!("OUT_DIR"), "/peers_touch.model.common.v1.rs"));

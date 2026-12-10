@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package peers_touch.model.agent.v1;
+
+option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model";
+
+import "domain/agent/agent.proto";
+import "google/protobuf/timestamp.proto";
+
+enum AgentSearchKind {
+  AGENT_SEARCH_KIND_UNSPECIFIED = 0;
+  AGENT_SEARCH_KIND_AGENT = 1;
+  AGENT_SEARCH_KIND_CONVERSATION = 2;
+  AGENT_SEARCH_KIND_MESSAGE = 3;
+}
+
+// The authenticated Conversation owner searches accessible Agent definitions
+// and this actor's nondeleted conversations, including archived history.
+// Messages follow the original selected branch and exclude tombstones/tools.
+message SearchAgentHistoryRequest {
+  string query = 1; // Trimmed literal substring, 1..128 Unicode characters.
+  string cursor = 2; // Opaque keyset, bound to this actor and exact query.
+  uint32 limit = 3; // Default 50, maximum 100.
+  repeated AgentSearchKind kinds = 4; // Empty selects all original kinds.
+  string conversation_id = 5; // Optional owned conversation filter, never a grant.
+}
+
+message AgentSearchHit {
+  AgentSearchKind kind = 1;
+  string agent_id = 2;
+  string agent_name = 3;
+  uint64 agent_version = 4;
+  string conversation_id = 5;
+  string conversation_title = 6;
+  string conversation_status = 7;
+  uint64 conversation_version = 8;
+  string message_id = 9;
+  string turn_id = 10;
+  int64 message_seq = 11;
+  // SHA-256 of the original message identity/content/revision. Not permission.
+  string message_revision = 12;
+  MessageRole role = 13;
+  string snippet = 14; // At most 256 Unicode characters.
+  google.protobuf.Timestamp created_at = 15;
+}
+
+message SearchAgentHistoryResponse {
+  repeated AgentSearchHit hits = 1;
+  string next_cursor = 2;
+  bool has_more = 3;
+}
+
+message ResolveAgentSearchHitRequest {
+  AgentSearchHit hit = 1;
+}
+
+// Opening rechecks current access, deletion, branch and the exact original
+// locator. A changed message returns conflict; no substituted message is issued.
+message ResolveAgentSearchHitResponse {
+  AgentSearchHit hit = 1;
+  Agent agent = 2;
+  Conversation conversation = 3;
+}

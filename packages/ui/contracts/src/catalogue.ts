@@ -252,9 +252,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "density=inline/header；默认 inline；头部工具用 header。",
       "intent=command/menu-trigger；默认 command；触发菜单不同时执行命令。",
       "emphasis=quiet/secondary；默认 quiet；频繁关键承诺用文本 Button。",
-      "Web appearance=composer；输入发送/停止消费 composer radius，其他图标动作不受影响。"
+      "Web appearance=composer；输入发送/停止消费 composer radius；compact 使用 44px 热区内的 28px 松绿发送标点，quiet 附件无常驻底板，其他图标动作不受影响。"
     ],
-    "geometryAndMotion": "glyph16/18/20 按密度；外框24/36按角色，独立44目标提案；不采用圆形按钮；fast颜色变化。",
+    "geometryAndMotion": "glyph16/18/20 按密度；外框24/36按角色；composer compact 44px热区、28px可见面、8px圆角，发送/停止使用accent/onAccent，小面积语义标点，disabled为中性；不采用圆形按钮；fast颜色变化。",
     "extremeData": "多个同行图标、长动作名称、触摸放大和无鼠标场景；仅 Tooltip 不算触摸说明。",
     "publicContractFields": "iconId/label/actionId/density/execution/availability/onActivate/optionalMenuId；Web renderer 另有 appearance=composer"
   },
@@ -374,12 +374,13 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "accessibility": "具名下载和取消可键盘/触摸；进度节流播报；原入口焦点不因更新丢失。",
     "variantAxes": [
       "mode=save/export；默认 save；生成新文件用 export。",
+      "Web appearance=inline/control；默认 inline；文件操作栏用 control，复用 quiet Button + download icon。",
       "progress=known/unknown；默认 unknown，已知总量才显示百分比。",
       "destination=browser/native；由platform能力注入，业务不传OS路径。"
     ],
     "geometryAndMotion": "Trigger按Button密度；真实Progress；不可测写盘不画100%完成动画。",
     "extremeData": "零字节、未知总量、重复文件名、过期URL、磁盘满和无保存权限。",
-    "publicContractFields": "resourceId/exportIntent/progressView/destinationCapabilities/onSave/onCancel/onRetry"
+    "publicContractFields": "resourceId/exportIntent/progressView/destinationCapabilities/onSave/onCancel/onRetry; web source/filename/label/appearance/actionId/density/availability"
   },
   {
     "id": "ui.spec.confirmaction",
@@ -507,11 +508,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "commit=explicit/blur；默认 explicit，IME期间禁止提交。",
       "validation=untouched/checking/valid/invalid；默认 untouched，与transport分离。",
       "appearance=field/search；search共享主题accent焦点，reveal仅在原位展开时淡入；normal搜索外框与同密度IconButton共用control.normal高度，内层输入不叠加表单高度。",
-      "FieldFrame.appearance=composer；一个外框包含工具、embedded TextArea和发送；唯一焦点边界。",
+      "TextField.framing=navigation 仅用于 search：28px 可见外框、至少44px真实输入命中范围；占位/输入显示同UI字体body14px/21px/400，与取消统一；原生16px输入仅缩放文字视口并补偿宽高，不缩放外框/图标/操作，不改变ref/选区/IME；替换同层tab不增厚、不改变顶部轨道。",
+      "FieldFrame.appearance=composer；一个外框包含工具、embedded TextArea和发送；唯一焦点边界。外框半径可通过--pt-composer-frame-radius消费平台令牌，按钮半径独立。",
       "TextArea.autoGrow=false/true；true由控件测量内容与宽度，minimumRows/maximumRows控制展开和滚动。",
       "TextField/TextArea.framing=inline-edit；继承文字槽的字体、对齐与高度，不应用普通表单的最小高度；静止透明，聚焦共享圆角边框与ring；长草稿在槽内滚动；characterCount在右侧保留轨、仅聚焦显示，通过aria-describedby关联maxLength计数。"
     ],
-    "geometryAndMotion": "同意图一个外框和focus ring；composer为8px圆角、6px内距，embedded输入不画第二个边框或ring，发送保留primary语义；聊天文字通过--pt-textarea-padding消费composer.inputPadding（12px 16px 8px），游标通过--pt-textarea-caret-color消费accent，其他embedded输入保留默认留白；autoGrow以实际字体/内容/宽度计算行限，上下限服从控件最小高度，超限内部滚动；comfortable embedded输入至少44px触控高度；search原位160ms ease-out淡入，焦点32% accent边框、2px 9% accent光晕，140ms cubic-bezier(.22,1,.36,1)；减弱动效关闭动画和过渡；comfortable/触控输入16px防iOS缩放；不加位移动画。",
+    "geometryAndMotion": "同意图一个外框和focus ring；composer默认8px圆角、6px内距；Mobile多行外框消费composer.mobileRadius=16px，--pt-composer-frame-radius只改变外框，不改变内部按钮。embedded输入不画第二个边框或ring，发送保留primary语义；聊天文字通过--pt-textarea-padding消费composer.inputPadding（12px 16px 8px），游标通过--pt-textarea-caret-color消费accent，其他embedded输入保留默认留白；autoGrow以实际字体/内容/宽度计算行限，上下限服从控件最小高度，超限内部滚动；comfortable embedded输入至少44px触控高度；search原位160ms ease-out淡入，焦点32% accent边框、2px 9% accent光晕，140ms cubic-bezier(.22,1,.36,1)；减弱动效关闭动画和过渡；comfortable/触控输入16px防iOS缩放；不加位移动画。",
     "extremeData": "空与0、负数/指数/小数精度、中文IME、emoji组合字符、长URL、粘贴带空格、200%字；PIN长度不写死为6。",
     "publicContractFields": "各kind独立value类型；fieldId/label/draft/validation/readOnly；number有min/max/step/precision；pin有length/alphabet；onEdit/onCommit"
   },
@@ -1177,6 +1179,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "accessibility": "单Tab入组，左右箭头/Home/End；manual Enter提交；触摸segment；reader选中模式。",
     "variantAxes": [
       "purpose=view/filter；默认 view；完整页面内容用Tabs。",
+      "appearance=control/navigation；navigation 使用 compact 可见选项和 comfortable 触控盒：28px 选中面、36px 岛、44px 触控盒；高度不随 coarse pointer 放大。",
       "activation=automatic/manual；默认 automatic仅本地轻视图。",
       "selection=single；固定，格式多选用ToggleGroup。",
       "overflow=wrap/scrollable；默认 wrap；scrollable 为单行灵动岛：永不换行、组内横滚、滚动条隐形、选中项自动入画，挤压时平级元素相对位置不变。"
@@ -1304,12 +1307,13 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "accessibility": "具名上移/下移和键盘抓取/放下；Escape取消；触摸handle有滚动阈值；reader播报位置“2/5”。",
     "variantAxes": [
       "ordering=local-draft/persisted；默认 local-draft。",
-      "activation=handle；固定，避免整行抢输入。",
-      "constraints=free/group-bound；默认 group-bound有声明。"
+      "activation=handle/long-press；默认handle，long-press用于无行内输入的移动列表，400ms静止后抓取，提前移动8px让出滚动。",
+      "constraints=free/group-bound；默认 group-bound有声明。",
+      "appearance=list/content；默认list，content将完整行的几何与反馈交给共享展示组合。"
     ],
-    "geometryAndMotion": "拖动跟手0ms，落位normal；保留行高度placeholder；焦点轮廓随itemID。",
+    "geometryAndMotion": "拖动跟手0ms，落位normal；保留行高度placeholder；抓取行显示2px松绿虚线内轮廓；content模式不叠加行内距、行间距或hover底板，由完整共享行组合控制，键盘handle与上移下移仍可达。",
     "extremeData": "零/一项、上千项、固定项、过滤排序、跨组限制和保存冲突。",
-    "publicContractFields": "Web: items/itemKey/itemLabel/renderItem/renderActions/onOrderChange/label/density(comfortable|compact)/disabledReason/labels；handle 拖动与键盘预览，完整稳定 ID 排列提交；紧凑模式保留可聚焦的具名上移/下移。原多平台提案: items/orderIds/constraints/onDraftReorder/onCommitOrder/onCancel"
+    "publicContractFields": "Web: items/itemKey/itemLabel/renderItem/renderActions/onOrderChange/label/density(comfortable|compact)/appearance(list|content)/activation(handle|long-press)/disabledReason/labels；long-press只提交本列表内落点，越界或取消恢复，动作槽位与data-reorder-ignore不触发拖动；handle保留键盘预览及具名上移/下移。提交完整稳定ID排列，owner再次校验当前分组。原多平台提案: items/orderIds/constraints/onDraftReorder/onCommitOrder/onCancel"
   },
   {
     "id": "ui.spec.upload",
@@ -3140,11 +3144,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "axis=vertical/horizontal/both；默认 vertical。",
       "ownership=page/local；默认 local。",
       "scrollbarVisibility=native/activity；默认 native，activity仅在操作时显示。",
+      "gutterAlignment=end/symmetric；默认end，symmetric在activity模式两侧预留相同滚动槽，WebKit使用auto。",
       "anchoring=browser/explicit-entity；默认 browser，消息由VirtualList明确。"
     ],
     "geometryAndMotion": "activity模式用overflow:auto，无溢出不显示；仅真实滚动显示10px透明轨道内4px中性thumb，空闲600ms隐藏绘制，悬停或聚焦不唤出，内容和命中轨道不跳动；手势0ms；padding避免最后一行被footer遮。",
     "extremeData": "无溢出、横code长行、RTL、粘底、缩放和键盘出现。",
-    "publicContractFields": "axis/label/anchorPolicy/scrollPositionPort/edgeHints/scrollbarVisibility"
+    "publicContractFields": "axis/label/anchorPolicy/scrollPositionPort/edgeHints/scrollbarVisibility/gutterAlignment"
   },
   {
     "id": "ui.spec.card",
@@ -3803,9 +3808,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "modality=nonmodal；默认固定，modal任务用Dialog。",
       "dismiss=outside/explicit/dirty-aware；默认 outside，dirty-aware保草稿。"
     ],
-    "geometryAndMotion": "稳定anchor collision，normal入出<=4px提案；right-bottom/left-bottom对齐定位表面底边；positionAnchor尺寸、滚动与入场动画由renderer跟随，窄窗口约束可见边界；单scope只一个同组popover；不重复叠影。",
+    "geometryAndMotion": "触发anchor与positionAnchor分离；gap默认4px，Mobile附件距＋按钮上边8px；glass只透明容器；稳定anchor collision，normal入出<=4px提案；right-bottom/left-bottom对齐定位表面底边；positionAnchor尺寸、滚动与入场动画由renderer跟随，窄窗口约束可见边界；单scope只一个同组popover；不重复叠影。",
     "extremeData": "anchor移动/卸载、文本放大、窗口边、多层popover、input dirty。",
-    "publicContractFields": "popoverId/groupId/anchor/open/purpose/dismissPolicy/focusPolicy/onRequestClose；Web positionAnchor只负责定位，trigger保留关闭与焦点语义"
+    "publicContractFields": "popoverId/groupId/anchor/open/purpose/dismissPolicy/focusPolicy/onRequestClose；Web appearance=raised/glass, positionAnchor, gap；positionAnchor只负责定位，trigger保留关闭与焦点语义"
   },
   {
     "id": "ui.spec.tooltip",
@@ -3937,10 +3942,12 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "owner": "Client Platform / UI System",
     "specRef": "docs/architecture/platform/client/ui-system/specs/overlay.md#ui.spec.floatingsheet",
     "exports": [
-      "Sheet"
+      "Sheet",
+      "BottomSheet"
     ],
     "implementationRefs": [
-      "packages/ui/web/src/advanced-layout.tsx"
+      "packages/ui/web/src/advanced-layout.tsx",
+      "packages/ui/web/src/overlays.tsx"
     ],
     "specimenRef": "packages/prototypes/shared/ui-system/PrimitiveSpecimens.tsx#floatingsheet",
     "platformSupport": [
@@ -3967,9 +3974,9 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
       "modality=modal/nonmodal；默认 modal选择任务。",
       "dismiss=gesture/explicit/dirty-aware；默认 dirty-aware。"
     ],
-    "geometryAndMotion": "safe-area/insets与键盘；拖0ms，release normal；reduced保直接交互无装饰位移。",
+    "geometryAndMotion": "safe-area/insets与键盘；Web body伸缩滚动，footer独立固定且不收缩；拖0ms，release normal；reduced保直接交互无装饰位移。",
     "extremeData": "短/超长、软键盘、手势与内部scroll冲突、屏幕旋转和200%字。",
-    "publicContractFields": "sheetId/heightPolicy/modality/dismissPolicy/insets/taskView/onRequestClose"
+    "publicContractFields": "sheetId/heightPolicy/modality/dismissPolicy/insets/taskView/onRequestClose/footer (web fixed task actions outside body)/returnFocus (web deliberate task destination; null restores source)"
   },
   {
     "id": "ui.spec.floatingpanel",
@@ -4868,8 +4875,10 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     "category": "domain",
     "owner": "Client Platform / UI System",
     "specRef": "docs/architecture/platform/client/ui-system/specs/domain.md#ui.spec.conversationitem",
-    "exports": [],
+    "exports": ["ConversationListViewport", "ConversationList", "ConversationRow", "ConversationListProps", "ConversationRowProps"],
     "implementationRefs": [
+      "packages/ui/composite/src/conversation-list/ConversationList.tsx",
+      "packages/ui/composite/src/conversation-list/conversation-list.css",
       "apps/mobile/src/components/MobileShell.tsx"
     ],
     "specimenRef": "packages/prototypes/shared/ui-system/DomainSpecimens.tsx#conversationitem",
@@ -4899,7 +4908,7 @@ export const capabilityCatalogue: readonly CapabilityRecord[] = [
     ],
     "geometryAndMotion": "共享title/preview/time/count/action轨；time不挤断title；emoji/附件摘要可读。",
     "extremeData": "超长名、草稿与新消息并存、巨大未读、隐藏敏感预览、会话移除。",
-    "publicContractFields": "conversationId/conversationView/draftSummary/unreadView/actions/openDestination"
+    "publicContractFields": "Web presentation: items/itemKey/row/label/empty/reorder(onOrderChange,labels,disabledReason); row: actionId/title/avatar/preview/metadata/time/detail/actions/pinned/muted/availability/onOpen. Domain proposal: conversationId/conversationView/draftSummary/unreadView/actions/openDestination"
   },
   {
     "id": "ui.spec.messagebubble",

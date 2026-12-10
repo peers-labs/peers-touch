@@ -1,0 +1,39 @@
+---
+import Base from '../../../layouts/Base.astro';
+import HelpDocs from '../../../components/HelpDocs.astro';
+import {
+  getDict,
+  localePath,
+  isLocale,
+  DEFAULT_LOCALE,
+  LOCALES,
+  type Locale,
+} from '../../../i18n';
+
+// A static page exists only for modules present in the docs dictionary.
+// Capabilities are chapters inside a module, not separate routes.
+export function getStaticPaths() {
+  return LOCALES.flatMap((lang) =>
+    Object.keys(getDict(lang).docs.modules).map((id) => ({
+      params: { lang, module: id },
+    })),
+  );
+}
+
+const { lang, module } = Astro.params;
+const locale: Locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
+const t = getDict(locale);
+
+const moduleHref = (id: string) =>
+  id ? localePath(locale, `docs/${id}`) : localePath(locale, 'docs');
+---
+
+<Base locale={locale} page="docs" currentPath={Astro.url.pathname}>
+  <HelpDocs
+    locale={locale}
+    mode="module"
+    docs={t.docs}
+    moduleId={module}
+    moduleHref={moduleHref}
+  />
+</Base>

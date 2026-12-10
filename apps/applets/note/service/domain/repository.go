@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/peers-labs/peers-touch/apps/applets/note/service/model"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -28,8 +29,9 @@ type SearchQuery struct {
 }
 
 type UpdatePatch struct {
-	Title   *string
-	Content *string
+	Title            *string
+	Content          *string
+	ObservedRevision *uint64
 }
 
 type Page struct {
@@ -43,7 +45,9 @@ type Repository interface {
 	Get(ctx context.Context, ownerPtid string, noteID string, includeDeleted bool) (*model.Note, error)
 	List(ctx context.Context, query ListQuery) (Page, error)
 	Update(ctx context.Context, ownerPtid string, noteID string, patch UpdatePatch) (*model.Note, error)
-	Delete(ctx context.Context, ownerPtid string, noteID string) (bool, error)
-	Restore(ctx context.Context, ownerPtid string, noteID string) (*model.Note, error)
+	Delete(ctx context.Context, ownerPtid string, noteID string, observedRevision *uint64) (*model.Note, error)
+	Restore(ctx context.Context, ownerPtid string, noteID string, observedRevision *uint64) (*model.Note, error)
 	Search(ctx context.Context, query SearchQuery) (Page, error)
+	// The resource transaction owns both its mutation and immutable command result.
+	RunCommand(ctx context.Context, ownerPtid, key string, input, output proto.Message, apply func(Repository) error) error
 }

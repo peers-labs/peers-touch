@@ -29,6 +29,7 @@ import {
   readReliabilityRuntimeStatus,
   reliabilityCommandRecoveryActions,
   registerDraftRestorationConsumer,
+  registerAgentCommandRecovery,
   registerReliabilityReconciliationWake,
   restoreReliabilityDrafts,
   type CommandProjection,
@@ -71,6 +72,31 @@ describe('commandRuntime draft recovery', () => {
         targetId: 'live-consumer',
       },
     });
+  });
+
+  it('restores Agent envelopes through their own surface without classifying them as Moments', async () => {
+    const draft = create(MobileDraftEnvelopeV2Schema, {
+      schemaRevision: 2, stationPeerId: 'station-a', actorPtid: 'ptid:alice',
+      surfaceKind: MobileDraftSurfaceKind.AGENT_COMPOSER, targetId: 'agent-conversation',
+      updatedAt: timestampFromMs(1_800_000_000_000),
+      payload: { case: 'agent', value: {
+        requestSnapshot: { conversationId: 'agent-conversation', agentId: 'original-agent', userInput: '保留草稿' },
+        pendingCommandId: 'original-submit',
+        pendingRequest: { conversationId: 'agent-conversation', agentId: 'original-agent', userInput: '已发送请求', clientIdempotencyKey: 'original-submit' },
+      } },
+    });
+    const bytes = Array.from(toBinary(MobileDraftEnvelopeV2Schema, draft));
+    invokeMock.mockResolvedValueOnce([bytes]).mockResolvedValueOnce(bytes);
+    const drafts = await getDraftRestorationPort().list('station-a', 'ptid:alice');
+    expect(drafts[0]).toMatchObject({ kind: 'agent', surfaceKind: 'agent' });
+    await restoreReliabilityDrafts(drafts);
+    const consumer = vi.fn();
+    const unregister = registerDraftRestorationConsumer('station-a', 'ptid:alice',
+      MobileDraftSurfaceKind.AGENT_COMPOSER, 'agent-conversation', consumer);
+    expect(consumer).toHaveBeenCalledWith(draft);
+    expect(draftsRequiringRestoreDecision(drafts)).toEqual([]);
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['draft_list', 'draft_load']);
+    unregister();
   });
 
   it('delivers a restored draft when its non-alive composer mounts later', async () => {
@@ -655,6 +681,28 @@ describe('commandRuntime draft recovery', () => {
       'reliability_acknowledge_projection',
     ]);
   });
+
+  it('does not let Social projection acknowledgement consume Agent checkpoints', async () => {
+    invokeMock.mockResolvedValueOnce([{
+      commandId: 'agent-original', payloadCase: 'agent', payloadSha256: [1],
+      authoritativeLookupBytes: [2], createdAtMs: 1,
+    }]);
+    const apply = vi.fn(async () => undefined);
+    await expect(applyReliabilityProjectionCheckpoints('station-a', 'ptid:alice', 7, apply)).resolves.toBe(0);
+    expect(apply).not.toHaveBeenCalled();
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['reliability_list_projection_checkpoints']);
+  });
+
+  it('routes Agent recovery to its live original consumer without Social dispatch', async () => {
+    const recovery = vi.fn(async () => undefined);
+    const unregister = registerAgentCommandRecovery(recovery);
+    const unresolved = commandProjection(MobileDurableCommandState.UNRESOLVED);
+    unresolved.envelope.payload = { case: 'agent', value: {} };
+    await applyReliabilityCommandRecoveryAction('reconcile', [unresolved]);
+    expect(recovery).toHaveBeenCalledOnce();
+    expect(invokeMock).not.toHaveBeenCalled();
+    unregister();
+  });
 });
 
 function momentDraft(targetId = 'compose') {
@@ -717,6 +765,7 @@ function commandProjection(state: MobileDurableCommandState): CommandProjection 
       stationPeerId: 'station-a',
       actorPtid: 'ptid:alice',
       state,
+      payload: { case: 'friendRequest', value: {} },
     },
   } as CommandProjection;
 }

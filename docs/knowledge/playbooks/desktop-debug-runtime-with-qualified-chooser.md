@@ -85,6 +85,15 @@ installer, signing, or package-only validation.
    and can deliver a trusted click to the wrong element. Verify auth-to-ready
    and reload/reentry through the original native Journey, alongside the
    window-sizing and native screen-bounds regression tests.
+   Linux slot setup must not resize or position an unmapped GTK frame. The
+   original scheduled-wake run reported a GTK nonpositive-size assertion and
+   later content origin `(541, -60)`, placing its top control above the screen.
+   Record slot metadata before visibility; apply the original horizontal
+   anchor after GTK configures its frame and wait for native placement within
+   the original 350 ms configure budget before starting surface motion.
+   Preserve the observed vertical center and apply the slot once. Run the
+   unconfigured-frame and slot regressions plus the same Native Journey;
+   the X11 offscreen-input refusal must remain intact.
 7. Release only owned processes, staging directories, storage and leases.
    Diagnose cleanup failure before further dispatch.
    The local Linux development binding owns its Xvfb display, window manager,

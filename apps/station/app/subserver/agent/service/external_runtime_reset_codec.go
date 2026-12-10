@@ -12,7 +12,6 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func externalRuntimeResetPayloadHash(
@@ -42,7 +41,7 @@ func encodeExternalRuntimeResetResult(
 	result *ExternalRuntimeResetResult,
 ) (string, error) {
 	response := &model.ResetConversationRuntimeResponse{
-		Conversation:               externalRuntimeConversationToProto(result.Conversation),
+		Conversation:               ConversationToProto(result.Conversation),
 		ClosedExternalSessionEpoch: result.ClosedEpoch,
 	}
 	encoded, err := protojson.Marshal(response)
@@ -70,42 +69,6 @@ func decodeExternalRuntimeResetResult(
 	}, nil
 }
 
-func externalRuntimeConversationToProto(
-	conversation *domain.Conversation,
-) *model.Conversation {
-	if conversation == nil {
-		return nil
-	}
-	result := &model.Conversation{
-		ConversationId:        conversation.ConversationID,
-		AgentId:               conversation.AgentID,
-		ActorPtid:             conversation.ActorPTID,
-		Title:                 conversation.Title,
-		Description:           conversation.Description,
-		ProviderId:            conversation.ProviderID,
-		ModelName:             conversation.ModelName,
-		Status:                string(conversation.Status),
-		ParentId:              conversation.ParentID,
-		Meta:                  conversation.Meta,
-		ActiveBranchMessageId: conversation.ActiveBranchMessageID,
-		QueuedTurnCount:       conversation.QueuedTurnCount,
-		Version:               conversation.Version,
-		CreatedAt:             timestamppb.New(conversation.CreatedAt),
-		UpdatedAt:             timestamppb.New(conversation.UpdatedAt),
-	}
-	if conversation.RuntimeBinding != nil {
-		result.RuntimeBinding = proto.Clone(
-			conversation.RuntimeBinding,
-		).(*model.ConversationRuntimeBinding)
-	}
-	if conversation.ExecutionSelection != nil {
-		result.ExecutionSelection = proto.Clone(
-			conversation.ExecutionSelection,
-		).(*model.ExecutionSelection)
-	}
-	return result
-}
-
 func externalRuntimeConversationFromProto(
 	conversation *model.Conversation,
 ) *domain.Conversation {
@@ -116,6 +79,7 @@ func externalRuntimeConversationFromProto(
 		ConversationID:        conversation.GetConversationId(),
 		AgentID:               conversation.GetAgentId(),
 		ActorPTID:             conversation.GetActorPtid(),
+		TaskID:                conversation.GetTaskId(),
 		Title:                 conversation.GetTitle(),
 		Description:           conversation.GetDescription(),
 		ProviderID:            conversation.GetProviderId(),
@@ -126,6 +90,7 @@ func externalRuntimeConversationFromProto(
 		ActiveBranchMessageID: conversation.GetActiveBranchMessageId(),
 		QueuedTurnCount:       conversation.GetQueuedTurnCount(),
 		Version:               conversation.GetVersion(),
+		ConfigJSON:            []byte(conversation.GetConfigJson()),
 	}
 	if conversation.GetRuntimeBinding() != nil {
 		result.RuntimeBinding = proto.Clone(

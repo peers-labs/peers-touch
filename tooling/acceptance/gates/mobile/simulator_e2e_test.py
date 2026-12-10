@@ -884,6 +884,26 @@ class SimulatorSeamContractTests(unittest.TestCase):
 
 
 class SimulatorAppiumCapabilityTests(unittest.TestCase):
+    def test_clear_uses_the_original_field_command_and_rejects_empty_or_unscoped_refs(self) -> None:
+        transport = FakeAppiumTransport("owned-ios")
+        session = SimulatorAppiumSession(
+            transport, client_id="sim-ios", platform="ios", automation_name="XCUITest",
+            device=SimulatorDeviceTarget("ios", "owned-simulator", "ios-simulator"),
+            build=SimulatorBuildTarget("ios", Path("/tmp/mobile.app"), "com.peers.touch.mobile"),
+            callback_scheme="peers-touch", ports={"wda-local": 8101, "mjpeg": 9101},
+        )
+        with self.assertRaises(DriverError):
+            session.clear_element("field")
+        self.assertEqual(transport.requests, [])
+        session.session_id = "owned-ios"
+        with self.assertRaises(DriverError):
+            session.clear_element("")
+        self.assertEqual(transport.requests, [])
+        session.clear_element("field/other")
+        self.assertEqual(transport.requests, [
+            ("POST", "/session/owned-ios/element/field%2Fother/clear", {}),
+        ])
+
     def test_native_output_is_launched_and_retained_before_teardown(self) -> None:
         for capture_fails in (False, True):
             with self.subTest(capture_fails=capture_fails):

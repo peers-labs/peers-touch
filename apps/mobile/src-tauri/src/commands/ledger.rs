@@ -69,6 +69,7 @@ pub struct ReliabilityCheckpointProjection {
     pub payload_sha256: Vec<u8>,
     pub authoritative_lookup_bytes: Vec<u8>,
     pub created_at_ms: i64,
+    pub payload_case: &'static str,
 }
 
 #[cfg(feature = "acceptance-harness")]
@@ -156,17 +157,23 @@ pub fn reliability_rebind_generation(
 }
 
 #[tauri::command]
-pub fn reliability_suspend(
+pub fn reliability_suspend<R: Runtime>(
+    app: AppHandle<R>,
     runtime: State<'_, ReliabilityRuntime>,
 ) -> MobileResult<ReliabilityRuntimeStatus> {
+    app.state::<crate::runtime::agent_capability::MobileAgentCapabilityRuntime>()
+        .fence().map_err(MobileError::reliability)?;
     runtime.suspend_scope().map_err(map_reliability_error)
 }
 
 #[tauri::command]
-pub fn reliability_prepare_scope_exit(
+pub fn reliability_prepare_scope_exit<R: Runtime>(
+    app: AppHandle<R>,
     runtime: State<'_, ReliabilityRuntime>,
     input: ReliabilityRebindInput,
 ) -> MobileResult<ReliabilityRuntimeStatus> {
+    app.state::<crate::runtime::agent_capability::MobileAgentCapabilityRuntime>()
+        .fence().map_err(MobileError::reliability)?;
     runtime
         .prepare_scope_exit(
             &input.station_peer_id,
@@ -191,8 +198,8 @@ pub fn reliability_open_admission(
 }
 
 #[tauri::command]
-pub fn reliability_close_scope(
-    runtime: State<'_, ReliabilityRuntime>,
+pub async fn reliability_close_scope<R: Runtime>(
+    app: AppHandle<R>,
     input: ReliabilityCloseInput,
 ) -> MobileResult<ReliabilityScopeCloseResult> {
     let disposition = match input.draft_disposition.as_str() {
@@ -204,9 +211,14 @@ pub fn reliability_close_scope(
             ))
         }
     };
-    runtime
-        .close_scope(disposition)
-        .map_err(map_reliability_error)
+    app.state::<crate::runtime::agent_capability::MobileAgentCapabilityRuntime>()
+        .fence().map_err(MobileError::reliability)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::runtime::agent_capability::MobileAgentCapabilityRuntime>()
+            .stop(client_capability_core::proto::ClientCapabilityLeaseRevokeReason::WorkerShutdown)
+            .map_err(MobileError::reliability)?;
+        app.state::<ReliabilityRuntime>().close_scope(disposition).map_err(map_reliability_error)
+    }).await.map_err(|_| MobileError::reliability("CLIENT_CAPABILITY_WORKER_DRAIN_FAILED"))?
 }
 
 #[tauri::command]
@@ -249,10 +261,8 @@ pub fn reliability_apply_legacy_disposition<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn reliability_reset_all<R: Runtime>(
+pub async fn reliability_reset_all<R: Runtime>(
     app: AppHandle<R>,
-    storage: State<'_, SecureStorage>,
-    runtime: State<'_, ReliabilityRuntime>,
     input: ReliabilityResetInput,
 ) -> MobileResult<crate::runtime::reliability::LogicalCleanupResult> {
     if input.confirmation != "reset-all-local-reliability-data" {
@@ -260,12 +270,18 @@ pub fn reliability_reset_all<R: Runtime>(
             "whole-app reliability reset requires explicit confirmation",
         ));
     }
-    ReliabilityReset::reset_all(
-        &reliability_root(&app)?,
-        &ReliabilityKeyVault::new(&storage),
-        runtime.inner(),
-    )
-    .map_err(map_reliability_error)
+    app.state::<crate::runtime::agent_capability::MobileAgentCapabilityRuntime>()
+        .fence().map_err(MobileError::reliability)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::runtime::agent_capability::MobileAgentCapabilityRuntime>()
+            .stop(client_capability_core::proto::ClientCapabilityLeaseRevokeReason::WorkerShutdown)
+            .map_err(MobileError::reliability)?;
+        ReliabilityReset::reset_all(
+            &reliability_root(&app)?,
+            &ReliabilityKeyVault::new(&app.state::<SecureStorage>()),
+            app.state::<ReliabilityRuntime>().inner(),
+        ).map_err(map_reliability_error)
+    }).await.map_err(|_| MobileError::reliability("CLIENT_CAPABILITY_WORKER_DRAIN_FAILED"))?
 }
 
 #[tauri::command]
@@ -311,6 +327,13 @@ pub fn reliability_list_projection_checkpoints(
             checkpoints
                 .into_iter()
                 .map(|checkpoint| ReliabilityCheckpointProjection {
+                    payload_case: if checkpoint.agent_lookup.is_some() {
+                        "agent"
+                    } else if checkpoint.social_relationship_lookup.is_some() {
+                        "socialRelationship"
+                    } else {
+                        "friendRequest"
+                    },
                     command_id: checkpoint.command_id,
                     payload_sha256: checkpoint.payload_sha256,
                     authoritative_lookup_bytes: checkpoint.exact_lookup_bytes,

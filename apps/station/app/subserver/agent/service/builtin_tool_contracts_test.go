@@ -129,6 +129,111 @@ func TestBuiltinShellBindingExposesEveryOriginalProcessMethod(t *testing.T) {
 	}
 }
 
+func TestBuiltinOriginalNoteAndFileMutationsRequireManualApproval(t *testing.T) {
+	registry := NewToolRegistryService(nil, nil)
+	for _, group := range []struct {
+		names  []string
+		policy model.CapabilityApprovalPolicy
+	}{
+		{[]string{"platform_file_rename", "platform_file_visibility", "platform_file_delete", "platform_file_restore",
+			"applet_note_create", "applet_note_update", "applet_note_delete", "applet_note_restore"},
+			model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL},
+		{[]string{"platform_file_list", "platform_file_get", "platform_file_read",
+			"applet_note_get", "applet_note_list", "applet_note_search"},
+			model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_AUTO},
+	} {
+		for _, name := range group.names {
+			definition := registry.Definitions([]string{name})[0]
+			manifest := capabilityToolManifestSeed(definition).manifest
+			if manifest.DefaultApprovalPolicy != group.policy ||
+				manifest.SourceKind != model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_BUILTIN_TOOL ||
+				manifest.ExecutionOwner != model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_STATION {
+				t.Fatalf("%s lost its original execution owner or required approval: %+v", name, manifest)
+			}
+		}
+	}
+}
+
+func TestBuiltinCameraRetainsNativeBindingAndManualApproval(t *testing.T) {
+	registry := NewToolRegistryService(nil, nil)
+	definition := registry.Definitions([]string{"local_camera_capture"})[0]
+	manifest := capabilityToolManifestSeed(definition).manifest
+	if manifest.CapabilityId != "camera.capture" || manifest.Version != "1" ||
+		manifest.SourceKind != model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE ||
+		manifest.ExecutionOwner != model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY ||
+		manifest.DefaultApprovalPolicy != model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL {
+		t.Fatal("camera acquired another execution owner or bypassed approval")
+	}
+	set := &AuthorizedCapabilitySet{byCapability: map[string]AuthorizedCapability{}}
+	if _, ok := set.Tool("local_camera_capture"); ok {
+		t.Fatal("camera definition became an authorized binding")
+	}
+	set.byCapability[authorizedCapabilityKey(manifest.CapabilityId, manifest.Version)] =
+		AuthorizedCapability{Manifest: manifest}
+	if capability, ok := set.Tool("local_camera_capture"); !ok || !proto.Equal(capability.Manifest, manifest) {
+		t.Fatal("camera did not resolve its original exact-version binding")
+	}
+	if _, ok := set.Tool("local_clipboard_read"); ok {
+		t.Fatal("camera binding granted clipboard access")
+	}
+}
+
+func TestBuiltinShareRetainsNativeBindingAndManualApproval(t *testing.T) {
+	registry := NewToolRegistryService(nil, nil)
+	definition := registry.Definitions([]string{"local_artifact_share"})[0]
+	manifest := capabilityToolManifestSeed(definition).manifest
+	if manifest.CapabilityId != "share.file" || manifest.Version != "1" ||
+		manifest.SourceKind != model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE ||
+		manifest.ExecutionOwner != model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY ||
+		manifest.DefaultApprovalPolicy != model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL {
+		t.Fatal("share bypassed native execution or manual approval")
+	}
+	set := &AuthorizedCapabilitySet{byCapability: map[string]AuthorizedCapability{}}
+	if _, ok := set.Tool("local_artifact_share"); ok {
+		t.Fatal("share definition became an authorized binding")
+	}
+	set.byCapability[authorizedCapabilityKey(manifest.CapabilityId, manifest.Version)] =
+		AuthorizedCapability{Manifest: manifest}
+	if capability, ok := set.Tool("local_artifact_share"); !ok || !proto.Equal(capability.Manifest, manifest) {
+		t.Fatal("share did not resolve its original exact-version binding")
+	}
+	if _, ok := set.Tool("local_camera_capture"); ok {
+		t.Fatal("share granted camera access")
+	}
+}
+
+func TestBuiltinPublicSocialRetainsExactNativeManualBindings(t *testing.T) {
+	registry := NewToolRegistryService(nil, nil)
+	for _, name := range []string{"local_social_public_head", "local_social_public_publish", "local_social_public_status",
+		"local_message_conversations", "local_message_read", "local_message_send", "local_message_status"} {
+		definition := registry.Definitions([]string{name})[0]
+		manifest := capabilityToolManifestSeed(definition).manifest
+		if manifest.CapabilityId != builtinContract(name).CapabilityID || manifest.Version != "1" ||
+			manifest.SourceKind != model.CapabilitySourceKind_CAPABILITY_SOURCE_KIND_CLIENT_NATIVE ||
+			manifest.ExecutionOwner != model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY ||
+			manifest.DefaultApprovalPolicy != model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL {
+			t.Fatalf("%s lost native ownership or exact approval", name)
+		}
+		set := &AuthorizedCapabilitySet{byCapability: map[string]AuthorizedCapability{
+			authorizedCapabilityKey(manifest.CapabilityId, manifest.Version): {Manifest: manifest},
+		}}
+		if _, ok := set.Tool(name); !ok {
+			t.Fatalf("%s cannot consume its exact original binding", name)
+		}
+		for _, other := range []string{"local_camera_capture", "local_clipboard_read", "local_social_public_publish",
+			"local_message_conversations", "local_message_read", "local_message_send", "local_message_status"} {
+			if other != name {
+				if _, ok := set.Tool(other); ok {
+					t.Fatalf("%s granted unrelated operation %s", name, other)
+				}
+			}
+		}
+		if _, err := definition.Handler(context.Background(), &domain.ToolCallMeta{}, nil); err == nil {
+			t.Fatalf("%s fabricated a Station-side signed publication", name)
+		}
+	}
+}
+
 func TestBuiltinComputerMethodsRetainSharedNativeManifest(t *testing.T) {
 	registry := NewToolRegistryService(nil, nil)
 	groups := map[string][]string{

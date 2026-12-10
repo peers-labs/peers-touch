@@ -9,7 +9,7 @@ import {
 } from '../store/chatTurnReading';
 import {
   consumeTurnReading, emptyTurnReading, reconcileTurnReading, type TurnReadingRecord,
-} from '../store/streaming/orderedTurnReading';
+} from '@peers-touch/client-chat-core';
 import type { AgentTurnStreamEventPayload } from '../kernel/events/types';
 
 const MAX_HISTORY_REPLAYS = 2;

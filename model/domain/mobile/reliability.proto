@@ -4,6 +4,8 @@ package peers_touch.model.mobile.v1;
 
 import "domain/social/post.proto";
 import "domain/social/relationship.proto";
+import "domain/agent/agent.proto";
+import "domain/agent/agent_command.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/peers-labs/peers-touch/station/frame/touch/model/mobile;mobile";
@@ -61,6 +63,7 @@ message MobileDurableCommandEnvelopeV2 {
   oneof payload {
     peers_touch.model.social.v1.FriendRequestCommand friend_request = 20;
     peers_touch.model.social.v1.SocialRelationshipCommand social_relationship = 21;
+    peers_touch.model.agent.v1.AgentCommand agent = 22;
   }
 }
 
@@ -68,6 +71,7 @@ enum MobileDraftSurfaceKind {
   MOBILE_DRAFT_SURFACE_KIND_UNSPECIFIED = 0;
   MOBILE_DRAFT_SURFACE_KIND_CHAT_COMPOSER = 1;
   MOBILE_DRAFT_SURFACE_KIND_MOMENT_COMPOSER = 2;
+  MOBILE_DRAFT_SURFACE_KIND_AGENT_COMPOSER = 3;
 }
 
 message EncryptedBlobReference {
@@ -91,6 +95,89 @@ message MomentDraftPayload {
   repeated EncryptedBlobReference media_refs = 3;
 }
 
+// The normal composer and queue editor remain independent within one
+// Conversation-scoped encrypted record. Requests are original Agent contracts.
+message AgentQueueEditDraft {
+  peers_touch.model.agent.v1.TurnQueueEntry original_entry = 1;
+  peers_touch.model.agent.v1.ExecuteTurnRequest request_snapshot = 2;
+  bool was_paused = 3;
+  // The edit committed; only the original pause policy still needs restoring.
+  string committed_command_id = 4;
+  repeated AgentMaterialDraft materials = 5;
+}
+
+message AgentDraftPayload {
+  peers_touch.model.agent.v1.ExecuteTurnRequest request_snapshot = 1;
+  // An uncertain send restores tracking, never a second send.
+  string pending_command_id = 2;
+  AgentQueueEditDraft queue_edit = 3;
+  string turn_id = 4;
+  string attempt_id = 5;
+  uint64 turn_event_sequence = 6;
+  uint64 directory_event_sequence = 7;
+  string read_message_id = 8;
+  repeated string expanded_process_ids = 9;
+  bool queue_expanded = 10;
+  // Immutable submitted request; typing ahead only changes request_snapshot.
+  peers_touch.model.agent.v1.ExecuteTurnRequest pending_request = 11;
+  // Per original approval/revision; never shared with another question.
+  repeated AgentDecisionDraft decision_drafts = 12;
+  repeated AgentMaterialDraft materials = 13;
+  // Monotonic local draft edits fence delayed model acknowledgements.
+  uint64 revision = 14;
+  AgentModelChangeDraft pending_model_change = 15;
+}
+
+// A Topic model command survives a crash before native ledger admission.
+// Only an unchanged authored revision adopts the current original override.
+message AgentModelChangeDraft {
+  peers_touch.model.agent.v1.AgentCommand command = 1;
+  uint64 authored_revision = 2;
+}
+
+// Native picker handles and upload progress use the original encrypted draft.
+// The ready reference lives only in ExecuteTurnRequest.attachments.
+message AgentMaterialDraft {
+  string handle = 1;
+  string filename = 2;
+  string mime_type = 3;
+  uint64 size_bytes = 4;
+  string sha256_base64 = 5;
+  // staged | uploading | unknown | failed | ready
+  string state = 6;
+  string error_key = 7;
+}
+
+message AgentDecisionDraft {
+  string turn_id = 1;
+  string tool_call_id = 2;
+  string approval_id = 3;
+  uint64 decision_revision = 4;
+  string answer = 5;
+  // Immutable original decision survives a crash before ledger admission.
+  peers_touch.model.agent.v1.AgentCommand pending_command = 6;
+}
+
+// Device-local presentation, stored by the original encrypted replica owner.
+// Restoring a page never admits a request or restores a dismissed decision.
+message AgentViewLocation {
+  string page = 1;
+  string agent_id = 2;
+  string conversation_id = 3;
+  string profile_agent_id = 4;
+}
+
+message AgentViewCheckpoint {
+  AgentViewLocation current = 1;
+  repeated AgentViewLocation back_stack = 2;
+  string home_pane = 3;
+  bool show_archived = 4;
+  bool attention_only = 5;
+  bool active_primary = 6;
+  AgentViewLocation management_origin = 7;
+  repeated AgentViewLocation management_back_stack = 8;
+}
+
 message MobileDraftEnvelopeV2 {
   uint32 schema_revision = 1;
   string station_peer_id = 2;
@@ -102,5 +189,6 @@ message MobileDraftEnvelopeV2 {
   oneof payload {
     ChatDraftPayload chat = 10;
     MomentDraftPayload moment = 11;
+    AgentDraftPayload agent = 12;
   }
 }

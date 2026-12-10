@@ -430,6 +430,12 @@ Cell 同时向 `RemoteSourceSynchronizer` 显式传入独立连接范围；同�
 发行版不需要升级；host kernel、container image digest 与 cell userland 必须分别
 attest。
 
+Linux Cell Profile 可通过 `PT_ACCEPTANCE_CELL_UBUNTU_MIRROR_URL` 指定 HTTPS
+Ubuntu 镜像源。原 Containerfile 仅在最终字体和 Pillow 依赖层替换 Ubuntu
+deb822 的 `URIs`，保留 suites、components 和 `Signed-By`；已有工具链层继续
+复用缓存。未配置时保持 Ubuntu 默认源。原 Provisioner 将完整镜像构建输出
+写入本次 Cell run 的 `image-build.log`，失败和超时消息均指向该日志。
+
 宿主发行版名称和版本属于观测身份，不作为固定 Ubuntu 版本的准入条件。
 宿主 preflight 独立验证 Linux 内核、x86_64 架构和 Docker 可用性；WebKitGTK
 与工具链兼容性由 digest-pinned cell userland 验证。

@@ -471,9 +471,9 @@ pub(crate) mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn execute_installed(plugin_id: &str, tool_name: &str, arguments: Value, call_id: Option<&str>) -> Result<Value, String> {
-        use crate::application::desktop_executor_worker::fenced_executor::{CapabilityContract, CapabilityExecutor};
+        use client_capability_core::fenced_executor::{CapabilityContract, CapabilityExecutor};
         use crate::application::desktop_executor_worker::local_executor::LocalCapabilityExecutor;
-        use crate::application::tools::shell_process::ExecutionControl;
+        use client_capability_core::control::ExecutionControl;
         use crate::model::agent::ClientCapabilityRequest;
         use std::sync::{Arc, atomic::AtomicU8};
         let item = capabilities("ptid:person:plugin-test")?.into_iter()
@@ -557,7 +557,7 @@ pub(crate) mod tests {
 
     #[test]
     fn plugin_revalidates_actor_version_and_cancellation_before_effect() {
-        use crate::application::tools::shell_process::ExecutionControl;
+        use client_capability_core::control::ExecutionControl;
         use crate::model::agent::ClientCapabilityRequest;
         use std::sync::atomic::Ordering;
         with_temp_storage_root(|| {

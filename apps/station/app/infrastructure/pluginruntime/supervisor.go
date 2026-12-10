@@ -22,6 +22,10 @@ type ProcessConfig struct {
 	// Env replaces the inherited process environment when non-nil.
 	Env []string
 	Dir string
+	// HostHandlers are registered on the peer before Serve starts, so a
+	// reverse call the plugin may issue during initialize (PPL-D11
+	// plugin.enroll) is structurally routable without a -32601 race.
+	HostHandlers map[string]HostMethodHandler
 }
 
 type HostMethodHandler = pluginrpc.RequestHandler
@@ -72,6 +76,11 @@ func Start(parent context.Context, cfg ProcessConfig) (*State, error) {
 	}
 	s := &State{cfg: cfg, cmd: cmd, stdin: stdin, stdout: stdout, exited: make(chan struct{})}
 	s.peer = pluginrpc.NewPeer(stdout, stdin, 8)
+	for method, handler := range cfg.HostHandlers {
+		if handler != nil {
+			s.peer.Handle(method, handler)
+		}
+	}
 	go func() {
 		_ = s.peer.Serve(context.Background())
 		_ = s.kill()

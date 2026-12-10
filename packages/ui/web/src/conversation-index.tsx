@@ -114,7 +114,6 @@ export function ConversationIndex({
       if (!value) setCursor(null);
     }}
       placement="right" label={listLabel} className="pt-conversation-index-popover" inputMode={inputMode}
-
       content={<IndexList items={items} activeId={activeId} label={listLabel}
         selected={selected} onSelect={setCursor} listRef={listRef}
         onNavigate={navigate} onEnter={cancelClose} onLeave={leave} />}>
@@ -126,7 +125,6 @@ export function ConversationIndex({
         style={{ '--pt-index-height': `${Math.max(36, Math.min(216, ticks.length * 14 + 16))}px` } as CSSProperties}
         onPointerEnter={() => { restoringFocus.current = false; setInputMode('pointer'); reveal(); }}
         onPointerLeave={leave}
-
         onBlur={() => { restoringFocus.current = false; }}
         onFocus={() => {
           if (restoringFocus.current) { restoringFocus.current = false; return; }

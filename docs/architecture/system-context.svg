@@ -106,6 +106,9 @@
 <path class="edge edge-event" d="M 925 500 L 925 550 L 1200 550 L 1200 620 L 1240 620" marker-end="url(#arrow-event)"/>
 <rect class="edgeLabelBox" x="1028.02" y="535" width="68.96000000000001" height="24" rx="4"/>
 <text class="edgeLabel" x="1062.5" y="552" text-anchor="middle">objects</text>
+<path class="edge edge-secondary" d="M 1090 435 L 1090 456 L 1240 456" marker-end="url(#arrow-secondary)"/>
+<rect class="edgeLabelBox" x="1119.6" y="441" width="90.80000000000001" height="24" rx="4"/>
+<text class="edgeLabel" x="1165" y="458" text-anchor="middle">web search</text>
 <rect class="node node-neutral" x="60" y="170" width="250" height="88" rx="6"/>
 <text class="nodeTitle" x="74" y="201">用户</text>
 <text class="nodeCaption" x="74" y="241">Chat · Social · Agent</text>
@@ -127,6 +130,9 @@
 <rect class="node node-external" x="1240" y="300" width="290" height="80" rx="6"/>
 <text class="nodeTitle" x="1254" y="331">LiveKit</text>
 <text class="nodeCaption" x="1254" y="363">optional media SFU</text>
+<rect class="node node-external" x="1240" y="416" width="290" height="80" rx="6"/>
+<text class="nodeTitle" x="1254" y="447">SearXNG</text>
+<text class="nodeCaption" x="1254" y="479">optional web search</text>
 <rect class="node node-external" x="1240" y="580" width="290" height="80" rx="6"/>
 <text class="nodeTitle" x="1254" y="611">S3-compatible Storage</text>
 <text class="nodeCaption" x="1254" y="643">optional object backing</text>

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	ossmodel "github.com/peers-labs/peers-touch/station/app/subserver/oss/db/model"
-	"github.com/peers-labs/peers-touch/station/frame/core/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -127,11 +126,7 @@ func NewBlobRepository(dbName string) BlobRepository {
 }
 
 func (r *blobRepo) getDB(ctx context.Context) (*gorm.DB, error) {
-	db, err := store.GetRDS(ctx, store.WithRDSDBName(r.dbName))
-	if err != nil {
-		return nil, errors.New("database '" + r.dbName + "' not found: " + err.Error())
-	}
-	return db, nil
+	return fileDatabase(ctx, r.dbName)
 }
 
 func (r *blobRepo) StageWrite(ctx context.Context, backend, key string, size int64, digest string) (*BlobWrite, error) {

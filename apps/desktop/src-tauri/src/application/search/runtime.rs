@@ -9,6 +9,7 @@ use search_core::{SearchContributor, SearchError, SourceFuture};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
 
+use super::agent;
 use super::messaging::{MessagingContributor, BINDING, SOURCE};
 use super::social;
 use crate::domain::identity::ActiveSession;
@@ -186,9 +187,19 @@ impl Binding {
             extent: CoverageExtent::DeclaredScope as i32,
             no_store: true,
         };
+        let agent = SourceReadState {
+            source_id: agent::SOURCE.into(),
+            binding_id: agent::BINDING.into(),
+            source_revision: String::new(),
+            policy_revision: String::new(),
+            read_scope: agent::read_scope(&identity.session.actor.ptid),
+            state: SourceState::Ready as i32,
+            extent: CoverageExtent::DeclaredScope as i32,
+            no_store: true,
+        };
         Ok(Composition {
             partition,
-            bindings: [message, private, public]
+            bindings: [message, private, public, agent]
                 .into_iter()
                 .map(|source| Self {
                     identity: identity.clone(),
@@ -235,12 +246,20 @@ impl Binding {
         if sources.iter().any(|s| {
             !matches!(
                 s.source_id.as_str(),
-                SOURCE | social::DEVICE_SOURCE | social::PUBLIC_SOURCE
+                SOURCE | social::DEVICE_SOURCE | social::PUBLIC_SOURCE | agent::SOURCE
             )
         }) || sources.iter().any(|s| {
             s.source_id == social::PUBLIC_SOURCE
                 && (s.binding_id != social::PUBLIC_BINDING
                     || s.read_scope != social::public_read_scope(&identity.session.actor.ptid)
+                    || !s.no_store)
+        }) {
+            return Err(SearchError::Protocol);
+        }
+        if sources.iter().any(|s| {
+            s.source_id == agent::SOURCE
+                && (s.binding_id != agent::BINDING
+                    || s.read_scope != agent::read_scope(&identity.session.actor.ptid)
                     || !s.no_store)
         }) {
             return Err(SearchError::Protocol);
@@ -319,7 +338,7 @@ impl SearchBinding for Binding {
         &self.source.binding_id
     }
     fn read_authority(&self) -> ReadAuthority {
-        if self.source_id() == social::PUBLIC_SOURCE {
+        if self.source_id() == social::PUBLIC_SOURCE || self.source_id() == agent::SOURCE {
             ReadAuthority::RemoteOwner
         } else {
             ReadAuthority::LocalSnapshot
@@ -363,6 +382,13 @@ impl SearchBinding for Binding {
                 identity.state.search_cursors.clone(),
             ),
             social::PUBLIC_SOURCE => Ok(social::public_contributor(
+                identity.state.clone(),
+                identity.station_scope.clone(),
+                identity.session.actor.ptid.clone(),
+                identity.session.window_label.clone(),
+                identity.revision,
+            )),
+            agent::SOURCE => Ok(agent::contributor(
                 identity.state.clone(),
                 identity.station_scope.clone(),
                 identity.session.actor.ptid.clone(),

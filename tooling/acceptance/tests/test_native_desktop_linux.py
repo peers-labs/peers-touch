@@ -613,6 +613,83 @@ class NativeDesktopLinuxMouseBoundsTest(unittest.TestCase):
             windows.assert_not_called()
 
 
+class NativeDesktopLinuxImageBuildTest(unittest.TestCase):
+    def setUp(self) -> None:
+        from tooling.acceptance.core import RuntimeCellContract, RUNTIME_CELLS_DIR
+        from tooling.acceptance.provisioners.native_desktop_linux import (
+            LinuxCellProfile, NativeDesktopLinuxProvisioner,
+        )
+
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.contract = RuntimeCellContract.from_yaml(
+            RUNTIME_CELLS_DIR / "desktop-linux-native.yaml",
+        )
+        self.path = self.root / "acceptance-linux.env"
+        self.baseline = "PT_ACCEPTANCE_CELL_DEPLOY_ENV=cell\nPT_ACCEPTANCE_CELL_IMAGE=cell:latest\n"
+        self.path.write_text(self.baseline)
+        self.provisioner = NativeDesktopLinuxProvisioner.__new__(NativeDesktopLinuxProvisioner)
+        with mock.patch.dict(os.environ, {"PT_ACCEPTANCE_CELL_PROFILE_FILE": ""}):
+            self.provisioner.profile = LinuxCellProfile.load(self.contract, profile_root=self.root)
+        self.provisioner.transport = mock.Mock()
+        self.log_path = self.root / "logs/run/image-build.log"
+        self.ids = (
+            subprocess.CompletedProcess([], 0, "1000\n", ""),
+            subprocess.CompletedProcess([], 0, "1000\n", ""),
+        )
+
+    def test_mirror_is_optional_and_rejects_non_https_configuration(self) -> None:
+        from tooling.acceptance.core.errors import ProvisioningError
+        from tooling.acceptance.provisioners.native_desktop_linux import LinuxCellProfile
+
+        self.assertEqual(self.provisioner.profile.ubuntu_mirror_url, "")
+        with mock.patch.dict(os.environ, {"PT_ACCEPTANCE_CELL_PROFILE_FILE": ""}):
+            for url in ("https://mirror.example/ubuntu/", "http://mirror.example/ubuntu", "file:///tmp/ubuntu", "https://mirror.example\nother"):
+                self.path.write_text(self.baseline + "PT_ACCEPTANCE_CELL_UBUNTU_MIRROR_URL=" + json.dumps(url) + "\n")
+                with self.subTest(url=url):
+                    if url.startswith("https://") and "\n" not in url:
+                        profile = LinuxCellProfile.load(self.contract, profile_root=self.root)
+                        self.assertEqual(profile.ubuntu_mirror_url, url.rstrip("/"))
+                    else:
+                        with self.assertRaises(ProvisioningError):
+                            LinuxCellProfile.load(self.contract, profile_root=self.root)
+
+    def test_build_retains_full_output_before_inspecting_image_digest(self) -> None:
+        self.provisioner.transport.run_argv.side_effect = (
+            *self.ids,
+            subprocess.CompletedProcess([], 0, "o" * 6000, "e" * 6000),
+            subprocess.CompletedProcess([], 0, "sha256:" + "a" * 64, ""),
+        )
+        digest = self.provisioner._build_image(Path("/remote/source"), log_path=self.log_path)
+        self.assertEqual(digest, "a" * 64)
+        self.assertEqual(self.log_path.read_text(), "o" * 6000 + "e" * 6000)
+
+    def test_timeout_retains_partial_bytes_and_does_not_inspect_image(self) -> None:
+        from tooling.acceptance.core.errors import BlockedError
+
+        self.provisioner.transport.run_argv.side_effect = (
+            *self.ids,
+            subprocess.TimeoutExpired("docker build", 1800, output=b"cached\n", stderr="下载失败\n".encode()),
+        )
+        with self.assertRaises(BlockedError) as raised:
+            self.provisioner._build_image(Path("/remote/source"), log_path=self.log_path)
+        self.assertIn(str(self.log_path), str(raised.exception))
+        self.assertEqual(self.log_path.read_text(), "cached\n下载失败\n")
+        self.assertEqual(self.provisioner.transport.run_argv.call_count, 3)
+
+    def test_failed_build_retains_both_streams_and_does_not_inspect_image(self) -> None:
+        from tooling.acceptance.core.errors import BlockedError
+
+        self.provisioner.transport.run_argv.side_effect = (
+            *self.ids, subprocess.CompletedProcess([], 1, "o" * 6000, "e" * 6000),
+        )
+        with self.assertRaises(BlockedError):
+            self.provisioner._build_image(Path("/remote/source"), log_path=self.log_path)
+        self.assertEqual(self.log_path.read_text(), "o" * 6000 + "e" * 6000)
+        self.assertEqual(self.provisioner.transport.run_argv.call_count, 3)
+
+
 class NativeDesktopLinuxBinaryEquipmentTest(unittest.TestCase):
     def setUp(self) -> None:
         from tooling.acceptance.provisioners.native_desktop_linux import NativeDesktopLinuxProvisioner

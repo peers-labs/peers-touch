@@ -6,7 +6,6 @@ import (
 	"time"
 
 	ossmodel "github.com/peers-labs/peers-touch/station/app/subserver/oss/db/model"
-	"github.com/peers-labs/peers-touch/station/frame/core/store"
 	"gorm.io/gorm"
 )
 
@@ -183,11 +182,7 @@ func NewFileRepository(dbName string) FileRepository {
 }
 
 func (r *fileRepo) getDB(ctx context.Context) (*gorm.DB, error) {
-	db, err := store.GetRDS(ctx, store.WithRDSDBName(r.dbName))
-	if err != nil {
-		return nil, errors.New("database '" + r.dbName + "' not found: " + err.Error())
-	}
-	return db, nil
+	return fileDatabase(ctx, r.dbName)
 }
 
 func (r *fileRepo) Create(ctx context.Context, meta *ossmodel.FileMeta) error {
@@ -249,6 +244,7 @@ func (r *fileRepo) MarkDeleted(ctx context.Context, id string, now time.Time) er
 		Updates(map[string]any{
 			"deleted_at": now,
 			"updated_at": now,
+			"revision":   gorm.Expr("revision + 1"),
 		})
 	if res.Error != nil {
 		return res.Error
@@ -284,6 +280,7 @@ func (r *fileRepo) Restore(ctx context.Context, id string, now time.Time, newExp
 	updates := map[string]any{
 		"deleted_at": nil,
 		"updated_at": now,
+		"revision":   gorm.Expr("revision + 1"),
 	}
 	if newExpires != nil {
 		// nil pointer would otherwise leave the column alone; a
@@ -343,6 +340,7 @@ func (r *fileRepo) Patch(ctx context.Context, id string, patch FilePatch, now ti
 	if len(updates) == 1 {
 		return errors.New("oss: file patch: empty patch")
 	}
+	updates["revision"] = gorm.Expr("revision + 1")
 
 	// Match only live rows so a PATCH on a tombstone is rejected
 	// with ErrFileNotFound — the service layer translates this to

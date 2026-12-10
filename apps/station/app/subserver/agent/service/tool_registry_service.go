@@ -52,6 +52,19 @@ func NewToolRegistryService(
 	r.registerDesktopLocalBuiltinTools()
 	r.registerClarificationTool()
 	r.registerDelegationTool()
+	r.RegisterAgentManagementTools(NewAgentService())
+	r.RegisterCapabilityManagementTools(nil)
+	r.RegisterKnowledgeManagementTools(nil)
+	r.RegisterMcpManagementTools(nil)
+	r.RegisterSkillManagementTools(skillSvc)
+	r.RegisterMemoryManagementTools(memorySvc)
+	r.RegisterScheduledJobManagementTools(nil)
+	r.RegisterNotificationPreferencesTools(nil, nil)
+	r.RegisterPersonalProfileTools(nil, nil)
+	r.RegisterNoteTools(nil, nil)
+	r.RegisterPlatformFileTools(nil)
+	r.RegisterPlatformFileMutationTools(nil, nil)
+	r.registerBuiltinAgentContractTools()
 
 	return r
 }

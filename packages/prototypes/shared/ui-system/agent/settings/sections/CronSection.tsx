@@ -17,6 +17,8 @@ import { SEED_CRON_JOBS } from '../ai-settings-data';
 import { SettingsSection } from '../SettingsPrimitives';
 import type { CronJobRecord, CronRunStatus, CronScheduleKind } from '../types';
 import { CronToolbarPrototype } from './CronToolbarPrototype';
+import { ScheduledWakePrototype } from './ScheduledWakePrototype';
+import { ToolCallView } from '../../conversation/ToolCallView';
 
 const STATUS_LABEL_KEY: Record<CronRunStatus, StringKey> = {
   ok: 'agent.ai.cron.status.ok',
@@ -174,6 +176,10 @@ export function CronSection() {
       />
       {formOpen && (
         <Flex direction="column" gap={8} className="pa-cron__form" data-pt-cron-form>
+          <ScheduledWakePrototype locale={prefs.locale} name={name || '每日工作回顾'}
+            schedule={kind === 'cron' ? cronExpr : kind === 'interval' ? `${intervalMin} min` : '2026-12-09 09:00'}
+            timezone="Asia/Shanghai" prompt={prompt || '回顾本会话中的工作，列出下一步。'}
+            conversation="当前会话" location="Station" confirmation />
           <TextField aria-label={t('agent.ai.cron.name')} placeholder={t('agent.ai.cron.name')}
             value={name} onValueChange={setName} />
           <Segmented<CronScheduleKind>
@@ -221,6 +227,17 @@ export function CronSection() {
           emptyLabel={t('agent.ai.cron.empty')}
         />
       )}
+      <ScheduledWakePrototype locale={prefs.locale} source="Agent 创建" location="原设备"
+        conversation="工作回顾" pendingReason="device_offline"
+        waitingSince="2026-12-01T00:00:00Z"
+        onOpenConversation={() => setFormOpen(true)} />
+      <ToolCallView tool={{ id: 'scheduled-create-review', kind: 'todo',
+        title: 'scheduled_job_create', status: 'approval_required',
+        scheduledWake: { name: '工作回顾', schedule: '2026-12-09 09:00', timezone: 'Asia/Shanghai',
+          prompt: '回顾本会话中的工作，列出下一步。', conversation: '当前会话' } }} />
+      <ToolCallView tool={{ id: 'scheduled-cancel-review', kind: 'todo',
+        title: 'scheduled_job_cancel', status: 'approval_required',
+        scheduledWake: { name: 'scheduled-job-example', action: 'cancel' } }} />
     </SettingsSection>
   );
 }

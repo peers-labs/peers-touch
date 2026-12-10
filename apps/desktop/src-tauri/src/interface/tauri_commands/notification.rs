@@ -466,6 +466,7 @@ pub fn notification_preferences_update(
     let body = model::notification::UpdateNotificationPreferencesRequest {
         updates,
         observed_revision: input.observed_revision,
+        idempotency_key: String::new(),
     };
 
     let resp = match state.station.client().request_proto::<

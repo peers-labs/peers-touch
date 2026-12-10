@@ -1,4 +1,5 @@
 pub mod x_config;
+pub mod agent_capability;
 pub mod command_ledger;
 pub mod draft_store;
 pub mod oauth;

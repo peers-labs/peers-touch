@@ -1066,6 +1066,26 @@ pub struct AgentTurnQueueEditInput {
     pub expected_conversation_version: u64,
 }
 
+/// Desktop queue control intent. `action` is a stable string so the TS layer
+/// never depends on the numeric proto enum: `pause`, `resume`, `reorder`,
+/// `stop_all`. `ordered_queue_entry_ids` carries the complete pending order for
+/// reorder; `current_turn_id` is the observed active turn for stop barriers.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentTurnQueueControlInput {
+    pub conversation_id: String,
+    pub action: String,
+    #[serde(default)]
+    pub queue_entry_id: Option<String>,
+    #[serde(default)]
+    pub expected_entry_revision: Option<u64>,
+    #[serde(default)]
+    pub ordered_queue_entry_ids: Vec<String>,
+    #[serde(default)]
+    pub current_turn_id: Option<String>,
+    pub idempotency_key: String,
+    pub expected_conversation_version: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTurnTraceListInput {
     pub agent_id: String,
@@ -1441,7 +1461,10 @@ pub struct AgentCollaborationSubscribeInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentEventSubscribeInput {
     pub stream_id: Option<String>,
+    #[serde(default)]
     pub agent_id: String,
+    #[serde(default)]
+    pub directory: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

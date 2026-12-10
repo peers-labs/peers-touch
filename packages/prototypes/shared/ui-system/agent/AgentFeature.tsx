@@ -162,7 +162,7 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
 
   const renderTopicRail = (forceExpanded = false) => (
     <TopicRail
-      agent={selectedAgent}
+      key={selectedAgent.id}
       topics={scopedTopics}
       selectedTopicId={selectedTopicId}
       collapsed={forceExpanded ? false : layout.topicRail === 'collapsed'}

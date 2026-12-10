@@ -5356,34 +5356,18 @@ func openResumeCollaborationTaskDB(t *testing.T, name string) *gorm.DB {
                                   created_at datetime NOT NULL,
                                   updated_at datetime NOT NULL
                   )`,
-		`CREATE TABLE agents (
-                                  id text PRIMARY KEY,
-                                  name text NOT NULL,
-                                  title text,
-                                  description text,
-                                  provider_id text,
-                                  model_name text,
-                                  effort text,
-                                  thinking_mode text NOT NULL DEFAULT 'auto',
-                                  visibility text NOT NULL,
-                                  owner_actor_ptid text NOT NULL,
-	                                  identity_prompt text NOT NULL DEFAULT '',
-	                                  agent_config_prompt text NOT NULL DEFAULT '',
-                                  config_json text,
-                                  version bigint NOT NULL DEFAULT 1,
-                                  created_at datetime NOT NULL,
-                                  updated_at datetime NOT NULL
-                  )`,
 	} {
 		if err := db.Exec(statement).Error; err != nil {
 			t.Fatalf("create test table: %v", err)
 		}
 	}
-	// agent_providers must follow the current persistence model (scope/access
-	// columns and sealed credentials), not the stale raw DDL above; the
+	// Agents, conversations and providers follow the original persistence models,
+	// including builtin identity, queue barriers and sealed credentials. The
 	// control-plane helper also migrates policy tables and seeds the station
 	// policy the DirectRun authority resolver reads.
 	if err := db.AutoMigrate(
+		&persistence.Agent{},
+		&persistence.Conversation{},
 		&persistence.AgentProvider{},
 		&persistence.AgentModel{},
 		&persistence.Credential{},

@@ -77,6 +77,10 @@ type FileMeta struct {
 	// PATCH handler relies on this to surface "edited" state to
 	// the dashboard without a per-mutation column dance.
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+
+	// Revision identifies metadata state. Content SHA-256 is independent.
+	// All original lifecycle repository writes increment this value.
+	Revision uint64 `json:"revision" gorm:"not null;default:1"`
 }
 
 // TableName pins FileMeta to its `oss_files` table.

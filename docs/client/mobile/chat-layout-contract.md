@@ -2,7 +2,7 @@
 
 > Status: Mobile platform-level contract.
 > Audience: Mobile Chat implementers, reviewers, and AI agents.
-> Updated: 2026-12-02.
+> Updated: 2026-12-06.
 
 ## 1. Purpose
 
@@ -24,6 +24,18 @@ The conversation catalogue uses the shared 36px / 6px avatar geometry from
 Desktop, with unread counts attached to the avatar corner. The second line
 keeps time unwrapped at the trailing edge. The message preview takes the
 remaining space and ends with an ellipsis when it does not fit.
+
+The Web Chat catalogue and Agent catalogue share `ConversationListViewport`,
+`ConversationList` and `ConversationRow` from `@peers-touch/ui-composite`.
+The shared display owns title/preview/time tracks, 9px vertical inset, 8px
+content inset, 11px avatar gap, and one row hover/menu plane. Both use the same
+symmetric native scroll allocation (10px per edge), with no second page inset.
+Title/preview/time retain Chat's 15.5/13/11.5px scale. The trailing command
+occupies a 44px touch target with 8px end clearance. Unread/pin/mute and
+Agent phases/region ordering remain domain adapter inputs and commands.
+An optional `ReorderableList` content mode provides stable-ID gestures without
+replacing Chat's or Agent's state owner. Native adoption is not proved by this
+Web prototype cutover.
 
 Mobile conversation detail MUST use a dedicated Chat shell:
 
@@ -85,11 +97,15 @@ ReplyOrEditComposer
 State rules:
 
 - The composer uses one peers-ui `FieldFrame appearance="composer"` with an
-  embedded comfortable `TextArea`. Emoji, attachment/camera, microphone,
-  expand and send controls share the same boundary; the page owns their
-  business intents, not separate borders or focus rings.
-- The shared TextArea owns auto-grow: collapsed 1–4 rows, expanded 4–10.
+  embedded comfortable `TextArea`. Current Mobile anatomy is voice
+  (`audio-lines`), text, emoji, then plus or send. There is no explicit
+  expand control. The page owns media and submission intents.
+- The shared TextArea owns auto-grow from `geometry.composer.collapsedRows`
+  to `geometry.composer.expandedRows` (currently 1–4 rows), then scrolls internally.
   The measured composer and panel rectangles feed the existing clearance model.
+- Plus opens an in-flow four-column capability grid for album, camera and
+  voice above the dock. Emoji and tools are mutually exclusive; opening them
+  blurs text input, and focusing text dismisses the active panel.
 - Camera and document selection stage real encrypted attachments. Recording
   finishes into a playable voice draft; removing it discards the stage.
   Submission clears the draft only after authoritative message projection.

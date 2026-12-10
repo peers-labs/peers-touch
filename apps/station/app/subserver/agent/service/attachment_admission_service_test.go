@@ -362,6 +362,34 @@ func TestAttachmentAdmissionInlinesTextWithoutFileInput(t *testing.T) {
 	}
 }
 
+func TestAttachmentAdmissionRecordsJPEGModelOmission(t *testing.T) {
+	now := time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC)
+	expires := now.Add(time.Hour)
+	body := append([]byte{0xff, 0xd8, 0xff}, []byte("selected photo")...)
+	sum := sha256.Sum256(body)
+	hash := hex.EncodeToString(sum[:])
+	ref := validAttachment(now)
+	ref.MimeType, ref.Filename, ref.SizeBytes, ref.Checksum = "image/jpeg", "photo.jpg", uint64(len(body)), "sha256:"+hash
+	admission := NewAttachmentAdmissionService(&attachmentMetadataReaderStub{
+		meta: &ossmodel.FileMeta{
+			Key: "cas/01/object", Name: "photo.jpg", Size: int64(len(body)), Mime: "image/jpeg",
+			Sha256: hash, OwnerPTID: "actor-1", Visibility: ossmodel.VisibilityPrivate, ExpiresAt: &expires,
+		},
+		body: body,
+	})
+	admission.now = func() time.Time { return now }
+	attachments, err := admission.Admit(context.Background(), "actor-1", "conversation-1",
+		[]*model.AgentAttachmentRef{ref}, attachmentCapabilities(false, false, 4, 1024), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	segments := attachmentContextSegments(attachments)
+	if len(segments) != 1 || segments[0].DecisionReason != "selected_model_has_no_image_input" ||
+		segments[0].Decision != model.ContextSegmentDecision_CONTEXT_SEGMENT_DECISION_REJECTED {
+		t.Fatalf("JPEG omission is not explicit: %+v", segments)
+	}
+}
+
 func TestAttachmentAdmissionRejectsSpoofedMimeContent(t *testing.T) {
 	now := time.Date(2026, time.August, 28, 12, 0, 0, 0, time.UTC)
 	body := []byte("not a png")

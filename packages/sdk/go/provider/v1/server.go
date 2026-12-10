@@ -37,6 +37,16 @@ func Serve(ctx context.Context, input io.Reader, output io.Writer, backend Backe
 		if json.Unmarshal(raw, &req) != nil || req.ProtocolMin > 1 || req.ProtocolMax < 1 {
 			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeInvalidRequest, Message: "unsupported transport protocol"}
 		}
+		// PPL-D11: a managed generation presents its token before the host
+		// is allowed to describe/register the plugin. Empty token is a
+		// legacy (off) package and is a no-op.
+		if err := EnrollFromEnv(ctx, peer, descriptor); err != nil {
+			var rpcErr *pluginrpc.RPCError
+			if errors.As(err, &rpcErr) {
+				return nil, rpcErr
+			}
+			return nil, &pluginrpc.RPCError{Code: pluginrpc.CodeUnauthorized, Message: "plugin enrollment failed"}
+		}
 		return pluginrpc.InitializeResult{Protocol: 1, Provider: "provider"}, nil
 	})
 	peer.Handle(pluginrpc.MethodHealth, func(context.Context, json.RawMessage) (any, error) {

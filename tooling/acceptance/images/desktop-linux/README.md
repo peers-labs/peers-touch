@@ -4,7 +4,8 @@ This image provides the supported userland for `desktop-linux-native`:
 
 - Ubuntu 24.04 base pinned by OCI digest.
 - WebKitGTK 4.1 and the Tauri Linux build dependencies.
-- Node, pnpm, Go 1.26.0, Rust 1.95.0, Cargo, Python, and protobuf build tools. The pinned
+- Node, pnpm, Go 1.26.11, Rust 1.95.0, Cargo, Python, and protobuf build tools. The Go
+  toolchain image is pinned by its official OCI digest. The pinned
   Cua worker's shared crates require Rust 1.95; the image selects that compiler
   for both the worker and Desktop before the immutable build starts.
 - Chrome for Testing with a pinned version and archive SHA-256, installed under

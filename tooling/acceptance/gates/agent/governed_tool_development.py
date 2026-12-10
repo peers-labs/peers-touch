@@ -183,6 +183,9 @@ class _ProviderFixtureServer(ThreadingHTTPServer):
         self.response_gate_phase = "all"
         self.continuation_tool_arguments: dict[str, Any] | Callable[[Mapping[str, Any]], dict[str, Any]] | None = None
         self.repeat_tool_once_after_result = False
+        # When enabled, a new latest-user turn in a conversation that already
+        # contains older tool results still receives the configured tool call.
+        self.tool_call_for_latest_user = False
         self.terminal_user_prompts: set[str] = set()
         self.failure_status: int | None = None
         self.rate_limit_retry_after_seconds: int | None = None
@@ -330,6 +333,11 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
             self.fixture.expected_tool_result in str(message.get("content") or "")
             for message in tool_result_messages
         )
+        latest_message_role = (
+            str(messages[-1].get("role") or "")
+            if isinstance(messages, list) and messages and isinstance(messages[-1], Mapping)
+            else ""
+        )
         bounded_repeat = (
             self.fixture.repeat_tool_once_after_result
             and len(tool_result_messages) == 1
@@ -468,8 +476,15 @@ class _ProviderFixtureHandler(BaseHTTPRequestHandler):
 
         model = str(payload.get("model") or "mca-j03-model")
         response_tool_name = ""
+        force_tool_for_latest_user = (
+            self.fixture.tool_call_for_latest_user
+            and latest_message_role == "user"
+            and user_prompt not in self.fixture.terminal_user_prompts
+        )
         if follow_up or self.fixture.terminal_only or user_prompt in self.fixture.terminal_user_prompts or (
-            has_tool_result and not (repeat_until_stopped or bounded_repeat)
+            has_tool_result
+            and not (repeat_until_stopped or bounded_repeat)
+            and not force_tool_for_latest_user
         ):
             terminal_content = self.fixture.terminal_content
             if not follow_up and callable(terminal_content):

@@ -43,7 +43,7 @@ func (h *BrowserSessionHandlers) HandleListBrowserSessions(
 	ctx context.Context,
 	req *model.ListBrowserSessionsRequest,
 ) (*model.ListBrowserSessionsResponse, error) {
-	rows, err := h.sessions.List(ctx, subjectActorID(ctx), req.GetConversationId())
+	rows, err := h.sessions.List(ctx, subjectActorID(ctx), req.GetConversationId(), req.GetSessionId())
 	if err != nil {
 		return nil, toHandlerError(err)
 	}

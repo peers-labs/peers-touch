@@ -7,7 +7,10 @@
  */
 
 export type { CompositeTranslate } from './i18n';
+export { AgentTopicRail, type AgentTopicRailProps, type AgentTopicRailRow } from './agent/AgentTopicRail';
 export type { RegionKey, SurfaceHooks } from './hooks';
+export { ConversationList, ConversationRow, ConversationListViewport } from './conversation-list/ConversationList';
+export type { ConversationListProps, ConversationRowProps } from './conversation-list/ConversationList';
 
 // ── P1: GlobalSearchSurface ─────────────────────────────────────────────
 
@@ -34,3 +37,13 @@ export { ThreadConversationSurface } from './agent/ThreadConversationSurface';
 export type {
   ThreadConversationSurfaceProps, ThreadConversationMessage,
 } from './agent/ThreadConversationSurface';
+export type {
+  MobileAgentModel, MobileAgentAction, MobileAgentIdentity, MobileAgentTopic,
+  MobileAgentTurn, MobileAgentPhase, MobileAgentArtifact, MobileAgentAttachment, MobileAgentOverlay,
+  MobileAgentMessageSelection, MobileAgentMessageIntent, MobileAgentContinuation,
+  MobileAgentProcessRecord,
+} from './mobile-agent/mobile-agent.types';
+export { MobileAgentSurface, type MobileAgentSurfaceProps } from './mobile-agent/MobileAgentSurface';
+export { mobileAgentTaskGroups } from './mobile-agent/mobile-agent-task-order';
+export { mobileAgentExecutionBlocked, mobileAgentReadOnlyReason } from './mobile-agent/mobile-agent-continuation';
+export { mobileAgentMessageSelection, mobileAgentMessageReason, mobileAgentTurnMarkdown } from './mobile-agent/mobile-agent-message';

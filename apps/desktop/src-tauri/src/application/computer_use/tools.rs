@@ -298,10 +298,8 @@ mod tests {
 
     #[test]
     fn native_media_contents_remain_inside_original_tool_output() {
-        use crate::application::desktop_executor_worker::resource_registry::{
-            RegistryOutputCapture, ResourceRegistry,
-        };
         use crate::model::agent::ToolArtifactSource;
+        use client_capability_core::resource_registry::{RegistryOutputCapture, ResourceRegistry};
         use cua_driver_sdk::ImageContent;
         use std::sync::Arc;
 

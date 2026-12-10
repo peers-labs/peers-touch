@@ -85,3 +85,20 @@ owner 释放 MCP process、port、fixture storage 和 capability session。
   的逻辑必须在同一 cutover 删除。
 - 产品能力变化必须同步 Feature、Capability、Domain、Registry、Gate 和 Plan。
 - 未运行的平台或能力保持 `UNPROVEN`，不得由相邻 Gate 推断。
+
+## 7. 原客户端能力的共用边界
+
+[MCA-D31](modern-chat-agent/decisions.md#mca-d31-clients-compose-the-original-fenced-capability-owner)
+将原 native Agent 投影、dispatch 控制、fence、receipt/resource 算法和恢复签名
+放入 `client-capability-core`。
+两端 build 消费同一原 Agent proto package，其余业务投影继续归原生成 Owner。
+Desktop 的 shell、file、Browser、MCP、插件和 worker 直接使用共用控制类型；
+Mobile 的原 typed transport 使用相同 Agent 类型。设备业务仍由原宿主接线，
+共用协议不表示 Mobile 已获得 Desktop 执行能力。
+
+Desktop 的 `desktop_executor_worker/storage.rs` 提供原 L2 数据库连接，保留
+原 schema、profile、actor/device 分区和密钥引用；共用层不导入桌面存储。
+原 Desktop fence、ledger、registry 和 recovery 实现已删除，全部调用点直接
+消费共用 Owner。实际设备工具沿原 session、
+approval、claim 与 receipt 控制面进入共用 fence。Android/iOS 的 OS 权限、
+签名密钥、加密连接、后台停止和回调身份仍由原平台 adapter 负责。

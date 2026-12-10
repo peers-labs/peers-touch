@@ -1557,6 +1557,158 @@ func (x *CancelResponse) GetCancelled() bool {
 	return false
 }
 
+// PPL-D11 startup enrollment. The plugin calls the host reverse method
+// "plugin.enroll" over the same stdio peer before any provider.* business
+// method is served. The token is the one-time-delivered generation secret
+// (ppet1_...); it travels only on this private pipe, never in argv.
+type PluginEnrollRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Token    string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	PluginId string                 `protobuf:"bytes,2,opt,name=plugin_id,json=pluginId,proto3" json:"plugin_id,omitempty"`
+	Version  string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	// Plugin-generated random nonce for structured-log correlation only;
+	// v1 does not persist it or use it for replay rejection on stdio.
+	InstanceNonce string `protobuf:"bytes,4,opt,name=instance_nonce,json=instanceNonce,proto3" json:"instance_nonce,omitempty"`
+	SdkProtocol   int32  `protobuf:"varint,5,opt,name=sdk_protocol,json=sdkProtocol,proto3" json:"sdk_protocol,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PluginEnrollRequest) Reset() {
+	*x = PluginEnrollRequest{}
+	mi := &file_domain_provider_plugin_provider_plugin_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginEnrollRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginEnrollRequest) ProtoMessage() {}
+
+func (x *PluginEnrollRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_provider_plugin_provider_plugin_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginEnrollRequest.ProtoReflect.Descriptor instead.
+func (*PluginEnrollRequest) Descriptor() ([]byte, []int) {
+	return file_domain_provider_plugin_provider_plugin_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *PluginEnrollRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *PluginEnrollRequest) GetPluginId() string {
+	if x != nil {
+		return x.PluginId
+	}
+	return ""
+}
+
+func (x *PluginEnrollRequest) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *PluginEnrollRequest) GetInstanceNonce() string {
+	if x != nil {
+		return x.InstanceNonce
+	}
+	return ""
+}
+
+func (x *PluginEnrollRequest) GetSdkProtocol() int32 {
+	if x != nil {
+		return x.SdkProtocol
+	}
+	return 0
+}
+
+type PluginEnrollResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// v1 equals the server-side token_id that identifies the credential
+	// generation (stable across crash/restart re-enrolls).
+	EnrollmentId     string `protobuf:"bytes,1,opt,name=enrollment_id,json=enrollmentId,proto3" json:"enrollment_id,omitempty"`
+	InstallationId   string `protobuf:"bytes,2,opt,name=installation_id,json=installationId,proto3" json:"installation_id,omitempty"`
+	ConfigVersion    string `protobuf:"bytes,3,opt,name=config_version,json=configVersion,proto3" json:"config_version,omitempty"`
+	HeartbeatSeconds int64  `protobuf:"varint,4,opt,name=heartbeat_seconds,json=heartbeatSeconds,proto3" json:"heartbeat_seconds,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PluginEnrollResponse) Reset() {
+	*x = PluginEnrollResponse{}
+	mi := &file_domain_provider_plugin_provider_plugin_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginEnrollResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginEnrollResponse) ProtoMessage() {}
+
+func (x *PluginEnrollResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_provider_plugin_provider_plugin_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginEnrollResponse.ProtoReflect.Descriptor instead.
+func (*PluginEnrollResponse) Descriptor() ([]byte, []int) {
+	return file_domain_provider_plugin_provider_plugin_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *PluginEnrollResponse) GetEnrollmentId() string {
+	if x != nil {
+		return x.EnrollmentId
+	}
+	return ""
+}
+
+func (x *PluginEnrollResponse) GetInstallationId() string {
+	if x != nil {
+		return x.InstallationId
+	}
+	return ""
+}
+
+func (x *PluginEnrollResponse) GetConfigVersion() string {
+	if x != nil {
+		return x.ConfigVersion
+	}
+	return ""
+}
+
+func (x *PluginEnrollResponse) GetHeartbeatSeconds() int64 {
+	if x != nil {
+		return x.HeartbeatSeconds
+	}
+	return 0
+}
+
 var File_domain_provider_plugin_provider_plugin_proto protoreflect.FileDescriptor
 
 const file_domain_provider_plugin_provider_plugin_proto_rawDesc = "" +
@@ -1701,7 +1853,18 @@ const file_domain_provider_plugin_provider_plugin_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\".\n" +
 	"\x0eCancelResponse\x12\x1c\n" +
-	"\tcancelled\x18\x01 \x01(\bR\tcancelledBJZHgithub.com/peers-labs/peers-touch/packages/sdk/go/provider/v1;providerv1b\x06proto3"
+	"\tcancelled\x18\x01 \x01(\bR\tcancelled\"\xac\x01\n" +
+	"\x13PluginEnrollRequest\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1b\n" +
+	"\tplugin_id\x18\x02 \x01(\tR\bpluginId\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12%\n" +
+	"\x0einstance_nonce\x18\x04 \x01(\tR\rinstanceNonce\x12!\n" +
+	"\fsdk_protocol\x18\x05 \x01(\x05R\vsdkProtocol\"\xb8\x01\n" +
+	"\x14PluginEnrollResponse\x12#\n" +
+	"\renrollment_id\x18\x01 \x01(\tR\fenrollmentId\x12'\n" +
+	"\x0finstallation_id\x18\x02 \x01(\tR\x0einstallationId\x12%\n" +
+	"\x0econfig_version\x18\x03 \x01(\tR\rconfigVersion\x12+\n" +
+	"\x11heartbeat_seconds\x18\x04 \x01(\x03R\x10heartbeatSecondsBJZHgithub.com/peers-labs/peers-touch/packages/sdk/go/provider/v1;providerv1b\x06proto3"
 
 var (
 	file_domain_provider_plugin_provider_plugin_proto_rawDescOnce sync.Once
@@ -1715,7 +1878,7 @@ func file_domain_provider_plugin_provider_plugin_proto_rawDescGZIP() []byte {
 	return file_domain_provider_plugin_provider_plugin_proto_rawDescData
 }
 
-var file_domain_provider_plugin_provider_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_domain_provider_plugin_provider_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_domain_provider_plugin_provider_plugin_proto_goTypes = []any{
 	(*Credential)(nil),           // 0: peers.provider_plugin.v1.Credential
 	(*DerivedCredential)(nil),    // 1: peers.provider_plugin.v1.DerivedCredential
@@ -1740,16 +1903,18 @@ var file_domain_provider_plugin_provider_plugin_proto_goTypes = []any{
 	(*GenerateResponse)(nil),     // 20: peers.provider_plugin.v1.GenerateResponse
 	(*CancelRequest)(nil),        // 21: peers.provider_plugin.v1.CancelRequest
 	(*CancelResponse)(nil),       // 22: peers.provider_plugin.v1.CancelResponse
-	nil,                          // 23: peers.provider_plugin.v1.Credential.FieldsEntry
-	nil,                          // 24: peers.provider_plugin.v1.Connection.ConfigEntry
+	(*PluginEnrollRequest)(nil),  // 23: peers.provider_plugin.v1.PluginEnrollRequest
+	(*PluginEnrollResponse)(nil), // 24: peers.provider_plugin.v1.PluginEnrollResponse
+	nil,                          // 25: peers.provider_plugin.v1.Credential.FieldsEntry
+	nil,                          // 26: peers.provider_plugin.v1.Connection.ConfigEntry
 }
 var file_domain_provider_plugin_provider_plugin_proto_depIdxs = []int32{
-	23, // 0: peers.provider_plugin.v1.Credential.fields:type_name -> peers.provider_plugin.v1.Credential.FieldsEntry
+	25, // 0: peers.provider_plugin.v1.Credential.fields:type_name -> peers.provider_plugin.v1.Credential.FieldsEntry
 	0,  // 1: peers.provider_plugin.v1.DerivedCredential.credential:type_name -> peers.provider_plugin.v1.Credential
 	1,  // 2: peers.provider_plugin.v1.CredentialCacheEntry.derived:type_name -> peers.provider_plugin.v1.DerivedCredential
 	0,  // 3: peers.provider_plugin.v1.CredentialState.source:type_name -> peers.provider_plugin.v1.Credential
 	2,  // 4: peers.provider_plugin.v1.CredentialState.derived:type_name -> peers.provider_plugin.v1.CredentialCacheEntry
-	24, // 5: peers.provider_plugin.v1.Connection.config:type_name -> peers.provider_plugin.v1.Connection.ConfigEntry
+	26, // 5: peers.provider_plugin.v1.Connection.config:type_name -> peers.provider_plugin.v1.Connection.ConfigEntry
 	0,  // 6: peers.provider_plugin.v1.Connection.credential:type_name -> peers.provider_plugin.v1.Credential
 	1,  // 7: peers.provider_plugin.v1.Connection.derived:type_name -> peers.provider_plugin.v1.DerivedCredential
 	5,  // 8: peers.provider_plugin.v1.DescribeResponse.models:type_name -> peers.provider_plugin.v1.Model
@@ -1786,7 +1951,7 @@ func file_domain_provider_plugin_provider_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_provider_plugin_provider_plugin_proto_rawDesc), len(file_domain_provider_plugin_provider_plugin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   25,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
