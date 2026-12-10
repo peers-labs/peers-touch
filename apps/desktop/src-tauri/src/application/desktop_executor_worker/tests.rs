@@ -15,6 +15,104 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use sha2::{Digest, Sha256};
 
 #[test]
+fn desktop_computer_unknown_callback_retains_original_receipt_without_reexecution() {
+    // Exercise the shared durable fence with Desktop's actual classification
+    // port. The controlled callback supplies no native-input/runtime evidence.
+    struct Callback<'a> {
+        desktop: &'a LocalCapabilityExecutor,
+        after_effect: bool,
+        error: &'a str,
+        calls: AtomicU64,
+    }
+    impl CapabilityExecutor for Callback<'_> {
+        fn contract(&self, id: &str) -> Option<CapabilityContract> {
+            self.desktop.contract(id)
+        }
+
+        fn execution_error_is_indeterminate(
+            &self,
+            request: &crate::model::agent::ClientCapabilityRequest,
+            error: &str,
+        ) -> bool {
+            self.desktop.execution_error_is_indeterminate(request, error)
+        }
+
+        fn execute(
+            &self,
+            _: &crate::model::agent::ClientCapabilityRequest,
+            _: &[client_capability_core::resource_registry::LocalResource],
+            _: Option<&str>,
+            effect: &mut dyn FnMut() -> Result<(), String>,
+        ) -> Result<Vec<u8>, String> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if self.after_effect {
+                effect()?;
+            }
+            Err(self.error.to_string())
+        }
+    }
+
+    let unknown = crate::application::computer_use::SIDE_EFFECT_UNKNOWN;
+    for (capability, after_effect, error, status) in [
+        ("computer.observe", true, unknown, ClientCapabilityReceiptStatus::ReconciledUnknown),
+        ("computer.interact", true, unknown, ClientCapabilityReceiptStatus::ReconciledUnknown),
+        ("computer.interact", false, unknown, ClientCapabilityReceiptStatus::Failed),
+        ("computer.interact", true, "COMPUTER_DRIVER_UNAVAILABLE", ClientCapabilityReceiptStatus::Failed),
+        ("clipboard.write", true, unknown, ClientCapabilityReceiptStatus::Failed),
+        ("computer.observe", true, "CLIENT_CAPABILITY_SIDE_EFFECT_UNKNOWN: timeout", ClientCapabilityReceiptStatus::Failed),
+    ] {
+        let desktop = LocalCapabilityExecutor::new(
+            ACTOR_PTID,
+            [CapabilityContract {
+                capability_id: capability.into(),
+                schema_version: "1".into(),
+                max_argument_bytes: 1024,
+                max_result_bytes: 1024,
+                supports_external_idempotency: false,
+            }],
+            None,
+            Arc::new(AtomicU8::new(0)),
+        ).unwrap();
+        let callback = Callback {
+            desktop: &desktop,
+            after_effect,
+            error,
+            calls: AtomicU64::new(0),
+        };
+        let storage = TestStorage::new();
+        let lease = lease();
+        let signer = ed25519_dalek::SigningKey::from_bytes(&[3; 32]);
+        let reporter = RecordingReporter::default();
+        let request = envelope_for(capability, "native-callback", "original-native-call", vec![], b"{}");
+        let original = {
+            let (ledger, resources) = open_stores(&storage);
+            let fenced = FencedExecutor::new(
+                &lease, &ledger, &resources, "signing-key-1", &signer, &callback, &reporter,
+            );
+            let result = fenced.consume_at(request.clone(), TEST_NOW_MS).unwrap();
+            assert_eq!(result.receipt.status, status as i32, "{capability}: {error}");
+            assert_eq!(result.receipt.error_code, error);
+            assert_eq!(result.side_effect_executed, after_effect);
+            let stored = ledger.load(&request.tool_call_id, request.fencing_token)
+                .unwrap().unwrap();
+            assert_eq!(stored.side_effect_count, u64::from(after_effect));
+            assert_eq!(stored.receipt, result.receipt);
+            result.receipt
+        };
+        let (ledger, resources) = open_stores(&storage);
+        let reopened = FencedExecutor::new(
+            &lease, &ledger, &resources, "signing-key-1", &signer, &callback, &reporter,
+        );
+        let replay = reopened.consume_at(request.clone(), TEST_NOW_MS + 1).unwrap();
+        assert!(replay.duplicate && !replay.side_effect_executed);
+        assert_eq!(replay.receipt, original);
+        assert_eq!(callback.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(ledger.load(&request.tool_call_id, request.fencing_token)
+            .unwrap().unwrap().side_effect_count, u64::from(after_effect));
+    }
+}
+
+#[test]
 fn installed_plugin_executes_only_through_original_fence_and_reuses_receipt() {
     use crate::application::plugins;
     plugins::tests::with_temp_storage_root(|| {

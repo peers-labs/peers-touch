@@ -79,14 +79,6 @@ func (p *ProviderPlugin) activateRuntime(ctx context.Context, config ProviderPlu
 	}
 	p.runtimeAdapter = adapter
 	p.runtimeProjection = projection
-	if err := runtimeAdapters.register(p.protocol, adapter); err != nil {
-		return err
-	}
-	p.runtimeRegistered = true
-	if err := catalog.Register(projection); err != nil {
-		return err
-	}
-	p.catalogRegistered = true
 	return nil
 }
 

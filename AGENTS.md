@@ -519,6 +519,7 @@ Current project skills:
 | `pt-dev-runtime-handoff` | Own host-neutral runtime launch, interaction, exact-source Journey verification, result evidence, and cleanup |
 | `pt-architecture-design-methodology` | Design source-backed architecture boundaries, ownership, contracts, topology, and ADR decisions before execution planning (referenced from §4.3) |
 | `pt-architecture-execution-methodology` | Derive vertical Journey/functional closures, dependencies, cutovers, and risk-based verification from accepted architecture |
+| `pt-material-atlas` | Coordinate canonical material IDs, ID cards, BOM traceability, Material ID Gate, technique contracts, and public/product projections |
 | `pt-branch-conflict-guardian` | Guide semantic conflict resolution across parallel branches: separate mechanical conflicts from ownership/behavior divergence, escalate unclear intent, and verify integrated behavior |
 | `pt-context-anchor` | Read-only projection of current Git, an optional explicit task, runtime facts, and evidence |
 | `pt-execution-plan-guardian` | Read-only check of one proposed action against explicit scope, architecture, authorization, and real resources |

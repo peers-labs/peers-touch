@@ -386,8 +386,12 @@ func (s *TurnAdmissionService) Admit(
 			Count(&pendingCount).Error; countErr != nil {
 			return admissionInternal("count queued turns", countErr)
 		}
+		browserHeld, holdErr := hasLiveBrowserReservationTx(tx, conversation.ID)
+		if holdErr != nil {
+			return admissionInternal("read browser admission reservation", holdErr)
+		}
 		nextVersion := conversation.Version + 1
-		if activeCount == 0 && !conversation.QueuePaused && len(conversation.QueueControlBarrier) == 0 &&
+		if activeCount == 0 && pendingCount == 0 && !browserHeld && !conversation.QueuePaused && len(conversation.QueueControlBarrier) == 0 &&
 			conversation.QueueRunNextEntryID == "" &&
 			(request.GetAdmissionIntent() != model.TurnAdmissionIntent_TURN_ADMISSION_INTENT_QUEUE_ONLY || pendingCount == 0) {
 			key := request.GetClientIdempotencyKey()
@@ -438,7 +442,7 @@ func (s *TurnAdmissionService) Admit(
 		// condition is enforced inside the attempt so amendments can never
 		// jump a queued Turn.
 		if request.GetAdmissionIntent() != model.TurnAdmissionIntent_TURN_ADMISSION_INTENT_QUEUE_ONLY &&
-			!conversation.QueuePaused && len(conversation.QueueControlBarrier) == 0 {
+			!browserHeld && !conversation.QueuePaused && len(conversation.QueueControlBarrier) == 0 {
 			amended, amendErr := amendActiveTurnTx(
 				tx, conversation, frozenRequest, payloadHash, frozenPayload, pendingCount, now,
 			)
@@ -742,6 +746,13 @@ func (s *TurnAdmissionService) AdmitNext(
 			return admissionInternal("count active turns before dequeue", countErr)
 		}
 		if activeCount > 0 {
+			return nil
+		}
+		browserHeld, holdErr := hasLiveBrowserReservationTx(tx, conversation.ID)
+		if holdErr != nil {
+			return admissionInternal("read browser reservation before dequeue", holdErr)
+		}
+		if browserHeld {
 			return nil
 		}
 		var entry persistence.TurnQueueEntry

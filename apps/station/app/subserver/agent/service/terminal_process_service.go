@@ -370,7 +370,7 @@ func (s *TerminalSessionService) cancelSuppressedProcessTurns(ctx context.Contex
 		return err
 	}
 	for _, row := range rows {
-		if _, err := turns.RequestCancelTurn(ctx, row.ActorPTID, row.NotificationTurnID); err != nil {
+		if _, err := turns.RequestCancelTurn(ctx, row.ActorPTID, &model.CancelTurnRequest{TurnId: row.NotificationTurnID}); err != nil {
 			return err
 		}
 	}

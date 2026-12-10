@@ -374,6 +374,16 @@ func canonicalCapabilityCommandRequest(
 			typed.GetTargetDeviceId(),
 			"",
 			nil
+	case *model.RequestBrowserHandoffRequest:
+		typed.CommandProof = nil
+		return typed,
+			model.ClientCapabilityCommandDomain_CLIENT_CAPABILITY_COMMAND_DOMAIN_REQUEST_BROWSER_HANDOFF,
+			"", "", nil
+	case *model.ConfirmBrowserHandoffControlRequest:
+		typed.CommandProof = nil
+		return typed,
+			model.ClientCapabilityCommandDomain_CLIENT_CAPABILITY_COMMAND_DOMAIN_CONFIRM_BROWSER_HANDOFF_CONTROL,
+			"", "", nil
 	default:
 		return nil,
 			model.ClientCapabilityCommandDomain_CLIENT_CAPABILITY_COMMAND_DOMAIN_UNSPECIFIED,

@@ -64,6 +64,7 @@
 | [enrollment-token.md](./enrollment-token.md) | **PPL-D11** 插件 enrollment token、启动认证引导契约、token 数据模型与 stdio/HTTPS 绑定、兼容迁移与安全分析（proposed） |
 | [integration.md](./integration.md) | 与现有代码/SDK/Dashboard/compose/LLMBox 仓库的映射、影响面与旧实现/旧文档删除清单 |
 | [module-layout.md](./module-layout.md) | 目标模块目录树、文件职责与依赖规则 |
+| [prototype/README.md](./prototype/README.md) | 同源 Dashboard 管理区、原型入口及真实运行时证据边界 |
 | [provider-plugin-lifecycle.svg](../provider-plugin-lifecycle.svg) | canonical 控制面视图（spec 为 Agent 根模块的 [provider-plugin-lifecycle.diagram.json](../provider-plugin-lifecycle.diagram.json)，经统一 renderer 生成；按治理规则图归 `agent` 模块根） |
 
 ## 5. 与既有架构的关系
@@ -100,3 +101,16 @@ PPL-20261208 的代码纵向闭包已在 `feat/provider-plugin-sdk-lark` 工作�
 设计见 [enrollment-token.md](./enrollment-token.md)，当前为 `proposed` **v3.2**，已经 4 轮独立架构评审（r1/r2/r3/r4），最终 `DESIGN_READY_FOR_PLAN`（0 BLOCKING）：manifest `enrollment.mode=off|required` 二态、hash+KEK 密文双列、per-generation EnrollmentGate、四个管理 RPC 与字段 13–16、KEK/AAD 硬门、类型化错误链、legacy 收敛判据。
 
 执行模型已由架构执行方法论派生并经独立 plan-model 评审（`PLAN_READY`），冻结为 Plan Version `plugin-enrollment-token-20261209-v2`（plan digest `aad3ce52…346`，outcome digest `b85e46a9…daad`）：[execution-plans/20261209-plugin-enrollment-token/plan.md](../execution-plans/20261209-plugin-enrollment-token/plan.md)（含 outcome-comparison 与 T1–T8 纵向切片）。待 Owner 批准 Plan North Star 后进入 EXECUTE（SDK enroll、token 表/019 迁移、管理 API/UI、Manager 准入闸门、LLMBox required 新版重打包、KEK 重启与 Profile two 正式 Gate）。
+
+## 8. PR7 集成修复的证据边界
+
+合入上述生命周期后，Dashboard 管理区按设计 §6 移入共享复合层，
+原型与产品共用完整呈现和协议类型，旧宿主 DOM/CSS 已删除。生产适配器
+串行轮询并核对作业、代次、账号和挂载身份；终态停止进度，列表保留最新请求。
+原有枚举、相对 URL 和管理员客户端合同继续有效，嵌入 SPA 已按当前源码重建。
+
+当前源码的 Dashboard 套件 28 项通过，其中 6 项覆盖真实呈现和 axios 的
+不利响应顺序；类型检查和带共享界面守卫的构建通过。原型已实测三种宽度、
+深浅主题、长身份、失败恢复与卸载确认，记录在工程原型总账。
+这些是源码与原型证据；本轮 Station 安装、完整原生 Journey 与正式
+Acceptance 仍须对最终来源独立执行。上节的 Profile two 证据属于其原提交。

@@ -3,6 +3,7 @@ syntax = "proto3";
 package peers_touch.model.agent.v1;
 
 import "google/protobuf/timestamp.proto";
+import "domain/agent/agent.proto";
 
 option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model;model";
 
@@ -46,6 +47,140 @@ message BrowserHandoff {
   string origin = 5;
   // waiting | human | returned | ended
   string state = 6;
+  BrowserHandoffDecisionOwner decision_owner = 7;
+  string intent_id = 8;
+  uint64 intent_revision = 9;
+}
+
+enum BrowserHandoffDecisionOwner {
+  BROWSER_HANDOFF_DECISION_OWNER_UNSPECIFIED = 0;
+  BROWSER_HANDOFF_DECISION_OWNER_TOOL_DECISION = 1;
+  BROWSER_HANDOFF_DECISION_OWNER_NATIVE_CALLBACK = 2;
+  BROWSER_HANDOFF_DECISION_OWNER_RETAINED_BROWSER = 3;
+}
+
+enum BrowserHandoffIntentState {
+  BROWSER_HANDOFF_INTENT_STATE_UNSPECIFIED = 0;
+  BROWSER_HANDOFF_INTENT_STATE_PENDING = 1;
+  BROWSER_HANDOFF_INTENT_STATE_WAITING = 2;
+  BROWSER_HANDOFF_INTENT_STATE_HUMAN = 3;
+  BROWSER_HANDOFF_INTENT_STATE_RETURN_CONFIRMATION_PENDING = 4;
+  BROWSER_HANDOFF_INTENT_STATE_RETURNED_BUT_UNDECIDED = 5;
+  BROWSER_HANDOFF_INTENT_STATE_CLOSED = 6;
+  BROWSER_HANDOFF_INTENT_STATE_RECONCILIATION_REQUIRED = 7;
+}
+
+message ActiveBrowserHandoffSource {
+  string turn_id = 1;
+  string attempt_id = 2;
+}
+
+// Deliberately has no historical Turn identity.
+message RetainedBrowserHandoffSource {}
+
+message BrowserHandoffSource {
+  oneof source {
+    ActiveBrowserHandoffSource active = 1;
+    RetainedBrowserHandoffSource retained = 2;
+  }
+}
+
+// BrowserSession owns the intent and its bounded closed receipts. This is not
+// a ToolCall, an approval, an execution lease or an execution receipt.
+message BrowserHandoffIntent {
+  string intent_id = 1;
+  uint64 generation = 2;
+  uint64 revision = 3;
+  string payload_hash = 4;
+  string conversation_id = 5;
+  string session_id = 6;
+  string tab_id = 7;
+  uint64 expected_lease_version = 8;
+  BrowserHandoffSource source = 9;
+  BrowserHandoffIntentState state = 10;
+  BrowserHandoffDecisionOwner decision_owner = 11;
+  google.protobuf.Timestamp accepted_at = 12;
+  google.protobuf.Timestamp consume_deadline = 13;
+  google.protobuf.Timestamp closed_at = 14;
+  string reason = 15;
+  string canonical_session_id = 16;
+  string question_tool_call_id = 17;
+  string approval_id = 18;
+  string runtime_snapshot_hash = 19;
+  string result_consumer = 20;
+  string source_tool_batch_id = 21;
+  string source_continuation_id = 22;
+  string source_continuation_lease_id = 23;
+  uint64 source_continuation_fencing_token = 24;
+  string question_tool_batch_id = 25;
+  // Actual original callback identity, assigned only by Station's callback.
+  string native_callback_id = 26;
+  uint32 boundary_iteration = 27;
+  uint64 confirmed_lease_version = 28;
+  uint64 tab_generation = 29;
+}
+
+message RequestBrowserHandoffRequest {
+  // Canonical "bhi:<observed generation>:<32 lowercase hex nonce>" identity.
+  // An evicted old generation can never become a new request.
+  string intent_id = 1;
+  string conversation_id = 2;
+  string session_id = 3;
+  string tab_id = 4;
+  uint64 expected_lease_version = 5;
+  uint64 expected_intent_generation = 6;
+  BrowserHandoffSource expected_source = 7;
+  string capability_session_id = 8;
+  ClientCapabilityCommandProof command_proof = 9;
+}
+
+message RequestBrowserHandoffResponse {
+  BrowserSession session = 1;
+  BrowserHandoffIntent intent = 2;
+  bool replayed = 3;
+  string reason = 4;
+}
+
+message ConfirmBrowserHandoffControlRequest {
+  string conversation_id = 1;
+  string source_session_id = 2;
+  string session_id = 3;
+  string tab_id = 4;
+  string intent_id = 5;
+  uint64 expected_intent_revision = 6;
+  uint64 lease_version = 7;
+  BrowserHandoffDecisionOwner decision_owner = 8;
+  string handoff_request_id = 9;
+  string action = 10;
+  uint64 tab_generation = 11;
+  string capability_session_id = 12;
+  ClientCapabilityCommandProof command_proof = 13;
+}
+
+message ConfirmBrowserHandoffControlResponse {
+  BrowserSession session = 1;
+  BrowserHandoffIntent intent = 2;
+  bool replayed = 3;
+}
+
+// A bounded committed transfer, owned by the original BrowserSession CAS.
+// It preserves the old source identity after a cross-session replacement.
+// Reading this record does not itself grant input or resume a ToolDecision.
+message BrowserControlReceipt {
+  string source_session_id = 1;
+  string request_id = 2;
+  string action = 3;
+  string tab_id = 4;
+  uint64 expected_lease_version = 5;
+  string replacement_session_id = 6;
+  uint64 replacement_expected_lease_version = 7;
+  string session_id = 8;
+  uint64 lease_version = 9;
+  BrowserHandoff handoff = 10;
+  google.protobuf.Timestamp committed_at = 11;
+  string intent_id = 12;
+  uint64 intent_revision = 13;
+  BrowserHandoffDecisionOwner decision_owner = 14;
 }
 
 message BrowserSession {
@@ -63,6 +198,10 @@ message BrowserSession {
   google.protobuf.Timestamp ended_at = 10;
   uint64 lease_version = 11;
   BrowserHandoff handoff = 12;
+  repeated BrowserControlReceipt control_receipts = 13;
+  uint64 intent_generation = 14;
+  BrowserHandoffIntent intent = 15;
+  repeated BrowserHandoffIntent intent_receipts = 16;
 }
 
 message CreateBrowserSessionRequest {
@@ -91,6 +230,11 @@ message UpdateBrowserSessionRequest {
   string handoff_request_id = 7;
   string tab_id = 8;
   string replacement_session_id = 9;
+  // The replacement worker's separately observed version. A replacement
+  // advances beyond both versions instead of resetting its target's clock.
+  uint64 replacement_expected_lease_version = 10;
+  string handoff_intent_id = 11;
+  uint64 expected_intent_revision = 12;
 }
 
 message UpdateBrowserSessionResponse {

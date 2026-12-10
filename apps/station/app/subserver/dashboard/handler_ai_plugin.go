@@ -135,6 +135,13 @@ func (h *dashboardHandler) handleProviderPluginUpload(w http.ResponseWriter, r *
 
 	// Bound the body before multipart parsing (archive limit + form overhead).
 	r.Body = http.MaxBytesReader(w, r.Body, providerplugin.MaxArchiveBytes+(1<<20))
+	// The Hertz bridge calls this handler directly; there is no net/http server
+	// to release ParseMultipartForm's temporary files after the request.
+	defer func() {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
+		}
+	}()
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid_multipart", "invalid or oversized multipart upload: "+err.Error())
 		return

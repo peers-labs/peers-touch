@@ -55,6 +55,29 @@ review-cadence: on-change
 
 # Unified tools retain original execution owners
 
+Native cancellation uses the original typed Turn endpoint and transaction.
+An HTTP success, unchanged status or receipt-abandonment disposition cannot
+acknowledge Stop. Verify the authenticated actor, conversation, latest attempt
+and original cancellation event before confirming. Exact replay reads the same
+positive event sequence without terminal writes, cleanup, publication or live
+signals. Initial attempt creation and execution binding revalidate the original
+live Turn while holding registry-before-Turn locks. Cancellation retains only a
+registration bound to its transaction-selected attempt, releases both locks at
+the transaction boundary, and signals after the first commit. An unbound delayed
+execution cannot insert an attempt or bind after cancellation. A post-commit
+lookup by Turn ID could stop a successor.
+
+Run the original cancellation regressions plus
+`TestExactCancel*`, `TestGeneralQueuedCancellationRemainsUnchanged` and
+`TestOriginalCancelEndpointBindsJSONAndProtobufExpectation`. These source tests
+do not establish native input, wrapper retirement or formal Acceptance proof.
+`TestGeneralCancelBindsSignalToAttemptAdmittedBeforeTransaction`,
+`TestCancelRetainsCommittedAttemptAcrossPostCommitReplacement` and
+`TestConcurrentExactCancellationHasOneCommitSignalAndPublication` preserve
+attempt identity across registration races. Owned-context cancellation must
+acquire the registry once; cancelled initial or delayed binding must leave
+original rows unchanged.
+
 ## What must hold
 
 [UT-D01–UT-D05](../../architecture/domains/agent/modern-chat-agent/unified-tool-contracts.md)

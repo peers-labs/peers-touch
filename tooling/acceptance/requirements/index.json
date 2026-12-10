@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-12-10",
+  "totalRequirements": 116,
+  "distinctSourceRefs": 140,
+  "proofState": "all-unproven-at-import",
+  "provenance": [
+    {
+      "source": "unified acceptance handoff",
+      "path": ".local/reports/acceptance-handoff-20261210/ACCEPTANCE-HANDOFF.md",
+      "worktree": "peers-touch-show",
+      "tracked": false
+    },
+    {
+      "source": "mobile agent paused checklist",
+      "path": "peers-android/.local/reports/mobile-agent-pr2-round3-20261209/PAUSED-CHECKLIST.md",
+      "tracked": false
+    },
+    {
+      "source": "lark acceptance matrix",
+      "path": "docs/architecture/domains/agent/lark/acceptance-matrix.md",
+      "tracked": true
+    }
+  ],
+  "domains": [
+    {
+      "domain": "agent",
+      "file": "agent.json",
+      "count": 38,
+      "priority": {
+        "P3": 34,
+        "P1": 4
+      },
+      "mappingStatus": {
+        "unmapped": 34,
+        "mapped": 3,
+        "partial": 1
+      }
+    },
+    {
+      "domain": "channel",
+      "file": "channel.json",
+      "count": 28,
+      "priority": {
+        "P3": 28
+      },
+      "mappingStatus": {
+        "unmapped": 28
+      }
+    },
+    {
+      "domain": "chat",
+      "file": "chat.json",
+      "count": 30,
+      "priority": {
+        "P3": 9,
+        "P1": 4,
+        "P0": 17
+      },
+      "mappingStatus": {
+        "unmapped": 25,
+        "mapped": 3,
+        "partial": 2
+      }
+    },
+    {
+      "domain": "mobile",
+      "file": "mobile.json",
+      "count": 20,
+      "priority": {
+        "P1": 10,
+        "P2": 7,
+        "P0": 2,
+        "P3": 1
+      },
+      "mappingStatus": {
+        "partial": 8,
+        "unmapped": 12
+      }
+    }
+  ],
+  "notes": [
+    "Seeded 2026-12-10 by reviewed import; every record proofState=unproven.",
+    "mappingStatus reflects explicit contract links found in sources only; 99 unmapped need atlas/scanner and owner mapping.",
+    "Lark items were imported without P0/P1/P2 labels and defaulted to P3 pending acceptance-owner priority calibration."
+  ]
+}

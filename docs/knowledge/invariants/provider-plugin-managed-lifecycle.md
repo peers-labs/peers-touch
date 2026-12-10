@@ -12,6 +12,9 @@ owns:
   - apps/station/app/subserver/dashboard/handler_ai_plugin.go
   - apps/station/app/subserver/dashboard/web/src/components/ProviderPluginManager.tsx
   - apps/station/app/subserver/dashboard/web/src/api/providerPlugins.ts
+  - packages/ui/composite/src/ai-provider-settings/provider-plugin.types.ts
+  - packages/ui/composite/src/ai-provider-settings/ProviderPluginManagerSurface.tsx
+  - packages/prototypes/dashboard/station-dashboard/src/ProviderPluginManagerPrototype.tsx
   - apps/station/app/subserver/dashboard/web/dist/
   - packages/locales/en/dashboard.json
   - packages/locales/zh-CN/dashboard.json
@@ -36,6 +39,12 @@ through the managed lifecycle introduced by PPL-20261208.
    `PT_PROVIDER_PLUGINS` environment array and `LoadConfiguredProviderPlugins`
    must not be reintroduced; there is no dual registration path.
 
+   The per-plugin mutation lock covers the existing-version/digest check,
+   exclusive directory publication and ledger insert together. Publication
+   cannot replace an existing directory, including an empty one; copy fallback
+   is limited to a newly reserved destination. A failed ledger insert removes
+   only that operation's unpublished directory while the same lock is held.
+
 2. **Admin-only installation authority.** Install/upload/activate/deactivate/
    restart/uninstall are Dashboard super/admin session operations. Actor JWTs
    and the Actor-side `/agent/provider/*` API never authorize plugin
@@ -59,12 +68,29 @@ through the managed lifecycle introduced by PPL-20261208.
    the protocol anchor stays `plugin:<plugin_id>` and Provider records,
    grants and history are unchanged across versions.
 
-5. **Manager is the sole Exited subscriber.** The activation primitive
-   `LoadProviderPlugin` starts/handshakes/validates/registers but no longer
+5. **Manager is the sole Exited subscriber.** The private activation probe
+   starts/handshakes/validates and prepares unpublished projections. The
+   Manager leaves the healthy generation registered throughout that probe,
+   and the durable activation transaction, then explicitly attaches the
+   candidate after that transaction commits. Failed probes or ledger commits
+   never detach or reattach the old generation. Publication failure restores
+   the old ledger generation before reattachment, within a bounded compensation
+   context independent of admin-request cancellation. Failed compensation
+   removes that plugin's projections/handle and marks its rows failed.
+   Direct `LoadProviderPlugin` callers use that same probe followed by attach.
+   The activation primitive no longer
    spawns an exit→Close self-unregister goroutine. The Manager owns exit
    handling, bounded backoff restarts (1/2/4/8/16s, cap 30s, at most 5 per
    10 minutes), degraded projection retention with fast `unavailable`
    dispatch, and terminal `failed` after budget exhaustion.
+
+   Successful automatic recovery must retain the same rolling crash budget
+   and increasing backoff attempt. Only an explicit successful admin activation
+   or restart resets that policy. `Manager.Close` closes mutation admission
+   before draining admitted operations, cancels timers and old-generation
+   retirement waits, removes current projections, and joins its handles and
+   watchers. A planned Station stop preserves the installation's durable
+   activation intent for the next startup; late callbacks cannot restart it.
 
 6. **Fault isolation and topology.** Reconcile processes ledger rows
    independently; one bad row is marked `failed(category)` and never fails
@@ -111,6 +137,37 @@ through the managed lifecycle introduced by PPL-20261208.
     `tooling/docker/station.Dockerfile` does not build the frontend; every
     change under `dashboard/web/src` or the dashboard locale namespaces MUST
     rebuild and commit `web/dist` (`3ceb89e94`).
+
+11. **One shared management surface and identity-bound replies.** The accepted
+    lifecycle design §6 places the whole panel and wire types in
+    `packages/ui/composite/src/ai-provider-settings`. The existing Dashboard
+    prototype and production adapter consume that public surface; the app
+    must not retain its old panel DOM or CSS. The complete surface is registered
+    as `dashboard-provider-plugins` in the prototype ledger.
+
+    Install polling is serial: schedule the next request only after the
+    current request settles. A response must still match the original job ID,
+    job generation, mounted lifetime and Dashboard authentication epoch before
+    changing the projection. Timer cleanup alone does not fence an already
+    in-flight promise. Starting another upload immediately invalidates the
+    old job, including an idempotent upload returning the same ID. Terminal
+    `done`, `staged` and `failed` results stop polling and running progress.
+    List refreshes accept only the latest request, so an old refresh cannot
+    overwrite the post-mutation list. Multipart upload binds the same
+    original admin token and auth epoch as the typed control-plane calls.
+    The canonical Dashboard token setter updates both memory and persisted
+    storage before notifying authentication listeners. Otherwise a logout or
+    current-token 401 can reload the outgoing token through `getAuthToken`
+    and start requests in the new epoch with the old credential.
+
+    `ProviderPluginManager.lifecycle.test.tsx` drives the rendered shared
+    panel through the real axios adapter and public file input: slow polling,
+    job A completing after job B, terminal failure, account switching,
+    map-backed persisted logout/current-token 401, rejected uninstall retaining
+    the original confirmation, post-mutation list order, repeated job IDs and
+    unmount. Preserve these
+    assertions alongside the original wire-enum and URL tests. Prototype
+    replay and jsdom tests do not prove the real Station installation Journey.
 
 ## Evidence
 

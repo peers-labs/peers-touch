@@ -31,6 +31,7 @@ _ADAPTER_OPERATIONS = frozenset(
         "focused_control",
         "mouse_button_down",
         "post_key",
+        "replace_text_to_process",
         "post_mouse",
         "read_clipboard",
         "reveal_file_chooser_location",
@@ -68,6 +69,9 @@ elif operation == "post_mouse":
         tuple(MouseAction(value) for value in payload["actions"]),
         tuple(float(value) for value in payload["point"]),
     )
+    result = {}
+elif operation == "replace_text_to_process":
+    adapter.replace_text_to_process(int(payload["processId"]), payload["value"])
     result = {}
 elif operation == "post_key":
     adapter.post_key(

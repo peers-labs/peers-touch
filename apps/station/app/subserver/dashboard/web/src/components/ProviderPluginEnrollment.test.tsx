@@ -5,17 +5,17 @@
 // Issue 409 -> Rotate guidance, kind -> locale mapping and the legacy badge.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { UIProvider } from '@peers-touch/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import client, { setAuthToken } from '../api/client';
-import { enrollmentReasonKey } from '../api/providerPlugins';
+import { enrollmentReasonKey, type ProviderPluginVersionInfo } from '@peers-touch/ui-composite/ai-provider-settings';
 import { formatTime } from '../utils/format';
 import ProviderPluginEnrollment, {
   EnrollmentReasonText,
   EnrollmentStateTags,
 } from './ProviderPluginEnrollment';
 import ProviderPluginManager from './ProviderPluginManager';
-import type { ProviderPluginVersionInfo } from '../api/providerPlugins';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -461,7 +461,7 @@ describe('ProviderPluginManager legacy count', () => {
 
   it('counts only live legacy generations and exposes the enrollment toggle', async () => {
     await act(async () => {
-      root.render(<ProviderPluginManager />);
+      root.render(<UIProvider theme="light"><ProviderPluginManager /></UIProvider>);
       await new Promise((resolve) => setTimeout(resolve, 60));
     });
     const text = host.textContent ?? '';

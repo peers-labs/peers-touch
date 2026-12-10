@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -23,19 +24,23 @@ import (
 )
 
 const (
-	browserStatusActive  = "active"
-	browserStatusClosed  = "closed"
-	browserStatusUnknown = "unknown"
-	browserLeaseAgent    = "agent"
-	browserLeaseHuman    = "human"
+	browserStatusActive           = "active"
+	browserStatusClosed           = "closed"
+	browserStatusUnknown          = "unknown"
+	browserLeaseAgent             = "agent"
+	browserLeaseHuman             = "human"
+	browserControlReceiptLimit    = 32
+	browserControlReceiptLifetime = 24 * time.Hour
 )
 
 // BrowserSessionService persists device browser session metadata. The
 // browser process and all page state stay on the Desktop worker; Station
 // never stores page content, cookies or credentials.
 type BrowserSessionService struct {
-	db  *gorm.DB
-	now func() time.Time
+	db    *gorm.DB
+	now   func() time.Time
+	proof *ClientCapabilityProofService
+	turns *TurnService
 }
 
 func NewBrowserSessionService() *BrowserSessionService {
@@ -43,6 +48,12 @@ func NewBrowserSessionService() *BrowserSessionService {
 }
 
 func (s *BrowserSessionService) SetDB(db *gorm.DB) { s.db = db }
+
+func (s *BrowserSessionService) SetCapabilityProofService(proof *ClientCapabilityProofService) {
+	s.proof = proof
+}
+
+func (s *BrowserSessionService) SetTurnService(turns *TurnService) { s.turns = turns }
 
 func (s *BrowserSessionService) getDB(ctx context.Context) (*gorm.DB, error) {
 	if s.db != nil {
@@ -178,15 +189,21 @@ func (s *BrowserSessionService) Update(
 		if req.GetControlAction() != "" {
 			return s.updateControlTx(tx, actorID, row, req, &saved)
 		}
+		if err := lockBrowserIntentOwnerTx(tx, row); err != nil {
+			return err
+		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(row, "id = ?", row.ID).Error; err != nil {
 			return err
 		}
-		if row.HandoffRequestID != "" {
+		if row.HandoffRequestID != "" || row.IntentJSON != "" || row.ReservationActive {
 			if req.GetExpectedLeaseVersion() != row.LeaseVersion {
 				return invalidToolState("browser lease changed; reload the original browser session")
 			}
 			// A lifecycle report cannot transfer authority or revive a lost host.
 			lease = row.Lease
+			if row.Status != browserStatusActive && status == browserStatusActive {
+				status = row.Status
+			}
 		}
 		tabsJSON, marshalErr := json.Marshal(browserTabsFromProto(req.GetTabs()))
 		if marshalErr != nil {
@@ -208,7 +225,7 @@ func (s *BrowserSessionService) Update(
 		if findErr := tx.Where("id = ?", row.ID).First(&saved).Error; findErr != nil {
 			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "reload browser session", nil)
 		}
-		return nil
+		return s.reconcileBrowserIntentTx(tx, &saved)
 	})
 	if err != nil {
 		return nil, err
@@ -223,19 +240,31 @@ func (s *BrowserSessionService) List(
 	conversationID string,
 	sessionID ...string,
 ) ([]persistence.BrowserSession, error) {
-	if len(sessionID) > 0 && strings.TrimSpace(sessionID[0]) != "" {
-		return s.ReadSession(ctx, actorID, conversationID, sessionID[0])
-	}
 	db, err := s.getDB(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var rows []persistence.BrowserSession
-	if err := db.
+	if len(sessionID) > 0 && strings.TrimSpace(sessionID[0]) != "" {
+		rows, err = s.ReadSession(ctx, actorID, conversationID, sessionID[0])
+		if err != nil {
+			return nil, err
+		}
+	} else if err := db.
 		Where("actor_ptid = ? AND conversation_id = ?", strings.TrimSpace(actorID), strings.TrimSpace(conversationID)).
 		Order("created_at DESC").
 		Find(&rows).Error; err != nil {
 		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "list browser sessions", nil)
+	}
+	for i := range rows {
+		row, err := s.reconcileBrowserSession(ctx, actorID, rows[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		if row.ConversationID != strings.TrimSpace(conversationID) {
+			return nil, invalidToolState("browser session conversation changed")
+		}
+		rows[i] = *row
 	}
 	return rows, nil
 }
@@ -264,39 +293,83 @@ func (s *BrowserSessionService) Reconcile(
 	if err != nil {
 		return nil, err
 	}
+	now := s.now()
 	var deviceRows []persistence.BrowserSession
-	err = db.Transaction(func(tx *gorm.DB) error {
-		findErr := tx.
-			Where("actor_ptid = ? AND device_id = ?", strings.TrimSpace(actorID), deviceID).
-			Order("created_at DESC").
-			Find(&deviceRows).Error
-		if findErr != nil {
-			return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "load browser sessions", nil)
-		}
-		staleIDs := make([]string, 0)
-		for i := range deviceRows {
-			if deviceRows[i].Status == browserStatusActive {
-				if _, proven := live[deviceRows[i].ID]; !proven {
-					staleIDs = append(staleIDs, deviceRows[i].ID)
+	if err := db.Where("actor_ptid = ? AND device_id = ?", strings.TrimSpace(actorID), deviceID).
+		Order("created_at DESC").Find(&deviceRows).Error; err != nil {
+		return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "load browser sessions", nil)
+	}
+	// Each session has one source owner. Do not retain a Conversation lock
+	// while reconciling another session whose source is an active Turn.
+	for i := range deviceRows {
+		err = db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.First(&deviceRows[i], "id = ?", deviceRows[i].ID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return nil
+				}
+				return err
+			}
+			if err := lockBrowserIntentOwnerTx(tx, &deviceRows[i]); err != nil {
+				return err
+			}
+			expectedIntentID, authorityAvailable, err := browserPendingIntentAuthorityTx(tx, &deviceRows[i])
+			if err != nil {
+				return err
+			}
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&deviceRows[i], "id = ?", deviceRows[i].ID).Error; err != nil {
+				return err
+			}
+			// The original device reconciliation owns tombstone expiry.
+			// Active sessions and unresolved handoffs never expire here.
+			receipts, receiptErr := browserControlReceipts(&deviceRows[i], now)
+			if receiptErr != nil {
+				return receiptErr
+			}
+			if deviceRows[i].ControlReceiptsJSON != "" && deviceRows[i].ControlReceiptsJSON != "[]" {
+				if err := persistBrowserControlReceiptsTx(tx, &deviceRows[i], receipts); err != nil {
+					return err
 				}
 			}
-		}
-		if len(staleIDs) > 0 {
-			if updateErr := tx.Model(&persistence.BrowserSession{}).
-				Where("id IN ?", staleIDs).
-				Updates(map[string]interface{}{"status": browserStatusUnknown}).Error; updateErr != nil {
-				return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "reconcile browser sessions", nil)
+			intentReceipts, err := browserIntentReceipts(&deviceRows[i], now)
+			if err != nil {
+				return err
 			}
-			if findErr = tx.
-				Where("actor_ptid = ? AND device_id = ?", strings.TrimSpace(actorID), deviceID).
-				Order("created_at DESC").
-				Find(&deviceRows).Error; findErr != nil {
-				return errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "reload browser sessions", nil)
+			if deviceRows[i].IntentReceiptsJSON != "" {
+				if err := persistBrowserIntentReceiptsTx(tx, &deviceRows[i], intentReceipts); err != nil {
+					return err
+				}
 			}
+			if deviceRows[i].Status == browserStatusActive {
+				if _, proven := live[deviceRows[i].ID]; !proven {
+					deviceRows[i].Status = browserStatusUnknown
+					if err := tx.Model(&deviceRows[i]).Update("status", browserStatusUnknown).Error; err != nil {
+						return err
+					}
+				}
+			}
+			if err := s.reconcileBrowserIntentWithAuthorityTx(tx, &deviceRows[i], expectedIntentID, authorityAvailable); err != nil {
+				return err
+			}
+			if deviceRows[i].Status == browserStatusClosed && deviceRows[i].HandoffRequestID == "" &&
+				deviceRows[i].IntentJSON == "" && !deviceRows[i].ReservationActive && len(receipts) == 0 {
+				intentReceipts, err = browserIntentReceipts(&deviceRows[i], now)
+				if err != nil {
+					return err
+				}
+				if len(intentReceipts) == 0 {
+					if err := tx.Delete(&deviceRows[i]).Error; err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
-		return nil
-	})
-	if err != nil {
+	}
+	if err := db.Where("actor_ptid = ? AND device_id = ?", strings.TrimSpace(actorID), deviceID).
+		Order("created_at DESC").Find(&deviceRows).Error; err != nil {
 		return nil, err
 	}
 	return deviceRows, nil
@@ -318,8 +391,43 @@ func (s *BrowserSessionService) Remove(
 		if ownedErr != nil {
 			return ownedErr
 		}
+		if err := lockBrowserIntentOwnerTx(tx, row); err != nil {
+			return err
+		}
+		row, ownedErr = s.getOwnedTx(tx.Clauses(clause.Locking{Strength: "UPDATE"}), actorID, sessionID)
+		if ownedErr != nil {
+			return ownedErr
+		}
+		if row.IntentJSON != "" || row.ReservationActive {
+			row.Status = browserStatusClosed
+			if err := tx.Model(row).Updates(map[string]interface{}{"status": browserStatusClosed, "ended_at": s.now()}).Error; err != nil {
+				return err
+			}
+			row.ReservationActive = false
+			if err := tx.Model(row).Update("reservation_active", false).Error; err != nil {
+				return err
+			}
+			return s.reconcileBrowserIntentTx(tx, row)
+		}
 		if handoff := browserHandoff(row); handoff != nil &&
 			(handoff.State == "waiting" || handoff.State == "human") {
+			return tx.Model(row).Update("status", browserStatusClosed).Error
+		}
+		receipts, err := browserControlReceipts(row, s.now())
+		if err != nil {
+			return err
+		}
+		intentReceipts, err := browserIntentReceipts(row, s.now())
+		if err != nil {
+			return err
+		}
+		if len(receipts) != 0 || len(intentReceipts) != 0 {
+			if err := persistBrowserControlReceiptsTx(tx, row, receipts); err != nil {
+				return err
+			}
+			if err := persistBrowserIntentReceiptsTx(tx, row, intentReceipts); err != nil {
+				return err
+			}
 			return tx.Model(row).Update("status", browserStatusClosed).Error
 		}
 		if deleteErr := tx.Delete(&persistence.BrowserSession{}, "id = ?", row.ID).Error; deleteErr != nil {
@@ -400,18 +508,24 @@ func browserLeaseFromString(lease model.BrowserControlLease) string {
 // BrowserSessionProto maps the persisted row to the contract.
 func BrowserSessionProto(row *persistence.BrowserSession) *model.BrowserSession {
 	protoRow := &model.BrowserSession{
-		SessionId:      row.ID,
-		ConversationId: row.ConversationID,
-		TurnId:         row.TurnID,
-		DeviceId:       row.DeviceID,
-		Engine:         row.Engine,
-		Status:         browserSessionStatusToProto(row.Status),
-		Lease:          browserLeaseToProto(row.Lease),
-		Tabs:           browserTabsProto(row.TabsJSON),
-		CreatedAt:      timestamppb.New(row.CreatedAt),
-		LeaseVersion:   row.LeaseVersion,
-		Handoff:        browserHandoff(row),
+		SessionId:        row.ID,
+		ConversationId:   row.ConversationID,
+		TurnId:           row.TurnID,
+		DeviceId:         row.DeviceID,
+		Engine:           row.Engine,
+		Status:           browserSessionStatusToProto(row.Status),
+		Lease:            browserLeaseToProto(row.Lease),
+		Tabs:             browserTabsProto(row.TabsJSON),
+		CreatedAt:        timestamppb.New(row.CreatedAt),
+		LeaseVersion:     row.LeaseVersion,
+		Handoff:          browserHandoff(row),
+		IntentGeneration: row.IntentGeneration,
 	}
+	// This is metadata projection only; replay revalidates source and target
+	// under the original Turn-first transaction.
+	protoRow.ControlReceipts, _ = browserControlReceipts(row, time.Now().UTC())
+	protoRow.Intent, _ = browserIntent(row)
+	protoRow.IntentReceipts, _ = browserIntentReceipts(row, time.Now().UTC())
 	if row.EndedAt != nil {
 		protoRow.EndedAt = timestamppb.New(*row.EndedAt)
 	}
@@ -427,6 +541,68 @@ func browserHandoff(row *persistence.BrowserSession) *model.BrowserHandoff {
 		return nil
 	}
 	return &handoff
+}
+
+func browserControlReceipts(row *persistence.BrowserSession, now time.Time) ([]*model.BrowserControlReceipt, error) {
+	if row.ControlReceiptsJSON == "" || row.ControlReceiptsJSON == "[]" {
+		return nil, nil
+	}
+	var records []json.RawMessage
+	if err := json.Unmarshal([]byte(row.ControlReceiptsJSON), &records); err != nil {
+		return nil, internalToolError("decode browser control receipts", err)
+	}
+	if len(records) > browserControlReceiptLimit {
+		return nil, invalidToolState("browser control receipt inventory is invalid")
+	}
+	var live []*model.BrowserControlReceipt
+	for _, data := range records {
+		var receipt model.BrowserControlReceipt
+		if err := protojson.Unmarshal(data, &receipt); err != nil {
+			return nil, internalToolError("decode browser control receipt", err)
+		}
+		if receipt.SourceSessionId != row.ID || receipt.CommittedAt == nil || receipt.CommittedAt.CheckValid() != nil {
+			return nil, invalidToolState("browser control receipt source is invalid")
+		}
+		if now.Before(receipt.CommittedAt.AsTime().Add(browserControlReceiptLifetime)) {
+			live = append(live, &receipt)
+		}
+	}
+	return live, nil
+}
+
+func persistBrowserControlReceiptsTx(tx *gorm.DB, row *persistence.BrowserSession, receipts []*model.BrowserControlReceipt) error {
+	if len(receipts) > browserControlReceiptLimit {
+		receipts = receipts[len(receipts)-browserControlReceiptLimit:]
+	}
+	records := make([]json.RawMessage, 0, len(receipts))
+	for _, receipt := range receipts {
+		data, err := protojson.Marshal(receipt)
+		if err != nil {
+			return internalToolError("encode browser control receipt", err)
+		}
+		records = append(records, data)
+	}
+	data, err := json.Marshal(records)
+	if err != nil {
+		return internalToolError("encode browser control receipts", err)
+	}
+	row.ControlReceiptsJSON = string(data)
+	return tx.Model(row).Update("control_receipts_json", row.ControlReceiptsJSON).Error
+}
+
+func browserControlReceiptFor(receipts []*model.BrowserControlReceipt, req *model.UpdateBrowserSessionRequest) *model.BrowserControlReceipt {
+	for _, receipt := range receipts {
+		if receipt.SourceSessionId == req.GetSessionId() && receipt.RequestId == req.GetHandoffRequestId() &&
+			receipt.Action == req.GetControlAction() && receipt.TabId == req.GetTabId() &&
+			receipt.ExpectedLeaseVersion == req.GetExpectedLeaseVersion() &&
+			receipt.ReplacementSessionId == req.GetReplacementSessionId() &&
+			receipt.ReplacementExpectedLeaseVersion == req.GetReplacementExpectedLeaseVersion() &&
+			receipt.IntentId == req.GetHandoffIntentId() &&
+			receipt.IntentRevision == req.GetExpectedIntentRevision() {
+			return receipt
+		}
+	}
+	return nil
 }
 
 func browserOrigin(raw string) (string, error) {
@@ -448,6 +624,10 @@ func browserTabByID(row *persistence.BrowserSession, tabID string) *model.Browse
 }
 
 func persistBrowserHandoffTx(tx *gorm.DB, row *persistence.BrowserSession, handoff *model.BrowserHandoff) error {
+	if handoff == nil {
+		row.HandoffRequestID, row.HandoffJSON = "", ""
+		return tx.Model(row).Updates(map[string]interface{}{"handoff_request_id": "", "handoff_json": ""}).Error
+	}
 	data, err := protojson.Marshal(handoff)
 	if err != nil {
 		return internalToolError("encode browser handoff", err)
@@ -552,7 +732,19 @@ func (s *BrowserSessionService) updateControlTx(
 	tx *gorm.DB, actorID string, original *persistence.BrowserSession,
 	req *model.UpdateBrowserSessionRequest, saved *persistence.BrowserSession,
 ) error {
+	receipts, err := browserControlReceipts(original, s.now())
+	if err != nil {
+		return err
+	}
+	receipt := browserControlReceiptFor(receipts, req)
 	handoff := browserHandoff(original)
+	if (handoff != nil && handoff.DecisionOwner == model.BrowserHandoffDecisionOwner_BROWSER_HANDOFF_DECISION_OWNER_RETAINED_BROWSER) ||
+		(receipt != nil && receipt.DecisionOwner == model.BrowserHandoffDecisionOwner_BROWSER_HANDOFF_DECISION_OWNER_RETAINED_BROWSER) {
+		return s.updateRetainedControlTx(tx, actorID, original, req, saved)
+	}
+	if receipt != nil {
+		handoff = receipt.Handoff
+	}
 	if handoff == nil || handoff.RequestId != req.GetHandoffRequestId() {
 		return invalidToolRequest("browser handoff request does not match this session")
 	}
@@ -565,24 +757,57 @@ func (s *BrowserSessionService) updateControlTx(
 		return err
 	}
 	handoff = browserHandoff(&row)
+	receipts, err = browserControlReceipts(&row, s.now())
+	if err != nil {
+		return err
+	}
+	receipt = browserControlReceiptFor(receipts, req)
+	if receipt != nil {
+		// Resolve the exact committed result before consulting the old mutable
+		// handoff. Never reinstall a receipt after the canonical lease moves.
+		var canonical persistence.BrowserSession
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND actor_ptid = ? AND conversation_id = ? AND device_id = ?",
+				receipt.SessionId, actorID, row.ConversationID, row.DeviceID).First(&canonical).Error; err != nil {
+			return invalidToolState("committed browser control target is unavailable")
+		}
+		current := browserHandoff(&canonical)
+		if receipt.Action != "return" {
+			if err := validateBrowserHandoffPending(call, turn); err != nil {
+				return err
+			}
+		}
+		if current == nil || !proto.Equal(current, receipt.Handoff) || canonical.LeaseVersion != receipt.LeaseVersion ||
+			canonical.Status != browserStatusActive ||
+			(canonical.Lease == browserLeaseAgent) != (receipt.Action == "return") {
+			return invalidToolState("committed browser control result has been superseded")
+		}
+		*saved = canonical
+		return nil
+	}
 	if handoff == nil || handoff.RequestId != req.GetHandoffRequestId() {
 		return invalidToolState("browser handoff changed; reload its original task")
 	}
+	intent, err := browserIntentControlExpected(&row, req)
+	if err != nil {
+		return err
+	}
+	if intent == nil && (req.HandoffIntentId != "" || handoff.IntentId != "") {
+		return invalidToolState("browser control intent is unavailable")
+	}
 	action := req.GetControlAction()
 	pendingErr := validateBrowserHandoffPending(call, turn)
-	// An exact replay does not advance the lease or re-enable page actions.
-	if row.LeaseVersion == req.GetExpectedLeaseVersion()+1 && handoff.TabId == req.GetTabId() &&
-		((action == "takeover" && pendingErr == nil && handoff.State == "human" && row.Lease == browserLeaseHuman) ||
-			(action == "return" && handoff.State == "returned" && row.Lease == browserLeaseAgent)) {
-		*saved = row
-		return nil
-	}
 	if pendingErr != nil {
 		return pendingErr
 	}
 	if row.LeaseVersion != req.GetExpectedLeaseVersion() {
 		return invalidToolState("browser lease version is stale; reload this task")
 	}
+	source := row
+	if row.LeaseVersion == ^uint64(0) {
+		return invalidToolState("browser control lease version is exhausted")
+	}
+	nextLeaseVersion := row.LeaseVersion + 1
 	switch action {
 	case "takeover":
 		if handoff.State != "waiting" || row.Status != browserStatusActive ||
@@ -617,8 +842,15 @@ func (s *BrowserSessionService) updateControlTx(
 		}
 		tab := browserTabByID(&replacement, req.GetTabId())
 		if tab == nil || replacement.Status != browserStatusActive ||
-			(replacement.HandoffRequestID != "" && replacement.ID != row.ID) {
+			((replacement.HandoffRequestID != "" || replacement.IntentJSON != "") && replacement.ID != row.ID) {
 			return invalidToolState("replacement browser tab is unavailable or belongs to another wait")
+		}
+		if replacement.LeaseVersion != req.GetReplacementExpectedLeaseVersion() || replacement.LeaseVersion == ^uint64(0) {
+			return invalidToolState("replacement browser lease changed")
+		}
+		nextLeaseVersion, err = nextBrowserControlLeaseVersion(source.LeaseVersion, replacement.LeaseVersion)
+		if err != nil {
+			return err
 		}
 		origin, err := browserOrigin(tab.Url)
 		if err != nil || origin != handoff.Origin {
@@ -627,16 +859,16 @@ func (s *BrowserSessionService) updateControlTx(
 		if replacement.ID != row.ID {
 			if err := tx.Model(&row).Updates(map[string]interface{}{
 				"handoff_request_id": "", "handoff_json": "", "lease_version": row.LeaseVersion + 1,
+				"intent_json": "",
 			}).Error; err != nil {
 				return err
 			}
-			if row.Status == browserStatusClosed {
-				if err := tx.Delete(&row).Error; err != nil {
-					return err
-				}
-			}
-			replacement.LeaseVersion = row.LeaseVersion
+			// Retain the source row as a bounded replay tombstone. Its old
+			// handoff is not authority; the receipt resolves the moved question.
 			row = replacement
+			if intent != nil {
+				row.IntentGeneration = max(row.IntentGeneration, source.IntentGeneration)
+			}
 		}
 		handoff.TabId, handoff.State = tab.TabId, "human"
 		row.Lease = browserLeaseHuman
@@ -646,13 +878,47 @@ func (s *BrowserSessionService) updateControlTx(
 	default:
 		return invalidToolRequest("unknown browser control action")
 	}
-	row.LeaseVersion++
+	row.LeaseVersion = nextLeaseVersion
+	if intent != nil {
+		intent.CanonicalSessionId, intent.TabId = row.ID, handoff.TabId
+		intent.Revision++
+		switch action {
+		case "takeover", "replace":
+			intent.State = model.BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_HUMAN
+		case "return":
+			intent.State = model.BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_RETURN_CONFIRMATION_PENDING
+		case "end":
+			intent.State = model.BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_RECONCILIATION_REQUIRED
+			intent.Reason = "decision_required"
+		}
+		handoff.IntentRevision = intent.Revision
+		if err := persistBrowserIntentTx(tx, &row, intent); err != nil {
+			return err
+		}
+	}
 	if err := persistBrowserHandoffTx(tx, &row, handoff); err != nil {
 		return err
 	}
 	if action == "return" {
 		if err := tx.Model(&row).Update("tabs_json", row.TabsJSON).Error; err != nil {
 			return err
+		}
+	}
+	if action != "end" {
+		receipts = append(receipts, &model.BrowserControlReceipt{
+			SourceSessionId: source.ID, RequestId: req.GetHandoffRequestId(), Action: action,
+			TabId: req.GetTabId(), ExpectedLeaseVersion: req.GetExpectedLeaseVersion(),
+			ReplacementSessionId:            req.GetReplacementSessionId(),
+			ReplacementExpectedLeaseVersion: req.GetReplacementExpectedLeaseVersion(),
+			SessionId:                       row.ID, LeaseVersion: row.LeaseVersion,
+			Handoff: proto.Clone(handoff).(*model.BrowserHandoff), CommittedAt: timestamppb.New(s.now()),
+			IntentId: req.HandoffIntentId, IntentRevision: req.ExpectedIntentRevision, DecisionOwner: handoff.DecisionOwner,
+		})
+		if err := persistBrowserControlReceiptsTx(tx, &source, receipts); err != nil {
+			return err
+		}
+		if source.ID == row.ID {
+			row.ControlReceiptsJSON = source.ControlReceiptsJSON
 		}
 	}
 	*saved = row
@@ -676,10 +942,35 @@ func browserHandoffAnswerTx(tx *gorm.DB, call *persistence.ToolCall, approved bo
 	}
 	if !approved {
 		handoff.State = "ended"
-		return "", persistBrowserHandoffTx(tx, &row, handoff)
+		if err := persistBrowserHandoffTx(tx, &row, handoff); err != nil {
+			return "", err
+		}
+		if intent, err := browserIntent(&row); err != nil {
+			return "", err
+		} else if intent != nil {
+			return "", closeBrowserIntentTx(tx, &row, intent, "decision_declined", time.Now().UTC())
+		}
+		return "", nil
 	}
 	if handoff.State != "returned" || row.Lease != browserLeaseAgent || row.Status != browserStatusActive {
 		return "", invalidToolState("return browser control before resuming this task")
+	}
+	if intent, err := browserIntent(&row); err != nil {
+		return "", err
+	} else if intent == nil && handoff.IntentId != "" {
+		return "", invalidToolState("the original browser intent has closed")
+	} else if intent != nil {
+		if intent.QuestionToolCallId != call.ToolCallID || intent.ApprovalId != call.ApprovalID ||
+			intent.Source.GetActive() == nil || intent.Source.GetActive().AttemptId != call.AttemptID {
+			return "", invalidToolState("browser return must answer the original intent question")
+		}
+		if intent.State != model.BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_RETURNED_BUT_UNDECIDED ||
+			intent.ConfirmedLeaseVersion != row.LeaseVersion {
+			return "", invalidToolState("confirm the exact worker return before answering the browser question")
+		}
+		if err := closeBrowserIntentTx(tx, &row, intent, "decision_answered", time.Now().UTC()); err != nil {
+			return "", err
+		}
 	}
 	data, err := json.Marshal(map[string]interface{}{
 		"browser_returned": true, "session_id": row.ID, "tab_id": handoff.TabId,

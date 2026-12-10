@@ -511,6 +511,10 @@ func attachCapabilityCommandProofForTest(
 		typed.CommandProof = proof
 	case *model.TakeOverCapabilityCleanupRequest:
 		typed.CommandProof = proof
+	case *model.RequestBrowserHandoffRequest:
+		typed.CommandProof = proof
+	case *model.ConfirmBrowserHandoffControlRequest:
+		typed.CommandProof = proof
 	default:
 		t.Fatalf("unsupported request type %T", request)
 	}
@@ -540,6 +544,10 @@ func commandProofForTest(
 	case *model.TakeOverCapabilityOperationRequest:
 		return typed.GetCommandProof()
 	case *model.TakeOverCapabilityCleanupRequest:
+		return typed.GetCommandProof()
+	case *model.RequestBrowserHandoffRequest:
+		return typed.GetCommandProof()
+	case *model.ConfirmBrowserHandoffControlRequest:
 		return typed.GetCommandProof()
 	default:
 		t.Fatalf("unsupported request type %T", request)

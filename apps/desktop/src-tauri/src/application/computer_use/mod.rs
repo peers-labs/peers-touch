@@ -37,6 +37,9 @@ pub(crate) struct ComputerUseBridge {
     app: Option<tauri::AppHandle>,
     control_windows: Mutex<HashSet<String>>,
     sessions: Mutex<HashMap<session::TaskScope, Arc<session::ComputerSession>>>,
+    /// Pipe-only composition tests model a grant without invoking TCC or OS input.
+    #[cfg(test)]
+    permission_probe: Mutex<Option<fn() -> bool>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -71,6 +74,8 @@ impl ComputerUseBridge {
             app,
             control_windows: Mutex::new(HashSet::new()),
             sessions: Mutex::new(HashMap::new()),
+            #[cfg(test)]
+            permission_probe: Mutex::new(None),
         });
         let mut registry = bridges()
             .lock()
@@ -95,7 +100,13 @@ impl ComputerUseBridge {
             return Err("CLIENT_CAPABILITY_EXECUTION_STOPPED".into());
         }
         control.remaining_execution_budget()?;
-        if !host::permissions_granted() {
+        #[cfg(test)]
+        let permission = self.permission_probe.lock()
+            .map_err(|_| "COMPUTER_PERMISSION_PROBE_LOCK_FAILED")?
+            .unwrap_or(host::permissions_granted)();
+        #[cfg(not(test))]
+        let permission = host::permissions_granted();
+        if !permission {
             return Err("COMPUTER_OS_PERMISSION_REQUIRED".into());
         }
         self.retire_sessions(|session| session.is_expired(), "resource_expired", false);
@@ -206,6 +217,8 @@ impl ComputerUseBridge {
 
 #[cfg(all(test, unix))]
 mod retirement_tests;
+#[cfg(all(test, unix))]
+mod executor_tests;
 
 impl Drop for ComputerUseBridge {
     fn drop(&mut self) {

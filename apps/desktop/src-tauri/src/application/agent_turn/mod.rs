@@ -5,6 +5,8 @@
 // subserver handler and proto definitions are aligned with the desktop contract.
 // TODO(agent): align `agent.proto` + Station `HandleExecuteTurn` with the full turn payload, then use `request_proto`.
 mod directions;
+mod cancellation;
+pub use cancellation::{cancel_agent_turn, cancel_agent_turn_command, EncodedCancelTurnRequest};
 mod hooks;
 pub use hooks::{
     agent_hooks_delete, agent_hooks_list, agent_hooks_put, agent_hooks_runs,
@@ -423,27 +425,6 @@ fn tool_decision_recovery_matches(
             Some(ack.conversation_version) == intent.expected_conversation_version.checked_add(1)
         }),
         None => response.recovery.is_none(),
-    }
-}
-
-pub fn cancel_agent_turn(
-    station_client: &StationClient,
-    turn_id: &str,
-    token: &str,
-) -> AppResult<StubPayload> {
-    let turn_id = turn_id.trim();
-    if turn_id.is_empty() {
-        return AppResult::fail(ErrorCode::InvalidArgument, "turn_id is required", None);
-    }
-    match station_client.request_json_auth(
-        Method::POST,
-        "/sub-agent/agent/turn/cancel",
-        token,
-        None,
-        Some(&json!({ "turn_id": turn_id })),
-    ) {
-        Ok(result) => success_payload("agent_cancel_turn", result),
-        Err(error) => error.into_app_result("agent.turnCancelFailed"),
     }
 }
 
@@ -2117,8 +2098,18 @@ fn cancel_live_stream_turn(
     turn_id: &str,
     token: &str,
 ) -> Result<(), String> {
-    let result = cancel_agent_turn(station_client, turn_id, token);
-    if result.ok {
+    let result = cancel_agent_turn(station_client, &agent::CancelTurnRequest {
+        turn_id: turn_id.into(), ..Default::default()
+    }, token);
+    if result.ok && result.data.as_ref().and_then(|bytes| {
+        agent::CancelTurnResponse::decode(bytes.as_slice()).ok()
+    }).as_ref().is_some_and(|response| {
+        response.disposition == agent::TurnCancellationDisposition::Cancelled as i32
+            && response.cancellation_event_seq > 0
+            && response.turn.as_ref().is_some_and(|turn| {
+                turn.turn_id == turn_id && turn.status == agent::AgentTurnStatus::Cancelled as i32
+            })
+    }) {
         return Ok(());
     }
     let message = result

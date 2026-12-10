@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { loadCurrentExperienceInputs } from './source-fence.mjs';
 import path from 'node:path';
 
 import {
@@ -8,13 +9,14 @@ import {
   isPlainObject,
 } from './canonical.mjs';
 import { evaluateExperienceCase } from './evaluator.mjs';
-import { validateReviewReceipt } from './review-receipt.mjs';
+import { validateHistoricalReviewReceipt } from './review-receipt.mjs';
 import {
   validateExperienceCaseValue,
   validateRuleCatalogValue,
   validateGrammarValue,
 } from './schema.mjs';
 import { controlPlaneVersionDigest } from './source-version.mjs';
+import { ExperienceReviewError } from './review-result-schema.mjs';
 
 function digestBasename(digest) {
   return `${digest.slice('sha256:'.length)}.json`;
@@ -304,14 +306,15 @@ function historicalCase(value) {
   };
 }
 
-function currentEvaluation(value, options) {
+function currentEvaluation(value, options, casePath) {
   try {
+    const current = loadCurrentExperienceInputs(casePath, options);
     const result = evaluateExperienceCase(
-      validateExperienceCaseValue(value, options), options,
+      validateExperienceCaseValue(value, current), current,
     );
     return { currentResultDigest: canonicalDigest(result), currentEvaluationStatus: 'evaluated' };
   } catch (error) {
-    if (!(error instanceof ExperienceDesignError)) throw error;
+    if (!(error instanceof ExperienceDesignError) && !(error instanceof ExperienceReviewError)) throw error;
     return {
       currentResultDigest: null, currentEvaluationStatus: 'unproven',
       currentEvaluationError: { code: error.code, message: error.message },
@@ -324,6 +327,8 @@ export function validateHoldoutLedger({
   ruleCatalog,
   grammar,
   repoRoot,
+  ruleCatalogPath,
+  grammarPath,
 }) {
   const ledgerDirectory = path.join(fixturesRoot, 'holdout-ledger');
   const caseDirectory = path.join(fixturesRoot, 'holdout');
@@ -385,7 +390,7 @@ export function validateHoldoutLedger({
       record.reviewReceiptDigest,
       'holdout review receipt',
     );
-    validateReviewReceipt(reviewArtifact.value, {
+    validateHistoricalReviewReceipt(reviewArtifact.value, {
       loadedCase,
       result: resultArtifact.value,
     });
@@ -413,7 +418,9 @@ export function validateHoldoutLedger({
       reviewReceiptDigest: record.reviewReceiptDigest,
       ledgerDigest,
       evaluatorSnapshotDigest: record.evaluatorSnapshotDigest,
-      ...currentEvaluation(caseArtifact.value, { ruleCatalog, grammar, evaluatorVersionDigest, repoRoot }),
+      ...currentEvaluation(caseArtifact.value, {
+        ruleCatalog, grammar, evaluatorVersionDigest, repoRoot, ruleCatalogPath, grammarPath,
+      }, caseArtifact.sourcePath),
     });
   }
   const promotedIds = new Set();

@@ -44,6 +44,8 @@ import {
   rankEligibleCandidates,
   recomputeCandidateLedger,
 } from './ranking.mjs';
+import { requireVerifiedExperienceContext, requireCausalGraph } from './canonical.mjs';
+import { isCaseBoundGraph, isEventAwareCase, validateMappedReasoningGraph } from './event-model.mjs';
 
 function assertDeepEqual(actual, expected, code, message) {
   if (!isDeepStrictEqual(actual, expected)) {
@@ -136,8 +138,8 @@ function validateFacts(values, sourcePaths) {
     const context = `facts[${index}]`;
     assertObjectShape(
       fact,
-      ['id', 'stateId', 'source', 'statement'],
-      ['visibleAction', 'visibleResponse'],
+      ['id', 'stateId', 'source', 'statement', ...(fact.visibleEvent !== undefined ? ['visibleEvent', 'eventContractId'] : [])],
+      fact.visibleEvent !== undefined ? [] : ['visibleAction', 'visibleResponse'],
       context,
     );
     assertStableId(fact.stateId, `${context}.stateId`);
@@ -151,6 +153,10 @@ function validateFacts(values, sourcePaths) {
     assertString(fact.statement, `${context}.statement`);
     assertOptionalString(fact.visibleAction, `${context}.visibleAction`);
     assertOptionalString(fact.visibleResponse, `${context}.visibleResponse`);
+    if (fact.visibleEvent !== undefined) {
+      assertString(fact.visibleEvent, `${context}.visibleEvent`);
+      assertStableId(fact.eventContractId, `${context}.eventContractId`);
+    }
   });
   return indexById(values, 'facts');
 }
@@ -220,8 +226,17 @@ function validateInferences(values, factById, contractById) {
 }
 
 function validateGraph(value, factById, sourcePaths) {
-  assertClosedObject(value, ['entryStateId', 'states', 'edges'], 'journeyStateGraph');
-  assertStableId(value.entryStateId, 'journeyStateGraph.entryStateId');
+  const bound = isCaseBoundGraph(value);
+  assertClosedObject(value, bound ? ['kind', 'roots', 'states', 'edges'] : ['entryStateId', 'states', 'edges'], 'journeyStateGraph');
+  if (bound) {
+    if (value.kind !== 'case-journey-graph') fail('EDX_GRAPH_INVALID', 'invalid Case graph kind');
+    assertArray(value.roots, 'journeyStateGraph.roots', { min: 1 });
+    value.roots.forEach((root) => {
+      assertClosedObject(root, ['journeyId', 'entryStateId'], 'Journey root');
+      assertStableId(root.journeyId, 'root.journeyId');
+      assertStableId(root.entryStateId, 'root.entryStateId');
+    });
+  } else assertStableId(value.entryStateId, 'journeyStateGraph.entryStateId');
   assertArray(value.states, 'journeyStateGraph.states', { min: 1 });
   assertUniqueIds(value.states, 'journeyStateGraph.states');
   value.states.forEach((state, index) => {
@@ -254,8 +269,9 @@ function validateGraph(value, factById, sourcePaths) {
   const stateById = indexById(value.states, 'journeyStateGraph.states');
   const starting = value.states.filter((state) => state.origin === 'starting');
   if (
-    starting.length !== 1
+    !bound && (starting.length !== 1
     || starting[0].id !== value.entryStateId
+    )
   ) {
     fail(
       'EDX_GRAPH_INVALID',
@@ -276,18 +292,19 @@ function validateGraph(value, factById, sourcePaths) {
   assertUniqueIds(value.edges, 'journeyStateGraph.edges');
   value.edges.forEach((edge, index) => {
     const context = `journeyStateGraph.edges[${index}]`;
-    assertClosedObject(
-      edge,
-      [
-        'id',
-        'fromStateId',
-        'toStateId',
-        'actionFactId',
-        'responseFactId',
-        'sourceRefs',
-      ],
-      context,
-    );
+    assertClosedObject(edge, ['id', 'fromStateId', 'toStateId', 'responseFactId', 'sourceRefs',
+      ...(bound ? ['caseTransitionId'] : []), edge.trigger === undefined ? 'actionFactId' : 'trigger'], context);
+    if (edge.trigger !== undefined) {
+      const fields = {
+        'action-start': ['kind', 'actionFactId'],
+        'action-completion': ['kind', 'startEdgeId', 'occurrenceRef', 'outcomeId'],
+        'external-event': ['kind', 'eventFactId', 'eventContractId', 'outcomeId'],
+      }[edge.trigger?.kind];
+      if (!fields) fail('EDX_GRAPH_INVALID', 'unknown Reasoning trigger');
+      assertClosedObject(edge.trigger, fields, `${context}.trigger`);
+      fields.filter((field) => field !== 'kind').forEach((field) => assertStableId(edge.trigger[field], `${context}.${field}`));
+    }
+    if (bound) assertStableId(edge.caseTransitionId, `${context}.caseTransitionId`);
     const from = requireReference(
       stateById,
       edge.fromStateId,
@@ -298,21 +315,24 @@ function validateGraph(value, factById, sourcePaths) {
       edge.toStateId,
       `${context}.toStateId`,
     );
-    const actionFact = requireReference(
-      factById,
-      edge.actionFactId,
-      `${context}.actionFactId`,
-    );
+    const actionId = edge.actionFactId ?? edge.trigger?.actionFactId;
+    const actionFact = actionId === undefined ? undefined : requireReference(factById, actionId, `${context}.actionFactId`);
     const responseFact = requireReference(
       factById,
       edge.responseFactId,
       `${context}.responseFactId`,
     );
-    if (actionFact.visibleAction === undefined || actionFact.stateId !== from.id) {
+    if (actionId !== undefined && (actionFact.visibleAction === undefined || actionFact.stateId !== from.id)) {
       fail(
         'EDX_GRAPH_INVALID',
         `${context}.actionFactId must expose an action in the source state`,
       );
+    }
+    if (edge.trigger?.kind === 'external-event') {
+      const event = requireReference(factById, edge.trigger.eventFactId, `${context}.eventFactId`);
+      if (event.visibleEvent === undefined || event.stateId !== from.id || event.eventContractId !== edge.trigger.eventContractId) {
+        fail('EDX_GRAPH_INVALID', 'external edge must expose its owning event in the source state');
+      }
     }
     if (
       responseFact.visibleResponse === undefined
@@ -334,7 +354,6 @@ function validateGraph(value, factById, sourcePaths) {
       }
     });
   });
-  orderJourneyStates(value);
   return stateById;
 }
 
@@ -762,7 +781,7 @@ function validateExitAndRetryPaths(
     const edge = graph.edges.find((candidate) =>
       candidate.fromStateId === entry.sourceStateId
       && candidate.toStateId === entry.destinationStateId
-      && candidate.actionFactId === entry.actionFactId);
+      && (candidate.actionFactId ?? candidate.trigger?.actionFactId) === entry.actionFactId);
     if (edge === undefined) {
       fail('EDX_RECOVERY_INVALID', `${context} does not realize a visible graph edge`);
     }
@@ -804,6 +823,23 @@ function validateExitAndRetryPaths(
 }
 
 function canReach(graph, source, target) {
+  if (isCaseBoundGraph(graph)) {
+    const proof = requireCausalGraph(graph);
+    const from = proof.mapping.get(source);
+    const to = proof.mapping.get(target);
+    const configurations = [...proof.configs].filter(([, config]) => config.stateId === source);
+    if (!from || !to || !configurations.length) return false;
+    return configurations.every(([key]) => {
+      const visited = new Set([key]); const queue = [key];
+      for (let p = 0; p < queue.length; p += 1) {
+        if (proof.configs.get(queue[p]).stateId === target) return true;
+        for (const arc of proof.arcs.get(queue[p])) if (!visited.has(arc.target)) {
+          visited.add(arc.target); queue.push(arc.target);
+        }
+      }
+      return false;
+    });
+  }
   const visited = new Set([source]);
   const queue = [source];
   for (let index = 0; index < queue.length; index += 1) {
@@ -856,7 +892,7 @@ function withoutSecondaryReason(value) {
   return finding;
 }
 
-export function validateReviewResult(value) {
+function validateResult(value, { context, structuralOnly = false } = {}) {
   assertClosedObject(
     value,
     [
@@ -905,6 +941,14 @@ export function validateReviewResult(value) {
   );
   value.facts.forEach((fact, index) =>
     requireReference(stateById, fact.stateId, `facts[${index}].stateId`));
+  if (structuralOnly) {
+    return value;
+  }
+  if (isCaseBoundGraph(value.journeyStateGraph)
+    || isEventAwareCase(context?.caseInput.value)) {
+    requireVerifiedExperienceContext(context, { result: value });
+    validateMappedReasoningGraph(value.journeyStateGraph, context, value.facts, value.contracts);
+  }
   const reachableStateIds = new Set(
     orderJourneyStates(value.journeyStateGraph).map((state) => state.stateId),
   );
@@ -1028,8 +1072,16 @@ export function validateReviewResult(value) {
   };
 }
 
-export function validateIndependentReviewDecision(result, decision) {
-  const summary = validateReviewResult(result);
+export function parseReviewResultStructure(value) {
+  return validateResult(value, { structuralOnly: true });
+}
+
+export function validateReviewResult(value, options = {}) {
+  return validateResult(value, options);
+}
+
+export function validateIndependentReviewDecision(result, decision, options = {}) {
+  const summary = validateReviewResult(result, options);
   assertClosedObject(
     decision,
     [

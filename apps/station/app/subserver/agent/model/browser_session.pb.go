@@ -130,6 +130,122 @@ func (BrowserControlLease) EnumDescriptor() ([]byte, []int) {
 	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{1}
 }
 
+type BrowserHandoffDecisionOwner int32
+
+const (
+	BrowserHandoffDecisionOwner_BROWSER_HANDOFF_DECISION_OWNER_UNSPECIFIED      BrowserHandoffDecisionOwner = 0
+	BrowserHandoffDecisionOwner_BROWSER_HANDOFF_DECISION_OWNER_TOOL_DECISION    BrowserHandoffDecisionOwner = 1
+	BrowserHandoffDecisionOwner_BROWSER_HANDOFF_DECISION_OWNER_NATIVE_CALLBACK  BrowserHandoffDecisionOwner = 2
+	BrowserHandoffDecisionOwner_BROWSER_HANDOFF_DECISION_OWNER_RETAINED_BROWSER BrowserHandoffDecisionOwner = 3
+)
+
+// Enum value maps for BrowserHandoffDecisionOwner.
+var (
+	BrowserHandoffDecisionOwner_name = map[int32]string{
+		0: "BROWSER_HANDOFF_DECISION_OWNER_UNSPECIFIED",
+		1: "BROWSER_HANDOFF_DECISION_OWNER_TOOL_DECISION",
+		2: "BROWSER_HANDOFF_DECISION_OWNER_NATIVE_CALLBACK",
+		3: "BROWSER_HANDOFF_DECISION_OWNER_RETAINED_BROWSER",
+	}
+	BrowserHandoffDecisionOwner_value = map[string]int32{
+		"BROWSER_HANDOFF_DECISION_OWNER_UNSPECIFIED":      0,
+		"BROWSER_HANDOFF_DECISION_OWNER_TOOL_DECISION":    1,
+		"BROWSER_HANDOFF_DECISION_OWNER_NATIVE_CALLBACK":  2,
+		"BROWSER_HANDOFF_DECISION_OWNER_RETAINED_BROWSER": 3,
+	}
+)
+
+func (x BrowserHandoffDecisionOwner) Enum() *BrowserHandoffDecisionOwner {
+	p := new(BrowserHandoffDecisionOwner)
+	*p = x
+	return p
+}
+
+func (x BrowserHandoffDecisionOwner) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BrowserHandoffDecisionOwner) Descriptor() protoreflect.EnumDescriptor {
+	return file_domain_agent_browser_session_proto_enumTypes[2].Descriptor()
+}
+
+func (BrowserHandoffDecisionOwner) Type() protoreflect.EnumType {
+	return &file_domain_agent_browser_session_proto_enumTypes[2]
+}
+
+func (x BrowserHandoffDecisionOwner) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use BrowserHandoffDecisionOwner.Descriptor instead.
+func (BrowserHandoffDecisionOwner) EnumDescriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{2}
+}
+
+type BrowserHandoffIntentState int32
+
+const (
+	BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_UNSPECIFIED                 BrowserHandoffIntentState = 0
+	BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_PENDING                     BrowserHandoffIntentState = 1
+	BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_WAITING                     BrowserHandoffIntentState = 2
+	BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_HUMAN                       BrowserHandoffIntentState = 3
+	BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_RETURN_CONFIRMATION_PENDING BrowserHandoffIntentState = 4
+	BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_RETURNED_BUT_UNDECIDED      BrowserHandoffIntentState = 5
+	BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_CLOSED                      BrowserHandoffIntentState = 6
+	BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_RECONCILIATION_REQUIRED     BrowserHandoffIntentState = 7
+)
+
+// Enum value maps for BrowserHandoffIntentState.
+var (
+	BrowserHandoffIntentState_name = map[int32]string{
+		0: "BROWSER_HANDOFF_INTENT_STATE_UNSPECIFIED",
+		1: "BROWSER_HANDOFF_INTENT_STATE_PENDING",
+		2: "BROWSER_HANDOFF_INTENT_STATE_WAITING",
+		3: "BROWSER_HANDOFF_INTENT_STATE_HUMAN",
+		4: "BROWSER_HANDOFF_INTENT_STATE_RETURN_CONFIRMATION_PENDING",
+		5: "BROWSER_HANDOFF_INTENT_STATE_RETURNED_BUT_UNDECIDED",
+		6: "BROWSER_HANDOFF_INTENT_STATE_CLOSED",
+		7: "BROWSER_HANDOFF_INTENT_STATE_RECONCILIATION_REQUIRED",
+	}
+	BrowserHandoffIntentState_value = map[string]int32{
+		"BROWSER_HANDOFF_INTENT_STATE_UNSPECIFIED":                 0,
+		"BROWSER_HANDOFF_INTENT_STATE_PENDING":                     1,
+		"BROWSER_HANDOFF_INTENT_STATE_WAITING":                     2,
+		"BROWSER_HANDOFF_INTENT_STATE_HUMAN":                       3,
+		"BROWSER_HANDOFF_INTENT_STATE_RETURN_CONFIRMATION_PENDING": 4,
+		"BROWSER_HANDOFF_INTENT_STATE_RETURNED_BUT_UNDECIDED":      5,
+		"BROWSER_HANDOFF_INTENT_STATE_CLOSED":                      6,
+		"BROWSER_HANDOFF_INTENT_STATE_RECONCILIATION_REQUIRED":     7,
+	}
+)
+
+func (x BrowserHandoffIntentState) Enum() *BrowserHandoffIntentState {
+	p := new(BrowserHandoffIntentState)
+	*p = x
+	return p
+}
+
+func (x BrowserHandoffIntentState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BrowserHandoffIntentState) Descriptor() protoreflect.EnumDescriptor {
+	return file_domain_agent_browser_session_proto_enumTypes[3].Descriptor()
+}
+
+func (BrowserHandoffIntentState) Type() protoreflect.EnumType {
+	return &file_domain_agent_browser_session_proto_enumTypes[3]
+}
+
+func (x BrowserHandoffIntentState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use BrowserHandoffIntentState.Descriptor instead.
+func (BrowserHandoffIntentState) EnumDescriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{3}
+}
+
 type BrowserTab struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	TabId string                 `protobuf:"bytes,1,opt,name=tab_id,json=tabId,proto3" json:"tab_id,omitempty"`
@@ -211,9 +327,12 @@ type BrowserHandoff struct {
 	TabId     string                 `protobuf:"bytes,4,opt,name=tab_id,json=tabId,proto3" json:"tab_id,omitempty"`
 	Origin    string                 `protobuf:"bytes,5,opt,name=origin,proto3" json:"origin,omitempty"`
 	// waiting | human | returned | ended
-	State         string `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	State          string                      `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`
+	DecisionOwner  BrowserHandoffDecisionOwner `protobuf:"varint,7,opt,name=decision_owner,json=decisionOwner,proto3,enum=peers_touch.model.agent.v1.BrowserHandoffDecisionOwner" json:"decision_owner,omitempty"`
+	IntentId       string                      `protobuf:"bytes,8,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
+	IntentRevision uint64                      `protobuf:"varint,9,opt,name=intent_revision,json=intentRevision,proto3" json:"intent_revision,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *BrowserHandoff) Reset() {
@@ -288,6 +407,998 @@ func (x *BrowserHandoff) GetState() string {
 	return ""
 }
 
+func (x *BrowserHandoff) GetDecisionOwner() BrowserHandoffDecisionOwner {
+	if x != nil {
+		return x.DecisionOwner
+	}
+	return BrowserHandoffDecisionOwner_BROWSER_HANDOFF_DECISION_OWNER_UNSPECIFIED
+}
+
+func (x *BrowserHandoff) GetIntentId() string {
+	if x != nil {
+		return x.IntentId
+	}
+	return ""
+}
+
+func (x *BrowserHandoff) GetIntentRevision() uint64 {
+	if x != nil {
+		return x.IntentRevision
+	}
+	return 0
+}
+
+type ActiveBrowserHandoffSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TurnId        string                 `protobuf:"bytes,1,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	AttemptId     string                 `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ActiveBrowserHandoffSource) Reset() {
+	*x = ActiveBrowserHandoffSource{}
+	mi := &file_domain_agent_browser_session_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ActiveBrowserHandoffSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ActiveBrowserHandoffSource) ProtoMessage() {}
+
+func (x *ActiveBrowserHandoffSource) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_browser_session_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ActiveBrowserHandoffSource.ProtoReflect.Descriptor instead.
+func (*ActiveBrowserHandoffSource) Descriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ActiveBrowserHandoffSource) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *ActiveBrowserHandoffSource) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+// Deliberately has no historical Turn identity.
+type RetainedBrowserHandoffSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetainedBrowserHandoffSource) Reset() {
+	*x = RetainedBrowserHandoffSource{}
+	mi := &file_domain_agent_browser_session_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetainedBrowserHandoffSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetainedBrowserHandoffSource) ProtoMessage() {}
+
+func (x *RetainedBrowserHandoffSource) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_browser_session_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetainedBrowserHandoffSource.ProtoReflect.Descriptor instead.
+func (*RetainedBrowserHandoffSource) Descriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{3}
+}
+
+type BrowserHandoffSource struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Source:
+	//
+	//	*BrowserHandoffSource_Active
+	//	*BrowserHandoffSource_Retained
+	Source        isBrowserHandoffSource_Source `protobuf_oneof:"source"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BrowserHandoffSource) Reset() {
+	*x = BrowserHandoffSource{}
+	mi := &file_domain_agent_browser_session_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrowserHandoffSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrowserHandoffSource) ProtoMessage() {}
+
+func (x *BrowserHandoffSource) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_browser_session_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrowserHandoffSource.ProtoReflect.Descriptor instead.
+func (*BrowserHandoffSource) Descriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *BrowserHandoffSource) GetSource() isBrowserHandoffSource_Source {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *BrowserHandoffSource) GetActive() *ActiveBrowserHandoffSource {
+	if x != nil {
+		if x, ok := x.Source.(*BrowserHandoffSource_Active); ok {
+			return x.Active
+		}
+	}
+	return nil
+}
+
+func (x *BrowserHandoffSource) GetRetained() *RetainedBrowserHandoffSource {
+	if x != nil {
+		if x, ok := x.Source.(*BrowserHandoffSource_Retained); ok {
+			return x.Retained
+		}
+	}
+	return nil
+}
+
+type isBrowserHandoffSource_Source interface {
+	isBrowserHandoffSource_Source()
+}
+
+type BrowserHandoffSource_Active struct {
+	Active *ActiveBrowserHandoffSource `protobuf:"bytes,1,opt,name=active,proto3,oneof"`
+}
+
+type BrowserHandoffSource_Retained struct {
+	Retained *RetainedBrowserHandoffSource `protobuf:"bytes,2,opt,name=retained,proto3,oneof"`
+}
+
+func (*BrowserHandoffSource_Active) isBrowserHandoffSource_Source() {}
+
+func (*BrowserHandoffSource_Retained) isBrowserHandoffSource_Source() {}
+
+// BrowserSession owns the intent and its bounded closed receipts. This is not
+// a ToolCall, an approval, an execution lease or an execution receipt.
+type BrowserHandoffIntent struct {
+	state                          protoimpl.MessageState      `protogen:"open.v1"`
+	IntentId                       string                      `protobuf:"bytes,1,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
+	Generation                     uint64                      `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
+	Revision                       uint64                      `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	PayloadHash                    string                      `protobuf:"bytes,4,opt,name=payload_hash,json=payloadHash,proto3" json:"payload_hash,omitempty"`
+	ConversationId                 string                      `protobuf:"bytes,5,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	SessionId                      string                      `protobuf:"bytes,6,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TabId                          string                      `protobuf:"bytes,7,opt,name=tab_id,json=tabId,proto3" json:"tab_id,omitempty"`
+	ExpectedLeaseVersion           uint64                      `protobuf:"varint,8,opt,name=expected_lease_version,json=expectedLeaseVersion,proto3" json:"expected_lease_version,omitempty"`
+	Source                         *BrowserHandoffSource       `protobuf:"bytes,9,opt,name=source,proto3" json:"source,omitempty"`
+	State                          BrowserHandoffIntentState   `protobuf:"varint,10,opt,name=state,proto3,enum=peers_touch.model.agent.v1.BrowserHandoffIntentState" json:"state,omitempty"`
+	DecisionOwner                  BrowserHandoffDecisionOwner `protobuf:"varint,11,opt,name=decision_owner,json=decisionOwner,proto3,enum=peers_touch.model.agent.v1.BrowserHandoffDecisionOwner" json:"decision_owner,omitempty"`
+	AcceptedAt                     *timestamppb.Timestamp      `protobuf:"bytes,12,opt,name=accepted_at,json=acceptedAt,proto3" json:"accepted_at,omitempty"`
+	ConsumeDeadline                *timestamppb.Timestamp      `protobuf:"bytes,13,opt,name=consume_deadline,json=consumeDeadline,proto3" json:"consume_deadline,omitempty"`
+	ClosedAt                       *timestamppb.Timestamp      `protobuf:"bytes,14,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"`
+	Reason                         string                      `protobuf:"bytes,15,opt,name=reason,proto3" json:"reason,omitempty"`
+	CanonicalSessionId             string                      `protobuf:"bytes,16,opt,name=canonical_session_id,json=canonicalSessionId,proto3" json:"canonical_session_id,omitempty"`
+	QuestionToolCallId             string                      `protobuf:"bytes,17,opt,name=question_tool_call_id,json=questionToolCallId,proto3" json:"question_tool_call_id,omitempty"`
+	ApprovalId                     string                      `protobuf:"bytes,18,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	RuntimeSnapshotHash            string                      `protobuf:"bytes,19,opt,name=runtime_snapshot_hash,json=runtimeSnapshotHash,proto3" json:"runtime_snapshot_hash,omitempty"`
+	ResultConsumer                 string                      `protobuf:"bytes,20,opt,name=result_consumer,json=resultConsumer,proto3" json:"result_consumer,omitempty"`
+	SourceToolBatchId              string                      `protobuf:"bytes,21,opt,name=source_tool_batch_id,json=sourceToolBatchId,proto3" json:"source_tool_batch_id,omitempty"`
+	SourceContinuationId           string                      `protobuf:"bytes,22,opt,name=source_continuation_id,json=sourceContinuationId,proto3" json:"source_continuation_id,omitempty"`
+	SourceContinuationLeaseId      string                      `protobuf:"bytes,23,opt,name=source_continuation_lease_id,json=sourceContinuationLeaseId,proto3" json:"source_continuation_lease_id,omitempty"`
+	SourceContinuationFencingToken uint64                      `protobuf:"varint,24,opt,name=source_continuation_fencing_token,json=sourceContinuationFencingToken,proto3" json:"source_continuation_fencing_token,omitempty"`
+	QuestionToolBatchId            string                      `protobuf:"bytes,25,opt,name=question_tool_batch_id,json=questionToolBatchId,proto3" json:"question_tool_batch_id,omitempty"`
+	// Actual original callback identity, assigned only by Station's callback.
+	NativeCallbackId      string `protobuf:"bytes,26,opt,name=native_callback_id,json=nativeCallbackId,proto3" json:"native_callback_id,omitempty"`
+	BoundaryIteration     uint32 `protobuf:"varint,27,opt,name=boundary_iteration,json=boundaryIteration,proto3" json:"boundary_iteration,omitempty"`
+	ConfirmedLeaseVersion uint64 `protobuf:"varint,28,opt,name=confirmed_lease_version,json=confirmedLeaseVersion,proto3" json:"confirmed_lease_version,omitempty"`
+	TabGeneration         uint64 `protobuf:"varint,29,opt,name=tab_generation,json=tabGeneration,proto3" json:"tab_generation,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *BrowserHandoffIntent) Reset() {
+	*x = BrowserHandoffIntent{}
+	mi := &file_domain_agent_browser_session_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrowserHandoffIntent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrowserHandoffIntent) ProtoMessage() {}
+
+func (x *BrowserHandoffIntent) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_browser_session_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrowserHandoffIntent.ProtoReflect.Descriptor instead.
+func (*BrowserHandoffIntent) Descriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *BrowserHandoffIntent) GetIntentId() string {
+	if x != nil {
+		return x.IntentId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *BrowserHandoffIntent) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *BrowserHandoffIntent) GetPayloadHash() string {
+	if x != nil {
+		return x.PayloadHash
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetTabId() string {
+	if x != nil {
+		return x.TabId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetExpectedLeaseVersion() uint64 {
+	if x != nil {
+		return x.ExpectedLeaseVersion
+	}
+	return 0
+}
+
+func (x *BrowserHandoffIntent) GetSource() *BrowserHandoffSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *BrowserHandoffIntent) GetState() BrowserHandoffIntentState {
+	if x != nil {
+		return x.State
+	}
+	return BrowserHandoffIntentState_BROWSER_HANDOFF_INTENT_STATE_UNSPECIFIED
+}
+
+func (x *BrowserHandoffIntent) GetDecisionOwner() BrowserHandoffDecisionOwner {
+	if x != nil {
+		return x.DecisionOwner
+	}
+	return BrowserHandoffDecisionOwner_BROWSER_HANDOFF_DECISION_OWNER_UNSPECIFIED
+}
+
+func (x *BrowserHandoffIntent) GetAcceptedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AcceptedAt
+	}
+	return nil
+}
+
+func (x *BrowserHandoffIntent) GetConsumeDeadline() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ConsumeDeadline
+	}
+	return nil
+}
+
+func (x *BrowserHandoffIntent) GetClosedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ClosedAt
+	}
+	return nil
+}
+
+func (x *BrowserHandoffIntent) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetCanonicalSessionId() string {
+	if x != nil {
+		return x.CanonicalSessionId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetQuestionToolCallId() string {
+	if x != nil {
+		return x.QuestionToolCallId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetRuntimeSnapshotHash() string {
+	if x != nil {
+		return x.RuntimeSnapshotHash
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetResultConsumer() string {
+	if x != nil {
+		return x.ResultConsumer
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetSourceToolBatchId() string {
+	if x != nil {
+		return x.SourceToolBatchId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetSourceContinuationId() string {
+	if x != nil {
+		return x.SourceContinuationId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetSourceContinuationLeaseId() string {
+	if x != nil {
+		return x.SourceContinuationLeaseId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetSourceContinuationFencingToken() uint64 {
+	if x != nil {
+		return x.SourceContinuationFencingToken
+	}
+	return 0
+}
+
+func (x *BrowserHandoffIntent) GetQuestionToolBatchId() string {
+	if x != nil {
+		return x.QuestionToolBatchId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetNativeCallbackId() string {
+	if x != nil {
+		return x.NativeCallbackId
+	}
+	return ""
+}
+
+func (x *BrowserHandoffIntent) GetBoundaryIteration() uint32 {
+	if x != nil {
+		return x.BoundaryIteration
+	}
+	return 0
+}
+
+func (x *BrowserHandoffIntent) GetConfirmedLeaseVersion() uint64 {
+	if x != nil {
+		return x.ConfirmedLeaseVersion
+	}
+	return 0
+}
+
+func (x *BrowserHandoffIntent) GetTabGeneration() uint64 {
+	if x != nil {
+		return x.TabGeneration
+	}
+	return 0
+}
+
+type RequestBrowserHandoffRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Canonical "bhi:<observed generation>:<32 lowercase hex nonce>" identity.
+	// An evicted old generation can never become a new request.
+	IntentId                 string                        `protobuf:"bytes,1,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
+	ConversationId           string                        `protobuf:"bytes,2,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	SessionId                string                        `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TabId                    string                        `protobuf:"bytes,4,opt,name=tab_id,json=tabId,proto3" json:"tab_id,omitempty"`
+	ExpectedLeaseVersion     uint64                        `protobuf:"varint,5,opt,name=expected_lease_version,json=expectedLeaseVersion,proto3" json:"expected_lease_version,omitempty"`
+	ExpectedIntentGeneration uint64                        `protobuf:"varint,6,opt,name=expected_intent_generation,json=expectedIntentGeneration,proto3" json:"expected_intent_generation,omitempty"`
+	ExpectedSource           *BrowserHandoffSource         `protobuf:"bytes,7,opt,name=expected_source,json=expectedSource,proto3" json:"expected_source,omitempty"`
+	CapabilitySessionId      string                        `protobuf:"bytes,8,opt,name=capability_session_id,json=capabilitySessionId,proto3" json:"capability_session_id,omitempty"`
+	CommandProof             *ClientCapabilityCommandProof `protobuf:"bytes,9,opt,name=command_proof,json=commandProof,proto3" json:"command_proof,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *RequestBrowserHandoffRequest) Reset() {
+	*x = RequestBrowserHandoffRequest{}
+	mi := &file_domain_agent_browser_session_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestBrowserHandoffRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestBrowserHandoffRequest) ProtoMessage() {}
+
+func (x *RequestBrowserHandoffRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_browser_session_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestBrowserHandoffRequest.ProtoReflect.Descriptor instead.
+func (*RequestBrowserHandoffRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *RequestBrowserHandoffRequest) GetIntentId() string {
+	if x != nil {
+		return x.IntentId
+	}
+	return ""
+}
+
+func (x *RequestBrowserHandoffRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *RequestBrowserHandoffRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *RequestBrowserHandoffRequest) GetTabId() string {
+	if x != nil {
+		return x.TabId
+	}
+	return ""
+}
+
+func (x *RequestBrowserHandoffRequest) GetExpectedLeaseVersion() uint64 {
+	if x != nil {
+		return x.ExpectedLeaseVersion
+	}
+	return 0
+}
+
+func (x *RequestBrowserHandoffRequest) GetExpectedIntentGeneration() uint64 {
+	if x != nil {
+		return x.ExpectedIntentGeneration
+	}
+	return 0
+}
+
+func (x *RequestBrowserHandoffRequest) GetExpectedSource() *BrowserHandoffSource {
+	if x != nil {
+		return x.ExpectedSource
+	}
+	return nil
+}
+
+func (x *RequestBrowserHandoffRequest) GetCapabilitySessionId() string {
+	if x != nil {
+		return x.CapabilitySessionId
+	}
+	return ""
+}
+
+func (x *RequestBrowserHandoffRequest) GetCommandProof() *ClientCapabilityCommandProof {
+	if x != nil {
+		return x.CommandProof
+	}
+	return nil
+}
+
+type RequestBrowserHandoffResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Session       *BrowserSession        `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	Intent        *BrowserHandoffIntent  `protobuf:"bytes,2,opt,name=intent,proto3" json:"intent,omitempty"`
+	Replayed      bool                   `protobuf:"varint,3,opt,name=replayed,proto3" json:"replayed,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequestBrowserHandoffResponse) Reset() {
+	*x = RequestBrowserHandoffResponse{}
+	mi := &file_domain_agent_browser_session_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestBrowserHandoffResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestBrowserHandoffResponse) ProtoMessage() {}
+
+func (x *RequestBrowserHandoffResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_browser_session_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestBrowserHandoffResponse.ProtoReflect.Descriptor instead.
+func (*RequestBrowserHandoffResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RequestBrowserHandoffResponse) GetSession() *BrowserSession {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
+func (x *RequestBrowserHandoffResponse) GetIntent() *BrowserHandoffIntent {
+	if x != nil {
+		return x.Intent
+	}
+	return nil
+}
+
+func (x *RequestBrowserHandoffResponse) GetReplayed() bool {
+	if x != nil {
+		return x.Replayed
+	}
+	return false
+}
+
+func (x *RequestBrowserHandoffResponse) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type ConfirmBrowserHandoffControlRequest struct {
+	state                  protoimpl.MessageState        `protogen:"open.v1"`
+	ConversationId         string                        `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	SourceSessionId        string                        `protobuf:"bytes,2,opt,name=source_session_id,json=sourceSessionId,proto3" json:"source_session_id,omitempty"`
+	SessionId              string                        `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TabId                  string                        `protobuf:"bytes,4,opt,name=tab_id,json=tabId,proto3" json:"tab_id,omitempty"`
+	IntentId               string                        `protobuf:"bytes,5,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
+	ExpectedIntentRevision uint64                        `protobuf:"varint,6,opt,name=expected_intent_revision,json=expectedIntentRevision,proto3" json:"expected_intent_revision,omitempty"`
+	LeaseVersion           uint64                        `protobuf:"varint,7,opt,name=lease_version,json=leaseVersion,proto3" json:"lease_version,omitempty"`
+	DecisionOwner          BrowserHandoffDecisionOwner   `protobuf:"varint,8,opt,name=decision_owner,json=decisionOwner,proto3,enum=peers_touch.model.agent.v1.BrowserHandoffDecisionOwner" json:"decision_owner,omitempty"`
+	HandoffRequestId       string                        `protobuf:"bytes,9,opt,name=handoff_request_id,json=handoffRequestId,proto3" json:"handoff_request_id,omitempty"`
+	Action                 string                        `protobuf:"bytes,10,opt,name=action,proto3" json:"action,omitempty"`
+	TabGeneration          uint64                        `protobuf:"varint,11,opt,name=tab_generation,json=tabGeneration,proto3" json:"tab_generation,omitempty"`
+	CapabilitySessionId    string                        `protobuf:"bytes,12,opt,name=capability_session_id,json=capabilitySessionId,proto3" json:"capability_session_id,omitempty"`
+	CommandProof           *ClientCapabilityCommandProof `protobuf:"bytes,13,opt,name=command_proof,json=commandProof,proto3" json:"command_proof,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) Reset() {
+	*x = ConfirmBrowserHandoffControlRequest{}
+	mi := &file_domain_agent_browser_session_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmBrowserHandoffControlRequest) ProtoMessage() {}
+
+func (x *ConfirmBrowserHandoffControlRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_browser_session_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmBrowserHandoffControlRequest.ProtoReflect.Descriptor instead.
+func (*ConfirmBrowserHandoffControlRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetSourceSessionId() string {
+	if x != nil {
+		return x.SourceSessionId
+	}
+	return ""
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetTabId() string {
+	if x != nil {
+		return x.TabId
+	}
+	return ""
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetIntentId() string {
+	if x != nil {
+		return x.IntentId
+	}
+	return ""
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetExpectedIntentRevision() uint64 {
+	if x != nil {
+		return x.ExpectedIntentRevision
+	}
+	return 0
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetLeaseVersion() uint64 {
+	if x != nil {
+		return x.LeaseVersion
+	}
+	return 0
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetDecisionOwner() BrowserHandoffDecisionOwner {
+	if x != nil {
+		return x.DecisionOwner
+	}
+	return BrowserHandoffDecisionOwner_BROWSER_HANDOFF_DECISION_OWNER_UNSPECIFIED
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetHandoffRequestId() string {
+	if x != nil {
+		return x.HandoffRequestId
+	}
+	return ""
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetTabGeneration() uint64 {
+	if x != nil {
+		return x.TabGeneration
+	}
+	return 0
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetCapabilitySessionId() string {
+	if x != nil {
+		return x.CapabilitySessionId
+	}
+	return ""
+}
+
+func (x *ConfirmBrowserHandoffControlRequest) GetCommandProof() *ClientCapabilityCommandProof {
+	if x != nil {
+		return x.CommandProof
+	}
+	return nil
+}
+
+type ConfirmBrowserHandoffControlResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Session       *BrowserSession        `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	Intent        *BrowserHandoffIntent  `protobuf:"bytes,2,opt,name=intent,proto3" json:"intent,omitempty"`
+	Replayed      bool                   `protobuf:"varint,3,opt,name=replayed,proto3" json:"replayed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfirmBrowserHandoffControlResponse) Reset() {
+	*x = ConfirmBrowserHandoffControlResponse{}
+	mi := &file_domain_agent_browser_session_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmBrowserHandoffControlResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmBrowserHandoffControlResponse) ProtoMessage() {}
+
+func (x *ConfirmBrowserHandoffControlResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_browser_session_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmBrowserHandoffControlResponse.ProtoReflect.Descriptor instead.
+func (*ConfirmBrowserHandoffControlResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ConfirmBrowserHandoffControlResponse) GetSession() *BrowserSession {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
+func (x *ConfirmBrowserHandoffControlResponse) GetIntent() *BrowserHandoffIntent {
+	if x != nil {
+		return x.Intent
+	}
+	return nil
+}
+
+func (x *ConfirmBrowserHandoffControlResponse) GetReplayed() bool {
+	if x != nil {
+		return x.Replayed
+	}
+	return false
+}
+
+// A bounded committed transfer, owned by the original BrowserSession CAS.
+// It preserves the old source identity after a cross-session replacement.
+// Reading this record does not itself grant input or resume a ToolDecision.
+type BrowserControlReceipt struct {
+	state                           protoimpl.MessageState      `protogen:"open.v1"`
+	SourceSessionId                 string                      `protobuf:"bytes,1,opt,name=source_session_id,json=sourceSessionId,proto3" json:"source_session_id,omitempty"`
+	RequestId                       string                      `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Action                          string                      `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
+	TabId                           string                      `protobuf:"bytes,4,opt,name=tab_id,json=tabId,proto3" json:"tab_id,omitempty"`
+	ExpectedLeaseVersion            uint64                      `protobuf:"varint,5,opt,name=expected_lease_version,json=expectedLeaseVersion,proto3" json:"expected_lease_version,omitempty"`
+	ReplacementSessionId            string                      `protobuf:"bytes,6,opt,name=replacement_session_id,json=replacementSessionId,proto3" json:"replacement_session_id,omitempty"`
+	ReplacementExpectedLeaseVersion uint64                      `protobuf:"varint,7,opt,name=replacement_expected_lease_version,json=replacementExpectedLeaseVersion,proto3" json:"replacement_expected_lease_version,omitempty"`
+	SessionId                       string                      `protobuf:"bytes,8,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	LeaseVersion                    uint64                      `protobuf:"varint,9,opt,name=lease_version,json=leaseVersion,proto3" json:"lease_version,omitempty"`
+	Handoff                         *BrowserHandoff             `protobuf:"bytes,10,opt,name=handoff,proto3" json:"handoff,omitempty"`
+	CommittedAt                     *timestamppb.Timestamp      `protobuf:"bytes,11,opt,name=committed_at,json=committedAt,proto3" json:"committed_at,omitempty"`
+	IntentId                        string                      `protobuf:"bytes,12,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
+	IntentRevision                  uint64                      `protobuf:"varint,13,opt,name=intent_revision,json=intentRevision,proto3" json:"intent_revision,omitempty"`
+	DecisionOwner                   BrowserHandoffDecisionOwner `protobuf:"varint,14,opt,name=decision_owner,json=decisionOwner,proto3,enum=peers_touch.model.agent.v1.BrowserHandoffDecisionOwner" json:"decision_owner,omitempty"`
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
+}
+
+func (x *BrowserControlReceipt) Reset() {
+	*x = BrowserControlReceipt{}
+	mi := &file_domain_agent_browser_session_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrowserControlReceipt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrowserControlReceipt) ProtoMessage() {}
+
+func (x *BrowserControlReceipt) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_browser_session_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrowserControlReceipt.ProtoReflect.Descriptor instead.
+func (*BrowserControlReceipt) Descriptor() ([]byte, []int) {
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *BrowserControlReceipt) GetSourceSessionId() string {
+	if x != nil {
+		return x.SourceSessionId
+	}
+	return ""
+}
+
+func (x *BrowserControlReceipt) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *BrowserControlReceipt) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *BrowserControlReceipt) GetTabId() string {
+	if x != nil {
+		return x.TabId
+	}
+	return ""
+}
+
+func (x *BrowserControlReceipt) GetExpectedLeaseVersion() uint64 {
+	if x != nil {
+		return x.ExpectedLeaseVersion
+	}
+	return 0
+}
+
+func (x *BrowserControlReceipt) GetReplacementSessionId() string {
+	if x != nil {
+		return x.ReplacementSessionId
+	}
+	return ""
+}
+
+func (x *BrowserControlReceipt) GetReplacementExpectedLeaseVersion() uint64 {
+	if x != nil {
+		return x.ReplacementExpectedLeaseVersion
+	}
+	return 0
+}
+
+func (x *BrowserControlReceipt) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *BrowserControlReceipt) GetLeaseVersion() uint64 {
+	if x != nil {
+		return x.LeaseVersion
+	}
+	return 0
+}
+
+func (x *BrowserControlReceipt) GetHandoff() *BrowserHandoff {
+	if x != nil {
+		return x.Handoff
+	}
+	return nil
+}
+
+func (x *BrowserControlReceipt) GetCommittedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CommittedAt
+	}
+	return nil
+}
+
+func (x *BrowserControlReceipt) GetIntentId() string {
+	if x != nil {
+		return x.IntentId
+	}
+	return ""
+}
+
+func (x *BrowserControlReceipt) GetIntentRevision() uint64 {
+	if x != nil {
+		return x.IntentRevision
+	}
+	return 0
+}
+
+func (x *BrowserControlReceipt) GetDecisionOwner() BrowserHandoffDecisionOwner {
+	if x != nil {
+		return x.DecisionOwner
+	}
+	return BrowserHandoffDecisionOwner_BROWSER_HANDOFF_DECISION_OWNER_UNSPECIFIED
+}
+
 type BrowserSession struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	SessionId      string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -296,21 +1407,25 @@ type BrowserSession struct {
 	DeviceId       string                 `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// Host engine identity the worker proved, e.g. "chrome/156.0.8078.79".
 	// Never an MCP config string: configuration is not readiness.
-	Engine        string                 `protobuf:"bytes,5,opt,name=engine,proto3" json:"engine,omitempty"`
-	Status        BrowserSessionStatus   `protobuf:"varint,6,opt,name=status,proto3,enum=peers_touch.model.agent.v1.BrowserSessionStatus" json:"status,omitempty"`
-	Lease         BrowserControlLease    `protobuf:"varint,7,opt,name=lease,proto3,enum=peers_touch.model.agent.v1.BrowserControlLease" json:"lease,omitempty"`
-	Tabs          []*BrowserTab          `protobuf:"bytes,8,rep,name=tabs,proto3" json:"tabs,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	EndedAt       *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
-	LeaseVersion  uint64                 `protobuf:"varint,11,opt,name=lease_version,json=leaseVersion,proto3" json:"lease_version,omitempty"`
-	Handoff       *BrowserHandoff        `protobuf:"bytes,12,opt,name=handoff,proto3" json:"handoff,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Engine           string                   `protobuf:"bytes,5,opt,name=engine,proto3" json:"engine,omitempty"`
+	Status           BrowserSessionStatus     `protobuf:"varint,6,opt,name=status,proto3,enum=peers_touch.model.agent.v1.BrowserSessionStatus" json:"status,omitempty"`
+	Lease            BrowserControlLease      `protobuf:"varint,7,opt,name=lease,proto3,enum=peers_touch.model.agent.v1.BrowserControlLease" json:"lease,omitempty"`
+	Tabs             []*BrowserTab            `protobuf:"bytes,8,rep,name=tabs,proto3" json:"tabs,omitempty"`
+	CreatedAt        *timestamppb.Timestamp   `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	EndedAt          *timestamppb.Timestamp   `protobuf:"bytes,10,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	LeaseVersion     uint64                   `protobuf:"varint,11,opt,name=lease_version,json=leaseVersion,proto3" json:"lease_version,omitempty"`
+	Handoff          *BrowserHandoff          `protobuf:"bytes,12,opt,name=handoff,proto3" json:"handoff,omitempty"`
+	ControlReceipts  []*BrowserControlReceipt `protobuf:"bytes,13,rep,name=control_receipts,json=controlReceipts,proto3" json:"control_receipts,omitempty"`
+	IntentGeneration uint64                   `protobuf:"varint,14,opt,name=intent_generation,json=intentGeneration,proto3" json:"intent_generation,omitempty"`
+	Intent           *BrowserHandoffIntent    `protobuf:"bytes,15,opt,name=intent,proto3" json:"intent,omitempty"`
+	IntentReceipts   []*BrowserHandoffIntent  `protobuf:"bytes,16,rep,name=intent_receipts,json=intentReceipts,proto3" json:"intent_receipts,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *BrowserSession) Reset() {
 	*x = BrowserSession{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[2]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -322,7 +1437,7 @@ func (x *BrowserSession) String() string {
 func (*BrowserSession) ProtoMessage() {}
 
 func (x *BrowserSession) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[2]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -335,7 +1450,7 @@ func (x *BrowserSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserSession.ProtoReflect.Descriptor instead.
 func (*BrowserSession) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{2}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *BrowserSession) GetSessionId() string {
@@ -422,6 +1537,34 @@ func (x *BrowserSession) GetHandoff() *BrowserHandoff {
 	return nil
 }
 
+func (x *BrowserSession) GetControlReceipts() []*BrowserControlReceipt {
+	if x != nil {
+		return x.ControlReceipts
+	}
+	return nil
+}
+
+func (x *BrowserSession) GetIntentGeneration() uint64 {
+	if x != nil {
+		return x.IntentGeneration
+	}
+	return 0
+}
+
+func (x *BrowserSession) GetIntent() *BrowserHandoffIntent {
+	if x != nil {
+		return x.Intent
+	}
+	return nil
+}
+
+func (x *BrowserSession) GetIntentReceipts() []*BrowserHandoffIntent {
+	if x != nil {
+		return x.IntentReceipts
+	}
+	return nil
+}
+
 type CreateBrowserSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Worker-generated resource id ("brows-<ULID>"); global identity across
@@ -437,7 +1580,7 @@ type CreateBrowserSessionRequest struct {
 
 func (x *CreateBrowserSessionRequest) Reset() {
 	*x = CreateBrowserSessionRequest{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[3]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -449,7 +1592,7 @@ func (x *CreateBrowserSessionRequest) String() string {
 func (*CreateBrowserSessionRequest) ProtoMessage() {}
 
 func (x *CreateBrowserSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[3]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -462,7 +1605,7 @@ func (x *CreateBrowserSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateBrowserSessionRequest.ProtoReflect.Descriptor instead.
 func (*CreateBrowserSessionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{3}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CreateBrowserSessionRequest) GetSessionId() string {
@@ -509,7 +1652,7 @@ type CreateBrowserSessionResponse struct {
 
 func (x *CreateBrowserSessionResponse) Reset() {
 	*x = CreateBrowserSessionResponse{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[4]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -521,7 +1664,7 @@ func (x *CreateBrowserSessionResponse) String() string {
 func (*CreateBrowserSessionResponse) ProtoMessage() {}
 
 func (x *CreateBrowserSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[4]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -534,7 +1677,7 @@ func (x *CreateBrowserSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateBrowserSessionResponse.ProtoReflect.Descriptor instead.
 func (*CreateBrowserSessionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{4}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CreateBrowserSessionResponse) GetSession() *BrowserSession {
@@ -557,13 +1700,18 @@ type UpdateBrowserSessionRequest struct {
 	HandoffRequestId     string `protobuf:"bytes,7,opt,name=handoff_request_id,json=handoffRequestId,proto3" json:"handoff_request_id,omitempty"`
 	TabId                string `protobuf:"bytes,8,opt,name=tab_id,json=tabId,proto3" json:"tab_id,omitempty"`
 	ReplacementSessionId string `protobuf:"bytes,9,opt,name=replacement_session_id,json=replacementSessionId,proto3" json:"replacement_session_id,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// The replacement worker's separately observed version. A replacement
+	// advances beyond both versions instead of resetting its target's clock.
+	ReplacementExpectedLeaseVersion uint64 `protobuf:"varint,10,opt,name=replacement_expected_lease_version,json=replacementExpectedLeaseVersion,proto3" json:"replacement_expected_lease_version,omitempty"`
+	HandoffIntentId                 string `protobuf:"bytes,11,opt,name=handoff_intent_id,json=handoffIntentId,proto3" json:"handoff_intent_id,omitempty"`
+	ExpectedIntentRevision          uint64 `protobuf:"varint,12,opt,name=expected_intent_revision,json=expectedIntentRevision,proto3" json:"expected_intent_revision,omitempty"`
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
 }
 
 func (x *UpdateBrowserSessionRequest) Reset() {
 	*x = UpdateBrowserSessionRequest{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[5]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -575,7 +1723,7 @@ func (x *UpdateBrowserSessionRequest) String() string {
 func (*UpdateBrowserSessionRequest) ProtoMessage() {}
 
 func (x *UpdateBrowserSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[5]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -588,7 +1736,7 @@ func (x *UpdateBrowserSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBrowserSessionRequest.ProtoReflect.Descriptor instead.
 func (*UpdateBrowserSessionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{5}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UpdateBrowserSessionRequest) GetSessionId() string {
@@ -654,6 +1802,27 @@ func (x *UpdateBrowserSessionRequest) GetReplacementSessionId() string {
 	return ""
 }
 
+func (x *UpdateBrowserSessionRequest) GetReplacementExpectedLeaseVersion() uint64 {
+	if x != nil {
+		return x.ReplacementExpectedLeaseVersion
+	}
+	return 0
+}
+
+func (x *UpdateBrowserSessionRequest) GetHandoffIntentId() string {
+	if x != nil {
+		return x.HandoffIntentId
+	}
+	return ""
+}
+
+func (x *UpdateBrowserSessionRequest) GetExpectedIntentRevision() uint64 {
+	if x != nil {
+		return x.ExpectedIntentRevision
+	}
+	return 0
+}
+
 type UpdateBrowserSessionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Session       *BrowserSession        `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
@@ -663,7 +1832,7 @@ type UpdateBrowserSessionResponse struct {
 
 func (x *UpdateBrowserSessionResponse) Reset() {
 	*x = UpdateBrowserSessionResponse{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[6]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -675,7 +1844,7 @@ func (x *UpdateBrowserSessionResponse) String() string {
 func (*UpdateBrowserSessionResponse) ProtoMessage() {}
 
 func (x *UpdateBrowserSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[6]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -688,7 +1857,7 @@ func (x *UpdateBrowserSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBrowserSessionResponse.ProtoReflect.Descriptor instead.
 func (*UpdateBrowserSessionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{6}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateBrowserSessionResponse) GetSession() *BrowserSession {
@@ -710,7 +1879,7 @@ type ListBrowserSessionsRequest struct {
 
 func (x *ListBrowserSessionsRequest) Reset() {
 	*x = ListBrowserSessionsRequest{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[7]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -722,7 +1891,7 @@ func (x *ListBrowserSessionsRequest) String() string {
 func (*ListBrowserSessionsRequest) ProtoMessage() {}
 
 func (x *ListBrowserSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[7]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -735,7 +1904,7 @@ func (x *ListBrowserSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBrowserSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListBrowserSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{7}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListBrowserSessionsRequest) GetConversationId() string {
@@ -761,7 +1930,7 @@ type ListBrowserSessionsResponse struct {
 
 func (x *ListBrowserSessionsResponse) Reset() {
 	*x = ListBrowserSessionsResponse{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[8]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -773,7 +1942,7 @@ func (x *ListBrowserSessionsResponse) String() string {
 func (*ListBrowserSessionsResponse) ProtoMessage() {}
 
 func (x *ListBrowserSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[8]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -786,7 +1955,7 @@ func (x *ListBrowserSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBrowserSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListBrowserSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{8}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListBrowserSessionsResponse) GetSessions() []*BrowserSession {
@@ -808,7 +1977,7 @@ type ReconcileBrowserSessionsRequest struct {
 
 func (x *ReconcileBrowserSessionsRequest) Reset() {
 	*x = ReconcileBrowserSessionsRequest{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[9]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -820,7 +1989,7 @@ func (x *ReconcileBrowserSessionsRequest) String() string {
 func (*ReconcileBrowserSessionsRequest) ProtoMessage() {}
 
 func (x *ReconcileBrowserSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[9]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -833,7 +2002,7 @@ func (x *ReconcileBrowserSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileBrowserSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ReconcileBrowserSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{9}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ReconcileBrowserSessionsRequest) GetDeviceId() string {
@@ -859,7 +2028,7 @@ type ReconcileBrowserSessionsResponse struct {
 
 func (x *ReconcileBrowserSessionsResponse) Reset() {
 	*x = ReconcileBrowserSessionsResponse{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[10]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -871,7 +2040,7 @@ func (x *ReconcileBrowserSessionsResponse) String() string {
 func (*ReconcileBrowserSessionsResponse) ProtoMessage() {}
 
 func (x *ReconcileBrowserSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[10]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -884,7 +2053,7 @@ func (x *ReconcileBrowserSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileBrowserSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ReconcileBrowserSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{10}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ReconcileBrowserSessionsResponse) GetSessions() []*BrowserSession {
@@ -903,7 +2072,7 @@ type RemoveBrowserSessionRequest struct {
 
 func (x *RemoveBrowserSessionRequest) Reset() {
 	*x = RemoveBrowserSessionRequest{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[11]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -915,7 +2084,7 @@ func (x *RemoveBrowserSessionRequest) String() string {
 func (*RemoveBrowserSessionRequest) ProtoMessage() {}
 
 func (x *RemoveBrowserSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[11]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -928,7 +2097,7 @@ func (x *RemoveBrowserSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveBrowserSessionRequest.ProtoReflect.Descriptor instead.
 func (*RemoveBrowserSessionRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{11}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RemoveBrowserSessionRequest) GetSessionId() string {
@@ -947,7 +2116,7 @@ type RemoveBrowserSessionResponse struct {
 
 func (x *RemoveBrowserSessionResponse) Reset() {
 	*x = RemoveBrowserSessionResponse{}
-	mi := &file_domain_agent_browser_session_proto_msgTypes[12]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -959,7 +2128,7 @@ func (x *RemoveBrowserSessionResponse) String() string {
 func (*RemoveBrowserSessionResponse) ProtoMessage() {}
 
 func (x *RemoveBrowserSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_browser_session_proto_msgTypes[12]
+	mi := &file_domain_agent_browser_session_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -972,7 +2141,7 @@ func (x *RemoveBrowserSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveBrowserSessionResponse.ProtoReflect.Descriptor instead.
 func (*RemoveBrowserSessionResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{12}
+	return file_domain_agent_browser_session_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RemoveBrowserSessionResponse) GetRemoved() bool {
@@ -986,7 +2155,7 @@ var File_domain_agent_browser_session_proto protoreflect.FileDescriptor
 
 const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"\n" +
-	"\"domain/agent/browser_session.proto\x12\x1apeers_touch.model.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"k\n" +
+	"\"domain/agent/browser_session.proto\x12\x1apeers_touch.model.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18domain/agent/agent.proto\"k\n" +
 	"\n" +
 	"BrowserTab\x12\x15\n" +
 	"\x06tab_id\x18\x01 \x01(\tR\x05tabId\x12\x1e\n" +
@@ -994,7 +2163,7 @@ const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"generation\x18\x02 \x01(\x04R\n" +
 	"generation\x12\x10\n" +
 	"\x03url\x18\x03 \x01(\tR\x03url\x12\x14\n" +
-	"\x05title\x18\x04 \x01(\tR\x05title\"\xac\x01\n" +
+	"\x05title\x18\x04 \x01(\tR\x05title\"\xd2\x02\n" +
 	"\x0eBrowserHandoff\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x17\n" +
@@ -1003,7 +2172,109 @@ const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"attempt_id\x18\x03 \x01(\tR\tattemptId\x12\x15\n" +
 	"\x06tab_id\x18\x04 \x01(\tR\x05tabId\x12\x16\n" +
 	"\x06origin\x18\x05 \x01(\tR\x06origin\x12\x14\n" +
-	"\x05state\x18\x06 \x01(\tR\x05state\"\xd0\x04\n" +
+	"\x05state\x18\x06 \x01(\tR\x05state\x12^\n" +
+	"\x0edecision_owner\x18\a \x01(\x0e27.peers_touch.model.agent.v1.BrowserHandoffDecisionOwnerR\rdecisionOwner\x12\x1b\n" +
+	"\tintent_id\x18\b \x01(\tR\bintentId\x12'\n" +
+	"\x0fintent_revision\x18\t \x01(\x04R\x0eintentRevision\"T\n" +
+	"\x1aActiveBrowserHandoffSource\x12\x17\n" +
+	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x02 \x01(\tR\tattemptId\"\x1e\n" +
+	"\x1cRetainedBrowserHandoffSource\"\xca\x01\n" +
+	"\x14BrowserHandoffSource\x12P\n" +
+	"\x06active\x18\x01 \x01(\v26.peers_touch.model.agent.v1.ActiveBrowserHandoffSourceH\x00R\x06active\x12V\n" +
+	"\bretained\x18\x02 \x01(\v28.peers_touch.model.agent.v1.RetainedBrowserHandoffSourceH\x00R\bretainedB\b\n" +
+	"\x06source\"\xba\v\n" +
+	"\x14BrowserHandoffIntent\x12\x1b\n" +
+	"\tintent_id\x18\x01 \x01(\tR\bintentId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\x02 \x01(\x04R\n" +
+	"generation\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\x12!\n" +
+	"\fpayload_hash\x18\x04 \x01(\tR\vpayloadHash\x12'\n" +
+	"\x0fconversation_id\x18\x05 \x01(\tR\x0econversationId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x06 \x01(\tR\tsessionId\x12\x15\n" +
+	"\x06tab_id\x18\a \x01(\tR\x05tabId\x124\n" +
+	"\x16expected_lease_version\x18\b \x01(\x04R\x14expectedLeaseVersion\x12H\n" +
+	"\x06source\x18\t \x01(\v20.peers_touch.model.agent.v1.BrowserHandoffSourceR\x06source\x12K\n" +
+	"\x05state\x18\n" +
+	" \x01(\x0e25.peers_touch.model.agent.v1.BrowserHandoffIntentStateR\x05state\x12^\n" +
+	"\x0edecision_owner\x18\v \x01(\x0e27.peers_touch.model.agent.v1.BrowserHandoffDecisionOwnerR\rdecisionOwner\x12;\n" +
+	"\vaccepted_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"acceptedAt\x12E\n" +
+	"\x10consume_deadline\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\x0fconsumeDeadline\x127\n" +
+	"\tclosed_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\bclosedAt\x12\x16\n" +
+	"\x06reason\x18\x0f \x01(\tR\x06reason\x120\n" +
+	"\x14canonical_session_id\x18\x10 \x01(\tR\x12canonicalSessionId\x121\n" +
+	"\x15question_tool_call_id\x18\x11 \x01(\tR\x12questionToolCallId\x12\x1f\n" +
+	"\vapproval_id\x18\x12 \x01(\tR\n" +
+	"approvalId\x122\n" +
+	"\x15runtime_snapshot_hash\x18\x13 \x01(\tR\x13runtimeSnapshotHash\x12'\n" +
+	"\x0fresult_consumer\x18\x14 \x01(\tR\x0eresultConsumer\x12/\n" +
+	"\x14source_tool_batch_id\x18\x15 \x01(\tR\x11sourceToolBatchId\x124\n" +
+	"\x16source_continuation_id\x18\x16 \x01(\tR\x14sourceContinuationId\x12?\n" +
+	"\x1csource_continuation_lease_id\x18\x17 \x01(\tR\x19sourceContinuationLeaseId\x12I\n" +
+	"!source_continuation_fencing_token\x18\x18 \x01(\x04R\x1esourceContinuationFencingToken\x123\n" +
+	"\x16question_tool_batch_id\x18\x19 \x01(\tR\x13questionToolBatchId\x12,\n" +
+	"\x12native_callback_id\x18\x1a \x01(\tR\x10nativeCallbackId\x12-\n" +
+	"\x12boundary_iteration\x18\x1b \x01(\rR\x11boundaryIteration\x126\n" +
+	"\x17confirmed_lease_version\x18\x1c \x01(\x04R\x15confirmedLeaseVersion\x12%\n" +
+	"\x0etab_generation\x18\x1d \x01(\x04R\rtabGeneration\"\xfc\x03\n" +
+	"\x1cRequestBrowserHandoffRequest\x12\x1b\n" +
+	"\tintent_id\x18\x01 \x01(\tR\bintentId\x12'\n" +
+	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x03 \x01(\tR\tsessionId\x12\x15\n" +
+	"\x06tab_id\x18\x04 \x01(\tR\x05tabId\x124\n" +
+	"\x16expected_lease_version\x18\x05 \x01(\x04R\x14expectedLeaseVersion\x12<\n" +
+	"\x1aexpected_intent_generation\x18\x06 \x01(\x04R\x18expectedIntentGeneration\x12Y\n" +
+	"\x0fexpected_source\x18\a \x01(\v20.peers_touch.model.agent.v1.BrowserHandoffSourceR\x0eexpectedSource\x122\n" +
+	"\x15capability_session_id\x18\b \x01(\tR\x13capabilitySessionId\x12]\n" +
+	"\rcommand_proof\x18\t \x01(\v28.peers_touch.model.agent.v1.ClientCapabilityCommandProofR\fcommandProof\"\xe3\x01\n" +
+	"\x1dRequestBrowserHandoffResponse\x12D\n" +
+	"\asession\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.BrowserSessionR\asession\x12H\n" +
+	"\x06intent\x18\x02 \x01(\v20.peers_touch.model.agent.v1.BrowserHandoffIntentR\x06intent\x12\x1a\n" +
+	"\breplayed\x18\x03 \x01(\bR\breplayed\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x8c\x05\n" +
+	"#ConfirmBrowserHandoffControlRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12*\n" +
+	"\x11source_session_id\x18\x02 \x01(\tR\x0fsourceSessionId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x03 \x01(\tR\tsessionId\x12\x15\n" +
+	"\x06tab_id\x18\x04 \x01(\tR\x05tabId\x12\x1b\n" +
+	"\tintent_id\x18\x05 \x01(\tR\bintentId\x128\n" +
+	"\x18expected_intent_revision\x18\x06 \x01(\x04R\x16expectedIntentRevision\x12#\n" +
+	"\rlease_version\x18\a \x01(\x04R\fleaseVersion\x12^\n" +
+	"\x0edecision_owner\x18\b \x01(\x0e27.peers_touch.model.agent.v1.BrowserHandoffDecisionOwnerR\rdecisionOwner\x12,\n" +
+	"\x12handoff_request_id\x18\t \x01(\tR\x10handoffRequestId\x12\x16\n" +
+	"\x06action\x18\n" +
+	" \x01(\tR\x06action\x12%\n" +
+	"\x0etab_generation\x18\v \x01(\x04R\rtabGeneration\x122\n" +
+	"\x15capability_session_id\x18\f \x01(\tR\x13capabilitySessionId\x12]\n" +
+	"\rcommand_proof\x18\r \x01(\v28.peers_touch.model.agent.v1.ClientCapabilityCommandProofR\fcommandProof\"\xd2\x01\n" +
+	"$ConfirmBrowserHandoffControlResponse\x12D\n" +
+	"\asession\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.BrowserSessionR\asession\x12H\n" +
+	"\x06intent\x18\x02 \x01(\v20.peers_touch.model.agent.v1.BrowserHandoffIntentR\x06intent\x12\x1a\n" +
+	"\breplayed\x18\x03 \x01(\bR\breplayed\"\xb9\x05\n" +
+	"\x15BrowserControlReceipt\x12*\n" +
+	"\x11source_session_id\x18\x01 \x01(\tR\x0fsourceSessionId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\x12\x16\n" +
+	"\x06action\x18\x03 \x01(\tR\x06action\x12\x15\n" +
+	"\x06tab_id\x18\x04 \x01(\tR\x05tabId\x124\n" +
+	"\x16expected_lease_version\x18\x05 \x01(\x04R\x14expectedLeaseVersion\x124\n" +
+	"\x16replacement_session_id\x18\x06 \x01(\tR\x14replacementSessionId\x12K\n" +
+	"\"replacement_expected_lease_version\x18\a \x01(\x04R\x1freplacementExpectedLeaseVersion\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\b \x01(\tR\tsessionId\x12#\n" +
+	"\rlease_version\x18\t \x01(\x04R\fleaseVersion\x12D\n" +
+	"\ahandoff\x18\n" +
+	" \x01(\v2*.peers_touch.model.agent.v1.BrowserHandoffR\ahandoff\x12=\n" +
+	"\fcommitted_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vcommittedAt\x12\x1b\n" +
+	"\tintent_id\x18\f \x01(\tR\bintentId\x12'\n" +
+	"\x0fintent_revision\x18\r \x01(\x04R\x0eintentRevision\x12^\n" +
+	"\x0edecision_owner\x18\x0e \x01(\x0e27.peers_touch.model.agent.v1.BrowserHandoffDecisionOwnerR\rdecisionOwner\"\x80\a\n" +
 	"\x0eBrowserSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12'\n" +
@@ -1019,7 +2290,11 @@ const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"\bended_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12#\n" +
 	"\rlease_version\x18\v \x01(\x04R\fleaseVersion\x12D\n" +
-	"\ahandoff\x18\f \x01(\v2*.peers_touch.model.agent.v1.BrowserHandoffR\ahandoff\"\xb3\x01\n" +
+	"\ahandoff\x18\f \x01(\v2*.peers_touch.model.agent.v1.BrowserHandoffR\ahandoff\x12\\\n" +
+	"\x10control_receipts\x18\r \x03(\v21.peers_touch.model.agent.v1.BrowserControlReceiptR\x0fcontrolReceipts\x12+\n" +
+	"\x11intent_generation\x18\x0e \x01(\x04R\x10intentGeneration\x12H\n" +
+	"\x06intent\x18\x0f \x01(\v20.peers_touch.model.agent.v1.BrowserHandoffIntentR\x06intent\x12Y\n" +
+	"\x0fintent_receipts\x18\x10 \x03(\v20.peers_touch.model.agent.v1.BrowserHandoffIntentR\x0eintentReceipts\"\xb3\x01\n" +
 	"\x1bCreateBrowserSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12'\n" +
@@ -1028,7 +2303,7 @@ const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12\x16\n" +
 	"\x06engine\x18\x05 \x01(\tR\x06engine\"d\n" +
 	"\x1cCreateBrowserSessionResponse\x12D\n" +
-	"\asession\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.BrowserSessionR\asession\"\xe1\x03\n" +
+	"\asession\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.BrowserSessionR\asession\"\x94\x05\n" +
 	"\x1bUpdateBrowserSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12H\n" +
@@ -1039,7 +2314,11 @@ const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"\x0econtrol_action\x18\x06 \x01(\tR\rcontrolAction\x12,\n" +
 	"\x12handoff_request_id\x18\a \x01(\tR\x10handoffRequestId\x12\x15\n" +
 	"\x06tab_id\x18\b \x01(\tR\x05tabId\x124\n" +
-	"\x16replacement_session_id\x18\t \x01(\tR\x14replacementSessionId\"d\n" +
+	"\x16replacement_session_id\x18\t \x01(\tR\x14replacementSessionId\x12K\n" +
+	"\"replacement_expected_lease_version\x18\n" +
+	" \x01(\x04R\x1freplacementExpectedLeaseVersion\x12*\n" +
+	"\x11handoff_intent_id\x18\v \x01(\tR\x0fhandoffIntentId\x128\n" +
+	"\x18expected_intent_revision\x18\f \x01(\x04R\x16expectedIntentRevision\"d\n" +
 	"\x1cUpdateBrowserSessionResponse\x12D\n" +
 	"\asession\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.BrowserSessionR\asession\"d\n" +
 	"\x1aListBrowserSessionsRequest\x12'\n" +
@@ -1066,7 +2345,21 @@ const file_domain_agent_browser_session_proto_rawDesc = "" +
 	"\x13BrowserControlLease\x12%\n" +
 	"!BROWSER_CONTROL_LEASE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bBROWSER_CONTROL_LEASE_AGENT\x10\x01\x12\x1f\n" +
-	"\x1bBROWSER_CONTROL_LEASE_HUMAN\x10\x02BKZIgithub.com/peers-labs/peers-touch/station/app/subserver/agent/model;modelb\x06proto3"
+	"\x1bBROWSER_CONTROL_LEASE_HUMAN\x10\x02*\xe8\x01\n" +
+	"\x1bBrowserHandoffDecisionOwner\x12.\n" +
+	"*BROWSER_HANDOFF_DECISION_OWNER_UNSPECIFIED\x10\x00\x120\n" +
+	",BROWSER_HANDOFF_DECISION_OWNER_TOOL_DECISION\x10\x01\x122\n" +
+	".BROWSER_HANDOFF_DECISION_OWNER_NATIVE_CALLBACK\x10\x02\x123\n" +
+	"/BROWSER_HANDOFF_DECISION_OWNER_RETAINED_BROWSER\x10\x03*\x9f\x03\n" +
+	"\x19BrowserHandoffIntentState\x12,\n" +
+	"(BROWSER_HANDOFF_INTENT_STATE_UNSPECIFIED\x10\x00\x12(\n" +
+	"$BROWSER_HANDOFF_INTENT_STATE_PENDING\x10\x01\x12(\n" +
+	"$BROWSER_HANDOFF_INTENT_STATE_WAITING\x10\x02\x12&\n" +
+	"\"BROWSER_HANDOFF_INTENT_STATE_HUMAN\x10\x03\x12<\n" +
+	"8BROWSER_HANDOFF_INTENT_STATE_RETURN_CONFIRMATION_PENDING\x10\x04\x127\n" +
+	"3BROWSER_HANDOFF_INTENT_STATE_RETURNED_BUT_UNDECIDED\x10\x05\x12'\n" +
+	"#BROWSER_HANDOFF_INTENT_STATE_CLOSED\x10\x06\x128\n" +
+	"4BROWSER_HANDOFF_INTENT_STATE_RECONCILIATION_REQUIRED\x10\aBKZIgithub.com/peers-labs/peers-touch/station/app/subserver/agent/model;modelb\x06proto3"
 
 var (
 	file_domain_agent_browser_session_proto_rawDescOnce sync.Once
@@ -1080,45 +2373,80 @@ func file_domain_agent_browser_session_proto_rawDescGZIP() []byte {
 	return file_domain_agent_browser_session_proto_rawDescData
 }
 
-var file_domain_agent_browser_session_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_domain_agent_browser_session_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_domain_agent_browser_session_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_domain_agent_browser_session_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_domain_agent_browser_session_proto_goTypes = []any{
-	(BrowserSessionStatus)(0),                // 0: peers_touch.model.agent.v1.BrowserSessionStatus
-	(BrowserControlLease)(0),                 // 1: peers_touch.model.agent.v1.BrowserControlLease
-	(*BrowserTab)(nil),                       // 2: peers_touch.model.agent.v1.BrowserTab
-	(*BrowserHandoff)(nil),                   // 3: peers_touch.model.agent.v1.BrowserHandoff
-	(*BrowserSession)(nil),                   // 4: peers_touch.model.agent.v1.BrowserSession
-	(*CreateBrowserSessionRequest)(nil),      // 5: peers_touch.model.agent.v1.CreateBrowserSessionRequest
-	(*CreateBrowserSessionResponse)(nil),     // 6: peers_touch.model.agent.v1.CreateBrowserSessionResponse
-	(*UpdateBrowserSessionRequest)(nil),      // 7: peers_touch.model.agent.v1.UpdateBrowserSessionRequest
-	(*UpdateBrowserSessionResponse)(nil),     // 8: peers_touch.model.agent.v1.UpdateBrowserSessionResponse
-	(*ListBrowserSessionsRequest)(nil),       // 9: peers_touch.model.agent.v1.ListBrowserSessionsRequest
-	(*ListBrowserSessionsResponse)(nil),      // 10: peers_touch.model.agent.v1.ListBrowserSessionsResponse
-	(*ReconcileBrowserSessionsRequest)(nil),  // 11: peers_touch.model.agent.v1.ReconcileBrowserSessionsRequest
-	(*ReconcileBrowserSessionsResponse)(nil), // 12: peers_touch.model.agent.v1.ReconcileBrowserSessionsResponse
-	(*RemoveBrowserSessionRequest)(nil),      // 13: peers_touch.model.agent.v1.RemoveBrowserSessionRequest
-	(*RemoveBrowserSessionResponse)(nil),     // 14: peers_touch.model.agent.v1.RemoveBrowserSessionResponse
-	(*timestamppb.Timestamp)(nil),            // 15: google.protobuf.Timestamp
+	(BrowserSessionStatus)(0),                    // 0: peers_touch.model.agent.v1.BrowserSessionStatus
+	(BrowserControlLease)(0),                     // 1: peers_touch.model.agent.v1.BrowserControlLease
+	(BrowserHandoffDecisionOwner)(0),             // 2: peers_touch.model.agent.v1.BrowserHandoffDecisionOwner
+	(BrowserHandoffIntentState)(0),               // 3: peers_touch.model.agent.v1.BrowserHandoffIntentState
+	(*BrowserTab)(nil),                           // 4: peers_touch.model.agent.v1.BrowserTab
+	(*BrowserHandoff)(nil),                       // 5: peers_touch.model.agent.v1.BrowserHandoff
+	(*ActiveBrowserHandoffSource)(nil),           // 6: peers_touch.model.agent.v1.ActiveBrowserHandoffSource
+	(*RetainedBrowserHandoffSource)(nil),         // 7: peers_touch.model.agent.v1.RetainedBrowserHandoffSource
+	(*BrowserHandoffSource)(nil),                 // 8: peers_touch.model.agent.v1.BrowserHandoffSource
+	(*BrowserHandoffIntent)(nil),                 // 9: peers_touch.model.agent.v1.BrowserHandoffIntent
+	(*RequestBrowserHandoffRequest)(nil),         // 10: peers_touch.model.agent.v1.RequestBrowserHandoffRequest
+	(*RequestBrowserHandoffResponse)(nil),        // 11: peers_touch.model.agent.v1.RequestBrowserHandoffResponse
+	(*ConfirmBrowserHandoffControlRequest)(nil),  // 12: peers_touch.model.agent.v1.ConfirmBrowserHandoffControlRequest
+	(*ConfirmBrowserHandoffControlResponse)(nil), // 13: peers_touch.model.agent.v1.ConfirmBrowserHandoffControlResponse
+	(*BrowserControlReceipt)(nil),                // 14: peers_touch.model.agent.v1.BrowserControlReceipt
+	(*BrowserSession)(nil),                       // 15: peers_touch.model.agent.v1.BrowserSession
+	(*CreateBrowserSessionRequest)(nil),          // 16: peers_touch.model.agent.v1.CreateBrowserSessionRequest
+	(*CreateBrowserSessionResponse)(nil),         // 17: peers_touch.model.agent.v1.CreateBrowserSessionResponse
+	(*UpdateBrowserSessionRequest)(nil),          // 18: peers_touch.model.agent.v1.UpdateBrowserSessionRequest
+	(*UpdateBrowserSessionResponse)(nil),         // 19: peers_touch.model.agent.v1.UpdateBrowserSessionResponse
+	(*ListBrowserSessionsRequest)(nil),           // 20: peers_touch.model.agent.v1.ListBrowserSessionsRequest
+	(*ListBrowserSessionsResponse)(nil),          // 21: peers_touch.model.agent.v1.ListBrowserSessionsResponse
+	(*ReconcileBrowserSessionsRequest)(nil),      // 22: peers_touch.model.agent.v1.ReconcileBrowserSessionsRequest
+	(*ReconcileBrowserSessionsResponse)(nil),     // 23: peers_touch.model.agent.v1.ReconcileBrowserSessionsResponse
+	(*RemoveBrowserSessionRequest)(nil),          // 24: peers_touch.model.agent.v1.RemoveBrowserSessionRequest
+	(*RemoveBrowserSessionResponse)(nil),         // 25: peers_touch.model.agent.v1.RemoveBrowserSessionResponse
+	(*timestamppb.Timestamp)(nil),                // 26: google.protobuf.Timestamp
+	(*ClientCapabilityCommandProof)(nil),         // 27: peers_touch.model.agent.v1.ClientCapabilityCommandProof
 }
 var file_domain_agent_browser_session_proto_depIdxs = []int32{
-	0,  // 0: peers_touch.model.agent.v1.BrowserSession.status:type_name -> peers_touch.model.agent.v1.BrowserSessionStatus
-	1,  // 1: peers_touch.model.agent.v1.BrowserSession.lease:type_name -> peers_touch.model.agent.v1.BrowserControlLease
-	2,  // 2: peers_touch.model.agent.v1.BrowserSession.tabs:type_name -> peers_touch.model.agent.v1.BrowserTab
-	15, // 3: peers_touch.model.agent.v1.BrowserSession.created_at:type_name -> google.protobuf.Timestamp
-	15, // 4: peers_touch.model.agent.v1.BrowserSession.ended_at:type_name -> google.protobuf.Timestamp
-	3,  // 5: peers_touch.model.agent.v1.BrowserSession.handoff:type_name -> peers_touch.model.agent.v1.BrowserHandoff
-	4,  // 6: peers_touch.model.agent.v1.CreateBrowserSessionResponse.session:type_name -> peers_touch.model.agent.v1.BrowserSession
-	0,  // 7: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.status:type_name -> peers_touch.model.agent.v1.BrowserSessionStatus
-	1,  // 8: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.lease:type_name -> peers_touch.model.agent.v1.BrowserControlLease
-	2,  // 9: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.tabs:type_name -> peers_touch.model.agent.v1.BrowserTab
-	4,  // 10: peers_touch.model.agent.v1.UpdateBrowserSessionResponse.session:type_name -> peers_touch.model.agent.v1.BrowserSession
-	4,  // 11: peers_touch.model.agent.v1.ListBrowserSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.BrowserSession
-	4,  // 12: peers_touch.model.agent.v1.ReconcileBrowserSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.BrowserSession
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	2,  // 0: peers_touch.model.agent.v1.BrowserHandoff.decision_owner:type_name -> peers_touch.model.agent.v1.BrowserHandoffDecisionOwner
+	6,  // 1: peers_touch.model.agent.v1.BrowserHandoffSource.active:type_name -> peers_touch.model.agent.v1.ActiveBrowserHandoffSource
+	7,  // 2: peers_touch.model.agent.v1.BrowserHandoffSource.retained:type_name -> peers_touch.model.agent.v1.RetainedBrowserHandoffSource
+	8,  // 3: peers_touch.model.agent.v1.BrowserHandoffIntent.source:type_name -> peers_touch.model.agent.v1.BrowserHandoffSource
+	3,  // 4: peers_touch.model.agent.v1.BrowserHandoffIntent.state:type_name -> peers_touch.model.agent.v1.BrowserHandoffIntentState
+	2,  // 5: peers_touch.model.agent.v1.BrowserHandoffIntent.decision_owner:type_name -> peers_touch.model.agent.v1.BrowserHandoffDecisionOwner
+	26, // 6: peers_touch.model.agent.v1.BrowserHandoffIntent.accepted_at:type_name -> google.protobuf.Timestamp
+	26, // 7: peers_touch.model.agent.v1.BrowserHandoffIntent.consume_deadline:type_name -> google.protobuf.Timestamp
+	26, // 8: peers_touch.model.agent.v1.BrowserHandoffIntent.closed_at:type_name -> google.protobuf.Timestamp
+	8,  // 9: peers_touch.model.agent.v1.RequestBrowserHandoffRequest.expected_source:type_name -> peers_touch.model.agent.v1.BrowserHandoffSource
+	27, // 10: peers_touch.model.agent.v1.RequestBrowserHandoffRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	15, // 11: peers_touch.model.agent.v1.RequestBrowserHandoffResponse.session:type_name -> peers_touch.model.agent.v1.BrowserSession
+	9,  // 12: peers_touch.model.agent.v1.RequestBrowserHandoffResponse.intent:type_name -> peers_touch.model.agent.v1.BrowserHandoffIntent
+	2,  // 13: peers_touch.model.agent.v1.ConfirmBrowserHandoffControlRequest.decision_owner:type_name -> peers_touch.model.agent.v1.BrowserHandoffDecisionOwner
+	27, // 14: peers_touch.model.agent.v1.ConfirmBrowserHandoffControlRequest.command_proof:type_name -> peers_touch.model.agent.v1.ClientCapabilityCommandProof
+	15, // 15: peers_touch.model.agent.v1.ConfirmBrowserHandoffControlResponse.session:type_name -> peers_touch.model.agent.v1.BrowserSession
+	9,  // 16: peers_touch.model.agent.v1.ConfirmBrowserHandoffControlResponse.intent:type_name -> peers_touch.model.agent.v1.BrowserHandoffIntent
+	5,  // 17: peers_touch.model.agent.v1.BrowserControlReceipt.handoff:type_name -> peers_touch.model.agent.v1.BrowserHandoff
+	26, // 18: peers_touch.model.agent.v1.BrowserControlReceipt.committed_at:type_name -> google.protobuf.Timestamp
+	2,  // 19: peers_touch.model.agent.v1.BrowserControlReceipt.decision_owner:type_name -> peers_touch.model.agent.v1.BrowserHandoffDecisionOwner
+	0,  // 20: peers_touch.model.agent.v1.BrowserSession.status:type_name -> peers_touch.model.agent.v1.BrowserSessionStatus
+	1,  // 21: peers_touch.model.agent.v1.BrowserSession.lease:type_name -> peers_touch.model.agent.v1.BrowserControlLease
+	4,  // 22: peers_touch.model.agent.v1.BrowserSession.tabs:type_name -> peers_touch.model.agent.v1.BrowserTab
+	26, // 23: peers_touch.model.agent.v1.BrowserSession.created_at:type_name -> google.protobuf.Timestamp
+	26, // 24: peers_touch.model.agent.v1.BrowserSession.ended_at:type_name -> google.protobuf.Timestamp
+	5,  // 25: peers_touch.model.agent.v1.BrowserSession.handoff:type_name -> peers_touch.model.agent.v1.BrowserHandoff
+	14, // 26: peers_touch.model.agent.v1.BrowserSession.control_receipts:type_name -> peers_touch.model.agent.v1.BrowserControlReceipt
+	9,  // 27: peers_touch.model.agent.v1.BrowserSession.intent:type_name -> peers_touch.model.agent.v1.BrowserHandoffIntent
+	9,  // 28: peers_touch.model.agent.v1.BrowserSession.intent_receipts:type_name -> peers_touch.model.agent.v1.BrowserHandoffIntent
+	15, // 29: peers_touch.model.agent.v1.CreateBrowserSessionResponse.session:type_name -> peers_touch.model.agent.v1.BrowserSession
+	0,  // 30: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.status:type_name -> peers_touch.model.agent.v1.BrowserSessionStatus
+	1,  // 31: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.lease:type_name -> peers_touch.model.agent.v1.BrowserControlLease
+	4,  // 32: peers_touch.model.agent.v1.UpdateBrowserSessionRequest.tabs:type_name -> peers_touch.model.agent.v1.BrowserTab
+	15, // 33: peers_touch.model.agent.v1.UpdateBrowserSessionResponse.session:type_name -> peers_touch.model.agent.v1.BrowserSession
+	15, // 34: peers_touch.model.agent.v1.ListBrowserSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.BrowserSession
+	15, // 35: peers_touch.model.agent.v1.ReconcileBrowserSessionsResponse.sessions:type_name -> peers_touch.model.agent.v1.BrowserSession
+	36, // [36:36] is the sub-list for method output_type
+	36, // [36:36] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_browser_session_proto_init() }
@@ -1126,13 +2454,18 @@ func file_domain_agent_browser_session_proto_init() {
 	if File_domain_agent_browser_session_proto != nil {
 		return
 	}
+	file_domain_agent_agent_proto_init()
+	file_domain_agent_browser_session_proto_msgTypes[4].OneofWrappers = []any{
+		(*BrowserHandoffSource_Active)(nil),
+		(*BrowserHandoffSource_Retained)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_agent_browser_session_proto_rawDesc), len(file_domain_agent_browser_session_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   13,
+			NumEnums:      4,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

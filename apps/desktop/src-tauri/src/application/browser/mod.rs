@@ -260,10 +260,179 @@ pub(crate) struct SessionHandle {
     human_control: AtomicBool,
     agent_bound: AtomicBool,
     agent_transaction: AtomicBool,
-    transfer_pending: AtomicBool,
+    admission: Mutex<BrowserAdmission>,
     lease_version: AtomicU64,
     handoff_request_id: Mutex<String>,
     screenshot_required: AtomicBool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BrowserBatchIdentity {
+    scope: crate::application::station_runtime::client::StationRequestScope,
+    device_id: String,
+    conversation_id: String,
+    turn_id: String,
+    attempt_id: String,
+    batch_id: String,
+}
+
+impl BrowserBatchIdentity {
+    fn from_dispatch(scope: &crate::application::station_runtime::client::StationRequestScope,
+        request: &crate::model::agent::v1::ClientCapabilityRequest,
+    ) -> Result<Self, BrowserError> {
+        if scope.station_peer_id.is_empty() || request.target_device_id.is_empty()
+            || request.conversation_id.is_empty() || request.turn_id.is_empty()
+            || request.attempt_id.is_empty() || request.tool_batch_id.is_empty()
+            || request.execution_claim_id.is_empty() || request.fencing_token == 0 {
+            return Err(BrowserError::invalid("browser admission requires the original signed dispatch"));
+        }
+        Ok(Self { scope: scope.clone(), device_id: request.target_device_id.clone(),
+            conversation_id: request.conversation_id.clone(), turn_id: request.turn_id.clone(),
+            attempt_id: request.attempt_id.clone(), batch_id: request.tool_batch_id.clone() })
+    }
+}
+
+#[derive(Clone)]
+struct PendingBrowserIntent {
+    scope: crate::application::station_runtime::client::StationRequestScope,
+    device_id: String,
+    request: crate::model::agent::v1::RequestBrowserHandoffRequest,
+    intent: Option<crate::model::agent::v1::BrowserHandoffIntent>,
+    frozen_batch: Option<BrowserBatchIdentity>,
+    human_confirmed: bool,
+    control_request: Option<crate::model::agent::v1::UpdateBrowserSessionRequest>,
+    applied_tab_generation: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BrowserTransferIdentity {
+    expected_version: u64,
+    receipt_version: u64,
+    request_id: String,
+    tab_id: String,
+    return_to_agent: bool,
+}
+
+#[derive(Default)]
+struct BrowserAdmission {
+    last_batch: Option<BrowserBatchIdentity>,
+    pending: Option<PendingBrowserIntent>,
+    transfer: Option<BrowserTransferIdentity>,
+    confirmed: Option<ConfirmedBrowserControl>,
+}
+
+struct ConfirmedBrowserControl {
+    scope: crate::application::station_runtime::client::StationRequestScope,
+    device_id: String,
+    request: crate::model::agent::v1::ConfirmBrowserHandoffControlRequest,
+}
+
+impl BrowserAdmission {
+    fn validate_batch(&self, batch: &BrowserBatchIdentity) -> Result<(), BrowserError> {
+        if self.transfer.is_some() {
+            return Err(unconfirmed_browser_transfer());
+        }
+        if let Some(pending) = &self.pending {
+            let waiting_boundary = pending.intent.as_ref().is_none_or(|intent|
+                intent.state == crate::model::agent::v1::BrowserHandoffIntentState::Pending as i32);
+            if !waiting_boundary || pending.frozen_batch.as_ref() != Some(batch) {
+                return Err(BrowserError { code: "BROWSER_HANDOFF_PENDING",
+                    message: "Only the original frozen batch may finish while browser handoff is pending.".into() });
+            }
+        }
+        Ok(())
+    }
+
+    fn human_input_confirmed(&self) -> bool {
+        self.transfer.is_none() && self.pending.as_ref().is_none_or(|pending| pending.human_confirmed)
+    }
+
+    fn begin_transfer(&mut self, transfer: BrowserTransferIdentity) -> Result<(), BrowserError> {
+        if self.transfer.as_ref().is_some_and(|existing| existing != &transfer) {
+            return Err(BrowserError::invalid("retry the exact unresolved browser transfer"));
+        }
+        self.transfer = Some(transfer);
+        Ok(())
+    }
+
+    fn observe_intent(&mut self, session_id: &str,
+        scope: &crate::application::station_runtime::client::StationRequestScope, device_id: &str,
+        saved: &crate::model::agent::v1::BrowserSession, local_version: u64, human: bool,
+    ) -> Result<(), BrowserError> {
+        use crate::model::agent::v1::{browser_handoff_source, BrowserHandoffIntentState as State, BrowserSessionStatus};
+        if saved.session_id != session_id || saved.device_id != device_id || saved.conversation_id.is_empty() {
+            return Err(BrowserError::invalid("browser intent read changed its original host scope"));
+        }
+        let received = saved.intent.as_ref().or_else(|| self.pending.as_ref().and_then(|pending|
+            saved.intent_receipts.iter().find(|intent| intent.intent_id == pending.request.intent_id)));
+        let Some(intent) = received else {
+            if self.pending.is_some() {
+                return Err(BrowserError::invalid("pending browser intent has no durable readback"));
+            }
+            return Ok(());
+        };
+        if intent.intent_id.is_empty() || intent.revision == 0 || intent.canonical_session_id != session_id
+            || intent.conversation_id != saved.conversation_id || intent.source.is_none() {
+            return Err(BrowserError::invalid("browser intent read has no exact canonical identity"));
+        }
+        if self.pending.is_none() {
+            if intent.state == State::Closed as i32 { return Ok(()); }
+            self.pending = Some(PendingBrowserIntent {
+                scope: scope.clone(), device_id: device_id.into(),
+                request: crate::model::agent::v1::RequestBrowserHandoffRequest {
+                    intent_id: intent.intent_id.clone(), conversation_id: intent.conversation_id.clone(),
+                    session_id: intent.session_id.clone(), tab_id: intent.tab_id.clone(),
+                    expected_lease_version: intent.expected_lease_version, expected_intent_generation: intent.generation,
+                    expected_source: intent.source.clone(), ..Default::default()
+                },
+                intent: None, frozen_batch: None, human_confirmed: false, control_request: None,
+                applied_tab_generation: None,
+            });
+        }
+        let pending = self.pending.as_mut().expect("pending intent");
+        if pending.scope != *scope || pending.device_id != device_id
+            || pending.request.intent_id != intent.intent_id || pending.request.session_id != intent.session_id
+            || pending.request.conversation_id != intent.conversation_id
+            || pending.request.expected_intent_generation != intent.generation
+            || pending.request.expected_source != intent.source
+            || pending.request.expected_lease_version != intent.expected_lease_version
+            || pending.intent.as_ref().is_some_and(|previous| intent.revision < previous.revision
+                || (intent.revision == previous.revision && intent != previous)) {
+            return Err(BrowserError::invalid("browser intent read changed or regressed its original request"));
+        }
+        if intent.state == State::Pending as i32 {
+            if let Some(browser_handoff_source::Source::Active(active)) = intent.source.as_ref().and_then(|source| source.source.as_ref()) {
+                // Only Station can bind a batch while the Provider is in flight.
+                // Incoming members still require the original signed dispatch.
+                if pending.intent.as_ref().is_some_and(|previous|
+                    !previous.source_tool_batch_id.is_empty()
+                    && previous.source_tool_batch_id != intent.source_tool_batch_id) {
+                    return Err(BrowserError::invalid("Station changed the frozen browser boundary"));
+                }
+                pending.frozen_batch = (!intent.source_tool_batch_id.is_empty()).then(|| BrowserBatchIdentity {
+                    scope: scope.clone(), device_id: device_id.into(),
+                    conversation_id: intent.conversation_id.clone(),
+                    turn_id: active.turn_id.clone(), attempt_id: active.attempt_id.clone(),
+                    batch_id: intent.source_tool_batch_id.clone(),
+                });
+            }
+        }
+        if saved.status != BrowserSessionStatus::Active as i32 {
+            pending.human_confirmed = false;
+        }
+        pending.intent = Some(intent.clone());
+        if intent.state == State::Closed as i32 && saved.status == BrowserSessionStatus::Active as i32
+            && !human && saved.lease == crate::model::agent::v1::BrowserControlLease::Agent as i32
+            && saved.lease_version == local_version && self.transfer.is_none() {
+            self.pending = None;
+        }
+        Ok(())
+    }
+}
+
+fn unconfirmed_browser_transfer() -> BrowserError {
+    BrowserError { code: "BROWSER_CONTROL_TRANSFER_UNCONFIRMED",
+        message: "Browser control transfer is unconfirmed. Retry the original request before page input or Agent actions.".into() }
 }
 
 fn registry() -> &'static Mutex<HashMap<String, Arc<SessionHandle>>> {
@@ -549,7 +718,7 @@ pub(crate) async fn create_session(
         human_control: AtomicBool::new(false),
         agent_bound: AtomicBool::new(false),
         agent_transaction: AtomicBool::new(false),
-        transfer_pending: AtomicBool::new(false),
+        admission: Mutex::new(BrowserAdmission::default()),
         lease_version: AtomicU64::new(0),
         handoff_request_id: Mutex::new(String::new()),
         screenshot_required: AtomicBool::new(false),
@@ -648,16 +817,57 @@ pub(crate) async fn acquire_agent_control(
     session_id: &str, expected_version: u64, mutation: bool,
 ) -> Result<AgentControlGuard, BrowserError> {
     let session = session_handle(session_id)?;
+    acquire_agent_session_control(session, expected_version, mutation, None).await
+}
+
+pub(crate) async fn acquire_dispatched_agent_control(
+    session_id: &str,
+    scope: &crate::application::station_runtime::client::StationRequestScope,
+    request: &crate::model::agent::v1::ClientCapabilityRequest, mutation: bool,
+) -> Result<AgentControlGuard, BrowserError> {
+    let session = session_handle(session_id)?;
+    let batch = BrowserBatchIdentity::from_dispatch(scope, request)?;
+    acquire_agent_session_control(session, request.browser_lease_version, mutation, Some(batch)).await
+}
+
+async fn acquire_agent_session_control(session: Arc<SessionHandle>, expected_version: u64,
+    mutation: bool, batch: Option<BrowserBatchIdentity>,
+) -> Result<AgentControlGuard, BrowserError> {
+    // Reject pending successors before waiting; revalidate after the original
+    // transaction drains so a concurrent request cannot slip into the page.
+    validate_browser_admission(&session, batch.as_ref())?;
     let guard = Arc::clone(&session.control).lock_owned().await;
-    require_confirmed_transfer(&session)?;
+    let mut admission = session.admission.lock().expect("browser admission");
+    match batch.as_ref() {
+        Some(batch) => admission.validate_batch(batch)?,
+        None if admission.pending.is_some() => return Err(BrowserError { code: "BROWSER_HANDOFF_PENDING",
+            message: "Browser handoff is pending; direct page actions have no frozen batch authority.".into() }),
+        None if admission.transfer.is_some() => return Err(unconfirmed_browser_transfer()),
+        None => {}
+    }
     validate_agent_control(
         session.human_control.load(Ordering::Acquire),
         session.lease_version.load(Ordering::Acquire), expected_version,
         session.screenshot_required.load(Ordering::Acquire), mutation,
     )?;
+    if let Some(batch) = batch {
+        admission.last_batch = Some(batch);
+    }
     session.agent_bound.store(true, Ordering::Release);
     session.agent_transaction.store(true, Ordering::Release);
+    drop(admission);
     Ok(AgentControlGuard { session, _guard: guard })
+}
+
+fn validate_browser_admission(session: &SessionHandle, batch: Option<&BrowserBatchIdentity>) -> Result<(), BrowserError> {
+    let admission = session.admission.lock().expect("browser admission");
+    match batch {
+        Some(batch) => admission.validate_batch(batch),
+        None if admission.pending.is_some() => Err(BrowserError { code: "BROWSER_HANDOFF_PENDING",
+            message: "Browser handoff is pending; direct page actions have no frozen batch authority.".into() }),
+        None if admission.transfer.is_some() => Err(unconfirmed_browser_transfer()),
+        None => Ok(()),
+    }
 }
 
 pub(crate) struct AgentControlGuard {
@@ -686,12 +896,20 @@ fn validate_agent_control(human: bool, version: u64, expected: u64, needs_image:
 
 pub(crate) async fn acquire_human_control(session_id: &str) -> Result<tokio::sync::OwnedMutexGuard<()>, BrowserError> {
     let session = session_handle(session_id)?;
+    require_confirmed_human_control(&session)?;
     let guard = Arc::clone(&session.control).lock_owned().await;
-    require_confirmed_transfer(&session)?;
+    require_confirmed_human_control(&session)?;
     if session.agent_bound.load(Ordering::Acquire) && !session.human_control.load(Ordering::Acquire) {
         return Err(BrowserError::invalid("Agent controls this browser; take control before entering page input"));
     }
     Ok(guard)
+}
+
+fn require_confirmed_human_control(session: &SessionHandle) -> Result<(), BrowserError> {
+    if !session.admission.lock().expect("browser admission").human_input_confirmed() {
+        return Err(unconfirmed_browser_transfer());
+    }
+    Ok(())
 }
 
 pub(crate) async fn acquire_lifecycle_control(session_id: &str) -> Result<tokio::sync::OwnedMutexGuard<()>, BrowserError> {
@@ -701,6 +919,247 @@ pub(crate) async fn acquire_lifecycle_control(session_id: &str) -> Result<tokio:
 
 pub(crate) fn acknowledge_fresh_screenshot(session_id: &str) -> Result<(), BrowserError> {
     session_handle(session_id)?.screenshot_required.store(false, Ordering::Release);
+    Ok(())
+}
+
+/// Called before submitting the original signed request. This is a local
+/// admission observation; Station still owns acceptance, generation and Q.
+pub(crate) fn record_handoff_request(
+    scope: &crate::application::station_runtime::client::StationRequestScope, device_id: &str,
+    request: &crate::model::agent::v1::RequestBrowserHandoffRequest,
+) -> Result<(), BrowserError> {
+    let session = session_handle(&request.session_id)?;
+    session.tab(&request.tab_id)?;
+    let mut parts = request.intent_id.split(':');
+    if parts.next() != Some("bhi") || parts.next() != Some(request.expected_intent_generation.to_string().as_str())
+        || parts.next().is_none_or(|nonce| nonce.len() != 32 || !nonce.bytes().all(|byte|
+            byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+        || parts.next().is_some() || request.expected_source.as_ref().is_none_or(|source| source.source.is_none())
+        || request.conversation_id.is_empty() || device_id.is_empty() || scope.station_peer_id.is_empty() {
+        return Err(BrowserError::invalid("exact typed browser handoff request is required"));
+    }
+    let mut canonical = request.clone();
+    canonical.command_proof = None;
+    canonical.capability_session_id.clear();
+    let mut admission = session.admission.lock().expect("browser admission");
+    if let Some(pending) = &admission.pending {
+        if pending.scope != *scope || pending.device_id != device_id || pending.request != canonical {
+            return Err(BrowserError::invalid("another browser handoff request is unresolved"));
+        }
+        return Ok(());
+    }
+    if session.lease_version.load(Ordering::Acquire) != request.expected_lease_version
+        || session.human_control.load(Ordering::Acquire) || admission.transfer.is_some() {
+        return Err(BrowserError::invalid("browser request belongs to a different control lease"));
+    }
+    admission.pending = Some(PendingBrowserIntent { scope: scope.clone(), device_id: device_id.into(),
+        request: canonical, intent: None, frozen_batch: None, human_confirmed: false, control_request: None,
+        applied_tab_generation: None });
+    Ok(())
+}
+
+/// The caller supplies an authenticated current-source Station read. A missing
+/// or regressed intent cannot clear pending; unknown hosts never regain input.
+pub(crate) fn observe_handoff_session(
+    scope: &crate::application::station_runtime::client::StationRequestScope, device_id: &str,
+    saved: &crate::model::agent::v1::BrowserSession,
+) -> Result<(), BrowserError> {
+    let session = session_handle(&saved.session_id)?;
+    let result = session.admission.lock().expect("browser admission").observe_intent(
+        &session.id, scope, device_id, saved, session.lease_version.load(Ordering::Acquire),
+        session.human_control.load(Ordering::Acquire));
+    result
+}
+
+/// Binds the original control expectation to its actual local target, including
+/// replacements. It publishes no lease and does not wait for page/network work.
+pub(crate) fn prepare_handoff_control(
+    scope: &crate::application::station_runtime::client::StationRequestScope, device_id: &str,
+    request: &crate::model::agent::v1::UpdateBrowserSessionRequest,
+) -> Result<(), BrowserError> {
+    let source = session_handle(&request.session_id)?;
+    let mut pending = {
+        let admission = source.admission.lock().expect("browser admission");
+        admission.pending.clone().ok_or_else(|| BrowserError::invalid("browser has no original pending intent"))?
+    };
+    let intent = pending.intent.as_ref().ok_or_else(|| BrowserError::invalid("Station has not accepted this browser intent"))?;
+    if pending.scope != *scope || pending.device_id != device_id
+        || request.handoff_intent_id != intent.intent_id || request.expected_intent_revision != intent.revision
+        || &request.handoff_request_id != if intent.question_tool_call_id.is_empty() { &intent.intent_id } else { &intent.question_tool_call_id }
+        || !matches!(request.control_action.as_str(), "takeover" | "replace" | "return") {
+        return Err(BrowserError::invalid("browser control changed its original intent expectation"));
+    }
+    let target_id = if request.control_action == "replace" { &request.replacement_session_id } else { &request.session_id };
+    let target = session_handle(target_id)?;
+    target.tab(&request.tab_id)?;
+    let expected = if request.control_action == "replace" { request.replacement_expected_lease_version } else { request.expected_lease_version };
+    let mut admission = target.admission.lock().expect("browser admission");
+    if target.lease_version.load(Ordering::Acquire) != expected && admission.transfer.is_none()
+        || admission.pending.as_ref().is_some_and(|existing| existing.request != pending.request
+            || existing.scope != pending.scope || existing.device_id != pending.device_id)
+        || admission.last_batch.as_ref().is_some_and(|batch|
+            batch.scope != *scope || batch.device_id != device_id || batch.conversation_id != pending.request.conversation_id) {
+        return Err(BrowserError::invalid("browser control target is held by another source or lease"));
+    }
+    if target_id != &request.session_id { pending.frozen_batch = None; }
+    pending.control_request = Some(request.clone());
+    admission.pending = Some(pending);
+    Ok(())
+}
+
+fn validate_intent_control_receipt(pending: &PendingBrowserIntent,
+    saved: &crate::model::agent::v1::BrowserSession,
+) -> Result<(), BrowserError> {
+    use crate::model::agent::v1::{BrowserHandoffIntentState as State, BrowserHandoffDecisionOwner as Owner};
+    let request = pending.control_request.as_ref().ok_or_else(|| BrowserError::invalid("missing browser control expectation"))?;
+    let intent = saved.intent.as_ref().ok_or_else(|| BrowserError::invalid("control receipt has no original browser intent"))?;
+    let expected_revision = request.expected_intent_revision.checked_add(1)
+        .ok_or_else(|| BrowserError::invalid("browser intent revision exhausted"))?;
+    let expected_version = request.expected_lease_version.max(if request.control_action == "replace" {
+        request.replacement_expected_lease_version
+    } else { request.expected_lease_version }).checked_add(1).ok_or_else(|| BrowserError::invalid("browser lease version exhausted"))?;
+    let original = pending.intent.as_ref().ok_or_else(|| BrowserError::invalid("browser intent is unaccepted"))?;
+    let expected_state = if request.control_action == "return" { State::ReturnConfirmationPending } else { State::Human };
+    if saved.device_id != pending.device_id || saved.conversation_id != pending.request.conversation_id
+        || saved.lease_version != expected_version || intent.intent_id != pending.request.intent_id
+        || intent.session_id != pending.request.session_id || intent.canonical_session_id != saved.session_id
+        || intent.revision != expected_revision || intent.decision_owner == Owner::Unspecified as i32
+        || intent.decision_owner != original.decision_owner || intent.source != original.source
+        || intent.question_tool_call_id != original.question_tool_call_id || intent.approval_id != original.approval_id
+        || intent.tab_id != request.tab_id || intent.state != expected_state as i32
+        || saved.handoff.as_ref().is_none_or(|handoff| handoff.intent_id != intent.intent_id
+            || handoff.intent_revision != intent.revision || handoff.decision_owner != intent.decision_owner)
+        || !saved.tabs.iter().any(|tab| tab.tab_id == intent.tab_id && (request.control_action != "return"
+            || tab.generation == intent.tab_generation)) {
+        return Err(BrowserError::invalid("Station control receipt changed its original intent identity"));
+    }
+    Ok(())
+}
+
+/// Confirmation remains in the original worker critical section. Failure or
+/// cancellation retains pending and retries only this exact confirmation.
+pub(crate) async fn confirm_handoff_control<F, Fut>(
+    scope: &crate::application::station_runtime::client::StationRequestScope, device_id: &str,
+    request: &crate::model::agent::v1::ConfirmBrowserHandoffControlRequest, confirm: F,
+) -> Result<BrowserMeta, BrowserError>
+where F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<crate::model::agent::v1::ConfirmBrowserHandoffControlResponse, BrowserError>>,
+{
+    let session = session_handle(&request.session_id)?;
+    {
+        let mut admission = session.admission.lock().expect("browser admission");
+        validate_confirmation_request(&admission, scope, device_id, request)?;
+        let transfer = admission.transfer.clone().unwrap_or(BrowserTransferIdentity {
+            expected_version: request.lease_version, receipt_version: request.lease_version,
+            request_id: request.handoff_request_id.clone(), tab_id: request.tab_id.clone(),
+            return_to_agent: request.action == "return",
+        });
+        admission.begin_transfer(transfer)?;
+    }
+    let _guard = Arc::clone(&session.control).lock_owned().await;
+    {
+        let admission = session.admission.lock().expect("browser admission");
+        validate_confirmation_request(&admission, scope, device_id, request)?;
+    }
+    if session.lease_version.load(Ordering::Acquire) != request.lease_version
+        || session.tab(&request.tab_id)?.generation.load(Ordering::Acquire) != request.tab_generation {
+        return Err(BrowserError::invalid("native control or observation changed before confirmation"));
+    }
+    let saved = confirm().await?;
+    validate_confirmation_response(request, device_id, &saved)?;
+    let mut admission = session.admission.lock().expect("browser admission");
+    validate_confirmation_request(&admission, scope, device_id, request)?;
+    if let Some(pending) = admission.pending.as_mut() {
+        validate_confirmed_intent_identity(pending, saved.intent.as_ref().expect("validated intent"))?;
+        pending.intent = saved.intent.clone();
+        pending.human_confirmed = request.action != "return";
+        if saved.intent.as_ref().is_some_and(|intent| intent.state == crate::model::agent::v1::BrowserHandoffIntentState::Closed as i32) {
+            admission.pending = None;
+        }
+    }
+    let mut canonical = request.clone();
+    canonical.command_proof = None;
+    canonical.capability_session_id.clear();
+    admission.confirmed = Some(ConfirmedBrowserControl { scope: scope.clone(), device_id: device_id.into(), request: canonical });
+    admission.transfer = None;
+    drop(admission);
+    emit_meta(&session.app, &session);
+    Ok(session.meta())
+}
+
+fn validate_confirmed_intent_identity(pending: &PendingBrowserIntent,
+    confirmed: &crate::model::agent::v1::BrowserHandoffIntent,
+) -> Result<(), BrowserError> {
+    let original = pending.intent.as_ref().ok_or_else(|| BrowserError::invalid("browser intent is unaccepted"))?;
+    let mut identity = confirmed.clone();
+    identity.revision = original.revision;
+    identity.state = original.state;
+    identity.closed_at = original.closed_at.clone();
+    identity.reason = original.reason.clone();
+    identity.confirmed_lease_version = original.confirmed_lease_version;
+    identity.tab_generation = original.tab_generation;
+    if &identity != original {
+        return Err(BrowserError::invalid("confirmation changed the original browser intent provenance"));
+    }
+    Ok(())
+}
+
+fn validate_confirmation_request(admission: &BrowserAdmission,
+    scope: &crate::application::station_runtime::client::StationRequestScope, device_id: &str,
+    request: &crate::model::agent::v1::ConfirmBrowserHandoffControlRequest,
+) -> Result<(), BrowserError> {
+    let mut canonical = request.clone();
+    canonical.command_proof = None;
+    canonical.capability_session_id.clear();
+    if admission.confirmed.as_ref().is_some_and(|confirmed| confirmed.request == canonical) {
+        if admission.confirmed.as_ref().is_some_and(|confirmed| confirmed.scope != *scope || confirmed.device_id != device_id)
+            || admission.pending.as_ref().is_some_and(|pending| pending.request.intent_id != request.intent_id) {
+            return Err(BrowserError::invalid("confirmed browser changed its host scope"));
+        }
+        return Ok(());
+    }
+    let pending = admission.pending.as_ref().ok_or_else(|| BrowserError::invalid("browser has no applied pending control"))?;
+    let intent = pending.intent.as_ref().ok_or_else(|| BrowserError::invalid("browser intent is unaccepted"))?;
+    let control = pending.control_request.as_ref().ok_or_else(|| BrowserError::invalid("browser control is unprepared"))?;
+    if pending.scope != *scope || pending.device_id != device_id || admission.transfer.is_none()
+        || request.intent_id != intent.intent_id || request.expected_intent_revision != intent.revision
+        || request.session_id != intent.canonical_session_id || request.source_session_id != control.session_id
+        || request.conversation_id != intent.conversation_id || request.tab_id != intent.tab_id
+        || request.decision_owner != intent.decision_owner || request.handoff_request_id != control.handoff_request_id
+        || request.action != control.control_action || Some(request.tab_generation) != pending.applied_tab_generation
+        || request.lease_version != admission.transfer.as_ref().expect("transfer").receipt_version {
+        return Err(BrowserError::invalid("confirmation changed the exact applied browser control"));
+    }
+    Ok(())
+}
+
+fn validate_confirmation_response(request: &crate::model::agent::v1::ConfirmBrowserHandoffControlRequest,
+    device_id: &str, saved: &crate::model::agent::v1::ConfirmBrowserHandoffControlResponse,
+) -> Result<(), BrowserError> {
+    use crate::model::agent::v1::{BrowserHandoffIntentState as State, BrowserHandoffDecisionOwner as Owner, BrowserControlLease, BrowserSessionStatus};
+    let session = saved.session.as_ref().ok_or_else(|| BrowserError::invalid("confirmation omitted browser session"))?;
+    let intent = saved.intent.as_ref().ok_or_else(|| BrowserError::invalid("confirmation omitted browser intent"))?;
+    if !matches!(request.action.as_str(), "takeover" | "replace" | "return") || request.decision_owner == Owner::Unspecified as i32 {
+        return Err(BrowserError::invalid("confirmation has no explicit control action and decision owner"));
+    }
+    let state = if request.action == "return" {
+        if request.decision_owner == Owner::RetainedBrowser as i32 { State::Closed } else { State::ReturnedButUndecided }
+    } else { State::Human };
+    if session.session_id != request.session_id || session.device_id != device_id
+        || session.conversation_id != request.conversation_id || session.status != BrowserSessionStatus::Active as i32
+        || session.lease_version != request.lease_version || session.lease != if request.action == "return" {
+            BrowserControlLease::Agent as i32
+        } else { BrowserControlLease::Human as i32 }
+        || intent.intent_id != request.intent_id || intent.canonical_session_id != request.session_id
+        || intent.conversation_id != request.conversation_id || intent.tab_id != request.tab_id
+        || intent.revision != request.expected_intent_revision.checked_add(1).ok_or_else(|| BrowserError::invalid("intent revision exhausted"))?
+        || intent.confirmed_lease_version != request.lease_version || intent.tab_generation != request.tab_generation
+        || intent.decision_owner != request.decision_owner || intent.state != state as i32
+        || !session.tabs.iter().any(|tab| tab.tab_id == request.tab_id && tab.generation == request.tab_generation)
+        || if state == State::Closed { !session.intent_receipts.iter().any(|receipt| receipt == intent) }
+            else { session.intent.as_ref() != Some(intent) } {
+        return Err(BrowserError::invalid("Station confirmation changed its exact applied control receipt"));
+    }
     Ok(())
 }
 
@@ -715,20 +1174,34 @@ where F: FnOnce(Vec<crate::model::agent::v1::BrowserTab>) -> Fut,
       Fut: std::future::Future<Output = Result<crate::model::agent::v1::BrowserSession, BrowserError>>,
 {
     let session = session_handle(session_id)?;
-    let _guard = Arc::clone(&session.control).lock_owned().await;
     let current_version = session.lease_version.load(Ordering::Acquire);
     let current_request = session.handoff_request_id.lock().expect("browser handoff").clone();
     if current_version != expected_version && !(current_version == receipt_version &&
         current_request == request_id) {
         return Err(BrowserError::invalid("browser control lease changed; reload the original task"));
     }
-    if current_version == receipt_version && current_request == request_id &&
-        session.human_control.load(Ordering::Acquire) != return_to_agent {
-        return Ok(session.meta());
+    {
+        let mut admission = session.admission.lock().expect("browser admission");
+        if let Some(pending) = &admission.pending {
+            let request = pending.control_request.as_ref().ok_or_else(||
+                BrowserError::invalid("prepare the exact intent control request before transferring"))?;
+            let expected = if request.control_action == "replace" {
+                request.replacement_expected_lease_version
+            } else { request.expected_lease_version };
+            if request.handoff_request_id != request_id || request.tab_id != expected_tab_id
+                || expected != expected_version || (request.control_action == "return") != return_to_agent {
+                return Err(BrowserError::invalid("browser transfer does not match its pending intent"));
+            }
+        }
+        admission.begin_transfer(BrowserTransferIdentity { expected_version, receipt_version,
+            request_id: request_id.into(), tab_id: expected_tab_id.into(), return_to_agent })?;
     }
-    // Remains set when refresh/RPC/decoding fails or this future is dropped.
-    // The confirmed lease is kept separate from the unresolved transfer.
-    session.transfer_pending.store(true, Ordering::Release);
+    // Published before the long mutex and retained if this future is dropped.
+    let _guard = Arc::clone(&session.control).lock_owned().await;
+    let current_version = session.lease_version.load(Ordering::Acquire);
+    if current_version != expected_version && current_version != receipt_version {
+        return Err(BrowserError::invalid("browser control lease changed while waiting"));
+    }
     *session.handoff_request_id.lock().expect("browser handoff") = request_id.to_string();
     let tabs = session.tabs.lock().expect("browser tabs").clone();
     for tab in &tabs {
@@ -746,22 +1219,24 @@ where F: FnOnce(Vec<crate::model::agent::v1::BrowserTab>) -> Fut,
     }).collect();
     let saved = commit(report).await?;
     validate_control_receipt(&saved, session_id, request_id, expected_tab_id, receipt_version, return_to_agent)?;
+    {
+        let mut admission = session.admission.lock().expect("browser admission");
+        if let Some(pending) = admission.pending.as_mut() {
+            validate_intent_control_receipt(pending, &saved)?;
+            pending.intent = saved.intent.clone();
+            pending.applied_tab_generation = saved.tabs.iter().find(|tab| tab.tab_id == expected_tab_id).map(|tab| tab.generation);
+            pending.human_confirmed = false;
+        } else {
+            admission.transfer = None;
+        }
+    }
     session.lease_version.store(saved.lease_version, Ordering::Release);
     session.human_control.store(saved.lease != crate::model::agent::v1::BrowserControlLease::Agent as i32, Ordering::Release);
-    session.transfer_pending.store(false, Ordering::Release);
     if !return_to_agent {
         session.screenshot_required.store(false, Ordering::Release);
     }
     emit_meta(&app, &session);
     Ok(session.meta())
-}
-
-fn require_confirmed_transfer(session: &SessionHandle) -> Result<(), BrowserError> {
-    if session.transfer_pending.load(Ordering::Acquire) {
-        return Err(BrowserError { code: "BROWSER_CONTROL_TRANSFER_UNCONFIRMED",
-            message: "Browser control transfer is unconfirmed. Retry the original request before page input or Agent actions.".into() });
-    }
-    Ok(())
 }
 
 fn validate_control_receipt(saved: &crate::model::agent::v1::BrowserSession, session_id: &str,
@@ -770,7 +1245,8 @@ fn validate_control_receipt(saved: &crate::model::agent::v1::BrowserSession, ses
     let expected_lease = if return_to_agent { crate::model::agent::v1::BrowserControlLease::Agent }
         else { crate::model::agent::v1::BrowserControlLease::Human };
     let expected_state = if return_to_agent { "returned" } else { "human" };
-    if saved.session_id != session_id || saved.lease_version != version || saved.lease != expected_lease as i32
+    if saved.session_id != session_id || saved.status != crate::model::agent::v1::BrowserSessionStatus::Active as i32
+        || saved.lease_version != version || saved.lease != expected_lease as i32
         || saved.handoff.as_ref().is_none_or(|h| h.request_id != request_id || h.tab_id != tab_id || h.state != expected_state
             || !saved.tabs.iter().any(|tab| tab.tab_id == h.tab_id)) {
         return Err(BrowserError::invalid("Station acknowledged a different browser control transition"));
@@ -945,7 +1421,8 @@ pub(crate) fn register_native_popup(tab: NativeTab) -> Result<(), String> {
 pub(crate) fn native_human_input_allowed(session_id: &str) -> bool {
     let Ok(session) = session_handle(session_id) else { return false; };
     (!session.agent_bound.load(Ordering::Acquire) || session.human_control.load(Ordering::Acquire))
-        && !session.transfer_pending.load(Ordering::Acquire)
+        && !session.closing.load(Ordering::Acquire)
+        && session.admission.lock().expect("browser admission").human_input_confirmed()
         && session.control.try_lock().is_ok()
 }
 
@@ -953,7 +1430,7 @@ pub(crate) fn native_human_dialog_allowed(session_id: &str) -> bool {
     let Ok(session) = session_handle(session_id) else { return false; };
     !session.closing.load(Ordering::Acquire)
         && !session.agent_transaction.load(Ordering::Acquire)
-        && !session.transfer_pending.load(Ordering::Acquire)
+        && session.admission.lock().expect("browser admission").human_input_confirmed()
         && (!session.agent_bound.load(Ordering::Acquire) || session.human_control.load(Ordering::Acquire))
 }
 
@@ -2118,9 +2595,10 @@ mod tests {
 
     #[test]
     fn control_receipt_requires_exact_lease_version_and_action() {
-        use crate::model::agent::v1::{BrowserControlLease, BrowserHandoff, BrowserSession, BrowserTab};
+        use crate::model::agent::v1::{BrowserControlLease, BrowserHandoff, BrowserSession, BrowserSessionStatus, BrowserTab};
         let saved = BrowserSession {
-            session_id: "session".into(), lease: BrowserControlLease::Human as i32, lease_version: 2,
+            session_id: "session".into(), status: BrowserSessionStatus::Active as i32,
+            lease: BrowserControlLease::Human as i32, lease_version: 2,
             tabs: vec![BrowserTab { tab_id: "tab".into(), ..Default::default() }],
             handoff: Some(BrowserHandoff { request_id: "request".into(), tab_id: "tab".into(),
                 state: "human".into(), ..Default::default() }), ..Default::default()
@@ -2136,6 +2614,271 @@ mod tests {
         wrong = saved.clone();
         wrong.handoff.as_mut().unwrap().state = "waiting".into();
         assert!(super::validate_control_receipt(&wrong, "session", "request", "tab", 2, false).is_err());
+    }
+
+    fn pending_fixture() -> (super::BrowserAdmission, crate::model::agent::v1::BrowserSession, super::BrowserBatchIdentity) {
+        use crate::model::agent::v1 as agent;
+        let scope = crate::application::station_runtime::client::StationRequestScope {
+            station_peer_id: "original-station".into(), lifecycle_generation: 7,
+        };
+        let batch = super::BrowserBatchIdentity { scope: scope.clone(), device_id: "original-device".into(),
+            conversation_id: "original-conversation".into(), turn_id: "original-turn".into(),
+            attempt_id: "original-attempt".into(), batch_id: "original-frozen-batch".into() };
+        let intent = agent::BrowserHandoffIntent { intent_id: "bhi:0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+            revision: 1, conversation_id: batch.conversation_id.clone(), session_id: "original-session".into(),
+            canonical_session_id: "original-session".into(), tab_id: "original-tab".into(),
+            state: agent::BrowserHandoffIntentState::Pending as i32,
+            decision_owner: agent::BrowserHandoffDecisionOwner::ToolDecision as i32,
+            source_tool_batch_id: batch.batch_id.clone(),
+            source: Some(agent::BrowserHandoffSource { source: Some(agent::browser_handoff_source::Source::Active(
+                agent::ActiveBrowserHandoffSource { turn_id: batch.turn_id.clone(), attempt_id: batch.attempt_id.clone() })) }),
+            ..Default::default()
+        };
+        let saved = agent::BrowserSession { session_id: intent.session_id.clone(),
+            conversation_id: intent.conversation_id.clone(), device_id: batch.device_id.clone(),
+            status: agent::BrowserSessionStatus::Active as i32, lease: agent::BrowserControlLease::Agent as i32,
+            tabs: vec![agent::BrowserTab { tab_id: intent.tab_id.clone(), generation: 1, ..Default::default() }],
+            intent: Some(intent), ..Default::default() };
+        let mut admission = super::BrowserAdmission { last_batch: Some(batch.clone()), ..Default::default() };
+        admission.observe_intent("original-session", &scope, &batch.device_id, &saved, 0, false).unwrap();
+        (admission, saved, batch)
+    }
+
+    #[test]
+    fn pending_allows_only_original_signed_frozen_siblings() {
+        let (admission, _, batch) = pending_fixture();
+        assert!(admission.validate_batch(&batch).is_ok());
+        assert!(!admission.human_input_confirmed());
+        for changed in ["station", "epoch", "device", "conversation", "turn", "attempt", "batch"] {
+            let mut foreign = batch.clone();
+            match changed {
+                "station" => foreign.scope.station_peer_id = "another-station".into(),
+                "epoch" => foreign.scope.lifecycle_generation += 1,
+                "device" => foreign.device_id = "another-device".into(),
+                "conversation" => foreign.conversation_id = "another-conversation".into(),
+                "turn" => foreign.turn_id = "another-turn".into(),
+                "attempt" => foreign.attempt_id = "another-attempt".into(),
+                _ => foreign.batch_id = "successor-batch".into(),
+            }
+            assert_eq!(admission.validate_batch(&foreign).unwrap_err().code, "BROWSER_HANDOFF_PENDING", "{changed}");
+        }
+    }
+
+    #[test]
+    fn provider_in_flight_cannot_reuse_the_last_batch() {
+        let (mut admission, mut saved, batch) = pending_fixture();
+        admission.pending = None;
+        saved.intent.as_mut().unwrap().source_tool_batch_id.clear();
+        admission.observe_intent("original-session", &batch.scope, &batch.device_id, &saved, 0, false).unwrap();
+        assert!(admission.validate_batch(&batch).is_err());
+        assert!(admission.pending.as_ref().unwrap().frozen_batch.is_none());
+        saved.intent.as_mut().unwrap().source_tool_batch_id = "actual-provider-result-batch".into();
+        saved.intent.as_mut().unwrap().revision += 1;
+        admission.observe_intent("original-session", &batch.scope, &batch.device_id, &saved, 0, false).unwrap();
+        let mut incoming = batch.clone();
+        incoming.batch_id = "actual-provider-result-batch".into();
+        assert!(admission.validate_batch(&incoming).is_ok());
+        assert!(admission.validate_batch(&batch).is_err());
+        saved.intent.as_mut().unwrap().source_tool_batch_id = batch.batch_id;
+        saved.intent.as_mut().unwrap().revision += 1;
+        assert!(admission.observe_intent("original-session", &incoming.scope, &incoming.device_id, &saved, 0, false).is_err());
+    }
+
+    #[test]
+    fn station_bound_batch_accepts_original_signed_members_without_local_history() {
+        let (_, saved, batch) = pending_fixture();
+        let mut admission = super::BrowserAdmission::default();
+        admission.observe_intent("original-session", &batch.scope, &batch.device_id, &saved, 0, false).unwrap();
+        let request = crate::model::agent::v1::ClientCapabilityRequest {
+            target_device_id: batch.device_id.clone(), conversation_id: batch.conversation_id.clone(),
+            turn_id: batch.turn_id.clone(), attempt_id: batch.attempt_id.clone(), tool_batch_id: batch.batch_id.clone(),
+            execution_claim_id: "original-claim".into(), fencing_token: 1, ..Default::default()
+        };
+        let signed = super::BrowserBatchIdentity::from_dispatch(&batch.scope, &request).unwrap();
+        assert!(admission.validate_batch(&signed).is_ok());
+        let mut unsigned = request;
+        unsigned.execution_claim_id.clear();
+        assert!(super::BrowserBatchIdentity::from_dispatch(&batch.scope, &unsigned).is_err());
+    }
+
+    #[test]
+    fn transfer_gate_is_published_before_long_mutex_and_survives_cancelled_wait() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let (admission, _, batch) = pending_fixture();
+            let admission = std::sync::Arc::new(std::sync::Mutex::new(admission));
+            let control = std::sync::Arc::new(tokio::sync::Mutex::new(()));
+            let original = control.clone().lock_owned().await;
+            let transfer = super::BrowserTransferIdentity { expected_version: 0, receipt_version: 1,
+                request_id: "original-question".into(), tab_id: "original-tab".into(), return_to_agent: false };
+            let waiting = {
+                let admission = admission.clone();
+                let control = control.clone();
+                tokio::spawn(async move {
+                    admission.lock().unwrap().begin_transfer(transfer).unwrap();
+                    let _guard = control.lock_owned().await;
+                })
+            };
+            tokio::task::yield_now().await;
+            assert_eq!(admission.lock().unwrap().validate_batch(&batch).unwrap_err().code,
+                "BROWSER_CONTROL_TRANSFER_UNCONFIRMED");
+            assert!(!admission.lock().unwrap().human_input_confirmed());
+            waiting.abort();
+            assert!(waiting.await.unwrap_err().is_cancelled());
+            drop(original);
+            assert!(admission.lock().unwrap().transfer.is_some());
+            assert!(admission.lock().unwrap().validate_batch(&batch).is_err());
+        });
+    }
+
+    #[test]
+    fn unresolved_transfer_requires_the_same_action_tab_and_versions() {
+        let (mut admission, _, _) = pending_fixture();
+        let original = super::BrowserTransferIdentity { expected_version: 2, receipt_version: 3,
+            request_id: "original-question".into(), tab_id: "original-tab".into(), return_to_agent: true };
+        admission.begin_transfer(original.clone()).unwrap();
+        admission.begin_transfer(original.clone()).unwrap();
+        for changed in ["expected", "receipt", "question", "tab", "action"] {
+            let mut conflicting = original.clone();
+            match changed {
+                "expected" => conflicting.expected_version += 1,
+                "receipt" => conflicting.receipt_version += 1,
+                "question" => conflicting.request_id = "another-question".into(),
+                "tab" => conflicting.tab_id = "another-tab".into(),
+                _ => conflicting.return_to_agent = false,
+            }
+            assert!(admission.begin_transfer(conflicting).is_err(), "{changed}");
+            assert_eq!(admission.transfer.as_ref(), Some(&original));
+        }
+    }
+
+    #[test]
+    fn intent_reconciliation_rejects_missing_regressed_and_foreign_readback() {
+        let (mut admission, saved, batch) = pending_fixture();
+        for changed in ["missing", "revision", "payload", "epoch", "device", "conversation", "canonical"] {
+            let mut wrong = saved.clone();
+            let mut scope = batch.scope.clone();
+            match changed {
+                "missing" => wrong.intent = None,
+                "revision" => wrong.intent.as_mut().unwrap().revision = 0,
+                "payload" => wrong.intent.as_mut().unwrap().payload_hash = "changed".into(),
+                "epoch" => scope.lifecycle_generation += 1,
+                "device" => wrong.device_id = "foreign-device".into(),
+                "conversation" => wrong.conversation_id = "another-topic".into(),
+                _ => wrong.intent.as_mut().unwrap().canonical_session_id = "another-session".into(),
+            }
+            assert!(admission.observe_intent("original-session", &scope, &batch.device_id, &wrong, 0, false).is_err(), "{changed}");
+            assert!(admission.pending.is_some());
+            assert!(!admission.human_input_confirmed());
+        }
+    }
+
+    #[test]
+    fn materialized_and_unknown_intents_do_not_admit_original_siblings() {
+        use crate::model::agent::v1::BrowserHandoffIntentState as State;
+        for state in [State::Waiting, State::Human, State::ReturnConfirmationPending, State::ReturnedButUndecided, State::ReconciliationRequired] {
+            let (mut admission, mut saved, batch) = pending_fixture();
+            saved.intent.as_mut().unwrap().state = state as i32;
+            saved.intent.as_mut().unwrap().revision += 1;
+            admission.observe_intent("original-session", &batch.scope, &batch.device_id, &saved, 0, false).unwrap();
+            assert!(admission.validate_batch(&batch).is_err(), "{state:?}");
+        }
+    }
+
+    #[test]
+    fn closure_cannot_release_unknown_or_unconfirmed_native_control() {
+        use crate::model::agent::v1 as agent;
+        for unknown in [false, true] {
+            let (mut admission, mut saved, batch) = pending_fixture();
+            let mut closed = saved.intent.take().unwrap();
+            closed.state = agent::BrowserHandoffIntentState::Closed as i32;
+            closed.revision += 1;
+            saved.intent_receipts = vec![closed];
+            if unknown { saved.status = agent::BrowserSessionStatus::Unknown as i32; }
+            admission.observe_intent("original-session", &batch.scope, &batch.device_id, &saved, 0, false).unwrap();
+            assert_eq!(admission.pending.is_some(), unknown);
+        }
+        let (mut admission, mut saved, batch) = pending_fixture();
+        saved.intent.as_mut().unwrap().state = agent::BrowserHandoffIntentState::Closed as i32;
+        saved.intent.as_mut().unwrap().revision += 1;
+        saved.lease = agent::BrowserControlLease::Human as i32;
+        admission.observe_intent("original-session", &batch.scope, &batch.device_id, &saved, 0, true).unwrap();
+        assert!(admission.pending.is_some());
+        assert!(!admission.human_input_confirmed());
+    }
+
+    #[test]
+    fn exact_control_confirmation_rejects_changed_receipts_and_scope() {
+        use crate::model::agent::v1 as agent;
+        let (mut admission, mut saved, batch) = pending_fixture();
+        let pending = admission.pending.as_mut().unwrap();
+        let original = pending.intent.as_ref().unwrap().clone();
+        let control = agent::UpdateBrowserSessionRequest { session_id: saved.session_id.clone(), control_action: "return".into(),
+            handoff_request_id: "original-question".into(), tab_id: original.tab_id.clone(),
+            handoff_intent_id: original.intent_id.clone(), expected_intent_revision: 2, expected_lease_version: 1, ..Default::default() };
+        let intent = saved.intent.as_mut().unwrap();
+        intent.revision = 3;
+        intent.state = agent::BrowserHandoffIntentState::ReturnConfirmationPending as i32;
+        intent.question_tool_call_id = "original-question".into();
+        intent.approval_id = "original-approval".into();
+        intent.tab_generation = 8;
+        pending.intent = Some(intent.clone());
+        pending.control_request = Some(control);
+        pending.applied_tab_generation = Some(8);
+        admission.transfer = Some(super::BrowserTransferIdentity { expected_version: 1, receipt_version: 2,
+            request_id: "original-question".into(), tab_id: original.tab_id.clone(), return_to_agent: true });
+        let request = agent::ConfirmBrowserHandoffControlRequest {
+            conversation_id: saved.conversation_id.clone(), source_session_id: saved.session_id.clone(), session_id: saved.session_id.clone(),
+            intent_id: original.intent_id.clone(), tab_id: original.tab_id.clone(), expected_intent_revision: 3, lease_version: 2,
+            decision_owner: agent::BrowserHandoffDecisionOwner::ToolDecision as i32, handoff_request_id: "original-question".into(),
+            action: "return".into(), tab_generation: 8, ..Default::default() };
+        assert!(super::validate_confirmation_request(&admission, &batch.scope, &batch.device_id, &request).is_ok());
+        saved.lease_version = 2;
+        saved.tabs[0].generation = 8;
+        saved.intent.as_mut().unwrap().state = agent::BrowserHandoffIntentState::ReturnedButUndecided as i32;
+        saved.intent.as_mut().unwrap().revision = 4;
+        saved.intent.as_mut().unwrap().confirmed_lease_version = 2;
+        let response = agent::ConfirmBrowserHandoffControlResponse { intent: saved.intent.clone(), session: Some(saved), ..Default::default() };
+        assert!(super::validate_confirmation_response(&request, &batch.device_id, &response).is_ok());
+        assert!(super::validate_confirmed_intent_identity(admission.pending.as_ref().unwrap(), response.intent.as_ref().unwrap()).is_ok());
+        for changed in ["payload", "source", "question", "approval", "runtime", "batch", "callback"] {
+            let mut wrong = response.intent.as_ref().unwrap().clone();
+            match changed {
+                "payload" => wrong.payload_hash = "different-original-payload".into(),
+                "source" => wrong.source = None,
+                "question" => wrong.question_tool_call_id = "another-question".into(),
+                "approval" => wrong.approval_id = "another-approval".into(),
+                "runtime" => wrong.runtime_snapshot_hash = "another-runtime".into(),
+                "batch" => wrong.source_tool_batch_id = "another-frozen-batch".into(),
+                _ => wrong.native_callback_id = "another-callback".into(),
+            }
+            assert!(super::validate_confirmed_intent_identity(admission.pending.as_ref().unwrap(), &wrong).is_err(), "{changed}");
+        }
+        for changed in ["intent", "revision", "lease", "generation", "owner", "session", "state", "device"] {
+            let mut wrong = response.clone();
+            match changed {
+                "intent" => wrong.intent.as_mut().unwrap().intent_id = "another-intent".into(),
+                "revision" => wrong.intent.as_mut().unwrap().revision += 1,
+                "lease" => wrong.session.as_mut().unwrap().lease_version += 1,
+                "generation" => wrong.session.as_mut().unwrap().tabs[0].generation += 1,
+                "owner" => wrong.intent.as_mut().unwrap().decision_owner = agent::BrowserHandoffDecisionOwner::RetainedBrowser as i32,
+                "session" => wrong.session.as_mut().unwrap().session_id = "foreign-session".into(),
+                "state" => wrong.intent.as_mut().unwrap().state = agent::BrowserHandoffIntentState::Closed as i32,
+                _ => wrong.session.as_mut().unwrap().device_id = "foreign-device".into(),
+            }
+            assert!(super::validate_confirmation_response(&request, &batch.device_id, &wrong).is_err(), "{changed}");
+        }
+        let mut foreign = batch.scope.clone();
+        foreign.lifecycle_generation += 1;
+        assert!(super::validate_confirmation_request(&admission, &foreign, &batch.device_id, &request).is_err());
+    }
+
+    #[test]
+    fn fresh_screenshot_and_human_lease_rules_remain_independent_of_pending() {
+        assert_eq!(super::validate_agent_control(false, 2, 2, true, true).unwrap_err().code, "BROWSER_FRESH_SCREENSHOT_REQUIRED");
+        assert!(super::validate_agent_control(false, 2, 2, true, false).is_ok());
+        assert_eq!(super::validate_agent_control(false, 2, 1, false, false).unwrap_err().code, "BROWSER_CONTROL_LEASE_STALE");
+        assert_eq!(super::validate_agent_control(true, 2, 2, false, false).unwrap_err().code, "BROWSER_HUMAN_TAKEOVER_HELD");
     }
 
     #[test]

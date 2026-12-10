@@ -1301,6 +1301,7 @@ try:
         owners.append(
             {
                 "index": index,
+                "windowId": window_id,
                 "ownerPid": int(window.get(Quartz.kCGWindowOwnerPID, 0)),
                 "ownerName": str(window.get(Quartz.kCGWindowOwnerName, "")),
                 "windowName": str(window.get(Quartz.kCGWindowName, "")),
@@ -1878,6 +1879,11 @@ end tell
         private_source: bool = False,
     ) -> None:
         self.require_exclusive_input("post macOS global keyboard event")
+        key_code = (
+            self._shortcut_key_code(key, modifiers)
+            if NativeModifier.PRIMARY in modifiers and not text
+            else _KEY_CODES[key]
+        )
         core_graphics, core_foundation = self._event_frameworks()
         core_graphics.CGEventCreateKeyboardEvent.argtypes = [
             ctypes.c_void_p,
@@ -1925,7 +1931,7 @@ end tell
             try:
                 if flags:
                     core_graphics.CGEventSetFlags(event, flags)
-                if text and key_code == _KEY_CODES[key]:
+                if text and key_code == input_key_code:
                     core_graphics.CGEventKeyboardSetUnicodeString(
                         event,
                         len(unicode_units),
@@ -1935,20 +1941,107 @@ end tell
             finally:
                 core_foundation.CFRelease(event)
 
+        input_key_code = key_code
+        pressed_modifiers: list[NativeModifier] = []
         try:
             for modifier in modifiers:
                 modifier_key, modifier_flag = _MODIFIER_CODES[modifier]
                 active_flags |= modifier_flag
+                pressed_modifiers.append(modifier)
                 post(modifier_key, True, active_flags)
-            post(_KEY_CODES[key], True, active_flags)
-            post(_KEY_CODES[key], False, active_flags)
-            for modifier in reversed(modifiers):
-                modifier_key, modifier_flag = _MODIFIER_CODES[modifier]
-                active_flags &= ~modifier_flag
-                post(modifier_key, False, active_flags)
+            try:
+                post(input_key_code, True, active_flags)
+            finally:
+                post(input_key_code, False, active_flags)
         finally:
-            if source:
-                core_foundation.CFRelease(source)
+            try:
+                for modifier in reversed(pressed_modifiers):
+                    modifier_key, modifier_flag = _MODIFIER_CODES[modifier]
+                    active_flags &= ~modifier_flag
+                    post(modifier_key, False, active_flags)
+            finally:
+                if source:
+                    core_foundation.CFRelease(source)
+
+    @staticmethod
+    def _shortcut_key_code(
+        key: NativeKey, modifiers: tuple[NativeModifier, ...],
+    ) -> int:
+        character = {
+            NativeKey.A: "a", NativeKey.C: "c", NativeKey.G: "g",
+            NativeKey.L: "l", NativeKey.V: "v", NativeKey.COMMA: ",",
+        }.get(key)
+        if character is None:
+            return _KEY_CODES[key]
+        carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+        foundation = ctypes.CDLL(
+            "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+        )
+        carbon.TISCopyCurrentKeyboardLayoutInputSource.restype = ctypes.c_void_p
+        carbon.TISGetInputSourceProperty.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        carbon.TISGetInputSourceProperty.restype = ctypes.c_void_p
+        carbon.LMGetKbdType.restype = ctypes.c_uint8
+        carbon.UCKeyTranslate.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint32,
+            ctypes.c_uint32, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32),
+            ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_uint16),
+        ]
+        carbon.UCKeyTranslate.restype = ctypes.c_int32
+        foundation.CFDataGetBytePtr.argtypes = [ctypes.c_void_p]
+        foundation.CFDataGetBytePtr.restype = ctypes.c_void_p
+        foundation.CFRelease.argtypes = [ctypes.c_void_p]
+        source = carbon.TISCopyCurrentKeyboardLayoutInputSource()
+        if not source:
+            raise DriverError("Native shortcut has no current keyboard layout")
+        try:
+            property_key = ctypes.c_void_p.in_dll(
+                carbon, "kTISPropertyUnicodeKeyLayoutData",
+            )
+            data = carbon.TISGetInputSourceProperty(source, property_key)
+            layout = foundation.CFDataGetBytePtr(data) if data else None
+            if not layout:
+                raise DriverError("Native shortcut keyboard layout is unsupported")
+            # Carbon consumes EventRecord modifier bits shifted right by eight.
+            # Include Command: layouts such as Dvorak-QWERTY change under it.
+            flags = 1 | (2 if NativeModifier.SHIFT in modifiers else 0)
+            expected = character.upper() if flags & 2 else character
+            keyboard_type = carbon.LMGetKbdType()
+            for code in range(128):
+                dead = ctypes.c_uint32()
+                count = ctypes.c_ulong()
+                output = (ctypes.c_uint16 * 4)()
+                status = carbon.UCKeyTranslate(
+                    layout, code, 0, flags, keyboard_type, 1,
+                    ctypes.byref(dead), 4, ctypes.byref(count), output,
+                )
+                if status == 0 and dead.value == 0 and count.value == 1:
+                    if chr(output[0]) == expected:
+                        return code
+            raise DriverError("Native shortcut has no qualified keyboard mapping")
+        finally:
+            foundation.CFRelease(source)
+
+    def replace_text_to_process(self, process_id: int, value: str) -> None:
+        self.require_exclusive_input("replace macOS native focused text")
+        process_id = self._validated_process_id(process_id)
+        if not isinstance(value, str) or not value or not value.isprintable():
+            raise DriverError("Native text replacement requires printable text")
+        # Qualify every code point before selection or keyboard mutation.
+        try:
+            value.encode("utf-16-le")
+        except UnicodeEncodeError as error:
+            raise DriverError("Native text replacement has invalid Unicode") from error
+        # Qualify selection before activating or changing the target field.
+        self._shortcut_key_code(NativeKey.A, (NativeModifier.PRIMARY,))
+        self.activate_process(process_id)
+        self.post_key(
+            NativeKey.A, modifiers=(NativeModifier.PRIMARY,), private_source=True,
+        )
+        for character in value:
+            # One Unicode code point per real HID key pair also accommodates
+            # surrogate pairs without exceeding CoreGraphics' event limit.
+            self.post_key(NativeKey.A, text=character, private_source=True)
 
     def reveal_file_chooser_location(self) -> None:
         self.post_key(
@@ -2318,6 +2411,7 @@ end tell
             windows.append(
                 NativeWindowSnapshot(
                     index=int(raw_window.get("index") or 0),
+                    window_id=int(raw_window.get("windowId") or 0),
                     owner_pid=int(raw_window.get("ownerPid") or 0),
                     owner_name=str(raw_window.get("ownerName") or ""),
                     window_name=str(raw_window.get("windowName") or ""),
@@ -2357,6 +2451,48 @@ end tell
                 "macOS desktop screenshot failed: "
                 f"{completed.stderr.strip() or completed.stdout.strip()}"
             )
+
+    def capture_window_screenshot(
+        self, path: Path, *, process_id: int, point: tuple[float, float],
+    ) -> NativeWindowSnapshot:
+        process_id = self._validated_process_id(process_id)
+        if not all(math.isfinite(value) for value in point):
+            raise DriverError("Native screenshot point is not finite")
+
+        def owned_window() -> NativeWindowSnapshot:
+            stack = self.window_stack_at_point(point)
+            if stack.error:
+                raise DriverError("Native screenshot window observation failed: " + stack.error)
+            window = next((entry for entry in stack.windows if entry.alpha > 0), None)
+            if window is None or window.owner_pid != process_id or window.window_id <= 0:
+                raise DriverError("Native screenshot point has no exact process-owned window")
+            bounds = window.bounds
+            if (not all(math.isfinite(value) for value in (
+                bounds.left, bounds.top, bounds.width, bounds.height,
+            )) or bounds.width <= 0 or bounds.height <= 0
+                    or not (bounds.left <= point[0] < bounds.left + bounds.width
+                            and bounds.top <= point[1] < bounds.top + bounds.height)):
+                raise DriverError("Native screenshot window bounds do not contain the point")
+            return window
+
+        before = owned_window()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # -l binds a Window Server ID; -o excludes its shadow, so PNG edges
+        # describe the same logical window rectangle, even across displays.
+        completed = subprocess.run(
+            ("/usr/sbin/screencapture", "-x", "-o", "-l", str(before.window_id),
+             "-t", "png", str(path)),
+            capture_output=True, text=True, check=False, timeout=10,
+        )
+        if completed.returncode != 0 or not path.is_file():
+            raise DriverError("macOS window screenshot failed: "
+                              + (completed.stderr.strip() or completed.stdout.strip()))
+        after = owned_window()
+        if (after.window_id, after.owner_pid, after.bounds) != (
+            before.window_id, before.owner_pid, before.bounds,
+        ):
+            raise DriverError("Native screenshot window identity or bounds changed during capture")
+        return after
 
     def read_clipboard(self) -> bytes:
         completed = subprocess.run(

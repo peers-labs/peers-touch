@@ -22,14 +22,18 @@ type queueCancelProbe struct {
 	fail  bool
 }
 
-func (p *queueCancelProbe) RequestCancelTurn(_ context.Context, actorID, turnID string) (string, error) {
+func (p *queueCancelProbe) RequestCancelTurn(_ context.Context, actorID string, request *model.CancelTurnRequest) (*model.CancelTurnResponse, error) {
+	turnID := request.GetTurnId()
 	p.calls = append(p.calls, actorID+":"+turnID)
 	if p.fail {
-		return "", errors.New("cancellation acknowledgement unavailable")
+		return nil, errors.New("cancellation acknowledgement unavailable")
 	}
 	err := p.db.Model(&persistence.AgentTurn{}).Where("id = ? AND status = ?", turnID, "running").
 		Update("status", string(domain.TurnStatusCancelled)).Error
-	return string(domain.TurnStatusCancelled), err
+	return &model.CancelTurnResponse{
+		Turn:        &model.AgentTurn{TurnId: turnID, Status: model.AgentTurnStatus_AGENT_TURN_STATUS_CANCELLED},
+		Disposition: model.TurnCancellationDisposition_TURN_CANCELLATION_DISPOSITION_CANCELLED,
+	}, err
 }
 
 func queueControlInput(t *testing.T, s *TurnAdmissionService, action model.TurnQueueControlAction, key string) *model.ControlTurnQueueRequest {
@@ -258,7 +262,8 @@ func TestQueueControlUsesOriginalCancellationEventAndRetainsQueue(t *testing.T) 
 	if err := db.AutoMigrate(
 		&persistence.AgentTurnAmendment{}, &persistence.RevisionCommand{},
 		&persistence.ToolCall{}, &persistence.ToolBatch{}, &persistence.ToolContinuation{},
-		&persistence.ExecutionStep{},
+		&persistence.ExecutionStep{}, &persistence.BrowserSession{},
+		&persistence.ToolDispatchOutbox{}, &persistence.ReceiptRecoveryCredential{},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -278,6 +283,9 @@ func TestQueueControlUsesOriginalCancellationEventAndRetainsQueue(t *testing.T) 
 	original := &TurnService{convService: NewConversationService()}
 	execution, release := original.RegisterTurn(ctx, active.TurnId)
 	defer release()
+	if _, err := original.bindTurnExecutionAttempt(execution, active.TurnId, ""); err != nil {
+		t.Fatal(err)
+	}
 	s.SetQueueTurnCanceller(original)
 	stop := queueControlInput(t, s, model.TurnQueueControlAction_TURN_QUEUE_CONTROL_ACTION_STOP_ALL, "original-stop")
 	stop.CurrentTurnId = active.TurnId

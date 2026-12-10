@@ -18,9 +18,7 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from PIL import Image, ImageDraw, ImageFont
-from selenium.webdriver.common.action_chains import ActionChains
-
-from tooling.acceptance.drivers.native.base import MouseAction
+from tooling.acceptance.drivers.native.base import MouseAction, NativeKey, NativeModifier
 from tooling.acceptance.drivers.native.linux_x11 import LinuxX11NativeDesktopAdapter
 from tooling.acceptance.gates.agent.browser_dock_fixture import (
     admit_browser_topic, browser_station_sessions, close_browser_tab, open_browser_tab, send_browser_topic_turn,
@@ -227,26 +225,32 @@ def display_native_frame(
             "Native viewport pixel is not owned by the Desktop process")
     with tempfile.TemporaryDirectory(prefix="pt-native-browser-pixels-") as directory:
         path = Path(directory) / "desktop.png"
-        adapter.capture_screenshot(path)
+        window = adapter.capture_window_screenshot(
+            path, process_id=runner.tauri_driver.process_id, point=point,
+        )
         png = path.read_bytes()
     with Image.open(io.BytesIO(png)) as captured:
-        # Full native screen pixels and screen logical bounds must describe
-        # the same display. Never sample a WebDriver shell-only screenshot.
-        require(box["screenWidth"] > 0 and box["screenHeight"] > 0,
-                "Native display bounds are unavailable")
-        scale_x = captured.width / box["screenWidth"]
-        scale_y = captured.height / box["screenHeight"]
+        bounds = window.bounds
+        require(window.owner_pid == runner.tauri_driver.process_id and window.window_id > 0
+                and bounds.width > 0 and bounds.height > 0,
+                "Native screenshot lacks its exact process-owned window bounds")
+        scale_x = captured.width / bounds.width
+        scale_y = captured.height / bounds.height
         require(abs(scale_x - scale_y) < 0.01 and scale_x > 0,
-                "Native screenshot does not match the declared display")
-        x, y = round(point[0] * scale_x), round(point[1] * scale_y)
+                "Native screenshot does not match the observed window")
+        x, y = round((point[0] - bounds.left) * scale_x), round((point[1] - bounds.top) * scale_y)
         require(0 <= x < captured.width and 0 <= y < captured.height,
-                "Native viewport is outside the captured display")
+                "Native viewport is outside the captured window")
         pixel = captured.convert("RGB").getpixel((x, y))
     runner.screenshots["browser-native-last-observation"] = png
     runner.dom_evidence["nativeBrowserPixels"] = {
         "nativeScreenPoint": point, "nativePixelScale": scale_x,
         "sampledRgb": pixel, "expectedRgb": target,
         "processId": runner.tauri_driver.process_id,
+        "windowId": window.window_id, "windowBounds": {
+            "left": bounds.left, "top": bounds.top,
+            "width": bounds.width, "height": bounds.height,
+        },
     }
     if not all(abs(a - b) <= 5 for a, b in zip(pixel, target)):
         return None
@@ -263,8 +267,7 @@ def display_frame(runner: AgentNativeJourney, target: tuple[int, int, int]) -> d
         const r = native.getBoundingClientRect();
         if (!r.width || !r.height) return null;
         return {kind:'embedded', x:r.x, y:r.y, width:r.width, height:r.height,
-          dpr:devicePixelRatio || 1, shellWidth:innerWidth, shellHeight:innerHeight,
-          screenWidth:screen.width, screenHeight:screen.height};
+          dpr:devicePixelRatio || 1, shellWidth:innerWidth, shellHeight:innerHeight};
       }
       const frame = document.querySelector('[data-pt-browser-frame]');
       const image = frame?.querySelector('[data-pt-browser-frame-img]');
@@ -488,17 +491,49 @@ def exercise_tab(
     return agent, topic
 
 
+def browser_handoff_visual(code: str) -> bytes:
+    font_paths = {
+        "darwin": "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "linux": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    }
+    font_path = font_paths.get(sys.platform)
+    require(font_path is not None and Path(font_path).is_file(),
+            "The native handoff fixture requires its qualified platform font")
+    image = Image.new("RGB", (360, 120), "white")
+    font = ImageFont.truetype(font_path, 64)
+    bounds = font.getbbox(code)
+    require(bounds[2] + 35 <= image.width and bounds[3] + 20 <= image.height,
+            "The visual-only handoff challenge does not fit its original image")
+    ImageDraw.Draw(image).text((35, 20), code, font=font, fill="black")
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def enter_browser_login_input(
+    runner: AgentNativeJourney, readback: dict[str, Any], name: str, value: str,
+) -> None:
+    """Type into the already natively focused page without clipboard mutation."""
+    require(runner.tauri_driver is not None and runner.tauri_driver.process_id is not None,
+            "Browser login input requires its exact Desktop process")
+    if runner.runtime_binding is not None:
+        adapter = runner.runtime_binding.native_adapter
+    else:
+        require(sys.platform.startswith("linux"), "Direct browser login owns an X11 session")
+        adapter = LinuxX11NativeDesktopAdapter()
+    adapter.require_exclusive_input("type into the native Browser login field")
+    adapter.replace_text_to_process(runner.tauri_driver.process_id, value)
+    wait_until(lambda: f"input:{name}:{len(value)}" in runner.invoke_readback_command(
+        "browser_snapshot", readback,
+    )["text"], f"trusted native Browser input completes {name}", timeout=5)
+
+
 def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> None:
     """Only the native user enters credentials; the real model reads new pixels."""
     path = "/handoff-" + secrets.token_hex(8)
     password, cookie = secrets.token_hex(10), secrets.token_hex(16)
     code = str(secrets.randbelow(900000) + 100000)
-    image = Image.new("RGB", (360, 120), "white")
-    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64)
-    ImageDraw.Draw(image).text((35, 20), code, font=font, fill="black")
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
-    visual_png = buffer.getvalue()
+    visual_png = browser_handoff_visual(code)
     logins: list[bool] = []
     login_diagnostics: list[dict[str, Any]] = []
     submissions: list[str] = []
@@ -517,9 +552,9 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
       <button type="submit">Sign in</button></form><output id="input-state"></output>
       <script>const state=document.querySelector('#input-state');
       document.querySelector('form').addEventListener('focusin',event=>{{
-        state.textContent='focus:'+event.target.name;}});
+        if(event.isTrusted) state.textContent='focus:'+event.target.name;}});
       document.querySelector('form').addEventListener('input',event=>{{
-        state.textContent='input:'+event.target.name+':'+event.target.value.length;}});
+        if(event.isTrusted) state.textContent='input:'+event.target.name+':'+event.target.value.length;}});
       </script></html>""".encode()
     ready = f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Signed in task</title>
       <style>html{{background:rgb{ready_rgb}}}{style}</style><span id="tick">●</span>
@@ -698,10 +733,7 @@ def run_browser_handoff(runner: AgentNativeJourney, agent: str, topic: str) -> N
                 wait_until(lambda: f"focus:{name}" in runner.invoke_readback_command(
                     "browser_snapshot", readback,
                 )["text"], f"native Dock pointer focuses {name}", timeout=5)
-                keys = ActionChains(runner.driver)
-                for char in value:
-                    keys.send_keys(char).pause(0.05)
-                keys.perform()
+                enter_browser_login_input(runner, readback, name, value)
                 wait_until(lambda: f"input:{name}:{len(value)}" in runner.invoke_readback_command(
                     "browser_snapshot", readback,
                 )["text"], f"native Dock keyboard completes {name} input", timeout=5)

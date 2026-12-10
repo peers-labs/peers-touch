@@ -60,11 +60,21 @@ returned_but_undecided、closed 或 reconciliation_required。没有可恢复边
 关闭；未知副作用/丢失 host 待核对，不自动转移。每 session 一个未结束意图，另
 保留最近 32 项、最长 24 小时的结束摘要/结果；窗口外 replay_expired，物理删除
 session_expired。RPC 取消不撤销记录，回读返回 revision 和真实 disposition。
+BrowserSession 的单调 intent generation 独立于 receipt 保留窗口。每个规范 intent_id
+包含已观察 generation/随机 nonce，摘要包含 generation；先回读保留的 exact
+receipt，首次新接受才原子推进 generation。不存在 receipt 的旧 generation 明确
+replay_expired，不能修改 generation 重用旧 ID。新请求只接受当前 generation。
 
 direct 介入保存 B/C → Q 的批次、claim fencing、消息/观察来源；Q 的原 continuation
 是唯一后续 emission Owner，B 的冻结结果和 pending directions 保持身份。CLI
 关联保存真实 callback/session custody，不伪造 CLI 工具。retained reservation 从
 接受到 worker 精确归还确认持续有效，暂停会话 successor，不复活旧 Turn。
+最后一个预留释放后，普通新 Send 也不能越过更早 pending FIFO entry；原显式
+优先级命令仍受 live reservation 约束。
+
+B/C → Q 的不可变来源关联保存于原 Q ToolBatch，随该批次保留，不依赖
+BrowserSession 的有限 intent receipt 窗口。原上下文、direction 和 media reader
+只读取并验证这一关联；receipt 过期不能删除尚未消费的来源，也不授予新的页面控制。
 
 ## 成果
 

@@ -1862,6 +1862,8 @@ enum ClientCapabilityCommandDomain {
   CLIENT_CAPABILITY_COMMAND_DOMAIN_TAKE_OVER_OPERATION = 8;
   CLIENT_CAPABILITY_COMMAND_DOMAIN_TAKE_OVER_CLEANUP = 9;
   CLIENT_CAPABILITY_COMMAND_DOMAIN_DECLARED_RESOURCE_GRANTS = 10;
+  CLIENT_CAPABILITY_COMMAND_DOMAIN_REQUEST_BROWSER_HANDOFF = 11;
+  CLIENT_CAPABILITY_COMMAND_DOMAIN_CONFIRM_BROWSER_HANDOFF_CONTROL = 12;
 }
 
 message ClientCapabilityCommandProof {
@@ -2373,10 +2375,29 @@ message ResolveTurnAdmissionResponse {
 message CancelTurnRequest {
   string turn_id = 1;
   string idempotency_key = 2;
+  // Present only when cancelling a retained original native attempt.
+  // An incomplete expectation must reject rather than cancel the current Turn.
+  CancelTurnExpectedAttempt expected_attempt = 3;
+}
+
+message CancelTurnExpectedAttempt {
+  string conversation_id = 1;
+  string attempt_id = 2;
+}
+
+enum TurnCancellationDisposition {
+  TURN_CANCELLATION_DISPOSITION_UNSPECIFIED = 0;
+  TURN_CANCELLATION_DISPOSITION_CANCELLED = 1;
+  TURN_CANCELLATION_DISPOSITION_UNCHANGED = 2;
+  TURN_CANCELLATION_DISPOSITION_UNKNOWN_RECEIPT_ABANDONED = 3;
 }
 
 message CancelTurnResponse {
   AgentTurn turn = 1;
+  string attempt_id = 2;
+  TurnCancellationDisposition disposition = 3;
+  // Original durable TurnEvent.EventSeq, never an echoed client value.
+  int64 cancellation_event_seq = 4;
 }
 
 message RetryTurnRequest {

@@ -4,6 +4,9 @@ import {
   fail,
   isPlainObject,
 } from './canonical.mjs';
+import { requireVerifiedExperienceContext } from './canonical.mjs';
+import { isEventAwareCase, validateEventCase } from './event-model.mjs';
+import { evaluateExperienceCase } from './evaluator.mjs';
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 const REVIEW_CATEGORIES = new Set([
@@ -164,7 +167,7 @@ function inputAuthorIds(experienceCase) {
   );
 }
 
-export function validateReviewReceipt(
+function validateReceipt(
   receipt,
   { loadedCase, result },
 ) {
@@ -284,4 +287,21 @@ export function validateReviewReceipt(
     decision: receipt.decision,
     receiptDigest: canonicalDigest(receipt),
   };
+}
+
+export function validateReviewReceipt(receipt, { loadedCase, result, context } = {}) {
+  if (isEventAwareCase(loadedCase?.case)) {
+    requireVerifiedExperienceContext(context, { caseValue: loadedCase.case });
+    validateEventCase(loadedCase.case, context);
+    const current = evaluateExperienceCase(loadedCase, {
+      ruleCatalog: context.ruleCatalog, grammar: context.grammar,
+      evaluatorVersionDigest: context.evaluatorVersionDigest, repoRoot: context.repoRoot, context,
+    });
+    if (canonicalDigest(current) !== canonicalDigest(result)) fail('EDX_BINDING_INVALID', 'current event receipt evaluation is stale');
+  }
+  return validateReceipt(receipt, { loadedCase, result });
+}
+
+export function validateHistoricalReviewReceipt(receipt, inputs) {
+  return validateReceipt(receipt, inputs);
 }

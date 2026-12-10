@@ -45,7 +45,13 @@ type Manager struct {
 	budgets        map[string]*restartBudget
 	restartAttempt map[string]int
 
-	closeOnce sync.Once
+	closed      bool
+	shutdown    chan struct{}
+	operations  sync.WaitGroup
+	watchers    sync.WaitGroup
+	retirements sync.WaitGroup
+	closeOnce   sync.Once
+	closeErr    error
 }
 
 // NewManager constructs the lifecycle manager.
@@ -67,7 +73,29 @@ func NewManager(
 		timers:         make(map[string]*time.Timer),
 		budgets:        make(map[string]*restartBudget),
 		restartAttempt: make(map[string]int),
+		shutdown:       make(chan struct{}),
 	}
+}
+
+var errManagerClosed = errors.New("provider plugin manager is closed")
+
+// beginMutation admits a mutation unless shutdown has started. The global
+// mutex serializes admission with Close's closed flag transition.
+func (m *Manager) beginMutation() error {
+	m.globalMu.Lock()
+	defer m.globalMu.Unlock()
+	if m.closed {
+		return errManagerClosed
+	}
+	m.operations.Add(1)
+	return nil
+}
+
+func (m *Manager) resetRestartBudget(id string) {
+	m.globalMu.Lock()
+	m.budgets[id] = newRestartBudget()
+	m.restartAttempt[id] = 0
+	m.globalMu.Unlock()
 }
 
 func (m *Manager) logf(format string, args ...any) {
@@ -155,6 +183,9 @@ func (m *Manager) StartInstallJob(
 	if len(content) == 0 {
 		return "", &ArchiveError{Code: "archive_invalid", Reason: "empty archive"}
 	}
+	if err := m.beginMutation(); err != nil {
+		return "", err
+	}
 	jobID := uuid.NewString()
 	m.jobs.Create(jobID)
 	go m.runInstallJob(jobID, content, activate, expectedSHA256)
@@ -162,6 +193,7 @@ func (m *Manager) StartInstallJob(
 }
 
 func (m *Manager) runInstallJob(jobID string, content []byte, activate bool, expectedSHA string) {
+	defer m.operations.Done()
 	ctx := context.Background()
 	m.jobs.Update(jobID, "validating", 8, "", "", model.ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_NONE, "")
 	id, version, err := m.installArchive(ctx, content, activate, expectedSHA)
@@ -348,6 +380,10 @@ func (m *Manager) Activate(ctx context.Context, req *model.ActivateProviderPlugi
 	if err := m.gate.AllowMutation(); err != nil {
 		return nil, err
 	}
+	if err := m.beginMutation(); err != nil {
+		return nil, err
+	}
+	defer m.operations.Done()
 	id := strings.TrimSpace(req.GetPluginId())
 	version := strings.TrimSpace(req.GetVersion())
 	if id == "" {
@@ -379,6 +415,8 @@ func (m *Manager) Activate(ctx context.Context, req *model.ActivateProviderPlugi
 	if err := m.activateLocked(ctx, id, version); err != nil {
 		return nil, err
 	}
+	// Only an explicit successful activation resets supervised crash history.
+	m.resetRestartBudget(id)
 	row, err := m.repo.Get(ctx, id, version)
 	if err != nil {
 		return nil, err
@@ -434,47 +472,76 @@ func (m *Manager) activateLocked(ctx context.Context, id, version string) error 
 		spec.Token = plaintext
 	}
 
-	old := m.getHandle(id)
-	var oldHandle Handle
-	if old != nil {
-		oldHandle = old
-		old.DetachProjections()
-	}
+	oldHandle := m.getHandle(id)
 
 	cand, startErr := m.activator.Start(ctx, spec)
 	if startErr != nil {
-		if oldHandle != nil {
-			_ = oldHandle.AttachProjections()
-		}
 		_ = m.repo.MarkFailed(ctx, id, version, categoryFromError(startErr))
 		return startErr
 	}
 
+	// Preserve the healthy registration until durable activation commits. A
+	// candidate must never accept calls that a later ledger/publication failure
+	// can revoke.
 	now := time.Now().UTC()
 	if txErr := m.repo.ActivateVersion(ctx, id, version, now); txErr != nil {
 		_ = cand.Close()
-		if oldHandle != nil {
-			_ = oldHandle.AttachProjections()
-		}
 		_ = m.repo.MarkFailed(ctx, id, version, persistence.ProviderPluginErrorRegistrationFailed)
 		return txErr
 	}
 
+	if oldHandle != nil {
+		oldHandle.DetachProjections()
+	}
+	if attachErr := cand.AttachProjections(); attachErr != nil {
+		_ = cand.Close()
+
+		// Cancellation of the admin request must not abandon rollback of the
+		// durable generation.
+		restoreCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), drainGrace)
+		defer cancel()
+
+		var restoreErr error
+		if oldHandle != nil {
+			restoreErr = m.repo.ActivateVersion(restoreCtx, id, oldHandle.PluginVersion(), now)
+			if restoreErr == nil {
+				restoreErr = oldHandle.AttachProjections()
+			}
+			if restoreErr != nil {
+				oldHandle.DetachProjections()
+				m.deleteHandle(id, oldHandle)
+				m.clearTimer(id)
+				restoreErr = errors.Join(
+					restoreErr,
+					m.repo.MarkFailed(restoreCtx, id, oldHandle.PluginVersion(), persistence.ProviderPluginErrorRegistrationFailed),
+					oldHandle.Close(),
+				)
+			}
+		}
+
+		return errors.Join(
+			attachErr,
+			restoreErr,
+			m.repo.MarkFailed(restoreCtx, id, version, persistence.ProviderPluginErrorRegistrationFailed),
+		)
+	}
+
 	m.setHandle(id, cand)
 	m.clearTimer(id)
-	m.globalMu.Lock()
-	m.budgets[id] = newRestartBudget()
-	m.restartAttempt[id] = 0
-	m.globalMu.Unlock()
-
+	m.watchers.Add(1)
 	go m.watchExit(id, cand)
 
 	// Retire the previous generation after a bounded in-flight drain.
 	if oldHandle != nil {
+		m.retirements.Add(1)
 		go func(h Handle) {
+			defer m.retirements.Done()
 			timer := time.NewTimer(drainGrace)
 			defer timer.Stop()
-			<-timer.C
+			select {
+			case <-timer.C:
+			case <-m.shutdown:
+			}
 			_ = h.Close()
 		}(oldHandle)
 	}
@@ -483,11 +550,16 @@ func (m *Manager) activateLocked(ctx context.Context, id, version string) error 
 
 // watchExit is the sole Exited subscriber for a current handle.
 func (m *Manager) watchExit(id string, h Handle) {
+	defer m.watchers.Done()
 	<-h.Exited()
 	m.handleExited(id, h)
 }
 
 func (m *Manager) handleExited(id string, h Handle) {
+	if err := m.beginMutation(); err != nil {
+		return
+	}
+	defer m.operations.Done()
 	// Serialize exit supervision with the per-plugin mutation critical
 	// section. An explicit Restart/Deactivate/Uninstall closes the current
 	// handle while holding this lock and removes or replaces it before
@@ -533,6 +605,10 @@ func (m *Manager) handleExited(id string, h Handle) {
 }
 
 func (m *Manager) restartCurrent(id string) {
+	if err := m.beginMutation(); err != nil {
+		return
+	}
+	defer m.operations.Done()
 	mu := m.lockFor(id)
 	mu.Lock()
 	defer mu.Unlock()
@@ -801,20 +877,34 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 func (m *Manager) Close() error {
 	m.closeOnce.Do(func() {
 		m.globalMu.Lock()
+		m.closed = true
+		close(m.shutdown)
 		for id, t := range m.timers {
 			t.Stop()
 			delete(m.timers, id)
 		}
+		m.globalMu.Unlock()
+
+		// Already-admitted mutations must finish before their handles are
+		// retired. New mutations are rejected by beginMutation.
+		m.operations.Wait()
+
+		m.globalMu.Lock()
 		handles := make([]Handle, 0, len(m.handles))
 		for _, h := range m.handles {
 			handles = append(handles, h)
 		}
+		clear(m.handles)
 		m.globalMu.Unlock()
+
 		for _, h := range handles {
-			_ = h.Close()
+			h.DetachProjections()
+			m.closeErr = errors.Join(m.closeErr, h.Close())
 		}
+		m.retirements.Wait()
+		m.watchers.Wait()
 	})
-	return nil
+	return m.closeErr
 }
 
 func truncateJobMessage(s string) string {

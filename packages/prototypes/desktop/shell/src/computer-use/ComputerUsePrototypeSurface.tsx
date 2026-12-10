@@ -6,6 +6,7 @@ export function ComputerUsePrototypeSurface({
   menuAbove, nativeViewport, canOpen, macPermissions, onRequestPermissions,
   onRequestCaptureConsent, captureConsentRequired, captureConsentReason, captureConsentPending,
   toolName, onMirror, frame, sampleDocument,
+  activeObjects, selectedObjectId, onViewObject,
 }: ComputerUseSurfaceProps) {
   return <ComputerUseSurface
     labels={labels} state={state} hasSession={hasSession} application={application} windowTitle={windowTitle}
@@ -18,5 +19,6 @@ export function ComputerUsePrototypeSurface({
     onRequestCaptureConsent={onRequestCaptureConsent} captureConsentRequired={captureConsentRequired}
     captureConsentReason={captureConsentReason} captureConsentPending={captureConsentPending}
     toolName={toolName} onMirror={onMirror} frame={frame} sampleDocument={sampleDocument}
+    activeObjects={activeObjects} selectedObjectId={selectedObjectId} onViewObject={onViewObject}
   />;
 }

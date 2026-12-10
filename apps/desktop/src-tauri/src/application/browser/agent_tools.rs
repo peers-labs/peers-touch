@@ -72,7 +72,8 @@ impl AgentBrowserBridge {
             arguments, request.tool_name == "browser_navigate", request, &execution,
         )?;
         let mutation = super::debug_tools::mutates(&request.tool_name, arguments);
-        let _control = match block_on(execution.run(super::acquire_agent_control(&session_id, request.browser_lease_version, mutation))) {
+        let scope = self.station.active_scope().ok_or("BROWSER_STATION_SCOPE_UNAVAILABLE")?;
+        let _control = match block_on(execution.run(super::acquire_dispatched_agent_control(&session_id, &scope, request, mutation))) {
             Ok(guard) => guard,
             Err(error) => return business_or_exec_error(error),
         };
@@ -345,6 +346,8 @@ impl AgentBrowserBridge {
             .find(|row| row.session_id == session_id)
             .ok_or_else(|| "BROWSER_SESSION_SCOPE_MISMATCH".to_string())?;
         self.validate_session(&session, session_id, request)?;
+        let scope = self.station.active_scope().ok_or("BROWSER_STATION_SCOPE_UNAVAILABLE")?;
+        super::observe_handoff_session(&scope, &self.device_id, &session).map_err(browser_exec_error)?;
         Ok(session)
     }
 

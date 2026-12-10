@@ -81,6 +81,15 @@ Agent 在 human 持约时被原 worker 拒绝。归还使旧 ref 失效，并要
 转移请求和已确认租约分别保存；RPC 失败或结果未知时阻止新操作，不能提前赋予 human 输入。
 回执必须匹配原 session、request、tab、操作状态、租约和 Station 版本。
 
+原 BrowserSession CAS 保留最近 32 项、最长 24 小时的控制回执，记录源 session、
+原问题、动作、两端预期版本与规范目标。跨 session 替换后清除旧 handoff，但保留源
+metadata 作为有期限的回读入口；原设备 reconciliation 在回执过期后清理已关闭且
+无待决问题的入口。精确重试先解析回执，再核对原 Turn/attempt 和规范目标的现有
+租约，不依赖旧可变 handoff，也不重新推进版本。目标已归还、关闭或换了问题时拒绝
+旧回执。替换版本高于源与目标两个时钟，不能把目标版本重置为旧源的版本。
+worker 前置核对同一规范结果，避免已确认的本地快速路径接纳被后续转移取代的回执。
+这些回执不等于 worker 确认；界面仍须恢复原转移并完成 worker 核对后才能提交原决策。
+
 签名 dispatch 提供 deadline，原 worker 提供 Stop。取消丢弃实际 operation future；尚未开始的主线程
 排队动作检查 receiver 已关闭并跳过。CDP 可确认 `stopLoading` 与 `Runtime.terminateExecution`。
 WebKit 公共 API 只能停止加载，不能证明任意 JavaScript 已终止。原生取消、评价超时或 callback 丢失
@@ -146,7 +155,7 @@ WKWebView 被展示，不能以 DOM/API/截图 baseline 代替真实页面输入
 
 ## 7. 普通任务接管请求
 
-> Status: proposed；本节须经过独立架构审查后实施。承接用户已接受的同页操作结果，
+> Status: accepted architecture；独立架构审查已通过，实现与原生证明尚未完成。承接用户已接受的同页操作结果，
 > 补足原 `control-required` 事件没有可调用请求 Owner 的缺口。
 
 已核对的事实：原 worker 在一次 Agent 动作后保留任务绑定；原生层会消费无 human
@@ -183,7 +192,11 @@ pending approval 和租约，不能仅按 tab 复用。
 权限收缩和丢失的 host。活动意图最多等待 60 秒出现可恢复边界，过期关闭并返回
 `boundary_expired`；未知副作用保持待核对，不重执行 Provider 或页面动作。
 每 session 保留最近 32 项、最长 24 小时的结束摘要/结果，关闭后的读取保持同一期限。
-窗口外 ID 返回 `replay_expired`，不能按旧 ID 重建；物理删除返回 `session_expired`。
+BrowserSession 独立持久化单调 intent generation，不随 receipt 淘汰回退。请求须携带
+已观察 generation，intent_id 的规范身份包含该 generation 与随机 nonce，摘要也覆盖
+它。先匹配保留的 exact receipt，再核对新请求 generation；首次接受在原事务推进
+generation。缺少 receipt 的旧 generation 返回 `replay_expired`，不能换 generation
+重用同一规范 ID；新 ID 只可进入当前 generation。物理删除返回 `session_expired`。
 未确认副作用不能因期限自动授予另一方控制。
 
 ### 7.2 direct-model 的原子介入
@@ -200,6 +213,9 @@ attempt、claim lease/fencing token、冻结 runtime、当前收缩后的权限�
 的来源关联，标记意图 waiting，并完成 C 而不发出 Provider 请求。失败全部回滚；
 成功后原 resume 不再 release C。Q 沿原 ToolDecision/continuation 恢复，是唯一
 后续 emission Owner，不另建 continuation runner。
+
+不可变 B/C → Q 关联由原 Q ToolBatch 保存，生命周期与 Q 的消费历史一致。
+有限 BrowserSession intent receipts 只负责请求回读，不作为后续上下文的来源仓。
 
 B 的调用、结果、consumer、数量及消息来源不变。原 boundary/direction validator
 只沿合法 B/C → Q 关联接纳 B 尚未消费的 directions，不放开任意旧批次。Q 的
@@ -241,6 +257,11 @@ Conversation 锁下等待活动 Turn。
 `AdmitNext` FIFO 认领和 process 来源晋升共用该谓词。新输入仍进入原有界队列，
 保留身份/内容/位置；process-exit 事实仍记录。同会话任一 reservation 均暂停
 successor，归还一个 session 不释放其他 session。
+最后一个 reservation 释放后，普通立即 Send 还须确认没有更早 pending entry；
+否则继续进入原 FIFO，不能赶在 AdmitNext 前越过原队列头。原显式重排/Run Now
+保留自己的优先级合同，但不得越过 live reservation。upstream 的 QueuePaused、
+QueueRunNextEntryID 和事务外 promotion preparation 都不是 browser hold 的替代品，
+最终认领事务必须重验同一 reservation 谓词。
 
 每次 retained CAS 按相同锁序重验 reservation/successor。Station return CAS 更新
 租约/generation/fresh-screenshot，保留 `return_confirmation_pending`。worker 核对

@@ -51,8 +51,12 @@ func validateBrowserObservationSourceTx(tx *gorm.DB, config *TurnConfig, observa
 		return browserObservationError("original image source changed before dispatch")
 	}
 	var call persistence.ToolCall
-	if err := tx.Where("actor_id = ? AND tool_call_id = ? AND tool_batch_id = ? AND status = ?",
-		config.ActorID, source.GetToolCallId(), config.toolContinuation.ToolBatchID, persistence.ToolCallStatusSucceeded).
+	batchIDs, err := browserHandoffBatchIDs(tx, config, config.toolContinuation.ToolBatchID)
+	if err != nil {
+		return err
+	}
+	if err := tx.Where("actor_id = ? AND tool_call_id = ? AND tool_batch_id IN ? AND status = ?",
+		config.ActorID, source.GetToolCallId(), batchIDs, persistence.ToolCallStatusSucceeded).
 		First(&call).Error; err != nil {
 		return browserObservationError("original screenshot receipt changed before dispatch")
 	}
@@ -61,10 +65,16 @@ func validateBrowserObservationSourceTx(tx *gorm.DB, config *TurnConfig, observa
 		return err
 	}
 	artifact.Locator.StationObjectRef = ""
-	if _, err := validateBrowserArtifactSourceTx(tx, &call, &batch, &model.ClientCapabilityReceipt{
+	receipt := &model.ClientCapabilityReceipt{
 		Status:              model.ClientCapabilityReceiptStatus_CLIENT_CAPABILITY_RECEIPT_STATUS_APPLIED,
 		CapabilitySessionId: call.CapabilitySessionID, TargetDeviceId: call.TargetDeviceID,
-	}, artifact); err != nil {
+	}
+	if call.ToolBatchID != config.toolContinuation.ToolBatchID {
+		_, err = validateBrowserArtifactCapture(&call, &batch, receipt, artifact)
+	} else {
+		_, err = validateBrowserArtifactSourceTx(tx, &call, &batch, receipt, artifact)
+	}
+	if err != nil {
 		return browserObservationError("current browser source changed before dispatch")
 	}
 	return nil
@@ -86,8 +96,12 @@ func (s *TurnService) admitBrowserImageObservations(
 		return nil, err
 	}
 	var calls []persistence.ToolCall
-	if err := db.Where("tool_batch_id = ? AND tool_name = ? AND status = ?",
-		batch.ID, "browser_screenshot", persistence.ToolCallStatusSucceeded).
+	batchIDs, err := browserHandoffBatchIDs(db, config, batch.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Where("tool_batch_id IN ? AND tool_name = ? AND status = ?",
+		batchIDs, "browser_screenshot", persistence.ToolCallStatusSucceeded).
 		Order("dispatch_sequence ASC, id ASC").Find(&calls).Error; err != nil {
 		return nil, err
 	}
@@ -123,6 +137,12 @@ func (s *TurnService) admitBrowserImageObservations(
 	}
 	observations := make([]ToolMediaObservation, 0, len(calls))
 	for _, call := range calls {
+		actualBatch := *batch
+		if call.ToolBatchID != batch.ID {
+			if err := db.First(&actualBatch, "id = ?", call.ToolBatchID).Error; err != nil {
+				return nil, err
+			}
+		}
 		if call.ActorID != config.ActorID || call.ConversationID != config.ConversationID ||
 			call.TurnID != config.TurnID || call.AttemptID != batch.AttemptID ||
 			call.CapabilityID != "browser.observe" || !call.ResultPersisted || call.ResultID == "" {
@@ -130,7 +150,7 @@ func (s *TurnService) admitBrowserImageObservations(
 		}
 		var result persistence.ToolResult
 		if err := db.Where("id = ? AND tool_call_id = ? AND tool_batch_id = ? AND turn_id = ? AND attempt_id = ?",
-			call.ResultID, call.ToolCallID, batch.ID, call.TurnID, call.AttemptID).First(&result).Error; err != nil ||
+			call.ResultID, call.ToolCallID, actualBatch.ID, call.TurnID, call.AttemptID).First(&result).Error; err != nil ||
 			result.Status != persistence.ToolReceiptStatusApplied {
 			return nil, browserObservationError("matching successful tool receipt is unavailable")
 		}
@@ -162,10 +182,16 @@ func (s *TurnService) admitBrowserImageObservations(
 		// Reuse the original signed-source validator. The Station locator is
 		// deliberately excluded from that immutable capture-source check.
 		artifact.Locator.StationObjectRef = ""
-		if _, err := validateBrowserArtifactSourceTx(db, &call, batch, &model.ClientCapabilityReceipt{
+		receipt := &model.ClientCapabilityReceipt{
 			Status:              model.ClientCapabilityReceiptStatus_CLIENT_CAPABILITY_RECEIPT_STATUS_APPLIED,
 			CapabilitySessionId: call.CapabilitySessionID, TargetDeviceId: call.TargetDeviceID,
-		}, artifact); err != nil {
+		}
+		if call.ToolBatchID != batch.ID {
+			_, err = validateBrowserArtifactCapture(&call, &actualBatch, receipt, artifact)
+		} else {
+			_, err = validateBrowserArtifactSourceTx(db, &call, &actualBatch, receipt, artifact)
+		}
+		if err != nil {
 			return nil, browserObservationError("image source or current tab generation is stale")
 		}
 		if row.StationObjectRef == "" {

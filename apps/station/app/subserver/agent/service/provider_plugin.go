@@ -59,9 +59,23 @@ type ProviderPlugin struct {
 
 var providerPluginID = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,127}$`)
 
-// LoadProviderPlugin is the single external registration path. It activates
-// only after independent transport, SDK, identity and catalog validation.
+// LoadProviderPlugin uses the same private probe as managed activation, then
+// publishes the validated handle for direct installation callers.
 func LoadProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*ProviderPlugin, error) {
+	plugin, err := probeProviderPlugin(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	if err := plugin.AttachProjections(); err != nil {
+		_ = plugin.Close()
+		return nil, err
+	}
+	return plugin, nil
+}
+
+// probeProviderPlugin prepares a candidate without changing live registries.
+// The lifecycle owner publishes it only after this complete probe succeeds.
+func probeProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*ProviderPlugin, error) {
 	if !providerPluginID.MatchString(config.PluginID) || config.Version == "" ||
 		!filepath.IsAbs(config.ExecPath) ||
 		(config.Kind != "" && config.Kind != "model" && config.Kind != "runtime") {
@@ -166,11 +180,6 @@ func LoadProviderPlugin(ctx context.Context, config ProviderPluginConfig) (*Prov
 	}
 	plugin.modelAdapter = adapter
 	plugin.catalogProjection = projection
-	if err = plugin.registerModelProjections(); err != nil {
-		// Another owner retains that registration; this failed load must not
-		// unregister the previously installed plugin.
-		return nil, err
-	}
 	return plugin, nil
 }
 
@@ -260,7 +269,8 @@ func (p *ProviderPlugin) DetachProjections() {
 	}
 }
 
-// AttachProjections re-registers a still-alive handle after a failed swap.
+// AttachProjections publishes a validated candidate or re-registers a
+// still-alive handle after a failed swap / registry or ledger switch.
 func (p *ProviderPlugin) AttachProjections() error {
 	if p.kind == "runtime" {
 		if !p.runtimeRegistered {

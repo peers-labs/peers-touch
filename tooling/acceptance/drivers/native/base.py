@@ -289,6 +289,7 @@ class NativeWindowSnapshot:
     layer: int
     alpha: float
     bounds: NativeWindowBounds
+    window_id: int = 0
 
     def to_dict(self) -> dict[str, object]:
         result = asdict(self)
@@ -300,6 +301,7 @@ class NativeWindowSnapshot:
             "layer": result["layer"],
             "alpha": result["alpha"],
             "bounds": result["bounds"],
+            "windowId": result["window_id"],
         }
 
 
@@ -635,6 +637,13 @@ class NativeDesktopAdapter(ABC):
             if index + 1 < len(keys) and interval_seconds > 0:
                 time.sleep(interval_seconds)
 
+    def replace_text_to_process(self, process_id: int, value: str) -> None:
+        """Replace focused text with native keys, without touching the clipboard."""
+        self.require_exclusive_input("replace native focused text")
+        raise DriverError(
+            f"Native text replacement is unavailable on {self.platform}"
+        )
+
     @abstractmethod
     def reveal_file_chooser_location(self) -> None:
         ...
@@ -733,6 +742,12 @@ class NativeDesktopAdapter(ABC):
     @abstractmethod
     def capture_screenshot(self, path: Path) -> None:
         ...
+
+    def capture_window_screenshot(
+        self, path: Path, *, process_id: int, point: tuple[float, float],
+    ) -> NativeWindowSnapshot:
+        """Capture one OS window and return its verified global logical bounds."""
+        raise DriverError("Window-bound native screenshots are unavailable on this adapter")
 
     @abstractmethod
     def read_clipboard(self) -> bytes:

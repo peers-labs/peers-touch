@@ -4,11 +4,11 @@ import { Check, Copy, KeyRound, RefreshCw, RotateCw, Trash2 } from 'lucide-react
 import {
   enrollmentReasonKey,
   isEnrollmentConflict,
-  providerPluginsApi,
   ProviderPluginEnrollmentState,
   type ProviderPluginEnrollmentTokenInfo,
   type ProviderPluginVersionInfo,
-} from '../api/providerPlugins';
+} from '@peers-touch/ui-composite/ai-provider-settings';
+import { providerPluginsApi } from '../api/providerPlugins';
 import { t } from '../i18n';
 import { formatTime } from '../utils/format';
 import './ProviderPluginManager.css';

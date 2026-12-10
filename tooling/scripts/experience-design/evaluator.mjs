@@ -1,6 +1,8 @@
 import path from 'node:path';
 
 import { canonicalDigest, equalStringSets, fail } from './canonical.mjs';
+import { requireVerifiedExperienceContext } from './canonical.mjs';
+import { isEventAwareCase, activationActionId, initiatingActionId, validateEventCase } from './event-model.mjs';
 import {
   matchEvidenceRequirements,
   observedEvidenceAtOrAbove,
@@ -403,7 +405,15 @@ function evaluateActions(
       }
     }
 
-    if (contract.confirmationPolicy === 'server-authoritative') {
+    // Result readback is independent of consent to dispatch the action.
+    // A cancellation retry can need an authoritative completion without
+    // pretending that the initiating request was server-authorized.
+    const authorityKeys = [
+      'authoritativeOwner', 'readbackContract', 'expectedAuthorityResultId',
+    ];
+    const requiresAuthority = contract.confirmationPolicy === 'server-authoritative'
+      || authorityKeys.some((key) => contract[key] !== undefined);
+    if (requiresAuthority) {
       const assertions = experienceCase.candidate.authorityAssertions.filter(
         (item) => item.actionCandidateId === candidate.id,
       );
@@ -411,6 +421,10 @@ function evaluateActions(
       const transition = assertion === undefined
         ? undefined
         : indexes.transitions.get(assertion.transitionId);
+      const requirement = assertion === undefined ? undefined
+        : experienceCase.contract.requiredEvidence.find(
+          (item) => item.id === assertion.evidenceRequirementId,
+        );
       if (
         assertions.length !== 1
         || contract.authoritativeOwner === undefined
@@ -420,7 +434,12 @@ function evaluateActions(
         || assertion.readbackContract !== contract.readbackContract
         || assertion.expectedAuthorityResultId
           !== contract.expectedAuthorityResultId
-        || transition?.candidateActionId !== candidate.id
+        || initiatingActionId(transition, indexes.transitions) !== candidate.id
+        || (transition?.trigger !== undefined
+          && transition.trigger.kind !== 'action-completion')
+        || transition?.authoritativeReadback !== true
+        || !requirement?.assertionIds.includes(assertion.id)
+        || !requirement?.stateIds.includes(transition.toStateId)
       ) {
         violations.push('server authority assertion is missing or stale');
       } else if (
@@ -637,8 +656,8 @@ function evaluateStateAndRecovery(experienceCase, indexes, findings) {
         const returnState = indexes.states.get(branch.returnStateId);
         if (
           transition.fromStateId !== state.id
-          || transition.toStateId !== branch.returnStateId
-          || transition.candidateActionId !== branch.recoveryActionCandidateId
+          || (transition.trigger?.kind !== 'action-start' && transition.toStateId !== branch.returnStateId)
+          || activationActionId(transition) !== branch.recoveryActionCandidateId
         ) {
           violations.push('recovery transition is not bound to the branch');
         }
@@ -664,7 +683,20 @@ function evaluateStateAndRecovery(experienceCase, indexes, findings) {
           && (
             branch.authorityAssertionId === undefined
             || !indexes.authorityAssertions.has(branch.authorityAssertionId)
-            || !transition.authoritativeReadback
+            || !(branch.completionPaths
+              ? branch.completionPaths.some((p) => p.returnStateId === branch.returnStateId
+                && p.authorityAssertionId === branch.authorityAssertionId
+                && p.transitionIds.includes(
+                  indexes.authorityAssertions.get(branch.authorityAssertionId).transitionId,
+                )
+                && indexes.transitions.get(
+                  indexes.authorityAssertions.get(branch.authorityAssertionId).transitionId,
+                ).toStateId === p.returnStateId
+                && indexes.transitions.get(
+                  indexes.authorityAssertions.get(branch.authorityAssertionId).transitionId,
+                ).authoritativeReadback)
+              : transition.authoritativeReadback
+                && indexes.authorityAssertions.get(branch.authorityAssertionId).transitionId === transition.id)
           )
         ) {
           violations.push('authority reconciliation is missing');
@@ -672,7 +704,10 @@ function evaluateStateAndRecovery(experienceCase, indexes, findings) {
         if (
           state.kind === 'unknown-outcome'
           && requirement.authoritativeReadbackOnUnknown
-          && !transition.authoritativeReadback
+          && !(branch.completionPaths
+            ? branch.completionPaths.some((p) => p.returnStateId === branch.returnStateId
+              && p.transitionIds.some((key) => indexes.transitions.get(key).authoritativeReadback))
+            : transition.authoritativeReadback)
         ) {
           violations.push('unknown outcome lacks authoritative readback');
         }
@@ -742,8 +777,9 @@ function branchRecoveryDebt(
   transition,
   successStateId,
 ) {
+  if (!activationActionId(transition)) return 0;
   const contractAction = indexes.contractActions.get(
-    indexes.actions.get(transition.candidateActionId).contractActionId,
+    indexes.actions.get(activationActionId(transition)).contractActionId,
   );
   if (contractAction.mutation === 'none') return 0;
   const requirement = indexes.stateRequirements.get(transition.journeyId);
@@ -777,14 +813,12 @@ function derivePathCost(experienceCase, indexes, journey, ordered) {
     recoveryDebt: 0,
   };
   for (const transition of ordered.transitions) {
-    const candidateAction = indexes.actions.get(transition.candidateActionId);
-    const contractAction = indexes.contractActions.get(
-      candidateAction.contractActionId,
-    );
+    const candidateAction = indexes.actions.get(activationActionId(transition));
+    const contractAction = candidateAction && indexes.contractActions.get(candidateAction.contractActionId);
     if (
-      contractAction.mutation === 'external-irreversible'
+      contractAction?.mutation === 'external-irreversible'
       || (
-        contractAction.mutation === 'external-reversible'
+        contractAction?.mutation === 'external-reversible'
         && candidateAction.confirmation === 'none'
       )
     ) {
@@ -799,8 +833,8 @@ function derivePathCost(experienceCase, indexes, journey, ordered) {
     if (fromSurface.contextId !== toSurface.contextId) {
       cost.contextSwitches += 1;
     }
-    cost.decisionLoad += contractAction.decisionCost;
-    if (contractAction.interruption !== 'none') cost.interruptions += 1;
+    cost.decisionLoad += contractAction?.decisionCost ?? 0;
+    if (contractAction && contractAction.interruption !== 'none') cost.interruptions += 1;
     cost.recoveryDebt += branchRecoveryDebt(
       experienceCase,
       indexes,
@@ -842,7 +876,8 @@ function evaluatePathAndTrace(experienceCase, indexes, findings) {
         && !selectedTransitionIds.has(candidateTransition.id)
         && !recoveryTransitionIds.has(candidateTransition.id),
     )) {
-      const action = indexes.actions.get(transition.candidateActionId);
+      if (!activationActionId(transition)) continue;
+      const action = indexes.actions.get(activationActionId(transition));
       const contractAction = indexes.contractActions.get(
         action.contractActionId,
       );
@@ -892,9 +927,9 @@ function evaluatePathAndTrace(experienceCase, indexes, findings) {
     const stateKinds = ordered.stateIds.map(
       (stateId) => indexes.states.get(stateId).kind,
     );
-    const contractActionIds = ordered.transitions.map(
+    const contractActionIds = ordered.transitions.filter((transition) => activationActionId(transition)).map(
       (transition) =>
-        indexes.actions.get(transition.candidateActionId).contractActionId,
+        indexes.actions.get(activationActionId(transition)).contractActionId,
     );
     if (
       !sameArray(stateKinds, accepted.orderedStateKinds)
@@ -917,7 +952,7 @@ function evaluatePathAndTrace(experienceCase, indexes, findings) {
     const journeyActionIds = new Set(
       experienceCase.candidate.transitions
         .filter((transition) => transition.journeyId === journey.journeyId)
-        .map((transition) => transition.candidateActionId),
+        .map((transition) => activationActionId(transition)).filter(Boolean),
     );
     const traceViolations = [];
     if (trace.capabilityId !== accepted.capabilityId) {
@@ -1018,6 +1053,7 @@ export function evaluateExperienceCase(
     grammar,
     evaluatorVersionDigest,
     repoRoot = process.cwd(),
+    context,
   },
 ) {
   if (
@@ -1030,6 +1066,12 @@ export function evaluateExperienceCase(
     );
   }
   const experienceCase = loadedCase.case;
+  if (isEventAwareCase(experienceCase)) {
+    requireVerifiedExperienceContext(context, {
+      caseValue: experienceCase, ruleCatalog, grammar, evaluatorVersionDigest, repoRoot: path.resolve(repoRoot),
+    });
+    validateEventCase(experienceCase, context);
+  }
   const indexes = indexCase(experienceCase);
   const findings = createFindingCollector(ruleCatalog);
   const options = {

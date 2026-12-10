@@ -42,7 +42,8 @@ import {
   loadRuleCatalog,
   validateSources,
 } from './schema.mjs';
-import { validateSourceFence } from './source-fence.mjs';
+import { loadVerifiedExperienceContext, loadCurrentExperienceInputs } from './source-fence.mjs';
+import { isEventAwareCase, isCaseBoundGraph } from './event-model.mjs';
 import { controlPlaneVersionDigest } from './source-version.mjs';
 import {
   parseReviewResult,
@@ -112,11 +113,27 @@ function loadInputs(options) {
     ruleCatalog: loadRuleCatalog(rulesPath),
     grammar: loadGrammar(grammarPath),
     evaluatorVersionDigest: controlPlaneVersionDigest(),
+    ruleCatalogPath: rulesPath,
+    grammarPath,
   };
 }
 
+function loadCaseInputs(casePath, options) {
+  const absolute = path.resolve(casePath);
+  const event = isEventAwareCase(readJson(absolute, 'Experience Case'));
+  if (event && !options['repo-root']) fail('EDX_BINDING_INVALID', 'event Case commands require explicit --repo-root');
+  const selected = event ? {
+    ...options,
+    rules: options.rules ?? path.join(options['repo-root'], 'docs/architecture/engineering/experience-design/rules.json'),
+    grammar: options.grammar ?? path.join(options['repo-root'], 'docs/client/common/ui-identity/grammar-bindings.json'),
+  } : options;
+  return loadCurrentExperienceInputs(absolute, {
+    ...loadInputs(selected), repoRoot: options['repo-root'] ?? REPO_ROOT,
+  });
+}
+
 function validateCase(casePath, options) {
-  const sources = loadInputs(options);
+  const sources = loadCaseInputs(casePath, options);
   const loaded = loadExperienceCase(path.resolve(casePath), sources);
   return {
     ok: true,
@@ -130,13 +147,14 @@ function validateCase(casePath, options) {
 }
 
 function evaluateCase(casePath, options) {
-  const sources = loadInputs(options);
+  const sources = loadCaseInputs(casePath, options);
   const loaded = loadExperienceCase(path.resolve(casePath), sources);
   const result = evaluateExperienceCase(loaded, {
     ruleCatalog: sources.ruleCatalog,
     grammar: sources.grammar,
     evaluatorVersionDigest: sources.evaluatorVersionDigest,
     repoRoot: options['repo-root'] ?? REPO_ROOT,
+    context: sources.context,
   });
   const expected = options['expect-disposition'];
   if (
@@ -302,6 +320,12 @@ function validateComparativeDispositionChain(
     blindReview: chain.blindReview,
     forbiddenAuthorIds: priorAuthorIds,
   });
+  const currentPeersCase = readComparativeJson(
+    chain.packageRoot, identityMap.peersBinding.experienceCase.path, 'current Peers Case',
+  );
+  if (isEventAwareCase(currentPeersCase) && !options['repo-root']) {
+    fail('EDX_BINDING_INVALID', 'event comparative dispatch requires explicit --repo-root');
+  }
   const sources = loadInputs(options);
   const peersBinding = validateCurrentPeersBinding(identityMap, {
     packageRoot: chain.packageRoot,
@@ -309,6 +333,8 @@ function validateComparativeDispositionChain(
     grammar: sources.grammar,
     evaluatorVersionDigest: sources.evaluatorVersionDigest,
     repoRoot: options['repo-root'] ?? REPO_ROOT,
+    ruleCatalogPath: sources.ruleCatalogPath,
+    grammarPath: sources.grammarPath,
   });
   const causalReport = readComparativeJson(
     chain.packageRoot,
@@ -354,20 +380,25 @@ function reviewSourceInputs(options) {
     casePath: options.case,
     manifestPath: options.manifest,
     rubricPath: options.rubric,
+    ruleCatalogPath: options.rules,
+    grammarPath: options.grammar,
+    evaluatorVersionDigest: controlPlaneVersionDigest(),
   };
 }
 
-function validateReviewResultFile(resultPath) {
-  return validateReviewResult(readReviewJson(resultPath, 'ReviewResult'));
+function validateReviewResultFile(resultPath, options) {
+  const result = readReviewJson(resultPath, 'ReviewResult');
+  const context = isCaseBoundGraph(result.journeyStateGraph)
+    ? loadVerifiedExperienceContext({ ...reviewSourceInputs(options), kind: 'review', parsedResult: result }) : undefined;
+  return validateReviewResult(result, { context });
 }
 
 function verifyReviewResultFile(resultPath, options) {
   requireReviewVerifyOptions(options);
   const result = readReviewJson(resultPath, 'ReviewResult');
-  return {
-    ...validateReviewResult(result),
-    sourceFence: validateSourceFence(result, reviewSourceInputs(options)),
-  };
+  const context = loadVerifiedExperienceContext({ ...reviewSourceInputs(options), kind: 'review', parsedResult: result });
+  return { ...validateReviewResult(result, { context }),
+    sourceFence: { ok: true, sourceHead: context.sourceHead, sourceBlobCount: context.sourceIndex.length } };
 }
 
 function evaluateReviewAdmission(resultPath, decisionPath, options) {
@@ -380,7 +411,7 @@ function evaluateReviewAdmission(resultPath, decisionPath, options) {
 }
 
 function validateReview(casePath, resultPath, receiptPath, options) {
-  const sources = loadInputs(options);
+  const sources = loadCaseInputs(casePath, options);
   const loadedCase = loadExperienceCase(path.resolve(casePath), sources);
   const suppliedResult = readJson(resultPath, 'evaluation result');
   const expectedResult = evaluateExperienceCase(loadedCase, {
@@ -388,6 +419,7 @@ function validateReview(casePath, resultPath, receiptPath, options) {
     grammar: sources.grammar,
     evaluatorVersionDigest: sources.evaluatorVersionDigest,
     repoRoot: options['repo-root'] ?? REPO_ROOT,
+    context: sources.context,
   });
   if (canonicalDigest(suppliedResult) !== canonicalDigest(expectedResult)) {
     fail(
@@ -403,6 +435,7 @@ function validateReview(casePath, resultPath, receiptPath, options) {
     ...validateReviewReceipt(receipt, {
       loadedCase,
       result: suppliedResult,
+      context: sources.context,
     }),
   };
 }
@@ -439,16 +472,16 @@ export function runCli(argv) {
   const [command, ...rest] = argv;
   const { positional, options } = parseOptions(rest);
   const allowedOptions = {
-    'review-validate': [],
-    'review-verify': ['repo-root', 'package-root', 'run-envelope', 'case', 'manifest', 'rubric'],
-    'review-admission': ['repo-root', 'package-root', 'run-envelope', 'case', 'manifest', 'rubric'],
+    'review-validate': ['repo-root', 'package-root', 'run-envelope', 'case', 'manifest', 'rubric', 'rules', 'grammar'],
+    'review-verify': ['repo-root', 'package-root', 'run-envelope', 'case', 'manifest', 'rubric', 'rules', 'grammar'],
+    'review-admission': ['repo-root', 'package-root', 'run-envelope', 'case', 'manifest', 'rubric', 'rules', 'grammar'],
     'compare-validate': ['package-root'],
     'compare-evaluate': ['package-root'],
     'compare-review-blind': ['package-root'],
     'compare-review-disposition': ['rules', 'grammar', 'repo-root', 'package-root'],
     'compare-project-target': ['rules', 'grammar', 'repo-root', 'package-root'],
     'compare-calibrate': ['package-root'],
-    validate: ['rules', 'grammar'],
+    validate: ['rules', 'grammar', 'repo-root'],
     'validate-sources': ['rules', 'grammar'],
     evaluate: ['rules', 'grammar', 'repo-root', 'expect-disposition'],
     'validate-review': ['rules', 'grammar', 'repo-root'],
@@ -468,7 +501,7 @@ export function runCli(argv) {
         'review-validate requires exactly one ReviewResult path',
       );
     }
-    return validateReviewResultFile(positional[0]);
+    return validateReviewResultFile(positional[0], options);
   }
   if (command === 'review-verify') {
     if (positional.length !== 1) {
@@ -621,6 +654,7 @@ export function runCli(argv) {
   if (command === 'calibrate') {
     const sources = loadInputs(options);
     return runCalibration({
+      ruleCatalogPath: sources.ruleCatalogPath, grammarPath: sources.grammarPath,
       fixturesRoot: options['package-root'] ?? DEFAULT_FIXTURES_ROOT,
       ruleCatalog: sources.ruleCatalog,
       grammar: sources.grammar,
@@ -630,6 +664,7 @@ export function runCli(argv) {
   if (command === 'validate-holdouts') {
     const sources = loadInputs(options);
     return validateHoldoutLedger({
+      ruleCatalogPath: sources.ruleCatalogPath, grammarPath: sources.grammarPath,
       fixturesRoot: options['package-root'] ?? DEFAULT_FIXTURES_ROOT,
       ruleCatalog: sources.ruleCatalog,
       grammar: sources.grammar,
@@ -643,12 +678,14 @@ export function runCli(argv) {
       grammarPath: sources.paths.grammarPath,
     });
     const calibration = runCalibration({
+      ruleCatalogPath: sources.ruleCatalogPath, grammarPath: sources.grammarPath,
       fixturesRoot: options['package-root'] ?? DEFAULT_FIXTURES_ROOT,
       ruleCatalog: sources.ruleCatalog,
       grammar: sources.grammar,
       repoRoot: options['repo-root'] ?? REPO_ROOT,
     });
     const holdouts = validateHoldoutLedger({
+      ruleCatalogPath: sources.ruleCatalogPath, grammarPath: sources.grammarPath,
       fixturesRoot: options['package-root'] ?? DEFAULT_FIXTURES_ROOT,
       ruleCatalog: sources.ruleCatalog,
       grammar: sources.grammar,

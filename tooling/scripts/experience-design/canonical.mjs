@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { requireSourceContextIdentity } from './source-fence.mjs';
+import { requireValidatedCausalGraph } from './event-model.mjs';
 
 const DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const CANONICAL_TIMESTAMP_PATTERN =
@@ -84,4 +86,37 @@ export function equalStringSets(left, right) {
   const leftSorted = [...left].sort();
   const rightSorted = [...right].sort();
   return leftSorted.every((value, index) => value === rightSorted[index]);
+}
+
+function integrityValue(value) {
+  if (value instanceof Map) return { map: [...value].map(([key, item]) => [key, integrityValue(item)]) };
+  if (value instanceof Set) return { set: [...value] };
+  if (Array.isArray(value)) return value.map(integrityValue);
+  if (isPlainObject(value)) return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, integrityValue(item)]),
+  );
+  return value;
+}
+
+export function integrityDigest(value) {
+  return canonicalDigest(integrityValue(value));
+}
+
+export function requireVerifiedExperienceContext(context, {
+  caseValue, result, ruleCatalog, grammar, evaluatorVersionDigest, repoRoot,
+} = {}) {
+  requireSourceContextIdentity(context);
+  if ((caseValue && canonicalDigest(caseValue) !== canonicalDigest(context.caseInput.value))
+    || (result && canonicalDigest(result) !== context.packageBinding?.reviewResultDigest)
+    || (ruleCatalog && integrityDigest(ruleCatalog) !== integrityDigest(context.ruleCatalog))
+    || (grammar && integrityDigest(grammar) !== integrityDigest(context.grammar))
+    || (evaluatorVersionDigest && evaluatorVersionDigest !== context.evaluatorVersionDigest)
+    || (repoRoot && repoRoot !== context.repoRoot)) {
+    fail('EDX_BINDING_INVALID', 'live event validation requires the exact verified source context');
+  }
+  return context;
+}
+
+export function requireCausalGraph(graph, inputs = {}) {
+  return requireValidatedCausalGraph(graph, inputs);
 }

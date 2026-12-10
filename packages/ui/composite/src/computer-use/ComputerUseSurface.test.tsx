@@ -74,6 +74,36 @@ it('shows only current tools and makes prototype samples explicit', () => {
   expect(container.textContent).not.toContain('computer_type_text');
 });
 
+it('views active object layers without admitting input or stopping another object', () => {
+  const view = vi.fn();
+  const activeObjects = [
+    { id: 'editor', application: 'Editor', windowTitle: 'Unsent draft', state: 'running' as const },
+    { id: 'notes', application: 'Notes', windowTitle: 'Second draft', state: 'paused' as const },
+  ];
+  render({ presentation: 'mirror', state: 'running', activeObjects,
+    selectedObjectId: 'editor', onViewObject: view });
+  expect([...container.querySelectorAll('[data-layer-id]')].map(el => el.getAttribute('data-layer-id')))
+    .toEqual(['notes', 'editor']);
+  expect(container.querySelector('[data-layer-id="notes"]')?.textContent).toContain('Second draft');
+  const notes = container.querySelector<HTMLButtonElement>('[data-object-id="notes"]')!;
+  expect(notes.getAttribute('aria-pressed')).toBe('false');
+  act(() => notes.click());
+  expect(view).toHaveBeenCalledWith('notes');
+  expect(stop).not.toHaveBeenCalled();
+  render({ presentation: 'mirror', state: 'paused', activeObjects,
+    selectedObjectId: 'notes', onViewObject: view });
+  expect([...container.querySelectorAll('[data-layer-id]')].map(el => el.getAttribute('data-layer-id')))
+    .toEqual(['editor', 'notes']);
+  expect(container.querySelector('[data-object-id="notes"]')?.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('[data-object-id="editor"]')).not.toBeNull();
+  render({ presentation: 'mirror', state: 'running', activeObjects: [activeObjects[0]],
+    selectedObjectId: 'editor', onViewObject: view });
+  expect(container.querySelector('[data-object-id="notes"]')).toBeNull();
+  expect(container.querySelector('[data-object-id="editor"]')).not.toBeNull();
+  render({ presentation: 'task', state: 'stopped', stationConfirmed: false });
+  expect(container.querySelector('[data-action-id="computer.retry"]')).not.toBeNull();
+});
+
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
