@@ -3,10 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { resolveI18nValue } from '../i18n';
 import { openAgentChatSession } from '../services/openAgentChatSession';
 import { useChatStore } from '../store/chat';
+import type { AgentTopic } from '../store/agentTopics';
 import { useSessionStore } from '../store/session';
 import {
   useActiveAgentSlice, useActiveAgentTopicSlice, useActiveChatSlice,
 } from './agent/useActiveAgentStores';
+
+// Stable empty reference: a per-selector `[]` would defeat shallow equality
+// and make useSyncExternalStore re-render in a loop for agents without topics.
+const EMPTY_TOPICS: readonly AgentTopic[] = [];
 
 const railKeys: Record<string, string> = {
   'agent.common.cancel': 'common.action.cancel',
@@ -44,7 +49,7 @@ export function AgentSidebar({ onNavigateChat }: { onNavigateChat?: () => void }
   }));
   const { topics, loading, loadError, createDraftTopic, deleteTopics, renameTopic, pinTopic } =
     useActiveAgentTopicSlice(state => ({
-      topics: currentAgent ? state.topicsByAgentId[currentAgent.id] ?? [] : [],
+      topics: currentAgent ? state.topicsByAgentId[currentAgent.id] ?? EMPTY_TOPICS : EMPTY_TOPICS,
       loading: currentAgent ? state.loadingAgentIds[currentAgent.id] : false,
       loadError: currentAgent ? state.loadErrorsByAgentId[currentAgent.id] : undefined,
       createDraftTopic: state.createDraftTopic, deleteTopics: state.deleteTopics,
