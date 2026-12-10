@@ -89,6 +89,7 @@ func AllModels() []interface{} {
 		&Credential{},
 		&AgentProvider{},
 		&ProviderPluginInstallation{},
+		&ProviderPluginEnrollmentToken{},
 		&CLIProfileDefault{},
 		&ProviderAccessGrant{},
 		&ProviderPolicy{},

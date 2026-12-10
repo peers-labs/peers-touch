@@ -197,6 +197,7 @@ const (
 	ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_CRASH_BUDGET_EXHAUSTED ProviderPluginErrorCategory = 9
 	ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_REGISTRATION_FAILED    ProviderPluginErrorCategory = 10
 	ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_INTERRUPTED            ProviderPluginErrorCategory = 11 // stale staged/probing row after Station restart
+	ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_ENROLLMENT             ProviderPluginErrorCategory = 12 // PPL-D11 startup enrollment rejected; see last_error_reason kind
 )
 
 // Enum value maps for ProviderPluginErrorCategory.
@@ -214,6 +215,7 @@ var (
 		9:  "PROVIDER_PLUGIN_ERROR_CRASH_BUDGET_EXHAUSTED",
 		10: "PROVIDER_PLUGIN_ERROR_REGISTRATION_FAILED",
 		11: "PROVIDER_PLUGIN_ERROR_INTERRUPTED",
+		12: "PROVIDER_PLUGIN_ERROR_ENROLLMENT",
 	}
 	ProviderPluginErrorCategory_value = map[string]int32{
 		"PROVIDER_PLUGIN_ERROR_NONE":                   0,
@@ -228,6 +230,7 @@ var (
 		"PROVIDER_PLUGIN_ERROR_CRASH_BUDGET_EXHAUSTED": 9,
 		"PROVIDER_PLUGIN_ERROR_REGISTRATION_FAILED":    10,
 		"PROVIDER_PLUGIN_ERROR_INTERRUPTED":            11,
+		"PROVIDER_PLUGIN_ERROR_ENROLLMENT":             12,
 	}
 )
 
@@ -256,6 +259,62 @@ func (x ProviderPluginErrorCategory) Number() protoreflect.EnumNumber {
 // Deprecated: Use ProviderPluginErrorCategory.Descriptor instead.
 func (ProviderPluginErrorCategory) EnumDescriptor() ([]byte, []int) {
 	return file_domain_agent_provider_proto_rawDescGZIP(), []int{3}
+}
+
+// PPL-D11 derived enrollment projection for a plugin generation.
+type ProviderPluginEnrollmentState int32
+
+const (
+	ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_STATE_UNSPECIFIED ProviderPluginEnrollmentState = 0
+	ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_LEGACY            ProviderPluginEnrollmentState = 1 // enrollment_required=false (manifest off/absent)
+	ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_PENDING           ProviderPluginEnrollmentState = 2 // required but no successful enroll yet
+	ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_ENROLLED          ProviderPluginEnrollmentState = 3 // last enroll matches the active token
+	ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_REVOKED           ProviderPluginEnrollmentState = 4 // no usable active token
+)
+
+// Enum value maps for ProviderPluginEnrollmentState.
+var (
+	ProviderPluginEnrollmentState_name = map[int32]string{
+		0: "PROVIDER_PLUGIN_ENROLLMENT_STATE_UNSPECIFIED",
+		1: "PROVIDER_PLUGIN_ENROLLMENT_LEGACY",
+		2: "PROVIDER_PLUGIN_ENROLLMENT_PENDING",
+		3: "PROVIDER_PLUGIN_ENROLLMENT_ENROLLED",
+		4: "PROVIDER_PLUGIN_ENROLLMENT_REVOKED",
+	}
+	ProviderPluginEnrollmentState_value = map[string]int32{
+		"PROVIDER_PLUGIN_ENROLLMENT_STATE_UNSPECIFIED": 0,
+		"PROVIDER_PLUGIN_ENROLLMENT_LEGACY":            1,
+		"PROVIDER_PLUGIN_ENROLLMENT_PENDING":           2,
+		"PROVIDER_PLUGIN_ENROLLMENT_ENROLLED":          3,
+		"PROVIDER_PLUGIN_ENROLLMENT_REVOKED":           4,
+	}
+)
+
+func (x ProviderPluginEnrollmentState) Enum() *ProviderPluginEnrollmentState {
+	p := new(ProviderPluginEnrollmentState)
+	*p = x
+	return p
+}
+
+func (x ProviderPluginEnrollmentState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ProviderPluginEnrollmentState) Descriptor() protoreflect.EnumDescriptor {
+	return file_domain_agent_provider_proto_enumTypes[4].Descriptor()
+}
+
+func (ProviderPluginEnrollmentState) Type() protoreflect.EnumType {
+	return &file_domain_agent_provider_proto_enumTypes[4]
+}
+
+func (x ProviderPluginEnrollmentState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ProviderPluginEnrollmentState.Descriptor instead.
+func (ProviderPluginEnrollmentState) EnumDescriptor() ([]byte, []int) {
+	return file_domain_agent_provider_proto_rawDescGZIP(), []int{4}
 }
 
 type ModelCapabilityConfig struct {
@@ -4499,6 +4558,13 @@ type ProviderPluginVersionInfo struct {
 	ActivatedAtUnix int64                       `protobuf:"varint,10,opt,name=activated_at_unix,json=activatedAtUnix,proto3" json:"activated_at_unix,omitempty"`
 	RestartCount    int32                       `protobuf:"varint,11,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
 	LastError       ProviderPluginErrorCategory `protobuf:"varint,12,opt,name=last_error,json=lastError,proto3,enum=peers_touch.model.agent.v1.ProviderPluginErrorCategory" json:"last_error,omitempty"`
+	// PPL-D11 enrollment projection (backward-compatible append).
+	EnrollmentRequired bool                          `protobuf:"varint,13,opt,name=enrollment_required,json=enrollmentRequired,proto3" json:"enrollment_required,omitempty"`
+	EnrolledAtUnix     int64                         `protobuf:"varint,14,opt,name=enrolled_at_unix,json=enrolledAtUnix,proto3" json:"enrolled_at_unix,omitempty"`
+	EnrollmentState    ProviderPluginEnrollmentState `protobuf:"varint,15,opt,name=enrollment_state,json=enrollmentState,proto3,enum=peers_touch.model.agent.v1.ProviderPluginEnrollmentState" json:"enrollment_state,omitempty"`
+	// Bounded category kind string, e.g. enrollment_revoked; never free text
+	// or secrets. Empty when there is no enrollment error.
+	LastErrorReason string `protobuf:"bytes,16,opt,name=last_error_reason,json=lastErrorReason,proto3" json:"last_error_reason,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -4615,6 +4681,34 @@ func (x *ProviderPluginVersionInfo) GetLastError() ProviderPluginErrorCategory {
 		return x.LastError
 	}
 	return ProviderPluginErrorCategory_PROVIDER_PLUGIN_ERROR_NONE
+}
+
+func (x *ProviderPluginVersionInfo) GetEnrollmentRequired() bool {
+	if x != nil {
+		return x.EnrollmentRequired
+	}
+	return false
+}
+
+func (x *ProviderPluginVersionInfo) GetEnrolledAtUnix() int64 {
+	if x != nil {
+		return x.EnrolledAtUnix
+	}
+	return 0
+}
+
+func (x *ProviderPluginVersionInfo) GetEnrollmentState() ProviderPluginEnrollmentState {
+	if x != nil {
+		return x.EnrollmentState
+	}
+	return ProviderPluginEnrollmentState_PROVIDER_PLUGIN_ENROLLMENT_STATE_UNSPECIFIED
+}
+
+func (x *ProviderPluginVersionInfo) GetLastErrorReason() string {
+	if x != nil {
+		return x.LastErrorReason
+	}
+	return ""
 }
 
 type ProviderPluginGroup struct {
@@ -5431,6 +5525,582 @@ func (x *UninstallProviderPluginResponse) GetRemovedVersions() []string {
 	return nil
 }
 
+// PPL-D11 enrollment token administration. These are admin-session HTTP
+// contract messages (the routes live under /dashboard/api/ai/...). The
+// plaintext token is returned at most once, only by Issue/Rotate; List and
+// Info never carry plaintext/hash/ciphertext.
+type ProviderPluginEnrollmentTokenInfo struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TokenId        string                 `protobuf:"bytes,1,opt,name=token_id,json=tokenId,proto3" json:"token_id,omitempty"`
+	TokenPrefix    string                 `protobuf:"bytes,2,opt,name=token_prefix,json=tokenPrefix,proto3" json:"token_prefix,omitempty"` // display prefix only, e.g. ppet1_t_9f3c…
+	Status         string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`                              // persisted lowercase domain: active|rotated|revoked
+	PluginId       string                 `protobuf:"bytes,4,opt,name=plugin_id,json=pluginId,proto3" json:"plugin_id,omitempty"`
+	Version        string                 `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
+	InstallationId string                 `protobuf:"bytes,6,opt,name=installation_id,json=installationId,proto3" json:"installation_id,omitempty"`
+	CreatedAtUnix  int64                  `protobuf:"varint,7,opt,name=created_at_unix,json=createdAtUnix,proto3" json:"created_at_unix,omitempty"`
+	LastUsedAtUnix int64                  `protobuf:"varint,8,opt,name=last_used_at_unix,json=lastUsedAtUnix,proto3" json:"last_used_at_unix,omitempty"`
+	GraceUntilUnix int64                  `protobuf:"varint,9,opt,name=grace_until_unix,json=graceUntilUnix,proto3" json:"grace_until_unix,omitempty"`
+	RevokedAtUnix  int64                  `protobuf:"varint,10,opt,name=revoked_at_unix,json=revokedAtUnix,proto3" json:"revoked_at_unix,omitempty"`
+	KeyVersion     string                 `protobuf:"bytes,11,opt,name=key_version,json=keyVersion,proto3" json:"key_version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) Reset() {
+	*x = ProviderPluginEnrollmentTokenInfo{}
+	mi := &file_domain_agent_provider_proto_msgTypes[85]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProviderPluginEnrollmentTokenInfo) ProtoMessage() {}
+
+func (x *ProviderPluginEnrollmentTokenInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_provider_proto_msgTypes[85]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProviderPluginEnrollmentTokenInfo.ProtoReflect.Descriptor instead.
+func (*ProviderPluginEnrollmentTokenInfo) Descriptor() ([]byte, []int) {
+	return file_domain_agent_provider_proto_rawDescGZIP(), []int{85}
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetTokenId() string {
+	if x != nil {
+		return x.TokenId
+	}
+	return ""
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetTokenPrefix() string {
+	if x != nil {
+		return x.TokenPrefix
+	}
+	return ""
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetPluginId() string {
+	if x != nil {
+		return x.PluginId
+	}
+	return ""
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetInstallationId() string {
+	if x != nil {
+		return x.InstallationId
+	}
+	return ""
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetCreatedAtUnix() int64 {
+	if x != nil {
+		return x.CreatedAtUnix
+	}
+	return 0
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetLastUsedAtUnix() int64 {
+	if x != nil {
+		return x.LastUsedAtUnix
+	}
+	return 0
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetGraceUntilUnix() int64 {
+	if x != nil {
+		return x.GraceUntilUnix
+	}
+	return 0
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetRevokedAtUnix() int64 {
+	if x != nil {
+		return x.RevokedAtUnix
+	}
+	return 0
+}
+
+func (x *ProviderPluginEnrollmentTokenInfo) GetKeyVersion() string {
+	if x != nil {
+		return x.KeyVersion
+	}
+	return ""
+}
+
+type IssueProviderPluginEnrollmentTokenRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	InstallationId string                 `protobuf:"bytes,1,opt,name=installation_id,json=installationId,proto3" json:"installation_id,omitempty"` // preferred unambiguous locator
+	PluginId       string                 `protobuf:"bytes,2,opt,name=plugin_id,json=pluginId,proto3" json:"plugin_id,omitempty"`                   // used together with version
+	Version        string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *IssueProviderPluginEnrollmentTokenRequest) Reset() {
+	*x = IssueProviderPluginEnrollmentTokenRequest{}
+	mi := &file_domain_agent_provider_proto_msgTypes[86]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueProviderPluginEnrollmentTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueProviderPluginEnrollmentTokenRequest) ProtoMessage() {}
+
+func (x *IssueProviderPluginEnrollmentTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_provider_proto_msgTypes[86]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueProviderPluginEnrollmentTokenRequest.ProtoReflect.Descriptor instead.
+func (*IssueProviderPluginEnrollmentTokenRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_provider_proto_rawDescGZIP(), []int{86}
+}
+
+func (x *IssueProviderPluginEnrollmentTokenRequest) GetInstallationId() string {
+	if x != nil {
+		return x.InstallationId
+	}
+	return ""
+}
+
+func (x *IssueProviderPluginEnrollmentTokenRequest) GetPluginId() string {
+	if x != nil {
+		return x.PluginId
+	}
+	return ""
+}
+
+func (x *IssueProviderPluginEnrollmentTokenRequest) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+type IssueProviderPluginEnrollmentTokenResponse struct {
+	state          protoimpl.MessageState             `protogen:"open.v1"`
+	Token          *ProviderPluginEnrollmentTokenInfo `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	PlaintextToken string                             `protobuf:"bytes,2,opt,name=plaintext_token,json=plaintextToken,proto3" json:"plaintext_token,omitempty"` // exactly once; Cache-Control: no-store
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *IssueProviderPluginEnrollmentTokenResponse) Reset() {
+	*x = IssueProviderPluginEnrollmentTokenResponse{}
+	mi := &file_domain_agent_provider_proto_msgTypes[87]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueProviderPluginEnrollmentTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueProviderPluginEnrollmentTokenResponse) ProtoMessage() {}
+
+func (x *IssueProviderPluginEnrollmentTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_provider_proto_msgTypes[87]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueProviderPluginEnrollmentTokenResponse.ProtoReflect.Descriptor instead.
+func (*IssueProviderPluginEnrollmentTokenResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_provider_proto_rawDescGZIP(), []int{87}
+}
+
+func (x *IssueProviderPluginEnrollmentTokenResponse) GetToken() *ProviderPluginEnrollmentTokenInfo {
+	if x != nil {
+		return x.Token
+	}
+	return nil
+}
+
+func (x *IssueProviderPluginEnrollmentTokenResponse) GetPlaintextToken() string {
+	if x != nil {
+		return x.PlaintextToken
+	}
+	return ""
+}
+
+type RotateProviderPluginEnrollmentTokenRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	InstallationId string                 `protobuf:"bytes,1,opt,name=installation_id,json=installationId,proto3" json:"installation_id,omitempty"`
+	PluginId       string                 `protobuf:"bytes,2,opt,name=plugin_id,json=pluginId,proto3" json:"plugin_id,omitempty"`
+	Version        string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RotateProviderPluginEnrollmentTokenRequest) Reset() {
+	*x = RotateProviderPluginEnrollmentTokenRequest{}
+	mi := &file_domain_agent_provider_proto_msgTypes[88]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateProviderPluginEnrollmentTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateProviderPluginEnrollmentTokenRequest) ProtoMessage() {}
+
+func (x *RotateProviderPluginEnrollmentTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_provider_proto_msgTypes[88]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateProviderPluginEnrollmentTokenRequest.ProtoReflect.Descriptor instead.
+func (*RotateProviderPluginEnrollmentTokenRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_provider_proto_rawDescGZIP(), []int{88}
+}
+
+func (x *RotateProviderPluginEnrollmentTokenRequest) GetInstallationId() string {
+	if x != nil {
+		return x.InstallationId
+	}
+	return ""
+}
+
+func (x *RotateProviderPluginEnrollmentTokenRequest) GetPluginId() string {
+	if x != nil {
+		return x.PluginId
+	}
+	return ""
+}
+
+func (x *RotateProviderPluginEnrollmentTokenRequest) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+type RotateProviderPluginEnrollmentTokenResponse struct {
+	state          protoimpl.MessageState             `protogen:"open.v1"`
+	Token          *ProviderPluginEnrollmentTokenInfo `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`                                         // new active token
+	Previous       *ProviderPluginEnrollmentTokenInfo `protobuf:"bytes,2,opt,name=previous,proto3" json:"previous,omitempty"`                                   // old rotated token
+	PlaintextToken string                             `protobuf:"bytes,3,opt,name=plaintext_token,json=plaintextToken,proto3" json:"plaintext_token,omitempty"` // exactly once; Cache-Control: no-store
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RotateProviderPluginEnrollmentTokenResponse) Reset() {
+	*x = RotateProviderPluginEnrollmentTokenResponse{}
+	mi := &file_domain_agent_provider_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateProviderPluginEnrollmentTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateProviderPluginEnrollmentTokenResponse) ProtoMessage() {}
+
+func (x *RotateProviderPluginEnrollmentTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_provider_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateProviderPluginEnrollmentTokenResponse.ProtoReflect.Descriptor instead.
+func (*RotateProviderPluginEnrollmentTokenResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_provider_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *RotateProviderPluginEnrollmentTokenResponse) GetToken() *ProviderPluginEnrollmentTokenInfo {
+	if x != nil {
+		return x.Token
+	}
+	return nil
+}
+
+func (x *RotateProviderPluginEnrollmentTokenResponse) GetPrevious() *ProviderPluginEnrollmentTokenInfo {
+	if x != nil {
+		return x.Previous
+	}
+	return nil
+}
+
+func (x *RotateProviderPluginEnrollmentTokenResponse) GetPlaintextToken() string {
+	if x != nil {
+		return x.PlaintextToken
+	}
+	return ""
+}
+
+type ListProviderPluginEnrollmentTokensRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	InstallationId string                 `protobuf:"bytes,1,opt,name=installation_id,json=installationId,proto3" json:"installation_id,omitempty"`
+	PluginId       string                 `protobuf:"bytes,2,opt,name=plugin_id,json=pluginId,proto3" json:"plugin_id,omitempty"`
+	Version        string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	IncludeRotated bool                   `protobuf:"varint,4,opt,name=include_rotated,json=includeRotated,proto3" json:"include_rotated,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListProviderPluginEnrollmentTokensRequest) Reset() {
+	*x = ListProviderPluginEnrollmentTokensRequest{}
+	mi := &file_domain_agent_provider_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProviderPluginEnrollmentTokensRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProviderPluginEnrollmentTokensRequest) ProtoMessage() {}
+
+func (x *ListProviderPluginEnrollmentTokensRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_provider_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProviderPluginEnrollmentTokensRequest.ProtoReflect.Descriptor instead.
+func (*ListProviderPluginEnrollmentTokensRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_provider_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *ListProviderPluginEnrollmentTokensRequest) GetInstallationId() string {
+	if x != nil {
+		return x.InstallationId
+	}
+	return ""
+}
+
+func (x *ListProviderPluginEnrollmentTokensRequest) GetPluginId() string {
+	if x != nil {
+		return x.PluginId
+	}
+	return ""
+}
+
+func (x *ListProviderPluginEnrollmentTokensRequest) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ListProviderPluginEnrollmentTokensRequest) GetIncludeRotated() bool {
+	if x != nil {
+		return x.IncludeRotated
+	}
+	return false
+}
+
+type ListProviderPluginEnrollmentTokensResponse struct {
+	state         protoimpl.MessageState               `protogen:"open.v1"`
+	Tokens        []*ProviderPluginEnrollmentTokenInfo `protobuf:"bytes,1,rep,name=tokens,proto3" json:"tokens,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProviderPluginEnrollmentTokensResponse) Reset() {
+	*x = ListProviderPluginEnrollmentTokensResponse{}
+	mi := &file_domain_agent_provider_proto_msgTypes[91]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProviderPluginEnrollmentTokensResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProviderPluginEnrollmentTokensResponse) ProtoMessage() {}
+
+func (x *ListProviderPluginEnrollmentTokensResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_provider_proto_msgTypes[91]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProviderPluginEnrollmentTokensResponse.ProtoReflect.Descriptor instead.
+func (*ListProviderPluginEnrollmentTokensResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_provider_proto_rawDescGZIP(), []int{91}
+}
+
+func (x *ListProviderPluginEnrollmentTokensResponse) GetTokens() []*ProviderPluginEnrollmentTokenInfo {
+	if x != nil {
+		return x.Tokens
+	}
+	return nil
+}
+
+type RevokeProviderPluginEnrollmentTokenRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TokenId        string                 `protobuf:"bytes,1,opt,name=token_id,json=tokenId,proto3" json:"token_id,omitempty"`                      // revoke a single token when set
+	InstallationId string                 `protobuf:"bytes,2,opt,name=installation_id,json=installationId,proto3" json:"installation_id,omitempty"` // or revoke the whole generation
+	Reason         string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RevokeProviderPluginEnrollmentTokenRequest) Reset() {
+	*x = RevokeProviderPluginEnrollmentTokenRequest{}
+	mi := &file_domain_agent_provider_proto_msgTypes[92]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeProviderPluginEnrollmentTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeProviderPluginEnrollmentTokenRequest) ProtoMessage() {}
+
+func (x *RevokeProviderPluginEnrollmentTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_provider_proto_msgTypes[92]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeProviderPluginEnrollmentTokenRequest.ProtoReflect.Descriptor instead.
+func (*RevokeProviderPluginEnrollmentTokenRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_provider_proto_rawDescGZIP(), []int{92}
+}
+
+func (x *RevokeProviderPluginEnrollmentTokenRequest) GetTokenId() string {
+	if x != nil {
+		return x.TokenId
+	}
+	return ""
+}
+
+func (x *RevokeProviderPluginEnrollmentTokenRequest) GetInstallationId() string {
+	if x != nil {
+		return x.InstallationId
+	}
+	return ""
+}
+
+func (x *RevokeProviderPluginEnrollmentTokenRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type RevokeProviderPluginEnrollmentTokenResponse struct {
+	state         protoimpl.MessageState             `protogen:"open.v1"`
+	Token         *ProviderPluginEnrollmentTokenInfo `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeProviderPluginEnrollmentTokenResponse) Reset() {
+	*x = RevokeProviderPluginEnrollmentTokenResponse{}
+	mi := &file_domain_agent_provider_proto_msgTypes[93]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeProviderPluginEnrollmentTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeProviderPluginEnrollmentTokenResponse) ProtoMessage() {}
+
+func (x *RevokeProviderPluginEnrollmentTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_provider_proto_msgTypes[93]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeProviderPluginEnrollmentTokenResponse.ProtoReflect.Descriptor instead.
+func (*RevokeProviderPluginEnrollmentTokenResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_provider_proto_rawDescGZIP(), []int{93}
+}
+
+func (x *RevokeProviderPluginEnrollmentTokenResponse) GetToken() *ProviderPluginEnrollmentTokenInfo {
+	if x != nil {
+		return x.Token
+	}
+	return nil
+}
+
 var File_domain_agent_provider_proto protoreflect.FileDescriptor
 
 const file_domain_agent_provider_proto_rawDesc = "" +
@@ -5795,7 +6465,7 @@ const file_domain_agent_provider_proto_rawDesc = "" +
 	"\x11expected_revision\x18\x03 \x01(\x03R\x10expectedRevision\x12_\n" +
 	"\x13execution_selection\x18\x04 \x01(\v2..peers_touch.model.agent.v1.ExecutionSelectionR\x12executionSelection\"p\n" +
 	"\x19SetRuntimeDefaultResponse\x12S\n" +
-	"\x0fruntime_default\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.RuntimeDefaultR\x0eruntimeDefault\"\xa3\x04\n" +
+	"\x0fruntime_default\x18\x01 \x01(\v2*.peers_touch.model.agent.v1.RuntimeDefaultR\x0eruntimeDefault\"\x90\x06\n" +
 	"\x19ProviderPluginVersionInfo\x12\x1b\n" +
 	"\tplugin_id\x18\x01 \x01(\tR\bpluginId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12B\n" +
@@ -5810,7 +6480,11 @@ const file_domain_agent_provider_proto_rawDesc = "" +
 	" \x01(\x03R\x0factivatedAtUnix\x12#\n" +
 	"\rrestart_count\x18\v \x01(\x05R\frestartCount\x12V\n" +
 	"\n" +
-	"last_error\x18\f \x01(\x0e27.peers_touch.model.agent.v1.ProviderPluginErrorCategoryR\tlastError\"\xac\x01\n" +
+	"last_error\x18\f \x01(\x0e27.peers_touch.model.agent.v1.ProviderPluginErrorCategoryR\tlastError\x12/\n" +
+	"\x13enrollment_required\x18\r \x01(\bR\x12enrollmentRequired\x12(\n" +
+	"\x10enrolled_at_unix\x18\x0e \x01(\x03R\x0eenrolledAtUnix\x12d\n" +
+	"\x10enrollment_state\x18\x0f \x01(\x0e29.peers_touch.model.agent.v1.ProviderPluginEnrollmentStateR\x0fenrollmentState\x12*\n" +
+	"\x11last_error_reason\x18\x10 \x01(\tR\x0flastErrorReason\"\xac\x01\n" +
 	"\x13ProviderPluginGroup\x12\x1b\n" +
 	"\tplugin_id\x18\x01 \x01(\tR\bpluginId\x12%\n" +
 	"\x0eactive_version\x18\x02 \x01(\tR\ractiveVersion\x12Q\n" +
@@ -5854,7 +6528,49 @@ const file_domain_agent_provider_proto_rawDesc = "" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12!\n" +
 	"\fall_versions\x18\x03 \x01(\bR\vallVersions\"L\n" +
 	"\x1fUninstallProviderPluginResponse\x12)\n" +
-	"\x10removed_versions\x18\x01 \x03(\tR\x0fremovedVersions*\x88\x01\n" +
+	"\x10removed_versions\x18\x01 \x03(\tR\x0fremovedVersions\"\x9f\x03\n" +
+	"!ProviderPluginEnrollmentTokenInfo\x12\x19\n" +
+	"\btoken_id\x18\x01 \x01(\tR\atokenId\x12!\n" +
+	"\ftoken_prefix\x18\x02 \x01(\tR\vtokenPrefix\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x1b\n" +
+	"\tplugin_id\x18\x04 \x01(\tR\bpluginId\x12\x18\n" +
+	"\aversion\x18\x05 \x01(\tR\aversion\x12'\n" +
+	"\x0finstallation_id\x18\x06 \x01(\tR\x0einstallationId\x12&\n" +
+	"\x0fcreated_at_unix\x18\a \x01(\x03R\rcreatedAtUnix\x12)\n" +
+	"\x11last_used_at_unix\x18\b \x01(\x03R\x0elastUsedAtUnix\x12(\n" +
+	"\x10grace_until_unix\x18\t \x01(\x03R\x0egraceUntilUnix\x12&\n" +
+	"\x0frevoked_at_unix\x18\n" +
+	" \x01(\x03R\rrevokedAtUnix\x12\x1f\n" +
+	"\vkey_version\x18\v \x01(\tR\n" +
+	"keyVersion\"\x8b\x01\n" +
+	")IssueProviderPluginEnrollmentTokenRequest\x12'\n" +
+	"\x0finstallation_id\x18\x01 \x01(\tR\x0einstallationId\x12\x1b\n" +
+	"\tplugin_id\x18\x02 \x01(\tR\bpluginId\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\"\xaa\x01\n" +
+	"*IssueProviderPluginEnrollmentTokenResponse\x12S\n" +
+	"\x05token\x18\x01 \x01(\v2=.peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfoR\x05token\x12'\n" +
+	"\x0fplaintext_token\x18\x02 \x01(\tR\x0eplaintextToken\"\x8c\x01\n" +
+	"*RotateProviderPluginEnrollmentTokenRequest\x12'\n" +
+	"\x0finstallation_id\x18\x01 \x01(\tR\x0einstallationId\x12\x1b\n" +
+	"\tplugin_id\x18\x02 \x01(\tR\bpluginId\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\"\x86\x02\n" +
+	"+RotateProviderPluginEnrollmentTokenResponse\x12S\n" +
+	"\x05token\x18\x01 \x01(\v2=.peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfoR\x05token\x12Y\n" +
+	"\bprevious\x18\x02 \x01(\v2=.peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfoR\bprevious\x12'\n" +
+	"\x0fplaintext_token\x18\x03 \x01(\tR\x0eplaintextToken\"\xb4\x01\n" +
+	")ListProviderPluginEnrollmentTokensRequest\x12'\n" +
+	"\x0finstallation_id\x18\x01 \x01(\tR\x0einstallationId\x12\x1b\n" +
+	"\tplugin_id\x18\x02 \x01(\tR\bpluginId\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12'\n" +
+	"\x0finclude_rotated\x18\x04 \x01(\bR\x0eincludeRotated\"\x83\x01\n" +
+	"*ListProviderPluginEnrollmentTokensResponse\x12U\n" +
+	"\x06tokens\x18\x01 \x03(\v2=.peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfoR\x06tokens\"\x88\x01\n" +
+	"*RevokeProviderPluginEnrollmentTokenRequest\x12\x19\n" +
+	"\btoken_id\x18\x01 \x01(\tR\atokenId\x12'\n" +
+	"\x0finstallation_id\x18\x02 \x01(\tR\x0einstallationId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"\x82\x01\n" +
+	"+RevokeProviderPluginEnrollmentTokenResponse\x12S\n" +
+	"\x05token\x18\x01 \x01(\v2=.peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfoR\x05token*\x88\x01\n" +
 	"\x15ProviderResourceScope\x12'\n" +
 	"#PROVIDER_RESOURCE_SCOPE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dPROVIDER_RESOURCE_SCOPE_ACTOR\x10\x01\x12#\n" +
@@ -5870,7 +6586,7 @@ const file_domain_agent_provider_proto_rawDesc = "" +
 	"\x1dPROVIDER_PLUGIN_STATUS_ACTIVE\x10\x03\x12#\n" +
 	"\x1fPROVIDER_PLUGIN_STATUS_DEGRADED\x10\x04\x12#\n" +
 	"\x1fPROVIDER_PLUGIN_STATUS_DISABLED\x10\x05\x12!\n" +
-	"\x1dPROVIDER_PLUGIN_STATUS_FAILED\x10\x06*\xa6\x04\n" +
+	"\x1dPROVIDER_PLUGIN_STATUS_FAILED\x10\x06*\xcc\x04\n" +
 	"\x1bProviderPluginErrorCategory\x12\x1e\n" +
 	"\x1aPROVIDER_PLUGIN_ERROR_NONE\x10\x00\x12*\n" +
 	"&PROVIDER_PLUGIN_ERROR_MANIFEST_INVALID\x10\x01\x12(\n" +
@@ -5884,7 +6600,14 @@ const file_domain_agent_provider_proto_rawDesc = "" +
 	",PROVIDER_PLUGIN_ERROR_CRASH_BUDGET_EXHAUSTED\x10\t\x12-\n" +
 	")PROVIDER_PLUGIN_ERROR_REGISTRATION_FAILED\x10\n" +
 	"\x12%\n" +
-	"!PROVIDER_PLUGIN_ERROR_INTERRUPTED\x10\vBKZIgithub.com/peers-labs/peers-touch/station/app/subserver/agent/model;modelb\x06proto3"
+	"!PROVIDER_PLUGIN_ERROR_INTERRUPTED\x10\v\x12$\n" +
+	" PROVIDER_PLUGIN_ERROR_ENROLLMENT\x10\f*\xf1\x01\n" +
+	"\x1dProviderPluginEnrollmentState\x120\n" +
+	",PROVIDER_PLUGIN_ENROLLMENT_STATE_UNSPECIFIED\x10\x00\x12%\n" +
+	"!PROVIDER_PLUGIN_ENROLLMENT_LEGACY\x10\x01\x12&\n" +
+	"\"PROVIDER_PLUGIN_ENROLLMENT_PENDING\x10\x02\x12'\n" +
+	"#PROVIDER_PLUGIN_ENROLLMENT_ENROLLED\x10\x03\x12&\n" +
+	"\"PROVIDER_PLUGIN_ENROLLMENT_REVOKED\x10\x04BKZIgithub.com/peers-labs/peers-touch/station/app/subserver/agent/model;modelb\x06proto3"
 
 var (
 	file_domain_agent_provider_proto_rawDescOnce sync.Once
@@ -5898,171 +6621,187 @@ func file_domain_agent_provider_proto_rawDescGZIP() []byte {
 	return file_domain_agent_provider_proto_rawDescData
 }
 
-var file_domain_agent_provider_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_domain_agent_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 87)
+var file_domain_agent_provider_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_domain_agent_provider_proto_msgTypes = make([]protoimpl.MessageInfo, 96)
 var file_domain_agent_provider_proto_goTypes = []any{
-	(ProviderResourceScope)(0),                  // 0: peers_touch.model.agent.v1.ProviderResourceScope
-	(ProviderPluginKind)(0),                     // 1: peers_touch.model.agent.v1.ProviderPluginKind
-	(ProviderPluginStatus)(0),                   // 2: peers_touch.model.agent.v1.ProviderPluginStatus
-	(ProviderPluginErrorCategory)(0),            // 3: peers_touch.model.agent.v1.ProviderPluginErrorCategory
-	(*ModelCapabilityConfig)(nil),               // 4: peers_touch.model.agent.v1.ModelCapabilityConfig
-	(*ProviderRuntimeConfig)(nil),               // 5: peers_touch.model.agent.v1.ProviderRuntimeConfig
-	(*NativeAccountFile)(nil),                   // 6: peers_touch.model.agent.v1.NativeAccountFile
-	(*NativeAccount)(nil),                       // 7: peers_touch.model.agent.v1.NativeAccount
-	(*ProviderAdapterCapabilities)(nil),         // 8: peers_touch.model.agent.v1.ProviderAdapterCapabilities
-	(*ProviderModelInfo)(nil),                   // 9: peers_touch.model.agent.v1.ProviderModelInfo
-	(*ProviderResourceOwner)(nil),               // 10: peers_touch.model.agent.v1.ProviderResourceOwner
-	(*ProviderAccessGrant)(nil),                 // 11: peers_touch.model.agent.v1.ProviderAccessGrant
-	(*ProviderAccess)(nil),                      // 12: peers_touch.model.agent.v1.ProviderAccess
-	(*ProviderPolicy)(nil),                      // 13: peers_touch.model.agent.v1.ProviderPolicy
-	(*AIUserAccess)(nil),                        // 14: peers_touch.model.agent.v1.AIUserAccess
-	(*GetProviderPolicyRequest)(nil),            // 15: peers_touch.model.agent.v1.GetProviderPolicyRequest
-	(*GetProviderPolicyResponse)(nil),           // 16: peers_touch.model.agent.v1.GetProviderPolicyResponse
-	(*SetProviderPolicyRequest)(nil),            // 17: peers_touch.model.agent.v1.SetProviderPolicyRequest
-	(*SetProviderPolicyResponse)(nil),           // 18: peers_touch.model.agent.v1.SetProviderPolicyResponse
-	(*GetProviderAccessRequest)(nil),            // 19: peers_touch.model.agent.v1.GetProviderAccessRequest
-	(*GetProviderAccessResponse)(nil),           // 20: peers_touch.model.agent.v1.GetProviderAccessResponse
-	(*SetProviderAccessRequest)(nil),            // 21: peers_touch.model.agent.v1.SetProviderAccessRequest
-	(*SetProviderAccessResponse)(nil),           // 22: peers_touch.model.agent.v1.SetProviderAccessResponse
-	(*AgentProviderInfo)(nil),                   // 23: peers_touch.model.agent.v1.AgentProviderInfo
-	(*InstallProviderRequest)(nil),              // 24: peers_touch.model.agent.v1.InstallProviderRequest
-	(*InstallProviderResponse)(nil),             // 25: peers_touch.model.agent.v1.InstallProviderResponse
-	(*ProviderInstallStatusRequest)(nil),        // 26: peers_touch.model.agent.v1.ProviderInstallStatusRequest
-	(*ProviderInstallStatusResponse)(nil),       // 27: peers_touch.model.agent.v1.ProviderInstallStatusResponse
-	(*AgentModelInfo)(nil),                      // 28: peers_touch.model.agent.v1.AgentModelInfo
-	(*CredentialStatusInfo)(nil),                // 29: peers_touch.model.agent.v1.CredentialStatusInfo
-	(*CredentialResolveInfo)(nil),               // 30: peers_touch.model.agent.v1.CredentialResolveInfo
-	(*CheckProviderRequest)(nil),                // 31: peers_touch.model.agent.v1.CheckProviderRequest
-	(*CheckProviderResponse)(nil),               // 32: peers_touch.model.agent.v1.CheckProviderResponse
-	(*VerifyProviderModelRequest)(nil),          // 33: peers_touch.model.agent.v1.VerifyProviderModelRequest
-	(*VerifyProviderModelResponse)(nil),         // 34: peers_touch.model.agent.v1.VerifyProviderModelResponse
-	(*DiscoverProviderModelsRequest)(nil),       // 35: peers_touch.model.agent.v1.DiscoverProviderModelsRequest
-	(*DiscoverProviderModelsResponse)(nil),      // 36: peers_touch.model.agent.v1.DiscoverProviderModelsResponse
-	(*ListProvidersRequest)(nil),                // 37: peers_touch.model.agent.v1.ListProvidersRequest
-	(*ListProvidersResponse)(nil),               // 38: peers_touch.model.agent.v1.ListProvidersResponse
-	(*CLIProfileDefault)(nil),                   // 39: peers_touch.model.agent.v1.CLIProfileDefault
-	(*SetCLIProfileDefaultRequest)(nil),         // 40: peers_touch.model.agent.v1.SetCLIProfileDefaultRequest
-	(*SetCLIProfileDefaultResponse)(nil),        // 41: peers_touch.model.agent.v1.SetCLIProfileDefaultResponse
-	(*GetProviderRequest)(nil),                  // 42: peers_touch.model.agent.v1.GetProviderRequest
-	(*GetProviderResponse)(nil),                 // 43: peers_touch.model.agent.v1.GetProviderResponse
-	(*ListAvailableModelsRequest)(nil),          // 44: peers_touch.model.agent.v1.ListAvailableModelsRequest
-	(*ListAvailableModelsResponse)(nil),         // 45: peers_touch.model.agent.v1.ListAvailableModelsResponse
-	(*AvailableModelInfo)(nil),                  // 46: peers_touch.model.agent.v1.AvailableModelInfo
-	(*CreateProviderRequest)(nil),               // 47: peers_touch.model.agent.v1.CreateProviderRequest
-	(*CreateProviderResponse)(nil),              // 48: peers_touch.model.agent.v1.CreateProviderResponse
-	(*UpdateProviderRequest)(nil),               // 49: peers_touch.model.agent.v1.UpdateProviderRequest
-	(*UpdateProviderResponse)(nil),              // 50: peers_touch.model.agent.v1.UpdateProviderResponse
-	(*DeleteProviderRequest)(nil),               // 51: peers_touch.model.agent.v1.DeleteProviderRequest
-	(*DeleteProviderResponse)(nil),              // 52: peers_touch.model.agent.v1.DeleteProviderResponse
-	(*ListModelsRequest)(nil),                   // 53: peers_touch.model.agent.v1.ListModelsRequest
-	(*ListModelsResponse)(nil),                  // 54: peers_touch.model.agent.v1.ListModelsResponse
-	(*CreateModelRequest)(nil),                  // 55: peers_touch.model.agent.v1.CreateModelRequest
-	(*CreateModelResponse)(nil),                 // 56: peers_touch.model.agent.v1.CreateModelResponse
-	(*UpdateModelRequest)(nil),                  // 57: peers_touch.model.agent.v1.UpdateModelRequest
-	(*UpdateModelResponse)(nil),                 // 58: peers_touch.model.agent.v1.UpdateModelResponse
-	(*SetCredentialRequest)(nil),                // 59: peers_touch.model.agent.v1.SetCredentialRequest
-	(*SetCredentialResponse)(nil),               // 60: peers_touch.model.agent.v1.SetCredentialResponse
-	(*DeleteCredentialRequest)(nil),             // 61: peers_touch.model.agent.v1.DeleteCredentialRequest
-	(*DeleteCredentialResponse)(nil),            // 62: peers_touch.model.agent.v1.DeleteCredentialResponse
-	(*GetCredentialStatusRequest)(nil),          // 63: peers_touch.model.agent.v1.GetCredentialStatusRequest
-	(*GetCredentialStatusResponse)(nil),         // 64: peers_touch.model.agent.v1.GetCredentialStatusResponse
-	(*ResolveCredentialRequest)(nil),            // 65: peers_touch.model.agent.v1.ResolveCredentialRequest
-	(*ResolveCredentialResponse)(nil),           // 66: peers_touch.model.agent.v1.ResolveCredentialResponse
-	(*RuntimeDefault)(nil),                      // 67: peers_touch.model.agent.v1.RuntimeDefault
-	(*GetRuntimeDefaultRequest)(nil),            // 68: peers_touch.model.agent.v1.GetRuntimeDefaultRequest
-	(*GetRuntimeDefaultResponse)(nil),           // 69: peers_touch.model.agent.v1.GetRuntimeDefaultResponse
-	(*SetRuntimeDefaultRequest)(nil),            // 70: peers_touch.model.agent.v1.SetRuntimeDefaultRequest
-	(*SetRuntimeDefaultResponse)(nil),           // 71: peers_touch.model.agent.v1.SetRuntimeDefaultResponse
-	(*ProviderPluginVersionInfo)(nil),           // 72: peers_touch.model.agent.v1.ProviderPluginVersionInfo
-	(*ProviderPluginGroup)(nil),                 // 73: peers_touch.model.agent.v1.ProviderPluginGroup
-	(*ListProviderPluginsRequest)(nil),          // 74: peers_touch.model.agent.v1.ListProviderPluginsRequest
-	(*ListProviderPluginsResponse)(nil),         // 75: peers_touch.model.agent.v1.ListProviderPluginsResponse
-	(*InstallProviderPluginStartRequest)(nil),   // 76: peers_touch.model.agent.v1.InstallProviderPluginStartRequest
-	(*InstallProviderPluginStartResponse)(nil),  // 77: peers_touch.model.agent.v1.InstallProviderPluginStartResponse
-	(*ProviderPluginInstallJob)(nil),            // 78: peers_touch.model.agent.v1.ProviderPluginInstallJob
-	(*GetProviderPluginInstallJobRequest)(nil),  // 79: peers_touch.model.agent.v1.GetProviderPluginInstallJobRequest
-	(*GetProviderPluginInstallJobResponse)(nil), // 80: peers_touch.model.agent.v1.GetProviderPluginInstallJobResponse
-	(*ActivateProviderPluginRequest)(nil),       // 81: peers_touch.model.agent.v1.ActivateProviderPluginRequest
-	(*ActivateProviderPluginResponse)(nil),      // 82: peers_touch.model.agent.v1.ActivateProviderPluginResponse
-	(*DeactivateProviderPluginRequest)(nil),     // 83: peers_touch.model.agent.v1.DeactivateProviderPluginRequest
-	(*DeactivateProviderPluginResponse)(nil),    // 84: peers_touch.model.agent.v1.DeactivateProviderPluginResponse
-	(*RestartProviderPluginRequest)(nil),        // 85: peers_touch.model.agent.v1.RestartProviderPluginRequest
-	(*RestartProviderPluginResponse)(nil),       // 86: peers_touch.model.agent.v1.RestartProviderPluginResponse
-	(*UninstallProviderPluginRequest)(nil),      // 87: peers_touch.model.agent.v1.UninstallProviderPluginRequest
-	(*UninstallProviderPluginResponse)(nil),     // 88: peers_touch.model.agent.v1.UninstallProviderPluginResponse
-	nil,                                         // 89: peers_touch.model.agent.v1.ModelCapabilityConfig.FlagsEntry
-	nil,                                         // 90: peers_touch.model.agent.v1.ProviderRuntimeConfig.EnvironmentEntry
-	(*timestamppb.Timestamp)(nil),               // 91: google.protobuf.Timestamp
-	(*ExecutionSelection)(nil),                  // 92: peers_touch.model.agent.v1.ExecutionSelection
-	(*v1.Credential)(nil),                       // 93: peers.provider_plugin.v1.Credential
+	(ProviderResourceScope)(0),                          // 0: peers_touch.model.agent.v1.ProviderResourceScope
+	(ProviderPluginKind)(0),                             // 1: peers_touch.model.agent.v1.ProviderPluginKind
+	(ProviderPluginStatus)(0),                           // 2: peers_touch.model.agent.v1.ProviderPluginStatus
+	(ProviderPluginErrorCategory)(0),                    // 3: peers_touch.model.agent.v1.ProviderPluginErrorCategory
+	(ProviderPluginEnrollmentState)(0),                  // 4: peers_touch.model.agent.v1.ProviderPluginEnrollmentState
+	(*ModelCapabilityConfig)(nil),                       // 5: peers_touch.model.agent.v1.ModelCapabilityConfig
+	(*ProviderRuntimeConfig)(nil),                       // 6: peers_touch.model.agent.v1.ProviderRuntimeConfig
+	(*NativeAccountFile)(nil),                           // 7: peers_touch.model.agent.v1.NativeAccountFile
+	(*NativeAccount)(nil),                               // 8: peers_touch.model.agent.v1.NativeAccount
+	(*ProviderAdapterCapabilities)(nil),                 // 9: peers_touch.model.agent.v1.ProviderAdapterCapabilities
+	(*ProviderModelInfo)(nil),                           // 10: peers_touch.model.agent.v1.ProviderModelInfo
+	(*ProviderResourceOwner)(nil),                       // 11: peers_touch.model.agent.v1.ProviderResourceOwner
+	(*ProviderAccessGrant)(nil),                         // 12: peers_touch.model.agent.v1.ProviderAccessGrant
+	(*ProviderAccess)(nil),                              // 13: peers_touch.model.agent.v1.ProviderAccess
+	(*ProviderPolicy)(nil),                              // 14: peers_touch.model.agent.v1.ProviderPolicy
+	(*AIUserAccess)(nil),                                // 15: peers_touch.model.agent.v1.AIUserAccess
+	(*GetProviderPolicyRequest)(nil),                    // 16: peers_touch.model.agent.v1.GetProviderPolicyRequest
+	(*GetProviderPolicyResponse)(nil),                   // 17: peers_touch.model.agent.v1.GetProviderPolicyResponse
+	(*SetProviderPolicyRequest)(nil),                    // 18: peers_touch.model.agent.v1.SetProviderPolicyRequest
+	(*SetProviderPolicyResponse)(nil),                   // 19: peers_touch.model.agent.v1.SetProviderPolicyResponse
+	(*GetProviderAccessRequest)(nil),                    // 20: peers_touch.model.agent.v1.GetProviderAccessRequest
+	(*GetProviderAccessResponse)(nil),                   // 21: peers_touch.model.agent.v1.GetProviderAccessResponse
+	(*SetProviderAccessRequest)(nil),                    // 22: peers_touch.model.agent.v1.SetProviderAccessRequest
+	(*SetProviderAccessResponse)(nil),                   // 23: peers_touch.model.agent.v1.SetProviderAccessResponse
+	(*AgentProviderInfo)(nil),                           // 24: peers_touch.model.agent.v1.AgentProviderInfo
+	(*InstallProviderRequest)(nil),                      // 25: peers_touch.model.agent.v1.InstallProviderRequest
+	(*InstallProviderResponse)(nil),                     // 26: peers_touch.model.agent.v1.InstallProviderResponse
+	(*ProviderInstallStatusRequest)(nil),                // 27: peers_touch.model.agent.v1.ProviderInstallStatusRequest
+	(*ProviderInstallStatusResponse)(nil),               // 28: peers_touch.model.agent.v1.ProviderInstallStatusResponse
+	(*AgentModelInfo)(nil),                              // 29: peers_touch.model.agent.v1.AgentModelInfo
+	(*CredentialStatusInfo)(nil),                        // 30: peers_touch.model.agent.v1.CredentialStatusInfo
+	(*CredentialResolveInfo)(nil),                       // 31: peers_touch.model.agent.v1.CredentialResolveInfo
+	(*CheckProviderRequest)(nil),                        // 32: peers_touch.model.agent.v1.CheckProviderRequest
+	(*CheckProviderResponse)(nil),                       // 33: peers_touch.model.agent.v1.CheckProviderResponse
+	(*VerifyProviderModelRequest)(nil),                  // 34: peers_touch.model.agent.v1.VerifyProviderModelRequest
+	(*VerifyProviderModelResponse)(nil),                 // 35: peers_touch.model.agent.v1.VerifyProviderModelResponse
+	(*DiscoverProviderModelsRequest)(nil),               // 36: peers_touch.model.agent.v1.DiscoverProviderModelsRequest
+	(*DiscoverProviderModelsResponse)(nil),              // 37: peers_touch.model.agent.v1.DiscoverProviderModelsResponse
+	(*ListProvidersRequest)(nil),                        // 38: peers_touch.model.agent.v1.ListProvidersRequest
+	(*ListProvidersResponse)(nil),                       // 39: peers_touch.model.agent.v1.ListProvidersResponse
+	(*CLIProfileDefault)(nil),                           // 40: peers_touch.model.agent.v1.CLIProfileDefault
+	(*SetCLIProfileDefaultRequest)(nil),                 // 41: peers_touch.model.agent.v1.SetCLIProfileDefaultRequest
+	(*SetCLIProfileDefaultResponse)(nil),                // 42: peers_touch.model.agent.v1.SetCLIProfileDefaultResponse
+	(*GetProviderRequest)(nil),                          // 43: peers_touch.model.agent.v1.GetProviderRequest
+	(*GetProviderResponse)(nil),                         // 44: peers_touch.model.agent.v1.GetProviderResponse
+	(*ListAvailableModelsRequest)(nil),                  // 45: peers_touch.model.agent.v1.ListAvailableModelsRequest
+	(*ListAvailableModelsResponse)(nil),                 // 46: peers_touch.model.agent.v1.ListAvailableModelsResponse
+	(*AvailableModelInfo)(nil),                          // 47: peers_touch.model.agent.v1.AvailableModelInfo
+	(*CreateProviderRequest)(nil),                       // 48: peers_touch.model.agent.v1.CreateProviderRequest
+	(*CreateProviderResponse)(nil),                      // 49: peers_touch.model.agent.v1.CreateProviderResponse
+	(*UpdateProviderRequest)(nil),                       // 50: peers_touch.model.agent.v1.UpdateProviderRequest
+	(*UpdateProviderResponse)(nil),                      // 51: peers_touch.model.agent.v1.UpdateProviderResponse
+	(*DeleteProviderRequest)(nil),                       // 52: peers_touch.model.agent.v1.DeleteProviderRequest
+	(*DeleteProviderResponse)(nil),                      // 53: peers_touch.model.agent.v1.DeleteProviderResponse
+	(*ListModelsRequest)(nil),                           // 54: peers_touch.model.agent.v1.ListModelsRequest
+	(*ListModelsResponse)(nil),                          // 55: peers_touch.model.agent.v1.ListModelsResponse
+	(*CreateModelRequest)(nil),                          // 56: peers_touch.model.agent.v1.CreateModelRequest
+	(*CreateModelResponse)(nil),                         // 57: peers_touch.model.agent.v1.CreateModelResponse
+	(*UpdateModelRequest)(nil),                          // 58: peers_touch.model.agent.v1.UpdateModelRequest
+	(*UpdateModelResponse)(nil),                         // 59: peers_touch.model.agent.v1.UpdateModelResponse
+	(*SetCredentialRequest)(nil),                        // 60: peers_touch.model.agent.v1.SetCredentialRequest
+	(*SetCredentialResponse)(nil),                       // 61: peers_touch.model.agent.v1.SetCredentialResponse
+	(*DeleteCredentialRequest)(nil),                     // 62: peers_touch.model.agent.v1.DeleteCredentialRequest
+	(*DeleteCredentialResponse)(nil),                    // 63: peers_touch.model.agent.v1.DeleteCredentialResponse
+	(*GetCredentialStatusRequest)(nil),                  // 64: peers_touch.model.agent.v1.GetCredentialStatusRequest
+	(*GetCredentialStatusResponse)(nil),                 // 65: peers_touch.model.agent.v1.GetCredentialStatusResponse
+	(*ResolveCredentialRequest)(nil),                    // 66: peers_touch.model.agent.v1.ResolveCredentialRequest
+	(*ResolveCredentialResponse)(nil),                   // 67: peers_touch.model.agent.v1.ResolveCredentialResponse
+	(*RuntimeDefault)(nil),                              // 68: peers_touch.model.agent.v1.RuntimeDefault
+	(*GetRuntimeDefaultRequest)(nil),                    // 69: peers_touch.model.agent.v1.GetRuntimeDefaultRequest
+	(*GetRuntimeDefaultResponse)(nil),                   // 70: peers_touch.model.agent.v1.GetRuntimeDefaultResponse
+	(*SetRuntimeDefaultRequest)(nil),                    // 71: peers_touch.model.agent.v1.SetRuntimeDefaultRequest
+	(*SetRuntimeDefaultResponse)(nil),                   // 72: peers_touch.model.agent.v1.SetRuntimeDefaultResponse
+	(*ProviderPluginVersionInfo)(nil),                   // 73: peers_touch.model.agent.v1.ProviderPluginVersionInfo
+	(*ProviderPluginGroup)(nil),                         // 74: peers_touch.model.agent.v1.ProviderPluginGroup
+	(*ListProviderPluginsRequest)(nil),                  // 75: peers_touch.model.agent.v1.ListProviderPluginsRequest
+	(*ListProviderPluginsResponse)(nil),                 // 76: peers_touch.model.agent.v1.ListProviderPluginsResponse
+	(*InstallProviderPluginStartRequest)(nil),           // 77: peers_touch.model.agent.v1.InstallProviderPluginStartRequest
+	(*InstallProviderPluginStartResponse)(nil),          // 78: peers_touch.model.agent.v1.InstallProviderPluginStartResponse
+	(*ProviderPluginInstallJob)(nil),                    // 79: peers_touch.model.agent.v1.ProviderPluginInstallJob
+	(*GetProviderPluginInstallJobRequest)(nil),          // 80: peers_touch.model.agent.v1.GetProviderPluginInstallJobRequest
+	(*GetProviderPluginInstallJobResponse)(nil),         // 81: peers_touch.model.agent.v1.GetProviderPluginInstallJobResponse
+	(*ActivateProviderPluginRequest)(nil),               // 82: peers_touch.model.agent.v1.ActivateProviderPluginRequest
+	(*ActivateProviderPluginResponse)(nil),              // 83: peers_touch.model.agent.v1.ActivateProviderPluginResponse
+	(*DeactivateProviderPluginRequest)(nil),             // 84: peers_touch.model.agent.v1.DeactivateProviderPluginRequest
+	(*DeactivateProviderPluginResponse)(nil),            // 85: peers_touch.model.agent.v1.DeactivateProviderPluginResponse
+	(*RestartProviderPluginRequest)(nil),                // 86: peers_touch.model.agent.v1.RestartProviderPluginRequest
+	(*RestartProviderPluginResponse)(nil),               // 87: peers_touch.model.agent.v1.RestartProviderPluginResponse
+	(*UninstallProviderPluginRequest)(nil),              // 88: peers_touch.model.agent.v1.UninstallProviderPluginRequest
+	(*UninstallProviderPluginResponse)(nil),             // 89: peers_touch.model.agent.v1.UninstallProviderPluginResponse
+	(*ProviderPluginEnrollmentTokenInfo)(nil),           // 90: peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfo
+	(*IssueProviderPluginEnrollmentTokenRequest)(nil),   // 91: peers_touch.model.agent.v1.IssueProviderPluginEnrollmentTokenRequest
+	(*IssueProviderPluginEnrollmentTokenResponse)(nil),  // 92: peers_touch.model.agent.v1.IssueProviderPluginEnrollmentTokenResponse
+	(*RotateProviderPluginEnrollmentTokenRequest)(nil),  // 93: peers_touch.model.agent.v1.RotateProviderPluginEnrollmentTokenRequest
+	(*RotateProviderPluginEnrollmentTokenResponse)(nil), // 94: peers_touch.model.agent.v1.RotateProviderPluginEnrollmentTokenResponse
+	(*ListProviderPluginEnrollmentTokensRequest)(nil),   // 95: peers_touch.model.agent.v1.ListProviderPluginEnrollmentTokensRequest
+	(*ListProviderPluginEnrollmentTokensResponse)(nil),  // 96: peers_touch.model.agent.v1.ListProviderPluginEnrollmentTokensResponse
+	(*RevokeProviderPluginEnrollmentTokenRequest)(nil),  // 97: peers_touch.model.agent.v1.RevokeProviderPluginEnrollmentTokenRequest
+	(*RevokeProviderPluginEnrollmentTokenResponse)(nil), // 98: peers_touch.model.agent.v1.RevokeProviderPluginEnrollmentTokenResponse
+	nil,                           // 99: peers_touch.model.agent.v1.ModelCapabilityConfig.FlagsEntry
+	nil,                           // 100: peers_touch.model.agent.v1.ProviderRuntimeConfig.EnvironmentEntry
+	(*timestamppb.Timestamp)(nil), // 101: google.protobuf.Timestamp
+	(*ExecutionSelection)(nil),    // 102: peers_touch.model.agent.v1.ExecutionSelection
+	(*v1.Credential)(nil),         // 103: peers.provider_plugin.v1.Credential
 }
 var file_domain_agent_provider_proto_depIdxs = []int32{
-	89, // 0: peers_touch.model.agent.v1.ModelCapabilityConfig.flags:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig.FlagsEntry
-	90, // 1: peers_touch.model.agent.v1.ProviderRuntimeConfig.environment:type_name -> peers_touch.model.agent.v1.ProviderRuntimeConfig.EnvironmentEntry
-	6,  // 2: peers_touch.model.agent.v1.NativeAccount.files:type_name -> peers_touch.model.agent.v1.NativeAccountFile
-	4,  // 3: peers_touch.model.agent.v1.ProviderModelInfo.capabilities:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig
-	0,  // 4: peers_touch.model.agent.v1.ProviderResourceOwner.scope:type_name -> peers_touch.model.agent.v1.ProviderResourceScope
-	11, // 5: peers_touch.model.agent.v1.ProviderAccess.grants:type_name -> peers_touch.model.agent.v1.ProviderAccessGrant
-	14, // 6: peers_touch.model.agent.v1.ProviderPolicy.ai_user_access:type_name -> peers_touch.model.agent.v1.AIUserAccess
-	13, // 7: peers_touch.model.agent.v1.GetProviderPolicyResponse.policy:type_name -> peers_touch.model.agent.v1.ProviderPolicy
-	14, // 8: peers_touch.model.agent.v1.SetProviderPolicyRequest.ai_user_access:type_name -> peers_touch.model.agent.v1.AIUserAccess
-	13, // 9: peers_touch.model.agent.v1.SetProviderPolicyResponse.policy:type_name -> peers_touch.model.agent.v1.ProviderPolicy
-	12, // 10: peers_touch.model.agent.v1.GetProviderAccessResponse.access:type_name -> peers_touch.model.agent.v1.ProviderAccess
-	11, // 11: peers_touch.model.agent.v1.SetProviderAccessRequest.grants:type_name -> peers_touch.model.agent.v1.ProviderAccessGrant
-	12, // 12: peers_touch.model.agent.v1.SetProviderAccessResponse.access:type_name -> peers_touch.model.agent.v1.ProviderAccess
-	9,  // 13: peers_touch.model.agent.v1.AgentProviderInfo.models:type_name -> peers_touch.model.agent.v1.ProviderModelInfo
-	5,  // 14: peers_touch.model.agent.v1.AgentProviderInfo.runtime_config:type_name -> peers_touch.model.agent.v1.ProviderRuntimeConfig
-	5,  // 15: peers_touch.model.agent.v1.AgentProviderInfo.default_runtime_config:type_name -> peers_touch.model.agent.v1.ProviderRuntimeConfig
-	8,  // 16: peers_touch.model.agent.v1.AgentProviderInfo.adapter_capabilities:type_name -> peers_touch.model.agent.v1.ProviderAdapterCapabilities
-	10, // 17: peers_touch.model.agent.v1.AgentProviderInfo.owner:type_name -> peers_touch.model.agent.v1.ProviderResourceOwner
-	91, // 18: peers_touch.model.agent.v1.AgentModelInfo.created_at:type_name -> google.protobuf.Timestamp
-	91, // 19: peers_touch.model.agent.v1.AgentModelInfo.updated_at:type_name -> google.protobuf.Timestamp
-	4,  // 20: peers_touch.model.agent.v1.AgentModelInfo.capabilities:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig
-	10, // 21: peers_touch.model.agent.v1.AgentModelInfo.owner:type_name -> peers_touch.model.agent.v1.ProviderResourceOwner
-	91, // 22: peers_touch.model.agent.v1.VerifyProviderModelResponse.observed_at:type_name -> google.protobuf.Timestamp
-	9,  // 23: peers_touch.model.agent.v1.DiscoverProviderModelsResponse.models:type_name -> peers_touch.model.agent.v1.ProviderModelInfo
-	91, // 24: peers_touch.model.agent.v1.DiscoverProviderModelsResponse.observed_at:type_name -> google.protobuf.Timestamp
-	23, // 25: peers_touch.model.agent.v1.ListProvidersResponse.providers:type_name -> peers_touch.model.agent.v1.AgentProviderInfo
-	39, // 26: peers_touch.model.agent.v1.ListProvidersResponse.cli_profile_defaults:type_name -> peers_touch.model.agent.v1.CLIProfileDefault
-	39, // 27: peers_touch.model.agent.v1.SetCLIProfileDefaultResponse.profile_default:type_name -> peers_touch.model.agent.v1.CLIProfileDefault
-	23, // 28: peers_touch.model.agent.v1.GetProviderResponse.provider:type_name -> peers_touch.model.agent.v1.AgentProviderInfo
-	46, // 29: peers_touch.model.agent.v1.ListAvailableModelsResponse.models:type_name -> peers_touch.model.agent.v1.AvailableModelInfo
-	4,  // 30: peers_touch.model.agent.v1.AvailableModelInfo.capabilities:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig
-	92, // 31: peers_touch.model.agent.v1.AvailableModelInfo.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
-	10, // 32: peers_touch.model.agent.v1.AvailableModelInfo.owner:type_name -> peers_touch.model.agent.v1.ProviderResourceOwner
-	5,  // 33: peers_touch.model.agent.v1.CreateProviderRequest.runtime_config:type_name -> peers_touch.model.agent.v1.ProviderRuntimeConfig
-	23, // 34: peers_touch.model.agent.v1.CreateProviderResponse.provider:type_name -> peers_touch.model.agent.v1.AgentProviderInfo
-	5,  // 35: peers_touch.model.agent.v1.UpdateProviderRequest.runtime_config:type_name -> peers_touch.model.agent.v1.ProviderRuntimeConfig
-	23, // 36: peers_touch.model.agent.v1.UpdateProviderResponse.provider:type_name -> peers_touch.model.agent.v1.AgentProviderInfo
-	28, // 37: peers_touch.model.agent.v1.ListModelsResponse.models:type_name -> peers_touch.model.agent.v1.AgentModelInfo
-	4,  // 38: peers_touch.model.agent.v1.CreateModelRequest.capabilities:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig
-	28, // 39: peers_touch.model.agent.v1.CreateModelResponse.model:type_name -> peers_touch.model.agent.v1.AgentModelInfo
-	4,  // 40: peers_touch.model.agent.v1.UpdateModelRequest.capabilities:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig
-	28, // 41: peers_touch.model.agent.v1.UpdateModelResponse.model:type_name -> peers_touch.model.agent.v1.AgentModelInfo
-	93, // 42: peers_touch.model.agent.v1.SetCredentialRequest.credential:type_name -> peers.provider_plugin.v1.Credential
-	7,  // 43: peers_touch.model.agent.v1.SetCredentialRequest.native_account:type_name -> peers_touch.model.agent.v1.NativeAccount
-	29, // 44: peers_touch.model.agent.v1.SetCredentialResponse.status:type_name -> peers_touch.model.agent.v1.CredentialStatusInfo
-	29, // 45: peers_touch.model.agent.v1.GetCredentialStatusResponse.status:type_name -> peers_touch.model.agent.v1.CredentialStatusInfo
-	30, // 46: peers_touch.model.agent.v1.ResolveCredentialResponse.credential:type_name -> peers_touch.model.agent.v1.CredentialResolveInfo
-	92, // 47: peers_touch.model.agent.v1.RuntimeDefault.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
-	67, // 48: peers_touch.model.agent.v1.GetRuntimeDefaultResponse.runtime_default:type_name -> peers_touch.model.agent.v1.RuntimeDefault
-	92, // 49: peers_touch.model.agent.v1.SetRuntimeDefaultRequest.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
-	67, // 50: peers_touch.model.agent.v1.SetRuntimeDefaultResponse.runtime_default:type_name -> peers_touch.model.agent.v1.RuntimeDefault
-	1,  // 51: peers_touch.model.agent.v1.ProviderPluginVersionInfo.kind:type_name -> peers_touch.model.agent.v1.ProviderPluginKind
-	2,  // 52: peers_touch.model.agent.v1.ProviderPluginVersionInfo.status:type_name -> peers_touch.model.agent.v1.ProviderPluginStatus
-	3,  // 53: peers_touch.model.agent.v1.ProviderPluginVersionInfo.last_error:type_name -> peers_touch.model.agent.v1.ProviderPluginErrorCategory
-	72, // 54: peers_touch.model.agent.v1.ProviderPluginGroup.versions:type_name -> peers_touch.model.agent.v1.ProviderPluginVersionInfo
-	73, // 55: peers_touch.model.agent.v1.ListProviderPluginsResponse.plugins:type_name -> peers_touch.model.agent.v1.ProviderPluginGroup
-	3,  // 56: peers_touch.model.agent.v1.ProviderPluginInstallJob.error:type_name -> peers_touch.model.agent.v1.ProviderPluginErrorCategory
-	78, // 57: peers_touch.model.agent.v1.GetProviderPluginInstallJobResponse.job:type_name -> peers_touch.model.agent.v1.ProviderPluginInstallJob
-	72, // 58: peers_touch.model.agent.v1.ActivateProviderPluginResponse.installation:type_name -> peers_touch.model.agent.v1.ProviderPluginVersionInfo
-	73, // 59: peers_touch.model.agent.v1.DeactivateProviderPluginResponse.group:type_name -> peers_touch.model.agent.v1.ProviderPluginGroup
-	72, // 60: peers_touch.model.agent.v1.RestartProviderPluginResponse.installation:type_name -> peers_touch.model.agent.v1.ProviderPluginVersionInfo
-	61, // [61:61] is the sub-list for method output_type
-	61, // [61:61] is the sub-list for method input_type
-	61, // [61:61] is the sub-list for extension type_name
-	61, // [61:61] is the sub-list for extension extendee
-	0,  // [0:61] is the sub-list for field type_name
+	99,  // 0: peers_touch.model.agent.v1.ModelCapabilityConfig.flags:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig.FlagsEntry
+	100, // 1: peers_touch.model.agent.v1.ProviderRuntimeConfig.environment:type_name -> peers_touch.model.agent.v1.ProviderRuntimeConfig.EnvironmentEntry
+	7,   // 2: peers_touch.model.agent.v1.NativeAccount.files:type_name -> peers_touch.model.agent.v1.NativeAccountFile
+	5,   // 3: peers_touch.model.agent.v1.ProviderModelInfo.capabilities:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig
+	0,   // 4: peers_touch.model.agent.v1.ProviderResourceOwner.scope:type_name -> peers_touch.model.agent.v1.ProviderResourceScope
+	12,  // 5: peers_touch.model.agent.v1.ProviderAccess.grants:type_name -> peers_touch.model.agent.v1.ProviderAccessGrant
+	15,  // 6: peers_touch.model.agent.v1.ProviderPolicy.ai_user_access:type_name -> peers_touch.model.agent.v1.AIUserAccess
+	14,  // 7: peers_touch.model.agent.v1.GetProviderPolicyResponse.policy:type_name -> peers_touch.model.agent.v1.ProviderPolicy
+	15,  // 8: peers_touch.model.agent.v1.SetProviderPolicyRequest.ai_user_access:type_name -> peers_touch.model.agent.v1.AIUserAccess
+	14,  // 9: peers_touch.model.agent.v1.SetProviderPolicyResponse.policy:type_name -> peers_touch.model.agent.v1.ProviderPolicy
+	13,  // 10: peers_touch.model.agent.v1.GetProviderAccessResponse.access:type_name -> peers_touch.model.agent.v1.ProviderAccess
+	12,  // 11: peers_touch.model.agent.v1.SetProviderAccessRequest.grants:type_name -> peers_touch.model.agent.v1.ProviderAccessGrant
+	13,  // 12: peers_touch.model.agent.v1.SetProviderAccessResponse.access:type_name -> peers_touch.model.agent.v1.ProviderAccess
+	10,  // 13: peers_touch.model.agent.v1.AgentProviderInfo.models:type_name -> peers_touch.model.agent.v1.ProviderModelInfo
+	6,   // 14: peers_touch.model.agent.v1.AgentProviderInfo.runtime_config:type_name -> peers_touch.model.agent.v1.ProviderRuntimeConfig
+	6,   // 15: peers_touch.model.agent.v1.AgentProviderInfo.default_runtime_config:type_name -> peers_touch.model.agent.v1.ProviderRuntimeConfig
+	9,   // 16: peers_touch.model.agent.v1.AgentProviderInfo.adapter_capabilities:type_name -> peers_touch.model.agent.v1.ProviderAdapterCapabilities
+	11,  // 17: peers_touch.model.agent.v1.AgentProviderInfo.owner:type_name -> peers_touch.model.agent.v1.ProviderResourceOwner
+	101, // 18: peers_touch.model.agent.v1.AgentModelInfo.created_at:type_name -> google.protobuf.Timestamp
+	101, // 19: peers_touch.model.agent.v1.AgentModelInfo.updated_at:type_name -> google.protobuf.Timestamp
+	5,   // 20: peers_touch.model.agent.v1.AgentModelInfo.capabilities:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig
+	11,  // 21: peers_touch.model.agent.v1.AgentModelInfo.owner:type_name -> peers_touch.model.agent.v1.ProviderResourceOwner
+	101, // 22: peers_touch.model.agent.v1.VerifyProviderModelResponse.observed_at:type_name -> google.protobuf.Timestamp
+	10,  // 23: peers_touch.model.agent.v1.DiscoverProviderModelsResponse.models:type_name -> peers_touch.model.agent.v1.ProviderModelInfo
+	101, // 24: peers_touch.model.agent.v1.DiscoverProviderModelsResponse.observed_at:type_name -> google.protobuf.Timestamp
+	24,  // 25: peers_touch.model.agent.v1.ListProvidersResponse.providers:type_name -> peers_touch.model.agent.v1.AgentProviderInfo
+	40,  // 26: peers_touch.model.agent.v1.ListProvidersResponse.cli_profile_defaults:type_name -> peers_touch.model.agent.v1.CLIProfileDefault
+	40,  // 27: peers_touch.model.agent.v1.SetCLIProfileDefaultResponse.profile_default:type_name -> peers_touch.model.agent.v1.CLIProfileDefault
+	24,  // 28: peers_touch.model.agent.v1.GetProviderResponse.provider:type_name -> peers_touch.model.agent.v1.AgentProviderInfo
+	47,  // 29: peers_touch.model.agent.v1.ListAvailableModelsResponse.models:type_name -> peers_touch.model.agent.v1.AvailableModelInfo
+	5,   // 30: peers_touch.model.agent.v1.AvailableModelInfo.capabilities:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig
+	102, // 31: peers_touch.model.agent.v1.AvailableModelInfo.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	11,  // 32: peers_touch.model.agent.v1.AvailableModelInfo.owner:type_name -> peers_touch.model.agent.v1.ProviderResourceOwner
+	6,   // 33: peers_touch.model.agent.v1.CreateProviderRequest.runtime_config:type_name -> peers_touch.model.agent.v1.ProviderRuntimeConfig
+	24,  // 34: peers_touch.model.agent.v1.CreateProviderResponse.provider:type_name -> peers_touch.model.agent.v1.AgentProviderInfo
+	6,   // 35: peers_touch.model.agent.v1.UpdateProviderRequest.runtime_config:type_name -> peers_touch.model.agent.v1.ProviderRuntimeConfig
+	24,  // 36: peers_touch.model.agent.v1.UpdateProviderResponse.provider:type_name -> peers_touch.model.agent.v1.AgentProviderInfo
+	29,  // 37: peers_touch.model.agent.v1.ListModelsResponse.models:type_name -> peers_touch.model.agent.v1.AgentModelInfo
+	5,   // 38: peers_touch.model.agent.v1.CreateModelRequest.capabilities:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig
+	29,  // 39: peers_touch.model.agent.v1.CreateModelResponse.model:type_name -> peers_touch.model.agent.v1.AgentModelInfo
+	5,   // 40: peers_touch.model.agent.v1.UpdateModelRequest.capabilities:type_name -> peers_touch.model.agent.v1.ModelCapabilityConfig
+	29,  // 41: peers_touch.model.agent.v1.UpdateModelResponse.model:type_name -> peers_touch.model.agent.v1.AgentModelInfo
+	103, // 42: peers_touch.model.agent.v1.SetCredentialRequest.credential:type_name -> peers.provider_plugin.v1.Credential
+	8,   // 43: peers_touch.model.agent.v1.SetCredentialRequest.native_account:type_name -> peers_touch.model.agent.v1.NativeAccount
+	30,  // 44: peers_touch.model.agent.v1.SetCredentialResponse.status:type_name -> peers_touch.model.agent.v1.CredentialStatusInfo
+	30,  // 45: peers_touch.model.agent.v1.GetCredentialStatusResponse.status:type_name -> peers_touch.model.agent.v1.CredentialStatusInfo
+	31,  // 46: peers_touch.model.agent.v1.ResolveCredentialResponse.credential:type_name -> peers_touch.model.agent.v1.CredentialResolveInfo
+	102, // 47: peers_touch.model.agent.v1.RuntimeDefault.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	68,  // 48: peers_touch.model.agent.v1.GetRuntimeDefaultResponse.runtime_default:type_name -> peers_touch.model.agent.v1.RuntimeDefault
+	102, // 49: peers_touch.model.agent.v1.SetRuntimeDefaultRequest.execution_selection:type_name -> peers_touch.model.agent.v1.ExecutionSelection
+	68,  // 50: peers_touch.model.agent.v1.SetRuntimeDefaultResponse.runtime_default:type_name -> peers_touch.model.agent.v1.RuntimeDefault
+	1,   // 51: peers_touch.model.agent.v1.ProviderPluginVersionInfo.kind:type_name -> peers_touch.model.agent.v1.ProviderPluginKind
+	2,   // 52: peers_touch.model.agent.v1.ProviderPluginVersionInfo.status:type_name -> peers_touch.model.agent.v1.ProviderPluginStatus
+	3,   // 53: peers_touch.model.agent.v1.ProviderPluginVersionInfo.last_error:type_name -> peers_touch.model.agent.v1.ProviderPluginErrorCategory
+	4,   // 54: peers_touch.model.agent.v1.ProviderPluginVersionInfo.enrollment_state:type_name -> peers_touch.model.agent.v1.ProviderPluginEnrollmentState
+	73,  // 55: peers_touch.model.agent.v1.ProviderPluginGroup.versions:type_name -> peers_touch.model.agent.v1.ProviderPluginVersionInfo
+	74,  // 56: peers_touch.model.agent.v1.ListProviderPluginsResponse.plugins:type_name -> peers_touch.model.agent.v1.ProviderPluginGroup
+	3,   // 57: peers_touch.model.agent.v1.ProviderPluginInstallJob.error:type_name -> peers_touch.model.agent.v1.ProviderPluginErrorCategory
+	79,  // 58: peers_touch.model.agent.v1.GetProviderPluginInstallJobResponse.job:type_name -> peers_touch.model.agent.v1.ProviderPluginInstallJob
+	73,  // 59: peers_touch.model.agent.v1.ActivateProviderPluginResponse.installation:type_name -> peers_touch.model.agent.v1.ProviderPluginVersionInfo
+	74,  // 60: peers_touch.model.agent.v1.DeactivateProviderPluginResponse.group:type_name -> peers_touch.model.agent.v1.ProviderPluginGroup
+	73,  // 61: peers_touch.model.agent.v1.RestartProviderPluginResponse.installation:type_name -> peers_touch.model.agent.v1.ProviderPluginVersionInfo
+	90,  // 62: peers_touch.model.agent.v1.IssueProviderPluginEnrollmentTokenResponse.token:type_name -> peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfo
+	90,  // 63: peers_touch.model.agent.v1.RotateProviderPluginEnrollmentTokenResponse.token:type_name -> peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfo
+	90,  // 64: peers_touch.model.agent.v1.RotateProviderPluginEnrollmentTokenResponse.previous:type_name -> peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfo
+	90,  // 65: peers_touch.model.agent.v1.ListProviderPluginEnrollmentTokensResponse.tokens:type_name -> peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfo
+	90,  // 66: peers_touch.model.agent.v1.RevokeProviderPluginEnrollmentTokenResponse.token:type_name -> peers_touch.model.agent.v1.ProviderPluginEnrollmentTokenInfo
+	67,  // [67:67] is the sub-list for method output_type
+	67,  // [67:67] is the sub-list for method input_type
+	67,  // [67:67] is the sub-list for extension type_name
+	67,  // [67:67] is the sub-list for extension extendee
+	0,   // [0:67] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_provider_proto_init() }
@@ -6078,8 +6817,8 @@ func file_domain_agent_provider_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_agent_provider_proto_rawDesc), len(file_domain_agent_provider_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   87,
+			NumEnums:      5,
+			NumMessages:   96,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

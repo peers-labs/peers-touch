@@ -129,8 +129,8 @@ func TestProviderPluginHandlersRequireAdminAndDelegate(t *testing.T) {
 	port := &pluginPortTest{}
 	h, token := newPluginDashboardHandler(t, port)
 	routes := h.pluginHandlers()
-	if len(routes) != 7 {
-		t.Fatalf("plugin route count = %d, want 7 (6 typed + 1 upload)", len(routes))
+	if len(routes) != 11 {
+		t.Fatalf("plugin route count = %d, want 11 (10 typed + 1 upload)", len(routes))
 	}
 
 	byName := map[string]server.Handler{}

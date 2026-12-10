@@ -20,6 +20,10 @@ type ActivationSpec struct {
 	Version  string
 	ExecPath string
 	Args     []string
+	// PPL-D11 managed enrollment. Token is the unsealed plaintext injected
+	// via PEERS_PLUGIN_ENROLLMENT_TOKEN; EnrollmentRequired fences registration.
+	Token              string
+	EnrollmentRequired bool
 }
 
 // Handle is the running plugin process projection owned by the Manager.
@@ -54,6 +58,10 @@ type ControlPort interface {
 	Deactivate(ctx context.Context, req *model.DeactivateProviderPluginRequest) (*model.DeactivateProviderPluginResponse, error)
 	Restart(ctx context.Context, req *model.RestartProviderPluginRequest) (*model.RestartProviderPluginResponse, error)
 	Uninstall(ctx context.Context, req *model.UninstallProviderPluginRequest) (*model.UninstallProviderPluginResponse, error)
+	IssueEnrollmentToken(ctx context.Context, req *model.IssueProviderPluginEnrollmentTokenRequest) (*model.IssueProviderPluginEnrollmentTokenResponse, error)
+	RotateEnrollmentToken(ctx context.Context, req *model.RotateProviderPluginEnrollmentTokenRequest) (*model.RotateProviderPluginEnrollmentTokenResponse, error)
+	ListEnrollmentTokens(ctx context.Context, req *model.ListProviderPluginEnrollmentTokensRequest) (*model.ListProviderPluginEnrollmentTokensResponse, error)
+	RevokeEnrollmentToken(ctx context.Context, req *model.RevokeProviderPluginEnrollmentTokenRequest) (*model.RevokeProviderPluginEnrollmentTokenResponse, error)
 }
 
 // ErrTopologyUnsupported is returned in multi-replica cluster mode where the

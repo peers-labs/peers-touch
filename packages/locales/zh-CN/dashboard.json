@@ -247,5 +247,65 @@
         "staged": "已暂存"
       }
     }
+  },
+  "providerPlugin": {
+    "enrollment": {
+      "title": "准入令牌",
+      "toggle": "准入",
+      "hint": "令牌用于授权插件世代完成启动准入。受管 Station 会自动注入 active 令牌；仅在独立启动或脚本引导时需要签发或轮换。",
+      "legacyCount": "{{count}} 个在线世代仍使用 legacy 准入——请升级到要求 enrollment 的插件版本。",
+      "legacyHint": "该世代不使用准入令牌。升级到要求 enrollment 的插件包以完成收敛。",
+      "badgeLegacy": "Legacy 准入",
+      "badgeRequired": "要求准入",
+      "state": {
+        "PROVIDER_PLUGIN_ENROLLMENT_STATE_UNSPECIFIED": "未知",
+        "PROVIDER_PLUGIN_ENROLLMENT_LEGACY": "Legacy",
+        "PROVIDER_PLUGIN_ENROLLMENT_PENDING": "待准入",
+        "PROVIDER_PLUGIN_ENROLLMENT_ENROLLED": "已准入",
+        "PROVIDER_PLUGIN_ENROLLMENT_REVOKED": "已吊销"
+      },
+      "tokenStatus": {
+        "active": "有效",
+        "rotated": "已轮换（宽限期）",
+        "revoked": "已吊销"
+      },
+      "columns": {
+        "created": "创建时间",
+        "lastUsed": "最后使用",
+        "graceUntil": "宽限截止",
+        "revokedAt": "吊销时间"
+      },
+      "notSet": "—",
+      "neverUsed": "从未使用",
+      "expired": "宽限已过期",
+      "issue": "签发令牌",
+      "rotate": "轮换",
+      "revoke": "吊销",
+      "revokeAll": "吊销该世代",
+      "refresh": "刷新",
+      "empty": "该世代尚未签发准入令牌。",
+      "loadFailed": "加载准入令牌失败。",
+      "actionFailed": "准入操作失败，请重试。",
+      "issueConflict": "该世代已存在 active 令牌。请改用轮换以获取新的明文令牌。",
+      "rotateInstead": "改为轮换",
+      "issueDisabledActive": "已存在 active 令牌，请使用轮换更换。",
+      "revokeTokenConfirm": "吊销令牌 {{id}}？使用该令牌的新准入将被拒绝，并停止其运行中的插件实例。",
+      "revokeAllConfirm": "吊销 {{target}} 的所有 active 与宽限期令牌？该世代所有运行中的插件实例都将被停止。",
+      "revealTitle": "新准入令牌",
+      "revealWarning": "请立即复制。明文仅展示一次，关闭弹窗后将无法再次查看。",
+      "revealRotateNote": "轮换后的令牌在下次启动或监督重启时生效；若插件已在运行，请立即重启。",
+      "copy": "复制",
+      "copied": "已复制",
+      "copyFailed": "复制失败，请手动选择令牌文本复制。",
+      "close": "关闭",
+      "reason": {
+        "invalid": "准入令牌无效被拒绝。请签发或轮换令牌后重启插件。",
+        "revoked": "准入令牌已被吊销。请轮换令牌后重启插件以重新准入。",
+        "timeout": "插件启动时准入超时。请检查插件后重启；如令牌可能泄露，请轮换。",
+        "unsupported": "当前插件包不支持 enrollment 准入。请升级到支持准入的插件包。",
+        "unavailable": "准入密钥库（KEK）不可用。请检查 Station 密钥配置后重试。",
+        "unknown": "准入失败。请检查插件与 Station 日志后重启插件。"
+      }
+    }
   }
 }

@@ -36,6 +36,22 @@ func pluginEndpoint[Q, R any](h *dashboardHandler,
 		if errors.Is(err, providerplugin.ErrTopologyUnsupported) {
 			return nil, server.NewHandlerError(http.StatusConflict, err.Error())
 		}
+		if errors.Is(err, providerplugin.ErrEnrollmentAmbiguous) {
+			return nil, server.NewHandlerError(http.StatusConflict, err.Error())
+		}
+		var enrollmentErr *providerplugin.EnrollmentError
+		if errors.As(err, &enrollmentErr) {
+			switch enrollmentErr.Kind {
+			case providerplugin.EnrollmentInvalid:
+				return nil, server.NewHandlerError(http.StatusConflict, enrollmentErr.Error())
+			case providerplugin.EnrollmentUnsupported:
+				return nil, server.NewHandlerError(http.StatusBadRequest, enrollmentErr.Error())
+			case providerplugin.EnrollmentUnavailable:
+				return nil, server.NewHandlerError(http.StatusServiceUnavailable, enrollmentErr.Error())
+			default:
+				return nil, server.NewHandlerError(http.StatusConflict, enrollmentErr.Error())
+			}
+		}
 		var validation *providerplugin.ValidationError
 		var archive *providerplugin.ArchiveError
 		if errors.As(err, &validation) || errors.As(err, &archive) {
@@ -77,6 +93,22 @@ func (h *dashboardHandler) pluginHandlers() []server.Handler {
 		server.NewTypedHandler("dashboard-ai-provider-plugin-uninstall", "/dashboard/api/ai/provider-plugin/uninstall", server.POST,
 			pluginEndpoint(h, func(ctx context.Context, port providerplugin.ControlPort, req *model.UninstallProviderPluginRequest) (*model.UninstallProviderPluginResponse, error) {
 				return port.Uninstall(ctx, req)
+			}), auth),
+		server.NewTypedHandler("dashboard-ai-provider-plugin-enrollment-issue", "/dashboard/api/ai/provider-plugin/enrollment/issue", server.POST,
+			pluginEndpoint(h, func(ctx context.Context, _ providerplugin.ControlPort, req *model.IssueProviderPluginEnrollmentTokenRequest) (*model.IssueProviderPluginEnrollmentTokenResponse, error) {
+				return h.issueEnrollmentToken(ctx, req)
+			}), auth),
+		server.NewTypedHandler("dashboard-ai-provider-plugin-enrollment-rotate", "/dashboard/api/ai/provider-plugin/enrollment/rotate", server.POST,
+			pluginEndpoint(h, func(ctx context.Context, _ providerplugin.ControlPort, req *model.RotateProviderPluginEnrollmentTokenRequest) (*model.RotateProviderPluginEnrollmentTokenResponse, error) {
+				return h.rotateEnrollmentToken(ctx, req)
+			}), auth),
+		server.NewTypedHandler("dashboard-ai-provider-plugin-enrollment-list", "/dashboard/api/ai/provider-plugin/enrollment/list", server.POST,
+			pluginEndpoint(h, func(ctx context.Context, _ providerplugin.ControlPort, req *model.ListProviderPluginEnrollmentTokensRequest) (*model.ListProviderPluginEnrollmentTokensResponse, error) {
+				return h.listEnrollmentTokens(ctx, req)
+			}), auth),
+		server.NewTypedHandler("dashboard-ai-provider-plugin-enrollment-revoke", "/dashboard/api/ai/provider-plugin/enrollment/revoke", server.POST,
+			pluginEndpoint(h, func(ctx context.Context, _ providerplugin.ControlPort, req *model.RevokeProviderPluginEnrollmentTokenRequest) (*model.RevokeProviderPluginEnrollmentTokenResponse, error) {
+				return h.revokeEnrollmentToken(ctx, req)
 			}), auth),
 		// Multipart package upload — raw handler (same rationale as OSS upload):
 		// stream the archive through ParseMultipartForm instead of the JSON codec.

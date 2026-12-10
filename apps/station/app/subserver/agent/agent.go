@@ -164,13 +164,21 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	if err = persistence.MigrateProviderPluginIndexes(rds); err != nil {
 		return fmt.Errorf("migrate provider plugin indexes: %w", err)
 	}
+	if err = persistence.MigrateProviderPluginEnrollmentIndexes(rds); err != nil {
+		return fmt.Errorf("migrate provider plugin enrollment indexes: %w", err)
+	}
+	pluginInstallRepo := persistence.NewProviderPluginInstallationRepository(rds)
+	pluginTokenRepo := persistence.NewProviderPluginEnrollmentTokenRepository(rds)
+	pluginTokenService := providerplugin.NewTokenService(
+		pluginTokenRepo, pluginInstallRepo, service.NewEnrollmentCipher())
 	s.providerPluginManager = providerplugin.NewManager(
-		persistence.NewProviderPluginInstallationRepository(rds),
+		pluginInstallRepo,
 		providerplugin.NewPackageStore(providerPluginDataDir()),
 		providerplugin.NewJobRegistry(0),
-		service.NewPluginActivator(),
+		service.NewPluginActivator(pluginTokenService),
 		providerplugin.TopologyGate{ClusterMode: os.Getenv("PEERS_STATION_CLUSTER_MODE")},
 	)
+	s.providerPluginManager.SetTokenService(pluginTokenService)
 	s.providerPluginManager.Logger = func(format string, args ...any) {
 		logger.Infof(context.Background(), "[provider-plugin] "+format, args...)
 	}

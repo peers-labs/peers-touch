@@ -76,3 +76,21 @@
 - 新增契约测试（要点见 design §8）：包校验/安全、安装作业、身份与能力拒绝回归（含 2026-12-08 旧二进制描述符 fixture）、热切换与回滚、崩溃预算、对账隔离、卸载悬空引用、管理员鉴权矩阵。
 - 功能 Journey（CLOSURE）：在评审 Profile（优先专用非 stable Profile，避免与在跑 acceptance 争用）用 rebase 后的 LLMBox 包完成 安装→list→建连接（`gdpa-cli login -p cn` JWT 作为 `bytecloud_jwt`）→发现→真实对话/流式/工具→重启对账；证据按 Acceptance 流程归档，未跑前声明 UNPROVEN。
 - 本设计文档自身的评审：按架构方法论执行独立 findings-first 评审并修复后，状态才可从 draft 进入 accepted，随后交接 `pt-architecture-execution-methodology` 产出冻结执行计划。
+
+---
+
+## 附：PPL-D11 enrollment token 集成点（proposed，2026-12-09）
+
+详见 [enrollment-token.md](./enrollment-token.md)。
+
+- **proto 归属（M2/R3-M1/R4-M2）**：enroll **线消息** `PluginEnrollRequest/Response` 放入 `model/domain/provider_plugin/provider_plugin.proto`（`peers.provider_plugin.v1`，go_package 指向 `packages/sdk/go/provider/v1`），重新生成；管理面 `Issue/Rotate/List/RevokeProviderPluginEnrollmentToken` 的 request/response、`ProviderPluginEnrollmentTokenInfo`、`ProviderPluginEnrollmentState` 与 `ProviderPluginVersionInfo` 字段 13–16（13 required / 14 enrolled_at / 15 state / 16 `last_error_reason`）放入 `model/domain/agent/provider.proto`（字段号见 enrollment-token.md §5.4）；新增错误码 `PROVIDER_PLUGIN_ERROR_ENROLLMENT = 12`。
+- **manifest 契约（R3-B1/R4-M1）**：`package_manifest.go` 的 `Manifest` 增可选 `Enrollment *EnrollmentManifest{Mode string}`，v3.2 取值仅 `off|required`（缺省 off），lint 校验枚举；**不**改封闭 `capabilities` 白名单与漂移测试。安装时唯一裁决 `enrollment_required = mode=="required"` 落台账 bool；探测期校验运行时确有 `plugin.enroll`，否则 `ENROLLMENT_UNSUPPORTED`。**不引入 EnrollmentPolicy/TCC**（Station 无 TCC 落点），灰度靠 required 包新版本发布。
+- **SDK（`packages/sdk/go/pluginrpc`、`provider/v1`）**：新增 `plugin.enroll` host 反向调用与 `PEERS_PLUGIN_ENROLLMENT_TOKEN` 读取；`Serve` 在业务方法前完成 enroll；对 `-32601` 有限重试；旧插件（mode off）不发送时进入 `legacy_local` 兼容且不等待。
+- **pluginruntime 时序（B2/R3-m2）**：`ProcessConfig` 增初始 `HostHandlers`（首选，`NewPeer` 时注入）或 `BeforeInitialize`，在 `go peer.Serve()` **之前**注册 `plugin.enroll`，从结构上消除竞态；补注册竞态测试。
+- **Enrollment 服务与 DI（N1/N3/R3-m8）**：端口 `EnrollmentVerifier/EnrollmentGateFactory` 定义在 `service/providerplugin` 包，实现在 service/persistence；在装配根 `agent.go:167-173` 注入 `NewPluginActivator(verifier, …)`，避免 `providerplugin→service` 循环（v3.2 无 EnrollmentPolicy）。token 行存 `token_hash` + `token_ciphertext`（`secret.Envelope` JSON，新增 `secret.PurposePluginEnrollment`，AAD 三元组见 §4.5）；spawn/Reconcile 用相同五元组 Open 还原。
+- **Station Manager（`service/providerplugin`、`service/provider_plugin.go`、`providerplugin_activator.go`）**：安装扩为事务，创建世代行 + token 行；**明文不随异步作业返回**（R3-M2），经 `ActivationSpec.Token→ProviderPluginConfig.EnrollmentToken→ProcessConfig.Env` 贯穿。每世代一次性 `EnrollmentGate`；gate 等待位于 `LoadProviderPlugin` 的 Start 后、Describe/注册前并覆盖 runtime 分支，预算与 initialize 对齐；身份+Describe 一致才 ACTIVE。Issue 仅无 active 可用、Rotate 单事务换发；卸载同操作终结 token 且 verifier join 台账状态；deactivate/换版保留 token。吊销联动 `stopHandleLocked`，轮换后需显式 Restart 才对运行进程生效。
+- **审计与错误（R3-M4/M6）**：Issue/Rotate/Revoke 显式 `authSvc.RecordAudit`（不含秘密）；typed `EnrollmentError` 在 `categoryFromError` 最前映射 `enrollment_*` 类别，再映射 code 12 + kind；`last_used_at` 更新。
+- **持久化（`.../agent/infrastructure/persistence`）**：enrollment token 模型/仓储/CAS、019 SQL Up/Down（含 `(installation_id) WHERE status='active'` 部分唯一索引，installation_id 与安装表 uuid/varchar(36) 兼容）、幂等 Go 索引迁移、`AllModels()` 三方一致。
+- **Dashboard（`handler_ai_plugin.go`、`web/src/api/providerPlugins.ts`、`ProviderPluginManager.tsx`、locales）**：Rotate/Issue 同步明文一次（no-store）+复制、元数据列表、吊销、`enrollment_state`/legacy 徽标与计数、错误 kind 文案；重建提交 `web/dist` 与 locale parity。
+- **LLMBox（`peers-plugins/llmbox`）**：升级 SDK（经 go.mod `replace => ../peers-lark/packages/sdk/go`）、读取 env token 并 enroll、manifest 加 `enrollment.mode`、以**新版本号**重打包（不复用 0.1.0 哈希）。Provision 脚本的安装/凭据/授权四步仍用管理员会话；去密码控制面自动化另立 D12。
+- **验收（peers-plugins acceptance）**：扩展 Journey 覆盖 Rotate 明文→ENROLLED→吊销后重启被拒→Rotate→Restart 恢复→卸载拒绝，以及 KEK 重启 unseal 硬门；主仓 Gate/registry 不变，仍由 `agent-provider-llmbox-journey` 注入。

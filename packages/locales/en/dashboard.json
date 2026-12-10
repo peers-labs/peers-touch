@@ -247,5 +247,65 @@
         "staged": "Staged"
       }
     }
+  },
+  "providerPlugin": {
+    "enrollment": {
+      "title": "Enrollment tokens",
+      "toggle": "Enrollment",
+      "hint": "Tokens authorize a plugin generation to complete startup enrollment. The managed Station injects active tokens automatically; issue or rotate a token only for standalone or scripted bootstrap.",
+      "legacyCount": "{{count}} live legacy admission generation(s) — upgrade the plugin package to an enrollment-required version.",
+      "legacyHint": "This generation runs without enrollment tokens. Upgrade to a package that requires enrollment to converge.",
+      "badgeLegacy": "Legacy admission",
+      "badgeRequired": "Enrollment required",
+      "state": {
+        "PROVIDER_PLUGIN_ENROLLMENT_STATE_UNSPECIFIED": "Unknown",
+        "PROVIDER_PLUGIN_ENROLLMENT_LEGACY": "Legacy",
+        "PROVIDER_PLUGIN_ENROLLMENT_PENDING": "Pending enrollment",
+        "PROVIDER_PLUGIN_ENROLLMENT_ENROLLED": "Enrolled",
+        "PROVIDER_PLUGIN_ENROLLMENT_REVOKED": "Revoked"
+      },
+      "tokenStatus": {
+        "active": "Active",
+        "rotated": "Rotated (grace)",
+        "revoked": "Revoked"
+      },
+      "columns": {
+        "created": "Created",
+        "lastUsed": "Last used",
+        "graceUntil": "Grace until",
+        "revokedAt": "Revoked at"
+      },
+      "notSet": "—",
+      "neverUsed": "Never",
+      "expired": "Grace expired",
+      "issue": "Issue token",
+      "rotate": "Rotate",
+      "revoke": "Revoke",
+      "revokeAll": "Revoke generation",
+      "refresh": "Refresh",
+      "empty": "No enrollment tokens have been issued for this generation.",
+      "loadFailed": "Failed to load enrollment tokens.",
+      "actionFailed": "Enrollment action failed. Please retry.",
+      "issueConflict": "An active token already exists for this generation. Rotate it instead to obtain a new plaintext token.",
+      "rotateInstead": "Rotate instead",
+      "issueDisabledActive": "An active token exists. Use Rotate to replace it.",
+      "revokeTokenConfirm": "Revoke token {{id}}? New enrollments with this token will be rejected and its running plugin instance will be stopped.",
+      "revokeAllConfirm": "Revoke every active or grace-period token for {{target}}? All running plugin instances of this generation will be stopped.",
+      "revealTitle": "New enrollment token",
+      "revealWarning": "Copy this token now. The plaintext is shown only once and cannot be viewed again after this dialog closes.",
+      "revealRotateNote": "The rotated token takes effect on the next plugin spawn or supervised restart. Restart the plugin now if it is already running.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Copy failed — select the token value and copy it manually.",
+      "close": "Close",
+      "reason": {
+        "invalid": "The enrollment token was rejected as invalid. Issue or rotate a token, then restart the plugin.",
+        "revoked": "The enrollment token was revoked. Rotate a token, then restart the plugin to enroll again.",
+        "timeout": "Enrollment timed out during plugin startup. Check the plugin, then restart it; rotate the token if it may be compromised.",
+        "unsupported": "The installed plugin package does not support enrollment. Upgrade to an enrollment-capable package.",
+        "unavailable": "The enrollment secret store (KEK) is unavailable. Check Station key configuration and retry.",
+        "unknown": "Enrollment failed. Check the plugin and Station logs, then restart the plugin."
+      }
+    }
   }
 }
