@@ -19,7 +19,6 @@ import {
   Button, Checkbox, Dialog, Empty, Flex, Icon, IconButton, Menu, ScrollArea,
   Text, TextField,
 } from '@peers-touch/ui';
-import { compareAgentTaskPlacement } from '@peers-touch/client-chat-core/agent-task-placement';
 import './agent-topic-rail.css';
 
 export interface AgentTopicRailRow {
@@ -32,9 +31,21 @@ export interface AgentTopicRailRow {
 type TopicRecord = AgentTopicRailRow;
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
+export interface AgentTopicPlacement {
+  id: string;
+  sortOrder?: string;
+  createdAt: number;
+}
+
+export type CompareAgentTopicPlacement = (
+  a: AgentTopicPlacement,
+  b: AgentTopicPlacement,
+) => number;
+
 export interface AgentTopicRailProps {
   topicCount: number;
   t: Translate;
+  comparePlacement: CompareAgentTopicPlacement;
   syncingLabel?: string;
   errorLabel?: string;
   onRetry?: () => void;
@@ -95,7 +106,8 @@ function groupByDate(topics: readonly TopicRecord[], t: Translate): DateGroup[] 
 
 export function AgentTopicRail({
   topicCount, topics, selectedTopicId, collapsed, fullWidth = false, onToggle,
-  onSelect, onNewTopic, onRename, onPin, onDelete, t, syncingLabel, errorLabel, onRetry,
+  onSelect, onNewTopic, onRename, onPin, onDelete, t, comparePlacement,
+  syncingLabel, errorLabel, onRetry,
 }: AgentTopicRailProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -116,11 +128,11 @@ export function AgentTopicRail({
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     return [...(q ? topics.filter(item => item.title.toLocaleLowerCase().includes(q)) : topics)]
-      .sort((a, b) => compareAgentTaskPlacement(
+      .sort((a, b) => comparePlacement(
         { id: a.id, sortOrder: a.sortOrder, createdAt: Date.parse(a.createdAt) || 0 },
         { id: b.id, sortOrder: b.sortOrder, createdAt: Date.parse(b.createdAt) || 0 },
       ));
-  }, [topics, query]);
+  }, [topics, query, comparePlacement]);
 
   const pinned = filtered.filter(item => item.pinned);
   const groups = useMemo(

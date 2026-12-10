@@ -1,4 +1,5 @@
 import { AgentTopicRail } from '@peers-touch/ui-composite';
+import { compareAgentTaskPlacement } from '@peers-touch/client-chat-core/agent-task-placement';
 import { useTranslation } from 'react-i18next';
 import { resolveI18nValue } from '../i18n';
 import { openAgentChatSession } from '../services/openAgentChatSession';
@@ -86,6 +87,7 @@ export function AgentSidebar({ onNavigateChat }: { onNavigateChat?: () => void }
     }))}
     selectedTopicId={currentSessionKey}
     collapsed={false} fullWidth
+    comparePlacement={compareAgentTaskPlacement}
     syncingLabel={loading ? t('agent.sidebar.topicSyncing') : undefined}
     errorLabel={loadError ? `${t('agent.sidebar.topicLoadFailed')} · ${t('agent.sidebar.retryTopicLoad')}` : undefined}
     onRetry={() => {

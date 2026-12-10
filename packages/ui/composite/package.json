@@ -32,7 +32,6 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@peers-touch/client-chat-core": "workspace:*",
     "@peers-touch/ui": "workspace:*"
   },
   "peerDependencies": {

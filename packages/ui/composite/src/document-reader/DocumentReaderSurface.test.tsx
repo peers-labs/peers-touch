@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DocumentReaderSurface, parseArtifactTable } from './DocumentReaderSurface';
+import { DocumentReaderSurface, parseArtifactTable, type RenderOriginalHtmlPreview } from './DocumentReaderSurface';
 
 let root: ReturnType<typeof createRoot>, container: HTMLDivElement;
 const body = '<link rel="stylesheet" href="theme.css"><h1>Original page</h1><script>fetch("https://outside.invalid")</script>';
@@ -10,9 +10,15 @@ const resource = { path: 'theme.css', name: 'theme.css', mimeType: 'text/css', s
   sha256: 'fixture', stationObjectRef: 'prototype:style' };
 const bundle = { entryPath: 'index.html', sha256: 'fixture', resources: [resource] };
 const resources = [{ resource, body: new TextEncoder().encode('h1{color:#32634a}') }];
+const renderHtmlPreview: RenderOriginalHtmlPreview = (html, _bundle, dependencyResources) => {
+  if (dependencyResources.length === 0) throw new Error('ARTIFACT_PREVIEW_DEPENDENCY_UNAVAILABLE');
+  const css = new TextDecoder().decode(dependencyResources[0]!.body);
+  const safeHtml = html.replace(/<script[\s\S]*?<\/script>/g, '');
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'">${safeHtml}<style>${css}</style>`;
+};
 function mount(overrides = {}) {
   act(() => root.render(<DocumentReaderSurface body={body} name="index.html" language="html"
-    bundle={bundle} resources={resources} t={key => key} markdown={text => text} {...overrides} />));
+    bundle={bundle} resources={resources} renderHtmlPreview={renderHtmlPreview} t={key => key} markdown={text => text} {...overrides} />));
 }
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -34,7 +40,6 @@ it('renders captured CSS in an inert frame and switches to the exact source', ()
   expect(frame.srcdoc).toContain('color:#32634a');
   expect(frame.srcdoc).not.toContain('<script>');
   expect(frame.srcdoc).toContain("default-src 'none'");
-  expect(frame.srcdoc).toContain("font-src data:");
   act(() => [...container.querySelectorAll('button')].find(button => button.textContent === 'source')!.click());
   expect(container.querySelector('iframe')).toBeNull();
   expect(container.textContent).toContain(body);

@@ -7,7 +7,13 @@
  */
 
 export type { CompositeTranslate } from './i18n';
-export { AgentTopicRail, type AgentTopicRailProps, type AgentTopicRailRow } from './agent/AgentTopicRail';
+export {
+  AgentTopicRail,
+  type AgentTopicRailProps,
+  type AgentTopicRailRow,
+  type AgentTopicPlacement,
+  type CompareAgentTopicPlacement,
+} from './agent/AgentTopicRail';
 export type { RegionKey, SurfaceHooks } from './hooks';
 export { ConversationList, ConversationRow, ConversationListViewport } from './conversation-list/ConversationList';
 export type { ConversationListProps, ConversationRowProps } from './conversation-list/ConversationList';

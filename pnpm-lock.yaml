@@ -1325,9 +1325,6 @@ importers:
 
   packages/ui/composite:
     dependencies:
-      '@peers-touch/client-chat-core':
-        specifier: workspace:*
-        version: link:../../client-chat-core
       '@peers-touch/ui':
         specifier: workspace:*
         version: link:../web

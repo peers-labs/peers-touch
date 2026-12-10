@@ -2,7 +2,21 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UIProvider } from '@peers-touch/ui';
-import { AgentTopicRail, type AgentTopicRailProps, type AgentTopicRailRow } from './AgentTopicRail';
+import { AgentTopicRail, type AgentTopicRailProps, type AgentTopicRailRow, type CompareAgentTopicPlacement } from './AgentTopicRail';
+
+const comparePlacement: CompareAgentTopicPlacement = (a, b) => {
+  const placement = (value = '') => {
+    const append = value.startsWith('append:');
+    const rank = append ? value.slice(7) : value;
+    if (/^\d+$/.test(rank) && Number.isSafeInteger(Number(rank))) {
+      return { group: append ? 2 : 0, rank: Number(rank) };
+    }
+    return { group: 1, rank: 0 };
+  };
+  const first = placement(a.sortOrder), second = placement(b.sortOrder);
+  return first.group - second.group || first.rank - second.rank
+    || b.createdAt - a.createdAt || a.id.localeCompare(b.id);
+};
 
 const rows: AgentTopicRailRow[] = [
   { id: 'b', title: 'Second', sortOrder: '1', createdAt: '2026-12-07' },
@@ -32,7 +46,7 @@ function render(topics = rows, onDelete: (ids: readonly string[]) => void | Prom
   return act(async () => root.render(<UIProvider><AgentTopicRail topicCount={topics.length} topics={topics}
     selectedTopicId="a" collapsed={false} fullWidth t={key => key} onToggle={() => {}}
     onSelect={() => {}} onNewTopic={() => {}} onRename={() => {}} onPin={() => {}} onDelete={onDelete}
-    {...overrides} /></UIProvider>));
+    comparePlacement={comparePlacement} {...overrides} /></UIProvider>));
 }
 describe('Original complete Conversation order at the shared Desktop rail', () => {
   it('keeps saved order across date boundaries and keeps append after inherited rows', async () => {
