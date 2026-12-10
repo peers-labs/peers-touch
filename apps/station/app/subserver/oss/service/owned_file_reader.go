@@ -36,6 +36,13 @@ func (s *fileService) ownedFileMeta(ctx context.Context, ownerActorID, key strin
 	return meta, storageKey, err
 }
 
+// Metadata consumers use the same live owner/expiry check as byte readers.
+// A backend key alone never authorizes even a metadata read.
+func (s *fileService) GetOwnedFileMeta(ctx context.Context, ownerPTID, key string) (*ossmodel.FileMeta, error) {
+	meta, _, err := s.ownedFileMeta(ctx, ownerPTID, key)
+	return meta, err
+}
+
 func (s *fileService) OpenOwnedFile(ctx context.Context, ownerActorID, key string, maxBytes uint64) (*ossmodel.FileMeta, io.ReadCloser, error) {
 	meta, storageKey, err := s.ownedFileMeta(ctx, ownerActorID, key)
 	if err != nil {

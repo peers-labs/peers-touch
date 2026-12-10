@@ -7,6 +7,11 @@ import {
   toJson,
 } from '@bufbuild/protobuf';
 import { PreviewAgentDeletionResponseSchema } from '../gen/proto/domain/agent/agent_pb';
+import {
+  ConversationCommandSchema, ConversationCommandReceiptSchema, PinConversationRequestSchema,
+} from '../gen/proto/domain/agent/agent_command_pb';
+import type { AgentTurnSourceDelivery } from '@peers-touch/client-chat-core';
+export type { AgentTurnSourceDelivery } from '@peers-touch/client-chat-core';
 import { ExecutionSelectionSchema } from '../gen/proto/domain/agent/execution_selection_pb';
 import type { JsonValue, Message as ProtoMessage } from '@bufbuild/protobuf';
 import type { GenMessage } from '@bufbuild/protobuf/codegenv2';
@@ -1011,6 +1016,7 @@ export interface Session {
   created_at: string;
   updated_at: string;
   pinned?: boolean;
+  sort_order?: string;
   favorite?: boolean;
 }
 
@@ -1069,6 +1075,8 @@ export interface AgentChatConfig {
 
 export interface Agent {
   id: string;
+  builtinKey?: string;
+  coreRevision?: string;
   name: string;
   title: string;
   description: string;
@@ -2004,6 +2012,13 @@ export interface CronJob {
   timeoutSec: number;
   deleteAfterRun: boolean;
   conversationId: string;
+  origin?: 'agent' | 'manual';
+  executionLocation?: {
+    kind: number;
+    deviceId: string;
+    sandboxRef: string;
+    resourceIntegrityHash: string;
+  } | null;
   nextRunAt: string;
   lastRunAt: string;
   lastStatus: string;
@@ -2032,6 +2047,10 @@ export interface CronJobCreate {
   };
   deleteAfterRun?: boolean;
   enabled?: boolean;
+  idempotencyKey?: string;
+  conversationMode?: 'attach_existing' | 'dedicated';
+  targetConversationId?: string;
+  clientCapabilitySessionId?: string;
 }
 
 // ── Model Service types ──
@@ -2075,7 +2094,10 @@ export interface CronRun {
   trigger: string;
   startedAt: string;
   endedAt: string;
-  status: string; // 'ok' | 'error' | 'running'
+  scheduledFor: string;
+  createdAt: string;
+  pendingReason: string;
+  status: string; // 'ok' | 'error' | 'running' | 'pending'
   error: string;
   output: string;
   durationMs: number;
@@ -6407,11 +6429,11 @@ export const api = {
       { stream_id: streamId },
     ),
 
-  startAgentEventStream: (agentId: string, streamId: string) =>
+  startAgentEventStream: (agentId: string, streamId: string, directory = false) =>
     invokeRustDataFromStatus<
-      { agent_id: string; stream_id: string },
+      { agent_id: string; stream_id: string; directory: boolean },
       { stream_id: string }
-    >('agent_events_subscribe', { agent_id: agentId, stream_id: streamId }),
+    >('agent_events_subscribe', { agent_id: agentId, stream_id: streamId, directory }),
 
   cancelAgentEventStream: (streamId: string) =>
     invokeRustDataFromStatus<{ stream_id: string }, { stream_id: string }>(
@@ -7618,6 +7640,27 @@ export const api = {
       'agent_conversation_update',
       input,
     ).then((r) => r.conversation),
+
+  pinAgentConversation: async (conversationId: string, expectedVersion: number, pinned: boolean) => {
+    if (!conversationId || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      throw new Error('search.error.resourceUnavailable');
+    }
+    const request = create(ConversationCommandSchema, {
+      idempotencyKey: crypto.randomUUID(),
+      request: { case: 'pin', value: create(PinConversationRequestSchema, {
+        conversationId, expectedVersion: BigInt(expectedVersion), pinned,
+      }) },
+    });
+    const receipt = await invokeRustProtoRequest('agent_conversation_placement',
+      ConversationCommandSchema, ConversationCommandReceiptSchema, request);
+    const conversation = receipt.conversations[0];
+    if (receipt.conversations.length !== 1 || conversation.conversationId !== conversationId
+      || conversation.version !== BigInt(expectedVersion) + 1n || conversation.status === 'deleted'
+      || conversation.meta.pinned !== String(pinned)) {
+      throw new Error('search.error.resourceUnavailable');
+    }
+    return agentConversationFromProto(conversation);
+  },
 
   archiveAgentConversation: (conversationId: string, expectedVersion: number, permanent?: boolean) =>
     invokeRustDataFromStatus<AgentConversationArchiveInput, { ok: boolean }>(
@@ -9470,6 +9513,7 @@ export interface NativeNotificationShowInput {
   target?: string;
   groupKey?: string;
   playSound?: boolean;
+  activateWindow?: boolean;
 }
 
 export interface NativeNotificationShowResult {
@@ -9511,20 +9555,6 @@ export interface StreamEvent {
   data: Record<string, unknown>;
   ptid?: string;
   sourceDelivery?: AgentTurnSourceDelivery;
-}
-
-export interface AgentTurnSourceDelivery {
-  transport: 'station-sse';
-  ptid: string;
-  stationPeerId?: string;
-  sessionEpoch?: number;
-  conversationId: string;
-  turnId: string;
-  sequence: number;
-  rawPayload: {
-    eventType: string;
-    data: Record<string, unknown>;
-  };
 }
 
 export interface AgentTurnStreamController extends AbortController {
@@ -10456,6 +10486,7 @@ export function streamAgentEvents(
   agentId: string,
   onEvent: (payload: AgentEventStreamPayload) => void,
   onError: (error: Error) => void,
+  directory = false,
 ): AbortController {
   const controller = new AbortController();
   void (async () => {
@@ -10479,7 +10510,7 @@ export function streamAgentEvents(
           onEvent(payload);
         },
       );
-      const result = await api.startAgentEventStream(agentId, streamId);
+      const result = await api.startAgentEventStream(agentId, streamId, directory);
       if (result.stream_id !== streamId) {
         throw new Error('agent.capabilityEventStreamIdentityMismatch');
       }
@@ -11168,16 +11199,34 @@ export async function browserWorkerInspect(sessionId: string): Promise<BrowserSe
   return invokeRustData<Record<string, unknown>, BrowserSessionMeta>('browser_inspect', { sessionId });
 }
 
-export async function browserWorkerControl(input: {
+export interface BrowserControlScope {
   sessionId: string;
   conversationId: string;
   requestId: string;
   tabId: string;
   expectedLeaseVersion: number;
-  action: 'takeover' | 'return' | 'replace' | 'end';
-  replacementSessionId?: string;
-}): Promise<BrowserSessionMeta> {
-  return invokeRustData<typeof input, BrowserSessionMeta>('browser_control', input);
+}
+
+// Exact control intent. `0` is a valid lease clock; callers must parse clocks
+// strictly and never substitute a truthiness default. Replace carries an
+// independently observed target clock; non-replace actions must not carry one.
+export type BrowserControlInput = BrowserControlScope & (
+  | {
+      action: 'takeover' | 'return' | 'end';
+      replacementSessionId?: never;
+      replacementExpectedLeaseVersion?: never;
+    }
+  | {
+      action: 'replace';
+      replacementSessionId: string;
+      replacementExpectedLeaseVersion: number;
+    }
+);
+
+export async function browserWorkerControl(
+  input: BrowserControlInput,
+): Promise<BrowserSessionMeta> {
+  return invokeRustData<BrowserControlInput, BrowserSessionMeta>('browser_control', input);
 }
 
 export async function browserWorkerRemove(sessionId: string): Promise<boolean> {

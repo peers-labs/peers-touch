@@ -21,6 +21,8 @@ import {
   type MobileMomentsFeedScope,
 } from '../app/navigation';
 import { ChatPage } from '../pages/ChatPage';
+import { AgentPage } from '../pages/AgentPage';
+import { agentSystemBack, useMobileAgentFocusMode } from '../features/agent/agentViewStore';
 import { ContactsPage } from '../pages/ContactsPage';
 import { FindPeoplePage } from '../pages/FindPeoplePage';
 import { MomentsPage } from '../pages/MomentsPage';
@@ -53,18 +55,19 @@ import { mobileAuthScopeKey } from '../features/auth/mobileAuthIdentity';
 
 const SearchPage = lazy(() => import('../pages/SearchPage').then(module => ({ default: module.SearchPage })));
 
-type TabId = 'chat' | 'moments' | 'settings';
+type TabId = 'chat' | 'moments' | 'agent' | 'settings';
 
 const TAB_ICON_MAP: Record<TabId, IconId> = {
   chat: 'message-circle',
   moments: 'sparkles',
+  agent: 'bot',
   settings: 'circle-user',
 };
 
 /** Map navigation descriptor route IDs to local tab IDs. */
 function routeIdToTabId(routeId: string): TabId | null {
   const suffix = routeId.replace('tab:', '');
-  if (suffix === 'chat' || suffix === 'moments' || suffix === 'settings') {
+  if (suffix === 'chat' || suffix === 'moments' || suffix === 'agent' || suffix === 'settings') {
     return suffix;
   }
   return null;
@@ -119,6 +122,7 @@ function renderPage(
     return <FindPeoplePage onBack={onBack} />;
   }
   switch (tabId) {
+    case 'agent': return <AgentPage />;
     case 'chat':
       if (!activeDetail) return <MessagesPage
         activeOverlay={activeOverlay}
@@ -303,6 +307,7 @@ export interface MobileShellProps {
 export function MobileShell(props: MobileShellProps) {
   const { t, language } = useMobileI18n();
   const platform = useMobilePlatform();
+  const agentFocusMode = useMobileAgentFocusMode();
   const authSession = useAuthStore((state) => state.session);
   const identityKey = authSession
     ? `${mobileAuthScopeKey(authSession)}|${authSession.sessionId}`
@@ -454,6 +459,7 @@ export function MobileShell(props: MobileShellProps) {
         state.setMomentsQuery(state.momentsPane, '');
         return;
       }
+      if (state.primaryRouteId === 'tab:agent' && agentSystemBack()) return;
       void platform.systemActions.execute({ kind: 'return_to_system' })
         .catch(() => undefined);
     }).then((release) => {
@@ -469,7 +475,8 @@ export function MobileShell(props: MobileShellProps) {
     };
   }, [closeDetail, platform]);
 
-  const hideTabbar = activeDetail !== null || activeOverlay !== null || momentsImmersive;
+  const hideTabbar = activeDetail !== null || activeOverlay !== null || momentsImmersive
+    || (activeTab === 'agent' && agentFocusMode);
   const swipeTabs = useMemo(() => primaryTabDescriptors.map(descriptor =>
     routeIdToTabId(descriptor.routeId)!,
   ), []);

@@ -3,25 +3,21 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service"
 	coreauth "github.com/peers-labs/peers-touch/station/frame/core/auth"
 	"github.com/peers-labs/peers-touch/station/frame/core/server"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type AgentHandlers struct {
 	agentService *service.AgentService
-	eventBus     domain.EventBus
 }
 
 func NewAgentHandlers(agentService *service.AgentService, eventBus domain.EventBus) *AgentHandlers {
 	agentService.SetEventBus(eventBus)
-	return &AgentHandlers{agentService: agentService, eventBus: eventBus}
+	return &AgentHandlers{agentService: agentService}
 }
 
 func (h *AgentHandlers) HandleListAgents(ctx context.Context, req *model.ListAgentsRequest) (*model.ListAgentsResponse, error) {
@@ -39,7 +35,7 @@ func (h *AgentHandlers) HandleListAgents(ctx context.Context, req *model.ListAge
 		Total:  int32(total),
 	}
 	for i := range agents {
-		resp.Agents = append(resp.Agents, domainAgentToProto(&agents[i]))
+		resp.Agents = append(resp.Agents, service.AgentToProto(&agents[i]))
 	}
 	return resp, nil
 }
@@ -49,7 +45,18 @@ func (h *AgentHandlers) HandleGetAgent(ctx context.Context, req *model.GetAgentR
 	if err != nil {
 		return nil, toHandlerError(err)
 	}
-	return &model.GetAgentResponse{Agent: domainAgentToProto(agent)}, nil
+	return &model.GetAgentResponse{Agent: service.AgentToProto(agent)}, nil
+}
+
+func (h *AgentHandlers) HandleEnsurePersonalAssistant(ctx context.Context, _ *model.EnsurePersonalAssistantRequest) (*model.EnsurePersonalAssistantResponse, error) {
+	agent, created, err := h.agentService.EnsurePersonalAssistant(ctx, subjectActorPTID(ctx))
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	if created {
+		h.agentService.PublishAgentObjectEvent(ctx, domain.EventTypeAgentCreated, agent)
+	}
+	return &model.EnsurePersonalAssistantResponse{Agent: service.AgentToProto(agent), Created: created}, nil
 }
 
 func (h *AgentHandlers) HandleCreateAgent(ctx context.Context, req *model.CreateAgentRequest) (*model.CreateAgentResponse, error) {
@@ -70,8 +77,23 @@ func (h *AgentHandlers) HandleCreateAgent(ctx context.Context, req *model.Create
 	if err != nil {
 		return nil, toHandlerError(err)
 	}
-	h.publishAgentEvent(ctx, domain.EventTypeAgentCreated, agent)
-	return &model.CreateAgentResponse{Agent: domainAgentToProto(agent)}, nil
+	return &model.CreateAgentResponse{Agent: service.AgentToProto(agent)}, nil
+}
+
+func (h *AgentHandlers) HandleCreateAgentCommand(ctx context.Context, req *model.AgentCreationCommand) (*model.CreateAgentResponse, error) {
+	result, err := h.agentService.CreateAgentCommand(ctx, subjectActorPTID(ctx), req)
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	return result, nil
+}
+
+func (h *AgentHandlers) HandleMutateAgentCommand(ctx context.Context, req *model.AgentMutationCommand) (*model.AgentMutationReceipt, error) {
+	result, err := h.agentService.MutateAgentCommand(ctx, subjectActorPTID(ctx), req)
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	return result, nil
 }
 
 func (h *AgentHandlers) HandleCreateAgentRaw(ctx context.Context, req server.Request, resp server.Response) error {
@@ -135,7 +157,6 @@ func (h *AgentHandlers) HandleCreateAgentRaw(ctx context.Context, req server.Req
 		_ = json.NewEncoder(resp).Encode(map[string]interface{}{"error": err.Error()})
 		return nil
 	}
-	h.publishAgentEvent(ctx, domain.EventTypeAgentCreated, agent)
 	_ = json.NewEncoder(resp).Encode(map[string]interface{}{"agent": domainAgentToMap(agent)})
 	return nil
 }
@@ -157,6 +178,8 @@ func domainAgentToMap(agent *domain.Agent) map[string]interface{} {
 		"owner_actor_ptid":    agent.OwnerActorPTID,
 		"identity_prompt":     agent.IdentityPrompt,
 		"agent_config_prompt": agent.AgentConfigPrompt,
+		"builtin_key":         agent.BuiltinKey,
+		"core_revision":       agent.CoreRevision,
 		"config_json":         agent.ConfigJSON,
 		"version":             agent.Version,
 		"created_at":          agent.CreatedAt,
@@ -184,8 +207,8 @@ func (h *AgentHandlers) HandleUpdateAgent(ctx context.Context, req *model.Update
 	if err != nil {
 		return nil, toHandlerError(err)
 	}
-	h.publishAgentEvent(ctx, domain.EventTypeAgentUpdated, agent)
-	return &model.UpdateAgentResponse{Agent: domainAgentToProto(agent)}, nil
+	h.agentService.PublishAgentObjectEvent(ctx, domain.EventTypeAgentUpdated, agent)
+	return &model.UpdateAgentResponse{Agent: service.AgentToProto(agent)}, nil
 }
 
 func (h *AgentHandlers) HandlePreviewAgentDeletion(ctx context.Context, req *model.PreviewAgentDeletionRequest) (*model.PreviewAgentDeletionResponse, error) {
@@ -200,25 +223,7 @@ func (h *AgentHandlers) HandleDeleteAgent(ctx context.Context, req *model.Delete
 	if err := h.agentService.DeleteAgent(ctx, subjectActorPTID(ctx), req.GetAgentId(), req.GetExpectedScopeHash()); err != nil {
 		return nil, toHandlerError(err)
 	}
-	h.publishAgentEvent(ctx, domain.EventTypeAgentDeleted, &domain.Agent{AgentID: req.GetAgentId(), OwnerActorPTID: subjectActorPTID(ctx)})
 	return &model.DeleteAgentResponse{Success: true}, nil
-}
-
-func (h *AgentHandlers) publishAgentEvent(ctx context.Context, eventType domain.EventType, agent *domain.Agent) {
-	if h.eventBus == nil || agent == nil {
-		return
-	}
-	_ = h.eventBus.Publish(ctx, domain.DomainEvent{
-		EventID:    fmt.Sprintf("evt-%d", time.Now().UnixNano()),
-		EventType:  string(eventType),
-		OccurredAt: time.Now(),
-		ActorPTID:  agent.OwnerActorPTID,
-		AgentID:    agent.AgentID,
-		Payload:    domainAgentToProto(agent),
-		Metadata: map[string]string{
-			"agent_id": agent.AgentID,
-		},
-	})
 }
 
 func subjectActorPTID(ctx context.Context) string {
@@ -239,35 +244,4 @@ func protoAgentVisibilityToDomain(visibility model.AgentVisibility) domain.Agent
 		return domain.AgentVisibilityWorkspace
 	}
 	return domain.AgentVisibilityPrivate
-}
-
-func domainAgentVisibilityToProto(visibility domain.AgentVisibility) model.AgentVisibility {
-	if visibility == domain.AgentVisibilityWorkspace {
-		return model.AgentVisibility_AGENT_VISIBILITY_WORKSPACE
-	}
-	return model.AgentVisibility_AGENT_VISIBILITY_PRIVATE
-}
-
-func domainAgentToProto(agent *domain.Agent) *model.Agent {
-	if agent == nil {
-		return nil
-	}
-	return &model.Agent{
-		AgentId:           agent.AgentID,
-		Name:              agent.Name,
-		Title:             agent.Title,
-		Description:       agent.Description,
-		ProviderId:        agent.ProviderID,
-		ModelName:         agent.ModelName,
-		Effort:            agent.Effort,
-		ThinkingMode:      string(agent.ThinkingMode),
-		Visibility:        domainAgentVisibilityToProto(agent.Visibility),
-		OwnerActorPtid:    agent.OwnerActorPTID,
-		IdentityPrompt:    agent.IdentityPrompt,
-		AgentConfigPrompt: agent.AgentConfigPrompt,
-		ConfigJson:        agent.ConfigJSON,
-		Version:           agent.Version,
-		CreatedAt:         timestamppb.New(agent.CreatedAt),
-		UpdatedAt:         timestamppb.New(agent.UpdatedAt),
-	}
 }

@@ -60,13 +60,21 @@ func (h *ScheduledJobHandlers) HandleListScheduledJobs(
 	ctx context.Context,
 	req *model.ListScheduledJobsRequest,
 ) (*model.ListScheduledJobsResponse, error) {
-	jobs, err := h.scheduledJobs.ListScheduledJobs(
-		ctx, subjectActorID(ctx), req.GetAgentId(), req.GetIncludePaused(),
-	)
+	response, err := h.scheduledJobs.ListScheduledJobs(ctx, subjectActorID(ctx), req)
 	if err != nil {
 		return nil, toHandlerError(err)
 	}
-	return &model.ListScheduledJobsResponse{Jobs: jobs}, nil
+	return response, nil
+}
+
+func (h *ScheduledJobHandlers) HandleGetScheduledJob(
+	ctx context.Context, req *model.GetScheduledJobRequest,
+) (*model.GetScheduledJobResponse, error) {
+	job, err := h.scheduledJobs.GetScheduledJob(ctx, subjectActorID(ctx), req.GetJobId())
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	return &model.GetScheduledJobResponse{Job: job}, nil
 }
 
 func (h *ScheduledJobHandlers) HandleToggleScheduledJob(
@@ -106,11 +114,9 @@ func (h *ScheduledJobHandlers) HandleListScheduledJobRuns(
 	if req.GetJobId() == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400, "job_id is required", nil))
 	}
-	runs, err := h.scheduledJobs.ListScheduledJobRuns(
-		ctx, subjectActorID(ctx), req.GetJobId(), int(req.GetLimit()),
-	)
+	response, err := h.scheduledJobs.ListScheduledJobRuns(ctx, subjectActorID(ctx), req)
 	if err != nil {
 		return nil, toHandlerError(err)
 	}
-	return &model.ListScheduledJobRunsResponse{Runs: runs}, nil
+	return response, nil
 }

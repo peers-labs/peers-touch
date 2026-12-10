@@ -1,5 +1,5 @@
-use super::fenced_executor::{CapabilityContract, CapabilityExecutor};
-use super::resource_registry::LocalResource;
+use client_capability_core::fenced_executor::{CapabilityContract, CapabilityExecutor};
+use client_capability_core::resource_registry::LocalResource;
 use crate::application::browser::AgentBrowserBridge;
 use crate::application::skills_market::managed_package;
 use crate::application::{mcp, oauth2, plugins, tools};
@@ -150,6 +150,14 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
         self.contracts.get(capability_id).cloned()
     }
 
+    fn result_failure(
+        &self, request: &ClientCapabilityRequest, result: &[u8],
+    ) -> Option<crate::model::agent::ToolExecutionFailure> {
+        tools::result_failure::builtin_result_failure(
+            result, &request.tool_name, &request.tool_call_id,
+        )
+    }
+
     fn execute(
         &self,
         request: &ClientCapabilityRequest,
@@ -172,7 +180,7 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
         resources: &[LocalResource],
         external_idempotency_key: Option<&str>,
         record_side_effect_start: &mut dyn FnMut() -> Result<(), String>,
-        control: Option<Arc<tools::shell_process::ExecutionControl>>,
+        control: Option<Arc<client_capability_core::control::ExecutionControl>>,
     ) -> Result<Vec<u8>, String> {
         self.execution_attempts.fetch_add(1, Ordering::SeqCst);
         let arguments: Value = serde_json::from_slice(&request.bounded_arguments)
@@ -372,7 +380,7 @@ fn execute_mcp_capability(
     allowed_roots: &[String],
     tool_call_id: &str,
     tool_name: &str,
-    control: Option<Arc<tools::shell_process::ExecutionControl>>,
+    control: Option<Arc<client_capability_core::control::ExecutionControl>>,
 ) -> Result<Value, String> {
     let execution = mcp::mcp_execute_capability(
         actor_ptid,

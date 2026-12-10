@@ -909,6 +909,28 @@ typed `CONFLICT` plus the canonical snapshot without writing. An equal-value
 batch returns `UNCHANGED` without incrementing. Missing/zero revision, empty
 batch, unspecified category, or duplicate category is invalid.
 
+#### Table: `notification_preference_mutation_receipts`
+
+The original preference owner retains a command receipt keyed by
+`(actor_ptid, command_key)`, with request SHA-256, exact result bytes and a
+seven-day expiry. The optional `idempotency_key` on the original update request
+enables this contract. Equal identity/input returns the original APPLIED,
+UNCHANGED or CONFLICT result before evaluating the current revision; different
+input conflicts. Receipt and preference CAS commit in the same Notification
+transaction. Failed receipt persistence rolls back the preference change.
+Concurrent commands serialize on the original aggregate revision row.
+Snapshot reads take that same aggregate lock so category values cannot be
+paired with another mutation's revision.
+
+The Agent adapter invokes the registered Notification bridge with a command
+key derived from the approved original ToolCall. Agent retains its own
+prepared-call and resource-owner checks while Notification executes the
+resource transaction. These databases are independent: a later Agent receipt
+failure does not roll back Notification. The original external-idempotency
+recovery reads the saved resource result without applying the change twice.
+This path cannot register push credentials, grant an OS permission or select
+another account.
+
 #### Table: `notification_push_registrations`
 
 | Column | Type | Constraint | Description |

@@ -89,6 +89,7 @@ from tooling.acceptance.gates.agent.workspace_order_journey import run_workspace
 
 
 GATE_BY_JOURNEY = {
+    "scheduler": "agent-scheduler-e2e",
     "chat-profile": "agent-chat-profile-native",
     "chat-models": "agent-chat-models-native",
     "chat-topics": "agent-chat-topics-native",
@@ -136,6 +137,7 @@ RETAINED_DEVICE_JOURNEYS = WORKSPACE_JOURNEYS | {
     "receipt-cold-restart", "turn-direction-boundary",
 } else set())
 DIRECT_DEVELOPMENT_JOURNEYS = WORKSPACE_JOURNEYS | {
+    "scheduler",
     "first-turn", "computer-use", "topic-isolation", "clarification-restore", "mcp-binding-revocation", "rate-limit-retry",
     "context-compaction", "skill-zip-scope", "browser-screenshot-scope", "browser-dock-input", "topic-model-scope",
     "cli-provider",
@@ -1141,7 +1143,6 @@ class AgentNativeJourney:
         if not self.provider_configuration_required and self.journey in {
             "first-turn", "computer-use", "workspace-read", "workspace-diff",
             "workspace-command", "workspace-artifact", "workspace-order",
-
         }:
             from tooling.acceptance.gates.agent.chat_dashboard_session import ChatDashboardSession
 
@@ -5842,6 +5843,14 @@ def run_journey(journey_name: str) -> int:
                 prepare_workspace_artifact_suite(runner)
             if journey_name == "cli-provider":
                 runner.prepare_cli_provider_suite()
+            if journey_name == "scheduler":
+                from tooling.acceptance.gates.agent.scheduled_wake_journey import (
+                    finish_scheduled_wake_suite,
+                    prepare_scheduled_wake_suite,
+                    record_scheduled_wake_client,
+                    run_scheduled_wake,
+                )
+                prepare_scheduled_wake_suite(runner)
             if journey_name == "minimum-usable-chat":
                 runner.step(
                     "seed_native_actor_identity",
@@ -5854,6 +5863,8 @@ def run_journey(journey_name: str) -> int:
                 )
             if journey_name == "workspace-artifact":
                 record_workspace_artifact_client(runner)
+            if journey_name == "scheduler":
+                record_scheduled_wake_client(runner)
             runner.step(
                 "station_transport_health",
                 runner.verify_station_transport_health,
@@ -5871,6 +5882,8 @@ def run_journey(journey_name: str) -> int:
                 runner.run_minimum_usable_chat()
             elif journey_name == "first-turn":
                 runner.run_first_turn()
+            elif journey_name == "scheduler":
+                run_scheduled_wake(runner)
             elif journey_name == "computer-use":
                 from tooling.acceptance.gates.agent.computer_use_journey import run_computer_use
                 run_computer_use(runner)
@@ -5982,6 +5995,14 @@ def run_journey(journey_name: str) -> int:
                         failure = "CLI Suite runtime contract failed: " + "; ".join(
                             row["detail"] for row in suite_runtime["findings"]
                         )
+            if runner is not None and getattr(runner, "scheduled_wake_suite", None) is not None:
+                suite_runtime = finish_scheduled_wake_suite(runner, cleanup)
+                if suite_runtime["result"] != "PASS":
+                    status = "failed"
+                    if not failure:
+                        failure = "Scheduled Suite runtime contract failed: " + "; ".join(
+                            row["detail"] for row in suite_runtime["findings"]
+                        )
 
         attachment_journey = journey_name == "attachment"
         cli_provider_journey = journey_name == "cli-provider"
@@ -6091,6 +6112,12 @@ def run_journey(journey_name: str) -> int:
             bom = ["agent-core-chat-loop"]
             spec = ["tooling/acceptance/features/agent-core-chat-loop.yaml"]
             gate_claim = "U04 shows receipt-backed file changes and preserves native exports."
+        elif journey_name == "scheduler":
+            phase = "Native Scheduled Session Wake"
+            bom = ["agent-scheduler"]
+            spec = ["tooling/acceptance/features/agent-scheduler.yaml",
+                    "docs/architecture/domains/agent/scheduled-session-wake/acceptance-matrix.md"]
+            gate_claim = "Native scheduling approval, same-conversation due execution, focus, original notification and retained history."
         elif journey_name == "workspace-command":
             phase = "Desktop Workspace Command Verification"
             bom = ["agent-core-chat-loop"]

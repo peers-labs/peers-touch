@@ -9,7 +9,7 @@ import { CapabilityManifestSchema, type CapabilityManifest } from '../../gen/pro
 import type { ChatMessage, ToolCallInfo } from '../../store/chat';
 import type { ChatFileArtifact } from '../../store/chatArtifacts';
 import type { ToolProjectionState } from '../../runtimes/toolRuntime';
-import { emptyTurnReading, type TurnReadingRecord } from '../../store/streaming/orderedTurnReading';
+import { emptyTurnReading, type TurnReadingRecord } from '@peers-touch/client-chat-core';
 
 const fixture = vi.hoisted(() => ({
   messages: [] as ChatMessage[],

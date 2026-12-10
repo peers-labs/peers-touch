@@ -6,6 +6,11 @@ owns:
   - packages/agent-tool-contracts/
   - apps/desktop/src-tauri/src/application/tools/
   - apps/desktop/src-tauri/src/application/terminal/
+  - packages/client-capability-core/
+  - packages/social-feed-journal/
+  - apps/mobile/src-tauri/src/social/public_feed
+  - apps/mobile/src-tauri/src/runtime/agent_capability/
+  - apps/desktop/src-tauri/src/application/desktop_executor_worker/
   - apps/desktop/src-tauri/src/application/desktop_executor_worker/fenced_executor.rs
   - apps/desktop/src-tauri/src/application/desktop_executor_worker/local_executor.rs
   - apps/desktop/src-tauri/src/application/desktop_executor_worker/supervisor.rs
@@ -20,6 +25,8 @@ owns:
   - apps/station/app/subserver/agent/service/builtin_tool_contracts
   - apps/station/app/subserver/agent/service/capability_backfill_service.go
   - apps/station/app/subserver/agent/service/authorized_capability_set.go
+  - apps/station/app/subserver/agent/service/personal_assistant_service.go
+  - apps/station/app/subserver/agent/service/personal_assistant_service_test.go
   - apps/station/app/subserver/agent/service/terminal_process
   - apps/station/app/subserver/agent/service/review_service.go
   - apps/station/app/subserver/agent/service/review_credential_test.go
@@ -27,6 +34,10 @@ owns:
   - apps/station/app/subserver/agent/service/prompt_caching_service.go
   - apps/station/app/subserver/agent/service/turn_admission_process.go
   - apps/station/app/subserver/agent/service/turn_process_source.go
+  - apps/station/app/subserver/agent/service/platform_file
+  - apps/station/app/subserver/oss/db/
+  - apps/station/app/subserver/oss/service/file_command.go
+  - apps/station/app/subserver/oss/service/private_social_reset.go
   - apps/station/app/subserver/agent/service/plugin_capability_adapter.go
   - tooling/acceptance/gates/agent/workspace_coding_journey
   - tooling/acceptance/gates/agent/workspace_command_journey.py
@@ -59,6 +70,19 @@ A shared manifest can exist while its methods remain absent from the model's
 authorized tools. Review the complete directory → manifest → binding → model
 schema → dispatch path. Historical bindings retain their original versions;
 native fixtures select the version actually advertised by their owned device.
+The same required approval must be present in the original manifest and Peer
+default binding. A mutation adapter's exact prepared-call check cannot create
+an approval that its manifest omitted. The full binding regression exposed
+AUTO defaults for the new Note and OSS mutations; the original manifest owner
+must apply their manual policy before those bindings are seeded. Existing
+user-disabled and tombstoned bindings remain authoritative.
+Changing a native tool description or schema must advance its authored manifest
+version. Startup must retain the previous immutable manifest and any existing
+actor/Agent/capability binding, including a user-created opaque binding ID.
+Looking only for the legacy importer's deterministic binding ID can create a
+second enabled grant beside a disabled or tombstoned original. Mobile must
+advertise the same authored version as Station and Desktop for each method it
+actually implements.
 
 File path strings can differ while identifying the same workspace target.
 Duplicate patch checks must compare normalized locators before the first write.
@@ -117,6 +141,40 @@ The original trace list retains protocol field names (`turn_id`,
 `final_response`, `user_input`); its message and diagnostic projections use
 their own contracts. Read each observed representation directly. A missing
 camel-case member cannot mean a notification has no user input.
+Capability command signing uses the original shared body/domain/device proof;
+native hosts supply the enrolled device signer, not another account identity.
+An OS callback timeout after the original effect latch must remain unknown.
+The original ledger owns that terminal result and refuses another effect on
+redelivery. A before-latch rejection cannot become an unknown-effect claim.
+Terminal submission retains the original lease gate through retirement
+revalidation, original recovery signing and transport submission. Both native
+hosts consume the shared reporter; checking retirement only before signing
+leaves a revoke-between-sign-and-submit race.
+Mobile clipboard callbacks consume the original process-local cancellation
+observation once through C/JNI. Native foreground and deadline checks remain
+independent. Unknown, retired, stopped or already-consumed handles deny the OS
+action; timeout/unwind must retire the handle even if the callback is queued.
+This observation does not create another permission or device identity.
+Mobile camera uses that same single launch claim plus a read-only live
+observation of the already-claimed presentation. The observation cannot
+authorize another launch. Waiting for the user must not hold account,
+foreground or Messaging locks; original Stop, expiry and scope teardown
+close the presentation. Picker callbacks match their original request or
+controller; a retired callback must not consume the next selection.
+Camera resources pass the original private staging and image hash/MIME/size
+checks into the shared artifact registry. A rejected publication still
+cleans its native copy, and native paths never become model arguments or
+results. Camera permission advertisements must read the original OS owner;
+a static tool definition cannot report permission Granted.
+Mobile share uses that same claimed native control and original bounded
+presentation wait. It reads an authorized exact Conversation Artifact/version
+through the original Station byte owner, never a supplied path or URL.
+System handoff and external delivery are different observations: the native
+result must leave delivery unconfirmed. A lost callback after an external URI
+read retains the disposable copy under the original capacity/24h cleanup
+policy; it cannot trigger another share. Old native controllers or requests
+cannot settle a newer presentation. Share readiness must read the original
+platform observation, and the share binding cannot grant camera or clipboard.
 Background Review shares the original Provider credential with foreground
 Turns. An endpoint/account rate limit must retain that credential and record
 the failed Review without immediate retry or permanent-error marking.
@@ -268,7 +326,84 @@ same commit, including shared home, telemetry and agent-setup crates and their
 bundled skills. Those shared crates declare Rust 1.95; the native image must
 select a compatible compiler before becoming immutable.
 
+Note Applet tools resolve the original mounted Note bundle and retain its
+actor-scoped resource transaction, monotonic revision and immutable command
+result. Agent holds only its original prepared-call guard and separate receipt;
+an effect-before-Agent-receipt failure must recover the same original Note ID.
+Update, deletion and restore require the approved exact revision. Replay after
+later edits returns the old receipt without modifying current Note state.
+Model input cannot provide an actor or command key. Other Applets and Agent
+knowledge do not inherit Note authority.
+
+Platform OSS list/metadata/content tools retain the mounted original FileService
+and its owner/expiry/blob-generation checks. Listing or metadata is not a content
+permission; each tool has its own exact binding. Read pages bind original key and
+SHA-256, verify the complete bounded stream before publishing text, and preserve
+UTF-8 byte offsets. Model results and errors cannot expose backend paths.
+Content hashes are not metadata revisions and cannot authorize file mutations.
+Workspace files, Agent knowledge and Artifacts keep their distinct original
+resource readers.
+
+Original OSS mutations use the [original internal command contract](../../architecture/platform/station/object-storage.md).
+The observed metadata revision must not be replaced with a content hash or
+timestamp. A lost Agent receipt must recover the original immutable OSS result
+without editing a newer row. Tombstone reads cannot grant byte access, and
+missing restore bytes cannot become success. Original metadata writers,
+including private-Social reset, must advance the same revision. Post-mutation
+readback must use a fresh value so SQL NULL cannot retain an old deletion or
+expiry pointer.
+
 ## How to verify
+
+Mobile Message tools retain the original Direct/MLS preparers, encrypted Store
+and outbox. The approved native input digest belongs to that original outbox,
+not another Agent Message journal. Network plan/key preparation must occur
+outside the account, active-engine and send locks. Publication acquires the
+original account/foreground/active-engine guard before the send lock: reversing
+this order can deadlock original suspend while it waits for the Message worker.
+The original membership and authority CAS precede effect admission. Reopen,
+lost Agent receipt and later UI edits retain original command/message IDs and
+bytes; a changed input, partial ledger or missing original readback fails
+closed. COMMITTED requires original consumed authority/message facts and does
+not imply recipient delivery. The status reader cannot submit or advance head.
+
+- Run original `messaging::adapter::agent_action` and `runtime::agent_capability`
+  checks plus shared `messaging-core` tests. Require atomic refusal for Stop,
+  binding failure, stale head and removed membership; same encrypted-store
+  command after reopen, changed context and corrupt/partial readback refusal.
+  Native Store tests for stale Direct ratchet state must still pass through the
+  shared admission transaction. Schema checks cover fresh and existing stores.
+  Station native proposal tests require separate manual bindings and the
+  original ToolCall-derived send key. Source tests do not prove native
+  sender/receiver painting, transport, permissions, lock-screen or model use.
+
+Mobile public Social tools retain the original Actor root, enrolled Device
+signer and fixed v1 writer grant. A native definition cannot authorize another
+writer. The original journal checks the approved head sequence/hash in its
+signed-event transaction and owns the immutable actor/key/payload result.
+Network failure preserves the same pending signed command; it cannot become
+COMMITTED or a replacement publication. Status reads verify the original event
+and head without resubmitting. Original OAuth/visibility/Messaging locks cover
+publication only, never network waiting; nested adapters cannot reacquire those
+non-reentrant locks. Station's original higher-fence takeover remains required
+after a PREPARED interruption.
+
+- Run the original `social-feed-journal` tests. Head CAS and cancellation must
+  refuse before durable signed intent; keyed reopen, lost acknowledgement,
+  later ordinary UI events and changed input must retain one original event.
+  Corrupt command/head, foreign Actor/root and fixed writer replacement must
+  fail. Native `runtime::agent_capability` and `social::public_feed` tests
+  verify exact methods, object-only arguments, stable original public object
+  IDs and bounds. Station `TestBuiltinPublicSocial*` and original ToolDispatch
+  tests must prove separate manual native bindings and a derived replay key.
+  These source checks do not replace signed HTTP or native product proof.
+- Run `client-capability-core`'s `receipt_reporter::` tests. Retirement before
+  submission must sign the exact original digest and keep the gate held until
+  transport returns; the durable receipt remains unchanged.
+- Run the Mobile platform-permissions plugin tests and `runtime::agent_capability`
+  tests. Stop before a queued native callback, duplicate/retired handles,
+  runtime Drop and a poisoned retirement gate must deny or drain as specified.
+  Actual C/JNI linkage and OS effects require source-bound Android/iOS Journeys.
 
 - The original Rust Computer Use suite includes barrier-controlled last-owner
   retirement during registry snapshot collection and mirror publication. Both
@@ -287,6 +422,10 @@ select a compatible compiler before becoming immutable.
 
 - `python3 packages/agent-tool-contracts/generate.py --check` checks the
   Station projection against the only authored builtin asset.
+- Run `TestBuiltinClipboardBackfillKeepsOriginalManifestAndConfiguredBinding`
+  and Mobile `runtime::agent_capability::executor::tests`. Existing clipboard
+  databases must start repeatedly without changing old manifests, versions,
+  disabled policies or tombstones, or creating duplicate native grants.
 - From `apps/station`, run `go test ./app/subserver/agent/service -run
   'Test(Builtin|Plugin|Process|Terminal)'`; inspect immutable historical
   bindings, shared shell methods and original receipt preservation.
@@ -357,6 +496,31 @@ select a compatible compiler before becoming immutable.
   calls, registered schemas, result linkage, original actor metadata and
   single execution. Mixed disallowed batches and repeated IDs must fail
   before additional writes, with the original Review failure retained.
+- Run the original Note service tests and `TestNoteTool*` in Agent. Verify
+  exact approval, original HTTP version/key decoding, stale-version refusal,
+  actor isolation, atomic resource/receipt failure, corrupted receipt refusal
+  and recovery after the separate Agent receipt fails. Source checks do not
+  prove a real model or native Applet Host refresh.
+- Run `TestBuiltinOriginalNoteAndFileMutationsRequireManualApproval` and
+  `TestPersonalAssistantManagementBindingsPreserveDisabledAndRemovedPolicy`.
+  All eight concrete mutations must have manual manifests and Peer bindings;
+  their read tools keep the separate read policy. Disabled and tombstoned
+  bindings must remain disabled across Ensure. These are source checks;
+  actual approval presentation and model continuation still require Native
+  product proof.
+- Run `TestPlatformFile*` in the Station Agent composition package. Its real
+  native Store, original OSS repositories and filesystem backend must prove
+  upload/list/readback, UTF-8 pages, owner/expiry/deletion, corrupt/missing bytes,
+  cancellation, bounds and path-redacted errors. Run original file HTTP
+  lifecycle tests after changing the FileService port. Native and real-model
+  consumption remain separate evidence.
+- Run `TestPlatformFileMutationOriginalOwnerLostAgentReceiptAndLifecycle`,
+  `TestPlatformFileCommandReceiptFailureRollsBackOriginalAccounting`,
+  `TestPlatformFileRestoreMissingOriginalBytesRollsBack` and the original
+  private-Social reset tests. Check immutable replay after a later original
+  edit, fresh NULL readback on restore, expired restoration, exact approval,
+  foreign ownership, corrupt receipts and atomic quota/blob/policy rollback.
+
 - Run the original `agent-computer-use-native-e2e` Journey through
   `acceptance-run.py` with the qualified native Runtime Cell. Require actual
   editor bytes, original screenshot hashes in live model input, the same Turn

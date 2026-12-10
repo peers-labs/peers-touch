@@ -58,12 +58,21 @@
 ![Peers-Touch system context](./system-context.svg)
 
 Peers-Touch 的核心产品系统由两个 Client Form、Station role 和可选 Relay role
-组成。OAuth Login Broker、S3-compatible object storage 和 LiveKit 是独立部署的
+组成。OAuth Login Broker、S3-compatible object storage、LiveKit 和 SearXNG 是独立部署的
 外部服务，不取得 Station 业务 authority。Client 直接完成 OAuth browser handoff
 ；Desktop Client 可直接连接 LiveKit media，Mobile 当前没有 Group Call runtime
 或产品面。Station 使用外部 S3 backing，local filesystem 则仍位于 Station
 deployment 内。Station 还通过 LiveKit control API 管理 room/participant，并接收
 LiveKit 签名 webhook。
+
+媒体、连接与加密是不同层，不要合并：一对一音视频走 WebRTC 直连、失败回落到
+**内嵌在 Station 进程的 Pion TURN/STUN 子服务**（`:3478`，配置开关，不是独立旁路）；
+群音视频由独立部署的 LiveKit SFU 承载；Relay/Circuit 与 libp2p DCUtR 只解决联邦
+Station 之间的可达性与隧道，不转发 WebRTC 媒体包。OpenMLS 是编译进端侧
+`messaging-core` 的群消息 MLS 加密库，不负责打洞或媒体。SearXNG 是 Agent
+`web_search` 的可选、免 key 元搜索旁路（`PEERS_SEARXNG_BASE_URL`，经
+`SearchProvider` SPI 可替换）。完整外部实体、凭据边界与全量 BOM/部署清单位置见
+[External Services Registry](./platform/runtime/external-services.md)。
 
 ## 4. Logical Layered Architecture
 
@@ -148,8 +157,13 @@ runtime path 中。
 - PostgreSQL：shared-node Station deployment 和 durable event wake-up；
 - SQLite：single-node / local profile；
 - local filesystem 或 S3-compatible object backing；
-- optional LiveKit media runtime；
+- optional LiveKit media runtime（群音视频 SFU，独立部署）；
+- Station 内嵌的 Pion TURN/STUN 子服务（一对一 WebRTC 兜底，非独立部署）；
+- optional SearXNG 元搜索旁路（Agent web_search，免 key、SPI 可替换）；
 - independent OAuth Login Broker。
+
+外部实体的完整登记、集成模式与凭据边界见
+[External Services Registry](./platform/runtime/external-services.md)。
 
 ## 6. Authority Map
 

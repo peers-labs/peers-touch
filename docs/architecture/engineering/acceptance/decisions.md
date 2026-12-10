@@ -1990,12 +1990,17 @@ focus or HID delivery.
   to fence acquisition after its holder exits; a free flock or expired lease
   cannot establish cleanup. Retry uses the retained original child, and a
   fresh process cannot erase unresolved cleanup or signal a numeric PID.
-  An interrupted owner that launched no remaining actors can be recovered
+  An interrupted owner whose registered actors have exited can be recovered
   through `acceptance-cell.py recover-console --cell desktop-macos-native
   --console-reference <original-reference.json>`. The lease owner requires
   the complete original reference, matching file device/inode, a free OS
-  lock, confirmed original owner exit, and an explicitly empty actor map.
-  It retains that reference and records recovery in the existing lock file.
+  lock, confirmed original owner exit, and an explicit actor map. Every
+  nonempty binding must contain only its original positive integer PID, and
+  that process must be absent. Pending, unknown or live bindings are refused;
+  recovery sends no termination signal. It retains the original reference
+  and exited actor bindings in the existing lock file's recovery record.
+  A fresh Cell stop must read matching durable console cleanup before
+  retiring its interrupted LEASED or CLEANUP_FAILED state.
   Unknown actors, live owners, identity drift and failed durable writes keep
   the console fenced; expiry alone never permits recovery.
 - Remote runtime cells may retain exclusive native input because their

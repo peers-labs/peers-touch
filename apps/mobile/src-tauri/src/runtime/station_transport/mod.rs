@@ -18,6 +18,12 @@ use crate::error::{MobileError, MobileResult};
 use crate::platform::secure_storage::SecureStorage;
 use crate::runtime::oauth::session::{authenticated_native_session, AuthenticatedNativeSession};
 
+mod agent;
+pub(crate) mod capability;
+pub(crate) mod artifact;
+pub(crate) mod material;
+mod realtime;
+
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const REALTIME_TIMEOUT: Duration = Duration::from_secs(45);
@@ -114,6 +120,10 @@ pub struct StationTransportCancelInput {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "operationId", rename_all = "snake_case", deny_unknown_fields)]
 enum StationOperation {
+    Agent {
+        operation: agent::AgentOperation,
+        body_bytes: Vec<u8>,
+    },
     ActorProfileGet {},
     ActorProfileUpdate {
         input: ActorProfileUpdateInput,
@@ -260,6 +270,7 @@ enum StationOperation {
 impl StationOperation {
     fn id(&self) -> &'static str {
         match self {
+            Self::Agent { .. } => "agent",
             Self::ActorProfileGet {} => "actor_profile_get",
             Self::ActorProfileUpdate { .. } => "actor_profile_update",
             Self::ActorProfileGetPeer { .. } => "actor_profile_get_peer",
@@ -326,7 +337,7 @@ pub struct StationRealtimeStartInput {
     station_peer_id: String,
     actor_ptid: String,
     session_id: String,
-    resume_cursor: String,
+    subscription: realtime::Subscription,
 }
 
 #[derive(Debug, Deserialize)]
@@ -345,13 +356,15 @@ pub struct StationRealtimeHandle {
 #[serde(rename_all = "camelCase")]
 struct StationRealtimeEvent {
     stream_id: u64,
+    purpose: realtime::Purpose,
     kind: &'static str,
     chunk_bytes: Vec<u8>,
 }
 
 struct ActiveRealtime {
     stream_id: u64,
-    task: JoinHandle<()>,
+    request_id: String,
+    task: Option<JoinHandle<()>>,
 }
 
 enum ActiveRequest {
@@ -360,7 +373,7 @@ enum ActiveRequest {
 }
 
 pub struct StationTransportRuntime {
-    realtime: Mutex<Option<ActiveRealtime>>,
+    realtime: Mutex<HashMap<realtime::Purpose, ActiveRealtime>>,
     requests: Mutex<HashMap<String, ActiveRequest>>,
     next_stream_id: AtomicU64,
 }
@@ -368,7 +381,7 @@ pub struct StationTransportRuntime {
 impl Default for StationTransportRuntime {
     fn default() -> Self {
         Self {
-            realtime: Mutex::new(None),
+            realtime: Mutex::new(HashMap::new()),
             requests: Mutex::new(HashMap::new()),
             next_stream_id: AtomicU64::new(0),
         }
@@ -376,46 +389,88 @@ impl Default for StationTransportRuntime {
 }
 
 impl StationTransportRuntime {
-    fn install_realtime<R: Runtime>(
+    fn reserve_realtime(
         &self,
-        app: AppHandle<R>,
-        mut response: Response,
-    ) -> MobileResult<StationRealtimeHandle> {
+        purpose: realtime::Purpose,
+        request_id: String,
+    ) -> MobileResult<(u64, Option<u64>)> {
         let stream_id = self
             .next_stream_id
             .fetch_add(1, Ordering::AcqRel)
             .checked_add(1)
             .ok_or_else(|| transport_error("realtime_stream", "generation_overflow"))?;
+        let mut active = self
+            .realtime
+            .lock()
+            .map_err(|_| transport_error("realtime_stream", "runtime_lock"))?;
+        let previous = active.insert(
+            purpose,
+            ActiveRealtime {
+                stream_id,
+                request_id,
+                task: None,
+            },
+        );
+        let previous_id = previous.map(|previous| {
+            if let Some(task) = previous.task {
+                task.abort();
+            }
+            previous.stream_id
+        });
+        Ok((stream_id, previous_id))
+    }
+
+    fn install_realtime<R: Runtime>(
+        &self,
+        app: AppHandle<R>,
+        purpose: realtime::Purpose,
+        stream_id: u64,
+        session: AuthenticatedNativeSession,
+        mut response: Response,
+    ) -> MobileResult<StationRealtimeHandle> {
+        let mut active = self
+            .realtime
+            .lock()
+            .map_err(|_| transport_error("realtime_stream", "runtime_lock"))?;
+        let slot = active
+            .get_mut(&purpose)
+            .filter(|slot| slot.stream_id == stream_id)
+            .ok_or_else(|| transport_error("realtime_stream", "retired_generation"))?;
         let stream_app = app.clone();
         let task = tauri::async_runtime::spawn(async move {
-            emit_realtime(&stream_app, stream_id, "connected", Vec::new());
-            loop {
+            emit_realtime(&stream_app, purpose, stream_id, "connected", Vec::new());
+            let ending = loop {
                 match response.chunk().await {
                     Ok(Some(chunk)) if chunk.len() <= MAX_REALTIME_CHUNK_BYTES => {
-                        emit_realtime(&stream_app, stream_id, "chunk", chunk.to_vec());
+                        if !realtime::session_is_current(&stream_app, &session) {
+                            break "closed";
+                        }
+                        emit_realtime(&stream_app, purpose, stream_id, "chunk", chunk.to_vec());
                     }
                     Ok(Some(_)) | Err(_) => {
-                        emit_realtime(&stream_app, stream_id, "error", Vec::new());
-                        return;
+                        break "error";
                     }
                     Ok(None) => {
-                        emit_realtime(&stream_app, stream_id, "closed", Vec::new());
-                        return;
+                        break "closed";
                     }
                 }
-            }
-        });
-        {
-            let mut active = self
+            };
+            emit_realtime(&stream_app, purpose, stream_id, ending, Vec::new());
+            use tauri::Manager;
+            if let Ok(mut active) = stream_app
+                .state::<StationTransportRuntime>()
                 .realtime
                 .lock()
-                .map_err(|_| transport_error("realtime_stream", "runtime_lock"))?;
-            if let Some(previous) = active.take() {
-                previous.task.abort();
-                emit_realtime(&app, previous.stream_id, "closed", Vec::new());
-            }
-            *active = Some(ActiveRealtime { stream_id, task });
-        }
+            {
+                if active
+                    .get(&purpose)
+                    .is_some_and(|slot| slot.stream_id == stream_id)
+                {
+                    active.remove(&purpose);
+                }
+            };
+        });
+        slot.task = Some(task);
         Ok(StationRealtimeHandle { stream_id })
     }
 
@@ -424,13 +479,15 @@ impl StationTransportRuntime {
             .realtime
             .lock()
             .map_err(|_| transport_error("realtime_stream", "runtime_lock"))?;
-        if active
-            .as_ref()
-            .is_some_and(|stream| stream.stream_id == stream_id)
-        {
-            if let Some(stream) = active.take() {
-                stream.task.abort();
-                emit_realtime(app, stream_id, "closed", Vec::new());
+        let purpose = active
+            .iter()
+            .find_map(|(purpose, stream)| (stream.stream_id == stream_id).then_some(*purpose));
+        if let Some(purpose) = purpose {
+            if let Some(stream) = active.remove(&purpose) {
+                if let Some(task) = stream.task {
+                    task.abort();
+                }
+                emit_realtime(app, purpose, stream_id, "closed", Vec::new());
             }
         }
         Ok(())
@@ -470,6 +527,20 @@ impl StationTransportRuntime {
     }
 
     fn cancel_request(&self, request_id: String) -> MobileResult<()> {
+        // Cancellation also retires the reserved or installed stream for this
+        // request, including the race after its HTTP response has arrived.
+        self.realtime
+            .lock()
+            .map_err(|_| transport_error("realtime_stream", "runtime_lock"))?
+            .retain(|_, stream| {
+                if stream.request_id != request_id {
+                    return true;
+                }
+                if let Some(task) = &stream.task {
+                    task.abort();
+                }
+                false
+            });
         let mut requests = self
             .requests
             .lock()
@@ -511,7 +582,14 @@ pub async fn station_transport_execute(
         .await
         .ok_or_else(|| transport_error("request", "cancelled"));
     runtime.finish_request(&request_id)?;
-    result?
+    let response = result??;
+    authenticated_native_session(
+        &storage,
+        &input.station_peer_id,
+        &input.actor_ptid,
+        &input.session_id,
+    )?;
+    Ok(response)
 }
 
 #[tauri::command]
@@ -536,20 +614,45 @@ pub async fn station_realtime_start<R: Runtime>(
         &input.actor_ptid,
         &input.session_id,
     )?;
-    let cursor = clean_optional(input.resume_cursor, 1024, "resume_cursor")?;
+    let purpose = input.subscription.purpose();
+    let (stream_id, previous_id) = runtime.reserve_realtime(purpose, request_id.clone())?;
+    if let Some(previous_id) = previous_id {
+        emit_realtime(&app, purpose, previous_id, "closed", Vec::new());
+    }
+    let station_peer_id = session.station_peer_id().to_string();
+    let actor_ptid = session.actor_ptid().to_string();
+    let session_id = session.session_id().to_string();
     let (sender, mut receiver) = channel(1);
     let task = tauri::async_runtime::spawn(async move {
-        let result = open_realtime_response(&session, cursor.as_deref()).await;
+        let result = realtime::open(&session, input.subscription).await;
         let _ = sender.send(result).await;
     });
-    runtime.install_request(request_id.clone(), task)?;
+    if let Err(error) = runtime.install_request(request_id.clone(), task) {
+        runtime.stop_realtime(&app, stream_id)?;
+        return Err(error);
+    }
     let response = receiver
         .recv()
         .await
         .ok_or_else(|| transport_error("realtime_stream", "cancelled"));
     runtime.finish_request(&request_id)?;
-    let response = response??;
-    runtime.install_realtime(app, response)
+    let response = match response.and_then(|response| response) {
+        Ok(response) => response,
+        Err(error) => {
+            runtime.stop_realtime(&app, stream_id)?;
+            return Err(error);
+        }
+    };
+    // Logout, credential rotation and Station changes fence the open handshake.
+    let session =
+        match authenticated_native_session(&storage, &station_peer_id, &actor_ptid, &session_id) {
+            Ok(session) => session,
+            Err(error) => {
+                runtime.stop_realtime(&app, stream_id)?;
+                return Err(error);
+            }
+        };
+    runtime.install_realtime(app, purpose, stream_id, session, response)
 }
 
 #[tauri::command]
@@ -603,14 +706,21 @@ pub(crate) async fn execute_native_protobuf(
     if !query.is_empty() {
         url.query_pairs_mut().extend_pairs(query.iter().copied());
     }
-    let method = if body.is_some() { Method::POST } else { Method::GET };
+    let method = if body.is_some() {
+        Method::POST
+    } else {
+        Method::GET
+    };
     let client = authenticated_client(REQUEST_TIMEOUT, OP)?;
     let mut request = authenticated_request_with_accept(&client, session, method, url, MEDIA);
     if let Some(body) = body {
         bounded_bytes(&body, MAX_BINARY_REQUEST_BYTES, OP)?;
         request = request.header(CONTENT_TYPE, MEDIA).body(body);
     }
-    let response = request.send().await.map_err(|error| request_error(OP, &error))?;
+    let response = request
+        .send()
+        .await
+        .map_err(|error| request_error(OP, &error))?;
     response_projection_bounded(OP, response, 4 * 1024 * 1024).await
 }
 
@@ -709,6 +819,10 @@ fn build_request(
     operation: StationOperation,
 ) -> MobileResult<RequestBuilder> {
     let request = match operation {
+        StationOperation::Agent {
+            operation,
+            body_bytes,
+        } => operation.request(client, session, body_bytes)?,
         StationOperation::ActorProfileGet {} => authenticated_request(
             client,
             session,
@@ -1060,23 +1174,43 @@ fn build_request(
             }
             authenticated_request(client, session, Method::GET, url)
         }
-        StationOperation::MomentsPostGet { post_id, home_station } => {
+        StationOperation::MomentsPostGet {
+            post_id,
+            home_station,
+        } => {
             let post_id = clean_id(post_id, "post_id")?;
             let segments = match home_station {
-                Some(home) => vec!["by-ref".into(), clean_required(home, 255, "home_station")?, post_id],
+                Some(home) => vec![
+                    "by-ref".into(),
+                    clean_required(home, 255, "home_station")?,
+                    post_id,
+                ],
                 None => vec![post_id],
             };
             authenticated_request(
-                client, session, Method::GET,
+                client,
+                session,
+                Method::GET,
                 url_with_segments(session, MOMENTS_RESOURCE_PATH, &segments)?,
             )
         }
         StationOperation::MomentsPrivateDelete { post_id } => {
             let post_id = clean_id(post_id, "post_id")?;
-            if !post_id.parse::<ulid::Ulid>().is_ok_and(|id| id.to_string() == post_id) {
-                return Err(transport_error("moments_private_delete", "private_id_required"));
+            if !post_id
+                .parse::<ulid::Ulid>()
+                .is_ok_and(|id| id.to_string() == post_id)
+            {
+                return Err(transport_error(
+                    "moments_private_delete",
+                    "private_id_required",
+                ));
             }
-            authenticated_request(client, session, Method::DELETE, url_with_segments(session, MOMENTS_RESOURCE_PATH, &[post_id])?)
+            authenticated_request(
+                client,
+                session,
+                Method::DELETE,
+                url_with_segments(session, MOMENTS_RESOURCE_PATH, &[post_id])?,
+            )
         }
         StationOperation::MomentsCommentsList {
             post_id,
@@ -1086,9 +1220,16 @@ fn build_request(
         } => {
             bounded_limit(limit, 100, "moments_comments_list")?;
             let cursor = clean_optional(cursor.unwrap_or_default(), 2048, "cursor")?;
-            let anchor = clean_optional(anchor_comment_id.unwrap_or_default(), 512, "anchor_comment_id")?;
+            let anchor = clean_optional(
+                anchor_comment_id.unwrap_or_default(),
+                512,
+                "anchor_comment_id",
+            )?;
             if cursor.is_some() && anchor.is_some() {
-                return Err(transport_error("moments_comments_list", "anchor_with_cursor"));
+                return Err(transport_error(
+                    "moments_comments_list",
+                    "anchor_with_cursor",
+                ));
             }
             let mut url = url_with_segments(
                 session,
@@ -1101,7 +1242,8 @@ fn build_request(
                 url.query_pairs_mut().append_pair("cursor", &cursor);
             }
             if let Some(anchor) = anchor {
-                url.query_pairs_mut().append_pair("anchor_comment_id", &anchor);
+                url.query_pairs_mut()
+                    .append_pair("anchor_comment_id", &anchor);
             }
             authenticated_request(client, session, Method::GET, url)
         }
@@ -1227,7 +1369,10 @@ fn build_request(
                 "group_call_status",
             )?,
         )?,
-        StationOperation::GroupCallDecline { group_ulid, room_sid } => json_request(
+        StationOperation::GroupCallDecline {
+            group_ulid,
+            room_sid,
+        } => json_request(
             client,
             session,
             Method::POST,
@@ -1248,34 +1393,6 @@ fn build_request(
         ),
     };
     Ok(request)
-}
-
-async fn open_realtime_response(
-    session: &AuthenticatedNativeSession,
-    resume_cursor: Option<&str>,
-) -> MobileResult<Response> {
-    let client = authenticated_client(REALTIME_TIMEOUT, "realtime_stream")?;
-    let mut request = authenticated_request(
-        &client,
-        session,
-        Method::GET,
-        fixed_url(session, "/events/stream")?,
-    )
-    .header(ACCEPT, "text/event-stream");
-    if let Some(cursor) = resume_cursor {
-        request = request.header("Last-Event-ID", cursor);
-    }
-    let response = request
-        .send()
-        .await
-        .map_err(|error| request_error("realtime_stream", &error))?;
-    if !response.status().is_success() {
-        return Err(transport_error(
-            "realtime_stream",
-            &format!("http_{}", response.status().as_u16()),
-        ));
-    }
-    Ok(response)
 }
 
 fn authenticated_client(timeout: Duration, operation_id: &str) -> MobileResult<Client> {
@@ -1587,6 +1704,7 @@ fn transport_error(operation_id: &str, reason: &str) -> MobileError {
 
 fn emit_realtime<R: Runtime>(
     app: &AppHandle<R>,
+    purpose: realtime::Purpose,
     stream_id: u64,
     kind: &'static str,
     chunk_bytes: Vec<u8>,
@@ -1595,6 +1713,7 @@ fn emit_realtime<R: Runtime>(
         REALTIME_EVENT,
         StationRealtimeEvent {
             stream_id,
+            purpose,
             kind,
             chunk_bytes,
         },
@@ -1604,6 +1723,41 @@ fn emit_realtime<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn realtime_reservations_isolate_purposes_and_late_cancellation() {
+        let runtime = StationTransportRuntime::default();
+        let (social, _) = runtime
+            .reserve_realtime(realtime::Purpose::Social, "social".into())
+            .unwrap();
+        let (events, _) = runtime
+            .reserve_realtime(realtime::Purpose::AgentEvents, "events".into())
+            .unwrap();
+        let (directory, _) = runtime
+            .reserve_realtime(realtime::Purpose::AgentDirectory, "directory".into())
+            .unwrap();
+        let (old_turn, _) = runtime
+            .reserve_realtime(realtime::Purpose::AgentTurn, "turn-old".into())
+            .unwrap();
+        let (new_turn, replaced) = runtime
+            .reserve_realtime(realtime::Purpose::AgentTurn, "turn-new".into())
+            .unwrap();
+        assert_eq!(replaced, Some(old_turn));
+        runtime.cancel_request("turn-old".into()).unwrap();
+        {
+            let slots = runtime.realtime.lock().unwrap();
+            assert_eq!(slots.len(), 4);
+            assert_eq!(slots[&realtime::Purpose::Social].stream_id, social);
+            assert_eq!(slots[&realtime::Purpose::AgentEvents].stream_id, events);
+            assert_eq!(slots[&realtime::Purpose::AgentDirectory].stream_id, directory);
+            assert_eq!(slots[&realtime::Purpose::AgentTurn].stream_id, new_turn);
+        }
+        runtime.cancel_request("turn-new".into()).unwrap();
+        let slots = runtime.realtime.lock().unwrap();
+        assert_eq!(slots.len(), 3);
+        assert!(!slots.contains_key(&realtime::Purpose::AgentTurn));
+        assert_eq!(slots[&realtime::Purpose::AgentDirectory].stream_id, directory);
+    }
 
     #[test]
     fn moments_operations_use_the_station_moments_resource() {

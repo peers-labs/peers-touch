@@ -1,11 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AgentQuestionDraftOwner, type AgentQuestionDraftIdentity } from './desktopAgentQuestionDrafts';
+import {
+  AgentQuestionDraftOwner,
+  type AgentQuestionDraftIdentity,
+  type BrowserControlOriginal,
+} from './desktopAgentQuestionDrafts';
+import type { BrowserControlInput } from '../services/desktop_api';
 
 const storage = vi.hoisted(() => new Map<string, unknown>());
 const reads = vi.hoisted(() => ({ pending: null as Promise<unknown> | null }));
 vi.mock('./desktopClientStorage', () => ({
   createDesktopClientStorageRuntime: (scope: { ptid: string; stationPeerId: string }) => ({
     repositories: { agentComposerDrafts: {
+      read: async (key: string) => {
+        const value = reads.pending ?? storage.get(JSON.stringify([scope, key]));
+        return value === undefined ? {} : { envelope: { value } };
+      },
       readValue: async (key: string) => reads.pending ?? storage.get(JSON.stringify([scope, key])),
       write: async (key: string, value: unknown) => { storage.set(JSON.stringify([scope, key]), value); },
       remove: async (key: string) => { storage.delete(JSON.stringify([scope, key])); },
@@ -57,5 +66,78 @@ describe('unresolved question draft lifecycle', () => {
     expect(await new AgentQuestionDraftOwner().load(identity)).toBeNull();
     expect(await new AgentQuestionDraftOwner().load({ ...identity, toolCall: 'sibling' }))
       .toEqual({ answer: 'retained', other: true });
+  });
+});
+
+describe('browser control book capacity', () => {
+  beforeEach(() => { storage.clear(); reads.pending = null; });
+
+  const original: BrowserControlOriginal = {
+    sourceSessionId: 'source-session',
+    sourceTabId: 'source-tab',
+    turnId: 'turn-1',
+    attemptId: 'attempt-1',
+    origin: 'https://example.com',
+    decisionOwner: 'tool_decision',
+  };
+
+  function controlInput(requestId: string): BrowserControlInput {
+    return {
+      sessionId: 'source-session',
+      conversationId: 'topic-a',
+      requestId,
+      tabId: 'source-tab',
+      expectedLeaseVersion: 0,
+      action: 'takeover',
+    };
+  }
+
+  function scopeFor(requestId: string) {
+    return {
+      actor: 'actor-a',
+      station: 'station-a',
+      device: 'device-a',
+      conversationId: 'topic-a',
+      requestId,
+    };
+  }
+
+  it('reclaims worker-confirmed records before rejecting a new control', async () => {
+    const owner = new AgentQuestionDraftOwner();
+    for (let index = 0; index < 32; index += 1) {
+      const requestId = `completed-${index}`;
+      const input = controlInput(requestId);
+      await owner.prepareControl(scopeFor(requestId), original, input);
+      await owner.confirmControl(scopeFor(requestId), input, {
+        input,
+        canonical: {
+          sessionId: 'source-session',
+          lease: 'human',
+          leaseVersion: 1,
+          handoffRequestId: requestId,
+          screenshotRequired: false,
+        },
+      });
+    }
+
+    const nextRequestId = 'next-control';
+    const nextInput = controlInput(nextRequestId);
+    await expect(
+      owner.prepareControl(scopeFor(nextRequestId), original, nextInput),
+    ).resolves.toBeDefined();
+    expect(await owner.loadControl(scopeFor(nextRequestId))).not.toBeNull();
+    expect(await owner.loadControl(scopeFor('completed-0'))).toBeNull();
+  });
+
+  it('never evicts unresolved transfers when the book is full', async () => {
+    const owner = new AgentQuestionDraftOwner();
+    for (let index = 0; index < 32; index += 1) {
+      const requestId = `pending-${index}`;
+      await owner.prepareControl(scopeFor(requestId), original, controlInput(requestId));
+    }
+
+    await expect(
+      owner.prepareControl(scopeFor('blocked'), original, controlInput('blocked')),
+    ).rejects.toThrow('capacity of 32');
   });
 });

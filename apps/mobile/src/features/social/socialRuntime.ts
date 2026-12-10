@@ -1,4 +1,5 @@
 import type { MobileAuthSession } from '../auth/authSession';
+import { mobileAuthScopeKey } from '../auth/mobileAuthIdentity';
 import {
   type SocialHostEvent,
   type SocialHostEventKind,
@@ -241,8 +242,12 @@ export async function searchSocialPeople(query: string, federationId: string): P
 export async function reconcileSocialRuntimeDomains(
   reason: string,
   domains: readonly ProjectionDomain[],
+  expectedSession?: MobileAuthSession,
 ): Promise<void> {
   const runtime = requireActiveSocialRuntime();
+  if (expectedSession && runtime.sessionKey !== mobileAuthScopeKey(expectedSession)) {
+    throw new Error('mobile.auth.sessionChanged');
+  }
   await runtime.reconcile(reason, domains);
 }
 

@@ -260,6 +260,7 @@ export const useAgentStore = createDesktopStore<AgentState>('agent', (set, get) 
   },
 
   loadAgents: async () => {
+    const epoch = useSessionStore.getState().sessionEpoch;
     const loadSelectionRevision = selectionIntentRevision;
     set({ loading: true, error: null });
     try {
@@ -270,28 +271,17 @@ export const useAgentStore = createDesktopStore<AgentState>('agent', (set, get) 
           return '';
         }),
       ]);
-      let agents = (result.agents || []).map(reconcileAgent);
+      if (epoch !== useSessionStore.getState().sessionEpoch) return;
+      const agents = (result.agents || []).map(reconcileAgent);
       const selectionChangedDuringLoad =
         selectionIntentRevision !== loadSelectionRevision;
-      let selectedCandidates = [
+      const selectedCandidates = [
         ...(selectionChangedDuringLoad ? [get().selectedAgent] : []),
         persistedSelected,
         result.selectedAgent,
         ...(!selectionChangedDuringLoad ? [get().selectedAgent] : []),
       ];
-      let defaultCandidate = result.defaultAgent;
-      if (agents.length === 0) {
-        try {
-          const created = reconcileAgent(
-            await api.createAgent({ name: 'assistant', description: '' }),
-          );
-          agents = [created];
-          selectedCandidates = [created.name];
-          defaultCandidate = created.name;
-        } catch (createError) {
-          log.warn('agent', 'Auto-create default agent failed', { error: toStoreError(createError) });
-        }
-      }
+      const defaultCandidate = result.defaultAgent;
       log.info('agent', 'Agents loaded', { count: agents.length });
       const roster = reconcileAgentRoster(
         agents,
@@ -312,11 +302,12 @@ export const useAgentStore = createDesktopStore<AgentState>('agent', (set, get) 
         });
       }
     } catch (error) {
+      if (epoch !== useSessionStore.getState().sessionEpoch) return;
       const message = toStoreError(error);
       log.error('agent', 'Failed to load agents', { error: message });
       set({ error: message });
     } finally {
-      set({ loading: false });
+      if (epoch === useSessionStore.getState().sessionEpoch) set({ loading: false });
     }
   },
 

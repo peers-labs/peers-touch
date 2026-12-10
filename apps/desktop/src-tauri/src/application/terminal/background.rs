@@ -4,8 +4,9 @@
 use super::{now_ms, registry, Lifecycle, OutputRing, TerminalMeta, TerminalRead, TerminalResource};
 use crate::application::tools::shell_command::prepare_command;
 use crate::application::tools::shell_process::{
-    ExecutionControl, OwnedPipe, PipeBudget, ProcessTree, CLEANUP_TAIL,
+    OwnedPipe, PipeBudget, ProcessTree, CLEANUP_TAIL,
 };
+use client_capability_core::control::ExecutionControl;
 use crate::application::tools::{ShellMode, ToolError};
 use crate::model::agent::{
     ClientCapabilityRequest, TerminalProcessControl, TerminalProcessIdentity,

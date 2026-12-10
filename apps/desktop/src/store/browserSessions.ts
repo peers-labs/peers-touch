@@ -28,12 +28,23 @@ import {
   type BrowserStationSession,
   type BrowserTabMeta,
   type BrowserHandoffView,
+  type BrowserControlInput,
 } from '../services/desktop_api';
 import { api } from '../services/desktop_api';
 import { log } from '../utils/logger';
 import { useChatStore } from './chat';
+import { useSessionStore } from './session';
 import { isAgentDraftKey } from './agentDraft';
 import { browserSessionCleanupError, createBrowserSessionLifetime } from './browserSessionLifetime';
+import {
+  agentQuestionDraftOwner,
+  controlCanonicalFromMeta,
+  parseStrictLeaseVersion,
+  type BrowserControlConfirmed,
+  type BrowserControlDraft,
+  type BrowserControlOriginal,
+  type BrowserControlScope,
+} from '../storage/desktopAgentQuestionDrafts';
 
 // Device-held browser inventory. The worker's engine selects native embedded
 // WebKit or an explicit CDP consumer; Agent tools and human navigation keep
@@ -79,6 +90,19 @@ export interface BrowserFrameView {
   at: number;
 }
 
+// A worker-confirmed return projection scoped to the exact runtime context that
+// validated it. It is a local recovery token, never a Station receipt.
+export interface ValidatedBrowserReturn {
+  conversationId: string;
+  requestId: string;
+  confirmed: BrowserControlConfirmed;
+  actor: string;
+  station: string;
+  device: string;
+  sessionEpoch: number;
+  lifetimeEpoch: number;
+}
+
 interface FramePayload {
   sessionId: string;
   tabId: string;
@@ -114,7 +138,9 @@ interface BrowserSessionState {
   closedTabUrlsByConversation: Record<string, string[]>;
   hostChecked: boolean;
   deviceId: string;
+  validatedReturnsByRequest: Record<string, ValidatedBrowserReturn>;
   setDeviceId: (deviceId: string) => void;
+  getValidatedReturn: (conversationId: string, requestId: string) => BrowserControlConfirmed | null;
   probeHost: () => Promise<void>;
   initConversation: (conversationId: string, deviceId: string) => Promise<void>;
   selectSession: (conversationId: string, sessionId: string) => void;
@@ -137,7 +163,7 @@ interface BrowserSessionState {
   ) => Promise<void>;
   removeSession: (conversationId: string) => Promise<void>;
   changeControl: (conversationId: string, requestId: string, action: 'takeover' | 'return' | 'replace',
-    replacement?: { sessionId: string; tabId: string }) => Promise<void>;
+    replacement?: { sessionId: string; tabId: string }) => Promise<BrowserControlConfirmed>;
   startStream: (sessionId: string, tabId: string, width: number, height: number) => Promise<void>;
   stopStream: (sessionId: string, tabId: string) => Promise<void>;
   sendMouse: (sessionId: string, tabId: string, input: MouseInput) => Promise<void>;
@@ -294,6 +320,269 @@ function bindFrameEvents(): void {
 const streamSizes = new Map<string, { width: number; height: number }>();
 const sessionLifetime = createBrowserSessionLifetime();
 
+// ---------------------------------------------------------------------------
+// Exact browser-control recovery context
+//
+// The durable intent scope deliberately excludes the transient session epoch.
+// The publication token carries actor/Station/device/epoch/local lifetime so a
+// late worker response after any identity/resource change can never publish.
+// ---------------------------------------------------------------------------
+
+interface ControlContext {
+  actor: string;
+  station: string;
+  device: string;
+  conversationId: string;
+  requestId: string;
+  sessionEpoch: number;
+  lifetimeEpoch: number;
+  occurrence: number;
+}
+
+const controlOccurrences = new Map<string, number>();
+const controlFlights = new Map<string, Promise<BrowserControlConfirmed>>();
+
+function controlReturnKey(conversationId: string, requestId: string): string {
+  return `${conversationId}\u0000${requestId}`;
+}
+
+function controlFlightKey(scope: BrowserControlScope, input: BrowserControlInput): string {
+  return JSON.stringify([
+    scope.actor, scope.station, scope.device, scope.conversationId, scope.requestId,
+    input.action, input.sessionId, input.tabId, input.expectedLeaseVersion,
+    input.replacementSessionId ?? null, input.replacementExpectedLeaseVersion ?? null,
+  ]);
+}
+
+function currentSessionIdentity(): { actor: string; station: string; epoch: number } {
+  const sessionState = useSessionStore.getState();
+  return {
+    actor: sessionState.currentUser?.actorPtid ?? '',
+    station: sessionState.stationPeerId ?? '',
+    epoch: parseStrictLeaseVersion(sessionState.sessionEpoch, 'session epoch'),
+  };
+}
+
+function captureControlContext(conversationId: string, requestId: string): ControlContext {
+  const identity = currentSessionIdentity();
+  if (!identity.actor) {
+    throw new Error('browser control requires the authenticated actor');
+  }
+  if (!identity.station) {
+    throw new Error('browser control requires the bound Station');
+  }
+  const device = useBrowserSessionsStore.getState().deviceId;
+  if (!device) {
+    throw new Error('browser control requires the original device identity');
+  }
+  const occurrence = (controlOccurrences.get(conversationId) ?? 0) + 1;
+  controlOccurrences.set(conversationId, occurrence);
+  return {
+    actor: identity.actor,
+    station: identity.station,
+    sessionEpoch: identity.epoch,
+    device,
+    conversationId,
+    requestId,
+    lifetimeEpoch: sessionLifetime.epoch(conversationId),
+    occurrence,
+  };
+}
+
+function assertControlContext(context: ControlContext): void {
+  const identity = currentSessionIdentity();
+  if (identity.actor !== context.actor || identity.station !== context.station
+    || identity.epoch !== context.sessionEpoch
+    || sessionLifetime.epoch(context.conversationId) !== context.lifetimeEpoch) {
+    const error = new Error(
+      'browser control result fenced because its actor, Station, epoch or resource lifetime changed',
+    ) as Error & { code: string };
+    error.code = 'BROWSER_CONTROL_CONTEXT_STALE';
+    throw error;
+  }
+}
+
+function controlScope(context: ControlContext): BrowserControlScope {
+  return {
+    actor: context.actor,
+    station: context.station,
+    device: context.device,
+    conversationId: context.conversationId,
+    requestId: context.requestId,
+  };
+}
+
+function findHandoffSourceSession(
+  conversationId: string,
+  requestId: string,
+): BrowserSessionView {
+  const session = useBrowserSessionsStore.getState()
+    .sessionsByConversation[conversationId]
+    ?.find((row) => row.handoff?.requestId === requestId);
+  if (!session?.handoff) {
+    throw new Error('The original browser wait is unavailable. Reload this task.');
+  }
+  return session;
+}
+
+/**
+ * Capture the FIRST exact intent from the original handoff rows. Source and
+ * replacement clocks are resolved independently and strictly; `0` is valid.
+ * This is only used when no immutable pending intent exists.
+ */
+function captureExactControl(
+  conversationId: string,
+  requestId: string,
+  action: 'takeover' | 'return' | 'replace',
+  replacement: { sessionId: string; tabId: string } | undefined,
+): { input: BrowserControlInput; original: BrowserControlOriginal } {
+  const source = findHandoffSourceSession(conversationId, requestId);
+  const handoff = source.handoff!;
+  if (action !== 'replace' && !source.live) {
+    throw new Error('The original browser is offline. Reconnect its device or select a same-site tab in this task.');
+  }
+  const sourceClock = parseStrictLeaseVersion(source.leaseVersion, 'source');
+  const original: BrowserControlOriginal = {
+    sourceSessionId: source.sessionId,
+    sourceTabId: handoff.tabId,
+    turnId: handoff.turnId,
+    attemptId: handoff.attemptId,
+    origin: handoff.origin,
+    decisionOwner: 'tool_decision',
+  };
+
+  if (action === 'replace') {
+    if (!replacement?.sessionId || !replacement.tabId) {
+      throw new Error('The original replacement browser session is required for replace.');
+    }
+    const target = useBrowserSessionsStore.getState()
+      .sessionsByConversation[conversationId]
+      ?.find((row) => row.sessionId === replacement.sessionId);
+    if (!target) {
+      throw new Error('The original replacement browser session is unavailable.');
+    }
+    const targetClock = parseStrictLeaseVersion(target.leaseVersion, 'replacement');
+    const input: BrowserControlInput = {
+      action,
+      sessionId: source.sessionId,
+      conversationId,
+      requestId,
+      tabId: replacement.tabId,
+      expectedLeaseVersion: sourceClock,
+      replacementSessionId: replacement.sessionId,
+      replacementExpectedLeaseVersion: targetClock,
+    };
+    return { input, original };
+  }
+
+  const input: BrowserControlInput = {
+    action,
+    sessionId: source.sessionId,
+    conversationId,
+    requestId,
+    tabId: replacement?.tabId ?? handoff.tabId,
+    expectedLeaseVersion: sourceClock,
+  };
+  return { input, original };
+}
+
+/**
+ * Consume only the successful result of the SAME original browser_control call.
+ * Session/tab/request/action/clock identity is checked; the Rust/Station owner
+ * remains authoritative for receipts and current canonical CAS.
+ */
+function validateOriginalControlResult(
+  input: BrowserControlInput,
+  meta: BrowserSessionMeta,
+): BrowserControlConfirmed {
+  if (!meta || typeof meta !== 'object') {
+    throw new Error('browser control returned no canonical session');
+  }
+  const canonicalSessionId = input.action === 'replace'
+    ? input.replacementSessionId
+    : input.sessionId;
+  if (meta.sessionId !== canonicalSessionId) {
+    throw new Error('browser control result session does not match the original control session');
+  }
+  if (meta.handoffRequestId !== input.requestId) {
+    throw new Error('browser control result request does not match the original request');
+  }
+  if (!meta.tabs.some((tab) => tab.tabId === input.tabId)) {
+    throw new Error('browser control result tab does not match the original tab');
+  }
+  const resultClock = parseStrictLeaseVersion(meta.leaseVersion, 'result');
+  const floorClock = input.action === 'replace'
+    ? input.replacementExpectedLeaseVersion
+    : input.expectedLeaseVersion;
+  if (resultClock < floorClock) {
+    throw new Error('browser control result lease version is older than the exact requested clock');
+  }
+  return {
+    input,
+    canonical: controlCanonicalFromMeta(meta),
+  };
+}
+
+// Classification entry for a persisted confirmed return.
+function draftConfirmedReturn(
+  draft: BrowserControlDraft,
+): BrowserControlConfirmed | null {
+  if (draft.phase !== 'returned_but_undecided' && draft.phase !== 'worker_confirmed') {
+    return null;
+  }
+  // Only a return confirmation can authorize the ToolDecision path.
+  if (draft.confirmed?.input.action !== 'return') return null;
+  return draft.confirmed;
+}
+
+type ControlSet = (
+  partial: Partial<BrowserSessionState> | ((state: BrowserSessionState) => Partial<BrowserSessionState>),
+) => void;
+
+function publishValidatedReturn(
+  set: ControlSet,
+  context: ControlContext,
+  confirmed: BrowserControlConfirmed,
+): void {
+  const entry: ValidatedBrowserReturn = {
+    conversationId: context.conversationId,
+    requestId: context.requestId,
+    confirmed,
+    actor: context.actor,
+    station: context.station,
+    device: context.device,
+    sessionEpoch: context.sessionEpoch,
+    lifetimeEpoch: context.lifetimeEpoch,
+  };
+  set((state) => ({
+    validatedReturnsByRequest: {
+      ...state.validatedReturnsByRequest,
+      [controlReturnKey(context.conversationId, context.requestId)]: entry,
+    },
+  }));
+}
+
+/**
+ * New epoch/renderer recovery cannot trust a persisted confirmed result. It
+ * re-reads the original worker metadata through the same adapter (no new CAS
+ * advance) and only then republishes the validated return token.
+ */
+async function verifyConfirmedReturnViaAdapter(
+  confirmed: BrowserControlConfirmed,
+  assertCurrent: () => void,
+): Promise<BrowserControlConfirmed> {
+  const canonical = confirmed.canonical;
+  const meta = await browserWorkerInspect(canonical.sessionId);
+  assertCurrent();
+  if (meta.sessionId !== canonical.sessionId
+    || meta.handoffRequestId !== confirmed.input.requestId
+    || parseStrictLeaseVersion(meta.leaseVersion, 'verify result') < canonical.leaseVersion
+    || !meta.tabs.some((tab) => tab.tabId === confirmed.input.tabId)) {
+    throw new Error('The confirmed browser return is no longer current; reconcile the original browser');
+  }
+  return { input: confirmed.input, canonical: controlCanonicalFromMeta(meta) };
+}
+
 export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) => ({
   host: null,
   sessionsByConversation: {},
@@ -304,8 +593,25 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
   closedTabUrlsByConversation: {},
   hostChecked: false,
   deviceId: '',
+  validatedReturnsByRequest: {},
 
   setDeviceId: (deviceId) => set({ deviceId }),
+
+  getValidatedReturn: (conversationId, requestId) => {
+    const entry = get().validatedReturnsByRequest[controlReturnKey(conversationId, requestId)];
+    if (!entry) return null;
+    // The token is only valid inside the exact actor/Station/epoch/lifetime
+    // that validated it. A renewed epoch or retired resource forces adapter
+    // metadata re-verification through changeControl instead of trusting local
+    // confirmed state.
+    const identity = currentSessionIdentity();
+    if (identity.actor !== entry.actor || identity.station !== entry.station
+      || identity.epoch !== entry.sessionEpoch
+      || sessionLifetime.epoch(conversationId) !== entry.lifetimeEpoch) {
+      return null;
+    }
+    return entry.confirmed;
+  },
 
   probeHost: async () => {
     bindFrameEvents();
@@ -322,7 +628,17 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
 
   initConversation: async (conversationId, deviceId) => {
     const epoch = sessionLifetime.epoch(conversationId);
-    const current = () => sessionLifetime.isCurrent(conversationId, epoch);
+    // Fence both the local resource lifetime and the authenticated login
+    // context. A renewed Session epoch or actor/Station replacement must not
+    // publish a late hydration into the new view.
+    const initiatingIdentity = currentSessionIdentity();
+    const current = () => sessionLifetime.isCurrent(conversationId, epoch)
+      && (() => {
+        const identity = currentSessionIdentity();
+        return identity.actor === initiatingIdentity.actor
+          && identity.station === initiatingIdentity.station
+          && identity.epoch === initiatingIdentity.epoch;
+      })();
     // A browser opened before the first message belongs to that exact draft.
     // Bind it through the existing registration owner when Chat promotes the
     // draft, retaining the original worker/page rather than creating a copy.
@@ -655,22 +971,88 @@ export const useBrowserSessionsStore = create<BrowserSessionState>((set, get) =>
   },
 
   changeControl: async (conversationId, requestId, action, replacement) => {
-    const session = get().sessionsByConversation[conversationId]?.find(
-      (row) => row.handoff?.requestId === requestId,
-    );
-    if (!session?.handoff) throw new Error('The original browser wait is unavailable. Reload this task.');
-    if (action !== 'replace' && !session.live) {
-      throw new Error('The original browser is offline. Reconnect its device or select a same-site tab in this task.');
+    // Capture the full runtime token before the first await. The durable scope
+    // below excludes the transient epoch; publication fences include it.
+    const context = captureControlContext(conversationId, requestId);
+    const assertCurrent = () => assertControlContext(context);
+    const scope = controlScope(context);
+
+    // 1. Recover the exact durable intent before reading any mutable handoff.
+    let draft = await agentQuestionDraftOwner.loadControl(scope, assertCurrent);
+    assertCurrent();
+
+    let input: BrowserControlInput;
+    let original: BrowserControlOriginal;
+
+    const pendingInput = draft?.phase === 'transfer_pending' ? draft.pending ?? null : null;
+    const confirmedReturn = draft ? draftConfirmedReturn(draft) : null;
+    if (pendingInput) {
+      // An uncertain transfer already owns the immutable exact input. The
+      // current Station/worker rows may have moved (handoff committed, source
+      // row deleted); never rebuild clocks or source from them.
+      input = pendingInput;
+      original = draft!.original;
+    } else if (confirmedReturn && action === 'return') {
+      // A persisted worker-confirmed return is not a fresh lifecycle token.
+      // Re-verify the canonical metadata through the original adapter before
+      // allowing the decision-only retry; do not advance CAS again.
+      const verified = await verifyConfirmedReturnViaAdapter(confirmedReturn, assertCurrent);
+      assertCurrent();
+      publishValidatedReturn(set, context, verified);
+      return verified;
+    } else if (draft && draft.confirmed) {
+      // A prior takeover/replace is confirmed and the caller requests the next
+      // action. Build its exact input from the current canonical rows while the
+      // original source lineage stays immutable.
+      const captured = captureExactControl(conversationId, requestId, action, replacement);
+      input = captured.input;
+      original = draft.original;
+    } else {
+      const captured = captureExactControl(conversationId, requestId, action, replacement);
+      input = captured.input;
+      original = captured.original;
     }
-    const meta = await browserWorkerControl({
-      sessionId: session.sessionId, conversationId, requestId,
-      expectedLeaseVersion: session.leaseVersion ?? 0,
-      action, tabId: replacement?.tabId ?? session.handoff.tabId,
-      replacementSessionId: replacement?.sessionId,
-    });
-    await get().initConversation(conversationId, get().deviceId);
-    get().selectSession(conversationId, meta.sessionId);
-    get().selectTab(conversationId, replacement?.tabId ?? session.handoff.tabId);
+
+    // Merge only a concurrent call carrying the byte-identical exact input.
+    const flightKey = controlFlightKey(scope, input);
+    const existingFlight = controlFlights.get(flightKey);
+    if (existingFlight) return existingFlight;
+
+    const operation = (async () => {
+      // 2. Durably persist the exact intent and pass a raw readback BEFORE the
+      //    worker RPC. Storage failure must block the control call.
+      draft = await agentQuestionDraftOwner.prepareControl(scope, original, input, assertCurrent);
+      assertCurrent();
+
+      // 3. Invoke the original worker control adapter.
+      const meta = await browserWorkerControl(input);
+      assertCurrent();
+
+      // 4. Accept only the same original result with matching identity.
+      const confirmed = validateOriginalControlResult(input, meta);
+
+      // 5. Persist the confirmation with readback before publishing.
+      draft = await agentQuestionDraftOwner.confirmControl(scope, input, confirmed, assertCurrent);
+      assertCurrent();
+
+      // 6. Refresh and publish only into the still-current context.
+      await get().initConversation(conversationId, context.device);
+      assertCurrent();
+      if (action === 'return') {
+        publishValidatedReturn(set, context, confirmed);
+      }
+      const canonicalSessionId = confirmed.canonical.sessionId;
+      get().selectSession(conversationId, canonicalSessionId);
+      get().selectTab(conversationId, input.tabId);
+      return confirmed;
+    })();
+
+    controlFlights.set(flightKey, operation);
+    try {
+      return await operation;
+    } finally {
+      if (controlFlights.get(flightKey) === operation) controlFlights.delete(flightKey);
+    }
   },
 
   startStream: async (sessionId, tabId, width, height) => {

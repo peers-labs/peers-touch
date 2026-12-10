@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Provider 插件的三个运行域",
+    "subtitle": "Desktop 只消费获准的执行目录；安装权威、台账、凭据与分派归 Station 域；插件是 Station 监督的独立子进程域，只通过 stdio 合同通信。",
+    "locale": "zh-CN",
+    "output": "provider-plugin-domains.zh.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "desktop-chat",
+      "type": "frontend",
+      "label": "Desktop Agent 会话",
+      "sublabel": "Turn · 时间线 · 审批",
+      "tag": "Desktop 域",
+      "pos": [70, 150],
+      "size": [260, 70]
+    },
+    {
+      "id": "desktop-picker",
+      "type": "frontend",
+      "label": "执行方式选择器",
+      "sublabel": "plugin:llmbox · 内置 · CLI",
+      "tag": "只读目录",
+      "pos": [70, 260],
+      "size": [260, 70]
+    },
+    {
+      "id": "dashboard-admin",
+      "type": "frontend",
+      "label": "Dashboard 管理控制台",
+      "sublabel": "管理员浏览器 · super/admin 会话",
+      "tag": "控制面入口",
+      "pos": [450, 100],
+      "size": [230, 64]
+    },
+    {
+      "id": "admin-api",
+      "type": "security",
+      "label": "Provider 插件管理 API",
+      "sublabel": "7 端点 · aiEndpoint · multipart",
+      "tag": "管理员鉴权",
+      "pos": [720, 100],
+      "size": [250, 64]
+    },
+    {
+      "id": "manager",
+      "type": "backend",
+      "label": "ProviderPluginManager",
+      "sublabel": "台账 · 作业 · 对账 · 热切换 · 监督",
+      "tag": "生命周期唯一 Owner",
+      "pos": [600, 220],
+      "size": [300, 78]
+    },
+    {
+      "id": "ledger",
+      "type": "database",
+      "label": "安装台账 RDS",
+      "sublabel": "agent_provider_plugin_installations",
+      "tag": "唯一安装真源",
+      "pos": [450, 360],
+      "size": [220, 64]
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "不可变包存储",
+      "sublabel": "data/plugins/provider/&lt;id&gt;/&lt;ver&gt;",
+      "tag": "包 + 私有 runtime 目录",
+      "pos": [720, 360],
+      "size": [250, 64]
+    },
+    {
+      "id": "credential",
+      "type": "database",
+      "label": "加密凭据 Owner",
+      "sublabel": "KEK 信封 · bytecloud_jwt / SK",
+      "tag": "Station 既有",
+      "pos": [450, 470],
+      "size": [220, 64]
+    },
+    {
+      "id": "registry",
+      "type": "backend",
+      "label": "适配器 / Catalog 注册表",
+      "sublabel": "plugin:&lt;id&gt; · 能力与模型投影",
+      "tag": "内存派生投影",
+      "pos": [720, 470],
+      "size": [250, 64]
+    },
+    {
+      "id": "provider-svc",
+      "type": "backend",
+      "label": "ProviderService / Agent Turn",
+      "sublabel": "Grant 再校验 · 工具循环 · 凭据快照",
+      "tag": "数据面分派",
+      "pos": [600, 580],
+      "size": [300, 70]
+    },
+    {
+      "id": "plugin-model",
+      "type": "backend",
+      "label": "Model 插件进程",
+      "sublabel": "peers-provider-llmbox · stdio JSON-RPC",
+      "tag": "独立子进程 · 不受信代码",
+      "pos": [1260, 210],
+      "size": [270, 80]
+    },
+    {
+      "id": "plugin-runtime",
+      "type": "backend",
+      "label": "Runtime 插件进程",
+      "sublabel": "kind=runtime · 完整 CLI Agent",
+      "tag": "同一生命周期管理",
+      "pos": [1260, 330],
+      "size": [270, 70]
+    },
+    {
+      "id": "gateway",
+      "type": "external",
+      "label": "外部模型网关",
+      "sublabel": "LLMBox · Responses / Anthropic / OpenAI",
+      "tag": "外部系统",
+      "pos": [1600, 220],
+      "size": [210, 80]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "wraps": ["desktop-chat", "desktop-picker"],
+      "label": "Desktop 域 · 用户设备（Tauri + React）",
+      "pad": 22
+    },
+    {
+      "kind": "region",
+      "wraps": ["dashboard-admin", "admin-api", "manager", "ledger", "store", "credential", "registry", "provider-svc"],
+      "label": "Station 域 · Station 进程 + RDS + 数据卷（权威与控制面）",
+      "pad": 22
+    },
+    {
+      "kind": "security-group",
+      "wraps": ["plugin-model", "plugin-runtime"],
+      "label": "插件运行域 · Station 监督的独立子进程",
+      "pad": 22
+    }
+  ],
+  "connections": [
+    { "id": "admin-api-call", "from": "dashboard-admin", "to": "admin-api", "variant": "security", "label": "管理操作 · admin JWT" },
+    { "id": "api-manager", "from": "admin-api", "to": "manager", "variant": "emphasis", "label": "管理端口调用" },
+    { "id": "manager-ledger", "from": "manager", "to": "ledger", "variant": "emphasis", "label": "台账 CAS / 启动对账" },
+    { "id": "manager-store", "from": "manager", "to": "store", "variant": "emphasis", "label": "安全解压 · 原子落版" },
+    { "id": "manager-registry", "from": "manager", "to": "registry", "variant": "emphasis", "label": "注册 / 换版 / 注销" },
+    { "id": "manager-plugin-model", "from": "manager", "to": "plugin-model", "variant": "security", "label": "spawn / 握手 / 监督（stdio）" },
+    { "id": "manager-plugin-runtime", "from": "manager", "to": "plugin-runtime", "variant": "security", "label": "同生命周期（kind 分流）" },
+    { "id": "desktop-turn", "from": "desktop-chat", "to": "provider-svc", "variant": "emphasis", "label": "HTTPS：Agent Turn + 执行选择（Actor JWT）" },
+    { "id": "svc-registry", "from": "provider-svc", "to": "registry", "variant": "emphasis", "label": "解析 plugin:&lt;id&gt;" },
+    { "id": "svc-credential", "from": "provider-svc", "to": "credential", "variant": "security", "label": "取凭据 · 派生交换" },
+    { "id": "registry-plugin", "from": "registry", "to": "plugin-model", "variant": "emphasis", "label": "Generate / ListModels（Connection 快照）" },
+    { "id": "plugin-gateway", "from": "plugin-model", "to": "gateway", "variant": "emphasis", "label": "HTTPS：JWT 换 SK · 模型调用" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "三域职责",
+      "items": [
+        "Desktop 只展示获准目录、发起会话与审批，不安装插件、不持有插件可执行路径。",
+        "Station 拥有安装权威、台账、包存储、凭据与分派；Dashboard 是其管理员控制面。",
+        "插件域是独立 OS 子进程，只讲公共 stdio 合同；Model 插件做一次模型调用，Runtime 插件跑完整 CLI Agent。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "信任边界",
+      "items": [
+        "插件以 Station 服务账户运行，但环境被清洗：不继承 KEK、数据库 DSN 或任何凭据。",
+        "连接凭据只在每次 RPC 的 Connection 快照中下发；安装/激活/卸载仅 Dashboard super/admin，Actor JWT 一律拒绝。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "单一真源与演进",
+      "items": [
+        "台账 + 不可变包是安装真源，注册表与 Catalog 是可重建的派生投影；Station 重启按台账对账。",
+        "旧 PT_PROVIDER_PLUGINS 环境变量注册路径在 PPL-T7 硬切删除，不留双轨；v1 仅支持单副本 Station。"
+      ]
+    }
+  ]
+}

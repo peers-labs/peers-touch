@@ -132,7 +132,10 @@ func TestIsActiveStationRequiresBothFederationAndMembershipActive(t *testing.T) 
 		}
 	}
 	assertActive(true)
-	if err := repos.Federation.UpdateStatus(ctx, id, "archived"); err != nil {
+	// Install an archived fixture; production lifecycle writes belong only
+	// to authenticated ledger commits.
+	if err := db.Table("federation").Where("federation_id = ?", id).
+		Update("status", "archived").Error; err != nil {
 		t.Fatal(err)
 	}
 	assertActive(false)

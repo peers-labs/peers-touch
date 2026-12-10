@@ -23,7 +23,10 @@ const (
 // MaxFrameBytes bounds a single NDJSON frame on both sides.
 const MaxFrameBytes = 4 * 1024 * 1024
 
-// Host -> plugin methods.
+// Host -> plugin methods. The SDK wire owns only the lifecycle handshake
+// methods; channel and bidirectional method names are registered as the
+// union in apps/station/app/subserver/channel/pluginrpc/methods.go so the
+// host channel layer and external plugins share one wire-string vocabulary.
 const (
 	MethodInitialize = "initialize"
 	MethodHealth     = "health"

@@ -1285,6 +1285,10 @@ class RemoteNativeDesktopAdapter(NativeDesktopAdapter):
         self.require_exclusive_input("close native window")
         self._execute("close_window", {"windowId": window_id})
 
+    def minimize_window(self, window_id: str) -> None:
+        self.require_exclusive_input("minimize native window")
+        self._execute("minimize_window", {"windowId": window_id})
+
     def open_file_to_process(self, process_id: int, path: str) -> None:
         self.require_exclusive_input("open native file")
         self._execute("open_file_to_process", {"processId": process_id, "path": path})

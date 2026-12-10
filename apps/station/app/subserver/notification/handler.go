@@ -144,7 +144,7 @@ func (s *subServer) handleGetPreferences(ctx context.Context, _ *pb.GetNotificat
 		return nil, server.Unauthorized("authentication required")
 	}
 
-	snapshot, err := s.service.GetPreferences(subject.ID)
+	snapshot, err := s.service.GetPreferencesContext(ctx, subject.ID)
 	if err != nil {
 		return nil, server.InternalErrorWithCause("failed to get preferences", err)
 	}
@@ -159,33 +159,21 @@ func (s *subServer) handleUpdatePreferences(ctx context.Context, req *pb.UpdateN
 	if subject == nil {
 		return nil, server.Unauthorized("authentication required")
 	}
-	updates := make([]domain.NotificationPreferencePatch, 0, len(req.Updates))
-	for _, update := range req.Updates {
-		if update == nil {
-			return nil, server.BadRequest("notification preference update is required")
-		}
-		updates = append(updates, domain.NotificationPreferencePatch{
-			Category:     int32(update.Category),
-			Enabled:      update.Enabled,
-			PushEnabled:  update.PushEnabled,
-			SoundEnabled: update.SoundEnabled,
-		})
-	}
-
-	result, err := s.service.UpdatePreferences(subject.ID, req.ObservedRevision, updates)
+	result, err := updatePreferenceService(ctx, s.service, subject.ID, req)
 	if err != nil {
 		if errors.Is(err, application.ErrPreferenceRevisionRequired) ||
 			errors.Is(err, application.ErrEmptyPreferenceMutation) ||
 			errors.Is(err, application.ErrInvalidPreferenceCategory) ||
-			errors.Is(err, application.ErrDuplicatePreferenceCategory) {
+			errors.Is(err, application.ErrDuplicatePreferenceCategory) ||
+			errors.Is(err, application.ErrPreferenceCommandInvalid) {
 			return nil, server.BadRequest(err.Error())
+		}
+		if errors.Is(err, domain.ErrPreferenceIdempotencyConflict) {
+			return nil, server.NewHandlerErrorWithCause(http.StatusConflict, err.Error(), err)
 		}
 		return nil, server.InternalErrorWithCause("failed to update preference", err)
 	}
-	return &pb.UpdateNotificationPreferencesResponse{
-		Outcome:  preferenceUpdateOutcomeToProto(result.Outcome),
-		Snapshot: preferenceSnapshotToProto(result.Snapshot),
-	}, nil
+	return result, nil
 }
 
 func preferenceSnapshotToProto(snapshot domain.NotificationPreferencesSnapshot) *pb.NotificationPreferencesSnapshot {

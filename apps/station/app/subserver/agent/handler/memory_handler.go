@@ -65,24 +65,11 @@ var modelToDomainMemoryStatus = map[model.MemoryStatus]domain.MemoryStatus{
 	model.MemoryStatus_MEMORY_STATUS_REJECTED:  domain.MemoryStatusRejected,
 }
 
-var domainToModelMemoryStatus = map[domain.MemoryStatus]model.MemoryStatus{
-	domain.MemoryStatusCandidate: model.MemoryStatus_MEMORY_STATUS_CANDIDATE,
-	domain.MemoryStatusConfirmed: model.MemoryStatus_MEMORY_STATUS_CONFIRMED,
-	domain.MemoryStatusRejected:  model.MemoryStatus_MEMORY_STATUS_REJECTED,
-}
-
 func modelMemoryStatusToDomain(status model.MemoryStatus) domain.MemoryStatus {
 	if d, ok := modelToDomainMemoryStatus[status]; ok {
 		return d
 	}
 	return ""
-}
-
-func domainMemoryStatusToModel(status domain.MemoryStatus) model.MemoryStatus {
-	if m, ok := domainToModelMemoryStatus[status]; ok {
-		return m
-	}
-	return model.MemoryStatus_MEMORY_STATUS_CONFIRMED
 }
 
 // HandleListMemories retrieves all memory entries for a given agent and target.
@@ -343,37 +330,7 @@ func (h *MemoryHandlers) HandleReviewMemory(ctx context.Context, req *model.Revi
 }
 
 func memoryItemToProto(item *domain.MemoryItem) *model.MemoryItem {
-	if item == nil {
-		return nil
-	}
-	mi := &model.MemoryItem{
-		MemoryId:     item.MemoryID,
-		AgentId:      item.AgentID,
-		Target:       item.Target,
-		Content:      item.Content,
-		SourceTurnId: item.SourceTurnID,
-		Layer:        domainMemoryLayerToModel(item.Layer),
-		SessionId:    item.SessionID,
-		Source:       item.Source,
-		Summary:      item.Summary,
-		Relevance:    item.Relevance,
-		AccessCount:  int32(item.RetrievalCount),
-		TrustScore:   item.TrustScore,
-		HelpfulCount: int32(item.HelpfulCount),
-		HarmfulCount: int32(item.HarmfulCount),
-		IsFrozen:     item.IsFrozen,
-		Status:       domainMemoryStatusToModel(item.Status),
-	}
-	if !item.CreatedAt.IsZero() {
-		mi.CreatedAt = timestamppb.New(item.CreatedAt)
-	}
-	if !item.UpdatedAt.IsZero() {
-		mi.UpdatedAt = timestamppb.New(item.UpdatedAt)
-	}
-	if item.LastAccessedAt != nil && !item.LastAccessedAt.IsZero() {
-		mi.LastAccessedAt = timestamppb.New(*item.LastAccessedAt)
-	}
-	return mi
+	return service.MemoryItemModel(item)
 }
 
 func memoryItemFromProto(item *model.MemoryItem) domain.MemoryItem {

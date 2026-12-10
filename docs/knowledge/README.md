@@ -164,6 +164,7 @@ Pick one based on intent:
 - [runtime-diagnostics-local-boundary](invariants/runtime-diagnostics-local-boundary.md) — Local diagnostics, exact operation identity and offline fault observation.
 - [`invariants/profile-resources-use-machine-owner.md`](invariants/profile-resources-use-machine-owner.md) — Profile resource callers consume the existing machine owner; physical allocation, recovery and data-scope checks cannot drift into launchers.
 - [`invariants/provider-execution-owner-boundary.md`](invariants/provider-execution-owner-boundary.md) — Provider resources, grants, credentials and shared binaries preserve the requesting actor's execution boundary.
+- [`invariants/provider-plugin-managed-lifecycle.md`](invariants/provider-plugin-managed-lifecycle.md) — External Provider plugins use the install ledger + immutable packages, admin-only Dashboard lifecycle, one live generation, Manager-owned supervision and single-replica v1 scope; the PT_PROVIDER_PLUGINS env path is deleted.
 - [`invariants/relay-readloop-discipline.md`](invariants/relay-readloop-discipline.md) — readLoop goroutines must dispatch blocking work asynchronously.
 - [`invariants/locator-publisher-symmetry.md`](invariants/locator-publisher-symmetry.md) — `PublishVisibility` callers split into "user-driven" (broadcast) and "maintenance" (no broadcast); no third category.
 - [`invariants/relay-runtime-role-is-minimal.md`](invariants/relay-runtime-role-is-minimal.md) — Relay composition is deny-by-default and fails closed on missing transport/operator security.

@@ -400,7 +400,11 @@ func (s *TerminalSessionService) List(
 	ctx context.Context,
 	actorID string,
 	conversationID string,
+	sessionID ...string,
 ) ([]persistence.TerminalSession, error) {
+	if len(sessionID) > 0 && strings.TrimSpace(sessionID[0]) != "" {
+		return s.ReadSession(ctx, actorID, conversationID, sessionID[0])
+	}
 	db, err := s.getDB(ctx)
 	if err != nil {
 		return nil, err
@@ -629,10 +633,25 @@ func (s *TerminalSessionService) SandboxPtyRead(ctx context.Context, actorID str
 	if err != nil {
 		return nil, err
 	}
-	read, err := s.sandboxPTY.Read(ctx, row.SandboxRef, row.ID, req.GetCursor(), req.GetMaxBytes())
+	if req.GetConversationId() != "" {
+		if _, err := s.ReadSession(ctx, actorID, req.GetConversationId(), row.ID); err != nil {
+			return nil, err
+		}
+	}
+	maxBytes := req.GetMaxBytes()
+	if maxBytes == 0 {
+		maxBytes = 16 * 1024
+	}
+	if maxBytes > 64*1024 {
+		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "terminal read exceeds byte bound", nil)
+	}
+	read, err := s.sandboxPTY.Read(ctx, row.SandboxRef, row.ID, req.GetCursor(), maxBytes)
 	if err != nil {
 		return nil, errcode.New(errcode.AgentSandboxUnavailable, http.StatusBadGateway,
 			errcode.AgentSandboxUnavailableLocaleKey, err)
+	}
+	if read == nil || len(read.Data) > int(maxBytes) || read.NextCursor < req.GetCursor() && !read.Truncated {
+		return nil, errcode.New(errcode.AgentSandboxUnavailable, http.StatusBadGateway, "invalid bounded terminal read", nil)
 	}
 	status := ptyStateToStatus(read.State)
 	db, _ := s.getDB(ctx)

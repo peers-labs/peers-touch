@@ -81,6 +81,35 @@ pause input while retaining the visible catalogue; closing it restores input.
 endpoints and shared host consumption. Inspect the actual Native accessibility
 tree as well as clicks; a visible rail does not establish input eligibility.
 
+## Native resize observed before allocation publication (2026-12-09)
+
+The original same-Station Gate reached a 1280 CSS-pixel viewport while Details
+remained open. Its measured stage had shrunk to 1276, but the leaf still ended
+at 1356 from the preceding 1360-pixel frame. The probe waited only for
+`innerWidth` and leaf progress `1`; an open leaf keeps that progress throughout
+resize, so neither observation established ResizeObserver publication.
+
+Before recording each resized profile frame, the original probe now requires
+the shared allocation's catalogue exposure plus work width to equal the
+measured stage width within the existing geometry tolerance. The bounded wait
+does not require a successful close-button or composer hit: those remain
+separate, unchanged product assertions. Missing publication still times out.
+Do not force a measurement, spoof rendering, add a product resize listener, or
+relax clipping assertions to satisfy this observation boundary.
+
+Run `drawer_layout_auth_surface_contract_test.ProfileFramePublicationTest`
+for delayed publication, invalid geometry, and preserved hit failures, then
+repeat the original Native Gate for actual layout and delivery proof.
+
+The compact auth probe also follows the original loading node's lifecycle.
+`#pt-boot-fallback` persists and releases through `data-hidden`; the removed
+`.pt-surface-veil` class cannot prove release. Require the current loading node,
+exact compact viewport and the shared DOM owner's unobscured footer target.
+Retain the failed viewport, visibility, loading and passive paint sample before
+cleanup. The synthetic rendered-browser regression rejects both the loading
+cover and a foreign overlay. It does not attribute a native paint stall or
+replace the original current-source Native Journey.
+
 ## Thread anchor consumed during inert travel
 
 The original Native search Journey found a loaded, visible thread reply with

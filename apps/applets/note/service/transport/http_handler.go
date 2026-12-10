@@ -70,9 +70,9 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	case action == "" && request.Method == http.MethodPatch:
 		h.handleUpdate(ctx, writer, request, ownerPtid, noteID)
 	case action == "" && request.Method == http.MethodDelete:
-		h.handleDelete(ctx, writer, ownerPtid, noteID)
+		h.handleDelete(ctx, writer, request, ownerPtid, noteID)
 	case action == "restore" && request.Method == http.MethodPost:
-		h.handleRestore(ctx, writer, ownerPtid, noteID)
+		h.handleRestore(ctx, writer, request, ownerPtid, noteID)
 	default:
 		writeError(writer, http.StatusMethodNotAllowed, "ERROR_CODE_METHOD_NOT_ALLOWED", "method not allowed")
 	}
@@ -118,13 +118,23 @@ func (h *Handler) handleUpdate(ctx context.Context, writer http.ResponseWriter, 
 	writeProtoOrError(writer, http.StatusOK, resp, err)
 }
 
-func (h *Handler) handleDelete(ctx context.Context, writer http.ResponseWriter, ownerPtid string, noteID string) {
-	resp, err := h.service.Delete(ctx, ownerPtid, &model.DeleteNoteRequest{NoteId: noteID})
+func (h *Handler) handleDelete(ctx context.Context, writer http.ResponseWriter, request *http.Request, ownerPtid string, noteID string) {
+	req := &model.DeleteNoteRequest{}
+	if !bindOptionalProto(writer, request, req) {
+		return
+	}
+	req.NoteId = noteID
+	resp, err := h.service.Delete(ctx, ownerPtid, req)
 	writeProtoOrError(writer, http.StatusOK, resp, err)
 }
 
-func (h *Handler) handleRestore(ctx context.Context, writer http.ResponseWriter, ownerPtid string, noteID string) {
-	resp, err := h.service.Restore(ctx, ownerPtid, &model.RestoreNoteRequest{NoteId: noteID})
+func (h *Handler) handleRestore(ctx context.Context, writer http.ResponseWriter, request *http.Request, ownerPtid string, noteID string) {
+	req := &model.RestoreNoteRequest{}
+	if !bindOptionalProto(writer, request, req) {
+		return
+	}
+	req.NoteId = noteID
+	resp, err := h.service.Restore(ctx, ownerPtid, req)
 	writeProtoOrError(writer, http.StatusOK, resp, err)
 }
 
@@ -141,13 +151,24 @@ func (h *Handler) handleSearch(ctx context.Context, writer http.ResponseWriter, 
 }
 
 func bindProto(writer http.ResponseWriter, request *http.Request, target proto.Message) bool {
+	return readProto(writer, request, target, false)
+}
+
+func bindOptionalProto(writer http.ResponseWriter, request *http.Request, target proto.Message) bool {
+	return readProto(writer, request, target, true)
+}
+
+func readProto(writer http.ResponseWriter, request *http.Request, target proto.Message, optional bool) bool {
 	defer request.Body.Close()
-	body, err := io.ReadAll(request.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, 128<<10))
 	if err != nil {
 		writeError(writer, http.StatusBadRequest, "ERROR_CODE_FAILED_TO_READ_BODY", "failed to read request body")
 		return false
 	}
-	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(body, target); err != nil {
+	if optional && len(body) == 0 {
+		return true
+	}
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(body, target); err != nil {
 		writeError(writer, http.StatusBadRequest, "ERROR_CODE_INVALID_REQUEST_BODY", "invalid request body")
 		return false
 	}
@@ -213,6 +234,10 @@ func writeDomainError(writer http.ResponseWriter, err error) {
 		writeError(writer, http.StatusBadRequest, "ERROR_CODE_INVALID_QUERY_PARAMETERS", "unsupported order_by")
 	case errors.Is(err, domain.ErrSearchQueryEmpty):
 		writeError(writer, http.StatusBadRequest, "ERROR_CODE_INVALID_QUERY_PARAMETERS", "search query is required")
+	case errors.Is(err, domain.ErrRevisionConflict), errors.Is(err, domain.ErrCommandConflict):
+		writeError(writer, http.StatusConflict, "ERROR_CODE_NOTE_CONFLICT", err.Error())
+	case errors.Is(err, domain.ErrContentTooLarge), errors.Is(err, domain.ErrCommandInvalid):
+		writeError(writer, http.StatusBadRequest, "ERROR_CODE_INVALID_REQUEST_BODY", err.Error())
 	default:
 		writeError(writer, http.StatusInternalServerError, "ERROR_CODE_INTERNAL_SERVER_ERROR", "note service failed")
 	}

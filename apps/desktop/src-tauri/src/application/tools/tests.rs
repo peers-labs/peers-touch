@@ -13,7 +13,7 @@ fn execute_builtin_local_tool(
     call_id: Option<&str>,
     shell_mode: ShellMode,
 ) -> Result<Value, ToolError> {
-    use crate::application::desktop_executor_worker::resource_registry::{
+    use client_capability_core::resource_registry::{
         RegistryOutputCapture, ResourceRegistry,
     };
     use crate::model::agent::{ToolArtifactRole, ToolArtifactSource};
@@ -580,7 +580,7 @@ fn write_emits_real_byte_diff_and_change_facts() {
 
 #[test]
 fn workspace_mutations_preserve_whitespace_and_show_eof_change() {
-    use crate::application::desktop_executor_worker::resource_registry::{
+    use client_capability_core::resource_registry::{
         RegistryOutputCapture, ResourceRegistry,
     };
     use crate::model::agent::{ToolArtifactRole, ToolArtifactSource};
@@ -1002,10 +1002,10 @@ fn read_pages_account_for_json_escaping_within_the_original_receipt_limit() {
 
 #[test]
 fn partial_patch_retains_originals_and_reports_cancellation_without_rewriting_siblings() {
-    use crate::application::desktop_executor_worker::resource_registry::{
+    use client_capability_core::resource_registry::{
         RegistryOutputCapture, ResourceRegistry,
     };
-    use crate::application::tools::shell_process::ToolOutputCapture;
+    use client_capability_core::control::ToolOutputCapture;
     use crate::model::agent::{ToolArtifactRole, ToolArtifactSource};
     use std::sync::{Arc, Weak};
     struct CancelAfterFirst {

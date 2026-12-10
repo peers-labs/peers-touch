@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
+	"sync"
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/federation/domain"
 	pb "github.com/peers-labs/peers-touch/station/app/subserver/federation/pb"
-	modeldb "github.com/peers-labs/peers-touch/station/frame/touch/model/db"
+	"google.golang.org/protobuf/proto"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -19,6 +21,7 @@ type Repos struct {
 	LedgerCommitter domain.LedgerEventCommitter
 	Membership      domain.MembershipRepository
 	ActorRole       domain.ActorRoleRepository
+	LocalActor      domain.LocalActorRepository
 	StationRole     domain.StationRoleRepository
 	SyncCursor      domain.SyncCursorRepository
 	ActorSigningKey domain.ActorSigningKeyRepository
@@ -31,25 +34,22 @@ func NewRepos(db *gorm.DB) *Repos {
 		LedgerCommitter: &ledgerEventCommitter{db: db},
 		Membership:      &membershipRepo{db: db},
 		ActorRole:       &actorRoleRepo{db: db},
+		LocalActor:      &localActorRepo{db: db},
 		StationRole:     &stationRoleRepo{db: db},
 		SyncCursor:      &syncCursorRepo{db: db},
 		ActorSigningKey: &actorSigningKeyRepo{db: db},
 	}
 }
 
-// MigrateSchema preserves legacy actor identities before bringing every
-// Federation repository table to the current schema.
+// MigrateSchema installs the current Federation schema. Old data requires reset.
 func MigrateSchema(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
-		if err := MigrateIdentityColumns(tx); err != nil {
-			return fmt.Errorf("migrate identity columns: %w", err)
-		}
-
 		if err := tx.AutoMigrate(
 			&federationModel{},
 			&ledgerEventModel{},
 			&membershipModel{},
 			&actorRoleModel{},
+			&localActorModel{},
 			&stationRoleAssignmentModel{},
 			&actorSigningKeyModel{},
 			&syncCursorModel{},
@@ -59,24 +59,6 @@ func MigrateSchema(db *gorm.DB) error {
 
 		return nil
 	})
-}
-
-func MigrateIdentityColumns(db *gorm.DB) error {
-	for _, rename := range []struct {
-		table string
-		from  string
-		to    string
-	}{
-		{table: "federation", from: "created_by_actor_id", to: "created_by_actor_ptid"},
-		{table: "federation_ledger_event", from: "actor_id", to: "actor_ptid"},
-		{table: "federation_actor_role", from: "actor_id", to: "actor_ptid"},
-		{table: "actor_signing_key", from: "actor_id", to: "actor_ptid"},
-	} {
-		if err := modeldb.MigrateStringIdentityColumn(db, rename.table, rename.from, rename.to); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // ═══ GORM Models ═══════════════════════════════════════════════════════════
@@ -149,6 +131,15 @@ type actorRoleModel struct {
 }
 
 func (actorRoleModel) TableName() string { return "federation_actor_role" }
+
+type localActorModel struct {
+	ID            int64  `gorm:"primaryKey;autoIncrement"`
+	FederationID  string `gorm:"type:varchar(30);not null;uniqueIndex:idx_federation_local_actor"`
+	ActorPTID     string `gorm:"column:actor_ptid;type:varchar(255);not null;uniqueIndex:idx_federation_local_actor"`
+	StationPeerID string `gorm:"type:varchar(128);not null"`
+}
+
+func (localActorModel) TableName() string { return "federation_local_actor" }
 
 type stationRoleAssignmentModel struct {
 	ID            int64      `gorm:"primaryKey;autoIncrement"`
@@ -238,35 +229,6 @@ func (r *federationRepo) ListByStation(ctx context.Context, stationPeerID string
 	return result, nil
 }
 
-func (r *federationRepo) UpdateHead(ctx context.Context, federationID string, headHash []byte, headSeq uint64) error {
-	res := r.db.WithContext(ctx).Model(&federationModel{}).
-		Where("federation_id = ?", federationID).
-		Updates(map[string]interface{}{
-			"head_hash": headHash,
-			"head_seq":  int64(headSeq),
-		})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return nil
-}
-
-func (r *federationRepo) UpdateStatus(ctx context.Context, federationID string, status string) error {
-	res := r.db.WithContext(ctx).Model(&federationModel{}).
-		Where("federation_id = ?", federationID).
-		Update("status", status)
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return nil
-}
-
 func toFederationRecord(m *federationModel) *domain.FederationRecord {
 	return &domain.FederationRecord{
 		FederationID:           m.FederationID,
@@ -286,10 +248,6 @@ func toFederationRecord(m *federationModel) *domain.FederationRecord {
 // ═══ LedgerEventRepository ═══════════════════════════════════════════════
 
 type ledgerEventRepo struct{ db *gorm.DB }
-
-func (r *ledgerEventRepo) Append(ctx context.Context, event *pb.LedgerEvent) error {
-	return r.db.WithContext(ctx).Create(ledgerEventModelFrom(event)).Error
-}
 
 func ledgerEventModelFrom(event *pb.LedgerEvent) *ledgerEventModel {
 	return &ledgerEventModel{
@@ -374,33 +332,88 @@ func (r *ledgerEventRepo) GetHead(ctx context.Context, federationID string) (*pb
 	return toLedgerEventPb(&m), nil
 }
 
-type ledgerEventCommitter struct{ db *gorm.DB }
+type ledgerEventCommitter struct {
+	db            *gorm.DB
+	mu            sync.Mutex
+	verifiedHeads map[string]*domain.VerifiedLedger
+	headOrder     []string
+}
 
 func (c *ledgerEventCommitter) Commit(
 	ctx context.Context,
 	event *pb.LedgerEvent,
-	mutation domain.LedgerProjectionMutation,
-) error {
-	if event == nil {
-		return fmt.Errorf("ledger event is required")
+) (bool, error) {
+	if event == nil || event.Seq > math.MaxInt64 {
+		return false, fmt.Errorf("ledger event is required with a supported sequence")
 	}
-	return c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	inserted := false
+	var verified *domain.VerifiedLedger
+	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var federation federationModel
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("federation_id = ?", event.FederationId).
-			First(&federation).Error; err != nil {
+			First(&federation).Error
+		if err == gorm.ErrRecordNotFound && event.Seq == 0 {
+			genesis, verifyErr := domain.NewLedgerVerifier(
+				domain.NewHashService(), domain.NewSignatureService(),
+			).Verify(event.FederationId, []*pb.LedgerEvent{event})
+			if verifyErr != nil {
+				return verifyErr
+			}
+			initial := &federationModel{
+				FederationID: event.FederationId, Name: genesis.Genesis.Name,
+				Description: genesis.Genesis.Description, Status: "active",
+				PolicyType: genesis.State.PolicyType, SequencerStationPeerID: genesis.Authority.StationPeerID,
+				GenesisHash: event.EventHash, HeadHash: make([]byte, 32),
+				CreatedByActorPTID:     genesis.Authority.ActorPTID,
+				CreatedByStationPeerID: genesis.Authority.StationPeerID,
+			}
+			if err := tx.Clauses(clause.OnConflict{
+				Columns: []clause.Column{{Name: "federation_id"}}, DoNothing: true,
+			}).Create(initial).Error; err != nil {
+				return err
+			}
+			err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("federation_id = ?", event.FederationId).
+				First(&federation).Error
+		}
+		if err != nil {
 			return err
 		}
 		var committed ledgerEventModel
-		err := tx.Where("federation_id = ? AND seq = ?", event.FederationId, int64(event.Seq)).
+		err = tx.Where("federation_id = ? AND seq = ?", event.FederationId, int64(event.Seq)).
 			First(&committed).Error
 		if err == nil {
-			if bytes.Equal(committed.EventHash, event.EventHash) {
+			if proto.Equal(toLedgerEventPb(&committed), event) {
 				return nil
 			}
-			return domain.ErrForkDetected
+			history, err := (&ledgerEventRepo{db: tx}).ListAll(ctx, event.FederationId)
+			if err != nil {
+				return err
+			}
+			return domain.NewLedgerVerifier(domain.NewHashService(), domain.NewSignatureService()).
+				VerifyConflict(event.FederationId, history, event)
 		}
 		if err != gorm.ErrRecordNotFound {
+			return err
+		}
+		// Lock-time identity fence is independent of head CAS: an old writer
+		// cannot use the new head to continue after handing authority away.
+		if event.StationPeerId != federation.SequencerStationPeerID ||
+			event.SequencerStationPeerId != federation.SequencerStationPeerID {
+			return fmt.Errorf("Station is not the active Sequencer")
+		}
+		before, err := c.verifiedHead(ctx, tx, &federation, event.Seq)
+		if err != nil {
+			return err
+		}
+		verifier := domain.NewLedgerVerifier(domain.NewHashService(), domain.NewSignatureService())
+		if before == nil {
+			verified, err = verifier.Verify(event.FederationId, []*pb.LedgerEvent{event})
+		} else {
+			verified, err = verifier.Append(before, event)
+		}
+		if err != nil {
 			return err
 		}
 		expectedHeadSeq := int64(0)
@@ -417,15 +430,18 @@ func (c *ledgerEventCommitter) Commit(
 		}
 		head := tx.Model(&federationModel{}).
 			Where(
-				"federation_id = ? AND status = ? AND head_seq = ? AND head_hash = ?",
+				"federation_id = ? AND status = ? AND head_seq = ? AND head_hash = ? AND sequencer_station_peer_id = ?",
 				event.FederationId,
 				"active",
 				expectedHeadSeq,
 				event.PrevHash,
+				event.SequencerStationPeerId,
 			).
 			Updates(map[string]interface{}{
-				"head_hash": event.EventHash,
-				"head_seq":  int64(event.Seq),
+				"head_hash":                 event.EventHash,
+				"head_seq":                  int64(event.Seq),
+				"sequencer_station_peer_id": verified.Authority.StationPeerID,
+				"status":                    verified.State.Status,
 			})
 		if head.Error != nil {
 			return head.Error
@@ -433,45 +449,16 @@ func (c *ledgerEventCommitter) Commit(
 		if head.RowsAffected == 0 {
 			return domain.ErrForkDetected
 		}
-		if mutation.Membership != nil {
-			if mutation.Membership.ApprovedByEventID == "" {
-				mutation.Membership.ApprovedByEventID = event.EventId
-			}
-			if err := (&membershipRepo{db: tx}).Upsert(
-				ctx,
-				mutation.Membership,
-			); err != nil {
-				return err
-			}
+		if err := persistLedgerProjection(ctx, tx, before, verified); err != nil {
+			return err
 		}
-		if mutation.MembershipStationPeerID != "" {
-			result := tx.Model(&membershipModel{}).
-				Where(
-					"federation_id = ? AND station_peer_id = ?",
-					event.FederationId,
-					mutation.MembershipStationPeerID,
-				).
-				Update("status", mutation.MembershipStatus)
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected == 0 {
-				return gorm.ErrRecordNotFound
-			}
-		}
-		if mutation.FederationStatus != "" {
-			result := tx.Model(&federationModel{}).
-				Where("federation_id = ?", event.FederationId).
-				Update("status", mutation.FederationStatus)
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected == 0 {
-				return gorm.ErrRecordNotFound
-			}
-		}
+		inserted = true
 		return nil
 	})
+	if inserted && err == nil {
+		c.rememberHead(verified)
+	}
+	return inserted && err == nil, err
 }
 
 func toLedgerEventPb(m *ledgerEventModel) *pb.LedgerEvent {
@@ -580,6 +567,29 @@ func toMembershipRecord(m *membershipModel) *domain.MembershipRecord {
 
 // ═══ ActorRoleRepository ═════════════════════════════════════════════════
 
+type localActorRepo struct{ db *gorm.DB }
+
+func (r *localActorRepo) Register(ctx context.Context, federationID, actorPTID, stationPeerID string) error {
+	if federationID == "" || actorPTID == "" || stationPeerID == "" {
+		return fmt.Errorf("local Federation actor identity is required")
+	}
+	return r.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "federation_id"}, {Name: "actor_ptid"}},
+		DoUpdates: clause.AssignmentColumns([]string{"station_peer_id"}),
+	}).Create(&localActorModel{
+		FederationID: federationID, ActorPTID: actorPTID, StationPeerID: stationPeerID,
+	}).Error
+}
+
+func (r *localActorRepo) List(ctx context.Context, federationID string) ([]string, error) {
+	var actors []string
+	err := r.db.WithContext(ctx).Table("federation_local_actor AS actor").
+		Joins("JOIN federation_station_membership AS member ON member.federation_id = actor.federation_id AND member.station_peer_id = actor.station_peer_id").
+		Where("actor.federation_id = ? AND member.status = ?", federationID, "active").
+		Order("actor.actor_ptid").Pluck("actor.actor_ptid", &actors).Error
+	return actors, err
+}
+
 type actorRoleRepo struct{ db *gorm.DB }
 
 func (r *actorRoleRepo) Upsert(ctx context.Context, record *domain.ActorRoleRecord) error {
@@ -593,7 +603,7 @@ func (r *actorRoleRepo) Upsert(ctx context.Context, record *domain.ActorRoleReco
 	}
 	return r.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "federation_id"}, {Name: "actor_ptid"}},
-		DoUpdates: clause.AssignmentColumns([]string{"role", "actor_federated_handle", "station_peer_id", "granted_by_event_id"}),
+		DoUpdates: clause.AssignmentColumns([]string{"role", "actor_federated_handle", "station_peer_id", "granted_by_event_id", "revoked_at"}),
 	}).Create(m).Error
 }
 

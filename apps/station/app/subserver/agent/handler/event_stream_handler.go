@@ -33,10 +33,23 @@ func (h *EventStreamHandlers) HandleSubscribeHertz(ctx context.Context, c *app.R
 	agentID := string(c.Query("agent_id"))
 	taskID := string(c.Query("task_id"))
 	afterEventSeq := parseInt64(string(c.Query("after_event_seq")))
-	if agentID == "" {
+	directory := string(c.Query("directory")) == "true"
+	if (directory && (agentID != "" || taskID != "" || afterEventSeq != 0)) || (!directory && agentID == "") {
 		c.JSON(400, map[string]string{"error": "agent_id is required"})
 		return
 	}
+	var stream *service.EventStream
+	var err error
+	if directory {
+		stream, err = h.eventStreamService.SubscribeDirectory(ctx, subjectActorPTID(ctx))
+	} else {
+		stream, err = h.eventStreamService.Subscribe(ctx, subjectActorPTID(ctx), agentID, taskID)
+	}
+	if err != nil {
+		c.JSON(403, map[string]string{"error": "event subscription denied"})
+		return
+	}
+	defer stream.Close()
 
 	c.Response.Header.Set("Content-Type", "text/event-stream")
 	c.Response.Header.Set("Cache-Control", "no-cache")
@@ -45,9 +58,6 @@ func (h *EventStreamHandlers) HandleSubscribeHertz(ctx context.Context, c *app.R
 	c.Response.Header.Set("Transfer-Encoding", "chunked")
 	c.SetStatusCode(200)
 	c.Response.HijackWriter(newAgentSSEWriter(&c.Response, c.GetWriter()))
-
-	stream := h.eventStreamService.Subscribe(ctx, agentID)
-	defer stream.Close()
 
 	if _, err := c.Write([]byte("event: connected\ndata: {\"status\": \"connected\"}\n\n")); err != nil {
 		return
@@ -90,6 +100,7 @@ func (h *EventStreamHandlers) HandleSubscribe(ctx context.Context, req server.Re
 		AgentID       string `json:"agent_id"`
 		TaskID        string `json:"task_id"`
 		AfterEventSeq int64  `json:"after_event_seq"`
+		Directory     bool   `json:"directory"`
 	}
 	body := req.Body()
 	if len(body) > 0 {
@@ -100,13 +111,25 @@ func (h *EventStreamHandlers) HandleSubscribe(ctx context.Context, req server.Re
 		input.AgentID = queryValue(req.Path(), "agent_id")
 		input.TaskID = queryValue(req.Path(), "task_id")
 		input.AfterEventSeq = parseInt64(queryValue(req.Path(), "after_event_seq"))
+		input.Directory = queryValue(req.Path(), "directory") == "true"
 	}
 
-	if input.AgentID == "" {
+	if (input.Directory && (input.AgentID != "" || input.TaskID != "" || input.AfterEventSeq != 0)) ||
+		(!input.Directory && input.AgentID == "") {
 		return writeSSEEventChecked(resp, "error", map[string]string{"error": "agent_id is required"})
 	}
 
-	stream := h.eventStreamService.Subscribe(ctx, input.AgentID)
+	var stream *service.EventStream
+	var err error
+	if input.Directory {
+		stream, err = h.eventStreamService.SubscribeDirectory(ctx, subjectActorPTID(ctx))
+	} else {
+		stream, err = h.eventStreamService.Subscribe(ctx, subjectActorPTID(ctx), input.AgentID, input.TaskID)
+	}
+	if err != nil {
+		resp.WriteHeader(403)
+		return writeSSEEventChecked(resp, "error", map[string]string{"error": "event subscription denied"})
+	}
 	defer stream.Close()
 
 	if err := writeSSEEventChecked(resp, "connected", map[string]string{"status": "connected"}); err != nil {

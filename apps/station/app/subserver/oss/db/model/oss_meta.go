@@ -37,7 +37,7 @@ const (
 	// first reach to the current schema. Bumping this constant is
 	// the only place a developer needs to change to roll a new
 	// schema version.
-	SchemaVersionCurrent = SchemaVersionV3
+	SchemaVersionCurrent = "v4"
 )
 
 // Meta is a tiny key/value table used for schema-version markers and

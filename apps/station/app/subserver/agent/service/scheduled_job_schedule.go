@@ -13,6 +13,7 @@ const (
 	scheduledKindOnce     = "once"
 
 	minScheduledIntervalSec = int64(60)
+	maxScheduledIntervalSec = int64((1<<63 - 1) / int64(time.Second))
 	// Bound the minute scan so malformed-but-parseable expressions cannot
 	// burn a full year of iterations on every sweep.
 	maxCronProbeMinutes = 366 * 24 * 60
@@ -54,6 +55,9 @@ func parseJobSchedule(kind, cronExpr string, intervalSec int64, runAtText, timez
 	case scheduledKindInterval:
 		if intervalSec < minScheduledIntervalSec {
 			return jobSchedule{}, fmt.Errorf("interval schedule must be at least %d seconds", minScheduledIntervalSec)
+		}
+		if intervalSec > maxScheduledIntervalSec {
+			return jobSchedule{}, fmt.Errorf("interval schedule exceeds the duration bound")
 		}
 		schedule.interval = time.Duration(intervalSec) * time.Second
 	case scheduledKindOnce:

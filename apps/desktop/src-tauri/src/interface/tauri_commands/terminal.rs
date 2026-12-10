@@ -331,6 +331,7 @@ pub fn agent_terminal_session_list(
     let token = match station_token(&state, &window) { Ok(token) => token, Err(error) => return error };
     let request = agent::ListTerminalSessionsRequest {
         conversation_id: input.conversation_id,
+        ..Default::default()
     };
     session_rpc::list(state.station.client(), &token, &request)
 }
@@ -445,6 +446,7 @@ pub fn agent_sandbox_pty_read(
         session_id: input.session_id,
         cursor: input.cursor,
         max_bytes: input.max_bytes,
+        ..Default::default()
     };
     session_rpc::sandbox_pty_read(state.station.client(), &token, &request)
 }

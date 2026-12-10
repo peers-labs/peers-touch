@@ -149,6 +149,15 @@ func (s *CapabilityAuthorityService) ListManifests(
 	ptid string,
 	sourceKinds []model.CapabilitySourceKind,
 ) ([]*model.CapabilityManifest, error) {
+	return s.listManifestsPage(ctx, ptid, sourceKinds, 0, 0)
+}
+
+func (s *CapabilityAuthorityService) listManifestsPage(
+	ctx context.Context,
+	ptid string,
+	sourceKinds []model.CapabilitySourceKind,
+	limit, offset int,
+) ([]*model.CapabilityManifest, error) {
 	ptid = strings.TrimSpace(ptid)
 	if ptid == "" {
 		return nil, capabilityInvalid("ptid is required")
@@ -162,6 +171,9 @@ func (s *CapabilityAuthorityService) ListManifests(
 			values = append(values, int32(kind))
 		}
 		query = query.Where("source_kind IN ?", values)
+	}
+	if limit > 0 {
+		query = query.Limit(limit).Offset(offset)
 	}
 	var records []persistence.CapabilityManifest
 	if err := query.Order("capability_id, version").Find(&records).Error; err != nil {
@@ -498,6 +510,15 @@ func (s *CapabilityAuthorityService) ListBindings(
 	ptid string,
 	agentID string,
 ) ([]*model.AgentCapabilityBinding, error) {
+	return s.listBindingsPage(ctx, ptid, agentID, 0, 0)
+}
+
+func (s *CapabilityAuthorityService) listBindingsPage(
+	ctx context.Context,
+	ptid string,
+	agentID string,
+	limit, offset int,
+) ([]*model.AgentCapabilityBinding, error) {
 	ptid = strings.TrimSpace(ptid)
 	agentID = strings.TrimSpace(agentID)
 	if ptid == "" || agentID == "" {
@@ -509,11 +530,14 @@ func (s *CapabilityAuthorityService) ListBindings(
 		First(&agent).Error; err != nil {
 		return nil, capabilityRecordError("owned agent", err)
 	}
-	var records []persistence.AgentCapabilityBinding
-	if err := s.db.WithContext(ctx).
+	query := s.db.WithContext(ctx).
 		Where("ptid = ? AND agent_id = ? AND tombstoned_at IS NULL", ptid, agentID).
-		Order("binding_id").
-		Find(&records).Error; err != nil {
+		Order("binding_id")
+	if limit > 0 {
+		query = query.Limit(limit).Offset(offset)
+	}
+	var records []persistence.AgentCapabilityBinding
+	if err := query.Find(&records).Error; err != nil {
 		return nil, capabilityInternal("failed to list capability bindings", err)
 	}
 	result := make([]*model.AgentCapabilityBinding, 0, len(records))
@@ -582,6 +606,17 @@ func (s *CapabilityAuthorityService) UpsertBinding(
 	ptid string,
 	req *model.UpsertAgentCapabilityBindingRequest,
 ) (*model.AgentCapabilityBinding, error) {
+	return s.upsertBindingWithGuard(ctx, ptid, req, nil)
+}
+
+// A ToolCall consumes the same binding command as CRUD. Its exact prepared
+// approval is rechecked under the transaction that commits the original receipt.
+func (s *CapabilityAuthorityService) upsertBindingWithGuard(
+	ctx context.Context,
+	ptid string,
+	req *model.UpsertAgentCapabilityBindingRequest,
+	guard func(*gorm.DB) error,
+) (*model.AgentCapabilityBinding, error) {
 	ptid = strings.TrimSpace(ptid)
 	if ptid == "" || req == nil || req.GetBinding() == nil ||
 		strings.TrimSpace(req.GetIdempotencyKey()) == "" ||
@@ -603,7 +638,14 @@ func (s *CapabilityAuthorityService) UpsertBinding(
 	}
 	var result *model.AgentCapabilityBinding
 	mutated := false
+	var guardErr error
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			guardErr = guard(tx)
+			if guardErr != nil {
+				return guardErr
+			}
+		}
 		binding, changed, upsertErr := s.upsertBindingCommandTx(
 			ctx,
 			tx,
@@ -619,6 +661,9 @@ func (s *CapabilityAuthorityService) UpsertBinding(
 		return nil
 	})
 	if err != nil {
+		if guardErr != nil {
+			return nil, guardErr
+		}
 		if replayed, replayErr := replayBindingCommand(
 			s.db.WithContext(ctx),
 			ptid,
@@ -694,6 +739,15 @@ func (s *CapabilityAuthorityService) DeleteBinding(
 	ptid string,
 	req *model.DeleteAgentCapabilityBindingRequest,
 ) (*model.AgentCapabilityBinding, error) {
+	return s.deleteBindingWithGuard(ctx, ptid, req, nil)
+}
+
+func (s *CapabilityAuthorityService) deleteBindingWithGuard(
+	ctx context.Context,
+	ptid string,
+	req *model.DeleteAgentCapabilityBindingRequest,
+	guard func(*gorm.DB) error,
+) (*model.AgentCapabilityBinding, error) {
 	ptid = strings.TrimSpace(ptid)
 	if ptid == "" || req == nil || strings.TrimSpace(req.GetBindingId()) == "" ||
 		req.GetExpectedBindingRevision() == 0 ||
@@ -709,7 +763,14 @@ func (s *CapabilityAuthorityService) DeleteBinding(
 	}
 	var result *model.AgentCapabilityBinding
 	mutated := false
+	var guardErr error
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			guardErr = guard(tx)
+			if guardErr != nil {
+				return guardErr
+			}
+		}
 		replayed, replayErr := replayBindingCommand(
 			tx, ptid, capabilityBindingDeleteCommand, req.GetIdempotencyKey(), payloadHash,
 		)
@@ -766,6 +827,9 @@ func (s *CapabilityAuthorityService) DeleteBinding(
 		return nil
 	})
 	if err != nil {
+		if guardErr != nil {
+			return nil, guardErr
+		}
 		if replayed, replayErr := replayBindingCommand(
 			s.db.WithContext(ctx),
 			ptid,

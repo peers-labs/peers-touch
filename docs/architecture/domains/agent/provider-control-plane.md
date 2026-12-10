@@ -10,8 +10,13 @@ ProviderService dispatches single model calls through its adapter registry.
 Complete CLI Agents execute through Agent Runtime with the same original
 configuration, ownership, grants and deadline checks. External contracts and the shared Channel/Provider
 process owner are defined in [the public SDK contract](provider-station-ownership/integration.md#public-sdk).
-The startup loader is the only external registration path; installing a vendor
-adapter does not add a second Provider service or authorize a model.
+External Provider plugins are installed as immutable, manifest-described
+packages through the Dashboard admin lifecycle (upload → validation → ledger →
+supervised launch → hot registration), with restart reconciliation and
+per-plugin fault isolation. The former `PT_PROVIDER_PLUGINS` environment array
+and startup-only loader were removed; there is no dual registration path.
+Installing a vendor adapter does not add a second Provider service or authorize
+a model. See [Provider plugin lifecycle](provider-plugin-lifecycle/README.md).
 
 ## Resource ownership
 

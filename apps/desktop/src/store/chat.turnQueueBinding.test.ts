@@ -312,4 +312,87 @@ describe('syncTurnQueue pre-bound turn identity', () => {
     ]);
     expect(Object.keys(useChatStore.getState().operations)).toHaveLength(2);
   });
+
+  it('sends queue control against the observed version with an idempotency key', async () => {
+    vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
+      entries: [], conversation_version: 9, queue_capacity: 8, paused: false,
+    });
+    const controlSpy = vi
+      .spyOn(api, 'controlAgentTurnQueue')
+      .mockResolvedValue({ status: 2, replayed: false } as never);
+    const syncSpy = vi
+      .spyOn(useChatStore.getState(), 'syncTurnQueue')
+      .mockResolvedValue(undefined);
+
+    await useChatStore.getState().controlTurnQueue(conversationId, 'pause');
+
+    expect(controlSpy).toHaveBeenCalledTimes(1);
+    const payload = controlSpy.mock.calls[0][0];
+    expect(payload).toMatchObject({
+      conversation_id: conversationId,
+      action: 'pause',
+      expected_conversation_version: 9,
+    });
+    expect(payload.idempotency_key).toEqual(expect.any(String));
+    expect(payload.idempotency_key).not.toHaveLength(0);
+    expect(syncSpy).toHaveBeenCalledWith(conversationId);
+  });
+
+  it('forwards the complete pending order for reorder', async () => {
+    vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
+      entries: [queueEntry('queue-1', 'turn-1', 1, 1), queueEntry('queue-2', 'turn-2', 2, 2)],
+      conversation_version: 3, queue_capacity: 8,
+    });
+    const controlSpy = vi
+      .spyOn(api, 'controlAgentTurnQueue')
+      .mockResolvedValue({ status: 2, replayed: false } as never);
+    vi.spyOn(useChatStore.getState(), 'syncTurnQueue').mockResolvedValue(undefined);
+
+    await useChatStore.getState().controlTurnQueue(conversationId, 'reorder', {
+      orderedQueueEntryIds: ['queue-2', 'queue-1'],
+    });
+
+    expect(controlSpy.mock.calls[0][0]).toMatchObject({
+      action: 'reorder',
+      expected_conversation_version: 3,
+      ordered_queue_entry_ids: ['queue-2', 'queue-1'],
+    });
+  });
+
+  it('passes an explicit observed current turn for stop_all', async () => {
+    vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
+      entries: [queueEntry('queue-1', 'turn-1', 1, 1)],
+      conversation_version: 4, queue_capacity: 8,
+    });
+    const controlSpy = vi
+      .spyOn(api, 'controlAgentTurnQueue')
+      .mockResolvedValue({ status: 1, replayed: false } as never);
+    vi.spyOn(useChatStore.getState(), 'syncTurnQueue').mockResolvedValue(undefined);
+
+    await useChatStore.getState().controlTurnQueue(conversationId, 'stop_all', {
+      currentTurnId: 'turn-active',
+    });
+
+    expect(controlSpy.mock.calls[0][0]).toMatchObject({
+      action: 'stop_all',
+      current_turn_id: 'turn-active',
+    });
+  });
+
+  it('falls back to pause for stop_all when no active Turn is observable', async () => {
+    useChatStore.setState({ operations: {} });
+    vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
+      entries: [queueEntry('queue-1', 'turn-1', 1, 1)],
+      conversation_version: 4, queue_capacity: 8,
+    });
+    const controlSpy = vi
+      .spyOn(api, 'controlAgentTurnQueue')
+      .mockResolvedValue({ status: 2, replayed: false } as never);
+    vi.spyOn(useChatStore.getState(), 'syncTurnQueue').mockResolvedValue(undefined);
+
+    await useChatStore.getState().controlTurnQueue(conversationId, 'stop_all');
+
+    expect(controlSpy).toHaveBeenCalledTimes(1);
+    expect(controlSpy.mock.calls[0][0]).toMatchObject({ action: 'pause' });
+  });
 });

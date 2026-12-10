@@ -678,6 +678,9 @@ class NativeDesktopAdapter(ABC):
     def close_window(self, window_id: str) -> None:
         raise DriverError("Native window close is unavailable")
 
+    def minimize_window(self, window_id: str) -> None:
+        raise DriverError("Native window minimize is unavailable")
+
     def open_file_to_process(self, process_id: int, path: str) -> None:
         raise DriverError("Native file open is unavailable")
 

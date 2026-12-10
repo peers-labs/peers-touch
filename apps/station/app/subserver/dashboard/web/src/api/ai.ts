@@ -110,6 +110,12 @@ export const ai = {
 export function aiError(error: unknown): string {
   const response = (error as { response?: { status?: number; data?: { message?: string; error?: string } } }).response;
   if (response?.status === 409) return t('error.conflict');
-  if (response?.status === 403) return response.data?.message || response.data?.error || t('error.adminRequired');
-  return response?.data?.message || response?.data?.error || (error instanceof Error ? error.message : t('error.retry'));
+  if (response?.status === 403) {
+    return t(response.data?.message || response.data?.error || 'error.adminRequired');
+  }
+  // Station returns i18n keys for typed provider rejections; t() leaves a
+  // plain (non-key) backend message unchanged when the key is missing.
+  const raw = response?.data?.message || response?.data?.error
+    || (error instanceof Error ? error.message : t('error.retry'));
+  return t(raw);
 }

@@ -79,6 +79,10 @@ remote source lease 并重新执行健康、源码与协议 attestation；这避
 source-sync 重复取锁，也拒绝装备与验收间发生的部署竞态。
 Current-Profile Native 使用同一装备入口，健康检查必须在持续租约内执行；
 运行账号与客户端准备只能消费装备后的独立 attestation。
+`HomeStationProvisioner` 的普通 remote 路径也在健康检查前装备当前
+Profile 与源码。Agent scenario-control、receipt/context 和
+external-runtime/delete-scope 继续使用各自的部署入口，随后持租约
+复验；普通装备不能覆盖这些场景变体。
 装备子进程只承担普通 Station readiness/deploy，不继承父验收的环境 ID、
 运行 ID、Agent scenario control 或 external-runtime 参数。失败日志仍由
 父装备 Owner 使用原验收上下文发布，保留相同 run、原错误码与 ArtifactRef。
@@ -429,6 +433,12 @@ Cell 同时向 `RemoteSourceSynchronizer` 显式传入独立连接范围；同�
 发行版的软件包、回退 Xvfb、改用 browser shell 或省略 Native input proof。宿主
 发行版不需要升级；host kernel、container image digest 与 cell userland 必须分别
 attest。
+
+Linux Cell Profile 可通过 `PT_ACCEPTANCE_CELL_UBUNTU_MIRROR_URL` 指定 HTTPS
+Ubuntu 镜像源。原 Containerfile 仅在最终字体和 Pillow 依赖层替换 Ubuntu
+deb822 的 `URIs`，保留 suites、components 和 `Signed-By`；已有工具链层继续
+复用缓存。未配置时保持 Ubuntu 默认源。原 Provisioner 将完整镜像构建输出
+写入本次 Cell run 的 `image-build.log`，失败和超时消息均指向该日志。
 
 宿主发行版名称和版本属于观测身份，不作为固定 Ubuntu 版本的准入条件。
 宿主 preflight 独立验证 Linux 内核、x86_64 架构和 Docker 可用性；WebKitGTK

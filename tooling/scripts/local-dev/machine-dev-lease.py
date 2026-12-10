@@ -191,11 +191,34 @@ class MachineLease:
                 timeout=max(0.001, self.deadline - time.monotonic()),
             )
             if validation.returncode != 0:
+                try:
+                    rejection = json.loads(validation.stderr)
+                except json.JSONDecodeError:
+                    rejection = {}
+                if not isinstance(rejection, dict):
+                    rejection = {}
                 raise MachineLeaseError(
                     "RUNTIME_IDENTITY_MISMATCH",
                     "runtime binding changed before lease acquisition completed",
-                    {"validationExitCode": validation.returncode},
+                    {
+                        "validationExitCode": validation.returncode,
+                        "validationCode": rejection.get("code"),
+                        "validationMessage": rejection.get("message"),
+                    },
                 )
+            if self.request["resourceKind"] == "station.reset":
+                try:
+                    current = json.loads(validation.stdout)
+                except json.JSONDecodeError:
+                    current = None
+                if (
+                    not isinstance(current, dict)
+                    or current.get("leaseFile") != self.request["leaseFile"]
+                ):
+                    raise MachineLeaseError(
+                        "RUNTIME_IDENTITY_MISMATCH",
+                        "Station reset target changed after lease preparation",
+                    )
             return self
         except BaseException:
             self.release()

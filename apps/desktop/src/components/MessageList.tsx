@@ -5,6 +5,8 @@ import {
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ConversationIndexTarget, geometry } from '@peers-touch/ui';
 import { useChatStore, type MessageArtifact } from '../store/chat';
+import { useSessionStore } from '../store/session';
+import { turnReadingKey, useChatTurnReadingStore } from '../store/chatTurnReading';
 import { MessageBubble } from './MessageBubble';
 import { FollowUpChips } from './chat/FollowUpChips';
 import { MessageArtifactPreviewDialog } from './messages/MessageArtifactPreviewDialog';
@@ -45,6 +47,15 @@ export function MessageList({
   const sendMessage = useChatStore((s) => s.sendMessage);
   const streaming = useChatStore((s) => s.isStreaming);
   const [previewArtifact, setPreviewArtifact] = useState<MessageArtifact | null>(null);
+  const navigation = useChatStore((s) => s.messageNavigation);
+  const sessionKey = useChatStore((s) => s.currentSessionKey);
+  const epoch = useSessionStore(s => s.sessionEpoch);
+  const target = navigation && navigation.conversationId === sessionKey && navigation.sessionEpoch === epoch
+    ? navigation : undefined;
+  // An exact process anchor may arrive after its folded message window.
+  const targetReading = useChatTurnReadingStore(s => target?.turnId
+    ? s.records[turnReadingKey(sessionKey, target.turnId)] : undefined);
+  const revealedNavigation = useRef<string | null>(null);
 
   const lastMessage = messages[messages.length - 1];
   const showFollowUp = lastMessage?.role === 'assistant'
@@ -79,6 +90,7 @@ export function MessageList({
   const [locatedMessageId, setLocatedMessageId] = useState<string | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingFocus = useRef(false);
+  const destinationMessageId = useRef<string | null>(null);
   const virtualItems = virtualizer.getVirtualItems();
   const promptIndices = useMemo(() => messages.flatMap(
     (message, index) => message.role === 'user' ? [index] : [],
@@ -97,35 +109,59 @@ export function MessageList({
   useEffect(() => {
     onReadingMessageChange?.(readingMessageId);
   }, [onReadingMessageChange, readingMessageId]);
-  const focusDestination = useCallback((index: number) => {
-    const scroll = scrollRef?.current;
-    if (!pendingFocus.current || !scroll || virtualizer.isScrolling) return;
-    const offset = virtualizer.getOffsetForIndex(index, 'start')?.[0];
-    if (offset === undefined || Math.abs(scroll.scrollTop - offset) > 1) return;
-    const destination = scroll.querySelector<HTMLElement>(`[data-index="${index}"]`);
-    if (!destination) return;
-    destination.focus({ preventScroll: true });
-    pendingFocus.current = false;
-  }, [scrollRef, virtualizer]);
-  const locateMessage = useCallback((id: string, focus = false) => {
-    const index = messages.findIndex(message => message.id === id);
-    if (index < 0) return;
-    if (readingScroll.current) {
-      readingScroll.current.following = false;
-      readingScroll.current.clampedTop = null;
-    }
-    pendingFocus.current = focus;
-    setLocatedMessageId(id);
+  const messageIndex = useCallback((id: string) => messages.findIndex(message =>
+    message.id === id || message.contentMessageId === id
+    || (target?.messageId === id && !!target.turnId && message.role === 'assistant' && message.turnId === target.turnId)),
+  [messages, target]);
+  const startHighlightTimer = useCallback(() => {
     if (highlightTimer.current !== null) clearTimeout(highlightTimer.current);
     highlightTimer.current = setTimeout(() => {
       setLocatedMessageId(null);
       highlightTimer.current = null;
     }, geometry.conversationIndex.highlightDuration);
+  }, []);
+  const focusDestination = useCallback((index: number) => {
+    const scroll = scrollRef?.current;
+    if (!pendingFocus.current || !scroll || virtualizer.isScrolling) return;
+    const offset = virtualizer.getOffsetForIndex(index, 'start')?.[0];
+    const wrapper = scroll.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    if (offset === undefined || !wrapper) return;
+    const exact = Array.from(wrapper.querySelectorAll<HTMLElement>('[data-pt-agent-message-anchor]'))
+      .find(node => node.getAttribute('data-pt-agent-message-anchor') === destinationMessageId.current);
+    const message = messages[index];
+    // A folded bubble cannot stand in for a different original assistant leg.
+    if (!exact && (message.id !== destinationMessageId.current
+      || (message.role === 'assistant' && !!message.turnId))) return;
+    if (exact && !exact.getClientRects().length) return;
+    const innerOffset = exact ? exact.getBoundingClientRect().top - wrapper.getBoundingClientRect().top : 0;
+    const landing = Math.min(offset + innerOffset, Math.max(0, scroll.scrollHeight - scroll.clientHeight));
+    if (Math.abs(scroll.scrollTop - landing) > 1) {
+      if (exact) virtualizer.scrollToOffset(landing, { behavior: 'auto' });
+      return;
+    }
+    const destination = exact ?? wrapper;
+    destination.focus({ preventScroll: true });
+    pendingFocus.current = false;
+    startHighlightTimer();
+  }, [scrollRef, virtualizer, messages, startHighlightTimer]);
+  const locateMessage = useCallback((id: string, focus = false) => {
+    const index = messageIndex(id);
+    if (index < 0) return false;
+    if (readingScroll.current) {
+      readingScroll.current.following = false;
+      readingScroll.current.clampedTop = null;
+    }
+    pendingFocus.current = focus;
+    destinationMessageId.current = id;
+    setLocatedMessageId(id);
+    if (highlightTimer.current !== null) clearTimeout(highlightTimer.current);
+    if (!focus) startHighlightTimer();
     // TanStack owns reconciliation after actual variable-height rows mount.
     // A smooth long-distance animation cannot reliably target unmeasured rows.
     virtualizer.scrollToIndex(index, { align: 'start', behavior: 'auto' });
     if (focus) focusDestination(index);
-  }, [messages, virtualizer, focusDestination]);
+    return true;
+  }, [messageIndex, virtualizer, focusDestination, startHighlightTimer]);
   useImperativeHandle(navigationRef, () => ({
     locateMessage: (id, options) => locateMessage(id, options?.focus ?? true),
   }), [locateMessage]);
@@ -133,10 +169,14 @@ export function MessageList({
     if (!pendingFocus.current || locatedMessageId === null) return;
     // An estimated jump can mount, unmount and re-mount the same row while
     // heights reconcile. Hand focus over only at the measured, idle landing.
-    const index = messages.findIndex(message => message.id === locatedMessageId);
+    const index = messageIndex(locatedMessageId);
     if (index < 0) pendingFocus.current = false;
     else focusDestination(index);
-  }, [locatedMessageId, virtualItems, messages, virtualizer.isScrolling, focusDestination]);
+  }, [locatedMessageId, virtualItems, messageIndex, targetReading, virtualizer.isScrolling, focusDestination]);
+  useEffect(() => {
+    if (!target || revealedNavigation.current === target.requestId) return;
+    if (locateMessage(target.messageId, true)) revealedNavigation.current = target.requestId;
+  }, [target, locateMessage]);
   useEffect(() => {
     const doc = scrollRef?.current?.ownerDocument;
     const cancelFocus = () => { pendingFocus.current = false; };
@@ -275,12 +315,12 @@ export function MessageList({
           <ConversationIndexTarget
             key={virtualItem.key}
             located={!isFollowUp && (
-              messages[virtualItem.index]?.id === locatedMessageId
+              (locatedMessageId !== null && virtualItem.index === messageIndex(locatedMessageId))
               || messages[virtualItem.index]?.id === highlightedMessageId
             )}
             tabIndex={-1}
             data-pt-agent-locator-target={
-              !isFollowUp && messages[virtualItem.index]?.id === locatedMessageId ? '' : undefined
+              !isFollowUp && locatedMessageId !== null && virtualItem.index === messageIndex(locatedMessageId) ? '' : undefined
             }
             data-index={virtualItem.index}
             data-pt-agent-search-match={

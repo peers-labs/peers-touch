@@ -18,6 +18,13 @@ Wireflow、推理、Finding、ReviewResult与CER；Development Workflow拥有执
 Prototype；JSX/Astro/import等是各自renderer适配，不是单独风格来源。
 原生壳、资源解析、模型、业务协议和runtime架构保持各自Owner。
 
+Desktop 与 Mobile 通过 `@peers-touch/ui-composite` 复用具名业务组合；
+`MobileAgentSurface` 的生产 consumer 注入原 runtime 投影与命令，原型 consumer
+注入展示状态。组合不得导入原型业务或拥有服务执行、鉴权及持久化。
+注册能力 `client.ui.composite` 按现有跨端复用分类归入公共 UI 层
+`shared-ui-primitive`，这里的分类涵盖基于原 primitive 的有限组合；
+它不把组合升级为新的基础组件，也不改变原元素目录。
+
 ## 目标合同接入
 
 ### 整体体验与原生命周期

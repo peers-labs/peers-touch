@@ -296,8 +296,12 @@ export function craftBatterySource(rootSelector) {
     root.querySelectorAll('.pt-field-frame[data-appearance="composer"]').forEach(el => {
       if (!visible(el)) return;
       const s = cs(el);
-      if (Math.abs(parseFloat(s.borderTopLeftRadius) - 8) > 1 ||
-          Math.abs(parseFloat(s.paddingLeft) - 6) > 1) flag('composer-frame-geometry', describe(el));
+      const mobile = el.closest('.ptc-mobile-agent-composer');
+      const frameRadius = parseFloat(s.getPropertyValue('--pt-composer-frame-radius'));
+      const radius = Number.isFinite(frameRadius) ? frameRadius : parseFloat(s.getPropertyValue('--pt-composer-radius'));
+      const inset = parseFloat(s.getPropertyValue(mobile ? '--pt-space-xs' : '--pt-composer-inset'));
+      if (Math.abs(parseFloat(s.borderTopLeftRadius) - radius) > 1 ||
+          Math.abs(parseFloat(s.paddingLeft) - inset) > 1) flag('composer-frame-geometry', describe(el));
       el.querySelectorAll('[data-framing="embedded"]').forEach(inputFrame => {
         if (parseFloat(cs(inputFrame).borderTopWidth) !== 0 || cs(inputFrame).boxShadow !== 'none')
           flag('composer-double-frame', describe(inputFrame));
@@ -452,6 +456,253 @@ export function craftBatterySource(rootSelector) {
       }
     });
 
+    // Compact navigation paint must not grow with its touch target.
+    root.querySelectorAll('.pt-segmented[data-appearance="navigation"]').forEach(group => {
+      if (!visible(group)) return;
+      const islandHeight = parseFloat(getComputedStyle(group, '::before').height);
+      if (Math.abs(islandHeight - 36) > 1) flag('navigation-tab-island-height', describe(group), { height: islandHeight });
+      group.querySelectorAll(':scope > .pt-button').forEach(button => {
+        const content = button.querySelector(':scope > .pt-button-content');
+        if (!content) return;
+        const target = box(button);
+        if (target.height < 44 || target.width < 44) flag('navigation-tab-touch-target', describe(button), { width: target.width, height: target.height });
+        if (Math.abs(box(content).height - 28) > 1) flag('navigation-tab-paint-height', describe(button), { height: box(content).height });
+      });
+    });
+
+    // Search replaces navigation without thickening its visible frame.
+    root.querySelectorAll('.pt-field-frame[data-appearance="search"][data-framing="navigation"]').forEach(frame => {
+      if (!visible(frame)) return;
+      const height = parseFloat(getComputedStyle(frame, '::before').height);
+      if (Math.abs(height - 28) > 1) flag('navigation-search-paint-height', describe(frame), { height });
+      const input = frame.querySelector('input');
+      if (input && box(input).height < 44) flag('navigation-search-input-target', describe(input), { height: box(input).height });
+      if (input) {
+        const style = cs(input);
+        const scale = style.transform === 'none' ? 1 : new DOMMatrixReadOnly(style.transform).a;
+        const renderedSize = parseFloat(style.fontSize) * scale;
+        const renderedLine = parseFloat(style.lineHeight) * scale;
+        if (Math.abs(renderedSize - 14) > .1 || Math.abs(renderedLine - 21) > .1
+            || style.fontWeight !== '400' || style.fontFamily !== cs(frame).fontFamily) {
+          flag('navigation-search-typography', describe(input), { renderedSize, renderedLine, weight: style.fontWeight });
+        }
+        const cancel = frame.parentElement?.parentElement?.querySelector('button[data-action-id$="cancel"],button[data-action-id$="search-close"]');
+        if (cancel && (cs(cancel).fontFamily !== style.fontFamily
+            || cs(cancel).fontWeight !== style.fontWeight || Math.abs(parseFloat(cs(cancel).fontSize) - renderedSize) > .1)) {
+          flag('navigation-search-action-typography', describe(cancel));
+        }
+      }
+      if (frame.matches(':focus-within') && cs(frame).boxShadow !== 'none') flag('navigation-search-double-focus', describe(frame));
+    });
+
+    // Short action menus derive their width from content, not a fixed floor.
+    root.querySelectorAll('.pt-menu[data-menu-sizing="content"]').forEach(menu => {
+      if (!visible(menu)) return;
+      const style = cs(menu);
+      const inset = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+        + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+      const widths = [...menu.querySelectorAll('.pt-menu-item')].filter(visible).map(item => {
+        const content = item.querySelector(':scope > .pt-button-content');
+        const s = cs(item);
+        return (content ? box(content).width : 0) + parseFloat(s.paddingLeft) + parseFloat(s.paddingRight)
+          + parseFloat(s.borderLeftWidth) + parseFloat(s.borderRightWidth);
+      });
+      if (!widths.length) return;
+      const required = Math.max(parseFloat(style.getPropertyValue('--pt-menu-anchor-width')) || 0, ...widths) + inset;
+      if (box(menu).width > required + 2) flag('menu-empty-width', describe(menu), { width: box(menu).width, required });
+    });
+
+    // Mobile writing docks keep one rounded frame without inflating actions.
+    root.querySelectorAll('.ptc-mobile-agent-composer > .pt-field-frame').forEach(frame => {
+      if (!visible(frame)) return;
+      const style = cs(frame);
+      const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius];
+      if (corners.some(value => Math.abs(parseFloat(value) - 16) > 1)) flag('mobile-composer-corner-radius', describe(frame), { corners });
+      const send = frame.querySelector('[data-action-id="agent.send"],[data-action-id="agent.stop"]');
+      if (send && parseFloat(cs(send).borderTopLeftRadius) >= box(send).width / 2)
+        flag('mobile-composer-circular-action', describe(send));
+      if (frame.querySelector('[aria-label="请求用途"]'))
+        flag('mobile-composer-internal-input-mode', describe(frame));
+    });
+
+    // Scoped stop choices are portaled, but remain owned by the actual stop icon.
+    if (root.querySelector('[data-mobile-agent-surface]') || root.matches('[data-mobile-agent-surface]')) {
+      document.querySelectorAll('.ptc-mobile-agent-stop-popover').forEach(el => {
+        if (!visible(el)) return;
+        const owner = [...root.querySelectorAll('[data-action-id="agent.stop"]')].find(visible);
+        const r = box(el), o = owner && box(owner);
+        if (!o || Math.abs(o.top - r.bottom - 8) > 1 || o.left < r.left - 1 || o.right > r.right + 1)
+          flag('mobile-stop-detached-from-owner', describe(el));
+        if (el.querySelectorAll('button').length !== 2
+          || !el.querySelector('[data-action-id="agent.stop.current"]')
+          || !el.querySelector('[data-action-id="agent.stop.all"]'))
+          flag('mobile-stop-scope-choices', describe(el));
+      });
+    }
+
+    // Pending requests share the opaque reading plane beside the writing dock.
+    root.querySelectorAll('[data-mobile-agent-queue]').forEach(queue => {
+      if (!visible(queue)) return;
+      const frame = queue.parentElement.querySelector(':scope > .pt-field-frame');
+      if (!frame || !visible(frame)) return;
+      const q = box(queue), f = box(frame), style = cs(queue);
+      const gap = f.top - q.bottom;
+      if (Math.abs(gap - 8) > 1 || Math.abs(q.left - f.left) > 1 || Math.abs(q.right - f.right) > 1)
+        flag('mobile-queue-writing-boundary', describe(queue), { gap, queueLeft: q.left, frameLeft: f.left, queueRight: q.right, frameRight: f.right });
+      if (['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].some(p => parseFloat(style[p]))
+        || style.boxShadow !== 'none' || colorAlpha(style.backgroundColor) < 1)
+        flag('mobile-queue-added-card', describe(queue));
+      const rail = queue.querySelector('.ptc-mobile-agent-queue-rail');
+      const list = queue.querySelector('.ptc-mobile-agent-queue-list');
+      if (!rail || (list && box(rail).top < box(list).bottom - 1))
+        flag('mobile-queue-controls-lower-rail', describe(queue));
+      if (queue.querySelector('.ptc-mobile-agent-queue-header'))
+        flag('mobile-queue-repeated-heading', describe(queue));
+      const rows = [...queue.querySelectorAll('[data-reorder-item]')];
+      rows.forEach((row, index) => {
+        if (!visible(row)) return;
+        const r = box(row), previous = index && box(rows[index - 1]);
+        if (Math.abs(r.height - 44) > 1 || (previous && Math.abs(r.top - previous.bottom) > 1))
+          flag('mobile-queue-row-density', describe(row), { height: r.height, gap: previous ? r.top - previous.bottom : 0 });
+        const text = row.querySelector('[data-queue-request]');
+        const input = frame.querySelector('textarea');
+        if (text && input) {
+          const textStart = box(text).left + parseFloat(cs(text).paddingLeft);
+          const inputStart = box(input).left + parseFloat(cs(input).paddingLeft);
+          // A keyboard-visible drag handle may precede the reading column.
+          const handle = row.querySelector('.pt-reorder-handle');
+          if ((!handle || screenReaderOnly(handle)) && Math.abs(textStart - inputStart) > 1)
+            flag('mobile-queue-text-alignment', describe(text), { textStart, inputStart });
+        }
+      });
+      for (const group of queue.querySelectorAll('.pt-reorder-actions,.ptc-mobile-agent-queue-rail')) {
+        const actions = [...group.querySelectorAll(':scope > .pt-icon-button')].filter(visible);
+        actions.forEach((action, index) => {
+          const r = box(action), previous = index && box(actions[index - 1]);
+          if (colorAlpha(cs(action).backgroundColor) > 0)
+            flag('mobile-queue-action-plate', describe(action));
+          if (r.width < 44 || r.height < 44) flag('mobile-queue-action-touch-target', describe(action));
+          if (previous && Math.abs(r.left - previous.right) > 1)
+            flag('mobile-queue-action-group-gap', describe(group), { gap: r.left - previous.right });
+        });
+        if (group.classList.contains('pt-reorder-actions') && actions.length === 2) {
+          const icons = actions.map(action => action.querySelector('.pt-button-content > svg'));
+          if (icons.every(Boolean) && Math.abs(box(icons[1]).left - box(icons[0]).right - 16) > 1)
+            flag('mobile-queue-action-glyph-gap', describe(group), { gap: box(icons[1]).left - box(icons[0]).right });
+        }
+      }
+    });
+
+    root.querySelectorAll('.pt-icon-button[data-appearance=composer][data-density=compact]').forEach(action => {
+      if (!visible(action)) return;
+      const paint = action.querySelector(':scope > .pt-button-content');
+      if (box(action).width < 44 || box(action).height < 44)
+        flag('compact-composer-touch-target', describe(action), { bounds: box(action) });
+      if (!paint || Math.abs(box(paint).width - 28) > 1 || Math.abs(box(paint).height - 28) > 1)
+        flag('compact-composer-painted-size', describe(action), { bounds: paint && box(paint) });
+      if (parseFloat(cs(action).borderLeftWidth) > 0 || cs(action).backgroundColor !== 'rgba(0, 0, 0, 0)')
+        flag('compact-composer-painted-hot-area', describe(action));
+      if (paint && action.dataset.emphasis === 'primary' && action.getAttribute('aria-disabled') !== 'true') {
+        // Resolve the token through a temporary standard element to compare browser color serialization.
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--pt-accent)';
+        action.append(probe);
+        const accent = cs(probe).color;
+        probe.remove();
+        if (cs(paint).backgroundColor !== accent) flag('compact-composer-send-accent', describe(action));
+      }
+    });
+
+    const mobileNavBars = [...(root.matches('.pt-mobile-navbar') ? [root] : []),
+      ...root.querySelectorAll('.pt-mobile-navbar')];
+    mobileNavBars.forEach(header => {
+      if (!visible(header)) return;
+      const h = box(header), title = header.querySelector('.pt-mobile-navbar-title');
+      const expectedHeight = header.dataset.density === 'comfortable' ? 52 : 44;
+      if (Math.abs(h.height - expectedHeight) > 1)
+        flag('mobile-navbar-height', describe(header), { height: h.height, expectedHeight });
+      const back = header.querySelector('[data-action-id="mobile.nav.back"]');
+      if (back && (Math.abs(box(back).left - h.left - 4) > 1
+        || Math.abs(box(back).top - h.top - (expectedHeight - 44) / 2) > 1))
+        flag('mobile-navbar-back-position', describe(back));
+      header.querySelectorAll('.pt-button').forEach(control => {
+        if (box(control).height !== 44 || box(control).width < 44)
+          flag('mobile-navbar-touch-target', describe(control));
+      });
+      if (title && (cs(title).fontSize !== cs(title).getPropertyValue('--pt-type-body-size').trim()
+        || cs(title).fontWeight !== cs(title).getPropertyValue('--pt-type-strong').trim()))
+        flag('mobile-navbar-title-type', describe(title));
+      if (title && header.dataset.titleAlign === 'center') {
+        const t = box(title);
+        if (cs(title).textAlign !== 'center' || Math.abs((t.left + t.right - h.left - h.right) / 2) > 1)
+          flag('mobile-navbar-title-center', describe(title));
+      }
+    });
+    mobileNavBars.filter(header => header.dataset.titleAlign === 'start').forEach(header => {
+      if (!visible(header)) return;
+      const title = header.querySelector('.pt-mobile-navbar-title');
+      if (title && !['start','left'].includes(cs(title).textAlign))
+        flag('mobile-reading-title-alignment', describe(title));
+      if (cs(header).opacity !== '1') flag('mobile-reading-header-content-opacity', describe(header));
+      const primary = header.querySelector('.ptc-mobile-agent-location strong');
+      const secondary = header.querySelector('.ptc-mobile-agent-location small');
+      if (primary && secondary && Math.abs(box(primary).left - box(secondary).left) > 1)
+        flag('mobile-reading-title-lines', describe(title));
+      if (header.dataset.appearance === 'translucent'
+        && CSS.supports('backdrop-filter','blur(1px)')
+        && !matchMedia('(prefers-reduced-transparency: reduce)').matches) {
+        const alpha = colorAlpha(cs(header).backgroundColor);
+        if (alpha <= 0 || alpha >= 1 || cs(header).backdropFilter === 'none')
+          flag('mobile-reading-header-translucency', describe(header));
+      }
+    });
+    mobileNavBars.filter(header => header.dataset.density === 'compact'
+      && header.closest('.ptc-mobile-agent-reading')).forEach(header => {
+      if (!visible(header)) return;
+      const region = header.closest('.ptc-mobile-agent-reading');
+      const back = header.querySelector('[data-action-id="mobile.nav.back"]');
+      const more = header.querySelector('[data-action-id="agent.more"]');
+      const h = box(header), r = box(region);
+      if (Math.abs(h.height - 44) > 1) flag('mobile-compact-navbar-height', describe(header), { height: h.height });
+      if (Math.abs(h.left - r.left) > 1 || Math.abs(h.right - r.right) > 1)
+        flag('mobile-compact-navbar-width', describe(header));
+      if (back && Math.abs(box(back).left - r.left - 4) > 1)
+        flag('mobile-compact-navbar-back-inset', describe(back));
+      if (more && Math.abs(r.right - box(more).right - 4) > 1)
+        flag('mobile-compact-navbar-menu-inset', describe(more));
+    });
+
+    root.querySelectorAll('.ptc-mobile-agent-composer-actions').forEach(row => {
+      if (!visible(row)) return;
+      const model = row.querySelector('.pt-composer-model-trigger');
+      const action = row.querySelector('[data-action-id="agent.send"],[data-action-id="agent.stop"]');
+      const arrow = model?.querySelector('.pt-button-content > svg:last-child');
+      const paint = action?.querySelector('.pt-button-content');
+      if (!model || !action || !arrow || !paint) return;
+      const gap = box(paint).left - box(arrow).right;
+      if (gap < 0 || gap > 12) flag('mobile-composer-model-send-gap', describe(model), { gap });
+      if (Math.abs(box(action).left - box(model).right) > 1)
+        flag('mobile-composer-model-send-target-gap', describe(model));
+    });
+
+    root.querySelectorAll('.ptc-mobile-agent-search-hint').forEach(hint => {
+      if (!visible(hint)) return;
+      if (hint.parentElement.querySelector('svg,h1,h2,h3'))
+        flag('mobile-search-repeated-introduction', describe(hint));
+      if (parseFloat(cs(hint).fontSize) !== 12) flag('mobile-search-hint-hierarchy', describe(hint));
+    });
+    root.querySelectorAll('.ptc-mobile-agent-search-empty').forEach(empty => {
+      if (!visible(empty)) return;
+      const subjects = [
+        empty.querySelector('.ptc-mobile-agent-search-empty-title'),
+        empty.querySelector('.ptc-mobile-agent-search-empty-detail'),
+        empty.querySelector('[data-action-id="agent.search.clear"]'),
+      ].filter(Boolean);
+      const centers = subjects.map(el => box(el).left + box(el).width / 2);
+      if (centers.length === 3 && Math.max(...centers) - Math.min(...centers) > 1)
+        flag('mobile-search-empty-alignment', describe(empty));
+    });
+
     // C8 — Nothing renders beyond a card's horizontal bounds (the page-level
     // overflow gate already covers the board; this catches per-card escape).
     root.querySelectorAll('.cf-card,.pt-card').forEach(card => {
@@ -475,10 +726,11 @@ export function craftBatterySource(rootSelector) {
     const TEXT_INPUTS = "input:not([type]),input[type='text'],input[type='search'],input[type='email'],input[type='url'],input[type='tel'],input[type='password'],textarea,select";
     root.querySelectorAll(TEXT_INPUTS).forEach(el => {
       if (!visible(el) || screenReaderOnly(el)) return;
-      const host = el.parentElement;
+      const host = el.parentElement?.classList.contains('pt-navigation-search-text')
+        ? el.closest('.pt-field-frame') : el.parentElement;
       if (!host) return;
       const ownRadius = parseFloat(cs(el).borderTopLeftRadius) || 0;
-      const hostRadius = parseFloat(cs(host).borderTopLeftRadius) || 0;
+      const hostRadius = parseFloat(getComputedStyle(host, host.dataset.framing === 'navigation' ? '::before' : undefined).borderTopLeftRadius) || 0;
       const previouslyFocused = document.activeElement;
       // Inspect focus paint without scrolling the specimen or its ancestors.
       el.focus({ focusVisible: true, preventScroll: true });
@@ -517,6 +769,33 @@ export function craftBatterySource(rootSelector) {
       if (!visible(el)) return;
       const s = cs(el);
       if (s.borderStyle === 'outset') flag('ua-button-chrome', describe(el));
+    });
+
+    // Persistent sheet actions must not inherit the document's scroll/size.
+    root.querySelectorAll('.pt-bottom-sheet .pt-sheet-footer').forEach(el => {
+      if (!visible(el)) return;
+      const sheet = el.closest('.pt-bottom-sheet'), body = sheet.querySelector('.pt-sheet-body');
+      const r = box(el), frame = box(sheet);
+      if (el.parentElement !== sheet || el.closest('.pt-sheet-body') || cs(el).flexShrink !== '0'
+        || r.bottom > frame.bottom + 1 || (body && box(body).bottom > r.top + 1))
+        flag('sheet-footer-scroll-or-clipping', describe(el));
+    });
+
+    // Attachment menus stay attached to the plus owner as the writing frame grows.
+    root.querySelectorAll('.ptc-mobile-agent-attachment-popover').forEach(el => {
+      if (!visible(el)) return;
+      const trigger = [...root.querySelectorAll('[data-action-id="agent.attach"]')].find(visible);
+      if (!trigger || Math.abs(box(trigger).top - box(el).bottom - 8) > 1
+        || Math.abs(box(el).left - box(trigger).left) > 1)
+        flag('mobile-attachment-detached-from-owner', describe(el));
+      if (el.querySelector('h1,h2,h3,.pt-sheet-title') || el.querySelectorAll('button').length !== 3)
+        flag('mobile-attachment-extra-chrome', describe(el));
+      if (!matchMedia('(prefers-reduced-transparency: reduce)').matches
+        && CSS.supports('backdrop-filter','blur(1px)')) {
+        const alpha = colorAlpha(cs(el).backgroundColor);
+        if (alpha <= 0 || alpha >= 1 || cs(el).backdropFilter === 'none' || cs(el).opacity !== '1')
+          flag('mobile-attachment-glass-material', describe(el));
+      }
     });
 
     // C12 — No dead affordances in the app frame: every element styled/named
@@ -601,6 +880,9 @@ export function craftBatterySource(rootSelector) {
       const thumbAlpha = colorAlpha(thumb.backgroundColor);
       if (thumbAlpha > 0.4) flag('loud-scrollbar-thumb', describe(el), { thumb: thumb.backgroundColor, alpha: thumbAlpha });
       if (el.dataset.scrollbarVisibility === 'activity') {
+        if (el.dataset.scrollbarGutter === 'symmetric'
+          && !CSS.supports('font', '-apple-system-body') && s.scrollbarGutter !== 'stable both-edges')
+          flag('scrollbar-gutter-not-symmetric', describe(el), { gutter: s.scrollbarGutter });
         if (el.dataset.scrollbarActive !== 'true' && thumbAlpha > 0.01)
           flag('idle-scrollbar-painted', describe(el), { thumb: thumb.backgroundColor });
         if (CSS.supports('selector(::-webkit-scrollbar)') && (s.scrollbarWidth !== 'auto' || s.scrollbarColor !== 'auto'))
@@ -611,6 +893,15 @@ export function craftBatterySource(rootSelector) {
       if (el.closest('.sk-theme')) quietScrollbarOn(el);
     });
     document.querySelectorAll('.prototype-portal-preview-body').forEach(quietScrollbarOn);
+    root.querySelectorAll('[data-conversation-row]').forEach(row => {
+      const rail = row.querySelector('.ptc-conversation-actions');
+      if (rail && row.getBoundingClientRect().right - rail.getBoundingClientRect().right < 7.5)
+        flag('conversation-row-end-inset-missing', describe(row));
+      row.querySelectorAll('.pt-button[data-emphasis=quiet]').forEach(button => {
+        if (visible(button) && colorAlpha(cs(button).backgroundColor) > 0.01)
+          flag('conversation-row-fragmented-background', describe(button));
+      });
+    });
     root.querySelectorAll('[data-pt-workbench-rail].pt-conversation-tools').forEach(el => {
       const s = cs(el);
       if (parseFloat(s.top) !== 16 || parseFloat(s.right) !== 16 || parseFloat(s.paddingTop) !== 4

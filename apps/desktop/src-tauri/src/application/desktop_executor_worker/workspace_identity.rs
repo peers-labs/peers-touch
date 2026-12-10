@@ -17,13 +17,11 @@ impl WorkspaceRoot {
         if !path.is_absolute() {
             return Err("CLIENT_WORKSPACE_ROOT_NOT_ABSOLUTE".into());
         }
-        let before = fs::symlink_metadata(path)
-            .map_err(|_| "CLIENT_WORKSPACE_ROOT_UNAVAILABLE")?;
+        let before = fs::symlink_metadata(path).map_err(|_| "CLIENT_WORKSPACE_ROOT_UNAVAILABLE")?;
         if !before.is_dir() || before.file_type().is_symlink() {
             return Err("CLIENT_WORKSPACE_ROOT_NOT_DIRECTORY".into());
         }
-        let canonical = fs::canonicalize(path)
-            .map_err(|_| "CLIENT_WORKSPACE_ROOT_UNAVAILABLE")?;
+        let canonical = fs::canonicalize(path).map_err(|_| "CLIENT_WORKSPACE_ROOT_UNAVAILABLE")?;
         let directory = open_directory(&canonical)?;
         let identity = directory_identity(&directory)?;
         // Resolve again after opening: a pathname replacement cannot supply
@@ -77,7 +75,10 @@ impl WorkspaceRoot {
         {
             use std::os::fd::AsRawFd;
             use std::os::unix::process::CommandExt;
-            let directory = self.directory.try_clone().map_err(|_| "CLIENT_WORKSPACE_ROOT_UNAVAILABLE")?;
+            let directory = self
+                .directory
+                .try_clone()
+                .map_err(|_| "CLIENT_WORKSPACE_ROOT_UNAVAILABLE")?;
             unsafe {
                 command.pre_exec(move || {
                     if libc::fchdir(directory.as_raw_fd()) != 0 {
@@ -104,7 +105,9 @@ fn open_directory(path: &Path) -> Result<File, String> {
 #[cfg(unix)]
 fn directory_identity(directory: &File) -> Result<(u64, u64), String> {
     use std::os::unix::fs::MetadataExt;
-    let metadata = directory.metadata().map_err(|_| "CLIENT_WORKSPACE_ROOT_UNAVAILABLE")?;
+    let metadata = directory
+        .metadata()
+        .map_err(|_| "CLIENT_WORKSPACE_ROOT_UNAVAILABLE")?;
     if !metadata.is_dir() {
         return Err("CLIENT_WORKSPACE_ROOT_NOT_DIRECTORY".into());
     }
@@ -159,7 +162,10 @@ mod tests {
         let root = WorkspaceRoot::open(&path).unwrap();
         fs::write(path.join("file.txt"), "original").unwrap();
         root.verify().unwrap();
-        assert_eq!(root.integrity_hash(), WorkspaceRoot::open(&path).unwrap().integrity_hash());
+        assert_eq!(
+            root.integrity_hash(),
+            WorkspaceRoot::open(&path).unwrap().integrity_hash()
+        );
         drop(root);
         fs::remove_dir_all(path).unwrap();
     }
@@ -191,7 +197,10 @@ mod tests {
         let root = WorkspaceRoot::open(&path).unwrap();
         fs::rename(&path, &moved).unwrap();
         symlink(&moved, &path).unwrap();
-        assert_eq!(root.verify().unwrap_err(), "CLIENT_WORKSPACE_ROOT_NOT_DIRECTORY");
+        assert_eq!(
+            root.verify().unwrap_err(),
+            "CLIENT_WORKSPACE_ROOT_NOT_DIRECTORY"
+        );
         fs::remove_file(path).unwrap();
         drop(root);
         fs::remove_dir(moved).unwrap();

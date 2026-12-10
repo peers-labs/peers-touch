@@ -218,6 +218,14 @@ func (h *ConversationHandlers) HandleCreateConversation(ctx context.Context, req
 	return nil
 }
 
+func (h *ConversationHandlers) HandleConversationCommand(ctx context.Context, request *model.ConversationCommand) (*model.ConversationCommandReceipt, error) {
+	result, err := h.convService.ExecuteConversationCommand(ctx, subjectActorID(ctx), request, h.externalRuntime)
+	if err != nil {
+		return nil, toHandlerError(err)
+	}
+	return result, nil
+}
+
 func (h *ConversationHandlers) HandleUpdateConversation(ctx context.Context, req server.Request, resp server.Response) error {
 	var input conversationUpdateRequest
 	if err := json.Unmarshal(req.Body(), &input); err != nil {
@@ -359,7 +367,7 @@ func (h *ConversationHandlers) HandleResetConversationRuntime(
 		return nil, toHandlerError(err)
 	}
 	return &model.ResetConversationRuntimeResponse{
-		Conversation:               revisionConversationToProto(result.Conversation),
+		Conversation:               service.ConversationToProto(result.Conversation),
 		ClosedExternalSessionEpoch: result.ClosedEpoch,
 		Replayed:                   result.Replayed,
 	}, nil

@@ -120,6 +120,7 @@ pub fn run() {
         .manage(MobilePrivateSocialRuntime::default())
         .manage(PushBridgeRuntime::default())
         .manage(ReliabilityRuntime::default())
+        .manage(runtime::agent_capability::MobileAgentCapabilityRuntime::default())
         .manage(runtime::search::MobileSearchState::default())
         .manage(MobileXConfigRuntime::default())
         .manage(StationTransportRuntime::default());
@@ -147,5 +148,13 @@ pub fn run() {
         .invoke_handler(commands::handlers())
         .build(tauri::generate_context!())
         .expect("failed to build Peers")
-        .run(|_, _| {});
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
+                if let Err(error) = app.state::<runtime::agent_capability::MobileAgentCapabilityRuntime>()
+                    .stop(client_capability_core::proto::ClientCapabilityLeaseRevokeReason::WorkerShutdown)
+                {
+                    log::error!("mobile capability exit drain failed: {error}");
+                }
+            }
+        });
 }

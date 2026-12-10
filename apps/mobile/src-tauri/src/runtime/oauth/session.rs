@@ -465,7 +465,7 @@ fn persist_rotated_session<S: SecretStore>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -521,6 +521,24 @@ mod tests {
             expires_at: "2030-01-02T03:04:05Z".to_string(),
             acknowledged: true,
         }
+    }
+
+    /// Wire tests reconstruct the original credential through the same
+    /// identity/index/scope validation as production, without a runtime bypass.
+    pub(crate) fn capability_session(origin: &str) -> AuthenticatedNativeSession {
+        let storage = MemoryStore::default();
+        let mut persisted = persisted_session();
+        persisted.station_peer_id = "capability-wire-test-station".into();
+        persisted.station_origin = super::super::transport::validate_station_origin(origin)
+            .expect("canonical test origin");
+        storage.set_secret(DEVICE_ID_KEY, &persisted.device_id).unwrap();
+        storage.set_secret(AUTH_GENERATION_KEY, &persisted.lifecycle_generation.to_string()).unwrap();
+        let key = scoped_key(SESSION_KEY_PREFIX, &persisted.station_peer_id,
+            &persisted.device_id, persisted.lifecycle_generation);
+        write_json(&storage, &key, &persisted).unwrap();
+        storage.set_secret(CURRENT_SESSION_INDEX_KEY, &key).unwrap();
+        authenticated_native_session_inner(&storage, &persisted.station_peer_id,
+            &persisted.actor_ptid, &persisted.session_id).unwrap()
     }
 
     fn rotation_response(actor_ptid: &str) -> LoginResponse {

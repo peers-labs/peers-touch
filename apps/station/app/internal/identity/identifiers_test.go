@@ -2,8 +2,33 @@ package identity
 
 import (
 	"strings"
+	"sync"
 	"testing"
 )
+
+func TestConcurrentResourceIDsRemainUnique(t *testing.T) {
+	const workers, perWorker = 16, 100
+	ids := make(chan string, workers*perWorker)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range perWorker {
+				ids <- NewLedgerEventID()
+			}
+		}()
+	}
+	wg.Wait()
+	close(ids)
+	seen := make(map[string]bool)
+	for id := range ids {
+		if kind, ok := KindOf(id); !ok || kind != KindLedgerEvent || seen[id] {
+			t.Fatalf("invalid or duplicate concurrent ID: %q", id)
+		}
+		seen[id] = true
+	}
+}
 
 func TestResourceIDPrefixesAndUniqueness(t *testing.T) {
 	fed := NewFederationID()

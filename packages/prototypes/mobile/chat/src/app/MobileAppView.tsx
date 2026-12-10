@@ -13,16 +13,20 @@ import { createInitialState, resolveConversation } from './model';
 import type { AppState, ProductScenario, TabId } from './model';
 import { reducer, tabBarVisible, type Action } from './state';
 import { CallScreen } from './CallScreen';
+import { AgentScreen } from './AgentScreen';
+import { useMobileAgent } from './useMobileAgent';
 import {
   AboutScreen, ChatsScreen, ContactDetailScreen, CredentialsScreen, FindPeopleScreen,
   GroupDetailScreen, MeScreen, MomentsScreen, SignedOutScreen, StationScreen, ThreadScreen,
 } from './screens';
 
-// User-confirmed shell: messages → moments → me. Chats and contacts share
+// Single-Agent prototype extends the shell: messages → moments → Agent → me.
+// Chats and contacts share
 // the messages header segmented control; existing app routes do not override it.
 const TABS: { id: TabId; label: string; icon: IconId }[] = [
   { id: 'chats', label: '消息', icon: 'message-circle' },
   { id: 'moments', label: '动态', icon: 'sparkles' },
+  { id: 'agent', label: 'Agent', icon: 'bot' },
   { id: 'settings', label: '我的', icon: 'circle-user' },
 ];
 const SWIPE_TABS = TABS.map(tab => tab.id);
@@ -59,6 +63,7 @@ function resolveScreen(state: AppState, dispatch: (a: Action) => void, scenario:
 
 export function MobileAppView({ scenario = 'default' }: { scenario?: ProductScenario } = {}) {
   const [state, dispatch] = useReducer(reducer, scenario, createInitialState);
+  const agent = useMobileAgent(scenario, !state.signedOut);
   useEffect(() => {
     if (scenario !== 'primary-continuity') return;
     // Evidence-only source: a no-change receipt, then one settled arrival
@@ -86,11 +91,15 @@ export function MobileAppView({ scenario = 'default' }: { scenario?: ProductScen
   // while either messages or moments sheet is open (no chrome ghosting
   // through the frosted material).
   const sheetCoveringTabBar = state.chatsSheet !== 'none' || state.composerOpen;
-  const showTabBar = tabBarVisible(state) && !sheetCoveringTabBar;
+  // Agent chat and its reading pages form a focused work flow. The directory,
+  // reminders and outcomes remain in primary navigation.
+  const focusedAgentPage = activeTab === 'agent'
+    && ['conversation', 'profile', 'topics', 'files'].includes(agent.model.page);
+  const showTabBar = tabBarVisible(state) && !sheetCoveringTabBar && !focusedAgentPage;
   const body = useRef<HTMLDivElement>(null);
   const switchTab = useCallback((tab: string) => dispatch({ type: 'tab', tab: tab as TabId }), []);
   useMobileTabSwipe({
-    root: body, enabled: showTabBar && !detail && !state.signedOut,
+    root: body, enabled: showTabBar && !detail && !state.signedOut && activeTab !== 'agent',
     items: SWIPE_TABS, value: activeTab, onValueChange: switchTab,
   });
 
@@ -110,7 +119,8 @@ export function MobileAppView({ scenario = 'default' }: { scenario?: ProductScen
       <div className="ma-body" ref={body}>
         {tabs.map(tab => <Activity key={tab} mode={tab === activeTab && !detail ? 'visible' : 'hidden'}>
           <div className="ma-navigation-frame" data-ma-page={tab}>
-            {resolveScreen({ ...state, route: { tab } }, dispatch, scenario)}
+            {tab === 'agent' ? <AgentScreen {...agent} />
+              : resolveScreen({ ...state, route: { tab } }, dispatch, scenario)}
           </div>
         </Activity>)}
         {detail ? <div className="ma-navigation-frame" key={detailKey} data-ma-detail={detailKey}>

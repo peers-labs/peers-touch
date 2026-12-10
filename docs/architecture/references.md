@@ -19,6 +19,7 @@ image embeds targeting that exact asset are counted as diagram references.
 | `agent.provider-hooks.zh` | `agent` | `dynamic-flow` | [source](./domains/agent/provider-hooks.zh.svg) | 1 |
 | `agent.provider-ownership.en` | `agent` | `authority-map` | [source](./domains/agent/provider-ownership.en.svg) | 0 |
 | `agent.provider-ownership.zh` | `agent` | `authority-map` | [source](./domains/agent/provider-ownership.zh.svg) | 1 |
+| `agent.provider-plugin-lifecycle.control` | `agent` | `control-plane` | [source](./domains/agent/provider-plugin-lifecycle.svg) | 2 |
 | `agent.provider-resources.en` | `agent` | `dynamic-flow` | [source](./domains/agent/provider-resources.en.svg) | 0 |
 | `agent.provider-resources.zh` | `agent` | `dynamic-flow` | [source](./domains/agent/provider-resources.zh.svg) | 1 |
 | `agent.task-browser-ownership` | `agent` | `logical-layer` | [source](./domains/agent/task-browser-ownership.svg) | 1 |
@@ -32,8 +33,8 @@ image embeds targeting that exact asset are counted as diagram references.
 | `project.journey.route-convergence` | `project` | `dynamic-flow` | [source](./journey-route-convergence.svg) | 2 |
 | `project.journey.same-station` | `project` | `dynamic-flow` | [source](./journey-same-station.svg) | 2 |
 | `project.logical-layered-architecture` | `project` | `logical-layer` | [source](./architecture.svg) | 3 |
-| `project.runtime-topology` | `project` | `runtime-topology` | [source](./runtime-topology.svg) | 6 |
-| `project.system-context` | `project` | `system-context` | [source](./system-context.svg) | 2 |
+| `project.runtime-topology` | `project` | `runtime-topology` | [source](./runtime-topology.svg) | 7 |
+| `project.system-context` | `project` | `system-context` | [source](./system-context.svg) | 4 |
 | `search.authority-map` | `search` | `authority-map` | [source](./domains/search/authority-map.svg) | 1 |
 | `search.device-query` | `search` | `dynamic-flow` | [source](./domains/search/device-query.svg) | 1 |
 | `search.reuse-topology` | `search` | `reuse-topology` | [source](./domains/search/architecture.svg) | 2 |
@@ -120,6 +121,16 @@ image embeds targeting that exact asset are counted as diagram references.
 - SVG asset: [docs/architecture/domains/agent/provider-ownership.zh.svg](./domains/agent/provider-ownership.zh.svg)
 - Referenced by:
   - [docs/architecture/domains/agent/provider-station-ownership/design.md](./domains/agent/provider-station-ownership/design.md)
+
+## `agent.provider-plugin-lifecycle.control`
+
+- Module: `agent`
+- Viewpoint: `control-plane`
+- Diagram spec: [docs/architecture/domains/agent/provider-plugin-lifecycle.diagram.json](./domains/agent/provider-plugin-lifecycle.diagram.json)
+- SVG asset: [docs/architecture/domains/agent/provider-plugin-lifecycle.svg](./domains/agent/provider-plugin-lifecycle.svg)
+- Referenced by:
+  - [docs/architecture/domains/agent/provider-plugin-lifecycle/README.md](./domains/agent/provider-plugin-lifecycle/README.md)
+  - [docs/architecture/domains/agent/provider-plugin-lifecycle/design.md](./domains/agent/provider-plugin-lifecycle/design.md)
 
 ## `agent.provider-resources.en`
 
@@ -260,6 +271,7 @@ image embeds targeting that exact asset are counted as diagram references.
   - [docs/architecture/architecture.md](./architecture.md)
   - [docs/architecture/domains/identity/device-login-approval/design.md](./domains/identity/device-login-approval/design.md)
   - [docs/architecture/domains/identity/mobile-scan-login/design.md](./domains/identity/mobile-scan-login/design.md)
+  - [docs/architecture/platform/runtime/external-services.md](./platform/runtime/external-services.md)
   - [docs/architecture/shared/schema/design.md](./shared/schema/design.md)
 
 ## `project.system-context`
@@ -271,6 +283,8 @@ image embeds targeting that exact asset are counted as diagram references.
 - Referenced by:
   - [docs/architecture/README.md](./README.md)
   - [docs/architecture/architecture.md](./architecture.md)
+  - [docs/architecture/domains/agent/web-search.md](./domains/agent/web-search.md)
+  - [docs/architecture/platform/runtime/external-services.md](./platform/runtime/external-services.md)
 
 ## `search.authority-map`
 

@@ -217,8 +217,12 @@ func TestQueuedTurnEditedPayloadRevalidatesAuthorityBeforePromotion(t *testing.T
 	}
 	var turn persistence.AgentTurn
 	db.First(&turn, "id = ?", queued.GetTurnId())
-	if turn.Status != string(domain.TurnStatusCancelled) {
-		t.Fatalf("rejected queue remains executable: %s", turn.Status)
+	if turn.Status != string(domain.TurnStatusQueued) {
+		t.Fatalf("rejected request was consumed: %s", turn.Status)
+	}
+	queue, err := svc.List(ctx, "ptid:actor-1", "conversation-1")
+	if err != nil || !queue.Paused || len(queue.Entries) != 1 || queue.Entries[0].AdmissionErrorCode == "" {
+		t.Fatalf("rejected queue was not retained and paused: %v %v", queue, err)
 	}
 	var attempts int64
 	db.Model(&persistence.TurnAttempt{}).Where("turn_id = ?", queued.GetTurnId()).Count(&attempts)

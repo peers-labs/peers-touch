@@ -316,12 +316,28 @@ class AgentDiagnosticsTest(unittest.TestCase):
         )
 
     def test_turn_attribution_in_assistant_message(self) -> None:
-        source = _read("apps/desktop/src/components/messages/AssistantMessage.tsx")
+        # The ordered-reading extraction moved the attribution mount out of
+        # AssistantMessage into TurnOrderedReading. AssistantMessage keeps the
+        # turn-tail gate; TurnOrderedReading owns the TurnAttribution mount.
+        assistant = _read("apps/desktop/src/components/messages/AssistantMessage.tsx")
+        ordered_reading = _read(
+            "apps/desktop/src/components/messages/TurnOrderedReading.tsx"
+        )
         attribution = _read("apps/desktop/src/components/messages/TurnAttribution.tsx")
         self.assertIn(
-            "isTurnTail && <TurnAttribution projection={message.turnAttribution}",
-            source,
-            "the final assistant message must consume the original Turn attribution",
+            "if (useOrderedReading && !isTurnTail) return null;",
+            assistant,
+            "non-tail assistant messages must not render the ordered turn reading",
+        )
+        self.assertIn(
+            "isTurnTail || !useOrderedReading ? <TurnOrderedReading",
+            assistant,
+            "the turn-tail assistant message must render the ordered reading owner",
+        )
+        self.assertIn(
+            "<TurnAttribution projection={message.turnAttribution}",
+            ordered_reading,
+            "the turn-tail ordered reading must consume the original Turn attribution",
         )
         for selector in (
             "data-turn-attribution",

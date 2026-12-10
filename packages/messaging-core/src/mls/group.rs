@@ -429,9 +429,12 @@ impl MlsGroupManager {
     pub fn decrypt(&self, conversation_id: &str, ciphertext: &[u8]) -> Result<Vec<u8>, String> {
         let mut sessions = self.sessions.lock().unwrap();
         let session = sessions
-            .get_mut(conversation_id)
+            .get(conversation_id)
             .ok_or("no MLS session for this conversation")?;
-        process_application_message(session, ciphertext)
+        let mut candidate = restore_session(conversation_id, &serialize_session(session)?)?;
+        let plaintext = process_application_message(&mut candidate, ciphertext)?;
+        sessions.insert(conversation_id.to_string(), candidate);
+        Ok(plaintext)
     }
 
     pub fn prepare_application_message(
@@ -572,9 +575,18 @@ impl MlsGroupManager {
         conversation_id: &str,
         prepared: &MlsPreparedReceive,
     ) -> Result<(), String> {
-        self.import_session_state(conversation_id, &prepared.session_state)?;
-        if let Some(provider_pool_state) = prepared.provider_pool_state.as_deref() {
-            self.import_pending_join_providers(provider_pool_state)?;
+        let session = self.restore_owned_session(conversation_id, &prepared.session_state)?;
+        let providers = prepared
+            .provider_pool_state
+            .as_deref()
+            .map(restore_join_provider_pool)
+            .transpose()?;
+        // Both payloads must be valid before either live owner changes.
+        let mut sessions = self.sessions.lock().unwrap();
+        let mut pending = self.pending_join_providers.lock().unwrap();
+        sessions.insert(conversation_id.to_string(), session);
+        if let Some(providers) = providers {
+            *pending = providers;
         }
         Ok(())
     }
@@ -804,8 +816,11 @@ impl MlsGroupManager {
             .get(conversation_id)
             .ok_or("no MLS session for this conversation")?;
         // OpenMLS persists the exact committed context through its public
-        // StorageProvider contract. Do not enable test-utils to export it:
-        // that also enables eager backtrace collection in native MLS paths.
+        // StorageProvider contract. Read it from storage instead of
+        // MlsGroup::export_group_context(), which requires the test-utils
+        // feature and pulls eager backtrace collection into native paths.
+        // Integrated from the Gitea master OpenMLS native-group fix (#1)
+        // onto the 0.8.3 hardening line.
         let context = session
             .provider
             .storage()
@@ -875,7 +890,7 @@ impl MlsGroupManager {
     ) -> Result<MlsPreparedTransition, String> {
         let persisted: PersistedPendingMlsTransition = serde_json::from_slice(state_bytes)
             .map_err(|e| format!("deserialize pending MLS transition: {e}"))?;
-        let session = restore_session(conversation_id, &persisted.session_state)?;
+        let session = self.restore_owned_session(conversation_id, &persisted.session_state)?;
         let result = persisted.result.clone();
         self.pending_transitions.lock().unwrap().insert(
             conversation_id.to_string(),
@@ -900,11 +915,31 @@ impl MlsGroupManager {
         conversation_id: &str,
         state_bytes: &[u8],
     ) -> Result<(), String> {
-        let session = restore_session(conversation_id, state_bytes)?;
+        let session = self.restore_owned_session(conversation_id, state_bytes)?;
 
         let mut sessions = self.sessions.lock().unwrap();
         sessions.insert(conversation_id.to_string(), session);
         Ok(())
+    }
+
+    fn restore_owned_session(
+        &self,
+        conversation_id: &str,
+        state_bytes: &[u8],
+    ) -> Result<MlsGroupSession, String> {
+        let session = restore_session(conversation_id, state_bytes)?;
+        let (signer, credential) = self.actor_identity.snapshot()?;
+        if signer.to_public_vec() != session.signer.to_public_vec() {
+            return Err("MLS session signer belongs to another actor device".to_string());
+        }
+        if let Some(leaf) = session.group.own_leaf_node() {
+            if leaf.credential() != &credential.credential
+                || leaf.signature_key().as_slice() != signer.to_public_vec()
+            {
+                return Err("MLS session leaf does not match the local actor device".to_string());
+            }
+        }
+        Ok(session)
     }
 }
 
@@ -938,6 +973,10 @@ fn restore_join_provider_pool(state_bytes: &[u8]) -> Result<Vec<PeersMLSProvider
 }
 
 fn deserialize_welcome(welcome_bytes: &[u8]) -> Result<Welcome, String> {
+    // `MlsMessageIn::into_welcome` is gated behind openmls's test-utils
+    // feature; use the always-available extract API so the production
+    // graph stays free of test-utils/backtrace (Gitea master #1 fix,
+    // ported onto the 0.8.3 hardening line).
     let message = MlsMessageIn::tls_deserialize(&mut Cursor::new(welcome_bytes))
         .map_err(|e| format!("deserialize welcome: {e:?}"))?;
     match message.extract() {
@@ -955,10 +994,7 @@ fn process_application_message(
     let protocol_msg = mls_msg
         .try_into_protocol_message()
         .map_err(|_| "not a protocol message".to_string())?;
-    let processed = session
-        .group
-        .process_message(&session.provider, protocol_msg)
-        .map_err(|e| format!("process message: {e:?}"))?;
+    let processed = process_protocol_message(session, protocol_msg)?;
     match processed.into_content() {
         ProcessedMessageContent::ApplicationMessage(message) => Ok(message.into_bytes()),
         ProcessedMessageContent::StagedCommitMessage(_) => {
@@ -980,10 +1016,7 @@ fn process_commit_on_session(
     let protocol_msg = mls_msg
         .try_into_protocol_message()
         .map_err(|_| "commit is not a protocol message".to_string())?;
-    let processed = session
-        .group
-        .process_message(&session.provider, protocol_msg)
-        .map_err(|e| format!("process commit: {e:?}"))?;
+    let processed = process_protocol_message(session, protocol_msg)?;
     match processed.into_content() {
         ProcessedMessageContent::StagedCommitMessage(staged) => {
             session
@@ -994,6 +1027,16 @@ fn process_commit_on_session(
         }
         _ => Err("expected commit message".to_string()),
     }
+}
+
+fn process_protocol_message(
+    session: &mut MlsGroupSession,
+    message: ProtocolMessage,
+) -> Result<ProcessedMessage, String> {
+    session
+        .group
+        .process_message(&session.provider, message)
+        .map_err(|error| format!("process MLS message: {error:?}"))
 }
 
 fn validate_group_device_credentials(group: &MlsGroup) -> Result<(), String> {
@@ -2112,6 +2155,17 @@ mod tests {
 
         let restored = MlsGroupManager::new();
         restored
+            .actor_identity()
+            .import(
+                "ptid:test:alice",
+                "alice-device",
+                &alice
+                    .actor_identity()
+                    .export("ptid:test:alice", "alice-device")
+                    .unwrap(),
+            )
+            .unwrap();
+        restored
             .import_session_state("conv-pending-restart", &established)
             .expect("restore established");
         let recovered = restored
@@ -2160,7 +2214,14 @@ mod tests {
         let restored = MlsGroupManager::new();
         restored
             .actor_identity()
-            .init("ptid:test:alice", "alice-device")
+            .import(
+                "ptid:test:alice",
+                "alice-device",
+                &alice
+                    .actor_identity()
+                    .export("ptid:test:alice", "alice-device")
+                    .unwrap(),
+            )
             .unwrap();
         let recovered = restored
             .import_pending_transition("conv-genesis-restart", &pending)
@@ -2230,11 +2291,24 @@ mod tests {
         let restored_bob = MlsGroupManager::new();
         restored_alice
             .actor_identity()
-            .init("ptid:test:alice", "alice-device")
+            .import(
+                "ptid:test:alice",
+                "alice-device",
+                &alice
+                    .actor_identity()
+                    .export("ptid:test:alice", "alice-device")
+                    .unwrap(),
+            )
             .unwrap();
         restored_bob
             .actor_identity()
-            .init("ptid:test:bob", "bob-device")
+            .import(
+                "ptid:test:bob",
+                "bob-device",
+                &bob.actor_identity()
+                    .export("ptid:test:bob", "bob-device")
+                    .unwrap(),
+            )
             .unwrap();
         restored_alice
             .import_session_state("conv-cold-start", &alice_state)

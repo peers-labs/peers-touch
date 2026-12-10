@@ -21,6 +21,18 @@ def generate():
         names.add(tool["name"])
         if tool["executionOwner"] not in ("station", "desktop-rust"):
             raise ValueError("unsupported builtin execution owner")
+        if "nativePlatforms" in tool:
+            platforms = tool["nativePlatforms"]
+            if (tool["executionOwner"] != "desktop-rust" or not isinstance(platforms, list)
+                or not platforms or any(platform not in ("desktop", "android", "ios") for platform in platforms)
+                or len(set(platforms)) != len(platforms)):
+                raise ValueError("invalid builtin native platforms")
+        if tool.get("replayPolicy") is not None and (
+            tool["replayPolicy"] != "with_external_idempotency"
+            or tool.get("needs_approval") is not True
+            or (tool["executionOwner"] == "desktop-rust" and not tool.get("nativePlatforms"))
+        ):
+            raise ValueError("external idempotency requires an approved original resource command")
         schema = tool["schema"]
         if schema.get("type") != "object" or not isinstance(schema.get("properties"), dict):
             raise ValueError(f"invalid input schema: {tool['name']}")

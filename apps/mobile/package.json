@@ -40,6 +40,7 @@
     "@peers-touch/client-media-security": "workspace:*",
     "@peers-touch/client-storage": "workspace:*",
     "@peers-touch/ui": "workspace:*",
+    "@peers-touch/ui-composite": "workspace:*",
     "@tauri-apps/api": "2.12.4",
     "lucide-react": "^1.17.0",
     "react": "^19.2.0",

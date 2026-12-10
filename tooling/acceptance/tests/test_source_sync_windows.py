@@ -15,6 +15,11 @@ from tooling.acceptance.core.source_sync import (
     _git_tree_digest,
     _remote_checkout_script,
 )
+from tooling.acceptance.core.lease import (
+    _remote_git_source_lease_script,
+    _persistent_remote_git_source_lease_script,
+    _persistent_remote_git_source_lease_release_script,
+)
 from tooling.acceptance.transports.ssh import RemotePlatform
 
 
@@ -203,6 +208,83 @@ class WindowsSourceSyncTests(unittest.TestCase):
                 _git(checkout, "status", "--porcelain", "--untracked-files=all"),
                 "",
             )
+
+    @unittest.skipUnless(os.name == "posix", "real remote POSIX process locks")
+    def test_different_environments_cannot_sync_the_same_held_checkout(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            environment = {**os.environ, "HOME": directory}
+            checkout = home / "runtime/repo"
+            checkout.mkdir(parents=True)
+            _git(checkout, "init")
+            _git(checkout, "config", "user.email", "acceptance@test.invalid")
+            _git(checkout, "config", "user.name", "Acceptance Test")
+            (checkout / "tracked").write_text("original\n")
+            _git(checkout, "add", "tracked")
+            _git(checkout, "commit", "-m", "original")
+            original = _git(checkout, "rev-parse", "HEAD")
+            (home / "alias").symlink_to(checkout, target_is_directory=True)
+            holder = subprocess.Popen(
+                ["/bin/sh", "-c", _remote_git_source_lease_script(
+                    "one-slave", "original-owner", "runtime/repo",
+                )], env=environment, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            try:
+                self.assertEqual(holder.stdout.readline().strip(), "READY")
+                for path in ("runtime/repo", "alias"):
+                    for mode, expected in (("acquire", 73), ("held", 80)):
+                        with self.subTest(path=path, mode=mode):
+                            result = subprocess.run(
+                                [sys.executable, "-c", _remote_checkout_script(),
+                                 "one", path, "url", str(home / "unavailable.git"),
+                                 "refs/heads/main", "main", original,
+                                 _git_tree_digest(checkout, original), "original-owner", mode],
+                                env=environment, capture_output=True, text=True, timeout=5,
+                            )
+                            self.assertEqual(result.returncode, expected, result.stderr)
+                            self.assertEqual(_git(checkout, "rev-parse", "HEAD"), original)
+                            self.assertEqual((checkout / "tracked").read_text(), "original\n")
+            finally:
+                holder.stdin.close()
+                holder.wait(timeout=5)
+                holder.stdout.close()
+                holder.stderr.close()
+
+    @unittest.skipUnless(os.name == "posix", "persistent remote POSIX process locks")
+    def test_persistent_lease_uses_the_same_checkout_and_cannot_release_sibling_owner(self):
+        import time
+
+        with tempfile.TemporaryDirectory() as directory:
+            environment = {**os.environ, "HOME": directory}
+            acquired = subprocess.run(
+                ["/bin/sh", "-c", _persistent_remote_git_source_lease_script(
+                    "one-slave", "persistent-owner", int(time.time()) + 30, "runtime/repo",
+                )], env=environment, capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(acquired.returncode, 0, acquired.stderr)
+            self.assertTrue(acquired.stdout.startswith("READY:"), acquired.stdout)
+            try:
+                wrong_release = subprocess.run(
+                    ["/bin/sh", "-c", _persistent_remote_git_source_lease_release_script(
+                        "one", "persistent-owner", "runtime/repo",
+                    )], env=environment, capture_output=True, text=True, timeout=5,
+                )
+                self.assertEqual(wrong_release.returncode, 73)
+                competing = subprocess.run(
+                    ["/bin/sh", "-c", _remote_git_source_lease_script(
+                        "one", "other-owner", "runtime/repo",
+                    )], env=environment, input="", capture_output=True, text=True, timeout=5,
+                )
+                self.assertEqual(competing.returncode, 73)
+            finally:
+                released = subprocess.run(
+                    ["/bin/sh", "-c", _persistent_remote_git_source_lease_release_script(
+                        "one-slave", "persistent-owner", "runtime/repo",
+                    )], env=environment, capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(released.returncode, 0, released.stderr)
+                self.assertEqual(released.stdout.strip(), "RELEASED")
 
 
 if __name__ == "__main__":

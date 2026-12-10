@@ -1,14 +1,17 @@
+pub mod agent;
+pub mod agent_capability;
+pub mod agent_artifact;
 pub mod build_identity;
-pub mod draft;
 pub mod device_link;
+pub mod draft;
 pub mod health;
 pub mod ledger;
 #[cfg(feature = "acceptance-harness")]
 pub mod native_events;
 pub mod oauth;
 pub mod platform_bridge;
-pub mod secure_storage;
 pub mod search;
+pub mod secure_storage;
 pub mod station;
 
 use tauri::ipc::Invoke;
@@ -18,6 +21,13 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
     tauri::generate_handler![
         // Health
         health::mobile_health,
+        agent::agent_command_submit,
+        agent::agent_command_reconcile,
+        agent::agent_replica,
+        agent_capability::agent_capability_start,
+        agent_capability::agent_capability_stop,
+        agent_artifact::agent_artifact,
+        agent_artifact::agent_artifact_cancel,
         device_link::device_link_scan,
         device_link::device_link_status,
         device_link::device_link_submit,
@@ -187,6 +197,7 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
         platform_bridge::push_deactivate,
         platform_bridge::scheduled_reconcile_drain,
         platform_bridge::media_pick,
+        agent::agent_material,
         platform_bridge::moment_media_upload,
         platform_bridge::moment_media_discard,
         platform_bridge::profile_image_preview,
@@ -206,6 +217,13 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
         build_identity::mobile_distribution_identity,
         // Health
         health::mobile_health,
+        agent::agent_command_submit,
+        agent::agent_command_reconcile,
+        agent::agent_replica,
+        agent_capability::agent_capability_start,
+        agent_capability::agent_capability_stop,
+        agent_artifact::agent_artifact,
+        agent_artifact::agent_artifact_cancel,
         device_link::device_link_scan,
         device_link::device_link_status,
         device_link::device_link_submit,
@@ -385,6 +403,7 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
         platform_bridge::push_deactivate,
         platform_bridge::scheduled_reconcile_drain,
         platform_bridge::media_pick,
+        agent::agent_material,
         platform_bridge::moment_media_upload,
         platform_bridge::moment_media_discard,
         platform_bridge::profile_image_preview,

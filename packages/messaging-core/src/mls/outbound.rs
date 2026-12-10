@@ -75,6 +75,18 @@ impl<R: MlsOutboundRepository> MlsOutboundPreparer<R> {
         plan: &PrepareConversationCommandResponse,
         intent: &GroupSendTextIntent<'_>,
     ) -> Result<ChatCommand, String> {
+        self.prepare_send_with_commit(plan, intent, |commit| {
+            self.store.persist_mls_outbound_send(commit)
+        })
+    }
+
+    /// A failed publication cannot install the prepared MLS state.
+    pub fn prepare_send_with_commit(
+        &self,
+        plan: &PrepareConversationCommandResponse,
+        intent: &GroupSendTextIntent<'_>,
+        publish: impl FnOnce(&MlsOutboundSendCommit<'_>) -> Result<(), String>,
+    ) -> Result<ChatCommand, String> {
         validate_send_context(plan, intent, &self.endpoint)?;
         self.store.validate_sender_attachments_ready(
             intent.conversation_id,
@@ -102,8 +114,7 @@ impl<R: MlsOutboundRepository> MlsOutboundPreparer<R> {
         let command = build_send_command(plan, intent, &self.endpoint, &prepared.ciphertext)?;
         let command_bytes = command.encode_to_vec();
         let required_device_count = plan_required_recipient_count(plan, &self.endpoint.ptid)?;
-        self.store
-            .persist_mls_outbound_send(&MlsOutboundSendCommit {
+        publish(&MlsOutboundSendCommit {
                 command_bytes: &command_bytes,
                 expected_authority_sequence: plan.authority_sequence,
                 expected_authority_hash: &plan.authority_hash,

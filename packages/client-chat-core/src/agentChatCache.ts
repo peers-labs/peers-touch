@@ -106,6 +106,18 @@ export interface StationAgentFetcher {
   listMessages(conversationId: string, afterSeq: number): Promise<StationMessagesResult>;
 }
 
+export interface AgentMessageWindow {
+  readonly messages: readonly CachedAgentMessage[];
+  readonly hasOlder: boolean;
+  readonly hasNewer: boolean;
+}
+
+export interface AgentMessageWindowCursor {
+  readonly beforeSeq: number;
+  readonly hasOlder: boolean;
+  readonly hasNewer: boolean;
+}
+
 export interface AgentChatCache {
   listConversations(agentId: string): Promise<readonly CachedAgentConversation[]>;
   getMessages(conversationId: string): Promise<readonly CachedAgentMessage[]>;
@@ -114,6 +126,12 @@ export interface AgentChatCache {
   refreshConversation(conversationId: string): Promise<readonly CachedAgentMessage[]>;
   upsertMessage(message: CachedAgentMessage): Promise<void>;
   clearConversation(conversationId: string): Promise<void>;
+  /** Bounded consumers use the same replica/serialization owner as full history. */
+  getMessageWindow?(conversationId: string): Promise<AgentMessageWindow>;
+  loadMessageWindow?(conversationId: string, direction: 'older' | 'newer' | 'latest'): Promise<AgentMessageWindow>;
+  locateMessageWindow?(conversationId: string, messageId: string, seq: number, beforeCommit?: () => Promise<void>): Promise<AgentMessageWindow>;
+  /** Full-history clients leave an exact-message window through this same owner. */
+  restoreFullConversation?(conversationId: string): Promise<readonly CachedAgentMessage[]>;
 }
 
 export function createAgentChatCache(deps: {
@@ -122,8 +140,20 @@ export function createAgentChatCache(deps: {
   turnEventRepo: DomainCacheRepository<Record<string, CachedAgentTurnEvent[]>>;
   cursorRepo: DomainCacheRepository<number>;
   fetcher: StationAgentFetcher;
+  messageWindow?: {
+    pageSize: number;
+    /** Full history stays the default until explicit message navigation. */
+    navigationOnly?: boolean;
+    /** Ordered-event consumers also need the request of a split first turn. */
+    includeFirstTurnRequest?: boolean;
+    cursorRepo: DomainCacheRepository<AgentMessageWindowCursor>;
+    listPage(conversationId: string, input: { beforeSeq?: number; afterSeq?: number; limit: number }): Promise<StationMessagesResult>;
+  };
 }): AgentChatCache {
-  const { conversationRepo, messageRepo, turnEventRepo, cursorRepo, fetcher } = deps;
+  const { conversationRepo, messageRepo, turnEventRepo, cursorRepo, fetcher, messageWindow } = deps;
+  if (messageWindow && (!Number.isInteger(messageWindow.pageSize) || messageWindow.pageSize < 1 || messageWindow.pageSize > 200)) {
+    throw new Error('clientChatCache.error.invalidPageSize');
+  }
   const conversationOperations = new Map<string, Promise<void>>();
 
   async function runConversationOperation<T>(
@@ -194,8 +224,14 @@ export function createAgentChatCache(deps: {
     await cursorRepo.write(conversationId, cursor);
   }
 
+  async function usesWindow(conversationId: string): Promise<boolean> {
+    return !!messageWindow && (!messageWindow.navigationOnly
+      || !!await messageWindow.cursorRepo.readValue(`window:${conversationId}`));
+  }
+
   async function syncConversation(conversationId: string): Promise<readonly CachedAgentMessage[]> {
     return runConversationOperation(conversationId, async () => {
+      if (await usesWindow(conversationId)) return refreshWindow(conversationId);
       const since = await readCursor(conversationId);
       const result = await fetcher.listMessages(conversationId, since);
       if (result.messages.length > 0) {
@@ -212,6 +248,17 @@ export function createAgentChatCache(deps: {
 
   async function refreshConversation(conversationId: string): Promise<readonly CachedAgentMessage[]> {
     return runConversationOperation(conversationId, async () => {
+      if (await usesWindow(conversationId)) return refreshWindow(conversationId);
+      return refreshFullConversation(conversationId);
+    });
+  }
+
+  async function refreshWindow(conversationId: string): Promise<readonly CachedAgentMessage[]> {
+    const cursor = await messageWindow!.cursorRepo.readValue(`window:${conversationId}`);
+    return (await fetchWindow(conversationId, cursor?.hasNewer ? cursor.beforeSeq : undefined)).messages;
+  }
+
+  async function refreshFullConversation(conversationId: string): Promise<readonly CachedAgentMessage[]> {
       const messages: CachedAgentMessage[] = [];
       const turnEvents: CachedAgentTurnEvent[] = [];
       let afterSeq = 0;
@@ -242,10 +289,102 @@ export function createAgentChatCache(deps: {
         await writeTurnEvents(conversationId, turnEvents);
       }
       return readMessages(conversationId);
+  }
+
+  async function readWindow(conversationId: string): Promise<AgentMessageWindow> {
+    const cursor = await messageWindow!.cursorRepo.readValue(`window:${conversationId}`);
+    const messages = (await readMessages(conversationId)).slice(-(messageWindow!.pageSize + (messageWindow!.includeFirstTurnRequest ? 1 : 0)));
+    return { messages, hasOlder: cursor?.hasOlder ?? false, hasNewer: cursor?.hasNewer ?? false };
+  }
+
+  async function fetchWindow(conversationId: string, beforeSeq?: number, afterSeq?: number,
+    locator?: { messageId: string; seq: number; beforeCommit?: () => Promise<void> }): Promise<AgentMessageWindow> {
+    const owner = messageWindow!;
+    const result = await owner.listPage(conversationId, { beforeSeq, afterSeq, limit: owner.pageSize });
+    const messages = mergeAgentMessages(result.messages, []);
+    if (messages.length > owner.pageSize || messages.some(message =>
+      !Number.isSafeInteger(message.seq) || message.seq < 1 || message.conversationId !== conversationId
+      || (beforeSeq !== undefined && message.seq >= beforeSeq)
+      || (afterSeq !== undefined && message.seq <= afterSeq))) {
+      throw new Error('clientChatCache.error.invalidMessagePage');
+    }
+    if (result.hasMore && (!messages.length || result.nextCursor !== (afterSeq !== undefined
+      ? messages[messages.length - 1].seq : messages[0].seq))) {
+      throw new Error('clientChatCache.error.invalidPaginationCursor');
+    }
+    let hasOlder = afterSeq !== undefined || !!result.hasMore;
+    const first = messages[0];
+    if (owner.includeFirstTurnRequest && first?.turnId && first.role !== 'user') {
+      let boundary = first.seq;
+      while (true) {
+        const preceding = await owner.listPage(conversationId, { beforeSeq: boundary, limit: owner.pageSize });
+        if (preceding.messages.length > owner.pageSize || preceding.messages.some(message =>
+          message.conversationId !== conversationId || !Number.isSafeInteger(message.seq) || message.seq < 1 || message.seq >= boundary)) {
+          throw new Error('clientChatCache.error.invalidMessagePage');
+        }
+        const request = preceding.messages.find(message => message.turnId === first.turnId && message.role === 'user');
+        if (request) {
+          hasOlder = !!preceding.hasMore || preceding.messages.some(message => message.seq < request.seq);
+          messages.unshift(request); break;
+        }
+        const next = preceding.messages[0]?.seq;
+        if (!preceding.hasMore || next === undefined) throw new Error('clientChatCache.error.turnRequestMissing');
+        if (next >= boundary || preceding.nextCursor !== next) throw new Error('clientChatCache.error.invalidPaginationCursor');
+        // Keep only the request identity. Intermediate folded tools belong to
+        // the original ordered event reader, not an unbounded message array.
+        boundary = next;
+      }
+    }
+    const hasNewer = afterSeq !== undefined ? !!result.hasMore : beforeSeq !== undefined;
+    if (locator && !messages.some(message => message.messageId === locator.messageId && message.seq === locator.seq)) {
+      throw new Error('clientChatCache.error.messageLocatorUnavailable');
+    }
+    await locator?.beforeCommit?.();
+    // Persist only this authoritative page. Another topic cannot retain its
+    // whole transcript in memory, and refresh cannot accumulate old branches.
+    await replaceMessages(conversationId, messages);
+    await owner.cursorRepo.write(`window:${conversationId}`, {
+      beforeSeq: messages.length ? messages[messages.length - 1].seq + 1 : beforeSeq ?? 0,
+      hasOlder, hasNewer,
     });
+    await writeCursor(conversationId, messages[messages.length - 1]?.seq ?? 0);
+    return { messages: await readMessages(conversationId), hasOlder, hasNewer };
   }
 
   return {
+    ...(messageWindow ? {
+      ...(messageWindow.navigationOnly ? {
+        restoreFullConversation: (conversationId: string) => runConversationOperation(conversationId, async () => {
+          if (!await usesWindow(conversationId)) return readMessages(conversationId);
+          // Keep the old cursor/window on failure. A partial first page must
+          // not become the full-history client's incremental baseline.
+          const messages = await refreshFullConversation(conversationId);
+          await messageWindow.cursorRepo.remove(`window:${conversationId}`);
+          return messages;
+        }),
+      } : {}),
+      getMessageWindow: (conversationId: string) => runConversationOperation(conversationId, () => readWindow(conversationId)),
+      locateMessageWindow: (conversationId: string, messageId: string, seq: number, beforeCommit?: () => Promise<void>) => runConversationOperation(conversationId, async () => {
+        if (!messageId || !Number.isSafeInteger(seq) || seq < 1 || seq >= Number.MAX_SAFE_INTEGER) {
+          throw new Error('clientChatCache.error.invalidMessageLocator');
+        }
+        return fetchWindow(conversationId, seq + 1, undefined, { messageId, seq, beforeCommit });
+      }),
+      async loadMessageWindow(conversationId: string, direction: 'older' | 'newer' | 'latest'): Promise<AgentMessageWindow> {
+        return runConversationOperation(conversationId, async () => {
+          const window = await readWindow(conversationId);
+          if (direction === 'older') {
+            if (!window.hasOlder || !window.messages.length) return window;
+            return fetchWindow(conversationId, window.messages[0].seq);
+          }
+          if (direction === 'newer') {
+            if (!window.hasNewer || !window.messages.length) return window;
+            return fetchWindow(conversationId, undefined, window.messages[window.messages.length - 1].seq);
+          }
+          return fetchWindow(conversationId);
+        });
+      },
+    } : {}),
     async listConversations(agentId: string): Promise<readonly CachedAgentConversation[]> {
       const cached = await readConversationBundle(agentId);
       try {
@@ -262,6 +401,9 @@ export function createAgentChatCache(deps: {
     },
 
     async getMessages(conversationId: string): Promise<readonly CachedAgentMessage[]> {
+      if (await usesWindow(conversationId)) {
+        return runConversationOperation(conversationId, async () => (await readWindow(conversationId)).messages);
+      }
       const cached = await readMessages(conversationId);
       void syncConversation(conversationId).catch(() => {
         // Background reconcile failure does not blank cached history.
@@ -278,7 +420,17 @@ export function createAgentChatCache(deps: {
 
     async upsertMessage(message: CachedAgentMessage): Promise<void> {
       await runConversationOperation(message.conversationId, async () => {
+        if (await usesWindow(message.conversationId)) {
+          const window = await messageWindow!.cursorRepo.readValue(`window:${message.conversationId}`);
+          // New tail traffic cannot evict a historical search destination.
+          // The original latest-page action acquires that traffic when requested.
+          if (window?.hasNewer && message.seq >= window.beforeSeq) return;
+        }
         await writeMessages(message.conversationId, [message]);
+        if (await usesWindow(message.conversationId)) {
+          const bound = messageWindow!.pageSize + (messageWindow!.includeFirstTurnRequest ? 1 : 0);
+          await replaceMessages(message.conversationId, (await readMessages(message.conversationId)).slice(-bound));
+        }
         const since = await readCursor(message.conversationId);
         if (message.seq > since) await writeCursor(message.conversationId, message.seq);
       });
@@ -290,6 +442,7 @@ export function createAgentChatCache(deps: {
           messageRepo.remove(conversationId),
           turnEventRepo.remove(conversationId),
           cursorRepo.remove(conversationId),
+          ...(messageWindow ? [messageWindow.cursorRepo.remove(`window:${conversationId}`)] : []),
         ]);
       });
     },

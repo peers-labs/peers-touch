@@ -100,6 +100,14 @@ short content. The original forwarded viewport and native scroll events remain
 the owner of offset and message anchors. Never toggle scrollbar width/display
 or replace the scrolling element to hide it: that moves the reading track.
 The shared token retains the 10px lane and 3px thumb inset in both hosts.
+Centered Mobile lists can otherwise look asymmetric because `stable` reserves
+space only at the scrollbar end, including with short content. The public
+`ConversationListViewport` consumes the public
+`ScrollArea gutterAlignment="symmetric"` contract to reserve both edges;
+WebKit keeps its existing `auto` exception. Do not compensate with page-local
+negative padding or change scrollbar width on overflow. Verify row insets from
+the phone content boundary before and after overflow; a symmetric outer viewport
+alone does not prove the rows are centered.
 Verify real wheel movement, idle paint, unchanged content width/offset, short
 content and timer cleanup. C16 rejects an idle painted thumb or competing
 standard properties that override the WebKit skin.

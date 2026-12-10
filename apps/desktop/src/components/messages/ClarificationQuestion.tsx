@@ -7,16 +7,44 @@ import { useChatStore } from '../../store/chat';
 import { useBrowserSessionsStore } from '../../store/browserSessions';
 import { useWorkbenchTabsStore } from '../../store/workbenchTabs';
 import { useSessionStore } from '../../store/session';
+import { agentQuestionDraftOwner, type BrowserControlConfirmed } from '../../storage/desktopAgentQuestionDrafts';
+import { log } from '../../utils/logger';
+
+interface BrowserTarget {
+  session_id?: string;
+  tab_id?: string;
+}
+
+function readBrowserTarget(tool: ToolCallInfo): BrowserTarget {
+  try {
+    const parsed = JSON.parse(tool.args || '{}') as { browser?: BrowserTarget };
+    return parsed.browser ?? {};
+  } catch {
+    return {};
+  }
+}
 
 function BrowserHandoffQuestion({ tool, prompt }: { tool: ToolCallInfo; prompt: string }) {
   const { t } = useTranslation('chat');
   const sessions = useBrowserSessionsStore((state) => state.sessionsByConversation);
+  const deviceId = useBrowserSessionsStore((state) => state.deviceId);
+  const actor = useSessionStore((state) => state.currentUser?.actorPtid ?? '');
+  const station = useSessionStore((state) => state.stationPeerId ?? '');
   const currentTopic = useChatStore((state) => state.currentSessionKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // View generation fences asynchronous UI writes after Topic/tool changes.
+  // It never authorizes a control/decision itself; the store context fences are
+  // the authority for late worker results.
+  const viewKey = `${currentTopic}\u0000${tool.id}`;
+  const generationRef = useRef(0);
+  useEffect(() => {
+    generationRef.current += 1;
+  }, [viewKey]);
   const owner = Object.entries(sessions).find(([, rows]) => rows.some((row) => row.handoff?.requestId === tool.id));
   const session = owner?.[1].find((row) => row.handoff?.requestId === tool.id);
   const handoff = session?.handoff;
+  const browserTarget = useMemo(() => readBrowserTarget(tool), [tool.args]);
   const waiting = tool.status === 'approval_required';
   const lost = Boolean(session && (!session.live || session.status !== 'active' ||
     !session.tabs.some((tab) => tab.tabId === handoff?.tabId)));
@@ -26,28 +54,95 @@ function BrowserHandoffQuestion({ tool, prompt }: { tool: ToolCallInfo; prompt: 
       try { return new URL(tab.url).origin === handoff?.origin; } catch { return false; }
     }).map((tab) => ({ sessionId: row.sessionId, tabId: tab.tabId, title: tab.title || tab.url })));
 
+  function assertMatchingReturn(confirmed: BrowserControlConfirmed) {
+    if (browserTarget.session_id && confirmed.input.sessionId !== browserTarget.session_id) {
+      throw new Error(t('chat.browserHandoff.openOriginal'));
+    }
+    if (browserTarget.tab_id && confirmed.input.tabId !== browserTarget.tab_id) {
+      throw new Error(t('chat.browserHandoff.openOriginal'));
+    }
+  }
+
   async function act(action: 'takeover' | 'return' | 'replace' | 'end',
     replacement?: { sessionId: string; tabId: string }) {
     if (busy || !waiting) return;
+    const generation = generationRef.current;
+    const viewCurrent = () => generation === generationRef.current;
     setBusy(true);
     setError('');
     try {
-      if (action !== 'end') {
-        if (!owner || owner[0] !== currentTopic) throw new Error(t('chat.browserHandoff.openOriginal'));
-        if (handoff?.state !== 'returned' || action !== 'return') {
-          await useBrowserSessionsStore.getState().changeControl(owner[0], tool.id, action, replacement);
-        }
-        useWorkbenchTabsStore.getState().openTool('browser');
-      }
-      if (action === 'return' || action === 'end') {
-        const response = await toolRuntime.submitDecision(tool.id, action === 'return',
-          action === 'return' ? 'browser_returned' : undefined);
+      if (action === 'end') {
+        const response = await toolRuntime.submitDecision(tool.id, false, undefined);
+        if (!viewCurrent()) return;
         if (!response.accepted) throw new Error(response.outcome_error?.locale_key || response.error_code);
+        if (actor && station && deviceId) {
+          await agentQuestionDraftOwner.settleControl({
+            actor, station, device: deviceId, conversationId: currentTopic, requestId: tool.id,
+          }, {
+            toolCallId: tool.id,
+            accepted: true,
+            approvalId: response.approval_id,
+            decisionId: response.decision_id,
+            revision: response.decision_revision,
+          }).catch((cause) => {
+            log.warn('browser', 'Failed to settle ended browser control intent', {
+              requestId: tool.id, error: cause instanceof Error ? cause.message : String(cause),
+            });
+          });
+        }
+        return;
       }
+      if (!owner || owner[0] !== currentTopic) throw new Error(t('chat.browserHandoff.openOriginal'));
+      const store = useBrowserSessionsStore.getState();
+
+      if (action === 'return') {
+        // Station `returned` is not worker confirmation. Only a matching
+        // worker-confirmed return projection may proceed to the original
+        // ToolDecision; otherwise run the exact control recovery first.
+        let confirmed = typeof store.getValidatedReturn === 'function'
+          ? store.getValidatedReturn(owner[0], tool.id)
+          : null;
+        if (!confirmed) {
+          confirmed = await store.changeControl(owner[0], tool.id, 'return', undefined);
+        }
+        if (!viewCurrent()) return;
+        assertMatchingReturn(confirmed);
+        useWorkbenchTabsStore.getState().openTool('browser');
+        // The ToolRuntime remains the sole decision/approval authority. A
+        // rejected/lost decision leaves returned_but_undecided persisted.
+        const response = await toolRuntime.submitDecision(tool.id, true, 'browser_returned');
+        if (!viewCurrent()) return;
+        if (!response.accepted) {
+          throw new Error(response.outcome_error?.locale_key || response.error_code);
+        }
+        if (actor && station) {
+          await agentQuestionDraftOwner.settleControl({
+            actor, station, device: deviceId ?? '', conversationId: owner[0], requestId: tool.id,
+          }, {
+            toolCallId: tool.id,
+            accepted: true,
+            approvalId: response.approval_id,
+            decisionId: response.decision_id,
+            revision: response.decision_revision,
+          }).catch((cause) => {
+            // The decision is already accepted; local intent cleanup must not
+            // flip the user-visible outcome. The persisted confirmation keeps
+            // the retry path safe.
+            log.warn('browser', 'Failed to settle browser control intent', {
+              requestId: tool.id, error: cause instanceof Error ? cause.message : String(cause),
+            });
+          });
+        }
+        return;
+      }
+
+      await store.changeControl(owner[0], tool.id, action, replacement);
+      if (!viewCurrent()) return;
+      useWorkbenchTabsStore.getState().openTool('browser');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (viewCurrent()) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setBusy(false);
+      if (viewCurrent()) setBusy(false);
     }
   }
 

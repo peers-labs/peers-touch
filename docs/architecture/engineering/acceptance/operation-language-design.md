@@ -227,6 +227,54 @@ yields `UNPROVEN` for the journey. A product surface that does not expose a
 reachable control for a required step is reported as a **product gap**, not
 silently converted to a harness action.
 
+### 5.3 Shared target qualification and transient rendered results
+
+`drivers/dom.py` owns DOM qualification for the Native element geometry,
+Mobile semantic operations and shared Mobile Journey controls. Qualification
+requires a connected, non-hidden, non-inert element in the current visible
+document, intersection with the visual viewport and scroll clipping, and
+centre hit ownership. An active modal excludes its background even when that
+modal allows pointer events through. Disabled controls cannot receive an
+action; readonly or non-text controls cannot receive a text write. Observation
+can still describe a disabled control. Ambiguous reachable matches fail.
+Reveal is allowed before input, never during a final Native geometry check.
+The physical process, window, exclusive-input and one-shot action owners
+remain at the original Native Driver. DOM event qualification grants no
+physical-touch proof.
+
+`DOMObservation` is a bounded, passive receiver-document scope. The Journey
+arms it before the sender action, requires a fresh negative baseline, and
+reads frame samples of the same target qualification. It retains only the
+first matching frame, the first later nonmatching frame, current visibility,
+sample count and relative timing. It retains no input text or product event.
+Late transport reads can therefore observe a real earlier rendered interval;
+they cannot create one. Hidden documents, ambiguity, navigation, expired
+deadlines and lost scopes fail closed. Each client has at most one active
+Mobile scope; explicit close and parent session release own cleanup. It uses
+the existing simulator capability boundary, not a new observer transport or
+the unrelated runtime-operation tracing owner.
+
+Chat owns typing text/target selection, input, clearance and receiver
+identity assertions. Its mixed and Mobile-pair helper consumes the scoped
+observation and removes the old input-then-positive-poll path. Message sending
+does not continue after failed typing. Mobile `DraftRestoration` owns the
+visible Restore action before subsequent Chat operations, waits for actual
+modal absence and checks the original durable draft identities. Drivers
+cannot hide, acknowledge, restore or discard a business draft. A correctly
+displayed recovery choice is not itself a product defect.
+
+The Mobile parent projects `reliability.snapshot` into the closed Chat-facing
+shape containing `drafts`, with only `kind`, `targetId` and `payloadSha256`
+on each row. It validates the
+current public Mobile draft metadata before exporting those identities.
+Internal storage `key`, payload bytes and command ordering identifiers never
+cross this capability. The generic secret-field/value refusal remains active
+after projection; it has no global exception for a field named `key`.
+`recovery.snapshot` retains the actual admission flags, reason and public
+state kind/count/actions, with internal state details kept in the parent.
+Draft storage `draftKeys` are not needed to perform the visible restore choice.
+Closed admission and pending reconciliation remain unchanged by projection.
+
 ---
 
 ## 6. Layering

@@ -19,8 +19,10 @@ pub fn agent_events_subscribe(
     if token.trim().is_empty() {
         return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
     }
-    if input.agent_id.trim().is_empty() {
-        return AppResult::fail(ErrorCode::InvalidArgument, "agent_id is required", None);
+    if (input.directory && !input.agent_id.trim().is_empty())
+        || (!input.directory && input.agent_id.trim().is_empty())
+    {
+        return AppResult::fail(ErrorCode::InvalidArgument, "choose an Agent or directory subscription", None);
     }
     let stream_id = input
         .stream_id
@@ -41,6 +43,7 @@ pub fn agent_events_subscribe(
             &input.agent_id,
             None,
             0,
+            input.directory,
             &token,
             cancel_flag,
         ) {
