@@ -1,5 +1,7 @@
 pub mod repository;
 pub mod schema;
+#[cfg(feature = "native-sqlite")]
+pub mod direct_checkpoint;
 
 pub use repository::{
     DirectOutboundEditCommit, DirectOutboundRepository, DirectOutboundSendCommit,

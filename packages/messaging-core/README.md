@@ -12,6 +12,11 @@ those same types; it has no independent key implementation. Double Ratchet
 wire/state types live with their algorithm in `src/crypto/double_ratchet.rs`.
 Ports describe actual host side effects and provider boundaries.
 
+`inbox/direct_checkpoint.rs` validates fresh Direct activation against complete
+public event history and the exact authority target. Desktop and Mobile use the
+same Native checkpoint transaction in `store/direct_checkpoint.rs`; replay
+creates public conversation state without recreating old private messages.
+
 The current DR wire version is 2. Native recovery archives and pending requests
 accept format 6 with explicit scope and epoch. Old data must be recreated;
 there is no old-format decoder or automatic data deletion.

@@ -26,9 +26,9 @@ use crate::model::chat::{
     chat_command, ActorReadCursor, AttachmentContentKind, AttachmentTransferState, ChatCommand,
     Conversation, ConversationCommandKind, ConversationEvent, ConversationKind,
     ConversationMemberAuthorityAction, ConversationMemberAuthorityCommand,
-    CreateDirectConversationRequest,
-    CreateDirectConversationResponse, CryptoEndpoint, DeviceEventDelivery, DeviceInboxPayloadType,
-    DissolveConversationIntent, DurableDeviceInboxItem, GetConversationRequest, GetConversationResponse,
+    CreateDirectConversationRequest, CreateDirectConversationResponse, CryptoEndpoint,
+    DeviceEventDelivery, DeviceInboxPayloadType, DissolveConversationIntent,
+    DurableDeviceInboxItem, GetConversationRequest, GetConversationResponse,
     ListConversationEventsRequest, ListConversationEventsResponse, MemberRole,
     MessagingMembershipAction, MessagingProjectionKind, MlsLeaveIntent,
     PrepareConversationCommandRequest, PrepareConversationCommandResponse,
@@ -37,7 +37,6 @@ use crate::model::chat::{
     SubmitConversationReadCursorResponse, SubmitConversationTypingRequest,
     UpdateConversationIntent,
 };
-use messaging_core::codec::verification::{verify_authority_event, verify_direct_genesis_event};
 use messaging_core::contracts::CryptoEndpoint as CoreCryptoEndpoint;
 use messaging_core::engine::{reconcile_submitted_commands, CommandReconciliationProgress};
 use messaging_core::identity::enrollment::{
@@ -49,6 +48,7 @@ use messaging_core::identity::{
     load_or_create_device_identity_for_device, DeviceEnrollmentManager, FreshDeviceEnrollment,
     FreshDeviceIdentityState,
 };
+use messaging_core::inbox::direct_checkpoint::DirectAuthorityCheckpointTarget;
 use messaging_core::inbox::{
     CommandResultProcessor, ConversationStateProcessor, DeliveryReceiptProcessor,
     DirectMessageProcessor, DrainProgress, MessagingItemConsumer, PublicEventProcessor,
@@ -64,7 +64,6 @@ use messaging_core::mls::leave_intent::{
 use messaging_core::mls::membership_transition::{
     MembershipTransitionIntentInput, MembershipTransitionPreparer,
 };
-use messaging_core::recovery::reconcile::reconcile_archive;
 use messaging_core::mls::outbound::{
     GroupEditTextIntent, GroupSendTextIntent, MlsOutboundPreparer,
 };
@@ -81,6 +80,7 @@ use messaging_core::proto::chat::{
     ChatStorageOperationState, ChatStoragePolicy, ChatStorageResult, ChatStorageScope,
     ChatStorageSnapshot,
 };
+use messaging_core::recovery::reconcile::reconcile_archive;
 use messaging_core::storage_governance::cache::{
     cache_cleanup_error_proto, cache_cleanup_operation_proto, execute_cache_cleanup,
     finalize_cache_cleanup, prepare_cache_cleanup, storage_error_code_name, CacheCleanupError,
@@ -224,104 +224,43 @@ enum DurableInteraction {
     Pin { remove: bool },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct DirectAuthorityCheckpointTarget {
-    conversation_id: String,
-    conversation_kind: i32,
-    event_sequence: i64,
-    event_hash: Vec<u8>,
-    membership_epoch: i64,
-    mls_epoch: i64,
-    authority_station_peer_id: String,
-}
-
-impl From<&PrepareConversationCommandResponse> for DirectAuthorityCheckpointTarget {
-    fn from(plan: &PrepareConversationCommandResponse) -> Self {
-        Self {
-            conversation_id: plan.conversation_id.clone(),
-            conversation_kind: plan.conversation_kind,
-            event_sequence: plan.authority_sequence,
-            event_hash: plan.authority_hash.clone(),
-            membership_epoch: plan.membership_epoch,
-            mls_epoch: plan.mls_epoch,
-            authority_station_peer_id: plan.authority_station_peer_id.clone(),
-        }
-    }
-}
-
 fn direct_authority_checkpoint_projection(
     events: &[ConversationEvent],
     target: &DirectAuthorityCheckpointTarget,
     local_ptid: &str,
     observed_at_unix_ms: i64,
 ) -> Result<ConversationProjection, String> {
-    let genesis = events
-        .first()
-        .ok_or_else(|| "messaging Direct authority checkpoint has no events".to_string())?;
-    let created = verify_direct_genesis_event(genesis, local_ptid)?;
-    let snapshot = created
-        .post_state
-        .as_ref()
-        .ok_or_else(|| "messaging Direct genesis authority snapshot is missing".to_string())?;
-    let mut previous_hash = Vec::new();
-    for (index, event) in events.iter().enumerate() {
-        verify_authority_event(event)?;
-        let expected_sequence = i64::try_from(index + 1)
-            .map_err(|_| "messaging Direct authority checkpoint is too large".to_string())?;
-        if event.conversation_id != genesis.conversation_id
-            || event.authority_station_peer_id != genesis.authority_station_peer_id
-            || event.sequence != expected_sequence
-            || event.previous_hash != previous_hash
-        {
-            return Err(
-                "messaging Direct authority checkpoint chain is not contiguous".to_string(),
-            );
-        }
-        previous_hash = event.event_hash.clone();
-    }
-    let head = events
-        .last()
-        .ok_or_else(|| "messaging Direct authority checkpoint has no head".to_string())?;
-    if target.conversation_id != genesis.conversation_id
-        || target.conversation_kind != ConversationKind::Direct as i32
-        || target.event_sequence != head.sequence
-        || target.event_hash != head.event_hash
-        || target.membership_epoch != head.membership_epoch
-        || target.mls_epoch != head.mls_epoch
-        || target.authority_station_peer_id != head.authority_station_peer_id
-        || observed_at_unix_ms <= 0
-    {
-        return Err("messaging Direct authority checkpoint does not match target head".to_string());
-    }
+    let projection =
+        messaging_core::inbox::direct_checkpoint::direct_authority_checkpoint_projection(
+            events,
+            target,
+            local_ptid,
+            observed_at_unix_ms,
+        )?;
     Ok(ConversationProjection {
-        conversation_id: genesis.conversation_id.clone(),
-        authority_station_id: genesis.authority_station_peer_id.clone(),
-        federation_id: snapshot.federation_id.clone(),
-        kind: snapshot.kind,
-        name: snapshot.name.clone(),
-        description: snapshot.description.clone(),
-        avatar_object_id: snapshot.avatar_object_id.clone(),
-        owner_ptid: snapshot.owner_ptid.clone(),
-        members: snapshot
-            .active_members
-            .iter()
+        conversation_id: projection.conversation_id,
+        authority_station_id: projection.authority_station_id,
+        federation_id: projection.federation_id,
+        kind: projection.kind,
+        name: projection.name,
+        description: projection.description,
+        avatar_object_id: projection.avatar_object_id,
+        owner_ptid: projection.owner_ptid,
+        members: projection
+            .members
+            .into_iter()
             .map(|member| ConversationMemberProjection {
-                ptid: member.ptid.clone(),
-                role: MemberRole::Member as i32,
-                home_station_peer_id: member.home_station_peer_id.clone(),
+                ptid: member.ptid,
+                role: member.role,
+                home_station_peer_id: member.home_station_peer_id,
                 muted: member.muted,
-                muted_until_unix_ms: member.muted_until.as_ref().map(|value| {
-                    value
-                        .seconds
-                        .saturating_mul(1_000)
-                        .saturating_add(i64::from(value.nanos) / 1_000_000)
-                }),
+                muted_until_unix_ms: member.muted_until_unix_ms,
             })
             .collect(),
-        membership_epoch: snapshot.membership_epoch,
-        mls_epoch: snapshot.mls_epoch,
-        active: true,
-        updated_at_unix_ms: observed_at_unix_ms,
+        membership_epoch: projection.membership_epoch,
+        mls_epoch: projection.mls_epoch,
+        active: projection.active,
+        updated_at_unix_ms: projection.updated_at_unix_ms,
     })
 }
 
@@ -331,32 +270,18 @@ fn fetch_direct_authority_events(
     device_id: &str,
     target: &DirectAuthorityCheckpointTarget,
 ) -> Result<Vec<ConversationEvent>, String> {
-    if token.trim().is_empty()
-        || device_id.trim().is_empty()
-        || target.conversation_id.trim().is_empty()
-        || target.event_sequence <= 0
-        || target.event_hash.len() != 32
-        || target.authority_station_peer_id.trim().is_empty()
-    {
+    if token.trim().is_empty() || device_id.trim().is_empty() {
         return Err("messaging Direct authority checkpoint target is invalid".to_string());
     }
-
-    const PAGE_LIMIT: i64 = 100;
-    const MAX_PAGES: usize = 1_000;
-    let mut events = Vec::new();
-    let mut after_sequence = 0_i64;
-    for _ in 0..MAX_PAGES {
-        if after_sequence >= target.event_sequence {
-            break;
-        }
-        let limit = i32::try_from((target.event_sequence - after_sequence).min(PAGE_LIMIT))
-            .map_err(|_| "messaging Direct authority checkpoint page is invalid".to_string())?;
-        let query = [
-            ("conversation_id", target.conversation_id.clone()),
-            ("after_seq", after_sequence.to_string()),
-            ("limit", limit.to_string()),
-        ];
-        let response = station_client.request_proto_for_device::<
+    messaging_core::inbox::direct_checkpoint::fetch_direct_authority_events(
+        target,
+        |after_sequence, limit| {
+            let query = [
+                ("conversation_id", target.conversation_id.clone()),
+                ("after_seq", after_sequence.to_string()),
+                ("limit", limit.to_string()),
+            ];
+            station_client.request_proto_for_device::<
             ListConversationEventsRequest,
             ListConversationEventsResponse,
         >(
@@ -367,26 +292,9 @@ fn fetch_direct_authority_events(
             None,
             device_id,
         )
-        .map_err(|error| format!("fetch Direct authority events: {error}"))?;
-        let next_sequence = response
-            .events
-            .last()
-            .map(|event| event.sequence)
-            .ok_or_else(|| {
-                "messaging Direct authority checkpoint event log is incomplete".to_string()
-            })?;
-        if next_sequence <= after_sequence || next_sequence > target.event_sequence {
-            return Err(
-                "messaging Direct authority checkpoint event page is out of range".to_string(),
-            );
-        }
-        after_sequence = next_sequence;
-        events.extend(response.events);
-    }
-    if after_sequence != target.event_sequence {
-        return Err("messaging Direct authority checkpoint exceeded replay bound".to_string());
-    }
-    Ok(events)
+        .map_err(|error| format!("fetch Direct authority events: {error}"))
+        },
+    )
 }
 
 fn apply_direct_authority_checkpoint(
@@ -411,45 +319,14 @@ fn pending_direct_receiver_checkpoint(
     endpoint: &EngineEndpoint,
     item: &DurableDeviceInboxItem,
 ) -> Result<Option<DirectAuthorityCheckpointTarget>, String> {
-    if DeviceInboxPayloadType::try_from(item.payload_type).ok()
-        != Some(DeviceInboxPayloadType::ConversationEvent)
-    {
-        return Ok(None);
-    }
-    let Ok(delivery) = DeviceEventDelivery::decode(item.opaque_payload.as_slice()) else {
-        return Ok(None);
-    };
-    if PreparedEndpointPayloadKind::try_from(delivery.payload_kind).ok()
-        != Some(PreparedEndpointPayloadKind::DirectCiphertext)
-    {
-        return Ok(None);
-    }
-    let delivery = verify_device_event_delivery(item, &endpoint.ptid, &endpoint.device_id)?;
-    let event = delivery
-        .event
-        .as_ref()
-        .ok_or_else(|| "messaging Direct delivery has no authority event".to_string())?;
-    if event.sequence <= 1 {
-        return Ok(None);
-    }
-    if event.previous_hash.len() != 32 {
-        return Err(
-            "messaging fresh Direct receiver event has invalid previous authority hash".to_string(),
-        );
-    }
-    let (local_sequence, local_hash) = store.authority_head(&event.conversation_id)?;
-    if local_sequence != 0 || !local_hash.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(DirectAuthorityCheckpointTarget {
-        conversation_id: event.conversation_id.clone(),
-        conversation_kind: ConversationKind::Direct as i32,
-        event_sequence: event.sequence - 1,
-        event_hash: event.previous_hash.clone(),
-        membership_epoch: event.membership_epoch,
-        mls_epoch: event.mls_epoch,
-        authority_station_peer_id: event.authority_station_peer_id.clone(),
-    }))
+    messaging_core::inbox::direct_checkpoint::pending_direct_receiver_checkpoint(
+        item,
+        &CoreCryptoEndpoint {
+            ptid: endpoint.ptid.clone(),
+            device_id: endpoint.device_id.clone(),
+        },
+        |conversation_id| store.authority_head(conversation_id),
+    )
 }
 
 fn checkpoint_fresh_direct_receiver(
@@ -1519,10 +1396,16 @@ impl MessagingEngine {
         let cache = attachment_cache_path(&self.profile_id, attachment_id)?;
         // Observe the permit before checking bytes so a completed promotion
         // cannot turn a pending reader into a stale Remote projection.
-        let transfer_active = self.attachment_transfer_control.is_transfer_active(attachment_id)?;
+        let transfer_active = self
+            .attachment_transfer_control
+            .is_transfer_active(attachment_id)?;
         if !cache.is_file() {
-            let access =
-                attachment_access_projection(&projection.metadata, transfer, false, transfer_active);
+            let access = attachment_access_projection(
+                &projection.metadata,
+                transfer,
+                false,
+                transfer_active,
+            );
             return Ok((access.state == AttachmentAccessState::Verifying as i32).then_some(access));
         }
         match self.attachment_file_access.grant(
@@ -1536,7 +1419,8 @@ impl MessagingEngine {
             &projection.metadata.plaintext_sha256,
         ) {
             Ok(handle) => {
-                let mut access = attachment_access_projection(&projection.metadata, transfer, true, false);
+                let mut access =
+                    attachment_access_projection(&projection.metadata, transfer, true, false);
                 access.asset_url = attachment_asset_url(&handle);
                 access.access_handle = handle;
                 Ok(Some(access))
@@ -1812,7 +1696,12 @@ impl MessagingEngine {
             archive,
             |conversation| {
                 let response = read(&conversation.conversation_id, 0, 0)?;
-                Ok((response.head.ok_or("messaging recovery authority head is missing")?, ()))
+                Ok((
+                    response
+                        .head
+                        .ok_or("messaging recovery authority head is missing")?,
+                    (),
+                ))
             },
             |_, id, after_seq, limit| read(id, after_seq, limit).map(|response| response.events),
         )
@@ -2203,7 +2092,7 @@ impl MessagingEngine {
                 || existing.conversation_kind != conversation_kind as i32
             {
                 return Err(
-                    "messaging send intent is bound to a different conversation".to_string(),
+                    "messaging send intent is bound to a different conversation".to_string()
                 );
             }
             return Ok(SubmitMessageOutcome {
