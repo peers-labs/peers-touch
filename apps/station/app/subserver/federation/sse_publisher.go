@@ -3,21 +3,21 @@ package federation
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/events"
 	"github.com/peers-labs/peers-touch/station/app/subserver/federation/domain"
 	pb "github.com/peers-labs/peers-touch/station/app/subserver/federation/pb"
-	log "github.com/peers-labs/peers-touch/station/frame/core/logger"
 	realtime "github.com/peers-labs/peers-touch/station/frame/touch/model/realtime"
 )
 
 type LedgerEventPublisher struct {
-	actorRoleRepo domain.ActorRoleRepository
+	localActorRepo domain.LocalActorRepository
 }
 
-func NewLedgerEventPublisher(actorRoleRepo domain.ActorRoleRepository) *LedgerEventPublisher {
-	return &LedgerEventPublisher{actorRoleRepo: actorRoleRepo}
+func NewLedgerEventPublisher(localActorRepo domain.LocalActorRepository) *LedgerEventPublisher {
+	return &LedgerEventPublisher{localActorRepo: localActorRepo}
 }
 
 func (p *LedgerEventPublisher) PublishToLocalActors(ctx context.Context, event *pb.LedgerEvent) error {
@@ -26,10 +26,9 @@ func (p *LedgerEventPublisher) PublishToLocalActors(ctx context.Context, event *
 		return nil
 	}
 
-	actors, err := p.actorRoleRepo.ListByFederation(ctx, event.FederationId)
+	actors, err := p.localActorRepo.List(ctx, event.FederationId)
 	if err != nil {
-		log.Warnf(ctx, "[federation] SSE publish: failed to list actors for %s: %v", event.FederationId, err)
-		return nil
+		return fmt.Errorf("list Federation actors for publication: %w", err)
 	}
 	if len(actors) == 0 {
 		return nil
@@ -60,7 +59,7 @@ func (p *LedgerEventPublisher) PublishToLocalActors(ctx context.Context, event *
 
 	var errs []error
 	for _, actor := range actors {
-		if _, pubErr := bus.Publish(actor.ActorPTID, streamEvent); pubErr != nil {
+		if _, pubErr := bus.Publish(actor, streamEvent); pubErr != nil {
 			errs = append(errs, pubErr)
 		}
 	}

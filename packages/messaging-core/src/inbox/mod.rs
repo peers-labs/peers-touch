@@ -2,6 +2,7 @@ pub mod command_result;
 pub mod consumer;
 pub mod conversation_state;
 pub mod direct;
+pub mod direct_checkpoint;
 pub mod drain;
 pub mod public_event;
 pub mod quarantine;

@@ -27,10 +27,115 @@
 | D-14 | Relay directory 只发布 Station 签名 route attestation | superseded by NCP-D07 |
 | D-15 | Relay 数据面使用端到端 TLS 的 opaque tunnel | superseded by NCP-D03 |
 | D-16 | Relay 复用 Station binary 但使用最小 role allowlist | superseded by NCP-D02 |
+| FH-D01 | 规范编码与 typed payload 直接哈希 | accepted |
+| FH-D02 | 验证先于重放和投影 | accepted |
+| FH-D03 | 显式后继信任与原子交接 | accepted |
+| FH-D04 | 共享消息密码学失败不改变状态 | accepted |
+| FH-D05 | 复用 MLS、设备核对与恢复 | accepted |
+| FH-D06 | 可信提交后推进游标与保持核心边界 | accepted |
 
 Superseded transport 条目只保留历史上下文。当前逻辑 Station / Node delegation、
 Circuit v2、Frame ingress 与 admission 目标统一引用 Node Connectivity。
 同一逻辑 Station 的多个 Node 不创建多个 Federation membership。
+
+---
+
+## FH-D01: 规范编码与 typed payload 直接哈希
+
+**Status**: accepted
+**Date**: 2026-12-07
+
+### Context
+现有 Federation 签名绕过 signedlog，payload hash 使用错误的消息包装。
+### Decision
+统一调用 signedlog；按 EventType 严格解码 typed payload 并直接哈希，旧格式直接淘汰。
+### Rationale
+签名只能承诺一种编码，未知字段和替代 wire 不能进入账本。
+### Alternatives Considered
+保留旧哈希分支会留下双重验证语义，与用户明确的无兼容要求冲突。
+### Consequences
+旧开发账本需重建，Go/Rust/TS 共享规范向量；proto3 默认和 presence 规则见 Wire Protocol。
+
+## FH-D02: 验证先于重放和投影
+
+**Status**: accepted
+**Date**: 2026-12-07
+
+### Context
+重放只检查 seq 和 prev_hash，尚未检查签名且吞掉 payload 解码错误。
+### Decision
+bootstrap、增量和重放共享 Federation 的信任验证规则，验证成功后才改变状态。
+### Rationale
+只有完整验证的账本能够重建可信投影。
+### Alternatives Considered
+为每个入口分别修补会继续造成验证规则分叉。
+### Consequences
+类型、身份、三层签名、哈希和连续性错误均拒绝，损坏账本不返回成功投影。
+
+## FH-D03: 显式后继信任与原子交接
+
+**Status**: accepted
+**Date**: 2026-12-07
+
+### Context
+现有后继 payload 无验证公钥，信任固定创始节点，提交未建立交接 fence。
+### Decision
+当前权威签名承诺活跃后继 Station 与 Actor 的身份及公钥，从下一序号生效；
+同一事务更新账本 head 与排序节点/角色投影，旧节点后续写入拒绝。
+### Rationale
+交接需要沿已验证历史传递信任，并在提交点撤销旧写入权。
+### Alternatives Considered
+不采用无签名公钥替换、自动选举或 BFT/quorum。
+### Consequences
+增量和 bootstrap 必须按交接历史验证，竞争提交只有一个成功，协议先更新 proto。
+
+## FH-D04: 共享消息密码学失败不改变状态
+
+**Status**: accepted
+**Date**: 2026-12-07
+
+### Context
+共享 DR/X3DH 的 header 认证、不贡献 DH 与计数器失败需要验证。
+### Decision
+在当前共享密码学 owner 修复证据支持的缺口，失败不消耗可用会话，不输出秘密 Debug。
+### Rationale
+身份和会话属于客户端，Station 不能承担客户端端到端秘密处理。
+### Alternatives Considered
+不新增第二套密码学实现或借鉴代码副本。
+### Consequences
+真实算法测试覆盖篡改、重复、乱序和溢出，具体算法合同仍归 Chat/Messaging。
+
+## FH-D05: 复用 MLS、设备核对与恢复
+
+**Status**: accepted
+**Date**: 2026-12-07
+
+### Context
+现有共享核心已经具备 MLS 生命周期、设备 transcript 核对与恢复。
+### Decision
+验证已有 owner 的成员变化、移除后保密、设备身份绑定与恢复失败语义。
+### Rationale
+以现实群规模和真实算法证明边界，避免重复建设。
+### Alternatives Considered
+不添加无业务依据的超大群指标、不重新发明核对或恢复产品流。
+### Consequences
+仅修复实测缺口，不把源码测试写成跨设备产品验收。
+
+## FH-D06: 可信提交后推进游标与保持核心边界
+
+**Status**: accepted
+**Date**: 2026-12-07
+
+### Context
+同步必须能在验证失败和提交中断后恢复，不能依赖 cursor 代替账本真源。
+### Decision
+cursor 在验证提交后推进；共享核心通过存储端口工作，不拥有 Federation 治理。
+### Rationale
+重试不能跳过数据，领域事实和可移植算法需要分开。
+### Alternatives Considered
+不将 Station 治理移入 Messaging Core，不以提前游标提升表面同步进度。
+### Consequences
+验证重复、中断和交接续同步；Push Gateway、快照与外部发布仍后置。
 
 ---
 

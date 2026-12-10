@@ -1,0 +1,108 @@
+{
+  "seedHex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  "publicKeyHex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "vectors": [
+    {
+      "name": "genesis-default-sequence",
+      "type": "EventHashInput",
+      "json": {
+        "federationId": "FED",
+        "seq": "0",
+        "prevHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "eventTypeName": "FEDERATION_CREATED",
+        "payloadHash": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+      },
+      "wireHex": "0a034645441a200000000000000000000000000000000000000000000000000000000000000000221246454445524154494f4e5f435245415445442a200101010101010101010101010101010101010101010101010101010101010101",
+      "sha256": "d94ec74b855e9d684c56fe3d2fdd1c4f42594d9457eecad0567efc3de64106e8",
+      "signatureHex": "b98f9811998d1c8dc7cc0d39f932aa6f5aa0bf2c447440b63f5110e984e296b39f49845a65f2a943f11cd6c4c2325fe1b13d1a5b6c5aebc73be567710a3d9f0f"
+    },
+    {
+      "name": "uint64-maximum",
+      "type": "EventHashInput",
+      "json": {
+        "federationId": "FED",
+        "seq": "18446744073709551615",
+        "prevHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "eventTypeName": "SEQUENCER_CHANGED",
+        "payloadHash": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+      },
+      "wireHex": "0a0346454410ffffffffffffffffff011a200000000000000000000000000000000000000000000000000000000000000000221153455155454e4345525f4348414e4745442a200101010101010101010101010101010101010101010101010101010101010101",
+      "sha256": "61ffae92d5fbaf0000349aa60a6b8d249f670ada2cc227becbf6a5406a0eb3b9",
+      "signatureHex": "8f2318fdf4ee7456f1cafbb9f403914f3e33529011b80de2986d81eae4bd8b6c127ce92ea85f7c7a1a1cf84a5d05d0ecc458de8e5b309bc33ae53e1bc809bf08"
+    },
+    {
+      "name": "unicode-actor",
+      "type": "ActorSignatureInput",
+      "json": {
+        "federationId": "FED",
+        "actorPtid": "actor",
+        "actorFederatedHandle": "测试@example",
+        "eventTypeName": "STATION_LEFT",
+        "payloadHash": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "timestampUnixMs": "1796630400000"
+      },
+      "wireHex": "0a0346454412056163746f721a0ee6b58be8af95406578616d706c65220c53544154494f4e5f4c4546542a20010101010101010101010101010101010101010101010101010101010101010130809891fca434",
+      "sha256": "d20ef17435b68e726981339dbde5aa9a325b14909138c18f9d4a2074df7cf466",
+      "signatureHex": "28401b17424c0182619a6d0e9937994e3352f94ed19278464fe9b8df513c6e7be8a21c39223aecb440c351fe2ec66b89dcc5f6016664569e5b83821c67e55606"
+    },
+    {
+      "name": "station-above-js-safe-integer",
+      "type": "StationSignatureInput",
+      "json": {
+        "federationId": "FED",
+        "stationPeerId": "station",
+        "eventTypeName": "SEQUENCER_CHANGED",
+        "payloadHash": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "seq": "9007199254740993",
+        "prevHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "eventHash": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+      },
+      "wireHex": "0a03464544120773746174696f6e1a1153455155454e4345525f4348414e47454422200101010101010101010101010101010101010101010101010101010101010101288180808080808010322000000000000000000000000000000000000000000000000000000000000000003a200101010101010101010101010101010101010101010101010101010101010101",
+      "sha256": "63ef47d5f472ff1b8421b0450abeed1dc7e4cbaec59c63b2914fd4ad4657d47c",
+      "signatureHex": "158bffa4d67ea99883fd82b6342da3dee25558e9ea4efbed67cf25cfaeaf00b259725fbab0a9a94aeabf6f63711c48fa84188bef878a3ae4feedd79044a56c0c"
+    },
+    {
+      "name": "sequencer",
+      "type": "SequencerSignatureInput",
+      "json": {
+        "federationId": "FED",
+        "seq": "9007199254740993",
+        "eventHash": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+      },
+      "wireHex": "0a034645441081808080808080101a200101010101010101010101010101010101010101010101010101010101010101",
+      "sha256": "2aaa95fcc59729748111492521beb9639f3f4f7da41153b837ab2fe9b4f149a8",
+      "signatureHex": "9061c573abef27d6ea4e65157e77f5f3d6e2057891c4082ba4663aa31dafcff58e4a129de91631137c7b3f5a39328b48d0b6000b390c46d632e70ff217e0970d"
+    },
+    {
+      "name": "typed-payload-empty-reason",
+      "type": "StationLeftPayload",
+      "json": {
+        "leavingStationPeerId": "station",
+        "leavingActorPtid": "actor",
+        "leavingActorFederatedHandle": "actor@example",
+        "reason": ""
+      },
+      "wireHex": "0a0773746174696f6e12056163746f721a0d6163746f72406578616d706c65",
+      "sha256": "9d142c58e63ff068f17dde0e59eb1bd5c3aa871f8532a1cad1f9a862eed2a605",
+      "signatureHex": "810da333c0a95a59feba8c789580b9ff4876179ba823bde5ccc2091a3a843962c8401157174c9306ecbe345e53b0b02b5f366e91a79ec55324c31fce9ac62c00"
+    },
+    {
+      "name": "sequencer-successor-trust",
+      "type": "SequencerChangedPayload",
+      "json": {
+        "oldSequencerStationPeerId": "station-a",
+        "newSequencerStationPeerId": "station-b",
+        "reason": "handover",
+        "initiatedByActorPtid": "actor-a",
+        "initiatedByActorFederatedHandle": "a@example",
+        "newSequencerStationPublicKey": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+        "newActorPtid": "actor-b",
+        "newActorFederatedHandle": "b@example",
+        "newActorSigningPublicKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+      },
+      "wireHex": "0a0973746174696f6e2d61120973746174696f6e2d621a0868616e646f76657222076163746f722d612a0961406578616d706c653220d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a3a076163746f722d62420962406578616d706c654a200101010101010101010101010101010101010101010101010101010101010101",
+      "sha256": "541ede4ed9ad5df2638337a9683b43a5247fec660dfd8ae5322dcb295161c875",
+      "signatureHex": "fe644fd969298df1acdf73fd277be7ca1042a3facf762d85c8dc3558fb408105e0b8e4433ef00f956a0becd06c8b250a915aec7e38726ba1e1c3772ff8cdf601"
+    }
+  ]
+}

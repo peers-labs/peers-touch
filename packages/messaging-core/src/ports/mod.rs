@@ -1,7 +1,6 @@
 pub mod attachment_blob;
 pub mod clock;
 pub mod command_result_transport;
-pub mod direct_crypto;
 pub mod encrypted_store;
 pub mod event_sink;
 pub mod key_material;
@@ -13,7 +12,6 @@ pub mod queue_transport;
 pub use attachment_blob::AttachmentBlob;
 pub use clock::Clock;
 pub use command_result_transport::CommandResultTransport;
-pub use direct_crypto::{DirectCrypto, DrCiphertextWire, DrDecryptOutcome, X3dhReceiverParams};
 pub use encrypted_store::EncryptedStore;
 pub use event_sink::{EngineEvent, EngineEventSink};
 pub use key_material::KeyMaterial;

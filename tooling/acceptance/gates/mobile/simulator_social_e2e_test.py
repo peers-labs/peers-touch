@@ -12,6 +12,7 @@ import subprocess
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from tooling.acceptance.gates.mobile.draft_restore import DraftRestoration
 
 from tooling.acceptance.core import (
     ArtifactRef,
@@ -339,8 +340,12 @@ process.stdout.write(JSON.stringify({result: result ?? null, state: s}));
 const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const nodes = input.nodes.map(value => ({
   ...value,
+  isConnected: true,
+  tagName: 'DIV',
   closest: () => value.hidden || value.inert ? {} : null,
   getClientRects: () => value.noRects ? [] : [{}],
+  getBoundingClientRect: () => ({left:20, right:100, top:20, bottom:60}),
+  contains: hit => hit.value === value,
   getAttribute: name => value.attributes?.[name] ?? null,
   querySelector: selector => selector === 'audio' ? value.audio ?? null : null,
   querySelectorAll: () => value.composerReady ? [{
@@ -348,10 +353,14 @@ const nodes = input.nodes.map(value => ({
   }] : [],
 }));
 global.document = {
+  visibilityState: 'visible',
+  elementFromPoint: () => ({value: input.nodes.find(n => !n.hidden && !n.inert && !n.noRects && !n.invisible)}),
   querySelector: () => nodes[0] ?? null,
    querySelectorAll: selector => selector.includes('data-navigation-frame=')
-     ? nodes.filter(n => selector.includes(n.attributes?.['data-navigation-frame'])) : nodes,
+     ? nodes.filter(n => selector.includes(n.attributes?.['data-navigation-frame']))
+     : selector.includes('aria-modal') ? [] : nodes,
 };
+global.window = global; global.innerWidth = 640; global.innerHeight = 480; global.devicePixelRatio = 1;
 global.CSS = {escape: value => value};
 global.getComputedStyle = node => ({
   visibility: node.invisible ? 'hidden' : 'visible',
@@ -628,18 +637,21 @@ process.stdout.write(JSON.stringify(result ?? null));
         gate._wait_for_reliability_snapshot = Mock(
             side_effect=lambda *_: (events.append("read-durable-drafts"), snapshot)[1],
         )
-        gate._require_drafts = Mock(side_effect=lambda *_: events.append("check-identities"))
-        gate._restore_recovery_drafts = Mock(side_effect=lambda *_: events.append("restore-and-close"))
+        check_drafts = Mock(side_effect=lambda *_: events.append("check-identities"))
+        gate._draft_restoration = Mock()
+        gate._draft_restoration.return_value.restore.side_effect = lambda *_: events.append("restore-and-close")
         gate._wait_for_composer_media = Mock(side_effect=lambda *_args, **_kw: events.append("native-play"))
         exec(compile(block, "<original-recovery-restart>", "exec"), {
             "self": gate, "sender_session": session, "chat_draft": "chat",
             "moment_draft": "moment", "media_sources": [],
+            "require_retained_drafts": check_drafts,
         })
         self.assertEqual(events, [
             "read-durable-drafts", "check-identities", "restore-and-close", "native-play",
         ])
-        gate._require_drafts.assert_called_once_with(snapshot, ("chat", "moment"))
-        gate._restore_recovery_drafts.assert_called_once_with(session, ("chat", "moment"))
+        check_drafts.assert_called_once_with(snapshot, ("chat", "moment"))
+        gate._draft_restoration.assert_called_once_with(session)
+        gate._draft_restoration.return_value.restore.assert_called_once_with(("chat", "moment"))
 
     def test_ui_readback_uses_visible_retained_frame(self) -> None:
         for excluded in ("hidden", "inert", "noRects", "invisible"):
@@ -1915,7 +1927,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             screenshot_bytes=Mock(return_value=b"native-png"),
             click_element=Mock(side_effect=cancel),
             find_element=Mock(side_effect=find),
-            execute_script=Mock(return_value=False),
+            execute_script=Mock(return_value={"visible": False}),
         )
         with (
             patch(
@@ -1968,7 +1980,7 @@ process.stdout.write(JSON.stringify(result ?? null));
                     get_page_source=Mock(return_value="<AppiumAUT/>"),
                     screenshot_bytes=Mock(return_value=b"native-png"),
                     click_element=Mock(side_effect=primary_error),
-                    execute_script=Mock(return_value=False),
+                    execute_script=Mock(return_value={"visible": False}),
                 )
                 artifacts = Mock()
                 artifacts.write_bytes.return_value.to_dict.return_value = {"path": "native"}
@@ -2013,7 +2025,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             get_page_source=Mock(return_value="<AppiumAUT/>"),
             screenshot_bytes=Mock(return_value=b"native-png"),
             click_element=Mock(),
-            execute_script=Mock(return_value=False),
+            execute_script=Mock(return_value={"visible": False}),
         )
         artifacts = Mock()
 
@@ -2060,12 +2072,12 @@ process.stdout.write(JSON.stringify(result ?? null));
                 return {"profile": original}
             return {}
 
-        def native_script(script, input=None):
+        def native_script(script, input=None, *_arguments):
             if script == "mobile: tap":
                 self.assertEqual(input, {"elementId": "photo", "x": 66.5, "y": 66.5})
                 selected.append(input)
                 profile.update(avatar="selected-avatar", profileRevision="1")
-            return False
+            return {"visible": False}
 
         session = SimpleNamespace(
             platform="ios",
@@ -2135,15 +2147,15 @@ process.stdout.write(JSON.stringify(result ?? null));
                     [{}] if exclusion is None else [{exclusion: True}],
                 )
                 with (
-                    patch.object(gate, "_wait_for_reliability_snapshot",
+                    patch.object(DraftRestoration, "_snapshot",
                         return_value={"drafts": drafts}) as snapshot,
-                    patch.object(gate, "_restore_recovery_drafts",
+                    patch.object(DraftRestoration, "restore",
                         return_value={"durableDraftsPreserved": True}) as restore,
                 ):
-                    result = gate._restore_visible_recovery_drafts(session)
+                    result = gate._draft_restoration(session).restore_visible()
                 if exclusion is None:
                     snapshot.assert_called_once()
-                    restore.assert_called_once_with(session, tuple(drafts))
+                    restore.assert_called_once_with(tuple(drafts))
                     self.assertEqual(result, {"durableDraftsPreserved": True})
                 else:
                     snapshot.assert_not_called()
@@ -2249,6 +2261,11 @@ process.stdout.write(JSON.stringify(result ?? null));
                 direction: {
                     "messageId": f"{kind}-{direction}",
                     "harnessSendUsed": False,
+                    "typingCleared": True,
+                    "typingObservation": {
+                        "state": "cleared", "matchedAtMs": 1, "clearedAtMs": 2,
+                        "visible": False, "samples": 3,
+                    },
                     "senderUi": {"messageVisible": True, "draftVisible": True},
                     "receiverUi": {"messageVisible": True, "draftVisible": True},
                     "senderReceipt": "read",
@@ -2271,8 +2288,13 @@ process.stdout.write(JSON.stringify(result ?? null));
         sender.execute_script.side_effect = ["read", "delivered"]
         receiver.execute_script.side_effect = ["delivered", "read"]
         with (
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.observe_native_typing",
+                  side_effect=lambda **kwargs: kwargs["exercise"]()),
             patch.object(gate, "_open_chat_conversation") as navigate,
             patch.object(gate, "_write_chat_composer_draft"),
+            patch.object(gate, "_exercise_chat_native_typing", return_value={
+                "matchedAtMs": 1, "clearedAtMs": 2, "visible": False,
+            }) as typing,
             patch.object(gate, "_click_ui") as click,
             patch.object(gate, "_reveal_chat_message", side_effect=lambda session, conversation_id, **selector: {
                 "messageId": selector.get("message_id") or selector["text"].removeprefix("native-text-text-run-"),
@@ -2296,6 +2318,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             )
         self.assertEqual(navigate.call_count, 4)
         self.assertEqual(click.call_count, 4)
+        self.assertEqual(typing.call_count, 4)
         self.assertEqual(journey._wait_for_mobile_write_admission.call_count, 4)
         self.assertEqual(
             [entry[0] for entry in actions.mock_calls],
@@ -2324,6 +2347,8 @@ process.stdout.write(JSON.stringify(result ?? null));
                 receiver_check.kwargs["draft_text"], f"unsent-text-run-{kind}-{direction}",
             )
             self.assertFalse(result[kind][direction]["harnessSendUsed"])
+            self.assertTrue(result[kind][direction]["typingCleared"])
+            self.assertEqual(result[kind][direction]["typingObservation"]["clearedAtMs"], 2)
         sender.call_action.assert_not_called()
         receiver.call_action.assert_not_called()
 
@@ -2333,8 +2358,11 @@ process.stdout.write(JSON.stringify(result ?? null));
         sender.execute_script.return_value = "write revoked"
         sender.call_action.return_value = {"phase": "PAUSED"}
         with (
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.observe_native_typing",
+                  side_effect=lambda **kwargs: kwargs["exercise"]()),
             patch.object(gate, "_open_chat_conversation"),
             patch.object(gate, "_write_chat_composer_draft"),
+            patch.object(gate, "_exercise_chat_native_typing"),
             patch.object(gate, "_click_ui"),
             patch.object(gate, "_reveal_chat_message", return_value=None),
             patch.object(gate, "_wait_for_chat_ui_state") as readback,
@@ -2348,6 +2376,62 @@ process.stdout.write(JSON.stringify(result ?? null));
         sender.call_action.assert_called_once_with("recovery.snapshot")
         readback.assert_not_called()
         receiver.call_action.assert_not_called()
+
+    def test_native_typing_requires_fresh_start_and_clear_before_returning(self) -> None:
+        gate = SimulatorSocialGate("chat")
+        sender, receiver = Mock(platform="ios"), Mock(platform="ios")
+        receiver.execute_script.side_effect = [False, True]
+        observation = Mock()
+        observation.read.side_effect = [
+            {"matchedAtMs": None},
+            {"matchedAtMs": 1},
+            {"clearedAtMs": None, "visible": True},
+            {"clearedAtMs": 2, "visible": False},
+            {"matchedAtMs": 1, "clearedAtMs": 2, "visible": False},
+        ]
+        observation.__enter__ = Mock(return_value=observation)
+        observation.__exit__ = Mock(return_value=False)
+        actions = Mock()
+        with (
+            patch.object(gate, "_write_chat_composer_draft") as write,
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.DOMObservation",
+                  return_value=observation) as observe,
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.time.sleep"),
+        ):
+            actions.attach_mock(write, "write")
+            actions.attach_mock(observe, "observe")
+            result = gate._exercise_chat_native_typing(
+                sender, receiver, text="fresh", label="group reverse",
+            )
+        self.assertEqual(receiver.execute_script.call_count, 2)
+        self.assertEqual(observation.read.call_count, 5)
+        self.assertEqual([entry[0] for entry in actions.mock_calls],
+                         ["write", "observe", "write", "write"])
+        self.assertEqual([entry.args for entry in write.call_args_list],
+                         [(sender, ""), (sender, "draft-fresh"), (sender, "")])
+        self.assertIs(observe.call_args.args[0], receiver)
+        self.assertEqual(result["clearedAtMs"], 2)
+        observation.__exit__.assert_called_once()
+
+    def test_native_text_never_sends_after_typing_observation_failure(self) -> None:
+        gate = SimulatorSocialGate("chat")
+        sender, receiver = Mock(platform="ios"), Mock(platform="ios")
+        with (
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.observe_native_typing",
+                  side_effect=lambda **kwargs: kwargs["exercise"]()),
+            patch.object(gate, "_open_chat_conversation"),
+            patch.object(gate, "_write_chat_composer_draft"),
+            patch.object(gate, "_exercise_chat_native_typing",
+                         side_effect=GateError("visible typing did not converge")),
+            patch.object(gate, "_click_ui") as send,
+            self.assertRaisesRegex(GateError, "visible typing did not converge"),
+        ):
+            gate.run_chat_native_text(
+                artifacts=Artifacts(), sender_session=sender, receiver_session=receiver,
+                conversations={"direct": {"conversationId": "direct-id"}},
+                journey=Mock(spec=MobileMessagingJourney), journey_id="failed-typing",
+            )
+        send.assert_not_called()
 
     @staticmethod
     def _native_chat_media() -> dict[str, object]:
@@ -2700,6 +2784,9 @@ global.requestAnimationFrame=callback=>{
 };
 class TextArea {
   constructor(){this.isConnected=true;this.draft='';}
+  get tagName(){return 'TEXTAREA';}
+  matches(){return false;}
+  getBoundingClientRect(){return {left:20,right:100,top:20,bottom:60};}
   get value(){return this.draft;}
   set value(value){this.draft=value;}
   closest(){return null;}
@@ -2708,7 +2795,9 @@ class TextArea {
 }
 global.HTMLTextAreaElement=TextArea;
 const input=new TextArea();
-global.document={querySelectorAll:()=>mode==='missing'?[]:[input]};
+global.document={visibilityState:'visible',elementFromPoint:()=>input,
+  querySelectorAll:selector=>mode==='missing'||selector.includes('aria-modal')?[]:[input]};
+global.innerWidth=640;global.innerHeight=480;global.devicePixelRatio=1;
 global.getComputedStyle=()=>{
   if(mode==='callback-error'&&executed)throw Error('layout read failed');
   return {visibility:'visible'};
@@ -2783,6 +2872,9 @@ global.window={};
 global.requestAnimationFrame=callback=>frames.push(callback);
 class TextArea {
   constructor(){this.isConnected=true;this.draft='';}
+  get tagName(){return 'TEXTAREA';}
+  matches(){return false;}
+  getBoundingClientRect(){return {left:20,right:100,top:20,bottom:60};}
   get value(){return this.draft;}
   set value(value){this.draft=value;}
   closest(){return null;}
@@ -2791,7 +2883,9 @@ class TextArea {
 }
 global.HTMLTextAreaElement=TextArea;
 const input=new TextArea();
-global.document={querySelectorAll:()=>[input]};
+global.document={visibilityState:'visible',elementFromPoint:()=>input,
+  querySelectorAll:selector=>selector.includes('aria-modal')?[]:[input]};
+global.innerWidth=640;global.innerHeight=480;global.devicePixelRatio=1;
 global.getComputedStyle=()=>({visibility:'visible'});
 const write=new Function(start), poll=new Function(read);
 write(key,text);
@@ -3009,7 +3103,10 @@ process.stdout.write(JSON.stringify({completedSnapshot,current,retried,events,cl
     def test_native_text_proof_rejects_projection_only_missing_reverse_and_draft_loss(self) -> None:
         for scenario in ("chat", "chat-contacts"):
             gate = SimulatorSocialGate(scenario)
-            for missing in ("receiver-dom", "reverse", "draft", "receipt", "harness-send"):
+            for missing in (
+                "receiver-dom", "reverse", "draft", "receipt", "harness-send",
+                "typing-start", "typing-clear", "typing-still-visible", "typing-order",
+            ):
                 with self.subTest(scenario=scenario, missing=missing):
                     text = self._native_chat_text()
                     row = text["group"]["reverse"]
@@ -3021,6 +3118,14 @@ process.stdout.write(JSON.stringify({completedSnapshot,current,retried,events,cl
                         row["receiverUi"]["draftVisible"] = False
                     elif missing == "receipt":
                         row["senderReceipt"] = "sent"
+                    elif missing == "typing-start":
+                        row["typingObservation"]["matchedAtMs"] = None
+                    elif missing == "typing-clear":
+                        row["typingObservation"]["clearedAtMs"] = None
+                    elif missing == "typing-still-visible":
+                        row["typingObservation"]["visible"] = True
+                    elif missing == "typing-order":
+                        row["typingObservation"]["clearedAtMs"] = 0
                     else:
                         row["harnessSendUsed"] = True
                     assertions = gate._assertions_from_social_evidence(
@@ -3071,7 +3176,7 @@ process.stdout.write(JSON.stringify({completedSnapshot,current,retried,events,cl
                 session = Mock()
 
                 def execute(script: str, key: str, *arguments: str) -> object:
-                    if script.startswith("return window["):
+                    if "return window[arguments[0]] && (result =>" in script:
                         return state["slot"]
                     if script.startswith("delete window["):
                         del state["slot"]
@@ -3081,6 +3186,9 @@ process.stdout.write(JSON.stringify({completedSnapshot,current,retried,events,cl
                         ["node", "-e", """
 const i = JSON.parse(require('fs').readFileSync(0, 'utf8')), s = i.state;
 class TextArea {
+  get tagName(){return 'TEXTAREA';}
+  matches(){return false;}
+  getBoundingClientRect(){return {left:20,right:100,top:20,bottom:60};}
   get value() {return this.current ?? 'retained';}
   set value(value) {this.current = value;}
   closest() {return null;}
@@ -3091,7 +3199,9 @@ class TextArea {
 const input = new TextArea();
 global.window = {};
 global.HTMLTextAreaElement = TextArea;
-global.document = {querySelectorAll: () => [input]};
+global.document = {visibilityState:'visible',elementFromPoint:()=>input,
+  querySelectorAll:selector=>selector.includes('aria-modal')?[]:[input]};
+global.innerWidth=640;global.innerHeight=480;global.devicePixelRatio=1;
 global.getComputedStyle = () => ({visibility: 'visible'});
 global.Event = class {};
 let frames = 0;
@@ -3311,50 +3421,47 @@ process.stdout.write(JSON.stringify({result, state: s}));
         )
         restored = False
 
-        def click(_session: object, selector: str, _label: str) -> None:
+        def click(selector: str) -> None:
             nonlocal restored
             self.assertEqual(selector, '[data-acceptance-id="recovery-draft-restore-action"]')
             restored = True
 
-        def absent(_session: object, selector: str, _label: str) -> None:
+        def absent(selector: str) -> bool:
             self.assertTrue(restored, "Chat cannot resume behind the draft decision")
             self.assertEqual(selector, '[data-acceptance-id="recovery-draft-restore"]')
+            return True
 
-        with (
-            patch.object(gate, "_wait_for_recovery_kind") as pending,
-            patch.object(gate, "_click_ui", side_effect=click),
-            patch.object(gate, "_wait_ui_absent", side_effect=absent),
-            patch.object(gate, "_wait_for_reliability_snapshot",
-                         return_value={"drafts": list(drafts)}),
-        ):
-            result = gate._restore_recovery_drafts(session, drafts)
+        session.call_action.side_effect = lambda action: (
+            {"states": [{"kind": "draft-restore-pending"}]}
+            if action == "recovery.snapshot" else {"drafts": list(drafts)}
+        )
+        result = DraftRestoration(
+            wait=self._bounded_media_wait, visible=lambda _: True,
+            click=click, absent=absent, call_action=session.call_action,
+        ).restore(drafts)
 
-        pending.assert_called_once_with(session, "draft-restore-pending")
-        session.call_action.assert_not_called()
+        self.assertEqual([item.args[0] for item in session.call_action.call_args_list],
+                         ["recovery.snapshot", "reliability.snapshot"])
         self.assertEqual(result, {"action": "restore", "durableDraftsPreserved": True})
 
     def test_recovery_restore_decision_rejects_unclosed_modal_and_lost_drafts(self) -> None:
         gate = SimulatorSocialGate("recovery")
         session = Mock()
         draft = {"kind": "moments", "targetId": "moment", "payloadSha256": "a" * 64}
-        with (
-            patch.object(gate, "_wait_for_recovery_kind"),
-            patch.object(gate, "_click_ui"),
-            patch.object(gate, "_wait_ui_absent", side_effect=GateError("modal still open")),
-            patch.object(gate, "_wait_for_reliability_snapshot") as snapshot,
-        ):
-            with self.assertRaisesRegex(GateError, "modal still open"):
-                gate._restore_recovery_drafts(session, (draft,))
-            snapshot.assert_not_called()
-        with (
-            patch.object(gate, "_wait_for_recovery_kind"),
-            patch.object(gate, "_click_ui"),
-            patch.object(gate, "_wait_ui_absent"),
-            patch.object(gate, "_wait_for_reliability_snapshot", return_value={"drafts": []}),
-        ):
-            with self.assertRaisesRegex(GateError, "drafts changed identity"):
-                gate._restore_recovery_drafts(session, (draft,))
-        session.call_action.assert_not_called()
+        session.call_action.side_effect = lambda action: (
+            {"states": [{"kind": "draft-restore-pending"}]}
+            if action == "recovery.snapshot" else {"drafts": []}
+        )
+        decision = DraftRestoration(
+            wait=self._bounded_media_wait, visible=lambda _: True, click=Mock(),
+            absent=Mock(side_effect=GateError("modal still open")), call_action=session.call_action,
+        )
+        with self.assertRaisesRegex(GateError, "modal still open"):
+            decision.restore((draft,))
+        session.call_action.assert_called_once_with("recovery.snapshot")
+        decision.absent = lambda _: True
+        with self.assertRaisesRegex(GateError, "drafts changed identity"):
+            decision.restore((draft,))
 
     def test_recovery_media_waits_for_settled_admission_before_real_send(self) -> None:
         # 执行原 Journey 的发送阶段，不在测试中复制其步骤。
