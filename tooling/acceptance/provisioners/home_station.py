@@ -67,6 +67,7 @@ from tooling.acceptance.provisioners.preset_actor import (
     ResolvedPresetActorIdentity,
     resolve_existing_preset_actor_identity,
 )
+from tooling.acceptance.provisioners.station_equipment import equip_station_profile
 
 
 GATE_ROLES = {
@@ -2108,13 +2109,20 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     reason="Native receipt scenario control requires the reviewed two Profile",
                     resource="profile:two",
                 )
-            if (gate_id in AGENT_V2_SCENARIO_CONTROL_GATES or receipt_scenario
-                    or gate_id == CONTEXT_WINDOW_DEVELOPMENT_GATE):
+            scenario_control = (
+                gate_id in AGENT_V2_SCENARIO_CONTROL_GATES
+                or receipt_scenario
+                or gate_id == CONTEXT_WINDOW_DEVELOPMENT_GATE
+            )
+            external_runtime = gate_id in {
+                AGENT_V2_EXTERNAL_RUNTIME_GATE, "agent-delete-scope-native-development",
+            }
+            if scenario_control:
                 self._deploy_agent_v2_scenario_control(
                     gate_id=gate_id,
                     profile_env=profile_env,
                 )
-            if gate_id in {AGENT_V2_EXTERNAL_RUNTIME_GATE, "agent-delete-scope-native-development"}:
+            if external_runtime:
                 if gate_id == AGENT_V2_EXTERNAL_RUNTIME_GATE and manifest.workspace_digest != "clean":
                     raise BlockedError(
                         reason=(
@@ -2129,6 +2137,10 @@ class HomeStationProvisioner(EnvironmentProvisioner):
                     deployment_environment=deployment_environment,
                 )
             if profile_env.get("PT_STATION_MODE", "local") == "remote":
+                if not scenario_control and not external_runtime:
+                    equip_station_profile(
+                        profile_name, manifest.source_commit, repo_root=REPO_ROOT,
+                    )
                 self.acquire_remote_git_source_lease(
                     deployment_environment,
                     f"acceptance:{gate_id}:{manifest.run_id}",
