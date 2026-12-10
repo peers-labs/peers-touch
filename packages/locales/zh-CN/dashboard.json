@@ -10,7 +10,13 @@
   "error": {
     "conflict": "配置已更改，请刷新后重新应用修改。",
     "adminRequired": "需要管理员会话。",
-    "retry": "请求失败，请重试。"
+    "retry": "请求失败，请重试。",
+    "providerCredentialExpired": "提供商凭据已过期，请在「连接」中更新后重试。",
+    "providerCredentialRejected": "提供商拒绝了该凭据，请在「连接」中检查后重试。",
+    "providerRateLimited": "提供商正在限流，请稍候再试。",
+    "providerUnavailable": "提供商暂时不可用，请稍后再试。",
+    "providerInvalidRequest": "提供商拒绝了本次请求，请检查提供商配置后重试。",
+    "providerRequestFailed": "提供商请求失败，请重试。"
   },
   "federation": {
     "title": "联邦",
