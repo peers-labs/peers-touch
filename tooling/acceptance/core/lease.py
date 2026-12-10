@@ -175,9 +175,21 @@ def native_console_lease_path(resource: str) -> Path:
 class NativeConsoleLease(ProfileLease):
     """One machine console, held by its existing Runtime Cell until cleanup."""
 
+    @staticmethod
+    def _require_exited(resource: str, process_id: int, label: str) -> None:
+        # An absent PID proves that this registered process no longer exists.
+        # A reused/live PID is deliberately refused; recovery never signals it.
+        try:
+            os.kill(process_id, 0)
+        except ProcessLookupError:
+            return
+        except OSError as error:
+            raise ProfileLeaseUnavailable(resource, f"{label} exit is unconfirmed") from error
+        raise ProfileLeaseUnavailable(resource, f"{label} is still alive")
+
     @classmethod
     def recover_orphaned(cls, reference: object) -> dict:
-        """Close an exact actorless record only after its original owner exits."""
+        """Close the exact original record after all bound processes exit."""
         resource = macos_console_resource()
         if (
             not isinstance(reference, dict)
@@ -205,25 +217,29 @@ class NativeConsoleLease(ProfileLease):
                     not isinstance(record, dict)
                     or record.get("reference") != reference
                     or record.get("state") not in {"ACTIVE", "CLEANUP_FAILED"}
-                    or record.get("actors") != {}
+                    or not isinstance(record.get("actors"), dict)
                 ):
-                    raise ProfileLeaseUnavailable(resource, "original actorless cleanup is unconfirmed")
-                try:
-                    os.kill(reference["pid"], 0)
-                except ProcessLookupError:
-                    pass
-                except OSError as error:
-                    raise ProfileLeaseUnavailable(resource, "original owner exit is unconfirmed") from error
-                else:
-                    raise ProfileLeaseUnavailable(resource, "original owner is still alive")
+                    raise ProfileLeaseUnavailable(resource, "original cleanup is unconfirmed")
+                cls._require_exited(resource, reference["pid"], "original owner")
+                actors = record["actors"]
+                for actor, binding in actors.items():
+                    if (
+                        not isinstance(actor, str) or not actor
+                        or not isinstance(binding, dict) or set(binding) != {"pid"}
+                        or type(binding["pid"]) is not int or binding["pid"] <= 0
+                    ):
+                        raise ProfileLeaseUnavailable(resource, "original actor cleanup is unconfirmed")
+                    cls._require_exited(resource, binding["pid"], f"original actor {actor}")
                 current = path.stat()
                 if (current.st_dev, current.st_ino) != identity:
                     raise ProfileLeaseUnavailable(resource, "original path identity changed")
                 recovered = {
                     **record,
                     "state": "CLEANED",
+                    "actors": {},
                     "recovery": {
                         "previousState": record["state"],
+                        "exitedActors": actors,
                         "recoveredAt": utc_now(),
                         "recoveredByPid": os.getpid(),
                     },
@@ -245,6 +261,25 @@ class NativeConsoleLease(ProfileLease):
                 return recovered
             finally:
                 _unlock_file(handle)
+
+    @classmethod
+    def require_cleaned(cls, reference: object) -> None:
+        """Read the original durable cleanup before retiring its Cell state."""
+        if not isinstance(reference, dict) or reference.get("resource") != macos_console_resource():
+            raise ProfileLeaseUnavailable(macos_console_resource(), "original cleanup reference is missing")
+        path = native_console_lease_path(reference["resource"])
+        with path.open("r", encoding="utf-8") as handle:
+            stat = os.fstat(handle.fileno())
+            record = json.load(handle)
+            if (
+                (stat.st_dev, stat.st_ino) != (reference.get("device"), reference.get("inode"))
+                or not isinstance(record, dict) or record.get("reference") != reference
+                or record.get("state") != "CLEANED" or record.get("actors") != {}
+            ):
+                raise ProfileLeaseUnavailable(reference["resource"], "original cleanup is unconfirmed")
+            current = path.stat()
+            if (current.st_dev, current.st_ino) != (stat.st_dev, stat.st_ino):
+                raise ProfileLeaseUnavailable(reference["resource"], "original path identity changed")
 
     def __init__(self, owner: str, expires_at: float) -> None:
         super().__init__(macos_console_resource(), owner)

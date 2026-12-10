@@ -27,8 +27,7 @@ locks. Completed command replay does not mutate those pools.
 The initial publication or a refill must reference the exact committed
 revision ID and epoch. The revision ID participates in the signed command
 digest, and Key Exchange checks both values under the actor head lock.
-Legacy keyring material can decrypt but cannot authorize a new publication
-until a verified revision binds it.
+Publication requires a verified revision that binds the keyring material.
 
 The backup and live inventory are separate facts. Preserve a previous pool
 while publication of the new epoch is pending. A receiver must separately read
@@ -36,9 +35,8 @@ the active inventory and compare both the expected epoch and positive key
 count before announcing recovery readiness. Never advance through unpublished
 epochs one by one: only the committed head admits fresh pool publication.
 
-During data migration, a legacy archive remains readable when its epoch is
-ambiguous or inconsistent with an existing pool. Do not infer the epoch from
-the pool or allow a new backup to overwrite the pointer in that case.
+Archive epochs are explicit and must agree between envelope and authenticated
+identity section. Do not infer an epoch from the pool or a missing field.
 
 Native writers reserve one pending request per Station, actor, and device in
 the encrypted Messaging database before submission. The reservation keeps the
@@ -60,12 +58,11 @@ body with the effective body or reset those relations. Rebuild search from the
 effective edited body. Redaction removes both original and edited plaintext.
 Reply targets may be outside the archive when retention has pruned the parent.
 
-New archives use format 6; Native reads formats 5 and 6 only. The v5 decoder
-retains every original v5 field and does not invent the edit/reply metadata that
-v5 never stored. The v6 decoder requires those fields, including explicit nulls;
-it must not interpret a truncated v6 message as v5. Section authentication uses
-the manifest's supported format version. Pending v5 requests keep their original
-bytes and master for exact replay; upgrading does not replace the reservation.
+FH-D05 cuts Native archives and pending requests to format 6 only. Old data may
+be discarded by its operator; there is no legacy decoder, inferred scope or
+default epoch. Every current field is required, including explicit nulls for
+edit/reply metadata. Section authentication includes the format version.
+Exact replay still applies to pending requests in the current format.
 
 Restore applies verified post-backup redactions before exposing history.
 This does not advance the live event cursor: unreplayed events may still
@@ -82,8 +79,8 @@ Run the original Recovery persistence and Key Exchange tests:
 go -C apps/station/app test ./subserver/recovery/... ./subserver/key_exchange/... -count=1
 ```
 
-Require exact replay, conflicting revisions, revoked-device admission and
-legacy-archive preservation to remain covered. PostgreSQL cases require their
+Require exact replay, conflicting revisions and revoked-device admission to
+remain covered. PostgreSQL cases require their
 declared database fixture; a skipped case is not concurrency proof.
 
 ```sh

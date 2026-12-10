@@ -591,6 +591,17 @@ event hash chain，使用 genesis snapshot 建立 actor-level Direct projection�
 epochs 完全一致；否则 fail closed。旧 plaintext/history 仍只能通过 MP-D08 Recovery
 取得。
 
+Desktop 和 Mobile 共用 `packages/messaging-core/src/inbox/direct_checkpoint.rs`
+的分页、genesis、成员身份与完整事件链校验，以及
+`packages/messaging-core/src/store/direct_checkpoint.rs` 的 Native 事务。事务同时
+建立缺失的 Direct 投影和 authority head；已有投影必须与验证后的 snapshot
+一致，已有 head、消息、session、consumption marker 或 command 不得被覆盖。
+Mobile 启动时通过认证会话目录发现本地缺失的 Direct；重新打开既有 deterministic
+Direct 时，由 create 响应触发同一恢复入口。先消费当前设备的 live queue，再为仍无
+head 的会话建立 checkpoint。接收端首条 Direct ciphertext 到达时，共享
+`BeforeConsumeHook` 路径只恢复其 previous head，当前消息仍由原 receive 事务
+消费并 ACK。事件链校验、投影与事务不依赖 TypeScript 页面或验收专用入口。
+
 ## 6. End-To-End Send
 
 ```text

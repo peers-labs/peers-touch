@@ -1,8 +1,8 @@
 # Agent 架构
 
 > **Status**: active
-> **Version**: v1.7
-> **Created**: 2026-04-11 | **Updated**: 2026-12-02
+> **Version**: v1.9
+> **Created**: 2026-04-11 | **Updated**: 2026-12-09
 > **Owner**: Peers-Touch Agent Team
 > **Module**: `apps/station/app/subserver/agent/`, `apps/desktop/src-tauri/src/application/agent_turn/`, `apps/desktop/src-tauri/src/application/mcp/`
 
@@ -39,6 +39,7 @@ WebView renderer、Desktop Rust、Station 的 Agent 能力边界、设计目标�
 | 文档 | 定位 |
 |---|---|
 | [design.md](./design.md) | Agent 根模块的当前所有权、运行时拓扑与能力边界 |
+| [web-search.md](./web-search.md) | **Agent 外网检索一级声明（WS-D01，2026-12-09）** — `web_search` Provider SPI 与外部实体 SearXNG（`EXT-SEARCH-SEARXNG`，免-key 自托管）登记；区别于社交 Search 域；[部署指南](../../../station/web-search.md) |
 | [decisions.md](./decisions.md) | 当前 Agent 根模块采用的已接受决策索引 |
 | [data-model.md](./data-model.md) | Agent、Conversation、Turn、Capability Binding 与 ToolCall 的权威模型 |
 | [module-layout.md](./module-layout.md) | Model、Station、Desktop 与 Acceptance 的模块职责 |
@@ -52,6 +53,7 @@ WebView renderer、Desktop Rust、Station 的 Agent 能力边界、设计目标�
 | [agent-usability-depth/design.md](./agent-usability-depth/design.md) | **execution-active（2026-10-27）** — 参考客户端可用性水平的整体实现设计：V01–V06 任务执行深度（预算/写执行/Skill 资源/队列/恢复/产物）与 V07–V14 能力供给面真实化（Knowledge/Memory/MCP/Provider/Cron/Lark/Bot/身份）；实施 Plan 与逐条证据见 [execution-plans/20261025-agent-usability-depth](./execution-plans/20261025-agent-usability-depth/plan.md)（TD-J01…J05 原生 Journey 仍 UNPROVEN） |
 | [agent-canvas-orchestration.md](./agent-canvas-orchestration.md) | **当前 Agent 编排正式设计** — 以 Agent Canvas 为入口、GoalKeeper 为目标锚点、EngineMatcher/RunPlan/AutonomyController 为运行内核的多 Agent 编排架构 |
 | [provider-station-ownership/](./provider-station-ownership/) | **Model Provider 与 CLI Agent 已确认设计** — 沿用统一管理与选择入口；一次模型调用与原生执行分开；Hooks 使用同一生命周期合同；资源/成果接入既有 Owner，完整执行能力尚待实施 |
+| [provider-plugin-lifecycle/](./provider-plugin-lifecycle/) | **Provider 插件受管生命周期 active 架构 v1.0（2026-12-08，两轮独立评审通过）** — 以持久化安装台账 + 不可变包存储 + Dashboard 管理员热注册取代 `PT_PROVIDER_PLUGINS` env 启动加载；定义 `provider-plugin.json` 包格式、7 个管理端点、生命周期状态机、崩溃监督与单插件故障隔离、单副本准入、旧实现/旧文档删除清单；首个参考包为 rebase 到当前 SDK 的 LLMBox；冻结执行计划 [PPL-20261208](./execution-plans/20261208-provider-plugin-lifecycle/plan.md)（待启动 EXECUTE） |
 | [agent-lobehub-blueprint.md](./agent-lobehub-blueprint.md) | **当前 Agent 重构正式设计** — 以 LobeHub 为蓝本的 UI/UX、Tool、MCP、Skill、后端能力映射与目标架构 |
 | [lobehub-parity-mindmap.source.md](./lobehub-parity-mindmap.source.md) | **历史 LobeHub 能力对标账本源** — 保留 BOM/Spec/Plan/Gate/Evidence/Traceability 输入；当前产品合同以 `modern-chat-agent/` 为准 |
 | [modern-chat-agent/prototype/](./modern-chat-agent/prototype/) | **Modern Chat Agent 产品原型** — Peers-owned 产品状态、交互、MCA traceability 与 Owner confirmation gate |

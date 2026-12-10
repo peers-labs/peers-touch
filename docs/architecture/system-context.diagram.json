@@ -99,6 +99,17 @@
         "tone": "external"
       },
       {
+        "id": "searxng",
+        "role": "external",
+        "x": 1240,
+        "y": 416,
+        "width": 290,
+        "height": 80,
+        "title": "SearXNG",
+        "caption": "optional web search",
+        "tone": "external"
+      },
+      {
         "id": "object-storage",
         "role": "external",
         "x": 1240,
@@ -282,6 +293,20 @@
           {
             "x": 1200,
             "y": 620
+          }
+        ]
+      },
+      {
+        "from": "station",
+        "to": "searxng",
+        "fromAnchor": "right",
+        "toAnchor": "left",
+        "label": "web search",
+        "style": "secondary",
+        "via": [
+          {
+            "x": 1090,
+            "y": 456
           }
         ]
       }

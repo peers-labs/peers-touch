@@ -187,6 +187,11 @@ message SequencerChangedPayload {
   string reason = 3;
   string initiated_by_actor_ptid = 4;
   string initiated_by_actor_federated_handle = 5;
+  // The current authority signs this trust transfer. It takes effect at seq+1.
+  bytes new_sequencer_station_public_key = 6;
+  string new_actor_ptid = 7;
+  string new_actor_federated_handle = 8;
+  bytes new_actor_signing_public_key = 9;
 }
 
 message StationKeyRotatedPayload {

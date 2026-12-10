@@ -31,6 +31,9 @@ receiver proof; packaging script tests do not change that profile's proof claim.
 - `domains/`: domain status and validation profiles.
 - `gates.yaml`: Gate commands, dependencies, inputs, timeouts, tiers, cells,
   and explicit E2E Journeys with references to existing implementations.
+- `external_journeys.yaml`: canonical registry of Journeys owned by external
+  plugin repositories (for example `peers-plugins/llmbox`); the main repo only
+  provides the generic injection entry `gates/agent/external_plugin_journey.py`.
 - `gates/`: stable product and framework evidence producers.
 - `search_capture.py`: shared Search capture scripts for Messaging and Social
   Desktop/Mobile Gates and source-contract replays; domain-neutral Core owns no
@@ -39,6 +42,9 @@ receiver proof; packaging script tests do not change that profile's proof claim.
 - `environments/`: typed environment and service requirements.
 - `runtime-cells/`: platform-cell contracts.
 - `provisioners/`: resource lifecycle adapters.
+- `drivers/dom.py`: one rendered-target qualification shared by Native
+  geometry and Mobile semantic operations, plus document-scoped passive frame
+  observation. It never dispatches input or supplies business assertions.
 - `provisioners/relay_attachment.py`: shared Relay CA, invitation and Station
   attachment preparation; callers retain service/source leases and supply their
   own reverse-cleanup registration.
@@ -80,6 +86,27 @@ The Plan is a declaration, not completion evidence. Development self-checks use
 `acceptance-coverage-report` / `report` artifact. It preserves tracked source;
 the committed coverage report is a reviewed declaration snapshot.
 
+## External plugin Journeys
+
+Plugin-specific Journeys live in the plugin repository (for example
+`peers-plugins/llmbox/acceptance/`), not here. This repository owns only the
+registry and the generic injection entry. An Acceptance agent enumerates all
+injected Journeys without being told a path:
+
+```bash
+python3 -m tooling.acceptance.gates.agent.external_plugin_journey --list
+```
+
+The command reads `external_journeys.yaml`, checks each registered `gateId`
+exists in `gates.yaml`, resolves the external manifest
+(`--manifest` / `PEERS_PLUGIN_JOURNEY_MANIFEST` / `PEERS_PLUGINS_HOME` /
+sibling `../peers-plugins`), and reports scenario/env/readiness and the plugin
+commit. Execute a registered Journey through its Gate
+(`acceptance-run.py --gate agent-provider-llmbox-journey`) or the adapter with
+`--plugin llmbox`; the runner exit code maps to PASS/FAIL/BLOCKED and the product
+evidence remains in the plugin repo. See
+`docs/architecture/engineering/acceptance/external-plugin-journeys.md`.
+
 ## Setup
 
 Use the repository Acceptance environment when present:
@@ -87,6 +114,13 @@ Use the repository Acceptance environment when present:
 ```bash
 export PATH="$PWD/.local/acceptance/python-venv/bin:$PATH"
 ```
+
+Rendered DOM self-validation explicitly requires Playwright and its Chromium
+equipment. Run `PT_DOM_BROWSER_SELF_TEST=1 python3 -m unittest
+tooling.acceptance.tests.test_dom_rendered_browser` after preparing that test
+equipment. The synthetic receiver covers modal obstruction, disabled/readonly
+input, clipping, ambiguity, transient paint, expiry and navigation. A skipped
+equipment test is not a passed check, and these tests supply no product proof.
 
 Do not install dependencies implicitly during a Gate. Input owners qualify the
 actual selected tools and fail closed when required equipment is absent or has

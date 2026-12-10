@@ -570,6 +570,14 @@
         "图中 Broker 与“Station/Relay 主机密钥”之间的红色竖线即“同一 Bridge 密钥(HMAC)”；缺失则部署/启动 fail-closed。",
         "最下方：本地库 SQLCipher+OS keychain、主机一次性 AUTH/DB 密钥、部署密钥 git-crypt 配给；产品代码不内置部署密钥加密。"
       ]
+    },
+    {
+      "dot": "violet",
+      "title": "MLS 管群消息加密，不管通话打洞",
+      "items": [
+        "OpenMLS 是编译进 messaging-core 的 MLS 协议库，负责群聊密钥协商与消息端到端加密，没有独立服务。",
+        "语音/视频连通由 WebRTC ICE + 内置 TURN（一对一）与 LiveKit SFU（群）负责，与 MLS 无关。"
+      ]
     }
   ]
 }

@@ -10,13 +10,14 @@
 //!
 //! The resulting shared secret is used to bootstrap a Double Ratchet session.
 
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use hkdf::Hkdf;
 use rand::rngs::OsRng;
 use sha2::Sha256;
 use x25519_dalek::{PublicKey, StaticSecret};
-use zeroize::Zeroize;
+use zeroize::{ZeroizeOnDrop, Zeroizing};
 
+use super::dh::agree;
 use super::identity::{ed25519_verifying_to_x25519_public, IdentityKeyPair, X25519KeyPair};
 
 // ---------------------------------------------------------------------------
@@ -40,7 +41,7 @@ pub struct PreKeyBundle {
 }
 
 /// Output of the sender-side X3DH computation.
-#[derive(Debug)]
+#[derive(ZeroizeOnDrop)]
 pub struct X3dhSenderResult {
     /// 32-byte shared secret to bootstrap the Double Ratchet.
     pub shared_secret: [u8; 32],
@@ -50,6 +51,17 @@ pub struct X3dhSenderResult {
     pub spk_id: u32,
     /// OPK id from the bundle (so receiver knows which OPK was consumed).
     pub opk_id: Option<u32>,
+}
+
+impl std::fmt::Debug for X3dhSenderResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("X3dhSenderResult")
+            .field("shared_secret", &"[REDACTED]")
+            .field("ephemeral_pub", &self.ephemeral_pub)
+            .field("spk_id", &self.spk_id)
+            .field("opk_id", &self.opk_id)
+            .finish()
+    }
 }
 
 /// Input to the receiver-side X3DH computation — the initial message header.
@@ -80,13 +92,16 @@ pub fn x3dh_sender(
     our_ik: &IdentityKeyPair,
     bundle: &PreKeyBundle,
 ) -> Result<X3dhSenderResult, String> {
+    if bundle.opk_pub.is_some() != bundle.opk_id.is_some() {
+        return Err("X3DH OPK public key/id presence mismatch".into());
+    }
     // 1. Verify SPK signature.
     let their_ik_ed = VerifyingKey::from_bytes(&bundle.ik_pub)
         .map_err(|_| format!("X3DH bundle malformed: invalid peer IK Ed25519 bytes"))?;
     let sig = Signature::from_slice(&bundle.spk_sig)
         .map_err(|_| format!("X3DH bundle malformed: SPK signature wrong length"))?;
     their_ik_ed
-        .verify(&bundle.spk_pub, &sig)
+        .verify_strict(&bundle.spk_pub, &sig)
         .map_err(|_| "X3DH SPK signature invalid".to_string())?;
 
     // 2. Convert keys to X25519.
@@ -99,24 +114,19 @@ pub fn x3dh_sender(
     let ephemeral_pub = PublicKey::from(&ephemeral_sk);
 
     // 3. Compute DH values.
-    let mut dh1 = our_ik_x_secret.diffie_hellman(&their_spk).to_bytes();
-    let mut dh2 = ephemeral_sk.diffie_hellman(&their_ik_x).to_bytes();
-    let mut dh3 = ephemeral_sk.diffie_hellman(&their_spk).to_bytes();
+    let dh1 = agree(&our_ik_x_secret, &their_spk)?;
+    let dh2 = agree(&ephemeral_sk, &their_ik_x)?;
+    let dh3 = agree(&ephemeral_sk, &their_spk)?;
 
-    let mut ikm = Vec::with_capacity(128);
-    ikm.extend_from_slice(&dh1);
-    ikm.extend_from_slice(&dh2);
-    ikm.extend_from_slice(&dh3);
+    let mut ikm = Zeroizing::new(Vec::with_capacity(128));
+    ikm.extend_from_slice(dh1.as_ref());
+    ikm.extend_from_slice(dh2.as_ref());
+    ikm.extend_from_slice(dh3.as_ref());
 
     if let Some(ref opk) = their_opk {
-        let mut dh4 = ephemeral_sk.diffie_hellman(opk).to_bytes();
-        ikm.extend_from_slice(&dh4);
-        dh4.zeroize();
+        let dh4 = agree(&ephemeral_sk, opk)?;
+        ikm.extend_from_slice(dh4.as_ref());
     }
-
-    dh1.zeroize();
-    dh2.zeroize();
-    dh3.zeroize();
 
     // 4. HKDF to derive the shared secret.
     let salt = [0u8; 32];
@@ -124,8 +134,6 @@ pub fn x3dh_sender(
     let mut shared_secret = [0u8; 32];
     hk.expand(X3DH_INFO, &mut shared_secret)
         .map_err(|_| "X3DH key derivation failed".to_string())?;
-
-    ikm.zeroize();
 
     Ok(X3dhSenderResult {
         shared_secret,
@@ -147,6 +155,9 @@ pub fn x3dh_receiver(
     our_opk: Option<&X25519KeyPair>,
     input: &X3dhReceiverInput,
 ) -> Result<[u8; 32], String> {
+    if our_opk.is_some() != input.opk_id.is_some() {
+        return Err("X3DH receiver OPK presence mismatch".into());
+    }
     // Convert sender's IK to X25519.
     let sender_ik_ed = VerifyingKey::from_bytes(&input.sender_ik_pub)
         .map_err(|_| format!("X3DH bundle malformed: invalid sender IK bytes"))?;
@@ -156,32 +167,25 @@ pub fn x3dh_receiver(
     let our_ik_x_secret = our_ik.to_x25519_secret();
 
     // Mirror the DH operations (note the swapped roles).
-    let mut dh1 = our_spk.private().diffie_hellman(&sender_ik_x).to_bytes();
-    let mut dh2 = our_ik_x_secret.diffie_hellman(&sender_eph).to_bytes();
-    let mut dh3 = our_spk.private().diffie_hellman(&sender_eph).to_bytes();
+    let dh1 = agree(our_spk.private(), &sender_ik_x)?;
+    let dh2 = agree(&our_ik_x_secret, &sender_eph)?;
+    let dh3 = agree(our_spk.private(), &sender_eph)?;
 
-    let mut ikm = Vec::with_capacity(128);
-    ikm.extend_from_slice(&dh1);
-    ikm.extend_from_slice(&dh2);
-    ikm.extend_from_slice(&dh3);
+    let mut ikm = Zeroizing::new(Vec::with_capacity(128));
+    ikm.extend_from_slice(dh1.as_ref());
+    ikm.extend_from_slice(dh2.as_ref());
+    ikm.extend_from_slice(dh3.as_ref());
 
     if let Some(opk) = our_opk {
-        let mut dh4 = opk.private().diffie_hellman(&sender_eph).to_bytes();
-        ikm.extend_from_slice(&dh4);
-        dh4.zeroize();
+        let dh4 = agree(opk.private(), &sender_eph)?;
+        ikm.extend_from_slice(dh4.as_ref());
     }
-
-    dh1.zeroize();
-    dh2.zeroize();
-    dh3.zeroize();
 
     let salt = [0u8; 32];
     let hk = Hkdf::<Sha256>::new(Some(&salt), &ikm);
     let mut shared_secret = [0u8; 32];
     hk.expand(X3DH_INFO, &mut shared_secret)
         .map_err(|_| "X3DH key derivation failed".to_string())?;
-
-    ikm.zeroize();
 
     Ok(shared_secret)
 }

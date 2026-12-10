@@ -135,3 +135,25 @@ message CancelRequest { string request_id = 1; }
 // True means the active request was signalled, not that an uncooperative
 // backend has already released its resources. Host deadlines remain binding.
 message CancelResponse { bool cancelled = 1; }
+
+// PPL-D11 startup enrollment. The plugin calls the host reverse method
+// "plugin.enroll" over the same stdio peer before any provider.* business
+// method is served. The token is the one-time-delivered generation secret
+// (ppet1_...); it travels only on this private pipe, never in argv.
+message PluginEnrollRequest {
+  string token = 1;
+  string plugin_id = 2;
+  string version = 3;
+  // Plugin-generated random nonce for structured-log correlation only;
+  // v1 does not persist it or use it for replay rejection on stdio.
+  string instance_nonce = 4;
+  int32 sdk_protocol = 5;
+}
+message PluginEnrollResponse {
+  // v1 equals the server-side token_id that identifies the credential
+  // generation (stable across crash/restart re-enrolls).
+  string enrollment_id = 1;
+  string installation_id = 2;
+  string config_version = 3;
+  int64 heartbeat_seconds = 4;
+}

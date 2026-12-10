@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Provider 插件的安装与加载过程",
+    "subtitle": "上传包先过 manifest 与归档安全校验，再写台账、启动候选进程并做 Describe 强校验；事务切换与注册成功后才对外可用，Station 重启按台账对账恢复。",
+    "locale": "zh-CN",
+    "output": "provider-plugin-loading.zh.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [1180, 1160]
+  },
+  "participants": [
+    { "id": "admin", "type": "frontend", "label": "管理员", "sublabel": "Dashboard 浏览器" },
+    { "id": "api", "type": "security", "label": "管理 API", "sublabel": "鉴权 · 上传边界" },
+    { "id": "manager", "type": "backend", "label": "插件管理器", "sublabel": "Manager · 状态机" },
+    { "id": "store", "type": "database", "label": "包存储/安装器", "sublabel": "校验 · 解压 · 落版" },
+    { "id": "ledger", "type": "database", "label": "安装台账 RDS", "sublabel": "状态 · CAS · 索引" },
+    { "id": "plugin", "type": "backend", "label": "插件进程", "sublabel": "候选 → 常驻 · stdio" },
+    { "id": "registry", "type": "backend", "label": "注册表/Catalog", "sublabel": "能力校验 · 投影" }
+  ],
+  "segments": [
+    { "from": 150, "to": 330, "label": "① 上传与包校验" },
+    { "from": 340, "to": 610, "label": "② 台账与握手探测" },
+    { "from": 620, "to": 890, "label": "③ 事务切换与注册" },
+    { "from": 900, "to": 1045, "label": "④ 重启对账恢复" }
+  ],
+  "messages": [
+    { "id": "m1-upload", "from": "admin", "to": "api", "y": 180, "label": "上传 provider-plugin.zip（multipart ≤200MiB）并激活", "variant": "emphasis" },
+    { "id": "m2-auth-job", "from": "api", "to": "manager", "y": 224, "label": "super/admin 校验通过；创建安装作业（轮询 jobId）", "variant": "security" },
+    { "id": "m3-extract", "from": "manager", "to": "store", "y": 268, "label": "安全解压 + manifest Lint（配额 / zip-slip / 能力白名单）", "variant": "emphasis" },
+    { "id": "m4-stored", "from": "store", "to": "manager", "y": 312, "label": "不可变版本目录 + sha256；失败则作业 failed，不写活版本", "variant": "return" },
+    { "id": "m5-ledger-probing", "from": "manager", "to": "ledger", "y": 372, "label": "写安装行 staged → probing（同 id 仅一个 probing）", "variant": "emphasis" },
+    { "id": "m6-row", "from": "ledger", "to": "manager", "y": 416, "label": "台账行 (plugin_id, version, kind)", "variant": "return" },
+    { "id": "m7-spawn", "from": "manager", "to": "plugin", "y": 460, "label": "spawn 候选进程（私有 HOME · 清洗 env）+ initialize", "variant": "security" },
+    { "id": "m8-init", "from": "plugin", "to": "manager", "y": 504, "label": "协议区间协商（Provider Protocol 1）", "variant": "return" },
+    { "id": "m9-describe", "from": "manager", "to": "plugin", "y": 548, "label": "provider.describe：plugin_id / version / capabilities", "variant": "emphasis" },
+    { "id": "m10-descriptor", "from": "plugin", "to": "manager", "y": 592, "label": "DescribeResponse；SDK ValidateDescriptor + 身份比对", "variant": "return" },
+    { "id": "m11-tx-switch", "from": "manager", "to": "ledger", "y": 652, "label": "切换事务：旧活代际 active→disabled；新行 probing→active", "variant": "emphasis" },
+    { "id": "m12-committed", "from": "ledger", "to": "manager", "y": 696, "label": "事务提交（部分唯一索引保证至多一个活代际）", "variant": "return" },
+    { "id": "m13-register", "from": "manager", "to": "registry", "y": 740, "label": "remove 旧投影 → register plugin:<id> + Catalog（model/runtime 分流）", "variant": "emphasis" },
+    { "id": "m14-registered", "from": "registry", "to": "manager", "y": 784, "label": "注册成功；失败则回滚台账并重注册旧句柄", "variant": "return" },
+    { "id": "m15-job-active", "from": "manager", "to": "api", "y": 828, "label": "作业 active + 版本/能力投影", "variant": "return" },
+    { "id": "m16-admin-sees", "from": "api", "to": "admin", "y": 872, "label": "列表出现新插件；可建连接、发现模型并在会话选择", "variant": "return" },
+    { "id": "m17-reconcile-read", "from": "manager", "to": "ledger", "y": 932, "label": "Station 启动 Reconcile：读取 active/degraded 安装行", "variant": "dashed" },
+    { "id": "m18-reconcile-rows", "from": "ledger", "to": "manager", "y": 976, "label": "返回应恢复的包与版本；staged/probing 残留置 interrupted", "variant": "return" },
+    { "id": "m19-respawn", "from": "manager", "to": "plugin", "y": 1020, "label": "重新 spawn + 握手 + 注册；坏行隔离，不阻断 Agent 启动", "variant": "security" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "加载即校验",
+      "items": [
+        "manifest 与 Describe 双重校验；未知 capability/字段、id/version 不一致在激活前 fail-closed。",
+        "2026-12-08 的旧 LLMBox 二进制（prepare_backend/backendProtocols 漂移）会在这一步被拒绝。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "原子切换与回滚",
+      "items": [
+        "单事务固定语句顺序配合两个部分唯一索引；注册表替换期间旧进程保留以供在途调用与回滚。",
+        "注册失败反向恢复旧版本；卸载先停进程并 join，再删台账与包。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "重启自愈与崩溃监督",
+      "items": [
+        "台账是安装真源，Station 重启逐行对账；单行失败只置 failed(category)。",
+        "运行中进程退出进入 degraded，按 1/2/4/8/16s 退避、10 分钟最多 5 次重启，耗尽才注销。"
+      ]
+    }
+  ]
+}

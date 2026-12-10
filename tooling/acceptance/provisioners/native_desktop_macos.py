@@ -43,7 +43,7 @@ from tooling.acceptance.core.errors import (
     ProvisioningError,
 )
 from tooling.acceptance.core.evidence_store import source_identity
-from tooling.acceptance.core.lease import NativeConsoleLease
+from tooling.acceptance.core.lease import NativeConsoleLease, ProfileLeaseUnavailable
 from tooling.acceptance.drivers.native.base import (
     LocalNativeInputIdentity,
     MouseAction,
@@ -347,13 +347,26 @@ class NativeDesktopMacOSProvisioner:
 
     def stop(self) -> dict[str, Any]:
         previous = self.status()
+        adapter = (previous.get("manifest") or {}).get("nativeAdapter", {})
+        reference = adapter.get("consoleLeaseRef")
+        if self._console_lease is None and (
+            previous.get("state") == RuntimeCellState.CLEANUP_FAILED.value
+            or (previous.get("state") == RuntimeCellState.LEASED.value
+                and (reference is not None
+                     or (adapter.get("inputMode") == "exclusive-native-input"
+                         and adapter.get("inputIsolated") is False)))
+        ):
+            try:
+                NativeConsoleLease.require_cleaned(reference)
+            except (OSError, ValueError, ProfileLeaseUnavailable) as error:
+                raise ProvisioningError(
+                    "Original native cleanup owner is unavailable; cleanup remains quarantined",
+                ) from error
         if previous.get("state") == RuntimeCellState.CLEANUP_FAILED.value:
             if self._qualifier_cleanup_failed:
                 if self._qualifier_session is None:
                     raise ProvisioningError("Original native qualifier cleanup owner is unavailable; cleanup remains quarantined")
                 self._qualifier_session.stop()
-            elif self._console_lease is None:
-                raise ProvisioningError("Original native cleanup owner is unavailable; cleanup remains quarantined")
         if self._console_lease is not None:
             try:
                 self._console_lease.release()
@@ -363,9 +376,9 @@ class NativeDesktopMacOSProvisioner:
                     "state": RuntimeCellState.CLEANUP_FAILED.value,
                 })
                 raise
-            self._console_lease = None
             self._restore_console_environment()
         self.state_path.unlink(missing_ok=True)
+        self._console_lease = None
         self._qualifier_session = None
         self._qualifier_cleanup_failed = False
         return {

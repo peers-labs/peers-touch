@@ -34,23 +34,6 @@ func (*federatedContentPreKeyFederationRepo) ListByStation(
 	return nil, nil
 }
 
-func (*federatedContentPreKeyFederationRepo) UpdateHead(
-	context.Context,
-	string,
-	[]byte,
-	uint64,
-) error {
-	return nil
-}
-
-func (*federatedContentPreKeyFederationRepo) UpdateStatus(
-	context.Context,
-	string,
-	string,
-) error {
-	return nil
-}
-
 type federatedContentPreKeyMembershipRepo struct {
 	records map[string]*domain.MembershipRecord
 	err     error

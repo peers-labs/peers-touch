@@ -1,8 +1,8 @@
 # Chat Encryption
 
 > **Status**: active
-> **Version**: 1.0.0
-> **Created**: 2026-08-08 | **Updated**: 2026-08-08
+> **Version**: 1.1.0
+> **Created**: 2026-08-08 | **Updated**: 2026-12-08
 > **Owner**: Architecture Team
 > **Module**: `model/domain/chat/`, `apps/station/app/subserver/{conversation,envelope,key_exchange}/`, `apps/desktop/`
 
@@ -55,3 +55,4 @@ but it never owns plaintext or private keys.
 | [data-model.md](./data-model.md) | Wire types, state machines, and persistence keys |
 | [integration.md](./integration.md) | Current-to-target cutover and deletion obligations |
 | [execution plan](./execution-plans/20260808-modern-im-platform.md) | Dependency-ordered implementation and evidence |
+| [Chat 稳定与安全：我们要做什么、为什么（Element/Matrix 对标）](./element-matrix-chat-stability-security-lessons-20261208.md) | 大白话行动版：六件主线 + Review 补充四组（业务闭环/故障韧性/客户端安全/通话范围拍板），只讲用户可感知的稳定与安全工作、原因与完成标准；文末折叠附录保留 22 行模块对照矩阵（2026-12-08） |

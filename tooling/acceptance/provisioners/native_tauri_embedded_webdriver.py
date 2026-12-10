@@ -38,6 +38,7 @@ from tooling.acceptance.core.provisioning import (
     ProvisioningState,
     RuntimeManifest,
     ServiceAttestation,
+    require_runtime_client_service,
 )
 from tooling.acceptance.core.resource_diagnostic import ResourceDiagnostic
 from tooling.acceptance.core.profile_bindings import resolve_service_profiles
@@ -54,6 +55,7 @@ from tooling.acceptance.fixtures.chat_reset_targets import (
 from .home_station import HomeStationProvisioner
 from .remote_source_identity import resolve_remote_source_identity, reviewed_remote_transport
 from .station_equipment import equip_station_profile
+from .preset_actor import resolve_existing_preset_actor_identity
 
 if TYPE_CHECKING:
     from .social_relay import SocialRelayFixture
@@ -640,6 +642,7 @@ class NativeTauriEmbeddedWebDriverProvisioner(HomeStationProvisioner):
                 clients=clients,
                 cleanup_resources=self.contract.cleanup.resources,
             )
+            manifest = self._bind_preset_actor_identities(manifest, actor_manifest)
             manifest = self._ready(manifest)
         except BlockedError as error:
             return self._blocked(
@@ -681,6 +684,54 @@ class NativeTauriEmbeddedWebDriverProvisioner(HomeStationProvisioner):
                 resource=blocked.resource,
                 diagnostic=blocked.diagnostic,
             )
+
+    def _bind_preset_actor_identities(
+        self, manifest: RuntimeManifest, actors: ActorManifest,
+    ) -> RuntimeManifest:
+        """Reuse the Station/Actor fixture in every disposable native client."""
+        by_role = {actor.role: actor for actor in actors.actors}
+        identities = {}
+        clients = []
+        for client in manifest.clients:
+            actor = by_role.get(client.actor)
+            service_id, _ = require_runtime_client_service(
+                manifest.to_dict(), client.id or client.actor, "station",
+            )
+            station = manifest.services[service_id]
+            if actor is None or actor.home_station_peer_id != station.runtime_identity:
+                raise BlockedError(
+                    reason="Native Actor identity does not match its Station fixture",
+                    resource=f"fixture-identity:{client.actor}",
+                )
+            scope = (station.runtime_identity, actor.ptid)
+            if scope not in identities:
+                identity = resolve_existing_preset_actor_identity(
+                    station_url=station.endpoint,
+                    station_peer_id=station.runtime_identity,
+                    role=actor.role,
+                    account=actor.account_ref.removeprefix("station-account:"),
+                    password=fixture_password(),
+                    device_policy=actor.device_policy,
+                )
+                if identity.actor.ptid != actor.ptid:
+                    raise BlockedError(
+                        reason="Native Actor identity drifted during fixture preparation",
+                        resource=f"fixture-identity:{client.actor}",
+                    )
+                identities[scope] = identity
+            identity_root = Path(client.storage_root).parent / "actor-identity"
+            self.register_cleanup(
+                f"native-actor-identity:{identity_root}",
+                lambda path=identity_root: shutil.rmtree(path, ignore_errors=True),
+            )
+            shutil.copytree(identities[scope].fixture.root, identity_root)
+            clients.append(dataclasses.replace(
+                client, actor_identity_root=str(identity_root),
+            ))
+        return dataclasses.replace(
+            manifest, clients=tuple(clients),
+            retained_fixtures=tuple(identity.fixture for identity in identities.values()),
+        )
 
     @staticmethod
     def _actor_roles(gate_id: str) -> tuple[str, ...]:

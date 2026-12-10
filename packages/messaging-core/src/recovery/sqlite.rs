@@ -863,7 +863,11 @@ mod tests {
     fn restored_master_handoff_retries_without_crossing_endpoint_scope() {
         let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch(MESSAGING_SCHEMA_SQL).unwrap();
-        let scope = RevisionScope { station_peer_id: "home", actor_ptid: "ptid:alice", device_id: "device-a" };
+        let scope = RevisionScope {
+            station_peer_id: "home",
+            actor_ptid: "ptid:alice",
+            device_id: "device-a",
+        };
         let material = RestoredRecoveryMaster {
             revision_id: "revision-a".into(),
             epoch: 5,
@@ -875,13 +879,27 @@ mod tests {
         tx.commit().unwrap();
         let tx = db.transaction().unwrap();
         for other in [
-            RevisionScope { station_peer_id: "other", ..scope },
-            RevisionScope { actor_ptid: "ptid:bob", ..scope },
-            RevisionScope { device_id: "device-b", ..scope },
+            RevisionScope {
+                station_peer_id: "other",
+                ..scope
+            },
+            RevisionScope {
+                actor_ptid: "ptid:bob",
+                ..scope
+            },
+            RevisionScope {
+                device_id: "device-b",
+                ..scope
+            },
         ] {
-            handoff_restored_master(&tx, other, |_| panic!("mismatched scope received recovery material")).unwrap();
+            handoff_restored_master(&tx, other, |_| {
+                panic!("mismatched scope received recovery material")
+            })
+            .unwrap();
         }
-        assert!(handoff_restored_master(&tx, scope, |_| Err("keyring unavailable".into())).is_err());
+        assert!(
+            handoff_restored_master(&tx, scope, |_| Err("keyring unavailable".into())).is_err()
+        );
         tx.rollback().unwrap();
         let tx = db.transaction().unwrap();
         handoff_restored_master(&tx, scope, |recovered| {
@@ -889,7 +907,8 @@ mod tests {
             assert_eq!(recovered.epoch, 5);
             assert_eq!(recovered.master.as_bytes(), &[9; 32]);
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
         tx.commit().unwrap();
         let tx = db.transaction().unwrap();
         handoff_restored_master(&tx, scope, |_| panic!("completed handoff was retained")).unwrap();
@@ -1034,14 +1053,23 @@ mod tests {
 
         let phrase = crate::recovery::generate_recovery_phrase().unwrap();
         let encoded = encode_recovery_revision(
-            &CanonicalRecoveryKdf, &phrase, "edited-reply-revision", "source-device",
-            4_000, 7, &exported,
+            &CanonicalRecoveryKdf,
+            &phrase,
+            "edited-reply-revision",
+            "source-device",
+            4_000,
+            7,
+            &exported,
         )
         .unwrap();
         assert_eq!(encoded.format_version, 6);
         let decoded = decode_recovery_revision(
-            &CanonicalRecoveryKdf, &phrase, &expected.ptid, "edited-reply-revision",
-            &encoded.bytes, &encoded.sha256,
+            &CanonicalRecoveryKdf,
+            &phrase,
+            &expected.ptid,
+            "edited-reply-revision",
+            &encoded.bytes,
+            &encoded.sha256,
         )
         .unwrap();
         assert_eq!(decoded.recovery_epoch, 7);
@@ -1067,13 +1095,28 @@ mod tests {
                         thread_root_message_id, committed_at_unix_ms, edited_at_unix_ms
                  FROM messaging_message_projections WHERE message_id = 'reply-message'",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                },
             )
             .unwrap();
         assert_eq!(
             restored,
-            ("originalneedle".into(), "editedneedle".into(),
-             Some("message-1".into()), Some("message-1".into()), 2_000, 3_000),
+            (
+                "originalneedle".into(),
+                "editedneedle".into(),
+                Some("message-1".into()),
+                Some("message-1".into()),
+                2_000,
+                3_000
+            ),
         );
         let authority: (String, i64, Vec<u8>) = destination
             .query_row(
@@ -1093,32 +1136,43 @@ mod tests {
             .unwrap();
         assert_eq!(index, search_core::build_index_text("editedneedle"));
         for (needle, count) in [("editedneedle", 1_i64), ("originalneedle", 0)] {
-            let matches: i64 = destination.query_row(
-                "SELECT COUNT(*) FROM messaging_message_search_fts
+            let matches: i64 = destination
+                .query_row(
+                    "SELECT COUNT(*) FROM messaging_message_search_fts
                  WHERE messaging_message_search_fts MATCH ?1 AND message_id = 'reply-message'",
-                params![needle],
-                |row| row.get(0),
-            ).unwrap();
+                    params![needle],
+                    |row| row.get(0),
+                )
+                .unwrap();
             assert_eq!(matches, count);
         }
         let tx = destination.transaction().unwrap();
-        assert_eq!(snapshot(&tx, &expected.ptid, &expected.actor_identity_seed, 2).unwrap(), expected);
-        apply_reconciliation(&tx, &RecoveryReconciliation {
-            redactions: vec![RecoveryMessageRedactionTombstone {
-                conversation_id: "conversation-1".into(),
-                message_id: "reply-message".into(),
-                kind: "retracted".into(),
-                authority_sequence: 5,
-                authority_event_hash: vec![8; 32],
-                applied_at_unix_ms: 5_000,
-            }],
-        }).unwrap();
-        let redacted: (String, Option<String>, Option<i64>, bool) = tx.query_row(
-            "SELECT plaintext, edited_text, edited_at_unix_ms, retracted
+        assert_eq!(
+            snapshot(&tx, &expected.ptid, &expected.actor_identity_seed, 2).unwrap(),
+            expected
+        );
+        apply_reconciliation(
+            &tx,
+            &RecoveryReconciliation {
+                redactions: vec![RecoveryMessageRedactionTombstone {
+                    conversation_id: "conversation-1".into(),
+                    message_id: "reply-message".into(),
+                    kind: "retracted".into(),
+                    authority_sequence: 5,
+                    authority_event_hash: vec![8; 32],
+                    applied_at_unix_ms: 5_000,
+                }],
+            },
+        )
+        .unwrap();
+        let redacted: (String, Option<String>, Option<i64>, bool) = tx
+            .query_row(
+                "SELECT plaintext, edited_text, edited_at_unix_ms, retracted
              FROM messaging_message_projections WHERE message_id = 'reply-message'",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-        ).unwrap();
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
         assert_eq!(redacted, (String::new(), None, None, true));
         let reexported = snapshot(&tx, &expected.ptid, &expected.actor_identity_seed, 2).unwrap();
         assert_eq!(reexported.messages.len(), 1);
@@ -1130,35 +1184,34 @@ mod tests {
     }
 
     #[test]
-    fn supported_pending_formats_replay_original_bytes_without_reencoding() {
+    fn current_pending_format_replays_original_bytes_and_rejects_old_formats() {
         use crate::proto::recovery::StoreRecoveryRevisionRequest;
         use sha2::{Digest, Sha256};
 
-        for version in [5, 6] {
-            let opaque = b"reserved recovery ciphertext".to_vec();
-            let request = StoreRecoveryRevisionRequest {
-                revision_id: "reserved-revision".into(),
-                format_version: version,
-                encrypted_archive_sha256: Sha256::digest(&opaque).to_vec(),
-                encrypted_archive: opaque,
-                expected_head: Some(RecoveryHead::default()),
-                recovery_epoch: 1,
-            };
-            let mut bytes = request.encode_to_vec();
-            bytes.extend_from_slice(&[0xa0, 0x06, 0x01]); // Unknown protobuf field 100.
-            let pending = PendingRevision::decode(
-                bytes.clone(), RecoveryMaster::from_bytes([9; 32]),
-            ).unwrap();
-            assert_eq!(pending.bytes(), bytes);
-            assert_eq!(pending.format_version(), version);
-            assert_eq!(pending.master().as_bytes(), &[9; 32]);
-            for unsupported in [4, 7] {
-                let mut invalid = request.clone();
-                invalid.format_version = unsupported;
-                assert!(PendingRevision::decode(
-                    invalid.encode_to_vec(), RecoveryMaster::from_bytes([9; 32]),
-                ).is_err());
-            }
+        let opaque = b"reserved recovery ciphertext".to_vec();
+        let request = StoreRecoveryRevisionRequest {
+            revision_id: "reserved-revision".into(),
+            format_version: super::super::MESSAGING_RECOVERY_FORMAT_VERSION,
+            encrypted_archive_sha256: Sha256::digest(&opaque).to_vec(),
+            encrypted_archive: opaque,
+            expected_head: Some(RecoveryHead::default()),
+            recovery_epoch: 1,
+        };
+        let mut bytes = request.encode_to_vec();
+        bytes.extend_from_slice(&[0xa0, 0x06, 0x01]); // Preserve exact current request bytes.
+        let pending =
+            PendingRevision::decode(bytes.clone(), RecoveryMaster::from_bytes([9; 32])).unwrap();
+        assert_eq!(pending.bytes(), bytes);
+        assert_eq!(pending.format_version(), request.format_version);
+        assert_eq!(pending.master().as_bytes(), &[9; 32]);
+        for unsupported in [0, 1, 2, 3, 4, 5, 7] {
+            let mut invalid = request.clone();
+            invalid.format_version = unsupported;
+            assert!(PendingRevision::decode(
+                invalid.encode_to_vec(),
+                RecoveryMaster::from_bytes([9; 32]),
+            )
+            .is_err());
         }
     }
 
@@ -1206,30 +1259,56 @@ mod tests {
         let tx = database.transaction().unwrap();
         stage_history(&tx, &archived).unwrap();
         bind_restored_retention_floors(&tx, &archived.ptid, "replacement-device").unwrap();
-        apply_reconciliation(&tx, &RecoveryReconciliation {
-            redactions: vec![RecoveryMessageRedactionTombstone {
-                conversation_id: "conversation-1".into(),
-                message_id: "message-1".into(),
-                kind: "retracted".into(),
-                authority_sequence: 3,
-                authority_event_hash: vec![6; 32],
-                applied_at_unix_ms: 2_000,
-            }],
-        }).unwrap();
+        apply_reconciliation(
+            &tx,
+            &RecoveryReconciliation {
+                redactions: vec![RecoveryMessageRedactionTombstone {
+                    conversation_id: "conversation-1".into(),
+                    message_id: "message-1".into(),
+                    kind: "retracted".into(),
+                    authority_sequence: 3,
+                    authority_event_hash: vec![6; 32],
+                    applied_at_unix_ms: 2_000,
+                }],
+            },
+        )
+        .unwrap();
         tx.commit().unwrap();
-        let read: (String, String, bool, i64, i64, i64) = database.query_row(
-            "SELECT floor.device_id, message.plaintext, message.retracted,
+        let read: (String, String, bool, i64, i64, i64) = database
+            .query_row(
+                "SELECT floor.device_id, message.plaintext, message.retracted,
                (SELECT COUNT(*) FROM messaging_attachment_projections),
                (SELECT COUNT(*) FROM messaging_message_search_fts),
                (SELECT COUNT(*) FROM message_redaction_tombstones)
              FROM chat_retention_floor floor
              JOIN messaging_message_projections message USING (conversation_id)",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
-        ).unwrap();
-        assert_eq!(read, ("replacement-device".to_string(), String::new(), true, 0, 0, 1));
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            read,
+            (
+                "replacement-device".to_string(),
+                String::new(),
+                true,
+                0,
+                0,
+                1
+            )
+        );
         let read_tx = database.transaction().unwrap();
-        let reexported = snapshot(&read_tx, &archived.ptid, &archived.actor_identity_seed, 2).unwrap();
+        let reexported =
+            snapshot(&read_tx, &archived.ptid, &archived.actor_identity_seed, 2).unwrap();
         assert!(reexported.messages.is_empty());
         assert!(reexported.attachments.is_empty());
         assert!(reexported.redaction_tombstones.is_empty());

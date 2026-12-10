@@ -315,6 +315,14 @@
         "Route 替换会使旧 RouteLease、Grant 与 Private Permit 失效。",
         "Relay 拥有有界 Admission 与不透明字节，不拥有 Session 或业务路由。"
       ]
+    },
+    {
+      "dot": "violet",
+      "title": "Circuit 不是媒体 TURN",
+      "items": [
+        "本图的 Circuit/Relay 是联邦 Station 之间的控制面与不透明隧道，不转发 WebRTC 媒体包。",
+        "一对一通话的打洞回退走 Station 内嵌 Pion TURN；群媒体走独立 LiveKit SFU，三者协议与归属不同。"
+      ]
     }
   ]
 }

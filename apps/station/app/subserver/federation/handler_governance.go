@@ -10,7 +10,7 @@ import (
 	pb "github.com/peers-labs/peers-touch/station/app/subserver/federation/pb"
 	httpadapter "github.com/peers-labs/peers-touch/station/frame/core/auth/adapter/http"
 	"github.com/peers-labs/peers-touch/station/frame/core/server"
-	"google.golang.org/protobuf/proto"
+	"github.com/peers-labs/peers-touch/station/frame/core/signedlog"
 )
 
 func (s *subServer) handleFetchHead(ctx context.Context, req *pb.FetchHeadRequest) (*pb.FetchHeadResponse, error) {
@@ -165,7 +165,7 @@ func (s *subServer) handleSubmitProposal(ctx context.Context, req *pb.SubmitProp
 		acceptedEvent = bootstrapEvents[len(bootstrapEvents)-1]
 	case pb.EventType_STATION_LEFT:
 		payload := &pb.StationLeftPayload{}
-		if err := proto.Unmarshal(req.PayloadBytes, payload); err != nil {
+		if err := signedlog.Decode(req.PayloadBytes, payload); err != nil {
 			return nil, errors.New("STATION_LEFT proposal payload is invalid")
 		}
 		if payload.LeavingStationPeerId != req.StationPeerId ||
@@ -250,7 +250,7 @@ func latestStationLeftEvent(
 			continue
 		}
 		payload := &pb.StationLeftPayload{}
-		if err := proto.Unmarshal(event.PayloadBytes, payload); err != nil {
+		if err := signedlog.Decode(event.PayloadBytes, payload); err != nil {
 			return nil, fmt.Errorf(
 				"decode accepted STATION_LEFT event: %w",
 				err,

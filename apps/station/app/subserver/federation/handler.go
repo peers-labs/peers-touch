@@ -14,7 +14,7 @@ import (
 	log "github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/node"
 	"github.com/peers-labs/peers-touch/station/frame/core/server"
-	"google.golang.org/protobuf/proto"
+	"github.com/peers-labs/peers-touch/station/frame/core/signedlog"
 )
 
 var (
@@ -299,7 +299,7 @@ func (s *subServer) LeaveFederation(ctx context.Context, req *pb.LeaveFederation
 			"active Federation sequencer endpoint is unavailable",
 		)
 	}
-	payloadBytes, err := proto.MarshalOptions{Deterministic: true}.Marshal(
+	payloadBytes, err := signedlog.Canonical(
 		&pb.StationLeftPayload{
 			LeavingStationPeerId:        stationPeerID,
 			LeavingActorPtid:            actorPTID,
@@ -388,7 +388,11 @@ func (s *subServer) DeleteFederation(ctx context.Context, req *pb.DeleteFederati
 			"only the sequencer Station can delete a Federation",
 		)
 	}
-	if fed.CreatedByActorPTID != actorPTID {
+	ledger, err := s.ledgerSvc.VerifiedLedger(ctx, req.FederationId)
+	if err != nil {
+		return nil, err
+	}
+	if ledger.Authority.ActorPTID != actorPTID {
 		return nil, server.Forbidden(
 			"only the Federation owner can delete it",
 		)
@@ -405,7 +409,7 @@ func (s *subServer) DeleteFederation(ctx context.Context, req *pb.DeleteFederati
 	err = s.federationSvc.DeleteFederation(ctx, &application.DeleteFederationInput{
 		FederationID:         req.FederationId,
 		ActorPTID:            actorPTID,
-		ActorFederatedHandle: actorPTID,
+		ActorFederatedHandle: ledger.Authority.ActorHandle,
 		StationPeerID:        stationPeerID,
 		ActorPrivateKey:      actorPriv,
 	})

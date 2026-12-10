@@ -315,6 +315,14 @@
         "Route replacement invalidates stale RouteLease, grants and private permits.",
         "Relay owns bounded admission and opaque bytes, not Session or business routing."
       ]
+    },
+    {
+      "dot": "violet",
+      "title": "Circuit is not media TURN",
+      "items": [
+        "The Circuit/Relay here is the federation control plane and an opaque tunnel between Stations; it does not carry WebRTC media packets.",
+        "1:1 call hole-punch fallback uses the Station-embedded Pion TURN; group media uses a standalone LiveKit SFU; the three differ in protocol and ownership."
+      ]
     }
   ]
 }

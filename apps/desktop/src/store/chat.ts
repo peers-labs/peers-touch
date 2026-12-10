@@ -18,6 +18,7 @@ import {
   type AgentTypedErrorPayload,
   type AgentTurnStreamError,
   type AgentTurnQueueListOutput,
+  type AgentTurnQueueControlAction,
   type AgentTurnAdmissionIntent,
   type AgentRuntimeBudgetInput,
   classifyAgentTurnTerminalEvent,
@@ -1204,6 +1205,16 @@ interface ChatState {
   ) => Promise<void>;
   syncTurnQueue: (conversationId?: string) => Promise<void>;
   cancelQueuedTurn: (conversationId: string, queueEntryId: string) => Promise<void>;
+  controlTurnQueue: (
+    conversationId: string,
+    action: AgentTurnQueueControlAction,
+    options?: {
+      /** Complete pending order for REORDER, in desired sequence. */
+      orderedQueueEntryIds?: string[];
+      /** Observed active Turn for STOP_ALL barriers. */
+      currentTurnId?: string;
+    },
+  ) => Promise<void>;
   setWideScreen: (wide: boolean) => void;
   fillComposer: (text: string) => void;
   appendComposer: (text: string) => void;
@@ -2988,6 +2999,51 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
           : state.isStreaming,
       };
     });
+  },
+
+  controlTurnQueue: async (conversationId, action, options) => {
+    // Always control against a freshly observed conversation version; the queue
+    // changes as turns admit and the backend rejects stale versions.
+    const resolveActiveTurnId = () =>
+      sessionOperationEntries(get().operations, conversationId)
+        .map(([, operation]) => operation)
+        .find((operation) => isActiveOperation(operation) && operation.turnId)?.turnId;
+
+    const dispatch = async (version: number, resolvedAction: AgentTurnQueueControlAction, currentTurnId?: string) =>
+      api.controlAgentTurnQueue({
+        conversation_id: conversationId,
+        action: resolvedAction,
+        idempotency_key: tempId(),
+        expected_conversation_version: version,
+        ordered_queue_entry_ids: options?.orderedQueueEntryIds,
+        current_turn_id: currentTurnId ?? options?.currentTurnId ?? '',
+      });
+
+    const freshQueue = await api.listAgentTurnQueue(conversationId);
+    let activeTurnId = options?.currentTurnId ?? resolveActiveTurnId();
+    // STOP_ALL fences the observed active Turn and the Station rejects an empty
+    // id for a barrier. When nothing is active, stopping the remaining queue is
+    // equivalent to pausing it (pending entries are retained for resume).
+    let resolvedAction: AgentTurnQueueControlAction = action;
+    if (action === 'stop_all' && !activeTurnId) {
+      resolvedAction = 'pause';
+    }
+    try {
+      await dispatch(freshQueue.conversation_version, resolvedAction, activeTurnId);
+    } catch (firstError) {
+      const typedError = normalizeAgentTurnStreamError(firstError).typedError;
+      if (!isAgentLifecycleStaleVersionError(typedError) || action === 'reorder') {
+        // Reorder carries a complete order computed from one snapshot; after a
+        // concurrent change we cannot safely reapply the same permutation.
+        // Refresh the tray to the server order and surface the failure.
+        await get().syncTurnQueue(conversationId);
+        throw firstError;
+      }
+      const retryQueue = await api.listAgentTurnQueue(conversationId);
+      activeTurnId = options?.currentTurnId ?? resolveActiveTurnId();
+      await dispatch(retryQueue.conversation_version, resolvedAction, activeTurnId);
+    }
+    await get().syncTurnQueue(conversationId);
   },
 
   sendMessage: (

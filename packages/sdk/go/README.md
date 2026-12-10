@@ -13,9 +13,11 @@ The native Agent wire lives in `model/domain/runtime_plugin/runtime_plugin.proto
 generate it with `make model-gen MODEL_DOMAIN=runtime_plugin`.
 
 Complete native plugins implement `runtimev1.Executor` (`Describe`, `Execute`)
-and call `runtimev1.Serve`. Configure the existing `PT_PROVIDER_PLUGINS` entry
-with `"kind":"runtime"`. The same installation supervisor and stdio peer are
-used, but the plugin registers in the Runtime rather than Model dispatch.
+and call `runtimev1.Serve`. Package the executable with a `provider-plugin.json`
+manifest (`"kind":"runtime"`) and install it through the Station Dashboard
+Provider plugin lifecycle (admin-only upload, ledger and supervised launch).
+The same stdio peer and process supervisor are used, but the plugin registers
+in the Runtime rather than Model dispatch.
 Execute carries the original record, configuration and adapter revision,
 target, Actor/Agent/Conversation/Turn/attempt and binding epoch. The native
 model is optional. It receives current input and its private execution HOME;
@@ -116,12 +118,17 @@ returns the `cancelled` category. A blocked transport write closes its pipes so
 Station can terminate the unresponsive process. Use closable streams for
 bounded shutdown.
 
-Station registers installed executables through `LoadProviderPlugin`. The
-configuration is `PT_PROVIDER_PLUGINS`, a JSON array of `plugin_id`, `version`,
-absolute `exec_path`, and optional `args`. IDs and versions must match Describe.
+Station installs plugins as immutable versioned packages described by
+`provider-plugin.json` and records them in the `agent_provider_plugin_installations`
+ledger. A Dashboard super/admin upload triggers safe extraction, manifest and
+archive validation, a supervised stdio launch, and a Describe/SDK identity and
+capability check before the Manager hot-registers the handle. The legacy
+`PT_PROVIDER_PLUGINS` environment array and startup-only loader were removed;
+there is no dual registration path. IDs and versions must match Describe.
 The corresponding Provider protocol is `plugin:<plugin_id>`.
 Multiple Provider configurations may use that protocol with independent grants
-and credentials.
+and credentials. The lifecycle design and cutover contract live in
+[Provider plugin lifecycle](../../../docs/architecture/domains/agent/provider-plugin-lifecycle/README.md).
 Typed source credentials and source-bound exchanges use Station's existing
 encrypted credential owner. The plugin receives call snapshots; Station
 validates and persists any returned exchange against the source revision.

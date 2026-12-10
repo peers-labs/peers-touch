@@ -21,7 +21,9 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +36,7 @@ import (
 	providercli "github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli"
 	managedcli "github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli/managed"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/externalruntime"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/providerplugin"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/sandbox"
 	"github.com/peers-labs/peers-touch/station/app/subserver/notification"
 	ossservice "github.com/peers-labs/peers-touch/station/app/subserver/oss/service"
@@ -114,7 +117,7 @@ type agentSubServer struct {
 	agentDB                *gorm.DB
 	nodeID                 string
 	nodeIncarnation        string
-	providerPlugins        []*service.ProviderPlugin
+	providerPluginManager  *providerplugin.Manager
 }
 
 func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error {
@@ -158,6 +161,27 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	if err = persistence.MigrateProviderOwnerIndexes(rds); err != nil {
 		return fmt.Errorf("migrate provider owner indexes: %w", err)
 	}
+	if err = persistence.MigrateProviderPluginIndexes(rds); err != nil {
+		return fmt.Errorf("migrate provider plugin indexes: %w", err)
+	}
+	if err = persistence.MigrateProviderPluginEnrollmentIndexes(rds); err != nil {
+		return fmt.Errorf("migrate provider plugin enrollment indexes: %w", err)
+	}
+	pluginInstallRepo := persistence.NewProviderPluginInstallationRepository(rds)
+	pluginTokenRepo := persistence.NewProviderPluginEnrollmentTokenRepository(rds)
+	pluginTokenService := providerplugin.NewTokenService(
+		pluginTokenRepo, pluginInstallRepo, service.NewEnrollmentCipher())
+	s.providerPluginManager = providerplugin.NewManager(
+		pluginInstallRepo,
+		providerplugin.NewPackageStore(providerPluginDataDir()),
+		providerplugin.NewJobRegistry(0),
+		service.NewPluginActivator(pluginTokenService),
+		providerplugin.TopologyGate{ClusterMode: os.Getenv("PEERS_STATION_CLUSTER_MODE")},
+	)
+	s.providerPluginManager.SetTokenService(pluginTokenService)
+	s.providerPluginManager.Logger = func(format string, args ...any) {
+		logger.Infof(context.Background(), "[provider-plugin] "+format, args...)
+	}
 	if err = service.MigrateCLIAdapterIdentities(rds); err != nil {
 		return fmt.Errorf("migrate CLI adapter identities: %w", err)
 	}
@@ -186,6 +210,10 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	// Station-owned builtins must seed manifests on every boot so they can be
 	// bound and admitted like the runtime registry advertises them.
 	service.RegisterWebFetchTool(capabilityBackfillRegistry, service.NewWebFetchService())
+	service.RegisterWebSearchTool(capabilityBackfillRegistry, service.NewWebSearchService())
+	service.RegisterArtifactTool(capabilityBackfillRegistry, service.NewArtifactService(nil))
+	service.RegisterMCPResourcesTools(capabilityBackfillRegistry, service.NewMCPResourcesService(nil))
+	service.NewGuardedToolPlanExecutor(capabilityBackfillRegistry).RegisterToolPlanTool(capabilityBackfillRegistry)
 	service.RegisterTodoTools(capabilityBackfillRegistry, service.NewTodoService())
 	if _, err = service.NewCapabilityBackfillService(
 		rds,
@@ -234,12 +262,14 @@ func (s *agentSubServer) Start(ctx context.Context, opts ...option.Option) (star
 			s.closeProviderPlugins()
 		}
 	}()
-	if len(s.providerPlugins) == 0 {
-		plugins, err := service.LoadConfiguredProviderPlugins(ctx)
-		if err != nil {
-			return fmt.Errorf("load Provider plugins: %w", err)
+	if s.providerPluginManager != nil {
+		if err := s.providerPluginManager.Reconcile(ctx); err != nil {
+			if errors.Is(err, providerplugin.ErrTopologyUnsupported) {
+				logger.Warnf(ctx, "provider plugin lifecycle skipped in non-single-replica mode: %v", err)
+			} else {
+				return fmt.Errorf("reconcile Provider plugins: %w", err)
+			}
 		}
-		s.providerPlugins = plugins
 	}
 	if s.managedCLI != nil {
 		if err := s.managedCLI.Resume(); err != nil {
@@ -324,10 +354,23 @@ func (s *agentSubServer) Stop(ctx context.Context) error {
 }
 
 func (s *agentSubServer) closeProviderPlugins() {
-	for _, plugin := range s.providerPlugins {
-		_ = plugin.Close()
+	if s.providerPluginManager != nil {
+		_ = s.providerPluginManager.Close()
 	}
-	s.providerPlugins = nil
+}
+
+// ProviderPluginControl exposes the managed plugin lifecycle control port to
+// the Dashboard subserver through sibling subserver interface assertion.
+func (s *agentSubServer) ProviderPluginControl() providerplugin.ControlPort {
+	return s.providerPluginManager
+}
+
+// providerPluginDataDir resolves the persistent data root for plugin packages.
+func providerPluginDataDir() string {
+	if dir := strings.TrimSpace(os.Getenv("PEERS_DATA_DIR")); dir != "" {
+		return dir
+	}
+	return "data"
 }
 
 func (s *agentSubServer) Status() server.Status {
@@ -461,6 +504,9 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	sessionSearchSvc := service.NewSessionSearchService()
 	service.RegisterSessionSearchTool(toolRegistrySvc, sessionSearchSvc)
 	service.RegisterWebFetchTool(toolRegistrySvc, service.NewWebFetchService())
+	service.RegisterWebSearchTool(toolRegistrySvc, service.NewWebSearchService())
+	service.RegisterArtifactTool(toolRegistrySvc, service.NewArtifactService(service.NewGORMArtifactStore(s.agentDB)))
+	service.NewGuardedToolPlanExecutor(toolRegistrySvc).RegisterToolPlanTool(toolRegistrySvc)
 	service.RegisterTodoTools(toolRegistrySvc, service.NewTodoService())
 
 	// Phase 6: Background Review — self-review with LLM after turn completion.
@@ -631,6 +677,7 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		toolRegistrySvc,
 	)
 	toolRegistrySvc.RegisterMcpManagementTools(mcpServerSvc)
+	service.RegisterMCPResourcesTools(toolRegistrySvc, service.NewMCPResourcesService(mcpServerSvc))
 	if err := mcpServerSvc.RestoreRegistry(context.Background()); err != nil {
 		logger.Errorf(context.Background(), "restore MCP tool registry: %v", err)
 	}
