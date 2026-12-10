@@ -103,6 +103,8 @@ from tooling.acceptance.gates.mobile.simulator_harness_contract import (
     STATION_ACCESS_NATIVE_CHILD_HARNESS_ACTIONS,
     STATION_ACCESS_NATIVE_GATE_IDS,
     STATION_LIFECYCLE_CHILD_HARNESS_ACTIONS,
+    project_reliability_drafts,
+    project_recovery_admission,
 )
 from tooling.acceptance.provisioners.mobile_service_bindings import (
     MobileServiceBinding,
@@ -5863,6 +5865,9 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
         "semantic_click",
         "semantic_observe",
         "semantic_set_value",
+        "semantic_observation_start",
+        "semantic_observation_read",
+        "semantic_observation_close",
         "select_binding",
         "authenticate_fixture_actor",
         "begin_access_gate",
@@ -5923,6 +5928,7 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
             Path(__file__).read_bytes()
         ).hexdigest()
         self._sessions: dict[str, Any] = {}
+        self._dom_observations: dict[str, Any] = {}
         self._session_order: list[str] = []
         self._known_services: dict[str, set[str]] = {}
         self._active_binding_roles: dict[str, str] = {}
@@ -6123,6 +6129,30 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                     ),
                 ),
             }
+        if operation == "semantic_observation_start":
+            from tooling.acceptance.drivers.dom import DOMObservation
+
+            self._require_exact_fields(
+                payload, {"clientId", "selector", "expectedTexts", "timeoutSeconds"}, operation,
+            )
+            if client_id in self._dom_observations:
+                raise DriverError("Mobile client already has a rendered observation scope")
+            texts, duration = payload["expectedTexts"], payload["timeoutSeconds"]
+            if not isinstance(texts, list) or type(duration) not in (int, float):
+                raise DriverError("Mobile rendered observation request has invalid fields")
+            observation = DOMObservation(session, payload["selector"], texts, duration)
+            self._dom_observations[client_id] = observation
+            return {"clientId": client_id, "observationId": observation.observation_id}
+        if operation in {"semantic_observation_read", "semantic_observation_close"}:
+            self._require_exact_fields(payload, {"clientId", "observationId"}, operation)
+            observation = self._dom_observations.get(client_id)
+            if observation is None or observation.observation_id != payload["observationId"]:
+                raise DriverError("Mobile rendered observation scope does not match")
+            if operation == "semantic_observation_read":
+                return {"clientId": client_id, "observation": observation.read()}
+            observation.close()
+            del self._dom_observations[client_id]
+            return {"clientId": client_id, "closed": True}
         if operation == "select_binding":
             self._require_exact_fields(
                 payload,
@@ -6188,6 +6218,10 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                 self._clear_native_recovery()
             value = session.call_action(action, dict(action_payload))
             self._assert_native_recovery_scopes()
+            if action == "reliability.snapshot":
+                value = project_reliability_drafts(value)
+            elif action == "recovery.snapshot":
+                value = project_recovery_admission(value)
             if self._harness_result_projector is not None:
                 value = self._harness_result_projector(action, value)
             if action == "lifecycle.scope.read":
@@ -6257,6 +6291,9 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
                     "clientId",
                     "observation",
                 },
+                "semantic_observation_start": {"clientId", "observationId"},
+                "semantic_observation_read": {"clientId", "observation"},
+                "semantic_observation_close": {"clientId", "closed"},
                 "select_binding": {
                     "clientId",
                     "bindingRole",
@@ -6315,30 +6352,10 @@ class MobileSimulatorAppiumCapabilityHandler(EphemeralCapabilityHandler):
 
     @staticmethod
     def _semantic_click(session: Any, selector: str) -> dict[str, object]:
+        from tooling.acceptance.drivers.dom import DOM_CLICK
+
         value = session.execute_script(
-            """
-const node = document.querySelector(arguments[0]);
-if (!node) {
-  return {found: false, visible: false, activated: false, tagName: ''};
-}
-const style = window.getComputedStyle(node);
-const rect = node.getBoundingClientRect();
-const visible = style.display !== 'none'
-  && style.visibility !== 'hidden'
-  && rect.width > 0
-  && rect.height > 0;
-const enabled = !Boolean(node.disabled);
-if (visible && enabled) {
-  node.scrollIntoView({block: 'center', inline: 'nearest'});
-  node.click();
-}
-return {
-  found: true,
-  visible,
-  activated: visible && enabled,
-  tagName: node.tagName.toLowerCase(),
-};
-""",
+            DOM_CLICK,
             selector,
         )
         return MobileSimulatorAppiumCapabilityHandler._semantic_observation(
@@ -6353,31 +6370,10 @@ return {
         expected_text: str,
         expected_value: str | None = None,
     ) -> dict[str, object]:
+        from tooling.acceptance.drivers.dom import DOM_OBSERVE
+
         value = session.execute_script(
-            """
-const node = document.querySelector(arguments[0]);
-if (!node) {
-  return {found: false, visible: false, matched: false, tagName: ''};
-}
-const style = window.getComputedStyle(node);
-const rect = node.getBoundingClientRect();
-const visible = style.display !== 'none'
-  && style.visibility !== 'hidden'
-  && rect.width > 0
-  && rect.height > 0;
-const expected = arguments[1];
-const expectedValue = arguments[2];
-const matched = expectedValue !== null
-  ? ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName)
-    && typeof node.value === 'string' && node.value === expectedValue
-  : expected.length === 0 || (node.textContent || '').includes(expected);
-return {
-  found: true,
-  visible,
-  matched,
-  tagName: node.tagName.toLowerCase(),
-};
-""",
+            DOM_OBSERVE,
             selector,
             expected_text,
             expected_value,
@@ -6393,36 +6389,10 @@ return {
         selector: str,
         input_value: str,
     ) -> dict[str, object]:
+        from tooling.acceptance.drivers.dom import DOM_SET_VALUE
+
         value = session.execute_script(
-            """
-const node = document.querySelector(arguments[0]);
-if (!node) {
-  return {found: false, visible: false, updated: false, tagName: ''};
-}
-const style = window.getComputedStyle(node);
-const rect = node.getBoundingClientRect();
-const visible = style.display !== 'none'
-  && style.visibility !== 'hidden'
-  && rect.width > 0
-  && rect.height > 0;
-const descriptor = Object.getOwnPropertyDescriptor(
-  node.tagName === 'TEXTAREA'
-    ? HTMLTextAreaElement.prototype
-    : HTMLInputElement.prototype,
-  'value',
-);
-if (visible && descriptor?.set) {
-  descriptor.set.call(node, arguments[1]);
-  node.dispatchEvent(new Event('input', {bubbles: true}));
-  node.dispatchEvent(new Event('change', {bubbles: true}));
-}
-return {
-  found: true,
-  visible,
-  updated: visible && node.value === arguments[1],
-  tagName: node.tagName.toLowerCase(),
-};
-""",
+            DOM_SET_VALUE,
             selector,
             input_value,
         )
@@ -8188,6 +8158,13 @@ return value || null;
         if client_id in self._native_recovery_scopes:
             self._clear_native_recovery()
         session = self._require_session(client_id)
+        observation = self._dom_observations.get(client_id)
+        observation_error: Exception | None = None
+        if observation is not None and not self._recovery_native_io_aborted:
+            try:
+                observation.close()
+            except Exception as error:
+                observation_error = error
         stopped = False
         try:
             if self._recovery_native_io_aborted:
@@ -8197,8 +8174,13 @@ return value || null;
             else:
                 session.stop()
             stopped = True
+        except Exception as error:
+            if observation_error is not None:
+                error.add_note(f"Rendered observation cleanup also failed: {observation_error}")
+            raise
         finally:
             if stopped or not session.session_id:
+                self._dom_observations.pop(client_id, None)
                 self._native_recovery_prompt_clients.discard(client_id)
                 self._sessions.pop(client_id, None)
                 if not preserve_bindings:
@@ -8207,6 +8189,8 @@ return value || null;
                     self._binding_proofs.pop(client_id, None)
                 if client_id in self._session_order:
                     self._session_order.remove(client_id)
+        if observation_error is not None:
+            raise observation_error
 
     def _stop_all(
         self,

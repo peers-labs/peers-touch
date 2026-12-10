@@ -24,7 +24,9 @@ use hkdf::Hkdf;
 use rand::{rngs::OsRng, RngCore};
 use sha2::Sha256;
 use x25519_dalek::{PublicKey, StaticSecret};
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+
+use super::dh::agree;
 
 // ---------------------------------------------------------------------------
 // Error type
@@ -38,6 +40,7 @@ pub enum DrError {
     SkipTooFar,
     SkipBudgetExhausted,
     CounterRegression,
+    InvalidDh,
 }
 
 impl std::fmt::Display for DrError {
@@ -49,6 +52,7 @@ impl std::fmt::Display for DrError {
             Self::SkipTooFar => write!(f, "skip distance exceeds MAX_SKIP"),
             Self::SkipBudgetExhausted => write!(f, "total skipped keys exceed budget"),
             Self::CounterRegression => write!(f, "message counter regression detected"),
+            Self::InvalidDh => write!(f, "non-contributory ratchet public key"),
         }
     }
 }
@@ -58,7 +62,7 @@ impl std::fmt::Display for DrError {
 // ---------------------------------------------------------------------------
 
 /// Wire version tag. Increment for breaking wire-format changes.
-pub const WIRE_VERSION: u32 = 1;
+pub const WIRE_VERSION: u32 = 2;
 
 /// Maximum number of message keys to skip in a single chain advance.
 pub const MAX_SKIP: u32 = 1024;
@@ -167,20 +171,16 @@ pub fn init_initiator(session_id: &str, sk: &[u8; 32], peer_dh: [u8; 32]) -> DrS
     let self_priv = StaticSecret::random_from_rng(&mut OsRng);
     let self_pub = PublicKey::from(&self_priv);
 
-    let rk0 = root_from_shared_secret(sk);
-    let dh_out = self_priv
-        .diffie_hellman(&PublicKey::from(peer_dh))
-        .to_bytes();
-    let (rk, recv_ck, send_ck) = kdf_rk(&rk0, &dh_out);
-
+    // Establish the initial sending chain through the same checked, fallible
+    // DH step as every subsequent send. No unvalidated DH enters the root KDF.
     DrSessionState {
         session_id: session_id.to_string(),
-        root_key: rk,
+        root_key: root_from_shared_secret(sk),
         self_priv: self_priv.to_bytes(),
         self_pub: self_pub.to_bytes(),
         peer_pub: Some(peer_dh),
-        send_chain_key: Some(send_ck),
-        recv_chain_key: Some(recv_ck),
+        send_chain_key: None,
+        recv_chain_key: None,
         n_send: 0,
         n_recv: 0,
         n_prev: 0,
@@ -253,15 +253,24 @@ fn kdf_ck(chain_key: &[u8; 32]) -> ([u8; 32], [u8; 32]) {
 // ---------------------------------------------------------------------------
 
 /// Build the Additional Authenticated Data for AEAD.
-/// Binds ciphertext to (session_id, wire_version, sender_dh, extra).
-fn build_aad(session_id: &str, version: u32, sender_dh: &[u8; 32], extra: &[u8]) -> Vec<u8> {
-    const SEP: u8 = 0x1f;
-    let mut v = Vec::with_capacity(session_id.len() + 4 + 32 + extra.len() + 8);
+/// Domain-separated, length-delimited context plus the complete ratchet header.
+fn build_aad(
+    session_id: &str,
+    version: u32,
+    sender_dh: &[u8; 32],
+    n_send: u32,
+    n_prev: u32,
+    extra: &[u8],
+) -> Vec<u8> {
+    let mut v = Vec::with_capacity(session_id.len() + extra.len() + 80);
+    v.extend_from_slice(b"peers-touch:dr:aad:v2");
+    v.extend_from_slice(&(session_id.len() as u64).to_be_bytes());
     v.extend_from_slice(session_id.as_bytes());
-    v.push(SEP);
     v.extend_from_slice(&version.to_be_bytes());
-    v.push(SEP);
     v.extend_from_slice(sender_dh.as_slice());
+    v.extend_from_slice(&n_send.to_be_bytes());
+    v.extend_from_slice(&n_prev.to_be_bytes());
+    v.extend_from_slice(&(extra.len() as u64).to_be_bytes());
     v.extend_from_slice(extra);
     v
 }
@@ -280,6 +289,17 @@ pub fn encrypt(
     plaintext: &[u8],
     aad_extra: &[u8],
 ) -> Result<DrCiphertextWire, DrError> {
+    let mut candidate = state.clone();
+    let wire = encrypt_candidate(&mut candidate, plaintext, aad_extra)?;
+    *state = candidate;
+    Ok(wire)
+}
+
+fn encrypt_candidate(
+    state: &mut DrSessionState,
+    plaintext: &[u8],
+    aad_extra: &[u8],
+) -> Result<DrCiphertextWire, DrError> {
     // If we have no send chain, perform a DH ratchet step.
     if state.send_chain_key.is_none() {
         let peer = state.peer_pub.ok_or(DrError::UninitializedReceive)?;
@@ -287,7 +307,7 @@ pub fn encrypt(
         // Generate new DH keypair.
         let new_priv = StaticSecret::random_from_rng(&mut OsRng);
         let new_pub = PublicKey::from(&new_priv);
-        let dh_out = new_priv.diffie_hellman(&PublicKey::from(peer)).to_bytes();
+        let dh_out = agree(&new_priv, &PublicKey::from(peer)).map_err(|_| DrError::InvalidDh)?;
         let (rk, _recv_ck, send_ck) = kdf_rk(&state.root_key, &dh_out);
 
         state.root_key = rk;
@@ -298,20 +318,32 @@ pub fn encrypt(
         state.n_send = 0;
     }
 
+    let next_counter = state
+        .n_send
+        .checked_add(1)
+        .ok_or_else(|| DrError::BadWireFormat("n_send overflow".into()))?;
     let send_ck = state
         .send_chain_key
         .as_mut()
         .ok_or(DrError::UninitializedReceive)?;
 
-    let (mut mk, next_ck) = kdf_ck(send_ck);
+    let (mk, next_ck) = kdf_ck(send_ck);
+    let mk = Zeroizing::new(mk);
 
     // Generate random nonce.
     let mut nonce = [0u8; NONCE_LEN];
     OsRng.fill_bytes(&mut nonce);
 
     // Build AAD and encrypt.
-    let aad = build_aad(&state.session_id, WIRE_VERSION, &state.self_pub, aad_extra);
-    let cipher = Aes256Gcm::new_from_slice(&mk).map_err(|_| DrError::AeadFailure)?;
+    let aad = build_aad(
+        &state.session_id,
+        WIRE_VERSION,
+        &state.self_pub,
+        state.n_send,
+        state.n_prev,
+        aad_extra,
+    );
+    let cipher = Aes256Gcm::new_from_slice(mk.as_ref()).map_err(|_| DrError::AeadFailure)?;
     let ct = cipher
         .encrypt(
             Nonce::from_slice(&nonce),
@@ -322,14 +354,9 @@ pub fn encrypt(
         )
         .map_err(|_| DrError::AeadFailure)?;
 
-    mk.zeroize();
-
     let n_out = state.n_send;
     *send_ck = next_ck;
-    state.n_send = state
-        .n_send
-        .checked_add(1)
-        .ok_or_else(|| DrError::BadWireFormat("n_send overflow".into()))?;
+    state.n_send = next_counter;
 
     Ok(DrCiphertextWire {
         version: WIRE_VERSION,
@@ -361,6 +388,10 @@ pub fn decrypt(
             wire.version
         )));
     }
+    let next_counter = wire
+        .n_send
+        .checked_add(1)
+        .ok_or_else(|| DrError::BadWireFormat("n_recv overflow".into()))?;
 
     // 1. Try to decrypt from a previously stored skipped-message key.
     for sk in pre_skipped {
@@ -368,7 +399,14 @@ pub fn decrypt(
             && sk.peer_pub == wire.sender_dh
             && sk.counter == wire.n_send
         {
-            let aad = build_aad(&state.session_id, wire.version, &wire.sender_dh, aad_extra);
+            let aad = build_aad(
+                &state.session_id,
+                wire.version,
+                &wire.sender_dh,
+                wire.n_send,
+                wire.n_prev,
+                aad_extra,
+            );
             let cipher =
                 Aes256Gcm::new_from_slice(&sk.message_key).map_err(|_| DrError::AeadFailure)?;
             let plain = cipher
@@ -410,7 +448,7 @@ pub fn decrypt(
         }
 
         // Perform DH ratchet step.
-        let dh_out = dh_bytes(&st.self_priv, &wire.sender_dh);
+        let dh_out = dh_bytes(&st.self_priv, &wire.sender_dh)?;
         let (rk, _recv_ck, send_ck) = kdf_rk(&st.root_key, &dh_out);
         st.root_key = rk;
         // The peer's sending chain corresponds to our receive chain.
@@ -447,9 +485,17 @@ pub fn decrypt(
     )?;
 
     // Derive the message key for this counter.
-    let (mut mk, next_ck) = kdf_ck(&recv_ck);
-    let aad = build_aad(&st.session_id, wire.version, &wire.sender_dh, aad_extra);
-    let cipher = Aes256Gcm::new_from_slice(&mk).map_err(|_| DrError::AeadFailure)?;
+    let (mk, next_ck) = kdf_ck(&recv_ck);
+    let mk = Zeroizing::new(mk);
+    let aad = build_aad(
+        &st.session_id,
+        wire.version,
+        &wire.sender_dh,
+        wire.n_send,
+        wire.n_prev,
+        aad_extra,
+    );
+    let cipher = Aes256Gcm::new_from_slice(mk.as_ref()).map_err(|_| DrError::AeadFailure)?;
     let plain = cipher
         .decrypt(
             Nonce::from_slice(&wire.nonce),
@@ -460,12 +506,8 @@ pub fn decrypt(
         )
         .map_err(|_| DrError::AeadFailure)?;
 
-    mk.zeroize();
     st.recv_chain_key = Some(next_ck);
-    st.n_recv = st
-        .n_recv
-        .checked_add(1)
-        .ok_or_else(|| DrError::BadWireFormat("n_recv overflow".into()))?;
+    st.n_recv = next_counter;
 
     // Budget check.
     let total = count_skipped_for_session(pre_skipped, &st.session_id) + new_skipped.len() as u32;
@@ -486,10 +528,13 @@ pub fn decrypt(
 // ---------------------------------------------------------------------------
 
 /// Perform X25519 DH from raw byte representations.
-fn dh_bytes(priv_bytes: &[u8; 32], peer_pub_bytes: &[u8; 32]) -> [u8; 32] {
+fn dh_bytes(
+    priv_bytes: &[u8; 32],
+    peer_pub_bytes: &[u8; 32],
+) -> Result<Zeroizing<[u8; 32]>, DrError> {
     let priv_s = StaticSecret::from(*priv_bytes);
     let peer = PublicKey::from(*peer_pub_bytes);
-    priv_s.diffie_hellman(&peer).to_bytes()
+    agree(&priv_s, &peer).map_err(|_| DrError::InvalidDh)
 }
 
 /// Advance the chain and store skipped message keys until we reach `until`.

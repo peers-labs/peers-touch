@@ -1794,7 +1794,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                         },
                     )
                     .collect(),
-                supported_wire_versions: vec![1],
+                supported_wire_versions: vec![messaging_core::crypto::double_ratchet::WIRE_VERSION],
             };
             match state.station.client().request_proto::<
                 model::key_exchange::UploadDirectKeyBundleRequest,

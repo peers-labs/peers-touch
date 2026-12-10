@@ -99,6 +99,19 @@ uses one active sequencer:
 Ledger never stores token, Session, private key, email, ordinary message,
 Moment or presence data.
 
+`domain.LedgerVerifier` reconstructs signing authority and membership from
+verified history. Replay, bootstrap, incremental ingress and lock-time repository
+commit use this owner. A damaged payload, mismatched Actor claim or failed
+signature produces no materialized state.
+
+`application.FederationService.HandoverSequencer` commits an explicit trust
+transfer under `single_admin`. Current Station and Actor sign the successor
+identities and public keys; from the next sequence the successor signs with its
+own keys. The repository transaction changes head, sequencer and owner roles
+together. Founder identity remains historical metadata, not the current signer.
+The existing governance HTTP proposal surface remains join/leave; this slice
+provides the Federation application operation, without adding a management UI.
+
 ## 5. Discovery And Catalog
 
 Three layers remain distinct:

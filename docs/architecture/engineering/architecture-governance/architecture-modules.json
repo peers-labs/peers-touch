@@ -49,6 +49,30 @@
   ],
   "modules": [
     {
+      "id": "federation-governance",
+      "root": "docs/architecture/domains/federation",
+      "status": "active",
+      "owner": "Architecture Team",
+      "characteristics": {
+        "protocol": true,
+        "stateMachine": true,
+        "persistence": true,
+        "ownership": true,
+        "moduleLayout": true,
+        "crossRuntime": true,
+        "integration": true
+      },
+      "requiredDocuments": ["README.md", "design.md", "decisions.md", "data-model.md", "module-layout.md", "integration.md"],
+      "decisionIds": ["D-01", "D-02", "D-03", "D-04", "D-05", "D-06", "D-07", "D-08", "D-09", "D-10", "D-11", "FH-D01", "FH-D02", "FH-D03", "FH-D04", "FH-D05", "FH-D06"],
+      "governedPaths": [
+        "docs/architecture/domains/federation",
+        "apps/station/app/subserver/federation",
+        "model/domain/federation/federation_ledger.proto"
+      ],
+      "capabilities": [],
+      "externalCapabilityRegistries": []
+    },
+    {
       "id": "chat-group-calling",
       "root": "docs/architecture/domains/chat/calling/group",
       "status": "active",

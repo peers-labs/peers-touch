@@ -47,7 +47,9 @@ export function useWindowSurface(viewState: AppState): { contentSurface: WindowS
 
     void (async () => {
       try {
-        await nextPaint(abort.signal);
+        // Let superseded effects cancel before IPC, without requiring an
+        // occluded WebView to paint before native layout can begin.
+        await Promise.resolve();
         if (abort.signal.aborted || epoch.current !== current) return;
         await confirmNativeSurface(
           target === 'ready' ? api.nativeWindowApplyReadySurface(reducedMotion)

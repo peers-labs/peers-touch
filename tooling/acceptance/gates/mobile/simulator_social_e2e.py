@@ -39,6 +39,10 @@ from tooling.acceptance.core import (
     require_runtime_service,
 )
 from tooling.acceptance.core.redaction import redact_text
+from tooling.acceptance.drivers.dom import DOMObservation, DOM_OBSERVE, DOM_TARGET, observation_snapshot
+from tooling.acceptance.gates.chat.mixed_native_text import _exercise_typing
+from tooling.acceptance.gates.mobile.draft_restore import DraftRestoration, require_retained_drafts
+from tooling.acceptance.gates.mobile.native_typing_diagnostics import observe_native_typing
 from tooling.acceptance.fixtures.chat_native_actors import ACTOR_PASSWORD
 from tooling.acceptance.gates.mobile.messaging_journey import (
     MobileMessagingJourney,
@@ -2100,12 +2104,8 @@ return {
     ) -> dict[str, Any]:
         def read() -> dict[str, Any] | None:
             value = session.execute_script(
-                """
-const node = Array.from(document.querySelectorAll(arguments[0])).find(
-  candidate => !candidate.closest('[hidden], [inert]')
-    && candidate.getClientRects().length > 0
-    && getComputedStyle(candidate).visibility !== 'hidden'
-);
+                DOM_TARGET + """
+const node = uniqueDOMTarget(arguments[0], {action: 'observe'});
 if (!node) return null;
 return {
   text: node.textContent || '',
@@ -2142,18 +2142,13 @@ return {
     ) -> None:
         def click() -> bool | None:
             value = session.execute_script(
-                """
+                DOM_TARGET + """
 const rootError = document.querySelector('.root-error-screen');
 if (rootError) return {
   rootError: rootError.querySelector('.root-error-message')?.textContent || '',
 };
-const node = Array.from(document.querySelectorAll(arguments[0])).find(
-  candidate => !candidate.closest('[hidden], [inert]')
-    && candidate.getClientRects().length > 0
-    && getComputedStyle(candidate).visibility !== 'hidden'
-);
-if (!node || node.disabled || node.getAttribute('aria-disabled') === 'true') return null;
-node.scrollIntoView({block: 'center', inline: 'nearest'});
+const node = uniqueDOMTarget(arguments[0], {action: 'click', allowScroll: true});
+if (!node) return null;
 node.click();
 return true;
 """,
@@ -2172,9 +2167,8 @@ return true;
             if str(error) != f"{label} did not converge":
                 raise
             state = session.execute_script(
-                """
-const visible = node => !node.closest('[hidden], [inert]')
-  && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
+                DOM_TARGET + """
+const visible = node => Boolean(domTarget(node));
 const candidates = Array.from(document.querySelectorAll(arguments[0]));
 return {
   documentVisibility: document.visibilityState,
@@ -2711,7 +2705,7 @@ return true;
             raise GateError("Mobile Chat cache cleanup did not reclaim physical bytes")
 
         retained = session.call_action("reliability.draft.read", {})
-        self._require_drafts({"drafts": retained}, (draft,))
+        require_retained_drafts({"drafts": retained}, (draft,))
         identity_after = self._mapping(
             session.call_action("getRealtimeDevice"),
             "messaging identity after cache cleanup",
@@ -4361,7 +4355,7 @@ return {
             sender_session, expected_build_identity, "Contact preference restart build"
         )
         journey.wait_for_authenticated_runtime(sender_session, sender)
-        self._restore_visible_recovery_drafts(sender_session)
+        self._draft_restoration(sender_session).restore_visible()
         open_contact(sender_session, receiver.ptid)
         profile = self._wait_for_value(
             lambda: sender_session.execute_script(
@@ -4415,7 +4409,7 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
         failure: Exception | None = None
         try:
             session.call_action("navigation.apply", {"kind": "primary", "routeId": "tab:settings"})
-            self._restore_visible_recovery_drafts(session)
+            self._draft_restoration(session).restore_visible()
             for field in ("avatar", "header"):
                 selector = f'[data-action-id="settings.profile.change-{field}"]'
                 before = self._mapping(session.call_action("settings.profile.read"), "Image profile before edit")
@@ -4448,7 +4442,7 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                     "Native profile photo picker closes after cancellation",
                 )
                 session.switch_to_app_webview()
-                self._restore_visible_recovery_drafts(session)
+                self._draft_restoration(session).restore_visible()
                 self._wait_ui(
                     session, selector + ':not([disabled]):not([aria-disabled="true"])',
                     "Cancelled image edit returns idle",
@@ -4463,7 +4457,7 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                 session.switch_to_native()
                 selection = self._select_native_photo(session, confirm_selection=False)
                 session.switch_to_app_webview()
-                self._restore_visible_recovery_drafts(session)
+                self._draft_restoration(session).restore_visible()
 
                 def committed() -> dict[str, Any] | None:
                     value = self._mapping(session.call_action("settings.profile.read"), "Image owner readback")
@@ -4492,7 +4486,7 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             self._require_runtime_graph_ready(session, "Image edit native restart")
             identity = self._verify_build_identity(session, expected_build_identity, "Image edit restart build")
             journey.wait_for_authenticated_runtime(session, actor)
-            self._restore_visible_recovery_drafts(session)
+            self._draft_restoration(session).restore_visible()
             readback = self._mapping(session.call_action("settings.profile.read"), "Images after native restart")
             if any(readback.get(field) != saved.get(field) for field in images):
                 raise GateError("Profile image edits did not survive native restart")
@@ -4635,7 +4629,7 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
                 sender_session,
                 "unresolved recovery snapshot after normal process restart",
             )
-            self._require_drafts(restored_unresolved, (moment_draft,))
+            require_retained_drafts(restored_unresolved, (moment_draft,))
             restored_command = next(
                 (
                     item
@@ -4708,8 +4702,7 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             sender_session,
             "normal process restart write admission",
         )
-        normal_restart_draft_decision = self._restore_recovery_drafts(
-            sender_session,
+        normal_restart_draft_decision = self._draft_restoration(sender_session).restore(
             (moment_draft,),
         )
         conversation = self._mapping(
@@ -4820,12 +4813,11 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             sender_session,
             "reliability snapshot after SIGKILL",
         )
-        self._require_drafts(
+        require_retained_drafts(
             forced_restart_snapshot,
             (chat_draft, moment_draft),
         )
-        forced_restart_draft_decision = self._restore_recovery_drafts(
-            sender_session,
+        forced_restart_draft_decision = self._draft_restoration(sender_session).restore(
             (chat_draft, moment_draft),
         )
         forced_restart_media = self._wait_for_composer_media(
@@ -4882,7 +4874,7 @@ return image?.complete && image.naturalWidth > 0 ? {imageDecoded: true} : null;
             sender_session,
             "reliability snapshot after Station restart",
         )
-        self._require_drafts(
+        require_retained_drafts(
             station_restart_snapshot,
             (chat_draft, moment_draft),
         )
@@ -5576,47 +5568,23 @@ return {query: arguments[0], messageIds: rows.map(n => n.dataset.resourceId), co
         capture()
         return {"nativeMessageIds": native_ids, "visible": observed}
 
-    def _restore_visible_recovery_drafts(self, session: Any) -> dict[str, Any] | None:
-        visible = session.execute_script(
-            """
-return Array.from(document.querySelectorAll(
-  '[data-acceptance-id="recovery-draft-restore"]'
-)).some(node => !node.closest('[hidden], [inert]')
-  && node.getClientRects().length > 0
-  && getComputedStyle(node).visibility !== 'hidden');
-"""
-        )
-        if not isinstance(visible, bool):
-            raise GateError("Draft restore visibility observation is invalid")
-        if not visible:
-            return None
-        snapshot = self._wait_for_reliability_snapshot(
-            session, "Retained drafts before the visible restore decision",
-        )
-        return self._restore_recovery_drafts(session, tuple(snapshot["drafts"]))
+    def _draft_restoration(self, session: Any) -> DraftRestoration:
+        def visible(selector: str) -> bool:
+            value = session.execute_script(DOM_OBSERVE, selector, "", None)
+            if not isinstance(value, Mapping) or not isinstance(value.get("visible"), bool):
+                raise GateError("Draft restore visibility observation is invalid")
+            return value["visible"]
 
-    def _restore_recovery_drafts(
-        self,
-        session: Any,
-        expected: tuple[Any, ...],
-    ) -> dict[str, Any]:
-        self._wait_for_recovery_kind(session, "draft-restore-pending")
-        self._click_ui(
-            session,
-            '[data-acceptance-id="recovery-draft-restore-action"]',
-            "Restore retained drafts after process restart",
+        return DraftRestoration(
+            wait=self._wait_for_value, visible=visible,
+            click=lambda selector: self._click_ui(
+                session, selector, "Restore retained drafts after process restart",
+            ),
+            absent=lambda selector: session.execute_script(
+                "return document.querySelector(arguments[0]) === null;", selector,
+            ) is True,
+            call_action=session.call_action,
         )
-        self._wait_ui_absent(
-            session,
-            '[data-acceptance-id="recovery-draft-restore"]',
-            "Draft restoration releases the Chat surface",
-        )
-        snapshot = self._wait_for_reliability_snapshot(
-            session,
-            "Retained drafts after the visible restore decision",
-        )
-        self._require_drafts(snapshot, expected)
-        return {"action": "restore", "durableDraftsPreserved": True}
 
     def run_chat_native_text(
         self, *, artifacts: ArtifactSession, sender_session: Any,
@@ -5641,7 +5609,17 @@ return Array.from(document.querySelectorAll(
             ):
                 text = f"native-text-{journey_id}-{kind}-{direction}"
                 draft = f"unsent-{journey_id}-{kind}-{direction}"
-                self._write_chat_composer_draft(receiver, draft)
+                def exercise():
+                    self._write_chat_composer_draft(receiver, draft)
+                    return self._exercise_chat_native_typing(
+                        sender, receiver, text=text, label=f"{kind} {direction}",
+                    )
+
+                typing = observe_native_typing(
+                    artifacts=artifacts, sessions=(sender, receiver),
+                    path=f"diagnostics/typing-{kind}-{direction}.json",
+                    exercise=exercise,
+                )
                 self._write_chat_composer_draft(sender, text)
                 journey._wait_for_mobile_write_admission(
                     sender, f"{kind} {direction} native text sender",
@@ -5712,11 +5690,44 @@ return state === 'delivered' || state === 'read' ? state : null;
                     "conversationId": conversation_id, "messageId": message_id,
                     "plaintext": text, "senderUi": sender_ui, "receiverUi": receiver_ui,
                     "senderReceipt": receipt, "harnessSendUsed": False,
+                    "typingObservation": typing, "typingCleared": True,
                     "senderCapture": self._capture_client(artifacts, sender, f"{capture_id}-sender"),
                     "receiverCapture": self._capture_client(artifacts, receiver, f"{capture_id}-receiver"),
                 }
             result[kind] = directions
         return result
+
+    def _exercise_chat_native_typing(
+        self, sender: Any, receiver: Any, *, text: str, label: str,
+    ) -> dict[str, Any]:
+        selector = (
+            '.chat-thread-page:not([hidden], [inert], [hidden] *, [inert] *) '
+            '.chat-thread-header .header-title-stack'
+        )
+        # The reverse sender retains the draft deliberately checked above.
+        # Clear it through its composer, then require idle before arming a
+        # fresh receiver observation. Never attribute that old pulse to input.
+        self._write_chat_composer_draft(sender, "")
+        self._wait_for_value(
+            lambda: receiver.execute_script(DOM_TARGET + """
+const node = uniqueDOMTarget(arguments[0], {action: 'observe'});
+return Boolean(node) && !arguments[1].some(
+  text => (node.textContent || '').includes(text)
+);
+""", selector, ["Typing...", "正在输入..."]) or None,
+            f"{label} receiver typing idle",
+        )
+        return _exercise_typing(
+            write=lambda value: self._write_chat_composer_draft(sender, value),
+            observe=lambda: DOMObservation(
+                receiver, selector, ["Typing...", "正在输入..."], 30.0,
+            ),
+            # _wait_for_value accepts False as a value; typing requires True.
+            wait=lambda read, description: self._wait_for_value(
+                lambda: read() or None, description,
+            ),
+            text=text, direction=label,
+        )
 
     def run_chat_native_media(
         self, *, artifacts: ArtifactSession, sender_session: Any,
@@ -7073,7 +7084,7 @@ return inputs.length === 1 ? true : null;
         key = f"__peersChatComposerDraft{time.time_ns()}"
 
         def start() -> None:
-            started = session.execute_script("""
+            started = session.execute_script(DOM_TARGET + """
 const key = arguments[0], expected = arguments[1];
 const result = {state: 'pending'};
 window[key] = result;
@@ -7088,11 +7099,7 @@ const fail = error => {
   }
 };
 try {
-const visible = node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
-  && getComputedStyle(node).visibility !== 'hidden';
-const input = Array.from(document.querySelectorAll('textarea.message-composer-input')).find(
-  visible
-);
+const input = uniqueDOMTarget('textarea.message-composer-input', {action: 'write', allowScroll: true});
 if (!(input instanceof HTMLTextAreaElement)) { done(null); return true; }
 const setter = Object.getOwnPropertyDescriptor(
   HTMLTextAreaElement.prototype,
@@ -7102,7 +7109,7 @@ if (!setter) { done(null); return true; }
 setter.call(input, expected);
 input.dispatchEvent(new Event('input', { bubbles: true }));
 requestAnimationFrame(() => { try { requestAnimationFrame(() => { try {
-  done(input.isConnected && visible(input) && input.value === expected ? input.value : null);
+  done(domTarget(input, {action: 'write'}) && input.value === expected ? input.value : null);
 } catch (error) { fail(error); } }); } catch (error) { fail(error); } });
 } catch (error) { fail(error); }
 return true;
@@ -7112,12 +7119,10 @@ return true;
 
         def read() -> str | None:
             result = self._mapping(
-                session.execute_script("""
+                session.execute_script(DOM_TARGET + """
 return window[arguments[0]] && (result => {
   if (result.state !== 'done' || typeof result.value !== 'string') return result;
-  const visible = node => !node.closest('[hidden], [inert]') && node.getClientRects().length > 0
-    && getComputedStyle(node).visibility !== 'hidden';
-  const input = Array.from(document.querySelectorAll('textarea.message-composer-input')).find(visible);
+  const input = uniqueDOMTarget('textarea.message-composer-input', {action: 'write'});
   return {...result, value: input instanceof HTMLTextAreaElement && input.isConnected
     ? input.value : null};
 })(window[arguments[0]]);
@@ -7629,7 +7634,7 @@ return {
             session,
             "draft-restore-pending",
         )
-        self._require_drafts(
+        require_retained_drafts(
             self._reliability_snapshot(
                 session.call_action("reliability.snapshot"),
                 "recovery UI reliability snapshot",
@@ -7782,7 +7787,7 @@ return {
             },
         )
         sender_session.call_action("lifecycle.restart")
-        self._require_drafts(
+        require_retained_drafts(
             {
                 "drafts": sender_session.call_action(
                     "reliability.draft.read",
@@ -8116,37 +8121,6 @@ return {
         )
 
     @staticmethod
-    def _require_drafts(
-        snapshot: Mapping[str, Any],
-        expected: tuple[Any, ...],
-    ) -> None:
-        drafts = snapshot.get("drafts")
-        if not isinstance(drafts, list):
-            raise GateError("reliability draft projection is unavailable")
-        expected_rows = {
-            (
-                item.get("kind"),
-                item.get("targetId"),
-                item.get("payloadSha256"),
-            )
-            for item in expected
-            if isinstance(item, Mapping)
-        }
-        actual_rows = {
-            (
-                item.get("kind"),
-                item.get("targetId"),
-                item.get("payloadSha256"),
-            )
-            for item in drafts
-            if isinstance(item, Mapping)
-        }
-        if len(expected_rows) != len(expected) or not expected_rows.issubset(
-            actual_rows
-        ):
-            raise GateError("reliability drafts changed identity")
-
-    @staticmethod
     def _require_command(
         snapshot: Mapping[str, Any],
         command_id: str,
@@ -8459,6 +8433,22 @@ return {
                 directions = native_text.get(kind, {}) if isinstance(native_text, Mapping) else {}
                 for direction in ("forward", "reverse"):
                     text = directions.get(direction, {}) if isinstance(directions, Mapping) else {}
+                    try:
+                        typing = observation_snapshot(text.get("typingObservation"))
+                        typing_passed = (
+                            text.get("typingCleared") is True
+                            and typing["state"] == "cleared"
+                            and typing["visible"] is False
+                            and typing["matchedAtMs"] is not None
+                            and typing["clearedAtMs"] is not None
+                            and typing["samples"] > 0
+                        )
+                    except DriverError:
+                        typing_passed = False
+                    assertions.append({
+                        "name": f"{scenario}:{kind}:{direction}:fresh-visible-typing-start-and-clear",
+                        "passed": typing_passed,
+                    })
                     assertions.append({
                         "name": f"{scenario}:{kind}:{direction}:visible-text-receipt-and-draft",
                         "passed": (

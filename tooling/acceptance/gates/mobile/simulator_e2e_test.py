@@ -1222,6 +1222,7 @@ class SimulatorAppiumCapabilityTests(unittest.TestCase):
                         )
                         self.assertTrue(capabilities["appium:isHeadless"])
                         self.assertTrue(capabilities["appium:ignoreAboutBlankUrl"])
+                        self.assertFalse(capabilities["appium:useNativeCachingStrategy"])
                         self.assertFalse(
                             capabilities["appium:shouldTerminateApp"]
                         )
@@ -1231,6 +1232,7 @@ class SimulatorAppiumCapabilityTests(unittest.TestCase):
                         )
                         self.assertEqual(capabilities["appium:wdaLocalPort"], 8101)
                     else:
+                        self.assertNotIn("appium:useNativeCachingStrategy", capabilities)
                         self.assertEqual(
                             capabilities["appium:appPackage"],
                             "com.peers.touch.mobile",
