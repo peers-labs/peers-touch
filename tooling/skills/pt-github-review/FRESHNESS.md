@@ -2,9 +2,8 @@
 
 status: active
 owner: architecture
-last_verified_at: 2026-12-09
-covered_docs_hash: fb8930505f878981c5e02260f8553b41210ffc4be4f12a4e14f99cbd92b3c8b9
-
+last_verified_at: 2026-12-10
+covered_docs_hash: dea6ea92831b178702e21625a3f03220f3aa721a0e0a6243b1fa57d6432bac87
 
 covered_docs:
   - AGENTS.md
@@ -26,6 +25,22 @@ covered_docs:
   - docs/global/coding-guide/mobile
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
+
+## 2026-12-10 PR5 Documentation Reconciliation
+
+Reconciled the covered documentation from master `6a4d4799` and PR5
+`12a738a27`. Master's Agent directory, Search navigation, external-service
+registry, plugin Journey and Linux mirror contracts remain intact. PR5 adds
+shared DOM target qualification, receiver-frame observation, interrupted
+console recovery and the Desktop layout microtask correction. These additions
+retain the original business, Native input, process and cleanup owners.
+Existing review rules already require their source and observation boundaries.
+The fingerprint records the 131 covered files in the combined tree; it does
+not establish current-source product Acceptance.
+
+Historical parent fingerprints: master
+`cd98437bf47ce1fe14da62ca20aa775e207ea252a13faec61f310235b9bda8c5`;
+PR5 `fb8930505f878981c5e02260f8553b41210ffc4be4f12a4e14f99cbd92b3c8b9`.
 
 ## 2026-12-09 Native Observation and Interrupted Console Recovery
 
@@ -87,7 +102,6 @@ and `3d8afd80f2dd28a7ac8ba09c9b6dc235fb3dda119a36ae303598d5d786aa25ff`.
 The current rule review retains exact source/range identity, Runner-owned scope,
 original assertions, native qualification and checkpoint/delivery separation.
 No weaker review rule or additional admission path is introduced.
-
 
 ## 2026-12-05 Station Projection and Operation Target Review
 
@@ -152,7 +166,6 @@ Existing review rules already require these source, ownership and proof
 boundaries. No new Skill rule, fixture or knowledge entry is needed for this
 metadata refresh; original regressions and the same Native Journey remain
 required. The reviewed hash records rule freshness, not CLI product completion.
-
 
 ## 2026-12-03 Acceptance Entry and Scope Review
 
