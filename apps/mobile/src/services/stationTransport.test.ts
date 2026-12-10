@@ -88,7 +88,7 @@ describe('Rust-owned Station transport bridge', () => {
     expect(JSON.stringify(ports.invoke.mock.calls[0])).not.toMatch(
       /Authorization|Bearer|accessToken|refreshToken|stationOrigin|https?:\/\//,
     );
-    expect(ports.readAdmission).toHaveBeenCalledOnce();
+    expect(ports.readAdmission).toHaveBeenCalledTimes(2);
     expect(ports.writeAdmission).not.toHaveBeenCalled();
   });
 
@@ -134,7 +134,7 @@ describe('Rust-owned Station transport bridge', () => {
     });
 
     expect(ports.writeAdmission).toHaveBeenCalledOnce();
-    expect(ports.readAdmission).not.toHaveBeenCalled();
+    expect(ports.readAdmission).toHaveBeenCalledOnce();
   });
 
   it('rejects a stale Web scope before invoking Rust', async () => {
@@ -154,6 +154,15 @@ describe('Rust-owned Station transport bridge', () => {
       controller.signal,
     )).rejects.toMatchObject({ name: 'AbortError' });
     expect(ports.invoke).not.toHaveBeenCalled();
+  });
+
+  it('rejects late results after an account leaves and returns with a new generation', async () => {
+    let resolve!: (value: unknown) => void;
+    ports.invoke.mockImplementation(() => new Promise((complete) => { resolve = complete; }));
+    const request = executeStationOperation(session, { operationId: 'actor_profile_get' });
+    ports.active.lifecycleGeneration = 2;
+    resolve({ status: 200, contentType: 'application/json', bodyBytes: [] });
+    await expect(request).rejects.toThrow('mobile.stationTransport.sessionScopeMismatch');
   });
 
   it('cancels an in-flight native request when the AbortSignal fires', async () => {

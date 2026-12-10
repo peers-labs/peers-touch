@@ -359,6 +359,42 @@ class NativeDocumentWindowTests(unittest.TestCase):
         adapter.close_window("72")
         self.assertEqual(adapter._run.call_args.args[0], ("wmctrl", "-ic", "72"))
 
+    def test_remote_minimize_operation_uses_adapter_dispatch(self):
+        from tooling.acceptance.drivers.native.runtime import RemoteNativeDesktopAdapter
+
+        cell = Mock()
+        adapter = RemoteNativeDesktopAdapter(cell, "linux")
+
+        adapter.minimize_window("72")
+
+        cell.execute_adapter.assert_called_once_with(
+            "minimize_window", {"windowId": "72"},
+        )
+
+    def test_linux_minimize_uses_xdotool(self):
+        from tooling.acceptance.drivers.native.linux_x11 import LinuxX11NativeDesktopAdapter
+
+        adapter = LinuxX11NativeDesktopAdapter(":99")
+        adapter._checked_window_id = Mock(return_value="72")
+        adapter._run = Mock()
+
+        adapter.minimize_window("0x48")
+
+        self.assertEqual(
+            adapter._run.call_args.args[0],
+            ("xdotool", "windowminimize", "72"),
+        )
+
+    def test_linux_active_window_treats_zero_sentinel_as_absent(self):
+        from tooling.acceptance.drivers.native.linux_x11 import LinuxX11NativeDesktopAdapter
+
+        adapter = LinuxX11NativeDesktopAdapter(":99")
+        display = Mock()
+        property_value = SimpleNamespace(value=[0])
+        adapter._property = Mock(return_value=property_value)
+
+        self.assertIsNone(adapter._active_window(display))
+
     def test_linux_document_copy_clears_previous_clipboard(self):
         from tooling.acceptance.drivers.native.linux_x11 import LinuxX11NativeDesktopAdapter
 

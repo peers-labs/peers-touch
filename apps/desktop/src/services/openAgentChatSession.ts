@@ -2,6 +2,26 @@ import { api, type Agent } from './desktop_api';
 import { useAgentStore } from '../store/agent';
 import { useAgentTopicStore, type AgentTopic } from '../store/agentTopics';
 import { useChatStore } from '../store/chat';
+import { useSessionStore } from '../store/session';
+import { eventBus, EVENT } from '../kernel/events';
+
+/** Open an exact existing source conversation; a hint cannot create or substitute one. */
+export async function openExistingAgentConversation(agentId: string, conversationId: string): Promise<void> {
+  const source = useSessionStore.getState();
+  const current = () => useSessionStore.getState().sessionEpoch === source.sessionEpoch
+    && useSessionStore.getState().stationPeerId === source.stationPeerId
+    && useSessionStore.getState().currentUser?.actorPtid === source.currentUser?.actorPtid;
+  const agent = useAgentStore.getState().agents.find(row => row.id === agentId);
+  if (!agent) throw new Error('agent.errors.agentUnavailable');
+  const topics = await useAgentTopicStore.getState().loadTopicsForAgent(agent.id, 'open-existing-conversation');
+  if (!current()) return;
+  const topic = topics.find(row => row.key === conversationId);
+  if (!topic) throw new Error('agent.errors.conversationNotFound');
+  useAgentStore.getState().setAgentSurface(agent.name, 'chat');
+  useAgentStore.getState().setSelectedAgent(agent.name);
+  await useChatStore.getState().selectSession(topic.key, topic);
+  if (current()) eventBus.publish(EVENT.NAVIGATION_REQUESTED, { resource: 'sessions' });
+}
 
 export interface OpenAgentChatSessionOptions {
   forceNew?: boolean;

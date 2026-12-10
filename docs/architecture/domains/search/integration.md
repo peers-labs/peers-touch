@@ -19,7 +19,13 @@ D04–D06 源码接线：Shell singleton overlay 消费生成 query/source/cover
 
 **Social**：原域提供公开帖/评论、受众/治理与 discoverability；私密正文在 Secure Content 允许边界处理，comment/read 必须考虑父帖。现有 feed/detail read 不能直接当作完整全文索引接口。
 
-**Agent**：现有 Desktop topic 扫描与 Station `session_search` 是输入资产。应由 Agent Owner提供 actor-authorized message/topic provider，带真实 coverage、分页和稳定 anchor，替代前端无界扇出。当前 agent ID 工具查询不能未经 ownership 审核直接暴露全局用户入口。
+**Agent**：原 Conversation Owner 的 `SearchHistory` 查询当前 Actor 可访问的
+Agent 定义、其非删除 Conversation（含归档）和原 user/assistant messages。
+Desktop `station.agent` contributor 使用既有 pinned Station transport，
+query / whole-batch hydrate / resolve 均回同一 Owner，不使用本地 topic 扫描
+或缺少 Actor 过滤的旧 `session_search`。原 message ID、内容 revision 和 seq
+组成打开定位；原宿主 allowlist 负责打开接线。Mobile 独立 typed Agent 查询
+消费相同原 Owner。接线源码检查与原生打开、返回、撤权证明分开记录。
 
 Agent inference 复用当前 provider/runtime owner；completion、embedding、rerank 分别证明可调用与实际边界。Search 不增加第二套凭据/模型目录；已有 `KnowledgeClientResourceRef` 和 capability/readiness 用于资源身份与设备能力，不能直接当作全文检索已就绪。strict device-private 内容不进入 Station 模型；缺端侧 inference 时保留本机检索。
 

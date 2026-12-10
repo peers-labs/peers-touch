@@ -33,7 +33,7 @@ export type TrustReason = 'self' | 'following' | 'mutual' | 'circle' | 'public';
 
 // Confirmed navigation: messages / moments / me, with chats and contacts as
 // top-level segments inside messages. Search filters the selected pane.
-export type TabId = 'chats' | 'moments' | 'settings';
+export type TabId = 'chats' | 'moments' | 'agent' | 'settings';
 export type ChatPane = 'chats' | 'contacts';
 export type MediaKind = 'audio' | 'video';
 
@@ -44,6 +44,7 @@ export type ContactTarget = { kind: 'person' | 'group'; id: string };
 export type Route =
   | { tab: 'chats'; conversationId?: string; contactDetail?: ContactTarget; findPeople?: boolean }
   | { tab: 'moments' }
+  | { tab: 'agent' }
   | { tab: 'settings'; setting?: 'credentials' | 'station' | 'about' };
 
 export interface MemberTile {
@@ -283,6 +284,18 @@ export function messagesFor(state: AppState, id: string) {
     They seed data/state only — the rendered UI is always MobileApp, never a
     second harness skin. */
 export type ProductScenario =
+  | 'agent-tool-view'
+  | 'agent-tool-view-loading'
+  | 'agent-reminder-loading' | 'agent-reminder-empty' | 'agent-reminder-error'
+  | 'agent-reminder-page' | 'agent-reminder-detail-loading' | 'agent-reminder-detail-error'
+  | 'agent-search-loading' | 'agent-search-page' | 'agent-search-error'
+  | 'agent-search-process' | 'agent-search-request' | 'agent-search-legacy'
+  | 'agent' | 'agent-empty' | 'agent-approval' | 'agent-expired' | 'agent-clarification'
+  | 'agent-offline' | 'agent-model-missing' | 'agent-upload-error' | 'agent-material-unknown' | 'agent-artifact-native' | 'agent-profile-conflict'
+  | 'agent-long-content' | 'agent-command-unknown' | 'agent-directory' | 'agent-scope-denied'
+  | 'agent-material-snapshot' | 'agent-material-revoked'
+  | 'agent-desktop-approval' | 'agent-desktop-offline' | 'agent-desktop-reconnect'
+  | 'agent-desktop-readonly' | 'agent-desktop-result' | 'agent-desktop-local-file'
   | 'default'
   | 'journey'
   | 'station-offline'
@@ -411,7 +424,7 @@ export function createInitialState(scenario: ProductScenario = 'default'): AppSt
   const long = scenario === 'long-lists' ? makeLongLists() : null;
   const injectedAccess = scenarioAccess(scenario);
   const state: AppState = {
-    route: { tab: scenario === 'me-cover' ? 'settings' : 'chats' },
+    route: { tab: scenario.startsWith('agent') ? 'agent' : scenario === 'me-cover' ? 'settings' : 'chats' },
     chatPane: 'chats',
     chatsSheet: 'none',
     composerOpen: false,

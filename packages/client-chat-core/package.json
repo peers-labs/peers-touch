@@ -6,6 +6,7 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./agent-task-placement": "./src/agentTaskPlacement.ts",
     "./original-artifact": "./src/originalArtifact.ts",
     "./original-html-preview": "./src/originalHtmlPreview.ts",
     "./src/attachmentPreview.css": "./src/attachmentPreview.css",

@@ -6,16 +6,13 @@ import { useMemo, type ReactNode } from 'react';
 import type { ChatMessage } from '../../store/chat';
 import { useChatStore } from '../../store/chat';
 import { nativeCaptureKey, useChatArtifactStore } from '../../store/chatArtifacts';
-import type { OrderedTurnReadingRow, TurnReadingRecord } from '../../store/streaming/orderedTurnReading';
-import { splitTurnReading } from '../../store/streaming/orderedTurnReading';
+import { splitTurnReading, type OrderedTurnReadingRow, type TurnReadingRecord } from '@peers-touch/client-chat-core';
 import { AgentMarkdown as Markdown } from './AgentMarkdown';
 import { NativeActivityRecordSurface } from '@peers-touch/ui-composite/agent';
-import { TurnArtifactBar } from './TurnArtifactBar';
-
 import { ToolCallsBlock } from './ToolCallCard';
 import { TurnAttribution } from './TurnAttribution';
 import { TurnPresentation } from './TurnPresentation';
-import { openTurnArtifact, turnArtifactHref } from './TurnArtifactBar';
+import { TurnArtifactBar, openTurnArtifact, turnArtifactHref } from './TurnArtifactBar';
 import { turnFileReferences } from './turnFileReferences';
 import { openToolFileLocation } from '../../services/workbenchLocations';
 import { formatTurnDuration } from './turnDuration';
@@ -41,6 +38,11 @@ export function TurnOrderedReading({
   const projections = useSyncExternalStore(toolRuntime.subscribe, () => toolRuntime.getSnapshot(), () => toolRuntime.getSnapshot());
   const { process, answer } = splitTurnReading(legacy ? [] : record?.rows ?? []);
   const conversationId = useChatStore((state) => state.currentSessionKey);
+  const navigation = useChatStore((state) => state.messageNavigation);
+  const revealProcessKey = navigation && navigation.conversationId === conversationId
+    && navigation.turnId === message.turnId
+    && process.some(row => row.kind === 'text' && row.messageId === navigation.messageId)
+    ? navigation.requestId : undefined;
   const conversationArtifacts = useChatArtifactStore((state) =>
     message.turnId ? state.byConversationId[conversationId] ?? EMPTY_ARTIFACTS : EMPTY_ARTIFACTS);
   const tools = useMemo(() => (message.toolCalls ?? []).map(tool =>
@@ -93,6 +95,7 @@ export function TurnOrderedReading({
     <TurnPresentation recordLabel={t('chat.turnRecord.label')}
       duration={formatTurnDuration(t, durationSeconds)}
       turnId={message.turnId} phase={phase} attemptId={record?.attemptId}
+      revealProcessKey={revealProcessKey}
       process={hasProcess ? <>
       {processDetails}
       {legacy && tools.length > 0 && <ToolCallsBlock
@@ -106,12 +109,13 @@ export function TurnOrderedReading({
             data-pt-agent-ordered-reading-sequence={row.sequence}
             data-pt-agent-ordered-reading-last-sequence={row.lastSequence}
             data-pt-agent-ordered-reading-call={row.kind === 'tool_call' || row.kind === 'tool_result' ? row.callId : undefined}
+            data-pt-agent-message-anchor={row.kind === 'text' ? row.messageId : undefined}
+            tabIndex={row.kind === 'text' && row.messageId ? -1 : undefined}
           >
             {row.kind === 'text' ? (
               markdown(row.text)
             ) : row.kind === 'external_activity' ? (
               <NativeActivityRow row={row} turnId={message.turnId} terminal={!!record?.terminal} />
-
             ) : row.kind === 'tool_call' ? (
               <ToolCallsBlock
                 toolCalls={tools.filter((tool) => tool.id === row.callId && !actionable.some(item => item.id === tool.id))}
@@ -131,8 +135,12 @@ export function TurnOrderedReading({
       intervention={actionable.length ? <ToolCallsBlock toolCalls={actionable}
         messageId={message.id} turnId={message.turnId} onRequestAgain={onRequestAgain}
         motionActive={motionActive} /> : undefined}>
-      {legacy ? message.content && markdown(message.content) : answer && <div
+      {legacy ? message.content && <div
+        data-pt-agent-message-anchor={message.contentMessageId ?? message.id} tabIndex={-1}
+      >{markdown(message.content)}</div> : answer && <div
         data-pt-agent-ordered-reading-answer
+        data-pt-agent-message-anchor={answer.messageId}
+        tabIndex={answer.messageId ? -1 : undefined}
         data-pt-agent-ordered-reading-kind="text"
         data-pt-agent-ordered-reading-sequence={answer.sequence}
         data-pt-agent-ordered-reading-last-sequence={answer.lastSequence}

@@ -13,15 +13,23 @@ const fixture = vi.hoisted(() => ({
   scrolling: false,
   scroll: null as HTMLDivElement | null,
   totalSize: 600,
+  navigation: undefined as undefined | {
+    conversationId: string; messageId: string; turnId?: string; requestId: string; sessionEpoch: number;
+  },
+  anchor: null as string | null,
 }));
+vi.mock('../store/session', () => ({ useSessionStore: (select: (state: unknown) => unknown) => select({ sessionEpoch: 1 }) }));
 vi.mock('../store/chat', () => ({
   useChatStore: (select: (state: unknown) => unknown) => select({
     messages: fixture.messages, isStreaming: false,
+    messageNavigation: fixture.navigation, currentSessionKey: 'topic',
     appendComposer: () => undefined, sendMessage: () => undefined,
   }),
 }));
 vi.mock('./MessageBubble', () => ({
-  MessageBubble: ({ message }: { message: { content: string } }) => <p>{message.content}</p>,
+  MessageBubble: ({ message }: { message: { content: string } }) => <p>
+    {fixture.anchor ? <span data-pt-agent-message-anchor={fixture.anchor} tabIndex={-1}>{message.content}</span> : message.content}
+  </p>,
 }));
 vi.mock('./chat/FollowUpChips', () => ({ FollowUpChips: () => null }));
 vi.mock('@peers-touch/ui', () => ({
@@ -45,6 +53,10 @@ vi.mock('@tanstack/react-virtual', () => {
       fixture.scroll!.scrollTop = 200;
       fixture.rows = [1];
     },
+    scrollToOffset: (offset: number) => {
+      fixture.scrolling = fixture.scroll!.scrollTop !== offset;
+      fixture.scroll!.scrollTop = offset;
+    },
   };
   return { useVirtualizer: () => virtualizer };
 });
@@ -62,6 +74,12 @@ beforeEach(() => {
   fixture.rows = [0];
   fixture.scrolling = false;
   fixture.totalSize = 600;
+  fixture.navigation = undefined;
+  fixture.anchor = null;
+  fixture.messages = [
+    { id: 'first', role: 'user', content: 'First request', timestamp: 1 },
+    { id: 'destination', role: 'user', content: 'Original destination', timestamp: 2 },
+  ];
   scroll = document.createElement('div');
   let scrollPosition = 0;
   Object.defineProperties(scroll, {
@@ -169,6 +187,38 @@ afterEach(() => {
   origin.remove();
 });
 describe('original message locator focus', () => {
+  it('waits for the exact process ID instead of focusing the folded bubble', () => {
+    Object.assign(fixture.messages[1], { role: 'assistant', turnId: 'original-turn' });
+    fixture.navigation = {
+      conversationId: 'topic', messageId: 'original-process', turnId: 'original-turn',
+      requestId: 'original-open', sessionEpoch: 1,
+    };
+    paint();
+    fixture.scrolling = false;
+    paint();
+    expect(document.activeElement).toBe(origin);
+    fixture.anchor = 'original-process';
+    paint();
+    const exact = scroll.querySelector<HTMLElement>('[data-pt-agent-message-anchor]')!;
+    exact.getClientRects = () => [{ top: 24, left: 0, width: 100, height: 40 }] as unknown as DOMRectList;
+    exact.getBoundingClientRect = () => ({ top: 24 }) as DOMRect;
+    paint();
+    expect(scroll.scrollTop).toBe(224);
+    expect(document.activeElement).toBe(origin);
+    fixture.scrolling = false;
+    paint();
+    expect(document.activeElement).toBe(exact);
+  });
+
+  it('rejects a former-account navigation request', () => {
+    fixture.navigation = {
+      conversationId: 'topic', messageId: 'destination', requestId: 'old-open', sessionEpoch: 0,
+    };
+    paint();
+    expect(document.activeElement).toBe(origin);
+    expect(scroll.querySelector('[data-pt-agent-locator-target]')).toBeNull();
+  });
+
   it('keeps search focus through measured and repeated navigation when requested', () => {
     act(() => navigation.current!.locateMessage('destination', { focus: false }));
     fixture.rows = [];

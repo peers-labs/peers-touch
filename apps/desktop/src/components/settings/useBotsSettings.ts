@@ -24,7 +24,6 @@ export function useBotsSettings() {
   const agents = useSettingsStore(s => s.agents);
   const [state, setState] = useState(() => ({ epoch, model: initialModel(), avatarPath: '',
     readAfterChange: false }));
-
   const mounted = useRef(false);
   const revision = useRef(0);
   const command = useRef(false);
@@ -45,7 +44,6 @@ export function useBotsSettings() {
       if (!current(observed) || request !== revision.current) return;
       setState(s => ({
         ...s, readAfterChange: false, model: { ...s.model, bots: response.bots ?? [], loading: false, error: null,
-
           bindingBot: reloadBinding && s.model.bindingBot
             ? response.bots?.find(b => b.botPtid === s.model.bindingBot?.botPtid) ?? null : s.model.bindingBot,
           bindingError: reloadBinding ? null : s.model.bindingError },
@@ -57,12 +55,10 @@ export function useBotsSettings() {
     }
   }, [current, patch]);
 
-
   useEffect(() => {
     mounted.current = true;
     command.current = false;
     setState({ epoch, model: initialModel(), avatarPath: '', readAfterChange: false });
-
     void load();
     return () => { mounted.current = false; revision.current++; };
   }, [epoch, load]);
@@ -71,7 +67,6 @@ export function useBotsSettings() {
     error: state.model.error ? `${state.readAfterChange
       ? t('settings.bots.savedListReadFailed') : t('settings.bots.loadFailed')} ${state.model.error}` : null,
   } : { ...initialModel(), agents: [], scopeKey: epoch };
-
   const avatarPath = state.epoch === epoch ? state.avatarPath : '';
 
   const loadAgents = async () => {
@@ -172,7 +167,6 @@ export function useBotsSettings() {
           if (current(observed)) {
             await useSocialChatStore.getState().loadPeerProfile(bot.botPtid, true);
             if (current(observed)) notifySuccess(i18n.t('settings.bots.avatarUpdated', { ns: 'settings' }));
-
           }
         }).catch(() => {});
       case 'bind-open':

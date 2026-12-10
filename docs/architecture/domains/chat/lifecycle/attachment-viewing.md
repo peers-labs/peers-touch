@@ -10,6 +10,18 @@ conversations. Governs CHAT-J03, CHAT-J06 and CCU-J04.
 
 ## Product contract
 
+### Authenticated original file handoff
+
+`messaging-native-filesystem::AttachmentFileAccess` uses one locked
+`stage_handoff` implementation for allocation, private modes, capacity and
+expiry cleanup. Chat's `stage_copy` retains original grant checks.
+Other authenticated native resource owners use `stage_original_copy` with
+the original length and SHA-256; this creates no Chat grant, message or second
+resource store. Both paths keep the existing 32-copy and 24-hour limits.
+`discard_copy` can remove only the owned handoff directory. Completed external
+handoffs retain the copy for asynchronous recipient reads; cancellation,
+failure and ordinary saved copies dispose it.
+
 An attachment card identifies the original filename, file type, size and current
 transfer state. Selecting it immediately opens a file detail surface. A remote
 file begins a resumable download; the surface displays progress, cancel, retry

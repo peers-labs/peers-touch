@@ -38,6 +38,9 @@ func (s *AgentService) previewAgentDeletionTx(ctx context.Context, tx *gorm.DB, 
 	if err != nil {
 		return nil, err
 	}
+	if err := rejectBuiltinDeletion(agent); err != nil {
+		return nil, err
+	}
 	result := &model.PreviewAgentDeletionResponse{AgentId: agent.ID}
 	result.Removed = append(result.Removed, &model.AgentDeletionImpact{
 		Kind: "agent", Id: agent.ID, Name: agent.Name, Revision: uint64(agent.Version),

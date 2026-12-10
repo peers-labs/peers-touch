@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Provider plugin install and loading flow",
+    "subtitle": "The package passes manifest and archive safety checks, then a ledger row and a candidate process undergo strict Describe validation; it becomes usable only after the transaction switch and registration; Station restart reconciles from the ledger.",
+    "locale": "en",
+    "output": "provider-plugin-loading.en.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [1180, 1160]
+  },
+  "participants": [
+    { "id": "admin", "type": "frontend", "label": "Admin", "sublabel": "Dashboard browser" },
+    { "id": "api", "type": "security", "label": "Admin API", "sublabel": "Auth · upload boundary" },
+    { "id": "manager", "type": "backend", "label": "Plugin Manager", "sublabel": "Manager · state machine" },
+    { "id": "store", "type": "database", "label": "Package Store", "sublabel": "Lint · extract · version" },
+    { "id": "ledger", "type": "database", "label": "Install Ledger RDS", "sublabel": "State · CAS · indexes" },
+    { "id": "plugin", "type": "backend", "label": "Plugin Process", "sublabel": "candidate → resident · stdio" },
+    { "id": "registry", "type": "backend", "label": "Registry/Catalog", "sublabel": "Validation · projection" }
+  ],
+  "segments": [
+    { "from": 150, "to": 330, "label": "1 Upload & package checks" },
+    { "from": 340, "to": 610, "label": "2 Ledger & handshake probe" },
+    { "from": 620, "to": 890, "label": "3 Transaction switch & register" },
+    { "from": 900, "to": 1045, "label": "4 Restart reconciliation" }
+  ],
+  "messages": [
+    { "id": "m1-upload", "from": "admin", "to": "api", "y": 180, "label": "Upload provider-plugin.zip (multipart ≤200MiB) and activate", "variant": "emphasis" },
+    { "id": "m2-auth-job", "from": "api", "to": "manager", "y": 224, "label": "super/admin check passes; create install job (poll jobId)", "variant": "security" },
+    { "id": "m3-extract", "from": "manager", "to": "store", "y": 268, "label": "Safe extract + manifest Lint (quotas / zip-slip / capability allowlist)", "variant": "emphasis" },
+    { "id": "m4-stored", "from": "store", "to": "manager", "y": 312, "label": "Immutable version dir + sha256; failure fails the job, no live version", "variant": "return" },
+    { "id": "m5-ledger-probing", "from": "manager", "to": "ledger", "y": 372, "label": "Write install row staged → probing (one probing per id)", "variant": "emphasis" },
+    { "id": "m6-row", "from": "ledger", "to": "manager", "y": 416, "label": "Ledger row (plugin_id, version, kind)", "variant": "return" },
+    { "id": "m7-spawn", "from": "manager", "to": "plugin", "y": 460, "label": "spawn candidate (private HOME · scrubbed env) + initialize", "variant": "security" },
+    { "id": "m8-init", "from": "plugin", "to": "manager", "y": 504, "label": "Protocol negotiation (Provider Protocol 1)", "variant": "return" },
+    { "id": "m9-describe", "from": "manager", "to": "plugin", "y": 548, "label": "provider.describe: plugin_id / version / capabilities", "variant": "emphasis" },
+    { "id": "m10-descriptor", "from": "plugin", "to": "manager", "y": 592, "label": "DescribeResponse; SDK ValidateDescriptor + identity match", "variant": "return" },
+    { "id": "m11-tx-switch", "from": "manager", "to": "ledger", "y": 652, "label": "Switch txn: old live active→disabled; new probing→active", "variant": "emphasis" },
+    { "id": "m12-committed", "from": "ledger", "to": "manager", "y": 696, "label": "Commit (partial unique indexes guarantee one live generation)", "variant": "return" },
+    { "id": "m13-register", "from": "manager", "to": "registry", "y": 740, "label": "remove old projection → register plugin:<id> + Catalog (model/runtime)", "variant": "emphasis" },
+    { "id": "m14-registered", "from": "registry", "to": "manager", "y": 784, "label": "Registered; on failure roll back ledger and re-register old handle", "variant": "return" },
+    { "id": "m15-job-active", "from": "manager", "to": "api", "y": 828, "label": "Job active + version/capability projection", "variant": "return" },
+    { "id": "m16-admin-sees", "from": "api", "to": "admin", "y": 872, "label": "Plugin listed; connect, discover, select", "variant": "return" },
+    { "id": "m17-reconcile-read", "from": "manager", "to": "ledger", "y": 932, "label": "Station boot Reconcile: read active/degraded rows", "variant": "dashed" },
+    { "id": "m18-reconcile-rows", "from": "ledger", "to": "manager", "y": 976, "label": "Restore packages/versions; stale staged/probing → interrupted", "variant": "return" },
+    { "id": "m19-respawn", "from": "manager", "to": "plugin", "y": 1020, "label": "Re-spawn + handshake + register; bad rows isolated, Agent start unblocked", "variant": "security" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Validate at load time",
+      "items": [
+        "Manifest and Describe are checked twice; unknown capabilities/fields or an id/version mismatch fail closed before activation.",
+        "The stale 2026-12-08 LLMBox binary (prepare_backend/backendProtocols drift) is rejected at this step."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Atomic switch and rollback",
+      "items": [
+        "One transaction with a fixed statement order plus two partial unique indexes; the old process stays alive during registry swap for in-flight calls and rollback.",
+        "A registration failure restores the previous version; uninstall stops and joins the process before deleting ledger and package."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Self-healing restart and supervision",
+      "items": [
+        "The ledger is the install truth; Station restart reconciles row by row and isolates a single bad row as failed(category).",
+        "An unexpected exit moves to degraded with 1/2/4/8/16s backoff, at most 5 restarts per 10 minutes; the projection is removed only after budget exhaustion."
+      ]
+    }
+  ]
+}

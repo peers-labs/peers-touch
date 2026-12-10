@@ -15,14 +15,18 @@ import (
 var defaultCatalogYAML []byte
 
 type CatalogModel struct {
-	ID                       string   `yaml:"id"`
-	DisplayName              string   `yaml:"display_name"`
-	Description              string   `yaml:"description"`
-	Type                     string   `yaml:"type"`
-	Enabled                  bool     `yaml:"enabled"`
-	ContextWindow            int      `yaml:"context_window"`
-	ThinkingControl          string   `yaml:"thinking_control"`
-	Capabilities             []string `yaml:"capabilities"`
+	ID              string `yaml:"id"`
+	DisplayName     string `yaml:"display_name"`
+	Description     string `yaml:"description"`
+	Type            string `yaml:"type"`
+	Enabled         bool   `yaml:"enabled"`
+	ContextWindow   int    `yaml:"context_window"`
+	ThinkingControl string `yaml:"thinking_control"`
+	// Capabilities is the dynamic capability projection carried by adapter,
+	// provider-plugin and native-directory models. The embedded YAML no longer
+	// authors static per-model capability lists; the normalized snapshot and
+	// database overrides are the builtin authority.
+	Capabilities             []string `yaml:"-"`
 	Protocols                []string `yaml:"protocols"`
 	DefaultReasoningLevel    string   `yaml:"default_reasoning_level"`
 	SupportedReasoningLevels []string `yaml:"supported_reasoning_levels"`

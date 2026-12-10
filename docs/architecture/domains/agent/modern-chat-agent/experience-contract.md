@@ -265,7 +265,8 @@ intent.
    and epoch.
 6. Resume failure is terminal for that Turn and shows `Confirm reset`; it does
    not silently start a new session.
-7. Reset or workspace change requires explicit destructive confirmation.
+7. Reset requires explicit destructive confirmation. A different execution
+   space starts a new Conversation; it does not change this Conversation.
 8. Confirmed reset cleans the old session/home, increments the epoch, and lets
    the next Turn create a fresh session. Failed cleanup remains visible and
    blocks new execution until retry succeeds.

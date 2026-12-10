@@ -42,7 +42,7 @@ describe('social realtime stream', () => {
     vi.clearAllMocks();
   });
 
-  it('resumes the single Station stream from the runtime-owned cursor', async () => {
+  it('resumes the social slot from its own runtime cursor', async () => {
     const onConnected = vi.fn();
     const onEvent = vi.fn();
 
@@ -59,6 +59,7 @@ describe('social realtime stream', () => {
     ports.listener?.({
       payload: {
         streamId: 7,
+        purpose: 'social',
         kind: 'connected',
         chunkBytes: [],
       },
@@ -66,6 +67,7 @@ describe('social realtime stream', () => {
     ports.listener?.({
       payload: {
         streamId: 7,
+        purpose: 'social',
         kind: 'chunk',
         chunkBytes: Array.from(new TextEncoder().encode(
           'id: event-43\nevent: presence.updated\ndata: {"ptid":"ptid:bob"}\n\n',
@@ -75,6 +77,7 @@ describe('social realtime stream', () => {
     ports.listener?.({
       payload: {
         streamId: 7,
+        purpose: 'social',
         kind: 'closed',
         chunkBytes: [],
       },

@@ -119,17 +119,22 @@ pub struct NativeNotificationInput {
     body: String,
     /// Conversation ULID to open on tap.
     session_ulid: Option<String>,
-    /// In-app navigation target, restricted to the `chat/` route family.
+    /// In-app navigation target, restricted to owned conversation route families.
     target: Option<String>,
     /// Notification-center thread identifier for grouping / collapse.
     group_key: Option<String>,
     play_sound: Option<bool>,
+    /// A due-time intent can restore an already running window.
+    activate_window: Option<bool>,
 }
 
 /// Show one native user notification after the UI has already applied focus /
 /// mute / collapse gating. Tapping it emits a `desktop:notification-tap`.
 #[tauri::command]
-pub fn native_notification_show(input: NativeNotificationInput) -> AppResult<StubPayload> {
+pub fn native_notification_show(
+    app: tauri::AppHandle,
+    input: NativeNotificationInput,
+) -> AppResult<StubPayload> {
     let notification_id = input.notification_id.trim();
     let title = input.title.trim();
     if notification_id.is_empty() {
@@ -157,10 +162,14 @@ pub fn native_notification_show(input: NativeNotificationInput) -> AppResult<Stu
         if !is_safe_in_app_target(target) {
             return AppResult::fail(
                 ErrorCode::InvalidArgument,
-                "notification target must be an in-app chat route",
+                "notification target must be an in-app conversation route",
                 Some(json!({ "target": target })),
             );
         }
+    }
+
+    if input.activate_window.unwrap_or(false) {
+        crate::application::tray::restore_main_window(&app);
     }
 
     let route = NativeNotificationRoute {
@@ -173,7 +182,7 @@ pub fn native_notification_show(input: NativeNotificationInput) -> AppResult<Stu
         play_sound: input.play_sound.unwrap_or(false),
     };
 
-    if let Err(error) = native_surface::post_notification(route) {
+    if let Err(error) = native_surface::post_notification(&app, route) {
         tracing::warn!(error = %error, "native notification delivery unavailable");
         return AppResult::fail(
             ErrorCode::InternalError,
@@ -197,14 +206,21 @@ pub fn native_notification_show(input: NativeNotificationInput) -> AppResult<Stu
 /// admitted. This still rejects schemes (`:`), path traversal (`.`/`/`),
 /// queries (`?`/`#`), spaces, and control bytes.
 fn is_safe_in_app_target(target: &str) -> bool {
-    let Some(rest) = target.strip_prefix("chat/") else {
-        return false;
-    };
-    let len = rest.len();
-    (1..=64).contains(&len)
-        && rest
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    fn segment(rest: &str) -> bool {
+        (1..=64).contains(&rest.len())
+            && rest
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    }
+    if let Some(rest) = target.strip_prefix("chat/") {
+        return segment(rest);
+    }
+    if let Some(rest) = target.strip_prefix("agent/") {
+        if let Some((agent, conversation)) = rest.split_once('/') {
+            return segment(agent) && segment(conversation);
+        }
+    }
+    false
 }
 
 fn clean_optional(value: Option<String>) -> Option<String> {
@@ -228,6 +244,7 @@ mod tests {
     #[test]
     fn accepts_in_app_chat_route() {
         assert!(is_safe_in_app_target("chat/01J61Z9Q0G8T9M0E9Y4W5KDP7H"));
+        assert!(is_safe_in_app_target("agent/agent-1/conversation-1"));
     }
 
     #[test]
@@ -255,5 +272,8 @@ mod tests {
         assert!(!is_safe_in_app_target("chat/a?x=1"));
         assert!(!is_safe_in_app_target("chat/"));
         assert!(!is_safe_in_app_target("other/abc"));
+        assert!(!is_safe_in_app_target("agent/a/b/c"));
+        assert!(!is_safe_in_app_target("agent/a/../b"));
+        assert!(!is_safe_in_app_target("agent//b"));
     }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import {
   Button,
@@ -31,6 +31,11 @@ import {
 import { useTranslation } from 'react-i18next';
 import { AgentIconTile } from './agent/AgentIconTile';
 import { notifyError, notifySuccess } from '../ui/feedback';
+import { resolvePinnedClientCapabilitySessionId } from '../runtimes/agentCapabilityRuntime';
+import { ScheduledWakeDetails } from './ScheduledWakeDetails';
+import { scheduledTimeLabel } from '../services/scheduledWakePresentation';
+import { scheduledWakeCopy } from '@peers-touch/ui-composite/scheduled-wake';
+import { useSessionStore } from '../store/session';
 
 
 function parseCronFields(expr: string) {
@@ -279,8 +284,11 @@ interface CronDraft {
 }
 
 export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDrawerProps) {
-  const { t } = useTranslation('cron');
+  const { t, i18n } = useTranslation('cron');
   const form = useFormController<CronDraft>();
+  const draft = useSyncExternalStore(form.subscribe, form.getSnapshot).values;
+  const generation = useRef(0);
+  const createCommand = useRef({ payload: '', key: '' });
   const [saving, setSaving] = useState(false);
   const [aiParsing, setAiParsing] = useState(false);
   const [aiInput, setAiInput] = useState('');
@@ -299,15 +307,20 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
   const modelValue = parseModelOverride(modelOverride, availableModels) || cronDefaultRef || undefined;
 
   useEffect(() => {
+    const currentGeneration = ++generation.current;
+    const current = () => generation.current === currentGeneration;
     if (open) {
+      createCommand.current = { payload: '', key: '' };
       api.listAgents().then((roster) => {
+        if (!current()) return;
         setAgents(roster);
         if (!editingJob) {
           form.setValues({ agentId: roster.find((agent) => agent.isDefault)?.id || roster[0]?.id || '' });
         }
       }).catch(() => {});
-      api.listAvailableModels().then((r) => setAvailableModels(r.models || [])).catch(() => {});
+      api.listAvailableModels().then((r) => { if (current()) setAvailableModels(r.models || []); }).catch(() => {});
       api.getRuntimeDefault().then((r) => {
+        if (!current()) return;
         setCronDefaultRef(r?.providerId && r.modelId ? { provider: r.providerId, model: r.modelId } : null);
       }).catch(() => {});
 
@@ -345,6 +358,7 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
           enabled: true,
           deleteAfterRun: false,
           timeoutSec: 0,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
         });
         setModelOverride('');
         setScheduleKind('interval');
@@ -353,6 +367,7 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
       setAiInput('');
       setParseError('');
     }
+    return () => { generation.current += 1; };
   }, [open, editingJob, form]);
 
   const handleAiParse = () => {
@@ -390,8 +405,12 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
   };
 
   const handleSubmit = async () => {
+    const requestGeneration = generation.current;
+    const sourceEpoch = useSessionStore.getState().sessionEpoch;
+    const current = () => requestGeneration === generation.current && sourceEpoch === useSessionStore.getState().sessionEpoch;
     try {
       const values = await form.validate();
+      if (!current()) return;
 
       setSaving(true);
 
@@ -428,24 +447,34 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
         },
         deleteAfterRun: values.deleteAfterRun || false,
         enabled: values.enabled ?? true,
+        conversationMode: 'dedicated',
+        clientCapabilitySessionId: resolvePinnedClientCapabilitySessionId(undefined),
       };
+      const payload = JSON.stringify(data);
+      if (createCommand.current.payload !== payload) {
+        createCommand.current = { payload, key: `scheduled-job:${crypto.randomUUID()}` };
+      }
+      data.idempotencyKey = createCommand.current.key;
 
       if (editingJob) {
         await api.updateCronJob(editingJob.id, {
           ...data,
           expectedRevision: editingJob.revision,
         });
+        if (!current()) return;
         notifySuccess(t('cron.drawer.jobUpdated'));
       } else {
         await api.createCronJob(data);
+        if (!current()) return;
         notifySuccess(t('cron.drawer.jobCreated'));
       }
       onSaved();
     } catch (err: unknown) {
+      if (!current()) return;
       if (err instanceof FormValidationError) return;
       notifyError((err as Error)?.message || 'failed to save scheduled job');
     } finally {
-      setSaving(false);
+      if (current()) setSaving(false);
     }
   };
 
@@ -591,14 +620,15 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
             </FormField>
           )}
 
-          {scheduleKind !== 'interval' && (
+          {scheduleKind === 'once' && <Text tone="secondary">{scheduledWakeCopy(i18n.language).localTime}</Text>}
+          {scheduleKind === 'cron' && (
             <FormField name="timezone" label={t('cron.drawer.field.timezone')}>
               <Select
                 clearable
                 searchable
                 placeholder={t('cron.drawer.field.timezonePlaceholder')}
                 options={[
-                  { label: 'UTC', value: '' },
+                  { label: 'UTC', value: 'UTC' },
                   { label: 'Asia/Shanghai', value: 'Asia/Shanghai' },
                   { label: 'Asia/Tokyo', value: 'Asia/Tokyo' },
                   { label: 'US/Eastern', value: 'US/Eastern' },
@@ -610,6 +640,12 @@ export function CronJobDrawer({ open, editingJob, onClose, onSaved }: CronJobDra
             </FormField>
           )}
         </SectionCard>
+        <ScheduledWakeDetails locale={i18n.language} name={draft.name} prompt={draft.prompt}
+          timezone={draft.timezone || 'UTC'} conversation={editingJob?.conversationId || scheduledWakeCopy(i18n.language).dedicated}
+          schedule={scheduledTimeLabel(scheduleKind, cronExpr,
+            (draft.intervalValue || 1) * ({ minutes: 60, hours: 3600, days: 86400 }[draft.intervalUnit || 'hours'] || 3600),
+            draft.runAt || '', draft.timezone || 'UTC', i18n.language)}
+          confirmation />
 
         <SectionCard title={t('cron.drawer.section.execution')} description={t('cron.drawer.section.executionDesc')}>
           <Flex direction="row" align="center" gap={6}>

@@ -5,6 +5,7 @@ use crate::model;
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{json, Value as JsonValue};
+use std::collections::HashSet;
 
 // ===========================================================================
 // Persistent user scheduled jobs (V11)
@@ -42,6 +43,12 @@ pub struct ScheduledJobInput {
     pub enabled: bool,
     #[serde(default)]
     pub idempotency_key: String,
+    #[serde(default)]
+    pub conversation_mode: String,
+    #[serde(default)]
+    pub target_conversation_id: Option<String>,
+    #[serde(default)]
+    pub client_capability_session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -152,6 +159,16 @@ fn scheduled_job_json(job: &model::agent::ScheduledJob) -> JsonValue {
         "agentPrompt": job.prompt,
         "deleteAfterRun": job.delete_after_run,
         "conversationId": job.conversation_id,
+        "origin": match job.origin.and_then(|value| model::agent::ScheduledJobOrigin::try_from(value).ok()) {
+            Some(model::agent::ScheduledJobOrigin::Agent) => "agent",
+            _ => "manual",
+        },
+        "executionLocation": job.execution_location.as_ref().map(|location| json!({
+            "kind": location.kind,
+            "deviceId": location.device_id,
+            "sandboxRef": location.sandbox_ref,
+            "resourceIntegrityHash": location.resource_integrity_hash,
+        })),
         "nextRunAt": timestamp_rfc3339(job.next_due_at.as_ref()),
         "lastRunAt": timestamp_rfc3339(job.last_run_at.as_ref()),
         "lastStatus": scheduled_job_status_text(job.last_status.as_str()),
@@ -194,7 +211,7 @@ fn scheduled_job_status_text(status: &str) -> &'static str {
         "success" => "ok",
         "failed" => "error",
         "running" => "running",
-        "pending" => "running",
+        "pending" => "pending",
         "invalid" => "error",
         _ => "",
     }
@@ -205,7 +222,7 @@ fn scheduled_run_status_text(status: i32) -> &'static str {
         model::agent::ScheduledJobRunStatus::Success => "ok",
         model::agent::ScheduledJobRunStatus::Failed => "error",
         model::agent::ScheduledJobRunStatus::Running => "running",
-        model::agent::ScheduledJobRunStatus::Pending => "running",
+        model::agent::ScheduledJobRunStatus::Pending => "pending",
         _ => "",
     }
 }
@@ -224,6 +241,12 @@ fn scheduled_run_json(run: &model::agent::ScheduledJobRun) -> JsonValue {
         "startedAt": timestamp_rfc3339(run.started_at.as_ref()),
         "endedAt": timestamp_rfc3339(run.finished_at.as_ref()),
         "scheduledFor": timestamp_rfc3339(run.scheduled_for.as_ref()),
+        "createdAt": timestamp_rfc3339(run.created_at.as_ref()),
+        "pendingReason": match model::agent::ScheduledJobPendingReason::try_from(run.pending_reason).unwrap_or_default() {
+            model::agent::ScheduledJobPendingReason::DeviceOffline => "device_offline",
+            model::agent::ScheduledJobPendingReason::ConversationBusy => "conversation_busy",
+            _ => "",
+        },
         "durationMs": run.duration_ms,
     })
 }
@@ -249,23 +272,53 @@ pub fn scheduled_job_list(
     include_paused: bool,
     agent_id: Option<String>,
 ) -> AppResult<StubPayload> {
-    let req = model::agent::ListScheduledJobsRequest {
+    let mut req = model::agent::ListScheduledJobsRequest {
         agent_id: agent_id.unwrap_or_default(),
         include_paused,
+        page: 1,
+        page_size: 100,
     };
-    match station_client.request_proto::<
-        model::agent::ListScheduledJobsRequest,
-        model::agent::ListScheduledJobsResponse,
-    >(Method::POST, "/sub-agent/agent/scheduled-job/list", token, None, Some(&req))
-    {
-        Ok(resp) => scheduled_success(
-            "cron_list_jobs",
-            json!({
-                "jobs": resp.jobs.iter().map(scheduled_job_json).collect::<Vec<_>>()
-            }),
-        ),
-        Err(err) => scheduled_error("cron_list_jobs", err),
+    let mut jobs = Vec::new();
+    let mut seen = HashSet::new();
+    loop {
+        let response = match station_client.request_proto::<
+            model::agent::ListScheduledJobsRequest,
+            model::agent::ListScheduledJobsResponse,
+        >(Method::POST, "/sub-agent/agent/scheduled-job/list", token, None, Some(&req))
+        {
+            Ok(response) => response,
+            Err(error) => return scheduled_error("cron_list_jobs", error),
+        };
+        let next = match scheduled_jobs_page(req.page, &response, &mut seen) {
+            Ok(next) => next,
+            Err(reason) => return AppResult::fail(ErrorCode::InternalError, reason, None),
+        };
+        jobs.extend(response.jobs.iter().map(scheduled_job_json));
+        if next == 0 {
+            return scheduled_success("cron_list_jobs", json!({ "jobs": jobs }));
+        }
+        req.page = next;
     }
+}
+
+// Desktop's existing API returns a complete inventory. Bounded transport pages
+// cannot silently become an incomplete success or an unbounded scan.
+fn scheduled_jobs_page(
+    page: i32,
+    response: &model::agent::ListScheduledJobsResponse,
+    seen: &mut HashSet<String>,
+) -> Result<i32, &'static str> {
+    if response.jobs.len() > 100
+        || (response.next_page != 0
+            && (response.next_page != page + 1 || page >= 100 || response.jobs.is_empty()))
+        || response
+            .jobs
+            .iter()
+            .any(|job| job.job_id.is_empty() || !seen.insert(job.job_id.clone()))
+    {
+        return Err("Scheduled reminders changed or exceeded the read bound; narrow the query and read again");
+    }
+    Ok(response.next_page)
 }
 
 pub fn scheduled_job_create(
@@ -291,6 +344,12 @@ pub fn scheduled_job_create(
         } else {
             input.idempotency_key
         },
+        conversation_mode: Some(match input.conversation_mode.as_str() {
+            "attach_existing" => model::agent::ScheduledJobConversationMode::AttachExisting as i32,
+            _ => model::agent::ScheduledJobConversationMode::Dedicated as i32,
+        }),
+        target_conversation_id: input.target_conversation_id,
+        client_capability_session_id: input.client_capability_session_id,
     };
     match station_client.request_proto::<
         model::agent::CreateScheduledJobRequest,
@@ -446,6 +505,8 @@ pub fn scheduled_job_list_runs(
     let req = model::agent::ListScheduledJobRunsRequest {
         job_id,
         limit: if limit > 0 { limit } else { 20 },
+        page: 1,
+        page_size: 0,
     };
     match station_client.request_proto::<
         model::agent::ListScheduledJobRunsRequest,
@@ -459,5 +520,51 @@ pub fn scheduled_job_list_runs(
             }),
         ),
         Err(err) => scheduled_error("cron_list_runs", err),
+    }
+}
+
+#[cfg(test)]
+mod pagination_tests {
+    use super::*;
+
+    fn page(ids: &[&str], next_page: i32) -> model::agent::ListScheduledJobsResponse {
+        model::agent::ListScheduledJobsResponse {
+            jobs: ids
+                .iter()
+                .map(|id| model::agent::ScheduledJob {
+                    job_id: (*id).to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            next_page,
+        }
+    }
+
+    #[test]
+    fn original_inventory_follows_every_page_until_terminal() {
+        let mut seen = HashSet::new();
+        assert_eq!(
+            scheduled_jobs_page(1, &page(&["first"], 2), &mut seen),
+            Ok(2)
+        );
+        assert_eq!(
+            scheduled_jobs_page(2, &page(&["second"], 3), &mut seen),
+            Ok(3)
+        );
+        assert_eq!(
+            scheduled_jobs_page(3, &page(&["last"], 0), &mut seen),
+            Ok(0)
+        );
+        assert_eq!(seen.len(), 3);
+    }
+
+    #[test]
+    fn shifting_duplicate_empty_or_unbounded_pages_refuse_partial_success() {
+        assert!(scheduled_jobs_page(1, &page(&["a"], 3), &mut HashSet::new()).is_err());
+        assert!(scheduled_jobs_page(1, &page(&[], 2), &mut HashSet::new()).is_err());
+        assert!(scheduled_jobs_page(100, &page(&["a"], 101), &mut HashSet::new()).is_err());
+        let mut seen = HashSet::new();
+        scheduled_jobs_page(1, &page(&["a"], 2), &mut seen).unwrap();
+        assert!(scheduled_jobs_page(2, &page(&["a"], 0), &mut seen).is_err());
     }
 }

@@ -18,6 +18,8 @@ export function registerMobileAcceptanceAction<
 
 export function createMobileAcceptanceHarness(): MobileAcceptanceNamespace {
   const registry = new MobileAcceptanceActionRegistry();
+  registerMobileAcceptanceAction('agent.snapshot', mobileAcceptanceActions['agent.snapshot'], registry);
+  registerMobileAcceptanceAction('agent.station.readback', mobileAcceptanceActions['agent.station.readback'], registry);
   registerMobileAcceptanceAction(
     'build.identity',
     mobileAcceptanceActions['build.identity'],

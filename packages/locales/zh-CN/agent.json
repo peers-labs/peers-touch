@@ -568,6 +568,8 @@
   "agent.sidebar.noMatchingTopics": "没有匹配的话题。",
   "agent.sidebar.topicActions": "话题操作",
   "agent.sidebar.batchDelete.select": "选择话题",
+  "agent.sidebar.batchDelete.selectAll": "全选",
+  "agent.sidebar.batchDelete.empty": "请先选择话题",
   "agent.sidebar.batchDelete.deleteSelected": "删除所选话题",
   "agent.sidebar.batchDelete.title": "删除 {{count}} 个话题？",
   "agent.sidebar.batchDelete.content": "所选话题中的消息、草稿和待发送附件将被永久删除。",

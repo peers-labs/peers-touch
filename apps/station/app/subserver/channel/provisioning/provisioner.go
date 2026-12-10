@@ -89,6 +89,8 @@ func createBotWithClient(
 	}
 	result := &botResult{appID: appID, appName: appName, avatarURL: avatarURL, releaseVersionID: cfg.ResumeVersionID}
 	dev.releaseVersionID = cfg.ResumeVersionID
+	// The release identity is persisted when the version is created and
+	// before commit; the immediate OnIdentity below still saves AppID first.
 	dev.onRelease = func(versionID string) error {
 		result.releaseVersionID = versionID
 		if cfg.OnIdentity != nil {

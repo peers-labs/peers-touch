@@ -66,7 +66,7 @@ def assert_surface(page: Page, expected: str) -> dict:
 def enter_thread_start_call(page: Page, media: str) -> None:
     page.goto(f"{BASE_URL}/?scenario=default", wait_until="networkidle")
     page.locator("[aria-label='Mobile device preview']").wait_for()
-    page.locator(".ma-conv-item").first.click()
+    page.locator("[data-conversation-row]").first.click()
     page.wait_for_timeout(400)
     page.get_by_role("button", name="视频通话" if media == "video" else "语音通话").click()
     page.wait_for_timeout(400)

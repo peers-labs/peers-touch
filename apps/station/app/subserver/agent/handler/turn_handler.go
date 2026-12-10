@@ -131,6 +131,21 @@ func (h *TurnHandlers) beginChatTaskStep(
 }
 
 func (h *TurnHandlers) HandleExecuteTurn(ctx context.Context, req *model.ExecuteTurnRequest) (*model.ExecuteTurnResponse, error) {
+	return h.executeAdmittedTurn(ctx, req, false)
+}
+
+// HandleSubmitExecuteTurn returns the original admission receipt before model
+// execution. Execution is Station-owned and survives a disconnected reader.
+// It uses the same contract, preflight, FIFO and Task lease as ExecuteTurn.
+func (h *TurnHandlers) HandleSubmitExecuteTurn(ctx context.Context, req *model.ExecuteTurnRequest) (*model.ExecuteTurnResponse, error) {
+	if h.admission == nil {
+		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 503,
+			"turn admission is unavailable", nil))
+	}
+	return h.executeAdmittedTurn(ctx, req, true)
+}
+
+func (h *TurnHandlers) executeAdmittedTurn(ctx context.Context, req *model.ExecuteTurnRequest, detached bool) (*model.ExecuteTurnResponse, error) {
 	if req.GetAgentId() == "" || req.GetUserInput() == "" {
 		return nil, toHandlerError(errcode.New(errcode.AgentInvalidRequest, 400,
 			"agent_id and user_input are required", nil))
@@ -226,6 +241,18 @@ func (h *TurnHandlers) HandleExecuteTurn(ctx context.Context, req *model.Execute
 		return nil, toHandlerError(taskErr)
 	}
 
+	if detached {
+		turnCtx, release := h.turnService.RegisterTurn(context.WithoutCancel(ctx), admission.GetTurnId())
+		config.ExecutionContext = turnCtx
+		userInput := req.GetUserInput()
+		go func() {
+			defer release()
+			if _, executeErr := h.turnService.ExecuteTurn(turnCtx, config, userInput); executeErr != nil {
+				logger.Errorf(turnCtx, "admitted turn execution failed: turn_id=%s err=%v", admission.GetTurnId(), executeErr)
+			}
+		}()
+		return &model.ExecuteTurnResponse{TaskId: taskID, Admission: admission}, nil
+	}
 	turn, err := h.turnService.ExecuteTurn(ctx, config, req.GetUserInput())
 	if err != nil {
 		return nil, toHandlerError(err)

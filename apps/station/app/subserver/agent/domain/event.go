@@ -31,6 +31,7 @@ const (
 	EventTypeAgentUpdated                    EventType = "agent.updated"
 	EventTypeAgentDeleted                    EventType = "agent.deleted"
 	EventTypeAgentAuthorityInvalidated       EventType = "agent.authority.invalidated"
+	EventTypeConversationInvalidated         EventType = "agent.conversation.invalidated"
 	EventTypeAgentConfigUpdated              EventType = "agent.config.updated"
 	EventTypeAgentMemoryCreated              EventType = "agent.memory.created"
 	EventTypeAgentMemoryUpdated              EventType = "agent.memory.updated"

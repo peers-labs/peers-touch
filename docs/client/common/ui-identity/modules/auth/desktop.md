@@ -101,7 +101,10 @@ window with empty space. Geometry is owned by the native shell
   sane maximum is discarded in favor of the default.
 - Acceptance builds use the same Auth/Ready sizing owner. Closed window slots
   select the initial horizontal anchor using the ready frame's width; subsequent
-  surface motion preserves that anchor. A single client stays centered and Mobile
+  surface motion preserves that anchor. Linux records the slot before visibility
+  and applies it after the native frame is configured, before the first surface
+  motion; unmapped GTK dimensions cannot supply the initial anchor.
+  A single client stays centered and Mobile
   clients do not consume Desktop slots. Native button
   visibility still follows the real Auth/Ready surface: Auth shows Close only;
   Ready restores Close, Minimize and Zoom, including diagnostic builds.

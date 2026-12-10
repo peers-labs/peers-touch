@@ -105,9 +105,37 @@ Before classification, read:
    exist.
 6. `tooling/acceptance/registry.yaml`
 7. `tooling/acceptance/gates.yaml`
-8. Relevant product, architecture, platform, execution-plan, and operational
+8. `tooling/acceptance/external_journeys.yaml` and
+   `docs/architecture/engineering/acceptance/external-plugin-journeys.md`
+   when the scope touches a capability delivered by an external plugin repo
+   (for example `peers-plugins/<plugin>`).
+9. Relevant product, architecture, platform, execution-plan, and operational
    knowledge sources for the target module.
-9. Current Acceptance reports when the request concerns completion or proof.
+10. Current Acceptance reports when the request concerns completion or proof.
+
+### External / injected Journey discovery (no path guessing)
+
+Journeys owned by external plugin repositories are enumerated from the
+committed registry, never from a user hint or a guessed checkout path. During
+Step 1 (scope and ownership) run the stdlib discovery command and include every
+returned journey in the coverage gap matrix, even when `manifestResolved=false`
+on the current machine (that is an environment/source availability gap, not
+an absence of coverage):
+
+```bash
+python3 -m tooling.acceptance.gates.agent.external_plugin_journey --list
+```
+
+The report binds each registered `journeyId` to its in-repo `gateId`
+(closure checked by `external_plugin_journey_test.py`), owner repository,
+manifest resolution, scenarios, required env presence and plugin commit. A
+registered gate missing from `gates.yaml` is reported on stderr as
+`EXTERNAL_JOURNEY_REGISTRY_WARNING` and must be fixed. To execute one, use the
+registered Gate (`acceptance-run.py --gate <gateId>`) or the adapter with
+`--plugin <name>`; the adapter delegates to the plugin-repo runner and the
+product proof stays in that repository's source-bound evidence. Adding a new
+external Journey requires a registry entry plus a `gates.yaml` entry; do not
+copy plugin-specific steps into the main repository.
 
 Inspect code and runtime entrypoints. Do not trust document file counts or
 coverage claims without repository evidence.

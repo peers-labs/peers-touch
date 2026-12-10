@@ -1,5 +1,5 @@
 use super::file_diff::bounded_unified_diff;
-use super::shell_process::ExecutionControl;
+use client_capability_core::control::ExecutionControl;
 use super::workspace_file::WorkspaceFile;
 use super::workspace_path::{resolve_guarded_path, workspace_base};
 use super::{optional_string, required_file_text, required_string, ToolError};

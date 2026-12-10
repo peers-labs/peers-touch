@@ -9,10 +9,10 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{DuplicateHandle, ERROR_NOT_FOUND};
-use windows_sys::Win32::System::IO::CancelSynchronousIo;
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThread, THREAD_TERMINATE,
 };
+use windows_sys::Win32::System::IO::CancelSynchronousIo;
 
 struct PendingIo {
     thread: OwnedHandle,
@@ -33,37 +33,56 @@ impl PipeIo {
         // cannot be used to cancel unrelated application I/O.
         let mut handle = std::ptr::null_mut();
         if unsafe {
-            DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(),
-                &mut handle, THREAD_TERMINATE, 0, 0)
-        } == 0 {
+            DuplicateHandle(
+                GetCurrentProcess(),
+                GetCurrentThread(),
+                GetCurrentProcess(),
+                &mut handle,
+                THREAD_TERMINATE,
+                0,
+                0,
+            )
+        } == 0
+        {
             return Err(io::Error::last_os_error());
         }
         let pending = Arc::new(PendingIo {
             thread: unsafe { OwnedHandle::from_raw_handle(handle) },
-            active: Mutex::new(false), stopping: AtomicBool::new(false),
+            active: Mutex::new(false),
+            stopping: AtomicBool::new(false),
             failure: AtomicU32::new(0),
         });
         let watched = pending.clone();
-        let monitor = thread::Builder::new().name("command-pipe-cancel".into()).spawn(move || {
-            while !watched.stopping.load(Ordering::Acquire) {
-                let active = watched.active.lock().unwrap_or_else(|error| error.into_inner());
-                if *active && budget.check().is_err()
-                    && unsafe { CancelSynchronousIo(watched.thread.as_raw_handle()) } == 0
-                {
-                    let error = io::Error::last_os_error().raw_os_error().unwrap_or(1) as u32;
-                    // Cancellation can race the submission of a synchronous
-                    // read/write. Repeat until it returns; NOT_FOUND is pending.
-                    if error != ERROR_NOT_FOUND {
-                        watched.failure.store(error, Ordering::Release);
+        let monitor = thread::Builder::new()
+            .name("command-pipe-cancel".into())
+            .spawn(move || {
+                while !watched.stopping.load(Ordering::Acquire) {
+                    let active = watched
+                        .active
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    if *active
+                        && budget.check().is_err()
+                        && unsafe { CancelSynchronousIo(watched.thread.as_raw_handle()) } == 0
+                    {
+                        let error = io::Error::last_os_error().raw_os_error().unwrap_or(1) as u32;
+                        // Cancellation can race the submission of a synchronous
+                        // read/write. Repeat until it returns; NOT_FOUND is pending.
+                        if error != ERROR_NOT_FOUND {
+                            watched.failure.store(error, Ordering::Release);
+                        }
                     }
+                    // The worker clears this gate before returning to its caller,
+                    // so a sampled cancellation cannot hit subsequent artifact I/O.
+                    drop(active);
+                    thread::park_timeout(Duration::from_millis(5));
                 }
-                // The worker clears this gate before returning to its caller,
-                // so a sampled cancellation cannot hit subsequent artifact I/O.
-                drop(active);
-                thread::park_timeout(Duration::from_millis(5));
-            }
-        })?;
-        Ok(Self { owner: thread::current().id(), pending, monitor: Some(monitor) })
+            })?;
+        Ok(Self {
+            owner: thread::current().id(),
+            pending,
+            monitor: Some(monitor),
+        })
     }
 }
 
@@ -80,9 +99,14 @@ impl Drop for PipeIo {
 }
 
 pub(super) fn perform<T>(
-    slot: &mut Option<PipeIo>, budget: &Arc<PipeBudget>, operation: impl FnOnce() -> io::Result<T>,
+    slot: &mut Option<PipeIo>,
+    budget: &Arc<PipeBudget>,
+    operation: impl FnOnce() -> io::Result<T>,
 ) -> io::Result<T> {
-    if slot.as_ref().is_some_and(|io| io.owner != thread::current().id()) {
+    if slot
+        .as_ref()
+        .is_some_and(|io| io.owner != thread::current().id())
+    {
         // OwnedPipe may move before or between operations, never during one.
         // Join the old monitor before binding this operation's actual thread.
         *slot = None;
@@ -92,9 +116,15 @@ pub(super) fn perform<T>(
     }
     let io = slot.as_ref().expect("pipe worker bound");
     budget.check()?;
-    *io.pending.active.lock().unwrap_or_else(|error| error.into_inner()) = true;
+    *io.pending
+        .active
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = true;
     let result = operation();
-    *io.pending.active.lock().unwrap_or_else(|error| error.into_inner()) = false;
+    *io.pending
+        .active
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = false;
     let failure = io.pending.failure.load(Ordering::Acquire);
     if failure != 0 {
         return Err(io::Error::from_raw_os_error(failure as i32));
@@ -115,7 +145,10 @@ mod tests {
     fn pipe() -> (File, File) {
         let mut read = std::ptr::null_mut();
         let mut write = std::ptr::null_mut();
-        assert_ne!(unsafe { CreatePipe(&mut read, &mut write, std::ptr::null(), 4096) }, 0);
+        assert_ne!(
+            unsafe { CreatePipe(&mut read, &mut write, std::ptr::null(), 4096) },
+            0
+        );
         unsafe { (File::from_raw_handle(read), File::from_raw_handle(write)) }
     }
 
@@ -129,23 +162,38 @@ mod tests {
             let mut slot = None;
             let returned = perform(&mut slot, &budget, || {
                 entered.send(()).unwrap();
-                if write { writer.write_all(&vec![1; 1024 * 1024]) }
-                else { reader.read_exact(&mut [0; 1]) }
+                if write {
+                    writer.write_all(&vec![1; 1024 * 1024])
+                } else {
+                    reader.read_exact(&mut [0; 1])
+                }
             });
             drop(slot); // Must join before publishing the terminal observation.
             sent.send(returned).unwrap();
         });
         started.recv_timeout(Duration::from_secs(1)).unwrap();
-        if deadline { original.close_by(Instant::now()); }
-        else { original.cancelled.store(true, Ordering::Release); }
-        assert!(result.recv_timeout(Duration::from_secs(1)).unwrap().is_err());
+        if deadline {
+            original.close_by(Instant::now());
+        } else {
+            original.cancelled.store(true, Ordering::Release);
+        }
+        assert!(result
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap()
+            .is_err());
         worker.join().unwrap();
     }
 
     #[test]
-    fn cancellation_joins_blocked_read() { blocked_io(false, false); }
+    fn cancellation_joins_blocked_read() {
+        blocked_io(false, false);
+    }
     #[test]
-    fn cancellation_joins_full_pipe_write() { blocked_io(true, false); }
+    fn cancellation_joins_full_pipe_write() {
+        blocked_io(true, false);
+    }
     #[test]
-    fn shortened_deadline_joins_blocked_read() { blocked_io(false, true); }
+    fn shortened_deadline_joins_blocked_read() {
+        blocked_io(false, true);
+    }
 }

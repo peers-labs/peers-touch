@@ -39,7 +39,8 @@ import { readToolFileChanges, readToolFileLocations } from '../../services/toolF
 import { openAgentBrowserLocation, openToolFileLocation } from '../../services/workbenchLocations';
 import { ToolCallPresentation } from './ToolCallPresentation';
 import { toolCallLabels, type ToolCallAction } from '@peers-touch/ui-composite/agent-tool-call';
-
+import { ScheduledWakeDetails } from '../ScheduledWakeDetails';
+import { scheduledToolPresentation } from '../../services/scheduledWakePresentation';
 
 // LobeHub/antd Tag color values mapped to north-star status tones.
 type ToolTagTone = 'neutral' | 'success' | 'error' | 'warning' | 'processing';
@@ -629,6 +630,8 @@ export function ToolCallItem({
   const delegationResults = tool.name === 'delegate_task' && tool.result
     ? parseDelegationResults(tool.result) : tool.delegationResults ?? [];
   const copy = toolCallLabels(i18n.language);
+  const schedulePreview = tool.name.startsWith('scheduled_job_')
+    ? scheduledToolPresentation(tool.args || '{}', i18n.language, tool.name) : null;
   const technicalRows: { label: string; value: string }[] = [];
   const technical = (label: string, value: string | undefined) => {
     if (value) technicalRows.push({ label: t(`chat.message.toolCall.${label}`), value });
@@ -700,7 +703,6 @@ export function ToolCallItem({
       }}
       open={visibleExpanded}
       onOpenChange={setExpanded}
-
       onTitleActivate={fileChanges ? () => {
         if (fileLocations.length === 1) void openToolFileLocation(tool.id, fileLocations[0]);
         else setExpanded(!visibleExpanded);
@@ -708,7 +710,7 @@ export function ToolCallItem({
       locked={disclosureLocked}
       actions={actions}
       content={<>
-
+          {schedulePreview && <ScheduledWakeDetails {...schedulePreview} />}
           {fileLocations.length > 1 && <div className="sc-tool-stack">
             {fileLocations.map(path => <Button key={path} actionId={`tool.workspace.open.${tool.id}.${path}`}
               emphasis="quiet" density="compact" contentAlign="start" fullWidth
@@ -727,7 +729,7 @@ export function ToolCallItem({
           {tool.name === 'local_shell_exec' && (
             <WorkspaceShellCard key={tool.id} tool={tool} />
           )}
-          {tool.args && !workspacePresentation && tool.name !== 'ask_user' && tool.name !== 'todo_write' &&
+          {tool.args && !schedulePreview && !workspacePresentation && tool.name !== 'ask_user' && tool.name !== 'todo_write' &&
             tool.name !== 'todo_update' && tool.name !== 'web_fetch' &&
             tool.name !== 'local_file_write' && tool.name !== 'local_file_edit' && tool.name !== 'local_file_patch' &&
             tool.name !== 'local_shell_exec' && (

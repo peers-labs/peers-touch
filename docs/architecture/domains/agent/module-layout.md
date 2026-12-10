@@ -34,6 +34,7 @@ apps/desktop/src-tauri/src/application/
 ├── agent_turn/
 └── mcp/                        # Desktop-local secret/process executor only
 packages/agent-catalog/
+packages/client-capability-core/ # Original native Agent projection, fence, receipts and resources
 tooling/acceptance/gates/agent/
 ```
 
@@ -50,6 +51,7 @@ tooling/acceptance/gates/agent/
 | `apps/desktop/src-tauri/src/application/agent_turn/` | Desktop Turn gateway 与流式桥接 |
 | `apps/desktop/src-tauri/src/application/mcp/` | Desktop-local MCP secret、进程与执行能力 |
 | `packages/agent-catalog/` | 受信 catalog 与 manifest 合同 |
+| `packages/client-capability-core/` | 原 native Agent 协议投影、dispatch 控制、fence、receipt/resource 算法和恢复签名；宿主提供原加密连接与执行器 |
 | `tooling/acceptance/gates/agent/` | 真实 Agent Journey 驱动与证据采集 |
 
 ## 3. 依赖关系

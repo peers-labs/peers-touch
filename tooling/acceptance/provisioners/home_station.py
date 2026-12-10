@@ -35,6 +35,7 @@ from tooling.acceptance.core.provisioning import (
 )
 from tooling.acceptance.fixtures.chat_native_actors import (
     ACTOR_ACCOUNTS,
+    fixture_password,
     persist_actor_manifest,
     produce_actor_manifest,
     resolve_existing_actor_identity as resolve_public_actor_identity,
@@ -69,6 +70,7 @@ from tooling.acceptance.provisioners.preset_actor import (
 
 
 GATE_ROLES = {
+    "agent-scheduler-e2e": ("charlie",),
     "desktop-startup-motion-native-e2e": ("alice",),
     "applet-desktop-lifecycle-native-e2e": ("alice",),
     "agent-chat-profile-native": ("alice",),
@@ -158,6 +160,7 @@ AGENT_DEPTH_GATES = frozenset(
 )
 AGENT_NATIVE_GATES = frozenset(
     {
+        "agent-scheduler-e2e",
         "agent-chat-profile-native", "agent-chat-models-native",
         "agent-chat-topics-native", "agent-chat-conversation-native",
         "agent-chat-layout-native", "agent-chat-workspace-native",
@@ -274,6 +277,7 @@ def agent_native_requires_runtime_binding(gate_id: str) -> bool:
         or gate_id == AGENT_CORE_LIFECYCLE_GATE
         or gate_id == "agent-native-turn-e2e"
         or gate_id in {
+            "agent-scheduler-e2e",
             "agent-first-turn-native-e2e",
             "agent-computer-use-native-e2e",
             "agent-workspace-read-native-e2e",
@@ -312,6 +316,7 @@ def agent_native_requires_provider(gate_id: str) -> bool:
     if gate_id.startswith("agent-chat-") or gate_id in AGENT_DEPTH_GATES:
         return False
     return gate_id not in {
+        "agent-scheduler-e2e",
         AGENT_CLI_PROVIDER_GATE,
         AGENT_CORE_LIFECYCLE_GATE,
         AGENT_MINIMUM_USABLE_CHAT_GATE,
@@ -591,6 +596,7 @@ class HomeStationProvisioner(EnvironmentProvisioner):
 
     def _resolve_credentials(self) -> tuple[tuple[str, ...], dict[str, str]]:
         refs, values = super()._resolve_credentials()
+        sensitive_values = dict(values)
         _, _, _, profile_env = self._resolve_active_profile()
         # Core freezes the child/log redaction values before provision(). Profile
         # secrets must join the contract credentials at that original boundary.
@@ -599,7 +605,13 @@ class HomeStationProvisioner(EnvironmentProvisioner):
             if value:
                 refs += (f"profile:{name}",)
                 values[name] = value
-        return self._remember_resolved_credentials(refs, values)
+                # The committed disposable Actor fixture is public test data.
+                # Only that exact value is exempt; private Profile credentials
+                # still pass Core's unchanged safe-redaction validation.
+                if name != "CHAT_NATIVE_DEMO_PASSWORD" or value != fixture_password():
+                    sensitive_values[name] = value
+        self._remember_resolved_credentials(refs, sensitive_values)
+        return refs, values
 
     def _clients(
         self,

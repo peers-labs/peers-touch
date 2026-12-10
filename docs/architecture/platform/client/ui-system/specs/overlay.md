@@ -4,6 +4,13 @@
 
 [总入口与共用政策](./README.md) · [源码全集](../component-catalog.md)
 
+Web Popover 的 `appearance=raised/glass` 默认 raised；glass 使用公共磨砂
+surface、blur、边框和阴影，保持文字与图标 opacity 为 1，减少透明度偏好下
+回退不透明 reading。`positionAnchor` 可指定完整内容容器作为定位边界，
+原 trigger 仍拥有点击开关、外部关闭与焦点返回；`gap` 默认为 4px。
+顶部浮层的可用高度不得越过该定位边界。FieldFrame 的公开 ref 提供写作
+容器身份；页面不能自行计算浮层坐标或降低整个浮层透明度。
+
 作用域焦点服从 `UIProvider inputFocus`。explicit（Mobile）模式下，modal
 首次聚焦可读容器；关闭恢复非编辑控件，不唤起此前输入框的软键盘。
 Tab/Shift+Tab 仍可进入输入框并在 modal 内循环。automatic 模式保持既有
@@ -14,6 +21,16 @@ Safari 的系统键盘设置不能使 Tab 离开当前 modal。
 
 BottomSheet 的 HTML 属性绑定在 dialog 根节点，内容由独立 body 滚动。
 表面身份、读屏属性与几何检查不得挂在可能超过视口的滚动内容上。
+Web `BottomSheet.footer` 是 body 外的固定操作槽位，由 Overlay Owner 保留底部
+位置和 safe-area；body 伸缩滚动，footer 不参与滚动。文件预览、表单确认、
+删除确认和返回动作共用这个槽位，不得把按钮接在正文末尾或按正文长度换位置。
+footer 中 compact 动作保持 44px 热区，28px 可见内容轮廓；primary 只填充内容
+轮廓，quiet 保持透明。下载 anchor 与 Button 使用同一几何，没有下划线。
+既有 `actions` 仍用于纵向动作菜单，不能承担正文中的任务操作栏。
+Dialog 与 BottomSheet 共用 `returnFocus`：任务明确提供非空目标时，Overlay
+Owner 在释放 modal inert 后聚焦该目标；返回 null 时恢复原导航焦点，保持
+Mobile explicit 输入政策。创建分支的显式任务动作可指定新 composer，不在
+页面另设焦点计时器。
 
 - [ContextMenu](#ui.spec.contextmenu)
 - [Menu](#ui.spec.dropdownmenu)

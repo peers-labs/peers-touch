@@ -9,6 +9,13 @@
   position: relative;
 }
 
+/* Registry paths are prose in review cards; long paths must not widen the
+   document behind a full-screen mobile preview. */
+.prototype-portal-content > div > article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .prototype-portal-preview-title {
   display: flex;
   min-width: 0;

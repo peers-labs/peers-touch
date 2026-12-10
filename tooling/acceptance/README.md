@@ -31,6 +31,9 @@ receiver proof; packaging script tests do not change that profile's proof claim.
 - `domains/`: domain status and validation profiles.
 - `gates.yaml`: Gate commands, dependencies, inputs, timeouts, tiers, cells,
   and explicit E2E Journeys with references to existing implementations.
+- `external_journeys.yaml`: canonical registry of Journeys owned by external
+  plugin repositories (for example `peers-plugins/llmbox`); the main repo only
+  provides the generic injection entry `gates/agent/external_plugin_journey.py`.
 - `gates/`: stable product and framework evidence producers.
 - `search_capture.py`: shared Search capture scripts for Messaging and Social
   Desktop/Mobile Gates and source-contract replays; domain-neutral Core owns no
@@ -82,6 +85,27 @@ The Plan is a declaration, not completion evidence. Development self-checks use
 `make acceptance-coverage-report` publishes the current projection as the external
 `acceptance-coverage-report` / `report` artifact. It preserves tracked source;
 the committed coverage report is a reviewed declaration snapshot.
+
+## External plugin Journeys
+
+Plugin-specific Journeys live in the plugin repository (for example
+`peers-plugins/llmbox/acceptance/`), not here. This repository owns only the
+registry and the generic injection entry. An Acceptance agent enumerates all
+injected Journeys without being told a path:
+
+```bash
+python3 -m tooling.acceptance.gates.agent.external_plugin_journey --list
+```
+
+The command reads `external_journeys.yaml`, checks each registered `gateId`
+exists in `gates.yaml`, resolves the external manifest
+(`--manifest` / `PEERS_PLUGIN_JOURNEY_MANIFEST` / `PEERS_PLUGINS_HOME` /
+sibling `../peers-plugins`), and reports scenario/env/readiness and the plugin
+commit. Execute a registered Journey through its Gate
+(`acceptance-run.py --gate agent-provider-llmbox-journey`) or the adapter with
+`--plugin llmbox`; the runner exit code maps to PASS/FAIL/BLOCKED and the product
+evidence remains in the plugin repo. See
+`docs/architecture/engineering/acceptance/external-plugin-journeys.md`.
 
 ## Setup
 

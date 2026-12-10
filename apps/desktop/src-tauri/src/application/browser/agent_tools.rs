@@ -11,7 +11,7 @@
 // bounded business results so the model can wait/re-observe instead of
 // terminating the turn; only infrastructure faults become executor errors.
 use crate::application::agent_browser_session;
-use crate::application::desktop_executor_worker::resource_registry::ResourceRegistry;
+use client_capability_core::resource_registry::ResourceRegistry;
 use crate::application::station_runtime::client::StationClient;
 use crate::error::AppResult;
 use crate::model::agent::v1 as agent;
@@ -21,7 +21,7 @@ use tauri::AppHandle;
 use ulid::Ulid;
 use std::sync::Arc;
 use std::time::Duration;
-use crate::application::tools::shell_process::ExecutionControl;
+use client_capability_core::control::ExecutionControl;
 
 use super::{BrowserError, SnapshotResult};
 use super::agent_execution::{AgentExecution, was_stopped};
@@ -317,6 +317,7 @@ impl AgentBrowserBridge {
                 &self.token,
                 &agent::ListBrowserSessionsRequest {
                     conversation_id: request.conversation_id.clone(),
+                    session_id: session_id.to_string(),
                 },
             ))?;
         let session = response

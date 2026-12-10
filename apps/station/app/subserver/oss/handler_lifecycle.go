@@ -97,6 +97,7 @@ func (s *ossSubServer) handleFileDelete(w http.ResponseWriter, r *http.Request) 
 		"key":             res.Meta.Key,
 		"deleted_at":      res.Meta.DeletedAt,
 		"already_deleted": res.AlreadyDeleted,
+		"revision":        res.Meta.Revision,
 	}
 	_ = json.NewEncoder(w).Encode(resp)
 }
@@ -245,6 +246,7 @@ func (s *ossSubServer) handleFilePatch(w http.ResponseWriter, r *http.Request) {
 		"filename":        res.Meta.Name,
 		"expires_at":      res.Meta.ExpiresAt,
 		"updated_at":      res.Meta.UpdatedAt,
+		"revision":        res.Meta.Revision,
 		"fields_changed":  res.FieldsChanged,
 	}
 	if res.CapabilityVersion != "" {
@@ -394,6 +396,7 @@ func (s *ossSubServer) handleFileRestore(w http.ResponseWriter, r *http.Request)
 		"deleted_at": res.Meta.DeletedAt, // nil after restore
 		"expires_at": res.Meta.ExpiresAt,
 		"updated_at": res.Meta.UpdatedAt,
+		"revision":   res.Meta.Revision,
 	}
 	_ = json.NewEncoder(w).Encode(resp)
 }

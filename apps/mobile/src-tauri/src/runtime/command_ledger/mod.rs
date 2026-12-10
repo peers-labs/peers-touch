@@ -1,3 +1,4 @@
+mod conversation;
 pub mod entry;
 pub mod error;
 mod fairness;
@@ -9,6 +10,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use prost::Message;
 
+use self::conversation::valid_conversation_receipt;
 use self::entry::{decode_admission, retry_decision, RetryDecision, ValidatedCommand};
 pub use self::entry::{
     CommandScope, DispatchLease, ProductCommandState, ScopeKeyMetadata, TrustedCommandKey,
@@ -20,6 +22,11 @@ use self::fairness::FairScheduler;
 pub use self::migration::LegacyLedgerPaths;
 pub use self::storage::{AdmissionOutcome, ProjectionCheckpoint};
 use self::storage::{FenceOutcome, LedgerStorage};
+pub(crate) use self::storage::apply_sqlcipher_key;
+use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+    agent_command, lookup_agent_command_response, AgentCommandLookupState,
+    LookupAgentCommandResponse, TurnQueueControlStatus,
+};
 use crate::runtime::reliability_proto::peers_touch::model::mobile::v1::{
     MobileDurableCommandEnvelopeV2, MobileDurableCommandErrorCode, MobileDurableCommandState,
 };
@@ -59,6 +66,7 @@ pub struct AuthoritativeTransition {
 pub enum CommandPayloadKind {
     FriendRequest,
     SocialRelationship,
+    Agent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -290,6 +298,9 @@ impl CommandLedger {
                     Some(
                         crate::runtime::reliability_proto::peers_touch::model::mobile::v1::mobile_durable_command_envelope_v2::Payload::SocialRelationship(_),
                     ) => CommandPayloadKind::SocialRelationship,
+                    Some(
+                        crate::runtime::reliability_proto::peers_touch::model::mobile::v1::mobile_durable_command_envelope_v2::Payload::Agent(_),
+                    ) => CommandPayloadKind::Agent,
                     None => {
                         return Err(LedgerError::for_command(
                             LedgerErrorCode::InvalidEnvelope,
@@ -975,6 +986,9 @@ fn decode_lookup(
         Some(
             crate::runtime::reliability_proto::peers_touch::model::mobile::v1::mobile_durable_command_envelope_v2::Payload::SocialRelationship(_),
         ) => decode_social_relationship_lookup(command.command_id(), exact_lookup_bytes),
+        Some(
+            crate::runtime::reliability_proto::peers_touch::model::mobile::v1::mobile_durable_command_envelope_v2::Payload::Agent(_),
+        ) => decode_agent_lookup(command, exact_lookup_bytes),
         None => Err(LedgerError::for_command(
             LedgerErrorCode::InvalidEnvelope,
             "decode authoritative command lookup",
@@ -982,6 +996,158 @@ fn decode_lookup(
             "generated command payload is missing",
         )),
     }
+}
+
+fn decode_agent_lookup(
+    command: &ValidatedCommand,
+    bytes: &[u8],
+) -> LedgerResult<AuthoritativeLookup> {
+    let invalid = |detail: &str| {
+        LedgerError::for_command(
+            LedgerErrorCode::InvalidEnvelope,
+            "decode authoritative Agent lookup",
+            command.command_id(),
+            detail,
+        )
+    };
+    let lookup = LookupAgentCommandResponse::decode(bytes)
+        .map_err(|_| invalid("lookup is not a generated Agent response"))?;
+    let Some(crate::runtime::reliability_proto::peers_touch::model::mobile::v1::mobile_durable_command_envelope_v2::Payload::Agent(original)) =
+        command.envelope.payload.as_ref() else { return Err(invalid("Agent payload is missing")); };
+    if lookup.command.as_ref() != Some(original) {
+        return Err(invalid("lookup command snapshot differs"));
+    }
+    let (state, result_kind) = match AgentCommandLookupState::try_from(lookup.state) {
+        Ok(AgentCommandLookupState::NotFound) if lookup.receipt.is_none() => {
+            (AuthoritativeLookupState::NotFound, None)
+        }
+        Ok(AgentCommandLookupState::Conflict) if lookup.receipt.is_none() => (
+            AuthoritativeLookupState::TerminalResult,
+            Some(AuthoritativeResultKind::Conflict),
+        ),
+        Ok(AgentCommandLookupState::AcceptedPending)
+            if matches!(lookup.receipt.as_ref(), Some(lookup_agent_command_response::Receipt::Control(receipt))
+                if receipt.status == TurnQueueControlStatus::Pending as i32)
+                && matches!(original.request, Some(agent_command::Request::Control(_))) =>
+        {
+            (AuthoritativeLookupState::AcceptedPending, None)
+        }
+        Ok(AgentCommandLookupState::Committed) => {
+            let valid = match (original.request.as_ref(), lookup.receipt.as_ref()) {
+                (
+                    Some(agent_command::Request::Submit(_)),
+                    Some(lookup_agent_command_response::Receipt::Submit(receipt)),
+                ) => !receipt.turn_id.is_empty(),
+                (
+                    Some(agent_command::Request::Edit(request)),
+                    Some(lookup_agent_command_response::Receipt::Edit(receipt)),
+                ) => receipt
+                    .entry
+                    .as_ref()
+                    .is_some_and(|entry| entry.queue_entry_id == request.queue_entry_id),
+                (
+                    Some(agent_command::Request::Cancel(request)),
+                    Some(lookup_agent_command_response::Receipt::Cancel(receipt)),
+                ) => receipt
+                    .entry
+                    .as_ref()
+                    .is_some_and(|entry| entry.queue_entry_id == request.queue_entry_id),
+                (
+                    Some(agent_command::Request::Control(_)),
+                    Some(lookup_agent_command_response::Receipt::Control(receipt)),
+                ) => {
+                    receipt.status == TurnQueueControlStatus::Applied as i32
+                        && !receipt.command_id.is_empty()
+                }
+                (
+                    Some(agent_command::Request::Decision(decision)),
+                    Some(lookup_agent_command_response::Receipt::Decision(receipt)),
+                ) => decision.request.as_ref().is_some_and(|request| {
+                    receipt.tool_call_id == request.tool_call_id
+                        && receipt.approval_id == request.approval_id
+                        && receipt.decision_id == request.decision_id
+                        && receipt.idempotency_key == request.idempotency_key
+                        && receipt.payload_hash == request.payload_hash
+                        && receipt.approved == request.approved
+                        && (!receipt.accepted
+                            || receipt.decision_revision == request.expected_revision + 1)
+                }),
+                (
+                    Some(agent_command::Request::Create(creation)),
+                    Some(lookup_agent_command_response::Receipt::Create(receipt)),
+                ) => receipt.agent.as_ref().is_some_and(|agent| {
+                    !agent.agent_id.is_empty()
+                        && agent.builtin_key.is_empty()
+                        && agent.owner_actor_ptid == command.envelope.actor_ptid
+                        && agent.version == 1
+                        && creation
+                            .request
+                            .as_ref()
+                            .is_some_and(|request| agent.name == request.name.trim())
+                }),
+                (
+                    Some(agent_command::Request::Conversation(request)),
+                    Some(lookup_agent_command_response::Receipt::Conversation(receipt)),
+                ) => valid_conversation_receipt(request, receipt, &command.envelope.actor_ptid),
+                (
+                    Some(agent_command::Request::Mutate(mutation)),
+                    Some(lookup_agent_command_response::Receipt::Mutate(receipt)),
+                ) => {
+                    use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+                        agent_mutation_command::Request, agent_mutation_receipt::Result,
+                    };
+                    match (mutation.request.as_ref(), receipt.result.as_ref()) {
+                        (Some(Request::Delete(_)), Some(Result::Delete(value))) => value.success,
+                        (Some(Request::Update(request)), Some(Result::Update(value))) => {
+                            value.agent.as_ref().is_some_and(|agent| {
+                                agent.agent_id == request.agent_id
+                                    && agent.owner_actor_ptid == command.envelope.actor_ptid
+                                    && request.version.checked_add(1) == Some(agent.version)
+                            })
+                        }
+                        (Some(Request::Details(request)), Some(Result::Update(value))) => {
+                            value.agent.as_ref().is_some_and(|agent| {
+                                agent.agent_id == request.agent_id
+                                    && agent.owner_actor_ptid == command.envelope.actor_ptid
+                                    && request.expected_version.checked_add(1)
+                                        == Some(agent.version)
+                                    && request
+                                        .name
+                                        .as_ref()
+                                        .is_none_or(|name| agent.name == name.trim())
+                                    && request
+                                        .description
+                                        .as_ref()
+                                        .is_none_or(|text| agent.description == text.trim())
+                                    && request
+                                        .agent_config_prompt
+                                        .as_ref()
+                                        .is_none_or(|text| &agent.agent_config_prompt == text)
+                            })
+                        }
+                        _ => false,
+                    }
+                }
+                _ => false,
+            };
+            if !valid {
+                return Err(invalid(
+                    "committed receipt differs from original request kind or identity",
+                ));
+            }
+            (
+                AuthoritativeLookupState::TerminalResult,
+                Some(AuthoritativeResultKind::Committed),
+            )
+        }
+        _ => return Err(invalid("lookup state and receipt contradict")),
+    };
+    Ok(AuthoritativeLookup {
+        state,
+        result_kind,
+        command_id: lookup.command_id,
+        command_payload_sha256: lookup.command_payload_sha256,
+    })
 }
 
 fn decode_friend_request_lookup(

@@ -87,6 +87,9 @@ class SystemActionArgs {
     lateinit var kind: String
     var text: String? = null
     var url: String? = null
+    var capabilityDeadlineMs: Long? = null
+    var capabilitySequence: Long? = null
+    var capabilityControl: Long? = null
 }
 
 @InvokeArg
@@ -112,6 +115,8 @@ class MediaPickArgs {
     var acceptedMediaKinds: List<String> = emptyList()
     var maxItemCount: Int = 0
     var maxTotalBytes: Long = 0
+    var capabilitySequence: Long? = null
+    var capabilityControl: Long? = null
 }
 
 private data class ActiveMediaPick(
@@ -152,7 +157,8 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
     private var pushEnvironment: String? = null
     private var activeMediaPick: ActiveMediaPick? = null
     private var ownedExportStop = false
-    private val fileActions = NativeFileActions(activity) {
+    private val fileActions = NativeFileActions(activity,
+        { capabilityPermitted(it) }, { capabilityLive(it) }, { lifecycleSequence.get() }) {
         if (backgrounded && ownedExportStop) {
             ownedExportStop = false
             emitLifecycleSignal(LifecycleState.Background)
@@ -189,7 +195,7 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
     @ActivityCallback
     fun fileExportCompleted(invoke: Invoke, result: ActivityResult) {
         val args = invoke.parseArgs(NativeFileActionArgs::class.java)
-        fileActions.exported(args.requestId, result)
+        fileActions.exported(args.requestId, args.kind, result)
     }
 
     @Command
@@ -272,7 +278,33 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
             val args = invoke.parseArgs(SystemActionArgs::class.java)
             activity.runOnUiThread {
                 try {
+                    if (args.kind == "read_clipboard" || args.capabilityDeadlineMs != null || args.capabilitySequence != null || args.capabilityControl != null) {
+                        val owner = activity as? LifecycleOwner
+                        if (args.kind !in setOf("copy_text", "read_clipboard") || args.capabilityDeadlineMs == null ||
+                            args.capabilitySequence != lifecycleSequence.get() ||
+                            args.capabilityControl == null || !capabilityPermitted(args.capabilityControl!!) ||
+                            System.currentTimeMillis() >= args.capabilityDeadlineMs!! ||
+                            owner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true) {
+                            resolveSystemAction(invoke, "cancelled", "capability_admission_closed")
+                            return@runOnUiThread
+                        }
+                    }
                     when (args.kind) {
+                        "read_clipboard" -> {
+                            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clip = clipboard.primaryClip
+                            val text = if (clip != null && clip.itemCount > 0) {
+                                clip.getItemAt(0).text?.toString().orEmpty()
+                            } else { "" }
+                            if (text.toByteArray(Charsets.UTF_8).size > 64 * 1024) {
+                                resolveSystemAction(invoke, "failed", "clipboard_text_too_large")
+                            } else {
+                                val response = JSObject()
+                                response.put("state", "completed")
+                                response.put("text", text)
+                                invoke.resolve(response)
+                            }
+                        }
                         "copy_text" -> {
                             val text = args.text
                             if (text.isNullOrEmpty() || text.toByteArray(Charsets.UTF_8).size > 64 * 1024) {
@@ -351,6 +383,9 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
             }
         }
     }
+
+    private external fun capabilityPermitted(token: Long): Boolean
+    private external fun capabilityLive(token: Long): Boolean
 
     @Command
     fun observeLifecycle(invoke: Invoke) {
@@ -579,6 +614,12 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
     fun pickMedia(invoke: Invoke) {
         execute(invoke, "pick-media") {
             val args = invoke.parseArgs(MediaPickArgs::class.java)
+            activity.runOnUiThread { launchMediaPick(invoke, args) }
+        }
+    }
+
+    private fun launchMediaPick(invoke: Invoke, args: MediaPickArgs) {
+        execute(invoke, "pick-media-launch") {
             if (!validMediaPickArgs(args)) {
                 resolveMediaPick(invoke, args, "failed", JSArray(), "invalid_request")
                 return@execute
@@ -586,6 +627,16 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
             synchronized(this) {
                 if (activeMediaPick != null) {
                     resolveMediaPick(invoke, args, "failed", JSArray(), "picker_busy")
+                    return@execute
+                }
+            }
+            if (args.capabilitySequence != null || args.capabilityControl != null) {
+                val owner = activity as? LifecycleOwner
+                if (args.surfaceKind != "agent_attachment" ||
+                    args.capabilitySequence != lifecycleSequence.get() ||
+                    owner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true ||
+                    args.capabilityControl == null || !capabilityPermitted(args.capabilityControl!!)) {
+                    resolveMediaPick(invoke, args, "cancelled", JSArray(), "capability_admission_closed")
                     return@execute
                 }
             }
@@ -628,6 +679,7 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
             }
             try {
                 startActivityForResult(invoke, capture.first, "mediaPickCompleted")
+                observeMediaPick(args)
                 activity.window.decorView.postDelayed(
                     {
                         val expired = synchronized(this) {
@@ -648,6 +700,7 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
                                 JSArray(),
                                 null,
                             )
+                            finishOwnedMediaPresentation()
                         }
                     },
                     (args.deadlineMs - System.currentTimeMillis()).coerceAtLeast(0),
@@ -656,6 +709,7 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
                 synchronized(this) {
                     activeMediaPick = null
                 }
+                capture.third?.delete()
                 resolveMediaPick(
                     invoke,
                     args,
@@ -667,15 +721,47 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
         }
     }
 
+    private fun observeMediaPick(args: MediaPickArgs) {
+        if (args.capabilityControl == null) return
+        activity.window.decorView.postDelayed({
+            val active = synchronized(this) { activeMediaPick }
+            if (active?.args?.requestId != args.requestId) return@postDelayed
+            if (System.currentTimeMillis() >= args.deadlineMs ||
+                !capabilityLive(args.capabilityControl!!)) {
+                synchronized(this) { if (activeMediaPick === active) activeMediaPick = null }
+                active.captureFile?.delete()
+                resolveMediaPick(active.invoke, args, "cancelled", JSArray(), "capability_admission_closed")
+                finishOwnedMediaPresentation()
+            } else {
+                observeMediaPick(args)
+            }
+        }, 100)
+    }
+
+    private fun finishOwnedMediaPresentation() {
+        if (backgrounded && ownedExportStop && !fileActions.ownsExportPresentation()) {
+            ownedExportStop = false
+            emitLifecycleSignal(LifecycleState.Background)
+        }
+    }
+
     @ActivityCallback
     fun mediaPickCompleted(invoke: Invoke, result: ActivityResult) {
+        val original = invoke.parseArgs(MediaPickArgs::class.java)
         val active = synchronized(this) {
             val current = activeMediaPick
+            if (current == null || current.args.requestId != original.requestId ||
+                current.args.lifecycleGeneration != original.lifecycleGeneration) return@synchronized null
             activeMediaPick = null
             current
         } ?: return
         val args = active.args
         try {
+            if (args.capabilityControl != null && !capabilityLive(args.capabilityControl!!)) {
+                active.captureFile?.delete()
+                resolveMediaPick(invoke, args, "cancelled", JSArray(), "capability_admission_closed")
+                return
+            }
             if (System.currentTimeMillis() > args.deadlineMs) {
                 active.captureFile?.delete()
                 resolveMediaPick(invoke, args, "expired", JSArray(), null)
@@ -728,6 +814,8 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
         } catch (_: Exception) {
             active.captureFile?.delete()
             resolveMediaPick(invoke, args, "failed", JSArray(), "native_copy_failed")
+        } finally {
+            finishOwnedMediaPresentation()
         }
     }
 
@@ -746,7 +834,11 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
             backgrounded = true
             // The destination picker is part of the explicit export, with its
             // own deadline. Suspending here would cancel that same operation.
-            ownedExportStop = fileActions.ownsExportPresentation()
+            ownedExportStop = fileActions.ownsExportPresentation() ||
+                synchronized(this) { activeMediaPick?.let {
+                    it.args.capabilityControl != null && capabilityLive(it.args.capabilityControl!!) &&
+                        System.currentTimeMillis() < it.args.deadlineMs
+                } ?: false }
             if (!ownedExportStop) emitLifecycleSignal(LifecycleState.Background)
         }
     }
@@ -1158,7 +1250,7 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
 
     private fun validMediaPickArgs(args: MediaPickArgs): Boolean {
         return args.requestId.isNotBlank()
-            && (args.surfaceKind == "chat_attachment" || args.surfaceKind == "moment_media" || args.surfaceKind == "profile_image")
+            && (args.surfaceKind == "chat_attachment" || args.surfaceKind == "moment_media" || args.surfaceKind == "profile_image" || args.surfaceKind == "agent_attachment")
             && (
                 args.capability == "photo_library"
                     || args.capability == "camera"
@@ -1251,6 +1343,7 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
                     throw IllegalArgumentException("selected media kind is not accepted")
                 }
                 val destination = File(root, "${UUID.randomUUID()}.stage")
+                created.add(destination)
                 val digest = MessageDigest.getInstance("SHA-256")
                 var copied = 0L
                 activity.contentResolver.openInputStream(uri).use { input ->
@@ -1258,6 +1351,10 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
                     FileOutputStream(destination).use { output ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
+                            if (System.currentTimeMillis() >= args.deadlineMs ||
+                                (args.capabilityControl != null && !capabilityLive(args.capabilityControl!!))) {
+                                throw InterruptedException("picker retired")
+                            }
                             val count = input.read(buffer)
                             if (count < 0) break
                             if (count == 0) continue
@@ -1273,9 +1370,14 @@ class PlatformPermissionsPlugin(private val activity: Activity) : Plugin(activit
                     }
                 }
                 if (copied <= 0) throw IllegalArgumentException("selected media is empty")
-                created.add(destination)
                 val item = JSObject()
                 item.put("localPath", destination.absolutePath)
+                val filename = activity.contentResolver.query(
+                    uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: "Selected file"
+                item.put("filename", filename)
                 item.put("mediaKind", mediaKind)
                 item.put("mimeType", mimeType)
                 item.put("byteLength", copied)

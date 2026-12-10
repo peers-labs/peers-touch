@@ -249,7 +249,7 @@ try {
     const admitted = await measure(() => {
       const out = { defects: [] };
       if (document.querySelector('[data-access-gate]')) out.defects.push('gate-still-mounted-after-grant');
-      if (!document.querySelector('.ma-conv-item, [data-ma-page="chats"] .ma-primary-toolbar')) out.defects.push('shell-not-admitted');
+      if (!document.querySelector('[data-conversation-row], [data-ma-page="chats"] .ma-primary-toolbar')) out.defects.push('shell-not-admitted');
       return out;
     });
     record('gate-grant-admits-shell', admitted.defects.length === 0, { id: admitted.defects[0] });
@@ -257,14 +257,14 @@ try {
     // ── Chat list (desktop ChatRail parity) ──
     geometry.details.chatList = await measure(() => {
       const out = { defects: [] };
-      const rows = [...document.querySelectorAll('.ma-conv-item')];
+      const rows = [...document.querySelectorAll('[data-conversation-row]')];
       if (!rows.length) out.defects.push('no-conversations');
       rows.slice(0, 8).forEach(r => { if (r.getBoundingClientRect().height < 58) out.defects.push('conversation-row-under-58'); });
       // Header is the 52px compact icon segmented, not a titled page.
       const header = document.querySelector('[data-ma-page="chats"] .ma-primary-toolbar');
       if (header && Math.abs(header.getBoundingClientRect().height - 52) > 1) out.defects.push('rail-header-not-52');
       // Avatars: square, rounded (never circular), group = member composite.
-      const avatars = [...document.querySelectorAll('.ma-conv-item .pt-avatar')];
+      const avatars = [...document.querySelectorAll('[data-conversation-row] .pt-avatar')];
       avatars.slice(0, 8).forEach(el => {
         const r = el.getBoundingClientRect();
         const radius = parseFloat(getComputedStyle(el).borderRadius);
@@ -279,7 +279,8 @@ try {
       const railHeader = header;
       const seg = header?.querySelector('.ma-primary-scope .pt-segmented');
       if (!railHeader || !seg) out.defects.push('messages-top-scopes-missing');
-      if (document.querySelectorAll('.pt-mobile-tabbar button').length !== 3) out.defects.push('bottom-nav-not-three');
+      const tabs = [...document.querySelectorAll('.pt-mobile-tabbar button')].map(button => button.getAttribute('aria-label'));
+      if (JSON.stringify(tabs) !== JSON.stringify(['消息', '动态', 'Agent', '我的'])) out.defects.push('bottom-nav-not-four-primary-entries');
       if (document.querySelector('[data-action-id="mobile.tab.contacts"]')) out.defects.push('contacts-is-bottom-tab');
       if (seg?.querySelectorAll('button').length !== 2) out.defects.push('messages-scopes-not-two');
       if (railHeader && seg) {
@@ -292,7 +293,7 @@ try {
           const optionStyle = getComputedStyle(option);
           const content = option.querySelector('.pt-button-content');
           const contentRect = content?.getBoundingClientRect();
-          if (contentRect && contentRect.height > 26) out.defects.push('segmented-label-wrapped');
+          if (contentRect && contentRect.height > 28 + 1) out.defects.push('segmented-label-wrapped');
           needed += (contentRect?.width ?? option.getBoundingClientRect().width)
             + parseFloat(optionStyle.paddingLeft) + parseFloat(optionStyle.paddingRight);
         });
@@ -329,7 +330,7 @@ try {
     await page.waitForTimeout(150);
 
     // ── Thread ──
-    await device.locator('.ma-conv-item').first().click();
+    await device.locator('[data-conversation-row]').first().click();
     await page.waitForTimeout(400);
     geometry.details.thread = await measure(() => {
       const out = { defects: [] };
@@ -523,30 +524,35 @@ try {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
 
-    // ── Thread composer: ONE framed box (desktop .sk-composer anatomy). All
-    // five controls — emoji, file attach, voice, expand, send — live inside the
-    // single rounded host; there is NO scissors/screenshot control. ──
+    // ── Current Mobile composer: voice / text / emoji / plus-or-send.
+    // One frame, with mutually exclusive input panels above the dock. ──
     const composer = await device.evaluate(() => {
       const out = { defects: [] };
       const bar = document.querySelector('.ma-composer');
       if (!bar) { out.defects.push('no-composer'); return out; }
-      const framed = ['ma.chat.emoji', 'ma.chat.attach', 'ma.chat.voice', 'ma.chat.expand', 'ma.send'];
+      const framed = ['ma.chat.voice', 'ma.chat.emoji', 'ma.chat.tools'];
       for (const id of framed) {
         if (!bar.querySelector(`[data-action-id="${id}"]`)) out.defects.push(`control-outside-frame:${id}`);
       }
       // Scissors was explicitly removed; it must never reappear in the frame.
       if (document.querySelector('[data-action-id="ma.chat.screenshot"]')) out.defects.push('screenshot-present');
-      const field = bar.querySelector('.pt-field-frame');
-      if (!field || field.getBoundingClientRect().width < 180) out.defects.push('composer-input-not-filling');
+      const field = bar.querySelector('.ma-composer-input-wrap');
+      const style = getComputedStyle(bar);
+      const controls = [...bar.querySelectorAll(':scope > button')];
+      const available = bar.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        - controls.reduce((width, button) => width + button.getBoundingClientRect().width, 0)
+        - (parseFloat(style.columnGap) || 0) * controls.length
+        - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+      if (!field || available <= 0 || Math.abs(field.getBoundingClientRect().width - available) > 2) out.defects.push('composer-input-not-filling');
       if (!bar.querySelector('textarea.pt-textarea')) out.defects.push('composer-not-textarea');
       const send = bar.querySelector('[data-action-id="ma.send"]');
-      if (send && send.getAttribute('aria-disabled') !== 'true') out.defects.push('send-enabled-when-empty');
+      if (send) out.defects.push('send-shown-when-empty');
+      if (bar.querySelector('[data-action-id="ma.chat.attach"], [data-action-id="ma.chat.expand"]')) out.defects.push('retired-composer-control');
       return out;
     });
     record('composer', composer.defects.length === 0, { id: composer.defects[0] });
-    // Emoji popover exposes the SHARED COMPOSER catalog (40 general emojis),
-    // never the 16-kind chat-domain reaction set. Its width is DERIVED from the
-    // 8-column grid (cols*cell + gaps + panel padding), not a hand-set pixel.
+    // The in-flow emoji panel retains the shared 40-item catalog and 8-column
+    // grid; it stays above the dock, within the writing zone.
     await device.locator('[data-action-id="ma.chat.emoji"]').click();
     await page.waitForTimeout(250);
     const emojiPalette = await measure(() => {
@@ -562,21 +568,25 @@ try {
       // A general-only emoji (😎) must be present; it is not in REACTION_CATALOG.
       const labels = [...panel.querySelectorAll('.ma-chat-emoji-cell')].map(c => c.textContent.trim());
       if (!labels.includes('😎')) out.defects.push('emoji-catalog-too-narrow');
-      // Width must equal the grid-derived width (8 cells + 7 gaps + padding).
+      // Eight flexible columns fill the in-flow panel's content width.
       const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-      const gap = parseFloat(getComputedStyle(grid).columnGap || getComputedStyle(grid).gap) || 0;
-      const cellW = cells[0].getBoundingClientRect().width;
       const pcs = getComputedStyle(panel);
-      const expected = cols * cellW + (cols - 1) * gap
-        + parseFloat(pcs.paddingLeft) + parseFloat(pcs.paddingRight);
       const actual = panel.getBoundingClientRect().width;
-      if (Math.abs(actual - expected) > 3) out.defects.push(`emoji-panel-width-undriven:${Math.round(actual)}!=${Math.round(expected)}`);
+      const contentWidth = actual - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
+      const zoneWidth = panel.closest('.ma-composer-zone').getBoundingClientRect().width;
+      if (Math.abs(actual - zoneWidth) > 1 || Math.abs(grid.getBoundingClientRect().width - contentWidth) > 1)
+        out.defects.push('emoji-panel-not-filling-input-zone');
       if (actual > window.innerWidth + 1) out.defects.push('emoji-panel-overflow-viewport');
+      const dock = document.querySelector('.ma-composer')?.getBoundingClientRect();
+      if (!dock || panel.getBoundingClientRect().bottom > dock.top + 1) out.defects.push('emoji-panel-overlaps-dock');
+      if (cols !== 8) out.defects.push('emoji-grid-not-eight-columns');
       return out;
     });
     record('composer-emoji-palette', emojiPalette.defects.length === 0, { id: emojiPalette.defects[0] });
     await device.locator('[data-action-id="composer.emoji.all.0"]').click();
     await page.waitForTimeout(150);
+    assert.equal(await device.locator('[data-emoji-panel]').count(), 0, 'emoji selection dismisses its panel');
+    await device.locator('[data-action-id="ma.chat.emoji"]').click();
     const emojiInsert = await measure(() => {
       const out = { defects: [] };
       const panel = document.querySelector('[data-emoji-panel]');
@@ -586,25 +596,35 @@ try {
       return out;
     });
     record('composer-emoji-insert', emojiInsert.defects.length === 0, { id: emojiInsert.defects[0] });
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(120);
-    // The single file control opens a menu with exactly 选择文件 / 照相.
-    await device.locator('[data-action-id="ma.chat.attach"]').click();
+    const chatInput = device.locator('.ma-composer textarea.pt-textarea');
+    const emojiDraft = await chatInput.inputValue();
+    assert.equal(await device.locator('[data-action-id="ma.send"]').count(), 1, 'text replaces plus with send');
+    assert.equal(await device.locator('[data-action-id="ma.chat.tools"]').count(), 0);
+    await chatInput.fill('');
+    await device.locator('[data-action-id="ma.chat.tools"]').click();
     await page.waitForTimeout(250);
-    const attachMenu = await measure(() => {
+    const attachmentPanel = await measure(() => {
       const out = { defects: [] };
-      const menu = document.querySelector('.pt-menu');
-      if (!menu) { out.defects.push('attach-menu-missing'); return out; }
-      if (!menu.querySelector('[data-action-id="ma.attach.choose"]')) out.defects.push('choose-file-missing');
-      if (!menu.querySelector('[data-action-id="ma.attach.camera"]')) out.defects.push('take-photo-missing');
-      const texts = [...menu.querySelectorAll('[role="menuitem"]')].map(i => i.textContent.trim());
-      if (!texts.includes('选择文件') || !texts.includes('照相')) out.defects.push('attach-labels-wrong');
-      if (menu.querySelectorAll('[role="menuitem"]').length !== 2) out.defects.push('attach-menu-arity');
+      const panel = document.querySelector('[data-composer-panel="tools"]');
+      if (!panel) { out.defects.push('attachment-panel-missing'); return out; }
+      for (const id of ['ma.attach.choose', 'ma.attach.camera', 'ma.attach.voice']) {
+        if (!panel.querySelector(`[data-action-id="${id}"]`)) out.defects.push(`attachment-action-missing:${id}`);
+      }
+      if (panel.querySelectorAll('button').length !== 3) out.defects.push('attachment-panel-arity');
+      if (getComputedStyle(panel).gridTemplateColumns.split(' ').length !== 4) out.defects.push('attachment-panel-not-four-columns');
+      const dock = document.querySelector('.ma-composer')?.getBoundingClientRect();
+      if (!dock || panel.getBoundingClientRect().bottom > dock.top + 1) out.defects.push('attachment-panel-overlaps-dock');
+      if (document.querySelector('[data-emoji-panel]')) out.defects.push('two-input-panels-open');
       return out;
     });
-    record('composer-attach-menu', attachMenu.defects.length === 0, { id: attachMenu.defects[0] });
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(100);
+    record('composer-attachment-panel', attachmentPanel.defects.length === 0, { id: attachmentPanel.defects[0] });
+    const picker = page.waitForEvent('filechooser');
+    await device.locator('[data-action-id="ma.attach.choose"]').click();
+    await (await picker).setFiles([]);
+    assert.equal(await chatInput.inputValue(), '', 'cancelled picker does not create a draft');
+    await chatInput.fill(emojiDraft);
+    assert.equal(await device.locator('[data-composer-panel="tools"]').count(), 0, 'text focus dismisses input panel');
+    assert.equal(await chatInput.inputValue(), emojiDraft, 'emoji draft survives panel and picker changes');
 
     // ── Thread reply sheet exposes the SAME shared emoji palette ──
     await peerBubble.hover();
@@ -759,7 +779,7 @@ try {
     await page.waitForTimeout(300);
     const groupRow = await page.evaluate(title => {
       const out = { defects: [] };
-      const row = [...document.querySelectorAll('.ma-conv-item')]
+      const row = [...document.querySelectorAll('[data-conversation-row]')]
         .find(r => r.querySelector('strong')?.textContent === title);
       if (!row) { out.defects.push('group-missing-in-list'); return out; }
       const columns = row.querySelector('.pt-group-avatar')?.getAttribute('data-columns');
@@ -788,7 +808,7 @@ try {
       if (subbar && island) {
         [...island.querySelectorAll('.pt-button')].forEach(option => {
           const contentRect = option.querySelector('.pt-button-content')?.getBoundingClientRect();
-          if (contentRect && contentRect.height > 26) out.defects.push('scope-label-wrapped');
+          if (contentRect && contentRect.height > 28 + 1) out.defects.push('scope-label-wrapped');
         });
         const br = subbar.getBoundingClientRect();
         const padRight = parseFloat(getComputedStyle(subbar).paddingRight) || 0;

@@ -1,0 +1,133 @@
+syntax = "proto3";
+
+package peers_touch.model.agent.v1;
+
+import "domain/agent/agent.proto";
+import "domain/agent/agent_config.proto";
+
+option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model;model";
+
+// Device reliability envelope for original Agent mutation owners. Message
+// names and field numbers retain the existing queue command wire identity.
+// command_id equals the original request's idempotency key.
+message AgentCommand {
+  string command_id = 1;
+  oneof request {
+    ExecuteTurnRequest submit = 10;
+    EditQueuedTurnRequest edit = 11;
+    CancelQueuedTurnRequest cancel = 12;
+    ControlTurnQueueRequest control = 13;
+    AgentToolDecisionCommand decision = 14;
+    AgentCreationCommand create = 15;
+    AgentMutationCommand mutate = 16;
+    ConversationCommand conversation = 17;
+  }
+}
+
+// The original AgentService owns creation and its RevisionCommand receipt.
+// No caller-supplied actor, product identity or capability bindings.
+message AgentCreationCommand {
+  string idempotency_key = 1;
+  CreateAgentRequest request = 2;
+}
+
+// Reliable envelope for the original CAS update and deletion-preview owners.
+message AgentMutationCommand {
+  string idempotency_key = 1;
+  oneof request {
+    UpdateAgentRequest update = 2;
+    DeleteAgentRequest delete = 3;
+    AgentDetailsPatch details = 4;
+  }
+}
+
+// Sparse personal details, merged under the original Agent CAS transaction.
+// Other Agent fields and all capability bindings remain owned by that service.
+message AgentDetailsPatch {
+  string agent_id = 1;
+  int64 expected_version = 2;
+  optional string name = 3;
+  optional string description = 4;
+  optional string agent_config_prompt = 5;
+}
+
+message AgentMutationReceipt {
+  oneof result {
+    UpdateAgentResponse update = 1;
+    DeleteAgentResponse delete = 2;
+  }
+}
+
+// Reliability envelope for the original ConversationService transaction owners.
+// Creation has no conversation ID until its immutable receipt is committed.
+message ConversationCommand {
+  string idempotency_key = 1;
+  oneof request {
+    CreateConversationRequest create = 2;
+    UpdateConversationRequest update = 3;
+    ArchiveConversationRequest archive = 4;
+    RestoreConversationRequest restore = 5;
+    DeleteConversationsRequest delete = 6;
+    PinConversationRequest pin = 7;
+    ReorderConversationsRequest reorder = 8;
+  }
+}
+
+// Reader placement belongs to original Conversation metadata, not Turn state.
+message PinConversationRequest {
+  string conversation_id = 1;
+  uint64 expected_version = 2;
+  bool pinned = 3;
+}
+
+// Complete non-deleted partition, including archived members whose positions
+// remain reserved. Original actor derives from authentication. Maximum 5000
+// unique members; missing/stale/foreign/wrong-partition members reject the
+// entire transaction. The response contains each exact resulting version.
+message ReorderConversationsRequest {
+  bool pinned = 1;
+  repeated ConversationDeletionTarget targets = 2;
+}
+
+// Exact resulting objects, including deleted tombstones. A later mutation
+// cannot replace these objects when a lost acknowledgement is looked up.
+message ConversationCommandReceipt {
+  repeated Conversation conversations = 1;
+}
+
+// Routing identity is verified against the original ToolCall before dispatch.
+// Only request is submitted to the existing /agent/tool/decision owner.
+message AgentToolDecisionCommand {
+  string conversation_id = 1;
+  string turn_id = 2;
+  SubmitToolApprovalDecisionRequest request = 3;
+}
+
+message LookupAgentCommandRequest {
+  AgentCommand command = 1;
+}
+
+enum AgentCommandLookupState {
+  AGENT_COMMAND_LOOKUP_STATE_UNSPECIFIED = 0;
+  AGENT_COMMAND_LOOKUP_STATE_NOT_FOUND = 1;
+  AGENT_COMMAND_LOOKUP_STATE_ACCEPTED_PENDING = 2;
+  AGENT_COMMAND_LOOKUP_STATE_COMMITTED = 3;
+  AGENT_COMMAND_LOOKUP_STATE_CONFLICT = 4;
+}
+
+message LookupAgentCommandResponse {
+  string command_id = 1;
+  bytes command_payload_sha256 = 2;
+  AgentCommandLookupState state = 3;
+  AgentCommand command = 20;
+  oneof receipt {
+    TurnAdmission submit = 21;
+    EditQueuedTurnResponse edit = 22;
+    CancelQueuedTurnResponse cancel = 23;
+    ControlTurnQueueResponse control = 24;
+    SubmitToolApprovalDecisionResponse decision = 25;
+    CreateAgentResponse create = 26;
+    AgentMutationReceipt mutate = 27;
+    ConversationCommandReceipt conversation = 28;
+  }
+}

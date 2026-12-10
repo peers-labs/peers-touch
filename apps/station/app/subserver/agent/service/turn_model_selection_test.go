@@ -351,7 +351,7 @@ func TestTurnModelSelectionQueueRejectsRevokedOrUnprovablePin(t *testing.T) {
 			}
 			if !bytes.Equal(after.RequestPayload, before.RequestPayload) ||
 				after.AdmissionPayloadHash != before.AdmissionPayloadHash || after.AdmittedTurnID != before.AdmittedTurnID ||
-				after.Status != queueStatusCancelled {
+				after.Status != queueStatusPending || after.AdmissionErrorCode == "" {
 				t.Fatal("rejection lost original queued identity or input")
 			}
 		})

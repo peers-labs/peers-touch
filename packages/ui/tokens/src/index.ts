@@ -12,8 +12,8 @@ export const geometry = {
   frame: { inset: 4 },
   dialog: { radius: 18, controlRadius: 8, headerInset: 12, footerInset: 10, titleSize: 16 },
   avatar: { navigation: { size: 36, radius: 6 }, catalog: { size: 36, radius: 6 }, edit: { inset: 6, corner: -4, revealRise: 3, revealDuration: 240, revealEasing: 'cubic-bezier(.22, 1, .36, 1)' } },
-
-  composer: { radius: 8, inset: 6, outerInset: 8, inputPadding: '12px 16px 8px', collapsedRows: 1, expandedRows: 4, maximumRows: 10 },
+  conversationList: { rowY: 9, avatarGap: 11, titleSize: 15.5, previewSize: 13, timeSize: 11.5 },
+  composer: { radius: 8, mobileRadius: 16, inset: 6, outerInset: 8, compactActionSize: 28, inputPadding: '12px 16px 8px', collapsedRows: 1, expandedRows: 4, maximumRows: 10 },
   chatRail: { defaultWidth: 300, minWidth: 64, rowsMinWidth: 144, toolsMinWidth: 160, rowHeight: 48, maxWidth: 360, keyboardStep: 16, resizeHitWidth: 10 },
   conversationIndex: { rowHeight: 56, listHeight: 336, maximumTicks: 64, highlightDuration: 1600 },
   scrollbar: { gutter: 10, thumbInset: 3, idleDelay: 600 },
@@ -23,7 +23,7 @@ export const geometry = {
     sans: "Manrope, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', sans-serif",
     mono: "ui-monospace, SFMono-Regular, Menlo, monospace",
   },
-  typography: { body: 14, small: 12, heading2: 30, heading4: 20, strong: 600 },
+  typography: { body: 14, small: 12, heading2: 30, heading4: 20, strong: 600, regular: 400, lineHeight: 1.5, touchInput: 16 },
   layer: { popup: 1000 },
   social: { feedTopThreshold: 4, feedPillInset: 4, authorAvatar: 48, profileAvatar: 72 },
   motion: {
@@ -132,8 +132,10 @@ export function tokenVariables(mode: 'light' | 'dark'): Record<string, string> {
   for (const [key, value] of Object.entries(geometry.space)) out[`--pt-space-${key}`] = `${value}px`;
   for (const [key, value] of Object.entries(geometry.control)) out[`--pt-control-${key}`] = `${value}px`;
   out['--pt-composer-radius'] = `${geometry.composer.radius}px`;
+  out['--pt-composer-mobile-radius'] = `${geometry.composer.mobileRadius}px`;
   out['--pt-composer-inset'] = `${geometry.composer.inset}px`;
   out['--pt-composer-outer-inset'] = `${geometry.composer.outerInset}px`;
+  out['--pt-composer-compact-action-size'] = `${geometry.composer.compactActionSize}px`;
   out['--pt-composer-input-padding'] = geometry.composer.inputPadding;
   out['--pt-frame-inset'] = `${geometry.frame.inset}px`;
   for (const [key, value] of Object.entries(geometry.dialog)) out[`--pt-dialog-${key}`] = `${value}px`;
@@ -146,11 +148,27 @@ export function tokenVariables(mode: 'light' | 'dark'): Record<string, string> {
   out['--pt-avatar-edit-easing'] = geometry.avatar.edit.revealEasing;
   out['--pt-chat-session-row-height'] = `${geometry.chatRail.rowHeight}px`;
   out['--pt-conversation-index-row-height'] = `${geometry.conversationIndex.rowHeight}px`;
+  out['--pt-conversation-row-y'] = `${geometry.conversationList.rowY}px`;
+  out['--pt-conversation-avatar-gap'] = `${geometry.conversationList.avatarGap}px`;
+  out['--pt-conversation-title-size'] = `${geometry.conversationList.titleSize}px`;
+  out['--pt-conversation-preview-size'] = `${geometry.conversationList.previewSize}px`;
+  out['--pt-conversation-time-size'] = `${geometry.conversationList.timeSize}px`;
   out['--pt-scrollbar-gutter'] = `${geometry.scrollbar.gutter}px`;
   out['--pt-scrollbar-thumb-inset'] = `${geometry.scrollbar.thumbInset}px`;
   for (const [key, value] of Object.entries(geometry.motion)) out[`--pt-motion-${key}`] = typeof value === 'number' ? `${value}ms` : value;
   out['--pt-font'] = geometry.font.sans;
   out['--pt-mono'] = geometry.font.mono;
+  out['--pt-type-body-size'] = `${geometry.typography.body}px`;
+  out['--pt-type-small-size'] = `${geometry.typography.small}px`;
+  out['--pt-type-regular'] = `${geometry.typography.regular}`;
+  out['--pt-type-strong'] = `${geometry.typography.strong}`;
+  out['--pt-type-line-height'] = `${geometry.typography.lineHeight}`;
+  out['--pt-type-touch-input-size'] = `${geometry.typography.touchInput}px`;
+  // Navigation text matches adjacent actions while the original native input
+  // retains the iOS focus size. Round up so its rendered hit area stays >=44px.
+  const navigationSearchScale = geometry.typography.body / geometry.typography.touchInput;
+  out['--pt-navigation-search-scale'] = `${navigationSearchScale}`;
+  out['--pt-navigation-search-native-height'] = `${Math.ceil(geometry.control.comfortable / navigationSearchScale)}px`;
   out['--pt-shadow-rest'] = t.shadow.rest;
   out['--pt-shadow-soft'] = t.shadow.soft;
   out['--pt-shadow-float'] = t.shadow.float;

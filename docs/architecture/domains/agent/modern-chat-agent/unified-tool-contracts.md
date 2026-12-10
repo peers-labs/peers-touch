@@ -15,6 +15,12 @@ asset at compilation. Definitions include stable tool name, description,
 input schema, functional category, execution owner and capability identity.
 Capability bindings, readiness, approval and live enabled state remain in the
 existing authority; static definitions cannot grant execution.
+The legacy `desktop-rust` definition marker projects to the original
+CLIENT_CAPABILITY execution owner. Optional `nativePlatforms` metadata
+restricts the compiled definition to `desktop`, `android` or `ios`; omission
+retains the existing Desktop placement. A mobile-only definition cannot
+become executable through Desktop's local-tool bridge. Actual advertised
+methods, Agent binding and native permission remain independent requirements.
 Changed filesystem and shell definitions carry catalog version `2`; both
 Station manifests and Desktop advertisements consume that exact version.
 Process methods declare `local_shell_exec` as their capability's primary

@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "The three runtime domains of a Provider plugin",
+    "subtitle": "Desktop only consumes the approved execution catalog; install authority, ledger, credentials and dispatch live in the Station domain; plugins run as independent supervised child processes in the plugin domain over the stdio contract.",
+    "locale": "en",
+    "output": "provider-plugin-domains.en.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "desktop-chat",
+      "type": "frontend",
+      "label": "Desktop Agent Chat",
+      "sublabel": "Turns · timeline · approval",
+      "tag": "Desktop domain",
+      "pos": [70, 150],
+      "size": [260, 70]
+    },
+    {
+      "id": "desktop-picker",
+      "type": "frontend",
+      "label": "Execution Picker",
+      "sublabel": "plugin:llmbox · builtin · CLI",
+      "tag": "Catalog consumer",
+      "pos": [70, 260],
+      "size": [260, 70]
+    },
+    {
+      "id": "dashboard-admin",
+      "type": "frontend",
+      "label": "Dashboard Admin Console",
+      "sublabel": "Operator browser · super/admin",
+      "tag": "Control plane",
+      "pos": [450, 100],
+      "size": [230, 64]
+    },
+    {
+      "id": "admin-api",
+      "type": "security",
+      "label": "Provider Plugin Admin API",
+      "sublabel": "7 endpoints · aiEndpoint · multipart",
+      "tag": "Admin auth",
+      "pos": [720, 100],
+      "size": [250, 64]
+    },
+    {
+      "id": "manager",
+      "type": "backend",
+      "label": "ProviderPluginManager",
+      "sublabel": "Ledger · jobs · reconcile · swap · supervision",
+      "tag": "Single lifecycle owner",
+      "pos": [600, 220],
+      "size": [300, 78]
+    },
+    {
+      "id": "ledger",
+      "type": "database",
+      "label": "Install Ledger RDS",
+      "sublabel": "agent_provider_plugin_installations",
+      "tag": "Source of truth",
+      "pos": [450, 360],
+      "size": [220, 64]
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "Immutable Package Store",
+      "sublabel": "data/plugins/provider/&lt;id&gt;/&lt;ver&gt;",
+      "tag": "Package + private HOME",
+      "pos": [720, 360],
+      "size": [250, 64]
+    },
+    {
+      "id": "credential",
+      "type": "database",
+      "label": "Encrypted Credential Owner",
+      "sublabel": "KEK envelope · bytecloud_jwt / SK",
+      "tag": "Existing Station owner",
+      "pos": [450, 470],
+      "size": [220, 64]
+    },
+    {
+      "id": "registry",
+      "type": "backend",
+      "label": "Adapter / Catalog Registry",
+      "sublabel": "plugin:&lt;id&gt; · capability projection",
+      "tag": "Derived projection",
+      "pos": [720, 470],
+      "size": [250, 64]
+    },
+    {
+      "id": "provider-svc",
+      "type": "backend",
+      "label": "ProviderService / Agent Turn",
+      "sublabel": "Grant recheck · tool loop · credential snapshot",
+      "tag": "Data-plane dispatch",
+      "pos": [600, 580],
+      "size": [300, 70]
+    },
+    {
+      "id": "plugin-model",
+      "type": "backend",
+      "label": "Model Plugin Process",
+      "sublabel": "peers-provider-llmbox · stdio JSON-RPC",
+      "tag": "Independent child · untrusted code",
+      "pos": [1260, 210],
+      "size": [270, 80]
+    },
+    {
+      "id": "plugin-runtime",
+      "type": "backend",
+      "label": "Runtime Plugin Process",
+      "sublabel": "kind=runtime · full CLI Agent",
+      "tag": "Same lifecycle",
+      "pos": [1260, 330],
+      "size": [270, 70]
+    },
+    {
+      "id": "gateway",
+      "type": "external",
+      "label": "External Model Gateway",
+      "sublabel": "LLMBox · Responses / Anthropic / OpenAI",
+      "tag": "External system",
+      "pos": [1600, 220],
+      "size": [210, 80]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "wraps": ["desktop-chat", "desktop-picker"],
+      "label": "Desktop domain · user device (Tauri + React)",
+      "pad": 22
+    },
+    {
+      "kind": "region",
+      "wraps": ["dashboard-admin", "admin-api", "manager", "ledger", "store", "credential", "registry", "provider-svc"],
+      "label": "Station domain · Station process + RDS + data volume (authority & control plane)",
+      "pad": 22
+    },
+    {
+      "kind": "security-group",
+      "wraps": ["plugin-model", "plugin-runtime"],
+      "label": "Plugin runtime domain · Station-supervised child processes",
+      "pad": 22
+    }
+  ],
+  "connections": [
+    { "id": "admin-api-call", "from": "dashboard-admin", "to": "admin-api", "variant": "security", "label": "Admin actions · admin JWT" },
+    { "id": "api-manager", "from": "admin-api", "to": "manager", "variant": "emphasis", "label": "Management port calls" },
+    { "id": "manager-ledger", "from": "manager", "to": "ledger", "variant": "emphasis", "label": "Ledger CAS / reconcile" },
+    { "id": "manager-store", "from": "manager", "to": "store", "variant": "emphasis", "label": "Safe extract · atomic version" },
+    { "id": "manager-registry", "from": "manager", "to": "registry", "variant": "emphasis", "label": "Register / swap / unregister" },
+    { "id": "manager-plugin-model", "from": "manager", "to": "plugin-model", "variant": "security", "label": "spawn / handshake / supervise (stdio)" },
+    { "id": "manager-plugin-runtime", "from": "manager", "to": "plugin-runtime", "variant": "security", "label": "Same lifecycle (kind split)" },
+    { "id": "desktop-turn", "from": "desktop-chat", "to": "provider-svc", "variant": "emphasis", "label": "HTTPS: Agent Turn + execution choice (Actor JWT)" },
+    { "id": "svc-registry", "from": "provider-svc", "to": "registry", "variant": "emphasis", "label": "Resolve plugin:&lt;id&gt;" },
+    { "id": "svc-credential", "from": "provider-svc", "to": "credential", "variant": "security", "label": "Load credential · exchange" },
+    { "id": "registry-plugin", "from": "registry", "to": "plugin-model", "variant": "emphasis", "label": "Generate / ListModels (Connection snapshot)" },
+    { "id": "plugin-gateway", "from": "plugin-model", "to": "gateway", "variant": "emphasis", "label": "HTTPS: JWT exchange · model calls" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Domain responsibilities",
+      "items": [
+        "Desktop only shows the approved catalog, runs sessions and approvals; it never installs plugins or knows exec paths.",
+        "Station owns install authority, the ledger, package store, credentials and dispatch; Dashboard is its admin control plane.",
+        "The plugin domain is an independent OS process speaking only the public stdio contract; Model plugins serve one call, Runtime plugins run a full CLI Agent."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Trust boundary",
+      "items": [
+        "Plugins run as the Station service account but with a scrubbed environment: no KEK, DSN or inherited credentials.",
+        "Connection credentials arrive only in per-RPC Connection snapshots; install/activate/uninstall are super/admin only and Actor JWT is rejected."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Single source of truth & evolution",
+      "items": [
+        "The ledger plus immutable packages are the install truth; registries and Catalog are rebuildable projections; Station restart reconciles from the ledger.",
+        "The legacy PT_PROVIDER_PLUGINS env path is removed in the PPL-T7 cutover with no dual track; v1 supports a single-replica Station only."
+      ]
+    }
+  ]
+}

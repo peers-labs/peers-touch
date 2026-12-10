@@ -8,7 +8,9 @@ use prost::Message;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 
+use super::entry::state_of;
 use super::*;
+mod conversation;
 use crate::runtime::reliability_proto::peers_touch::model::actor::v1::{
     ActorDeviceRef, ActorKind, ActorRef,
 };
@@ -47,6 +49,820 @@ impl Drop for TestDirectory {
 
 fn scope() -> CommandScope {
     CommandScope::new("station-a", "ptid:alice").unwrap()
+}
+
+fn agent_test_command(
+    id: &str,
+) -> crate::runtime::reliability_proto::peers_touch::model::agent::v1::AgentCommand {
+    use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+        agent_command, AgentCommand, ExecuteTurnRequest,
+    };
+    AgentCommand {
+        command_id: id.into(),
+        request: Some(agent_command::Request::Submit(ExecuteTurnRequest {
+            conversation_id: "conversation-a".into(),
+            agent_id: "agent-a".into(),
+            client_idempotency_key: id.into(),
+            user_input: "private Agent request".into(),
+            ..Default::default()
+        })),
+    }
+}
+
+#[derive(Default)]
+struct AgentTransportProbe {
+    accepted: std::sync::atomic::AtomicBool,
+    repaired: std::sync::atomic::AtomicBool,
+    dispatch_count: std::sync::atomic::AtomicUsize,
+    drop_after_commit: bool,
+    never_accept: bool,
+    pending_control: std::sync::atomic::AtomicBool,
+    dispatched_bytes: std::sync::Mutex<Vec<Vec<u8>>>,
+}
+
+impl crate::runtime::reliability::agent::AgentCommandTransport for AgentTransportProbe {
+    async fn dispatch(
+        &self,
+        command: &crate::runtime::reliability_proto::peers_touch::model::agent::v1::AgentCommand,
+    ) -> Result<u16, ()> {
+        use std::sync::atomic::Ordering::SeqCst;
+        self.dispatch_count.fetch_add(1, SeqCst);
+        self.dispatched_bytes
+            .lock()
+            .unwrap()
+            .push(command.encode_to_vec());
+        if !self.never_accept {
+            self.accepted.store(true, SeqCst);
+        }
+        if self.drop_after_commit || self.never_accept {
+            Err(())
+        } else {
+            Ok(200)
+        }
+    }
+    async fn lookup(
+        &self,
+        command: &crate::runtime::reliability_proto::peers_touch::model::agent::v1::AgentCommand,
+    ) -> Result<Vec<u8>, ()> {
+        use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+            agent_command, lookup_agent_command_response, AgentCommandLookupState,
+            ControlTurnQueueResponse, LookupAgentCommandResponse, TurnAdmission,
+            TurnQueueControlStatus,
+        };
+        use std::sync::atomic::Ordering::SeqCst;
+        let accepted = self.accepted.load(SeqCst);
+        if accepted && self.drop_after_commit && !self.repaired.load(SeqCst) {
+            return Err(());
+        }
+        let pending = self.pending_control.load(SeqCst);
+        let state = if !accepted {
+            AgentCommandLookupState::NotFound
+        } else if pending {
+            AgentCommandLookupState::AcceptedPending
+        } else {
+            AgentCommandLookupState::Committed
+        };
+        let receipt = if !accepted {
+            None
+        } else {
+            Some(match command.request.as_ref().unwrap() {
+                agent_command::Request::Create(creation) => {
+                    let request = creation.request.as_ref().unwrap();
+                    lookup_agent_command_response::Receipt::Create(
+                        crate::runtime::reliability_proto::peers_touch::model::agent::v1::CreateAgentResponse {
+                            agent: Some(crate::runtime::reliability_proto::peers_touch::model::agent::v1::Agent {
+                                agent_id: "created-original".into(), name: request.name.clone(),
+                                owner_actor_ptid: "ptid:alice".into(), version: 1,
+                                agent_config_prompt: request.agent_config_prompt.clone(),
+                                ..Default::default()
+                            }),
+                        },
+                    )
+                }
+                agent_command::Request::Conversation(command) => {
+                    use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+                        conversation_command::Request, Conversation, ConversationCommandReceipt,
+                    };
+                    let row = |id: String, version: u64, status: &str| Conversation {
+                        conversation_id: id,
+                        version,
+                        status: status.into(),
+                        actor_ptid: "ptid:alice".into(),
+                        agent_id: "original-agent".into(),
+                        ..Default::default()
+                    };
+                    let conversations = match command.request.as_ref().unwrap() {
+                        Request::Create(input) => {
+                            let mut conversation = row("created-topic".into(), 1, "active");
+                            conversation.agent_id = input.agent_id.clone();
+                            conversation.title = input.title.clone();
+                            vec![conversation]
+                        }
+                        Request::Update(input) => {
+                            let mut conversation = row(
+                                input.conversation_id.clone(),
+                                input.expected_version + 1,
+                                "active",
+                            );
+                            conversation.title = input.title.clone().unwrap_or_default();
+                            conversation.description =
+                                input.description.clone().unwrap_or_default();
+                            conversation.model_name = input.model_name.clone().unwrap_or_default();
+                            conversation.provider_id =
+                                input.provider_id.clone().unwrap_or_default();
+                            vec![conversation]
+                        }
+                        Request::Pin(input) => {
+                            let mut conversation = row(
+                                input.conversation_id.clone(),
+                                input.expected_version + 1,
+                                "active",
+                            );
+                            conversation
+                                .meta
+                                .insert("pinned".into(), input.pinned.to_string());
+                            vec![conversation]
+                        }
+                        Request::Reorder(input) => input
+                            .targets
+                            .iter()
+                            .enumerate()
+                            .map(|(index, target)| {
+                                let mut conversation = row(
+                                    target.conversation_id.clone(),
+                                    target.expected_version + 1,
+                                    "active",
+                                );
+                                conversation
+                                    .meta
+                                    .insert("pinned".into(), input.pinned.to_string());
+                                conversation
+                                    .meta
+                                    .insert("sort_order".into(), index.to_string());
+                                conversation
+                            })
+                            .collect(),
+                        Request::Archive(input) => vec![row(
+                            input.conversation_id.clone(),
+                            input.expected_version + 1,
+                            if input.permanent {
+                                "deleted"
+                            } else {
+                                "archived"
+                            },
+                        )],
+                        Request::Restore(input) => vec![row(
+                            input.conversation_id.clone(),
+                            input.expected_version + 1,
+                            "active",
+                        )],
+                        Request::Delete(input) => input
+                            .targets
+                            .iter()
+                            .map(|target| {
+                                row(
+                                    target.conversation_id.clone(),
+                                    target.expected_version + 1,
+                                    "deleted",
+                                )
+                            })
+                            .collect(),
+                    };
+                    lookup_agent_command_response::Receipt::Conversation(
+                        ConversationCommandReceipt { conversations },
+                    )
+                }
+                agent_command::Request::Mutate(mutation) => {
+                    use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+                        agent_mutation_command::Request, agent_mutation_receipt::Result, Agent,
+                        AgentMutationReceipt, DeleteAgentResponse, UpdateAgentResponse,
+                    };
+                    let result = match mutation.request.as_ref().unwrap() {
+                        Request::Delete(_) => Result::Delete(DeleteAgentResponse { success: true }),
+                        Request::Update(input) => Result::Update(UpdateAgentResponse {
+                            agent: Some(Agent {
+                                agent_id: input.agent_id.clone(),
+                                owner_actor_ptid: "ptid:alice".into(),
+                                version: input.version + 1,
+                                ..Default::default()
+                            }),
+                        }),
+                        Request::Details(input) => Result::Update(UpdateAgentResponse {
+                            agent: Some(Agent {
+                                agent_id: input.agent_id.clone(),
+                                owner_actor_ptid: "ptid:alice".into(),
+                                version: input.expected_version + 1,
+                                name: input.name.clone().unwrap_or_default(),
+                                description: input.description.clone().unwrap_or_default(),
+                                agent_config_prompt: input
+                                    .agent_config_prompt
+                                    .clone()
+                                    .unwrap_or_default(),
+                                ..Default::default()
+                            }),
+                        }),
+                    };
+                    lookup_agent_command_response::Receipt::Mutate(AgentMutationReceipt {
+                        result: Some(result),
+                    })
+                }
+                agent_command::Request::Control(_) => {
+                    lookup_agent_command_response::Receipt::Control(ControlTurnQueueResponse {
+                        command_id: "original-barrier".into(),
+                        status: if pending {
+                            TurnQueueControlStatus::Pending as i32
+                        } else {
+                            TurnQueueControlStatus::Applied as i32
+                        },
+                        ..Default::default()
+                    })
+                }
+                agent_command::Request::Decision(decision) => {
+                    let request = decision.request.as_ref().unwrap();
+                    lookup_agent_command_response::Receipt::Decision(
+                        crate::runtime::reliability_proto::peers_touch::model::agent::v1::SubmitToolApprovalDecisionResponse {
+                            accepted: true,
+                            tool_call_id: request.tool_call_id.clone(),
+                            approval_id: request.approval_id.clone(),
+                            decision_id: request.decision_id.clone(),
+                            idempotency_key: request.idempotency_key.clone(),
+                            payload_hash: request.payload_hash.clone(),
+                            approved: request.approved,
+                            decision_revision: request.expected_revision + 1,
+                            ..Default::default()
+                        },
+                    )
+                }
+                _ => lookup_agent_command_response::Receipt::Submit(TurnAdmission {
+                    turn_id: "original-turn".into(),
+                    ..Default::default()
+                }),
+            })
+        };
+        Ok(LookupAgentCommandResponse {
+            command_id: command.command_id.clone(),
+            command_payload_sha256: Sha256::digest(command.encode_to_vec()).to_vec(),
+            command: Some(command.clone()),
+            state: state as i32,
+            receipt,
+        }
+        .encode_to_vec())
+    }
+}
+
+#[test]
+fn agent_creation_restart_recovers_original_object_without_dispatching_again() {
+    use crate::runtime::reliability::{agent, ExactScope};
+    use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+        agent_command, AgentCommand, AgentCreationCommand, CreateAgentRequest,
+    };
+    use std::sync::atomic::Ordering::SeqCst;
+    let directory = TestDirectory::new();
+    let ledger = CommandLedger::new();
+    activate(
+        &ledger,
+        &directory.0,
+        scope(),
+        trusted_key(7, "creation-key"),
+        GENERATION,
+    );
+    let exact = ExactScope::new("station-a", "ptid:alice").unwrap();
+    let command = AgentCommand {
+        command_id: "original-create".into(),
+        request: Some(agent_command::Request::Create(AgentCreationCommand {
+            idempotency_key: "original-create".into(),
+            request: Some(CreateAgentRequest {
+                name: "Research".into(),
+                agent_config_prompt: "Private instructions".into(),
+                ..Default::default()
+            }),
+        })),
+    };
+    let probe = AgentTransportProbe {
+        drop_after_commit: true,
+        ..Default::default()
+    };
+    agent::admit(
+        &ledger,
+        &exact,
+        GENERATION,
+        &command.encode_to_vec(),
+        NOW_MS,
+    )
+    .unwrap();
+    futures_lite::future::block_on(agent::reconcile(&ledger, &probe, GENERATION, NOW_MS, true))
+        .unwrap();
+    assert_eq!(probe.dispatch_count.load(SeqCst), 1);
+    ledger.deactivate().unwrap();
+    activate(
+        &ledger,
+        &directory.0,
+        scope(),
+        trusted_key(7, "creation-key"),
+        GENERATION + 1,
+    );
+    probe.repaired.store(true, SeqCst);
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger,
+        &probe,
+        GENERATION + 1,
+        NOW_MS + 1,
+        false,
+    ))
+    .unwrap();
+    assert_eq!(probe.dispatch_count.load(SeqCst), 1);
+    let checkpoints = ledger.list_projection_checkpoints().unwrap();
+    assert_eq!(checkpoints.len(), 1);
+    let receipt = checkpoints[0]
+        .agent_lookup
+        .as_ref()
+        .unwrap()
+        .receipt
+        .as_ref()
+        .unwrap();
+    match receipt {
+        crate::runtime::reliability_proto::peers_touch::model::agent::v1::lookup_agent_command_response::Receipt::Create(value) =>
+            assert_eq!(value.agent.as_ref().unwrap().agent_id, "created-original"),
+        _ => panic!("original creation receipt missing"),
+    }
+}
+
+#[test]
+fn agent_mutation_restart_recovers_exact_update_or_delete_without_dispatch() {
+    use crate::runtime::reliability::{agent, ExactScope};
+    use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+        agent_command, agent_mutation_command, agent_mutation_receipt,
+        lookup_agent_command_response, AgentCommand, AgentDetailsPatch, AgentMutationCommand,
+        DeleteAgentRequest,
+    };
+    use std::sync::atomic::Ordering::SeqCst;
+    for deletion in [false, true] {
+        let directory = TestDirectory::new();
+        let ledger = CommandLedger::new();
+        activate(
+            &ledger,
+            &directory.0,
+            scope(),
+            trusted_key(7, "mutation-key"),
+            GENERATION,
+        );
+        let exact = ExactScope::new("station-a", "ptid:alice").unwrap();
+        let request = if deletion {
+            agent_mutation_command::Request::Delete(DeleteAgentRequest {
+                agent_id: "original-agent".into(),
+                expected_scope_hash: "a".repeat(64),
+            })
+        } else {
+            agent_mutation_command::Request::Details(AgentDetailsPatch {
+                agent_id: "original-agent".into(),
+                expected_version: 3,
+                name: Some("Changed".into()),
+                ..Default::default()
+            })
+        };
+        let command = AgentCommand {
+            command_id: "original-mutation".into(),
+            request: Some(agent_command::Request::Mutate(AgentMutationCommand {
+                idempotency_key: "original-mutation".into(),
+                request: Some(request),
+            })),
+        };
+        let probe = AgentTransportProbe {
+            drop_after_commit: true,
+            ..Default::default()
+        };
+        agent::admit(
+            &ledger,
+            &exact,
+            GENERATION,
+            &command.encode_to_vec(),
+            NOW_MS,
+        )
+        .unwrap();
+        futures_lite::future::block_on(agent::reconcile(&ledger, &probe, GENERATION, NOW_MS, true))
+            .unwrap();
+        assert_eq!(probe.dispatch_count.load(SeqCst), 1);
+        ledger.deactivate().unwrap();
+        activate(
+            &ledger,
+            &directory.0,
+            scope(),
+            trusted_key(7, "mutation-key"),
+            GENERATION + 1,
+        );
+        probe.repaired.store(true, SeqCst);
+        futures_lite::future::block_on(agent::reconcile(
+            &ledger,
+            &probe,
+            GENERATION + 1,
+            NOW_MS + 1,
+            false,
+        ))
+        .unwrap();
+        assert_eq!(probe.dispatch_count.load(SeqCst), 1);
+        let checkpoints = ledger.list_projection_checkpoints().unwrap();
+        assert_eq!(checkpoints.len(), 1);
+        match checkpoints[0]
+            .agent_lookup
+            .as_ref()
+            .unwrap()
+            .receipt
+            .as_ref()
+            .unwrap()
+        {
+            lookup_agent_command_response::Receipt::Mutate(receipt) => {
+                match receipt.result.as_ref().unwrap() {
+                    agent_mutation_receipt::Result::Delete(value) => {
+                        assert!(deletion && value.success)
+                    }
+                    agent_mutation_receipt::Result::Update(value) => {
+                        assert!(!deletion);
+                        let agent = value.agent.as_ref().unwrap();
+                        assert_eq!(agent.agent_id, "original-agent");
+                        assert_eq!(agent.version, 4);
+                    }
+                }
+            }
+            _ => panic!("mutation receipt missing"),
+        }
+        let mut changed = command.clone();
+        if let Some(agent_command::Request::Mutate(value)) = changed.request.as_mut() {
+            match value.request.as_mut().unwrap() {
+                agent_mutation_command::Request::Details(input) => input.expected_version += 1,
+                agent_mutation_command::Request::Delete(input) => {
+                    input.expected_scope_hash = "b".repeat(64)
+                }
+                _ => unreachable!(),
+            }
+        }
+        assert!(agent::admit(
+            &ledger,
+            &exact,
+            GENERATION + 1,
+            &changed.encode_to_vec(),
+            NOW_MS + 2
+        )
+        .is_err());
+        assert_eq!(probe.dispatch_count.load(SeqCst), 1);
+    }
+}
+
+#[test]
+fn agent_decision_restart_recovers_the_same_answer_without_dispatching_again() {
+    use crate::runtime::reliability::{agent, ExactScope};
+    use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+        agent_command, AgentCommand, AgentToolDecisionCommand, SubmitToolApprovalDecisionRequest,
+    };
+    use std::sync::atomic::Ordering::SeqCst;
+    let directory = TestDirectory::new();
+    let ledger = CommandLedger::new();
+    activate(
+        &ledger,
+        &directory.0,
+        scope(),
+        trusted_key(7, "decision-key"),
+        GENERATION,
+    );
+    let exact = ExactScope::new("station-a", "ptid:alice").unwrap();
+    let command = AgentCommand {
+        command_id: "original-answer".into(),
+        request: Some(agent_command::Request::Decision(AgentToolDecisionCommand {
+            conversation_id: "conversation-a".into(),
+            turn_id: "original-turn".into(),
+            request: Some(SubmitToolApprovalDecisionRequest {
+                approval_id: "approval-a".into(),
+                tool_call_id: "call-a".into(),
+                decision_id: "original-answer".into(),
+                idempotency_key: "original-answer".into(),
+                expected_revision: 3,
+                approved: true,
+                answer: "private human answer".into(),
+                payload_hash: "a".repeat(64),
+                ..Default::default()
+            }),
+        })),
+    };
+    let probe = AgentTransportProbe {
+        drop_after_commit: true,
+        ..Default::default()
+    };
+    agent::admit(
+        &ledger,
+        &exact,
+        GENERATION,
+        &command.encode_to_vec(),
+        NOW_MS,
+    )
+    .unwrap();
+    futures_lite::future::block_on(agent::reconcile(&ledger, &probe, GENERATION, NOW_MS, true))
+        .unwrap();
+    assert_eq!(
+        state_of(&ledger.get(&command.command_id).unwrap().unwrap()).unwrap(),
+        MobileDurableCommandState::Unresolved
+    );
+    ledger.deactivate().unwrap();
+    activate(
+        &ledger,
+        &directory.0,
+        scope(),
+        trusted_key(7, "decision-key"),
+        GENERATION + 1,
+    );
+    probe.repaired.store(true, SeqCst);
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger,
+        &probe,
+        GENERATION + 1,
+        NOW_MS + 1,
+        true,
+    ))
+    .unwrap();
+    assert_eq!(probe.dispatch_count.load(SeqCst), 1);
+    assert!(ledger.list().unwrap().is_empty());
+    let checkpoints = ledger.list_projection_checkpoints().unwrap();
+    assert_eq!(
+        checkpoints[0]
+            .agent_lookup
+            .as_ref()
+            .unwrap()
+            .command
+            .as_ref(),
+        Some(&command)
+    );
+    agent::admit(
+        &ledger,
+        &exact,
+        GENERATION + 1,
+        &command.encode_to_vec(),
+        NOW_MS + 2,
+    )
+    .unwrap();
+    assert!(ledger.list().unwrap().is_empty());
+    let mut changed = command.clone();
+    if let Some(agent_command::Request::Decision(decision)) = changed.request.as_mut() {
+        decision.request.as_mut().unwrap().answer = "different answer".into();
+    }
+    assert!(agent::admit(
+        &ledger,
+        &exact,
+        GENERATION + 1,
+        &changed.encode_to_vec(),
+        NOW_MS + 2
+    )
+    .is_err());
+    let bytes = fs::read(paths(&directory.0).database_path).unwrap();
+    assert!(!bytes
+        .windows(b"private human answer".len())
+        .any(|part| part == b"private human answer"));
+}
+
+#[test]
+fn agent_command_restart_queries_accepted_request_without_second_dispatch() {
+    use crate::runtime::reliability::{agent, ExactScope};
+    use std::sync::atomic::Ordering::SeqCst;
+    let directory = TestDirectory::new();
+    let ledger = CommandLedger::new();
+    activate(
+        &ledger,
+        &directory.0,
+        scope(),
+        trusted_key(7, "command-key-1"),
+        GENERATION,
+    );
+    let command = agent_test_command("agent-original");
+    let transport = AgentTransportProbe {
+        drop_after_commit: true,
+        ..Default::default()
+    };
+    agent::admit(
+        &ledger,
+        &ExactScope::new("station-a", "ptid:alice").unwrap(),
+        GENERATION,
+        &command.encode_to_vec(),
+        NOW_MS,
+    )
+    .unwrap();
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger, &transport, GENERATION, NOW_MS, true,
+    ))
+    .unwrap();
+    assert_eq!(
+        state_of(&ledger.get("agent-original").unwrap().unwrap()).unwrap(),
+        MobileDurableCommandState::Unresolved
+    );
+    ledger.deactivate().unwrap();
+    activate(
+        &ledger,
+        &directory.0,
+        scope(),
+        trusted_key(7, "command-key-1"),
+        GENERATION + 1,
+    );
+    transport.repaired.store(true, SeqCst);
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger,
+        &transport,
+        GENERATION + 1,
+        NOW_MS + 10,
+        true,
+    ))
+    .unwrap();
+    assert_eq!(transport.dispatch_count.load(SeqCst), 1);
+    assert!(ledger.list().unwrap().is_empty());
+    let checkpoints = ledger.list_projection_checkpoints().unwrap();
+    assert_eq!(checkpoints.len(), 1);
+    assert_eq!(
+        checkpoints[0]
+            .agent_lookup
+            .as_ref()
+            .unwrap()
+            .command
+            .as_ref(),
+        Some(&command)
+    );
+    assert!(checkpoints[0].social_relationship_lookup.is_none());
+    ledger.deactivate().unwrap();
+    activate(
+        &ledger,
+        &directory.0,
+        scope(),
+        trusted_key(7, "command-key-1"),
+        GENERATION + 2,
+    );
+    assert_eq!(
+        ledger.list_projection_checkpoints().unwrap()[0].agent_lookup,
+        checkpoints[0].agent_lookup
+    );
+    let bytes = fs::read(paths(&directory.0).database_path).unwrap();
+    assert!(!bytes
+        .windows(b"private Agent request".len())
+        .any(|part| part == b"private Agent request"));
+}
+
+#[test]
+fn agent_command_retry_uses_identical_payload_only_after_authoritative_absence() {
+    use crate::runtime::reliability::{agent, ExactScope};
+    use std::sync::atomic::Ordering::SeqCst;
+    let directory = TestDirectory::new();
+    let ledger = CommandLedger::new();
+    activate(
+        &ledger,
+        &directory.0,
+        scope(),
+        trusted_key(7, "command-key-1"),
+        GENERATION,
+    );
+    let command = agent_test_command("agent-same");
+    let transport = AgentTransportProbe {
+        never_accept: true,
+        ..Default::default()
+    };
+    agent::admit(
+        &ledger,
+        &ExactScope::new("station-a", "ptid:alice").unwrap(),
+        GENERATION,
+        &command.encode_to_vec(),
+        NOW_MS,
+    )
+    .unwrap();
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger, &transport, GENERATION, NOW_MS, false,
+    ))
+    .unwrap();
+    assert_eq!(transport.dispatch_count.load(SeqCst), 0);
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger, &transport, GENERATION, NOW_MS, true,
+    ))
+    .unwrap();
+    assert_eq!(
+        state_of(&ledger.get("agent-same").unwrap().unwrap()).unwrap(),
+        MobileDurableCommandState::RetryWait
+    );
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger,
+        &transport,
+        GENERATION,
+        NOW_MS + 61_000,
+        true,
+    ))
+    .unwrap();
+    let dispatched = transport.dispatched_bytes.lock().unwrap();
+    assert_eq!(dispatched.len(), 2);
+    assert!(dispatched
+        .iter()
+        .all(|bytes| bytes == &command.encode_to_vec()));
+}
+
+#[test]
+fn agent_command_pending_barrier_stays_tracked_until_original_applied_receipt() {
+    use crate::runtime::reliability::{agent, ExactScope};
+    use crate::runtime::reliability_proto::peers_touch::model::agent::v1::{
+        agent_command, AgentCommand, ControlTurnQueueRequest,
+    };
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    let directory = TestDirectory::new();
+    let ledger = CommandLedger::new();
+    activate(
+        &ledger,
+        &directory.0,
+        scope(),
+        trusted_key(7, "command-key-1"),
+        GENERATION,
+    );
+    let command = AgentCommand {
+        command_id: "stop-original".into(),
+        request: Some(agent_command::Request::Control(ControlTurnQueueRequest {
+            conversation_id: "conversation-a".into(),
+            idempotency_key: "stop-original".into(),
+            ..Default::default()
+        })),
+    };
+    let transport = AgentTransportProbe {
+        pending_control: AtomicBool::new(true),
+        ..Default::default()
+    };
+    agent::admit(
+        &ledger,
+        &ExactScope::new("station-a", "ptid:alice").unwrap(),
+        GENERATION,
+        &command.encode_to_vec(),
+        NOW_MS,
+    )
+    .unwrap();
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger, &transport, GENERATION, NOW_MS, true,
+    ))
+    .unwrap();
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger,
+        &transport,
+        GENERATION,
+        NOW_MS + 1,
+        true,
+    ))
+    .unwrap();
+    assert_eq!(
+        state_of(&ledger.get("stop-original").unwrap().unwrap()).unwrap(),
+        MobileDurableCommandState::AcceptedPending
+    );
+    assert!(ledger.list_projection_checkpoints().unwrap().is_empty());
+    transport.pending_control.store(false, SeqCst);
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger,
+        &transport,
+        GENERATION,
+        NOW_MS + 2,
+        true,
+    ))
+    .unwrap();
+    assert_eq!(transport.dispatch_count.load(SeqCst), 1);
+    assert!(ledger.get("stop-original").unwrap().is_none());
+    assert_eq!(ledger.list_projection_checkpoints().unwrap().len(), 1);
+}
+
+#[test]
+fn agent_command_resolver_and_identity_do_not_consume_social_or_another_scope() {
+    use crate::runtime::reliability::{agent, ExactScope};
+    let directory = TestDirectory::new();
+    let ledger = CommandLedger::new();
+    activate(
+        &ledger,
+        &directory.0,
+        scope(),
+        trusted_key(7, "command-key-1"),
+        GENERATION,
+    );
+    ledger
+        .admit_generated_envelope(&generated_envelope(
+            "social-original",
+            "social-order",
+            GENERATION,
+            4,
+        ))
+        .unwrap();
+    let command = agent_test_command("agent-scoped");
+    let bytes = command.encode_to_vec();
+    let foreign = ExactScope::new("station-b", "ptid:alice").unwrap();
+    assert!(agent::admit(&ledger, &foreign, GENERATION, &bytes, NOW_MS).is_err());
+    let own = ExactScope::new("station-a", "ptid:alice").unwrap();
+    agent::admit(&ledger, &own, GENERATION, &bytes, NOW_MS).unwrap();
+    let mut changed = command.clone();
+    if let Some(crate::runtime::reliability_proto::peers_touch::model::agent::v1::agent_command::Request::Submit(request)) = changed.request.as_mut() {
+        request.user_input = "another request".into();
+    }
+    assert!(agent::admit(&ledger, &own, GENERATION, &changed.encode_to_vec(), NOW_MS).is_err());
+    futures_lite::future::block_on(agent::reconcile(
+        &ledger,
+        &AgentTransportProbe::default(),
+        GENERATION,
+        NOW_MS,
+        true,
+    ))
+    .unwrap();
+    assert_eq!(
+        state_of(&ledger.get("social-original").unwrap().unwrap()).unwrap(),
+        MobileDurableCommandState::Queued
+    );
 }
 
 fn trusted_key(byte: u8, key_id: &str) -> TrustedCommandKey {

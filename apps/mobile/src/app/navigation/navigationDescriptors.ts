@@ -53,6 +53,13 @@ export const primaryTabDescriptors: readonly NavigationDescriptor[] = [
     keepAlive: false,
   },
   {
+    routeId: 'tab:agent',
+    labelKey: 'mobile.tab.agent',
+    layout: 'primary',
+    ownerRuntimeId: 'agent',
+    keepAlive: false,
+  },
+  {
     routeId: 'tab:settings',
     labelKey: 'mobile.tab.settings',
     layout: 'primary',

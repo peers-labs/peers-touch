@@ -570,6 +570,14 @@
         "The red vertical link between Broker and Station/Relay host secrets means the same bridge secret (HMAC); a missing value fails closed at deploy/startup.",
         "Bottom row: SQLCipher+OS keychain, host-generated AUTH/DB secrets, and git-crypt-deployed secrets; product code ships no deployment-secret crypto."
       ]
+    },
+    {
+      "dot": "violet",
+      "title": "MLS secures group messages, not call traversal",
+      "items": [
+        "OpenMLS is the MLS protocol library compiled into messaging-core for group key agreement and end-to-end message encryption; it has no standalone service.",
+        "Voice/video reachability is handled by WebRTC ICE plus built-in TURN (1:1) and the LiveKit SFU (group); MLS is not involved."
+      ]
     }
   ]
 }

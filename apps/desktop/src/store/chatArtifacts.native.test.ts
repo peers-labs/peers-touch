@@ -5,7 +5,7 @@ import { projectTurnArtifact, artifactScope, useChatArtifactStore, nativeCapture
 import { api } from '../services/desktop_api';
 import { useSessionStore } from './session';
 import { turnReadingKey, useChatTurnReadingStore } from './chatTurnReading';
-import { consumeTurnReading, emptyTurnReading } from './streaming/orderedTurnReading';
+import { consumeTurnReading, emptyTurnReading } from '@peers-touch/client-chat-core';
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock('../runtimes/chatRuntime', () => ({ refreshAgentTurnReading: refresh }));

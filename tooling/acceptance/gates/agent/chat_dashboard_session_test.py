@@ -290,6 +290,47 @@ class PersonalProviderPolicyTests(unittest.TestCase):
         self.assertTrue(policy["personal_providers_enabled"])
 
 
+class MultiActorModelAccessTests(unittest.TestCase):
+    def test_two_native_actors_share_one_owned_grant_revision_and_restore(self):
+        session = ChatDashboardSession(SimpleNamespace())
+        original_grant = {"actor_ptid": "ptid:alice", "model_id": "live",
+                          "all_actors": False, "all_models": False}
+        original = {"provider_id": "ark", "revision": "8", "grants": [original_grant]}
+        access = deepcopy(original)
+
+        def api(route, body):
+            if route == "provider/get":
+                return {"provider": {"enabled": True, "models": [{"id": "live", "enabled": True}]}}
+            if route == "credential/status":
+                return {"status": {"configured": True}}
+            if route == "access/get":
+                return {"access": deepcopy(access)}
+            self.assertEqual(route, "access/set")
+            self.assertEqual(body["revision"], access["revision"])
+            access["grants"] = deepcopy(body["grants"])
+            access["revision"] = str(int(access["revision"]) + 1)
+            return {}
+
+        session.api = Mock(side_effect=api)
+        session.grant_existing_model("ark", "live", actor_ptids=("ptid:alice", "ptid:bob"))
+        self.assertEqual(access["revision"], "9")
+        self.assertEqual([row["actor_ptid"] for row in access["grants"]], ["ptid:alice", "ptid:bob"])
+        self.assertTrue(all(not row["all_actors"] and not row["all_models"] for row in access["grants"]))
+        session.restore_model_access()
+        self.assertEqual(access["grants"], original["grants"])
+        self.assertEqual(access["revision"], "10")
+        self.assertEqual(session.model_access_fixtures, {})
+
+    def test_duplicate_or_empty_actors_fail_before_reading_or_mutating_provider(self):
+        for actors in ((), ("",), ("ptid:alice", "ptid:alice")):
+            with self.subTest(actors=actors):
+                session = ChatDashboardSession(SimpleNamespace())
+                session.api = Mock()
+                with self.assertRaisesRegex(Exception, "distinct explicit actors"):
+                    session.grant_existing_model("ark", "live", actor_ptids=actors)
+                session.api.assert_not_called()
+
+
 class ModelGrantReuseTests(unittest.TestCase):
     def session(self):
         session = ChatDashboardSession(SimpleNamespace(actor_ptid="suite-actor"))

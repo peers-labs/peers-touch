@@ -2,30 +2,32 @@ import {
   api,
   type Session,
   type Message,
+  type AgentConversation,
 } from './desktop_api';
 
 export type { Session, Message };
 
 export class ChatService {
-  async listAgentSessions(agentId: string): Promise<Session[]> {
-    const conversations = await api.listAgentConversations(agentId, { pageSize: 200 });
-    return conversations.map((conversation) => ({
-      id: conversation.conversation_id,
-      key: conversation.conversation_id,
-      agent_name: conversation.agent_id,
-      title: conversation.title,
+  projectConversation(conversation: AgentConversation): Session {
+    return {
+      id: conversation.conversation_id, key: conversation.conversation_id,
+      agent_name: conversation.agent_id, title: conversation.title,
       ...(conversation.task_id ? { task_id: conversation.task_id } : {}),
-      message_count: 0,
-      model_override: conversation.model_name,
+      message_count: 0, model_override: conversation.model_name,
       provider_override: conversation.provider_id,
       execution_selection: conversation.execution_selection,
       created_at: conversation.created_at,
       updated_at: conversation.updated_at,
       pinned: conversation.meta?.pinned === 'true',
       favorite: conversation.meta?.favorite === 'true',
+      sort_order: conversation.meta?.sort_order,
       version: conversation.version,
-      active_branch_message_id: conversation.active_branch_message_id,
-    }));
+    };
+  }
+
+  async listAgentSessions(agentId: string): Promise<Session[]> {
+    const conversations = await api.listAgentConversations(agentId, { pageSize: 200 });
+    return conversations.map(conversation => this.projectConversation(conversation));
   }
 
   async deleteSession(key: string): Promise<{ ok: boolean }> {

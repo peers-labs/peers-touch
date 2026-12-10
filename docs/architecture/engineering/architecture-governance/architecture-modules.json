@@ -22,6 +22,7 @@
   "documentCollections": [
     "docs/architecture/domains/agent/modules",
     "docs/architecture/domains/agent/task-workbench",
+    "docs/architecture/domains/agent/scheduled-session-wake",
     "docs/architecture/domains/identity/device-login-approval",
     "docs/architecture/domains/applets/atelier",
     "docs/architecture/domains/chat/calling/prototype",
@@ -566,6 +567,8 @@
         "MCA-D20",
         "MCA-D22",
         "MCA-D23",
+        "MCA-D30",
+        "MCA-D31",
         "UT-D01",
         "UT-D02",
         "UT-D03",
@@ -588,9 +591,36 @@
         "model/domain/agent",
         "packages/agent-catalog",
         "packages/agent-tool-contracts",
+        "packages/client-capability-core",
         "tooling/acceptance/gates/agent"
       ],
       "capabilities": [
+        {
+          "id": "agent.client.dispatch-control",
+          "owner": "agent.client",
+          "contractRoots": [
+            "model/domain/agent",
+            "packages/client-capability-core"
+          ],
+          "consumers": [
+            "apps/desktop/src-tauri/Cargo.toml",
+            "apps/mobile/src-tauri/Cargo.toml",
+            "apps/desktop/src-tauri/src/application/desktop_executor_worker",
+            "apps/desktop/src-tauri/src/application/tools",
+            "apps/mobile/src-tauri/src/runtime/reliability_proto.rs"
+          ],
+          "allowedDependencies": [
+            "messaging-core.proto.actor",
+            "model.domain.agent",
+            "rusqlite",
+            "ed25519-dalek",
+            "image"
+          ],
+          "evidenceGates": [
+            "agent-workspace-stop-native-e2e"
+          ],
+          "reuseLayer": "portable-rust-core"
+        },
         {
           "id": "agent.tools.builtin-definitions",
           "owner": "agent.station",
@@ -648,6 +678,47 @@
           ],
           "evidenceGates": [
             "agent-v2-mcp-lifecycle-e2e"
+          ]
+        },
+        {
+          "id": "agent.platform.personal-profile",
+          "owner": "agent.station",
+          "contractRoots": [
+            "packages/agent-tool-contracts/catalog.json",
+            "model/domain/agent/agent.proto"
+          ],
+          "consumers": [
+            "apps/station/app/subserver/agent/service/platform_profile_tool.go",
+            "apps/station/app/subserver/agent/service/platform_tool_execution.go",
+            "apps/mobile/src/runtimes/agentPlatformEffects.ts"
+          ],
+          "allowedDependencies": [
+            "identity.actor",
+            "model.domain.actor",
+            "mobile.runtime.social"
+          ],
+          "evidenceGates": [
+            "agent-v2-governed-tool-loop"
+          ]
+        },
+        {
+          "id": "agent.platform.notification-settings",
+          "owner": "agent.station",
+          "contractRoots": [
+            "packages/agent-tool-contracts/catalog.json",
+            "model/domain/agent/agent.proto"
+          ],
+          "consumers": [
+            "apps/station/app/subserver/agent/service/platform_notification_tool.go",
+            "apps/mobile/src/runtimes/agentPlatformEffects.ts"
+          ],
+          "allowedDependencies": [
+            "station.notification",
+            "model.domain.notification",
+            "mobile.runtime.social"
+          ],
+          "evidenceGates": [
+            "agent-v2-governed-tool-loop"
           ]
         },
         {
@@ -1961,6 +2032,31 @@
             "react",
             "react-dom",
             "web.platform"
+          ],
+          "evidenceGates": [
+            "UI-GATE-BOUNDARY",
+            "UI-GATE-SPECIMEN",
+            "UI-GATE-JOURNEY"
+          ]
+        },
+        {
+          "id": "client.ui.composite",
+          "owner": "ui.system",
+          "reuseLayer": "shared-ui-primitive",
+          "contractRoots": [
+            "packages/ui/composite"
+          ],
+          "consumers": [
+            "apps/desktop/package.json",
+            "apps/mobile/package.json",
+            "apps/desktop/src",
+            "apps/mobile/src",
+            "packages/prototypes"
+          ],
+          "allowedDependencies": [
+            "client.ui.system",
+            "react",
+            "react-dom"
           ],
           "evidenceGates": [
             "UI-GATE-BOUNDARY",

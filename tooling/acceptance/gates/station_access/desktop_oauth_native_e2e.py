@@ -50,7 +50,6 @@ REQUIRED_ASSERTIONS = frozenset(
         "native_login_surface_is_unauthenticated",
         "auth_logo_and_controls_match_layout_contract",
         "auth_anchor_survives_account_and_method_changes",
-
         "native_loading_logo_stays_centered_during_ready_motion",
         "auth_back_restores_login_from_station_management",
         "github_loopback_starts_before_authentication",

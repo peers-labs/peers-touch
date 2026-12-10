@@ -12,6 +12,11 @@
 This document defines startup dependencies, credential ownership and failure
 isolation among Relay, Station, Desktop, Mobile and optional LiveKit runtimes.
 
+For the complete registry of external/third-party entities (PostgreSQL/pgvector,
+LiveKit, S3, OAuth Broker, SearXNG, model providers, MCP, compiled libraries such
+as OpenMLS), their integration pattern and where the full BOM/deploy inventory
+lives, see [External Services Registry](./external-services.md).
+
 It does not define:
 
 - Relay protocols, enrollment, route attestation or standard stream semantics; see

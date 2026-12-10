@@ -430,7 +430,7 @@ pub(crate) async fn browser_control_with_station(
 ) -> AppResult<BrowserMeta> {
     let list_station = station.clone();
     let list_token = token.clone();
-    let list_request = agent::ListBrowserSessionsRequest { conversation_id: input.conversation_id.clone() };
+    let list_request = agent::ListBrowserSessionsRequest { conversation_id: input.conversation_id.clone(), ..Default::default() };
     let listed = match tauri::async_runtime::spawn_blocking(move ||
         session_rpc::list(&list_station, &list_token, &list_request)
     ).await {
@@ -624,6 +624,7 @@ pub fn agent_browser_session_list(
     let token = match station_token(&state, &window) { Ok(token) => token, Err(error) => return error };
     let request = agent::ListBrowserSessionsRequest {
         conversation_id: input.conversation_id,
+        ..Default::default()
     };
     session_rpc::list(state.station.client(), &token, &request)
 }

@@ -309,6 +309,7 @@ class LinuxCellProfile:
     cache_root: str = _DEFAULT_CACHE_ROOT
     cache_retention_days: int = 14
     identity: str = ""
+    ubuntu_mirror_url: str = ""
 
     @classmethod
     def load(
@@ -415,6 +416,9 @@ class LinuxCellProfile:
                 path,
             ),
             identity=values.get("PT_ACCEPTANCE_CELL_IDENTITY", contract.cell_id),
+            ubuntu_mirror_url=values.get(
+                "PT_ACCEPTANCE_CELL_UBUNTU_MIRROR_URL", "",
+            ).rstrip("/"),
         )
         profile.validate()
         return profile
@@ -446,6 +450,12 @@ class LinuxCellProfile:
         if not _CARGO_INDEX.fullmatch(self.cargo_registry_index):
             raise ProvisioningError(
                 "Linux runtime-cell Cargo registry index must be an HTTPS URL"
+            )
+        if self.ubuntu_mirror_url and not _HTTPS_URL.fullmatch(
+            self.ubuntu_mirror_url,
+        ):
+            raise ProvisioningError(
+                "Linux runtime-cell Ubuntu mirror must be an HTTPS URL"
             )
         if not _DISPLAY.fullmatch(self.display):
             raise ProvisioningError("Linux runtime-cell display must look like :99")
@@ -785,7 +795,10 @@ class NativeDesktopLinuxProvisioner:
             self._prune(remote_control)
             self._assert_remote_ports_free()
             self._assert_remote_display_free()
-            image_digest = self._build_image(remote_source)
+            image_digest = self._build_image(
+                remote_source,
+                log_path=self.state_path.parent / "logs" / run_id / "image-build.log",
+            )
             binary_sha256 = self._build_binary(
                 remote_source=remote_source,
                 run_root=run_root,
@@ -2372,7 +2385,7 @@ sys.stdout.write(json.dumps(result))
             check=True,
         )
 
-    def _build_image(self, remote_source: Path) -> str:
+    def _build_image(self, remote_source: Path, *, log_path: Path) -> str:
         containerfile = remote_source / _CONTAINERFILE
         context = remote_source / _IMAGE_CONTEXT
         uid = self.transport.run_argv(
@@ -2385,35 +2398,48 @@ sys.stdout.write(json.dumps(result))
             timeout=10,
             check=True,
         ).stdout.strip()
-        completed = self.transport.run_argv(
-            (
-                "docker",
-                "build",
-                "--build-arg",
-                f"USER_ID={uid}",
-                "--build-arg",
-                f"USER_GROUP_ID={gid}",
-                "--build-arg",
-                f"BASE_IMAGE={self.profile.base_image_ref}",
-                "--build-arg",
-                f"NODE_DIST_URL={self.profile.node_dist_url}",
-                "--build-arg",
-                f"RUSTUP_DIST_SERVER={self.profile.rustup_dist_server}",
-                "--build-arg",
-                f"RUSTUP_UPDATE_ROOT={self.profile.rustup_update_root}",
-                "--file",
-                str(containerfile),
-                "--tag",
-                self.profile.image_ref,
-                str(context),
-            ),
-            timeout=1800,
-            check=False,
+        command = (
+            "docker",
+            "build",
+            "--progress=plain",
+            "--build-arg",
+            f"USER_ID={uid}",
+            "--build-arg",
+            f"USER_GROUP_ID={gid}",
+            "--build-arg",
+            f"BASE_IMAGE={self.profile.base_image_ref}",
+            "--build-arg",
+            f"NODE_DIST_URL={self.profile.node_dist_url}",
+            "--build-arg",
+            f"RUSTUP_DIST_SERVER={self.profile.rustup_dist_server}",
+            "--build-arg",
+            f"RUSTUP_UPDATE_ROOT={self.profile.rustup_update_root}",
+            "--build-arg",
+            f"UBUNTU_MIRROR_URL={self.profile.ubuntu_mirror_url}",
+            "--file",
+            str(containerfile),
+            "--tag",
+            self.profile.image_ref,
+            str(context),
         )
+        try:
+            completed = self.transport.run_argv(
+                command, timeout=1800, check=False,
+            )
+        except subprocess.TimeoutExpired as error:
+            self._write_image_build_log(log_path, error.stdout, error.stderr)
+            raise BlockedError(
+                reason=f"Linux runtime-cell image build timed out; full log: {log_path}",
+                resource=f"runtime-cell-image:{self.profile.image_ref}",
+            ) from error
+        self._write_image_build_log(log_path, completed.stdout, completed.stderr)
         if completed.returncode != 0:
             detail = completed.stderr.strip() or completed.stdout.strip()
             raise BlockedError(
-                reason=f"Linux runtime-cell image build failed: {detail[-4000:]}",
+                reason=(
+                    f"Linux runtime-cell image build failed; full log: {log_path}; "
+                    f"{detail[-4000:]}"
+                ),
                 resource=f"runtime-cell-image:{self.profile.image_ref}",
             )
         inspected = self.transport.run_argv(
@@ -2429,6 +2455,18 @@ sys.stdout.write(json.dumps(result))
             check=True,
         )
         return _digest(inspected.stdout.strip(), "container image digest")
+
+    @staticmethod
+    def _write_image_build_log(
+        path: Path, stdout: str | bytes | None, stderr: str | bytes | None,
+    ) -> None:
+        def text(value: str | bytes | None) -> str:
+            if isinstance(value, bytes):
+                return value.decode("utf-8", errors="replace")
+            return value or ""
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text(stdout) + text(stderr), encoding="utf-8")
 
     def _assert_remote_ports_free(self) -> None:
         script = "\n".join(
