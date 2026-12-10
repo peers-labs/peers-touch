@@ -55,6 +55,13 @@ runtime report, product Gate, or evidence artifact.
    - real UI action and receiver-visible assertion per required Scenario;
    - terminal cleanup;
    - no Harness-only substitution.
+   Inspect preparation at stage granularity as well: dependency installation,
+   protocol generation, frontend/native build, deployment and launch must each
+   explain `RUN | REUSE` from original input and output checks. Check cold/warm
+   duration, output tamper refusal, failure invalidation and stable compiler
+   targets. Repeated rounds must not silently clean valid caches or rerun every
+   stage. In incremental verification, require an affected/skip list and valid
+   original evidence references; missing or failed proof remains unproven.
 6. Route findings by ownership:
    - generic lifecycle, schema, validator, or reporting defect ->
      `pt-acceptance-infra-engineering`;
