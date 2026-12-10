@@ -702,7 +702,7 @@ for (const locale of ['en', 'zh']) {
   assertPublicSafe(payload);
   const outPath = path.join(outDir, `product-atlas.${locale}.json`);
   fs.writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
-  console.log(`[public-atlas] wrote ${path.relative(repoRoot, outPath)}`);
+  process.stdout.write(`[public-atlas] wrote ${path.relative(repoRoot, outPath)}\n`);
 }
 
-console.log('[public-atlas] totals:', JSON.stringify(totals));
+process.stdout.write(`[public-atlas] totals: ${JSON.stringify(totals)}\n`);
