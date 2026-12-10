@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "astro dev",
     "start": "astro dev",
-    "build": "node tools/render-architecture.mjs && astro build",
+    "build:atlas": "node ../../tooling/material-atlas/build-public-atlas.mjs",
+    "build": "node ../../tooling/material-atlas/build-public-atlas.mjs && node ../../tooling/material-atlas/build-atlas-graph.mjs && node tools/render-architecture.mjs && astro build",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "astro check",
+    "build:atlas-graph": "node ../../tooling/material-atlas/build-atlas-graph.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^4.2.3",

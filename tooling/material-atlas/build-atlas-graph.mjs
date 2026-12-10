@@ -1,0 +1,299 @@
+#!/usr/bin/env node
+// Build the public Product Atlas GRAPH (nodes + typed edges) used by the
+// recipe explorer. Consumes the localized hierarchy from
+// build-public-atlas.mjs plus authoritative gates/requirements. Public-safe,
+// deterministic. Node identity is composite `kind:sourceId` because legacy
+// source ids collide across kinds (the core same-name problem).
+//
+// Usage: node tooling/material-atlas/build-atlas-graph.mjs
+
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const siteData = resolve(root, 'apps/official-site/src/data');
+const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
+
+const zh = readJson(resolve(siteData, 'product-atlas.zh.json'));
+const en = readJson(resolve(siteData, 'product-atlas.en.json'));
+const gatesDoc = readJson(resolve(root, 'tooling/acceptance/gates.yaml'));
+const gates = gatesDoc.gates ?? gatesDoc;
+
+const N = (kind, id) => `${kind}:${id}`;
+const nodes = new Map(); // composite key -> node
+const edges = [];
+const edgeSet = new Set();
+const names = new Map(); // composite key -> {en,zh}
+const summaries = new Map();
+
+function remember(key, enName, zhName, enSummary, zhSummary) {
+  const prev = names.get(key) ?? { en: enName || '', zh: zhName || '' };
+  if (enName) prev.en = enName;
+  if (zhName) prev.zh = zhName;
+  names.set(key, prev);
+  if (enSummary || zhSummary) summaries.set(key, { en: enSummary ?? '', zh: zhSummary ?? '' });
+}
+function addNode(key, kind, extra = {}) {
+  if (!key) return;
+  if (!nodes.has(key)) nodes.set(key, { key, id: key.split(':').slice(1).join(':'), kind, ...extra });
+  else Object.assign(nodes.get(key), extra);
+}
+function addEdge(fk, tk, type) {
+  if (!fk || !tk || fk === tk) return;
+  const k = `${fk}|${type}|${tk}`;
+  if (edgeSet.has(k)) return;
+  edgeSet.add(k);
+  edges.push({ from: fk, to: tk, type });
+}
+const humanize = (id) => String(id).replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+// ---- User-perceived surfaces / controls -----------------------------------
+// Feature acceptance records (tooling/acceptance/features/<id>.yaml are JSON
+// payloads despite the extension) carry `visible_surfaces`. Only stable,
+// user-visible materials are projected publicly: selectors and named UI
+// surfaces. API/SSE routes, operator readback and test-actor-only entries are
+// not user-perceived materials and stay out of the public graph.
+const featureDir = resolve(root, 'tooling/acceptance/features');
+const featureRecords = new Map();
+if (existsSync(featureDir)) {
+  for (const file of readdirSync(featureDir)) {
+    if (!file.endsWith('.yaml')) continue;
+    try {
+      const doc = JSON.parse(readFileSync(resolve(featureDir, file), 'utf8'));
+      if (doc?.id) featureRecords.set(doc.id, doc);
+    } catch {
+      // A malformed acceptance record must never break graph generation; the
+      // hierarchy data remains authoritative for every other projection.
+    }
+  }
+}
+
+const SURFACE_TYPE_LABEL = {
+  'desktop-dom': { en: 'Desktop DOM', zh: '桌面 DOM' },
+  dom: { en: 'DOM', zh: 'DOM' },
+  'desktop-native': { en: 'Desktop Native', zh: '桌面原生' },
+  'native-desktop': { en: 'Desktop Native', zh: '桌面原生' },
+  desktop: { en: 'Desktop Surface', zh: '桌面界面' },
+  'desktop-client': { en: 'Desktop Client', zh: '桌面客户端' },
+  'desktop-runtime': { en: 'Desktop Runtime', zh: '桌面运行时' },
+  'native-tauri': { en: 'Tauri Native', zh: 'Tauri 原生' },
+  native: { en: 'Native Surface', zh: '原生界面' },
+  'native-application': { en: 'Native Application', zh: '原生应用' },
+  'native-macos': { en: 'macOS Native', zh: 'macOS 原生' },
+  'native-linux': { en: 'Linux Native', zh: 'Linux 原生' },
+  'mobile-native': { en: 'Mobile Native', zh: '移动原生' },
+  'native-mobile': { en: 'Mobile Native', zh: '移动原生' },
+  'native-mobile-ios': { en: 'iOS Native', zh: 'iOS 原生' },
+  'native-mobile-android': { en: 'Android Native', zh: 'Android 原生' },
+  mobile: { en: 'Mobile Surface', zh: '移动界面' },
+  'mobile-web': { en: 'Mobile Web', zh: '移动网页' },
+  'mobile-client': { en: 'Mobile Client', zh: '移动客户端' },
+  web: { en: 'Web Surface', zh: '网页界面' },
+  ui: { en: 'UI', zh: '界面' },
+  dashboard: { en: 'Dashboard', zh: '控制台' },
+  lark: { en: 'Lark Surface', zh: '飞书界面' },
+};
+
+// Interactive control semantics. Display/state regions win over the generic
+// tokens (e.g. data-chat-create-group-error is an error surface, not a button).
+const CONTROL_PATTERN = /(retry|resend|send|submit|confirm|cancel|close|dismiss|add-|create-|new-|delete-|remove-|edit-|save|apply|join|leave|call-|invite|mute|unmute|capture|seek|play|pause|login|logout|signin|sign-in|tab\b|button|-action|composer|input|editor|textarea|select|switch|toggle|checkbox|radio|download|upload|copy|search|filter|chip|menu|dropdown|stepper|slider|field)/i;
+const DISPLAY_PATTERN = /(-error|error-|-status|status-|state|tag|badge|indicator|presence|timeline|metadata|ulid|-id\b|identity|panel|layout|surface|detail|result|results|rail|lane|list|avatar|preview|draft\b|message\b|contact\b|participant|audio|video\b|typing|reconcil|operation-|recording|invitation|selected)/i;
+
+const slugifySelector = (selector) =>
+  String(selector)
+    .replace(/\[|\]|["']/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase();
+
+function isControlSelector(selector) {
+  if (DISPLAY_PATTERN.test(selector) && !/(retry|button|-action|composer|input|submit|send)/i.test(selector)) {
+    return false;
+  }
+  return CONTROL_PATTERN.test(selector);
+}
+
+/**
+ * Project one feature's visible_surfaces into deduped surface/action nodes.
+ * Returns the list of material keys connected to the feature.
+ */
+function projectFeatureSurfaces(featureId, featureKey) {
+  const record = featureRecords.get(featureId);
+  if (!record || !Array.isArray(record.visible_surfaces)) return [];
+  const materialKeys = [];
+  const seenMaterials = new Set();
+
+  const emitMaterial = (kind, stableId, enName, zhName, selector) => {
+    const key = N(kind, stableId);
+    if (seenMaterials.has(key)) return;
+    seenMaterials.add(key);
+    addNode(key, kind, selector ? { selector } : {});
+    remember(key, enName, zhName);
+    addEdge(featureKey, key, kind === 'action' ? 'controls' : 'visibleOn');
+    materialKeys.push(key);
+  };
+
+  for (const surface of record.visible_surfaces) {
+    if (!surface || typeof surface !== 'object') continue;
+    const label = SURFACE_TYPE_LABEL[surface.type] ?? { en: humanize(surface.type || 'Surface'), zh: humanize(surface.type || 'Surface') };
+
+    if (surface.selector) {
+      // A selector value may bundle several stable selectors (comma list);
+      // project each independently so controls are individually reachable.
+      const selectorList = String(surface.selector)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const selector of selectorList) {
+        const stableId = slugifySelector(selector);
+        if (!stableId || stableId.length < 3) continue;
+        const control = isControlSelector(selector);
+        const kind = control ? 'action' : 'surface';
+        const enName = `${label.en} · ${selector}`;
+        const zhName = `${label.zh} · ${selector}`;
+        emitMaterial(kind, stableId, enName, zhName, selector);
+      }
+      continue;
+    }
+
+    const named = surface.surface || surface.name;
+    if (named && (surface.type === 'ui' || surface.type === 'dashboard' || label !== SURFACE_TYPE_LABEL[surface.type])) {
+      // Human-authored named UI materials (e.g. "Composer capability indicator").
+      const stableId = slugifySelector(named).slice(0, 80);
+      if (stableId) emitMaterial('surface', stableId, named, named, undefined);
+    }
+  }
+  return materialKeys;
+}
+
+// ---- Apps ----
+const zhApps = new Map((zh.apps ?? []).map((a) => [a.id, a]));
+for (const a of en.apps ?? []) {
+  const key = N('app', a.id), za = zhApps.get(a.id) ?? {};
+  addNode(key, 'app', { releaseState: a.releaseState ?? 'active', platforms: a.platforms ?? [] });
+  remember(key, a.name, za.name ?? a.name, a.summary, za.summary ?? a.summary);
+}
+
+// ---- Domains / capabilities / features ----
+const zhDomains = new Map((zh.domains ?? []).map((d) => [d.id, d]));
+for (const d of en.domains ?? []) {
+  const dk = N('domain', d.id), zd = zhDomains.get(d.id) ?? {};
+  addNode(dk, 'domain', { releaseState: d.releaseState ?? 'active', platforms: d.platforms ?? [], counts: d.counts ?? {} });
+  remember(dk, d.name, zd.name ?? d.name, d.summary, zd.summary ?? d.summary);
+
+  const addFeature = (f, zf, parentKey, parentType) => {
+    const fk = N('feature', f.id);
+    addNode(fk, 'feature', { releaseState: f.releaseState ?? 'active', platforms: f.platforms ?? [], counts: f.counts ?? {} });
+    remember(fk, f.name, zf?.name ?? f.name, f.summary, zf?.summary ?? f.summary);
+    addEdge(parentKey, fk, parentType === 'capability' ? 'contains' : 'contains');
+    for (const gid of f.gateIds ?? []) {
+      const gk = N('gate', gid), g = gates[gid];
+      addNode(gk, 'gate', { tier: g?.tier ?? null, runtimeCell: (g?.requiredRuntimeCells ?? [])[0] ?? null });
+      remember(gk, humanize(gid), humanize(gid), g?.description ?? '', '');
+      addEdge(fk, gk, 'verifiedBy');
+    }
+    projectFeatureSurfaces(f.id, fk);
+  };
+
+  for (const c of d.capabilities ?? []) {
+    const ck = N('capability', c.id);
+    const zc = (zd.capabilities ?? []).find((x) => x.id === c.id) ?? {};
+    addNode(ck, 'capability', { counts: c.counts ?? {} });
+    remember(ck, c.name, zc.name ?? c.name, c.summary, zc.summary ?? c.summary);
+    addEdge(dk, ck, 'contains');
+    for (const f of c.features ?? []) {
+      const zf = (zc.features ?? []).find((x) => x.id === f.id);
+      addFeature(f, zf, ck, 'capability');
+    }
+  }
+  for (const f of d.features ?? []) {
+    const zf = (zd.features ?? []).find((x) => x.id === f.id);
+    addFeature(f, zf, dk, 'domain');
+  }
+}
+
+// ---- Architecture modules ----
+const zhModules = new Map((zh.modules ?? []).map((m) => [m.id, m]));
+for (const m of en.modules ?? []) {
+  const key = N('module', m.id), zm = zhModules.get(m.id) ?? {};
+  addNode(key, 'module', { counts: m.counts ?? {} });
+  remember(key, m.name ?? humanize(m.id), zm.name ?? m.name ?? humanize(m.id));
+}
+
+// Conservative module -> domain governance links. Every pair below is backed
+// by the authoritative architecture-modules.json `root` path, module id, or a
+// capability-prefix overlap that is verifiable against the public atlas
+// capability ids. Ambiguous platform/engineering modules stay isolated rather
+// than receiving inferred edges.
+const MODULE_DOMAIN_GOVERNS = [
+  ['federation-governance', 'federation'], // root domains/federation
+  ['chat-group-calling', 'chat'], // root domains/chat/calling/group
+  ['chat-storage-governance', 'chat'], // root domains/chat/storage-governance
+  ['agent', 'agent'], // root domains/agent + module id
+  ['cross-station-social', 'social'], // root domains/social/cross-station
+  ['oauth-login-broker', 'oauth-login-broker'], // root domains/identity/oauth-login-broker
+  ['x-config', 'x-config'], // module id equals domain id
+  ['station-access-lifecycle', 'station-access'], // root platform/station/access
+  ['node-connectivity', 'station-access'], // atlas station-access owns node-connectivity-* caps
+  ['acceptance', 'delivery-quality'], // atlas delivery-quality owns acceptance-framework-self-consistency
+];
+for (const [moduleId, domainId] of MODULE_DOMAIN_GOVERNS) {
+  const mk = N('module', moduleId);
+  const dk = N('domain', domainId);
+  if (nodes.has(mk) && nodes.has(dk)) addEdge(mk, dk, 'governs');
+}
+
+// ---- Requirements ----
+const reqDir = resolve(root, 'tooling/acceptance/requirements');
+for (const key of ['chat', 'agent', 'mobile', 'channel']) {
+  let doc;
+  try { doc = readJson(resolve(reqDir, `${key}.json`)); } catch { continue; }
+  for (const r of doc.requirements ?? []) {
+    const rk = N('requirement', r.id);
+    addNode(rk, 'requirement', { priority: r.priority, platforms: r.platforms ?? [] });
+    remember(rk, humanize(r.id.split('.').pop()), r.title || humanize(r.id),
+      (r.assertions ?? []).join(' ').slice(0, 240), r.summary ?? '');
+    const dk = N('domain', key);
+    if (nodes.has(dk)) addEdge(dk, rk, 'contains');
+    for (const gid of r.links?.gateIds ?? []) {
+      if (gates[gid]) {
+        const gk = N('gate', gid);
+        addNode(gk, 'gate', {});
+        remember(gk, humanize(gid), humanize(gid), gates[gid].description ?? '', '');
+        addEdge(rk, gk, 'verifiedBy');
+      }
+    }
+  }
+}
+
+// ---- Finalize ----
+const outNodes = [...nodes.values()].map((n) => {
+  const nm = names.get(n.key) ?? { en: n.id, zh: n.id };
+  const sm = summaries.get(n.key) ?? { en: '', zh: '' };
+  const out = {
+    key: n.key, id: n.id, kind: n.kind,
+    name: { en: nm.en || n.id, zh: nm.zh || nm.en || n.id },
+    summary: { en: sm.en || '', zh: sm.zh || sm.en || '' },
+  };
+  for (const field of ['platforms', 'releaseState', 'counts', 'tier', 'runtimeCell', 'priority', 'selector']) {
+    if (n[field] !== undefined && !(Array.isArray(n[field]) && n[field].length === 0)) out[field] = n[field];
+  }
+  return out;
+});
+
+const byKind = outNodes.reduce((a, n) => ((a[n.kind] = (a[n.kind] ?? 0) + 1), a), {});
+const graph = {
+  schemaVersion: '1.0',
+  generator: 'tooling/material-atlas/build-atlas-graph.mjs',
+  totals: { nodes: outNodes.length, edges: edges.length, byKind },
+  nodes: outNodes,
+  edges,
+};
+for (const loc of ['zh', 'en']) {
+  const target = resolve(siteData, `product-atlas-graph.${loc}.json`);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, JSON.stringify(graph, null, 2) + '\n');
+}
+console.log('[atlas-graph] nodes=%d edges=%d', outNodes.length, edges.length);
+console.log('[atlas-graph] byKind=', JSON.stringify(byKind));

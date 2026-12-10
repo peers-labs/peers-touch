@@ -1,0 +1,5169 @@
+{
+  "schemaVersion": "1.0",
+  "generator": "tooling/material-atlas/build-public-atlas.mjs",
+  "locale": "zh",
+  "totals": {
+    "productDomains": 12,
+    "domains": 13,
+    "capabilities": 131,
+    "features": 137,
+    "gatesCatalog": 341,
+    "gatesReferencedUnique": 256,
+    "requirements": 116,
+    "apps": 5,
+    "architectureModules": 25
+  },
+  "apps": [
+    {
+      "id": "app.applets",
+      "name": "小程序",
+      "summary": "由 Station 与原生客户端承载的可移植 Lynx 小程序。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop",
+        "mobile"
+      ]
+    },
+    {
+      "id": "app.desktop",
+      "name": "桌面端",
+      "summary": "Tauri + React 原生应用，覆盖 macOS、Windows 与 Linux。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "id": "app.mobile",
+      "name": "移动端",
+      "summary": "Tauri v2 打造的 iOS/Android 应用，配备类型化原生插件。",
+      "releaseState": "active",
+      "platforms": [
+        "ios",
+        "android"
+      ]
+    },
+    {
+      "id": "app.official-site",
+      "name": "官方网站",
+      "summary": "双语官方网站与产品图谱。",
+      "releaseState": "active",
+      "platforms": [
+        "web"
+      ]
+    },
+    {
+      "id": "app.station",
+      "name": "Home Station",
+      "summary": "Go DDD + Hertz 家庭服务器，拥有身份、数据与联邦能力。",
+      "releaseState": "active",
+      "platforms": [
+        "station",
+        "server"
+      ]
+    }
+  ],
+  "domains": [
+    {
+      "id": "chat",
+      "name": "聊天与消息",
+      "summary": "一对一与群组会话，支持送达回执、表情回应、富媒体、输入状态与全局搜索，消息跨设备、跨 Station 持久投递。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop",
+        "mobile",
+        "ios",
+        "android",
+        "station",
+        "web"
+      ],
+      "counts": {
+        "capabilities": 23,
+        "features": 28,
+        "gates": 52,
+        "requirements": 30
+      },
+      "capabilities": [
+        {
+          "id": "chat-proto-service-contract",
+          "name": "Chat Proto Service Contract",
+          "counts": {
+            "features": 1,
+            "gates": 4
+          },
+          "gateIds": [
+            "messaging-platform-contract",
+            "proto-build",
+            "station-api-ownership",
+            "station-messaging-unit"
+          ],
+          "features": [
+            {
+              "id": "chat-service-contract",
+              "name": "Chat Service Contract",
+              "summary": "Chat API contracts remain compatible with the Desktop messaging engine.",
+              "releaseState": "active",
+              "counts": {
+                "gates": 4
+              },
+              "gateIds": [
+                "messaging-platform-contract",
+                "proto-build",
+                "station-api-ownership",
+                "station-messaging-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-message-publishing",
+          "name": "Chat Message Publishing",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 6
+          },
+          "gateIds": [
+            "chat-message-publishing-native-e2e",
+            "desktop-check",
+            "messaging-platform-contract",
+            "proto-build",
+            "station-api-ownership",
+            "station-messaging-unit"
+          ],
+          "features": [
+            {
+              "id": "chat-message-publishing",
+              "name": "Chat Message Publishing",
+              "summary": "One exact-source macOS Native Desktop owner client renders the committed message identity, sender, content, and service trust marker.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 6
+              },
+              "gateIds": [
+                "chat-message-publishing-native-e2e",
+                "desktop-check",
+                "messaging-platform-contract",
+                "proto-build",
+                "station-api-ownership",
+                "station-messaging-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-realtime-contract",
+          "name": "Chat Realtime Contract",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "desktop-check",
+            "messaging-platform-contract",
+            "station-messaging-unit"
+          ],
+          "features": [
+            {
+              "id": "chat-realtime-delivery",
+              "name": "Chat Realtime Delivery",
+              "summary": "Desktop chat runtime can be type-checked with queue-driven message projection.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "desktop-check",
+                "messaging-platform-contract",
+                "station-messaging-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "desktop-chat-typed-surface",
+          "name": "Desktop Chat Typed Surface",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 4
+          },
+          "gateIds": [
+            "agent-workspace-order-native-e2e",
+            "chat-contact-message-resilience-e2e",
+            "chat-native-current-profile-two-client-e2e",
+            "desktop-check"
+          ],
+          "features": [
+            {
+              "id": "desktop-chat-surface",
+              "name": "Desktop Chat Surface",
+              "summary": "Session list and message area contracts remain connected to the chat store.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 4
+              },
+              "gateIds": [
+                "agent-workspace-order-native-e2e",
+                "chat-contact-message-resilience-e2e",
+                "chat-native-current-profile-two-client-e2e",
+                "desktop-check"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-direct-delivery-receipt",
+          "name": "Chat Direct Delivery Receipt",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 7
+          },
+          "gateIds": [
+            "chat-native-current-profile-two-client-e2e",
+            "chat-native-submitted-command-recovery-e2e",
+            "chat-native-two-client-e2e",
+            "chat-native-visible-static",
+            "desktop-check",
+            "messaging-platform-contract",
+            "station-messaging-unit"
+          ],
+          "features": [
+            {
+              "id": "chat-direct-delivered-receipt",
+              "name": "Chat Direct Delivered Receipt",
+              "summary": "Alice sends one Direct message and Bob renders the exact plaintext.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 7
+              },
+              "gateIds": [
+                "chat-native-current-profile-two-client-e2e",
+                "chat-native-submitted-command-recovery-e2e",
+                "chat-native-two-client-e2e",
+                "chat-native-visible-static",
+                "desktop-check",
+                "messaging-platform-contract",
+                "station-messaging-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-rich-media-recorded-voice",
+          "name": "Chat Rich Media Recorded Voice",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "web"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 6
+          },
+          "gateIds": [
+            "chat-lifecycle-rich-voice-e2e",
+            "chat-native-visible-static",
+            "desktop-check",
+            "messaging-platform-contract",
+            "mobile-simulator-chat-e2e",
+            "proto-build"
+          ],
+          "features": [
+            {
+              "id": "chat-rich-media-recorded-voice",
+              "name": "Chat Rich Media Recorded Voice",
+              "summary": "Screenshot cancellation and confirmation preserve native window and renderer geometry.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile",
+                "web"
+              ],
+              "counts": {
+                "gates": 6
+              },
+              "gateIds": [
+                "chat-lifecycle-rich-voice-e2e",
+                "chat-native-visible-static",
+                "desktop-check",
+                "messaging-platform-contract",
+                "mobile-simulator-chat-e2e",
+                "proto-build"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-live-voice-video",
+          "name": "Chat Live Voice Video",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "chat-lifecycle-live-voice-e2e",
+            "chat-native-visible-static",
+            "desktop-check"
+          ],
+          "features": [
+            {
+              "id": "chat-live-voice-video",
+              "name": "Chat Live Voice Video",
+              "summary": "Both native peers complete audio and video calls with live receiver media.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "chat-lifecycle-live-voice-e2e",
+                "chat-native-visible-static",
+                "desktop-check"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-group-live",
+          "name": "Chat Group Live",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "chat-lifecycle-group-live-e2e",
+            "chat-native-visible-static",
+            "desktop-check"
+          ],
+          "features": [
+            {
+              "id": "chat-group-live",
+              "name": "Chat Group Live",
+              "summary": "Three native actors including Mobile complete group audio/video with RTP progress on every receiver edge.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "chat-lifecycle-group-live-e2e",
+                "chat-native-visible-static",
+                "desktop-check"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-native-visible-clients",
+          "name": "Chat Native Visible Clients",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 3,
+            "gates": 12
+          },
+          "gateIds": [
+            "chat-lifecycle-direct-e2e",
+            "chat-lifecycle-interactions-group-e2e",
+            "chat-lifecycle-onboarding-e2e",
+            "chat-native-current-profile-two-client-e2e",
+            "chat-native-group-mls-e2e",
+            "chat-native-multi-device-e2e",
+            "chat-native-recovery-e2e",
+            "chat-native-two-client-e2e",
+            "chat-native-visible-static",
+            "chat-presence-layout-e2e",
+            "desktop-check",
+            "proto-build"
+          ],
+          "features": [
+            {
+              "id": "chat-native-visible-clients",
+              "name": "Chat Native Visible Clients",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 8
+              },
+              "gateIds": [
+                "chat-lifecycle-direct-e2e",
+                "chat-lifecycle-onboarding-e2e",
+                "chat-native-current-profile-two-client-e2e",
+                "chat-native-group-mls-e2e",
+                "chat-native-multi-device-e2e",
+                "chat-native-recovery-e2e",
+                "chat-native-two-client-e2e",
+                "chat-native-visible-static"
+              ]
+            },
+            {
+              "id": "chat-native-friendship-projection",
+              "name": "Chat Native Friendship Projection",
+              "summary": "Seeded mutual friends appear in Contacts without requiring a prior Direct conversation or friend-request record.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 4
+              },
+              "gateIds": [
+                "chat-native-group-mls-e2e",
+                "chat-native-visible-static",
+                "desktop-check",
+                "proto-build"
+              ]
+            },
+            {
+              "id": "chat-presence-layout-stability",
+              "name": "Chat Presence Layout Stability",
+              "summary": "Both authenticated native peers remain online across focus changes and beyond one Station lease interval.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "chat-native-visible-static",
+                "chat-presence-layout-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-mixed-client-convergence",
+          "name": "Chat Mixed Client Convergence",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "ios"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 5
+          },
+          "gateIds": [
+            "chat-lifecycle-call-resolution-e2e",
+            "chat-lifecycle-mixed-client-cross-station-e2e",
+            "chat-lifecycle-mixed-client-group-mls-e2e",
+            "chat-lifecycle-mixed-client-multi-device-e2e",
+            "chat-lifecycle-mixed-client-same-station-e2e"
+          ],
+          "features": [
+            {
+              "id": "chat-mixed-client-convergence",
+              "name": "Chat Mixed Client Convergence",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile",
+                "ios"
+              ],
+              "counts": {
+                "gates": 5
+              },
+              "gateIds": [
+                "chat-lifecycle-call-resolution-e2e",
+                "chat-lifecycle-mixed-client-cross-station-e2e",
+                "chat-lifecycle-mixed-client-group-mls-e2e",
+                "chat-lifecycle-mixed-client-multi-device-e2e",
+                "chat-lifecycle-mixed-client-same-station-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-portable-messaging-core",
+          "name": "Chat Portable Messaging Core",
+          "platforms": [
+            "desktop",
+            "ios",
+            "android"
+          ],
+          "counts": {
+            "features": 2,
+            "gates": 3
+          },
+          "gateIds": [
+            "messaging-owner-hard-cut-zero",
+            "unified-client-messaging-core-contract",
+            "unified-client-messaging-e2e"
+          ],
+          "features": [
+            {
+              "id": "unified-client-messaging-core",
+              "name": "Unified Client Messaging Core",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "ios",
+                "android"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "unified-client-messaging-core-contract"
+              ]
+            },
+            {
+              "id": "unified-client-messaging-runtime",
+              "name": "Unified Client Messaging Runtime",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "ios",
+                "android"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "messaging-owner-hard-cut-zero",
+                "unified-client-messaging-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-shared-client-semantics",
+          "name": "Chat Shared Client Semantics",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "unified-client-shared-semantics"
+          ],
+          "features": [
+            {
+              "id": "unified-client-shared-semantics",
+              "name": "Unified Client Shared Semantics",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "unified-client-shared-semantics"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-client-unification-integrity",
+          "name": "Chat Client Unification Integrity",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "chat-lifecycle-tree-zero-reference-e2e"
+          ],
+          "features": [
+            {
+              "id": "chat-client-unification-integrity",
+              "name": "Chat Client Unification Integrity",
+              "summary": "Desktop and Mobile continue to use the canonical Conversation and resource-owner paths.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "chat-lifecycle-tree-zero-reference-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-storage-observability",
+          "name": "Chat Storage Observability",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "chat-storage-accounting-e2e",
+            "chat-storage-contract"
+          ],
+          "features": [
+            {
+              "id": "chat-storage-observability",
+              "name": "Chat Storage Observability",
+              "summary": "Native Desktop shows a non-zero physical total and the active conversation's logical bytes.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "chat-storage-accounting-e2e",
+                "chat-storage-contract"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-storage-cache-cleanup",
+          "name": "Chat Storage Cache Cleanup",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "chat-storage-cache-clear-e2e"
+          ],
+          "features": [
+            {
+              "id": "chat-storage-cache-cleanup",
+              "name": "Chat Storage Cache Cleanup",
+              "summary": "Native Mobile requires explicit confirmation before clearing Chat cache.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "chat-storage-cache-clear-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-storage-retention",
+          "name": "Chat Storage Retention",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "chat-storage-retention-e2e"
+          ],
+          "features": [
+            {
+              "id": "chat-storage-retention",
+              "name": "Chat Storage Retention",
+              "summary": "Native Mobile exposes all four retention presets in the Chat Storage section.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "chat-storage-retention-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-storage-redaction-recovery",
+          "name": "Chat Storage Redaction Recovery",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "chat-storage-redaction-recovery-e2e"
+          ],
+          "features": [
+            {
+              "id": "chat-storage-redaction-recovery",
+              "name": "Chat Storage Redaction Recovery",
+              "summary": "Actor-scoped hide removes the message only for that actor.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "chat-storage-redaction-recovery-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-storage-conversation-clear",
+          "name": "Chat Storage Conversation Clear",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "chat-storage-dead-contract-zero-e2e",
+            "chat-storage-delete-reclaim-e2e"
+          ],
+          "features": [
+            {
+              "id": "chat-storage-conversation-clear",
+              "name": "Chat Storage Conversation Clear",
+              "summary": "Native Mobile requires explicit confirmation before clearing one conversation.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "chat-storage-dead-contract-zero-e2e",
+                "chat-storage-delete-reclaim-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-storage-batch-clear",
+          "name": "Chat Storage Batch Clear",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "chat-storage-desktop-batch-clear-e2e",
+            "chat-storage-mobile-batch-clear-e2e",
+            "chat-storage-zero-legacy-e2e"
+          ],
+          "features": [
+            {
+              "id": "chat-storage-batch-clear",
+              "name": "Chat Storage Batch Clear",
+              "summary": "Desktop and Mobile expose manage mode, row selection and select-all for current search results.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "chat-storage-desktop-batch-clear-e2e",
+                "chat-storage-mobile-batch-clear-e2e",
+                "chat-storage-zero-legacy-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-storage-governance-integrity",
+          "name": "Chat Storage Governance Integrity",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 4
+          },
+          "gateIds": [
+            "chat-storage-governance-aggregate-e2e",
+            "chat-storage-zero-legacy-e2e",
+            "desktop-release-build",
+            "mobile-native-build"
+          ],
+          "features": [
+            {
+              "id": "chat-storage-governance-integrity",
+              "name": "Chat Storage Governance Integrity",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 4
+              },
+              "gateIds": [
+                "chat-storage-governance-aggregate-e2e",
+                "chat-storage-zero-legacy-e2e",
+                "desktop-release-build",
+                "mobile-native-build"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-message-interactions",
+          "name": "Chat Message Interactions",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 6
+          },
+          "gateIds": [
+            "chat-lifecycle-interactions-group-e2e",
+            "chat-native-interactions-e2e",
+            "chat-native-visible-static",
+            "desktop-check",
+            "messaging-platform-contract",
+            "station-messaging-unit"
+          ],
+          "features": [
+            {
+              "id": "chat-message-interactions",
+              "name": "Chat Message Interactions",
+              "summary": "Direct peers converge on reply, thread, edited, retracted, reaction, pin and read state.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 6
+              },
+              "gateIds": [
+                "chat-lifecycle-interactions-group-e2e",
+                "chat-native-interactions-e2e",
+                "chat-native-visible-static",
+                "desktop-check",
+                "messaging-platform-contract",
+                "station-messaging-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-typing-presence",
+          "name": "Chat Typing Presence",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 5
+          },
+          "gateIds": [
+            "chat-native-typing-e2e",
+            "chat-native-visible-static",
+            "desktop-check",
+            "messaging-platform-contract",
+            "station-messaging-unit"
+          ],
+          "features": [
+            {
+              "id": "chat-typing-presence",
+              "name": "Chat Typing Presence",
+              "summary": "Direct and Group receivers show a fresh member typing.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 5
+              },
+              "gateIds": [
+                "chat-native-typing-e2e",
+                "chat-native-visible-static",
+                "desktop-check",
+                "messaging-platform-contract",
+                "station-messaging-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chat-device-search",
+          "name": "Chat Device Search",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 2,
+            "gates": 3
+          },
+          "gateIds": [
+            "chat-device-search-contract",
+            "chat-device-search-native-e2e",
+            "chat-mobile-device-search-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "chat-device-search",
+              "name": "Chat Device Search",
+              "summary": "A received Chinese message and uploaded attachment filename appear in global Search.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "chat-device-search-contract",
+                "chat-device-search-native-e2e"
+              ]
+            },
+            {
+              "id": "chat-mobile-device-search",
+              "name": "Chat Mobile Device Search",
+              "summary": "Each native receiver finds real Chinese messages, replies and long attachment filenames.",
+              "releaseState": "active",
+              "platforms": [
+                "mobile"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "chat-device-search-contract",
+                "chat-mobile-device-search-native-e2e"
+              ]
+            }
+          ]
+        }
+      ],
+      "features": [
+        {
+          "id": "chat-group-mentions",
+          "name": "Chat Group Mentions",
+          "summary": "Decrypted bubbles render mention chips, highlighted when they target the current actor.",
+          "releaseState": "active",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "gates": 5
+          },
+          "gateIds": [
+            "chat-native-mentions-e2e",
+            "chat-native-visible-static",
+            "desktop-check",
+            "messaging-platform-contract",
+            "station-messaging-unit"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent",
+      "name": "智能体 Agent",
+      "summary": "对话式 AI 运行时：工具调用、记忆、定时任务、技能与模型 Provider 目录，支持浏览器与计算机操作，以及 Agent 间协作。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop",
+        "mobile",
+        "station"
+      ],
+      "counts": {
+        "capabilities": 43,
+        "features": 46,
+        "gates": 73,
+        "requirements": 38
+      },
+      "capabilities": [
+        {
+          "id": "agent-chat-production",
+          "name": "Agent Chat Production",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 2,
+            "gates": 30
+          },
+          "gateIds": [
+            "agent-browser-dock-input-native-development",
+            "agent-browser-screenshot-scope-native-development",
+            "agent-chat-conversation-native",
+            "agent-chat-layout-native",
+            "agent-chat-models-native",
+            "agent-chat-profile-native",
+            "agent-chat-topics-native",
+            "agent-chat-workspace-native",
+            "agent-clarification-restore-native-e2e",
+            "agent-computer-use-native-e2e",
+            "agent-context-compaction-native-development",
+            "agent-context-projection-native-e2e",
+            "agent-definition-roundtrip-native-e2e",
+            "agent-delete-scope-native-development",
+            "agent-depth-linux-native-e2e",
+            "agent-first-turn-native-e2e",
+            "agent-mcp-binding-revocation-native-e2e",
+            "agent-queue-edit-native-development",
+            "agent-rate-limit-retry-native-development",
+            "agent-skill-zip-scope-native-development",
+            "agent-slash-command-native-e2e",
+            "agent-topic-isolation-native-e2e",
+            "agent-topic-model-scope-native-development",
+            "agent-window-close-restore-native-development",
+            "agent-workspace-artifact-native-e2e",
+            "agent-workspace-command-native-e2e",
+            "agent-workspace-diff-native-e2e",
+            "agent-workspace-order-native-e2e",
+            "agent-workspace-read-native-e2e",
+            "agent-workspace-stop-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-chat-production",
+              "name": "Agent Chat Production",
+              "summary": "Creation enters Profile immediately and Profile autosaves identity, documents, avatar and bound extensions.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 29
+              },
+              "gateIds": [
+                "agent-browser-dock-input-native-development",
+                "agent-browser-screenshot-scope-native-development",
+                "agent-chat-conversation-native",
+                "agent-chat-layout-native",
+                "agent-chat-models-native",
+                "agent-chat-profile-native",
+                "agent-chat-topics-native",
+                "agent-chat-workspace-native",
+                "agent-clarification-restore-native-e2e",
+                "agent-context-compaction-native-development",
+                "agent-context-projection-native-e2e",
+                "agent-definition-roundtrip-native-e2e",
+                "agent-delete-scope-native-development",
+                "agent-depth-linux-native-e2e",
+                "agent-first-turn-native-e2e",
+                "agent-mcp-binding-revocation-native-e2e",
+                "agent-queue-edit-native-development",
+                "agent-rate-limit-retry-native-development",
+                "agent-skill-zip-scope-native-development",
+                "agent-slash-command-native-e2e",
+                "agent-topic-isolation-native-e2e",
+                "agent-topic-model-scope-native-development",
+                "agent-window-close-restore-native-development",
+                "agent-workspace-artifact-native-e2e",
+                "agent-workspace-command-native-e2e",
+                "agent-workspace-diff-native-e2e",
+                "agent-workspace-order-native-e2e",
+                "agent-workspace-read-native-e2e",
+                "agent-workspace-stop-native-e2e"
+              ]
+            },
+            {
+              "id": "agent-computer-use",
+              "name": "Agent Computer Use",
+              "summary": "The actual editor displays and saves the requested result.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1,
+                "requirements": 2
+              },
+              "gateIds": [
+                "agent-computer-use-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-minimum-usable-chat",
+          "name": "Agent Minimum Usable Chat",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-minimum-usable-chat-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-minimum-usable-chat",
+              "name": "Agent Minimum Usable Chat",
+              "summary": "The Native client shows the governed MCP ToolCall result and final Assistant response.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-minimum-usable-chat-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-cross-node-executor-fencing",
+          "name": "Agent Cross Node Executor Fencing",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "NCP-G06-AGENT"
+          ],
+          "features": [
+            {
+              "id": "node-connectivity-agent-fencing",
+              "name": "Node Connectivity Agent Fencing",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "NCP-G06-AGENT"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-core-lifecycle",
+          "name": "Agent Core Lifecycle",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-core-lifecycle-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-core-lifecycle",
+              "name": "Agent Core Lifecycle",
+              "summary": "The create control opens the newly persisted Agent profile.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-core-lifecycle-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-cli-provider-primary",
+          "name": "Agent CLI Provider Primary",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-cli-provider-primary-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-cli-provider-primary",
+              "name": "Agent CLI Provider Primary",
+              "summary": "The native Agent composer exposes the actual granted CLI configuration and native model.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-cli-provider-primary-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-mention-composer",
+          "name": "Agent Mention Composer",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-native-mention-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-mention-composer",
+              "name": "Agent Mention Composer",
+              "summary": "Typing @ opens the Agent mention popup.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-native-mention-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-knowledge-binding",
+          "name": "Agent Knowledge Binding",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-native-knowledge-binding-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-knowledge-binding",
+              "name": "Agent Knowledge Binding",
+              "summary": "The added resource is visible in Agent Profile after persistence.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-native-knowledge-binding-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-connector-lifecycle",
+          "name": "Agent Connector Lifecycle",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-native-connector-lifecycle-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-connector-lifecycle",
+              "name": "Agent Connector Lifecycle",
+              "summary": "A disconnected connector exposes the production OAuth connect action.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-native-connector-lifecycle-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-message-forward",
+          "name": "Agent Message Forward",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-native-message-forward-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-message-forward",
+              "name": "Agent Message Forward",
+              "summary": "The message action opens the forward modal.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-native-message-forward-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-portal-navigation",
+          "name": "Agent Portal Navigation",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-native-portal-navigation-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-portal-navigation",
+              "name": "Agent Portal Navigation",
+              "summary": "Opening two different Portal views creates a visible navigation stack.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-native-portal-navigation-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-v2-kernel-foundation",
+          "name": "Agent v2 Kernel Foundation",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-v2-kernel-foundation-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-v2-kernel-foundation",
+              "name": "Agent v2 Kernel Foundation",
+              "summary": "Required Desktop and Secondary receiver outcomes are observable in English and Simplified Chinese.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-v2-kernel-foundation-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-v2-external-runtime",
+          "name": "Agent v2 External Runtime",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-v2-external-runtime-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-v2-external-runtime",
+              "name": "Agent v2 External Runtime",
+              "summary": "Native and Secondary render the localized Confirm reset recovery.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-v2-external-runtime-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-v2-home-command-center",
+          "name": "Agent v2 Home Command Center",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-v2-home-command-center-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-v2-home-command-center",
+              "name": "Agent v2 Home Command Center",
+              "summary": "Readiness, recents, Brief, Needs You, tasks, and capability state match Station readback.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-v2-home-command-center-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-v2-capability-binding",
+          "name": "Agent v2 Capability Binding",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-v2-capability-binding-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-v2-capability-binding",
+              "name": "Agent v2 Capability Binding",
+              "summary": "The user can inspect what an Agent can use and why a target is unavailable.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-v2-capability-binding-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-v2-governed-tool-loop",
+          "name": "Agent v2 Governed Tool Loop",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 2,
+            "gates": 2
+          },
+          "gateIds": [
+            "agent-v2-governed-tool-loop-e2e",
+            "agent-workspace-command-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-v2-governed-tool-loop",
+              "name": "Agent v2 Governed Tool Loop",
+              "summary": "The user can approve or deny once and see the exact authoritative result.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-v2-governed-tool-loop-e2e"
+              ]
+            },
+            {
+              "id": "agent-workspace-coding-tools",
+              "name": "Agent Workspace Coding Tools",
+              "summary": "The original native tool cards display the admitted calls and actual results.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-workspace-command-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-v2-mcp-lifecycle",
+          "name": "Agent v2 Mcp Lifecycle",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-v2-mcp-lifecycle-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-v2-mcp-lifecycle",
+              "name": "Agent v2 Mcp Lifecycle",
+              "summary": "MCP failures and cleanup failures remain visible and actionable.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-v2-mcp-lifecycle-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-v2-connector-invocation",
+          "name": "Agent v2 Connector Invocation",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-v2-connector-invocation-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-v2-connector-invocation",
+              "name": "Agent v2 Connector Invocation",
+              "summary": "The user can connect, bind, invoke, and recover without exposing OAuth credentials.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-v2-connector-invocation-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-v2-evaluation-lab",
+          "name": "Agent v2 Evaluation Lab",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-v2-evaluation-lab-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-v2-evaluation-lab",
+              "name": "Agent v2 Evaluation Lab",
+              "summary": "The native user can create and start a run, cancel or retry it, inspect results and metrics, and recover the same run after Desktop restart.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-v2-evaluation-lab-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-conversation-management",
+          "name": "Agent Conversation Management",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-conversation-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-conversation-management",
+              "name": "Agent Conversation Management",
+              "summary": "Conversation list in Desktop shows title, last message preview, and timestamp.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-conversation-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-provider-credential",
+          "name": "Agent Provider Credential",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-provider-credential-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-provider-credential",
+              "name": "Agent Provider Credential",
+              "summary": "Dashboard presents one Provider configuration flow with DM or CLI connection, installation when needed, credentials, models, actual-call verification and user grants.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-provider-credential-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-memory-system",
+          "name": "Agent Memory System",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-memory-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-memory-system",
+              "name": "Agent Memory System",
+              "summary": "Memory panel in Desktop displays categorized memory entries with search.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-memory-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-skill-management",
+          "name": "Agent Skill Management",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-skill-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-skill-management",
+              "name": "Agent Skill Management",
+              "summary": "Skill list in Desktop shows installed skills with active/inactive toggle.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-skill-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-growth-diagnostics",
+          "name": "Agent Growth Diagnostics",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-growth-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-growth-diagnostics",
+              "name": "Agent Growth Diagnostics",
+              "summary": "Growth dashboard in Desktop shows current growth score and trend.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-growth-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-orchestration-collaboration",
+          "name": "Agent Orchestration Collaboration",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-orchestration-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-orchestration-collaboration",
+              "name": "Agent Orchestration Collaboration",
+              "summary": "Collaboration graph visualization shows node states and data flow in Desktop.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-orchestration-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-thread-branching",
+          "name": "Agent Thread Branching",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-thread-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-thread-branching",
+              "name": "Agent Thread Branching",
+              "summary": "Branch selector UI shows available branches at fork points in the conversation.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-thread-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-ecosystem",
+          "name": "Agent Ecosystem",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-ecosystem-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-ecosystem",
+              "name": "Agent Ecosystem",
+              "summary": "Discover is reachable from Settings > AI without a primary-rail entry.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-ecosystem-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-trusted-package-catalog",
+          "name": "Agent Trusted Package Catalog",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-marketplace-catalog-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-trusted-package-catalog",
+              "name": "Agent Trusted Package Catalog",
+              "summary": "Settings > AI > Discover shows source trust, signature state, package type, version, derived risk, scan verdict, install policy, and revocation.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-marketplace-catalog-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-task-management",
+          "name": "Agent Task Management",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-task-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-task-management",
+              "name": "Agent Task Management",
+              "summary": "Task list in Desktop shows tasks with progress bars based on subtask completion.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-task-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-scheduler",
+          "name": "Agent Scheduler",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-scheduler-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-scheduler",
+              "name": "Agent Scheduler",
+              "summary": "Approval presents name, instruction, time, timezone and target conversation.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-scheduler-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-turn-trace",
+          "name": "Agent Turn Trace",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-v2-kernel-foundation-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-turn-trace",
+              "name": "Agent Turn Trace",
+              "summary": "Turn trace inspector in Desktop shows step-by-step execution with latency per span.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-v2-kernel-foundation-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-quick-completion",
+          "name": "Agent Quick Completion",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-quick-completion-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-quick-completion",
+              "name": "Agent Quick Completion",
+              "summary": "Quick completion results are usable in inline-assist surfaces without opening a full conversation.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-quick-completion-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-event-stream",
+          "name": "Agent Event Stream",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-event-stream-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-event-stream",
+              "name": "Agent Event Stream",
+              "summary": "Desktop receives real-time updates without polling when the event stream is connected.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-event-stream-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-atelier-workspace",
+          "name": "Agent Atelier Workspace",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-atelier-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-atelier-workspace",
+              "name": "Agent Atelier Workspace",
+              "summary": "Atelier workspace panel in Desktop shows active project with task progress and artifacts.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-atelier-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-offline-queue-recovery",
+          "name": "Agent Offline Queue Recovery",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-offline-queue-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-offline-queue-recovery",
+              "name": "Agent Offline Queue Recovery",
+              "summary": "The Desktop UI shows a queued indicator for messages sent offline.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-offline-queue-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-revision-retry",
+          "name": "Agent Revision Retry",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "agent-message-actions-static",
+            "agent-revision-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-revision-retry",
+              "name": "Agent Revision Retry",
+              "summary": "Retry button appears on failed assistant messages and produces a new streaming response.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "agent-message-actions-static",
+                "agent-revision-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-workspace",
+          "name": "Agent Workspace",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-workspace-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-workspace",
+              "name": "Agent Workspace",
+              "summary": "The Desktop workspace panel shows file tree with change indicators.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-workspace-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-stream-resilience",
+          "name": "Agent Stream Resilience",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-stream-resilience-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-stream-resilience",
+              "name": "Agent Stream Resilience",
+              "summary": "A stop button appears during streaming and immediately halts output on click.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-stream-resilience-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-attachment-reference",
+          "name": "Agent Attachment Reference",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-attachment-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-attachment-reference",
+              "name": "Agent Attachment Reference",
+              "summary": "The composer shows an attach button that opens a file picker.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-attachment-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-capability-transparency",
+          "name": "Agent Capability Transparency",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-capability-transparency-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-capability-transparency",
+              "name": "Agent Capability Transparency",
+              "summary": "The agent profile displays active capabilities as badges (vision, code, web, file, etc.).",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-capability-transparency-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-dogfood-selftest",
+          "name": "Agent Dogfood Selftest",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-dogfood-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-dogfood-selftest",
+              "name": "Agent Dogfood Selftest",
+              "summary": "The Desktop agent diagnostics panel can trigger and display dogfood results.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-dogfood-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-message-translation",
+          "name": "Agent Message Translation",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-translation-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-message-translation",
+              "name": "Agent Message Translation",
+              "summary": "A translate button appears in the message action bar.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-translation-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-follow-up-suggestions",
+          "name": "Agent Follow Up Suggestions",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-follow-up-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-follow-up-suggestions",
+              "name": "Agent Follow Up Suggestions",
+              "summary": "Follow-up suggestion chips appear below the assistant's completed message.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-follow-up-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "agent-topic-comments",
+          "name": "Agent Topic Comments",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-topic-comments-e2e"
+          ],
+          "features": [
+            {
+              "id": "agent-topic-comments",
+              "name": "Agent Topic Comments",
+              "summary": "The topic view shows a comments section with existing comments.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "agent-topic-comments-e2e"
+              ]
+            }
+          ]
+        }
+      ],
+      "features": [
+        {
+          "id": "agent-core-chat-loop",
+          "name": "Agent Core Chat Loop",
+          "summary": "The streaming response renders incrementally in the Desktop conversation surface.",
+          "releaseState": "active",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "station"
+          ],
+          "counts": {
+            "gates": 1
+          },
+          "gateIds": [
+            "agent-core-chat-e2e"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mobile",
+      "name": "移动客户端",
+      "summary": "基于 Tauri v2 的原生 iOS/Android 应用，配备类型化原生插件与可离线运行的核心，承接聊天、社交与 Agent 完整体验。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop",
+        "mobile",
+        "ios",
+        "android",
+        "station"
+      ],
+      "counts": {
+        "capabilities": 13,
+        "features": 16,
+        "gates": 28,
+        "requirements": 20
+      },
+      "capabilities": [
+        {
+          "id": "mobile-agent-turns",
+          "name": "Mobile Agent Turns",
+          "platforms": [
+            "ios",
+            "android",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "mobile-agent-turns-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "mobile-agent-turns",
+              "name": "Mobile Agent Turns",
+              "summary": "Both native platforms select a configured real model, submit text and render the original completed answer after reopening.",
+              "releaseState": "active",
+              "platforms": [
+                "ios",
+                "android",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "mobile-agent-turns-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mobile-agent-directory",
+          "name": "Mobile Agent Directory",
+          "platforms": [
+            "ios",
+            "android",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "mobile-agent-directory-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "mobile-agent-directory",
+              "name": "Mobile Agent Directory",
+              "summary": "Both installed platforms expose the four original primary entries and Tasks/Agents.",
+              "releaseState": "active",
+              "platforms": [
+                "ios",
+                "android",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "mobile-agent-directory-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mobile-station-access",
+          "name": "Mobile Station Access",
+          "platforms": [
+            "mobile",
+            "station"
+          ],
+          "counts": {
+            "features": 2,
+            "gates": 3
+          },
+          "gateIds": [
+            "mobile-contract-static",
+            "mobile-identity-contract",
+            "mobile-simulator-access-e2e"
+          ],
+          "features": [
+            {
+              "id": "mobile-station-trust",
+              "name": "Mobile Station Trust",
+              "summary": "User can add, verify, remove, replace, and recover a Station without cross-scope data reuse.",
+              "releaseState": "active",
+              "platforms": [
+                "mobile",
+                "station"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "mobile-contract-static",
+                "mobile-identity-contract",
+                "mobile-simulator-access-e2e"
+              ]
+            },
+            {
+              "id": "mobile-access-gate-oauth",
+              "name": "Mobile Access Gate OAuth",
+              "summary": "User completes or recovers the Station-ordered gate chain without activating an early session.",
+              "releaseState": "active",
+              "platforms": [
+                "mobile"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "mobile-contract-static",
+                "mobile-simulator-access-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mobile-runtime-lifecycle",
+          "name": "Mobile Runtime Lifecycle",
+          "platforms": [
+            "mobile"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "mobile-contract-static",
+            "mobile-simulator-runtime-lifecycle-e2e",
+            "mobile-simulator-station-lifecycle-e2e"
+          ],
+          "features": [
+            {
+              "id": "mobile-session-lifecycle",
+              "name": "Mobile Session Lifecycle",
+              "summary": "Cold start, expired-route same-session resume, expired secondary Station selection, descriptor-owned primary/detail/overlay navigation, Station change, logout, and revocation preserve generation isolation.",
+              "releaseState": "active",
+              "platforms": [
+                "mobile"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "mobile-contract-static",
+                "mobile-simulator-runtime-lifecycle-e2e",
+                "mobile-simulator-station-lifecycle-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mobile-command-recovery",
+          "name": "Mobile Command Recovery",
+          "platforms": [
+            "mobile"
+          ],
+          "counts": {
+            "features": 2,
+            "gates": 4
+          },
+          "gateIds": [
+            "mobile-contract-static",
+            "mobile-hard-cut-static",
+            "mobile-simulator-recovery-e2e",
+            "mobile-simulator-recovery-ui-e2e"
+          ],
+          "features": [
+            {
+              "id": "mobile-command-draft-recovery",
+              "name": "Mobile Command Draft Recovery",
+              "summary": "Same-Station uncertain writes converge before retry.",
+              "releaseState": "active",
+              "platforms": [
+                "mobile"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "mobile-contract-static",
+                "mobile-hard-cut-static",
+                "mobile-simulator-recovery-e2e"
+              ]
+            },
+            {
+              "id": "mobile-recovery-degraded-states",
+              "name": "Mobile Recovery Degraded States",
+              "summary": "Blocking recovery states expose one truthful next action.",
+              "releaseState": "active",
+              "platforms": [
+                "mobile"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "mobile-simulator-recovery-e2e",
+                "mobile-simulator-recovery-ui-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mobile-secure-content-portable-core",
+          "name": "Mobile Secure Content Portable Core",
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "secure-content-portable-core"
+          ],
+          "features": [
+            {
+              "id": "unified-client-secure-content-core",
+              "name": "Unified Client Secure Content Core",
+              "releaseState": "active",
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "secure-content-portable-core"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mobile-secure-content-runtime",
+          "name": "Mobile Secure Content Runtime",
+          "platforms": [
+            "desktop",
+            "ios",
+            "android"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "secure-content-owner-hard-cut-zero",
+            "unified-client-secure-content-e2e"
+          ],
+          "features": [
+            {
+              "id": "unified-client-secure-content-runtime",
+              "name": "Unified Client Secure Content Runtime",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "ios",
+                "android"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "secure-content-owner-hard-cut-zero",
+                "unified-client-secure-content-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mobile-social-product",
+          "name": "Mobile Social Product",
+          "platforms": [
+            "mobile"
+          ],
+          "counts": {
+            "features": 3,
+            "gates": 7
+          },
+          "gateIds": [
+            "mobile-contract-static",
+            "mobile-simulator-chat-contacts-e2e",
+            "mobile-simulator-moments-e2e",
+            "mobile-simulator-settings-e2e",
+            "mobile-simulator-social-convergence-e2e",
+            "mobile-social-android-native",
+            "mobile-social-ios-native"
+          ],
+          "features": [
+            {
+              "id": "mobile-chat-contacts-groups",
+              "name": "Mobile Chat Contacts Groups",
+              "summary": "Two actors on one Station can complete Chat, contact, and group journeys with authoritative readback.",
+              "releaseState": "active",
+              "platforms": [
+                "mobile"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "mobile-simulator-chat-contacts-e2e",
+                "mobile-simulator-social-convergence-e2e"
+              ]
+            },
+            {
+              "id": "mobile-moments-participation",
+              "name": "Mobile Moments Participation",
+              "summary": "The original Mobile composer publishes through the authorized writer, and the exact public post is read back in the receiver's Explore.",
+              "releaseState": "active",
+              "platforms": [
+                "mobile"
+              ],
+              "counts": {
+                "gates": 5
+              },
+              "gateIds": [
+                "mobile-contract-static",
+                "mobile-simulator-moments-e2e",
+                "mobile-simulator-social-convergence-e2e",
+                "mobile-social-android-native",
+                "mobile-social-ios-native"
+              ]
+            },
+            {
+              "id": "mobile-profile-settings",
+              "name": "Mobile Profile Settings",
+              "summary": "Account settings converge across devices while device settings remain local and conflicts stay explicit.",
+              "releaseState": "active",
+              "platforms": [
+                "mobile"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "mobile-contract-static",
+                "mobile-simulator-settings-e2e",
+                "mobile-simulator-social-convergence-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mobile-social-cross-platform-interoperability",
+          "name": "Mobile Social Cross Platform Interoperability",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 0,
+            "gates": 1
+          },
+          "gateIds": [
+            "social-cross-station-mobile-desktop-e2e"
+          ],
+          "features": []
+        },
+        {
+          "id": "mobile-native-quality",
+          "name": "Mobile Native Quality",
+          "platforms": [
+            "ios",
+            "android"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 4
+          },
+          "gateIds": [
+            "mobile-hard-cut-static",
+            "mobile-ios-simulator-layout-accessibility-e2e",
+            "mobile-simulator-platform-e2e",
+            "mobile-simulator-whole-product-usability-e2e"
+          ],
+          "features": [
+            {
+              "id": "mobile-native-accessibility-performance",
+              "name": "Mobile Native Accessibility Performance",
+              "summary": "The foreground iOS Simulator walks every registered Mobile surface and proves accessible, localized, non-occluded, human-readable product composition.",
+              "releaseState": "active",
+              "platforms": [
+                "ios",
+                "android"
+              ],
+              "counts": {
+                "gates": 4
+              },
+              "gateIds": [
+                "mobile-hard-cut-static",
+                "mobile-ios-simulator-layout-accessibility-e2e",
+                "mobile-simulator-platform-e2e",
+                "mobile-simulator-whole-product-usability-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mobile-profile-resource-dependencies",
+          "name": "Mobile Profile Resource Dependencies",
+          "platforms": [
+            "ios"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "machine-dev-registry-self",
+            "profile-resource-id-sharing-native-e2e",
+            "profile-resource-overwrite-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "mobile-profile-resource-dependencies",
+              "name": "Mobile Profile Resource Dependencies",
+              "summary": "Requested counts, readable names and purposes resolve stable identities; shared Profiles see the same current native installation.",
+              "releaseState": "active",
+              "platforms": [
+                "ios"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "machine-dev-registry-self",
+                "profile-resource-id-sharing-native-e2e",
+                "profile-resource-overwrite-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "release-mobile-ios-desktop-operation-analysis",
+          "name": "Release Mobile iOS Desktop Operation Analysis",
+          "platforms": [
+            "desktop",
+            "ios",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "release-0.0.1-operation-analysis"
+          ],
+          "features": [
+            {
+              "id": "release-mobile-ios-desktop-operation-analysis",
+              "name": "Release Mobile iOS Desktop Operation Analysis",
+              "summary": "All declared Desktop and iOS journey cells have real operation evidence.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "ios",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "release-0.0.1-operation-analysis"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mobile-swift-resource-packaging",
+          "name": "Mobile Swift Resource Packaging",
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "mobile-swift-resource-packaging-source"
+          ],
+          "features": [
+            {
+              "id": "mobile-swift-resource-packaging",
+              "name": "Mobile Swift Resource Packaging",
+              "releaseState": "active",
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "mobile-swift-resource-packaging-source"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "social",
+      "name": "社交动态与朋友圈",
+      "summary": "私密朋友圈 Moments、关注与好友关系，以及带签名校验、可跨 Station 投递的动态流，受众完全由用户控制。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop",
+        "mobile",
+        "station"
+      ],
+      "counts": {
+        "capabilities": 12,
+        "features": 6,
+        "gates": 18,
+        "requirements": 0
+      },
+      "capabilities": [
+        {
+          "id": "social-public-signed-feed-native",
+          "name": "Social Public Signed Feed Native",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "social-public-feed-native-e2e",
+            "social-public-feed-source",
+            "station-api-ownership"
+          ],
+          "features": [
+            {
+              "id": "social-public-signed-feed",
+              "name": "Social Public Signed Feed",
+              "summary": "AFL-J01 publication and exact retry.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "social-public-feed-native-e2e",
+                "social-public-feed-source",
+                "station-api-ownership"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "social-public-signed-feed-source-integrity",
+          "name": "Social Public Signed Feed Source Integrity",
+          "counts": {
+            "features": 0,
+            "gates": 3
+          },
+          "gateIds": [
+            "social-public-feed-native-e2e",
+            "social-public-feed-source",
+            "station-api-ownership"
+          ],
+          "features": []
+        },
+        {
+          "id": "social-content-search",
+          "name": "Social Content Search",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "ios",
+            "android"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "social-content-search-contract",
+            "social-content-search-desktop-native-e2e",
+            "social-content-search-mobile-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "social-content-search",
+              "name": "Social Content Search",
+              "summary": "A submitted query can show mixed messages, public posts/comments and acquired private posts/comments with explicit source coverage.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "social-content-search-contract",
+                "social-content-search-desktop-native-e2e",
+                "social-content-search-mobile-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "social-private-explicit-audience",
+          "name": "Social Private Explicit Audience",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "social-cross-station-native-e2e",
+            "social-private-desktop-e2e"
+          ],
+          "features": [
+            {
+              "id": "social-private-moments-desktop",
+              "name": "Social Private Moments Desktop",
+              "summary": "AS20 activates the actual root-comment and reply LIKE controls on Alice and Bob, then checks both Native painted counters and viewer states.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "social-private-desktop-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "social-private-confidentiality",
+          "name": "Social Private Confidentiality",
+          "counts": {
+            "features": 0,
+            "gates": 3
+          },
+          "gateIds": [
+            "social-cross-station-delivery",
+            "social-cross-station-native-e2e",
+            "social-private-desktop-e2e"
+          ],
+          "features": []
+        },
+        {
+          "id": "social-private-object-authorization",
+          "name": "Social Private Object Authorization",
+          "counts": {
+            "features": 0,
+            "gates": 3
+          },
+          "gateIds": [
+            "social-cross-station-delivery",
+            "social-cross-station-revocation-recovery",
+            "social-private-desktop-e2e"
+          ],
+          "features": []
+        },
+        {
+          "id": "social-private-device-recovery",
+          "name": "Social Private Device Recovery",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 0,
+            "gates": 2
+          },
+          "gateIds": [
+            "social-cross-station-native-e2e",
+            "social-private-desktop-e2e"
+          ],
+          "features": []
+        },
+        {
+          "id": "social-private-metadata-minimization",
+          "name": "Social Private Metadata Minimization",
+          "counts": {
+            "features": 0,
+            "gates": 4
+          },
+          "gateIds": [
+            "social-cross-station-delivery",
+            "social-cross-station-native-e2e",
+            "social-cross-station-prekey",
+            "social-private-desktop-e2e"
+          ],
+          "features": []
+        },
+        {
+          "id": "social-private-revocation",
+          "name": "Social Private Revocation",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 0,
+            "gates": 2
+          },
+          "gateIds": [
+            "social-cross-station-native-e2e",
+            "social-private-desktop-e2e"
+          ],
+          "features": []
+        },
+        {
+          "id": "social-public-continuity",
+          "name": "Social Public Continuity",
+          "counts": {
+            "features": 0,
+            "gates": 2
+          },
+          "gateIds": [
+            "social-cross-station-native-e2e",
+            "social-private-desktop-e2e"
+          ],
+          "features": []
+        },
+        {
+          "id": "social-private-platform-boundary",
+          "name": "Social Private Platform Boundary",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "ios",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "social-private-desktop-e2e",
+            "social-same-station-mobile-desktop-e2e"
+          ],
+          "features": [
+            {
+              "id": "social-private-same-station-mixed-native",
+              "name": "Social Private Same Station Mixed Native",
+              "summary": "Desktop native composer publishes a FRIENDS text post which iOS renders with its canonical identity.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "social-same-station-mobile-desktop-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "social-private-cross-station-boundary",
+          "name": "Social Private Cross Station Boundary",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "ios"
+          ],
+          "counts": {
+            "features": 2,
+            "gates": 12
+          },
+          "gateIds": [
+            "browser-social-zero-registration",
+            "social-cross-station-contract",
+            "social-cross-station-delivery",
+            "social-cross-station-desktop-functional",
+            "social-cross-station-eventbus-contract",
+            "social-cross-station-interaction",
+            "social-cross-station-mobile-desktop-e2e",
+            "social-cross-station-native-e2e",
+            "social-cross-station-prekey",
+            "social-cross-station-revocation-recovery",
+            "social-private-desktop-e2e",
+            "station-api-ownership"
+          ],
+          "features": [
+            {
+              "id": "social-private-cross-station-desktop",
+              "name": "Social Private Cross Station Desktop",
+              "summary": "Alice publishes private text and media from the Native Desktop Moment composer on Station four.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 11
+              },
+              "gateIds": [
+                "browser-social-zero-registration",
+                "social-cross-station-contract",
+                "social-cross-station-delivery",
+                "social-cross-station-desktop-functional",
+                "social-cross-station-eventbus-contract",
+                "social-cross-station-interaction",
+                "social-cross-station-native-e2e",
+                "social-cross-station-prekey",
+                "social-cross-station-revocation-recovery",
+                "social-private-desktop-e2e",
+                "station-api-ownership"
+              ]
+            },
+            {
+              "id": "social-private-cross-platform-native",
+              "name": "Social Private Cross Platform Native",
+              "summary": "Desktop publish reaches the authorized iOS feed and detail projection with one canonical Post identity.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "social-cross-station-mobile-desktop-e2e"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "federation",
+      "name": "联邦网络与信任",
+      "summary": "开放的联邦协议：成员关系、签名路由、信任校验、跨 Station 投递，以及原子化的账本与投影。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "counts": {
+        "capabilities": 5,
+        "features": 5,
+        "gates": 5,
+        "requirements": 0
+      },
+      "capabilities": [
+        {
+          "id": "federation-ledger-convergence",
+          "name": "Federation Ledger Convergence",
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "proto-build",
+            "station-federation-unit"
+          ],
+          "features": [
+            {
+              "id": "federation-ledger",
+              "name": "Federation Ledger",
+              "releaseState": "active",
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "proto-build",
+                "station-federation-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "federation-governance-truth",
+          "name": "Federation Governance Truth",
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "station-federation-unit"
+          ],
+          "features": [
+            {
+              "id": "federation-governance",
+              "name": "Federation Governance",
+              "releaseState": "active",
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "station-federation-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "federation-discovery-trust-boundary",
+          "name": "Federation Discovery Trust Boundary",
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "station-federation-unit"
+          ],
+          "features": [
+            {
+              "id": "federation-discovery-network",
+              "name": "Federation Discovery Network",
+              "releaseState": "active",
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "station-federation-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "federation-two-station-lifecycle",
+          "name": "Federation Two Station Lifecycle",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "federation-two-station-lifecycle-e2e",
+            "station-access-federation-boundary-e2e",
+            "station-federation-unit"
+          ],
+          "features": [
+            {
+              "id": "federation-full-lifecycle",
+              "name": "Federation Full Lifecycle",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "federation-two-station-lifecycle-e2e",
+                "station-access-federation-boundary-e2e",
+                "station-federation-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "desktop-federation-context-surface",
+          "name": "Desktop Federation Context Surface",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "desktop-check",
+            "station-access-federation-boundary-e2e"
+          ],
+          "features": [
+            {
+              "id": "desktop-federation-surfaces",
+              "name": "Desktop Federation Surfaces",
+              "summary": "Station configuration gate exposes the selected station.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "desktop-check",
+                "station-access-federation-boundary-e2e"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "channel",
+      "name": "外部渠道 Lark/飞书",
+      "summary": "由 Station 拥有的外部消息桥接，首期打通 Lark/飞书生产连接、受治理的工作工具与投递恢复。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop"
+      ],
+      "counts": {
+        "capabilities": 1,
+        "features": 1,
+        "gates": 24,
+        "requirements": 28
+      },
+      "capabilities": [
+        {
+          "id": "lark-channel-production-contract",
+          "name": "Lark Channel Production Contract",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 24
+          },
+          "gateIds": [
+            "lark-01-e2e",
+            "lark-02-e2e",
+            "lark-03-e2e",
+            "lark-04-e2e",
+            "lark-05-e2e",
+            "lark-06-e2e",
+            "lark-07-e2e",
+            "lark-08-e2e",
+            "lark-09-e2e",
+            "lark-10-e2e",
+            "lark-11-e2e",
+            "lark-12-e2e",
+            "lark-13-e2e",
+            "lark-14-e2e",
+            "lark-15-e2e",
+            "lark-16-e2e",
+            "lark-17-e2e",
+            "lark-18a-e2e",
+            "lark-18b-e2e",
+            "lark-18c-e2e",
+            "lark-19-e2e",
+            "lark-20-e2e",
+            "lark-channel-source",
+            "station-api-ownership"
+          ],
+          "features": [
+            {
+              "id": "lark-channel-production-contract",
+              "name": "Lark Channel Production Contract",
+              "summary": "Desktop exposes continuous connect, pending QR, cancel, refresh, additive work-area authorization, and revoke states.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 24
+              },
+              "gateIds": [
+                "lark-01-e2e",
+                "lark-02-e2e",
+                "lark-03-e2e",
+                "lark-04-e2e",
+                "lark-05-e2e",
+                "lark-06-e2e",
+                "lark-07-e2e",
+                "lark-08-e2e",
+                "lark-09-e2e",
+                "lark-10-e2e",
+                "lark-11-e2e",
+                "lark-12-e2e",
+                "lark-13-e2e",
+                "lark-14-e2e",
+                "lark-15-e2e",
+                "lark-16-e2e",
+                "lark-17-e2e",
+                "lark-18a-e2e",
+                "lark-18b-e2e",
+                "lark-18c-e2e",
+                "lark-19-e2e",
+                "lark-20-e2e",
+                "lark-channel-source",
+                "station-api-ownership"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desktop-shell",
+      "name": "桌面外壳与 UI 内核",
+      "summary": "原生 Tauri 桌面外壳：窗口、菜单、托盘、焦点、打包安装与清理生命周期，以及 Page/Runtime/Boot 内核。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop"
+      ],
+      "counts": {
+        "capabilities": 6,
+        "features": 6,
+        "gates": 8,
+        "requirements": 0
+      },
+      "capabilities": [
+        {
+          "id": "desktop-startup-continuity",
+          "name": "Desktop Startup Continuity",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "desktop-startup-motion-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "desktop-startup-motion",
+              "name": "Desktop Startup Motion",
+              "summary": "Real credential submission retains the compact auth surface until the PIN decision completes.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "desktop-startup-motion-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "desktop-runtime-diagnostics",
+          "name": "Desktop Runtime Diagnostics",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "desktop-runtime-diagnostics-native-e2e",
+            "desktop-runtime-diagnostics-source"
+          ],
+          "features": [
+            {
+              "id": "desktop-runtime-diagnostics",
+              "name": "Desktop Runtime Diagnostics",
+              "summary": "A real native language-menu action is observed before fault injection and remains usable after recovery.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "desktop-runtime-diagnostics-native-e2e",
+                "desktop-runtime-diagnostics-source"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "desktop-command-responsiveness",
+          "name": "Desktop Command Responsiveness",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "desktop-command-dispatch-native-e2e",
+            "desktop-command-dispatch-source"
+          ],
+          "features": [
+            {
+              "id": "desktop-command-dispatch",
+              "name": "Desktop Command Dispatch",
+              "summary": "The language menu opens within one second while the synchronous wait remains pending.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "desktop-command-dispatch-native-e2e",
+                "desktop-command-dispatch-source"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "desktop-settings-surface-consistency",
+          "name": "Desktop Settings Surface Consistency",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "desktop-primary-navigation-e2e"
+          ],
+          "features": [
+            {
+              "id": "desktop-settings-surface",
+              "name": "Desktop Settings Surface",
+              "summary": "All 21 registered consumer sections are reachable in the four confirmed groups, including Knowledge and Agent Growth.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "desktop-primary-navigation-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "desktop-shell-tray-residency",
+          "name": "Desktop Shell Tray Residency",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "desktop-shell-tray-e2e"
+          ],
+          "features": [
+            {
+              "id": "desktop-shell-tray",
+              "name": "Desktop Shell Tray",
+              "summary": "The menu bar shows a rounded-square button with a cut-out P at 18 x 18 points.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "desktop-shell-tray-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "desktop-linux-install-lifecycle",
+          "name": "Desktop Linux Install Lifecycle",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "desktop-linux-install-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "desktop-linux-install",
+              "name": "Desktop Linux Install",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "desktop-linux-install-native-e2e"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station-dashboard",
+      "name": "Station 控制台",
+      "summary": "Station 管理控制台，提供服务、配置、目录与运行状态的管理视图。",
+      "releaseState": "active",
+      "platforms": [
+        "station"
+      ],
+      "counts": {
+        "capabilities": 2,
+        "features": 2,
+        "gates": 2,
+        "requirements": 0
+      },
+      "capabilities": [
+        {
+          "id": "station-dashboard-admin-access",
+          "name": "Station Dashboard Admin Access",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "station-dashboard-unit",
+            "station-dashboard-web-check"
+          ],
+          "features": [
+            {
+              "id": "station-dashboard-auth",
+              "name": "Station Dashboard Auth",
+              "summary": "Dashboard login page is part of the typed web bundle.",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "station-dashboard-unit",
+                "station-dashboard-web-check"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-dashboard-operator-surface",
+          "name": "Station Dashboard Operator Surface",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "station-dashboard-unit",
+            "station-dashboard-web-check"
+          ],
+          "features": [
+            {
+              "id": "station-dashboard-operations",
+              "name": "Station Dashboard Operations",
+              "summary": "Dashboard layout and core pages are included in the typed web bundle.",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "station-dashboard-unit",
+                "station-dashboard-web-check"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station-access",
+      "name": "Station 接入与连接",
+      "summary": "登录、扫码、设备绑定与 OAuth 流程，以及直连/中继链路，让你在任意网络下接入自己的 Station。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop",
+        "mobile",
+        "station"
+      ],
+      "counts": {
+        "capabilities": 15,
+        "features": 16,
+        "gates": 34,
+        "requirements": 0
+      },
+      "capabilities": [
+        {
+          "id": "station-access-wire-contract",
+          "name": "Station Access Wire Contract",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "proto-build",
+            "station-access-capability-contract",
+            "station-api-ownership"
+          ],
+          "features": [
+            {
+              "id": "station-access-wire-contract",
+              "name": "Station Access Wire Contract",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "proto-build",
+                "station-access-capability-contract",
+                "station-api-ownership"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-access-authentication",
+          "name": "Station Access Authentication",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "ios"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "station-access-auth-e2e",
+            "station-access-capability-contract",
+            "station-access-desktop-oauth-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "station-access-authentication",
+              "name": "Station Access Authentication",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "station-access-auth-e2e",
+                "station-access-capability-contract",
+                "station-access-desktop-oauth-native-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-access-scope-isolation",
+          "name": "Station Access Scope Isolation",
+          "platforms": [
+            "desktop",
+            "mobile"
+          ],
+          "counts": {
+            "features": 2,
+            "gates": 3
+          },
+          "gateIds": [
+            "station-access-capability-contract",
+            "station-access-scope-isolation-e2e",
+            "station-access-session-class-suite-e2e"
+          ],
+          "features": [
+            {
+              "id": "station-access-scope-isolation",
+              "name": "Station Access Scope Isolation",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "station-access-capability-contract",
+                "station-access-scope-isolation-e2e"
+              ]
+            },
+            {
+              "id": "station-access-session-class",
+              "name": "Station Access Session Class",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "station-access-session-class-suite-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-access-federation-context-boundary",
+          "name": "Station Access Federation Context Boundary",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "ios"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "station-access-federation-boundary-e2e",
+            "station-api-ownership",
+            "station-federation-unit"
+          ],
+          "features": [
+            {
+              "id": "station-access-federation-boundary",
+              "name": "Station Access Federation Boundary",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "station-access-federation-boundary-e2e",
+                "station-api-ownership",
+                "station-federation-unit"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-access-relay-runtime-security",
+          "name": "Station Access Relay Runtime Security",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "relay-role-security-contract"
+          ],
+          "features": [
+            {
+              "id": "station-access-relay-role-security",
+              "name": "Station Access Relay Role Security",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "relay-role-security-contract"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-access-relay-enrollment",
+          "name": "Station Access Relay Enrollment",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "NCP-G07"
+          ],
+          "features": [
+            {
+              "id": "station-access-relay-enrollment",
+              "name": "Station Access Relay Enrollment",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "NCP-G07"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-access-relay-attachment-lifecycle",
+          "name": "Station Access Relay Attachment Lifecycle",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 8
+          },
+          "gateIds": [
+            "RAL-G01",
+            "RAL-G02",
+            "RAL-G03",
+            "RAL-G04",
+            "RAL-G05",
+            "RAL-G06",
+            "RAL-G07",
+            "RAL-G08"
+          ],
+          "features": [
+            {
+              "id": "station-access-relay-attachment-lifecycle",
+              "name": "Station Access Relay Attachment Lifecycle",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 8
+              },
+              "gateIds": [
+                "RAL-G01",
+                "RAL-G02",
+                "RAL-G03",
+                "RAL-G04",
+                "RAL-G05",
+                "RAL-G06",
+                "RAL-G07",
+                "RAL-G08"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-access-endpoint-discovery",
+          "name": "Station Access Endpoint Discovery",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 4
+          },
+          "gateIds": [
+            "NCP-G01",
+            "NCP-G07",
+            "proto-build",
+            "station-api-ownership"
+          ],
+          "features": [
+            {
+              "id": "station-access-endpoint-discovery",
+              "name": "Station Access Endpoint Discovery",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 4
+              },
+              "gateIds": [
+                "NCP-G01",
+                "NCP-G07",
+                "proto-build",
+                "station-api-ownership"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "node-connectivity-standard-stream",
+          "name": "Node Connectivity Standard Stream",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 6
+          },
+          "gateIds": [
+            "NCP-G01",
+            "NCP-G02",
+            "NCP-G03",
+            "NCP-G04",
+            "NCP-G07",
+            "NCP-G08"
+          ],
+          "features": [
+            {
+              "id": "node-connectivity-standard-stream",
+              "name": "Node Connectivity Standard Stream",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 6
+              },
+              "gateIds": [
+                "NCP-G01",
+                "NCP-G02",
+                "NCP-G03",
+                "NCP-G04",
+                "NCP-G07",
+                "NCP-G08"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "node-connectivity-cluster",
+          "name": "Node Connectivity Cluster",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "NCP-G04",
+            "NCP-G05",
+            "NCP-G06"
+          ],
+          "features": [
+            {
+              "id": "node-connectivity-cluster",
+              "name": "Node Connectivity Cluster",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "NCP-G04",
+                "NCP-G05",
+                "NCP-G06"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "node-connectivity-shared-objects",
+          "name": "Node Connectivity Shared Objects",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "NCP-G06-OSS"
+          ],
+          "features": [
+            {
+              "id": "node-connectivity-shared-objects",
+              "name": "Node Connectivity Shared Objects",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "NCP-G06-OSS"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-access-desktop-relay-binding",
+          "name": "Station Access Desktop Relay Binding",
+          "platforms": [
+            "desktop",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "station-access-desktop-relay-native-e2e",
+            "station-access-desktop-relay-windows-e2e"
+          ],
+          "features": [
+            {
+              "id": "station-access-desktop-relay-binding",
+              "name": "Station Access Desktop Relay Binding",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "station"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "station-access-desktop-relay-native-e2e",
+                "station-access-desktop-relay-windows-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-access-interface-integrity",
+          "name": "Station Access Interface Integrity",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "ios"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 5
+          },
+          "gateIds": [
+            "desktop-release-build",
+            "mobile-native-build",
+            "station-access-capability-contract",
+            "station-access-lifecycle-aggregate-e2e",
+            "unified-relay-station-access-aggregate-e2e"
+          ],
+          "features": [
+            {
+              "id": "station-access-interface-contract",
+              "name": "Station Access Interface Contract",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile"
+              ],
+              "counts": {
+                "gates": 4
+              },
+              "gateIds": [
+                "desktop-release-build",
+                "mobile-native-build",
+                "station-access-capability-contract",
+                "station-access-lifecycle-aggregate-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "node-connectivity-shared-access",
+          "name": "Node Connectivity Shared Access",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "NCP-G05"
+          ],
+          "features": [
+            {
+              "id": "node-connectivity-shared-access",
+              "name": "Node Connectivity Shared Access",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "NCP-G05"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "station-access-mobile-relay-binding",
+          "name": "Station Access Mobile Relay Binding",
+          "platforms": [
+            "mobile",
+            "ios",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "station-access-mobile-relay-native-e2e"
+          ],
+          "features": [
+            {
+              "id": "station-access-mobile-relay-binding",
+              "name": "Station Access Mobile Relay Binding",
+              "releaseState": "active",
+              "platforms": [
+                "mobile",
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "station-access-mobile-relay-native-e2e"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "applet",
+      "name": "小程序 Applets",
+      "summary": "可移植小程序运行时：Lynx 沙箱、类型化 Bridge、权限化 Host 网关与 Station 端服务。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop"
+      ],
+      "counts": {
+        "capabilities": 1,
+        "features": 1,
+        "gates": 2,
+        "requirements": 0
+      },
+      "capabilities": [
+        {
+          "id": "applet-desktop-lifecycle-smoothness",
+          "name": "Applet Desktop Lifecycle Smoothness",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "applet-desktop-lifecycle-native-e2e",
+            "applet-desktop-lifecycle-smoothness"
+          ],
+          "features": [
+            {
+              "id": "applet-desktop-lifecycle-smoothness",
+              "name": "Applet Desktop Lifecycle Smoothness",
+              "summary": "Launcher refresh or wakeup with existing applets must not show fullscreen loading.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "applet-desktop-lifecycle-native-e2e",
+                "applet-desktop-lifecycle-smoothness"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "oauth-login-broker",
+      "name": "OAuth 登录代理",
+      "summary": "OAuth 登录代理，承接 GitHub、Google 等提供方的授权、回调校验与桌面/移动端一致登录体验。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop",
+        "station"
+      ],
+      "counts": {
+        "capabilities": 3,
+        "features": 3,
+        "gates": 8,
+        "requirements": 0
+      },
+      "capabilities": [
+        {
+          "id": "oauth-login-broker-durability",
+          "name": "OAuth Login Broker Durability",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 5
+          },
+          "gateIds": [
+            "oauth-login-broker-durable-login",
+            "oauth-login-broker-key-rotation",
+            "oauth-login-broker-operator",
+            "oauth-login-broker-refresh-idempotency",
+            "oauth2-client-live-api-repository"
+          ],
+          "features": [
+            {
+              "id": "oauth2-client-durability",
+              "name": "Oauth2 Client Durability",
+              "summary": "Authenticated operator HTML and JSON expose sanitized login state.",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 4
+              },
+              "gateIds": [
+                "oauth-login-broker-durable-login",
+                "oauth-login-broker-key-rotation",
+                "oauth-login-broker-operator",
+                "oauth-login-broker-refresh-idempotency"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "oauth-login-broker-native-login",
+          "name": "OAuth Login Broker Native Login",
+          "platforms": [
+            "desktop"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "oauth-login-broker-handoff-contract",
+            "oauth-login-broker-provider-identity"
+          ],
+          "features": [
+            {
+              "id": "oauth-live-login",
+              "name": "OAuth Live Login",
+              "summary": "A logged-out Desktop user can complete OAuth account login through the explicit loopback callback.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "oauth-login-broker-handoff-contract",
+                "oauth-login-broker-provider-identity"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "oauth-login-broker-publication",
+          "name": "OAuth Login Broker Publication",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "oauth2-client-vercel-publication"
+          ],
+          "features": [
+            {
+              "id": "oauth2-client-vercel-publication",
+              "name": "Oauth2 Client Vercel Publication",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "oauth2-client-vercel-publication"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x-config",
+      "name": "X-Config 配置目录",
+      "summary": "签名的渠道配置目录服务，管理端点种子、指令、版本发布与故障转移分发源。",
+      "releaseState": "active",
+      "platforms": [
+        "desktop",
+        "mobile",
+        "station",
+        "web"
+      ],
+      "counts": {
+        "capabilities": 6,
+        "features": 6,
+        "gates": 10,
+        "requirements": 0
+      },
+      "capabilities": [
+        {
+          "id": "x-config-operator-auth",
+          "name": "X Config Operator Auth",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "x-config-home-operator-login-e2e",
+            "x-config-operator-login-contract"
+          ],
+          "features": [
+            {
+              "id": "x-config-operator-login",
+              "name": "X Config Operator Login",
+              "summary": "Successful callback removes the handoff code through a clean redirect.",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "x-config-home-operator-login-e2e",
+                "x-config-operator-login-contract"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x-config-snapshot-verification",
+          "name": "X Config Snapshot Verification",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "x-config-snapshot-core-contract"
+          ],
+          "features": [
+            {
+              "id": "x-config-snapshot-core",
+              "name": "X Config Snapshot Core",
+              "summary": "Current endpoint seeds project as typed suggestions.",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
+                "x-config-snapshot-core-contract"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x-config-trusted-publication",
+          "name": "X Config Trusted Publication",
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "x-config-home-publication-e2e",
+            "x-config-snapshot-publication-contract"
+          ],
+          "features": [
+            {
+              "id": "x-config-publication",
+              "name": "X Config Publication",
+              "summary": "Successful publication appears in history immediately.",
+              "releaseState": "active",
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "x-config-home-publication-e2e",
+                "x-config-snapshot-publication-contract"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x-config-admin-workflow",
+          "name": "X Config Admin Workflow",
+          "platforms": [
+            "station",
+            "web"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "x-config-admin-api-contract",
+            "x-config-console-admin-e2e"
+          ],
+          "features": [
+            {
+              "id": "x-config-admin-console",
+              "name": "X Config Admin Console",
+              "summary": "Console preserves draft input and shows field and owner findings.",
+              "releaseState": "active",
+              "platforms": [
+                "station",
+                "web"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "x-config-admin-api-contract",
+                "x-config-console-admin-e2e"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x-config-client-adapters",
+          "name": "X Config Client Adapters",
+          "platforms": [
+            "desktop",
+            "mobile",
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 2
+          },
+          "gateIds": [
+            "x-config-desktop-adapter-contract",
+            "x-config-mobile-adapter-contract"
+          ],
+          "features": [
+            {
+              "id": "x-config-client-adapters",
+              "name": "X Config Client Adapters",
+              "summary": "Verified Station entries and suggestions are distinct typed rows.",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile",
+                "station"
+              ],
+              "counts": {
+                "gates": 2
+              },
+              "gateIds": [
+                "x-config-desktop-adapter-contract",
+                "x-config-mobile-adapter-contract"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "x-config-api-closure",
+          "name": "X Config API Closure",
+          "platforms": [
+            "station"
+          ],
+          "counts": {
+            "features": 1,
+            "gates": 3
+          },
+          "gateIds": [
+            "x-config-api-aggregate-e2e",
+            "x-config-home-operator-login-e2e",
+            "x-config-home-publication-e2e"
+          ],
+          "features": [
+            {
+              "id": "x-config-api-closure",
+              "name": "X Config API Closure",
+              "summary": "The real GitHub provider journey returns the operator to the Home console.",
+              "releaseState": "active",
+              "platforms": [
+                "station"
+              ],
+              "counts": {
+                "gates": 3
+              },
+              "gateIds": [
+                "x-config-api-aggregate-e2e",
+                "x-config-home-operator-login-e2e",
+                "x-config-home-publication-e2e"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "delivery-quality",
+      "name": "交付质量工程",
+      "summary": "工程自校验与验收框架，保障材料登记、Gate 与工作流契约的一致性。",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 1,
+        "features": 1,
+        "gates": 4,
+        "requirements": 0
+      },
+      "capabilities": [
+        {
+          "id": "acceptance-framework-self-consistency",
+          "name": "Acceptance Framework Self Consistency",
+          "counts": {
+            "features": 1,
+            "gates": 4
+          },
+          "gateIds": [
+            "acceptance-infra-validation",
+            "acceptance-plan-self",
+            "acceptance-runtime-provisioning-self",
+            "acceptance-workflow-contract"
+          ],
+          "features": [
+            {
+              "id": "acceptance-framework",
+              "name": "Acceptance Framework",
+              "releaseState": "active",
+              "counts": {
+                "gates": 4
+              },
+              "gateIds": [
+                "acceptance-infra-validation",
+                "acceptance-plan-self",
+                "acceptance-runtime-provisioning-self",
+                "acceptance-workflow-contract"
+              ]
+            }
+          ]
+        }
+      ],
+      "engineering": true
+    }
+  ],
+  "modules": [
+    {
+      "id": "acceptance",
+      "name": "Acceptance",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 2
+      }
+    },
+    {
+      "id": "agent",
+      "name": "Agent",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 7
+      }
+    },
+    {
+      "id": "api-ownership",
+      "name": "API Ownership",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 0
+      }
+    },
+    {
+      "id": "architecture-module-governance",
+      "name": "Architecture Module Governance",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 1
+      }
+    },
+    {
+      "id": "bot",
+      "name": "Bot",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 0
+      }
+    },
+    {
+      "id": "chat-group-calling",
+      "name": "Chat Group Calling",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 1
+      }
+    },
+    {
+      "id": "chat-storage-governance",
+      "name": "Chat Storage Governance",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 1
+      }
+    },
+    {
+      "id": "cross-client-runtime",
+      "name": "Cross Client Runtime",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 14
+      }
+    },
+    {
+      "id": "cross-station-social",
+      "name": "Cross Station Social",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 0
+      }
+    },
+    {
+      "id": "development-workflow",
+      "name": "Development Workflow",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 0
+      }
+    },
+    {
+      "id": "experience-design",
+      "name": "Experience Design",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 2
+      }
+    },
+    {
+      "id": "federation-governance",
+      "name": "Federation Governance",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 0
+      }
+    },
+    {
+      "id": "local-dev-control-plane",
+      "name": "Local Dev Control Plane",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 0
+      }
+    },
+    {
+      "id": "mobile-scan-login",
+      "name": "Mobile Scan Login",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 2
+      }
+    },
+    {
+      "id": "mobile-social-parity",
+      "name": "Mobile Social Parity",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 1
+      }
+    },
+    {
+      "id": "node-connectivity",
+      "name": "Node Connectivity",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 3
+      }
+    },
+    {
+      "id": "oauth-login-broker",
+      "name": "OAuth Login Broker",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 1
+      }
+    },
+    {
+      "id": "release-distribution",
+      "name": "Release Distribution",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 0
+      }
+    },
+    {
+      "id": "runtime-secrets",
+      "name": "Runtime Secrets",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 0
+      }
+    },
+    {
+      "id": "search",
+      "name": "Search",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 1
+      }
+    },
+    {
+      "id": "secure-content",
+      "name": "Secure Content",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 0
+      }
+    },
+    {
+      "id": "shared-schema",
+      "name": "Shared Schema",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 2
+      }
+    },
+    {
+      "id": "station-access-lifecycle",
+      "name": "Station Access Lifecycle",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 0
+      }
+    },
+    {
+      "id": "ui-system",
+      "name": "UI System",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 2
+      }
+    },
+    {
+      "id": "x-config",
+      "name": "X Config",
+      "releaseState": "active",
+      "counts": {
+        "capabilities": 3
+      }
+    }
+  ],
+  "links": {
+    "architecture": "/zh/architecture",
+    "product": "/zh/product",
+    "docs": "/zh/docs"
+  },
+  "contractNote": "“活跃”表示该材料在产品合约登记中处于 active 状态，不代表验收证明结论；验收证明状态不进入公开投影。"
+}
