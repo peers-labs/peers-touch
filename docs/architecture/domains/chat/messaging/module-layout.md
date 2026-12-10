@@ -106,12 +106,12 @@ packages/messaging-core/
     │   └── store_policy.rs
     ├── crypto/
     ├── mls/
-    ├── inbox/
+    ├── inbox/                 # shared receive and fresh Direct checkpoint validation
     ├── outbox/
     ├── recovery/
     ├── attachment/
     ├── storage_governance/
-    ├── store/
+    ├── store/                 # shared repository contracts and Native checkpoint transaction
     └── ports/
         ├── encrypted_store.rs
         ├── attachment_blob.rs
