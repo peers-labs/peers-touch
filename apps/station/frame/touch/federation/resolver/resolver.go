@@ -515,51 +515,9 @@ func (r *Resolver) resolveRemote(
 	reqCtx, cancel := context.WithTimeout(ctx, r.remoteTimeout)
 	defer cancel()
 
-	rc := fednode.RelayAccessSnapshot()
-	target := ""
-	viaRelay := rc != nil && rc.Available()
-	if viaRelay {
-		target = (&url.URL{
-			Scheme:   "https",
-			Host:     "station.invalid",
-			Path:     "/actor/federation/profile",
-			RawQuery: url.Values{"handle": []string{canon}}.Encode(),
-		}).String()
-	} else {
-		if r.stationURLs == nil {
-			return nil, ErrRelayUnavailable
-		}
-		origin, err := r.stationURLs.ResolveActiveStationURL(
-			reqCtx,
-			rec.GetHomeStationPeerId(),
-		)
-		if err != nil {
-			return nil, fmt.Errorf("resolver: resolve direct Station route: %w", err)
-		}
-		target, err = directProfileURL(
-			origin,
-			rec.GetHomeStationDomain(),
-			canon,
-		)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, target, nil)
+	resp, err := r.fetchProfileResponse(reqCtx, canon, rec)
 	if err != nil {
-		return nil, fmt.Errorf("resolver: build forward request: %w", err)
-	}
-	req.Header.Set("Accept", "application/protobuf")
-
-	var resp *http.Response
-	if viaRelay {
-		resp, err = rc.RoundTrip(reqCtx, rec.GetHomeStationPeerId(), req)
-	} else {
-		resp, err = r.httpClient.Do(req)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("resolver: Station route GET: %w", err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
@@ -597,6 +555,83 @@ func (r *Resolver) resolveRemote(
 		return nil, errors.New("resolver: profile Home Station does not match locator")
 	}
 	return &Resolved{Envelope: env, Locator: rec, IsLocal: false}, nil
+}
+
+// fetchProfileResponse obtains the Home Station profile over the verified
+// Relay Circuit first. When the Relay has no verified route for the Home
+// Station — for example two independent trust domains each attached to
+// their own Relay — it falls back to the reviewed direct Station origin.
+// The returned envelope is verified against the signed locator key by the
+// caller, so the fallback never weakens authentication. Any other Relay
+// failure is returned without a fallback so an outage or policy rejection
+// is not masked by a direct attempt.
+func (r *Resolver) fetchProfileResponse(
+	ctx context.Context,
+	canon string,
+	rec *locatorpb.ActorLocatorRecord,
+) (*http.Response, error) {
+	rc := fednode.RelayAccessSnapshot()
+	if rc != nil && rc.Available() {
+		relayTarget := (&url.URL{
+			Scheme:   "https",
+			Host:     "station.invalid",
+			Path:     "/actor/federation/profile",
+			RawQuery: url.Values{"handle": []string{canon}}.Encode(),
+		}).String()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, relayTarget, nil)
+		if err != nil {
+			return nil, fmt.Errorf("resolver: build forward request: %w", err)
+		}
+		req.Header.Set("Accept", "application/protobuf")
+		resp, err := rc.RoundTrip(ctx, rec.GetHomeStationPeerId(), req)
+		if err == nil {
+			return resp, nil
+		}
+		if !errors.Is(err, fednode.ErrNoVerifiedStationRoute) || r.stationURLs == nil {
+			return nil, fmt.Errorf("resolver: Station route GET: %w", err)
+		}
+		logger.Warnf(
+			ctx,
+			"[resolver] Relay has no verified route for station=%s; "+
+				"falling back to direct origin handle=%s",
+			rec.GetHomeStationPeerId(), canon,
+		)
+	}
+	return r.fetchDirectProfileResponse(ctx, canon, rec)
+}
+
+// fetchDirectProfileResponse resolves the active direct Station origin from
+// the federation membership and performs the profile GET. The origin is
+// constrained by directProfileURL to the signed locator domain.
+func (r *Resolver) fetchDirectProfileResponse(
+	ctx context.Context,
+	canon string,
+	rec *locatorpb.ActorLocatorRecord,
+) (*http.Response, error) {
+	if r.stationURLs == nil {
+		return nil, ErrRelayUnavailable
+	}
+	origin, err := r.stationURLs.ResolveActiveStationURL(
+		ctx,
+		rec.GetHomeStationPeerId(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("resolver: resolve direct Station route: %w", err)
+	}
+	target, err := directProfileURL(origin, rec.GetHomeStationDomain(), canon)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, fmt.Errorf("resolver: build direct request: %w", err)
+	}
+	req.Header.Set("Accept", "application/protobuf")
+	resp, err := r.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("resolver: Station route GET: %w", err)
+	}
+	return resp, nil
 }
 
 func directProfileURL(
