@@ -470,6 +470,79 @@ if '--eval' in sys.argv:
         self.assertEqual(receipt["identity"]["workspaceDigest"], "clean")
         self.assertNotIn("RUSTFLAGS", json.dumps(receipt))
 
+    def test_unrelated_workspace_changes_reuse_but_closure_changes_invalidate(self) -> None:
+        cold = DesktopAcceptanceBuild(self.root)
+        cold.ensure()
+        self.assertEqual(cold.observation["reuse"], "COLD_BUILD")
+        self.assertEqual(cold.observation["source"]["closureDigest"], "clean")
+
+        # An unrelated untracked/modified path outside the Desktop closure must
+        # not disturb the verified receipt even though the whole-workspace
+        # digest changes.
+        docs = self.root / "docs"
+        docs.mkdir(exist_ok=True)
+        (docs / "unrelated.md").write_text("notes\n")
+        (self.root / "apps/official-site").mkdir(parents=True, exist_ok=True)
+        (self.root / "apps/official-site/page.tsx").write_text("export const x = 1\n")
+        unrelated = DesktopAcceptanceBuild(self.root)
+        unrelated.ensure()
+        self.assertEqual(unrelated.observation["reuse"], "VERIFIED_BUILD")
+        self.assertEqual(self.count(), 1)
+        self.assertRegex(
+            unrelated.observation["source"]["workspaceDigest"],
+            r"^sha256:[0-9a-f]{64}$",
+        )
+
+        # A new Rust source inside the closure moves the closure digest and
+        # forces a cold decision despite identical commit/frontend inputs.
+        rust_dir = self.root / "apps/desktop/src-tauri/src"
+        rust_dir.mkdir(parents=True, exist_ok=True)
+        (rust_dir / "new_module.rs").write_text("pub fn x() {}\n")
+        closure_change = DesktopAcceptanceBuild(self.root)
+        closure_change.ensure()
+        self.assertEqual(closure_change.observation["reuse"], "COLD_BUILD")
+        self.assertRegex(
+            closure_change.observation["source"]["closureDigest"],
+            r"^sha256:[0-9a-f]{64}$",
+        )
+
+        # The rebuilt receipt is warm on the next identical request.
+        warm = DesktopAcceptanceBuild(self.root)
+        warm.ensure()
+        self.assertEqual(warm.observation["reuse"], "VERIFIED_BUILD")
+
+    def test_old_receipt_without_build_input_key_forces_one_cold_build(self) -> None:
+        cold = DesktopAcceptanceBuild(self.root)
+        cold.ensure()
+        receipt_path = cold.state / "receipt.json"
+        receipt = json.loads(receipt_path.read_text())
+        self.assertIn("buildInputKey", receipt)
+        del receipt["buildInputKey"]
+        receipt_path.write_text(json.dumps(receipt))
+        rebuilt = DesktopAcceptanceBuild(self.root)
+        rebuilt.ensure()
+        self.assertEqual(rebuilt.observation["reuse"], "COLD_BUILD")
+        # The missing full key forces a cold decision, but the independent
+        # frontend stage receipt still matches, so pnpm is not rerun.
+        self.assertEqual(self.count(), 1)
+
+    def test_probe_reuse_reports_verified_and_records_iso_timestamps(self) -> None:
+        build = DesktopAcceptanceBuild(self.root)
+        build.ensure()
+        self.assertRegex(
+            build.observation["buildStartedAt"],
+            r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+\+00:00$",
+        )
+        self.assertRegex(
+            build.observation["buildFinishedAt"],
+            r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+\+00:00$",
+        )
+        probe = DesktopAcceptanceBuild(self.root)
+        report = probe.probe_reuse()
+        self.assertEqual(report["decision"], "VERIFIED_BUILD")
+        self.assertTrue(report["receiptPresent"])
+        self.assertEqual(report["closureDigest"], "clean")
+
     def test_failed_rust_preserves_only_verified_frontend_stage(self) -> None:
         failed = DesktopAcceptanceBuild(self.root)
         run = failed._run

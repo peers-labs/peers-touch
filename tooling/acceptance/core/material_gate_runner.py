@@ -689,12 +689,15 @@ def normalize_run_artifact(
     manifest = _load_json(run_dir / "manifest.json") or {}
     result = _load_json(run_dir / "development" / "result.json")
     failure = _load_json(run_dir / "reports" / "execution-failure.json") or {}
+    # The Desktop build owner mirrors canonical build-start/end timestamps here
+    # when it runs inside a real acceptance run. Optional for other cells.
+    build_timings_document = _load_json(run_dir / "desktop-build-timings.json") or {}
     if result is None:
         embedded = manifest.get("result")
         result = embedded if isinstance(embedded, Mapping) else {}
 
     status, error_code, reason = classify_artifact(result, failure)
-    documents = (result, failure, manifest)
+    documents = (result, failure, manifest, build_timings_document)
 
     outcome: dict[str, Any] = {
         "gateId": gate_id,

@@ -403,6 +403,33 @@ class NormalizationTests(unittest.TestCase):
             self.assertIn("absolutePath", log_refs[0])
             self.assertTrue(Path(log_refs[0]["absolutePath"]).is_file())
 
+    def test_desktop_build_timings_document_feeds_build_segment(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = {**make_passed_result(), "timings": {}}
+            run_dir = build_run_dir(Path(tmp) / "artifacts", result=result)
+            write_json(
+                run_dir / "desktop-build-timings.json",
+                {
+                    "artifactKind": "desktop-build-timings",
+                    "timings": {
+                        "buildStartedAt": "2026-12-11T02:00:00.000000+00:00",
+                        "buildFinishedAt": "2026-12-11T02:04:00.000000+00:00",
+                    },
+                    "reuse": "COLD_BUILD",
+                },
+            )
+            outcome = normalize_run_artifact(
+                GATE_ID, run_dir, returncode=0, stdout=run_stdout(), stderr=""
+            )
+            self.assertEqual(
+                outcome["timings"]["build-start"],
+                "2026-12-11T02:00:00.000000+00:00",
+            )
+            self.assertEqual(
+                outcome["timings"]["build-end"],
+                "2026-12-11T02:04:00.000000+00:00",
+            )
+
     def test_missing_technique_is_honest_none(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             result = make_module_not_found_failure()

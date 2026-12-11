@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import platform
+from datetime import datetime, timezone
 import re
 import shutil
 import subprocess
@@ -21,7 +22,10 @@ from tooling.acceptance.core.errors import (
     BlockedError, EphemeralLaunchCleanupFailed, EphemeralLaunchError,
 )
 from tooling.acceptance.core.evidence_store import (
-    current_artifact_ref, source_identity, write_current_artifact,
+    current_artifact_ref,
+    source_identity,
+    write_current_artifact,
+    write_current_json,
 )
 from tooling.acceptance.core.execution_budget import (
     ExecutionDeadline, deadline, digest, positive_seconds,
@@ -34,7 +38,11 @@ from tooling.acceptance.input_owners.rust_toolchain import rust_installation
 from tooling.acceptance.input_owners.installed_inputs import (
     application_bundle_input, verify_application_bundle,
 )
-from tooling.acceptance.provisioners.desktop_build_stages import frontend_identity
+from tooling.acceptance.provisioners.desktop_build_stages import (
+    build_input_key,
+    closure_workspace_digest,
+    frontend_identity,
+)
 
 
 # One cold request includes compilation and three complete installed-input
@@ -347,6 +355,7 @@ class DesktopAcceptanceBuild:
         return {
             "worktree": str(self.root), "commit": commit, "tree": tree,
             "workspaceDigest": source["workspaceDigest"],
+            "closureDigest": closure_workspace_digest(self.root),
             "canonicalWorktreeHash": source["canonicalWorktreeHash"],
             "platform": platform.platform(),
             "tools": tools, "configurationDigest": digest(build_environment),
@@ -414,10 +423,42 @@ class DesktopAcceptanceBuild:
 
     def _write_observation(self) -> None:
         if self._attempt is not None and self._attempt.is_dir():
+            self.observation.setdefault(
+                "buildFinishedAt", datetime.now(timezone.utc).isoformat(),
+            )
             (self._attempt / "observation.json").write_text(
                 json.dumps(redact_value(self.observation), sort_keys=True) + "\n",
                 encoding="utf-8",
             )
+            self._mirror_build_timings()
+
+    def _mirror_build_timings(self) -> None:
+        """Publish canonical build stage timestamps into the current Gate run.
+
+        material_gate_runner reads this optional document and projects it onto the
+        whitelisted build-start/build-end timings consumed by the cost ledger.
+        It is only mirrored inside a real acceptance run context.
+        """
+        if not self.environment.get("PT_ACCEPTANCE_RUN_ID"):
+            return
+        started = self.observation.get("buildStartedAt")
+        finished = self.observation.get("buildFinishedAt")
+        if not started or not finished:
+            return
+        write_current_json(
+            "desktop-build-timings.json",
+            {
+                "artifactKind": "desktop-build-timings",
+                "timings": {
+                    "buildStartedAt": started,
+                    "buildFinishedAt": finished,
+                },
+                "reuse": self.observation.get("reuse"),
+                "stageDecisions": self.observation.get("stageDecisions", []),
+            },
+            repo_root=self.root,
+            environment=self.environment,
+        )
 
     def _ready(self, *, reuse: str, stage: str) -> Path:
         self.observation.update(status="READY", reuse=reuse, stage=stage)
@@ -442,6 +483,43 @@ class DesktopAcceptanceBuild:
             self.application_bundle = None
             return False
         return True
+
+    def _reuse_verified(self, receipt: Any, input_key: dict[str, Any]) -> bool:
+        """Single fail-closed reuse predicate shared by ensure() and the probe."""
+        return (
+            isinstance(receipt, dict)
+            and receipt.get("buildInputKey") == input_key
+            and self.binary.is_file()
+            and os.access(self.binary, os.X_OK)
+            and receipt.get("binarySha256") == file_digest(self.binary)
+            and receipt.get("frontendOutputs") == self._frontend_outputs()
+            and bool(receipt.get("frontendOutputs"))
+            and self._verified_bundle(receipt)
+        )
+
+    def probe_reuse(self) -> dict[str, Any]:
+        """Observe identity and the reuse decision without running a build.
+
+        This is the builder-only half of the cold+warm evidence pair. It runs the
+        same input observation as ensure() but never invokes pnpm/cargo, so a
+        COLD_BUILD answer must not trigger compilation.
+        """
+        self._ends = time.monotonic() + self.timeout
+        identity = self._identity()
+        input_key = build_input_key(identity)
+        receipt_path = self.state / "receipt.json"
+        try:
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            receipt = {}
+        matched = self._reuse_verified(receipt, input_key)
+        return {
+            "decision": "VERIFIED_BUILD" if matched else "COLD_BUILD",
+            "commit": identity["commit"],
+            "closureDigest": identity["closureDigest"],
+            "workspaceDigest": identity["workspaceDigest"],
+            "receiptPresent": isinstance(receipt, dict) and bool(receipt),
+        }
 
     def _bundle_application(self, executable: Path) -> dict[str, Any]:
         completed = self._run((
@@ -522,6 +600,7 @@ class DesktopAcceptanceBuild:
             "artifactKind": "desktop-acceptance-build-observation",
             "owner": BUILD_OWNER, "stage": "lock", "status": "PREPARING",
             "deadlineSeconds": self.timeout,
+            "buildStartedAt": datetime.now(timezone.utc).isoformat(),
         }
         self._attempt = self.state / "attempts" / uuid.uuid4().hex
         cancellation = ExecutionDeadline(
@@ -540,30 +619,32 @@ class DesktopAcceptanceBuild:
                 self._attempt.mkdir(mode=0o700, parents=True)
                 self.observation["stage"] = "identity"
                 identity = self._identity()
+                input_key = build_input_key(identity)
                 self.application_bundle = None
                 self.observation["source"] = {
                     "commit": identity["commit"],
                     "workspaceDigest": identity["workspaceDigest"],
+                    "closureDigest": identity.get("closureDigest"),
                 }
-                self.observation["inputDigest"] = digest(identity)
+                self.observation["inputDigest"] = digest(input_key)
                 self.observation["identity"] = identity
                 receipt_path = self.state / "receipt.json"
                 try:
                     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     receipt = {}
-                if (
-                    isinstance(receipt, dict) and receipt.get("identity") == identity
-                    and self.binary.is_file() and os.access(self.binary, os.X_OK)
-                    and receipt.get("binarySha256") == file_digest(self.binary)
-                    and receipt.get("frontendOutputs") == self._frontend_outputs()
-                    and bool(receipt.get("frontendOutputs"))
-                    and self._verified_bundle(receipt)
-                ):
+                if self._reuse_verified(receipt, input_key):
                     self.observation["stageDecisions"] = [
                         {"stage": stage, "action": "REUSE", "reason": "complete-build-inputs-and-bytes-match"}
                         for stage in ("frontend", "native")
                     ]
+                    # Full reuse already proved the frontend output inventory
+                    # matches; record the stage verdict for observers that only
+                    # read the per-stage field.
+                    self.observation["frontendReuse"] = "VERIFIED_STAGE"
+                    self.observation["frontendReuseReason"] = (
+                        "complete-build-inputs-and-bytes-match"
+                    )
                     return self._ready(reuse="VERIFIED_BUILD", stage="verified")
                 self.observation["reuse"] = "COLD_BUILD"
                 receipt_path.unlink(missing_ok=True)
@@ -623,7 +704,7 @@ class DesktopAcceptanceBuild:
                     # inventory. This cannot qualify a binary, and reuse
                     # still requires a fresh full input/output observation.
                     self._publish_receipt(frontend_receipt_path, frontend_receipt)
-                    if self._identity() != identity:
+                    if build_input_key(self._identity()) != input_key:
                         frontend_receipt_path.unlink(missing_ok=True)
                         raise self._blocked("Desktop source or build inputs changed during build")
                     frontend_receipt["qualification"] = "VERIFIED"
@@ -663,7 +744,7 @@ class DesktopAcceptanceBuild:
                     # the earlier linker-only executable.
                     executable = Path(self.application_bundle["executablePath"])
                 self.observation["stage"] = "source-recheck"
-                if self._identity() != identity:
+                if build_input_key(self._identity()) != input_key:
                     raise self._blocked("Desktop source or build inputs changed during build")
                 self.observation["stage"] = "output-recheck"
                 if self._frontend_outputs() != outputs:
@@ -679,7 +760,9 @@ class DesktopAcceptanceBuild:
                     temporary.unlink(missing_ok=True)
                 receipt = {
                     "artifactKind": "desktop-acceptance-build-receipt",
-                    "identity": identity, "binarySha256": file_digest(self.binary),
+                    "identity": identity,
+                    "buildInputKey": input_key,
+                    "binarySha256": file_digest(self.binary),
                     "frontendOutputs": outputs,
                 }
                 if self.application_bundle is not None:
