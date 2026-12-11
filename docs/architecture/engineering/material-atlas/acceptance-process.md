@@ -192,3 +192,52 @@ These are pilot consumers of the process, not permission to mix business repair
 with Infra refactoring. Business failures remain owned by
 `pt-acceptance-engineering`; generic process defects remain owned by
 `pt-acceptance-infra-engineering`.
+
+## 10. Self-evolution loop (AI-executed)
+
+The process is executed by an AI agent, so its efficiency must improve from
+measured evidence rather than waiting for a human to file performance bugs.
+Every cost finding runs the same closed loop:
+
+```text
+measure  -> sense -> rank -> fix at the owner -> re-measure -> encode
+```
+
+1. **Measure**: run the real producer benchmark
+   (`tooling/scripts/desktop-acceptance-build-probe.py`, the build-reuse
+   benchmark under `.local/reports/efficiency/`) and/or a profile of the warm
+   identity observations. Synthetic tests prove correctness only; timing claims
+   require the real producer.
+2. **Sense/rank**: `tooling/scripts/acceptance-efficiency-signals.py` reads the
+   benchmark/profile and emits `acceptance-efficiency-signals/1`, ranking
+   segments by observed seconds with a risk class:
+   `safe-parallel` (deterministic CPU/hashing), `guarded` (binds real
+   toolchain/SDK bytes), or `design` (a correctness trade-off such as
+   commit-vs-content identity).
+3. **Fix at the owning layer**: apply the smallest change that removes the
+   measured waste. A `safe-parallel` change (e.g. parallel output hashing with an
+   identical `path->sha256` inventory) may land directly. A `guarded` cache or
+   reuse change must keep every drift/invalidation test green. A `design` item
+   needs an explicit decision; it must never silently weaken exact-source
+   binding.
+4. **Re-measure**: run the same before/after scenario on the same commit and
+   record both numbers. Do not claim a gain without a before/after pair.
+5. **Encode**: promote the winning rule into an invariant, knowledge entry, or
+   skill so the next AI run repeats it; leave the ranked remainder as the next
+   signal backlog.
+
+Hard guardrails: byte-level output verification, toolchain/SDK drift
+invalidation, operator-focus guards, and exact-source commit binding are never
+relaxed for speed. Build-preparation speedups do not establish product
+FUNCTIONAL_PASS; the exact-source Journey still has to pass on a real runtime.
+
+First closed iteration (MAT-T1/T5, 2026-12-11): the benchmark measured a cold
+build at ~199s vs warm ~21.7s (9.2x) and proved an unrelated docs edit now
+reuses (`VERIFIED_BUILD`, closure digest clean while the whole-workspace digest
+moved). Profiling then ranked the warm floor: `frontend_outputs_walk` (~11.9s
+cold) and `macos_sdk_installation` (~11s). The safe-parallel item was closed by
+`hash_output_inventory` (parallel SHA-256, byte-identical map, symlink->`{}`
+fail-closed) with equivalence tests. The guarded SDK observation cache and the
+commit-vs-content reuse design remain ranked backlog items, not silent
+optimizations.
+

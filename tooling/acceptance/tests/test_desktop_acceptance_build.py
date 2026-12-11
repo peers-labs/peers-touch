@@ -26,6 +26,7 @@ from tooling.acceptance.provisioners.desktop_acceptance_build import (
     BUILD_RESOURCE,
     DesktopAcceptanceBuild,
     file_digest,
+    hash_output_inventory,
 )
 from tooling.acceptance.tests.synthetic_git import (
     run_synthetic_git, synthetic_git_environment,
@@ -978,6 +979,41 @@ class DesktopAcceptanceBuildCancellationTests(unittest.TestCase):
         ), self.assertRaises(EphemeralLaunchCleanupFailed) as caught:
             self.build._run(("synthetic",), stage="frontend")
         self.assertIs(caught.exception, failure)
+
+
+class OutputInventoryParallelTests(unittest.TestCase):
+    def test_parallel_inventory_matches_sequential_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary) / "dist"
+            directory.mkdir()
+            for index in range(12):  # above the parallel threshold
+                (directory / f"asset-{index}.js").write_bytes(
+                    f"content-{index}-".encode() * 2000
+                )
+            (directory / "nested").mkdir()
+            (directory / "nested" / "map.json").write_text('{"a":1}')
+
+            sequential = {
+                str(path.relative_to(directory)): file_digest(path)
+                for path in sorted(directory.rglob("*")) if path.is_file()
+            }
+            parallel = hash_output_inventory(directory, max_workers=4)
+            self.assertEqual(parallel, sequential)
+
+    def test_symlink_invalidates_inventory(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / "dist"
+            directory.mkdir()
+            target = root / "outside.js"
+            target.write_text("outside")
+            (directory / "real.js").write_text("real")
+            (directory / "link.js").symlink_to(target)
+            self.assertEqual(hash_output_inventory(directory), {})
+
+    def test_missing_directory_is_empty_inventory(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            self.assertEqual(hash_output_inventory(Path(temporary) / "absent"), {})
 
 
 if __name__ == "__main__":
