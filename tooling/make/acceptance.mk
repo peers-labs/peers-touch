@@ -132,6 +132,15 @@ acceptance-infra-validate:
 acceptance-coverage-report:
 	python3 tooling/scripts/acceptance-coverage-report.py
 
+# Ratcheted ingress gate: every requirement must confirm its materials
+# (resolving feature/capability/gate links, or an explicitly baseline-acknowledged
+# unmapped gap with a rationale). Run --update-baseline only after review.
+material-id-gate:
+	python3 tooling/scripts/material-id-gate.py
+
+material-id-baseline:
+	python3 tooling/scripts/material-id-gate.py --update-baseline
+
 acceptance-chat:
 	python3 tooling/scripts/acceptance-run.py \
 		--gate acceptance-plan-self \
