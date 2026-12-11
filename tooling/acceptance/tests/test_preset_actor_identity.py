@@ -11,7 +11,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tooling.acceptance.core.errors import BlockedError
+from tooling.acceptance.core.provisioning import RetainedRuntimeFixture
 from tooling.acceptance.provisioners.preset_actor import (
+    _fixture_id_slug,
     _identity_key_path,
     _seed_fingerprint,
     actor_identity_fixture_root,
@@ -448,6 +450,33 @@ class PresetActorIdentityFixtureTests(unittest.TestCase):
                     "station/peer",
                     ACTOR_PTID,
                     machine_root=Path(directory),
+                )
+
+
+class PresetActorFixtureIdTests(unittest.TestCase):
+    def test_snake_case_role_yields_valid_kebab_fixture_id(self):
+        # Regression: the cross-station secondary-owner role is the snake_case
+        # ACTOR_ACCOUNTS key "federation_secondary_owner"; minting
+        # "preset-actor-identity-federation_secondary_owner" violated the
+        # service-id pattern and failed provisioning before the Gate ran.
+        for role, expected in (
+            ("alice", "alice"),
+            ("federation_secondary_owner", "federation-secondary-owner"),
+            ("federation-secondary-owner", "federation-secondary-owner"),
+        ):
+            with self.subTest(role=role):
+                fixture_id = f"preset-actor-identity-{_fixture_id_slug(role)}"
+                self.assertEqual(
+                    fixture_id,
+                    f"preset-actor-identity-{expected}",
+                )
+                # Construction validates against SERVICE_ID_PATTERN.
+                RetainedRuntimeFixture(
+                    fixture_id=fixture_id,
+                    kind="actor-identity",
+                    root="/tmp/actor-identity",
+                    lifecycle="machine-retained",
+                    scope_digest="a" * 64,
                 )
 
 

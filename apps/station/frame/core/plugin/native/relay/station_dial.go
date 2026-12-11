@@ -16,6 +16,7 @@ import (
 	libp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/multiformats/go-multiaddr"
+	nativeFederation "github.com/peers-labs/peers-touch/station/frame/core/plugin/native/federation"
 	"github.com/peers-labs/peers-touch/station/frame/core/plugin/native/transport/securehttp"
 	peerpb "github.com/peers-labs/peers-touch/station/frame/touch/model/peer"
 	"google.golang.org/protobuf/proto"
@@ -428,7 +429,8 @@ func (c *StationControl) discoverRouteLocked(
 		}
 	}
 	return verifiedCircuitRoute{}, fmt.Errorf(
-		"Relay has no verified route for Station %s",
+		"%w: Station %s",
+		nativeFederation.ErrNoVerifiedStationRoute,
 		targetStationPeerID,
 	)
 }

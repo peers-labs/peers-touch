@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -421,5 +423,170 @@ func TestResolveRemoteUsesDirectStationRouteWhenRelayIsUnavailable(t *testing.T)
 	}
 	if len(routes.calls) != 1 || routes.calls[0] != "station-remote" {
 		t.Fatalf("route calls = %v", routes.calls)
+	}
+}
+
+// noVerifiedRouteRelayClient is Available but every Circuit attempt reports
+// that the Relay holds no verified route for the target Station — the exact
+// two-domain fedlab condition where each Station attaches to its own Relay.
+type noVerifiedRouteRelayClient struct{}
+
+func (noVerifiedRouteRelayClient) Available() bool     { return true }
+func (noVerifiedRouteRelayClient) RelayOrigin() string { return "https://relay.invalid" }
+func (noVerifiedRouteRelayClient) Publish(context.Context, string, []byte) error {
+	return nil
+}
+func (noVerifiedRouteRelayClient) RoundTrip(
+	context.Context,
+	string,
+	*http.Request,
+) (*http.Response, error) {
+	return nil, fmt.Errorf(
+		"Relay has no verified route for Station station-remote: %w",
+		nativefed.ErrNoVerifiedStationRoute,
+	)
+}
+
+type genericRelayErrorClient struct{ err error }
+
+func (genericRelayErrorClient) Available() bool     { return true }
+func (genericRelayErrorClient) RelayOrigin() string { return "https://relay.invalid" }
+func (c genericRelayErrorClient) RoundTrip(
+	context.Context,
+	string,
+	*http.Request,
+) (*http.Response, error) {
+	return nil, c.err
+}
+
+func TestResolveRemoteFallsBackToDirectWhenRelayHasNoVerifiedRoute(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	key, err := authfed.MintLocalKey(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body []byte
+	directHits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(
+		writer http.ResponseWriter,
+		request *http.Request,
+	) {
+		directHits++
+		if request.URL.Path != "/actor/federation/profile" {
+			t.Fatalf("path = %q", request.URL.Path)
+		}
+		writer.Header().Set("Content-Type", "application/protobuf")
+		_, _ = writer.Write(body)
+	}))
+	defer server.Close()
+	parsed, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle := "@bob@" + parsed.Host
+	envelope, encoded, err := fedprofile.Sign(fedprofile.SignInput{
+		Handle:            handle,
+		HomeStationPeerID: "station-remote",
+		HomeStationDomain: parsed.Host,
+		Profile: &modelpb.ActorProfile{
+			PeersTouch: &modelpb.PeersTouchInfo{NetworkId: "ptid:bob"},
+		},
+		Now:      now,
+		LocalKey: key,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = encoded
+
+	nativefed.ClearRelayAccess()
+	nativefed.RegisterRelayAccess(noVerifiedRouteRelayClient{})
+	t.Cleanup(nativefed.ClearRelayAccess)
+
+	routes := &stationURLResolverStub{origin: server.URL}
+	resolver := New(Config{
+		Now:                func() time.Time { return now },
+		HTTPClient:         server.Client(),
+		StationURLResolver: routes,
+	})
+
+	resolved, err := resolver.resolveRemote(
+		context.Background(),
+		handle,
+		&locatorpb.ActorLocatorRecord{
+			FederatedHandle:   handle,
+			HomeStationPeerId: "station-remote",
+			HomeStationDomain: parsed.Host,
+			SigningKeyKid:     key.Kid,
+			SigningKeyPem:     key.PubPEM,
+		},
+	)
+	if err != nil {
+		t.Fatalf("expected direct fallback to succeed, got %v", err)
+	}
+	if resolved.Envelope.GetProfile().GetPeersTouch().GetNetworkId() !=
+		envelope.GetProfile().GetPeersTouch().GetNetworkId() {
+		t.Fatalf("resolved envelope = %+v", resolved.Envelope)
+	}
+	if directHits != 1 {
+		t.Fatalf("direct profile hits = %d, want 1", directHits)
+	}
+	if len(routes.calls) != 1 || routes.calls[0] != "station-remote" {
+		t.Fatalf("route calls = %v", routes.calls)
+	}
+}
+
+func TestResolveRemoteDoesNotFallBackOnGenericRelayError(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	key, err := authfed.MintLocalKey(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directHits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(
+		writer http.ResponseWriter,
+		_ *http.Request,
+	) {
+		directHits++
+		writer.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	parsed, _ := url.Parse(server.URL)
+	handle := "@bob@" + parsed.Host
+
+	nativefed.ClearRelayAccess()
+	nativefed.RegisterRelayAccess(genericRelayErrorClient{err: errors.New("relay transport boom")})
+	t.Cleanup(nativefed.ClearRelayAccess)
+
+	routes := &stationURLResolverStub{origin: server.URL}
+	resolver := New(Config{
+		Now:                func() time.Time { return now },
+		HTTPClient:         server.Client(),
+		StationURLResolver: routes,
+	})
+
+	_, err = resolver.resolveRemote(
+		context.Background(),
+		handle,
+		&locatorpb.ActorLocatorRecord{
+			FederatedHandle:   handle,
+			HomeStationPeerId: "station-remote",
+			HomeStationDomain: parsed.Host,
+			SigningKeyKid:     key.Kid,
+			SigningKeyPem:     key.PubPEM,
+		},
+	)
+	if err == nil {
+		t.Fatal("expected generic relay error to propagate")
+	}
+	if !errors.Is(err, errors.New("relay transport boom")) &&
+		!strings.Contains(err.Error(), "relay transport boom") {
+		t.Fatalf("error = %v, want relay transport error", err)
+	}
+	if directHits != 0 {
+		t.Fatalf("direct origin must not be tried on a non-route relay failure, hits=%d", directHits)
+	}
+	if len(routes.calls) != 0 {
+		t.Fatalf("direct route resolver must not be called, calls=%v", routes.calls)
 	}
 }
