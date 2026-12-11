@@ -12,6 +12,7 @@ import type { Locale } from '../../i18n';
 
 export type Kind =
   | 'root'
+  | 'taxonomyClass'
   | 'app'
   | 'domain'
   | 'capability'
@@ -21,6 +22,36 @@ export type Kind =
   | 'surface'
   | 'action'
   | 'module';
+
+/** Six MECE role classes (decision D-12). Primary taxonomy trunk. */
+export type TaxonomyClassId =
+  | 'contract'
+  | 'structure'
+  | 'capability'
+  | 'intent'
+  | 'verification'
+  | 'control';
+
+export interface TaxonomyClassMeta {
+  id: TaxonomyClassId;
+  order: number;
+  color: string;
+}
+
+export const TAXONOMY_CLASSES: TaxonomyClassMeta[] = [
+  { id: 'contract', order: 1, color: '#0e93b8' },
+  { id: 'structure', order: 2, color: '#7a5ce0' },
+  { id: 'capability', order: 3, color: '#5568d6' },
+  { id: 'intent', order: 4, color: '#d6548c' },
+  { id: 'verification', order: 5, color: '#dd8f27' },
+  { id: 'control', order: 6, color: '#2f9e6e' },
+];
+
+export const CLASS_IDS: TaxonomyClassId[] = TAXONOMY_CLASSES.map((c) => c.id);
+
+export function classMeta(id: string | undefined): TaxonomyClassMeta | undefined {
+  return TAXONOMY_CLASSES.find((c) => c.id === id);
+}
 
 export type EdgeType =
   | 'contains'
@@ -45,6 +76,13 @@ export interface GraphNode {
   releaseState?: string;
   counts?: Record<string, number>;
   tier?: string | null;
+  taxonomyClass?: TaxonomyClassId;
+  classId?: string;
+  order?: number;
+  memberCount?: number;
+  domain?: string;
+  runtimeLayer?: string;
+  runtimeCell?: string;
 }
 
 export interface GraphEdge {
@@ -60,6 +98,7 @@ export interface GraphData {
   orphans: string[];
   nodes: GraphNode[];
   edges: GraphEdge[];
+  taxonomyClasses?: { id: string; order: number; name: LocalizedText }[];
 }
 
 export const GRAPHS: Record<Locale, GraphData> = {
@@ -67,29 +106,30 @@ export const GRAPHS: Record<Locale, GraphData> = {
   zh: zhGraph as unknown as GraphData,
 };
 
-/** Dark-canvas tuned palette, aligned with RecipeExplorer KIND_COLORS. */
+/** Light-canvas palette: saturated enough for strokes/text on a pale ground. */
 export const KIND_COLORS: Record<Kind, string> = {
-  root: '#eef1ff',
-  app: '#b39bff',
-  domain: '#8b9bff',
-  capability: '#6f86ff',
-  feature: '#3ddc9f',
-  gate: '#f2b65c',
-  requirement: '#e783b4',
-  surface: '#41cfe0',
-  action: '#f472ac',
-  module: '#63c2e6',
+  root: '#5568d6',
+  taxonomyClass: '#6b7bf0',
+  app: '#8a6fe0',
+  domain: '#5f74e6',
+  capability: '#4f6bdc',
+  feature: '#1fa97c',
+  gate: '#dd8f27',
+  requirement: '#d6548c',
+  surface: '#12a3b8',
+  action: '#df4f96',
+  module: '#35a3c4',
 };
 
-export const ORPHAN_COLOR = '#ff7a7a';
+export const ORPHAN_COLOR = '#e05252';
 
 export const EDGE_STYLE: Record<string, { color: string; dashed: boolean }> = {
-  contains: { color: '#7d88c9', dashed: false },
-  serves: { color: '#a78bfa', dashed: false },
-  verifiedBy: { color: '#d9a35f', dashed: true },
-  visibleOn: { color: '#38c6d9', dashed: false },
-  controls: { color: '#f06aa0', dashed: true },
-  governs: { color: '#a78bfa', dashed: true },
+  contains: { color: '#9aa7e6', dashed: false },
+  serves: { color: '#b39ddb', dashed: false },
+  verifiedBy: { color: '#e0a458', dashed: true },
+  visibleOn: { color: '#5bb8c9', dashed: false },
+  controls: { color: '#e58bb8', dashed: true },
+  governs: { color: '#9a86d6', dashed: true },
 };
 
 export const EDGE_TYPES: EdgeType[] = [
@@ -360,11 +400,17 @@ export interface BuiltGraph {
   hiddenCount: number;
   /** Keys of aggregate markers that can be expanded. */
   aggregateKeys: string[];
+  /** Role class currently shown (taxonomy views). */
+  classId?: TaxonomyClassId;
+  /** True when the class is defined but not projected into public data. */
+  emptyClass?: boolean;
 }
 
 export interface ViewRequest {
-  type: 'city' | 'domain' | 'capability' | 'feature' | 'focus';
+  type: 'units' | 'unit' | 'taxonomy' | 'class' | 'city' | 'domain' | 'capability' | 'feature' | 'focus';
   key?: string;
+  classId?: TaxonomyClassId;
+  unitId?: UnitId;
   /** domain depth: 1 = capabilities only, 2 = +features, 3 = +requirements */
   depth?: 1 | 2 | 3;
   /** Include aggregate-hidden members. */
@@ -472,6 +518,323 @@ export function buildCity(index: GraphIndex): BuiltGraph {
     centerKey: rootKey,
     hiddenCount: 0,
     aggregateKeys: [],
+  };
+}
+
+/** Role-class hub key for the six taxonomy classes (decision D-12). */
+export function classHubKey(classId: string): string {
+  return `taxonomyClass:${classId}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Product units — the "this entity is composed of many materials"    */
+/* lens. A unit (Desktop/Mobile/Station/…) is a runtime form; membership */
+/* is many-to-many via platform facets, containment and verification    */
+/* edges. The BOM is a deterministic projection over the same graph.    */
+/* ------------------------------------------------------------------ */
+
+export type UnitId = 'desktop' | 'mobile' | 'station' | 'applets' | 'web';
+
+export interface UnitDef {
+  id: UnitId;
+  appKey: string;
+  name: LocalizedText;
+  /** Platform facet tokens that scope direct membership. */
+  platforms: string[];
+  /** Gate runtimeCell prefixes that scope verification gates. */
+  gateCells: string[];
+  /** Module runtimeLayer values that scope structure modules. */
+  moduleLayers: string[];
+}
+
+export const UNITS: UnitDef[] = [
+  {
+    id: 'desktop', appKey: 'app:app.desktop',
+    name: { en: 'Desktop', zh: '桌面端' },
+    platforms: ['desktop'], gateCells: ['desktop'],
+    moduleLayers: ['client', 'cross-runtime'],
+  },
+  {
+    id: 'mobile', appKey: 'app:app.mobile',
+    name: { en: 'Mobile', zh: '移动端' },
+    platforms: ['mobile', 'ios', 'android'], gateCells: ['mobile'],
+    moduleLayers: ['client', 'cross-runtime'],
+  },
+  {
+    id: 'station', appKey: 'app:app.station',
+    name: { en: 'Station', zh: 'Station' },
+    platforms: ['station', 'server'], gateCells: [],
+    moduleLayers: ['station-platform', 'cross-runtime'],
+  },
+  {
+    id: 'applets', appKey: 'app:app.applets',
+    name: { en: 'Applets', zh: '小程序' },
+    platforms: ['desktop', 'mobile'], gateCells: [],
+    moduleLayers: ['client', 'cross-runtime'],
+  },
+  {
+    id: 'web', appKey: 'app:app.official-site',
+    name: { en: 'Web / Site', zh: '官网' },
+    platforms: ['web'], gateCells: [], moduleLayers: [],
+  },
+];
+
+export function unitDef(id: string | undefined): UnitDef | undefined {
+  return UNITS.find((u) => u.id === id);
+}
+
+export interface UnitBom {
+  unit: UnitDef;
+  /** Unique material keys by role class. */
+  membersByClass: Record<TaxonomyClassId, string[]>;
+  /** Unique material keys by kind. */
+  membersByKind: Record<string, string[]>;
+  total: number;
+}
+
+const KIND_FALLBACK_CLASS: Record<string, TaxonomyClassId> = {
+  app: 'structure', module: 'structure',
+  domain: 'capability', capability: 'capability', feature: 'capability',
+  surface: 'capability', action: 'capability',
+  requirement: 'intent', journey: 'intent', decision: 'intent',
+  gate: 'verification', technique: 'verification', fixture: 'verification',
+  contract: 'contract', 'api-route': 'contract', 'error-code': 'contract',
+  'i18n-key': 'contract', skill: 'control', workflow: 'control',
+};
+
+function classOfNode(node: GraphNode): TaxonomyClassId {
+  return node.taxonomyClass ?? KIND_FALLBACK_CLASS[node.kind] ?? 'capability';
+}
+
+/**
+ * Resolve the exhaustive, de-duplicated material BOM of one unit using the
+ * authoritative facets/edges already in the graph. Caliber:
+ *  - seed: the unit app + every node carrying a matching platform facet;
+ *  - capabilities inherit when their domain or a child feature is in scope;
+ *  - surfaces/actions attach through in-scope features;
+ *  - gates attach via desktop/mobile runtimeCell or verifiedBy from an
+ *    in-scope feature/requirement;
+ *  - modules attach by runtimeLayer.
+ */
+export function resolveUnitBom(index: GraphIndex, unitId: UnitId): UnitBom | null {
+  const unit = unitDef(unitId);
+  if (!unit) return null;
+  const members = new Set<string>();
+  const add = (key: string | undefined) => {
+    if (key && index.byKey.has(key)) members.add(key);
+  };
+
+  add(unit.appKey);
+  for (const node of index.data.nodes) {
+    const platforms = node.platforms ?? [];
+    if (unit.platforms.some((p) => platforms.includes(p))) add(node.key);
+    if (node.kind === 'module' && unit.moduleLayers.includes(node.runtimeLayer ?? '')) add(node.key);
+    if (node.kind === 'gate' && unit.gateCells.some((c) => (node.runtimeCell ?? '').includes(c))) {
+      add(node.key);
+    }
+  }
+
+  // Capabilities: parent domain in scope OR an in-scope feature child.
+  for (const node of index.data.nodes) {
+    if (node.kind !== 'capability') continue;
+    const parent = index.containsParents.get(node.key)?.[0];
+    if (parent && members.has(parent)) add(node.key);
+    const featureChildren = (index.containsChildren.get(node.key) ?? [])
+      .filter((k) => index.byKey.get(k)?.kind === 'feature');
+    if (featureChildren.some((k) => members.has(k))) add(node.key);
+  }
+
+  // Surfaces / actions attach to in-scope features.
+  for (const edge of index.data.edges) {
+    if (edge.type !== 'visibleOn' && edge.type !== 'controls') continue;
+    if (members.has(edge.from)) add(edge.to);
+  }
+
+  // Gates verified by an in-scope feature/requirement.
+  for (const edge of index.data.edges) {
+    if (edge.type !== 'verifiedBy') continue;
+    const from = index.byKey.get(edge.from);
+    if (from && (from.kind === 'feature' || from.kind === 'requirement') && members.has(edge.from)) {
+      add(edge.to);
+    }
+  }
+
+  const membersByClass = {} as Record<TaxonomyClassId, string[]>;
+  for (const c of CLASS_IDS) membersByClass[c] = [];
+  const membersByKind: Record<string, string[]> = {};
+  for (const key of members) {
+    const node = index.byKey.get(key);
+    if (!node || node.kind === 'root' || node.kind === 'taxonomyClass') continue;
+    const cls = classOfNode(node);
+    membersByClass[cls].push(key);
+    (membersByKind[node.kind] ??= []).push(key);
+  }
+  for (const list of [...Object.values(membersByClass), ...Object.values(membersByKind)]) {
+    list.sort((a, b) => index.weightOf(b) - index.weightOf(a) || a.localeCompare(b));
+  }
+  return { unit, membersByClass, membersByKind, total: members.size };
+}
+
+/** Unit overview: the five product runtime forms. */
+export function buildUnits(index: GraphIndex): BuiltGraph {
+  const rootKey = index.data.root;
+  const nodes: ViewNode[] = [];
+  const edges: ViewEdge[] = [];
+  const included = new Set<string>([rootKey]);
+  const root = makeViewNode(index, rootKey, 0, 'center');
+  if (root) nodes.push(root);
+  for (const unit of UNITS) {
+    const node = makeViewNode(index, unit.appKey, 1, 'child');
+    if (!node) continue;
+    node.radius = 30;
+    nodes.push(node);
+    included.add(unit.appKey);
+    edges.push({ id: `unit-root-${unit.id}`, from: rootKey, to: unit.appKey, type: 'contains', virtual: true });
+  }
+  return {
+    nodes, edges, trail: [rootKey], level: 0, centerKey: rootKey,
+    hiddenCount: 0, aggregateKeys: [],
+  };
+}
+
+/** One unit's overview backbone: unit -> its domains. The exhaustive
+ *  capabilities/features/gates live in the Unit BOM list and domain drill so
+ *  the canvas stays a readable overview instead of a hairball. */
+export function buildUnit(index: GraphIndex, unitId: UnitId): BuiltGraph {
+  const bom = resolveUnitBom(index, unitId);
+  const unit = unitDef(unitId);
+  const appKey = unit?.appKey ?? '';
+  const nodes: ViewNode[] = [];
+  const edges: ViewEdge[] = [];
+  const included = new Set<string>([appKey]);
+  const center = makeViewNode(index, appKey, 0, 'center');
+  if (center) {
+    center.radius = 42;
+    nodes.push(center);
+  }
+  const domainKeys = bom?.membersByKind.domain ?? [];
+  for (const key of domainKeys) {
+    included.add(key);
+    const node = makeViewNode(index, key, 1, 'child');
+    if (node) nodes.push(node);
+  }
+  for (const edge of index.data.edges) {
+    if (!included.has(edge.from) || !included.has(edge.to)) continue;
+    if (edge.type === 'contains' || edge.type === 'serves') {
+      edges.push({ id: `unit-${edge.from}-${edge.to}-${edge.type}`, from: edge.from, to: edge.to, type: edge.type });
+    }
+  }
+  return {
+    nodes, edges, trail: [appKey], level: 1, centerKey: appKey,
+    hiddenCount: 0, aggregateKeys: [], classId: undefined,
+  };
+}
+
+const CLASS_MEMBER_CAP = 60;
+
+/** Primary taxonomy overview: root + the six role-class hubs. */
+export function buildTaxonomy(index: GraphIndex): BuiltGraph {
+  const rootKey = index.data.root;
+  const hubs = index.data.nodes
+    .filter((n) => n.kind === 'taxonomyClass')
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const included = new Set<string>([rootKey, ...hubs.map((h) => h.key)]);
+
+  const nodes: ViewNode[] = [];
+  const root = makeViewNode(index, rootKey, 0, 'center');
+  if (root) nodes.push(root);
+  for (const hub of hubs) {
+    const node = makeViewNode(index, hub.key, 1, 'child');
+    if (node) {
+      node.radius = 34;
+      nodes.push(node);
+    }
+  }
+  const edges = collectEdges(index, included);
+  return {
+    nodes, edges, trail: [rootKey], level: 0, centerKey: rootKey,
+    hiddenCount: 0, aggregateKeys: [],
+  };
+}
+
+/** One role class with its canonical secondary partition. */
+export function buildClass(
+  index: GraphIndex,
+  classId: TaxonomyClassId,
+  expanded = false,
+): BuiltGraph {
+  const hubKey = classHubKey(classId);
+  const hub = index.byKey.get(hubKey);
+  if (!hub) return buildTaxonomy(index);
+
+  const center = makeViewNode(index, hubKey, 0, 'center');
+  if (center) center.radius = 38;
+  const members = index.data.nodes.filter((n) => n.taxonomyClass === classId);
+  const nodes: ViewNode[] = center ? [center] : [];
+  const edges: ViewEdge[] = [];
+  const aggregateKeys: string[] = [];
+  let hiddenCount = 0;
+
+  const link = (from: string, to: string) =>
+    edges.push({ id: `virt-${from}->${to}`, from, to, type: 'contains', virtual: true });
+
+  if (members.length === 0) {
+    // Do not draw the hub circle: the empty-state card is the honest signal.
+    return {
+      nodes: [], edges: [], trail: [hubKey], level: 1, centerKey: hubKey,
+      hiddenCount: 0, aggregateKeys, classId, emptyClass: true,
+    };
+  }
+
+  if (classId === 'capability') {
+    // Secondary rank = business domain (the clean functional partition).
+    const domains = members.filter((n) => n.kind === 'domain');
+    for (const domain of domains) {
+      const node = makeViewNode(index, domain.key, 1, 'child');
+      if (node) {
+        nodes.push(node);
+        link(hubKey, domain.key);
+      }
+    }
+  } else if (classId === 'structure') {
+    // Secondary rank = runtime boundary facet; apps first, then modules.
+    const ordered = [...members].sort((a, b) => {
+      const layer = (a.runtimeLayer ?? '').localeCompare(b.runtimeLayer ?? '');
+      if (layer !== 0) return layer;
+      return index.weightOf(b.key) - index.weightOf(a.key);
+    });
+    for (const member of ordered) {
+      const node = makeViewNode(index, member.key, 1, 'child');
+      if (node) {
+        if (member.kind === 'app') node.radius = Math.max(node.radius, 26);
+        nodes.push(node);
+        link(hubKey, member.key);
+      }
+    }
+  } else {
+    // Intent / verification are large cross-domain populations: cap with an
+    // aggregate marker that expands the whole class on activation.
+    const sorted = [...members].sort((a, b) => index.weightOf(b.key) - index.weightOf(a.key));
+    const visible = expanded ? sorted : sorted.slice(0, CLASS_MEMBER_CAP);
+    for (const member of visible) {
+      const node = makeViewNode(index, member.key, 1, 'leaf');
+      if (node) {
+        nodes.push(node);
+        link(hubKey, member.key);
+      }
+    }
+    if (!expanded && sorted.length > visible.length) {
+      hiddenCount = sorted.length - visible.length;
+      const aggKey = `agg:class:${classId}`;
+      aggregateKeys.push(aggKey);
+      nodes.push(aggregateNode(aggKey, hiddenCount));
+      edges.push({ id: `agg-edge-${aggKey}`, from: hubKey, to: aggKey, type: 'contains', virtual: true });
+    }
+  }
+
+  return {
+    nodes, edges, trail: [hubKey], level: 1, centerKey: hubKey,
+    hiddenCount, aggregateKeys, classId,
   };
 }
 
@@ -749,6 +1112,14 @@ export function buildFocus(index: GraphIndex, key: string, expanded = false): Bu
 
 export function buildView(index: GraphIndex, request: ViewRequest): BuiltGraph {
   switch (request.type) {
+    case 'units':
+      return buildUnits(index);
+    case 'unit':
+      return buildUnit(index, request.unitId ?? 'desktop');
+    case 'taxonomy':
+      return buildTaxonomy(index);
+    case 'class':
+      return buildClass(index, request.classId ?? 'capability', request.expanded);
     case 'city':
       return buildCity(index);
     case 'domain':
@@ -767,18 +1138,24 @@ export function buildView(index: GraphIndex, request: ViewRequest): BuiltGraph {
 /** Pick the richest drill view for a node (used by search and clicks). */
 export function drillRequestForKey(index: GraphIndex, key: string): ViewRequest {
   const node = index.byKey.get(key);
-  if (!node) return { type: 'city' };
+  if (!node) return { type: 'taxonomy' };
   switch (node.kind) {
     case 'root':
-      return { type: 'city' };
+      return { type: 'taxonomy' };
+    case 'taxonomyClass':
+      return { type: 'class', classId: (node.classId as TaxonomyClassId) ?? 'capability' };
     case 'domain':
       return { type: 'domain', key, depth: 2 };
     case 'capability':
       return { type: 'capability', key };
     case 'feature':
       return { type: 'feature', key };
-    case 'app':
-      return { type: 'city' };
+    case 'app': {
+      const unit = UNITS.find((u) => u.appKey === key);
+      return unit ? { type: 'unit', unitId: unit.id } : { type: 'class', classId: 'structure' };
+    }
+    case 'module':
+      return { type: 'class', classId: 'structure' };
     default:
       return { type: 'focus', key };
   }

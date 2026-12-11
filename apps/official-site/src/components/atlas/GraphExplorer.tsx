@@ -25,12 +25,17 @@ import {
   EDGE_TYPES,
   KIND_COLORS,
   ORPHAN_COLOR,
+  TAXONOMY_CLASSES,
+  UNITS,
+  resolveUnitBom,
   measureNodeLabel,
   type BuiltGraph,
   type EdgeType,
   type GraphIndex,
   type GraphNode,
   type Point,
+  type TaxonomyClassId,
+  type UnitId,
   type ViewNode,
   type ViewRequest,
 } from './graph-explorer.model';
@@ -69,8 +74,12 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
   const index: GraphIndex = useMemo(() => buildIndex(GRAPHS[locale]), [locale]);
 
   /* Navigation stack -------------------------------------------------- */
-  const [stack, setStack] = useState<ViewRequest[]>([{ type: 'city' }]);
-  const request = stack[stack.length - 1] ?? { type: 'city' };
+  const [stack, setStack] = useState<ViewRequest[]>([{ type: 'units' }]);
+  const request = stack[stack.length - 1] ?? { type: 'units' };
+
+  /* Primary lens: product unit composition vs role taxonomy. */
+  const [lens, setLens] = useState<'unit' | 'class'>('unit');
+  const [bomOpenClass, setBomOpenClass] = useState<string | null>(null);
 
   const pushRequest = useCallback((next: ViewRequest) => {
     setStack((previous) => {
@@ -79,6 +88,7 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
         current &&
         current.type === next.type &&
         current.key === next.key &&
+        current.classId === next.classId &&
         current.depth === next.depth &&
         Boolean(current.expanded) === Boolean(next.expanded)
       ) {
@@ -314,8 +324,23 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
       if (!node) return;
       switch (node.kind) {
         case 'root':
-          pushRequest({ type: 'city' });
+          pushRequest({ type: 'units' });
           break;
+        case 'taxonomyClass':
+          setLens('class');
+          pushRequest({ type: 'class', classId: node.classId as TaxonomyClassId });
+          break;
+        case 'app': {
+          const unit = UNITS.find((u) => u.appKey === key);
+          if (unit) {
+            setLens('unit');
+            setBomOpenClass(null);
+            pushRequest({ type: 'unit', unitId: unit.id as UnitId });
+          } else {
+            openRecipe(key);
+          }
+          break;
+        }
         case 'domain':
           pushRequest({ type: 'domain', key, depth: 2 });
           break;
@@ -325,7 +350,6 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
         case 'feature':
           pushRequest({ type: 'feature', key });
           break;
-        case 'app':
         case 'gate':
         case 'requirement':
         case 'surface':
@@ -492,54 +516,7 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
     return () => svg.removeEventListener('wheel', onWheel);
   }, []);
 
-  /* Level control ----------------------------------------------------- */
-  const domainContextKey = useMemo(() => {
-    const fromTrail = built.trail.find((key) => index.byKey.get(key)?.kind === 'domain');
-    if (fromTrail) return fromTrail;
-    if (request.type === 'domain' && request.key) return request.key;
-    return index.data.nodes
-      .filter((node) => node.kind === 'domain')
-      .sort((a, b) => index.weightOf(b.key) - index.weightOf(a.key))[0]?.key;
-  }, [built.trail, index, request]);
-
-  const capContextKey = useMemo(() => {
-    const fromTrail = built.trail.find((key) => index.byKey.get(key)?.kind === 'capability');
-    if (fromTrail) return fromTrail;
-    if (request.type === 'capability' && request.key) return request.key;
-    return null;
-  }, [built.trail, index, request]);
-
-  const featureContextKey = useMemo(() => {
-    const fromTrail = built.trail.find((key) => index.byKey.get(key)?.kind === 'feature');
-    if (fromTrail) return fromTrail;
-    if (request.type === 'feature' && request.key) return request.key;
-    return null;
-  }, [built.trail, index, request]);
-
-  const gotoLevel = useCallback(
-    (level: number) => {
-      if (level === 0) {
-        pushRequest({ type: 'city' });
-        return;
-      }
-      if (level === 1) {
-        if (domainContextKey) pushRequest({ type: 'domain', key: domainContextKey, depth: 1 });
-        return;
-      }
-      if (level === 2) {
-        if (capContextKey) pushRequest({ type: 'capability', key: capContextKey });
-        else if (domainContextKey) pushRequest({ type: 'domain', key: domainContextKey, depth: 2 });
-        return;
-      }
-      if (level === 3) {
-        if (featureContextKey) pushRequest({ type: 'feature', key: featureContextKey });
-        else if (capContextKey) pushRequest({ type: 'capability', key: capContextKey, expanded: true });
-        else if (domainContextKey) pushRequest({ type: 'domain', key: domainContextKey, depth: 3 });
-      }
-    },
-    [capContextKey, domainContextKey, featureContextKey, pushRequest],
-  );
-
+  /* Expand current drill depth ---------------------------------------- */
   const expandOneLevel = useCallback(() => {
     setStack((previous) => {
       const current = previous[previous.length - 1];
@@ -573,8 +550,13 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
 
   const crumbRequest = (key: string): ViewRequest => {
     const node = index.byKey.get(key);
-    if (!node) return { type: 'city' };
-    if (node.kind === 'root') return { type: 'city' };
+    if (!node) return { type: 'units' };
+    if (node.kind === 'root') return { type: 'units' };
+    if (node.kind === 'taxonomyClass') return { type: 'class', classId: node.classId as TaxonomyClassId };
+    if (node.kind === 'app') {
+      const unit = UNITS.find((u) => u.appKey === key);
+      return unit ? { type: 'unit', unitId: unit.id as UnitId } : { type: 'units' };
+    }
     if (node.kind === 'domain') return { type: 'domain', key, depth: 2 };
     if (node.kind === 'capability') return { type: 'capability', key };
     if (node.kind === 'feature') return { type: 'feature', key };
@@ -604,12 +586,64 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
     [visibleEdges],
   );
 
-  const levelButtons: { level: number; label: string }[] = [
-    { level: 0, label: t.levelCity },
-    { level: 1, label: t.levelNeighborhood },
-    { level: 2, label: t.levelRoom },
-    { level: 3, label: t.levelFurnishing },
-  ];
+  const classCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const node of index.data.nodes) {
+      if (node.taxonomyClass) counts[node.taxonomyClass] = (counts[node.taxonomyClass] ?? 0) + 1;
+    }
+    return counts;
+  }, [index]);
+
+  const classButtons = TAXONOMY_CLASSES.map((meta) => ({
+    id: meta.id,
+    label: t.classes[meta.id],
+    count: classCounts[meta.id] ?? 0,
+  }));
+
+  const taxonomyActive = request.type === 'taxonomy';
+  const activeClassId = request.type === 'class' ? request.classId : undefined;
+
+  const gotoClass = useCallback((classId?: TaxonomyClassId) => {
+    setLens('class');
+    if (!classId) pushRequest({ type: 'taxonomy' });
+    else pushRequest({ type: 'class', classId });
+  }, [pushRequest]);
+
+  const unitBomTotals = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const unit of UNITS) map[unit.id] = resolveUnitBom(index, unit.id)?.total ?? 0;
+    return map;
+  }, [index]);
+
+  const activeUnitId = request.type === 'unit' ? request.unitId : undefined;
+  const unitBom = useMemo(
+    () => (request.type === 'unit' && request.unitId ? resolveUnitBom(index, request.unitId) : null),
+    [index, request],
+  );
+
+  const gotoUnits = useCallback(() => {
+    setLens('unit');
+    setBomOpenClass(null);
+    pushRequest({ type: 'units' });
+  }, [pushRequest]);
+
+  const gotoUnit = useCallback((unitId: UnitId) => {
+    setLens('unit');
+    setBomOpenClass(null);
+    pushRequest({ type: 'unit', unitId });
+  }, [pushRequest]);
+
+  const switchLens = useCallback((next: 'unit' | 'class') => {
+    setLens(next);
+    setBomOpenClass(null);
+    if (next === 'unit') pushRequest({ type: 'units' });
+    else pushRequest({ type: 'taxonomy' });
+  }, [pushRequest]);
+
+  const locateBomMember = useCallback((key: string) => {
+    pushRequest({ type: 'focus', key, expanded: false });
+    setFocusTarget({ key, nonce: Date.now() });
+  }, [pushRequest]);
 
   const isOrphanView = request.type === 'focus' && index.orphanSet.has(request.key ?? '');
   const orphanNodes = index.orphanKeys
@@ -701,20 +735,6 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
           </ol>
         </div>
 
-        <div className="ge-levels" role="group" aria-label={t.legendTitle}>
-          {levelButtons.map(({ level, label }) => (
-            <button
-              type="button"
-              key={level}
-              className={`ge-level${built.level === level ? ' is-active' : ''}`}
-              aria-pressed={built.level === level}
-              onClick={() => gotoLevel(level)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
         <button
           type="button"
           className="ge-icon-btn ge-search-jump"
@@ -739,6 +759,77 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
           </svg>
           {t.expandOne}
         </button>
+
+        <div className="ge__navrow">
+          <div className="ge-lens" role="tablist" aria-label={t.lensLabel}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={lens === 'unit'}
+              className={`ge-lens__btn${lens === 'unit' ? ' is-active' : ''}`}
+              onClick={() => switchLens('unit')}
+            >
+              {t.lensUnit}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={lens === 'class'}
+              className={`ge-lens__btn${lens === 'class' ? ' is-active' : ''}`}
+              onClick={() => switchLens('class')}
+            >
+              {t.lensClass}
+            </button>
+          </div>
+
+          {lens === 'unit' ? (
+            <div className="ge-levels ge-units" role="group" aria-label={t.unitNavLabel}>
+              <button
+                type="button"
+                className={`ge-level${request.type === 'units' ? ' is-active' : ''}`}
+                aria-pressed={request.type === 'units'}
+                onClick={gotoUnits}
+              >
+                {t.unitOverview}
+              </button>
+              {UNITS.map((unit) => (
+                <button
+                  type="button"
+                  key={unit.id}
+                  className={`ge-level ge-class${activeUnitId === unit.id ? ' is-active' : ''}`}
+                  aria-pressed={activeUnitId === unit.id}
+                  onClick={() => gotoUnit(unit.id)}
+                >
+                  <span className="ge-class__label">{unit.name[locale]}</span>
+                  <span className="ge-class__count">{unitBomTotals[unit.id] ?? 0}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="ge-levels ge-classes" role="group" aria-label={t.classNavLabel}>
+              <button
+                type="button"
+                className={`ge-level${taxonomyActive ? ' is-active' : ''}`}
+                aria-pressed={taxonomyActive}
+                onClick={() => gotoClass()}
+              >
+                {t.classOverview}
+              </button>
+              {classButtons.map(({ id, label, count }) => (
+                <button
+                  type="button"
+                  key={id}
+                  className={`ge-level ge-class${activeClassId === id ? ' is-active' : ''}`}
+                  aria-pressed={activeClassId === id}
+                  onClick={() => gotoClass(id)}
+                >
+                  <span className="ge-class__label">{label}</span>
+                  <span className="ge-class__count">{count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="ge__body">
@@ -772,17 +863,17 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
                 </marker>
               ))}
               <radialGradient id="ge-vignette" cx="50%" cy="42%" r="75%">
-                <stop offset="0%" stopColor="#16204a" />
-                <stop offset="62%" stopColor="#0d1430" />
-                <stop offset="100%" stopColor="#080d1f" />
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="62%" stopColor="#f6f8fe" />
+                <stop offset="100%" stopColor="#eceffa" />
               </radialGradient>
               <radialGradient id="ge-root-grad" cx="38%" cy="32%" r="78%">
-                <stop offset="0%" stopColor="#aebcff" />
-                <stop offset="55%" stopColor="#7c8cff" />
-                <stop offset="100%" stopColor="#5464d8" />
+                <stop offset="0%" stopColor="#8b97f2" />
+                <stop offset="55%" stopColor="#667eea" />
+                <stop offset="100%" stopColor="#5568d6" />
               </radialGradient>
               <pattern id="ge-grid" width="28" height="28" patternUnits="userSpaceOnUse">
-                <circle cx="1.4" cy="1.4" r="1.2" fill="rgba(150,165,255,0.13)" />
+                <circle cx="1.4" cy="1.4" r="1.2" fill="rgba(102,126,234,0.12)" />
               </pattern>
             </defs>
             <rect x={0} y={0} width={size.width} height={size.height} fill="url(#ge-vignette)" />
@@ -833,12 +924,16 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
                   const point = positions[viewNode.key] ?? layout[viewNode.key];
                   if (!point) return null;
                   const node = index.byKey.get(viewNode.key);
+                  const classColor =
+                    viewNode.kind === 'taxonomyClass' && node?.classId
+                      ? TAXONOMY_CLASSES.find((c) => c.id === node.classId)?.color
+                      : undefined;
                   const color =
                     viewNode.kind === 'aggregate'
-                      ? '#f2b65c'
+                      ? '#dd8f27'
                       : viewNode.orphan
                         ? ORPHAN_COLOR
-                        : KIND_COLORS[viewNode.kind as keyof typeof KIND_COLORS] ?? '#8b9bff';
+                        : classColor ?? KIND_COLORS[viewNode.kind as keyof typeof KIND_COLORS] ?? '#5f74e6';
                   const label = labelMetricsFor(viewNode);
                   const lines = label.lines;
                   const fontSize = label.fontSize;
@@ -846,6 +941,11 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
                   const isActive = activeKey === viewNode.key;
                   const isCenter = viewNode.role === 'center';
                   const isAggregate = viewNode.kind === 'aggregate';
+                  // Hubs/centers are solid; regular nodes are pale tints.
+                  const isSolid = viewNode.kind === 'root' || viewNode.kind === 'taxonomyClass' || isCenter;
+                  // Labels sit below the node on the canvas, so they are always
+                  // dark on the light ground; only the aggregate count is tinted.
+                  const labelFill = '#282c4e';
                   const firstBaseline = viewNode.radius + 18;
                   return (
                     <g
@@ -864,7 +964,7 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
                       onPointerEnter={() => setHoverKey(viewNode.key)}
                       onPointerLeave={() => setHoverKey((current) => (current === viewNode.key ? null : current))}
                     >
-                      {!isAggregate && <circle className="ge-node__halo" r={viewNode.radius + 8} fill={color} opacity={isCenter ? 0.22 : 0.13} />}
+                      {!isAggregate && <circle className="ge-node__halo" r={viewNode.radius + 8} fill={color} opacity={isCenter ? 0.12 : 0.07} />}
                       {viewNode.orphan && (
                         <circle className="ge-node__warn" r={viewNode.radius + 5} fill="none" stroke={ORPHAN_COLOR} strokeWidth={1.6} strokeDasharray="4 4" />
                       )}
@@ -873,21 +973,29 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
                         r={viewNode.radius}
                         fill={
                           isAggregate
-                            ? 'rgba(242,182,92,0.16)'
+                            ? 'rgba(221,143,39,0.14)'
                             : viewNode.kind === 'root'
                               ? 'url(#ge-root-grad)'
+                              : isSolid
+                                ? color
+                                : `${color}24`
+                        }
+                        fillOpacity={1}
+                        stroke={
+                          isAggregate
+                            ? '#dd8f27'
+                            : isSolid
+                              ? 'rgba(255,255,255,0.78)'
                               : color
                         }
-                        fillOpacity={isAggregate || viewNode.kind === 'root' ? 1 : 0.92}
-                        stroke={isAggregate ? '#f2b65c' : 'rgba(255,255,255,0.62)'}
-                        strokeWidth={isCenter ? 2 : 1.4}
+                        strokeWidth={isCenter ? 2 : 1.5}
                         strokeDasharray={isAggregate ? '4 3' : undefined}
                       />
                       {!isAggregate && (
                         <circle cx={-viewNode.radius * 0.28} cy={-viewNode.radius * 0.3} r={viewNode.radius * 0.42} fill="#ffffff" opacity={0.12} />
                       )}
                       {isAggregate ? (
-                        <text className="ge-node__agg-label" textAnchor="middle" dominantBaseline="central" fontSize={11} fontWeight={800} fill="#ffd79a">
+                        <text className="ge-node__agg-label" textAnchor="middle" dominantBaseline="central" fontSize={11} fontWeight={800} fill="#b96f16">
                           +{viewNode.aggCount ?? viewNode.weight}
                         </text>
                       ) : (
@@ -896,7 +1004,7 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
                           textAnchor="middle"
                           fontSize={fontSize}
                           fontWeight={isCenter ? 800 : 650}
-                          fill="#eef1ff"
+                          fill={labelFill}
                         >
                           {lines.map((line, lineIndex) => (
                             <tspan key={lineIndex} x={0} y={firstBaseline + lineIndex * 15}>
@@ -916,6 +1024,13 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
               </g>
             </g>
           </svg>
+
+          {built.emptyClass && (
+            <div className="ge-empty-class" role="status">
+              <h4>{t.emptyClassTitle}</h4>
+              <p>{t.emptyClassBody}</p>
+            </div>
+          )}
 
           <div className="ge-zoom" role="group" aria-label={t.fit}>
             <button type="button" onClick={() => zoomAt(1.25)} aria-label={t.zoomIn} title={t.zoomIn}>
@@ -947,9 +1062,9 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
               <span
                 className="ge-kind-badge"
                 style={{
-                  color: inspectNode ? KIND_COLORS[inspectNode.kind] : '#fff',
-                  borderColor: inspectNode ? `${KIND_COLORS[inspectNode.kind]}66` : '#ffffff33',
-                  background: inspectNode ? `${KIND_COLORS[inspectNode.kind]}1f` : '#ffffff14',
+                  color: inspectNode ? KIND_COLORS[inspectNode.kind] : '#5568d6',
+                  borderColor: inspectNode ? `${KIND_COLORS[inspectNode.kind]}66` : 'rgba(102,126,234,0.3)',
+                  background: inspectNode ? `${KIND_COLORS[inspectNode.kind]}1f` : 'rgba(102,126,234,0.08)',
                 }}
               >
                 {inspectNode ? kindLabel(inspectNode.kind) : ''}
@@ -987,6 +1102,63 @@ export default function GraphExplorer({ locale }: GraphExplorerProps) {
               )}
             </div>
           </section>
+
+          {unitBom && (
+            <section className="ge-card ge-bom">
+              <header className="ge-card__head">
+                <h3 className="ge-card__title">{t.bomTitle}</h3>
+                <span className="ge-bom__total">{interpolate(t.bomTotal, { count: unitBom.total })}</span>
+              </header>
+              <p className="ge-bom__sub">{t.bomSubtitle}</p>
+              <div className="ge-bom__groups">
+                {TAXONOMY_CLASSES.map((meta) => {
+                  const keys = unitBom.membersByClass[meta.id] ?? [];
+                  if (keys.length === 0) return null;
+                  const open = bomOpenClass === meta.id;
+                  return (
+                    <div className={`ge-bom__group${open ? ' is-open' : ''}`} key={meta.id}>
+                      <button
+                        type="button"
+                        className="ge-bom__head"
+                        aria-expanded={open}
+                        onClick={() => setBomOpenClass(open ? null : meta.id)}
+                      >
+                        <span className="ge-bom__dot" style={{ background: meta.color }} aria-hidden="true" />
+                        <span className="ge-bom__name">{t.classes[meta.id]}</span>
+                        <span className="ge-bom__count">{keys.length}</span>
+                        <svg className="ge-bom__chev" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </button>
+                      {open && (
+                        <div className="ge-bom__members">
+                          {keys.slice(0, 240).map((key) => {
+                            const member = index.byKey.get(key);
+                            if (!member) return null;
+                            return (
+                              <button
+                                type="button"
+                                key={key}
+                                className="ge-bom__member"
+                                onClick={() => locateBomMember(key)}
+                                title={member.id}
+                              >
+                                <span className="ge-bom__member-name">{member.name[locale]}</span>
+                                <span className="ge-bom__member-kind">{kindLabel(member.kind)}</span>
+                              </button>
+                            );
+                          })}
+                          {keys.length > 240 && (
+                            <p className="ge-bom__more">{interpolate(t.bomMore, { count: keys.length - 240 })}</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           <section className="ge-card ge-orphans" id="ge-orphans">
             <header className="ge-card__head ge-orphans__head">
