@@ -106,9 +106,13 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
     {
       "id": "MAT-O01",
       "status": "UNPROVEN",
-      "actualEffect": "MAT-T4 尚未在安静/独立 macOS GUI 会话执行；历史 Chat 双客户端运行因单机单 GUI 焦点竞争失败（NativeFocusUnavailable/ValueError），真实接收端回读未取得 FUNCTIONAL_PASS。",
-      "evidenceRefs": [],
-      "deviation": "未执行；不以合成测试或历史失败运行顶替产品 PASS"
+      "actualEffect": "MAT-T4 已在对齐 Station 67ee6af11 后真实执行 v40(冷)/v41(暖) 两次双客户端 Gate：两端均完成认证并取得 route，焦点非干扰采样稳定（frontmost/keyboard hash before==after，排除操作者焦点竞争）；但两端互相 federation_resolve 均返回 UNAVAILABLE（catalog_search 却 OK），open_conversation→enter_chat_page 20s 超时，规范化分类为 TimeoutException at conversation.open。真实接收端回读未取得 FUNCTIONAL_PASS。阻塞点是联邦直接句柄解析/Relay 客户端叶子发现，属 Chat/Federation + disposable Station 部署状态业务域，非验收 Infra、非本次重构引入（更早 091326 run 同一环节已超时）。",
+      "evidenceRefs": [
+        ".local/reports/efficiency/desktop-build-reuse-bench.json",
+        "~/.peers-touch/dev/workspaces/229a428205d85205/workflow/chat-pilot/material-reports/material-chat-pilot-v40.json",
+        "~/.peers-touch/dev/workspaces/229a428205d85205/workflow/chat-pilot/material-reports/material-chat-pilot-v41.json"
+      ],
+      "deviation": "未取得产品 PASS；不以构建/合成证据顶替。需 Chat/Federation 业务域修复 disposable Station 的 federation_resolve（疑似全量 make station 后 relay 缓存叶子未就绪，需查 Station/relay 日志与配对/播种），再在安静窗口重跑。"
     },
     {
       "id": "MAT-O02",
@@ -141,7 +145,7 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
     {
       "id": "MAT-O04",
       "status": "PARTIAL",
-      "actualEffect": "PR#31 costLedger + PR#32 闭包身份/探针/ISO 计时。真实 DesktopAcceptanceBuild 基准（无 mock，HEAD f8a65b3be，报告 .local/reports/efficiency/desktop-build-reuse-bench.json）：A 旧 schema 首跑 COLD 199.221s（frontend 72.1s + rust 30.7s + bundle 等）；B 立即暖跑 VERIFIED_BUILD 21.651s（9.2×）；C 新增无关未跟踪 docs 标记后仍 VERIFIED_BUILD 21.362s，而 workspaceDigest 已变为 sha256:a33b9c84…、closureDigest=clean——旧整仓 digest 逻辑此场景会误判 COLD≈199s。暖地板 ~21s 主要是多次 installed-input/toolchain 观察，是 MAT-T3/后续优化点。Suite 级登录/部署复用与 MAT-T4 端到端 Chat wall-time 尚未取证。",
+      "actualEffect": "PR#31 costLedger + PR#32 闭包身份/探针/ISO 计时。真实 DesktopAcceptanceBuild 基准（无 mock，HEAD f8a65b3be，报告 .local/reports/efficiency/desktop-build-reuse-bench.json）：A 旧 schema 首跑 COLD 199.221s（frontend 72.1s + rust 30.7s + bundle 等）；B 立即暖跑 VERIFIED_BUILD 21.651s（9.2×）；C 新增无关未跟踪 docs 标记后仍 VERIFIED_BUILD 21.362s，而 workspaceDigest 已变为 sha256:a33b9c84…、closureDigest=clean——旧整仓 digest 逻辑此场景会误判 COLD≈199s。暖地板 ~21s 主要是多次 installed-input/toolchain 观察，是 MAT-T3/后续优化点。真实 Gate 成本台账（v40 冷 / v41 暖，同一 commit 67ee6af11）：buildSeconds 151.1→32.9、preparation 151.5→33.7、wallSeconds 230.0→108.0（构建段约 4.6×）；两次均在产品动作前因 federation 超时失败，故 productSeconds=0，端到端产品 wall-time 仍未取证。Suite 级登录/部署复用未做。",
       "evidenceRefs": [
         ".local/reports/efficiency/desktop-build-reuse-bench.json",
         "tooling/scripts/desktop-acceptance-build-probe.py",
