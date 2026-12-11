@@ -31,7 +31,8 @@
         "复跑原十项原型检查：P06 修正后曾 10/10 PASS、23.053 秒、29 个产物，需在当前来源重新绑定哈希后复跑。",
         "后加强断言必须实际运行：精确权限行数量、逐行标签、两行非重叠、共同起边、横向溢出、诊断自身溢出和两种诊断共存。",
         "加强脚本尚未运行，不能借首轮 10/10 宣称通过。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.prototype-build-primitive-guard",
@@ -55,7 +56,8 @@
       "assertions": [
         "复跑 Desktop Shell prototype build 与 primitive-layer-guard。",
         "记录耗时和退出码。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.prototype-independent-visual-review",
@@ -79,7 +81,8 @@
       "assertions": [
         "查看宽屏亮色、760px 深色、授权 pending、错误回包、权限行等截图。",
         "确认截图确实来自当前 Scene digest，而不是旧场景。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.prototype-admission-boundary",
@@ -88,7 +91,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "lifecycle",
       "platforms": [
         "desktop"
@@ -104,7 +107,15 @@
         "原型/样例事件仍是低保真组合样例，不能证明真实 Settings、macOS TCC、Station 回执或 native worker。",
         "desktop-agent-browser 与 desktop-computer-use 的生产接线在 ledger 中曾返回 UI_SURFACE_CONFIRMATION_REQUIRED。",
         "生产修改前必须完成当前轮 ui review/admission，独立验收者只验证，不绕过该门。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "agent-computer-use"
+        ],
+        "gateIds": [
+          "agent-computer-use-native-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.agent.whole149-structure-denominator",
@@ -127,7 +138,7 @@
         "不得缩减分母或改断言求绿。",
         "whole149 明确保留两个 L4_RUNTIME/corpstable 证据单元：requirement.cancel-recovery.stop.native-readback 与 requirement.cancel-recovery.retry.native-readback。"
       ],
-      "notes": "两个 requirement.cancel-recovery.* 字符串是历史 requirement 标签，仅作溯源，不是本 ledger 规范 id。"
+      "notes": "两个 requirement.cancel-recovery.* 字符串是历史 requirement 标签，仅作溯源，不是本 ledger 规范 id。 [mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.bcg02-request-persisted-before-rpc",
@@ -151,7 +162,8 @@
       "assertions": [
         "恢复/重试不能用通用 createLocalStorageAdapter(null) 或全局抛错替代原 owner。",
         "精确请求必须先持久化，再发起 RPC。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.bcg02-independent-clocks-version",
@@ -176,7 +188,8 @@
         "source/target replacement 必须有独立且非默认的时钟。",
         "0 是合法值，禁止用 || 兜底。",
         "超安全整数需显式拒绝。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.bcg02-storage-failure-semantics",
@@ -200,7 +213,8 @@
       "assertions": [
         "严格 repository 写入并读回成功后才能发起 RPC。",
         "存储失败不得转移为已提交。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.bcg02-immutable-transfer-version",
@@ -223,7 +237,8 @@
       ],
       "assertions": [
         "immutable transfer/version：handoff 不得丢失原 session/lease/version/request 身份。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.bcg02-epoch-fence",
@@ -246,7 +261,8 @@
       ],
       "assertions": [
         "renderer 或账号 epoch 变化后，旧回包不得发布到当前 UI。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.bcg02-async-context-token-recheck",
@@ -269,7 +285,8 @@
       ],
       "assertions": [
         "跨 await 的 request/occurrence/view token 必须在恢复和重试后重新校验，防止异步上下文泄漏。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.bcg02-worker-confirmed-return",
@@ -278,7 +295,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "reliability",
       "platforms": [
         "desktop"
@@ -299,7 +316,16 @@
         "只有 worker 确认返还后才能提交 browser_returned decision。",
         "decision-only retry 与 worker confirmation 必须区分。",
         "回包丢失后 Retry 必须等原生 worker 确认 return 后才提交 browser_returned。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "agent-revision-retry"
+        ],
+        "gateIds": [
+          "agent-revision-e2e",
+          "agent-message-actions-static"
+        ]
+      }
     },
     {
       "id": "requirement.agent.bcg02-regression-tests-preserve-controls",
@@ -324,7 +350,8 @@
         "原 7 项应按原断言转 PASS，同时保留 18 项和所有负控；若仍失败，记录第一失败点。",
         "不得改写测试；首次错误和测试输出必须保留。",
         "交接记录 2026-12-10 父代理独立复跑两文件 26/26 通过（原 25 + 新增 1 decision-only retry），但该结果仍是 SOURCE_CHECK，不替代原生 L4。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.bcg02-admission-scoped-gate",
@@ -349,7 +376,8 @@
         "生产修改前必须完成当前轮 ui review/admission。",
         "窄范围反馈 pr7-bcg02-exact-control-recovery 的准入仅覆盖 BCG-02，明确不覆盖 BCG-01/03、完整 Section 7、视觉重设计、native L4 或正式验收。",
         "原型包 410/410 通过与 tsc --noEmit 通过不能扩大准入范围。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.computer-use-stop-readback",
@@ -387,8 +415,12 @@
         "原生 L4 必须在 corpstable 证明，历史源码/单测结果不能迁移。"
       ],
       "links": {
+        "featureIds": [
+          "agent-turn-trace"
+        ],
         "gateIds": [
-          "agent-computer-use-native-e2e"
+          "agent-computer-use-native-e2e",
+          "agent-v2-kernel-foundation-e2e"
         ],
         "journeyIds": [
           "computer_use_journey"
@@ -402,7 +434,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "mapped",
       "type": "reliability",
       "platforms": [
         "desktop",
@@ -443,6 +475,12 @@
         "回包丢失后 Retry 能按原 request/clock 恢复，不重复取消。"
       ],
       "links": {
+        "featureIds": [
+          "agent-turn-trace"
+        ],
+        "gateIds": [
+          "agent-v2-kernel-foundation-e2e"
+        ],
         "journeyIds": [
           "computer_use_journey"
         ]
@@ -456,7 +494,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "reliability",
       "platforms": [
         "station"
@@ -471,7 +509,15 @@
       "assertions": [
         "核对 turn_cancellation.go 中跨 A→B retry 历史的单 attempt event 读取。",
         "OCI-01/OCI-02 两个 P1 若仍在当前源码，需要先有 owner 修复和回归。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "agent-turn-trace"
+        ],
+        "gateIds": [
+          "agent-v2-kernel-foundation-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.agent.computer-use-corpstable-native-l4",
@@ -516,8 +562,12 @@
         "dry-run 退出码 0、ready=true 只证明预检/选择器可执行，不证明原生 Journey 通过。"
       ],
       "links": {
+        "featureIds": [
+          "agent-v2-home-command-center"
+        ],
         "gateIds": [
-          "agent-computer-use-native-e2e"
+          "agent-computer-use-native-e2e",
+          "agent-v2-home-command-center-e2e"
         ],
         "journeyIds": [
           "computer_use_journey"
@@ -554,7 +604,8 @@
         "原范围 68 Rust paths、44 standards、77 bilateral side records、592 frozen case inputs 的分母不得缩减。",
         "原 ledger 两侧完整测试模块各 6 个合格原用例，实际 nextest 各 43/43 通过；43 是当前模块实际用例数，不能记作 43 个原输入。",
         "还有 76 records、586 inputs 未由这轮证明；优先 portable media/registry、mixed real-host placement、fixture/case relocation。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.rust-protobuf-bytes-owner-boundary",
@@ -581,7 +632,8 @@
         "三个 Rust 文件改为返回 protobuf bytes（AppResult<Vec<u8>>），由 consumer decode。",
         "复核这是否是正确 owner 层边界，而不是序列化补丁。",
         "原 stop_requires_original_turn_confirmation_from_station nextest 1/1 通过只作定向证据。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.rust-advertisement-cardinality-decision",
@@ -602,7 +654,8 @@
       "assertions": [
         "真实 advertisement 基数变化必须找到已接受 owner source 并形成明确 requirement decision。",
         "不能改预期、删断言或把新行为解释成旧 baseline PASS。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.rust-wide-snapshot-failure-distinction",
@@ -623,7 +676,8 @@
       "assertions": [
         "宽 source snapshot 曾因忽略的 REPORT 交付文件变化而 FAIL；真实 compiler inputs 未变。",
         "验收时区分交付报告变化与编译输入变化，不得据此缩减快照。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.g3-969-full-manifest-scope",
@@ -649,7 +703,8 @@
       "assertions": [
         "原 prepare 成功范围是 969 paths / 16 owners；不能用 411 个 G3 路径或 240 个定向断言替代完整 manifest。",
         "manifest 的 executor、intent、checks、outcomes、bundles、standardDecisions 尚未填写；首个结构阻断曾是 INTENT_REQUIRED: executor，必须补齐而非绕过。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.g3-46-standards-adjudication",
@@ -670,7 +725,8 @@
       "assertions": [
         "原 46 项 baseline 标准必须逐项裁决。",
         "空行/文档改动也不能免原 baseline。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.g3-runner-source-resolution",
@@ -690,7 +746,8 @@
       ],
       "assertions": [
         "Python __file__、Go private package overlay、TS/Vitest alias/import.meta.url、Mobile 闭包、Rust coordinator candidate search-core 都必须解析到最终 candidate，而不是旧 checkout。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.g3-four-tab-requirement-change",
@@ -715,7 +772,8 @@
         "原三 tab 断言与当前四 tab 是真实产品变化。",
         "需要原作者引用接受来源和四入口迁移，记录 requirement-change。",
         "不能把旧断言改成当前形状后声称等价。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.g3-turn-attribution-mount-adjudication",
@@ -724,7 +782,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "lifecycle",
       "platforms": [
         "desktop"
@@ -740,7 +798,15 @@
         "挂载点从直接 AssistantMessage 移到 TurnOrderedReading。",
         "当前合同测试支持新源码事实，但不能证明历史直接挂载断言等价。",
         "需要 accepted structural change + Turn-tail 渲染/消费证据。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "agent-turn-trace"
+        ],
+        "gateIds": [
+          "agent-v2-kernel-foundation-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.agent.g3-targeted-evidence-not-full",
@@ -762,7 +828,8 @@
         "240 项定向断言通过，包括 integration owner 7、G3 Python 134+1 import error（Selenium 缺失）、既有 venv session helper 19、distribution Node 22、UI authority Node 58。",
         "首轮 import error 必须保留，不能抹掉。",
         "定向通过不能替代完整 969 manifest 与原生 Journey。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.agent.desktop-model-catalog-unavailable-drift",
@@ -787,7 +854,8 @@
         "旧会话可用模型被误报 unavailable 的问题必须修复并复验。",
         "解析器 kind=1 投影漂移对账与 Ark 漂移回归。",
         "复核模型身份解析测试和真实模型列表。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.desktop-files-projection-workspace-fs",
@@ -796,7 +864,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "desktop"
@@ -812,7 +880,15 @@
         "会话文件投影与 workspace FS 一致。",
         "复核 conversationFiles / workspaceFs 测试。",
         "Files 面板真实点击并打开文件预览。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "agent-workspace-coding-tools"
+        ],
+        "gateIds": [
+          "agent-workspace-command-native-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.agent.desktop-artifact-preview-dialog",
@@ -836,7 +912,8 @@
       "assertions": [
         "产物卡片点击打开 MessageArtifactPreviewDialog。",
         "复核行点击、弹窗、关闭、双语 key 和真实产物。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.desktop-thinking-stream-terminal-cleanup",
@@ -845,7 +922,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "reliability",
       "platforms": [
         "desktop"
@@ -861,7 +938,15 @@
         "流结束确定性清理 loading，并有终态兜底。",
         "复核 isTerminalChatRunState、chat 生命周期测试。",
         "真机 Turn 完成状态正确，不残留 thinking。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "agent-turn-trace"
+        ],
+        "gateIds": [
+          "agent-v2-kernel-foundation-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.agent.desktop-turn-process-timeline",
@@ -870,7 +955,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "ux-layout",
       "platforms": [
         "desktop"
@@ -886,7 +971,15 @@
         "过程分类/边界/视觉时间线正确。",
         "复核 C2 分组测试、布局和深色/浅色表现。",
         "保留 master 原生 ol 行渲染的导航/可访问性契约并接入 TurnProcessTimeline/processBlocks。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "agent-turn-trace"
+        ],
+        "gateIds": [
+          "agent-v2-kernel-foundation-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.agent.desktop-browser-opt-in-cdp-panel",
@@ -911,7 +1004,8 @@
         "百度 spike 硬编码改为 opt-in。",
         "恢复 CDP 产品面板。",
         "验证默认不访问外部站点、面板可用且与真实 browser control 一致。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.agent.desktop-full-frontend-gates",
@@ -920,7 +1014,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "other",
       "platforms": [
         "desktop"
@@ -935,7 +1029,15 @@
       "assertions": [
         "在当前来源运行 Desktop pnpm run check、Vitest、locale parity、primitive guard、UI package tests。",
         "记录完整计数，不能只报通过结论。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "agent-trusted-package-catalog"
+        ],
+        "gateIds": [
+          "agent-marketplace-catalog-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.agent.desktop-real-machine-reverify",
@@ -944,7 +1046,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "lifecycle",
       "platforms": [
         "desktop"
@@ -963,7 +1065,15 @@
         "源码与局部测试通过不等于 Desktop 真机复验完成。",
         "Desktop 原生 Cell 曾多次在 runtime-cell-operator-focus / AXWindows -25204 失败（frontmost PID、keyboard focus、pointer 坐标或 AX 窗口读取异常，Accessibility/Screen Recording 已授权）；必须定位 pointer 变化来源，或使用 isolated GUI session / 明确授权的共享 console。",
         "不能通过恢复 focus、改 baseline 或放宽断言绕过该焦点/指针干扰。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "agent-v2-external-runtime"
+        ],
+        "gateIds": [
+          "agent-v2-external-runtime-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.agent.desktop-native-turn-e2e-fifo-stop-lineage",
@@ -990,8 +1100,12 @@
         "两个 Mobile 脚本和独立 Desktop 脚本不能单独替代跨端联合操作。"
       ],
       "links": {
+        "featureIds": [
+          "mobile-agent-turns"
+        ],
         "gateIds": [
-          "agent-native-turn-e2e"
+          "agent-native-turn-e2e",
+          "mobile-agent-turns-native-e2e"
         ]
       }
     },
@@ -1024,7 +1138,8 @@
         "必须在 Proto/契约 owner 确认源契约后走原生成路径（generate.py）重新生成。",
         "重新生成后核对工具数量与 hash，两侧工具集合取并集语义。",
         "禁止手改生成文件；不得用手工编辑消除冲突。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     }
   ]
 }
