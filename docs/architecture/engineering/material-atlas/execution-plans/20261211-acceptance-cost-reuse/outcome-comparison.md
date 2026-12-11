@@ -101,42 +101,62 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
   "kind": "peers-touch-outcome-comparison-results",
   "schemaVersion": 1,
   "planId": "MAT-ACCEPT-COST-20261211",
-  "sourceIdentity": null,
+  "sourceIdentity": "master b100817e7 (PR#32 df2d0fb7c, PR#33 b100817e7)",
   "items": [
     {
       "id": "MAT-O01",
       "status": "UNPROVEN",
-      "actualEffect": "尚未在安静 GUI 会话执行 MAT-T4；历史运行因共享焦点竞争失败，真实 Chat 闭环未通过。",
+      "actualEffect": "MAT-T4 尚未在安静/独立 macOS GUI 会话执行；历史 Chat 双客户端运行因单机单 GUI 焦点竞争失败（NativeFocusUnavailable/ValueError），真实接收端回读未取得 FUNCTIONAL_PASS。",
       "evidenceRefs": [],
-      "deviation": "尚未进入执行，暂无偏差可记录"
+      "deviation": "未执行；不以合成测试或历史失败运行顶替产品 PASS"
     },
     {
       "id": "MAT-O02",
-      "status": "UNPROVEN",
-      "actualEffect": "MAT-T5 尚未实施；当前 material-id-gate 仍有 3 个 journey 投影警告。",
-      "evidenceRefs": [],
-      "deviation": "尚未进入执行，暂无偏差可记录"
+      "status": "PARTIAL",
+      "actualEffect": "material-id-gate 棘轮已在 PR#30 落地：116 需求 0 blocker；但仍有 computer_use_journey/mobile_agent_journey/mobile_turns_native 三个 journey 未投影成图节点的警告，MAT-T5 未做。",
+      "evidenceRefs": [
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/30",
+        "tooling/acceptance/core/material_id_gate.py",
+        "tooling/acceptance/tests/test_material_id_gate.py"
+      ],
+      "deviation": "0 blocker 已证；3 个 projection warning 待 MAT-T5 清零"
     },
     {
       "id": "MAT-O03",
-      "status": "UNPROVEN",
-      "actualEffect": "MAT-T1/MAT-T2/MAT-T3 尚未在本 Plan 下实施；身份收窄与分类修复待落地。",
-      "evidenceRefs": [],
-      "deviation": "尚未进入执行，暂无偏差可记录"
+      "status": "PARTIAL",
+      "actualEffect": "MAT-T1 建立双层身份（全量 sourceBinding 留证 / 收窄 buildInputKey 决定 REUSE，PR#32）；MAT-T2 在 material_gate_runner 增加嵌套失败恢复与 UnclassifiedGateFailure 哨兵（PR#33）；Infra 与 Chat 业务注入边界保持分离。MAT-T3 Suite 复用契约尚未实施。",
+      "evidenceRefs": [
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/32",
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/33",
+        "tooling/acceptance/provisioners/desktop_build_stages.py",
+        "tooling/acceptance/core/material_gate_runner.py",
+        "tooling/acceptance/tests/test_desktop_build_identity_closure.py"
+      ],
+      "deviation": "T1/T2 机制与合成证据已合并；T3 未完成，且 acceptance-run-test.py 存在 master 既有 7F+8E 红灯待独立切片"
     },
     {
       "id": "MAT-O04",
-      "status": "UNPROVEN",
-      "actualEffect": "PR#31 已提供 costLedger 基础段，但构建阶段入账与身份收窄、Suite 复用尚未完成。",
-      "evidenceRefs": [],
-      "deviation": "尚未进入执行，暂无偏差可记录"
+      "status": "PARTIAL",
+      "actualEffect": "PR#31 提供 costLedger 准备/产品分段；PR#32 把整仓 workspaceDigest 收窄为闭包 closureDigest、版本化 buildInputKey、只读复用探针并接入 ISO build-start/end。真实 worktree 探针实测 workspaceDigest 变动而 closureDigest=clean。真实冷/暖 wall-time 成对下降尚未在 MAT-T4 取证，MAT-T3 缓存/Suite 复用未做。",
+      "evidenceRefs": [
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/31",
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/32",
+        "tooling/acceptance/core/execution_cost_ledger.py",
+        "tooling/scripts/desktop-acceptance-build-probe.py",
+        "tooling/acceptance/tests/test_execution_cost_ledger.py"
+      ],
+      "deviation": "机制层与真实探针信号已证；量化提速需 MAT-T4 冷+暖一对 current-source 证据，不预设百分比"
     },
     {
       "id": "MAT-O05",
-      "status": "UNPROVEN",
-      "actualEffect": "失败分类空字段问题已在历史运行观察到，修复与回归测试待 MAT-T2；无新证据前不下结论。",
-      "evidenceRefs": [],
-      "deviation": "尚未进入执行，暂无偏差可记录"
+      "status": "PARTIAL",
+      "actualEffect": "MAT-T2 修复了超时类失败被压成 null 的问题：真实 20261211T091326 run 现恢复为 TimeoutException at conversation.open，焦点竞争 run 仍稳定归类 blocked；无法识别类型时有显式哨兵与 failureEvidence。每次 attempt 的真实 Chat 全流程证据链尚未在安静窗口重跑。",
+      "evidenceRefs": [
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/33",
+        "tooling/acceptance/tests/test_material_gate_runner.py",
+        "tooling/acceptance/core/material_gate_runner.py"
+      ],
+      "deviation": "分类恢复已用真实历史产物验证；acceptance-run-test.py 的 latest 指针红灯属另一收尾缺口，未在本切片修复"
     }
   ]
 }
