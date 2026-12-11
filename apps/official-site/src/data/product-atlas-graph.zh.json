@@ -1,9 +1,11 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "generator": "tooling/material-atlas/build-atlas-graph.mjs",
+  "root": "campus:peers-touch",
   "totals": {
-    "nodes": 770,
-    "edges": 965,
+    "nodes": 771,
+    "edges": 1018,
+    "orphans": 15,
     "byKind": {
       "app": 5,
       "domain": 13,
@@ -13,10 +15,41 @@
       "surface": 78,
       "action": 9,
       "module": 25,
-      "requirement": 116
+      "requirement": 116,
+      "root": 1
     }
   },
+  "orphans": [
+    "module:api-ownership",
+    "module:architecture-module-governance",
+    "module:bot",
+    "module:cross-client-runtime",
+    "module:development-workflow",
+    "module:experience-design",
+    "module:local-dev-control-plane",
+    "module:mobile-scan-login",
+    "module:mobile-social-parity",
+    "module:release-distribution",
+    "module:runtime-secrets",
+    "module:search",
+    "module:secure-content",
+    "module:shared-schema",
+    "module:ui-system"
+  ],
   "nodes": [
+    {
+      "key": "campus:peers-touch",
+      "id": "peers-touch",
+      "kind": "root",
+      "name": {
+        "en": "Peers-Touch",
+        "zh": "Peers-Touch 产品园区"
+      },
+      "summary": {
+        "en": "Decentralized federated social network product line: platforms, domains, capabilities, features and the materials that compose them.",
+        "zh": "去中心化联邦社交产品线：平台、领域、能力、特性及其组成物料。先看城市（平台/领域），再进小区（能力/特性），最后看房间陈设（Gate/需求/界面）。"
+      }
+    },
     {
       "key": "app:app.applets",
       "id": "app.applets",
@@ -17731,6 +17764,271 @@
       "from": "requirement:requirement.channel.lark-ui-prototype-matrix",
       "to": "gate:lark-20-e2e",
       "type": "verifiedBy"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "app:app.applets",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "app:app.desktop",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "app:app.mobile",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "app:app.official-site",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "app:app.station",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:chat",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:agent",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:mobile",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:social",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:federation",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:channel",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:desktop-shell",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:station-dashboard",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:station-access",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:applet",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:oauth-login-broker",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:x-config",
+      "type": "contains"
+    },
+    {
+      "from": "campus:peers-touch",
+      "to": "domain:delivery-quality",
+      "type": "contains"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:chat",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:agent",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:mobile",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:social",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:federation",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:channel",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:desktop-shell",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:station-access",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:applet",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:oauth-login-broker",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.applets",
+      "to": "domain:x-config",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:chat",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:agent",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:mobile",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:social",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:federation",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:channel",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:desktop-shell",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:station-access",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:applet",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:oauth-login-broker",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.desktop",
+      "to": "domain:x-config",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.mobile",
+      "to": "domain:chat",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.mobile",
+      "to": "domain:mobile",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.official-site",
+      "to": "domain:chat",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.official-site",
+      "to": "domain:x-config",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.station",
+      "to": "domain:chat",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.station",
+      "to": "domain:agent",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.station",
+      "to": "domain:mobile",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.station",
+      "to": "domain:social",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.station",
+      "to": "domain:federation",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.station",
+      "to": "domain:station-dashboard",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.station",
+      "to": "domain:station-access",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.station",
+      "to": "domain:oauth-login-broker",
+      "type": "serves"
+    },
+    {
+      "from": "app:app.station",
+      "to": "domain:x-config",
+      "type": "serves"
     }
   ]
 }
