@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Segmented, UIProvider, createFeedbackChannel, northStarVariables } from '@peers-touch/ui';
 import { AuthBootPreview, authTranslate } from '@peers-touch/ui-composite/auth';
-import peersAppIcon from '../../../../../apps/desktop/src/assets/peers-app-icon.png';
+import peersAppIcon from '../../../../../../apps/desktop/src/assets/peers-app-icon.png';
 import { authScenarios, useAuthPrototype } from './auth/authPrototypeModel';
 import { AuthPrototypeSurface } from './auth/AuthPrototypeSurface';
 import './auth/authReview.css';

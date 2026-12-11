@@ -1,6 +1,17 @@
 # Desktop 容器外壳 — 原型
 
-> **Status**: draft
+> **已废弃 / Removed (2026-12-11)**：旧的 antd + `@lobehub/ui` + 紫色 `#6b5bd6`
+> `packages/prototypes/desktop/shell/` 已整体删除，不再保留双实现。
+> 唯一 Desktop 宿主是 North Star 同一份
+> [`packages/prototypes/shared/ui-system/DesignDirections.tsx`](../../../../packages/prototypes/shared/ui-system/DesignDirections.tsx)
+> （门户 `desktop` 站 manifest：`packages/prototypes/desktop/host/prototype.manifest.ts`），
+> 通过 `make run-prototype` → Frontend Eles → 桌面原型 / Desktop 访问。
+> 迁移去向：插件市场 → `packages/prototypes/desktop/features/plugin-market/`
+> （`MarketSurface`/`MarketPane`，纯 peers-ui）；computer-use 场景 →
+> `packages/prototypes/shared/ui-system/computer-use/`；Auth 原型证据闭包 →
+> `packages/prototypes/desktop/features/auth/`。本文仅作历史记录，不再是现行入口。
+
+> **Status**: superseded
 > **Version**: v0.1
 > **Created**: 2026-06-22 | **Updated**: 2026-12-04
 > **落地目标**: Desktop 容器外壳（`apps/desktop`）；**原型本身只是 React web 展示**，不碰真实 store / kernel / tauri

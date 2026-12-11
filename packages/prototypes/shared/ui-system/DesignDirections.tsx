@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent } from 'react';
 import {
-  Search, MessageCircle, Sparkles, Settings, Bot,
+  Search, MessageCircle, Sparkles, Settings, Bot, LayoutGrid,
   Upload, ImageIcon,
   type LucideIcon,
 } from 'lucide-react';
@@ -27,7 +27,8 @@ import type { SettingsNavigationRequest } from './settings/SettingsFeature';
 import { ChatFeature, selectMessagingWindow } from './chat/ChatFeature';
 import type { ChatNavigationRequest } from './chat/ChatFeature';
 import { AgentFeature } from './agent/AgentFeature';
-import { ComputerUsePrototypeScene } from '../../desktop/shell/src/computer-use/ComputerUsePrototypeScene';
+import { ComputerUsePrototypeScene } from './computer-use/ComputerUsePrototypeScene';
+import { MarketPane } from '../../desktop/features/plugin-market/src/MarketSurface';
 import type { AgentCommandCatalog, AgentNavigationRequest } from './agent/types';
 import { MomentsFeature, type MomentsNavigationRequest } from './moments/MomentsFeature';
 import { MOMENT_SEEDS } from './moments/moments-data';
@@ -120,11 +121,12 @@ const WALLPAPERS: { id: string; name: string; value: string }[] = [
   { id: 'night', name: '夜航', value: 'radial-gradient(120% 120% at 20% 0%,#3a4a63,#1c2536 70%)' },
 ];
 
-type RailTab = 'moments' | 'chat' | 'agent' | 'settings';
-const RAIL_NAV: { icon: LucideIcon; key: RailTab; labelKey: 'tab.chats' | 'nav.moments' | 'nav.agent' }[] = [
+type RailTab = 'moments' | 'chat' | 'agent' | 'market' | 'settings';
+const RAIL_NAV: { icon: LucideIcon; key: RailTab; labelKey: 'tab.chats' | 'nav.moments' | 'nav.agent' | 'nav.apps' }[] = [
   { icon: MessageCircle, key: 'chat', labelKey: 'tab.chats' },
   { icon: Bot, key: 'agent', labelKey: 'nav.agent' },
   { icon: Sparkles, key: 'moments', labelKey: 'nav.moments' },
+  { icon: LayoutGrid, key: 'market', labelKey: 'nav.apps' },
 ];
 
 export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: boolean }) {
@@ -565,6 +567,9 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
             <MomentsFeature navigation={momentsNav} projection={socialProjection}
               active={railTab === 'moments'} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}
               onSearchReturn={searchReturnRequest?.target.destination.kind === 'social' ? returnToSearch : undefined} />
+          </div>
+          <div className="sk-feed-pane" data-pane-active={railTab === 'market' ? 'true' : 'false'}>
+            <MarketPane skinId={skinId} theme={resolvedTheme} onOpenAgent={() => setRailTab('agent')} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'settings' ? 'true' : 'false'}>
             <SettingsFeature feedback={feedbackChannel} navigation={settingsNav} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}

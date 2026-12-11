@@ -70,7 +70,6 @@ export default defineConfig({
       { find: /^@lobehub\/ui$/, replacement: resolveFromPortal('@lobehub/ui') },
       { find: '@peers-touch/prototype-agent-canvas', replacement: fileURLToPath(new URL('../agent-canvas/src/AgentCanvasPage.tsx', import.meta.url)) },
       { find: '@peers-touch/prototype-desktop-atelier', replacement: fileURLToPath(new URL('../desktop/applets/atelier/src/Page.tsx', import.meta.url)) },
-      { find: '@peers-touch/prototype-desktop-shell', replacement: fileURLToPath(new URL('../desktop/shell/src/Shell.tsx', import.meta.url)) },
     ],
   },
   server: {
