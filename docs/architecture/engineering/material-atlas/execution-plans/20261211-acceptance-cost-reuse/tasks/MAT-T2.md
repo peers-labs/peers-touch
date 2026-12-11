@@ -49,17 +49,17 @@
     }
   ],
   "doneWhen": [
-    "Reproduce from the preserved attempt artifacts first and locate the owning layer by evidence: the historical freshRun/other-failure vocabulary is absent from core material_gate_runner.py, so determine whether the empty classification is produced by the scripts/acceptance-run.py wrapper, the core classifier, or a stale artifact read path before editing.",
-    "The before-run failure snapshot detects a newly produced failure artifact on every attempt, including the observed attempt-5 case where status became other-failure with freshRun=null and null failure fields.",
-    "A failed attempt always resolves to a typed error category with source-backed function/line when available, or an explicit other-failure record that names the unparsed artifact and its owner layer instead of silently dropping the failure.",
-    "Regression tests are built from the real preserved artifact shape (or a faithful fixture captured from it) and assert deterministic classification across repeated attempts at the layer that actually owns it.",
-    "No guard is weakened: native operator focus/baseline mismatch remains a hard failure, never reclassified as pass."
+    "Reproduced from preserved artifacts and located the owning layer by evidence: the freshRun/other-failure vocabulary exists nowhere in current code; the real defect is material_gate_runner.normalize_run_artifact reading only top-level errorType/reason while the 20261211T091326 run carries TimeoutException + failedStep conversation.open in reports/<gate>.json error_type and diagnostic.resourceChecks[].observed. Fixed at that owner with recover_failure_view.",
+    "A terminal failure always resolves to a typed category: top-level fields win; otherwise the gate report/diagnostic recover errorType and a meaningful reason/phase (failed step); if no type is recoverable the outcome carries the explicit UnclassifiedGateFailure sentinel plus failureEvidence source list instead of a silent null.",
+    "Regression tests are built from the real preserved artifact shape (faithful fixture) and assert recovery, sentinel, and top-level precedence deterministically; the real Timeout run now types TimeoutException at conversation.open and the real focus ValueError run stays blocked/GATE_BLOCKED.",
+    "No guard is weakened: native operator focus/baseline mismatch (ValueError/NativeFocusUnavailable wrapped in BlockedError) remains a hard blocked failure, never reclassified as pass.",
+    "Observed pre-existing unrelated red: tooling/scripts/acceptance-run-test.py fails 7 failures + 8 errors on clean master df2d0fb7c under both interpreters (isolated single test also fails; evidence latest.json pointer not published). This is orthogonal to classification and is tracked as a separate slice, not folded into MAT-T2."
   ],
   "failureBehavior": [
     "If the failure artifact schema cannot be parsed, record other-failure with the artifact path and raw reason; do not synthesize a root cause.",
     "If the snapshot cannot be read, fail the run with a typed snapshot error rather than reporting a clean attempt.",
     "The shared macOS GUI focus contention itself is an environment/resource blocker, not something this task masks."
   ],
-  "updatedAt": "2026-12-11T10:10:00.000Z"
+  "updatedAt": "2026-12-11T12:10:00.000Z"
 }
 ```

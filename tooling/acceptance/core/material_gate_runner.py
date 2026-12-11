@@ -504,6 +504,148 @@ def classify_artifact(
     return STATUS_FAILED, CODE_GATE_FAILED, reason or "gate artifact did not record a terminal status"
 
 
+# Sentinel error type for a terminal failure whose type is absent from every
+# readable artifact. It keeps the classification visible/queryable instead of
+# collapsing to null; it is a classifier label, not a product exception.
+UNCLASSIFIED_FAILURE_TYPE = "UnclassifiedGateFailure"
+
+# Selenium-style messages are often just "Message: " with the real type carried
+# by error_type/diagnostic. Treat the empty shell as no usable reason.
+_EMPTY_MESSAGE_REASON_RE = re.compile(r"^\s*message\s*:?\s*$", re.IGNORECASE)
+
+
+def _meaningful_reason(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    text = value.strip()
+    if not text or _EMPTY_MESSAGE_REASON_RE.match(text):
+        return ""
+    return text
+
+
+def _diagnostic_observations(document: Mapping[str, Any]):
+    diagnostic = document.get("diagnostic")
+    if not isinstance(diagnostic, Mapping):
+        return
+    checks = diagnostic.get("resourceChecks")
+    if not isinstance(checks, list):
+        return
+    for check in checks:
+        if not isinstance(check, Mapping):
+            continue
+        observed = check.get("observed")
+        if isinstance(observed, Mapping):
+            yield observed
+
+
+def _load_gate_evidence_report(
+    run_dir: Path, gate_id: str, result: Mapping[str, Any]
+) -> tuple[dict[str, Any], str | None]:
+    """Load the canonical ``reports/<gate>.json`` evidence report.
+
+    The path is taken from ``result.sourceArtifact.path`` when present and
+    otherwise the conventional ``reports/<gateId>.json`` location.
+    """
+    candidates: list[str] = []
+    source_artifact = result.get("sourceArtifact")
+    if isinstance(source_artifact, Mapping) and isinstance(
+        source_artifact.get("path"), str
+    ):
+        candidates.append(source_artifact["path"])
+    candidates.append(f"reports/{gate_id}.json")
+    for relative in candidates:
+        document = _load_json(run_dir / relative)
+        if isinstance(document, dict):
+            return document, relative
+    return {}, None
+
+
+def recover_failure_view(
+    gate_id: str,
+    run_dir: Path,
+    result: Mapping[str, Any],
+    failure: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Recover a typed failure hidden in nested diagnostic/evidence artifacts.
+
+    Historical native Gate runs sometimes omit the top-level ``errorType`` and
+    carry only an empty ``"Message: "`` reason, while the canonical Gate report
+    (``error_type``) and ``diagnostic.resourceChecks[].observed`` retain the real
+    type and failed step. This projects those observed fields without inventing
+    a root cause. The top-level terminal fields always win.
+    """
+    failure = failure or {}
+    report, report_rel = _load_gate_evidence_report(run_dir, gate_id, result)
+
+    error_type = ""
+    for value in (
+        result.get("errorType"),
+        failure.get("errorType"),
+        report.get("error_type"),
+        report.get("errorType"),
+    ):
+        if isinstance(value, str) and value.strip():
+            error_type = value.strip()
+            break
+
+    failed_step = ""
+    observed_error = ""
+    for document in (result, report):
+        for observed in _diagnostic_observations(document):
+            if not error_type and isinstance(observed.get("errorType"), str):
+                nested_type = observed["errorType"].strip()
+                if nested_type:
+                    error_type = nested_type
+            if not failed_step:
+                steps = observed.get("failedSteps")
+                if isinstance(steps, list):
+                    for step in steps:
+                        if isinstance(step, Mapping) and isinstance(step.get("step"), str):
+                            name = step["step"].strip()
+                            if name:
+                                failed_step = name
+                                break
+            if not observed_error:
+                observed_error = _meaningful_reason(observed.get("error"))
+
+    reason = ""
+    for value in (
+        result.get("reason"),
+        result.get("blockedReason"),
+        failure.get("reason"),
+        failure.get("blockedReason"),
+        report.get("reason"),
+        report.get("error"),
+    ):
+        reason = _meaningful_reason(value)
+        if reason:
+            break
+    if not reason:
+        parts = [part for part in (error_type, f"at {failed_step}" if failed_step else "") if part]
+        if observed_error and observed_error not in parts:
+            parts.append(observed_error)
+        reason = " ".join(parts)
+
+    phase = str(result.get("phase") or failure.get("phase") or "").strip()
+    if not phase and failed_step:
+        phase = failed_step
+
+    evidence_sources = ["development/result.json"]
+    if report_rel:
+        evidence_sources.append(report_rel)
+    if (run_dir / "reports" / "execution-failure.json").is_file():
+        evidence_sources.append("reports/execution-failure.json")
+    evidence_sources = list(dict.fromkeys(evidence_sources))
+
+    return {
+        "errorType": error_type or None,
+        "reason": reason or None,
+        "phase": phase or None,
+        "failedStep": failed_step or None,
+        "evidenceSources": evidence_sources,
+    }
+
+
 def _canonical_stage_key(key: Any) -> str | None:
     if not isinstance(key, str):
         return None
@@ -696,8 +838,33 @@ def normalize_run_artifact(
         embedded = manifest.get("result")
         result = embedded if isinstance(embedded, Mapping) else {}
 
-    status, error_code, reason = classify_artifact(result, failure)
+    recovery = recover_failure_view(gate_id, run_dir, result, failure)
+
+    # Feed recovered nested fields to classification only when the top-level
+    # terminal fields are absent or empty shells, preserving precedence.
+    classification_result = dict(result)
+    top_level_error_type = str(
+        result.get("errorType") or failure.get("errorType") or ""
+    ).strip()
+    if not top_level_error_type and recovery["errorType"]:
+        classification_result["errorType"] = recovery["errorType"]
+    top_level_reason = _meaningful_reason(
+        result.get("reason")
+        or result.get("blockedReason")
+        or failure.get("reason")
+        or failure.get("blockedReason")
+    )
+    if not top_level_reason and recovery["reason"]:
+        classification_result["reason"] = recovery["reason"]
+
+    status, error_code, reason = classify_artifact(classification_result, failure)
     documents = (result, failure, manifest, build_timings_document)
+
+    effective_error_type = top_level_error_type or recovery["errorType"]
+    if status != STATUS_PASSED and not effective_error_type:
+        # Explicit classifier sentinel so a terminal failure is never silently
+        # typed null; failureEvidence names the artifacts that were inspected.
+        effective_error_type = UNCLASSIFIED_FAILURE_TYPE
 
     outcome: dict[str, Any] = {
         "gateId": gate_id,
@@ -705,9 +872,11 @@ def normalize_run_artifact(
         "artifactDir": str(run_dir),
         "status": status,
         "errorCode": error_code or None,
-        "errorType": str(result.get("errorType") or failure.get("errorType") or "").strip() or None,
-        "phase": str(result.get("phase") or failure.get("phase") or "").strip() or None,
-        "reason": reason or None,
+        "errorType": effective_error_type,
+        "phase": str(result.get("phase") or failure.get("phase") or "").strip()
+        or recovery["phase"],
+        "reason": reason or recovery["reason"] or None,
+        "failureEvidence": recovery["evidenceSources"] if status != STATUS_PASSED else [],
         "completionStatus": result.get("completionStatus")
         or failure.get("completionStatus")
         or manifest.get("state"),

@@ -430,6 +430,93 @@ class NormalizationTests(unittest.TestCase):
                 "2026-12-11T02:04:00.000000+00:00",
             )
 
+    def test_nested_diagnostic_and_gate_report_recover_lost_error_type(self) -> None:
+        # Faithful shape of the 20261211T091326 Chat pilot run: development
+        # result.json has no top-level errorType and an empty "Message:" reason,
+        # while the canonical gate report and diagnostic carry TimeoutException
+        # plus the failed step conversation.open.
+        result = {
+            "artifactKind": "development-functional-result",
+            "status": "failed",
+            "completionStatus": "PARTIAL",
+            "exit_code": 1,
+            "reason": "Message: \n",
+            "diagnostic": {
+                "owner": "tooling/acceptance/gates/chat/native_two_client_runner.py",
+                "resourceChecks": [
+                    {
+                        "resource": "gate-command:" + GATE_ID,
+                        "observed": {
+                            "errorType": "TimeoutException",
+                            "error": "Message: \n",
+                            "failedSteps": [
+                                {"step": "conversation.open", "status": "fail",
+                                 "durationMs": 20199, "error": "Message: \n"}
+                            ],
+                        },
+                    }
+                ],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = build_run_dir(Path(tmp) / "artifacts", result=result)
+            write_json(
+                run_dir / "reports" / f"{GATE_ID}.json",
+                {
+                    "artifactKind": "acceptance-gate-evidence-report",
+                    "gateId": GATE_ID,
+                    "status": "FAIL",
+                    "error_type": "TimeoutException",
+                    "error": "Message: \n",
+                    "reason": "Message: \n",
+                    "completionStatus": "PARTIAL",
+                },
+            )
+            outcome = normalize_run_artifact(
+                GATE_ID, run_dir, returncode=1, stdout="", stderr=""
+            )
+            self.assertEqual(outcome["status"], "failed")
+            self.assertEqual(outcome["errorCode"], CODE_GATE_FAILED)
+            self.assertEqual(outcome["errorType"], "TimeoutException")
+            self.assertIn("conversation.open", outcome["reason"])
+            self.assertNotEqual(outcome["reason"].strip(), "Message:")
+
+    def test_unparseable_terminal_failure_is_explicit_other_failure(self) -> None:
+        result = {
+            "artifactKind": "development-functional-result",
+            "status": "failed",
+            "completionStatus": "FAILED",
+            "exit_code": 1,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = build_run_dir(Path(tmp) / "artifacts", result=result)
+            outcome = normalize_run_artifact(
+                GATE_ID, run_dir, returncode=1, stdout="", stderr=""
+            )
+            self.assertEqual(outcome["status"], "failed")
+            self.assertEqual(outcome["errorCode"], CODE_GATE_FAILED)
+            # The type must no longer be silently null; the sentinel names the
+            # classification gap and the artifact directory is retained.
+            self.assertTrue(outcome["errorType"])
+            self.assertIn("Unclassified", outcome["errorType"])
+            self.assertTrue(outcome.get("failureEvidence"))
+
+    def test_top_level_error_type_still_takes_precedence(self) -> None:
+        result = make_blocked_result()
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = build_run_dir(
+                Path(tmp) / "artifacts", result=result, failure=make_blocked_result()
+            )
+            write_json(
+                run_dir / "reports" / f"{GATE_ID}.json",
+                {"error_type": "TimeoutException", "reason": "should not win"},
+            )
+            outcome = normalize_run_artifact(
+                GATE_ID, run_dir, returncode=1, stdout="", stderr=""
+            )
+            self.assertEqual(outcome["errorType"], "BlockedError")
+            self.assertEqual(outcome["status"], "blocked")
+
     def test_missing_technique_is_honest_none(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             result = make_module_not_found_failure()
