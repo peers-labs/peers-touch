@@ -1,10 +1,17 @@
 # MAT-ACCEPT-COST 验收物料化与执行成本重构计划
 
 > **Plan ID**: MAT-ACCEPT-COST-20261211
-> **Version ID**: acceptance-cost-reuse-20261211-v4
+> **Version ID**: acceptance-cost-reuse-20261211-v5
 > **Created**: 2026-12-11T09:50:00.000Z
 > **Owner**: Peers-Touch Acceptance Infra
 
+> Revision v5: MAT-T2 evidence relocated the classification defect to
+> `material_gate_runner` nested-artifact recovery (not acceptance-run.py). Adds
+> `recover_failure_view` + `UnclassifiedGateFailure` sentinel with real-artifact
+> regression tests. Records a pre-existing unrelated red in
+> `acceptance-run-test.py` (7F+8E on clean master) as a separate slice. v4 digest
+> `1a9b40fd…` is superseded.
+>
 > Revision v4: implementation exposed a source-backed correction to the v3
 > identity wording. `apps/desktop/vite.config.ts` embeds `git rev-parse HEAD`
 > and branch into the bundle, and the active suite-reuse invariant treats
@@ -100,7 +107,7 @@ costLedger 冷/暖一对观测判定。
 {
   "kind": "peers-touch-plan-version",
   "planId": "MAT-ACCEPT-COST-20261211",
-  "versionId": "acceptance-cost-reuse-20261211-v4",
+  "versionId": "acceptance-cost-reuse-20261211-v5",
   "createdAt": "2026-12-11T09:50:00.000Z",
   "workClass": "infrastructure",
   "outcomeComparison": {
