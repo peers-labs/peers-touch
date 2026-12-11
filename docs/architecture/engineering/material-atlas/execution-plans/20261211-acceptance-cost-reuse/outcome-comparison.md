@@ -126,15 +126,17 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
     {
       "id": "MAT-O03",
       "status": "PARTIAL",
-      "actualEffect": "MAT-T1 建立双层身份（全量 sourceBinding 留证 / 收窄 buildInputKey 决定 REUSE，PR#32）；MAT-T2 在 material_gate_runner 增加嵌套失败恢复与 UnclassifiedGateFailure 哨兵（PR#33）；Infra 与 Chat 业务注入边界保持分离。MAT-T3 Suite 复用契约尚未实施。",
+      "actualEffect": "MAT-T1 建立双层身份（全量 sourceBinding 留证 / 收窄 buildInputKey 决定 REUSE，PR#32）；MAT-T2 在 material_gate_runner 增加嵌套失败恢复与 UnclassifiedGateFailure 哨兵（PR#33）；自进化信号器 + 并行哈希（PR#37）；acceptance-run-test 宿主 Profile 泄漏隔离与 readiness 接线回归（PR#38，116/116 双解释器）。Infra 与 Chat 业务注入边界保持分离。MAT-T3 Suite 复用契约尚未实施。",
       "evidenceRefs": [
         "http://10.37.246.80:3000/shuxian/peers-touch/pulls/32",
         "http://10.37.246.80:3000/shuxian/peers-touch/pulls/33",
-        "tooling/acceptance/provisioners/desktop_build_stages.py",
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/37",
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/38",
         "tooling/acceptance/core/material_gate_runner.py",
-        "tooling/acceptance/tests/test_desktop_build_identity_closure.py"
+        "tooling/acceptance/core/efficiency_signals.py",
+        "tooling/scripts/acceptance-run-test.py"
       ],
-      "deviation": "T1/T2 机制与合成证据已合并；T3 未完成，且 acceptance-run-test.py 存在 master 既有 7F+8E 红灯待独立切片"
+      "deviation": "T1/T2/自进化/测试隔离已合并并验证；MAT-T3 未完成。先前记录的 acceptance-run-test 7F+8E 经对照实验更正：11 个是本 worktree 绑定 chat-native-disposable 的宿主 Profile 泄漏（非 master/CI 回归），4 个是 machine-dev 接入后的 mock 契约漂移；PR#38 已全部修复并加接线回归。残留可选加固：readiness 真阻塞时不落 acceptance-run 终态指针，另开切片。"
     },
     {
       "id": "MAT-O04",
