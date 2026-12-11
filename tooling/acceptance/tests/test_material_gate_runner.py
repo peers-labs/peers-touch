@@ -46,6 +46,7 @@ from tooling.acceptance.core.material_gate_runner import (
     normalize_run_artifact,
     parse_run_id_from_stdout,
     resolve_run_dir,
+    venv_bin_dir,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -252,21 +253,67 @@ class PythonShimTests(unittest.TestCase):
                 detect_python_executable(env={}, homebrew_python=missing), "python3"
             )
 
-    @unittest.skipUnless(Path("/opt/homebrew/bin/python3.13").is_file(), "machine has Homebrew py3.13")
     def test_detect_defaults_to_homebrew_python313(self) -> None:
         self.assertEqual(detect_python_executable(env={}), "/opt/homebrew/bin/python3.13")
 
+    def test_detect_prefers_project_gate_venv(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            venv_py = root / ".local/acceptance/python-venv/bin/python3"
+            venv_py.parent.mkdir(parents=True)
+            venv_py.write_text("")
+            venv_py.chmod(0o755)
+            self.assertEqual(
+                detect_python_executable(env={}, root=root), str(venv_py)
+            )
+
+    def test_detect_env_selector_beats_project_venv(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            venv_py = root / ".local/acceptance/python-venv/bin/python3"
+            venv_py.parent.mkdir(parents=True)
+            venv_py.write_text("")
+            venv_py.chmod(0o755)
+            self.assertEqual(
+                detect_python_executable(
+                    env={"PT_ACCEPTANCE_PYTHON": "/opt/x/python"}, root=root
+                ),
+                "/opt/x/python",
+            )
+
+    def test_venv_child_env_prepends_venv_bin_without_tmp_shim(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = root / "venv/bin"
+            bin_dir.mkdir(parents=True)
+            py = bin_dir / "python3"
+            py.write_text("")
+            py.chmod(0o755)
+            (root / "venv/pyvenv.cfg").write_text("home = /opt\n")
+            shim_dir = root / "shim"
+            env = build_child_env(
+                str(py), shim_dir=shim_dir, base_env={"PATH": "/usr/bin"}
+            )
+            self.assertTrue(env["PATH"].startswith(str(bin_dir) + os.pathsep))
+            self.assertIn("/usr/bin", env["PATH"])
+            # No identity-losing /tmp shim is created for a venv interpreter.
+            self.assertFalse((shim_dir / "python3").exists())
+            self.assertEqual(env["PT_ACCEPTANCE_PYTHON"], str(py))
+
     def test_shim_symlink_and_prepended_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            shim_dir = Path(tmp) / "shim"
-            env = build_child_env(sys.executable, shim_dir=shim_dir, base_env={"PATH": "/usr/bin"})
+            tmp_path = Path(tmp)
+            # A non-venv interpreter path (no pyvenv.cfg two levels up).
+            target = str(tmp_path / "toolchain" / "python3")
+            shim_dir = tmp_path / "shim"
+            env = build_child_env(target, shim_dir=shim_dir, base_env={"PATH": "/usr/bin"})
             link = shim_dir / "python3"
             self.assertTrue(link.is_symlink())
-            self.assertEqual(os.readlink(link), sys.executable)
+            self.assertEqual(os.readlink(link), target)
             self.assertTrue(env["PATH"].startswith(str(shim_dir) + os.pathsep))
             self.assertIn("/usr/bin", env["PATH"])
-            self.assertEqual(env["PT_ACCEPTANCE_PYTHON"], sys.executable)
-            self.assertEqual(env["PT_ARCHITECTURE_PYTHON"], sys.executable)
+            self.assertEqual(env["PT_ACCEPTANCE_PYTHON"], target)
+            self.assertEqual(env["PT_ARCHITECTURE_PYTHON"], target)
 
     def test_ensure_shim_is_idempotent_and_outside_repo(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -476,7 +523,15 @@ class SubprocessRunnerTests(unittest.TestCase):
             self.assertEqual(argv[argv.index("--work-item") + 1], "chat-pilot")
             # The adapter's own --confirm guard must never reach the Gate owner.
             self.assertNotIn("--confirm", argv)
-            self.assertIn(str(tmp / "shim"), call["env"]["PATH"])
+            # PATH must preserve the interpreter's Gate-bootstrap identity:
+            # a venv interpreter exposes its bin dir directly; a non-venv one
+            # uses the dependency-bearing shim dir.
+            venv_bin = venv_bin_dir(sys.executable)
+            if venv_bin is not None:
+                self.assertIn(str(venv_bin), call["env"]["PATH"])
+                self.assertNotIn(str(tmp / "shim"), call["env"]["PATH"])
+            else:
+                self.assertIn(str(tmp / "shim"), call["env"]["PATH"])
             self.assertEqual(call["timeout"], 1800.0)
             self.assertIn(GATE_ID, runner.artifact_dirs)
             self.assertEqual(runner.outcomes[GATE_ID]["runId"], RUN_ID)
