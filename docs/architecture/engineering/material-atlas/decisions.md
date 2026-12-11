@@ -29,6 +29,8 @@
 | D-09 | Runtime instance and evidence IDs are immutable and never renamed | proposed |
 | D-10 | Requirements get a business-owned tracked ledger; atlas consumes it | proposed |
 | D-11 | Neutral `tooling/design-registry` root with domain packs; material is pack 1 | accepted |
+| D-12 | Six role classes are the primary taxonomy trunk; building metaphor is analogy-only | accepted |
+| D-13 | Unit-first composition lens answers "what materials does Desktop contain"; role classes group within a unit | accepted |
 
 ---
 
@@ -470,3 +472,131 @@ verifies freshness and schema. Owners in the seed are `provisional` pending
 the domain→owner map. The `channel` domain missing from `domains/index.yaml` is
 recorded as an `indexGap` for the acceptance owner. Cross-references in design
 docs and the skill point at `tooling/design-registry/`.
+
+---
+
+## D-12: Six role classes are the primary taxonomy trunk; building metaphor is analogy-only
+
+**Status**: accepted
+**Date**: 2026-12-11
+
+### Context
+
+The first public GraphExplorer exposed four depth tabs labelled
+城市 / 小区 / 房间 / 陈设 (City / Neighborhood / Room / Furnishing), taken
+literally from the campus→building→floor→room→furniture analogy in D-01 and
+`design.md §3`. The owner corrected that the real-estate sequence was only an
+illustration of hierarchical decomposition, not Peers-Touch's classification.
+An audit of the generated schema-1.1 `contains` transitions showed the tree was
+not a valid taxonomy: root mixed `app` (deployable unit) with `domain`
+(business function) at one rank; `domain` contained both `capability` and
+`requirement` (intent) and a few `feature` nodes; and `gate`/`surface`/`action`
+were rendered as a fourth containment depth even though they are connected by
+`verifiedBy`/`visibleOn`/`controls` relation edges.
+
+### Decision
+
+Adopt a **faceted role taxonomy** as the primary classification trunk. Every
+material kind maps to exactly one of six MECE classes: C1 Contract, C2
+Structure/Runtime units, C3 Capability/Experience, C4 Intent/Decision, C5
+Verification/Evidence, C6 Control/Governance (mapping and counts in
+`design.md §3`). The primary differentia is ontological role because it is the
+only single-valued, exhaustive axis for every kind and matches the kind-first
+canonical ID grammar. Each class uses its own single-criterion secondary rank
+(runtime boundary for C2; domain→capability→feature for C3; etc.). Runtime
+boundary, business domain and platform are facets; typed relations stay a
+graph. The real-estate labels are removed from UI copy and generated text and
+the building metaphor is kept only as a prose analogy.
+
+### Rationale
+
+A legal taxonomy rank splits siblings by one differentia and is MECE with a
+uniform grain. Runtime boundary cannot be the global trunk because capabilities
+and requirements are cross-runtime; making it the trunk would duplicate nodes or
+break single-parent containment. Role is globally MECE and already encoded in
+IDs, while the accepted `domains/platform/shared/engineering` documentation
+split maps onto the same classes/facets.
+
+### Alternatives Considered
+
+- Runtime-boundary-first (Client/Model/Station/Relay/External/Control): most
+  architecture-obvious, but cross-runtime capability/requirement/gate nodes have
+  no single boundary; would force DAG multi-parent or duplication.
+- Business-domain-first (chat/agent/…): best product exploration, but contract,
+  platform, verification and governance materials have no single domain and
+  require a catch-all bucket; cross-domain capabilities repeat.
+- Keep the four real-estate tabs with renamed labels: rejected because it still
+  conflates kind, placement and relation and does not expose the class
+  distinction.
+
+### Consequences
+
+The generator projects `taxonomyClass` (and `runtimeLayer`/`domain` facets) and
+stops emitting `domain → requirement contains`; requirements carry a domain
+facet and remain linked through `verifiedBy`/`realizes`. The explorer's primary
+navigation becomes the six classes with class-correct secondary drills; the
+architecture topology is a viewpoint over C2 plus `implements`. Existing
+`contains` counts and any snapshot assertions change by design; orphan counts
+may rise because intent/verification nodes are no longer artificially
+contained, which is the intended honest exposure.
+
+---
+
+## D-13: Unit-first composition lens; role classes group within a unit
+
+**Status**: accepted
+**Date**: 2026-12-11
+
+### Context
+
+D-12 made the six role classes the primary navigation. The owner pointed out
+that this does not answer the central materialization question — "what
+materials does **Desktop** contain?" — and that an entity can never consist of
+only one or two materials. In the role-first explorer the Desktop app was a
+single node with only its auto-derived `serves` edges; the 560+ materials that
+actually belong to Desktop (11 domains, ~91 capabilities, 99 features, 71
+surfaces, 9 actions, 210 gates, 67 requirements, client/cross-runtime modules)
+were scattered across classes and unreachable from the unit.
+
+### Decision
+
+Separate **classification** from **composition/scope**:
+
+- The six role classes remain the MECE classification of a material's nature
+  (D-12).
+- A new **product-unit lens** is the default entry: Desktop / Mobile /
+  Station / Applets / Web. A unit is a runtime form; membership is
+  many-to-many via platform facets, containment/visibility edges, gate
+  runtime cells/verification and module runtime layers.
+- Selecting a unit shows (a) a readable backbone of unit → its domains and
+  (b) an exhaustive **Unit material BOM** grouped by role class with unique-key
+  counts and an expandable member list that locates each material.
+- The role-class lens stays as the cross-unit browse mode.
+
+The BOM is a deterministic projection over the existing graph
+(`resolveUnitBom` in `graph-explorer.model.ts`), not a second registry.
+
+### Caliber and known coarseness
+
+Membership uses the authoritative `platforms` facet and typed edges. Because
+the domain-level platform facet is coarse, a unit BOM may include shared or
+cross-platform materials (for example a domain tagged desktop that also holds
+mobile-only features). The BOM explicitly labels these as many-to-many shared
+materials; tightening to feature-level platform ownership is a later
+refinement and must not be done by hand-editing the projection.
+
+### Alternatives Considered
+
+- Unit as the global MECE taxonomy trunk: rejected because capabilities and
+  requirements are cross-runtime; a strict unit tree would duplicate nodes or
+  break single-parent containment. Unit is a facet/projection, not the kind
+  taxonomy.
+- Keep role-first only and rely on search: rejected because it cannot produce
+  the entity-scoped inventory the owner asked for.
+
+### Consequences
+
+The explorer defaults to the unit lens and opens a unit BOM on app-node click.
+Counts are unique-key and class-MECE; Desktop currently resolves to ~610
+materials including shared modules/gates. Contract (C1) and Control (C6)
+remain unprojected in the public graph and show an explicit empty state.
