@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import platform
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import re
 import shutil
@@ -68,6 +69,40 @@ def file_digest(path: Path) -> str:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             value.update(chunk)
     return value.hexdigest()
+
+
+def hash_output_inventory(
+    directory: Path,
+    *,
+    max_workers: int | None = None,
+) -> dict[str, str]:
+    """Hash every regular output file into a path->sha256 inventory.
+
+    Semantics are identical to the historical sequential walk: any symlink in
+    the output tree invalidates the inventory (returns ``{}``) so a receipt can
+    never bind a linked/escaping output. Hashing is parallel because a cold
+    Desktop ``dist`` is ~100 MiB across many large source maps; the returned map
+    is order-independent and byte-identical to sequential hashing.
+    """
+    if not directory.is_dir() or directory.is_symlink():
+        return {}
+    paths = sorted(path for path in directory.rglob("*") if path.is_symlink() or path.is_file())
+    if any(path.is_symlink() for path in paths):
+        return {}
+    files = [path for path in paths if path.is_file()]
+    if not files:
+        return {}
+
+    workers = max_workers or min(8, (os.cpu_count() or 4))
+    if workers <= 1 or len(files) < 8:
+        return {str(path.relative_to(directory)): file_digest(path) for path in files}
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        digests = list(pool.map(file_digest, files))
+    return {
+        str(path.relative_to(directory)): digest
+        for path, digest in zip(files, digests)
+    }
 
 
 class DesktopAcceptanceBuild:
@@ -395,16 +430,7 @@ class DesktopAcceptanceBuild:
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
     def _frontend_outputs(self) -> dict[str, str]:
-        directory = self.root / "apps/desktop/dist"
-        if not directory.is_dir() or directory.is_symlink():
-            return {}
-        outputs = {}
-        for path in sorted(directory.rglob("*")):
-            if path.is_symlink():
-                return {}
-            if path.is_file():
-                outputs[str(path.relative_to(directory))] = file_digest(path)
-        return outputs
+        return hash_output_inventory(self.root / "apps/desktop/dist")
 
     def _publish_receipt(self, path: Path, receipt: dict[str, Any]) -> None:
         temporary = self.state / f"{uuid.uuid4().hex}.tmp"
