@@ -2,6 +2,7 @@ import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type CSSProperties, type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { getUITokens, tokenVariables, type UITokens } from '@peers-touch/ui-tokens';
 import type { ThemeMode } from '@peers-touch/ui-contracts';
 import { FeedbackHost, type FeedbackChannel } from './application-feedback';
@@ -27,8 +28,17 @@ export interface UIProviderProps {
   feedback?: FeedbackChannel;
   /** Explicit input activation is required before a software keyboard may open. */
   inputFocus?: InputFocusPolicy;
+  /**
+   * Optional element that hosts overlay portals (menus/dialogs/tooltips).
+   * Defaults to the inline `.pt-overlay-host` inside the provider. Supply
+   * `document.body` for surfaces embedded inside a transformed/low-z stacking
+   * context so overlays escape ancestor clipping and stacking traps. The host
+   * receives the same theme custom properties, so portaled overlays keep the
+   * provider's tokens.
+   */
+  overlayContainer?: HTMLElement | null;
 }
-export function UIProvider({ children, theme = 'system', className = '', style, feedback, inputFocus = 'automatic' }: UIProviderProps) {
+export function UIProvider({ children, theme = 'system', className = '', style, feedback, inputFocus = 'automatic', overlayContainer }: UIProviderProps) {
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(() => {
@@ -78,6 +88,17 @@ export function UIProvider({ children, theme = 'system', className = '', style, 
   }, []);
   const host = useMemo(() => ({ element, register, isTop, restoreFocus, focusOrigin }), [element, register, isTop, restoreFocus, focusOrigin]);
   const tokens = useMemo(() => getUITokens(mode), [mode]);
+  // Custom properties passed via `style` (e.g. scoped theme overrides) must
+  // also reach a portaled host, which is no longer a DOM descendant of `.pt-ui`.
+  const hostStyle = useMemo<CSSProperties>(() => {
+    const customVars = Object.fromEntries(
+      Object.entries(style ?? {}).filter(([key]) => key.startsWith('--')),
+    );
+    return { ...tokenVariables(mode), ...customVars } as CSSProperties;
+  }, [mode, style]);
+  const overlayHost = (
+    <div className="pt-overlay-host" ref={setElement} style={hostStyle} />
+  );
   return (
     <ThemeContext.Provider value={tokens}>
       <InputFocusContext.Provider value={inputFocus}>
@@ -90,7 +111,7 @@ export function UIProvider({ children, theme = 'system', className = '', style, 
           }}
           style={{ ...tokenVariables(mode), colorScheme: mode, ...style } as CSSProperties}>
           <div className="pt-ui-content" inert={hasModal || undefined}>{children}</div>
-          <div className="pt-overlay-host" ref={setElement} />
+          {overlayContainer ? createPortal(overlayHost, overlayContainer) : overlayHost}
           {feedback && <FeedbackHost channel={feedback}/>}
         </div>
       </OverlayContext.Provider>

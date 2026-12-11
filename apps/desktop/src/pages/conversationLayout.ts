@@ -4,8 +4,8 @@
 // The reading container separately reserves the actual right-side tool rail.
 // Every band of ChatPage (scroll body, composer bar) MUST derive its insets
 // from these constants instead of redeclaring local widths.
-// Source of truth: packages/prototypes/desktop/shell AgentChatPage
-// (S_contentWidth / S_composerWidth) and composer.md §5.1.
+// Source of truth: packages/prototypes/shared/ui-system/agent
+// (North Star DesignDirections conversation geometry) and composer.md §5.1.
 
 export const CONVERSATION_CONTENT_WIDTH = 'calc(100% - 16px)';
 export const CONVERSATION_CONTENT_WIDTH_NARROW = 'calc(100% - 16px)';

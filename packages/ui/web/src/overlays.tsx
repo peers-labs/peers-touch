@@ -97,12 +97,21 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   className?: string;
   style?: CSSProperties;
   dismissOutside?: boolean;
+  /** Render a small caret that points from the panel toward its owner. */
+  arrow?: boolean;
+  /**
+   * Along-edge center offset (px from the panel's inner start edge) for the
+   * caret. Omit to center it on the anchor. Needed when the panel is aligned
+   * to a different edge than the specific owner row (master–detail companions).
+   */
+  arrowOffset?: number;
   /** Resolve after close when a task action replaces its source surface. */
   returnFocus?: () => HTMLElement | null;
 }
 function OverlayLayer({
   children, open, kind, anchor, positionAnchor, gap = 4, anchorPoint, placement = 'bottom', inputMode = 'keyboard', onDismiss,
-  label, labelledBy, describedBy, className = '', style, dismissOutside = true, returnFocus, id: providedId, ...rootAttributes
+  label, labelledBy, describedBy, className = '', style, dismissOutside = true, arrow = false, arrowOffset,
+  returnFocus, id: providedId, ...rootAttributes
 }: OverlayLayerProps) {
   const host = useOverlayHost();
   const inputFocus = useInputFocusPolicy();
@@ -115,6 +124,8 @@ function OverlayLayer({
   focusDestination.current = returnFocus;
   const modal = kind === 'dialog' || kind === 'drawer' || kind === 'sheet';
   const [position, setPosition] = useState<CSSProperties>({});
+  // Along-edge center of the caret, relative to the panel's padding start edge.
+  const [arrowAlong, setArrowAlong] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
     if (!open || !host.element) return;
     const hostEl = host.element;
@@ -166,16 +177,30 @@ function OverlayLayer({
       }
       if (top < minTop) top = minTop;
       const finalTop = Math.max(minTop, Math.min(top, maxViewTop));
+      const finalLeft = Math.max(minLeft, Math.min(left, maxLeft));
       const availableHeight = placement === 'top' && positionAnchor
         ? Math.min(clip.bottom, a.top) - gap - finalTop
         : clip.bottom - gap - finalTop;
       setPosition({
-        left: Math.max(minLeft, Math.min(left, maxLeft)),
+        left: finalLeft,
         top: finalTop,
         ...(kind === 'menu' ? { '--pt-menu-anchor-width': `${a.right - a.left}px` } : {}),
         maxWidth: Math.max(0, clip.right - gap - minLeft),
         maxHeight: Math.max(0, availableHeight),
       });
+      if (arrow) {
+        const side = placement === 'left' || placement === 'left-bottom'
+          || placement === 'right' || placement === 'right-bottom';
+        // The caret lives in the borderless wrapper whose origin is finalTop/
+        // finalLeft, so the along offset is measured from that outer edge.
+        if (arrowOffset != null) {
+          setArrowAlong(arrowOffset);
+        } else if (side) {
+          setArrowAlong((a.top + a.bottom) / 2 - finalTop);
+        } else {
+          setArrowAlong((a.left + a.right) / 2 - finalLeft);
+        }
+      }
     };
     positionPopup();
     const observer = new ResizeObserver(positionPopup);
@@ -303,17 +328,46 @@ function OverlayLayer({
         });
       }
     };
-  }, [open, host, id, modal, anchor, positionAnchor, gap, anchorPoint, placement, kind, inputMode, inputFocus, dismissOutside]);
+  }, [open, host, id, modal, anchor, positionAnchor, gap, anchorPoint, placement, kind, inputMode, inputFocus, dismissOutside, arrow, arrowOffset]);
   if (!open || !host.element) return null;
-  const content = <div {...rootAttributes} ref={root} id={id} className={`pt-overlay pt-${kind} ${className}`}
-    data-placement={placement}
-    role={modal ? 'dialog' : kind === 'menu' ? 'menu' : kind === 'tooltip' ? 'tooltip' : undefined}
-    aria-modal={modal || undefined} aria-label={label} aria-labelledby={labelledBy} aria-describedby={describedBy}
-    tabIndex={kind === 'tooltip' ? undefined : -1} style={{ ...position, ...style }}>{children}</div>;
+  const sidePlacement = placement === 'left' || placement === 'left-bottom'
+    || placement === 'right' || placement === 'right-bottom';
+  const arrowStyle: CSSProperties | undefined = arrow && arrowAlong != null
+    ? (sidePlacement ? { top: arrowAlong } : { left: arrowAlong })
+    : undefined;
+  const arrowEl = arrow ? (
+    <span className="pt-overlay-arrow" aria-hidden="true" data-placement={placement} style={arrowStyle} />
+  ) : null;
+  // In the arrow branch positioning lives on the wrapper, so drop left/top
+  // from the surface (which becomes position:relative and must not re-offset).
+  const surfacePosition: CSSProperties = arrow
+    ? Object.fromEntries(Object.entries(position).filter(([key]) => key !== 'left' && key !== 'top'))
+    : position;
+  const surface = (
+    <div {...rootAttributes} ref={root} id={id} className={`pt-overlay pt-${kind} ${arrow ? 'pt-overlay--with-arrow' : ''} ${className}`}
+      data-placement={placement}
+      role={modal ? 'dialog' : kind === 'menu' ? 'menu' : kind === 'tooltip' ? 'tooltip' : undefined}
+      aria-modal={modal || undefined} aria-label={label} aria-labelledby={labelledBy} aria-describedby={describedBy}
+      tabIndex={kind === 'tooltip' ? undefined : -1} style={{ ...surfacePosition, ...style }}>{children}</div>
+  );
+  // With an arrow, wrap the surface in an unclipped positioned layer so the
+  // caret can protrude outside the scroll-clipped panel without being cut.
+  if (arrow) {
+    const { left, top, maxWidth } = position as CSSProperties;
+    const wrap = (
+      <div className="pt-overlay-anchor" style={{ left, top, maxWidth }}>
+        {arrowEl}{surface}
+      </div>
+    );
+    return createPortal(modal ? <div className={`pt-modal-layer pt-${kind}-layer`}
+      onPointerDown={event => {
+        if (event.target === event.currentTarget && dismissOutside && host.isTop(id)) dismiss.current('outside');
+      }}>{wrap}</div> : wrap, host.element);
+  }
   return createPortal(modal ? <div className={`pt-modal-layer pt-${kind}-layer`}
     onPointerDown={event => {
       if (event.target === event.currentTarget && dismissOutside && host.isTop(id)) dismiss.current('outside');
-    }}>{content}</div> : content, host.element);
+    }}>{surface}</div> : surface, host.element);
 }
 interface TriggerEvents extends HTMLAttributes<HTMLElement> {
   ref?: Ref<HTMLElement>;
@@ -366,19 +420,23 @@ export interface PopoverProps {
   /** Glass uses the shared frosted material without fading the content. */
   appearance?: 'raised' | 'glass';
   gap?: number;
+  /** Show a caret pointing at the owner. */
+  arrow?: boolean;
+  /** Explicit along-edge caret offset; defaults to the anchor center. */
+  arrowOffset?: number;
   /** Controlled triggers may handle keys themselves while retaining Overlay focus ownership. */
   inputMode?: 'pointer' | 'keyboard';
   /** Resolve the host's intended focus destination through the existing Overlay owner. */
   returnFocus?: () => HTMLElement | null;
 }
 export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, gap,
-  label, className, density, appearance = 'raised', inputMode: controlledInputMode, returnFocus }: PopoverProps) {
+  label, className, density, appearance = 'raised', inputMode: controlledInputMode, returnFocus, arrow, arrowOffset }: PopoverProps) {
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
   const { trigger, anchor, focusTrigger, inputMode } = useTrigger(children, open, toggle, 'popover');
   const host = useOverlayHost();
   return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} positionAnchor={positionAnchor} placement={placement}
-    gap={gap}
+    gap={gap} arrow={arrow} arrowOffset={arrowOffset}
     inputMode={controlledInputMode ?? inputMode}
     returnFocus={returnFocus}
     label={label} className={className} data-density={density} data-appearance={appearance}
@@ -420,7 +478,9 @@ export function Menu({ actions, ...props }: MenuProps) {
   useEffect(() => { if (open) setActive(nextEnabledIndex(-1, 1, commands.length, i => commands[i].availability?.kind === 'disabled')); }, [open, actions]);
   return <>{trigger}<OverlayLayer open={open} kind="menu" anchor={anchor} inputMode={inputMode}
     data-menu-sizing={props.contentFrame ? 'custom' : 'content'}
-    placement={props.placement} anchorPoint={props.anchorPoint} label={props.label} className={props.className} onDismiss={(reason, preserveFocus) => close(reason !== 'outside' && !preserveFocus)}>
+    placement={props.placement} anchorPoint={props.anchorPoint} label={props.label} className={props.className}
+    arrow={props.arrow} arrowOffset={props.arrowOffset}
+    onDismiss={(reason, preserveFocus) => close(reason !== 'outside' && !preserveFocus)}>
     {(() => {const content=<div ref={menu} onKeyDown={event => {
       let index = active;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp')
@@ -454,6 +514,12 @@ export interface TooltipProps extends HTMLAttributes<HTMLSpanElement> {
   open?: boolean;
   anchorPoint?: { x: number; y: number };
   contentClassName?: string;
+  /** Distance in px between the tooltip and its anchor (default 4). */
+  gap?: number;
+  /** Show a caret pointing at the owner. */
+  arrow?: boolean;
+  /** Explicit along-edge caret offset; defaults to the anchor center. */
+  arrowOffset?: number;
 }
 // Popover/Menu inject an anchor ref and activation props onto their single
 // trigger child. Tooltip must forward that contract to its anchor span —
@@ -462,7 +528,7 @@ export interface TooltipProps extends HTMLAttributes<HTMLSpanElement> {
 // injected onClick and the panel has no anchor). Mirrors Badge's spread.
 export const Tooltip = forwardRef<HTMLSpanElement, TooltipProps>(function Tooltip(
   { children, label, placement, className, onFocus, onBlur, onClick, onKeyDown,
-    onPointerEnter, onPointerLeave, open: controlled, anchorPoint, contentClassName, ...props },
+    onPointerEnter, onPointerLeave, open: controlled, anchorPoint, contentClassName, gap, arrow, arrowOffset, ...props },
   forwardedRef,
 ) {
   const [localOpen, setOpen] = useState(false), [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -488,7 +554,8 @@ export const Tooltip = forwardRef<HTMLSpanElement, TooltipProps>(function Toolti
     onClick={onClick}
     onKeyDown={onKeyDown}>
     {trigger}<OverlayLayer id={tooltipId} open={open} kind="tooltip" anchor={anchor} anchorPoint={anchorPoint}
-      placement={placement} className={contentClassName} onDismiss={() => setOpen(false)}>
+      placement={placement} gap={gap} className={contentClassName} arrow={arrow} arrowOffset={arrowOffset}
+      onDismiss={() => setOpen(false)}>
       {label}
     </OverlayLayer>
   </span>;

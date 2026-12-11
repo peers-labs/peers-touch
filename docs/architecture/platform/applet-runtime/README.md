@@ -1,8 +1,8 @@
 # Applet Runtime Architecture
 
 > **Status**: draft
-> **Version**: v1.6
-> **Created**: 2026-05-19 | **Updated**: 2026-08-08
+> **Version**: v1.7
+> **Created**: 2026-05-19 | **Updated**: 2026-12-10
 > **Owner**: Architecture Team
 > **Module**: `apps/applets/`, `apps/desktop/src/applet/`, `apps/mobile/`, `packages/applet-sdk/`, `packages/applet-contract/`
 
@@ -99,6 +99,7 @@ AI 执行复杂 applet 开发任务时必须按这个顺序读：
    - Contract / schema： [data-model.md](./data-model.md), [module-layout.md](./module-layout.md)
    - SDK： [sdk-architecture.md](./sdk-architecture.md)
    - Desktop / Mobile / Web runtime： [runtime-architecture.md](./runtime-architecture.md), [integration.md](./integration.md)
+   - 分发源 / Git Tap 商店 / Station Store： [applet-git-source.md](./applet-git-source.md), [service-architecture.md](./service-architecture.md)
    - Gateway / Station / audit： [service-architecture.md](./service-architecture.md)
    - Design test： [design-validation-matrix.md](./design-validation-matrix.md)
 
@@ -125,6 +126,7 @@ AI 不得只读 `execution-plans/2026-06-06-applet-runtime-formalization.md` 后
 | [sdk-architecture.md](./sdk-architecture.md) | SDK 分层、接口面、复杂 applet 首批能力 |
 | [runtime-architecture.md](./runtime-architecture.md) | Desktop、Mobile、HarmonyOS 预留、Web 的运行时容器、生命周期和 Bridge 架构 |
 | [service-architecture.md](./service-architecture.md) | Host Gateway、Station applet store、权限、审计、分发、治理服务架构 |
+| [applet-git-source.md](./applet-git-source.md) | **统一插件分发平面 + Git Tap 商店**：两分支/SHA 钉版/溯源、全类型 taxonomy（applet/skill/agent/mcp/provider）、peers-plugins 布局、storefront 收编（D-11~D-19） |
 | [data-model.md](./data-model.md) | Manifest、Bundle、Bridge、Capability、生命周期协议 |
 | [module-layout.md](./module-layout.md) | Host、SDK、Applet 工程、Mobile 宿主的目录与职责 |
 | [integration.md](./integration.md) | Desktop、Mobile、Web、conforming applet package 的集成路径 |

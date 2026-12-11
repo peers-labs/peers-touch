@@ -52,6 +52,22 @@ Rules:
   numbers: 24 (inline icon), 28 (compact text), 30 (relationship decision
   icon pair), 32 (standard text), 34 (chat chrome), 36 (header icon),
   40 (hero CTA). Corner radius is 6/8/10/12 only.
+- **Dense catalog action rhythm (plugin market).** When the same primary CTA
+  repeats on every card of a dense grid, a row of near-black capsules is too
+  heavy and fights the identity marks. Each card action instead takes the hue
+  of that card's own mark/icon as a data-driven `--pt-primary` override (base
+  `hsl(h 38% 36%)`, hover `hsl(h 38% 29%)`, white label; every catalogue hue
+  keeps ≥4.5:1 contrast), and the confirmation dialog action follows the same
+  hue. Chrome-level actions with no card identity (add source, retry) use the
+  pine brand token. This is a catalog-grid rhythm, not a change to the global
+  single-primary grammar: ordinary surfaces still use the neutral-ink primary.
+- **Brand strong borders on header controls.** Icon tiles and secondary
+  controls in a market sub-bar use a pine-tinted strong border
+  (`rgba(47,106,80,.45)` at rest) that strengthens to solid pine on hover/open;
+  a near-black strong border on these 36px tiles is a defect. Container/card
+  hairlines stay neutral translucent — brand tint is reserved for interactive
+  control borders, not structure. The change is made at the surface theme
+  token (`--pt-borderStrong` / `--pt-primary`), never per-button hardcoded.
 - Action groups inside a row share one horizontal center line and one
   trailing edge (button bottoms and centers align); an action that floats
   off the shared line is a defect.
@@ -253,6 +269,7 @@ Rules:
 - 原位搜索的图标和范围由输入框表达；初始正文只承载低权重操作提示。
   查询后的无结果反馈使用公共 `Empty`，说明与下一步组成一组。不得把模块
   标题和大图标再堆成欢迎区；section 标题内距只用于实际分组，空态不继承。
+- **自适应单行 header——严禁被动换行**。任何二级 sub-bar 在任意宽度下都必须保持恰好一行；bar 与 Segmented 轨道都用 `flex-wrap: nowrap`。当类名与 `.pt-segmented` 在同一元素时，后代选择器（如 `.island .pt-segmented`）不会命中，必须用复合选择器（`.track.pt-segmented`），否则 primitive 默认 `wrap` 会静默导致换行。起始区（品牌 + 作用域 Tab）为 `flex:1 1 auto; min-width:0`，由它承担溢出算法：作用域条横向滚动、隐藏滚动条，并用约 22px 边缘 mask 只在「仍藏有内容」的边缘虚化，随滚动位置与 resize 在 起点/末端/双侧/无 四态间切换。末端区（搜索 + 图标操作）为 `flex:0 0 auto`，永不换行。当实测 bar 宽度不足以容纳可用输入框时，搜索收缩为 36×36、圆角 10 的圆角方形 icon；点击就地展开并聚焦，Escape 清空并收起，失焦且无值时收起，有查询词时常驻。所有独立 header 图标都是 §3 的 36×36 圆角 10 secondary 方框 tile，不得用 quiet 无边框字形。验收必须实测而非目测：宽度矩阵下 bar 满足 `scrollHeight <= clientHeight + 1`、所有作用域目标共用一条顶线、且 `bar.scrollWidth <= bar.clientWidth`（溢出由作用域条吸收，而非 bar）。参考实现：插件市场 `KindScroller` / `ResponsiveSearch` 与 `MomentScopeBar` 模式。
 
 ## 6. Chips And Badges
 
@@ -326,6 +343,28 @@ Rules:
   button's live rectangle. Bottom-aligned popovers share the source button's
   bottom edge across resize and content changes; fixed viewport offsets alone
   cannot establish this relationship.
+- **Derivative companion ↔ owner symmetry.** When a hover detail card is a
+  side companion to a menu/panel (master–detail), it is anchored to the OWNER
+  PANEL's live rectangle — never to an inner label span, which sinks the card
+  by the row padding and breaks the shared edge. For a left/right companion,
+  share the owner's top edge exactly (measured `topDelta = 0`) with an 8px
+  gutter; reuse the owner's radius, hairline and float-shadow tokens so the
+  two read as one family; give the companion a fixed width (URLs wrap at
+  `/`/`-` opportunities) so switching rows never resizes or jumps it. A
+  near-equal-height pair with aligned top/bottom edges is the target; a card
+  that hangs below or is offset from its owner is a defect. Verify with
+  getBoundingClientRect deltas, not eyeballing.
+- **List-row owner ambiguity requires a caret.** When the owner is a list
+  element and the derivative is aligned to the whole panel (not the row), the
+  association to a specific row is ambiguous — render the shared caret
+  (`Tooltip`/`Popover` `arrow`, with `arrowOffset` set to the live row-center
+  offset) so a small directional arrow points at that row. The base primitive
+  owns the caret geometry/theme (`.pt-overlay-arrow`, four placements,
+  `--pt-overlay-arrow-bg/-border` overrides) and renders it in an unclipped
+  `.pt-overlay-anchor` wrapper so `overflow:auto` never cuts it; do not
+  hand-roll a `::after` caret per surface. Auto `arrow` centers on the anchor;
+  pass `arrowOffset` for master–detail companions whose panel edge differs
+  from the owner row.
 - Popovers must not cover the content the user is acting on unless no safe position exists.
 - A menu/select panel hugs its content: its width is exactly `max(anchor width, widest item)` plus the panel's own padding. Arbitrary fixed min-widths (e.g. a hardcoded 220px under four short options) that paint dead space are prohibited; text-to-container proportion is owned by this rule, not per-call-site guesses.
 - 公共 Menu 的短动作列表必须按最长一行的图标、文字及既定内距自然定宽，不能保留 180px 等固定下限。触发控件较宽时以其宽度为下限；窄屏由原浮层边界约束。核对实际文字到右边缘的距离，不能用菜单行 `width:100%` 作为“贴合内容”的证明。

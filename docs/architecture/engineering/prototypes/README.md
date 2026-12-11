@@ -61,14 +61,15 @@
 
 | 站点 | 原型 ID | 归属层级 | 原型路径 | 落地目标 | 对应设计版本 | 状态 | 入口文档 |
 |------|---------|----------|---------|---------|------------|------|---------|
-| desktop | `desktop-shell` | Desktop 一级站点外壳 | `packages/prototypes/desktop/shell/` | Desktop 容器外壳（apps/desktop）；原型为 React web 展示 | runtime/desktop-runtime-architecture | drafting | [prototype/README.md](./desktop-shell/README.md) |
+| desktop | `desktop` | Desktop 一级站点外壳（North Star） | `packages/prototypes/shared/ui-system/DesignDirections.tsx`（manifest：`packages/prototypes/desktop/host/prototype.manifest.ts`） | 与 Frontend Eles 桌面原型同一份 peers-ui 宿主：动态 / 消息 / Agent / 插件市场 / 设置；旧 antd·lobe `desktop/shell` 已删除 | platform/client/ui-system | drafting | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
 | frontend-eles | `ui-system` | Frontend Eles 独立风格/元素审阅入口 | `packages/prototypes/shared/ui-system/` | Quiet Internet Draft V2、130项能力目录、基础/表达样本；`agent/` 子模块以纯 peers-ui 一比一覆盖 Agent 对话/工作面六 dock/Profile/Atelier/Settings AI 八节（peer-only 门禁 + 无头探针验证）；不代表生产主题或业务 runtime | platform/client/ui-system | drafting | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
 | desktop | `next-agent` | 已撤出 Desktop Shell；hidden，候选源码仅保留 | `packages/prototypes/desktop/features/next-agent/` | 用户否定体验并要求恢复；原 AgentFeature / Composer / Workbench 已恢复，生产内核未变更 | agent/next-agent 20261116 撤回 | superseded | [prototype/README.md](../../domains/agent/next-agent/prototype/README.md) |
-| desktop | `agent-canvas` | Desktop Agent 页内编排入口 | `packages/prototypes/agent-canvas/` | Agent 页内编排入口（由 `packages/prototypes/desktop/shell/` 的 Agent 页图标打开）；原型为 React web 展示 | agent/agent-canvas-orchestration | drafting | [agent-canvas-orchestration.md](../../domains/agent/agent-canvas-orchestration.md) |
+| desktop | `agent-canvas` | Desktop Agent 页内编排入口 | `packages/prototypes/agent-canvas/` | Agent 页内编排入口（由 North Star Desktop 宿主的 Agent 页打开）；原型为 React web 展示 | agent/agent-canvas-orchestration | drafting | [agent-canvas-orchestration.md](../../domains/agent/agent-canvas-orchestration.md) |
 | desktop | `cron-toolbar` | Cron 标题与局部工具栏 | `packages/prototypes/desktop/features/cron-toolbar/` | Desktop Cron 工具栏；任务及创建使用本地示例 | cron-toolbar-contract | drafting | [工具栏合同](../../../client/desktop/cron-toolbar-contract.md) |
 | desktop | `atelier` | Desktop 内的 applet 原型，不是一级模块 | `packages/prototypes/desktop/applets/atelier/` | Applet（Lynx），运行在 Desktop 容器内；原型为 React+LobeUI web 展示 | atelier/functional-modules §1 | drafting | [prototype/README.md](../../domains/applets/atelier/prototype/README.md) |
 | desktop | `applet-lifecycle` | Desktop Applet Box 极简 launcher 原型，不是一级模块 | `packages/prototypes/desktop/features/applet-lifecycle/` | Desktop Applet Box 安装包导入、展示、打开、运行、通知、退出、卸载；原型为 React web 展示 | applet-runtime/official-applet-architecture-contract + applet-launcher-ux-contract | landed | [prototype/README.md](../../platform/applet-runtime/prototype/README.md) |
 | desktop | `applet-workspace` | Desktop Applet 多实例容器原型，不是一级模块 | `packages/prototypes/desktop/features/applet-workspace/` | Desktop Applet Workspace：固定 Home tab、多实例小程序 tabs、Pin to System、detach、immersive；原型为 React web 展示 | applet-runtime/browser-like-workspace + applet-launcher-ux-contract + frontend-runtime/AppletContainerShell | drafting | [prototype/README.md](../../platform/applet-runtime/prototype/README.md) |
+| desktop | `plugin-market` | 插件市场原型（独立工程 + Shell 进程内模块注入，非 iframe），不是一级模块 | `packages/prototypes/desktop/features/plugin-market/` | 验证「先装商店→商店展示插件→安装/打开/卸载」操作流程；首期 Apps 真实闭环，其余类型占位；React web mock | applet-runtime/applet-git-source §13–14 + D-11~D-20 | drafting | [prototype/README.md](../../platform/applet-runtime/prototype/README.md) |
 | desktop | `modern-chat-agent` | Desktop Agent 产品原型，不是一级模块 | `packages/prototypes/desktop/features/modern-chat-agent/` | Peers Touch Modern Chat Agent；由 Desktop Shell 的 Agent 页面承载 | agent/modern-chat-agent | confirmed | [prototype/README.md](../../domains/agent/modern-chat-agent/prototype/README.md) |
 | desktop | `call` | Desktop Chat/通话能力历史原型，不是一级模块 | `packages/prototypes/desktop/features/call/` | 已由 `social-chat` 中的 Call UX 接替 | voice-video-calls | superseded | [prototype/README.md](../../domains/chat/calling/prototype/README.md)（历史路径，归属 desktop） |
 | desktop | `social-chat` | Desktop Chat 能力原型，不是一级模块 | `packages/prototypes/desktop/features/social-chat/` | Desktop 私聊 / 群聊体验；原型为 React web 展示 | client/chat + social-runtime | confirmed | [prototype/README.md](../../domains/social/core/prototype/README.md) |
@@ -370,7 +371,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "contextPaths": [
           "apps/station/app/subserver/dashboard/web/src/api/providerPlugins.ts"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-provider-plugins",
@@ -504,7 +506,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettings.tsx",
           "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettingsAdapter.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-ai-settings"
@@ -570,7 +573,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         ],
         "allowedSlotTags": [
           "LazyMarkdown"
-        ]
+        ],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-document-reader"
@@ -637,7 +641,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "allowedSlotTags": [
           "BrowserPanel",
           "BrowserViewport"
-        ]
+        ],
+        "resources": []
       },
       "protectedClasses": [
         "pt-browser-surface",
@@ -702,7 +707,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/ChatInput.tsx",
           "apps/desktop/src/components/agent/AgentCommandPalette.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "pt-command-suggestion"
@@ -768,7 +774,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         ],
         "allowedSlotTags": [
           "ProviderIcon"
-        ]
+        ],
+        "resources": []
       },
       "protectedClasses": [
         "pt-composer-model"
@@ -837,7 +844,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/ChatInput.tsx",
           "apps/desktop/src/components/composer/ComposerAddMenu.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "pt-composer-resources",
@@ -907,7 +915,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/pages/ChatPage.tsx",
           "apps/desktop/src/components/agent/workbench/WorkbenchRail.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "pt-conversation-tools",
@@ -981,7 +990,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/pages/SettingsPage.tsx",
           "apps/desktop/src/modules/index.ts"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "status": "confirmed",
       "confirmation": {
@@ -1042,7 +1052,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/pages/ChatPage.tsx",
           "apps/desktop/src/components/chat/RequestIndex.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "pt-conversation-index"
@@ -1109,7 +1120,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/portal/views/ThreadView.tsx",
           "apps/desktop/src/components/portal/views/ThreadPresentation.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-agent-thread"
@@ -1178,7 +1190,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/runtimes/toolRuntime.ts",
           "apps/desktop/src/store/chat.ts",
           "apps/desktop/src/storage/desktopAgentChatCache.ts"
-        ]
+        ],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-agent-tool-call"
@@ -1241,7 +1254,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/agent/workbench/TopicRail.tsx",
           "apps/desktop/src/components/AgentSidebar.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-agent-topic",
@@ -1306,7 +1320,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/messages/TurnOrderedReading.tsx",
           "apps/desktop/src/components/messages/TurnPresentation.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "pt-turn-transcript",
@@ -1368,7 +1383,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/agent/workbench/ConversationRail.tsx",
           "apps/desktop/src/components/agent/workbench/ConversationWorkspace.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "pt-workbench-layout",
@@ -1416,11 +1432,11 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "packages/ui/composite/src/auth/"
       ],
       "prototype": {
-        "adapter": "packages/prototypes/desktop/shell/src/auth/AuthPrototypeSurface.tsx",
+        "adapter": "packages/prototypes/desktop/features/auth/src/auth/AuthPrototypeSurface.tsx",
         "symbol": "AuthPrototypeSurface",
         "entryChain": [
-          "packages/prototypes/desktop/shell/src/OAuthLoginPrototype.tsx",
-          "packages/prototypes/desktop/shell/src/auth/AuthPrototypeSurface.tsx"
+          "packages/prototypes/desktop/features/auth/src/OAuthLoginPrototype.tsx",
+          "packages/prototypes/desktop/features/auth/src/auth/AuthPrototypeSurface.tsx"
         ],
         "allowedSlotTags": []
       },
@@ -1509,7 +1525,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "allowedSlotTags": [
           "BotAvatar",
           "UserSquareAvatar"
-        ]
+        ],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-bots",
@@ -1574,7 +1591,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/pages/SocialChatPage.tsx",
           "apps/desktop/src/components/chat/ChatLeafFrame.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-chat-leaf"
@@ -1636,7 +1654,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/chat/ChatDetailPanel.tsx",
           "apps/desktop/src/components/chat/ChatTextEditor.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-chat-text"
@@ -1683,11 +1702,11 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "packages/ui/composite/src/computer-use/"
       ],
       "prototype": {
-        "adapter": "packages/prototypes/desktop/shell/src/computer-use/ComputerUsePrototypeSurface.tsx",
+        "adapter": "packages/prototypes/shared/ui-system/computer-use/ComputerUsePrototypeSurface.tsx",
         "symbol": "ComputerUsePrototypeSurface",
         "entryChain": [
-          "packages/prototypes/desktop/shell/src/computer-use/ComputerUsePrototypeScene.tsx",
-          "packages/prototypes/desktop/shell/src/computer-use/ComputerUsePrototypeSurface.tsx"
+          "packages/prototypes/shared/ui-system/computer-use/ComputerUsePrototypeScene.tsx",
+          "packages/prototypes/shared/ui-system/computer-use/ComputerUsePrototypeSurface.tsx"
         ],
         "allowedSlotTags": []
       },
@@ -1744,7 +1763,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/settings/CronJobsSettings.tsx",
           "apps/desktop/src/components/settings/CronToolbar.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-cron-toolbar"
@@ -1814,7 +1834,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "allowedSlotTags": [
           "Icon",
           "SearchResultMeta"
-        ]
+        ],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-",
@@ -1878,7 +1899,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/settings/channels/ChannelManagementPanels.tsx",
           "apps/desktop/src/components/settings/channels/ChannelProvisioningPanel.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-lark-binding"
@@ -1940,7 +1962,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/pages/SettingsPage.tsx",
           "apps/desktop/src/components/settings/NetworkSettings.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-network"
@@ -2006,7 +2029,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         ],
         "allowedSlotTags": [
           "LazyMarkdown"
-        ]
+        ],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-document-reader"
@@ -2066,7 +2090,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/settings/AccountTab.tsx",
           "apps/desktop/src/components/settings/HeaderCoverPresentation.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-profile-cover",
@@ -2129,7 +2154,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/settings/AccountTab.tsx",
           "apps/desktop/src/components/settings/PublicProfilePresentation.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-public-profile"
@@ -2190,7 +2216,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/settings/RecoverySettings.tsx",
           "apps/desktop/src/components/settings/RecoveryPresentation.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-recovery"
@@ -2256,7 +2283,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/CronJobDrawer.tsx",
           "apps/desktop/src/components/messages/ToolCallCard.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-scheduled-wake"
@@ -2318,7 +2346,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/pages/SettingsPage.tsx",
           "apps/desktop/src/components/settings/SettingsScrollPresentation.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-settings-scroll",
@@ -2386,7 +2415,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         ],
         "allowedSlotTags": [
           "LazyMarkdown"
-        ]
+        ],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-document-reader"
@@ -2450,7 +2480,8 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         ],
         "allowedSlotTags": [
           "LazyMarkdown"
-        ]
+        ],
+        "resources": []
       },
       "protectedClasses": [
         "ptc-document-reader"

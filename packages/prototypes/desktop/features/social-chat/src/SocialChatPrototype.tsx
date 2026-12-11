@@ -1,8 +1,11 @@
-import { DesktopShell } from '@peers-touch/prototype-desktop-shell';
-import { useMemo } from 'react';
 import { SocialChatPage } from './pages/SocialChatPage';
 
+// The legacy desktop-shell frame was removed in favor of the North Star host
+// (DesignDirections). The chat surface is self-contained; render it directly.
 export function SocialChatPrototype() {
-  const pages = useMemo(() => ({ chat: () => <SocialChatPage /> }), []);
-  return <DesktopShell pages={pages} initialPage="chat" />;
+  return (
+    <div style={{ height: '100%', minHeight: 0 }}>
+      <SocialChatPage />
+    </div>
+  );
 }
