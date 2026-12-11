@@ -69,7 +69,22 @@ CODE_GATE_FAILED = "GATE_FAILED"
 CODE_CONFIG_INVALID = "MATERIAL_GATE_RUNNER_CONFIG_INVALID"
 
 DEFAULT_PYTHON_INTERPRETER = "/opt/homebrew/bin/python3.13"
+#: Canonical isolated Gate environment (tooling/acceptance/README.md).
+GATE_VENV_PYTHON_REL = Path(".local/acceptance/python-venv/bin/python3")
 DEFAULT_TIMEOUT_SECONDS = 1800
+
+
+def gate_venv_python(root: str | Path | None) -> str | None:
+    """Return the project's isolated Gate venv interpreter when present."""
+    if root is None:
+        return None
+    candidate = Path(root) / GATE_VENV_PYTHON_REL
+    try:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    except OSError:
+        return None
+    return None
 
 #: Legacy run ids look like ``20261211T015421150481Z-<32 hex>``.
 RUN_ID_PATTERN = re.compile(r"^\d{8}T\d{12}Z-[0-9a-f]{32}$")
@@ -178,13 +193,20 @@ def detect_python_executable(
     *,
     env: Mapping[str, str] | None = None,
     preferred: str | Path | None = None,
+    root: str | Path | None = None,
     homebrew_python: str = DEFAULT_PYTHON_INTERPRETER,
 ) -> str:
     """Resolve the interpreter used for the Gate owner and its children.
 
     Precedence: explicit ``preferred`` (CLI ``--python``),
-    ``PT_ACCEPTANCE_PYTHON``, the known PyYAML/selenium-enabled Homebrew
-    Python 3.13 when present, then ``python3`` on PATH.
+    ``PT_ACCEPTANCE_PYTHON``, the project isolated Gate venv under ``root``,
+    the known PyYAML/selenium-enabled Homebrew Python 3.13 when present, then
+    ``python3`` on PATH.
+
+    The isolated Gate venv is preferred because context-enabled Gates run via
+    ``_gate_bootstrap.py`` which requires a real ``pyvenv.cfg``; a /tmp shim or
+    bare Homebrew interpreter loses that identity and fails with
+    "isolated Gate virtual environment is required".
     """
     environment = dict(os.environ if env is None else env)
     if preferred:
@@ -192,9 +214,26 @@ def detect_python_executable(
     configured = environment.get("PT_ACCEPTANCE_PYTHON", "").strip()
     if configured:
         return configured
+    venv_python = gate_venv_python(root)
+    if venv_python:
+        return venv_python
     if Path(homebrew_python).is_file():
         return homebrew_python
     return "python3"
+
+
+def venv_bin_dir(python_executable: str) -> Path | None:
+    """Return the interpreter's venv ``bin`` dir when it is a venv python."""
+    executable = Path(python_executable)
+    if executable.name not in {"python", "python3"}:
+        return None
+    bin_dir = executable.parent
+    try:
+        if (bin_dir.parent / "pyvenv.cfg").is_file():
+            return bin_dir
+    except OSError:
+        return None
+    return None
 
 
 def _resolve_symlink_target(python_executable: str) -> str:
@@ -241,12 +280,23 @@ def build_child_env(
     extra_env: Mapping[str, str] | None = None,
     base_env: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Build the Gate subprocess environment with the shim PATH first."""
+    """Build the Gate subprocess environment.
+
+    For an isolated Gate venv interpreter, prepend the venv ``bin`` directory
+    directly so ``shutil.which("python3")`` inside ``_isolated_python_argv``
+    resolves to the venv interpreter (preserving ``pyvenv.cfg`` identity).  A
+    /tmp symlink shim would hide that identity and fail the Gate bootstrap.
+    Non-venv interpreters keep the dependency-bearing /tmp shim.
+    """
     environment = dict(os.environ if base_env is None else base_env)
     if extra_env:
         environment.update({key: str(value) for key, value in extra_env.items()})
-    shim_path = ensure_python_shim(shim_dir, python_executable)
-    environment["PATH"] = str(shim_path) + os.pathsep + environment.get("PATH", "")
+    venv_bin = venv_bin_dir(python_executable)
+    if venv_bin is not None:
+        environment["PATH"] = str(venv_bin) + os.pathsep + environment.get("PATH", "")
+    else:
+        shim_path = ensure_python_shim(shim_dir, python_executable)
+        environment["PATH"] = str(shim_path) + os.pathsep + environment.get("PATH", "")
     # The legacy owner and its toolchain children honor these selectors.
     environment["PT_ACCEPTANCE_PYTHON"] = python_executable
     environment["PT_ARCHITECTURE_PYTHON"] = python_executable
@@ -736,7 +786,9 @@ class SubprocessGateRunner:
         self.gate_catalog = gate_catalog or {}
         self.clock = clock or (lambda: datetime.now(timezone.utc).timestamp())
 
-        self.python_executable = detect_python_executable(preferred=python_executable)
+        self.python_executable = detect_python_executable(
+            preferred=python_executable, root=self.root
+        )
         self.workspace_id = workspace_id_value or default_workspace_id(self.root)
         self.artifact_root = (
             Path(artifact_root)
