@@ -283,10 +283,73 @@ const outNodes = [...nodes.values()].map((n) => {
 });
 
 const byKind = outNodes.reduce((a, n) => ((a[n.kind] = (a[n.kind] ?? 0) + 1), a), {});
+
+// ---- Root campus + platform serves edges ----
+// One root ("city") makes the whole atlas reachable. Root->app/domain are
+// structural containment for navigation; they are NOT evidence of a real
+// reference, so orphan detection ignores them.
+const ROOT = 'campus:peers-touch';
+const rootNode = {
+  key: ROOT, id: 'peers-touch', kind: 'root',
+  name: { en: 'Peers-Touch', zh: 'Peers-Touch 产品园区' },
+  summary: {
+    en: 'Decentralized federated social network product line: platforms, domains, capabilities, features and the materials that compose them.',
+    zh: '去中心化联邦社交产品线：平台、领域、能力、特性及其组成物料。先看城市（平台/领域），再进小区（能力/特性），最后看房间陈设（Gate/需求/界面）。',
+  },
+};
+outNodes.unshift(rootNode);
+byKind.root = (byKind.root ?? 0) + 1;
+
+const nodeByKey = new Map(outNodes.map((n) => [n.key, n]));
+const edgeKey = (e) => `${e.from}|${e.type}|${e.to}`;
+const edgeSet2 = new Set(edges.map(edgeKey));
+const addEdge2 = (from, to, type) => {
+  if (!from || !to || from === to) return;
+  const k = `${from}|${type}|${to}`;
+  if (edgeSet2.has(k)) return;
+  edgeSet2.add(k);
+  edges.push({ from, to, type });
+};
+
+// Root structurally contains every platform app and product domain.
+for (const n of outNodes) {
+  if (n.kind === 'app' || n.kind === 'domain') addEdge2(ROOT, n.key, 'contains');
+}
+
+// Platform app serves a domain only when their declared platforms intersect
+// (evidence-backed, not guessed).
+const PLATFORM_ALIAS = { server: 'station' };
+const normPlatforms = (ps) => new Set((ps ?? []).map((p) => PLATFORM_ALIAS[p] ?? p));
+for (const app of outNodes.filter((n) => n.kind === 'app')) {
+  const ap = normPlatforms(app.platforms);
+  if (ap.size === 0) continue;
+  for (const dom of outNodes.filter((n) => n.kind === 'domain')) {
+    const dp = normPlatforms(dom.platforms);
+    if ([...ap].some((p) => dp.has(p))) addEdge2(app.key, dom.key, 'serves');
+  }
+}
+
+// Orphans = nodes with no REAL reference edge (root containment excluded).
+// Per the product rule, an unreferenced material is a candidate for removal
+// or missing ownership and must be visible, not silently hidden.
+const realDegree = new Map();
+for (const e of edges) {
+  const structuralRoot = e.from === ROOT && e.type === 'contains';
+  if (structuralRoot) continue;
+  realDegree.set(e.from, (realDegree.get(e.from) ?? 0) + 1);
+  realDegree.set(e.to, (realDegree.get(e.to) ?? 0) + 1);
+}
+const orphans = outNodes
+  .filter((n) => n.key !== ROOT && (realDegree.get(n.key) ?? 0) === 0)
+  .map((n) => n.key)
+  .sort();
+
 const graph = {
-  schemaVersion: '1.0',
+  schemaVersion: '1.1',
   generator: 'tooling/material-atlas/build-atlas-graph.mjs',
-  totals: { nodes: outNodes.length, edges: edges.length, byKind },
+  root: ROOT,
+  totals: { nodes: outNodes.length, edges: edges.length, orphans: orphans.length, byKind },
+  orphans,
   nodes: outNodes,
   edges,
 };

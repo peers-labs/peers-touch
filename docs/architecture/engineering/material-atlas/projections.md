@@ -159,3 +159,23 @@ point to non-public or redacted nodes rather than leaking them. Large kinds
 v1 and exposed individually only where meaningful. The recipe must remain
 deterministic and SSR-rendered; client interactivity enhances navigation and
 graph layout, not data availability.
+
+### 6.4 Graph-first exploration (city → neighborhood → room → furnishing)
+
+The default Atlas experience is a Neo4j/Bloom-style reference graph, not a
+flat list. A shared root (`campus:peers-touch`) is the city; platform apps and
+product domains are districts; capabilities/features are buildings/rooms;
+gates/requirements/surfaces/actions/modules are furnishings. The graph opens
+on the high-level root+apps+domains view and drills down on click/level
+control; the complete list remains a secondary view.
+
+- `root` structurally contains apps/domains for navigation; these root-contains
+  edges are excluded from real-reference degree.
+- `serves` edges connect a platform app to a domain only when declared
+  platforms intersect (evidence-backed).
+- `orphans[]` lists nodes with zero real reference edges. An unreferenced
+  material is surfaced as "confirm ownership or remove", never hidden; the
+  graph also reports connected components.
+- The graph payload is schema 1.1 (`root`, `orphans`, typed edges). Large
+  populations are aggregated and expanded on demand so the first screen is a
+  readable overview, never a 770-node hairball.
