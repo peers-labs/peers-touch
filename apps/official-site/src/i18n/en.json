@@ -207,6 +207,7 @@
         "feature": "Feature",
         "gate": "Gate",
         "requirement": "Requirement",
+        "journey": "Journey",
         "surface": "Surface",
         "action": "Action",
         "module": "Module"

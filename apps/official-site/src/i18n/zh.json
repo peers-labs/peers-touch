@@ -207,6 +207,7 @@
         "feature": "特性",
         "gate": "Gate",
         "requirement": "需求",
+        "journey": "验收旅程",
         "surface": "界面",
         "action": "操作",
         "module": "模块"

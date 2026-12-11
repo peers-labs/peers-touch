@@ -20,6 +20,31 @@ const en = readJson(resolve(siteData, 'product-atlas.en.json'));
 const gatesDoc = readJson(resolve(root, 'tooling/acceptance/gates.yaml'));
 const gates = gatesDoc.gates ?? gatesDoc;
 
+// Journey ids referenced by requirements are executable acceptance journeys.
+// Their authority is a real Gate implementation (<name>.py#method) registered in
+// gates.yaml; we never invent a runner. Collect the authoritative runner stems
+// once so a projected journey can be marked verified vs unresolved.
+function collectRunnerStems(value, acc = new Set()) {
+  if (typeof value === 'string') {
+    for (const match of value.matchAll(/([a-z0-9_]+)\.py(?:#|$)/g)) acc.add(match[1]);
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectRunnerStems(item, acc);
+  } else if (value && typeof value === 'object') {
+    for (const item of Object.values(value)) collectRunnerStems(item, acc);
+  }
+  return acc;
+}
+const authoritativeJourneyRunners = collectRunnerStems(gatesDoc);
+
+// Presentation labels only; identity stays the canonical journey id.
+const JOURNEY_DISPLAY = {
+  computer_use_journey: { en: 'Computer Use Journey', zh: '计算机操作旅程' },
+  mobile_agent_journey: { en: 'Mobile Agent Journey', zh: '移动智能体旅程' },
+  mobile_turns_native: { en: 'Mobile Turns Native', zh: '移动多轮原生旅程' },
+};
+const unresolvedJourneys = new Set();
+const projectedJourneys = new Set();
+
 const N = (kind, id) => `${kind}:${id}`;
 const nodes = new Map(); // composite key -> node
 const edges = [];
@@ -330,6 +355,28 @@ for (const key of ['chat', 'agent', 'mobile', 'channel']) {
         addEdge(rk, gk, 'verifiedBy');
       }
     }
+    for (const jid of r.links?.journeyIds ?? []) {
+      const jk = N('journey', jid);
+      const hasRunner = authoritativeJourneyRunners.has(jid);
+      if (!hasRunner) unresolvedJourneys.add(jid);
+      projectedJourneys.add(jid);
+      addNode(jk, 'journey', {
+        implementationStatus: hasRunner ? 'authoritative' : 'unresolved',
+      });
+      const display = JOURNEY_DISPLAY[jid] ?? { en: humanize(jid), zh: humanize(jid) };
+      remember(
+        jk,
+        display.en,
+        display.zh,
+        hasRunner
+          ? `Executable acceptance journey with a registered Gate runner (${jid}.py).`
+          : 'Referenced by requirements but no authoritative Gate runner is registered.',
+        hasRunner
+          ? `有权威 Gate 运行器（${jid}.py）的可执行验收旅程。`
+          : `被需求引用但未登记权威 Gate 运行器（${jid}.py）。`,
+      );
+      addEdge(rk, jk, 'verifiedBy');
+    }
   }
 }
 
@@ -344,7 +391,7 @@ const outNodes = [...nodes.values()].map((n) => {
   };
   const taxonomyClass = classOfKind(n.kind);
   if (taxonomyClass) out.taxonomyClass = taxonomyClass;
-  for (const field of ['platforms', 'releaseState', 'counts', 'tier', 'runtimeCell', 'priority', 'selector', 'domain', 'runtimeLayer']) {
+  for (const field of ['platforms', 'releaseState', 'counts', 'tier', 'runtimeCell', 'priority', 'selector', 'domain', 'runtimeLayer', 'implementationStatus']) {
     if (n[field] !== undefined && !(Array.isArray(n[field]) && n[field].length === 0)) out[field] = n[field];
   }
   return out;
@@ -440,8 +487,11 @@ const graph = {
   totals: {
     nodes: outNodes.length, edges: edges.length, orphans: orphans.length,
     byKind, byTaxonomyClass: classCounts,
+    projectedJourneys: projectedJourneys.size,
+    unresolvedJourneys: unresolvedJourneys.size,
   },
   orphans,
+  unresolvedJourneys: [...unresolvedJourneys].sort(),
   nodes: outNodes,
   edges,
 };

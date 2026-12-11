@@ -53,9 +53,9 @@
     }
   ],
   "totals": {
-    "nodes": 777,
-    "edges": 890,
-    "orphans": 74,
+    "nodes": 780,
+    "edges": 901,
+    "orphans": 70,
     "byKind": {
       "app": 5,
       "domain": 13,
@@ -66,6 +66,7 @@
       "action": 9,
       "module": 25,
       "requirement": 116,
+      "journey": 3,
       "root": 1,
       "taxonomyClass": 6
     },
@@ -73,8 +74,10 @@
       "structure": 30,
       "capability": 368,
       "verification": 256,
-      "intent": 116
-    }
+      "intent": 119
+    },
+    "projectedJourneys": 3,
+    "unresolvedJourneys": 0
   },
   "orphans": [
     "module:api-ownership",
@@ -139,19 +142,16 @@
     "requirement:requirement.chat.settings-backup-restore-roundtrip",
     "requirement:requirement.chat.station-stop-restart-retry-attestation",
     "requirement:requirement.mobile.android-ios-call-permission-runtime",
-    "requirement:requirement.mobile.artifact-version-byte-save-share",
     "requirement:requirement.mobile.background-kill-reopen-cursor-reconcile",
     "requirement:requirement.mobile.conversation-agent-rename-archive-delete-cas",
     "requirement:requirement.mobile.cross-device-agent-competition",
     "requirement:requirement.mobile.execution-record-controlled-view-no-shell",
-    "requirement:requirement.mobile.photo-camera-file-upload-model-read",
     "requirement:requirement.mobile.platform-capability-scope-acceptance",
     "requirement:requirement.mobile.pr2-fixed-regression-guardrails",
-    "requirement:requirement.mobile.queue-edit-order",
     "requirement:requirement.mobile.reminder-scheduled-task-lifecycle",
-    "requirement:requirement.mobile.skill-mcp-knowledge-memory-bindings",
-    "requirement:requirement.mobile.stop-current-stop-all-run-now"
+    "requirement:requirement.mobile.skill-mcp-knowledge-memory-bindings"
   ],
+  "unresolvedJourneys": [],
   "nodes": [
     {
       "key": "campus:peers-touch",
@@ -220,14 +220,14 @@
       "kind": "taxonomyClass",
       "classId": "intent",
       "order": 4,
-      "memberCount": 116,
+      "memberCount": 119,
       "name": {
         "en": "Intent & Decisions",
         "zh": "意图与决策"
       },
       "summary": {
-        "en": "116 materials in this role class",
-        "zh": "本类 116 个物料"
+        "en": "119 materials in this role class",
+        "zh": "本类 119 个物料"
       }
     },
     {
@@ -12684,6 +12684,21 @@
       "domain": "agent"
     },
     {
+      "key": "journey:computer_use_journey",
+      "id": "computer_use_journey",
+      "kind": "journey",
+      "name": {
+        "en": "Computer Use Journey",
+        "zh": "计算机操作旅程"
+      },
+      "summary": {
+        "en": "Executable acceptance journey with a registered Gate runner (computer_use_journey.py).",
+        "zh": "有权威 Gate 运行器（computer_use_journey.py）的可执行验收旅程。"
+      },
+      "taxonomyClass": "intent",
+      "implementationStatus": "authoritative"
+    },
+    {
       "key": "requirement:requirement.agent.computer-use-retry-readback",
       "id": "requirement.agent.computer-use-retry-readback",
       "kind": "requirement",
@@ -13138,6 +13153,21 @@
       "domain": "mobile"
     },
     {
+      "key": "journey:mobile_agent_journey",
+      "id": "mobile_agent_journey",
+      "kind": "journey",
+      "name": {
+        "en": "Mobile Agent Journey",
+        "zh": "移动智能体旅程"
+      },
+      "summary": {
+        "en": "Executable acceptance journey with a registered Gate runner (mobile_agent_journey.py).",
+        "zh": "有权威 Gate 运行器（mobile_agent_journey.py）的可执行验收旅程。"
+      },
+      "taxonomyClass": "intent",
+      "implementationStatus": "authoritative"
+    },
+    {
       "key": "requirement:requirement.mobile.four-entries-empty-topic-cancel-draft",
       "id": "requirement.mobile.four-entries-empty-topic-cancel-draft",
       "kind": "requirement",
@@ -13176,6 +13206,21 @@
       ],
       "priority": "P1",
       "domain": "mobile"
+    },
+    {
+      "key": "journey:mobile_turns_native",
+      "id": "mobile_turns_native",
+      "kind": "journey",
+      "name": {
+        "en": "Mobile Turns Native",
+        "zh": "移动多轮原生旅程"
+      },
+      "summary": {
+        "en": "Executable acceptance journey with a registered Gate runner (mobile_turns_native.py).",
+        "zh": "有权威 Gate 运行器（mobile_turns_native.py）的可执行验收旅程。"
+      },
+      "taxonomyClass": "intent",
+      "implementationStatus": "authoritative"
     },
     {
       "key": "requirement:requirement.mobile.queue-edit-order",
@@ -17774,8 +17819,18 @@
       "type": "verifiedBy"
     },
     {
+      "from": "requirement:requirement.agent.computer-use-stop-readback",
+      "to": "journey:computer_use_journey",
+      "type": "verifiedBy"
+    },
+    {
       "from": "requirement:requirement.agent.computer-use-retry-readback",
       "to": "gate:agent-v2-kernel-foundation-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.agent.computer-use-retry-readback",
+      "to": "journey:computer_use_journey",
       "type": "verifiedBy"
     },
     {
@@ -17791,6 +17846,11 @@
     {
       "from": "requirement:requirement.agent.computer-use-corpstable-native-l4",
       "to": "gate:agent-v2-home-command-center-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.agent.computer-use-corpstable-native-l4",
+      "to": "journey:computer_use_journey",
       "type": "verifiedBy"
     },
     {
@@ -17839,8 +17899,18 @@
       "type": "verifiedBy"
     },
     {
+      "from": "requirement:requirement.mobile.first-login-builtin-agent-account-isolation",
+      "to": "journey:mobile_agent_journey",
+      "type": "verifiedBy"
+    },
+    {
       "from": "requirement:requirement.mobile.four-entries-empty-topic-cancel-draft",
       "to": "gate:station-access-mobile-relay-native-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.mobile.four-entries-empty-topic-cancel-draft",
+      "to": "journey:mobile_agent_journey",
       "type": "verifiedBy"
     },
     {
@@ -17849,8 +17919,38 @@
       "type": "verifiedBy"
     },
     {
+      "from": "requirement:requirement.mobile.real-model-streaming-history-recovery",
+      "to": "journey:mobile_turns_native",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.mobile.queue-edit-order",
+      "to": "journey:mobile_turns_native",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.mobile.stop-current-stop-all-run-now",
+      "to": "journey:mobile_turns_native",
+      "type": "verifiedBy"
+    },
+    {
       "from": "requirement:requirement.mobile.turn-clarification-approval-dual-decision",
       "to": "gate:mobile-agent-turns-native-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.mobile.turn-clarification-approval-dual-decision",
+      "to": "journey:mobile_turns_native",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.mobile.photo-camera-file-upload-model-read",
+      "to": "journey:mobile_agent_journey",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.mobile.artifact-version-byte-save-share",
+      "to": "journey:mobile_agent_journey",
       "type": "verifiedBy"
     },
     {
