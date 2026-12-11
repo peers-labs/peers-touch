@@ -143,7 +143,8 @@
                 "desktop"
               ],
               "counts": {
-                "gates": 6
+                "gates": 6,
+                "requirements": 1
               },
               "gateIds": [
                 "chat-message-publishing-native-e2e",
@@ -217,7 +218,8 @@
                 "desktop"
               ],
               "counts": {
-                "gates": 4
+                "gates": 4,
+                "requirements": 4
               },
               "gateIds": [
                 "agent-workspace-order-native-e2e",
@@ -257,7 +259,8 @@
                 "desktop"
               ],
               "counts": {
-                "gates": 7
+                "gates": 7,
+                "requirements": 5
               },
               "gateIds": [
                 "chat-native-current-profile-two-client-e2e",
@@ -303,7 +306,8 @@
                 "web"
               ],
               "counts": {
-                "gates": 6
+                "gates": 6,
+                "requirements": 1
               },
               "gateIds": [
                 "chat-lifecycle-rich-voice-e2e",
@@ -341,7 +345,8 @@
                 "desktop"
               ],
               "counts": {
-                "gates": 3
+                "gates": 3,
+                "requirements": 1
               },
               "gateIds": [
                 "chat-lifecycle-live-voice-e2e",
@@ -378,7 +383,8 @@
                 "mobile"
               ],
               "counts": {
-                "gates": 3
+                "gates": 3,
+                "requirements": 1
               },
               "gateIds": [
                 "chat-lifecycle-group-live-e2e",
@@ -422,7 +428,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 8
+                "gates": 8,
+                "requirements": 5
               },
               "gateIds": [
                 "chat-lifecycle-direct-e2e",
@@ -445,7 +452,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 4
+                "gates": 4,
+                "requirements": 1
               },
               "gateIds": [
                 "chat-native-group-mls-e2e",
@@ -463,7 +471,8 @@
                 "desktop"
               ],
               "counts": {
-                "gates": 2
+                "gates": 2,
+                "requirements": 1
               },
               "gateIds": [
                 "chat-native-visible-static",
@@ -900,7 +909,8 @@
                 "desktop"
               ],
               "counts": {
-                "gates": 6
+                "gates": 6,
+                "requirements": 1
               },
               "gateIds": [
                 "chat-lifecycle-interactions-group-e2e",
@@ -940,7 +950,8 @@
                 "desktop"
               ],
               "counts": {
-                "gates": 5
+                "gates": 5,
+                "requirements": 1
               },
               "gateIds": [
                 "chat-native-typing-e2e",
@@ -1014,7 +1025,8 @@
             "desktop"
           ],
           "counts": {
-            "gates": 5
+            "gates": 5,
+            "requirements": 1
           },
           "gateIds": [
             "chat-native-mentions-e2e",
@@ -1097,7 +1109,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 29
+                "gates": 29,
+                "requirements": 5
               },
               "gateIds": [
                 "agent-browser-dock-input-native-development",
@@ -1141,7 +1154,7 @@
               ],
               "counts": {
                 "gates": 1,
-                "requirements": 2
+                "requirements": 3
               },
               "gateIds": [
                 "agent-computer-use-native-e2e"
@@ -1174,7 +1187,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 1
+                "gates": 1,
+                "requirements": 1
               },
               "gateIds": [
                 "agent-minimum-usable-chat-native-e2e"
@@ -1462,7 +1476,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 1
+                "gates": 1,
+                "requirements": 6
               },
               "gateIds": [
                 "agent-v2-kernel-foundation-e2e"
@@ -1495,7 +1510,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 1
+                "gates": 1,
+                "requirements": 1
               },
               "gateIds": [
                 "agent-v2-external-runtime-e2e"
@@ -1528,7 +1544,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 1
+                "gates": 1,
+                "requirements": 1
               },
               "gateIds": [
                 "agent-v2-home-command-center-e2e"
@@ -1610,7 +1627,8 @@
                 "desktop"
               ],
               "counts": {
-                "gates": 1
+                "gates": 1,
+                "requirements": 1
               },
               "gateIds": [
                 "agent-workspace-command-native-e2e"
@@ -2005,7 +2023,8 @@
                 "desktop"
               ],
               "counts": {
-                "gates": 1
+                "gates": 1,
+                "requirements": 1
               },
               "gateIds": [
                 "agent-marketplace-catalog-e2e"
@@ -2103,7 +2122,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 1
+                "gates": 1,
+                "requirements": 6
               },
               "gateIds": [
                 "agent-v2-kernel-foundation-e2e"
@@ -2269,7 +2289,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 2
+                "gates": 2,
+                "requirements": 1
               },
               "gateIds": [
                 "agent-message-actions-static",
@@ -2607,7 +2628,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 1
+                "gates": 1,
+                "requirements": 4
               },
               "gateIds": [
                 "mobile-agent-turns-native-e2e"
@@ -2879,7 +2901,8 @@
                 "mobile"
               ],
               "counts": {
-                "gates": 2
+                "gates": 2,
+                "requirements": 4
               },
               "gateIds": [
                 "mobile-simulator-chat-contacts-e2e",
@@ -2895,7 +2918,8 @@
                 "mobile"
               ],
               "counts": {
-                "gates": 5
+                "gates": 5,
+                "requirements": 4
               },
               "gateIds": [
                 "mobile-contract-static",
@@ -2914,7 +2938,8 @@
                 "mobile"
               ],
               "counts": {
-                "gates": 3
+                "gates": 3,
+                "requirements": 4
               },
               "gateIds": [
                 "mobile-contract-static",
@@ -2968,7 +2993,8 @@
                 "android"
               ],
               "counts": {
-                "gates": 4
+                "gates": 4,
+                "requirements": 1
               },
               "gateIds": [
                 "mobile-hard-cut-static",
@@ -3634,7 +3660,8 @@
                 "desktop"
               ],
               "counts": {
-                "gates": 24
+                "gates": 24,
+                "requirements": 24
               },
               "gateIds": [
                 "lark-01-e2e",
@@ -4513,7 +4540,8 @@
                 "station"
               ],
               "counts": {
-                "gates": 1
+                "gates": 1,
+                "requirements": 3
               },
               "gateIds": [
                 "station-access-mobile-relay-native-e2e"

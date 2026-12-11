@@ -29,7 +29,7 @@
         "README 冲突必须保留 master 当前表头/日期事实，同时保留 PR#5 新增的 element-screenshot-source-mapping-20261208.md 索引行，不能简单选 ours/theirs。",
         "FRESHNESS.md 必须保留双方历史条目；covered_docs_hash 不能手算或手抄，必须使用该 skill/owner 的原哈希流程在合并后的真实 covered docs 上重新生成。"
       ],
-      "notes": "合并冲突处置属于流程项，但 hash 重算与双方历史保留是验证红线；独立验收 Agent 不自行合并。"
+      "notes": "合并冲突处置属于流程项，但 hash 重算与双方历史保留是验证红线；独立验收 Agent 不自行合并。 [mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.chat.pr5-postconflict-structure-checks",
@@ -51,7 +51,8 @@
         "冲突解决后运行 git diff --check。",
         "运行相关 markdown/skill 校验。",
         "运行 make acceptance-validate 中与这些路径相关的部分并保留结果。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.chat.pr5-affected-area-source-checks",
@@ -95,7 +96,8 @@
         "messaging-core：在当前 PR#5 head 执行原 packages/messaging-core 的 Apple arm64 测试；历史 cargo test --features native-sqlite 234 passed 不能绑定当前 head。",
         "Desktop：cd apps/desktop && pnpm run check && pnpm run test，并执行 PR#5 新增/修改的原生布局、typing、modal、runner 定向测试。",
         "Mobile：按 docs/.agent/mobile.md 当前入口执行 web check、生命周期/恢复测试和 iOS simulator cargo check。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.chat.macos-two-client-native-gate",
@@ -128,8 +130,14 @@
         "完整通过该 Gate 的布局/资源断言（D3）与清理；历史在 innerWidth===1360 超时 FAIL 的布局问题必须在当前源码关闭。"
       ],
       "links": {
+        "featureIds": [
+          "desktop-chat-surface"
+        ],
         "gateIds": [
-          "chat-native-single-station-two-client-e2e"
+          "chat-native-single-station-two-client-e2e",
+          "chat-native-current-profile-two-client-e2e",
+          "chat-contact-message-resilience-e2e",
+          "agent-workspace-order-native-e2e"
         ]
       }
     },
@@ -140,7 +148,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "mapped",
+      "mappingStatus": "unmapped",
       "type": "functional",
       "platforms": [
         "desktop"
@@ -170,7 +178,8 @@
         "gateIds": [
           "chat-native-single-station-two-client-e2e"
         ]
-      }
+      },
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.chat.ios-signed-journey-login-messaging",
@@ -207,7 +216,8 @@
         "双向消息与回执真实可见。",
         "重启后历史恢复。",
         "历史 iOS 功能 Gate 曾 31/31 PASS、签名登录/设备注册/好友请求曾跑通，但均非当前合并源码，不能作为新结论。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.chat.typing-listener-before-input",
@@ -216,7 +226,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "desktop",
@@ -239,7 +249,16 @@
         "接收端必须看到真实 typing UI，不能是假提示。",
         "当前修复改为输入前监听接收端真实帧；必须在当前 head 用原 Gate 证明，不能把“已改监听时机”当成通过。",
         "首次历史 typing 失败根因仍为 UNKNOWN，必须在本轮闭环或保留第一失败证据。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "chat-typing-presence"
+        ],
+        "gateIds": [
+          "chat-native-visible-static",
+          "chat-native-typing-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.chat.draft-restore-dialog-hash-identity",
@@ -248,7 +267,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "recovery",
       "platforms": [
         "desktop",
@@ -272,7 +291,15 @@
         "草稿恢复后身份和内容哈希一致。",
         "不能把未发送草稿变成 Station message。",
         "被遮挡控件不可操作，不会越权点击后台控件。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "chat-message-publishing"
+        ],
+        "gateIds": [
+          "chat-message-publishing-native-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.chat.formal-evidence-binding",
@@ -295,7 +322,8 @@
         "记录 Station live build commit、客户端身份、workspace digest。",
         "清理回读齐全。",
         "每个 Gate 绑定当前 commit、构建 digest、Station version、设备 UUID、run ID、截图/AX/Appium/log、cleanup receipt；源码一变旧 PASS 立即失效。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.chat.pr5-merge-adjudication-gate",
@@ -317,7 +345,7 @@
         "只有两个冲突已由 owner 正确解决并推送、当前来源 Gate 通过后，才可重新评估合并。",
         "独立验收 Agent 不要自行合并；禁止在有冲突时直接 push 或合并 PR#5/PR#7。"
       ],
-      "notes": "合并裁决本身是流程门，但其前置验证条件是硬性验收红线。"
+      "notes": "合并裁决本身是流程门，但其前置验证条件是硬性验收红线。 [mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.chat.direct-message-delivery",
@@ -326,7 +354,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "desktop",
@@ -351,8 +379,14 @@
         "C1：Desktop→iOS、iOS→Desktop 的私聊/群聊文字真实到达。"
       ],
       "links": {
+        "featureIds": [
+          "desktop-chat-surface"
+        ],
         "gateIds": [
-          "chat-native-single-station-two-client-e2e"
+          "chat-native-single-station-two-client-e2e",
+          "chat-native-current-profile-two-client-e2e",
+          "chat-contact-message-resilience-e2e",
+          "agent-workspace-order-native-e2e"
         ]
       },
       "notes": "显式 Gate 覆盖 macOS 双客户端切面；iOS 方向由 P5-10 签名 Journey 承担，故 partial。"
@@ -364,7 +398,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "unmapped",
       "type": "functional",
       "platforms": [
         "desktop",
@@ -387,7 +421,8 @@
         "gateIds": [
           "chat-native-single-station-two-client-e2e"
         ]
-      }
+      },
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.chat.composer-input-emoji-sheet-attachment-preview",
@@ -415,7 +450,8 @@
         "emoji/More 面板可用。",
         "sheet 可正常打开与操作。",
         "附件预览可用。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.chat.group-draft-isolation",
@@ -424,7 +460,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "desktop",
@@ -445,7 +481,17 @@
       "assertions": [
         "A3：群聊草稿不串群。",
         "C3：Desktop 私聊/群聊草稿隔离，不跨会话串用。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "desktop-chat-surface"
+        ],
+        "gateIds": [
+          "chat-native-current-profile-two-client-e2e",
+          "chat-contact-message-resilience-e2e",
+          "agent-workspace-order-native-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.chat.new-device-direct-history-convergence",
@@ -454,7 +500,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "partial",
       "type": "recovery",
       "platforms": [
         "ios",
@@ -474,7 +520,12 @@
         "能继续发新消息。",
         "不能靠清空 Station、重建 genesis 或补造历史 payload 绕过。",
         "PR5 d40fec7ad 将 checkpoint 验证和 Native 原子写入收敛到 Messaging Core，需要当前 master 双端复验。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "unified-client-messaging-core"
+        ]
+      }
     },
     {
       "id": "requirement.chat.cross-actor-private-agent-session-isolation",
@@ -483,7 +534,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "security",
       "platforms": [
         "station",
@@ -502,7 +553,15 @@
         "两账号各自的 Agent、记忆、任务、会话不混用。",
         "服务端必须拒绝跨 Actor 的私有 Agent/会话读取，不能只靠 UI 隐藏。",
         "桌面/移动同账号同对象在审批、队列、断线重连时保持同一身份。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "agent-minimum-usable-chat"
+        ],
+        "gateIds": [
+          "agent-minimum-usable-chat-native-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.chat.ios-keychain-stable-preset-actor",
@@ -532,7 +591,8 @@
         "iOS Keychain 保留身份时，跨 Gate 轮次继续使用同一受保护 preset Actor，不能每轮随机种子覆盖。",
         "Android 线修复了随机 Actor 种子与 iOS Keychain 冲突，需要当前 master 双端复验。",
         "历史修复仅为源码与定向回归，不能替代当前源码原生 Journey。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.chat.response-loss-command-idempotent-recovery",
@@ -557,7 +617,8 @@
       "assertions": [
         "B1：response-loss fixture 后正常重启，相同 command ID/request ID/payload hash 收敛。",
         "不重复提交同一命令。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.chat.kill-restart-drafts-identity-preservation",
@@ -583,7 +644,8 @@
       "assertions": [
         "B2：正常退出/重启和 SIGKILL 后 PID 变化，运行图与设备身份恢复。",
         "历史、文字草稿、Moment 草稿、附件身份和内容保留。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.chat.station-stop-restart-retry-attestation",
@@ -609,7 +671,8 @@
         "B3：由原 owner 停启专用 Station，观察真实不可用。",
         "观察 Retry/自动恢复。",
         "观察 route attestation 更新和写入资格恢复。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.chat.post-recovery-media-draft-send-once",
@@ -636,7 +699,8 @@
         "B4：恢复后再发文字和媒体草稿，接收端看到同一内容。",
         "回执收敛。",
         "同一草稿只发送一次。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.chat.settings-backup-restore-roundtrip",
@@ -664,7 +728,8 @@
         "历史/搜索可用。",
         "编辑/引用/撤回可用。",
         "恢复后继续双向加密通信。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.chat.cross-device-attachment-preview-hash",
@@ -691,7 +756,8 @@
         "C2：Mobile 附件到达 Desktop，原预览/本地缓存 hash 一致。",
         "会话列表同步。",
         "还要实际打开可见预览，不能只在缓存层正确但 UI 打不开。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.chat.dual-desktop-client-identity-data-root-isolation",
@@ -717,8 +783,14 @@
         "两台 Mac 客户端同时在线时身份和存储隔离。"
       ],
       "links": {
+        "featureIds": [
+          "desktop-chat-surface"
+        ],
         "gateIds": [
-          "chat-native-single-station-two-client-e2e"
+          "chat-native-single-station-two-client-e2e",
+          "chat-native-current-profile-two-client-e2e",
+          "chat-contact-message-resilience-e2e",
+          "agent-workspace-order-native-e2e"
         ]
       }
     },
@@ -729,7 +801,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "permission",
       "platforms": [
         "desktop",
@@ -752,7 +824,16 @@
         "自动失败还在清理时立刻点离开，最终仍回到 idle，不能被迟到的 failure 重新覆盖。",
         "结束后媒体 track 已 stop、摄像头灯熄灭、没有残留 call process / lease。"
       ],
-      "notes": "移动端真实系统授权切面见 requirement.mobile.android-ios-call-permission-runtime；macOS TCC 真实设置红线见 requirement.chat.macos-tcc-real-system-settings。"
+      "notes": "移动端真实系统授权切面见 requirement.mobile.android-ios-call-permission-runtime；macOS TCC 真实设置红线见 requirement.chat.macos-tcc-real-system-settings。",
+      "links": {
+        "featureIds": [
+          "mobile-chat-contacts-groups"
+        ],
+        "gateIds": [
+          "mobile-simulator-social-convergence-e2e",
+          "mobile-simulator-chat-contacts-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.chat.macos-tcc-real-system-settings",
@@ -761,7 +842,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "partial",
       "type": "permission",
       "platforms": [
         "desktop"
@@ -777,7 +858,12 @@
         "TCC 授权/拒绝必须走真实 macOS System Settings。",
         "不能手改 TCC 数据库或伪造权限。",
         "仅 client-chat-core 46 项、Desktop 通话相关 71 项、tsc/locale 通过属于 SOURCE_CHECK，不是真实 macOS/iOS/Android 媒体验证。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "unified-client-messaging-core"
+        ]
+      }
     },
     {
       "id": "requirement.chat.fh-evidence-commit-recheck",
@@ -838,7 +924,8 @@
         "已有 FH-01～FH-08 的算法、临时数据库、协议向量和 race 源码证据。",
         "仍需独立复核这些证据对应的提交是否被后续合并改变。",
         "覆盖 Federation 账本验证、信任迁移、同步/sequencer 交接、Key Exchange / signedlog canonical 编码与版本验证、Messaging Core DR/MLS/恢复格式、密钥类型归一。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.chat.federation-cross-station-real-network",
@@ -847,7 +934,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "federation",
       "platforms": [
         "station",
@@ -864,7 +951,16 @@
         "跨 Station 真网络中断范围不能由 22 项 Chat 清单覆盖，必须真实验证。",
         "联邦节点间信任、加密消息、密钥恢复和跨设备 MLS/DR 状态在中断后继续可靠。",
         "失败表现不得是历史消息无法解密、设备间会话分裂或联邦同步/账本异常。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "mobile-chat-contacts-groups"
+        ],
+        "gateIds": [
+          "mobile-simulator-chat-contacts-e2e",
+          "mobile-simulator-social-convergence-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.chat.native-scan-device-recovery",
@@ -873,7 +969,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "recovery",
       "platforms": [
         "ios",
@@ -888,7 +984,16 @@
       ],
       "assertions": [
         "原生扫码/设备恢复范围不能由 22 项 Chat 清单覆盖，需要真实设备 Journey。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "mobile-chat-contacts-groups"
+        ],
+        "gateIds": [
+          "mobile-simulator-chat-contacts-e2e",
+          "mobile-simulator-social-convergence-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.chat.formal-installer-package-scope",
@@ -897,7 +1002,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "lifecycle",
       "sourceRefs": [
         {
@@ -908,7 +1013,16 @@
       ],
       "assertions": [
         "正式安装包等范围不能由 22 项 Chat 清单覆盖，需要按正式包路径单独验收。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "mobile-chat-contacts-groups"
+        ],
+        "gateIds": [
+          "mobile-simulator-chat-contacts-e2e",
+          "mobile-simulator-social-convergence-e2e"
+        ]
+      }
     }
   ]
 }

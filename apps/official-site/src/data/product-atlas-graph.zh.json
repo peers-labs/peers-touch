@@ -3,7 +3,7 @@
   "generator": "tooling/material-atlas/build-atlas-graph.mjs",
   "totals": {
     "nodes": 770,
-    "edges": 831,
+    "edges": 965,
     "byKind": {
       "app": 5,
       "domain": 13,
@@ -261,7 +261,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 6
+        "gates": 6,
+        "requirements": 1
       }
     },
     {
@@ -365,7 +366,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 4
+        "gates": 4,
+        "requirements": 4
       }
     },
     {
@@ -447,7 +449,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 7
+        "gates": 7,
+        "requirements": 5
       }
     },
     {
@@ -573,7 +576,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 6
+        "gates": 6,
+        "requirements": 1
       }
     },
     {
@@ -780,7 +784,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 3
+        "gates": 3,
+        "requirements": 1
       }
     },
     {
@@ -889,7 +894,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 3
+        "gates": 3,
+        "requirements": 1
       }
     },
     {
@@ -997,7 +1003,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 8
+        "gates": 8,
+        "requirements": 5
       }
     },
     {
@@ -1093,7 +1100,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 4
+        "gates": 4,
+        "requirements": 1
       }
     },
     {
@@ -1267,7 +1275,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 2
+        "gates": 2,
+        "requirements": 1
       }
     },
     {
@@ -2186,7 +2195,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 6
+        "gates": 6,
+        "requirements": 1
       }
     },
     {
@@ -2281,7 +2291,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 5
+        "gates": 5,
+        "requirements": 1
       }
     },
     {
@@ -2432,7 +2443,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 5
+        "gates": 5,
+        "requirements": 1
       }
     },
     {
@@ -2524,7 +2536,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 29
+        "gates": 29,
+        "requirements": 5
       }
     },
     {
@@ -2978,7 +2991,7 @@
       "releaseState": "active",
       "counts": {
         "gates": 1,
-        "requirements": 2
+        "requirements": 3
       }
     },
     {
@@ -3059,7 +3072,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 1
+        "gates": 1,
+        "requirements": 1
       }
     },
     {
@@ -3651,7 +3665,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 1
+        "gates": 1,
+        "requirements": 6
       }
     },
     {
@@ -3730,7 +3745,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 1
+        "gates": 1,
+        "requirements": 1
       }
     },
     {
@@ -3809,7 +3825,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 1
+        "gates": 1,
+        "requirements": 1
       }
     },
     {
@@ -3989,7 +4006,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 1
+        "gates": 1,
+        "requirements": 1
       }
     },
     {
@@ -4676,7 +4694,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 1
+        "gates": 1,
+        "requirements": 1
       }
     },
     {
@@ -4890,7 +4909,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 1
+        "gates": 1,
+        "requirements": 6
       }
     },
     {
@@ -5140,7 +5160,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 2
+        "gates": 2,
+        "requirements": 1
       }
     },
     {
@@ -5831,7 +5852,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 1
+        "gates": 1,
+        "requirements": 4
       }
     },
     {
@@ -6353,7 +6375,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 2
+        "gates": 2,
+        "requirements": 4
       }
     },
     {
@@ -6403,7 +6426,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 5
+        "gates": 5,
+        "requirements": 4
       }
     },
     {
@@ -6468,7 +6492,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 3
+        "gates": 3,
+        "requirements": 4
       }
     },
     {
@@ -6538,7 +6563,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 4
+        "gates": 4,
+        "requirements": 1
       }
     },
     {
@@ -7683,7 +7709,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 24
+        "gates": 24,
+        "requirements": 24
       }
     },
     {
@@ -9521,7 +9548,8 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 1
+        "gates": 1,
+        "requirements": 3
       }
     },
     {
@@ -16440,6 +16468,21 @@
       "type": "verifiedBy"
     },
     {
+      "from": "requirement:requirement.chat.macos-two-client-native-gate",
+      "to": "gate:chat-native-current-profile-two-client-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.macos-two-client-native-gate",
+      "to": "gate:chat-contact-message-resilience-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.macos-two-client-native-gate",
+      "to": "gate:agent-workspace-order-native-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:chat",
       "to": "requirement:requirement.chat.macos-gate-assertion-completeness",
       "type": "contains"
@@ -16460,9 +16503,24 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.chat.typing-listener-before-input",
+      "to": "gate:chat-native-visible-static",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.typing-listener-before-input",
+      "to": "gate:chat-native-typing-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:chat",
       "to": "requirement:requirement.chat.draft-restore-dialog-hash-identity",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.chat.draft-restore-dialog-hash-identity",
+      "to": "gate:chat-message-publishing-native-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:chat",
@@ -16482,6 +16540,21 @@
     {
       "from": "requirement:requirement.chat.direct-message-delivery",
       "to": "gate:chat-native-single-station-two-client-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.direct-message-delivery",
+      "to": "gate:chat-native-current-profile-two-client-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.direct-message-delivery",
+      "to": "gate:chat-contact-message-resilience-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.direct-message-delivery",
+      "to": "gate:agent-workspace-order-native-e2e",
       "type": "verifiedBy"
     },
     {
@@ -16505,6 +16578,21 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.chat.group-draft-isolation",
+      "to": "gate:chat-native-current-profile-two-client-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.group-draft-isolation",
+      "to": "gate:chat-contact-message-resilience-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.group-draft-isolation",
+      "to": "gate:agent-workspace-order-native-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:chat",
       "to": "requirement:requirement.chat.new-device-direct-history-convergence",
       "type": "contains"
@@ -16513,6 +16601,11 @@
       "from": "domain:chat",
       "to": "requirement:requirement.chat.cross-actor-private-agent-session-isolation",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.chat.cross-actor-private-agent-session-isolation",
+      "to": "gate:agent-minimum-usable-chat-native-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:chat",
@@ -16560,9 +16653,34 @@
       "type": "verifiedBy"
     },
     {
+      "from": "requirement:requirement.chat.dual-desktop-client-identity-data-root-isolation",
+      "to": "gate:chat-native-current-profile-two-client-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.dual-desktop-client-identity-data-root-isolation",
+      "to": "gate:chat-contact-message-resilience-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.dual-desktop-client-identity-data-root-isolation",
+      "to": "gate:agent-workspace-order-native-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:chat",
       "to": "requirement:requirement.chat.call-permission-copy-order-and-failure-card",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.chat.call-permission-copy-order-and-failure-card",
+      "to": "gate:mobile-simulator-social-convergence-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.call-permission-copy-order-and-failure-card",
+      "to": "gate:mobile-simulator-chat-contacts-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:chat",
@@ -16580,14 +16698,44 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.chat.federation-cross-station-real-network",
+      "to": "gate:mobile-simulator-chat-contacts-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.federation-cross-station-real-network",
+      "to": "gate:mobile-simulator-social-convergence-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:chat",
       "to": "requirement:requirement.chat.native-scan-device-recovery",
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.chat.native-scan-device-recovery",
+      "to": "gate:mobile-simulator-chat-contacts-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.native-scan-device-recovery",
+      "to": "gate:mobile-simulator-social-convergence-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:chat",
       "to": "requirement:requirement.chat.formal-installer-package-scope",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.chat.formal-installer-package-scope",
+      "to": "gate:mobile-simulator-chat-contacts-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.chat.formal-installer-package-scope",
+      "to": "gate:mobile-simulator-social-convergence-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:agent",
@@ -16608,6 +16756,11 @@
       "from": "domain:agent",
       "to": "requirement:requirement.agent.prototype-admission-boundary",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.agent.prototype-admission-boundary",
+      "to": "gate:agent-computer-use-native-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:agent",
@@ -16650,6 +16803,16 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.agent.bcg02-worker-confirmed-return",
+      "to": "gate:agent-revision-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.agent.bcg02-worker-confirmed-return",
+      "to": "gate:agent-message-actions-static",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:agent",
       "to": "requirement:requirement.agent.bcg02-regression-tests-preserve-controls",
       "type": "contains"
@@ -16670,14 +16833,29 @@
       "type": "verifiedBy"
     },
     {
+      "from": "requirement:requirement.agent.computer-use-stop-readback",
+      "to": "gate:agent-v2-kernel-foundation-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:agent",
       "to": "requirement:requirement.agent.computer-use-retry-readback",
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.agent.computer-use-retry-readback",
+      "to": "gate:agent-v2-kernel-foundation-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:agent",
       "to": "requirement:requirement.agent.station-turn-cancellation-replay",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.agent.station-turn-cancellation-replay",
+      "to": "gate:agent-v2-kernel-foundation-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:agent",
@@ -16687,6 +16865,11 @@
     {
       "from": "requirement:requirement.agent.computer-use-corpstable-native-l4",
       "to": "gate:agent-computer-use-native-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.agent.computer-use-corpstable-native-l4",
+      "to": "gate:agent-v2-home-command-center-e2e",
       "type": "verifiedBy"
     },
     {
@@ -16735,6 +16918,11 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.agent.g3-turn-attribution-mount-adjudication",
+      "to": "gate:agent-v2-kernel-foundation-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:agent",
       "to": "requirement:requirement.agent.g3-targeted-evidence-not-full",
       "type": "contains"
@@ -16750,6 +16938,11 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.agent.desktop-files-projection-workspace-fs",
+      "to": "gate:agent-workspace-command-native-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:agent",
       "to": "requirement:requirement.agent.desktop-artifact-preview-dialog",
       "type": "contains"
@@ -16760,9 +16953,19 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.agent.desktop-thinking-stream-terminal-cleanup",
+      "to": "gate:agent-v2-kernel-foundation-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:agent",
       "to": "requirement:requirement.agent.desktop-turn-process-timeline",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.agent.desktop-turn-process-timeline",
+      "to": "gate:agent-v2-kernel-foundation-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:agent",
@@ -16775,9 +16978,19 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.agent.desktop-full-frontend-gates",
+      "to": "gate:agent-marketplace-catalog-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:agent",
       "to": "requirement:requirement.agent.desktop-real-machine-reverify",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.agent.desktop-real-machine-reverify",
+      "to": "gate:agent-v2-external-runtime-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:agent",
@@ -16787,6 +17000,11 @@
     {
       "from": "requirement:requirement.agent.desktop-native-turn-e2e-fifo-stop-lineage",
       "to": "gate:agent-native-turn-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.agent.desktop-native-turn-e2e-fifo-stop-lineage",
+      "to": "gate:mobile-agent-turns-native-e2e",
       "type": "verifiedBy"
     },
     {
@@ -16800,14 +17018,29 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.mobile.first-login-builtin-agent-account-isolation",
+      "to": "gate:station-access-mobile-relay-native-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:mobile",
       "to": "requirement:requirement.mobile.four-entries-empty-topic-cancel-draft",
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.mobile.four-entries-empty-topic-cancel-draft",
+      "to": "gate:station-access-mobile-relay-native-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:mobile",
       "to": "requirement:requirement.mobile.real-model-streaming-history-recovery",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.mobile.real-model-streaming-history-recovery",
+      "to": "gate:station-access-mobile-relay-native-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:mobile",
@@ -16823,6 +17056,11 @@
       "from": "domain:mobile",
       "to": "requirement:requirement.mobile.turn-clarification-approval-dual-decision",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.mobile.turn-clarification-approval-dual-decision",
+      "to": "gate:mobile-agent-turns-native-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:mobile",
@@ -16850,6 +17088,11 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.mobile.global-search-pin-reorder-persistence",
+      "to": "gate:mobile-agent-turns-native-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:mobile",
       "to": "requirement:requirement.mobile.skill-mcp-knowledge-memory-bindings",
       "type": "contains"
@@ -16875,9 +17118,29 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.mobile.ux-layout-a11y-i18n",
+      "to": "gate:mobile-simulator-whole-product-usability-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.mobile.ux-layout-a11y-i18n",
+      "to": "gate:mobile-simulator-platform-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.mobile.ux-layout-a11y-i18n",
+      "to": "gate:mobile-ios-simulator-layout-accessibility-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:mobile",
       "to": "requirement:requirement.mobile.account-isolation-callback-revocation",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.mobile.account-isolation-callback-revocation",
+      "to": "gate:mobile-agent-turns-native-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:mobile",
@@ -16910,9 +17173,74 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-j01-j02-once-delivery-redelivery-restart",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j01-j02-once-delivery-redelivery-restart",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j01-j02-once-delivery-redelivery-restart",
+      "to": "gate:lark-19-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j01-j02-once-delivery-redelivery-restart",
+      "to": "gate:lark-01-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j01-j02-once-delivery-redelivery-restart",
+      "to": "gate:lark-02-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
+      "to": "gate:lark-08-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
+      "to": "gate:lark-03-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
+      "to": "gate:lark-04-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
+      "to": "gate:lark-05-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
+      "to": "gate:lark-06-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
+      "to": "gate:lark-07-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:channel",
@@ -16925,9 +17253,39 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-jauth-four-combo-secret-assertion",
+      "to": "gate:lark-07-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-four-combo-secret-assertion",
+      "to": "gate:lark-04-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-four-combo-secret-assertion",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-jauth-runtime-failure-recovery",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-runtime-failure-recovery",
+      "to": "gate:lark-07-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-runtime-failure-recovery",
+      "to": "gate:lark-04-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-runtime-failure-recovery",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:channel",
@@ -16935,9 +17293,39 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-jauth-ui-geometry-480-panel",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-ui-geometry-480-panel",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-ui-geometry-480-panel",
+      "to": "gate:lark-19-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-jauth-detail-replace-retry-job",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-detail-replace-retry-job",
+      "to": "gate:lark-07-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-detail-replace-retry-job",
+      "to": "gate:lark-04-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-detail-replace-retry-job",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:channel",
@@ -16945,14 +17333,59 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-jauth-migration-credential-rpc",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-migration-credential-rpc",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-jauth-migration-credential-rpc",
+      "to": "gate:lark-19-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-account-recovery-encrypted-revalidation",
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-account-recovery-encrypted-revalidation",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-account-recovery-encrypted-revalidation",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-account-recovery-encrypted-revalidation",
+      "to": "gate:lark-19-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-avatar-brand-upload-lifecycle",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-avatar-brand-upload-lifecycle",
+      "to": "gate:lark-16-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-avatar-brand-upload-lifecycle",
+      "to": "gate:lark-14-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-avatar-brand-upload-lifecycle",
+      "to": "gate:lark-05-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:channel",
@@ -16965,9 +17398,39 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-j08-agent-preference-readback",
+      "to": "gate:lark-08-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j08-agent-preference-readback",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j08-agent-preference-readback",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-j08m-multi-connection-isolation",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j08m-multi-connection-isolation",
+      "to": "gate:lark-08-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j08m-multi-connection-isolation",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j08m-multi-connection-isolation",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:channel",
@@ -16975,9 +17438,39 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-j09-screenshot-fact-model-read",
+      "to": "gate:lark-09-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j09-screenshot-fact-model-read",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j09-screenshot-fact-model-read",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-j10-file-post-quote-forward",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j10-file-post-quote-forward",
+      "to": "gate:lark-10-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j10-file-post-quote-forward",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j10-file-post-quote-forward",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:channel",
@@ -16985,9 +17478,64 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-j11-j12-streaming-card-terminal",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j11-j12-streaming-card-terminal",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j11-j12-streaming-card-terminal",
+      "to": "gate:lark-19-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j11-j12-streaming-card-terminal",
+      "to": "gate:lark-11-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j11-j12-streaming-card-terminal",
+      "to": "gate:lark-12-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-j13-j15-group-scope-isolation",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j13-j15-group-scope-isolation",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j13-j15-group-scope-isolation",
+      "to": "gate:lark-08-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j13-j15-group-scope-isolation",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j13-j15-group-scope-isolation",
+      "to": "gate:lark-13-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j13-j15-group-scope-isolation",
+      "to": "gate:lark-14-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j13-j15-group-scope-isolation",
+      "to": "gate:lark-15-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:channel",
@@ -16995,9 +17543,39 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-j16-oauth-revocation-failclosed",
+      "to": "gate:lark-16-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j16-oauth-revocation-failclosed",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j16-oauth-revocation-failclosed",
+      "to": "gate:lark-14-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-j17-doc-contacts-read-permission",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j17-doc-contacts-read-permission",
+      "to": "gate:lark-17-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j17-doc-contacts-read-permission",
+      "to": "gate:lark-18c-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j17-doc-contacts-read-permission",
+      "to": "gate:lark-09-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:channel",
@@ -17005,9 +17583,49 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-j18a-doc-create-edit-approval",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j18a-doc-create-edit-approval",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j18a-doc-create-edit-approval",
+      "to": "gate:lark-19-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j18a-doc-create-edit-approval",
+      "to": "gate:lark-18a-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-j18b-drive-write-move",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j18b-drive-write-move",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j18b-drive-write-move",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j18b-drive-write-move",
+      "to": "gate:lark-19-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j18b-drive-write-move",
+      "to": "gate:lark-18b-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:channel",
@@ -17015,9 +17633,44 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-j18c-tool-action-reference-split",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j18c-tool-action-reference-split",
+      "to": "gate:lark-18c-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j18c-tool-action-reference-split",
+      "to": "gate:lark-16-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-j19-automation-lifecycle",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j19-automation-lifecycle",
+      "to": "gate:lark-08-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j19-automation-lifecycle",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j19-automation-lifecycle",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j19-automation-lifecycle",
+      "to": "gate:lark-19-e2e",
+      "type": "verifiedBy"
     },
     {
       "from": "domain:channel",
@@ -17025,14 +17678,59 @@
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-j20-step-delivery-redacted-export",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j20-step-delivery-redacted-export",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-j20-step-delivery-redacted-export",
+      "to": "gate:lark-19-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-source-resource-suite-binding",
       "type": "contains"
     },
     {
+      "from": "requirement:requirement.channel.lark-source-resource-suite-binding",
+      "to": "gate:lark-18c-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-source-resource-suite-binding",
+      "to": "gate:lark-05-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-source-resource-suite-binding",
+      "to": "gate:lark-01-e2e",
+      "type": "verifiedBy"
+    },
+    {
       "from": "domain:channel",
       "to": "requirement:requirement.channel.lark-ui-prototype-matrix",
       "type": "contains"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-ui-prototype-matrix",
+      "to": "gate:lark-channel-source",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-ui-prototype-matrix",
+      "to": "gate:lark-16-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "requirement:requirement.channel.lark-ui-prototype-matrix",
+      "to": "gate:lark-20-e2e",
+      "type": "verifiedBy"
     }
   ]
 }

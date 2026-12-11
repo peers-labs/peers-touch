@@ -28,7 +28,8 @@
         "切换账号后之前的选择失效。",
         "检查具体应用认证能力。",
         "普通用户界面不收集 PSM、TSP 区域或运行环境参数。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.channel.lark-service-identity-deployment-proof",
@@ -55,7 +56,8 @@
         "登录成功不能代证服务身份已经部署或 App ID 绑定审批已经完成。",
         "已有 App ID／Secret 的直接连接保持可用。",
         "这部分修订仍为 UNPROVEN。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.channel.lark-j01-j02-once-delivery-redelivery-restart",
@@ -64,7 +66,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "reliability",
       "platforms": [
         "station"
@@ -85,7 +87,19 @@
         "并发重投与进程重启时，接收者只获得一次同任务结果。",
         "人为制造投递故障后只重试已有结果。",
         "模型与副作用执行数不增长。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-20-e2e",
+          "lark-19-e2e",
+          "lark-01-e2e",
+          "lark-02-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j03-j07-onboarding-dialog-recovery",
@@ -94,7 +108,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "desktop",
@@ -133,7 +147,22 @@
         "取消、过期、失败和外部平台审批均可恢复。",
         "不要求配置头像或消息使用方式。",
         "失败后不得新增第二应用、覆盖当前连接或丢失合法凭据。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-08-e2e",
+          "lark-20-e2e",
+          "lark-03-e2e",
+          "lark-04-e2e",
+          "lark-05-e2e",
+          "lark-06-e2e",
+          "lark-07-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-selfbuilt-validation-replacement-intl",
@@ -164,7 +193,8 @@
         "自带应用先校验身份、消息、事件和权限，修复后由用户确认替换。",
         "国际版独立验证，使用自己的账号和区域 API/WS。",
         "不能用飞书测试代证国际版。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.channel.lark-jauth-four-combo-secret-assertion",
@@ -173,7 +203,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "partial",
       "type": "security",
       "platforms": [
         "station",
@@ -191,7 +221,17 @@
         "Secret 不进入客户端持久化或日志。",
         "Assertion 不要求输入 Secret 或短期 token。",
         "四种组合的真实生产接入均仍 UNPROVEN，原型状态测试与模拟操作只作交互证据。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-07-e2e",
+          "lark-04-e2e",
+          "lark-channel-source"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-jauth-runtime-failure-recovery",
@@ -200,7 +240,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "partial",
       "type": "reliability",
       "platforms": [
         "station",
@@ -217,7 +257,17 @@
         "运行身份缺失、TSP 未绑定、权限不足、身份过期与服务重启分别验证恢复。",
         "失败保留 App ID。",
         "重试不重复创建应用、不静默切换认证。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-07-e2e",
+          "lark-04-e2e",
+          "lark-channel-source"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-jauth-ui-geometry-480-panel",
@@ -226,7 +276,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "partial",
       "type": "ux-layout",
       "platforms": [
         "desktop"
@@ -245,7 +295,17 @@
         "登录、账号读取、应用来源、认证方式、进度、失败和完成共用受公共视口上限约束的 480×480px 母面板，不因阶段推进改变尺寸。",
         "二维码辅助卡片在宽窗口与母面板顶底对齐；窄窗口覆盖同一边界并可返回原表单。",
         "账号读取失败时，后续应用选择、创建和权限步骤必须仍为未执行。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-20-e2e",
+          "lark-19-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-jauth-detail-replace-retry-job",
@@ -254,7 +314,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "partial",
       "type": "functional",
       "platforms": [
         "desktop",
@@ -272,7 +332,17 @@
         "改动任何认证字段后不得复用旧检查结果。",
         "等待管理员审批时停止轮询，显式重试仍使用原 job ID 与 App ID。",
         "并发保存只能提交一次，保存失败保留本轮输入。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-07-e2e",
+          "lark-04-e2e",
+          "lark-channel-source"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-jauth-migration-credential-rpc",
@@ -281,7 +351,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "partial",
       "type": "security",
       "platforms": [
         "station"
@@ -298,7 +368,17 @@
         "Station 的凭据 RPC 仅返回 Secret 或身份引用，不得返回断言或代理 token。",
         "公开 Secret 插件与可选 TSP 插件分别构建；公开版本不要求 PSM 或私有 SDK。",
         "本地 SDK 和进程测试只证明实现边界，实际 TSP 取证仍须真实服务身份。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-20-e2e",
+          "lark-19-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-account-recovery-encrypted-revalidation",
@@ -307,7 +387,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "security",
       "platforms": [
         "station",
@@ -327,7 +407,17 @@
         "切换账号删除保存值。",
         "关闭应用任务不清除有效登录。",
         "重新读取账号须按企业域名修正任务平台与默认消息 API，同时保持真实管理后台 Cookie 和 CSRF 来源。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-20-e2e",
+          "lark-19-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-avatar-brand-upload-lifecycle",
@@ -336,7 +426,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "desktop",
@@ -352,7 +442,17 @@
       "assertions": [
         "头像须区分账号、Bot 与平台品牌。",
         "新建上传、非法输入保留、已有应用只读、任务重试与重启、替换失败保留和成功刷新分别检查。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-16-e2e",
+          "lark-14-e2e",
+          "lark-05-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-hosted-version-publish-approval",
@@ -380,7 +480,8 @@
         "独立管理员审批本次版本后重试，同一 job、App ID 与版本 ID 进入就绪，配置写入、创建版本和提交次数均不增加。",
         "Station 重启后也沿用该版本。",
         "其他版本在线不能代证本次审批；版本丢失或仍为草稿时禁止另建；保存版本身份失败时禁止提交。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.channel.lark-j08-agent-preference-readback",
@@ -389,7 +490,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "desktop",
@@ -406,7 +507,17 @@
         "当前 Agent 与会话级 Agent 偏好分别验证。",
         "创建、编辑、暂停、恢复、删除、刷新和重启后读取一致。",
         "缺模型或运行时的 Agent 不能显示可执行。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-08-e2e",
+          "lark-channel-source",
+          "lark-20-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j08m-multi-connection-isolation",
@@ -415,7 +526,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "desktop",
@@ -433,7 +544,17 @@
         "分别在两个连接中设置 Agent、会话偏好、自动化、个人授权和测试投递。",
         "切换与异步完成后不得串写。",
         "扫码与已有应用新增都必须追加，替换只影响当前连接。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-08-e2e",
+          "lark-channel-source",
+          "lark-20-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j09-screenshot-fact-model-read",
@@ -442,7 +563,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "station"
@@ -458,7 +579,17 @@
         "发送包含具体事实的真实截图，模型回答该事实。",
         "核对下载、附件准入、模型消费和接收者内容。",
         "仅包含 image key、空附件或资源编号判失败。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-09-e2e",
+          "lark-channel-source",
+          "lark-20-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j10-file-post-quote-forward",
@@ -467,7 +598,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "media",
       "platforms": [
         "station"
@@ -484,7 +615,17 @@
         "文件解析保留来源，生成文档/图片/文件可由接收者打开检查。",
         "未知类型如实提示限制。",
         "支持类型逐项登记，不推断音频、视频或贴纸能力。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-10-e2e",
+          "lark-channel-source",
+          "lark-20-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j11-j12-streaming-card-terminal",
@@ -493,7 +634,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "reliability",
       "platforms": [
         "station",
@@ -516,7 +657,19 @@
         "覆盖用户询问、批准、拒绝、取消、重试、反馈、重复点击、过期和撤权。",
         "旧更新不能覆盖终态。",
         "重复操作不能重复工具执行。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-20-e2e",
+          "lark-19-e2e",
+          "lark-11-e2e",
+          "lark-12-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j13-j15-group-scope-isolation",
@@ -525,7 +678,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "security",
       "platforms": [
         "station"
@@ -552,7 +705,20 @@
         "这些是自然消息场景，不需要在 Settings 选择“使用方式”。",
         "两个群、两个话题、两个用户分别放入独有事实，回答不能跨范围泄漏。",
         "成员身份、个人资料权限、成员移出、回补权限失效与恢复逐风险取证。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-08-e2e",
+          "lark-20-e2e",
+          "lark-13-e2e",
+          "lark-14-e2e",
+          "lark-15-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j16-oauth-revocation-failclosed",
@@ -561,7 +727,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "security",
       "platforms": [
         "station",
@@ -580,7 +746,17 @@
         "Bot token 不代替用户 token；旧卡片和工具动作在撤权后失败关闭。",
         "当前 Client Assertion 绑定的个人授权入口尚不支持；检查应观察明确拒绝且原状态未变。",
         "不能把机器人 API／长连接的通过当作个人 OAuth 通过。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-16-e2e",
+          "lark-channel-source",
+          "lark-14-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j17-doc-contacts-read-permission",
@@ -589,7 +765,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "security",
       "platforms": [
         "station"
@@ -604,7 +780,17 @@
       "assertions": [
         "文档 / wiki / 云盘 / 联系人读取和预览。",
         "用户 A 能读、B 无权的同一资料必须产生不同的真实结果。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-17-e2e",
+          "lark-18c-e2e",
+          "lark-09-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j18a-doc-create-edit-approval",
@@ -613,7 +799,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "station"
@@ -627,7 +813,18 @@
       ],
       "assertions": [
         "文档创建/编辑含预览、批准、拒绝和产物读回。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-20-e2e",
+          "lark-19-e2e",
+          "lark-18a-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j18b-drive-write-move",
@@ -636,7 +833,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "station"
@@ -650,7 +847,18 @@
       ],
       "assertions": [
         "云盘写入/移动等动作含实际目标、副作用与可打开结果。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-20-e2e",
+          "lark-19-e2e",
+          "lark-18b-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j18c-tool-action-reference-split",
@@ -659,7 +867,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "station"
@@ -674,7 +882,17 @@
       "assertions": [
         "按完整参考工具清单继续拆分；每种动作具来源、分发、scope、请求人身份、副作用、执行链和独立接收者断言。",
         "CLI 支持的命令族、OAuth scope 和可完成的用户动作不能混为同一清单。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-18c-e2e",
+          "lark-16-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j19-automation-lifecycle",
@@ -683,7 +901,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "lifecycle",
       "platforms": [
         "station",
@@ -700,7 +918,18 @@
         "每个自动化保存触发条件、动作、Agent、接收方和最近投递结果。",
         "创建、编辑、试运行、暂停、恢复、删除、实际事件、文档评论、定时、主动通知、过窗、故障与取消在同一生命周期验证。",
         "撤权后依赖个人资料的自动化暂停。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-08-e2e",
+          "lark-channel-source",
+          "lark-20-e2e",
+          "lark-19-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-j20-step-delivery-redacted-export",
@@ -709,7 +938,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "security",
       "platforms": [
         "station"
@@ -725,7 +954,17 @@
         "步骤、事件、投递、插件恢复与脱敏导出。",
         "消费者切换后没有第二实现路径。",
         "秘密不能出现在证据和 UI。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-20-e2e",
+          "lark-19-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-source-resource-suite-binding",
@@ -734,7 +973,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "lifecycle",
       "platforms": [
         "station",
@@ -753,7 +992,17 @@
         "缺少资源只阻塞相关 Journey，不填假 PASS。",
         "Suite scope 复用构建、服务、账户和登录；场景只 attach 和操作自身数据。",
         "部署和共享资源操作须使用已授权 profile，不能临时启动另一个 Station。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-18c-e2e",
+          "lark-05-e2e",
+          "lark-01-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.channel.lark-ui-prototype-matrix",
@@ -762,7 +1011,7 @@
       "priority": "P3",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "ux-layout",
       "platforms": [
         "desktop"
@@ -782,7 +1031,17 @@
         "连接级操作验证新增、默认、暂停、恢复、删除默认后的提升、打开会话和活动诊断。",
         "截图由实际渲染取得并打开检查；普通模式不要求插件路径、API Key 或执行器配置。",
         "i18n、生产多连接运行时和工作扩展未覆盖状态保持明确记录，不能由一幅截图代证。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "lark-channel-production-contract"
+        ],
+        "gateIds": [
+          "lark-channel-source",
+          "lark-16-e2e",
+          "lark-20-e2e"
+        ]
+      }
     }
   ]
 }
