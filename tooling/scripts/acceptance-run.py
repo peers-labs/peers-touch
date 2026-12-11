@@ -88,6 +88,7 @@ from tooling.acceptance.core.e2e_preflight import (
     PREFLIGHT_ENV, prepare_e2e, preflight_binding, require_ready,
     revalidate_preflight, validate_e2e_definition,
 )
+from tooling.acceptance.core.readiness import evaluate_readiness_many
 from tooling.acceptance.core.execution_identity import (
     gate_execution_identity as input_execution_identity, inherited_gate_environment,
     InputIdentityCleanupFailed, InputIdentityError, InputIdentityProbeFailed,
@@ -611,6 +612,104 @@ def parse_runtime_cell_bindings(values: list[str]) -> dict[str, str]:
             )
         bindings[gate_id] = cell_id
     return bindings
+
+
+def build_readiness_contexts(
+    gates: list[dict[str, Any]],
+    source: Mapping[str, Any],
+    repo_root: Path,
+    *,
+    station_profiles: Mapping[str, str] | None = None,
+    execution_policy: str,
+) -> list[dict[str, Any]]:
+    """Resolve domain-neutral readiness contexts from selected Gates.
+
+    Capability requirements are derived only from the selected Gates'
+    environment contracts (station services and fixture authorization refs);
+    no Gate or business assertion is inspected or changed.  Missing or
+    unreadable contracts simply contribute no requirements.
+    """
+    from tooling.acceptance.core import ENVIRONMENTS_DIR, EnvironmentContract
+    from tooling.acceptance.core.readiness import DEFAULT_EQUIPMENT_TIMEOUT_SECONDS
+
+    station_profiles = station_profiles or {}
+    source_commit = source.get("commit") if isinstance(source, Mapping) else None
+    # Effective Profile overrides keyed by service id; the None key is the
+    # workspace-bound Profile.  One context per distinct target Profile.
+    targets: dict[str | None, set[str]] = {}
+    for gate in gates:
+        environment_id = str(gate.get("environment") or "local")
+        contract = None
+        contract_path = ENVIRONMENTS_DIR / f"{environment_id}.yaml"
+        if contract_path.is_file():
+            try:
+                contract = EnvironmentContract.from_yaml(contract_path)
+            except Exception:
+                contract = None
+        service_ids: list[str] = []
+        tokens: set[str] = set()
+        if contract is not None:
+            for service_id, service in contract.services.items():
+                if getattr(service, "kind", "") == "station":
+                    service_ids.append(service_id)
+                    tokens.add("station.connect")
+            for fixture in contract.fixtures:
+                authorization_ref = getattr(fixture, "authorization_ref", "") or ""
+                if authorization_ref:
+                    tokens.add(authorization_ref)
+        if not service_ids:
+            continue
+        overrides = {
+            station_profiles[service_id]
+            for service_id in service_ids
+            if station_profiles.get(service_id)
+        }
+        for profile_name in (overrides or {None}):
+            targets.setdefault(profile_name, set()).update(tokens)
+
+    contexts: list[dict[str, Any]] = []
+    if not targets:
+        contexts.append({
+            "mode": execution_policy,
+            "requested_capabilities": [],
+            "source_commit": source_commit,
+            "repo_root": str(repo_root),
+            "equipment_timeout_seconds": DEFAULT_EQUIPMENT_TIMEOUT_SECONDS,
+        })
+    else:
+        for profile_name, tokens in sorted(
+            targets.items(), key=lambda item: (item[0] is not None, item[0] or "")
+        ):
+            context: dict[str, Any] = {
+                "mode": execution_policy,
+                "requested_capabilities": sorted(tokens),
+                "source_commit": source_commit,
+                "repo_root": str(repo_root),
+                "equipment_timeout_seconds": DEFAULT_EQUIPMENT_TIMEOUT_SECONDS,
+            }
+            if profile_name is not None:
+                context["target"] = profile_name
+                context["target_profile"] = profile_name
+            contexts.append(context)
+    return contexts
+
+
+def build_run_readiness(
+    gates: list[dict[str, Any]],
+    source: Mapping[str, Any],
+    repo_root: Path,
+    *,
+    station_profiles: Mapping[str, str] | None = None,
+    execution_policy: str,
+) -> dict[str, Any]:
+    """Build the cheap readiness report for the resolved selection."""
+    from tooling.acceptance.core.readiness import evaluate_readiness_many
+
+    contexts = build_readiness_contexts(
+        gates, source, repo_root,
+        station_profiles=station_profiles, execution_policy=execution_policy,
+    )
+    return evaluate_readiness_many(contexts)
 
 
 def provision_environment(
@@ -2890,11 +2989,18 @@ def main() -> int:
             repo_root=REPO_ROOT, catalog_path=Path(args.gates),
             execution_policy=args.execution_policy,
         )
+        readiness_report = execute_stage(
+            planning, "readiness-evaluate", build_run_readiness,
+            gates, aggregate_source, REPO_ROOT,
+            station_profiles=station_profiles,
+            execution_policy=args.execution_policy,
+        )
         if args.dry_run:
             preview = {
                 "artifactKind": "acceptance-execution-preview",
                 "executionPolicy": args.execution_policy, "executionGraph": graph,
-                "e2ePreflight": e2e_preflight, "proofStatus": "UNPROVEN",
+                "e2ePreflight": e2e_preflight, "readiness": readiness_report,
+                "proofStatus": "UNPROVEN",
                 "gates": [
                     {**{key: gate.get(key) for key in (
                         "id", "command", "argv", "environment", "provisioner",
@@ -2908,9 +3014,33 @@ def main() -> int:
             print("preview: " + json.dumps(preview, sort_keys=True))
             if planning is not None:
                 planning.finish()
-            return 0 if e2e_preflight["ready"] else 2
+            return 0 if e2e_preflight["ready"] and readiness_report["ready"] else 2
         print("e2e-preflight: " + json.dumps(e2e_preflight, sort_keys=True))
         require_ready(e2e_preflight)
+        print("readiness: " + json.dumps(readiness_report, sort_keys=True))
+        # Additive environment readiness for the persisted preflight artifact;
+        # it is runtime evidence and never participates in the E2E digest.
+        e2e_preflight["readiness"] = readiness_report
+        if not readiness_report["ready"]:
+            for blocker in readiness_report["blockers"]:
+                print(
+                    "READINESS_BLOCKED " + json.dumps({
+                        "check": blocker["id"],
+                        "code": blocker["code"],
+                        "message": blocker["message"],
+                        "action": blocker.get("action", ""),
+                        "evidence": blocker.get("evidence", {}),
+                    }, sort_keys=True),
+                    file=sys.stderr,
+                )
+            print(
+                "Acceptance readiness failed before provisioning: "
+                + readiness_report["summary"],
+                file=sys.stderr,
+            )
+            if planning is not None:
+                planning.finish()
+            return 2
         if args.execution_policy == "development":
             store = execute_stage(
                 planning, "evidence-store", EvidenceStore,
