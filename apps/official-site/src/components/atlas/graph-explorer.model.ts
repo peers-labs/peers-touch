@@ -19,6 +19,7 @@ export type Kind =
   | 'feature'
   | 'gate'
   | 'requirement'
+  | 'journey'
   | 'surface'
   | 'action'
   | 'module';
@@ -116,6 +117,7 @@ export const KIND_COLORS: Record<Kind, string> = {
   feature: '#1fa97c',
   gate: '#dd8f27',
   requirement: '#d6548c',
+  journey: '#b8437f',
   surface: '#12a3b8',
   action: '#df4f96',
   module: '#35a3c4',

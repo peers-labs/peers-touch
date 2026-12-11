@@ -113,13 +113,15 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
     {
       "id": "MAT-O02",
       "status": "PARTIAL",
-      "actualEffect": "material-id-gate 棘轮已在 PR#30 落地：116 需求 0 blocker；但仍有 computer_use_journey/mobile_agent_journey/mobile_turns_native 三个 journey 未投影成图节点的警告，MAT-T5 未做。",
+      "actualEffect": "material-id-gate 棘轮在 PR#30 落地（116 需求 0 blocker）；MAT-T5 已把 computer_use_journey/mobile_agent_journey/mobile_turns_native 三个 journey 从 gates.yaml 权威 runner 派生投影为 journey 节点（authoritative，11 条 verifiedBy 边），gate 全量 findings 归零（原 3 warning 清零），node:test 4/4、astro check 0 错误、官网生产构建通过。数据/类型/构建层已证；图谱中 journey 节点的肉眼下钻未单独截图确认。",
       "evidenceRefs": [
         "http://10.37.246.80:3000/shuxian/peers-touch/pulls/30",
-        "tooling/acceptance/core/material_id_gate.py",
+        "tooling/material-atlas/build-atlas-graph.mjs",
+        "tooling/material-atlas/build-atlas-graph.test.mjs",
+        "apps/official-site/src/data/product-atlas-graph.zh.json",
         "tooling/acceptance/tests/test_material_id_gate.py"
       ],
-      "deviation": "0 blocker 已证；3 个 projection warning 待 MAT-T5 清零"
+      "deviation": "gate warning 已清零；journey 节点的可视化下钻留待 UI 走查/T4，不宣称已肉眼验收"
     },
     {
       "id": "MAT-O03",
@@ -137,15 +139,15 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
     {
       "id": "MAT-O04",
       "status": "PARTIAL",
-      "actualEffect": "PR#31 提供 costLedger 准备/产品分段；PR#32 把整仓 workspaceDigest 收窄为闭包 closureDigest、版本化 buildInputKey、只读复用探针并接入 ISO build-start/end。真实 worktree 探针实测 workspaceDigest 变动而 closureDigest=clean。真实冷/暖 wall-time 成对下降尚未在 MAT-T4 取证，MAT-T3 缓存/Suite 复用未做。",
+      "actualEffect": "PR#31 costLedger + PR#32 闭包身份/探针/ISO 计时。真实 DesktopAcceptanceBuild 基准（无 mock，HEAD f8a65b3be，报告 .local/reports/efficiency/desktop-build-reuse-bench.json）：A 旧 schema 首跑 COLD 199.221s（frontend 72.1s + rust 30.7s + bundle 等）；B 立即暖跑 VERIFIED_BUILD 21.651s（9.2×）；C 新增无关未跟踪 docs 标记后仍 VERIFIED_BUILD 21.362s，而 workspaceDigest 已变为 sha256:a33b9c84…、closureDigest=clean——旧整仓 digest 逻辑此场景会误判 COLD≈199s。暖地板 ~21s 主要是多次 installed-input/toolchain 观察，是 MAT-T3/后续优化点。Suite 级登录/部署复用与 MAT-T4 端到端 Chat wall-time 尚未取证。",
       "evidenceRefs": [
-        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/31",
-        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/32",
-        "tooling/acceptance/core/execution_cost_ledger.py",
+        ".local/reports/efficiency/desktop-build-reuse-bench.json",
         "tooling/scripts/desktop-acceptance-build-probe.py",
-        "tooling/acceptance/tests/test_execution_cost_ledger.py"
+        "tooling/acceptance/provisioners/desktop_build_stages.py",
+        "tooling/acceptance/core/execution_cost_ledger.py",
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/32"
       ],
-      "deviation": "机制层与真实探针信号已证；量化提速需 MAT-T4 冷+暖一对 current-source 证据，不预设百分比"
+      "deviation": "构建准备层提效已用真实计时证明（9.2×、无关改动不再冷构建）；端到端验收流程提效仍需 MAT-T3 Suite 复用 + MAT-T4 安静窗口冷/暖成对证据，不把构建提速等同于 Chat 全流程 PASS"
     },
     {
       "id": "MAT-O05",
