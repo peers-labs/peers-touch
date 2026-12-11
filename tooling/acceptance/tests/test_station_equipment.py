@@ -243,6 +243,65 @@ class StationEquipmentTests(unittest.TestCase):
             "EphemeralLaunchTimeout",
         )
 
+    def test_equipment_timeout_persists_captured_child_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / "repo"
+            entry = root / "tooling/devctl/index.mjs"
+            entry.parent.mkdir(parents=True)
+            entry.write_text(
+                "for (let i = 0; i < 40; i += 1) {"
+                "process.stdout.write('deploy-line-' + i + '\\n'); }"
+                "setInterval(() => {}, 100);",
+            )
+            store = EvidenceStore(base / "artifacts", worktree=root)
+            run = store.begin_run("equipment-timeout-output", source={"commit": "a" * 40})
+            try:
+                with patch.dict(os.environ, run.subprocess_environment()):
+                    with self.assertRaises(BlockedError):
+                        equip_station_profile(
+                            "four", "a" * 40, repo_root=root, timeout_seconds=1,
+                        )
+                logs = list((run.run_dir / "runtime/station-equipment/four").glob("*.log"))
+                self.assertEqual(len(logs), 1)
+                content = logs[0].read_bytes()
+                self.assertIn(b"deploy-line-0", content)
+                self.assertIn(b"deploy-line-39", content)
+            finally:
+                run.close()
+
+    def test_equipment_timeout_silent_child_writes_actionable_diagnostic_log(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / "repo"
+            entry = root / "tooling/devctl/index.mjs"
+            entry.parent.mkdir(parents=True)
+            entry.write_text("setInterval(() => {}, 100);")
+            store = EvidenceStore(base / "artifacts", worktree=root)
+            run = store.begin_run("equipment-timeout-silent", source={"commit": "a" * 40})
+            try:
+                with patch.dict(os.environ, run.subprocess_environment()):
+                    with self.assertRaises(BlockedError) as caught:
+                        equip_station_profile(
+                            "chat-native-disposable", "550424f" + "a" * 33,
+                            repo_root=root, timeout_seconds=1,
+                        )
+                logs = list(
+                    (run.run_dir / "runtime/station-equipment/chat-native-disposable").glob("*.log")
+                )
+                self.assertEqual(len(logs), 1)
+                content = logs[0].read_text()
+                # The silent timeout must not leave an unexplained 0-byte log.
+                self.assertGreater(len(content), 0)
+                self.assertIn("no child stdout/stderr", content)
+                self.assertIn("chat-native-disposable", content)
+                self.assertIn("budgetSeconds=1", content)
+                observed = caught.exception.diagnostic.to_dict()["resourceChecks"][0]["observed"]
+                self.assertEqual(observed["capturedBytes"], 0)
+                self.assertTrue(observed["log"]["sha256"])
+            finally:
+                run.close()
+
     def test_deployment_child_cannot_borrow_parent_reset_lease_metadata_or_descriptor(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
