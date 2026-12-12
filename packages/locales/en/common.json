@@ -1,4 +1,5 @@
 {
+  "agent.chat.shareReserved": "Share (coming soon)",
   "agent.default.title": "Default Agent",
   "auth.network.actor": "Actor",
   "auth.network.agent": "Agent",

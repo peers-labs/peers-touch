@@ -13,6 +13,7 @@ const fixture = vi.hoisted(() => ({
   scrolling: false,
   scroll: null as HTMLDivElement | null,
   totalSize: 600,
+  virtualizerOptions: null as null | { paddingStart?: number; paddingEnd?: number },
   navigation: undefined as undefined | {
     conversationId: string; messageId: string; turnId?: string; requestId: string; sessionEpoch: number;
   },
@@ -36,7 +37,11 @@ vi.mock('./messages/MessageArtifactPreviewDialog', () => ({
   MessageArtifactPreviewDialog: () => null,
 }));
 vi.mock('@peers-touch/ui', () => ({
-  geometry: { conversationIndex: { highlightDuration: 1600 } },
+  geometry: {
+    conversationIndex: { highlightDuration: 1600 },
+    scrollbar: { gutter: 10 },
+    chat: { scroll: { topClearance: 22, bottomClearance: 28 } },
+  },
   ConversationIndexTarget: forwardRef<HTMLDivElement,
     HTMLAttributes<HTMLDivElement> & { located?: boolean }
   >(({ located, ...props }, ref) => <div {...props} ref={ref} data-located={located || undefined} />),
@@ -61,7 +66,10 @@ vi.mock('@tanstack/react-virtual', () => {
       fixture.scroll!.scrollTop = offset;
     },
   };
-  return { useVirtualizer: () => virtualizer };
+  return { useVirtualizer: (options: { paddingStart?: number; paddingEnd?: number }) => {
+    fixture.virtualizerOptions = options;
+    return virtualizer;
+  } };
 });
 
 let root: Root;
@@ -77,6 +85,7 @@ beforeEach(() => {
   fixture.rows = [0];
   fixture.scrolling = false;
   fixture.totalSize = 600;
+  fixture.virtualizerOptions = null;
   fixture.navigation = undefined;
   fixture.anchor = null;
   fixture.messages = [
@@ -158,6 +167,21 @@ describe('reading position during reversible row measurement', () => {
     readAt(40);
     resize(600);
     expect(scroll.scrollTop).toBe(40);
+  });
+
+  it('keeps tokenized bottom clearance in the measured scroll range', () => {
+    expect(fixture.virtualizerOptions?.paddingEnd).toBe(28);
+    expect(fixture.virtualizerOptions?.paddingStart).toBe(22);
+  });
+
+  it('releases tail-follow on a scrollbar-gutter press so a drag is not re-pinned', () => {
+    // Mounted at the tail (scrollTop 300 = 600 - 300). A gutter pointer press
+    // is an explicit drag intent even without a wheel event.
+    expect(scroll.scrollTop).toBe(300);
+    scroll.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 999, clientY: 100 }));
+    // Growing content must not yank the reader back to the new tail.
+    resize(1044);
+    expect(scroll.scrollTop).toBe(300);
   });
 
   it('cancels retained restoration on a wheel gesture even at the temporary end', () => {
@@ -275,5 +299,41 @@ describe('original message locator focus', () => {
       paint();
       expect(document.activeElement).toBe(origin);
     }
+  });
+});
+
+describe('real scroll intent for the conversation index pin', () => {
+  const renderWithIntent = (intent: () => void) => {
+    act(() => root.render(
+      <MessageList scrollRef={scrollReference} navigationRef={navigation} onUserScrollIntent={intent} />,
+    ));
+  };
+
+  it('emits onUserScrollIntent for wheel, touch, scroll keys and gutter drag', () => {
+    const intent = vi.fn<() => void>();
+    renderWithIntent(intent);
+
+    scroll.dispatchEvent(new WheelEvent('wheel', { deltaY: 24, bubbles: true }));
+    scroll.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
+    scroll.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    scroll.dispatchEvent(new MouseEvent('pointerdown', {
+      bubbles: true, button: 0, clientX: 999, clientY: 100,
+    }));
+    expect(intent).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not emit for a programmatic locateMessage scroll while its guard is active', () => {
+    const intent = vi.fn<() => void>();
+    renderWithIntent(intent);
+
+    act(() => navigation.current!.locateMessage('destination'));
+    // The mocked virtualizer moves scrollTop synchronously; the resulting
+    // scroll event belongs to the programmatic jump and must not release pin.
+    scroll.dispatchEvent(new window.Event('scroll'));
+    expect(intent).not.toHaveBeenCalled();
+
+    // A genuine wheel gesture supersedes the guard and reports intent.
+    scroll.dispatchEvent(new WheelEvent('wheel', { deltaY: 12, bubbles: true }));
+    expect(intent).toHaveBeenCalledTimes(1);
   });
 });

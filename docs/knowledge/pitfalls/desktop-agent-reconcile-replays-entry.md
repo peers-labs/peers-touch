@@ -112,6 +112,48 @@ Check `agentTopicRuntime.test.ts`, `agent.test.ts`, `agentTopics.test.ts` and
 `chatMerge.test.ts` for duplicate reads and unchanged projection identity.
 Source checks alone do not prove Native continuity.
 
+A narrow recurrence is the in-flow `topicSyncing` line. `loadTopicsForAgent`
+used to set `loadingAgentIds[agentId] = true` on every 60s periodic and
+turn-event read, even after an accepted list existed. `AgentSidebar` then passed
+`syncingLabel`, and `AgentTopicRail` rendered a `role="status"` `Text` at the top
+of the topic `ScrollArea`, pushing the active row (e.g. `# 3`) down for the
+whole request window and back when it resolved — perceived as the Topics panel
+"refreshing" once per minute. The fix splits first projection from background
+refetch: a module-level `loadedTopicAgents` set gates the loading flag (only a
+never-loaded Agent shows loading), background success/failure leaves
+`loadingAgentIds` untouched, and `AgentSidebar` suppresses `syncingLabel` while
+rows exist. Detect recurrence by sampling the active topic row's viewport y
+across two real 60s periods: it must stay constant and no in-flow status line
+may mount on an established rail. The store test asserts a background read
+never flips `loadingAgentIds` to `true`; the sidebar test asserts no sync label
+with a populated list.
+
+The request dot navigator went through two interaction revisions. The first
+hover-scrub magnifier moved the emphasized dot/row with every pointer move
+(the "乱跳" complaint) and was replaced by a click card. The final contract
+(`ConversationIndex` in `packages/ui/web/src/conversation-index.tsx`):
+mouse HOVER on the rail reveals a stable native-scroll `listbox` card (no
+scrub mapping; touch/pen and keyboard use click/ArrowDown), with a 160ms
+leave delay bridged across rail→card. The card OVERLAPS the rail: Popover
+`overlapAnchor` + `gap={0}` aligns the popover border-box left/top to the
+rail's left/top (AX-verified 736==736) so it covers the dots starting at the
+rail's left boundary; the rail fades out while `data-open` (opacity-only so
+the anchor rect never changes). The rail dots otherwise follow only the
+committed scroll-spy index (`activeDotTrackY`).
+
+All floating surfaces must share ONE entrance motion. The primitive
+`pt-surface-in` in `packages/ui/web/src/styles.css` drives every
+`.pt-overlay.pt-popover/.pt-menu/.pt-dialog/.pt-drawer`; its timing comes from
+the single tokens `--pt-motion-overlay` (240ms) and
+`--pt-motion-overlayEase` (`cubic-bezier(.22,1,.36,1)`) added to
+`packages/ui/tokens/src/index.ts`. Bespoke flyouts must consume the same
+tokens/keyframe family rather than hardcode their own duration/easing: the
+chat search drawer (`pt-conversation-search-in`), bottom sheet
+(`pt-sheet-in`) and composite global search (`ptc-search-in`) were aligned.
+Do not reintroduce per-component entrance animations or a fast 140ms
+`--pt-motion-surface` timing for surfaces (that read as "闪快"). Tooltips stay
+instant by design (hover hints, not surfaces).
+
 The model-save tests require an advancing accepted version before immediate
 Retry and reject older or retired responses without another history read.
 The native Conversation update test inspects the actual transport request:

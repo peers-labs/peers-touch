@@ -85,7 +85,9 @@
    grammar in design-directions.css (.sk-theme): the preview host sits
    OUTSIDE .sk-theme, so without this rule the harness falls back to the UA
    default thick track, which reads as a second, louder scrollbar language
-   painted right beside the product list. Neutral ink (no skin token here). */
+   painted right beside the product list. The 10px gutter is preserved; the
+   thumb is transparent at rest and fades in on scroll activity
+   (`data-pt-scroll-active`) or hover. Neutral ink (no skin token here). */
 @supports selector(::-webkit-scrollbar) {
   .prototype-portal-preview-body {
     scrollbar-width: auto;
@@ -95,6 +97,9 @@
 @supports not selector(::-webkit-scrollbar) {
   .prototype-portal-preview-body {
     scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .prototype-portal-preview-body[data-pt-scroll-active='true'] {
     scrollbar-color: rgba(60, 64, 67, .22) transparent;
   }
 }
@@ -102,15 +107,24 @@
 .prototype-portal-preview-body::-webkit-scrollbar-track,
 .prototype-portal-preview-body::-webkit-scrollbar-corner { background: transparent; }
 .prototype-portal-preview-body::-webkit-scrollbar-thumb {
-  background-color: rgba(60, 64, 67, .16);
+  background-color: transparent;
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;
+  transition: background-color var(--pt-motion-fast, 100ms) var(--pt-motion-out, ease-out);
 }
-.prototype-portal-preview-body::-webkit-scrollbar-thumb:hover {
+.prototype-portal-preview-body[data-pt-scroll-active='true']::-webkit-scrollbar-thumb,
+.prototype-portal-preview-body:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(60, 64, 67, .16);
+}
+.prototype-portal-preview-body[data-pt-scroll-active='true']::-webkit-scrollbar-thumb:hover,
+.prototype-portal-preview-body:hover::-webkit-scrollbar-thumb:hover {
   background-color: rgba(60, 64, 67, .30);
 }
 .prototype-portal-preview-body::-webkit-scrollbar-thumb:horizontal { border-width: 2px 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .prototype-portal-preview-body::-webkit-scrollbar-thumb { transition: none; }
+}
 
 .prototype-portal-preview.is-fullscreen .prototype-portal-preview-body.is-remote {
   overflow: hidden;

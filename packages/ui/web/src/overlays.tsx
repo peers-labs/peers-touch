@@ -90,6 +90,10 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   anchorPoint?: {x:number;y:number};
   placement?: OverlayPlacement;
   inputMode?: 'pointer' | 'keyboard';
+  /** For side placements, align the popup's start edge with the anchor's
+   *  start edge so the popup overlaps/covers its trigger instead of sitting
+   *  beyond it (e.g. a flyout card covering a dot rail). */
+  overlapAnchor?: boolean;
   onDismiss: (reason: DismissReason, preserveFocus?: boolean) => void;
   label?: string;
   labelledBy?: string;
@@ -101,7 +105,7 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   returnFocus?: () => HTMLElement | null;
 }
 function OverlayLayer({
-  children, open, kind, anchor, positionAnchor, gap = 4, anchorPoint, placement = 'bottom', inputMode = 'keyboard', onDismiss,
+  children, open, kind, anchor, positionAnchor, gap = 4, anchorPoint, placement = 'bottom', inputMode = 'keyboard', overlapAnchor = false, onDismiss,
   label, labelledBy, describedBy, className = '', style, dismissOutside = true, returnFocus, id: providedId, ...rootAttributes
 }: OverlayLayerProps) {
   const host = useOverlayHost();
@@ -142,7 +146,7 @@ function OverlayLayer({
         top = edgeBottom ? a.bottom - r.height : a.top;
       }
       if (placement === 'right' || placement === 'right-bottom') {
-        left = a.right + gap;
+        left = overlapAnchor ? a.left : a.right + gap;
         top = edgeBottom ? a.bottom - r.height : a.top;
       }
       // Clamp inside the anchor's clip frame when one exists (also rebased to
@@ -365,6 +369,8 @@ export interface PopoverProps {
   density?: 'compact' | 'normal';
   /** Glass uses the shared frosted material without fading the content. */
   appearance?: 'raised' | 'glass';
+  /** Overlap the trigger for side placements (flyout covers its anchor). */
+  overlapAnchor?: boolean;
   gap?: number;
   /** Controlled triggers may handle keys themselves while retaining Overlay focus ownership. */
   inputMode?: 'pointer' | 'keyboard';
@@ -372,13 +378,13 @@ export interface PopoverProps {
   returnFocus?: () => HTMLElement | null;
 }
 export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, gap,
-  label, className, density, appearance = 'raised', inputMode: controlledInputMode, returnFocus }: PopoverProps) {
+  label, className, density, appearance = 'raised', inputMode: controlledInputMode, returnFocus, overlapAnchor }: PopoverProps) {
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
   const { trigger, anchor, focusTrigger, inputMode } = useTrigger(children, open, toggle, 'popover');
   const host = useOverlayHost();
   return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} positionAnchor={positionAnchor} placement={placement}
-    gap={gap}
+    gap={gap} overlapAnchor={overlapAnchor}
     inputMode={controlledInputMode ?? inputMode}
     returnFocus={returnFocus}
     label={label} className={className} data-density={density} data-appearance={appearance}

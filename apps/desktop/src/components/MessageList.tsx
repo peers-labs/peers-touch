@@ -16,10 +16,24 @@ interface MessageListProps {
   highlightedMessageId?: string | null;
   navigationRef?: Ref<MessageListHandle>;
   onReadingMessageChange?: (id: string | null) => void;
+  /**
+   * Fired only for genuine reader scroll intent on the real virtualized
+   * scroll element (wheel / touch / scrollbar drag / scroll keys). Programmatic
+   * locateMessage scrolls are guarded and never emit this.
+   */
+  onUserScrollIntent?: () => void;
 }
 export interface MessageListHandle {
   locateMessage: (id: string, options?: { focus?: boolean }) => void;
 }
+
+/** Gestures that mean "the reader took ownership of the scroll position". */
+const SCROLL_INTENT_KEYS = new Set([
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'PageUp', 'PageDown', 'Home', 'End', ' ',
+]);
+/** Smooth glides settle well inside this window; cold jumps are instant. */
+const PROGRAMMATIC_SCROLL_GUARD_MS = 700;
 
 function scrollBounds(element: HTMLDivElement) {
   return {
@@ -40,7 +54,7 @@ function retainClampedPosition(reading: ReadingScroll, next: { top: number; end:
 }
 
 export function MessageList({
-  scrollRef, highlightedMessageId, navigationRef, onReadingMessageChange,
+  scrollRef, highlightedMessageId, navigationRef, onReadingMessageChange, onUserScrollIntent,
 }: MessageListProps) {
   const messages = useChatStore((s) => s.messages);
   const appendComposer = useChatStore((s) => s.appendComposer);
@@ -81,8 +95,10 @@ export function MessageList({
     overscan: 5,
     // Include the reading column's real gutters in the measured scroll range.
     // External padding would make the estimated bottom and the real one differ.
-    paddingStart: 22,
-    paddingEnd: 18,
+    // The bottom clearance is the reachable tail space that lets the final
+    // turn clear the composer even when dragging the scrollbar to its end.
+    paddingStart: geometry.chat.scroll.topClearance,
+    paddingEnd: geometry.chat.scroll.bottomClearance,
   });
   const totalSize = virtualizer.getTotalSize();
   const readingScroll = useRef<ReadingScroll | null>(null);
@@ -91,6 +107,21 @@ export function MessageList({
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingFocus = useRef(false);
   const destinationMessageId = useRef<string | null>(null);
+  // Latest callback without re-attaching the native gesture listeners.
+  const userScrollIntentRef = useRef(onUserScrollIntent);
+  userScrollIntentRef.current = onUserScrollIntent;
+  // True while a programmatic locateMessage glide/jump is settling, so its
+  // scroll events never look like a reader scroll intent.
+  const programmaticScrollRef = useRef(false);
+  const programmaticTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const markProgrammaticScroll = useCallback(() => {
+    programmaticScrollRef.current = true;
+    if (programmaticTimer.current !== null) clearTimeout(programmaticTimer.current);
+    programmaticTimer.current = setTimeout(() => {
+      programmaticScrollRef.current = false;
+      programmaticTimer.current = null;
+    }, PROGRAMMATIC_SCROLL_GUARD_MS);
+  }, []);
   const virtualItems = virtualizer.getVirtualItems();
   const promptIndices = useMemo(() => messages.flatMap(
     (message, index) => message.role === 'user' ? [index] : [],
@@ -136,14 +167,17 @@ export function MessageList({
     const innerOffset = exact ? exact.getBoundingClientRect().top - wrapper.getBoundingClientRect().top : 0;
     const landing = Math.min(offset + innerOffset, Math.max(0, scroll.scrollHeight - scroll.clientHeight));
     if (Math.abs(scroll.scrollTop - landing) > 1) {
-      if (exact) virtualizer.scrollToOffset(landing, { behavior: 'auto' });
+      if (exact) {
+        markProgrammaticScroll();
+        virtualizer.scrollToOffset(landing, { behavior: 'auto' });
+      }
       return;
     }
     const destination = exact ?? wrapper;
     destination.focus({ preventScroll: true });
     pendingFocus.current = false;
     startHighlightTimer();
-  }, [scrollRef, virtualizer, messages, startHighlightTimer]);
+  }, [scrollRef, virtualizer, messages, startHighlightTimer, markProgrammaticScroll]);
   const locateMessage = useCallback((id: string, focus = false) => {
     const index = messageIndex(id);
     if (index < 0) return false;
@@ -157,11 +191,21 @@ export function MessageList({
     if (highlightTimer.current !== null) clearTimeout(highlightTimer.current);
     if (!focus) startHighlightTimer();
     // TanStack owns reconciliation after actual variable-height rows mount.
-    // A smooth long-distance animation cannot reliably target unmeasured rows.
-    virtualizer.scrollToIndex(index, { align: 'start', behavior: 'auto' });
+    // A smooth long-distance animation cannot reliably target unmeasured rows,
+    // so cold jumps stay instant; an already-mounted destination gets a smooth
+    // glide for short/near navigation.
+    const scrollElement = scrollRef?.current;
+    const destinationMounted = Boolean(
+      scrollElement?.querySelector(`[data-index="${index}"]`),
+    );
+    markProgrammaticScroll();
+    virtualizer.scrollToIndex(index, {
+      align: 'start',
+      behavior: destinationMounted ? 'smooth' : 'auto',
+    });
     if (focus) focusDestination(index);
     return true;
-  }, [messageIndex, virtualizer, focusDestination, startHighlightTimer]);
+  }, [messageIndex, virtualizer, focusDestination, startHighlightTimer, scrollRef, markProgrammaticScroll]);
   useImperativeHandle(navigationRef, () => ({
     locateMessage: (id, options) => locateMessage(id, options?.focus ?? true),
   }), [locateMessage]);
@@ -186,6 +230,7 @@ export function MessageList({
       doc?.removeEventListener('pointerdown', cancelFocus, true);
       doc?.removeEventListener('keydown', cancelFocus, true);
       if (highlightTimer.current !== null) clearTimeout(highlightTimer.current);
+      if (programmaticTimer.current !== null) clearTimeout(programmaticTimer.current);
     };
   }, [scrollRef]);
 
@@ -199,6 +244,15 @@ export function MessageList({
       // are the only ways to detach the established reading position.
       ...initial, following: true, clampedTop: null,
     };
+    const notifyUserScrollIntent = () => {
+      // A real gesture supersedes any in-flight programmatic glide guard.
+      programmaticScrollRef.current = false;
+      if (programmaticTimer.current !== null) {
+        clearTimeout(programmaticTimer.current);
+        programmaticTimer.current = null;
+      }
+      userScrollIntentRef.current?.();
+    };
     const observe = () => {
       const previous = readingScroll.current;
       if (!previous) return;
@@ -210,19 +264,53 @@ export function MessageList({
         previous.clampedTop = null;
       }
       Object.assign(previous, next);
+      // Scrollbar drags and trackpad inertia arrive as scroll events without a
+      // wheel gesture. Programmatic locate jumps are guarded; every other
+      // scroll is reader-owned and releases the index pin.
+      if (!programmaticScrollRef.current) userScrollIntentRef.current?.();
     };
     const detachOnWheel = (event: WheelEvent) => {
       const reading = readingScroll.current;
+      if (event.deltaY || event.deltaX) notifyUserScrollIntent();
       if (!reading || !event.deltaY) return;
       reading.clampedTop = null;
       if (event.deltaY < 0) reading.following = false;
     };
+    const handleTouchMove = () => notifyUserScrollIntent();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (SCROLL_INTENT_KEYS.has(event.key)) notifyUserScrollIntent();
+    };
+    // A scrollbar drag produces scroll events but no wheel intent. Releasing
+    // tail-follow on a gutter press keeps the measurement re-pin from fighting
+    // the drag and lets the reader stop at (and reach) the final item.
+    const detachOnGutterPointer = (event: PointerEvent) => {
+      const reading = readingScroll.current;
+      if (event.button !== 0) return;
+      const bounds = element.getBoundingClientRect();
+      const inVerticalGutter = element.scrollHeight > element.clientHeight
+        && event.clientX >= bounds.right - geometry.scrollbar.gutter;
+      const inHorizontalGutter = element.scrollWidth > element.clientWidth
+        && event.clientY >= bounds.bottom - geometry.scrollbar.gutter;
+      if (inVerticalGutter || inHorizontalGutter) {
+        if (reading) {
+          reading.following = false;
+          reading.clampedTop = null;
+        }
+        notifyUserScrollIntent();
+      }
+    };
     element.addEventListener('scroll', observe, { passive: true });
     element.addEventListener('wheel', detachOnWheel, { passive: true });
+    element.addEventListener('touchmove', handleTouchMove, { passive: true });
+    element.addEventListener('keydown', handleKeyDown);
+    element.addEventListener('pointerdown', detachOnGutterPointer, { passive: true });
     return () => {
       readingScroll.current = null;
       element.removeEventListener('scroll', observe);
       element.removeEventListener('wheel', detachOnWheel);
+      element.removeEventListener('touchmove', handleTouchMove);
+      element.removeEventListener('keydown', handleKeyDown);
+      element.removeEventListener('pointerdown', detachOnGutterPointer);
     };
   }, [scrollRef]);
 
