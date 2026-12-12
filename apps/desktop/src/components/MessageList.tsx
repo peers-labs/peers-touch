@@ -34,13 +34,19 @@ const SCROLL_INTENT_KEYS = new Set([
 ]);
 /** Smooth glides settle well inside this window; cold jumps are instant. */
 const PROGRAMMATIC_SCROLL_GUARD_MS = 700;
-/** Distance from the scroll end within which the newest turn is treated as
- *  the active one. This is only a fallback for when the last prompt row cannot
- *  be measured; the primary signal is the last prompt entering the viewport. */
+/** Distance from the scroll end within which the newest turn is active. The
+ *  midline rule already reaches the last prompt for tall replies; this snap
+ *  only covers a short final turn whose prompt stays below the midline. */
 const BOTTOM_SPY_SNAP_PX = 24;
-/** The last prompt must reveal at least this many pixels past the viewport
- *  bottom edge before it becomes active (avoids a one-pixel flicker). */
-const LAST_PROMPT_ENTER_TOLERANCE_PX = 16;
+/**
+ * Reading anchor as a fraction of the scroll viewport height. The active dot
+ * is the newest request whose prompt row top has reached this line. Half the
+ * viewport tracks the turn the reader is actually looking at: assistant
+ * replies are far taller than prompt rows, so an anchor near the top of the
+ * viewport systematically stays one turn behind (the top line still crosses
+ * the previous tall reply while the next prompt already fills the middle).
+ */
+const READING_ANCHOR_RATIO = 0.5;
 
 function scrollBounds(element: HTMLDivElement) {
   return {
@@ -50,56 +56,45 @@ function scrollBounds(element: HTMLDivElement) {
 }
 
 /**
- * Resolve the active request (user prompt) for the conversation dot rail.
+ * Geometry-driven active request for the conversation dot rail.
  *
- * The top-line binary search picks the last prompt at or above the first item
- * crossing the spy line; that keeps the familiar mid-conversation cadence. It
- * is unreliable for the FINAL turn: a tall last assistant reply can keep the
- * top line inside the previous turn even at scroll end. So once the last prompt
- * itself has entered the viewport (past {@link LAST_PROMPT_ENTER_TOLERANCE_PX}
- * from the bottom edge) the newest prompt wins immediately — the switch happens
- * while scrolling into the last turn instead of waiting for a bottom snap.
- * `distanceFromEnd` is a laid-out fallback snap for unmeasured last rows; pass
- * `null` for absent/zero-height hosts (jsdom/hidden) to disable both.
+ * The rule has one source of truth: each request prompt has a measured top in
+ * scroll-content coordinates (`start` from the virtualizer, which matches the
+ * laid-out row). The active request is the last prompt whose top is at or
+ * above {@link READING_ANCHOR_RATIO} of the viewport (the mid-reading line).
+ * A tight end snap keeps the final (possibly short) request active at the
+ * true tail even when its prompt sits below the midline. `start: null` marks
+ * a prompt that is not measured/mounted yet and is skipped; when no prompt
+ * reaches the line (cold/hidden host) the first request is the safe default.
  */
+export type PromptAnchor = {
+  messageIndex: number;
+  start: number | null;
+};
+
 export function resolveReadingMessageId(
-  promptIndices: readonly number[],
+  prompts: readonly PromptAnchor[],
   messages: readonly { id: string }[],
-  visibleIndex: number,
-  options: { lastPromptInView?: boolean; distanceFromEnd?: number | null } = {},
+  anchorContentLine: number,
+  options: { distanceFromEnd?: number | null } = {},
 ): string | null {
-  let lower = 0;
-  let upper = promptIndices.length;
-  while (lower < upper) {
-    const middle = (lower + upper) >>> 1;
-    if (promptIndices[middle] <= visibleIndex) lower = middle + 1;
-    else upper = middle;
-  }
-  const topLineId = messages[promptIndices[Math.max(0, lower - 1)]]?.id ?? null;
-  const lastId = promptIndices.length > 0
-    ? messages[promptIndices[promptIndices.length - 1]]?.id ?? null
-    : null;
-  if (!lastId) return topLineId;
-  if (options.lastPromptInView) return lastId;
+  if (prompts.length === 0) return null;
+  const lastPrompt = prompts[prompts.length - 1];
+  const lastId = messages[lastPrompt.messageIndex]?.id ?? null;
+
   const distanceFromEnd = options.distanceFromEnd;
-  if (distanceFromEnd !== null && distanceFromEnd !== undefined
+  if (lastId
+    && distanceFromEnd !== null && distanceFromEnd !== undefined
     && distanceFromEnd <= BOTTOM_SPY_SNAP_PX) {
     return lastId;
   }
-  return topLineId;
-}
 
-/** Whether the last prompt row has entered the laid-out scroll viewport. */
-export function isLastPromptInView(
-  element: HTMLElement | null,
-  lastPromptIndex: number | undefined,
-): boolean {
-  if (!element || lastPromptIndex === undefined || element.clientHeight <= 0) return false;
-  const row = element.querySelector<HTMLElement>(`[data-index="${lastPromptIndex}"]`);
-  if (!row) return false;
-  const view = element.getBoundingClientRect();
-  const box = row.getBoundingClientRect();
-  return box.top < view.bottom - LAST_PROMPT_ENTER_TOLERANCE_PX && box.bottom > view.top;
+  let active: PromptAnchor | null = null;
+  for (const prompt of prompts) {
+    if (prompt.start !== null && prompt.start <= anchorContentLine) active = prompt;
+  }
+  if (active) return messages[active.messageIndex]?.id ?? lastId;
+  return messages[prompts[0].messageIndex]?.id ?? lastId;
 }
 
 type ReadingScroll = {
@@ -186,22 +181,23 @@ export function MessageList({
   const promptIndices = useMemo(() => messages.flatMap(
     (message, index) => message.role === 'user' ? [index] : [],
   ), [messages]);
-  const visibleIndex = virtualItems.find(item => (
-    item.end > (virtualizer.scrollOffset ?? 0) + 20
-  ))?.index ?? 0;
-  // Geometry-driven final-turn signal: the last prompt entering the viewport
-  // activates its dot immediately (no waiting for the bottom snap). The
-  // distance fallback covers the rare unmeasured-row case.
   const scrollElement = scrollRef?.current ?? null;
-  const lastPromptIndex = promptIndices.length > 0
-    ? promptIndices[promptIndices.length - 1]
-    : undefined;
-  const lastPromptInView = isLastPromptInView(scrollElement, lastPromptIndex);
-  const distanceFromEnd = scrollElement && scrollElement.clientHeight > 0
-    ? scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight
+  const viewportHeight = scrollElement?.clientHeight ?? 0;
+  // Mid-reading anchor expressed in scroll-content coordinates, which share
+  // the virtualizer item `start` coordinate space (paddingStart included).
+  const anchorContentLine = (
+    scrollElement?.scrollTop ?? virtualizer.scrollOffset ?? 0
+  ) + viewportHeight * READING_ANCHOR_RATIO;
+  const itemStartByIndex = new Map(virtualItems.map(item => [item.index, item.start]));
+  const promptAnchors: PromptAnchor[] = promptIndices.map(messageIndex => ({
+    messageIndex,
+    start: itemStartByIndex.get(messageIndex) ?? null,
+  }));
+  const distanceFromEnd = scrollElement && viewportHeight > 0
+    ? scrollElement.scrollHeight - scrollElement.scrollTop - viewportHeight
     : null;
   const readingMessageId = resolveReadingMessageId(
-    promptIndices, messages, visibleIndex, { lastPromptInView, distanceFromEnd },
+    promptAnchors, messages, anchorContentLine, { distanceFromEnd },
   );
   // Layout effect (not passive) so the parent's active id is committed before
   // paint: the dot switch tracks the scroll frame instead of landing one frame
@@ -209,6 +205,7 @@ export function MessageList({
   useLayoutEffect(() => {
     onReadingMessageChange?.(readingMessageId);
   }, [onReadingMessageChange, readingMessageId]);
+
   const messageIndex = useCallback((id: string) => messages.findIndex(message =>
     message.id === id || message.contentMessageId === id
     || (target?.messageId === id && !!target.turnId && message.role === 'assistant' && message.turnId === target.turnId)),
