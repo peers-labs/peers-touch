@@ -14,6 +14,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/multiformats/go-multiaddr"
+	cfg "github.com/peers-labs/peers-touch/station/frame/core/config"
 	"github.com/peers-labs/peers-touch/station/frame/core/plugin/native/subserver/bootstrap/accessendpoint"
 	peerpb "github.com/peers-labs/peers-touch/station/frame/touch/model/peer"
 	"google.golang.org/protobuf/proto"
@@ -55,7 +56,12 @@ func (s *SubServer) AccessEndpoint(
 	if err != nil {
 		return nil, fmt.Errorf("verify Station endpoint node authorization: %w", err)
 	}
-	canonicalOrigin := canonicalStationOrigin()
+	// The statement origin must equal the origin the client dialed so strict
+	// discovery verification succeeds. A station may be reachable on more
+	// than one origin (plain HTTP control plane + HTTPS TLS edge); echo the
+	// request origin only when it is one of the configured origins, otherwise
+	// fall back to the canonical baseurl.
+	canonicalOrigin := resolveAccessCanonicalOrigin(ctx)
 	response, err := signAccessEndpoint(
 		privateKey,
 		s.host.ID(),
@@ -133,6 +139,39 @@ func (s *SubServer) AccessEndpoint(
 		response.StationRoutes = append(response.StationRoutes, attestation)
 	}
 	return response, nil
+}
+
+// resolveAccessCanonicalOrigin chooses the origin signed into the access
+// endpoint statement. The statement must equal the origin the client dialed,
+// so a request reaching the station through the HTTPS bootstrap edge gets
+// the edge origin while the plain-HTTP Desktop control plane gets baseurl.
+// Request-derived origins are accepted only when they canonicalize to one of
+// the configured origins, preventing Host-header injection from steering the
+// signed statement.
+func resolveAccessCanonicalOrigin(ctx context.Context) string {
+	base := canonicalStationOrigin()
+	override := normalizeCanonicalOrigin(
+		cfg.Get(publicBootstrapOriginConfigPath...).String(""),
+	)
+	requested := normalizeCanonicalOrigin(accessendpoint.RequestOrigin(ctx))
+	return allowedAccessOrigin(requested, base, override)
+}
+
+// allowedAccessOrigin returns the request origin when it canonicalizes to one
+// of the configured origins (baseurl or the dedicated bootstrap origin);
+// otherwise it safely falls back to the canonical baseurl.
+func allowedAccessOrigin(requested, base, bootstrapOrigin string) string {
+	if requested == "" {
+		return base
+	}
+	allowed := map[string]struct{}{base: {}}
+	if bootstrapOrigin != "" {
+		allowed[bootstrapOrigin] = struct{}{}
+	}
+	if _, ok := allowed[requested]; ok {
+		return requested
+	}
+	return base
 }
 
 func signAccessDisplayName(response *peerpb.AccessEndpointResponse, privateKey crypto.PrivKey, raw string) {

@@ -269,3 +269,21 @@ func TestPublicBootstrapOriginCanonicalizesOverride(t *testing.T) {
 		resolvePublicBootstrapOrigin("https://edge.example.test:18443/", "http://10.0.0.1:18280"),
 	)
 }
+
+func TestAllowedAccessOrigin(t *testing.T) {
+	base := "http://10.37.195.98:18280"
+	edge := "https://10.37.195.98:18443"
+
+	// No request origin -> configured baseurl.
+	require.Equal(t, base, allowedAccessOrigin("", base, edge))
+	// Phone via the HTTPS edge -> edge origin (matches the locator).
+	require.Equal(t, edge, allowedAccessOrigin(edge, base, edge))
+	// Desktop via plain HTTP -> baseurl.
+	require.Equal(t, base, allowedAccessOrigin(base, base, edge))
+	// Unknown / spoofed Host is rejected back to baseurl.
+	require.Equal(t, base, allowedAccessOrigin("https://evil.example:443", base, edge))
+	// Malformed request origin normalizes empty -> baseurl.
+	require.Equal(t, base, allowedAccessOrigin("not-an-origin", base, edge))
+	// Without a bootstrap override, any non-base request falls back.
+	require.Equal(t, base, allowedAccessOrigin(edge, base, ""))
+}
