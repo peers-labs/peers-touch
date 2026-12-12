@@ -121,3 +121,15 @@ e2e-testing = ["acceptance-webdriver", "acceptance-playwright"]
 
 [dev-dependencies]
 client-capability-core = { path = "../../../packages/client-capability-core", features = ["test-support"] }
+
+# Acceptance-only fidelity patch for the embedded WebDriver's synthetic pointer
+# dispatch. The upstream 1.5.1 backend targets every pointer event at
+# document.elementFromPoint(x,y) and never retargets held moves to the element
+# that owns pointer capture; script-dispatched PointerEvents also do not get a
+# real active-pointer capture. That breaks thin resize handles (10px hit strip)
+# because a 16px drag lands outside the strip. The vendored copy records the
+# press target and retargets subsequent move/up events to it, matching browser
+# pointer-capture semantics. Remove this patch once upstream ships equivalent
+# capture retargeting (track webdriverio/desktop-mobile).
+[patch.crates-io]
+tauri-plugin-wdio-webdriver = { path = "vendor/tauri-plugin-wdio-webdriver" }
