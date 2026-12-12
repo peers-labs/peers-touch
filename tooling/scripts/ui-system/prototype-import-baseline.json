@@ -151,44 +151,6 @@
     "button": 1,
     "textarea": 1
   },
-  "packages/prototypes/desktop/shell/src/AgentChatPage.tsx": {
-    "button": 63,
-    "input": 9,
-    "textarea": 2
-  },
-  "packages/prototypes/desktop/shell/src/AgentCommandPalette.tsx": {
-    "button": 5
-  },
-  "packages/prototypes/desktop/shell/src/LarkChannels.tsx": {
-    "button": 23,
-    "input": 5,
-    "textarea": 2,
-    "select": 6
-  },
-  "packages/prototypes/desktop/shell/src/Notifications.tsx": {
-    "button": 2
-  },
-  "packages/prototypes/desktop/shell/src/Settings.tsx": {
-    "button": 25,
-    "input": 16,
-    "textarea": 4,
-    "select": 2
-  },
-  "packages/prototypes/desktop/shell/src/Shell.tsx": {
-    "button": 3,
-    "input": 1
-  },
-  "packages/prototypes/desktop/shell/src/TurnAttribution.tsx": {
-    "button": 2
-  },
-  "packages/prototypes/desktop/shell/src/WelcomeLoginPrototype.tsx": {
-    "button": 10,
-    "input": 2
-  },
-  "packages/prototypes/desktop/shell/src/search/SearchOverlay.tsx": {
-    "button": 9,
-    "input": 1
-  },
   "packages/prototypes/mobile/chat/src/MobileShell.tsx": {
     "button": 1
   },
@@ -248,9 +210,6 @@
   },
   "packages/prototypes/mobile/chat/src/pages/SearchPage.tsx": {
     "button": 5
-  },
-  "packages/prototypes/desktop/shell/src/workbench/Workbench.tsx": {
-    "button": 2
   },
   "packages/prototypes/mobile/chat/src/app/AccessGateView.tsx": {
     "button": 1

@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from .evidence_gap_detector import compare_technique
+from .execution_cost_ledger import build_cost_ledger
 from .readiness import evaluate_readiness
 
 EXECUTOR_SCHEMA_VERSION = "material-execution-report/1"
@@ -549,6 +550,7 @@ def execute_plan(
         "planDigest": digest,
         "mode": mode,
         "totals": totals,
+        "costLedger": build_cost_ledger(results),
         "results": results,
         "findings": findings,
     }

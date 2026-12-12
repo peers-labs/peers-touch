@@ -704,6 +704,15 @@ def _fixture_fingerprint_from_import(
     return source, _seed_fingerprint(source, resource=resource)
 
 
+def _fixture_id_slug(role: str) -> str:
+    # Actor roles use snake_case account keys (e.g.
+    # "federation_secondary_owner"), but retained fixture ids must match the
+    # service-id pattern (lowercase kebab-case). Normalize at the id boundary
+    # so a valid role never produces an invalid fixture id.
+    slug = re.sub(r"[^a-z0-9]+", "-", role.strip().lower()).strip("-")
+    return slug
+
+
 def ensure_preset_actor_identity_fixture(
     *,
     role: str,
@@ -780,7 +789,7 @@ def ensure_preset_actor_identity_fixture(
         resource=resource,
     )
     return RetainedRuntimeFixture(
-        fixture_id=f"preset-actor-identity-{role}",
+        fixture_id=f"preset-actor-identity-{_fixture_id_slug(role)}",
         kind="actor-identity",
         root=str(identity_root),
         lifecycle="machine-retained",

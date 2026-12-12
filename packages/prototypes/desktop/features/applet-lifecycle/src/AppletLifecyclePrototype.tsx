@@ -1,5 +1,4 @@
 import { useMemo, useState, type ChangeEvent, type CSSProperties } from 'react';
-import { DesktopShell } from '@peers-touch/prototype-desktop-shell';
 import {
   Bell,
   Code2,
@@ -441,7 +440,11 @@ function AppletIcon({
 }
 
 export function AppletLifecyclePrototype() {
-  return <DesktopShell initialPage="applets" pages={{ applets: () => <AppletLifecyclePage /> }} />;
+  return (
+    <div style={{ height: '100%', minHeight: 0 }}>
+      <AppletLifecyclePage />
+    </div>
+  );
 }
 
 export default AppletLifecyclePrototype;

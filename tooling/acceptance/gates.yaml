@@ -1332,6 +1332,7 @@
       "timeout_seconds": 3600,
       "environment": "cross-station-social-native",
       "provisioner": "cross-station-social-native",
+      "requiredRuntimeCells": ["desktop-macos-native"],
       "tier": "env-evidence",
       "description": "Prove create, cross-Station join, bilateral convergence, non-owner leave, rejoin, restart replay, owner-only archive, Native context visibility, and deterministic cleanup across profile four and fiveArm."
     },

@@ -2,7 +2,7 @@
 
 > Status: proposed baseline
 > Owner: Architecture / Acceptance Infrastructure
-> Last updated: 2026-12-10
+> Last updated: 2026-12-11
 
 ## Purpose
 
@@ -42,7 +42,8 @@ redacted, public projection generated from the canonical material graph.
 - [ID contract and no-legacy migration](./id-contract.md)
 - [Acceptance process refactor and technique matrix](./acceptance-process.md)
 - [Website and dashboard projections](./projections.md)
-- [Execution plan](./execution-plan.md)
+- [Execution sequence (draft phases)](./execution-plan.md)
+- [Frozen Plan Version: acceptance cost and reuse `MAT-ACCEPT-COST-20261211`](./execution-plans/20261211-acceptance-cost-reuse/plan.md)
 
 The ontology is a building hierarchy — campus → app/building → module/floor →
 capability·feature·surface/room → action·contract·gate/furniture — with

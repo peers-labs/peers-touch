@@ -3,6 +3,12 @@
 > Status: draft implementation sequence
 > Decision: canonical-only IDs; no active aliases or legacy mappings
 
+> Execution authority for the acceptance-cost/reuse workstream is the frozen
+> Plan Version
+> [`MAT-ACCEPT-COST-20261211`](./execution-plans/20261211-acceptance-cost-reuse/plan.md)
+> (digest via `planctl inspect`). The phase list below is the historical
+> sequence background; it is not a second active plan or status board.
+
 ## Phase 0 — Baseline and contract
 
 - [x] Sync `peers-touch-show` to Gitea `central/master` `0d305da8`.

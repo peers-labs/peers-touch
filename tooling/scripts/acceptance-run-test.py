@@ -55,6 +55,93 @@ def load_module() -> Any:
 
 
 class AcceptanceRunTest(unittest.TestCase):
+    # Runner-level tests exercise orchestration/evidence semantics, not the
+    # host readiness probe. The blocking readiness preflight resolves the active
+    # machine Profile (machine-dev) and probes its Station, so without this
+    # isolation a developer worktree bound to a live Profile makes these
+    # hermetic synthetic runs fail before EvidenceStore exists. Real readiness
+    # behaviour is covered by tooling/acceptance/tests/test_readiness.py.
+    READY_READINESS_REPORT = {
+        "artifactKind": "acceptance-readiness",
+        "mode": "acceptance",
+        "ready": True,
+        "blockers": [],
+        "checks": [],
+        "summary": "synthetic runner tests isolate host readiness",
+    }
+
+    def setUp(self) -> None:
+        readiness_patcher = mock.patch(
+            "tooling.acceptance.core.readiness.evaluate_readiness_many",
+            side_effect=lambda *_args, **_kwargs: dict(self.READY_READINESS_REPORT),
+        )
+        readiness_patcher.start()
+        self.addCleanup(readiness_patcher.stop)
+
+    def test_not_ready_readiness_blocks_before_gate_execution(self) -> None:
+        # Wiring regression for the blocking readiness preflight: when
+        # evaluate_readiness_many reports a blocker, main must exit 2 before
+        # EvidenceStore/Gate launch so a host Profile/Station mismatch can never
+        # silently run a synthetic or real Gate.
+        module = load_module()
+        source = {
+            "commit": "a" * 40,
+            "workspaceDigest": "clean",
+            "canonicalWorktreeHash": workspace_id(REPO_ROOT),
+        }
+        not_ready = {
+            "artifactKind": "acceptance-readiness",
+            "mode": "acceptance",
+            "ready": False,
+            "blockers": [{
+                "id": "station_commit_match",
+                "code": "STATION_COMMIT_MISMATCH",
+                "message": "live Station differs",
+                "action": "redeploy",
+                "evidence": {},
+                "severity": "blocker",
+            }],
+            "checks": [],
+            "summary": "readiness not ready: 1 blocker(s)",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gate_script = root / "gate.py"
+            marker = root / "gate-ran"
+            gate_script.write_text(
+                "from pathlib import Path\n"
+                f"Path({str(marker)!r}).write_text('ran')\n"
+            )
+            catalog = root / "catalog.json"
+            catalog.write_text(json.dumps({"gates": {
+                "synthetic-gate": {
+                    "argv": [sys.executable, str(gate_script)],
+                    "environment": "local", "tier": "ci-cheap",
+                    "timeout_seconds": 30,
+                }
+            }}))
+            with (
+                mock.patch.dict(os.environ, {
+                    "PT_ACCEPTANCE_ARTIFACT_ROOT": str(root / "artifacts"),
+                }),
+                mock.patch.object(sys, "argv", [
+                    "acceptance-run.py", "--gates", str(catalog),
+                    "--gate", "synthetic-gate",
+                ]),
+                mock.patch(
+                    "tooling.acceptance.core.source_identity",
+                    return_value=source,
+                ),
+                mock.patch(
+                    "tooling.acceptance.core.readiness.evaluate_readiness_many",
+                    return_value=not_ready,
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(module.main(), 2)
+            self.assertFalse(marker.exists())
+
     def test_unbudgeted_stop_on_failure_does_not_execute_downstream(self) -> None:
         module = load_module()
         source = {

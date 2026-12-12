@@ -1,0 +1,822 @@
+/* Plugin market prototype — Peers UI Identity (light / 矿灰纸白).
+   Values are the canonical structural tokens; this is a drafting flow
+   prototype, high-fidelity will normalize to @peers-touch/ui-tokens. */
+
+:root {
+  --pt-frame: #f1f3f2;
+  --pt-catalog: #f7f8f7;
+  --pt-reading: #fdfefd;
+  --ink: #1a1d20;
+  --ink-soft: #3a3f45;
+  --text-secondary: #5c636b;
+  --text-muted: #8a9099;
+  --hairline: #e6e8e6;
+  --hairline-strong: #d8dbd8;
+  --pine: #2f6a50;
+  --pine-wash: #e7f0eb;
+  --danger: #c0392b;
+  --danger-wash: #fbeceA;
+  --warning: #9a6b16;
+  --warning-wash: #f7efdd;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-rest: 0 1px 2px rgba(20, 22, 21, 0.04), 0 2px 8px rgba(20, 22, 21, 0.05);
+  --font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+body {
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--pt-catalog);
+  -webkit-font-smoothing: antialiased;
+}
+
+.pm-root {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--pt-catalog);
+  overflow: hidden;
+}
+
+/* ---------- Header ---------- */
+.pm-header {
+  flex: 0 0 auto;
+  padding: 20px 32px 16px;
+  background: var(--pt-reading);
+  border-bottom: 1px solid var(--hairline);
+}
+.pm-title-row { display: flex; align-items: center; gap: 12px; }
+.pm-title-mark {
+  width: 38px; height: 38px; border-radius: 10px;
+  background: var(--ink); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+}
+.pm-title { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.pm-subtitle { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+.pm-source-pill {
+  margin-left: auto;
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 30px; padding: 0 12px;
+  border: 1px solid var(--hairline); border-radius: 999px;
+  background: var(--pt-catalog);
+  font-size: 12px; color: var(--text-secondary);
+}
+.pm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pine); }
+.pm-dot.is-off { background: var(--text-muted); }
+
+.pm-controls { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.pm-search {
+  flex: 1 1 auto; min-width: 0; max-width: 420px;
+  display: flex; align-items: center; gap: 8px;
+  height: 38px; padding: 0 12px;
+  background: var(--pt-frame);
+  border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  color: var(--text-muted);
+}
+.pm-search:focus-within { border-color: var(--hairline-strong); background: #fff; }
+.pm-search input {
+  border: 0; outline: 0; background: transparent; flex: 1; min-width: 0;
+  font: inherit; font-size: 13.5px; color: var(--ink);
+}
+
+.pm-tabs { display: flex; gap: 4px; margin-left: 0; }
+.pm-tab {
+  height: 32px; padding: 0 14px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-secondary);
+  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+  white-space: nowrap;
+}
+.pm-tab:hover { background: var(--pt-frame); color: var(--ink); }
+.pm-tab.is-active { background: var(--ink); color: #fff; font-weight: 600; }
+.pm-tab.is-disabled { color: var(--text-muted); cursor: not-allowed; }
+.pm-tab .soon {
+  margin-left: 6px; font-size: 10px; font-weight: 600;
+  padding: 1px 6px; border-radius: 999px;
+  background: var(--pt-frame); color: var(--text-muted);
+}
+.pm-tab.is-active .soon { background: rgba(255,255,255,0.18); color: rgba(255,255,255,0.8); }
+
+/* ---------- Body / grid ---------- */
+.pm-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 28px 32px; }
+
+.pm-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.pm-h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; margin: 0; color: var(--ink); }
+.pm-tagline-header { margin: 3px 0 0; font-size: 12.5px; color: var(--text-secondary); }
+.pm-toolbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+.pm-tabrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.pm-count { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+
+.pm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(264px, 1fr));
+  gap: 14px;
+  align-content: start;
+}
+
+.pm-card {
+  display: flex; flex-direction: column; gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--pt-reading);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-rest);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.pm-card:hover { border-color: var(--hairline-strong); }
+.pm-card-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.pm-icon {
+  width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 18px; font-weight: 700;
+}
+.pm-id-wrap { min-width: 0; flex: 1; }
+.pm-name-row { display: flex; align-items: center; gap: 7px; }
+.pm-name { font-size: 15.5px; font-weight: 700; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-official { color: var(--pine); display: inline-flex; flex: 0 0 auto; }
+.pm-tagline {
+  font-size: 13px; line-height: 1.55; color: var(--text-secondary);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* Compact quiet info affordance at the card's top-right. */
+.pm-info-btn.pt-button {
+  width: 30px; height: 30px; min-width: 30px; min-height: 30px; padding: 0;
+  border-radius: 8px; color: var(--text-muted);
+}
+.pm-info-btn.pt-button:hover { color: var(--ink); }
+.pm-card-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; }
+
+/* ---------- Agent composition (D-22) ---------- */
+.pm-comp { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.pm-comp-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 24px; padding: 0 8px; border-radius: 8px;
+  background: var(--pt-frame); border: 1px solid var(--hairline);
+  font-size: 11.5px; font-weight: 600; color: var(--ink-soft);
+  white-space: nowrap;
+}
+.pm-comp-chip svg { color: var(--text-muted); flex: 0 0 auto; }
+.pm-comp-chip b {
+  font-size: 11px; font-weight: 700; color: var(--pine);
+  min-width: 14px; height: 14px; padding: 0 3px; border-radius: 999px;
+  background: var(--pine-wash); display: inline-flex; align-items: center; justify-content: center;
+}
+.pm-installed-tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 30px; padding: 0 12px; border-radius: 9px;
+  background: var(--pine-wash); color: var(--pine);
+  font-size: 12.5px; font-weight: 700; white-space: nowrap;
+}
+
+/* Composition list inside the detail popover. */
+.pm-comp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pm-comp-item { display: flex; align-items: flex-start; gap: 10px; }
+.pm-comp-ic {
+  width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px;
+  background: var(--pt-frame); color: var(--pine);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pm-comp-body { min-width: 0; flex: 1; }
+.pm-comp-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; font-weight: 700; color: var(--ink); }
+.pm-comp-meta {
+  font-size: 10.5px; font-weight: 600; color: var(--text-muted);
+  border: 1px solid var(--hairline); border-radius: 6px; padding: 1px 6px;
+}
+.pm-comp-detail { font-size: 12.5px; line-height: 1.55; color: var(--text-secondary); margin-top: 2px; }
+
+/* Composition block in the install/implant confirmation dialog. */
+.pm-confirm-comp { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.pm-confirm-comp .pm-perm-item span b { color: var(--pine); font-weight: 700; }
+
+/* ---------- Buttons ---------- */
+.pm-btn {
+  height: 34px; padding: 0 16px; border-radius: var(--radius-sm);
+  border: 1px solid transparent; font: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s;
+}
+.pm-btn-primary { background: var(--ink); color: #fff; }
+.pm-btn-primary:hover { background: #000; }
+.pm-btn-primary:disabled { opacity: 0.55; cursor: default; }
+.pm-btn-ghost { background: transparent; border-color: var(--hairline-strong); color: var(--ink-soft); }
+.pm-btn-ghost:hover { background: var(--pt-frame); }
+.pm-btn-installed { background: var(--pine-wash); color: var(--pine); cursor: default; }
+.pm-btn-open { background: var(--pt-reading); border-color: var(--pine); color: var(--pine); }
+.pm-btn-open:hover { background: var(--pine-wash); }
+.pm-btn-danger-ghost { background: transparent; color: var(--danger); border-color: #ecc9c4; }
+.pm-btn-danger-ghost:hover { background: var(--danger-wash); }
+
+/* ---------- States ---------- */
+.pm-state {
+  margin: 40px auto; max-width: 420px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  color: var(--text-secondary);
+}
+.pm-state-icon {
+  width: 56px; height: 56px; border-radius: 16px; background: var(--pt-frame);
+  display: flex; align-items: center; justify-content: center; color: var(--text-muted);
+}
+.pm-state-title { font-size: 15px; font-weight: 700; color: var(--ink); }
+.pm-state-desc { font-size: 13px; line-height: 1.6; }
+.pm-skeleton {
+  height: 150px; border-radius: var(--radius-lg); background: linear-gradient(90deg, var(--pt-frame) 25%, #eef0ee 37%, var(--pt-frame) 63%);
+  background-size: 400% 100%; animation: pm-shimmer 1.3s ease infinite;
+}
+@keyframes pm-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+/* ---------- Modal ---------- */
+.pm-overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(20, 22, 21, 0.38);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  animation: pm-fade 0.16s ease;
+}
+@keyframes pm-fade { from { opacity: 0; } to { opacity: 1; } }
+.pm-modal {
+  width: 100%; max-width: 440px; background: var(--pt-reading);
+  border-radius: var(--radius-xl, 20px); padding: 24px;
+  box-shadow: 0 24px 64px rgba(20, 22, 21, 0.28);
+  animation: pm-pop 0.2s cubic-bezier(0.21, 0.61, 0.35, 1);
+}
+@keyframes pm-pop { from { transform: translateY(8px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+.pm-modal-head { display: flex; align-items: center; gap: 12px; }
+.pm-modal-title { font-size: 17px; font-weight: 700; }
+.pm-modal-sub { font-size: 12.5px; color: var(--text-secondary); margin-top: 3px; }
+.pm-perm-list { margin: 18px 0 6px; display: flex; flex-direction: column; gap: 8px; }
+.pm-perm-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: var(--radius-md);
+  background: var(--pt-frame); font-size: 13px; color: var(--ink-soft);
+}
+.pm-perm-item svg { color: var(--pine); flex: 0 0 auto; }
+.pm-modal-note { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin: 12px 0 0; }
+.pm-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+
+/* ---------- Progress / toast ---------- */
+.pm-progress { height: 4px; border-radius: 999px; background: var(--hairline); overflow: hidden; margin-top: 4px; }
+.pm-progress-bar { height: 100%; background: var(--pine); border-radius: 999px; transition: width 0.2s ease; }
+
+.pm-toast-wrap { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60;
+  display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.pm-toast {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--pine); color: #fff; font-size: 13px;
+  padding: 10px 16px; border-radius: 10px; box-shadow: 0 10px 30px rgba(20, 60, 45, 0.28);
+  animation: pm-pop 0.18s ease;
+}
+.pm-toast.err { background: var(--danger); }
+
+/* standalone hint badge (only when not embedded) */
+.pm-standalone-hint {
+  position: fixed; right: 14px; bottom: 12px; z-index: 40;
+  font-size: 11px; color: var(--text-muted); background: var(--pt-reading);
+  border: 1px solid var(--hairline); border-radius: 999px; padding: 5px 10px;
+}
+
+@media (max-width: 720px) {
+  .pm-header { padding: 16px 18px 12px; }
+  .pm-body { padding: 16px 18px 32px; }
+  .pm-controls { flex-wrap: wrap; }
+  .pm-tabs { margin-left: 0; overflow-x: auto; width: 100%; }
+  .pm-grid { grid-template-columns: 1fr; }
+}
+
+/* ---------- Host fixed chrome (Shell-owned) ---------- */
+.pm-hostbar {
+  flex: 0 0 auto;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px;
+  background: var(--pt-reading);
+  border-bottom: 1px solid var(--hairline);
+}
+.pm-back {
+  height: 34px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm);
+  background: var(--pt-reading); color: var(--ink-soft);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.pm-back:hover { background: var(--pt-frame); }
+.pm-host-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+/* Logo is a quiet Peers button wrapping the shared BrandMark; the mark itself
+   owns the gradient, so hover never repaints the logo (click-only feedback). */
+.pm-logo-btn {
+  width: 38px; height: 38px; min-width: 38px; padding: 0;
+  border: 0; border-radius: 11px; background: transparent;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer;
+}
+.pm-logo-btn:hover { background: var(--pt-subtle); }
+.pm-logo-btn:active .pm-brand-mark { transform: scale(0.94); }
+.pm-brand-mark { transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+.pm-top-search {
+  width: 260px; height: 36px;
+  display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  background: var(--pt-frame); border: 1px solid var(--hairline);
+  border-radius: var(--radius-md); color: var(--text-muted);
+}
+.pm-top-search:focus-within { background: #fff; border-color: var(--pine); box-shadow: 0 0 0 3px rgba(47, 106, 80, 0.14); }
+.pm-top-search input { border: 0; outline: 0 !important; background: transparent; flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--ink); box-shadow: none !important; }
+.pm-top-search input:focus,
+.pm-top-search input:focus-visible { outline: none !important; box-shadow: none !important; }
+
+/* Source switcher */
+.pm-source { position: relative; }
+.pm-source-btn {
+  height: 34px; max-width: 220px; padding: 0 10px;
+  display: inline-flex; align-items: center; gap: 7px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm);
+  background: var(--pt-reading); color: var(--ink-soft);
+  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.pm-source-btn:hover { background: var(--pt-frame); }
+.pm-source-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 45;
+  width: 280px; padding: 6px;
+  background: var(--pt-reading); border: 1px solid var(--hairline);
+  border-radius: var(--radius-md); box-shadow: 0 12px 32px rgba(20,22,21,.16);
+}
+.pm-menu-item {
+  width: 100%; display: flex; align-items: center; gap: 9px;
+  padding: 9px 10px; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; text-align: left;
+}
+.pm-menu-item:hover { background: var(--pt-frame); }
+.pm-menu-item.is-active { background: var(--pine-wash); color: var(--pine); font-weight: 600; }
+.pm-menu-item .pm-src-meta { min-width: 0; flex: 1; }
+.pm-menu-item .pm-src-url { display: block; font-size: 11px; color: var(--text-muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+.pm-menu-sep { height: 1px; background: var(--hairline); margin: 6px 4px; }
+.pm-menu-add { color: var(--pine); font-weight: 600; }
+.pm-icon-btn {
+  width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--hairline-strong);
+  background: var(--pt-reading); color: var(--ink-soft); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pm-icon-btn:hover { background: var(--pt-frame); }
+
+/* About / add-source modal */
+.pm-about-head { display: flex; align-items: center; gap: 14px; }
+.pm-about-name { font-size: 19px; font-weight: 700; }
+.pm-about-ver { font-size: 12.5px; color: var(--text-secondary); margin-top: 3px; }
+.pm-about-desc { font-size: 13.5px; line-height: 1.7; color: var(--ink-soft); margin: 16px 0 0; }
+.pm-about-list { margin: 14px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; }
+.pm-about-list li { display: flex; gap: 9px; font-size: 13px; line-height: 1.6; color: var(--ink-soft); }
+.pm-about-list svg { color: var(--pine); flex: 0 0 auto; margin-top: 3px; }
+.pm-sources-block { margin-top: 18px; border-top: 1px solid var(--hairline); padding-top: 14px; }
+.pm-sources-title { font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 10px; }
+.pm-source-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--pt-frame); margin-bottom: 8px; }
+.pm-source-row.is-active { outline: 1px solid var(--pine); }
+.pm-source-row .pm-src-meta { min-width: 0; flex: 1; }
+.pm-field { margin-top: 14px; }
+.pm-field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+.pm-field input { width: 100%; height: 38px; padding: 0 12px; font: inherit; font-size: 13.5px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); background: #fff; color: var(--ink); }
+.pm-field input:focus { outline: none; border-color: var(--pine); }
+.pm-field-error { color: var(--danger); font-size: 12px; margin-top: 6px; }
+.pm-modal-wide { max-width: 520px; }
+
+@media (max-width: 900px) {
+  .pm-top-search { width: 170px; }
+  .pm-toolbar { flex-direction: column; align-items: stretch; }
+  .pm-toolbar-actions { justify-content: flex-start; }
+}
+
+/* ---------- v3: peers-ui native chrome overrides ---------- */
+.pm-host-shell { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--pt-catalog); }
+.pm-host-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.pm-host-content > .pm-root { flex: 1 1 auto; min-height: 0; }
+
+.pm-hostbar { height: 58px; padding: 0 20px; gap: 12px; background: var(--pt-reading); }
+.pm-host-right { gap: 8px; }
+.pm-host-divider { width: 1px; height: 22px; background: var(--hairline); margin: 0 2px; }
+
+.pm-source-trigger { max-width: 240px; }
+.pm-source-trigger .pm-source-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+.pm-add-btn { width: 34px; padding: 0 !important; }
+
+/* Brand logo is a quiet container; the shared BrandMark paints the gradient. */
+.pm-hostbar .pm-logo-btn.pt-button {
+  width: 38px; height: 38px; min-width: 38px; padding: 0;
+  border: 0; border-radius: 11px; background: transparent;
+  box-shadow: none;
+}
+.pm-hostbar .pm-logo-btn.pt-button:hover { background: transparent; }
+
+.pm-search-slot { width: 268px; }
+.pm-search-slot .pt-field-frame { width: 100%; }
+.pm-search-slot .pt-input { width: 100%; }
+
+/* Source dropdown rich labels. */
+.pm-menu-label { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
+.pm-menu-name { font-size: 13px; font-weight: 600; line-height: 1.35; }
+.pm-menu-url { font-size: 11px; color: var(--text-muted); font-weight: 400; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Hover About quick card. */
+.pm-about-card { width: 300px; padding: 16px; }
+.pm-about-card-head { display: flex; align-items: center; gap: 12px; }
+.pm-logo-badge {
+  width: 42px; height: 42px; border-radius: 12px; color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 700; flex: 0 0 auto;
+}
+.pm-about-card-name { font-size: 15.5px; font-weight: 700; color: var(--ink); }
+.pm-about-card-ver { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.pm-about-card-tag { font-size: 12.5px; line-height: 1.6; color: var(--ink-soft); margin: 12px 0; }
+.pm-about-card-source { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.pm-about-card-srcname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-about-card-url { font-size: 11px; color: var(--text-muted); margin: 3px 0 10px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-about-card-proxy {
+  display: flex; align-items: center; gap: 7px;
+  padding-top: 10px; border-top: 1px solid var(--hairline);
+  font-size: 11.5px; color: var(--pine); font-weight: 600;
+}
+
+/* Add-source dialog bits. */
+.pm-add-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.pm-add-icon {
+  width: 42px; height: 42px; border-radius: 12px; background: var(--pine-wash); color: var(--pine);
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+}
+.pm-add-desc { font-size: 13px; line-height: 1.6; color: var(--text-secondary); }
+.pm-field { margin-top: 14px; }
+.pm-field > label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+
+/* Confirm dialog extras. */
+.pm-confirm-sub { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 12px; }
+.pm-perm-title { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; }
+.pm-icon-action { width: 34px; padding: 0 !important; }
+.pm-spin { animation: pm-spin 0.9s linear infinite; }
+@keyframes pm-spin { to { transform: rotate(360deg); } }
+
+/* Source dropdown: fixed compact width, never overflow the viewport. */
+.pm-source-menu { width: 308px; max-width: calc(100vw - 24px); }
+.pm-source-menu .pm-menu-label { max-width: 100%; }
+.pm-source-menu .pm-menu-url { max-width: 240px; }
+
+/* Belt-and-braces: pine focus within the hosted surface (shell focus.css is purple).
+   peers-ui :focus-visible outline consumes --pt-focus (default ink), so normalize
+   both tokens to the Peers pine accent for every in-bar control. */
+.pm-host-shell { --pt-focus-ring: #2f6a50; --pt-focus: #2f6a50; }
+.pm-host-shell [data-focus-boundary]:focus-within {
+  box-shadow: 0 0 0 2px rgba(47, 106, 80, 0.22);
+}
+
+/* Native Segmented type switch. */
+.pm-type-segmented { background: transparent; padding: 0; gap: 2px; }
+.pm-seg-label { display: inline-flex; align-items: center; gap: 6px; }
+.pm-seg-label .soon {
+  font-size: 10px; line-height: 1; padding: 2px 5px; border-radius: 999px;
+  background: var(--pt-frame); color: var(--text-muted); font-weight: 600;
+}
+.pm-type-segmented .pt-button[aria-pressed='true'] .pm-seg-label .soon {
+  background: rgba(255,255,255,.18); color: rgba(255,255,255,.75);
+}
+
+/* ---------- v8: canonical North Star quiet chrome ---------- */
+/* 62px top bar with a 38px hit area (north-star-frame geometry). */
+.pm-hostbar { height: 62px; }
+/* Icon actions are quiet Peers chrome: transparent resting, subtle fill on
+   hover — never a bordered square (north-star-frame: quiet emphasis). */
+.pm-chrome-icon.pt-icon-button {
+  width: 38px; height: 38px; min-width: 38px; min-height: 38px;
+  padding: 0; border-radius: 11px;
+}
+.pm-chrome-icon.pt-icon-button .pt-button-content { width: 100%; height: 100%; }
+.pm-hostbar .pm-logo-btn.pt-button { width: 38px; height: 38px; min-width: 38px; }
+/* Fluid search: keeps the full placeholder on narrow windows, caps at the
+   designed desktop width. */
+.pm-search-slot { width: clamp(216px, 24vw, 280px); }
+.pm-search-slot .pt-field-frame { height: 38px; min-height: 38px; }
+
+/* Silky popover entrance (peers positions via left/top; transform is free). */
+.pm-source-pop {
+  animation: pm-pop-down 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top right;
+}
+.pm-about-pop {
+  animation: pm-pop-left 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top right;
+}
+@keyframes pm-pop-down {
+  from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes pm-pop-left {
+  from { opacity: 0; transform: translateX(10px) scale(0.98); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+/* Source switch options card. */
+.pm-source-popcard { width: 308px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.pm-source-pop-title {
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--text-muted); padding: 6px 10px 8px;
+}
+.pm-source-option {
+  width: 100%; display: flex; align-items: center; gap: 11px;
+  padding: 9px 10px; border: 0; border-radius: 12px; background: transparent;
+  font: inherit; text-align: left; cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+.pm-source-option:hover { background: var(--pt-frame); }
+.pm-source-option:active { transform: scale(0.99); }
+.pm-source-option.is-active { background: var(--pine-wash); }
+.pm-source-option-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.pm-source-option-name { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.pm-source-option-url {
+  font-size: 11.5px; color: var(--text-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pm-source-option-check { color: var(--pine); flex: 0 0 auto; }
+
+/* About card (North Star sub-bar trigger, bottom placement): normal card
+   padding so the head is never flush/cut at the top. */
+.pm-about-pop { padding: 0 !important; animation: pm-pop-down 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; transform-origin: top left; }
+.pm-about-pop .pm-about-card { width: 308px; padding: 16px; }
+.pm-about-pop .pm-about-card-head { gap: 12px; align-items: center; }
+.pm-about-card-source { margin-top: 14px; }
+.pm-about-card-srcname { font-size: 13.5px; font-weight: 700; color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pm-source-pop, .pm-about-pop { animation: none; }
+}
+
+/* Native peers Menu source items: name-only rows; the URL lives in the hover
+   detail card. Right edge is aligned to the source trigger via anchorPoint. */
+.pt-overlay.pm-source-menu {
+  width: 232px; max-width: calc(100vw - 24px); padding: 6px;
+  animation: pm-menu-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top right;
+}
+@keyframes pm-menu-in {
+  from { opacity: 0; transform: translateY(-7px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.pm-source-menu .pt-menu-item {
+  width: 100%; justify-content: flex-start; gap: 10px;
+  padding: 8px 10px; border-radius: 11px;
+}
+.pm-source-menu-label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.pm-source-menu-name {
+  flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pm-source-menu-check { color: var(--pine); flex: 0 0 auto; }
+.pm-source-menu .pt-menu-item[aria-checked='true'],
+.pm-source-menu .pt-menu-item.is-active { background: var(--pine-wash); }
+
+/* Hover detail card: a symmetric master–detail companion to the source menu,
+   so it shares the menu's radius / hairline / float shadow tokens. The top
+   edge is pinned to the menu top by the anchorPoint in SourceMenuLabel. */
+.pt-tooltip.pm-source-tip {
+  background: var(--pt-surface, #fdfefd);
+  color: var(--ink);
+  border: 1px solid var(--pt-glass-border, var(--pt-border, rgba(22, 26, 24, 0.09)));
+  border-radius: var(--pt-radius-md, 11px);
+  box-shadow: var(--pt-shadow-float, 0 24px 64px -24px rgba(20, 24, 22, 0.3));
+  padding: 0;
+  /* Fixed width so switching hovered sources never resizes/jumps the panel;
+     the URL wraps inside instead of stretching the card. The engine's inline
+     maxWidth still clamps on narrow viewports. */
+  width: 288px;
+  max-width: calc(100vw - 24px);
+}
+/* The caret itself is the shared .pt-overlay-arrow primitive (OverlayLayer
+   arrow), positioned by the Tooltip arrowOffset tracked to the hovered row. */
+.pm-source-tip-card { padding: 13px 15px 12px; display: flex; flex-direction: column; gap: 7px; }
+.pm-source-tip-head { display: flex; align-items: center; gap: 10px; }
+.pm-source-tip-name { font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+.pm-source-tip-url {
+  font-size: 11.5px; line-height: 1.5; color: var(--text-muted);
+  /* Break at '/' and '-' opportunities first; only split a word if unavoidable,
+     so long source URLs never chop "plugins" into "plug|ins". */
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.pm-source-tip-proxy {
+  display: flex; align-items: center; gap: 6px; margin-top: 1px;
+  font-size: 11.5px; font-weight: 600; color: var(--pine);
+}
+
+/* ---------- Adaptive North Star sub-bar: one row, never wraps ---------- */
+.pm-subbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px 16px 10px;
+}
+.pm-zone-start {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pm-zone-end {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Brand identity trigger stays a fixed rounded-square tile. */
+.pm-subbar-brand.pt-button {
+  width: 36px; height: 36px; min-width: 36px; padding: 0; border-radius: 10px;
+}
+
+/* Kind strip is the shrinkable/scrollable zone. The scrollbar is hidden; the
+   JS-driven mask fades the overflowing edge(s). */
+.pm-kind-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.pm-kind-scroll::-webkit-scrollbar { display: none; }
+.pm-kind-track.pt-segmented {
+  flex: 0 0 auto;
+  width: max-content;
+  flex-wrap: nowrap;
+}
+.pm-kind-track .pt-button { flex: 0 0 auto; }
+
+/* Canonical header icon tile: 36px square, 10px radius (ui-identity scale). */
+.pm-tile-icon.pt-icon-button {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  flex: 0 0 auto;
+}
+
+/* Search field keeps a preferred width but can shrink; in compact mode the
+   host swaps it for the icon tile. When expanded from the icon it still fits
+   within a share of narrow widths. */
+.pm-search-wrap {
+  flex: 0 1 220px;
+  width: 220px;
+  max-width: 44vw;
+  min-width: 140px;
+  display: block;
+}
+.pm-search-field { width: 100%; }
+
+.pm-subbar + .pm-host-content .pm-body { padding-top: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .pt-overlay.pm-source-menu { animation: none; }
+  .pm-kind-scroll { scroll-behavior: auto; }
+}
+
+/* ---------- Apps home: installed-app launcher (first-level 应用 entry) ---------- */
+.pm-apps-root { background: var(--pt-catalog); }
+.pm-apps-bar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 28px 12px;
+}
+.pm-apps-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pm-apps-id-icon {
+  width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--pine-wash); color: var(--pine);
+  border: 1px solid color-mix(in srgb, var(--pine) 22%, transparent);
+}
+.pm-apps-id-text { min-width: 0; }
+.pm-apps-title {
+  font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink);
+  line-height: 1.25; white-space: nowrap;
+}
+.pm-apps-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+/* Icon-only add action: canonical 36px rounded-square primary tile. */
+.pm-add-icon.pt-icon-button {
+  width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0;
+  border-radius: 10px; flex: 0 0 auto;
+}
+.pm-apps-body { padding-top: 6px; }
+.pm-apps-empty { margin: 52px auto; }
+.pm-app-card .pm-card-foot { margin-top: auto; }
+
+/* Agent-plugin routing strip: deliberately separate from the app grid. */
+.pm-agent-route {
+  margin-top: 20px;
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 18px;
+  background: var(--pt-reading);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  box-shadow: var(--shadow-rest);
+}
+.pm-agent-route-icon {
+  width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--pt-frame); color: var(--pine);
+  border: 1px solid var(--hairline);
+}
+.pm-agent-route-text { flex: 1 1 auto; min-width: 0; }
+.pm-agent-route-title { font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.pm-agent-route-desc {
+  font-size: 12.5px; line-height: 1.55; color: var(--text-secondary); margin-top: 2px;
+}
+@media (max-width: 640px) {
+  .pm-apps-bar { padding-left: 18px; padding-right: 18px; }
+  .pm-apps-body { padding-left: 18px; padding-right: 18px; }
+  .pm-agent-route { flex-wrap: wrap; align-items: flex-start; }
+  .pm-agent-route .pt-button { margin-left: 54px; }
+}
+
+/* ---------- v9: card detail popover (summary + technical/trust) ---------- */
+.pt-overlay.pm-info-pop {
+  width: 352px;
+  max-width: calc(100vw - 24px);
+  padding: 0;
+  animation: pm-info-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top right;
+}
+@keyframes pm-info-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.pm-info-card {
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 18px;
+}
+.pm-info-head { display: flex; align-items: center; gap: 12px; }
+.pm-info-id { min-width: 0; flex: 1; }
+.pm-info-name { display: flex; align-items: center; gap: 6px; }
+.pm-info-name-text {
+  font-size: 15.5px; font-weight: 700; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pm-info-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+.pm-info-summary { margin: 0; font-size: 13px; line-height: 1.65; color: var(--ink-soft); }
+.pm-info-sec { display: flex; flex-direction: column; gap: 8px; }
+.pm-info-sec-title {
+  margin: 0; display: flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+.pm-info-sec-title svg { color: var(--pine); flex: 0 0 auto; }
+.pm-info-list {
+  margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.pm-info-list li {
+  position: relative; padding-left: 15px;
+  font-size: 12.5px; line-height: 1.55; color: var(--ink-soft);
+}
+.pm-info-list li::before {
+  content: ''; position: absolute; left: 2px; top: 8px;
+  width: 4px; height: 4px; border-radius: 50%; background: var(--hairline-strong);
+}
+.pm-info-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.pm-info-steps li { display: flex; align-items: flex-start; gap: 9px; font-size: 12.5px; line-height: 1.55; color: var(--ink-soft); }
+.pm-step-no {
+  flex: 0 0 18px; width: 18px; height: 18px; margin-top: 1px;
+  border-radius: 50%; background: var(--pine-wash); color: var(--pine);
+  font-size: 10.5px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pm-net-row { display: flex; align-items: flex-start; gap: 9px; }
+.pm-net-badge {
+  flex: 0 0 auto; display: inline-flex; align-items: center;
+  height: 22px; padding: 0 9px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 700;
+}
+.pm-net-badge.is-on { background: var(--warning-wash); color: var(--warning); }
+.pm-net-badge.is-off { background: var(--pine-wash); color: var(--pine); }
+.pm-net-detail { font-size: 12.5px; line-height: 1.55; color: var(--ink-soft); }
+.pm-info-perms { display: flex; flex-wrap: wrap; gap: 6px; }
+.pm-info-perm {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 9px; border-radius: 999px;
+  background: var(--pine-wash); color: var(--pine);
+  font-size: 11.5px; font-weight: 600; line-height: 1.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-overlay.pm-info-pop { animation: none; }
+}

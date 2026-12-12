@@ -37,11 +37,17 @@ class FederationTwoStationLifecycleGateTest(unittest.TestCase):
             '[data-chat-new-menu]': [menu],
             '[role="menuitem"][data-action-id="find-people"]': [find_people],
         }
-        session.find_elements.side_effect = lambda selector: (
-            ([section] if find_people.click.called else [])
-            if selector == '[data-chat-find-people]'
-            else elements.get(selector, [])
-        )
+        def find_elements(selector):
+            if selector == '[data-chat-find-people]':
+                return ([section] if find_people.click.called else [])
+            # The Chat nav lookup is a comma-separated selector list; resolve
+            # any alternative the mock knows about.
+            for alternative in selector.split(", "):
+                if alternative in elements:
+                    return elements[alternative]
+            return elements.get(selector, [])
+
+        session.find_elements.side_effect = find_elements
 
         gate._open_federation_contexts(session)
 
@@ -65,6 +71,50 @@ class FederationTwoStationLifecycleGateTest(unittest.TestCase):
         )
 
         self.assertIs(selected, visible)
+
+    def test_visible_context_expands_collapsed_scope_overflow(self) -> None:
+        gate = object.__new__(FederationTwoStationLifecycleGate)
+        expanded = {"value": False}
+        chip = MagicMock()
+        chip.is_displayed.return_value = True
+
+        def visible_element(_session, selector):
+            if "federation-id" in selector and expanded["value"]:
+                return chip
+            return None
+
+        gate._visible_element = visible_element
+        session = MagicMock()
+        session.driver = None
+
+        def execute_script(script):
+            if "data-chat-find-people-scope-more" not in script:
+                return None
+            if not expanded["value"]:
+                expanded["value"] = True
+                return "clicked"
+            return "expanded"
+
+        session.execute_script.side_effect = execute_script
+
+        def wait_until(predicate, _description, *, timeout_seconds):
+            for _ in range(10):
+                result = predicate()
+                if result:
+                    return result
+            raise AssertionError("federation scope never became visible")
+
+        gate.runtime = MagicMock()
+        gate.runtime.wait_until.side_effect = wait_until
+
+        result = gate._wait_visible_federation_scope(
+            session,
+            "fed-9",
+            "alice visible Federation context fed-9",
+        )
+
+        self.assertIs(result, chip)
+        self.assertTrue(expanded["value"])
 
     def test_visible_context_uses_stage_specific_evidence_names(self) -> None:
         gate = object.__new__(FederationTwoStationLifecycleGate)

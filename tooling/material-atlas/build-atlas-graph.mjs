@@ -20,6 +20,31 @@ const en = readJson(resolve(siteData, 'product-atlas.en.json'));
 const gatesDoc = readJson(resolve(root, 'tooling/acceptance/gates.yaml'));
 const gates = gatesDoc.gates ?? gatesDoc;
 
+// Journey ids referenced by requirements are executable acceptance journeys.
+// Their authority is a real Gate implementation (<name>.py#method) registered in
+// gates.yaml; we never invent a runner. Collect the authoritative runner stems
+// once so a projected journey can be marked verified vs unresolved.
+function collectRunnerStems(value, acc = new Set()) {
+  if (typeof value === 'string') {
+    for (const match of value.matchAll(/([a-z0-9_]+)\.py(?:#|$)/g)) acc.add(match[1]);
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectRunnerStems(item, acc);
+  } else if (value && typeof value === 'object') {
+    for (const item of Object.values(value)) collectRunnerStems(item, acc);
+  }
+  return acc;
+}
+const authoritativeJourneyRunners = collectRunnerStems(gatesDoc);
+
+// Presentation labels only; identity stays the canonical journey id.
+const JOURNEY_DISPLAY = {
+  computer_use_journey: { en: 'Computer Use Journey', zh: '计算机操作旅程' },
+  mobile_agent_journey: { en: 'Mobile Agent Journey', zh: '移动智能体旅程' },
+  mobile_turns_native: { en: 'Mobile Turns Native', zh: '移动多轮原生旅程' },
+};
+const unresolvedJourneys = new Set();
+const projectedJourneys = new Set();
+
 const N = (kind, id) => `${kind}:${id}`;
 const nodes = new Map(); // composite key -> node
 const edges = [];
@@ -47,6 +72,65 @@ function addEdge(fk, tk, type) {
   edges.push({ from: fk, to: tk, type });
 }
 const humanize = (id) => String(id).replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+// ---- Role taxonomy (decision D-12) ---------------------------------------
+// The primary classification trunk is ontological role. Every closed-set kind
+// maps to exactly one of six MECE classes. Runtime boundary / business domain
+// are facets (secondary partitions), never competing tree ranks.
+const TAXONOMY_CLASSES = [
+  { id: 'contract', order: 1, en: 'Contract & Semantics', zh: '契约与语义' },
+  { id: 'structure', order: 2, en: 'Structure & Runtime', zh: '结构与运行单元' },
+  { id: 'capability', order: 3, en: 'Capability & Experience', zh: '产品能力与体验' },
+  { id: 'intent', order: 4, en: 'Intent & Decisions', zh: '意图与决策' },
+  { id: 'verification', order: 5, en: 'Verification & Evidence', zh: '验证与证据' },
+  { id: 'control', order: 6, en: 'Engineering Control', zh: '工程治理' },
+];
+const KIND_TO_CLASS = {
+  contract: 'contract', 'api-route': 'contract', 'error-code': 'contract',
+  'i18n-key': 'contract', 'event-topic': 'contract',
+  app: 'structure', module: 'structure', driver: 'structure',
+  'external-service': 'structure', 'config-profile': 'structure',
+  domain: 'capability', capability: 'capability', feature: 'capability',
+  surface: 'capability', action: 'capability',
+  requirement: 'intent', journey: 'intent', decision: 'intent',
+  'design-doc': 'intent', plan: 'intent',
+  gate: 'verification', technique: 'verification', fixture: 'verification', test: 'verification',
+  skill: 'control', registry: 'control', workflow: 'control', release: 'control',
+};
+const classOfKind = (kind) => KIND_TO_CLASS[kind] ?? null;
+
+// Runtime boundary facet for the Structure class. App boundaries are explicit;
+// module boundaries are derived from the accepted architecture-modules.json
+// root path / crossRuntime characteristic (evidence-backed, not guessed).
+const APP_RUNTIME_LAYER = {
+  'app.desktop': 'client',
+  'app.mobile': 'client',
+  'app.official-site': 'client',
+  'app.applets': 'client',
+  'app.station': 'station',
+};
+const runtimeLayerForModule = (moduleId, moduleIndex) => {
+  const meta = moduleIndex.get(moduleId);
+  if (!meta) return undefined;
+  const rootPath = meta.root ?? '';
+  if (rootPath.includes('/platform/client/')) return 'client';
+  if (rootPath.includes('/platform/station/') || rootPath.includes('/platform/runtime/')) {
+    return 'station-platform';
+  }
+  if (rootPath.includes('/shared/')) return 'shared-contract';
+  if (rootPath.includes('/engineering/')) return 'control';
+  if (rootPath.includes('/domains/')) {
+    return meta.characteristics?.crossRuntime ? 'cross-runtime' : 'station-app';
+  }
+  return undefined;
+};
+let moduleIndex = new Map();
+try {
+  const gov = readJson(resolve(root, 'docs/architecture/engineering/architecture-governance/architecture-modules.json'));
+  moduleIndex = new Map((gov.modules ?? []).map((m) => [m.id, m]));
+} catch {
+  moduleIndex = new Map();
+}
 
 // ---- User-perceived surfaces / controls -----------------------------------
 // Feature acceptance records (tooling/acceptance/features/<id>.yaml are JSON
@@ -171,7 +255,11 @@ function projectFeatureSurfaces(featureId, featureKey) {
 const zhApps = new Map((zh.apps ?? []).map((a) => [a.id, a]));
 for (const a of en.apps ?? []) {
   const key = N('app', a.id), za = zhApps.get(a.id) ?? {};
-  addNode(key, 'app', { releaseState: a.releaseState ?? 'active', platforms: a.platforms ?? [] });
+  addNode(key, 'app', {
+    releaseState: a.releaseState ?? 'active',
+    platforms: a.platforms ?? [],
+    runtimeLayer: APP_RUNTIME_LAYER[a.id],
+  });
   remember(key, a.name, za.name ?? a.name, a.summary, za.summary ?? a.summary);
 }
 
@@ -217,7 +305,10 @@ for (const d of en.domains ?? []) {
 const zhModules = new Map((zh.modules ?? []).map((m) => [m.id, m]));
 for (const m of en.modules ?? []) {
   const key = N('module', m.id), zm = zhModules.get(m.id) ?? {};
-  addNode(key, 'module', { counts: m.counts ?? {} });
+  addNode(key, 'module', {
+    counts: m.counts ?? {},
+    runtimeLayer: runtimeLayerForModule(m.id, moduleIndex),
+  });
   remember(key, m.name ?? humanize(m.id), zm.name ?? m.name ?? humanize(m.id));
 }
 
@@ -251,11 +342,11 @@ for (const key of ['chat', 'agent', 'mobile', 'channel']) {
   try { doc = readJson(resolve(reqDir, `${key}.json`)); } catch { continue; }
   for (const r of doc.requirements ?? []) {
     const rk = N('requirement', r.id);
-    addNode(rk, 'requirement', { priority: r.priority, platforms: r.platforms ?? [] });
+    // Requirement is intent (C4), not a structural part of a domain. The domain
+    // is a classification facet; the graph link to delivery is verifiedBy.
+    addNode(rk, 'requirement', { priority: r.priority, platforms: r.platforms ?? [], domain: key });
     remember(rk, humanize(r.id.split('.').pop()), r.title || humanize(r.id),
       (r.assertions ?? []).join(' ').slice(0, 240), r.summary ?? '');
-    const dk = N('domain', key);
-    if (nodes.has(dk)) addEdge(dk, rk, 'contains');
     for (const gid of r.links?.gateIds ?? []) {
       if (gates[gid]) {
         const gk = N('gate', gid);
@@ -263,6 +354,28 @@ for (const key of ['chat', 'agent', 'mobile', 'channel']) {
         remember(gk, humanize(gid), humanize(gid), gates[gid].description ?? '', '');
         addEdge(rk, gk, 'verifiedBy');
       }
+    }
+    for (const jid of r.links?.journeyIds ?? []) {
+      const jk = N('journey', jid);
+      const hasRunner = authoritativeJourneyRunners.has(jid);
+      if (!hasRunner) unresolvedJourneys.add(jid);
+      projectedJourneys.add(jid);
+      addNode(jk, 'journey', {
+        implementationStatus: hasRunner ? 'authoritative' : 'unresolved',
+      });
+      const display = JOURNEY_DISPLAY[jid] ?? { en: humanize(jid), zh: humanize(jid) };
+      remember(
+        jk,
+        display.en,
+        display.zh,
+        hasRunner
+          ? `Executable acceptance journey with a registered Gate runner (${jid}.py).`
+          : 'Referenced by requirements but no authoritative Gate runner is registered.',
+        hasRunner
+          ? `有权威 Gate 运行器（${jid}.py）的可执行验收旅程。`
+          : `被需求引用但未登记权威 Gate 运行器（${jid}.py）。`,
+      );
+      addEdge(rk, jk, 'verifiedBy');
     }
   }
 }
@@ -276,20 +389,140 @@ const outNodes = [...nodes.values()].map((n) => {
     name: { en: nm.en || n.id, zh: nm.zh || nm.en || n.id },
     summary: { en: sm.en || '', zh: sm.zh || sm.en || '' },
   };
-  for (const field of ['platforms', 'releaseState', 'counts', 'tier', 'runtimeCell', 'priority', 'selector']) {
+  const taxonomyClass = classOfKind(n.kind);
+  if (taxonomyClass) out.taxonomyClass = taxonomyClass;
+  for (const field of ['platforms', 'releaseState', 'counts', 'tier', 'runtimeCell', 'priority', 'selector', 'domain', 'runtimeLayer', 'implementationStatus']) {
     if (n[field] !== undefined && !(Array.isArray(n[field]) && n[field].length === 0)) out[field] = n[field];
   }
   return out;
 });
 
 const byKind = outNodes.reduce((a, n) => ((a[n.kind] = (a[n.kind] ?? 0) + 1), a), {});
+
+// ---- Root + six role-class hubs (decision D-12) --------------------------
+// The root classifies the whole product into six MECE role classes. Class
+// membership is the `taxonomyClass` facet (is-a), NOT a containment edge; the
+// only root edges are root -> class hubs. App/domain are no longer same-rank
+// siblings of the root.
+const ROOT = 'campus:peers-touch';
+const rootNode = {
+  key: ROOT, id: 'peers-touch', kind: 'root',
+  name: { en: 'Peers-Touch', zh: 'Peers-Touch' },
+  summary: {
+    en: 'Decentralized federated social network. Materials are classified by role into six classes: contract, structure, capability, intent, verification and control.',
+    zh: '去中心化联邦社交网络。全部物料按存在角色分为六类：契约、结构与运行单元、产品能力与体验、意图与决策、验证与证据、工程治理。',
+  },
+};
+
+const classCounts = {};
+for (const n of outNodes) {
+  if (!n.taxonomyClass) continue;
+  classCounts[n.taxonomyClass] = (classCounts[n.taxonomyClass] ?? 0) + 1;
+}
+const classHubs = TAXONOMY_CLASSES.map((c) => ({
+  key: `taxonomyClass:${c.id}`,
+  id: c.id,
+  kind: 'taxonomyClass',
+  classId: c.id,
+  order: c.order,
+  memberCount: classCounts[c.id] ?? 0,
+  name: { en: c.en, zh: c.zh },
+  summary: {
+    en: `${classCounts[c.id] ?? 0} materials in this role class`,
+    zh: `本类 ${classCounts[c.id] ?? 0} 个物料`,
+  },
+}));
+
+outNodes.unshift(rootNode, ...classHubs);
+byKind.root = (byKind.root ?? 0) + 1;
+byKind.taxonomyClass = classHubs.length;
+
+const nodeByKey = new Map(outNodes.map((n) => [n.key, n]));
+const edgeKey = (e) => `${e.from}|${e.type}|${e.to}`;
+const edgeSet2 = new Set(edges.map(edgeKey));
+const addEdge2 = (from, to, type) => {
+  if (!from || !to || from === to) return;
+  const k = `${from}|${type}|${to}`;
+  if (edgeSet2.has(k)) return;
+  edgeSet2.add(k);
+  edges.push({ from, to, type });
+};
+
+// Root contains exactly the six taxonomy class hubs.
+for (const hub of classHubs) addEdge2(ROOT, hub.key, 'contains');
+
+// Platform app serves a domain only when their declared platforms intersect
+// (evidence-backed, not guessed).
+const PLATFORM_ALIAS = { server: 'station' };
+const normPlatforms = (ps) => new Set((ps ?? []).map((p) => PLATFORM_ALIAS[p] ?? p));
+for (const app of outNodes.filter((n) => n.kind === 'app')) {
+  const ap = normPlatforms(app.platforms);
+  if (ap.size === 0) continue;
+  for (const dom of outNodes.filter((n) => n.kind === 'domain')) {
+    const dp = normPlatforms(dom.platforms);
+    if ([...ap].some((p) => dp.has(p))) addEdge2(app.key, dom.key, 'serves');
+  }
+}
+
+// Orphans = nodes with no REAL reference edge (root containment excluded).
+// Per the product rule, an unreferenced material is a candidate for removal
+// or missing ownership and must be visible, not silently hidden.
+const realDegree = new Map();
+for (const e of edges) {
+  const structuralRoot = e.from === ROOT && e.type === 'contains';
+  if (structuralRoot) continue;
+  realDegree.set(e.from, (realDegree.get(e.from) ?? 0) + 1);
+  realDegree.set(e.to, (realDegree.get(e.to) ?? 0) + 1);
+}
+const orphans = outNodes
+  .filter((n) => n.key !== ROOT && n.kind !== 'taxonomyClass' && (realDegree.get(n.key) ?? 0) === 0)
+  .map((n) => n.key)
+  .sort();
+
 const graph = {
-  schemaVersion: '1.0',
+  schemaVersion: '1.2',
   generator: 'tooling/material-atlas/build-atlas-graph.mjs',
-  totals: { nodes: outNodes.length, edges: edges.length, byKind },
+  root: ROOT,
+  taxonomyClasses: TAXONOMY_CLASSES.map(({ id, order, en, zh }) => ({ id, order, name: { en, zh } })),
+  totals: {
+    nodes: outNodes.length, edges: edges.length, orphans: orphans.length,
+    byKind, byTaxonomyClass: classCounts,
+    projectedJourneys: projectedJourneys.size,
+    unresolvedJourneys: unresolvedJourneys.size,
+  },
+  orphans,
+  unresolvedJourneys: [...unresolvedJourneys].sort(),
   nodes: outNodes,
   edges,
 };
+
+// ---- Taxonomy invariants (decision D-12) --------------------------------
+// Fail the build if the role taxonomy stops being MECE or the old category
+// errors (requirement as domain part, root mixed rank) return.
+{
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(`[atlas-graph] taxonomy invariant failed: ${message}`);
+  };
+  const classIds = new Set(TAXONOMY_CLASSES.map((c) => c.id));
+  const hubs = outNodes.filter((n) => n.kind === 'taxonomyClass');
+  assert(hubs.length === TAXONOMY_CLASSES.length, 'exactly six class hubs');
+  for (const node of outNodes) {
+    if (node.kind === 'root' || node.kind === 'taxonomyClass') continue;
+    assert(classIds.has(node.taxonomyClass), `node ${node.key} has a valid role class`);
+  }
+  for (const c of TAXONOMY_CLASSES) {
+    const hub = hubs.find((h) => h.classId === c.id);
+    assert(hub && hub.memberCount === (classCounts[c.id] ?? 0), `hub count for ${c.id}`);
+  }
+  assert(
+    !edges.some((e) => e.type === 'contains' && e.from.startsWith('domain:') && e.to.startsWith('requirement:')),
+    'requirements must not be contained by domains (intent is a facet/relation)',
+  );
+  const rootContains = edges.filter((e) => e.from === ROOT && e.type === 'contains').map((e) => e.to).sort();
+  const expectedRoot = hubs.map((h) => h.key).sort();
+  assert(JSON.stringify(rootContains) === JSON.stringify(expectedRoot), 'root contains exactly the six class hubs');
+}
+
 for (const loc of ['zh', 'en']) {
   const target = resolve(siteData, `product-atlas-graph.${loc}.json`);
   mkdirSync(dirname(target), { recursive: true });
