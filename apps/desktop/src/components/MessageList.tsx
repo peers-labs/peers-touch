@@ -35,10 +35,12 @@ const SCROLL_INTENT_KEYS = new Set([
 /** Smooth glides settle well inside this window; cold jumps are instant. */
 const PROGRAMMATIC_SCROLL_GUARD_MS = 700;
 /** Distance from the scroll end within which the newest turn is treated as
- *  the active one. A tall final assistant reply can leave the top spy line
- *  inside the previous turn even at the true bottom, so the end state snaps
- *  to the last prompt. */
+ *  the active one. This is only a fallback for when the last prompt row cannot
+ *  be measured; the primary signal is the last prompt entering the viewport. */
 const BOTTOM_SPY_SNAP_PX = 24;
+/** The last prompt must reveal at least this many pixels past the viewport
+ *  bottom edge before it becomes active (avoids a one-pixel flicker). */
+const LAST_PROMPT_ENTER_TOLERANCE_PX = 16;
 
 function scrollBounds(element: HTMLDivElement) {
   return {
@@ -51,17 +53,20 @@ function scrollBounds(element: HTMLDivElement) {
  * Resolve the active request (user prompt) for the conversation dot rail.
  *
  * The top-line binary search picks the last prompt at or above the first item
- * crossing the spy line. At the true scroll end a tall final assistant reply
- * can still keep that line inside the previous turn, so a laid-out viewport
- * within {@link BOTTOM_SPY_SNAP_PX} of the end snaps to the newest prompt.
- * `distanceFromEnd` is `null` when the scroll host is absent or not laid out
- * (jsdom / hidden), in which case only the top-line result is used.
+ * crossing the spy line; that keeps the familiar mid-conversation cadence. It
+ * is unreliable for the FINAL turn: a tall last assistant reply can keep the
+ * top line inside the previous turn even at scroll end. So once the last prompt
+ * itself has entered the viewport (past {@link LAST_PROMPT_ENTER_TOLERANCE_PX}
+ * from the bottom edge) the newest prompt wins immediately — the switch happens
+ * while scrolling into the last turn instead of waiting for a bottom snap.
+ * `distanceFromEnd` is a laid-out fallback snap for unmeasured last rows; pass
+ * `null` for absent/zero-height hosts (jsdom/hidden) to disable both.
  */
 export function resolveReadingMessageId(
   promptIndices: readonly number[],
   messages: readonly { id: string }[],
   visibleIndex: number,
-  distanceFromEnd: number | null,
+  options: { lastPromptInView?: boolean; distanceFromEnd?: number | null } = {},
 ): string | null {
   let lower = 0;
   let upper = promptIndices.length;
@@ -74,8 +79,27 @@ export function resolveReadingMessageId(
   const lastId = promptIndices.length > 0
     ? messages[promptIndices[promptIndices.length - 1]]?.id ?? null
     : null;
-  if (distanceFromEnd !== null && distanceFromEnd <= BOTTOM_SPY_SNAP_PX && lastId) return lastId;
+  if (!lastId) return topLineId;
+  if (options.lastPromptInView) return lastId;
+  const distanceFromEnd = options.distanceFromEnd;
+  if (distanceFromEnd !== null && distanceFromEnd !== undefined
+    && distanceFromEnd <= BOTTOM_SPY_SNAP_PX) {
+    return lastId;
+  }
   return topLineId;
+}
+
+/** Whether the last prompt row has entered the laid-out scroll viewport. */
+export function isLastPromptInView(
+  element: HTMLElement | null,
+  lastPromptIndex: number | undefined,
+): boolean {
+  if (!element || lastPromptIndex === undefined || element.clientHeight <= 0) return false;
+  const row = element.querySelector<HTMLElement>(`[data-index="${lastPromptIndex}"]`);
+  if (!row) return false;
+  const view = element.getBoundingClientRect();
+  const box = row.getBoundingClientRect();
+  return box.top < view.bottom - LAST_PROMPT_ENTER_TOLERANCE_PX && box.bottom > view.top;
 }
 
 type ReadingScroll = {
@@ -165,16 +189,24 @@ export function MessageList({
   const visibleIndex = virtualItems.find(item => (
     item.end > (virtualizer.scrollOffset ?? 0) + 20
   ))?.index ?? 0;
-  // At/near the scroll end the newest turn owns the indicator even when a tall
-  // final assistant answer keeps the top spy line inside the previous turn.
+  // Geometry-driven final-turn signal: the last prompt entering the viewport
+  // activates its dot immediately (no waiting for the bottom snap). The
+  // distance fallback covers the rare unmeasured-row case.
   const scrollElement = scrollRef?.current ?? null;
+  const lastPromptIndex = promptIndices.length > 0
+    ? promptIndices[promptIndices.length - 1]
+    : undefined;
+  const lastPromptInView = isLastPromptInView(scrollElement, lastPromptIndex);
   const distanceFromEnd = scrollElement && scrollElement.clientHeight > 0
     ? scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight
     : null;
   const readingMessageId = resolveReadingMessageId(
-    promptIndices, messages, visibleIndex, distanceFromEnd,
+    promptIndices, messages, visibleIndex, { lastPromptInView, distanceFromEnd },
   );
-  useEffect(() => {
+  // Layout effect (not passive) so the parent's active id is committed before
+  // paint: the dot switch tracks the scroll frame instead of landing one frame
+  // late as a visible "catch-up" jump.
+  useLayoutEffect(() => {
     onReadingMessageChange?.(readingMessageId);
   }, [onReadingMessageChange, readingMessageId]);
   const messageIndex = useCallback((id: string) => messages.findIndex(message =>
