@@ -31,11 +31,12 @@ func RequestOrigin(ctx context.Context) string {
 	return origin
 }
 
-// requestOriginContext reflects the origin the client dialed so a station
+// RequestOriginContext reflects the origin the client dialed so a station
 // reachable on multiple origins (plain HTTP control plane + HTTPS TLS edge)
-// can sign an endpoint statement matching the caller's requested origin.
-// The bootstrap layer still constrains the value to configured origins.
-func requestOriginContext(next server.EndpointHandler) server.EndpointHandler {
+// can sign endpoint/identity statements matching the caller's requested
+// origin. The bootstrap layer still constrains the value to configured
+// origins.
+func RequestOriginContext(next server.EndpointHandler) server.EndpointHandler {
 	return func(ctx context.Context, req server.Request, resp server.Response) error {
 		headers := req.Header()
 		header := func(name string) string {
@@ -112,6 +113,6 @@ func Handler(provider Provider, wrappers ...server.Wrapper) server.Handler {
 				)
 			},
 		},
-		append([]server.Wrapper{requestOriginContext, stationPresentation}, wrappers...)...,
+		append([]server.Wrapper{RequestOriginContext, stationPresentation}, wrappers...)...,
 	)
 }
