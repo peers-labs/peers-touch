@@ -349,20 +349,25 @@ describe('resolveReadingMessageId bottom snap', () => {
 
   it('keeps the top-line turn while reading away from the bottom', () => {
     // Spy line lands inside a2 (index 3): last prompt at/above it is p2.
-    expect(resolveReadingMessageId(promptIndices, messages, 3, 400)).toBe('p2');
+    expect(resolveReadingMessageId(promptIndices, messages, 3, {})).toBe('p2');
   });
 
-  it('snaps to the newest prompt at the true bottom even when the top line stays in the previous tall answer', () => {
+  it('activates the newest prompt as soon as it enters the viewport', () => {
+    // The primary geometry signal switches early, mid-scroll into the last turn.
+    expect(resolveReadingMessageId(promptIndices, messages, 3, { lastPromptInView: true })).toBe('p3');
+  });
+
+  it('snaps to the newest prompt at the true bottom even without an in-view measurement', () => {
     // Reproduces "scrolled to the end but the dot stays second-to-last".
-    expect(resolveReadingMessageId(promptIndices, messages, 3, 0)).toBe('p3');
-    expect(resolveReadingMessageId(promptIndices, messages, 3, 24)).toBe('p3');
+    expect(resolveReadingMessageId(promptIndices, messages, 3, { distanceFromEnd: 0 })).toBe('p3');
+    expect(resolveReadingMessageId(promptIndices, messages, 3, { distanceFromEnd: 24 })).toBe('p3');
   });
 
   it('does not snap when the host is not laid out (distanceFromEnd null)', () => {
-    expect(resolveReadingMessageId(promptIndices, messages, 3, null)).toBe('p2');
+    expect(resolveReadingMessageId(promptIndices, messages, 3, { distanceFromEnd: null })).toBe('p2');
   });
 
   it('returns null when there are no prompts', () => {
-    expect(resolveReadingMessageId([], messages, 0, 0)).toBeNull();
+    expect(resolveReadingMessageId([], messages, 0, { lastPromptInView: true })).toBeNull();
   });
 });

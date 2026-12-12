@@ -147,15 +147,24 @@ covers it), and the hover enter/leave surface must cover the WHOLE popover —
 move the 6px padding onto `.pt-conversation-index-list` (popover padding 0)
 so the former padding ring keeps the card alive, with a 200ms close bridge.
 
-Bottom-end spy trap ("最后一个滚动不到", dot stuck on second-to-last at the
-true bottom): the reading index is found from the first virtual item crossing a
-top line (`scrollOffset + 20`). A tall final assistant reply can keep that top
-line inside the PREVIOUS turn even at scroll end. `MessageList.resolveReadingMessageId`
-fixes it with an end snap: when the laid-out scroll host (`clientHeight > 0`)
-is within `BOTTOM_SPY_SNAP_PX` (24px) of `scrollHeight - scrollTop - clientHeight`,
-the active prompt is forced to the last user message. `distanceFromEnd` is
-`null` for absent/zero-height hosts (jsdom/hidden) so those mounts keep the pure
-top-line result; regression tests are in `MessageList.locator.test.tsx`.
+Bottom-end spy trap ("最后一个滚动不到/到底会卡一下才到最后点", dot stuck on
+second-to-last): the reading index is found from the first virtual item crossing
+a top line (`scrollOffset + 20`). A tall final assistant reply can keep that top
+line inside the PREVIOUS turn even at scroll end — with the math
+`line = scrollHeight - clientHeight + 20`, the line still lands in the prior
+tall answer. A fixed near-bottom distance snap (e.g. 24px) is not a real fix:
+the virtualizer reserves `bottomClearance=28px` padding, so a manual "visual
+bottom" stop can sit outside the window and the switch lands late with a
+catch-up jump. The correct, size-driven signal is geometry:
+`isLastPromptInView` measures the last prompt row's real rect against the scroll
+viewport and `resolveReadingMessageId` activates the last prompt as soon as it
+enters past a 16px bottom tolerance — i.e. while scrolling INTO the last turn,
+not at the end. The id is pushed to the parent in `useLayoutEffect` so the dot
+commits before paint with no one-frame lag. A `distanceFromEnd <= 24px` branch
+remains only as a fallback when the row is unmeasured; `null` for
+absent/zero-height hosts (jsdom/hidden) disables both. Regression tests are in
+`MessageList.locator.test.tsx`; verified both directions on-device (early switch
+on entering the last prompt, and switching back after scrolling up).
 
 All floating surfaces must share ONE entrance motion. The primitive
 `pt-surface-in` in `packages/ui/web/src/styles.css` drives every
