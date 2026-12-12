@@ -85,8 +85,6 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
     <Flex className="pa-conversation-pane" direction="column">
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
       <Flex direction="row" align="center" gap={8}>
-        <Button actionId="agent.thread.preview" emphasis="quiet" density="compact"
-          label={t('agent.portal.thread')} onActivate={() => setShowThread(true)} />
         <Button actionId="agent.outputs.examples" emphasis="quiet" density="compact"
           label="查看执行与产出示例" onActivate={controller.openOutputExamples} />
         {topicId.startsWith('topic-output-examples-') && <span>原型模拟</span>}
