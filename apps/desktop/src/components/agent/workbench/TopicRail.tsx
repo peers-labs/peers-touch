@@ -107,6 +107,7 @@ export function TopicRail({
     >
       <AgentSidebar
         onNavigateChat={() => onOpenChat(selectedAgent)}
+        onToggleTopicRail={onToggle}
       />
       {!fullWidth && (
         <PanelToggleDock

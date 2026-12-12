@@ -147,6 +147,19 @@ Rules:
   control. Detailed layout rules live in
   [ui-identity/layout.md §3.1](./ui-identity/layout.md#31-symmetry-and-repeated-row-tracks).
 
+### 2.8 Quiet scroll chrome
+
+Rule (Chinese): 整个应用体系的滚动条在不滚动时自动动画隐藏，滚动时动画出现；
+遵守 `prefers-reduced-motion`；不改变布局尺寸（保留 `scrollbar-gutter` 或等价占位，
+避免内容抖动）。
+
+The authoritative, maintained wording and implementation contract live in
+[ui-identity/layout.md §9.1 Scroll Chrome](./ui-identity/layout.md#91-auto-hide-scrollbars)
+and the
+[`loud-ua-scrollbar-in-quiet-frame`](../../../knowledge/pitfalls/loud-ua-scrollbar-in-quiet-frame.md)
+pitfall. This methodology only promotes the rule; it does not redefine the
+token or geometry.
+
 ## 3. UX Dimension Matrix
 
 Every reusable UX contract must declare which dimensions it covers and which dimensions are intentionally out of scope.
@@ -585,3 +598,4 @@ Use this decision rule:
 
 - 2026-06-09: Created methodology from the station protocol selector example to formalize how concrete UX defects become reusable client design contracts.
 - 2026-06-09: Expanded methodology with UX dimensions, artifact decision rules, conflict resolution, case library, and acceptance evidence model.
+- 2026-12-11: Promoted the global auto-hide scrollbar rule (§2.8) with the durable wording and contract owned by `ui-identity/layout.md §9.1`.

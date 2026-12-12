@@ -507,6 +507,15 @@ const AGENT_CHAT_CSS = `
 }
 `;
 
+// Header titles cap at 20 code points (CJK/emoji safe via Array.from); the
+// header renders the faded tail and exposes the full name through title.
+const HEADER_TITLE_LIMIT = 20;
+function truncateHeaderTitle(title: string): { visible: string; overflow: boolean } {
+  const chars = Array.from(title);
+  if (chars.length <= HEADER_TITLE_LIMIT) return { visible: title, overflow: false };
+  return { visible: chars.slice(0, HEADER_TITLE_LIMIT).join(''), overflow: true };
+}
+
 export function AgentChatPage({
   onOpenOrchestration,
   profileOpen,
@@ -717,6 +726,8 @@ export function AgentChatPage({
 
   const activeAgent = agents.find((a) => a.id === activeAgentId) ?? agents[0];
   const active = threads.find((t) => t.id === activeId && t.agentId === activeAgent.id) ?? null;
+  const headerTitle = active?.title ?? 'New topic';
+  const headerTitleView = truncateHeaderTitle(headerTitle);
   const newDraftKey = newTopicDraftKey(activeAgent.id);
   const composerValue = activeId ? drafts[activeId] ?? '' : drafts[newDraftKey] ?? '';
   const configuredModel = active?.model ?? newTopicModels[activeAgent.id] ?? defaultModel;
@@ -1978,7 +1989,19 @@ export function AgentChatPage({
                 <ChevronRight size={17} style={{ transform: 'rotate(180deg)' }} />
               </button>
             ) : null}
-            <strong style={S.threadTopicTitle}>{active?.title ?? 'New topic'}</strong>
+            <strong
+              style={{
+                ...S.threadTopicTitle,
+                ...(headerTitleView.overflow ? {
+                  WebkitMaskImage: 'linear-gradient(to right, #000 calc(100% - 1.6em), transparent 100%)',
+                  maskImage: 'linear-gradient(to right, #000 calc(100% - 1.6em), transparent 100%)',
+                } : {}),
+              }}
+              title={headerTitle}
+              data-header-title-overflow={headerTitleView.overflow || undefined}
+            >
+              {headerTitleView.visible}
+            </strong>
             <ConversationSearchControl
               open={conversationSearchOpen}
               query={conversationSearchQuery}

@@ -1244,17 +1244,23 @@
 }
 
 .pa-conversation-reading {
+  /* The floating WorkbenchRail is pinned to the right edge; reserve its strip
+     on the row so the message scroll area sits beside it instead of sliding
+     underneath. The left RequestIndex dot lane is an in-flow flex child.
+     Mirrors the production row's tool-lane right padding. */
+  --pa-conversation-tool-lane-width: calc(var(--pt-control-normal) + var(--pt-space-md) * 2 + var(--pt-space-xxs) * 2);
   position: relative;
   flex: 1;
   min-height: 0;
   min-width: 0;
   align-items: stretch;
+  padding-right: var(--pa-conversation-tool-lane-width);
 }
 
 .pa-conversation-tool-lane {
   position: absolute;
   inset: 0 0 0 auto;
-  width: calc(var(--pt-control-normal) + var(--pt-space-md) * 2 + var(--pt-space-xxs) * 2);
+  width: var(--pa-conversation-tool-lane-width);
   min-height: 0;
   z-index: 20;
 }
@@ -1269,12 +1275,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--pt-space-lg);
-  padding: var(--pt-space-lg) var(--pt-space-md) var(--pt-space-md);
-}
-
-/* The floating workbench rail keeps its own lane beside readable messages. */
-.pa-conversation-reading:has([data-pt-wb-rail]) .pa-message-list__inner {
-  padding-right: calc(var(--pt-space-md) + var(--pt-control-normal) + var(--pt-space-sm) * 2);
+  /* The larger end padding is the reachable tail clearance: dragging the
+     scrollbar to its end must leave the final bubble fully clear. The shared
+     chat geometry uses 28px; --pt-space-xxl (32px) is the nearest token step. */
+  padding: var(--pt-space-lg) var(--pt-space-md) var(--pt-space-xxl);
 }
 
 .pa-msg {

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { IconButton } from './actions';
 import { Icon, type IconProps } from './icon';
 import { TextField } from './fields';
@@ -19,6 +19,8 @@ export interface ConversationTool {
 export interface ConversationToolsProps {
   tools: readonly ConversationTool[];
   onOpenTool: (id: string) => void;
+  /** Optional leading cluster rendered above search and tool tiles. */
+  topActions?: ReactNode;
   label: string;
   searchOpen: boolean;
   onSearchOpenChange: (open: boolean) => void;
@@ -36,16 +38,20 @@ export interface ConversationToolsProps {
 
 /** A single rail and its left-anchored search drawer; the host owns search facts. */
 export function ConversationTools({
-  tools, onOpenTool, label, searchOpen, onSearchOpenChange, query, onQueryChange,
+  tools, onOpenTool, topActions, label, searchOpen, onSearchOpenChange, query, onQueryChange,
   results, activeId, onLocate, searchLabel, placeholder, resultsLabel, emptyLabel, closeLabel,
 }: ConversationToolsProps) {
   const listId = useId();
+  const railRef = useRef<HTMLElement | null>(null);
   const activeIndex = Math.max(0, results.findIndex(item => item.id === activeId));
   const move = (delta: number) => {
     if (results.length) onLocate(results[(activeIndex + delta + results.length) % results.length].id);
   };
-  return <nav className="pt-conversation-tools" aria-label={label} data-pt-workbench-rail data-pt-wb-rail>
+  return <nav ref={railRef} className="pt-conversation-tools" aria-label={label} data-pt-workbench-rail data-pt-wb-rail>
+    {topActions}
+    {topActions ? <span className="pt-conversation-tools-separator" aria-hidden="true" /> : null}
     <Popover open={searchOpen} onOpenChange={onSearchOpenChange} placement="left"
+      positionAnchor={railRef.current} gap={8}
       label={searchLabel} className="pt-conversation-search-drawer"
       content={<div role="search" aria-label={searchLabel} data-pt-agent-search>
         <div className="pt-conversation-search-input">

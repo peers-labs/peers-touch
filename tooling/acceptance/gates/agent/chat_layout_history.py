@@ -8,7 +8,7 @@ import os
 import re
 from typing import Any, Iterator
 
-from tooling.acceptance.drivers.native import MouseAction, NativeKey
+from tooling.acceptance.drivers.native import NativeKey
 from tooling.acceptance.gates.agent.chat_layout_scenarios import capture_layout, resize, topology
 from tooling.acceptance.gates.agent.chat_topic_scenarios import select_topic, topic
 from tooling.acceptance.gates.agent.chat_layout_visual import history_visuals
@@ -124,27 +124,15 @@ def history_fixture(runner: AgentNativeJourney) -> Iterator[dict[str, Any]]:
             runner.harness("reconcileChatSuiteTopicProjection")
 
 
-def hover_rail(runner: AgentNativeJourney, fraction: float) -> None:
-    """Use the equipped isolated pointer and verify the real hit before moving."""
-    require(runner.runtime_binding is not None and runner.tauri_driver is not None,
-            "Index pointer requires the original Native runtime")
-    pid = runner.tauri_driver.process_id
-    require(pid is not None, "Index pointer has no process owner")
-    adapter = runner.runtime_binding.native_adapter
-    origin = adapter.content_origin(pid)
-    require(origin is not None, "Index pointer requires its qualified content origin")
-    point = runner.driver.execute_script(
-        """
-        const rail = document.querySelector(arguments[0]), r = rail.getBoundingClientRect();
-        const x = r.left + r.width/2, y = r.top + r.height*arguments[1];
-        return {x,y,hit:rail.contains(document.elementFromPoint(x,y))};
-        """, RAIL, fraction,
-    )
-    require(point["hit"], "Index pointer target is covered or clipped")
-    target = (origin[0] + point["x"], origin[1] + point["y"])
-    stack = adapter.window_stack_at_point(target)
-    require(not stack.error and stack.point_owned_by(pid), "Index pointer is outside its native window")
-    adapter.post_mouse((MouseAction.MOVE,), target)
+def open_index(runner: AgentNativeJourney) -> None:
+    """Click the dot rail to open the stable choice card (click-to-select)."""
+    runner.click_visible(RAIL, "open the task index choice card")
+    runner.wait_visible_element(LIST, "task index choice card")
+    wait_until(lambda: runner.driver.execute_script(
+        "const list=document.querySelector(arguments[0]);"
+        "return !!list && document.activeElement===list;",
+        LIST,
+    ), "choice card listbox owns focus after open", timeout=5)
 
 
 def destination(runner: AgentNativeJourney, ordinal: int) -> dict[str, Any] | None:
@@ -201,8 +189,9 @@ def keyboard_list_selection(runner: AgentNativeJourney) -> dict[str, Any]:
           focused:document.activeElement===l};
         """
     )
-    require(selected["focused"] and "Task 1:" in selected["text"] and selected["count"] < 20,
-            "Keyboard task list is not bounded or lost selection")
+    require(selected["focused"] and "Task 1:" in selected["text"]
+            and selected["count"] == TASK_COUNT,
+            "Keyboard task list lost selection or did not list every task")
     return selected
 
 
@@ -255,9 +244,8 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
         capture_layout(runner, name)
         phase("interaction")
 
-    mark("hover:middle")
-    hover_rail(runner, .5)
-    runner.wait_visible_element(LIST, "same rail reveals the original request list")
+    mark("open:index")
+    open_index(runner)
     capture("task-index-reveal")
     preview = runner.driver.execute_script(
         """
@@ -266,8 +254,12 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
         if (!p) return null;
         const r=p.getBoundingClientRect(), rail=nav.querySelector('.pt-conversation-index-rail');
         const ticks=[...nav.querySelectorAll('.pt-conversation-index-tick')];
-        return {text:p.textContent,ordinal:Number(rail.getAttribute('aria-valuenow')),
-          ticks:ticks.length,tickHeights:ticks.map(t=>t.offsetHeight),
+        const dots=[...nav.querySelectorAll('.pt-conversation-index-dot')];
+        const menu=p.querySelector('.pt-conversation-index-menu') || p;
+        return {text:p.textContent,activeTarget:rail.dataset.ptConversationIndexTarget,
+          count:Number(nav.dataset.count),
+          ticks:ticks.length,dotHeights:dots.map(t=>t.offsetHeight),
+          scrollable:menu.scrollHeight>menu.clientHeight+1,
           rows:[...p.querySelectorAll('[role=option]')].map(row=>({
             height:row.getBoundingClientRect().height,layoutHeight:row.offsetHeight,
             id:row.getAttribute('data-pt-conversation-index-item'),title:row.title})),
@@ -275,13 +267,16 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
           within:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight};
         """
     )
-    require(preview and preview["within"] and 0 < preview["ticks"] <= 24
-            and all(abs(height - 4) <= .5 for height in preview["tickHeights"])
+    require(preview and preview["within"] and preview["ticks"] == preview["count"] > 0
+            and all(abs(height - 4) <= .5 for height in preview["dotHeights"])
             and not preview["obsolete"], "Compact request rail or revealed list is invalid")
-    require("Task " in preview["text"] and 0 < len(preview["rows"]) < 20
+    # The click card renders every task in one native scroll list (no hover
+    # scrub window); each row keeps the fixed 34px geometry.
+    require("Task " in preview["text"] and len(preview["rows"]) == preview["count"]
+            and preview["scrollable"]
             and all(row["id"] and row["title"] and abs(row["height"] - 34) <= .5
                     and abs(row["layoutHeight"] - 34) <= .5 for row in preview["rows"]),
-            "Compact list lost original requests, bounded mounting or 34px geometry")
+            "Choice list lost original requests, scrollability or 34px geometry")
     runner.driver.execute_script("document.querySelector(arguments[0]).focus();", LIST)
     runner.press_native_key(NativeKey.HOME)
     for _ in range(TASK_COUNT // 2 - 1):
@@ -289,10 +284,9 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
     middle_id = hashlib.md5(f"{fixture['topicId']}:{TASK_COUNT - 1}".encode()).hexdigest()
     wait_until(lambda: runner.driver.execute_script(
         "const row=document.querySelector('[data-pt-conversation-index-item=\"'+arguments[0]+'\"]');"
-        "return row?.getAttribute('aria-selected')==='true'"
-        " && document.querySelector(arguments[1]).dataset.ptConversationIndexTarget===arguments[0];",
-        middle_id, RAIL,
-    ), "rail and revealed list share the exact middle request")
+        "return row?.getAttribute('aria-selected')==='true';",
+        middle_id,
+    ), "keyboard cursor lands on the exact middle request")
     preview["ordinal"] = TASK_COUNT // 2
     mark("locate:middle")
     runner.click_visible(
@@ -312,8 +306,16 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
     jumps = [middle]
     for key, ordinal in [(NativeKey.HOME, 1), (NativeKey.END, TASK_COUNT)] * 3:
         mark(f"locate:{ordinal}")
-        runner.driver.execute_script("document.querySelector(arguments[0]).focus();", RAIL)
+        open_index(runner)
+        runner.driver.execute_script("document.querySelector(arguments[0]).focus();", LIST)
         runner.press_native_key(key)
+        wait_until(lambda: runner.driver.execute_script(
+            """
+            const list=document.querySelector(arguments[0]);
+            const row=list && document.getElementById(list.getAttribute('aria-activedescendant'));
+            return !!row && row.textContent.includes(`Task ${arguments[1]}:`);
+            """, LIST, ordinal,
+        ), f"card cursor reaches Task {ordinal}")
         runner.press_native_key(NativeKey.ENTER)
         found = wait_until(lambda: destination(runner, ordinal), "exact variable-height destination",
                            timeout=15)
@@ -335,13 +337,15 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
             const r=row.getBoundingClientRect(), viewport=list.getBoundingClientRect();
             if (r.top<viewport.top-1 || r.bottom>viewport.bottom+1) return null;
             return {ordinal:arguments[0],scrollTop:list.scrollTop,
+              transform:getComputedStyle(list.firstElementChild || list).transform,
               count:list.querySelectorAll('[role=option]').length,
               focused:document.activeElement===list,visible:true};
             """, ordinal,
         ), "native keyboard scroll reveals the selected original task", timeout=15)
-        require(scrolled["focused"] and scrolled["count"] < 20
-                and (scrolled["scrollTop"] > 0 if ordinal == TASK_COUNT else scrolled["scrollTop"] < 1),
-                "Task list scrolling lost focus, visibility or bounded rendering")
+        # The choice card is a native scroll list; the behavioral contract is
+        # listbox focus, every task mounted, and the cursor row visible.
+        require(scrolled["focused"] and scrolled["count"] == TASK_COUNT and scrolled["visible"],
+                "Task list navigation lost focus, completeness or visibility")
         list_scrolls.append(scrolled)
         capture(f"task-index-scroll-{ordinal}-{len(list_scrolls)}")
     mark("list:select")
@@ -351,7 +355,7 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
     phase("window-resize")
     resize(runner, 540, "ultra-narrow")
     phase("interaction")
-    hover_rail(runner, .98)
+    open_index(runner)
     wait_until(lambda: runner.driver.execute_script(
         """
         const p=document.querySelector('.pt-conversation-index-list');
@@ -360,6 +364,10 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
         """
     ), "narrow request list remains within the viewport")
     capture("task-index-narrow-list")
+    runner.press_native_key(NativeKey.ESCAPE)
+    wait_until(lambda: runner.driver.execute_script(
+        "return !document.querySelector('.pt-conversation-index-list');",
+    ), "narrow choice card closes before the theme review")
     phase("window-resize")
     resize(runner, 1440, "wide")
     performance = runner.driver.execute_script(
@@ -383,12 +391,12 @@ def conversation_index(runner: AgentNativeJourney, fixture: dict[str, Any]) -> d
     require(performance["samples"] >= 30 and performance["p95"] < 80
             and performance["maximum"] < 250,
             "Task index interaction stalled the Native rendering loop")
-    visuals = history_visuals(runner, hover_rail)
+    visuals = history_visuals(runner, open_index)
     return {
-        "uiAction": "reveal, select and repeatedly locate original history requests",
-        "receiverAssertion": f"{TASK_COUNT} tasks retain original request identity, aligned focus and bounded rendering",
+        "uiAction": "click to open, select and repeatedly locate original history requests",
+        "receiverAssertion": f"{TASK_COUNT} tasks retain original request identity, aligned focus and a scrollable choice list",
         "operationIds": ["conversation.index.list", "conversation.index.reveal",
-                         "conversation.index.locate", "conversation.index.bounded"],
+                         "conversation.index.locate", "conversation.index.scroll"],
         "history": fixture, "preview": preview, "list": selected,
         "listScrolls": list_scrolls, "jumps": jumps,
         "frameTiming": performance, "visuals": visuals,

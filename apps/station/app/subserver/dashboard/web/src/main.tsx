@@ -1,8 +1,13 @@
 import { StrictMode, Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from '@lobehub/ui';
+import { installGlobalScrollbarActivity } from '@peers-touch/ui';
 import App from './App';
 import './index.css';
+
+// Plain dashboard scroll regions share the app-wide scroll-driven auto-hide
+// grammar; the controller only toggles a paint attribute.
+installGlobalScrollbarActivity();
 
 /**
  * Global error boundary for catching unhandled render errors.

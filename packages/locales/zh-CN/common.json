@@ -1,4 +1,5 @@
 {
+  "agent.chat.shareReserved": "分享（即将推出）",
   "agent.default.title": "默认智能体",
   "auth.network.actor": "Actor",
   "auth.network.agent": "Agent",

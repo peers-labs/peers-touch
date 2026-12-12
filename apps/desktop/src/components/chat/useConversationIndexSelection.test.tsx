@@ -23,6 +23,9 @@ function Harness({ readingMessageId, sessionKey }: HarnessProps) {
       <button type="button" data-release onClick={selection.releasePin}>
         release
       </button>
+      <button type="button" data-user-scroll onClick={selection.handleUserScroll}>
+        user-scroll-intent
+      </button>
     </div>
   );
 }
@@ -87,5 +90,27 @@ describe('conversation index explicit-navigation pin', () => {
     await renderHarness({ readingMessageId: 'turn-9', sessionKey: 'topic-b' });
     expect(pinned()).toBe(false);
     expect(activeId()).toBe('turn-9');
+  });
+
+  it('releases the pin from the real scroll-element user intent and follows the spy', async () => {
+    await renderHarness({ readingMessageId: 'turn-1', sessionKey: 'topic-a' });
+    await click('[data-pin-turn-2]');
+    expect(activeId()).toBe('turn-2');
+    expect(pinned()).toBe(true);
+
+    // MessageList emits onUserScrollIntent for wheel/touch/scrollbar/keyboard
+    // gestures on the actual virtualized scroll element.
+    await click('[data-user-scroll]');
+    expect(pinned()).toBe(false);
+    // The spy projection has moved to the turn the reader is on.
+    await renderHarness({ readingMessageId: 'turn-7', sessionKey: 'topic-a' });
+    expect(activeId()).toBe('turn-7');
+  });
+
+  it('treats a scroll intent with no pin as a stable no-op', async () => {
+    await renderHarness({ readingMessageId: 'turn-1', sessionKey: 'topic-a' });
+    await click('[data-user-scroll]');
+    expect(pinned()).toBe(false);
+    expect(activeId()).toBe('turn-1');
   });
 });
