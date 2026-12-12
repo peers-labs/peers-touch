@@ -2,7 +2,7 @@
 import { act, createRef, forwardRef, type HTMLAttributes } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MessageList, type MessageListHandle } from './MessageList';
+import { MessageList, resolveReadingMessageId, type MessageListHandle } from './MessageList';
 
 const fixture = vi.hoisted(() => ({
   messages: [
@@ -335,5 +335,34 @@ describe('real scroll intent for the conversation index pin', () => {
     // A genuine wheel gesture supersedes the guard and reports intent.
     scroll.dispatchEvent(new WheelEvent('wheel', { deltaY: 12, bubbles: true }));
     expect(intent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('resolveReadingMessageId bottom snap', () => {
+  // Three user prompts (0,2,4) interleaved with tall assistant replies.
+  const messages = [
+    { id: 'p1' }, { id: 'a1' },
+    { id: 'p2' }, { id: 'a2' },
+    { id: 'p3' }, { id: 'a3' },
+  ];
+  const promptIndices = [0, 2, 4];
+
+  it('keeps the top-line turn while reading away from the bottom', () => {
+    // Spy line lands inside a2 (index 3): last prompt at/above it is p2.
+    expect(resolveReadingMessageId(promptIndices, messages, 3, 400)).toBe('p2');
+  });
+
+  it('snaps to the newest prompt at the true bottom even when the top line stays in the previous tall answer', () => {
+    // Reproduces "scrolled to the end but the dot stays second-to-last".
+    expect(resolveReadingMessageId(promptIndices, messages, 3, 0)).toBe('p3');
+    expect(resolveReadingMessageId(promptIndices, messages, 3, 24)).toBe('p3');
+  });
+
+  it('does not snap when the host is not laid out (distanceFromEnd null)', () => {
+    expect(resolveReadingMessageId(promptIndices, messages, 3, null)).toBe('p2');
+  });
+
+  it('returns null when there are no prompts', () => {
+    expect(resolveReadingMessageId([], messages, 0, 0)).toBeNull();
   });
 });

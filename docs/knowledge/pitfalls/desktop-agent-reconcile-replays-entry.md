@@ -147,6 +147,16 @@ covers it), and the hover enter/leave surface must cover the WHOLE popover —
 move the 6px padding onto `.pt-conversation-index-list` (popover padding 0)
 so the former padding ring keeps the card alive, with a 200ms close bridge.
 
+Bottom-end spy trap ("最后一个滚动不到", dot stuck on second-to-last at the
+true bottom): the reading index is found from the first virtual item crossing a
+top line (`scrollOffset + 20`). A tall final assistant reply can keep that top
+line inside the PREVIOUS turn even at scroll end. `MessageList.resolveReadingMessageId`
+fixes it with an end snap: when the laid-out scroll host (`clientHeight > 0`)
+is within `BOTTOM_SPY_SNAP_PX` (24px) of `scrollHeight - scrollTop - clientHeight`,
+the active prompt is forced to the last user message. `distanceFromEnd` is
+`null` for absent/zero-height hosts (jsdom/hidden) so those mounts keep the pure
+top-line result; regression tests are in `MessageList.locator.test.tsx`.
+
 All floating surfaces must share ONE entrance motion. The primitive
 `pt-surface-in` in `packages/ui/web/src/styles.css` drives every
 `.pt-overlay.pt-popover/.pt-menu/.pt-dialog/.pt-drawer`; its timing comes from
