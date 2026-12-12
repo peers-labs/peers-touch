@@ -333,14 +333,18 @@ success/warning/danger/info 保持独立。自定义壁纸限于会话内容区�
   轨钮结构计数 = 6。
 - **选中态是松绿实心块（身份/定位，不是动作）**：当前面（含搜索浮层打开态）的轨钮渲染
   `--sk-accent`（glass 皮肤即 pine `#2f6a50`）填充 + `--sk-on-accent` 白图标 + 主按钮投影；
-  自我头像同样 pine（与内容区自我身份色一致）。头部搜索与「+」使用 36px
-  quiet 图标按钮，静息透明；Dialog 的主要确认操作消费公共主按钮。
+  自我头像同样 pine（与内容区自我身份色一致）。头部搜索为 36px 搜索框（窄宽收缩为
+  同尺寸 icon tile），「+」等独立 header 动作统一使用 36×36、圆角 10 的 secondary
+  方框 tile，描边取所在 surface 主题的 `--pt-borderStrong`（插件面由主题桥映射为
+  accent 45%，宿主 glass 面取该皮肤的 strong-border token），hover 转 solid accent，
+  不使用静息透明的 quiet 裸字形；Dialog 的主要确认操作消费公共主按钮。
   未选中透明、hover 7% 中性墨洗。状态规则的选择器特异性
   必须 ≥ 几何基规则（基规则 `.sk-rail .sk-rail-group .sk-rail-icon` 为 0,3,0；状态规则一度
   写成 0,2,0 被静默压回灰色，导致全部选中态与 hover 失效）——状态用
   `.sk-rail .sk-rail-group .sk-rail-icon.is-active/:hover`（0,4,0）。
-  `rail-active-filled`（pine）/`rail-self-avatar-pine`/`local-add-is-quiet`/
-  `rail-inactive-transparent` computedStyle 断言锁死角色切分。
+  `rail-active-filled`（pine）/`rail-self-avatar-pine`/`local-add-tile-frame`/
+  `local-add-tile-radius`/`local-add-secondary-role`/
+  `rail-inactive-transparent` computedStyle/attr 断言锁死角色切分。
 - 铃与设置恒在竖轨底部组，任何宽度不转顶栏（微信桌面端语法）；窄窗口只回收
   舞台外边距，`.sk-rail` 始终是全高 60px 竖面，通知/设置锚点不随宽度跳位。
 

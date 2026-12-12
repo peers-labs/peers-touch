@@ -92,16 +92,18 @@ function sourceIdentity() {
   return { repoRoot, branch, commit: git(['rev-parse', 'HEAD']), workspaceDigest };
 }
 
-async function openFreshPage(browser, base, url) {
+async function openFreshPage(browser, base, url, { fullscreen = true } = {}) {
   const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 2 });
   const consoleErrors = [];
   page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('pageerror', e => consoleErrors.push(String(e)));
   await page.goto(`${base}${url}`, { waitUntil: 'networkidle' });
-  const fsBtn = page.getByRole('button', { name: /全屏|Exit fullscreen|退出全屏/ });
-  let fullscreen = false;
-  if (await fsBtn.count()) { await fsBtn.first().click(); await page.waitForTimeout(120); fullscreen = true; }
-  return { page, consoleErrors, fullscreen };
+  let isFullscreen = false;
+  if (fullscreen) {
+    const fsBtn = page.getByRole('button', { name: /全屏|Exit fullscreen|退出全屏/ });
+    if (await fsBtn.count()) { await fsBtn.first().click(); await page.waitForTimeout(120); isFullscreen = true; }
+  }
+  return { page, consoleErrors, fullscreen: isFullscreen };
 }
 
 async function serviceProbe(page, base, anchor, branch) {
@@ -813,8 +815,10 @@ async function overflowGate(browser, base, suite) {
 
 async function entryGate(context, base, gate) {
   // Reach the view from a plain landing URL through the visible view bar,
-  // proving a real in-page entry exists (no deep link).
-  const { page, consoleErrors } = await openFreshPage(context, base, gate.url);
+  // proving a real in-page entry exists (no deep link). The entry navigation
+  // must run in embedded mode: stage-only fullscreen intentionally hides the
+  // gallery view bar that this gate exercises.
+  const { page, consoleErrors } = await openFreshPage(context, base, gate.url, { fullscreen: false });
   let status = 'OBSERVED';
   const oracleResults = [];
   let error = null;

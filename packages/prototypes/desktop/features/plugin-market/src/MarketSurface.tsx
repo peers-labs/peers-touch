@@ -5,13 +5,11 @@ import {
   BadgeCheck,
   Bot,
   Check,
-  ExternalLink,
-  LayoutGrid,
   PackageOpen,
   Plus,
   Search,
   ShieldCheck,
-  Trash2,
+  X,
   Link2,
 } from 'lucide-react';
 import {
@@ -19,6 +17,9 @@ import {
   Dialog,
   Menu,
   Popover,
+  Radio,
+  Segmented,
+  SubBar,
   TextField,
   Tooltip,
   UIProvider,
@@ -237,7 +238,11 @@ function SourceSwitchMenu({ sources, activeId, onSelect }: {
  * wraps; fades appear only on edges that hide overflow content, so the user
  * sees both the affordance and the scroll position.
  */
-function KindScroller({ children }: { children: ReactNode }) {
+function KindScroller({ children, className = 'pm-kind-scroll', ariaLabel = '插件类型，可横向滚动' }: {
+  children: ReactNode;
+  className?: string;
+  ariaLabel?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: true, end: true, scrollable: false });
 
@@ -276,8 +281,8 @@ function KindScroller({ children }: { children: ReactNode }) {
         : `linear-gradient(to right, transparent 0, #000 ${fade}px, #000 calc(100% - ${fade}px), transparent 100%)`;
 
   return (
-    <div ref={ref} className="pm-kind-scroll" style={{ WebkitMaskImage: mask, maskImage: mask }}
-      onScroll={update} aria-label="插件类型，可横向滚动">
+    <div ref={ref} className={className} style={{ WebkitMaskImage: mask, maskImage: mask }}
+      onScroll={update} aria-label={ariaLabel}>
       {children}
     </div>
   );
@@ -429,55 +434,58 @@ function MarketHostInner({ onBack, onOpenApp, installed, onInstall, onUninstall 
 
   return (
     <div className="pm-host-shell">
-      {/* Adaptive single-row sub-bar. Never wraps: the kind strip scrolls with
-          edge fades, search collapses to an icon when narrow, and the icon
-          actions are fixed 36px rounded-square tiles. */}
-      <div ref={barRef} className="pm-subbar">
-        <div className="pm-zone-start">
-          {/* Back to the installed-apps launcher (Apps home). */}
-          {onBack && (
-            <Button actionId="market.back-apps" emphasis="secondary"
-              className="pt-icon-button pm-tile-icon pm-back-tile"
-              aria-label="返回我的应用" title="返回我的应用" onActivate={onBack}>
-              <ArrowLeft size={18} />
+      {/* Adaptive single-row sub-bar sharing the canonical SubBar geometry.
+          Never wraps: the kind strip scrolls with edge fades, search collapses
+          to an icon when narrow, and the icon actions are fixed 36px tiles. */}
+      <SubBar ref={barRef} className="pm-subbar" containerName="pm-subbar"
+        leading={
+          <>
+            {/* Back to the installed-plugins launcher (Apps home). */}
+            {onBack && (
+              <Button actionId="market.back-apps" emphasis="secondary"
+                className="pt-icon-button pm-tile-icon pm-back-tile"
+                aria-label="返回插件" title="返回插件" onActivate={onBack}>
+                <ArrowLeft size={18} />
+              </Button>
+            )}
+            {/* Source identity / About. */}
+            <Popover
+              open={aboutOpen}
+              onOpenChange={setAboutOpen}
+              placement="bottom"
+              gap={8}
+              className="pm-about-pop"
+              label="关于插件市场"
+              content={<AboutCard source={activeSource} />}
+            >
+              <Button actionId="market.about" emphasis="quiet" className="pm-logo-btn pm-subbar-brand"
+                aria-label="关于插件市场" title={`关于${MARKET_SPEC.name}`}>
+                <BrandMark source={activeSource} size={32} />
+              </Button>
+            </Popover>
+
+            {/* Kind scope: own scroll + fade algorithm, never wraps. */}
+            <KindScroller>
+              <KindTabs value={tab} onChange={setTab} className="pm-kind-track" />
+            </KindScroller>
+          </>
+        }
+        trailing={
+          <>
+            <ResponsiveSearch compact={compactSearch} query={query} onQueryChange={setQuery} />
+
+            {/* Source switch: name-only menu + hover detail, right-aligned. */}
+            <SourceSwitchMenu sources={sources} activeId={activeSource.id} onSelect={setActiveSourceId} />
+
+            {/* Add source: canonical 36px rounded-square header icon tile. */}
+            <Button actionId="market.source.add" emphasis="secondary"
+              className="pt-icon-button pm-tile-icon"
+              aria-label="新增源" title="新增源" onActivate={() => setAddOpen(true)}>
+              <Plus size={18} />
             </Button>
-          )}
-          {/* Source identity / About. */}
-          <Popover
-            open={aboutOpen}
-            onOpenChange={setAboutOpen}
-            placement="bottom"
-            gap={8}
-            className="pm-about-pop"
-            label="关于插件市场"
-            content={<AboutCard source={activeSource} />}
-          >
-            <Button actionId="market.about" emphasis="quiet" className="pm-logo-btn pm-subbar-brand"
-              aria-label="关于插件市场" title={`关于${MARKET_SPEC.name}`}>
-              <BrandMark source={activeSource} size={32} />
-            </Button>
-          </Popover>
-
-          {/* Kind scope: own scroll + fade algorithm, never wraps. */}
-          <KindScroller>
-            <KindTabs value={tab} onChange={setTab} className="pm-kind-track" />
-          </KindScroller>
-        </div>
-
-        <div className="pm-zone-end">
-          <ResponsiveSearch compact={compactSearch} query={query} onQueryChange={setQuery} />
-
-          {/* Source switch: name-only menu + hover detail, right-aligned. */}
-          <SourceSwitchMenu sources={sources} activeId={activeSource.id} onSelect={setActiveSourceId} />
-
-          {/* Add source: canonical 36px rounded-square header icon tile. */}
-          <Button actionId="market.source.add" emphasis="secondary"
-            className="pt-icon-button pm-tile-icon"
-            aria-label="新增源" title="新增源" onActivate={() => setAddOpen(true)}>
-            <Plus size={18} />
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <div className="pm-host-content">
         <PluginMarket bridge={bridge} sourceId={activeSource.id} query={query} onQueryChange={setQuery}
@@ -690,11 +698,70 @@ function installedCardModel(entry: ResolvedInstalled, version: string) {
   };
 }
 
+type InstalledKindTab = 'applet' | 'agent';
+
+/** Remove every prototype data key owned by one plugin (count demo + future
+ *  per-app keys). The installed-record map entry is removed separately. */
+function clearPluginData(id: string) {
+  const prefix = `pt.prototype.market-app.${id}`;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && (key === prefix || key.startsWith(`${prefix}.`))) keys.push(key);
+    }
+    keys.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    /* storage unavailable — uninstall still proceeds */
+  }
+}
+
+/** Persisted launcher order per kind (long-press drag reorder). */
+const LAUNCHER_ORDER_KEY = 'pt.prototype.launcher.order.v1';
+type LauncherOrderMap = Partial<Record<InstalledKindTab, string[]>>;
+function loadLauncherOrder(): LauncherOrderMap {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LAUNCHER_ORDER_KEY) ?? '{}');
+    return parsed && typeof parsed === 'object' ? parsed as LauncherOrderMap : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Fixed-cell label: one line, tail fades when it overflows; the full name is
+ *  revealed by a themed tooltip on hover/focus. The trigger span stays mounted
+ *  across the faded state so the ResizeObserver keeps observing one node. */
+function LaunchName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [faded, setFaded] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setFaded(el.scrollWidth > el.clientWidth + 1);
+    update();
+    const frame = requestAnimationFrame(update);
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    let cancelled = false;
+    document.fonts?.ready.then(() => { if (!cancelled) update(); }).catch(() => undefined);
+    return () => { cancelled = true; cancelAnimationFrame(frame); observer.disconnect(); };
+  }, [name]);
+
+  return (
+    <Tooltip label={name} placement="bottom" className="pm-launch-name-tip">
+      <span ref={ref} className={`pm-launch-name${faded ? ' is-faded' : ''}`}>{name}</span>
+    </Tooltip>
+  );
+}
+
 /**
- * First-level "Apps" entry: the installed-app launcher. It only opens/removes
- * applets; discovery and install live in the market reached via 添加应用.
- * Agent bundles are consumed inside Agent, so they are routed there and are
- * never mixed into the app grid.
+ * First-level "插件" entry: a single-row desktop launcher for every installed
+ * plugin. The 应用 / Agent scope Segmented mirrors the social 动态/圈友
+ * grammar. Tiles carry only logo + one-line title; the row never wraps and
+ * overflows into a scrollable, edge-faded strip. Clicking a tile performs the
+ * type's primary action directly (applet -> open; agent -> Agent assembly);
+ * removal is a hover/focus-revealed corner control, so no detail dialog pops
+ * per click.
  */
 function AppsHome({ installed, onOpen, onUninstall, onBrowse, onOpenAgent }: {
   installed: InstalledMap;
@@ -704,149 +771,295 @@ function AppsHome({ installed, onOpen, onUninstall, onBrowse, onOpenAgent }: {
   onOpenAgent?: () => void;
 }) {
   const { apps, agents } = useMemo(() => resolveInstalled(installed), [installed]);
+  const [kindTab, setKindTab] = useState<InstalledKindTab>('applet');
+  const sourceList = kindTab === 'applet' ? apps : agents;
+
+  // Persisted per-kind order; newly installed plugins append, uninstalled ids
+  // are pruned by the derivation below.
+  const [orderMap, setOrderMap] = useState<LauncherOrderMap>(loadLauncherOrder);
+  useEffect(() => {
+    try { localStorage.setItem(LAUNCHER_ORDER_KEY, JSON.stringify(orderMap)); } catch { /* ignore */ }
+  }, [orderMap]);
+
+  const orderedList = useMemo(() => {
+    const saved = orderMap[kindTab] ?? [];
+    const byId = new Map(sourceList.map((entry) => [entry.id, entry]));
+    const ordered: ResolvedInstalled[] = [];
+    const seen = new Set<string>();
+    for (const id of saved) {
+      const entry = byId.get(id);
+      if (entry && !seen.has(id)) { ordered.push(entry); seen.add(id); }
+    }
+    for (const entry of sourceList) {
+      if (!seen.has(entry.id)) ordered.push(entry);
+    }
+    return ordered;
+  }, [sourceList, orderMap, kindTab]);
+
+  const orderedIdsRef = useRef<string[]>(orderedList.map((e) => e.id));
+  orderedIdsRef.current = orderedList.map((e) => e.id);
+  const trackRef = useRef<HTMLDivElement>(null);
+
+  // Long-press drag state.
+  const LONG_PRESS_MS = 420;
+  const MOVE_CANCEL_PX = 10;
+  const pressTimer = useRef<number | null>(null);
+  const pressOrigin = useRef<{ x: number; y: number } | null>(null);
+  const pressId = useRef<string | null>(null);
+  const dragIdRef = useRef<string | null>(null);
+  const suppressClickRef = useRef(false);
+  const [dragId, setDragId] = useState<string | null>(null);
+
+  const clearPressTimer = () => {
+    if (pressTimer.current !== null) { window.clearTimeout(pressTimer.current); pressTimer.current = null; }
+  };
+
+  const reorderTo = useCallback((overId: string) => {
+    const id = dragIdRef.current;
+    if (!id || id === overId) return;
+    setOrderMap((prev) => {
+      const base = prev[kindTab] && prev[kindTab]!.length ? prev[kindTab]! : orderedIdsRef.current;
+      const from = base.indexOf(id);
+      const to = base.indexOf(overId);
+      if (from < 0 || to < 0) return prev;
+      const next = [...base];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return { ...prev, [kindTab]: next };
+    });
+  }, [kindTab]);
+
+  const handlePointerMove = useCallback((event: PointerEvent) => {
+    if (dragIdRef.current) {
+      const el = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.pm-launch-tile[data-id]');
+      const overId = el?.dataset.id;
+      if (overId) reorderTo(overId);
+      return;
+    }
+    const origin = pressOrigin.current;
+    if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > MOVE_CANCEL_PX) {
+      clearPressTimer();
+      pressOrigin.current = null;
+    }
+  }, [reorderTo]);
+
+  const handlePointerUp = useCallback(() => {
+    const wasDragging = dragIdRef.current !== null;
+    clearPressTimer();
+    window.removeEventListener('pointermove', handlePointerMove);
+    window.removeEventListener('pointerup', handlePointerUp);
+    window.removeEventListener('pointercancel', handlePointerUp);
+    if (wasDragging) suppressClickRef.current = true;
+    dragIdRef.current = null;
+    pressId.current = null;
+    pressOrigin.current = null;
+    setDragId(null);
+  }, [handlePointerMove]);
+
+  useEffect(() => () => {
+    clearPressTimer();
+    window.removeEventListener('pointermove', handlePointerMove);
+    window.removeEventListener('pointerup', handlePointerUp);
+    window.removeEventListener('pointercancel', handlePointerUp);
+  }, [handlePointerMove, handlePointerUp]);
+
+  const onTilePointerDown = (event: React.PointerEvent<HTMLButtonElement>, id: string) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    suppressClickRef.current = false;
+    pressId.current = id;
+    pressOrigin.current = { x: event.clientX, y: event.clientY };
+    clearPressTimer();
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    pressTimer.current = window.setTimeout(() => {
+      dragIdRef.current = id;
+      setDragId(id);
+      suppressClickRef.current = true;
+      try { navigator.vibrate?.(12); } catch { /* unsupported */ }
+    }, LONG_PRESS_MS);
+  };
+
+  const activate = (entry: ResolvedInstalled) => {
+    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
+    if (entry.plugin?.category === 'agent') onOpenAgent?.();
+    else onOpen(entry.id);
+  };
+
   return (
     <div className="pm-root pm-apps-root">
-      <header className="pm-apps-bar">
-        <div className="pm-apps-id">
-          <span className="pm-apps-id-icon"><LayoutGrid size={17} strokeWidth={2} /></span>
-          <div className="pm-apps-id-text">
-            <div className="pm-apps-title">我的插件</div>
-            <div className="pm-apps-sub">{apps.length} 个已安装插件</div>
-          </div>
-        </div>
-        <Button actionId="apps.add" emphasis="primary"
-          className="pt-icon-button pm-add-icon"
-          aria-label="添加插件" title="添加插件" onActivate={onBrowse}>
-          <Plus size={19} />
-        </Button>
-      </header>
+      <SubBar className="pm-apps-bar"
+        leading={
+          <Segmented<InstalledKindTab>
+            density="compact"
+            aria-label="已安装插件类型"
+            value={kindTab}
+            onValueChange={(value) => { if (value) setKindTab(value); }}
+            className="pm-apps-kind"
+            options={[
+              {
+                value: 'applet',
+                label: (
+                  <span className="pm-kind-label">应用<span className="pm-kind-count">{apps.length}</span></span>
+                ),
+              },
+              {
+                value: 'agent',
+                label: (
+                  <span className="pm-kind-label">Agent<span className="pm-kind-count">{agents.length}</span></span>
+                ),
+              },
+            ]}
+          />
+        }
+        trailing={
+          <Button actionId="apps.add" emphasis="secondary"
+            className="pt-icon-button pm-tile-icon"
+            aria-label="添加插件" title="添加插件" onActivate={onBrowse}>
+            <Plus size={18} />
+          </Button>
+        }
+      />
 
       <main className="pm-body pm-apps-body">
-        {apps.length === 0 ? (
-          <div className="pm-state pm-apps-empty">
-            <div className="pm-state-icon"><PackageOpen size={26} /></div>
-            <div className="pm-state-title">还没有安装插件</div>
-            <div className="pm-state-desc">
-              从插件市场添加插件，安装后会出现在这里，可直接打开使用。
-            </div>
-            <Button actionId="apps.browse-empty" emphasis="primary" leading={<Plus size={15} />} onActivate={onBrowse}>
-              浏览插件市场
-            </Button>
-          </div>
-        ) : (
-          <div className="pm-grid">
-            {apps.map((entry) => {
-              const model = installedCardModel(entry, installed[entry.id]?.version ?? '0.0.0');
-              return (
-                <article className="pm-card pm-app-card" key={entry.id}>
-                  <div className="pm-card-head">
-                    <IconMark plugin={{ mark: model.mark } as MarketPlugin} />
-                    <div className="pm-id-wrap">
-                      <div className="pm-name-row">
-                        <span className="pm-name">{model.name}</span>
-                        {model.official && (
-                          <span className="pm-official" title="官方源认证">
-                            <BadgeCheck size={16} />
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <p className="pm-tagline">{model.tagline}</p>
-                  <div className="pm-card-foot">
-                    <Button
-                      actionId={`apps.remove.${entry.id}`}
-                      emphasis="quiet"
-                      tone="danger"
-                      density="compact"
-                      className="pm-icon-action"
-                      aria-label={`移除 ${model.name}`}
-                      title="移除"
-                      leading={<Trash2 size={15} />}
-                      onActivate={() => onUninstall(entry.id)}
-                    />
-                    <Button
-                      actionId={`apps.open.${entry.id}`}
-                      emphasis="primary"
-                      density="compact"
-                      leading={<ExternalLink size={14} />}
-                      onActivate={() => onOpen(entry.id)}
-                    >
-                      打开
-                    </Button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-
-        {onOpenAgent && (
-          <section className="pm-agent-route" aria-label="Agent 插件入口">
-            <span className="pm-agent-route-icon"><Bot size={19} /></span>
-            <div className="pm-agent-route-text">
-              <div className="pm-agent-route-title">Agent 插件在 Agent 中使用</div>
-              <div className="pm-agent-route-desc">
-                {agents.length > 0
-                  ? `已安装 ${agents.length} 个技能 / MCP / 知识包，前往 Agent 装配与调用。`
-                  : '技能、MCP、知识包等能力不会在这个入口直接运行，统一在 Agent 里装配使用。'}
+        {sourceList.length === 0 ? (
+          kindTab === 'applet' ? (
+            <div className="pm-state pm-apps-empty">
+              <div className="pm-state-icon"><PackageOpen size={26} /></div>
+              <div className="pm-state-title">还没有安装应用插件</div>
+              <div className="pm-state-desc">
+                从插件市场添加应用，安装后会以图标出现在这里，点击即可打开使用。
               </div>
+              <Button actionId="apps.browse-empty" emphasis="primary" leading={<Plus size={15} />} onActivate={onBrowse}>
+                浏览插件市场
+              </Button>
             </div>
-            <Button actionId="apps.go-agent" emphasis="secondary" density="compact"
-              leading={<Bot size={14} />} onActivate={onOpenAgent}>
-              前往 Agent
-            </Button>
-          </section>
+          ) : (
+            <div className="pm-state pm-apps-empty">
+              <div className="pm-state-icon"><Bot size={26} /></div>
+              <div className="pm-state-title">还没有安装 Agent 插件</div>
+              <div className="pm-state-desc">
+                技能、MCP、知识包与工作区等 Agent 能力，从插件市场的 Agent 分类植入后在这里查看。
+              </div>
+              <Button actionId="apps.browse-agent-empty" emphasis="primary" leading={<Plus size={15} />} onActivate={onBrowse}>
+                浏览 Agent 插件
+              </Button>
+            </div>
+          )
+        ) : (
+          <KindScroller className="pm-launch-scroll" ariaLabel="已安装插件，可横向滚动；长按图标可拖动排序">
+            <div className="pm-launch-track" ref={trackRef}>
+              {orderedList.map((entry) => {
+                const model = installedCardModel(entry, installed[entry.id]?.version ?? '0.0.0');
+                const isAgent = entry.plugin?.category === 'agent';
+                const isDragging = dragId === entry.id;
+                return (
+                  <div
+                    className={`pm-launch-tile${isDragging ? ' is-dragging' : ''}`}
+                    key={entry.id}
+                    data-id={entry.id}
+                  >
+                    <button
+                      type="button"
+                      className="pm-launch-open"
+                      data-action-id={`apps.${isAgent ? 'agent' : 'open'}.${entry.id}`}
+                      aria-label={isAgent ? `前往 Agent 装配 ${model.name}` : `打开 ${model.name}`}
+                      aria-grabbed={isDragging || undefined}
+                      onPointerDown={(event) => onTilePointerDown(event, entry.id)}
+                      onClick={() => activate(entry)}
+                    >
+                      <span className="pm-launch-mark">
+                        <IconMark plugin={{ mark: model.mark } as MarketPlugin} size={52} />
+                        {model.official && (
+                          <span className="pm-launch-badge" title="官方源认证"><BadgeCheck size={13} /></span>
+                        )}
+                      </span>
+                      <LaunchName name={model.name} />
+                    </button>
+                    <button
+                      type="button"
+                      className="pm-launch-remove"
+                      data-action-id={`apps.remove.${entry.id}`}
+                      aria-label={`卸载 ${model.name}`}
+                      onClick={(event) => { event.stopPropagation(); onUninstall(entry.id); }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </KindScroller>
         )}
       </main>
     </div>
   );
 }
 
-/** Minimal opened-app surface for the flow loop (real applet runs in Lynx). */
-export function MarketAppSurface({ id, onBack }: { id: string; onBack: () => void }) {
-  const meta = APP_META[id] ?? { name: id, version: '0.0.0' };
+/**
+ * Opened applet runtime surface. It follows the same container contract as the
+ * market/launcher panes: a canonical SubBar (back + app identity) over a
+ * scrollable token-themed body. The real build mounts the Lynx bundle in the
+ * content region; this placeholder keeps the install -> open -> interact ->
+ * persist loop observable.
+ */
+export function MarketAppSurface({ id, installed, onBack }: {
+  id: string;
+  installed: InstalledMap;
+  onBack: () => void;
+}) {
   const [count, setCount] = useStateCount(id);
+  const model = useMemo(() => {
+    const sources = [...DEFAULT_SOURCES, ...loadCustomSources()];
+    const plugin = findPluginById(id, sources);
+    const version = installed[id]?.version ?? APP_META[id]?.version ?? '0.0.0';
+    return installedCardModel({ id, plugin }, version);
+  }, [id, installed]);
+
   return (
-    <div style={{ height: '100%', overflow: 'auto', background: '#f7f8f7' }}>
-      <div
-        style={{
-          maxWidth: 720,
-          margin: '0 auto',
-          padding: '40px 32px 64px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 18,
-        }}
-      >
-        <Button
-          actionId="market.app.back"
-          emphasis="secondary"
-          className="pt-icon-button pm-tile-icon"
-          aria-label="返回"
-          title="返回"
-          onActivate={onBack}
-        >
-          <ArrowLeft size={18} />
-        </Button>
-        <div
-          style={{
-            background: '#fdfefd',
-            border: '1px solid #e6e8e6',
-            borderRadius: 16,
-            padding: 28,
-            boxShadow: '0 1px 2px rgba(20,22,21,.04), 0 2px 8px rgba(20,22,21,.05)',
-          }}
-        >
-          <div style={{ fontSize: 13, color: '#8a9099' }}>{id} · v{meta.version}</div>
-          <div style={{ fontSize: 24, fontWeight: 700, marginTop: 6 }}>{meta.name}</div>
-          <p style={{ color: '#5c636b', fontSize: 14, lineHeight: 1.7, margin: '12px 0 22px' }}>
-            这是注入闭环里的应用运行占位。真实落地后此处由 Lynx 运行时加载对应 applet
-            bundle；这里用一个计数与本地存储证明「安装 → 打开 → 交互 → 持久化」链路成立。
-          </p>
-          <Button actionId="market.app.count" emphasis="primary" onActivate={() => setCount((c) => c + 1)}>
-            点我计数：{count}
-          </Button>
+    <div className="pm-host-shell pm-apprun-shell">
+      <SubBar className="pm-subbar pm-apprun-bar"
+        leading={
+          <>
+            <Button
+              actionId="market.app.back"
+              emphasis="secondary"
+              className="pt-icon-button pm-tile-icon"
+              aria-label="返回插件"
+              title="返回插件"
+              onActivate={onBack}
+            >
+              <ArrowLeft size={18} />
+            </Button>
+            <IconMark plugin={{ mark: model.mark } as MarketPlugin} size={32} />
+            <div className="pm-apprun-id">
+              <span className="pm-apprun-name">{model.name}</span>
+              <span className="pm-apprun-meta">v{model.version}</span>
+            </div>
+          </>
+        }
+      />
+
+      <div className="pm-host-content">
+        <div className="pm-apprun-scroll">
+          <div className="pm-apprun-inner">
+            <section className="pm-card pm-apprun-card">
+              <div className="pm-apprun-runtime">
+                <div className="pm-apprun-runtime-mark">
+                  <IconMark plugin={{ mark: model.mark } as MarketPlugin} size={56} />
+                </div>
+                <div className="pm-apprun-runtime-title">应用运行占位</div>
+                <p className="pm-apprun-desc">
+                  真实落地后此处由 Lynx 运行时加载对应 applet bundle；这里用一个计数与本地存储证明
+                  「安装 → 打开 → 交互 → 持久化」链路成立。
+                </p>
+                <Button actionId="market.app.count" emphasis="primary" onActivate={() => setCount((c) => c + 1)}>
+                  点我计数：{count}
+                </Button>
+              </div>
+              <div className="pm-apprun-foot">{id}</div>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -888,13 +1101,33 @@ export function MarketPane({ skinId, theme = 'light', onOpenAgent }: {
   theme?: 'light' | 'dark';
   onOpenAgent?: () => void;
 }) {
-  const { installed, install, uninstall } = useInstalledPlugins();
+  const { installed, install, uninstall: removeInstalled } = useInstalledPlugins();
   const [view, setView] = useState<'apps' | 'market'>('apps');
   const [appId, setAppId] = useState<string | null>(null);
+  const [uninstallTarget, setUninstallTarget] = useState<{ id: string; name: string; isAgent: boolean } | null>(null);
+  const [deleteData, setDeleteData] = useState(false);
   const [overlayContainer] = useState<HTMLElement | null>(
     () => (typeof document === 'undefined' ? null : document.body),
   );
   const { probeRef, bridge } = useHostThemeBridge(skinId, theme);
+
+  // The launcher × and the market uninstall action both ask for confirmation
+  // here: removing the installed record is an uninstall, not a panel-only hide.
+  const requestUninstall = useCallback((id: string) => {
+    const sources = [...DEFAULT_SOURCES, ...loadCustomSources()];
+    const plugin = findPluginById(id, sources);
+    const version = installed[id]?.version ?? APP_META[id]?.version ?? '0.0.0';
+    const model = installedCardModel({ id, plugin }, version);
+    setDeleteData(false);
+    setUninstallTarget({ id, name: model.name, isAgent: plugin?.category === 'agent' });
+  }, [installed]);
+
+  const confirmUninstall = useCallback(() => {
+    if (!uninstallTarget) return;
+    removeInstalled(uninstallTarget.id);
+    if (deleteData) clearPluginData(uninstallTarget.id);
+    setUninstallTarget(null);
+  }, [uninstallTarget, deleteData, removeInstalled]);
 
   const provider = (children: ReactNode) => (
     <div ref={probeRef} style={{ display: 'contents' }}>
@@ -904,27 +1137,69 @@ export function MarketPane({ skinId, theme = 'light', onOpenAgent }: {
     </div>
   );
 
+  const uninstallDialog = (
+    <Dialog
+      open={uninstallTarget !== null}
+      width={440}
+      title={uninstallTarget ? `卸载「${uninstallTarget.name}」？` : '卸载插件'}
+      onDismiss={() => setUninstallTarget(null)}
+      footer={
+        <>
+          <Button actionId="apps.uninstall.cancel" emphasis="secondary" onActivate={() => setUninstallTarget(null)}>取消</Button>
+          <Button actionId="apps.uninstall.confirm" emphasis="primary" tone="danger" onActivate={confirmUninstall}>确认卸载</Button>
+        </>
+      }
+    >
+      <div className="pm-uninstall">
+        <p className="pm-uninstall-desc">
+          {uninstallTarget?.isAgent ? '该 Agent 插件' : '该应用插件'}
+          将从「我的插件」移除，卸载后需要重新安装才能使用。
+        </p>
+        <div className="pm-uninstall-data" role="radiogroup" aria-label="卸载后是否保留数据">
+          <Radio
+            name="pm-uninstall-data"
+            checked={!deleteData}
+            onChange={() => setDeleteData(false)}
+            label={<span><b>保留本地数据</b><small>配置、计数等保留，重新安装后可恢复。</small></span>}
+          />
+          <Radio
+            name="pm-uninstall-data"
+            checked={deleteData}
+            onChange={() => setDeleteData(true)}
+            label={<span><b>同时删除数据</b><small>清除该插件的全部本地数据，删除后不可恢复。</small></span>}
+          />
+        </div>
+      </div>
+    </Dialog>
+  );
+
   if (appId) {
-    return provider(<MarketAppSurface id={appId} onBack={() => setAppId(null)} />);
+    return provider(<MarketAppSurface id={appId} installed={installed} onBack={() => setAppId(null)} />);
   }
   if (view === 'market') {
     return provider(
-      <MarketHostInner
-        installed={installed}
-        onInstall={install}
-        onUninstall={uninstall}
-        onBack={() => setView('apps')}
-        onOpenApp={setAppId}
-      />,
+      <>
+        <MarketHostInner
+          installed={installed}
+          onInstall={install}
+          onUninstall={requestUninstall}
+          onBack={() => setView('apps')}
+          onOpenApp={setAppId}
+        />
+        {uninstallDialog}
+      </>,
     );
   }
   return provider(
-    <AppsHome
-      installed={installed}
-      onOpen={setAppId}
-      onUninstall={uninstall}
-      onBrowse={() => setView('market')}
-      onOpenAgent={onOpenAgent}
-    />,
+    <>
+      <AppsHome
+        installed={installed}
+        onOpen={setAppId}
+        onUninstall={requestUninstall}
+        onBrowse={() => setView('market')}
+        onOpenAgent={onOpenAgent}
+      />
+      {uninstallDialog}
+    </>,
   );
 }

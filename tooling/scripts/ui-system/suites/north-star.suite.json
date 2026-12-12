@@ -183,19 +183,27 @@
           "equals": "rgb(47, 106, 80)"
         },
         {
-          "id": "local-add-is-quiet",
+          "id": "local-add-tile-frame",
           "type": "computedStyle",
           "scope": "global",
           "target": ".sk-moments-subbar .sk-subbar-add",
-          "prop": "backgroundColor",
-          "equals": "rgba(0, 0, 0, 0)"
+          "prop": "borderTopWidth",
+          "equals": "1px"
         },
         {
-          "id": "local-add-quiet-role",
+          "id": "local-add-tile-radius",
+          "type": "computedStyle",
+          "scope": "global",
+          "target": ".sk-moments-subbar .sk-subbar-add",
+          "prop": "borderTopLeftRadius",
+          "equals": "10px"
+        },
+        {
+          "id": "local-add-secondary-role",
           "type": "attr",
           "target": ".sk-moments-subbar .sk-subbar-add",
           "attr": "data-emphasis",
-          "equals": "quiet"
+          "equals": "secondary"
         },
         {
           "id": "local-add-whole-control",
