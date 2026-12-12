@@ -338,36 +338,74 @@ describe('real scroll intent for the conversation index pin', () => {
   });
 });
 
-describe('resolveReadingMessageId bottom snap', () => {
-  // Three user prompts (0,2,4) interleaved with tall assistant replies.
-  const messages = [
-    { id: 'p1' }, { id: 'a1' },
-    { id: 'p2' }, { id: 'a2' },
-    { id: 'p3' }, { id: 'a3' },
-  ];
-  const promptIndices = [0, 2, 4];
+describe('resolveReadingMessageId mid-reading anchor', () => {
+  // Real geometry captured from the Fake Counter session (7 requests at
+  // message indices 0,2,...,12). Content-space prompt tops are stable across
+  // scroll positions; viewport height was 570px and max scroll 1732px.
+  const messages = Array.from({ length: 14 }, (_, i) => ({
+    id: i % 2 === 0 ? `p${i / 2}` : `a${(i - 1) / 2}`,
+  }));
+  const promptStarts = [22, 317, 612, 907, 1225, 1543, 1862];
+  const prompts = promptStarts.map((start, ordinal) => ({
+    messageIndex: ordinal * 2,
+    start,
+  }));
+  const VIEWPORT_HEIGHT = 570;
+  const anchorAt = (scrollTop: number) => scrollTop + VIEWPORT_HEIGHT * 0.5;
+  const resolveAt = (scrollTop: number, distanceFromEnd: number | null = null) =>
+    resolveReadingMessageId(prompts, messages, anchorAt(scrollTop), { distanceFromEnd });
 
-  it('keeps the top-line turn while reading away from the bottom', () => {
-    // Spy line lands inside a2 (index 3): last prompt at/above it is p2.
-    expect(resolveReadingMessageId(promptIndices, messages, 3, {})).toBe('p2');
+  it('follows the turn whose prompt has reached the viewport midline', () => {
+    // Each row is a real captured scroll position -> expected active request.
+    // The previous top-line algorithm stayed one turn behind in the middle.
+    const cases: Array<[number, string]> = [
+      [0, 'p0'],
+      [12, 'p0'],
+      [356, 'p2'],
+      [700, 'p3'],
+      [1008, 'p4'],
+      [1044, 'p4'],
+      [1326, 'p5'],
+      [1732, 'p6'],
+    ];
+    for (const [scrollTop, expected] of cases) {
+      expect(resolveAt(scrollTop), `scrollTop=${scrollTop}`).toBe(expected);
+    }
   });
 
-  it('activates the newest prompt as soon as it enters the viewport', () => {
-    // The primary geometry signal switches early, mid-scroll into the last turn.
-    expect(resolveReadingMessageId(promptIndices, messages, 3, { lastPromptInView: true })).toBe('p3');
+  it('does not jump to the last turn while its prompt only peeks at the bottom', () => {
+    // At scrollTop 1326 the last prompt top is at viewport y=536 (34px visible);
+    // the midline rule keeps p5 active instead of the old "entered viewport" hack.
+    expect(resolveAt(1326)).toBe('p5');
   });
 
-  it('snaps to the newest prompt at the true bottom even without an in-view measurement', () => {
-    // Reproduces "scrolled to the end but the dot stays second-to-last".
-    expect(resolveReadingMessageId(promptIndices, messages, 3, { distanceFromEnd: 0 })).toBe('p3');
-    expect(resolveReadingMessageId(promptIndices, messages, 3, { distanceFromEnd: 24 })).toBe('p3');
+  it('activates the newest prompt at the true tail even below the midline', () => {
+    // A short final turn can sit below the midline at maximum scroll; the
+    // tight end snap covers it.
+    const shortMessages = [{ id: 'p1' }, { id: 'a1' }, { id: 'p2' }];
+    const shortLast = [
+      { messageIndex: 0, start: 20 },
+      { messageIndex: 2, start: 1000 },
+    ];
+    expect(resolveReadingMessageId(shortLast, shortMessages, 950, { distanceFromEnd: 0 })).toBe('p2');
+    expect(resolveReadingMessageId(shortLast, shortMessages, 950, { distanceFromEnd: 24 })).toBe('p2');
+    // Beyond the snap band the midline rule owns the decision: the last prompt
+    // (top 1000) is still below the anchor (950), so p1 stays active.
+    expect(resolveReadingMessageId(shortLast, shortMessages, 950, { distanceFromEnd: 25 })).toBe('p1');
   });
 
-  it('does not snap when the host is not laid out (distanceFromEnd null)', () => {
-    expect(resolveReadingMessageId(promptIndices, messages, 3, { distanceFromEnd: null })).toBe('p2');
+  it('skips prompts that are not measured/mounted and defaults to the first', () => {
+    const sparseMessages = [{ id: 'p0' }, { id: 'a0' }, { id: 'p1' }];
+    const sparse = [
+      { messageIndex: 0, start: null },
+      { messageIndex: 2, start: 1225 },
+    ];
+    expect(resolveReadingMessageId(sparse, sparseMessages, 1329)).toBe('p1');
+    const unmeasured = [{ messageIndex: 0, start: null }];
+    expect(resolveReadingMessageId(unmeasured, sparseMessages, 500)).toBe('p0');
   });
 
   it('returns null when there are no prompts', () => {
-    expect(resolveReadingMessageId([], messages, 0, { lastPromptInView: true })).toBeNull();
+    expect(resolveReadingMessageId([], messages, 500)).toBeNull();
   });
 });
