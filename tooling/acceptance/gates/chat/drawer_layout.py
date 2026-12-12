@@ -569,10 +569,46 @@ def prove_drawer_layout(gate: Any) -> None:
                                   and abs(expanded["preference"] - expanded["catalog"]["width"]) < .75)
         client.semantic_key_sequence(handle, Keys.HOME)
         settled()
-        wide = resize(1200, 672)
+        resize(1200, 672)
+
+        def wide_restored(value: Any) -> bool:
+            return (
+                isinstance(value, dict)
+                and value.get("rest") == "expanded"
+                and abs((value.get("catalog") or {}).get("width", -1) - value.get("preference", -2)) < .75
+            )
+
+        # Frame growth after HOME re-expands to the remembered preference via
+        # the ResizeObserver frame transition. Generic geometry settle can return
+        # on the pre-transition compact/settling frame when RAF delivery is
+        # starved on a loaded shared session, so wait for the exact restoration
+        # contract rather than sampling once.
+        deadline = time.monotonic() + 10
+        wide: Any = None
+        while time.monotonic() < deadline:
+            candidate = snapshot()
+            if wide_restored(candidate):
+                wide = candidate
+                break
+            wide = candidate
+            time.sleep(.05)
+        evidence["finalWide"] = {
+            "rest": (wide or {}).get("rest"),
+            "phase": (wide or {}).get("phase"),
+            "catalogWidth": ((wide or {}).get("catalog") or {}).get("width"),
+            "preference": (wide or {}).get("preference"),
+            "minimum": (wide or {}).get("minimum"),
+            "maximum": (wide or {}).get("maximum"),
+        }
+        if wide is None or not wide_restored(wide):
+            raise GateError(
+                "wide frame after HOME did not restore the remembered catalog preference"
+                f" snapshot={json.dumps(wide, ensure_ascii=False)[:1600]}"
+            )
         gate.assert_condition("drawer_reported_widths_usable",
                               wide["rest"] == "expanded"
-                              and abs(wide["catalog"]["width"] - wide["preference"]) < .75)
+                              and abs(wide["catalog"]["width"] - wide["preference"]) < .75,
+                              f"final 1200x672 after HOME: {json.dumps(evidence['finalWide'], ensure_ascii=False)}")
     finally:
         driver.set_window_rect(**original)
         wait_until(

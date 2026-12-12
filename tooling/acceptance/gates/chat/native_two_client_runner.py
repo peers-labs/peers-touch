@@ -825,13 +825,28 @@ class NativeTwoClientGate(AcceptanceGate):
             ).get("endpoint")
             or ""
         ).rstrip("/")
-        bound_station = call_async_harness(
-            client,
-            "bindingState",
-            {},
-            namespace="stationAccess",
-            script_timeout=STATION_BINDING_PROJECTION_TIMEOUT,
-        )
+        # The binding projection is restored asynchronously after a native
+        # restart. On a loaded shared session the first snapshot can still be
+        # restoring/access_gate; poll the same strict contract instead of racing
+        # one read (the preserved-device successor check below already waits).
+        binding_deadline = time.monotonic() + 60
+        bound_station: Any = None
+        while time.monotonic() < binding_deadline:
+            bound_station = call_async_harness(
+                client,
+                "bindingState",
+                {},
+                namespace="stationAccess",
+                script_timeout=STATION_BINDING_PROJECTION_TIMEOUT,
+            )
+            if (
+                isinstance(bound_station, dict)
+                and bound_station.get("phase") == "bound"
+                and str(bound_station.get("activeUrl") or "").rstrip("/")
+                == station_url
+            ):
+                break
+            time.sleep(0.25)
         if (
             not isinstance(bound_station, dict)
             or bound_station.get("phase") != "bound"
@@ -839,7 +854,8 @@ class NativeTwoClientGate(AcceptanceGate):
             != station_url
         ):
             raise GateError(
-                f"{actor} Station binding did not survive native restart"
+                f"{actor} Station binding did not survive native restart; "
+                f"last={bound_station!r}"
             )
         device = wait_until(
             lambda: (
