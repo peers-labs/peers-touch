@@ -393,6 +393,7 @@ func (s *SubServer) Handlers() []server.Handler {
 			"/sub-bootstrap/station-identity",
 			server.POST,
 			s.stationIdentity,
+			accessendpoint.RequestOriginContext,
 		),
 		accessendpoint.Handler(s),
 		bootstrapblob.RetrievalHandler(s),

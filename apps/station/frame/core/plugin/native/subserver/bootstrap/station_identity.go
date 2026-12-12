@@ -68,7 +68,7 @@ func (s *SubServer) SignStationIdentityResponseContext(
 	return peerpb.SignStationIdentityResponseWithFederationKey(
 		s.host.Peerstore().PrivKey(s.host.ID()),
 		authorization,
-		canonicalStationOrigin(),
+		resolveAccessCanonicalOrigin(ctx),
 		challenge,
 		stationNodeCapabilities,
 		federationKey.Pub,
