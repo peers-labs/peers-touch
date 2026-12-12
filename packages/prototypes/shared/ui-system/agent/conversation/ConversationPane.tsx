@@ -11,14 +11,14 @@ import type { AttachmentView } from './types';
 import type { ConversationController } from './useConversations';
 import { requestForResult } from './result-state';
 import { RequestIndex } from './RequestIndex';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ThreadPreview } from './ThreadPreview';
 import { WorkbenchRail } from '../workbench/WorkbenchRail';
 import { WORKBENCH_TOOLS } from '../workbench/workbench-data';
 import type { WorkbenchState } from '../workbench/useWorkbench';
 
 /** Conversation projection: session lifetime and serial execution belong to AgentFeature. */
-export function ConversationPane({ topicId, topicTitle, controller, extensions, onExtensionsChange, onManageExtensions, onOpenLocation, onOpenUrl, catalog, workbench }: {
+export function ConversationPane({ topicId, topicTitle, controller, extensions, onExtensionsChange, onManageExtensions, onOpenLocation, onOpenUrl, catalog, workbench, taskStreamSlot }: {
   topicId: string | null;
   topicTitle: string;
   controller: ConversationController;
@@ -29,6 +29,8 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
   onOpenLocation?: (path: string) => void;
   onOpenUrl?: (url: string) => void;
   workbench: WorkbenchState;
+  /** Optional ledger-driven card projected at the end of the stream. */
+  taskStreamSlot?: ReactNode;
 }) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
@@ -116,6 +118,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
               onClarificationAnswered={(toolId, answer) =>
                 controller.answerClarification(message.id, toolId, answer)} /></div>
           ))}
+          {taskStreamSlot}
         </div>
       </ScrollArea>
       </Flex>

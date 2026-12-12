@@ -15,6 +15,7 @@ import { registerAppletsPage } from './AppletsPage.descriptor';
 import { registerAppletRuntimePage } from './AppletRuntimePage.descriptor';
 import { registerMomentsPage } from './moments/MomentsApp.descriptor';
 import { registerAgentChatPage } from './AgentChatPage.descriptor';
+import { registerPeerChatPage } from './PeerChatPage.descriptor';
 import { registerAgentGroupsPage } from './AgentGroupsPage.descriptor';
 import { registerTasksPage } from './TasksPage.descriptor';
 import { registerEvaluationPage } from './EvaluationPage.descriptor';
@@ -29,6 +30,7 @@ export function registerKernelPages(): void {
   registerHomePage();
   registerSocialChatPage();
   registerAgentChatPage();
+  registerPeerChatPage();
   registerSettingsPage();
   registerAppletsPage();
   registerAppletRuntimePage();

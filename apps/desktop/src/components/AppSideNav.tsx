@@ -28,6 +28,30 @@ function PrimaryNavAnchor({ pageId, children }: { readonly pageId: string; reado
   );
 }
 
+/**
+ * 小派 brand mark — the monochrome P template used by the macOS status item.
+ * Geometry is source-locked to `src-tauri/icons/tray-icon-macos.svg` (the
+ * cut-out P in a rounded tile). Rendered with currentColor so it inherits the
+ * rail tile's inactive/active color; do not hand-derive the path.
+ */
+function PeerMark({ size = 20 }: { readonly size?: number }) {
+  return (
+    <svg
+      data-pt-peer-mark
+      width={size}
+      height={size}
+      viewBox="0 0 36 36"
+      fill="currentColor"
+      fillRule="evenodd"
+      aria-hidden="true"
+      focusable="false"
+      style={{ display: 'block' }}
+    >
+      <path d="M9 1 H27 C31.418278 1 35 4.581722 35 9 V27 C35 31.418278 31.418278 35 27 35 H9 C4.581722 35 1 31.418278 1 27 V9 C1 4.581722 4.581722 1 9 1 Z M11 8 H19 C23.418278 8 26 10.581722 26 15 C26 19.418278 23.418278 22 19 22 H16 V28 H11 Z M16 12.5 V17.5 H19 C20.656854 17.5 21.5 16.656854 21.5 15 C21.5 13.343146 20.656854 12.5 19 12.5 Z" />
+    </svg>
+  );
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tagName = target.tagName.toLowerCase();
@@ -47,6 +71,7 @@ export function AppSideNav({ page, navigation }: AppSideNavProps) {
 
   // Atelier stays hidden: no top-level rail surface until a coherent product
   // entry and ownership model is re-established (task-workbench branch).
+  const isPeerActive = page === 'peer';
   const isAgentActive = page === 'agent'
     || page === 'agent-profile'
     || page === 'agent-orchestration';
@@ -56,23 +81,26 @@ export function AppSideNav({ page, navigation }: AppSideNavProps) {
     navigation.navigateTo(pageId);
   }, [navigation]);
 
-  const navigateAgentChat = useCallback(() => {
-    markInteractionStarted('shell', 'primary-nav:agent', { pageId: 'agent' });
-    if (selectedAgent) {
-      const agent = agents.find((item) => item.name === selectedAgent);
-      if (agent) {
-        void openAgentChatSession(agent, {
-          draftTitle: t('agent.sidebar.newTopic', { ns: 'agent' }),
-          reason: 'global-agent-entry',
-        });
-      } else {
-        setAgentSurface(selectedAgent, 'chat');
-      }
-      navigation.navigateTo('agent');
-      return;
+  // 小派 (Peer): the dedicated, locked personal-assistant surface. Resolve the
+  // built-in Peer and open its session, then land on the `peer` page.
+  const navigatePeer = useCallback(() => {
+    markInteractionStarted('shell', 'primary-nav:peer', { pageId: 'peer' });
+    const peer = agents.find((item) => item.builtinKey === 'peer')
+      ?? agents.find((item) => item.isDefault);
+    if (peer) {
+      void openAgentChatSession(peer, {
+        draftTitle: t('agent.sidebar.newTopic', { ns: 'agent' }),
+        reason: 'global-peer-entry',
+      });
     }
+    navigation.navigateTo('peer');
+  }, [agents, navigation, t]);
+
+  // 智能体 (Agent): the generic multi-agent workbench; never force Peer here.
+  const navigateAgent = useCallback(() => {
+    markInteractionStarted('shell', 'primary-nav:agent', { pageId: 'agent' });
     navigation.navigateTo('agent');
-  }, [agents, navigation, selectedAgent, setAgentSurface, t]);
+  }, [navigation]);
 
   const handleNewChat = useCallback(() => {
     const agent = agents.find((item) => item.name === selectedAgent);
@@ -141,6 +169,15 @@ export function AppSideNav({ page, navigation }: AppSideNavProps) {
             onClick={() => searchActions.open(page, i18n.language)} />
         </PrimaryNavAnchor>
 
+        <PrimaryNavAnchor pageId="peer">
+          <Button actionId="primary-nav.peer" className="pt-icon-button ds-rail-peer"
+            aria-label={t('layout.nav.peer')} title={t('layout.nav.peer')}
+            aria-current={isPeerActive ? 'page' : undefined}
+            onClick={navigatePeer}>
+            <PeerMark size={22} />
+          </Button>
+        </PrimaryNavAnchor>
+
         <PrimaryNavAnchor pageId="chat">
           <span className="ds-rail-entry"
             data-pt-navigation-badge="chat"
@@ -156,13 +193,13 @@ export function AppSideNav({ page, navigation }: AppSideNavProps) {
         <PrimaryNavAnchor pageId="agent">
           <IconButton actionId="primary-nav.agent" iconId="bot" iconSize={19}
             label={t('layout.nav.agent')} aria-current={isAgentActive ? 'page' : undefined}
-            onClick={navigateAgentChat} />
+            onClick={navigateAgent} />
         </PrimaryNavAnchor>
 
         {momentsEnabled && (
           <PrimaryNavAnchor pageId="moments">
             <IconButton actionId="primary-nav.moments" iconId="sparkles" iconSize={19}
-              label={t('moments.title', { ns: 'moments' })}
+              label={t('layout.nav.social')}
               aria-current={page === 'moments' ? 'page' : undefined}
               onClick={() => navigatePrimary('moments')} />
           </PrimaryNavAnchor>

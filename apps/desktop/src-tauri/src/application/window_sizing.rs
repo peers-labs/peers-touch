@@ -15,6 +15,17 @@ pub(crate) const AUTH_WINDOW_WIDTH: f64 = 360.0;
 pub(crate) const AUTH_WINDOW_HEIGHT: f64 = 640.0;
 pub(crate) const DEFAULT_READY_WIDTH: f64 = 1200.0;
 pub(crate) const DEFAULT_READY_HEIGHT: f64 = 800.0;
+// Smallest usable content area. The ready layout degrades to drawers at
+// narrow widths and scrolls internally, so 320x440 still renders the core
+// chat surface on very small screens (e.g. 768p laptops with panels).
+pub(crate) const MIN_WINDOW_WIDTH: f64 = 320.0;
+pub(crate) const MIN_WINDOW_HEIGHT: f64 = 440.0;
+// Breathing room between the window frame and monitor edges/panels when the
+// requested size has to be clamped to a small display.
+const SCREEN_EDGE_MARGIN: f64 = 12.0;
+// How long a clamped frame must remain unchanged before we accept it as the
+// WM's settled pose instead of the ideal requested frame.
+const CLAMP_STABILITY_POLL: Duration = Duration::from_millis(60);
 const PERSIST_DEBOUNCE_MS: u64 = 350;
 const SURFACE_AUTH: u8 = 0;
 const SURFACE_READY: u8 = 1;
@@ -38,12 +49,65 @@ impl WindowGeometry {
     fn is_usable(&self) -> bool {
         self.width.is_finite()
             && self.height.is_finite()
-            && (320.0..=10_000.0).contains(&self.width)
-            && (440.0..=10_000.0).contains(&self.height)
+            && (MIN_WINDOW_WIDTH..=10_000.0).contains(&self.width)
+            && (MIN_WINDOW_HEIGHT..=10_000.0).contains(&self.height)
     }
     fn matches(self, other: Self) -> bool {
         (self.width - other.width).abs() <= 1.0 && (self.height - other.height).abs() <= 1.0
     }
+}
+
+/// Fit a preferred content geometry into an available content area.
+///
+/// The requested size is a preference, never a hard requirement: on smaller
+/// displays (1366x768, virtual frames, panels) the window shrinks to fit while
+/// staying above the minimum usable size. `available_*` must already be net of
+/// window decorations and any known panels; callers measure the monitor and
+/// decoration extents.
+pub(crate) fn fit_geometry(
+    geometry: WindowGeometry,
+    available_width: f64,
+    available_height: f64,
+) -> WindowGeometry {
+    let max_width = available_width.max(MIN_WINDOW_WIDTH);
+    let max_height = available_height.max(MIN_WINDOW_HEIGHT);
+    WindowGeometry::new(
+        geometry.width().clamp(MIN_WINDOW_WIDTH, max_width),
+        geometry.height().clamp(MIN_WINDOW_HEIGHT, max_height),
+    )
+}
+
+/// Resolve the largest content area that fits the monitor the window is on,
+/// subtracting the platform decoration extents measured from the current
+/// inner/outer frames. Falls back to the untouched geometry when monitor or
+/// scale information is unavailable.
+fn fit_geometry_to_monitor(
+    window: &Window<tauri::Wry>,
+    geometry: WindowGeometry,
+) -> WindowGeometry {
+    let (Ok(scale), Ok(monitor)) = (window.scale_factor(), window.current_monitor()) else {
+        return geometry;
+    };
+    let Some(monitor) = monitor else {
+        return geometry;
+    };
+    let monitor_width = f64::from(monitor.size().width) / scale;
+    let monitor_height = f64::from(monitor.size().height) / scale;
+    // Decoration extents are outer-minus-inner in logical pixels. Measurement
+    // can transiently disagree during the auth->ready transition; treat a
+    // negative/zero result as "no extra chrome" rather than shrinking wrongly.
+    let (decoration_w, decoration_h) = match (window.inner_size(), window.outer_size()) {
+        (Ok(inner), Ok(outer)) => (
+            (f64::from(outer.width.saturating_sub(inner.width)) / scale).max(0.0),
+            (f64::from(outer.height.saturating_sub(inner.height)) / scale).max(0.0),
+        ),
+        _ => (0.0, 0.0),
+    };
+    fit_geometry(
+        geometry,
+        monitor_width - decoration_w - SCREEN_EDGE_MARGIN,
+        monitor_height - decoration_h - SCREEN_EDGE_MARGIN,
+    )
 }
 
 fn parse_geometry(raw: &str) -> Option<WindowGeometry> {
@@ -106,7 +170,10 @@ impl WindowSizingState {
         state
             .transition(
                 window,
-                WindowGeometry::new(AUTH_WINDOW_WIDTH, AUTH_WINDOW_HEIGHT),
+                fit_geometry_to_monitor(
+                    window,
+                    WindowGeometry::new(AUTH_WINDOW_WIDTH, AUTH_WINDOW_HEIGHT),
+                ),
                 SURFACE_AUTH,
                 reduced_motion,
             )
@@ -122,6 +189,9 @@ impl WindowSizingState {
             DEFAULT_READY_WIDTH,
             DEFAULT_READY_HEIGHT,
         ));
+        // Adapt the remembered/default size to the actual monitor so 768p
+        // laptops and virtual frames never request an unreachable frame.
+        let geometry = fit_geometry_to_monitor(window, geometry);
         state
             .transition(window, geometry, SURFACE_READY, reduced_motion)
             .await
@@ -143,9 +213,12 @@ impl WindowSizingState {
         };
         let result = async {
             #[cfg(all(feature = "acceptance-webdriver", target_os = "linux"))]
-            self.apply_pending_acceptance_placement(window, generation).await?;
-            self.animate(window, geometry, generation, reduced_motion).await
-        }.await;
+            self.apply_pending_acceptance_placement(window, generation)
+                .await?;
+            self.animate(window, geometry, generation, reduced_motion)
+                .await
+        }
+        .await;
         let resting = observed_geometry(window);
         let mut running = self.motion.lock().unwrap();
         if self.motion_generation.load(Ordering::Acquire) == generation {
@@ -165,19 +238,24 @@ impl WindowSizingState {
         window: &Window<tauri::Wry>,
         generation: u64,
     ) -> Result<(), String> {
-        let Some(placement) = self.placement.get() else { return Ok(()) };
+        let Some(placement) = self.placement.get() else {
+            return Ok(());
+        };
         if self.placement_applied.load(Ordering::Acquire) {
             return Ok(());
         }
         let ready = load_geometry().unwrap_or(WindowGeometry::new(
-            DEFAULT_READY_WIDTH, DEFAULT_READY_HEIGHT,
+            DEFAULT_READY_WIDTH,
+            DEFAULT_READY_HEIGHT,
         ));
         let (current, target) = window_frame::read(window, ready)?;
         let frame = placement.anchored_frame(current, target)?;
         if !window_frame::apply(
-            window, frame,
+            window,
+            frame,
             (target.width - ready.width, target.height - ready.height),
-            self, generation,
+            self,
+            generation,
         )? {
             return Err("window surface superseded".into());
         }
@@ -290,6 +368,44 @@ impl WindowSizingState {
                         break;
                     }
                     if Instant::now() >= deadline {
+                        // On small screens or unusual WMs the compositor may
+                        // clamp the requested frame to the work area, so the
+                        // exact ideal frame is unreachable. Accept a stable,
+                        // usable clamped pose instead of failing boot: the
+                        // responsive UI adapts to the smaller content area.
+                        let Ok((first, _)) = window_frame::read(window, geometry) else {
+                            return Err(
+                                "native window geometry did not settle at its anchored frame"
+                                    .into(),
+                            );
+                        };
+                        tokio::time::sleep(CLAMP_STABILITY_POLL).await;
+                        if self.motion_generation.load(Ordering::Acquire) != generation {
+                            return Err("window surface superseded".into());
+                        }
+                        let Ok((second, _)) = window_frame::read(window, geometry) else {
+                            return Err(
+                                "native window geometry did not settle at its anchored frame"
+                                    .into(),
+                            );
+                        };
+                        let stable = (second.width - first.width).abs() <= 1.0
+                            && (second.height - first.height).abs() <= 1.0
+                            && (second.center().0 - first.center().0).abs() <= 0.5
+                            && (second.center().1 - first.center().1).abs() <= 0.5;
+                        let usable =
+                            second.width >= MIN_WINDOW_WIDTH && second.height >= MIN_WINDOW_HEIGHT;
+                        if stable && usable {
+                            tracing::warn!(
+                                generation,
+                                requested_width = frame.width,
+                                requested_height = frame.height,
+                                actual_width = second.width,
+                                actual_height = second.height,
+                                "window sizing: settled at a WM-clamped frame"
+                            );
+                            break;
+                        }
                         return Err(
                             "native window geometry did not settle at its anchored frame".into(),
                         );
@@ -409,15 +525,20 @@ impl AcceptancePlacement {
         current: super::window_motion::Frame,
         target: super::window_motion::Frame,
     ) -> Result<super::window_motion::Frame, String> {
-        if !current.width.is_finite() || current.width <= 0.0
-            || !current.height.is_finite() || current.height <= 0.0
-            || !current.x.is_finite() || !current.y.is_finite()
+        if !current.width.is_finite()
+            || current.width <= 0.0
+            || !current.height.is_finite()
+            || current.height <= 0.0
+            || !current.x.is_finite()
+            || !current.y.is_finite()
         {
             return Err("initial native window frame is not configured".into());
         }
         let anchor = self.x(target.width)? + target.width / 2.0;
         Ok(super::window_motion::Frame::around(
-            (anchor, current.center().1), current.width, current.height,
+            (anchor, current.center().1),
+            current.width,
+            current.height,
         ))
     }
 }
@@ -452,13 +573,16 @@ pub(crate) fn initialize_acceptance_placement(
     #[cfg(not(target_os = "linux"))]
     {
         let ready = load_geometry().unwrap_or(WindowGeometry::new(
-            DEFAULT_READY_WIDTH, DEFAULT_READY_HEIGHT,
+            DEFAULT_READY_WIDTH,
+            DEFAULT_READY_HEIGHT,
         ));
         let (current, target) = window_frame::read(window, ready)?;
         window_frame::apply(
-            window, placement.anchored_frame(current, target)?,
+            window,
+            placement.anchored_frame(current, target)?,
             (target.width - ready.width, target.height - ready.height),
-            state, 0,
+            state,
+            0,
         )?;
     }
     Ok(())
@@ -481,7 +605,10 @@ mod tests {
         #[cfg(feature = "acceptance-webdriver")]
         {
             let placement = AcceptancePlacement {
-                monitor_x: 0.0, monitor_width: 1920.0, slot: 0, count: 1,
+                monitor_x: 0.0,
+                monitor_width: 1920.0,
+                slot: 0,
+                count: 1,
             };
             assert_eq!(placement.x(frame.width).unwrap(), 360.0);
             assert!(placement.x(frame.width).unwrap() + frame.width <= 1920.0);
@@ -521,10 +648,39 @@ mod tests {
         }
     }
 
+    #[test]
+    fn fit_geometry_shrinks_to_small_screens_and_keeps_minimum() {
+        let preferred = WindowGeometry::new(DEFAULT_READY_WIDTH, DEFAULT_READY_HEIGHT);
+        // 1366x768 laptop after decorations/panels leaves roughly 1320x700.
+        let fitted = fit_geometry(preferred, 1320.0, 700.0);
+        assert_eq!(fitted, WindowGeometry::new(1200.0, 700.0));
+
+        // Height is the binding constraint on a 768p display: 800 -> fit.
+        let short = fit_geometry(preferred, 1312.0, 690.0);
+        assert_eq!(short.height(), 690.0);
+        assert_eq!(short.width(), 1200.0);
+
+        // A very small viewport never collapses below the usable minimum.
+        let tiny = fit_geometry(preferred, 200.0, 300.0);
+        assert_eq!(
+            tiny,
+            WindowGeometry::new(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
+        );
+
+        // Large screens keep the preferred size.
+        let large = fit_geometry(preferred, 1920.0, 1040.0);
+        assert_eq!(large, preferred);
+    }
+
     #[cfg(feature = "acceptance-webdriver")]
     #[test]
     fn acceptance_slots_preserve_auth_and_ready_sizes() {
-        let first = AcceptancePlacement { monitor_x: 0.0, monitor_width: 1728.0, slot: 0, count: 2 };
+        let first = AcceptancePlacement {
+            monitor_x: 0.0,
+            monitor_width: 1728.0,
+            slot: 0,
+            count: 2,
+        };
         let last = AcceptancePlacement { slot: 1, ..first };
         assert_eq!(first.x(AUTH_WINDOW_WIDTH).unwrap(), 0.0);
         assert_eq!(last.x(AUTH_WINDOW_WIDTH).unwrap(), 1368.0);
@@ -542,25 +698,52 @@ mod tests {
     fn initial_placement_rejects_unconfigured_frames_and_preserves_native_height() {
         use super::super::window_motion::Frame;
         let placement = AcceptancePlacement {
-            monitor_x: 0.0, monitor_width: 1920.0, slot: 0, count: 1,
+            monitor_x: 0.0,
+            monitor_width: 1920.0,
+            slot: 0,
+            count: 1,
         };
-        let current = Frame { x: 780.0, y: 210.0, width: 360.0, height: 660.0 };
+        let current = Frame {
+            x: 780.0,
+            y: 210.0,
+            width: 360.0,
+            height: 660.0,
+        };
         let target = Frame::around(current.center(), 1200.0, 820.0);
         let anchored = placement.anchored_frame(current, target).unwrap();
         assert_eq!(anchored, current);
-        assert_eq!(Frame::around(anchored.center(), target.width, target.height).y, 130.0);
+        assert_eq!(
+            Frame::around(anchored.center(), target.width, target.height).y,
+            130.0
+        );
         for unconfigured in [
-            Frame { width: 0.0, ..current },
-            Frame { height: 0.0, ..current },
-            Frame { x: f64::NAN, ..current },
+            Frame {
+                width: 0.0,
+                ..current
+            },
+            Frame {
+                height: 0.0,
+                ..current
+            },
+            Frame {
+                x: f64::NAN,
+                ..current
+            },
         ] {
             assert!(placement.anchored_frame(unconfigured, target).is_err());
         }
-        let last = AcceptancePlacement { slot: 1, count: 2, ..placement };
+        let last = AcceptancePlacement {
+            slot: 1,
+            count: 2,
+            ..placement
+        };
         let placed = last.anchored_frame(current, target).unwrap();
         assert_eq!(placed.center().0, 1320.0);
         assert_eq!(placed.center().1, current.center().1);
-        assert_eq!((placed.width, placed.height), (current.width, current.height));
+        assert_eq!(
+            (placed.width, placed.height),
+            (current.width, current.height)
+        );
     }
 
     #[test]

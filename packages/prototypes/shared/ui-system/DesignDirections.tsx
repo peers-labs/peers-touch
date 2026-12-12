@@ -121,8 +121,19 @@ const WALLPAPERS: { id: string; name: string; value: string }[] = [
   { id: 'night', name: '夜航', value: 'radial-gradient(120% 120% at 20% 0%,#3a4a63,#1c2536 70%)' },
 ];
 
-type RailTab = 'moments' | 'chat' | 'agent' | 'market' | 'settings';
-const RAIL_NAV: { icon: LucideIcon; key: RailTab; labelKey: 'tab.chats' | 'nav.moments' | 'nav.agent' | 'nav.apps' }[] = [
+/** Brand P mark for the Peer (小派) primary rail entry; geometry mirrors the
+ *  macOS tray vector and renders in currentColor like the lucide glyphs. */
+function PeerRailGlyph({ size = 19 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="currentColor" fillRule="evenodd" aria-hidden="true">
+      <path d="M9 1 H27 C31.418 1 35 4.582 35 9 V27 C35 31.418 31.418 35 27 35 H9 C4.582 35 1 31.418 1 27 V9 C1 4.582 4.582 1 9 1 Z M11 8 H19 C23.418 8 26 10.582 26 15 C26 19.418 23.418 22 19 22 H16 V28 H11 Z M16 12.5 V17.5 H19 C20.657 17.5 21.5 16.657 21.5 15 C21.5 13.343 20.657 12.5 19 12.5 Z" />
+    </svg>
+  );
+}
+
+type RailTab = 'peer' | 'moments' | 'chat' | 'agent' | 'market' | 'settings';
+const RAIL_NAV: { icon?: LucideIcon; peer?: boolean; key: RailTab; labelKey: 'nav.peer' | 'tab.chats' | 'nav.moments' | 'nav.agent' | 'nav.apps' }[] = [
+  { peer: true, key: 'peer', labelKey: 'nav.peer' },
   { icon: MessageCircle, key: 'chat', labelKey: 'tab.chats' },
   { icon: Bot, key: 'agent', labelKey: 'nav.agent' },
   { icon: Sparkles, key: 'moments', labelKey: 'nav.moments' },
@@ -149,6 +160,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
 
     // Union of two independent deep links: the Agent state route pins the
     // agent tab, while the assembly drawer study pins chat; otherwise moments.
+    if (params.get('state') === 'peer') return 'peer';
     if (['agent', 'next-agent'].includes(params.get('state') ?? '')) return 'agent';
     if (assemblyStudy || params.get('drawer') === 'assembly') return 'chat';
     return 'moments';
@@ -514,11 +526,11 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               const Icon = n.icon;
               return (
                 <span key={n.key} className="sk-rail-entry">
-                  <button type="button" className={`sk-rail-icon${railTab === n.key ? ' is-active' : ''}`}
+                  <button type="button" className={`sk-rail-icon${railTab === n.key ? ' is-active' : ''}${n.peer ? ' sk-rail-peer' : ''}`}
                     aria-label={t(n.labelKey)} aria-current={railTab === n.key ? 'page' : undefined}
                     data-rail-target={n.key}
                     onClick={() => { clearReplayNavigation(); setRailTab(n.key); }}>
-                    <Icon size={19} strokeWidth={1.7} />
+                    {n.peer ? <PeerRailGlyph size={19} /> : <Icon size={19} strokeWidth={1.7} />}
                   </button>
                   {n.key === 'chat' && chatUnread > 0 && (
                     <span className="sk-rail-badge" data-chat-unread={chatUnread}>
@@ -557,6 +569,9 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               onSearchReturn={searchReturnRequest && ['conversation', 'thread'].includes(
                 searchReturnRequest.target.destination.kind) ? returnToSearch : undefined}
               onOpenMomentsProfile={openMomentsProfile} onOpenMoment={openMoment} />
+          </div>
+          <div className="sk-feed-pane" data-pane-active={railTab === 'peer' ? 'true' : 'false'}>
+            <AgentFeature peerLocked catalog={aiCatalog} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'agent' ? 'true' : 'false'}>
             {new URLSearchParams(window.location.search).get('surface') === 'computer-use'

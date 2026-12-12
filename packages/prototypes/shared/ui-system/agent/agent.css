@@ -408,6 +408,56 @@
   justify-content: center;
 }
 
+/* Output artifact preview dock — Trae-style file tab + external/download. */
+.pa-wb-dock.pa-wb-output {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pa-wb-output__head {
+  flex: 0 0 auto;
+  gap: var(--pt-space-xs);
+  padding: var(--pt-space-xxs) var(--pt-space-sm);
+  border-bottom: 1px solid var(--pt-border);
+}
+
+.pa-wb-output__glyph {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--pt-secondary);
+}
+
+.pa-wb-output__meta {
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.pa-wb-output__body {
+  flex: 1;
+  min-height: 0;
+}
+
+.pa-wb-output__content {
+  padding: var(--pt-space-sm);
+}
+
+.pa-wb-output__empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--pt-space-lg);
+}
+
+.pa-wb-tab__label {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---- summary dock ---------------------------------------------------- */
 
 .pa-wb-summary__title {

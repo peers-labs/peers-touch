@@ -29,6 +29,9 @@ import type { WorkspaceChoice } from '../conversation/composer-data';
 import { MemoryDock } from './docks/MemoryDock';
 import { BranchesDock } from './docks/BranchesDock';
 import { ScheduleDock } from './docks/ScheduleDock';
+import { TasksDock } from './docks/TasksDock';
+import { OutputDock } from './docks/OutputDock';
+import type { TaskLedgerController } from '../tasks/useTaskLedger';
 
 interface WorkbenchProps {
   messages: readonly ConversationMessage[];
@@ -40,9 +43,11 @@ interface WorkbenchProps {
   /** Bounded by the complete conversation region, independently of its layout. */
   geometry: WorkbenchGeometry;
   conversation: ConversationController;
+  /** AI-employee task ledger for the proposed `tasks` dock. */
+  taskLedger: TaskLedgerController;
 }
 
-export function Workbench({ messages, title, agentName, workspace, workbench, geometry, conversation }: WorkbenchProps) {
+export function Workbench({ messages, title, agentName, workspace, workbench, geometry, conversation, taskLedger }: WorkbenchProps) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
   const { terminals, setTerminals, files, setFiles, browser, setBrowser, clearFileLocation } = workbench;
@@ -104,6 +109,8 @@ export function Workbench({ messages, title, agentName, workspace, workbench, ge
               onBrowserChange={setBrowser}
               conversation={conversation}
               onTerminalChange={value => setTerminals(previous => ({ ...previous, [workspace.id]: value }))}
+              taskLedger={taskLedger}
+              output={workbench.activeOutput}
             />
           )}
       </div>
@@ -115,7 +122,7 @@ function Launcher({ t, onOpen }: { t: Translate; onOpen: (id: WorkbenchToolId) =
   return (
     <ScrollArea className="pa-wb-launcher" data-pt-wb-launcher>
       <Flex direction="column" gap={2}>
-        {WORKBENCH_TOOLS.map(tool => (
+        {WORKBENCH_TOOLS.filter(tool => !tool.contextOnly).map(tool => (
           <Button
             key={tool.id}
             actionId={`wb.launcher.${tool.id}`}
@@ -140,10 +147,11 @@ function WorkbenchHeader({ workbench, t }: { workbench: WorkbenchState; t: Trans
   const [addOpen, setAddOpen] = useState(false);
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    if (!needle) return WORKBENCH_TOOLS;
-    return WORKBENCH_TOOLS.filter(tool =>
-      t(tool.labelKey).toLocaleLowerCase().includes(needle)
-      || t(tool.descKey).toLocaleLowerCase().includes(needle));
+    return WORKBENCH_TOOLS
+      .filter(tool => !tool.contextOnly)
+      .filter(tool => !needle
+        || t(tool.labelKey).toLocaleLowerCase().includes(needle)
+        || t(tool.descKey).toLocaleLowerCase().includes(needle));
   }, [query, t]);
 
   const addMenu = (
@@ -214,7 +222,11 @@ function WorkbenchHeader({ workbench, t }: { workbench: WorkbenchState; t: Trans
                       onActivate={() => workbench.setActive(id)}
                     >
                       <Icon iconId={meta.iconId} size={13} />
-                      <span>{t(meta.labelKey)}</span>
+                      <span className="pa-wb-tab__label">
+                        {id === 'output' && workbench.activeOutput
+                          ? workbench.activeOutput.name
+                          : t(meta.labelKey)}
+                      </span>
                     </Button>
                     <IconButton
                       actionId={`wb.tab-close.${id}`}
@@ -247,7 +259,7 @@ function WorkbenchHeader({ workbench, t }: { workbench: WorkbenchState; t: Trans
 }
 
 function ActiveDock({
-  active, messages, title, agentName, workspace, file, onFileChange, terminal, onTerminalChange, conversation, browser, onBrowserChange,
+  active, messages, title, agentName, workspace, file, onFileChange, terminal, onTerminalChange, conversation, browser, onBrowserChange, taskLedger, output,
 }: {
   active: WorkbenchToolId;
   messages: readonly ConversationMessage[];
@@ -261,10 +273,16 @@ function ActiveDock({
   conversation: ConversationController;
   browser: BrowserSessionState;
   onBrowserChange: (update: (previous: BrowserSessionState) => BrowserSessionState) => void;
+  taskLedger: TaskLedgerController;
+  output: WorkbenchState['activeOutput'];
 }) {
   switch (active) {
+    case 'tasks':
+      return <TasksDock ledger={taskLedger} />;
     case 'summary':
       return <SummaryDock messages={messages} title={title} agentName={agentName} />;
+    case 'output':
+      return <OutputDock output={output} />;
     case 'file':
       return <FileDock state={file} onChange={onFileChange}
         onSourceFeedback={conversation.stageSourceFeedback} />;

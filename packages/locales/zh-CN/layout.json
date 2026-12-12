@@ -1,7 +1,9 @@
 {
   "layout.nav.search": "搜索",
-  "layout.nav.chat": "对话",
+  "layout.nav.chat": "会话",
+  "layout.nav.peer": "小派",
   "layout.nav.agent": "智能体",
+  "layout.nav.social": "社交",
   "layout.nav.contacts": "通讯录",
   "layout.nav.settings": "设置",
   "layout.nav.primary": "主导航",

@@ -37,7 +37,11 @@ export function deriveLayout(
   width: number,
   agentRailOpen: boolean,
   topicRailOpen: boolean,
+  options: { agentRailPresent?: boolean } = {},
 ): WorkbenchLayout {
+  // A peer-locked surface hides the agent roster, so that rail must neither
+  // consume width budget nor trigger the narrow mutual-exclusion rule.
+  const agentRailPresent = options.agentRailPresent ?? true;
   const narrow = width > 0 && width < NARROW_WIDTH;
   const ultraNarrow = width > 0 && width < ULTRA_NARROW_WIDTH;
 
@@ -52,8 +56,11 @@ export function deriveLayout(
   }
 
   // Preferred rail geometry, honoring the narrow mutual-exclusion rule.
-  let agentRail: RailState = agentRailOpen ? 'expanded' : 'collapsed';
-  let topicRail: RailState = topicRailOpen && !(narrow && agentRailOpen)
+  let agentRail: RailState = !agentRailPresent
+    ? 'hidden'
+    : agentRailOpen ? 'expanded' : 'collapsed';
+  const agentRailClaimsSpace = agentRailPresent && agentRailOpen;
+  let topicRail: RailState = topicRailOpen && !(narrow && agentRailClaimsSpace)
     ? 'expanded'
     : 'collapsed';
 

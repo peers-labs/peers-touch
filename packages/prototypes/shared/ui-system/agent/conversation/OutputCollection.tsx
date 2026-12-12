@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import {
-  Alert, AudioPlayer, Button, Collapsible, DiagramPreview, Dialog, FileTypeGlyph,
-  Flex, Image, ListRow, ListSection, Spin, Text, Tree, VideoPlayer,
+  Alert, Button, Collapsible, Dialog, FileTypeGlyph,
+  Flex, Image, ListRow, ListSection, Spin, Text, Tree,
   type TreeNode,
 } from '@peers-touch/ui';
 import type { OutputView } from './types';
-import { OutputDocumentReader } from './OutputDocumentReader';
-import { exportOriginalArtifact, originalArtifactSHA } from '@peers-touch/client-chat-core/original-artifact';
-import { outputOriginals } from './output-originals';
+import { OutputBody, downloadOutput } from './output-preview';
+import { OutputOpenContext } from './output-open-context';
 
 /** The directory is an index of this result, never the entire workspace. */
 function outputTree(outputs: readonly OutputView[]): TreeNode[] {
@@ -33,26 +32,13 @@ function outputTree(outputs: readonly OutputView[]): TreeNode[] {
   return roots;
 }
 
-async function download(output: OutputView) {
-  const bytes = new TextEncoder().encode(output.body ?? '');
-  const original = outputOriginals(output);
-  const href = output.body !== undefined
-    ? URL.createObjectURL(original.bundle
-      ? await exportOriginalArtifact(bytes, BigInt(bytes.length), await originalArtifactSHA(bytes), output.mime, original.bundle, original.resources)
-      : new Blob([output.body], { type: output.mime }))
-    : output.resource.source;
-  if (!href) return;
-  const anchor = document.createElement('a');
-  anchor.href = href; anchor.download = original.bundle ? `${output.name}.zip` : output.name;
-  anchor.rel = 'noopener noreferrer';
-  anchor.click();
-  if (output.body !== undefined) window.setTimeout(() => URL.revokeObjectURL(href), 0);
-}
-
 export function OutputCollection({ outputs, title = '本轮产出' }: {
   outputs: readonly OutputView[];
   title?: string;
 }) {
+  // Hosts with a right Workbench board open artifacts there (Trae-style);
+  // standalone surfaces without the provider keep the modal preview.
+  const openInBoard = useContext(OutputOpenContext);
   const [selected, setSelected] = useState<string>();
   const [expanded, setExpanded] = useState<string[]>([]);
   const [resolved, setResolved] = useState<Record<string, OutputView>>({});
@@ -74,13 +60,19 @@ export function OutputCollection({ outputs, title = '本轮产出' }: {
     return () => window.clearTimeout(timer);
   }, [pending, outputs]);
   if (!outputs.length) return null;
+
+  const openItem = (item: OutputView) => {
+    if (openInBoard) openInBoard(item);
+    else setSelected(item.id);
+  };
+
   return <>
     <ListSection inset className="pa-output-collection" data-pt-output-collection
       title={`${title} · ${items.length}`}>
       {items.map(item => <ListRow key={item.id} wrap="never" data-pt-output={item.id}
         label={<Button actionId={`output.open.${item.id}`} emphasis="quiet" density="compact"
           contentAlign="start" fullWidth title={`${item.name} · ${item.mime} · ${item.sizeLabel}`}
-          onActivate={() => setSelected(item.id)}>
+          onActivate={() => openItem(item)}>
           {item.presentation === 'image' && item.resource.state === 'available'
             ? <Image resource={item.resource} width={52} height={36} alt={item.name}
               fallback={<FileTypeGlyph filename={item.name} mimeType={item.mime} size={18} />} />
@@ -98,19 +90,20 @@ export function OutputCollection({ outputs, title = '本轮产出' }: {
       <Collapsible title="查看目录结构" keepMounted={false}>
         <Tree nodes={outputTree(items)} label="本轮产出目录" expanded={expanded} onExpandedChange={setExpanded}
           onSelect={id => {
-            if (items.some(item => item.id === id)) setSelected(id);
+            const hit = items.find(item => item.id === id);
+            if (hit) openItem(hit);
             else if (id.startsWith('dir:')) setExpanded(previous => previous.includes(id)
               ? previous.filter(item => item !== id) : [...previous, id]);
           }} />
       </Collapsible>
     </ListSection>
-    {output && <Dialog open title={output.name} width={920} closeLabel="关闭预览"
+    {output && !openInBoard && <Dialog open title={output.name} width={920} closeLabel="关闭预览"
       onDismiss={() => setSelected(undefined)}
       footer={<Flex direction="row" gap={8}>
         <Button actionId={`output.download.${output.id}`} label="下载文件"
           availability={output.resource.state !== 'available'
             ? { kind: 'disabled', reason: output.resource.failureReason ?? '文件尚未加载完成' } : undefined}
-          onActivate={() => { setDownloadError(undefined); void download(output).catch(cause => setDownloadError(String(cause))); }} />
+          onActivate={() => { setDownloadError(undefined); void downloadOutput(output).catch(cause => setDownloadError(String(cause))); }} />
         <Button actionId="output.close" label="返回回答" emphasis="quiet" onActivate={() => setSelected(undefined)} />
       </Flex>}>
       <Flex direction="column" gap={12} className="pa-output-preview" data-pt-output-preview={output.presentation}>
@@ -127,18 +120,4 @@ export function OutputCollection({ outputs, title = '本轮产出' }: {
       </Flex>
     </Dialog>}
   </>;
-}
-
-function OutputBody({ output }: { output: OutputView }) {
-  switch (output.presentation) {
-    case 'image': return <Image resource={output.resource} preview previewLabel="放大图片" loadingLabel="正在加载图片" />;
-    case 'audio': return <AudioPlayer resource={output.resource} label="播放音频示例" />;
-    case 'video': return <VideoPlayer resource={output.resource} label="播放视频示例" />;
-    case 'html': case 'markdown': return <OutputDocumentReader key={output.id} output={output} />;
-    case 'diagram': return <DiagramPreview source={output.body ?? ''} label="执行与产出流程" />;
-    case 'code': case 'data': case 'text': return <OutputDocumentReader key={output.id} output={output} />;
-    case 'download': return <Alert variant="inline" tone="info"
-      title={output.mime === 'application/pdf' ? 'PDF 文件可下载后查看' : '此类型提供文件下载'}
-      description="这里没有内置预览；文件内容和类型保持原样。" />;
-  }
 }

@@ -20,6 +20,11 @@ export interface WorkbenchToolMeta {
   descKey: StringKey;
   /** Add-menu section; tools in the same group share one divider-bounded block. */
   group: WorkbenchToolGroup;
+  /**
+   * Opened only from content (e.g. an artifact preview), never listed in the
+   * launcher or add menu. It still owns a tab strip entry and dock.
+   */
+  contextOnly?: boolean;
 }
 
 /* ---- summary dock ---------------------------------------------------- */

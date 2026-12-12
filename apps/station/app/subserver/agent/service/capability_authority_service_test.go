@@ -1164,6 +1164,11 @@ func TestCapabilityReadinessAdmissionError(t *testing.T) {
 			wantError:  true,
 		},
 		{
+			name:       "platform-inapplicable client capability is non-blocking",
+			state:      model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_UNAVAILABLE,
+			reasonCode: capabilityUnavailableOnPlatformReasonCode,
+		},
+		{
 			name:       "runtime capability unavailable",
 			state:      model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_UNAVAILABLE,
 			reasonCode: runtimeCapabilityUnavailableReasonCode,

@@ -85,6 +85,10 @@ pair。新 Topic 不另设默认。停用后保留选择、草稿及待发内容
   不把历史正文覆盖成当前文件。委派入口只读取关联的子执行消息与工具，
   关闭后仍保留父话题。通用 MCP 文本与资源复用 `OutputCollection`；
   媒体拒绝默认展开具体原因，保留原资源，文本继续动作交给原话题队列。
+  产出行（查看 / 查看图片 / 播放音视频 / 预览页面）在提供 `OutputOpenContext`
+  的宿主里改为在右侧 `Workbench` 的 context-only `output` 标签（`OutputDock`）打开，
+  标签显示文件名，板内提供外部打开与下载；无该 Context 的独立宿主仍用 `Dialog` 兜底。
+  渲染与导出由 `conversation/output-preview.tsx` 单一承载。
   这些是本地交互样例，当前文件与子执行都使用显式 fixture；
   生产设备读取、真实子执行和模型媒体输入仍须 Native Journey 证明。
   本同步沿已接受的生产合同补齐现有表达，没有晋升新皮肤、token 或另立原型。

@@ -32,6 +32,9 @@ export function AgentListBody({
       : [...agents];
     return filtered.sort((left, right) =>
       Number(Boolean(right.pinned)) - Number(Boolean(left.pinned))
+      // The system-owned Peer (小派) is the primary entry and stays first
+      // regardless of locale/name collation.
+      || Number(Boolean(right.systemOwned)) - Number(Boolean(left.systemOwned))
       || left.name.localeCompare(right.name));
   }, [agents, query]);
 

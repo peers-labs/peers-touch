@@ -20,6 +20,7 @@ import { makeTranslate, usePrefs } from '../prefs';
 import type { AiCatalog } from '../ai-catalog';
 import { SEED_AGENTS } from './agent-data';
 import { ConversationPane } from './conversation/ConversationPane';
+import { OutputOpenContext } from './conversation/output-open-context';
 import { useConversations } from './conversation/useConversations';
 import { documentsForAgent, extensionsForAgent } from './profile/profile-data';
 import type { ExtensionRecord, ProfileDocuments } from './profile/types';
@@ -31,6 +32,8 @@ import { TopicRail } from './TopicRail';
 import { Workbench } from './workbench/Workbench';
 import { useWorkbench } from './workbench/useWorkbench';
 import { AgentProfile } from './profile/AgentProfile';
+import { useTaskLedger } from './tasks/useTaskLedger';
+import { TaskQuestionStreamCard } from './tasks/TaskQuestionStreamCard';
 import {
   type AgentRecord, type AgentSurface, type AgentCommandCatalog, type AgentNavigationRequest,
 } from './types';
@@ -38,17 +41,21 @@ import './agent.css';
 
 type DrawerKind = 'agents' | 'topics' | null;
 
-export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
+const PEER_AGENT_ID = SEED_AGENTS.find(agent => agent.systemOwned)?.id ?? SEED_AGENTS[0].id;
+
+export function AgentFeature({ navigation, onCommandCatalog, catalog, peerLocked = false }: {
   navigation?: AgentNavigationRequest | null;
   onCommandCatalog?: (catalog: AgentCommandCatalog) => void;
   catalog: AiCatalog;
+  /** Peer primary entry: lock to the system-owned 小派 and hide the roster. */
+  peerLocked?: boolean;
 }) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
   const { ref, width } = useContainerWidth<HTMLDivElement>();
 
   const [agents, setAgents] = useState<readonly AgentRecord[]>(SEED_AGENTS);
-  const [selectedAgentId, setSelectedAgentId] = useState(SEED_AGENTS[0].id);
+  const [selectedAgentId, setSelectedAgentId] = useState(peerLocked ? PEER_AGENT_ID : SEED_AGENTS[0].id);
   const [agentRailOpen, setAgentRailOpen] = useState(true);
   const [topicRailOpen, setTopicRailOpen] = useState(true);
   const [drawer, setDrawer] = useState<DrawerKind>(null);
@@ -58,8 +65,15 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
   const [documents, setDocuments] = useState<Record<string, ProfileDocuments>>({});
   // Overlay preference is independent of left-rail/conversation layout.
   const workbenchState = useWorkbench();
+  // AI-employee task ledger (proposed `tasks` dock + shared stream question).
+  const taskLedger = useTaskLedger();
 
-  const layout = deriveLayout(width - (workbenchState.panelOpen ? 284 : 0), agentRailOpen, topicRailOpen);
+  // The workbench is an overlay: its open panel only reserves budget for the
+  // rail geometry, matching the deriveLayout contract.
+  const layoutWidth = width - (workbenchState.panelOpen ? 284 : 0);
+  const layout = deriveLayout(layoutWidth, agentRailOpen, topicRailOpen, {
+    agentRailPresent: !peerLocked,
+  });
   const isProfile = surface === 'profile' || surface === 'create-profile';
   const isChat = surface === 'chat';
 
@@ -160,6 +174,22 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
     />
   );
 
+  // Collapsing is always allowed inline. Expanding a guard-collapsed rail
+  // must not flip a preference the layout immediately collapses again: when
+  // the width budget cannot host the expanded rail, surface the same topics
+  // in the overlay Drawer so the control always produces a visible result.
+  const toggleTopicRail = () => {
+    if (layout.topicRail === 'expanded') {
+      setTopicRailOpen(false);
+      return;
+    }
+    const canExpandInline = deriveLayout(
+      layoutWidth, agentRailOpen, true, { agentRailPresent: !peerLocked },
+    ).topicRail === 'expanded';
+    if (canExpandInline) setTopicRailOpen(true);
+    else setDrawer('topics');
+  };
+
   const renderTopicRail = (forceExpanded = false) => (
     <TopicRail
       key={selectedAgent.id}
@@ -167,7 +197,13 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
       selectedTopicId={selectedTopicId}
       collapsed={forceExpanded ? false : layout.topicRail === 'collapsed'}
       fullWidth={forceExpanded}
-      onToggle={() => setTopicRailOpen(open => !open)}
+      onToggle={() => {
+        // The overlay Drawer renders the same rail force-expanded; its bottom
+        // collapse control dismisses the Drawer rather than toggling the
+        // hidden inline preference.
+        if (forceExpanded) setDrawer(null);
+        else toggleTopicRail();
+      }}
       onSelect={(id) => {
         conversation.select(id);
         setDrawer(null); setSurface('chat');
@@ -205,12 +241,13 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
           <Workbench messages={conversation.session?.messages ?? []}
             title={selectedTopic?.title ?? selectedAgent.name} agentName={selectedAgent.name}
             workspace={WORKSPACE_CHOICES.find(item => item.id === conversation.session?.executionSpaceId) ?? WORKSPACE_CHOICES[0]}
-            workbench={workbenchState} geometry={geometry} conversation={conversation} />
+            workbench={workbenchState} geometry={geometry} conversation={conversation}
+            taskLedger={taskLedger} />
         ) : undefined}>
         <Flex direction="column" className="pa-conversation__underlay">
         {layout.ultraNarrow && <Flex direction="row" align="center" justify="space-between" className="pa-conversation__bar">
           <Flex direction="row" align="center" gap={8} className="pa-conversation__title">
-            {layout.ultraNarrow && (
+            {layout.ultraNarrow && !peerLocked && (
               <IconButton
                 actionId="agent.ultra.switch-agent"
                 iconId="panel-left-open"
@@ -247,6 +284,7 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
             onOpenLocation={path => workbenchState.openFileLocation(path,
               conversation.session?.executionSpaceId ?? WORKSPACE_CHOICES[0].id)}
             onOpenUrl={workbenchState.openBrowserLocation}
+            taskStreamSlot={<TaskQuestionStreamCard ledger={taskLedger} />}
           />
         </Flex>
         </Flex>
@@ -255,6 +293,7 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
   };
 
   return (
+    <OutputOpenContext.Provider value={workbenchState.openOutput}>
     <Flex
       ref={ref}
       direction="row"
@@ -262,9 +301,9 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
       data-agent-surface={isProfile ? 'profile' : surface}
       data-agent-profile-mode={surface === 'create-profile' ? 'create' : isProfile ? 'edit' : undefined}
       data-layout={layout.ultraNarrow ? 'ultra-narrow' : layout.narrow ? 'narrow' : 'wide'}
-      aria-label={t('nav.agent')}
+      aria-label={peerLocked ? t('nav.peer') : t('nav.agent')}
     >
-      {!layout.ultraNarrow && renderRoster()}
+      {!peerLocked && !layout.ultraNarrow && renderRoster()}
       {!layout.ultraNarrow && isChat && renderTopicRail()}
 
       <Flex className="pa-conversation" direction="column" style={{ flex: 1, minWidth: 0 }}>
@@ -292,5 +331,6 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog }: {
         {renderTopicRail(true)}
       </Drawer>
     </Flex>
+    </OutputOpenContext.Provider>
   );
 }

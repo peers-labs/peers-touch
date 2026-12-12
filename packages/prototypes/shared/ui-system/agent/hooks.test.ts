@@ -39,6 +39,34 @@ describe('left-rail layout with independent workbench overlay', () => {
   });
 });
 
+describe('peer-locked layout (roster hidden)', () => {
+  it('does not reserve or mutually exclude the roster for the topic rail', () => {
+    // At 850px the dual-rail narrow rule collapses topics because the roster
+    // is open. A peer-locked surface has no roster, so topics keep the width.
+    const dual = deriveLayout(850, true, true);
+    expect(dual.topicRail).toBe('collapsed');
+
+    const peer = deriveLayout(850, true, true, { agentRailPresent: false });
+    expect(peer.agentRail).toBe('hidden');
+    expect(peer.topicRail).toBe('expanded');
+  });
+
+  it('keeps the topic rail expanded at a width where the roster budget alone would fold it', () => {
+    const peer = deriveLayout(700, true, true, { agentRailPresent: false });
+    expect(peer.agentRail).toBe('hidden');
+    expect(peer.topicRail).toBe('expanded');
+  });
+
+  it('still yields the topic rail to the reading floor when the single rail cannot fit', () => {
+    const peer = deriveLayout(600, true, true, { agentRailPresent: false });
+    expect(peer.topicRail).toBe('collapsed');
+  });
+
+  it('keeps the default contract when the option is omitted', () => {
+    expect(deriveLayout(1000, true, true)).toEqual(deriveLayout(1000, true, true, { agentRailPresent: true }));
+  });
+});
+
 describe('bounded overlay size', () => {
   it('can grow beyond 560px up to the complete conversation region', () => {
     expect(resolveWorkbenchGeometry(1200, 1400)).toMatchObject({ size: 1200, maximum: 1400, fullyCovering: false });

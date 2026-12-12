@@ -17,10 +17,12 @@ const at = (offsetDays: number, hour = 9): string => {
 export const SEED_AGENTS: readonly AgentRecord[] = [
   {
     id: 'agent-assistant',
-    name: 'assistant',
-    description: '通用研究与写作执行单元，复用已确认的记忆与技能。',
+    // The system-owned default agent is the Peer (小派), mirrored from the
+    // mobile prototype's systemOwned → 小派 / P projection.
+    name: '小派',
+    description: '你的默认伙伴：记得你交代的事，也会在需要时搭把手。',
     avatarMode: 'initial',
-    avatarValue: 'A',
+    avatarValue: 'P',
     status: 'active',
     topicCount: 100,
     pinned: true,

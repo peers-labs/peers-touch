@@ -11,6 +11,7 @@
  */
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
 import { WORKBENCH_PANEL_WIDTH, type WorkbenchToolId } from '../types';
+import type { OutputView } from '../conversation/types';
 import type { FileWorkspaceState } from './docks/FileDock';
 import type { TerminalWorkspaceState } from './docks/TerminalDock';
 import { createBrowserSession, navigateBrowser } from './docks/browser-state';
@@ -35,6 +36,9 @@ export interface WorkbenchState {
   openFileLocation: (path: string, workspaceId: string) => void;
   clearFileLocation: () => void;
   openBrowserLocation: (url: string) => void;
+  /** Artifact currently previewed in the context-only `output` dock. */
+  activeOutput: OutputView | null;
+  openOutput: (output: OutputView) => void;
   openPanel: () => void;
   closePanel: () => void;
   setPanelWidth: (width: number) => void;
@@ -52,6 +56,7 @@ export function useWorkbench(): WorkbenchState {
   const [terminals, setTerminals] = useState<WorkbenchState['terminals']>({});
   const [browser, setBrowser] = useState(createBrowserSession);
   const [fileLocation, setFileLocation] = useState<WorkbenchState['fileLocation']>(null);
+  const [activeOutput, setActiveOutput] = useState<OutputView | null>(null);
 
   const openPanel = useCallback(() => setPanelOpen(true), []);
   const closePanel = useCallback(() => setPanelOpen(false), []);
@@ -68,6 +73,7 @@ export function useWorkbench(): WorkbenchState {
 
   const closeTool = useCallback((tool: WorkbenchToolId) => {
     setTabs(previous => previous.filter(item => item !== tool));
+    if (tool === 'output') setActiveOutput(null);
     setActiveTool(current => {
       if (current !== tool) return current;
       // The panel stays open; closing the last tab falls back to the launcher.
@@ -85,6 +91,10 @@ export function useWorkbench(): WorkbenchState {
     setBrowser(previous => navigateBrowser(previous, url));
     openTool('browser');
   }, [openTool]);
+  const openOutput = useCallback((output: OutputView) => {
+    setActiveOutput(output);
+    openTool('output');
+  }, [openTool]);
 
   const setActive = useCallback((tool: WorkbenchToolId) => {
     setActiveTool(current => (tabs.includes(tool) ? tool : current));
@@ -93,6 +103,7 @@ export function useWorkbench(): WorkbenchState {
   return {
     panelOpen, panelWidth, tabs, active, files, setFiles, terminals, setTerminals, browser, setBrowser,
     fileLocation, openFileLocation, clearFileLocation, openBrowserLocation,
+    activeOutput, openOutput,
     openPanel, closePanel, setPanelWidth, openTool, closeTool, setActive,
   };
 }
