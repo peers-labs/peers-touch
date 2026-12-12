@@ -344,24 +344,35 @@ fi
 # the webfinger/activitypub URI minting both line up. Setting
 # PEERS_NODE_SERVER_BASEURL in .env.<environment> drives this overlay.
 if [ -n "$PEERS_NODE_SERVER_BASEURL" ]; then
-  # MSL-D08: when the canonical origin is an internal self-signed HTTPS
-  # endpoint, the deployment supplies the exact leaf certificate the TLS edge
-  # presents. Project its in-container path into the same overlay so the
-  # bootstrap material publisher can hash the leaf SPKI and emit an
-  # endpoint-scoped pin. Empty/unset keeps the previous behavior (no pin).
-  public_tls_block=""
+  # MSL-D08: phone-facing bootstrap/retrieval origin and its TLS leaf pin are
+  # independent of the canonical server baseurl used by identity/access
+  # endpoint statements and existing HTTP clients. A profile may keep
+  # baseurl on plain HTTP while exposing only the device-link retrieval
+  # origin through a self-signed TLS edge. Each piece is projected only when
+  # configured; empty/unset preserves the previous behavior.
+  public_inner=""
+  if [ -n "$PEERS_NODE_PUBLIC_BOOTSTRAP_ORIGIN" ]; then
+    public_inner="${public_inner}      bootstrap:
+        origin: \"${PEERS_NODE_PUBLIC_BOOTSTRAP_ORIGIN}\"
+"
+  fi
   if [ -n "$PEERS_NODE_PUBLIC_TLS_CERT_FILE" ]; then
-    public_tls_block="    public:
-      tls:
+    public_inner="${public_inner}      tls:
         cert:
-          file: \"${PEERS_NODE_PUBLIC_TLS_CERT_FILE}\""
+          file: \"${PEERS_NODE_PUBLIC_TLS_CERT_FILE}\"
+"
+  fi
+  public_block=""
+  if [ -n "$public_inner" ]; then
+    public_block="    public:
+${public_inner}"
   fi
   cat > /app/conf/server_host.docker.yml <<EOF
 peers:
   node:
     server:
       baseurl: "${PEERS_NODE_SERVER_BASEURL}"
-${public_tls_block}
+${public_block}
 EOF
   OVERLAYS="${OVERLAYS}, server_host.docker.yml"
 fi

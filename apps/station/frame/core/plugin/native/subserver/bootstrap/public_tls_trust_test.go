@@ -205,3 +205,67 @@ peers:
 	_, err = peerpb.VerifyPublicEndpointConnectionMaterial(material, true, time.Now().UTC())
 	require.NoError(t, err)
 }
+
+// TestPublicConnectionMaterialDedicatedBootstrapOrigin decouples the
+// phone-facing retrieval origin from the canonical server baseurl. The
+// interactive access-endpoint/identity origin stays plain HTTP (existing
+// Desktop clients keep dialing it), while only the bootstrap material points
+// at the self-signed HTTPS edge and carries its SPKI pin.
+func TestPublicConnectionMaterialDedicatedBootstrapOrigin(t *testing.T) {
+	pemBytes, expected := newTestLeafCertificatePEM(t)
+	certFile := writeTestCertFile(t, pemBytes)
+	initBootstrapTestConfig(t, fmt.Sprintf(`
+peers:
+  node:
+    server:
+      baseurl: "http://10.0.0.1:18280"
+    public:
+      bootstrap:
+        origin: "https://edge.example.test:18443"
+      tls:
+        cert:
+          file: %q
+`, certFile))
+
+	require.Equal(t, "http://10.0.0.1:18280", canonicalStationOrigin())
+	require.Equal(t, "https://edge.example.test:18443", publicBootstrapOrigin())
+
+	subServer := newMaterialTestSubServer(t)
+	material, err := subServer.PublicConnectionMaterial(
+		context.Background(),
+		time.Now().Add(time.Hour),
+	)
+	require.NoError(t, err)
+	require.Equal(t, "https://edge.example.test:18443", material.GetCanonicalDiscoveryOrigin())
+	require.Equal(t, expected[:], material.GetEndpointTlsTrust().GetLeafSpkiSha256())
+
+	verified, err := peerpb.VerifyPublicEndpointConnectionMaterial(
+		material,
+		true,
+		time.Now().UTC(),
+	)
+	require.NoError(t, err)
+	require.Equal(t, "https://edge.example.test:18443", verified.CanonicalDiscoveryOrigin)
+	require.Equal(t, expected, verified.TLSTrust.LeafSPKISHA256)
+}
+
+func TestPublicBootstrapOriginFallsBackToBaseURL(t *testing.T) {
+	base := "http://127.0.0.1:18080"
+	require.Equal(t, base, resolvePublicBootstrapOrigin("", base))
+	require.Equal(t, base, resolvePublicBootstrapOrigin("   ", base))
+}
+
+func TestPublicBootstrapOriginRejectsMalformedOverride(t *testing.T) {
+	base := "http://127.0.0.1:18080"
+	// Invalid override is ignored; fall back to the valid baseurl.
+	require.Equal(t, base, resolvePublicBootstrapOrigin("not-an-origin", base))
+	require.Equal(t, base, resolvePublicBootstrapOrigin("http://user:pass@h:1", base))
+}
+
+func TestPublicBootstrapOriginCanonicalizesOverride(t *testing.T) {
+	require.Equal(
+		t,
+		"https://edge.example.test:18443",
+		resolvePublicBootstrapOrigin("https://edge.example.test:18443/", "http://10.0.0.1:18280"),
+	)
+}
