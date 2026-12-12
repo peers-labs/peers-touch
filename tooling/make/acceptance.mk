@@ -23,7 +23,8 @@
         acceptance-desktop-performance-cell-template-static acceptance-desktop-performance-cell-template \
         acceptance-desktop-performance-cell-collect-static acceptance-desktop-performance-cell-collect \
         acceptance-desktop-performance-sampler-static acceptance-desktop-performance-sampler \
-        acceptance-desktop-performance-matrix acceptance-settings-single-station
+        acceptance-desktop-performance-matrix acceptance-settings-single-station \
+        acceptance-test-suite-runtime-reuse
 
 ACCEPTANCE_RANGE ?= $(if $(strip $(EXECUTION_PLAN)),,HEAD)
 ACCEPTANCE_PLAN ?=
@@ -128,6 +129,12 @@ acceptance-validate:
 
 acceptance-infra-validate:
 	python3 tooling/scripts/acceptance-validate.py --infra
+
+# MAT-T3: synthetic Suite warm-reuse, source-identity invalidation, attach-only
+# enforcement and opt-in shared compile-cache configuration checks.
+acceptance-test-suite-runtime-reuse:
+	"$${PT_ACCEPTANCE_PYTHON:-python3}" -m unittest \
+		tooling.acceptance.tests.test_suite_runtime_reuse
 
 acceptance-coverage-report:
 	python3 tooling/scripts/acceptance-coverage-report.py
