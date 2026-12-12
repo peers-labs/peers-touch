@@ -186,3 +186,33 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
 
 - 合并 PR #47（MAT-T3，squash `d3258a108d22`）后为对齐已部署 Station `c2c9e6c07` 切换 worktree，连续撞到两道**身份闸**（均为 fail-closed，非产品问题）：detached HEAD 被 machine 租约拒绝 `WORKTREE_IDENTITY_UNAVAILABLE: detached worktree is unsupported`；新建未登记的具名分支报 readiness `WORKTREE_IDENTITY_MISMATCH`。正确姿势是：在与 Station 同提交的**已登记具名分支**上运行，并用 `machine-dev update --profile chat-native-disposable` 刷新登记的 branch/commit。
 - 随后 attempt7 在身份对齐后进入供给，但 cell 文件选择器 AX 资格探针再次 `NativeAXWindowsUnavailable / -25204 open_panel`。当时前台是操作者新启动的 `/Applications/Peers Dev.app`（PID 38863，09:38 启动、frontmost），证明该共享 Mac 会话并不安静；与 attempt1 的同类失败一致，而 attempt2/3 在较空闲窗口能越过供给。结论不变：drawer 指针/面板终判需要一个无其它前台 Peers/自动化争抢的窗口；不得弱化 AX/焦点/指针守卫，也不应强杀操作者正在前台使用的 App。
+
+### 2026-12-12 终验：磁盘、绘制屏障与唯一剩余指针断言（final-a–h）
+
+在 PR #51（drawer 稳定帧判定，squash `5732cd3109`）与 PR #54（unit-scope，`2f34305594`）合入后，于对齐已部署 Station `c2c9e6c07` 的登记分支叠加 #51 验收脚本，连续实跑 current-profile Chat Gate：
+
+- **final-a**：cell 写 `observation.json` 报 `OSError [Errno 28] No space left on device`。Data 卷 98%（仅剩 ~22Gi 且 APFS 可清除空间不稳定）。按 `pt-debug-space-clean` 清理当前 worktree 可再生项：删除 `/private/tmp/peers-touch-conflict-analysis-20261210`（2.6Gi，早先污染 node_modules 的软链源，已无引用）与 `apps/desktop/src-tauri/target`（14Gi，成品 `.local/acceptance/apps/Peers.app` 独立保留），可用空间回到 ~36–58Gi。
+- **final-b**：清理后触发冷构建 `buildSeconds=524.8`，随后 AX chooser 探针在高负载下再次 `-25204`（`axReadElapsedSeconds≈1.50` 预算打满）。
+- **final-c/d/g/h**：AX 与几何/绘制随宿主负载震荡。失败诊断（#51 新增 clauses）显示 `phase=idle, available=true, catalogWidth≈248`，11 个控件几何全部在界内但 `hit=false`，bob 日志伴生 `showBootError: Window painting paused; retry when the window is visible`（`kernel/loadingSurface.ts` 的 `nextPaint` 仅等一个 rAF、2s 超时；`useWindowSurface` 需连续两个真实 rAF 才释放 `#pt-boot-fallback` 遮罩，失败后停留带“重试”按钮的错误层）。这是窗口遮挡/高负载下 rAF 饥饿，**不是几何或选择器缺陷**。
+- **final-e**：远端 Station `10.37.94.156:18132` 瞬时 `endpoint unavailable`，数秒后 health 恢复 200（远程网络抖动）。
+- **final-f（最佳条件，关闭 3 个空闲 “Peers Mobile” 模拟器后负载回落）**：**20/20 断言通过、5 个几何帧**，几何/键盘/Home/End/草稿保留/返回等全部成立；**唯一失败**为 `drawer_compressed_pointer_continuity`：`driverInput={pointerDown:1, mouseDown:0}`，按住后 `-16` 移动未产生宽度跟随。
+
+**判定边界（不再盲跑）：**
+1. 验收**框架重构本身已完成并全部入主干**：T1/T2/T3/T5 + unit-scope（#47/#54）+ drawer 稳健化（#51），源码门禁 98+9+12 绿，联邦 Gate 已 17/17 PROVEN。
+2. MAT-T4 Chat 全 Gate 在该共享 Mac 的最佳条件下达到 **20/20**，仅剩 **WKWebView/Tauri acceptance-webdriver 的“按住+指针移动”投递**这一项（pointerdown 可达、move 不驱动 `DrawerRailResizer.moveDrag`；标准 Pointer Events + `setPointerCapture` 产品契约与键盘缩放均正确）。这属于项目已记录的 **qualified pointer backend / isolated GUI session** 能力边界，不能用合成事件或关闭帧/指针断言来“刷绿”。
+3. 待办（需更安静/隔离窗口或合格 OS 级指针后端）：在无其它 lane（含 iOS 模拟器、TRAE 渲染风暴）争抢时重跑一次取全绿与冷/暖成对 wall-time；若指针仍不跟随，单开切片核对 Tauri WebDriver `/actions` 的 held pointerMove 投递（已验证“分段真实移动”假设因几何屏障未被检验，实验性改动已丢弃，未入主干）。
+
+### 2026-12-13 续：指针根因定位、驱动保真修复与 MAT-T4 全绿（run i–p）
+
+上述第 2/3 项已闭环。对嵌入式 WebDriver（`tauri-plugin-wdio-webdriver` 1.5.1，仅 `acceptance-webdriver` feature 编译）源码与真实 WKWebView 探针定位到精确根因：
+
+- 插件 `pointer_event_script` 对**每个**指针事件都用 `document.elementFromPoint(x,y)` 决定派发目标；脚本 `dispatchEvent(new PointerEvent(...))` 产生的合成指针不进入浏览器 active-pointer 集合，因此产品在 `pointerdown` 中调用的 `setPointerCapture(pointerId)` 不会真正重定向后续 move（探针实测调用不抛错，但 `hasPointerCapture(1)` 立即为 `false`）。
+- 命中条仅 `resizeHitWidth=10`（半宽 5），按下点在条中心；左移 16px 后坐标落到条左缘外 11px，`elementFromPoint` 返回 catalog 元素，合成 `pointermove` 派发给它，handle 的 `onPointerMove` 不触发。探针量化：按上游方式 move 到达 handle **0** 次；显式 capture 重定向后 move/up **各 1** 次。产品 Pointer Events + capture 契约与键盘缩放均正确，无需改产品代码。
+
+修复与证据：
+
+- **驱动保真修复（PR #57）**：vendor 1.5.1 到 `apps/desktop/src-tauri/vendor/`，补丁记录新鲜按下目标 `window.__wdioPointerCaptureEl`，后续 move/up 在目标仍连接时重定向到该元素、主释放时清除；坐标仍随指针、`elementFromPoint` 保留为兜底。新增 5 个 capture 路由单测，指针模块 12 测试全绿，`cargo check --features acceptance-webdriver` 干净。
+- **门控收敛加固（PR #58）**：两处异步投影改为按**同一严格契约**有界收敛等待——drawer 末尾 1200×672 after HOME 等待 `expanded 且 |width-preference|<.75`（10s，记录 `finalWide`）；restart 后 Station 绑定把单次 `bindingState` 采样改为 60s 轮询 `phase=bound + activeUrl`。均不放松谓词/容差/命中/AX 守卫，真实不恢复仍失败。`test_drawer_layout_settle` 9 绿、`native_two_client_e2e_test` 38 绿（14 子测试）。
+- **真机终验（决定性）**：安静窗口（1 分钟 load≈6.6、并行部署结束）运行 `chat-native-current-profile-two-client-e2e`，runId `20261212T171650535687Z-59c0cfc534cb4e924ef580395cca6428`：**Gate `PASS / proofStatus=PROVEN / 36/36 断言`，4/4 需求通过**；两项 `drawer_compressed_pointer_continuity` 全过，拖拽后宽度精确跟随（176→160、289→274），`finalWide={catalogWidth:275, preference:275, rest:expanded, phase:idle}`，草稿保留、窗口还原、资源释放通过。材料报告墙钟 112.4s（暖构建 32.8s，Gate 产品段 41.4s）。
+
+过程中记录的环境性假阴性（不改变上述结论）：高负载（load 15–21、TRAE/fsevents/Defender 风暴、另一任务并行 corpstable 部署）下，AX chooser 探针 `-25204`（1.5s 预算）与重启后绑定停在 `access_gate` 会间歇性阻断；run k 已达 32/33 且指针断言全过，run n/o 复现重启绑定竞争，run p 在低负载窗口全绿。这与 `docs/knowledge` 记录的“共享会话需安静/隔离窗口或合格指针后端”一致；#58 的收敛等待消除了其中纯时序部分，但 AX/整机负载仍要求安静窗口。
