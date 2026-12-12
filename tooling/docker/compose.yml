@@ -145,6 +145,11 @@ services:
       # entrypoint.sh projects it into the server_host overlay; empty leaves
       # pinning disabled (system roots only).
       PEERS_NODE_PUBLIC_TLS_CERT_FILE: ${PEERS_NODE_PUBLIC_TLS_CERT_FILE:-}
+      # Dedicated phone-facing bootstrap/retrieval origin for device-link
+      # locators. May be an https TLS edge distinct from the http
+      # PEERS_NODE_SERVER_BASEURL that binds identity/access-endpoint
+      # statements and existing Desktop clients. Empty falls back to baseurl.
+      PEERS_NODE_PUBLIC_BOOTSTRAP_ORIGIN: ${PEERS_NODE_PUBLIC_BOOTSTRAP_ORIGIN:-}
       # Standard Circuit Relay target and signed control plane.
       STATION_RELAY_ENABLED: ${STATION_RELAY_ENABLED:-false}
       STATION_RELAY_PEER_ID: ${STATION_RELAY_PEER_ID:-}

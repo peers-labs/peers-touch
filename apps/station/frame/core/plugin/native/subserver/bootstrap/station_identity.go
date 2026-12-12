@@ -138,9 +138,17 @@ func (s *SubServer) currentNodeAuthorization(
 }
 
 func canonicalStationOrigin() string {
-	raw := strings.TrimSpace(
+	return normalizeCanonicalOrigin(
 		cfg.Get("peers", "node", "server", "baseurl").String(""),
 	)
+}
+
+// normalizeCanonicalOrigin validates and canonicalizes a configured HTTP(S)
+// origin. It is shared by the identity/access-endpoint baseurl and the
+// separately configurable public bootstrap/retrieval origin so both enforce
+// the same shape (no userinfo, path/query/fragment, explicit default port).
+func normalizeCanonicalOrigin(raw string) string {
+	raw = strings.TrimSpace(raw)
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.User != nil || parsed.Hostname() == "" {
 		return ""

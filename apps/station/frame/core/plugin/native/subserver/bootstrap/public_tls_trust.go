@@ -23,6 +23,38 @@ var publicTLSCertFileConfigPath = []string{
 	"peers", "node", "public", "tls", "cert", "file",
 }
 
+// publicBootstrapOriginConfigPath optionally overrides the origin advertised
+// in PublicEndpointConnectionMaterial (the device-link retrieval/bootstrap
+// endpoint). It is intentionally separate from peers.node.server.baseurl:
+// the latter binds the interactive access-endpoint statement and the node
+// identity canonical origin, which existing HTTP clients still dial. An
+// internal profile can therefore keep its control plane on plain HTTP while
+// exposing only the phone-facing retrieval origin over the self-signed TLS
+// edge. Empty/invalid falls back to the canonical baseurl.
+var publicBootstrapOriginConfigPath = []string{
+	"peers", "node", "public", "bootstrap", "origin",
+}
+
+// publicBootstrapOrigin resolves the canonical discovery/retrieval origin for
+// public connection material. The dedicated bootstrap origin wins when set
+// and valid; otherwise the server baseurl is used, preserving prior behavior.
+func publicBootstrapOrigin() string {
+	return resolvePublicBootstrapOrigin(
+		cfg.Get(publicBootstrapOriginConfigPath...).String(""),
+		canonicalStationOrigin(),
+	)
+}
+
+// resolvePublicBootstrapOrigin is the pure, testable origin-selection core.
+// A non-empty, canonicalizable override wins; anything else falls back to
+// the canonical server baseurl.
+func resolvePublicBootstrapOrigin(configuredOverride, canonicalBase string) string {
+	if override := normalizeCanonicalOrigin(configuredOverride); override != "" {
+		return override
+	}
+	return canonicalBase
+}
+
 // publicEndpointTLSTrust resolves the endpoint-scoped TLS pin that accompanies
 // PublicEndpointConnectionMaterial. It is intentionally opt-in: without a
 // configured certificate file it returns nil, which keeps WebPKI validation

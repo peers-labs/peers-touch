@@ -28,7 +28,10 @@ func (s *SubServer) PublicConnectionMaterial(ctx context.Context, expires time.T
 	if err != nil || expires.UnixMilli() > verified.Statement.GetExpiresAtUnixMs() {
 		return nil, bootstrapblob.ErrUnavailable
 	}
-	origin := canonicalStationOrigin()
+	// The public bootstrap/retrieval origin may be a dedicated TLS edge that
+	// differs from the canonical server baseurl used by identity/access
+	// endpoint statements and existing HTTP clients.
+	origin := publicBootstrapOrigin()
 	material := &peerpb.PublicEndpointConnectionMaterial{
 		SchemaVersion: 1, CanonicalDiscoveryOrigin: origin,
 		ExpectedEndpointRole:         peerpb.AccessEndpointRole_ACCESS_ENDPOINT_ROLE_DIRECT_STATION,
