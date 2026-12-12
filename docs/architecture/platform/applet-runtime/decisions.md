@@ -753,6 +753,8 @@ D-22 把商店分成「应用 / Agent 插件」两类后，原型一度让一级
 3. **Agent 插件在启动器的 Agent tab 中展示（2026-12-12 修订，取代旧底部路由条 + 详情弹窗方案）**：已安装 agent 包与 applet 一样以 logo + 标题图标出现在「Agent」tab；不再使用「Agent 插件在 Agent 中使用」强调横幅，也不在每次点击时弹窗。类型差异（不可直接运行、需在 Agent 装配）由点击 Agent 图标直接跳转 Agent 承载；组成等详情仍可在市场卡片详情中查看。Agent 内的装配/管理是 M2+ 能力，本决策只固定入口归属。
 4. **应用运行面铺满 + Pin 到一级菜单 + 桌面内全屏（2026-12-12 新增）**：打开的插件应用与聊天/动态等普通子功能一样铺满 `.sk-feed`，不再使用居中 760px 卡片与两侧大留白；真实 Lynx bundle 直接填充该舞台。应用 header 右侧提供两个动作：①「桌面内全屏（保留一级菜单）」——隐藏应用自身 SubBar、运行面占满 feed，左侧 `.sk-rail` 一级菜单保留，浮动胶囊退出；②「Pin 到一级菜单栏」——把应用固定到 rail 中部新增的 `.sk-rail-pins` 扩展区。扩展区高度上限为「剩余一级菜单空间」的 35%（按中间 flex 区实测 `clientHeight*0.35`），超出纵向滚动并做上下边缘虚化，无滚动条、无边框；固定关系持久化在 `pt.prototype.rail.pins.v1`（数组顺序即展示顺序），点击固定图标经 `railPins` 打开事件直接唤起 MarketPane 内该应用，hover 可取消固定；扩展坞内顺序可**长按约 0.42s 拖拽重排**（与启动器图标同一套手势：虚线品牌框抬起、被拖格命中穿透、实时重排并持久化、拖拽后的 click 被抑制），短按仍正常打开。老 desktop/shell 与全历史中无值得搬迁的 Pin-to-rail 实现：仅有会话/消息置顶，以及 `applet-workspace` 独立原型里的 `pinnedToSystem`（内存态实例角标，不持久化、不接入统一 rail 与跨面打开事件），故在统一 shell 新实现，且不因此保留旧死代码。
 
+> Agent 插件的「完整包能力模型与全包可见性」（Skill 正文 / MCP 连接字段 / Hooks / 命令 / 文件树 / README、与 `skill.proto`·`capability.proto`·`agent.proto`·`runtime_plugin.proto` 的映射、P0/P1/P2 分期）见 [agent-plugin-package-capabilities.md](./agent-plugin-package-capabilities.md)（Draft，待评审）。
+
 ### Rationale
 
 - 符合「插件入口 = 启动已装插件」的用户心智，与 M1 的 App Box 壳 / storefront 商店边界一致。
