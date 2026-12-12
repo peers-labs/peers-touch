@@ -18,6 +18,7 @@
 | MSL-D05 | 选择 claim、核对与单事务 CAS | accepted |
 | MSL-D06 | 登录与历史恢复分离 | accepted |
 | MSL-D07 | 账号允许多设备，Session 按设备隔离 | accepted |
+| MSL-D08 | 内部 Profile 自签名引导走 endpoint-scoped SPKI | proposed |
 
 ## MSL-D01：同一逻辑 Station，允许不同路线
 
@@ -235,3 +236,29 @@ Session唯一性按同Station、同Actor、同device管理；类别只作策略�
 Session/Access合同、唯一索引、事务替换与迁移一并修订；无法可信绑定的历史会话
 要求重新认证。跨设备投递、来电仲裁与撤销仍依据真实device。
 多设备并发不等于历史迁移完成，继续服从MSL-D06。
+
+## MSL-D08：内部 Profile 自签名引导走 endpoint-scoped SPKI
+
+**Status**: proposed（owner 已批准方向；待架构评审与落地）
+
+**Context**: 纯 HTTP 内部 Station（无公网 CA、Relay 关闭）不满足
+`network.go` 对 compact locator 的 HTTPS retrieval 要求，退化为 1926 字符完整
+offer 内联，超出桌面 QR 密度预算（`PAYLOAD_TOO_DENSE`）。这正是 `design.md`
+标注的「生产自签名引导未闭合能力」。
+
+**Decision**: 为内部 Profile 增加一等自签名 HTTPS 引导：Station 外层可开 TLS，
+并在 `PublicConnectionMaterial` 填充实际证书的 `EndpointTlsTrust`（SPKI）；
+Desktop 主客户端按 active route/material 的 SPKI pin 构建 rustls（TOFU 首次固定、
+后续强制），Mobile 复用既有 locator SPKI 校验。信任始终 endpoint-scoped，
+不新增全局放行，也不把自签证书当作操作者身份证明。
+
+**Rationale**: 复用既有 `station-trust`/`securehttp` SPKI 原语与 route 信任，
+产出 ≤301 字节紧凑 locator，恢复 v15 量级可扫二维码；满足 `design.md:86-88,121-122`。
+
+**Alternatives rejected**: 放大/降纠错硬塞完整 offer（超密度、不可扫、违反预算合同）；
+仅把自签 CA 装入 macOS 钥匙串（rustls/webpki 不读系统根，手机仍缺 SPKI）；
+默认放行明文 HTTP retrieval（bootstrap secret 明文风险）。
+
+**Consequences**: 需要 Station 外层 TLS、材料 SPKI 填充、Desktop 主客户端 pin、
+Profile 证书生成/部署与测试；cert 轮换需同步 SPKI pin 变更流程。详见
+[self-signed-bootstrap.md](./self-signed-bootstrap.md)。

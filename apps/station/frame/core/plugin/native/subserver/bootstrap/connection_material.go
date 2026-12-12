@@ -28,12 +28,16 @@ func (s *SubServer) PublicConnectionMaterial(ctx context.Context, expires time.T
 	if err != nil || expires.UnixMilli() > verified.Statement.GetExpiresAtUnixMs() {
 		return nil, bootstrapblob.ErrUnavailable
 	}
+	origin := canonicalStationOrigin()
 	material := &peerpb.PublicEndpointConnectionMaterial{
-		SchemaVersion: 1, CanonicalDiscoveryOrigin: canonicalStationOrigin(),
+		SchemaVersion: 1, CanonicalDiscoveryOrigin: origin,
 		ExpectedEndpointRole:         peerpb.AccessEndpointRole_ACCESS_ENDPOINT_ROLE_DIRECT_STATION,
 		ExpectedEndpointIdentity:     verified.Statement.GetStationPeerId(),
 		ExpectedStationRootPublicKey: authority.GetStationRootPublicKey(),
-		IssuedAtUnixMs:               now.UnixMilli(), ExpiresAtUnixMs: expires.UnixMilli(),
+		// Opt-in edge-leaf SPKI pin for self-signed HTTPS terminators; nil
+		// for HTTP origins or when no certificate is configured.
+		EndpointTlsTrust: publicEndpointTLSTrust(origin),
+		IssuedAtUnixMs:   now.UnixMilli(), ExpiresAtUnixMs: expires.UnixMilli(),
 	}
 	if _, err := peerpb.VerifyPublicEndpointConnectionMaterial(material, true, now); err != nil {
 		return nil, bootstrapblob.ErrUnavailable
