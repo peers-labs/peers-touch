@@ -169,3 +169,20 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
   ]
 }
 ```
+
+## 2026-12-12 MAT-T4 重跑追加证据（current source `c2c9e6c07` / master squash `f1da720e8`）
+
+触发：PR #41 修复 Relay 无已验证路由时的直连回退（fedlab-a/b `federation-two-station-lifecycle-e2e` 17/17 PASS）后，把 `chat-native-disposable` Station（`10.37.94.156:18132`，共享 Relay `10.37.118.48:18081`）按 exact commit 重新部署到 `c2c9e6c07`，再按 MAT-T4-C1 原命令重跑 `chat-native-current-profile-two-client-e2e`（`make profile chat-native-disposable` 选定；venv PATH；`--out` 判定）。
+
+- **MAT-O01 核心直达链路：已 FUNCTIONAL_PASS（主旅程）。** 同一次 Gate 报告 `reports/chat-native-current-profile-two-client-e2e.json` 中 13 项断言全 True：`source_build_runtime_identity`、`current_profile_instance_isolation`、`current_profile_group_initiator`、`native_runtime`、`actor_isolation`、`demo_avatar_bundled`、`bob_to_alice_message_clear/plaintext/delivered`、`alice_to_bob_message_clear/plaintext/delivered`、`resources_released`。真实双客户端接收端回读成功，v40/v41 的 `federation_resolve UNAVAILABLE → conversation.open` 阻塞已解除。残留的 `federation_resolve FAIL` 仅为跨站头像/权威 profile 富化，不影响同 Profile 直发。
+- **Gate 整体仍 FAIL：secondary `drawer-pressure-controls` 旅程未绿，MAT-T4 全 Gate 维持 UNPROVEN。** 三次实跑失败点漂移：attempt1 在 cell 文件选择器 AX 资格探针 `open_panel` 报 `NativeAXWindowsUnavailable / -25204 kAXErrorCannotComplete`（只读 AX，随后独立探测 AXWindows rc=0，属瞬态/竞争）；attempt2 超时于 676px `native drawer frame and complete controls`；attempt3 越过全部 resize 几何帧（5 帧有效）与 Back/草稿保留（`back=true,draftRetained=true`），在 `native compressed boundary follows pointer` 超时，`driverInput={pointerDown:1,mouseDown:0}` 证明页内指针手势已送达，但拖拽后目录宽度未按 -16 跟随。
+- **定性边界（不武断归因）：** 纯几何 `narrowLayoutAlignment.test.ts` 15/15 通过；失败点在运行间漂移且与指针/焦点时序相关，发生在唯一共享 macOS GUI 会话、操作者当时在用机。两种可能尚未用安静窗口/隔离会话排除：(a) 共享会话 WKWebView 指针/焦点时序竞争；(b) North Star 抽屉指针缩放链路在当前源的真实回归（该附加旅程自 UI 重写后从未在当前源跑到指针段）。按 MAT-T4 `failureBehavior` 与共享会话 fail-closed 规则，不弱化任何几何/指针断言、不把它改判 PASS。
+- **MAT-O04 冷/暖构建对（本轮真实计时，costLedger）：** 冷构建 `buildSeconds=235.06`（wall 289s，attempt1）；暖复用 `buildSeconds=22.83`（attempt2），约 10×。构建准备层提效再次实测成立；但 material costLedger 的 `productSeconds=0`（该 Gate 未回传产品段计时），端到端产品 wall-time 仍不能由台账直接读出——核心产品动作确已执行并回读，计时归因是后续可观测性缺口。**C2 独立 `desktop-acceptance-build-probe.py --expect VERIFIED_BUILD` 当前不满足**：连续两次返回 `decision=COLD_BUILD`、`closureDigest=clean`、`receiptPresent=true`，`--expect` 真实退出码 1（管道 `tail` 会掩盖，需 `PIPESTATUS`），23s 仅为决策未触发完整冷构建。说明独立探针与 material cell 的 receipt/输入键作用域尚未对齐（历史 bench 曾在同一探针序列内取得 VERIFIED_BUILD 21.6s）；该探针作用域对账归入 MAT-T3，不以本次 C1 的暖复用顶替 C2 判定。
+- 证据：`.local/reports/chat-pilot/mat-t4-attempt1-focus-blocked.json`、`mat-t4-attempt2-drawer.json`、`mat-t4-attempt3.json`；run 目录 `.../chat-pilot/artifacts/.../chat-native-current-profile-two-client-e2e/20261211T234413*`、`20261211T235232*`、`20261211T235939*`（含两端 app 日志与 Gate JSON）。
+
+**结论：** MAT-T4 的 Chat 主闭环目标（O01/O05 的产品核心）已由当前源证据证明；但冻结 Gate 含 drawer 附加旅程，整体 `chat-native-current-profile-two-client-e2e` 在取得安静/隔离 GUI 会话的全绿前保持 UNPROVEN。下一步二选一：在非占用窗口重跑全 Gate，或单开切片定位/修复抽屉指针缩放（含指针拖拽在 WKWebView 的资格化），修复后再在安静窗口取冷/暖成对证据。
+
+### 2026-12-12 续：分支身份闸与共享会话占用（attempt4–7）
+
+- 合并 PR #47（MAT-T3，squash `d3258a108d22`）后为对齐已部署 Station `c2c9e6c07` 切换 worktree，连续撞到两道**身份闸**（均为 fail-closed，非产品问题）：detached HEAD 被 machine 租约拒绝 `WORKTREE_IDENTITY_UNAVAILABLE: detached worktree is unsupported`；新建未登记的具名分支报 readiness `WORKTREE_IDENTITY_MISMATCH`。正确姿势是：在与 Station 同提交的**已登记具名分支**上运行，并用 `machine-dev update --profile chat-native-disposable` 刷新登记的 branch/commit。
+- 随后 attempt7 在身份对齐后进入供给，但 cell 文件选择器 AX 资格探针再次 `NativeAXWindowsUnavailable / -25204 open_panel`。当时前台是操作者新启动的 `/Applications/Peers Dev.app`（PID 38863，09:38 启动、frontmost），证明该共享 Mac 会话并不安静；与 attempt1 的同类失败一致，而 attempt2/3 在较空闲窗口能越过供给。结论不变：drawer 指针/面板终判需要一个无其它前台 Peers/自动化争抢的窗口；不得弱化 AX/焦点/指针守卫，也不应强杀操作者正在前台使用的 App。
