@@ -29,6 +29,7 @@ import type { ChatNavigationRequest } from './chat/ChatFeature';
 import { AgentFeature } from './agent/AgentFeature';
 import { ComputerUsePrototypeScene } from './computer-use/ComputerUsePrototypeScene';
 import { MarketPane } from '../../desktop/features/plugin-market/src/MarketSurface';
+import { RailPins } from './RailPins';
 import type { AgentCommandCatalog, AgentNavigationRequest } from './agent/types';
 import { MomentsFeature, type MomentsNavigationRequest } from './moments/MomentsFeature';
 import { MOMENT_SEEDS } from './moments/moments-data';
@@ -541,7 +542,10 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               );
             })}
           </div>
-          <span className="sk-rail-spacer" />
+          <div className="sk-rail-middle">
+            <RailPins onOpen={() => setRailTab('market')} />
+            <span className="sk-rail-spacer" />
+          </div>
           <div className="sk-rail-group">
             <NotificationBell />
             <button type="button"

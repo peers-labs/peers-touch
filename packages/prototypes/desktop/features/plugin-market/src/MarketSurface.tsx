@@ -5,12 +5,16 @@ import {
   BadgeCheck,
   Bot,
   Check,
+  Link2,
+  Maximize2,
+  Minimize2,
   PackageOpen,
+  Pin,
+  PinOff,
   Plus,
   Search,
   ShieldCheck,
   X,
-  Link2,
 } from 'lucide-react';
 import {
   Button,
@@ -36,6 +40,7 @@ import {
 } from './catalog';
 import { MARKET_SPEC } from './spec';
 import type { InstalledMap, MarketBridge, MarketPlugin } from './bridge';
+import { subscribeOpenRailPin, toggleRailPin, useIsRailPinned } from './railPins';
 
 // Desktop Shell host for the plugin market.
 //
@@ -959,10 +964,9 @@ function AppsHome({ installed, onOpen, onUninstall, onBrowse, onOpenAgent }: {
                     key={entry.id}
                     data-id={entry.id}
                   >
-                    <button
-                      type="button"
+                    <Button
+                      actionId={`apps.${isAgent ? 'agent' : 'open'}.${entry.id}`}
                       className="pm-launch-open"
-                      data-action-id={`apps.${isAgent ? 'agent' : 'open'}.${entry.id}`}
                       aria-label={isAgent ? `前往 Agent 装配 ${model.name}` : `打开 ${model.name}`}
                       aria-grabbed={isDragging || undefined}
                       onPointerDown={(event) => onTilePointerDown(event, entry.id)}
@@ -975,16 +979,15 @@ function AppsHome({ installed, onOpen, onUninstall, onBrowse, onOpenAgent }: {
                         )}
                       </span>
                       <LaunchName name={model.name} />
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      actionId={`apps.remove.${entry.id}`}
                       className="pm-launch-remove"
-                      data-action-id={`apps.remove.${entry.id}`}
                       aria-label={`卸载 ${model.name}`}
                       onClick={(event) => { event.stopPropagation(); onUninstall(entry.id); }}
                     >
                       <X size={14} />
-                    </button>
+                    </Button>
                   </div>
                 );
               })}
@@ -1009,15 +1012,34 @@ export function MarketAppSurface({ id, installed, onBack }: {
   onBack: () => void;
 }) {
   const [count, setCount] = useStateCount(id);
+  const [innerFs, setInnerFs] = useState(false);
+  const pinned = useIsRailPinned(id);
   const model = useMemo(() => {
     const sources = [...DEFAULT_SOURCES, ...loadCustomSources()];
     const plugin = findPluginById(id, sources);
     const version = installed[id]?.version ?? APP_META[id]?.version ?? '0.0.0';
-    return installedCardModel({ id, plugin }, version);
+    return { ...installedCardModel({ id, plugin }, version), category: plugin?.category ?? 'applet' };
   }, [id, installed]);
 
+  // A different app starts in normal layout.
+  useEffect(() => { setInnerFs(false); }, [id]);
+
+  // Escape exits inner fullscreen; the primary rail stays mounted throughout.
+  useEffect(() => {
+    if (!innerFs) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setInnerFs(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [innerFs]);
+
+  const onTogglePin = () => {
+    toggleRailPin({ id, name: model.name, label: model.mark.label, hue: model.mark.hue, category: model.category });
+  };
+
   return (
-    <div className="pm-host-shell pm-apprun-shell">
+    <div className={`pm-host-shell pm-apprun-shell${innerFs ? ' is-inner-fs' : ''}`}>
       <SubBar className="pm-subbar pm-apprun-bar"
         leading={
           <>
@@ -1038,30 +1060,68 @@ export function MarketAppSurface({ id, installed, onBack }: {
             </div>
           </>
         }
+        trailing={
+          <>
+            <Tooltip label={innerFs ? '退出桌面内全屏' : '桌面内全屏（保留一级菜单）'} placement="bottom">
+              <Button
+                actionId="market.app.inner-fullscreen"
+                emphasis="secondary"
+                className="pt-icon-button pm-tile-icon"
+                aria-label="桌面内全屏（保留一级菜单）"
+                aria-pressed={innerFs}
+                onActivate={() => setInnerFs((v) => !v)}
+              >
+                {innerFs ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+              </Button>
+            </Tooltip>
+            <Tooltip label={pinned ? '取消固定到一级菜单栏' : 'Pin 到一级菜单栏'} placement="bottom">
+              <Button
+                actionId="market.app.pin"
+                emphasis={pinned ? 'primary' : 'secondary'}
+                className="pt-icon-button pm-tile-icon"
+                aria-label={pinned ? '取消固定到一级菜单栏' : 'Pin 到一级菜单栏'}
+                aria-pressed={pinned}
+                onActivate={onTogglePin}
+              >
+                {pinned ? <PinOff size={18} /> : <Pin size={18} />}
+              </Button>
+            </Tooltip>
+          </>
+        }
       />
 
-      <div className="pm-host-content">
-        <div className="pm-apprun-scroll">
-          <div className="pm-apprun-inner">
-            <section className="pm-card pm-apprun-card">
-              <div className="pm-apprun-runtime">
-                <div className="pm-apprun-runtime-mark">
-                  <IconMark plugin={{ mark: model.mark } as MarketPlugin} size={56} />
-                </div>
-                <div className="pm-apprun-runtime-title">应用运行占位</div>
-                <p className="pm-apprun-desc">
-                  真实落地后此处由 Lynx 运行时加载对应 applet bundle；这里用一个计数与本地存储证明
-                  「安装 → 打开 → 交互 → 持久化」链路成立。
-                </p>
-                <Button actionId="market.app.count" emphasis="primary" onActivate={() => setCount((c) => c + 1)}>
-                  点我计数：{count}
-                </Button>
-              </div>
-              <div className="pm-apprun-foot">{id}</div>
-            </section>
+      <div className="pm-host-content pm-apprun-content">
+        <div className="pm-apprun-stage">
+          <div className="pm-apprun-runtime">
+            <div className="pm-apprun-runtime-mark">
+              <IconMark plugin={{ mark: model.mark } as MarketPlugin} size={56} />
+            </div>
+            <div className="pm-apprun-runtime-title">应用运行占位</div>
+            <p className="pm-apprun-desc">
+              真实落地后此处由 Lynx 运行时加载对应 applet bundle；这里用一个计数与本地存储证明
+              「安装 → 打开 → 交互 → 持久化」链路成立。
+            </p>
+            <Button actionId="market.app.count" emphasis="primary" onActivate={() => setCount((c) => c + 1)}>
+              点我计数：{count}
+            </Button>
           </div>
+          <div className="pm-apprun-foot">{id}</div>
         </div>
       </div>
+
+      {innerFs && (
+        <Tooltip label="退出内全屏（Esc）" placement="bottom" className="pm-apprun-fs-exit">
+          <Button
+            actionId="market.app.inner-fs-exit"
+            emphasis="secondary"
+            className="pt-icon-button pm-tile-icon"
+            aria-label="退出内全屏"
+            onClick={() => setInnerFs(false)}
+          >
+            <Minimize2 size={18} />
+          </Button>
+        </Tooltip>
+      )}
     </div>
   );
 }
@@ -1110,6 +1170,9 @@ export function MarketPane({ skinId, theme = 'light', onOpenAgent }: {
     () => (typeof document === 'undefined' ? null : document.body),
   );
   const { probeRef, bridge } = useHostThemeBridge(skinId, theme);
+
+  // A pinned rail icon asks the mounted pane to open that app directly.
+  useEffect(() => subscribeOpenRailPin((id) => setAppId(id)), []);
 
   // The launcher × and the market uninstall action both ask for confirmation
   // here: removing the installed record is an uninstall, not a panel-only hide.
