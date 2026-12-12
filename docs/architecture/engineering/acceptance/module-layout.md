@@ -23,6 +23,7 @@ tooling/acceptance/
 │   ├── execution_budget.py         # 范围冻结、阶段deadline、成本和停止投影
 │   ├── scope_ownership.py          # 所选Catalog的Capability/Feature/Registry/Domain归属闭包
 │   ├── execution_graph.py          # 显式证明依赖、唯一生产者、原始manifest验证与效率投影
+│   ├── requirement_scope.py        # 默认单位集/显式全局、影响闭包、关系角色矩阵与原证明核销
 │   ├── e2e_preflight.py            # 只读Journey/实现引用、依赖/生命周期检查及独立入口复核
 │   ├── execution_session.py        # 固定完整范围、有界请求、清理后续跑或归因修复
 │   ├── execution_identity.py       # 闭合输入、只读Owner探测、环境约束和逐Gate身份
@@ -53,6 +54,7 @@ tooling/acceptance/
 │   ├── runtime_cell.py              # [D-13] Cell contract/manifest/matrix/lease与纯源码快照匹配
 │   ├── source_sync.py               # Reviewed central transport resolver and exact Git sync
 │   ├── suite_runtime.py             # [D-21] Suite lifecycle/reuse ledger and report validation
+│   ├── suite_execution.py           # 实际Suite handle、同attempt生产去重、私有前序与清理后封存
 │   ├── attestation.py              # Station deployment/runtime attestation producer
 │   ├── drivers/
 │   │   ├── __init__.py

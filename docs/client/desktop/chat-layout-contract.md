@@ -37,7 +37,7 @@ draft and blur-save ownership.
 
 > Status: Desktop platform-level contract.
 > Audience: Desktop Chat implementers, reviewers, and AI agents.
-> Updated: 2026-06-09.
+> Updated: 2026-11-26.
 
 ## 1. Purpose
 
@@ -124,6 +124,10 @@ Boundary rules:
 - The conversation pane owns message width and composer width.
 - Bubble max width MUST be based on `ConversationPaneRect`, not `WindowViewportRect`.
 - Detail panel open/close MUST not shift scroll anchor unexpectedly.
+- An open Details panel owns a continuous 1 CSS px left divider using the
+  theme's secondary border token. It separates the panel from the conversation
+  for Saved Messages, Direct, and Group in light and dark mode; closing,
+  reopening, or resizing must not remove or cover it.
 - Conversation list resize MUST not cause the selected message action menu to cover content.
 - Empty, loading, error, and no-selection states MUST occupy the conversation pane rather than leaking into side panes.
 - Agent's Workbench rail anchors to the existing Chat + Workbench container.
@@ -234,12 +238,26 @@ Every Desktop Chat UI change should be checked in these states:
 | Right-click near top | Context menu remains inside viewport. |
 | Right-click near bottom | Context menu does not collide with composer. |
 | Detail panel open | Bubble width and scroll anchor remain stable. |
+| Details in Saved Messages, Direct, and Group | A continuous theme-colored 1 CSS px divider spans the panel's left edge. |
+| Details light/dark, closed/reopened, window resized | Divider remains visible; panel stays adjacent to the conversation without covering it. |
 | Agent Portal audio open | Workbench rail does not overlap the audio host; resize excludes Portal width. |
 | Window resized narrow | Actions re-place or collapse safely. |
 | Virtualized history loading | Current reading anchor is preserved. |
 | Failed send | Retry remains readable and keyboard reachable. |
 | Keyboard navigation | Message actions are accessible without mouse. |
 | Text selection | Selection is not hidden by hover actions. |
+
+The focused divider unit is
+[`chat-details-panel-boundary`](../../../tooling/acceptance/features/chat-details-panel-boundary.yaml).
+It reuses the original one-Station, two-Desktop Direct journey and requires
+geometry plus screenshot pixels after open/reopen. Group uses the same oracle
+in `chat-native-group-mls-e2e`. Native theme, Saved Messages and resize states
+remain unproven until observed; synthetic oracle tests are supporting checks.
+
+```sh
+python3 tooling/scripts/acceptance-run.py --feature chat-details-panel-boundary \
+  --runtime-cell desktop-macos-native --station-profile station-four=your-profile
+```
 
 ## 9. AI Agent Notes
 
@@ -254,4 +272,6 @@ When changing `apps/desktop/src/components/chat/`, `apps/desktop/src/pages/Socia
 
 ## 10. Change Record
 
+- 2026-11-26: Added Details divider regression states after the production panel
+  lost the boundary present in the Chat prototype.
 - 2026-06-09: Created Desktop-specific Chat layout contract for pane boundaries, hover/right-click actions, virtualization, focus, and Tauri window resizing.

@@ -27,6 +27,9 @@
         acceptance-test-suite-runtime-reuse
 
 ACCEPTANCE_RANGE ?= $(if $(strip $(EXECUTION_PLAN)),,HEAD)
+ACCEPTANCE_TOPOLOGY_GROUP ?= auto
+ACCEPTANCE_TEMPERATURE ?= cold
+ACCEPTANCE_SCOPE_ARGS = --topology-group "$(ACCEPTANCE_TOPOLOGY_GROUP)" --temperature "$(ACCEPTANCE_TEMPERATURE)" $(if $(FEATURE),--feature "$(FEATURE)",) $(if $(PLATFORM_CELL),--platform-cell "$(PLATFORM_CELL)",)
 ACCEPTANCE_PLAN ?=
 EXECUTION_PLAN ?=
 ACCEPTANCE_CLOSURE ?=
@@ -97,6 +100,22 @@ acceptance-settings-single-station:
 		--runtime-cell "$(RUNTIME_CELL)" \
 		--station-profile "station-primary=$(PROFILE)" \
 		$(if $(filter 1 true,$(DRY_RUN)),--dry-run,)
+
+.PHONY: acceptance-unit acceptance-global acceptance-single-station acceptance-cross-station acceptance-multi-federation
+acceptance-unit:
+	python3 tooling/scripts/acceptance-run.py --coverage unit --range "$(ACCEPTANCE_RANGE)" $(ACCEPTANCE_SCOPE_ARGS)
+
+acceptance-global:
+	python3 tooling/scripts/acceptance-run.py --coverage global $(ACCEPTANCE_SCOPE_ARGS)
+
+acceptance-single-station:
+	$(MAKE) acceptance-unit ACCEPTANCE_TOPOLOGY_GROUP=single-station
+
+acceptance-cross-station:
+	$(MAKE) acceptance-unit ACCEPTANCE_TOPOLOGY_GROUP=cross-station
+
+acceptance-multi-federation:
+	$(MAKE) acceptance-unit ACCEPTANCE_TOPOLOGY_GROUP=multi-federation
 
 acceptance-run-completion:
 	@test -n "$(EXECUTION_PLAN)" || { echo "EXECUTION_PLAN is required; set ACCEPTANCE_RANGE to the current source range" >&2; exit 2; }

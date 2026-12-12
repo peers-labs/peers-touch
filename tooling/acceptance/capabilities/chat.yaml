@@ -2,6 +2,21 @@
   "version": 1,
   "capabilities": [
     {
+      "id": "chat-details-panel-boundary",
+      "domain": "chat",
+      "direction": "acceptance_validates_product",
+      "features": ["chat-details-panel-boundary"],
+      "required_gates": ["chat-native-single-station-two-client-e2e"],
+      "synthetic_paths": ["apps/desktop/src/components/chat/ChatDetailPanel.tsx", "tooling/acceptance/gates/chat/detail_panel_boundary.py"],
+      "evidence": {
+        "truth_sources": ["production ChatDetailPanel native geometry and screenshot pixels"],
+        "surfaces": ["native Direct Details left divider"],
+        "proven_by": ["chat-native-single-station-two-client-e2e"],
+        "proven_scope": ["Only a current-source successful native producer with all original assertions, divider geometry, screenshot pixels and cleanup proves Direct open/reopen"],
+        "unproven_scope": ["Native divider proof is pending", "Both themes, Saved Messages, resized windows, Group and other platform cells need their own observed native states"]
+      }
+    },
+    {
       "id": "chat-device-search",
       "domain": "chat",
       "direction": "acceptance_validates_product",
@@ -563,6 +578,7 @@
           "Immediate local background preview with asynchronous durable persistence",
           "Canonical local message search with bounded clear affordance",
           "Device-local conversation clearing and later-message continuity",
+          "Details panel full-height divider, native pixels, adjacency, and close/reopen continuity",
           "recoverable visible Group creation failure"
         ],
         "proven_by": [
@@ -591,7 +607,8 @@
         "Presence and layout stability on Linux, Windows, and Mobile remain UNPROVEN until those runtime cells execute the dedicated journey",
           "CHAT-UR10 through CHAT-UR13 remain UNPROVEN until chat-lifecycle-direct-e2e passes on exact source",
           "The corrected friendship and Group creation projections remain Native-UI UNPROVEN until chat-native-group-mls-e2e passes on exact source",
-          "Cross-Station onboarding remains UNPROVEN until the continuity closure runs the onboarding Journey across distinct Station bindings"
+          "Cross-Station onboarding remains UNPROVEN until the continuity closure runs the onboarding Journey across distinct Station bindings",
+          "Details divider behavior remains UNPROVEN until current-source native Direct and Group runs pass; both themes, Saved Messages and resized windows require their own observed states"
         ]
       }
     },
@@ -687,7 +704,7 @@
       "id": "chat-mixed-client-convergence",
       "domain": "chat",
       "direction": "acceptance_validates_product",
-      "features": ["chat-mixed-client-convergence"],
+      "features": ["chat-mixed-client-convergence", "chat-mixed-client-same-station"],
       "required_gates": [
         "chat-lifecycle-mixed-client-same-station-e2e",
         "chat-lifecycle-mixed-client-cross-station-e2e",

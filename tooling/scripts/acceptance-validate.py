@@ -2947,6 +2947,8 @@ def validate_domain(
     capabilities = load_capabilities(acceptance_root)
     features = [load(path) for path in sorted((acceptance_root / "features").glob("*.yaml"))]
     gate_defs = load(acceptance_root / "gates.yaml").get("gates", {})
+    from tooling.acceptance.core.requirement_scope import execution_contracts
+    execution_contracts(features, gate_defs, repo_root=repo_root)
     validate_finalizer_contracts(acceptance_root, gate_defs)
 
     selected = []
@@ -3023,6 +3025,8 @@ def validate_infra(
         for path in sorted((acceptance_root / "features").glob("*.yaml"))
     ]
     gate_defs = load(acceptance_root / "gates.yaml").get("gates", {})
+    from tooling.acceptance.core.requirement_scope import execution_contracts
+    execution_contracts(features, gate_defs, repo_root=repo_root)
     validate_finalizer_contracts(acceptance_root, gate_defs)
     required_gates = validate_domain_contract_closure(
         acceptance_root,

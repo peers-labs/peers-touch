@@ -1,0 +1,28 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "acceptance.chat-same-station-runtime",
+  "module": "acceptance",
+  "viewpoint": "runtime-topology",
+  "layout": "topology",
+  "output": "same-station-runtime.svg",
+  "title": "同站 Chat：声明的产品运行拓扑",
+  "canvas": { "width": 1450, "height": 800 },
+  "edgeMeaning": "箭头仅表示客户端到 Station 的业务网络流",
+  "scene": {
+    "zones": [
+      { "id": "desktop", "title": "MACOS DESKTOP", "x": 44, "y": 120, "width": 400, "height": 280, "tone": "secondary" },
+      { "id": "mobile", "title": "IOS SIMULATOR", "x": 44, "y": 460, "width": 400, "height": 280, "tone": "secondary" },
+      { "id": "station", "title": "STATION / ACTIVE MEMBER", "x": 820, "y": 120, "width": 550, "height": 620, "tone": "primary" }
+    ],
+    "instances": [
+      { "id": "alice", "role": "desktop", "x": 80, "y": 210, "width": 325, "height": 95, "title": "desktop-alice", "caption": "Actor alice · native Desktop", "tone": "secondary" },
+      { "id": "charlie", "role": "mobile", "x": 80, "y": 550, "width": 325, "height": 95, "title": "sim-ios-peer", "caption": "Actor charlie · iOS Simulator", "tone": "secondary" },
+      { "id": "station-primary", "role": "station", "x": 900, "y": 370, "width": 390, "height": 100, "title": "station-primary", "caption": "chat-fixture membership: active", "tone": "primary" }
+    ],
+    "relations": [
+      { "from": "alice", "to": "station-primary", "fromAnchor": "right", "toAnchor": "top", "label": "Station API", "style": "primary", "via": [{ "x": 640, "y": 257.5 }, { "x": 640, "y": 310 }, { "x": 1095, "y": 310 }] },
+      { "from": "charlie", "to": "station-primary", "fromAnchor": "right", "toAnchor": "bottom", "label": "Station API", "style": "primary", "via": [{ "x": 640, "y": 597.5 }, { "x": 640, "y": 530 }, { "x": 1095, "y": 530 }] }
+    ]
+  }
+}

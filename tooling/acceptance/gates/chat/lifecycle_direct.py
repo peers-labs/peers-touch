@@ -14,6 +14,10 @@ from tooling.acceptance.core import AcceptanceGate, GateError, REPO_ROOT
 from tooling.acceptance.drivers.native import NativeDesktopRuntimeBinding
 from tooling.acceptance.drivers.native.runtime import NativeLaunchOptions
 from tooling.acceptance.drivers.tauri import TauriSession
+from tooling.acceptance.gates.chat.detail_panel_boundary import (
+    REQUIRED_DETAIL_BOUNDARY_ASSERTIONS,
+    prove_detail_panel_boundary,
+)
 from tooling.acceptance.gates.chat.native_file_picker import (
     select_native_file,
     wait_for_actionable_file_trigger,
@@ -575,6 +579,11 @@ class LifecycleDirectGate(NativeTwoClientGate):
 
         client.find_element("[data-chat-detail-toggle]", STEP_TIMEOUT).click()
         client.find_element("[data-chat-detail-panel=\"open\"]", STEP_TIMEOUT)
+        self.step(
+            "direct.details_boundary",
+            lambda: prove_detail_panel_boundary(self, client, kind="direct"),
+            actor,
+        )
         presence_snapshot = async_harness(
             client,
             "presenceSnapshot",
@@ -784,7 +793,9 @@ class LifecycleDirectGate(NativeTwoClientGate):
     def run(self) -> dict[str, Any]:
         result = super().run()
         assertion_names = {assertion.name for assertion in self.report.assertions}
-        missing = REQUIRED_DIRECT_ASSERTIONS - assertion_names
+        missing = (
+            REQUIRED_DIRECT_ASSERTIONS | REQUIRED_DETAIL_BOUNDARY_ASSERTIONS["direct"]
+        ) - assertion_names
         if missing:
             raise GateError(f"Direct assertions are missing: {sorted(missing)}")
         result["journey"] = "daily-direct"

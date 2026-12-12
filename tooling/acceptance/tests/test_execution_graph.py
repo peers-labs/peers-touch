@@ -456,7 +456,7 @@ class ExecutionGraphTest(unittest.TestCase):
                 }
             catalog.write_text(json.dumps(definitions))
         policy.write_text(json.dumps({
-            "requestSeconds": 2.5, "planningSeconds": 1.5,
+            "requestSeconds": 4, "planningSeconds": 1.5,
             "lifecycle": {"cleanupSeconds": 1, "publishSeconds": 1}, "gates": {},
         }))
         program = (

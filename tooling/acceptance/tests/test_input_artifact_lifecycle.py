@@ -125,7 +125,7 @@ class SyntheticCell:
         Path({str(root / 'cell')!r}).write_text('owned cell')
         return types.SimpleNamespace(to_dict=lambda:{{
             'artifactKind':'acceptance-runtime-cell-manifest','gateId':gate_id,
-            'state':'LEASED','nativeAdapter':{{'inputMode':'semantic-nonintrusive'}}}})
+            'state':'LEASED','nativeAdapter':{{'inputMode':'semantic-nonintrusive','inputIsolated':False,'executionPolicy':'acceptance','operatorAuthorizationRef':'synthetic-operator'}}}})
     def stop(self):
         Path({str(root / 'cell')!r}).unlink()
         return {{'state':'CLEANED'}}

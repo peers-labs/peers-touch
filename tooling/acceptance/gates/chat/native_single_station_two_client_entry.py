@@ -12,6 +12,10 @@ import os
 
 from tooling.acceptance.core import AcceptanceGate, GateError
 from tooling.acceptance.drivers.native import resolve_native_desktop_runtime
+from tooling.acceptance.gates.chat.detail_panel_boundary import (
+    DIRECT_DETAIL_BOUNDARY_ASSERTIONS,
+    prove_detail_panel_boundary,
+)
 from tooling.acceptance.gates.chat.native_two_client_runner import (
     SINGLE_STATION_GATE_ID,
     NativeTwoClientGate,
@@ -58,6 +62,32 @@ class NativeSingleStationTwoClientEntrypoint(NativeTwoClientGate):
         from tooling.acceptance.gates.chat.drawer_layout import prove_profile_layout
 
         prove_profile_layout(self)
+
+        samples = self.step(
+            "direct.details_boundary",
+            lambda: prove_detail_panel_boundary(
+                self, self.clients["alice"], kind="direct",
+            ),
+            "alice",
+        )
+        evidence = {
+            "tooling/acceptance/gates/chat/native_single_station_two_client_entry.py"
+            "#NativeSingleStationTwoClientEntrypoint.prove_additional_journey_assertions": {
+                "passed": True, "evidenceClass": "UI",
+                "assertionName": "direct_details_reopened_pixels",
+                "artifactRefs": [sample["screenshot"] for sample in samples.values()],
+            },
+        }
+        for name in DIRECT_DETAIL_BOUNDARY_ASSERTIONS:
+            state = "reopened" if "_reopened_" in name else "opened"
+            evidence[
+                "tooling/acceptance/gates/chat/detail_panel_boundary.py"
+                f"#DIRECT_DETAIL_BOUNDARY_ASSERTIONS:{name}"
+            ] = {
+                "passed": True, "evidenceClass": "UI", "assertionName": name,
+                "artifactRefs": [samples[state]["screenshot"]],
+            }
+        self.report.runtime["requirementEvidence"] = evidence
 
 
 def main() -> int:

@@ -297,22 +297,16 @@ class AcceptanceRunTest(unittest.TestCase):
             ), mock.patch(
                 "tooling.acceptance.core.source_identity",
                 return_value=source,
-            ), mock.patch.object(
-                module.subprocess,
-                "run",
-                return_value=completed,
-            ) as run:
+            ), mock.patch("tooling.acceptance.core.GateProcessLauncher") as run:
+                run.return_value.run.return_value = completed
                 self.assertEqual(module.main(), 0)
 
             store = EvidenceStore(artifact_root, worktree=REPO_ROOT)
             latest = store.latest("synthetic-gate")
 
         self.assertEqual(latest["runId"], run_id)
-        gate_call = next(
-            call for call in run.call_args_list if call.kwargs.get("shell")
-        )
         self.assertEqual(
-            gate_call.kwargs["env"]["PT_ACCEPTANCE_RUN_ID"],
+            run.call_args.kwargs["environment"]["PT_ACCEPTANCE_RUN_ID"],
             run_id,
         )
 
@@ -455,11 +449,8 @@ class AcceptanceRunTest(unittest.TestCase):
             ), mock.patch(
                 "tooling.acceptance.core.source_identity",
                 return_value=source,
-            ), mock.patch.object(
-                module.subprocess,
-                "run",
-                return_value=completed,
-            ):
+            ), mock.patch("tooling.acceptance.core.GateProcessLauncher") as launcher:
+                launcher.return_value.run.return_value = completed
                 self.assertEqual(module.main(), 0)
 
             development_root = (
@@ -894,11 +885,8 @@ class AcceptanceRunTest(unittest.TestCase):
             ), mock.patch(
                 "tooling.acceptance.core.source_identity",
                 side_effect=(expected, expected, observed),
-            ), mock.patch.object(
-                module.subprocess,
-                "run",
-                return_value=completed,
-            ) as run:
+            ), mock.patch("tooling.acceptance.core.GateProcessLauncher") as run:
+                run.return_value.run.return_value = completed
                 exit_code = module.main()
 
             store = EvidenceStore(artifact_root, worktree=REPO_ROOT)
@@ -912,9 +900,10 @@ class AcceptanceRunTest(unittest.TestCase):
         self.assertEqual(latest["result"]["sourceDrift"]["expected"], expected)
         self.assertEqual(latest["result"]["sourceDrift"]["observed"], observed)
         self.assertIn("source drifted during aggregate execution", log)
-        gate_call = next(call for call in run.call_args_list if call.kwargs.get("shell"))
-        self.assertEqual(gate_call.kwargs["encoding"], "utf-8")
-        self.assertEqual(gate_call.kwargs["errors"], "replace")
+        gate_call = run.return_value.run.call_args
+        self.assertEqual(gate_call.args[0].argv, ("sh", "-c", "synthetic-command"))
+        self.assertTrue(callable(gate_call.kwargs["work_scope"]))
+        self.assertTrue(callable(gate_call.kwargs["cleanup_scope"]))
 
     def test_budget_source_drift_stops_before_downstream_mutation(self) -> None:
         expected = {
@@ -1276,19 +1265,20 @@ class AcceptanceRunTest(unittest.TestCase):
                 None,
             )
 
-        def run_gate(*_args, **kwargs):
+        def run_gate(launcher, *_args, **_kwargs):
+            environment = launcher._environment
             self.assertEqual(
                 json.loads(
-                    kwargs["env"][module.AGGREGATE_SOURCE_ENV]
+                    environment[module.AGGREGATE_SOURCE_ENV]
                 ),
                 {"commit": "abc123", "workspaceDigest": "clean"},
             )
             self.assertEqual(
-                kwargs["env"]["PT_ACCEPTANCE_DESKTOP_INPUT_MODE"],
+                environment["PT_ACCEPTANCE_DESKTOP_INPUT_MODE"],
                 "exclusive-native-input",
             )
             self.assertEqual(
-                kwargs["env"]["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"],
+                environment["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"],
                 "isolated-gui-session",
             )
             events.append("gate")
@@ -1353,11 +1343,8 @@ class AcceptanceRunTest(unittest.TestCase):
                 module,
                 "provision_runtime_cell",
                 side_effect=provision_runtime_cell,
-            ), mock.patch.object(
-                module.subprocess,
-                "run",
-                side_effect=run_gate,
-            ):
+            ), mock.patch("tooling.acceptance.core.GateProcessLauncher.run",
+                          autospec=True, side_effect=run_gate):
                 exit_code = module.main()
 
         self.assertEqual(exit_code, 1)
@@ -1501,7 +1488,7 @@ class AcceptanceRunTest(unittest.TestCase):
                 None,
             )
 
-        def run_gate(spec, binding, *, capture_output=None):
+        def run_gate(spec, binding, *, capture_output=None, **_scopes):
             events.append("gate")
             binding.close_parent_copy()
             if capture_output is not None:

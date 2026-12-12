@@ -1484,6 +1484,9 @@ class MixedNativeRuntime:
         window_slot: int,
         window_count: int,
     ) -> MixedClientIdentity:
+        expected_ptid = self._required_text(expected.get("ptid"), f"{client_id} Actor PTID")
+        if not expected_ptid.startswith("ptid:"):
+            raise GateError(f"{client_id} requires a canonical Actor PTID before launch")
         session = self.desktop_binding.create_bound_session(
             client_id,
             NativeLaunchOptions(
@@ -1491,6 +1494,10 @@ class MixedNativeRuntime:
                 window_count=window_count,
             ),
         )
+        self.desktop_instances.append(session)
+        self.desktop_sessions[client_id] = session
+        self.desktop_lifecycles.register(session, expected_ptid)
+        self.desktop_lifecycles.mark_live(session)
         if not is_native_tauri_url(session.get_current_url()):
             raise GateError(f"{client_id} is not a native Tauri client")
         _, station_service = require_runtime_client_service(
@@ -1507,7 +1514,10 @@ class MixedNativeRuntime:
             f"{client_id} Station identity",
         )
         station_binding = self._mapping(
-            call_async_harness(
+            self._configure_desktop_station_ui(
+                session, station_url, expected_station_peer_id,
+            ) if self.gate_id == "chat-lifecycle-mixed-client-same-station-e2e"
+            else call_async_harness(
                 session,
                 "configureStation",
                 {"stationUrl": station_url},
@@ -1545,12 +1555,12 @@ class MixedNativeRuntime:
             "preAuthentication": pre_authentication,
             "bindingProofRefs": list(self.desktop_binding.proof_refs()),
         }
-        expected_ptid = str(expected.get("ptid") or "")
-        self.desktop_instances.append(session)
-        self.desktop_lifecycles.register(session, expected_ptid)
-        self.desktop_lifecycles.mark_live(session)
         account_ref = str(expected.get("accountRef") or "")
-        login = self._desktop_identity_action(
+        login = self._login_desktop_ui(
+            session,
+            account_ref.removeprefix("station-account:"),
+            expected_ptid,
+        ) if self.gate_id == "chat-lifecycle-mixed-client-same-station-e2e" else self._desktop_identity_action(
             session,
             "loginWithPassword",
             {
@@ -1597,7 +1607,7 @@ class MixedNativeRuntime:
             )
         access_evidence[client_id]["postAuthentication"] = bound_station
         self.desktop_lifecycles.mark_authenticated(session)
-        if self.gate_id in STATION_ACCESS_GATE_IDS:
+        if self.gate_id in STATION_ACCESS_GATE_IDS or self.gate_id == "chat-lifecycle-mixed-client-same-station-e2e":
             ptid = str(login.get("actorPtid") or "")
         else:
             hydrated = async_harness(
@@ -1615,7 +1625,6 @@ class MixedNativeRuntime:
             raise GateError(
                 f"{client_id} actor mismatch: expected={expected_ptid} actual={ptid}"
             )
-        self.desktop_sessions[client_id] = session
         return self.wait_until(
             lambda: self._pending_identity_with_device(
                 client_id,
@@ -1625,6 +1634,59 @@ class MixedNativeRuntime:
             f"{client_id} active messaging endpoint",
             timeout_seconds=60.0,
         )
+
+    def _configure_desktop_station_ui(
+        self, session: TauriSession, station_url: str, expected_peer_id: str,
+    ) -> Mapping[str, Any]:
+        session.semantic_click(session.find_element("[data-station-picker-trigger]", 30))
+        field = session.find_element('input[aria-label][type="text"]', 15)
+        session.semantic_replace_text(field, station_url)
+        session.semantic_click(field.find_element("xpath", "../button"))
+        observed = self.wait_until(
+            lambda: value if (
+                isinstance(value := call_async_harness(
+                    session, "bindingState", {}, namespace="stationAccess",
+                    script_timeout=5,
+                ), Mapping)
+                and value.get("station_peer_id") == expected_peer_id
+                and str(value.get("activeUrl") or "").rstrip("/") == station_url
+                and value.get("phase") == "access_gate"
+            ) else None,
+            "Desktop Station UI selected the exact bound Station",
+            timeout_seconds=30,
+        )
+        return {
+            "configured": True, "activeUrl": observed["activeUrl"],
+            "boundUrl": observed["activeUrl"], "bindingPhase": observed["phase"],
+            "activeStationPeerId": observed["station_peer_id"],
+            "evidenceClass": "UI",
+        }
+
+    def _login_desktop_ui(
+        self, session: TauriSession, account: str, expected_ptid: str,
+    ) -> Mapping[str, Any]:
+        session.semantic_click(session.find_element('[data-login-tab="email"]', 15))
+        session.semantic_replace_text(session.find_element("[data-login-email]", 15), account)
+        session.semantic_replace_text(
+            session.find_element("[data-login-password]", 15), DEV_ACCOUNT_PASSWORD,
+        )
+        session.semantic_click(session.find_element("[data-login-submit]", 15))
+        pin_skipped = False
+
+        def authenticated() -> Mapping[str, Any] | None:
+            nonlocal pin_skipped
+            skips = session.find_elements("[data-login-pin-skip]")
+            if not pin_skipped and skips and skips[0].is_displayed():
+                session.semantic_click(skips[0])
+                pin_skipped = True
+            value = self._desktop_identity_action(session, "identityState", {}, timeout=5)
+            return value if (
+                isinstance(value, Mapping) and value.get("authenticated") is True
+                and value.get("actorPtid") == expected_ptid
+            ) else None
+
+        state = self.wait_until(authenticated, "Desktop UI login reached the Fixture actor", timeout_seconds=60)
+        return {**state, "authenticated": True, "evidenceClass": "UI"}
 
     def _start_mobile(
         self,
@@ -1672,7 +1734,10 @@ class MixedNativeRuntime:
                 f"{client_id} Mobile binding selected the wrong Station"
             )
         self.mobile_clients.append(client_id)
-        if self.gate_id != "station-access-federation-boundary-e2e":
+        if self.gate_id not in {
+            "station-access-federation-boundary-e2e",
+            "chat-lifecycle-mixed-client-same-station-e2e",
+        }:
             restart = self.call_action(
                 client_id,
                 "lifecycle.restart",

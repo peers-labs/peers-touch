@@ -69,6 +69,11 @@ dependencies and repeated selections. Structural prerequisite judgments retain
 the original producer identity and cannot replace native/UI/receiver/negative proof.
 
 A Session retains the full scope, graph, source and policy across finite requests.
+The request deadline includes planning, resource preparation, commands,
+cleanup, publication and handle release. Work reserves cleanup/publication
+inside that deadline; aggregate and diagnostic writers never add a new tail.
+Default finite targets do not prove a business performance SLO. A deadline
+failure or incomplete cleanup prevents resource reuse and successful closure.
 Only a unique request-work expiry with successful owned cleanup permits one explicit
 new bounded request. Every other result must be DONE/PROVEN or the original
 undispatched stop projection with no acquired run or measured work. An earlier

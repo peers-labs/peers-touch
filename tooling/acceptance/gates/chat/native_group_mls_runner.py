@@ -18,6 +18,10 @@ from tooling.acceptance.core import (
 from tooling.acceptance.drivers.native import NativeDesktopRuntimeBinding
 from tooling.acceptance.drivers.native.runtime import NativeLaunchOptions
 from tooling.acceptance.drivers.tauri import TauriSession
+from tooling.acceptance.gates.chat.detail_panel_boundary import (
+    REQUIRED_DETAIL_BOUNDARY_ASSERTIONS,
+    prove_detail_panel_boundary,
+)
 from tooling.acceptance.fixtures.chat_native_actors import _bootstrap_request
 from tooling.acceptance.gates.chat.native_support import (
     DEV_ACCOUNT_PASSWORD,
@@ -1515,6 +1519,13 @@ class NativeGroupMlsGate(AcceptanceGate):
                 ),
                 json.dumps(group_projection, sort_keys=True),
             )
+            self.step(
+                "group.details_boundary",
+                lambda: prove_detail_panel_boundary(
+                    self, self.clients["alice"], kind="group",
+                ),
+                "alice",
+            )
 
             text = self.step(
                 "group.send_verify",
@@ -1584,7 +1595,9 @@ class NativeGroupMlsGate(AcceptanceGate):
             self.report.runtime["steps"] = self.steps
 
         assertion_names = {assertion.name for assertion in self.report.assertions}
-        missing = REQUIRED_ASSERTIONS - assertion_names
+        missing = (
+            REQUIRED_ASSERTIONS | REQUIRED_DETAIL_BOUNDARY_ASSERTIONS["group"]
+        ) - assertion_names
         if missing:
             raise GateError(f"required assertions are missing: {sorted(missing)}")
         return {

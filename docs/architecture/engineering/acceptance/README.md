@@ -45,13 +45,12 @@ Missing business injection remains `UNPROVEN` or
    cleanup, authority, and freshness.
 8. Reporter publishes proven and unproven scope from the sealed run.
 
-Plans may supply an explicit scope, but are optional. The Runner remains the
-scope and execution authority for direct Gate, completion, and full modes.
-Plan Version callers provide a declared closure and current Git range explicitly.
-Completion/full use the corresponding declared Plan set and the same real range.
-Development self-checks select focused Gates with development policy. Registry
-impact cannot upgrade the workflow mode. Empty obligations are
-`NOT_APPLICABLE`; unmapped declared product owners are `UNPROVEN`.
+Plans may supply an explicit scope, but are optional. The Runner remains the scope and execution authority.
+Ordinary changes select the complete necessary unit set; topology and platform declarations determine actual resources.
+Global coverage, direct Gate, completion, and full modes remain explicit.
+Plan Version callers provide a declared closure and current Git range explicitly; completion/full use the corresponding declared Plan set and the same real range.
+Development self-checks select focused Gates with development policy. Registry impact cannot upgrade the workflow mode.
+Empty obligations are `NOT_APPLICABLE`; unmapped declared product owners are `UNPROVEN`.
 
 ## Proof Boundary
 
@@ -67,8 +66,8 @@ templates, validators, and intentional fixtures only.
 
 ## Current Documents
 
-- [product-acceptance-criteria.md](product-acceptance-criteria.md): 产品使用入口、
-  产出消费、禁止孤岛功能、管理/消费边界与真实权限闭环的验收准则。
+- [overview.md](overview.md): product-developer entry for scenario capabilities, preparation, quick start and links to detailed rules.
+- [product-acceptance-criteria.md](product-acceptance-criteria.md): 产品使用入口、产出消费、禁止孤岛功能、管理/消费边界与真实权限闭环的验收准则。
 - [design.md](design.md): layers, contracts, runtime boundaries, and lifecycle.
 - [decisions.md](decisions.md): accepted architecture decisions.
 - [data-model.md](data-model.md): manifests, evidence, artifacts, and states.
@@ -77,12 +76,12 @@ templates, validators, and intentional fixtures only.
   的现有采集组件、运行位置及 Settings / 日志覆盖缺口；源码位置见模块目录。
 - [integration.md](integration.md): integration with Profiles, Fixtures, and Gates.
 - [execution-budget.md](execution-budget.md): active budget and continuation rules.
-- [e2e-execution-hook.md](e2e-execution-hook.md): implementation reuse, fixed E2E
-  selection, original-owner enhancement, and manual/Agent preparation.
+- [requirement-scope.md](requirement-scope.md): unit/global selection, topology
+  groups, concrete resource roles, matrix accounting, and private Suite production.
+- [e2e-execution-hook.md](e2e-execution-hook.md): implementation reuse, fixed E2E selection, original-owner enhancement, and manual/Agent preparation.
 - [domain-onboarding.md](domain-onboarding.md): business-domain onboarding.
 - [coverage-report.md](coverage-report.md): reviewed declaration snapshot; generate the current proof projection with `make acceptance-coverage-report` and read its external `report` artifact.
-- [operation-language-design.md](operation-language-design.md): operation-language
-  authority and derived execution.
+- [operation-language-design.md](operation-language-design.md): operation-language authority and derived execution.
 
 ## Operational Entry Points
 
@@ -97,6 +96,8 @@ templates, validators, and intentional fixtures only.
 
 ## Proposed And Historical Material
 
+- [空间与业务双维度提案](proposals/scope-dimensions/README.md)：
+  独立组合空间级别、业务模块及覆盖深度，待确认，尚未成为执行合同。
 - [Settings 与故障诊断设计](proposals/runtime-diagnostics/README.md) 记录已确认的
   补齐需求、SDK / 平台采集方案、接入位置和验收要求。自建采集进程只是备选，
   实现仍待落地，
@@ -109,6 +110,8 @@ templates, validators, and intentional fixtures only.
 
 ## Reading Order
 
+Product developers start with [overview.md](overview.md) for scenario usage
+and preparation, then follow its links as needed.
 For architecture work, read this file, `design.md`, `decisions.md`, and the
 path-matched entries in `docs/knowledge/`. For execution, use the tooling guide
 and the selected Gate contracts. For product readiness, inspect the generated

@@ -17,7 +17,6 @@
     "tooling/acceptance/tests/test_mobile_simulator_provisioner.py"
   ],
   "required_gates": [
-    "chat-lifecycle-mixed-client-same-station-e2e",
     "chat-lifecycle-mixed-client-cross-station-e2e",
     "chat-lifecycle-mixed-client-multi-device-e2e",
     "chat-lifecycle-call-resolution-e2e",

@@ -128,6 +128,7 @@ def read_gate_proof(
             for key in (
                 "sourceArtifact", "sourceArtifactKind", "runtimeCell", "manifest",
                 "prerequisiteProofs", "secretScan", "evidenceGateId",
+                "requirementUnit", "dispatchId",
             )
             if key in result
         )

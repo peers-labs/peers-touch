@@ -64,6 +64,15 @@ One Suite Runtime report binds:
 - lifecycle events and reuse metrics;
 - a terminal cleanup result.
 
+`core/suite_execution.py::SuiteExecution` owns the actual prepared handle and
+one cleanup. A Case producer key includes source/runtime/security/Step
+identity, inputs and attempt. Multiple consumers reference that same private
+production; they do not repeat prepare or edit the original observations.
+Private predecessors require the original in-memory result and its explicitly
+expected complete identity. They cannot stand in for an external formal Gate
+proof. Failed or cleanup-incomplete Suites cannot invoke the seal writer;
+successful Suites invoke it only once.
+
 Windows Cell release terminates the registered actor's process tree with the
 system `taskkill /T /F` before stopping and unregistering its interactive task.
 A parent-only forced exit can leave a private native worker alive, locking the
@@ -78,10 +87,19 @@ client state before returning; the Suite owner performs inter-scenario reset
 after evidence capture and final cleanup after the last Scenario.
 
 Child results remain unpublished in an owner-private transaction area until
-every Scenario has completed its UI action and receiver assertion, final
-cleanup has succeeded, and the Suite Runtime report is valid. The Suite owner
+every Scenario has completed its declared original evidence contract, final
+cleanup has succeeded, and the Suite Runtime report is valid. When
+`requireReceiverVisibleProof` is true, every Scenario requires its UI action
+and receiver assertion. A producer whose original assertions are HARNESS must
+retain that evidence class; it cannot claim UI or receiver-visible proof.
+The Suite owner
 then publishes the complete result generation atomically. A failed or retried
 Suite must expose no partial child set at the aggregate-visible path.
+
+Register launched clients before readiness, binding, or login checks can fail.
+Partial preparation still unwinds through the same owner. If cleanup also
+fails, retain the original business failure and record cleanup failure without
+sealing successful children.
 
 Selected Mobile builds reuse the original build-identity producer. Development
 diagnostics may bind an exact dirty workspace digest; they must never label it
@@ -172,6 +190,7 @@ Journey whose product assertion is restart behavior.
 
 ```bash
 python3 -m unittest tooling.acceptance.tests.test_suite_runtime
+python3 -m unittest tooling.acceptance.tests.test_suite_execution
 python3 -m unittest tooling.acceptance.tests.test_desktop_build_stages \
   tooling.acceptance.tests.test_desktop_acceptance_build \
   tooling.acceptance.tests.test_native_desktop_windows
@@ -189,8 +208,9 @@ For a completed runtime Suite, pass every immutable report through
 - `provisioningRuns` and `clientLaunches` remain within the Task budget;
 - `warmReuseRate` meets the declared floor;
 - no expensive event follows the first `scenario-start`;
-- every declared Scenario has `ui-action`, `receiver-assertion`, and
-  `scenario-end`;
+- every declared Scenario has `scenario-end` and its original required evidence;
+- with `requireReceiverVisibleProof=true`, every Scenario has `ui-action` and
+  `receiver-assertion`; HARNESS observations never satisfy those events;
 - no Scenario clears client state before its UI evidence is captured;
 - a failed Suite leaves no aggregate-visible child results, and retries cannot
   create duplicate child results for one generation;

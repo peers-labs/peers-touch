@@ -8,6 +8,9 @@ owns:
   - apps/desktop/src/pages/ChatPage.tsx
   - apps/desktop/src/components/MessageBubble.tsx
   - apps/desktop/src/components/ChatInput.tsx
+  - tooling/acceptance/gates/chat/detail_panel_boundary.py
+  - tooling/acceptance/gates/chat/detail_panel_boundary_test.py
+  - tooling/acceptance/features/chat-details-panel-boundary.yaml
   - apps/desktop/src/components/agent/workbench/
 referenced-by:
   - docs/knowledge/invariants/chat-message-boundaries.md
@@ -22,6 +25,11 @@ detected: 2026-06-09
 ## What must hold
 
 Desktop Chat message actions MUST be placed relative to the active conversation pane, not the full window by default. Hover bars, right-click menus, popovers, retry controls, and keyboard-triggered action surfaces MUST NOT cover message content, collide with the composer, overflow behind side panels, or assume a fixed window size.
+
+The Details panel owns its full-height left hairline. Use the theme's secondary
+border token for Saved Messages, Direct, and Group; a header's bottom border
+does not separate adjacent panes. Check rendered geometry and screenshot pixels
+in both themes, after reopen, and after resize.
 
 ## Why this is non-negotiable
 
@@ -41,6 +49,9 @@ rail also counts Portal and allows the Workbench to consume its space.
 - `rg "ContextMenu|Dropdown|Popover|hover|onMouseEnter|onContextMenu|right-click|rightClick" apps/desktop/src/components/chat apps/desktop/src/pages/SocialChatPage.tsx apps/desktop/src/pages/ChatPage.tsx apps/desktop/src/components/MessageBubble.tsx apps/desktop/src/components/ChatInput.tsx` — review every action surface for pane-aware collision handling and keyboard access.
 - `rg "window\\.innerWidth|innerWidth|clientWidth|getBoundingClientRect|ResizeObserver" apps/desktop/src/components/chat apps/desktop/src/pages/SocialChatPage.tsx apps/desktop/src/pages/ChatPage.tsx apps/desktop/src/components/MessageBubble.tsx apps/desktop/src/components/ChatInput.tsx` — confirm measurements use the owning pane where needed.
 - Manual acceptance: verify hover actions, right-click menu, selected text, image messages, failed sends, detail panel open, narrow window, and virtualized history loading.
+- Native divider regression: `chat-details-panel-boundary` reuses the one-Station
+  two-client Direct producer; the existing Group producer runs the same pixel
+  oracle. All original messaging and cleanup assertions remain required.
 - In the original `agent-mcp-binding-revocation-native-e2e`, inspect the actual
   audio and Workbench rail rectangles. No part of the rail may overlap the
   original audio host, even when Play itself remains clickable. Keep the

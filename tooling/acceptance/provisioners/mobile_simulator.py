@@ -7613,6 +7613,33 @@ return value || null;
                 resource=f"{SIMULATOR_APPIUM_CAPABILITY_ID}:{client_id}",
             )
         self._prepare_shared_actor_identity(client_id, session=session)
+        if self._manifest.get("gateId") == "chat-lifecycle-mixed-client-same-station-e2e":
+            pre_scope = _sanitize_lifecycle_scope(session.call_action("lifecycle.scope.read"))
+            tabs = self._semantic_observe(session, ".auth-tab-row .auth-tab:nth-child(2)", "")
+            if tabs["found"]:
+                self._wait_semantic(session, ".auth-tab-row .auth-tab:nth-child(2)")
+                if not self._semantic_click(session, ".auth-tab-row .auth-tab:nth-child(2)")["activated"]:
+                    raise EphemeralCapabilityBlocked("Mobile email login tab is disabled")
+            for selector, value in (
+                (".auth-email-panel input[inputmode=email]", account),
+                (".auth-email-panel input[type=password]", ACTOR_PASSWORD),
+            ):
+                self._wait_semantic(session, selector)
+                if not self._semantic_set_value(session, selector, value)["updated"]:
+                    raise EphemeralCapabilityBlocked("Mobile login input is unavailable")
+            self._wait_semantic(session, ".auth-actions .ant-btn-primary")
+            if not self._semantic_click(session, ".auth-actions .ant-btn-primary")["activated"]:
+                raise EphemeralCapabilityBlocked("Mobile login submit is disabled")
+            scope = self._wait_mobile_active_actor(client_id, session)
+            self._wait_semantic(session, '.mobile-tabbar [data-route-id="tab:chat"]')
+            return {
+                "preAuthenticationScope": pre_scope,
+                "login": {"session": {
+                    "actorPtid": scope["activeActorPtid"],
+                    "stationPeerId": scope["activeStationPeerId"],
+                }},
+                "evidenceClass": "UI",
+            }
         access = self._begin_access_gate(session)
         decision = _json_safe_mapping(
             access.get("decision"),
@@ -7970,6 +7997,29 @@ return value || null;
             )
         return tuple(raw_roles)
 
+    def _wait_semantic(self, session: Any, selector: str) -> None:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if self._semantic_observe(session, selector, "")["visible"]:
+                return
+            time.sleep(0.1)
+        raise EphemeralCapabilityBlocked(f"Mobile UI control did not appear: {selector}")
+
+    def _wait_mobile_active_actor(self, client_id: str, session: Any) -> dict[str, Any]:
+        expected_ptid = self._actor_ptid(client_id)
+        _, service = require_runtime_client_service(self._manifest, client_id, "station")
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            scope = _sanitize_lifecycle_scope(session.call_action("lifecycle.scope.read"))
+            if (
+                scope.get("phase") == "ACTIVE"
+                and scope.get("activeActorPtid") == expected_ptid
+                and scope.get("activeStationPeerId") == service.get("runtimeIdentity")
+            ):
+                return scope
+            time.sleep(0.1)
+        raise EphemeralCapabilityBlocked("Mobile UI login did not reach the exact Fixture actor")
+
     def _activate_service(
         self,
         client_id: str,
@@ -8038,10 +8088,23 @@ return value || null;
                 )
             remote_revocation = str(projected_revocation)
         else:
-            addition = session.call_action(
+            if self._manifest.get("gateId") == "chat-lifecycle-mixed-client-same-station-e2e":
+                self._wait_semantic(session, ".station-address-input")
+                if not self._semantic_set_value(session, ".station-address-input", endpoint)["updated"]:
+                    raise EphemeralCapabilityBlocked("Mobile Station address input is unavailable")
+                if not self._semantic_click(session, ".station-submit")["activated"]:
+                    raise EphemeralCapabilityBlocked("Mobile Station submit is disabled")
+                self._wait_semantic(session, ".auth-gate-screen")
+                scope = _sanitize_lifecycle_scope(session.call_action("lifecycle.scope.read"))
+                addition = {
+                    "verifiedStationPeerId": scope["activeStationPeerId"],
+                    "activeStationPeerId": scope["activeStationPeerId"],
+                }
+            else:
+                addition = session.call_action(
                 "station.add",
                 {"url": endpoint, "routeType": "direct"},
-            )
+                )
             added = _json_safe_mapping(
                 addition,
                 label="Mobile Station addition",
@@ -9463,6 +9526,10 @@ class _MobileTwoActorSimulatorProvisioner(EnvironmentProvisioner):
         try:
             overlay = self._load_overlay()
             environment_clients = self._clients_for_gate(gate_id, overlay)
+            self._selected_mobile_ids = tuple(
+                client.id for client in environment_clients
+                if client.runtime == "tauri-ios-simulator"
+            )
             manifest = self._preflighted(
                 self._manifest,
                 profile_name=self.environment_id,
@@ -11391,6 +11458,11 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
 
     def prepare_fixture_authority(self, *, budget_seconds: float) -> dict[str, str]:
         self._select_same_station_topology(self.evidence_run.gate_id)
+        if self._git_workspace_digest() != "clean":
+            raise BlockedError(
+                reason="Chat mixed-native proof requires a clean orchestrator source before Fixture authority",
+                resource="source-identity:workspace",
+            )
         return super().prepare_fixture_authority(budget_seconds=budget_seconds)
 
     def _select_same_station_topology(self, gate_id: str) -> None:
@@ -11426,6 +11498,8 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
                 reason=f"Same-Station native {gate_id} requires its declared actors on {service_id}",
                 resource="chat-mixed-native:same-station-topology",
             )
+        if gate_id == "chat-lifecycle-mixed-client-same-station-e2e":
+            self._validate_requirement_unit_topology(gate_id, selected)
         # Keep the complete catalog for validating unrelated Gate variants.
         # Only the selected service participates in authority, equipment and reset.
         self._same_station_catalog = catalog
@@ -11446,6 +11520,59 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
         self.allowed_desktop_client_sets = (
             frozenset(client.id for client in selected if client.runtime == "native-tauri"),
         )
+
+    def _validate_requirement_unit_topology(
+        self,
+        gate_id: str,
+        selected: tuple[EnvironmentClient, ...],
+    ) -> None:
+        """Cross-check the requirement-scope unit against the resolved producer topology.
+
+        The requirement runner encodes one producer Gate's complete topology in
+        ``PT_ACCEPTANCE_REQUIREMENT_UNIT``. A mismatch means the unit cannot be
+        proven by this environment, so it must block before equipment, leases or
+        simulator allocation.
+        """
+        raw_unit = os.environ.get("PT_ACCEPTANCE_REQUIREMENT_UNIT", "")
+        if not raw_unit:
+            return
+        service_ids = {
+            binding.service_id
+            for client in selected
+            for binding in client.service_bindings.values()
+        }
+        try:
+            unit = json.loads(raw_unit)
+            topology = unit["topology"]
+            if (
+                unit["producerGate"] != gate_id
+                or unit["runtimeCell"] != "desktop-macos-native"
+                or set(topology["stations"]) != service_ids
+                or set(topology["actors"]) != {client.actor for client in selected}
+                or topology["relays"]
+                or {client["id"] for client in topology["clients"]}
+                != {client.id for client in selected}
+                or any(
+                    role["actor"] != client.actor
+                    or role["station"] != client.service_bindings["station"].service_id
+                    or role["platform"]
+                    != ("macos" if client.runtime == "native-tauri" else "ios")
+                    for client in selected
+                    for role in topology["clients"]
+                    if role["id"] == client.id
+                )
+                or len(topology["federations"]) != 1
+                or topology["federations"][0]["members"]
+                != {"station-primary": "active"}
+            ):
+                raise ValueError(
+                    "selected topology differs from the complete same-Station producer"
+                )
+        except (ValueError, KeyError, TypeError) as error:
+            raise BlockedError(
+                reason=f"Mixed Chat requirement unit is invalid: {error}",
+                resource="chat-mixed-native:requirement-unit",
+            ) from error
 
     def _clients_for_gate(
         self, gate_id: str, overlay: Mapping[str, Any],
@@ -11487,6 +11614,17 @@ class ChatMixedNativeProvisioner(_MobileTwoActorSimulatorProvisioner):
                 resource=f"gate-environment:{gate_id}",
             )
         self._select_same_station_topology(gate_id)
+        # Re-check the orchestrator source before any equipment, lease or
+        # simulator allocation. The post-provision exact-source check below is
+        # the matching backstop for the manifest returned by the base flow.
+        source_manifest = self._new_base_manifest(gate_id)
+        if source_manifest.workspace_digest != "clean":
+            self._manifest = source_manifest
+            return self._blocked(
+                source_manifest,
+                reason="Chat mixed-native proof requires a clean orchestrator source",
+                resource="source-identity:workspace",
+            )
         manifest = super().provision(gate_id)
         if (
             manifest.is_blocked()
