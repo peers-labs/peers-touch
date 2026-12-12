@@ -133,13 +133,19 @@ hover-scrub magnifier moved the emphasized dot/row with every pointer move
 (the "乱跳" complaint) and was replaced by a click card. The final contract
 (`ConversationIndex` in `packages/ui/web/src/conversation-index.tsx`):
 mouse HOVER on the rail reveals a stable native-scroll `listbox` card (no
-scrub mapping; touch/pen and keyboard use click/ArrowDown), with a 160ms
+scrub mapping; touch/pen and keyboard use click/ArrowDown), with a 200ms
 leave delay bridged across rail→card. The card OVERLAPS the rail: Popover
 `overlapAnchor` + `gap={0}` aligns the popover border-box left/top to the
 rail's left/top (AX-verified 736==736) so it covers the dots starting at the
-rail's left boundary; the rail fades out while `data-open` (opacity-only so
-the anchor rect never changes). The rail dots otherwise follow only the
-committed scroll-spy index (`activeDotTrackY`).
+rail's left boundary; `centerAlong` centers the card on the rail cross-axis so
+the tall card shares the dots' horizontal centerline (AX cy 487==487). The
+rail fades out while `data-open` (opacity-only so the anchor rect never
+changes). Edge flicker at the rail/card boundary had two causes and both are
+fixed: never set `pointer-events:none` on the fading rail (it retargets the
+pointer and oscillates enter/leave; the portal card already paints above and
+covers it), and the hover enter/leave surface must cover the WHOLE popover —
+move the 6px padding onto `.pt-conversation-index-list` (popover padding 0)
+so the former padding ring keeps the card alive, with a 200ms close bridge.
 
 All floating surfaces must share ONE entrance motion. The primitive
 `pt-surface-in` in `packages/ui/web/src/styles.css` drives every
