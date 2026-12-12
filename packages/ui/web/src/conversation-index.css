@@ -12,14 +12,18 @@
    never changes color/scale: opening the card is the only pointer action. */
 .pt-conversation-index-tick[data-current] .pt-conversation-index-dot{color:var(--pt-text);opacity:1;transform:scale(1.8);box-shadow:0 0 0 4px color-mix(in srgb,var(--pt-text) 12%,transparent),0 2px 8px color-mix(in srgb,var(--pt-text) 20%,transparent)}
 .pt-conversation-index[data-disabled]{opacity:.5}
-/* While the choice card is open the dot rail is redundant: fade it out and
-   drop hit-testing so the floating card is the sole navigator (matching the
-   standalone history card). Opacity only — no transform — so the Popover
-   anchor rect stays identical and the card cannot drift while the rail hides. */
-.pt-conversation-index[data-open="true"] .pt-conversation-index-rail{opacity:0;pointer-events:none}
+/* While the choice card is open the dot rail fades out. We deliberately keep
+   pointer-events auto: the portal card paints above and covers the rail, and
+   toggling hit-testing off would retarget the pointer at the boundary and
+   oscillate enter/leave (the edge flicker). Opacity-only so the anchor rect
+   never changes and the card cannot drift. */
+.pt-conversation-index[data-open="true"] .pt-conversation-index-rail{opacity:0}
 .pt-conversation-index-rail{transition:opacity var(--pt-motion-overlay,240ms) var(--pt-motion-overlayEase,cubic-bezier(.22,1,.36,1))}
-.pt-conversation-index-popover{padding:6px;width:min(336px,62vw);min-width:0;border:1px solid var(--pt-glass-border,var(--pt-border));border-radius:16px;overflow:hidden;box-shadow:var(--pt-shadow-float)}
-.pt-conversation-index-list{display:flex;flex-direction:column;min-height:0}
+.pt-conversation-index-popover{padding:0;width:min(336px,62vw);min-width:0;border:1px solid var(--pt-glass-border,var(--pt-border));border-radius:16px;overflow:hidden;box-shadow:var(--pt-shadow-float)}
+/* The list owns the card padding so its pointer-enter/leave surface covers the
+   whole popover (including the former padding ring); this prevents the
+   rail↔card boundary close/reopen flicker. */
+.pt-conversation-index-list{display:flex;flex-direction:column;min-height:0;padding:6px}
 /* Stable choice card: a native scroll list, no pointer scrub transform. The
    active row is revealed with scrollIntoView when the card opens. */
 .pt-conversation-index-menu{display:flex;flex-direction:column;gap:1px;max-height:408px;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-radius:var(--pt-radius-sm);outline:none;padding:2px}

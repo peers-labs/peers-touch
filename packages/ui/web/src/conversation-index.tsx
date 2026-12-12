@@ -200,8 +200,8 @@ function IndexChoiceList({
 }
 
 /** Grace period so moving the pointer from the rail into the overlapping card
- *  never flashes the card closed. */
-const HOVER_CLOSE_DELAY_MS = 160;
+ *  never flashes the card closed. Slightly generous for boundary crossings. */
+const HOVER_CLOSE_DELAY_MS = 200;
 
 /**
  * One compact request rail. Hovering reveals a stable message list card
@@ -300,7 +300,7 @@ export function ConversationIndex({
     data-disabled={disabled || undefined} data-placement={placement}>
     <Popover open={open} onOpenChange={handleOpenChange}
       placement={placement} label={listLabel} className="pt-conversation-index-popover"
-      appearance={appearance} overlapAnchor gap={0}
+      appearance={appearance} overlapAnchor centerAlong gap={0}
       content={<IndexChoiceList items={items} activeId={activeId} cursor={cursor}
         listLabel={listLabel} listRef={listRef} rowRefs={rowRefs}
         onCursorChange={setCursor} onNavigate={navigate}
